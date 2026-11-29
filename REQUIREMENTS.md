@@ -11,7 +11,10 @@ Resource and startup refusal controls have run. The move and recovery in
 the patched editor still need an interactive trial.
 The compiled review preserves a 1 nm change in its displayed numbers.
 The detached worker refused a validly worded move on a replacement J1.
-History, canvas markings and clarification still need on-screen verification.
+The signed PCB editor demonstrated a docked Copperpath pane, live J1 canvas
+selection and unchanged design files after quit. History, canvas markings
+and clarification in the patched editor still need on-screen verification.
+[PCB hosting evidence](evidence/native-pcb-dock-selection-001.json) ·
 [Native requirements and current evidence](docs/native-editor-foundation.md)
 
 **Selection-aware local requests.** Installed saved-project controls bind

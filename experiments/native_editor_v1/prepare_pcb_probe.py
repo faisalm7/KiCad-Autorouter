@@ -74,7 +74,8 @@ def prepare(run):
     return data
 
 
-def open_editor(run):
+def start_editor(run, *, stderr=subprocess.DEVNULL):
+    """Launch the exact private editor and return its process for foreground observation."""
     checked_run(run)
     board, plugin = material(run)
     common = run / 'config/10.0/kicad_common.json'
@@ -99,14 +100,18 @@ def open_editor(run):
     with launch.open('x', encoding='utf-8') as stream:
         try:
             editor = subprocess.Popen([str(EDITOR), str(board)], cwd=board.parent, env=env,
-                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=stderr)
         except OSError as error:
             json.dump(dict(status='failed', reason=type(error).__name__), stream, indent=2)
             raise
         json.dump(dict(status='launched', pid=editor.pid, executable=str(EDITOR), source=str(board)),
                   stream, indent=2)
         stream.write('\n')
-    return editor.pid
+    return editor
+
+
+def open_editor(run):
+    return start_editor(run).pid
 
 
 if __name__ == '__main__':

@@ -14,6 +14,7 @@ import time
 
 
 _PANE = "CopperpathNativeHostProbe"
+_STARTUP_SECONDS = 120
 _ATTACH_SECONDS = 12
 _POLL_MS = 300
 _RECEIPT_LIMIT = 64
@@ -38,7 +39,8 @@ class _HostProbe:
     def __init__(self, wx, aui, pcbnew, source, receipt):
         self.wx, self.aui, self.pcbnew = wx, aui, pcbnew
         self.source, self.receipt = source, receipt
-        self.deadline = time.monotonic() + _ATTACH_SECONDS
+        self.startup_deadline = time.monotonic() + _STARTUP_SECONDS
+        self.attach_deadline = None
         self.panel = self.timer = self.last_selection = None
         self.events = 0
 
@@ -57,6 +59,8 @@ class _HostProbe:
     def find_frame(self):
         matches = []
         for frame in self.wx.GetTopLevelWindows():
+            if not isinstance(frame, self.wx.Frame) or not frame.IsShownOnScreen() or not frame.IsEnabled():
+                continue
             manager = self.aui.AuiManager.GetManager(frame)
             if manager is None or manager.GetManagedWindow() != frame:
                 continue
@@ -71,12 +75,27 @@ class _HostProbe:
 
     def attach(self):
         try:
-            match = self.find_frame() if self.same_board() else None
+            now = time.monotonic()
+            # Startup dialogs can run a nested event loop before KiCad opens
+            # the PCB. Wait for the real application loop and the exact board.
+            if self.attach_deadline is None:
+                if now >= self.startup_deadline:
+                    self.refuse("The prepared PCB did not finish opening within the startup window.")
+                    return
+                if not self.wx.App.IsMainLoopRunning() or not self.same_board():
+                    self.wx.CallLater(_POLL_MS, self.attach)
+                    return
+                self.attach_deadline = now + _ATTACH_SECONDS
+                self.record("board_ready", exact_source=True)
+            elif not self.same_board():
+                self.refuse("The active PCB changed before attachment.")
+                return
+            if now >= self.attach_deadline:
+                self.refuse("Exact PCB frame was unavailable within the attach window.")
+                return
+            match = self.find_frame()
             if match is None:
-                if time.monotonic() < self.deadline:
-                    self.wx.CallLater(150, self.attach)
-                else:
-                    self.refuse("Exact PCB frame was unavailable within the attach window.")
+                self.wx.CallLater(150, self.attach)
                 return
             self.dock(*match)
         except Exception as error:
@@ -195,10 +214,13 @@ def _start():
         elif not wx.IsMainThread() or wx.GetApp() is None:
             probe.refuse("The native wx editor event loop is unavailable.")
         else:
-            probe.record("scheduled", editor_version="10.0.8")
             wx.CallAfter(probe.attach)
-    except Exception:
-        receipt.close()
+            probe.record("scheduled", editor_version="10.0.8")
+    except Exception as error:
+        if not receipt.closed:
+            receipt.write(json.dumps({"schema": 1, "event": "stopped", "pid": os.getpid(),
+                                      "reason": f"Probe startup failed ({type(error).__name__})."}) + "\n")
+            receipt.close()
         raise
 
 

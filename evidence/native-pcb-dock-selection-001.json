@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "scope": "Read-only native dock and canvas selection on the owned example in the isolated official macOS arm64 KiCad PCB Editor",
+  "editor_version": "10.0.8",
+  "editor_sha256": "003e268aeb96cb23f660c4cc81c839addbea9ab638daf9a5fa16f05023f08a9d",
+  "probe_sha256": "d11e674dd38f75a4f5ff46a7e47327fdb2c98ed9614147b23af000369db099fd",
+  "test_window_size_points": [
+    3840.0,
+    2066.0
+  ],
+  "source_sha256": {
+    "owned-placement-ordinary.kicad_pcb": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068",
+    "owned-placement-ordinary.kicad_pro": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+    "owned-placement-ordinary.kicad_sch": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c"
+  },
+  "native_parent": {
+    "pane_and_canvas_share_pcb_frame": true,
+    "is_docked": true,
+    "canvas_pane": "DrawFrame",
+    "layers_pane": "LayersManager"
+  },
+  "action": {
+    "control": "Single mouse click on a footprint on KiCad’s canvas",
+    "reference": "J1",
+    "position_nm": [
+      12000000,
+      10000000
+    ],
+    "visible_pane_text": "Footprint J1, X 12.000 mm, Y 10.000 mm",
+    "previous_selection_count": 0,
+    "native_undo_after_selection": [
+      {
+        "title": "Undo",
+        "enabled": false
+      }
+    ]
+  },
+  "interaction": {
+    "private_setup_actions": [
+      "Next in private first-start wizard",
+      "Finish with built-in libraries"
+    ],
+    "successful_canvas_clicks": 1,
+    "automation": "Desktop coordinate click reported noWindowsAvailable. The existing process-checked mouse helper delivered the canvas click.",
+    "setup_and_board_wait_seconds": 19.397,
+    "board_ready_to_pane_seconds": 0.041,
+    "editor_open_seconds_including_software_observation": 149.814,
+    "manual_cad_corrections": 0,
+    "human_review": false
+  },
+  "admission": {
+    "available_memory_bytes": 6498811904,
+    "memory_pressure": "1",
+    "load": 5.34326171875,
+    "limit": 8
+  },
+  "original_project_unchanged": true,
+  "only_addition_to_disposable_project_after_quit": "KiCad project-local preferences (.kicad_prl)",
+  "normal_exit_code": 0,
+  "screenshot_sha256": {
+    "selection-empty.png": "faeb22427cc4512257f4ababd524e7623fad2dad4c2729690b4f20c41adeacea",
+    "selection-J1.png": "d991ecb31ad547f564b00671e508144a3f56c34fd8ff6f7b2be5c9ab246b5383"
+  },
+  "earlier_attempt": {
+    "outcome": "exited before observed attachment",
+    "exit_status": null,
+    "events": [
+      "scheduled"
+    ]
+  },
+  "model_calls": 0,
+  "remaining": [
+    "Checked canvas preview in the patched PCB editor",
+    "Approved edit and exact native Undo/Redo with unrelated unsaved work",
+    "Sheet-aware schematic transaction, connectivity and ERC"
+  ]
+}

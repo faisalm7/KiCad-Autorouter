@@ -4,11 +4,11 @@ The [November5 strategy](docs/product-strategy.md) governs. Freerouting, reused 
 
 ## In-editor foundation
 
-1. **Observe the prepared PCB pane.** The public and pinned internal surfaces
-   have been checked. Use the prepared private stock-editor profile after
-   ordinary admission passes. Confirm the pane belongs to the actual PCB
-   frame, canvas selection updates it and the source files stay exact.
-   Preserve the tested standalone fallback. [Architecture](docs/native-editor-foundation.md)
+1. **PCB hosting and selection verified.** In the signed 10.0.8 editor,
+   selecting J1 on the canvas showed its reference and position in the
+   docked Copperpath pane. The original PCB, project and schematic kept
+   their exact hashes after quitting. Reuse this result for read-only
+   hosting. [Measured editor trial](evidence/native-pcb-dock-selection-001.json)
 2. **Build and qualify the native PCB move.** The pinned source patch,
    shared validator and scoped transaction are prepared. KiCad generated its
    compiler commands and the shared pane passed a syntax check. Build the

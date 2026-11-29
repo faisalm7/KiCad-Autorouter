@@ -27,8 +27,7 @@ distinct interfaces. The 10.0.8 source tag resolves to
 
 **Decision.** Use pinned native frame adapters for the product. The
 existing board/rules checks stay in the bounded foreground-owned worker.
-The stock PCB probe can demonstrate native pane hosting and selection
-while the build is prepared. It grants neither preview nor edit authority.
+The stock PCB probe demonstrated read-only native pane hosting and selection.
 Keep the patch small, with original code and attribution. A distributed
 modified KiCad build would need dependency notices and corresponding source,
 Mac app signing and separate Windows and Linux builds/tests. Preserve the
@@ -175,9 +174,16 @@ The shared approval gate passed with Apple Clang. The detached checker
 refused a changed selected position and an unsupported impedance request
 using the retained installed runtime. Neither request started a Native
 worker. Changes during a live transaction, native Undo/Redo, rendering
-and editor responsiveness all need actual editor runs. The stock PCB
-probe is staged in its own private configuration. Its resource admission
-checks have held the launch.
+and editor responsiveness all need actual editor runs. In the signed
+stock PCB Editor, the read-only probe attached to the same native frame as
+the board canvas. One canvas click changed its visible selection from empty
+to J1 at (12.000 mm, 10.000 mm). Setup took 19.4 seconds from scheduling
+the probe to opening the PCB, including interaction with the first-run
+wizard. Attachment took another 0.042 seconds. Undo stayed disabled.
+After a normal quit, the PCB, project and schematic matched their original
+bytes. The first admitted launch exited before attachment could be observed.
+Its exit status was unavailable.
+[Measured hosting and selection](../evidence/native-pcb-dock-selection-001.json)
 
 The patched-editor launcher prepares a separate owned project and binds
 its design files, private configuration and validation runtime. The

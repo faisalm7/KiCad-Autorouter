@@ -1,6 +1,14 @@
 # Current state
 
-**Native editor foundation prepared at source.** Copperpath has a shared
+**A footprint selected on KiCad’s canvas now appears in a Copperpath pane
+inside the PCB Editor.** The isolated signed KiCad 10.0.8 trial showed
+J1 at X 12.000 mm and Y 10.000 mm. The canvas and pane shared the same
+editor frame. Undo stayed disabled after selection, the editor quit
+normally, and the original PCB, schematic and project hashes matched.
+KiCad wrote a local preferences file in the disposable copy.
+[Native evidence](evidence/native-pcb-dock-selection-001.json)
+
+**Native preview and editing are in development.** Copperpath has a shared
 pane for the pinned KiCad 10.0.8 PCB and schematic frames. The PCB path
 captures actual selection and unsaved board state, reuses the detached
 checker and uses a native canvas outline for a checked proposal. The
@@ -23,8 +31,8 @@ KiCad validation. The pane keeps recent requests within the open document.
 Its finding details identified both pad pairs, the silkscreen warning and
 both project-ignored checks in the retained owned move report. The updated
 pane compiled in isolation. Its interactive rendering still needs inspection.
-The pinned wxWidgets 3.2.8 build, full
-editor compile and both walkthroughs remain held by resource admission.
+The pinned wxWidgets 3.2.8 build has started. Applying a checked move,
+native Undo/Redo and the schematic walkthrough still need the patched editor.
 [Architecture and acceptance](docs/native-editor-foundation.md)
 
 **Selection-aware requests verified in the installed workspace.** On the
