@@ -8,7 +8,7 @@ import stat
 import subprocess
 import sys
 
-from autorouter import gui, placement_clearance, provenance
+from autorouter import gui, placement_clearance, provenance, sexpr
 from .prepare_pcb_probe import (BUNDLE, ROOT, checked_run, editor_environment, material,
                                 prepare_profile)
 from .stage_kicad_source import UPSTREAM_REVISION
@@ -24,6 +24,41 @@ EDITORS = {
                  Path(__file__).with_name('schematic_field_review.py')),
 }
 PROFILE_DIRS = ('cache', 'config', 'documents', 'third-party', 'inspection', 'tmp')
+
+# The directory must pass KiCad's W_OK probe so it takes its exclusive locks.
+# Files, new directory entries and renames in it stay protected by the denial.
+INSPECTION_SANDBOX = ('(version 1)(allow default)(deny network*)'
+                      '(deny file-write* (subpath (param "SOURCE")))'
+                      '(allow file-write-data (literal (param "SOURCE")))'
+                      '(allow file-write* (literal (param "PCB_LOCK")) (literal (param "PRO_LOCK")))')
+
+
+def inspection_source(path):
+    board = gui.saved_project_board(path)
+    design = [board, board.with_suffix('.kicad_pro'), board.with_suffix('.kicad_sch')]
+    for source in design:
+        if os.path.lexists(board.parent / ('~' + source.name + '.lck')):
+            raise ValueError('The project has an editor lock. Close its existing editor before inspecting.')
+    total = 0
+    optional = [board.with_suffix(ext) for ext in ('.kicad_dru', '.kicad_prl')]
+    for source in [*design, *(p for p in optional if os.path.lexists(p))]:
+        info = provenance.canonical(source).lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ValueError('Choose a project with ordinary, unlinked design files.')
+        total += info.st_size
+    if total > sexpr.MAX_BYTES:
+        raise ValueError('The selected PCB, project, root sheet and local rules exceed the 32 MiB inspection limit.')
+    return board
+
+
+def inspection_command(board, run, executable):
+    board = inspection_source(board)
+    if board.parent == run or board.parent in run.parents or run in board.parents:
+        raise ValueError('Keep the saved project separate from the private editor workspace.')
+    return ['/usr/bin/sandbox-exec', '-D', 'SOURCE=' + str(board.parent),
+            '-D', 'PCB_LOCK=' + str(board.with_name('~' + board.name + '.lck')),
+            '-D', 'PRO_LOCK=' + str(board.with_name('~' + board.stem + '.kicad_pro.lck')),
+            '-p', INSPECTION_SANDBOX, str(executable), str(board)]
 
 
 def _private(path):
@@ -145,7 +180,7 @@ def _build_files(build, editor_name='pcbnew'):
 
 
 def start_editor(run, build, *, stderr=subprocess.DEVNULL, expected_files=None, record_trial_state=True,
-                 frame_example=False):
+                 frame_example=False, inspect_board=None):
     """Start the prepared project and return the process for foreground observation."""
     run = provenance.canonical(checked_run(run))
     _private(run)
@@ -183,10 +218,22 @@ def start_editor(run, build, *, stderr=subprocess.DEVNULL, expected_files=None, 
                COPPERPATH_NATIVE_RUNTIME=runtime['path'], COPPERPATH_NATIVE_CHECKER=str(checker))
     if frame_example and editor == 'eeschema':
         env['COPPERPATH_NATIVE_EXAMPLE_VIEW'] = str(document)
+    command = [files['editor']['path'], str(document)]
+    if inspect_board is not None:
+        if editor != 'pcbnew' or not frame_example or not expected_files or record_trial_state:
+            raise ValueError('Protected inspection requires the verified Finder PCB profile.')
+        command = inspection_command(inspect_board, run, files['editor']['path'])
+        document = Path(command[-1])
+        env['COPPERPATH_NATIVE_INSPECT_SOURCE'] = str(document)
+        env['COPPERPATH_NATIVE_PROOF_WRITES'] = '0'
+    if frame_example and editor == 'pcbnew':
+        env['COPPERPATH_NATIVE_OPEN_BOARD'] = str(document)
     with launch.open('x', encoding='utf-8') as stream:
         receipt = dict(schema=1, status='starting', files=files, project=str(document), runtime=runtime)
+        if inspect_board is not None:
+            receipt['mode'] = 'protected PCB inspection'
         try:
-            process = subprocess.Popen([files['editor']['path'], str(document)], cwd=document.parent, env=env,
+            process = subprocess.Popen(command, cwd=document.parent, env=env,
                                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                        stderr=stderr)
             receipt.update(status='launched', pid=process.pid)

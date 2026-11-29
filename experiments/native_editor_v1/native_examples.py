@@ -1,4 +1,4 @@
-"""Local Finder entries for the two checked KiCad editor examples."""
+"""Finder entries for the checked KiCad examples and protected PCB inspection."""
 import argparse
 import os
 from pathlib import Path
@@ -30,10 +30,10 @@ RESOURCE_HASHES = {
 }
 BUILD_HASHES = {
     'pcbnew': dict(editor='4479cb72603d89a1fa9fd39415fefcc8ad91bc007edd788858d6704c5e4f96f5',
-                   module='a6389e2b2d965479d9470c5fa2561a629ed3bf9f7b12f279cff66a3175d9f1c3',
+                   module='21ca9447ff8e74dfc6b99673da9af61d12b6194652f6d71c966b26401efa213f',
                    **RESOURCE_HASHES),
     'eeschema': dict(editor='a0bc79cb1a4cd0c5f6977430ae87443971784aa53864cc4016a9b3896848dce7',
-                     module='45bbc4a371dabc91f2cd93afb03d8fa51211244e6313b36d63fe1d5d59ad3062',
+                     module='be16a9c0e39b1451c21f3bf1dd7e2931054fa7a84f0d54f0763bef051b8700e9',
                      **RESOURCE_HASHES),
 }
 WORKER_HASHES = {
@@ -67,8 +67,10 @@ def require_closed():
             raise ValueError(f'{paths[process.strip()]} is already open. Return to that window or close it first.')
 
 
-def open_example(editor):
+def open_example(editor, *, inspect_board=None):
     require_closed()
+    if inspect_board is not None:
+        inspect_board = trial.inspection_source(inspect_board)
     provenance.canonical(SESSIONS).mkdir(mode=0o700, exist_ok=True)
     trial._private(SESSIONS)
     session = SESSIONS / (editor + '-' + uuid.uuid4().hex)
@@ -79,21 +81,30 @@ def open_example(editor):
         prepared = trial.prepare(run, PCB_VALIDATOR if editor == 'pcbnew' else None, editor, example_view=True)
         check_profile(editor, prepared)
         return trial.start_editor(run, BUILD, expected_files=BUILD_HASHES[editor],
-                                  record_trial_state=False, frame_example=True)
+                                  record_trial_state=False, frame_example=True, inspect_board=inspect_board)
 
 
 def install():
-    """Compile two Finder applets around fixed local arguments. Neither can open user files."""
+    """Compile local Finder entries and verify the scripts of existing entries before reuse."""
     entries = provenance.canonical(ENTRIES)
-    apps = {editor: entries / (label + '.app') for editor, label in NAMES.items()}
-    for editor, app in apps.items():
-        command = shlex.join((str(ROOT / '.venv/bin/python'), '-I', '-B', str(Path(__file__).resolve()),
-                              'open', editor))
-        # AppleScript receives one literal shell command made from quoted fixed arguments.
-        literal = '"' + command.replace('\\', '\\\\').replace('"', '\\"') + '"'
-        script = ('on run\ntry\ndo shell script ' + literal + '\non error reason\n'
-                  'display alert "Copperpath could not open the example" message reason as warning\n'
-                  'end try\nend run\n')
+    def literal(*args):
+        cmd = shlex.join((str(ROOT / '.venv/bin/python'), '-I', '-B', str(Path(__file__).resolve()), *args))
+        return '"' + cmd.replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+    scripts = {label: ('on run\ntry\ndo shell script ' + literal('open', editor) + '\non error reason\n'
+                       'display alert "Copperpath could not open the example" message reason as warning\n'
+                       'end try\nend run\n') for editor, label in NAMES.items()}
+    scripts['Inspect a PCB'] = (
+        'on run\ntry\nset pcbFile to choose file with prompt "Choose a saved KiCad PCB or project to inspect."\n'
+        'my inspectPCB(pcbFile)\non error reason number n\nif n is not -128 then display alert '
+        '"Copperpath could not open the PCB" message reason as warning\nend try\nend run\n'
+        'on open picked\ntry\nif (count of picked) is not 1 then error "Choose one PCB at a time."\n'
+        'my inspectPCB(item 1 of picked)\non error reason\ndisplay alert "Copperpath could not open the PCB" '
+        'message reason as warning\nend try\nend open\non inspectPCB(pcbFile)\n'
+        'do shell script ' + literal('inspect', '--') + ' & " " & quoted form of (POSIX path of pcbFile)\n'
+        'end inspectPCB\n')
+    for label, script in scripts.items():
+        app = entries / (label + '.app')
         if os.path.lexists(app):
             compiled = provenance.canonical(app / 'Contents/Resources/Scripts/main.scpt')
             subprocess.run(['/usr/bin/codesign', '--verify', '--deep', '--strict', str(app)],
@@ -112,10 +123,13 @@ def main():
     actions = parser.add_subparsers(dest='action', required=True)
     actions.add_parser('install')
     actions.add_parser('open').add_argument('editor', choices=NAMES)
+    actions.add_parser('inspect').add_argument('board', type=Path)
     args = parser.parse_args()
     try:
         if args.action == 'install':
             install()
+        elif args.action == 'inspect':
+            open_example('pcbnew', inspect_board=args.board)
         else:
             open_example(args.editor)
     except (ValueError, OSError, subprocess.SubprocessError) as exc:

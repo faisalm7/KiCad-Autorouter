@@ -22,15 +22,25 @@ Both final editor runs independently matched the entire pre-move and approved do
 
 The engineering checks run locally. PCB uses the existing isolated 10.0.7 checker. Schematic uses the signed 10.0.8 command-line tools for the full netlist and ERC. The recorded operations use deterministic requests. Native routing, broader schematic editing and a general-purpose installer remain open.
 
+The Finder entries on the prepared Mac use PCB build 013 and schematic build 009. In the latter, the 0.25 mm Reference preview appeared in 1.52 seconds. Approval changed only J1’s text position. Native Undo and Redo kept the separate unsaved J2 font edit and reproduced both full-sheet hashes. Four nets, eight terminals, twelve inherited warnings and four project-ignored checks stayed unchanged. [Current build identities and readback](../evidence/native-pcb-protected-inspection-001.json)
+
+## Inspect an existing board
+
+Open **Inspect a PCB** from Finder, select a closed saved project and click a footprint, pad or track on its canvas. The dock reads assignments from the selected object in this editor. The footprint summary shows up to twelve physical pads. Select an individual pad to see its assignment. A displayed net name identifies an assignment. Routed continuity requires a connectivity check.
+
+This macOS entry opens the selected PCB at its original path in a dedicated private editor. The two KiCad locks protect its session. A process-level sandbox prevents writes in the selected project directory except to those locks. The project and local-settings objects also use KiCad’s read-only flags. Each Finder-launched PCB window stays bound to its declared input. If you make a manual edit during inspection, **File → Save a Copy** can preserve it in a fresh file in another folder. The separately saved copy requires its own engineering validation before delivery.
+
+The protected receiver test retained all four original files and left no lock or preference files on close. A normal unprotected open in the earlier private build updated four groups of project settings even during passive inspection. Both results remain recorded. This entry reads the design opened here. A different running KiCad editor may hold unsaved work, so close it normally before choosing the project. [Measured native inspection and recovery](../evidence/native-pcb-protected-inspection-001.json)
+
 ## Open the examples on the prepared Mac
 
-Double-click **PCB Editor Example** or **Schematic Editor Example** in the owned example's **Native Editors** folder. Each Finder entry opens its own small disposable copy, checks the editor, worker and project identities and uses a private KiCad window layout. Opening a second example asks you to close the current one first. The normal installation is separate. [Example walkthrough](../examples/owned-placement-routing/Native%20Editors/README.md) · [Entry measurements](../evidence/native-editor-finder-examples-001.json)
+Double-click **PCB Editor Example** or **Schematic Editor Example** in the owned example's **Native Editors** folder. Each example opens a small disposable copy, checks the editor, worker and project identities and uses a private KiCad window layout. Opening a second private editor asks you to close the first one. **Inspect a PCB** in the same folder opens a selected original project under the protection described above. [Example walkthrough](../examples/owned-placement-routing/Native%20Editors/README.md) · [Entry measurements](../evidence/native-editor-finder-examples-001.json)
 
 The schematic example opens framed around the six connectors. The starting view on build 007 exactly matched the earlier rendered result of **View → Zoom to All Objects**. Manual zoom and a checked label move were exercised in that window. Undo and Redo preserved a separate unsaved J2 field edit. [Opening view and native result](../evidence/native-schematic-opening-view-001.json)
 
 On build 008, edit the distance in the prefilled schematic request to move the selected J1 Reference between 0.0001 and 0.5 mm right from its original anchor. Editing removes the old preview and Apply action. A new check shows the actual target and current findings. The observed 0.25 mm revision took 1.41 seconds to check. Approval changed only J1’s Reference X coordinate, and native Undo and Redo preserved the complete sheet with J2’s separate unsaved font edit. [Revision and refusal evidence](../evidence/native-schematic-revised-offset-001.json)
 
-A maintainer with the existing local build and its validation runtime can prepare these two small entries using the checkout's Python environment. The installer reuses an existing entry after verifying its signature and exact compiled launch instructions.
+A maintainer with the existing local build and its validation runtime can prepare the three small entries using the checkout's Python environment. The installer reuses an existing entry after verifying its signature and exact compiled launch instructions.
 
 ```sh
 .venv/bin/python -I -B experiments/native_editor_v1/native_examples.py install

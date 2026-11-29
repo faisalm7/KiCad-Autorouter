@@ -1,5 +1,9 @@
-"""Refusal boundaries specific to the two locally prepared Finder entries."""
+"""Source protection and launch checks for the local Finder entries."""
+import json
+from pathlib import Path
 import subprocess
+import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -7,6 +11,58 @@ from experiments.native_editor_v1 import native_examples as examples
 
 
 class NativeExampleEntry(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == 'darwin', 'The native inspection profile is macOS-specific.')
+    def test_inspector_keeps_source_read_only_and_acquires_only_the_native_locks(self):
+        with tempfile.TemporaryDirectory(dir=examples.ROOT / '.runs') as tmp:
+            root = Path(tmp)
+            source, run = root / "receiver's project", root / 'private session'
+            source.mkdir()
+            run.mkdir()
+            board = source / 'radio.kicad_pcb'
+            for suffix in ('.kicad_pcb', '.kicad_pro', '.kicad_sch'):
+                board.with_suffix(suffix).write_bytes(b'original')
+            (run / 'replacement').write_bytes(b'different')
+            command = examples.trial.inspection_command(board.with_suffix('.kicad_pro'), run, sys.executable)
+            self.assertEqual(command[-1], str(board))
+            script = """
+import json, os, sys
+from pathlib import Path
+board, work = map(Path, sys.argv[1:])
+denied = []
+for op in (lambda: board.write_bytes(b'x'), lambda: board.unlink(),
+           lambda: os.replace(work / 'replacement', board),
+           lambda: (board.parent / 'other').touch()):
+    try: op()
+    except PermissionError: denied.append(True)
+    else: denied.append(False)
+for ext in ('.kicad_pcb', '.kicad_pro'):
+    lock = board.with_name('~' + board.stem + ext + '.lck')
+    with lock.open('xb') as f: f.write(b'test')
+    lock.unlink()
+print(json.dumps([os.access(board.parent, os.W_OK), denied]))
+"""
+            observed = subprocess.run([*command[:-1], '-I', '-B', '-c', script, str(board), str(run)],
+                                      check=True, capture_output=True, text=True, timeout=6)
+            self.assertEqual(json.loads(observed.stdout), [True, [True] * 4])
+            self.assertEqual(board.read_bytes(), b'original')
+            with self.assertRaisesRegex(ValueError, 'separate'):
+                examples.trial.inspection_command(board, source / 'workspace', sys.executable)
+            lock = board.with_name('~radio.kicad_pcb.lck')
+            lock.write_bytes(b'already in use')
+            with self.assertRaisesRegex(ValueError, 'editor lock'):
+                examples.trial.inspection_source(board)
+            self.assertEqual(lock.read_bytes(), b'already in use')
+            lock.unlink()
+            rule = board.with_suffix('.kicad_dru')
+            rule.symlink_to(run / 'replacement')
+            with self.assertRaises(ValueError):
+                examples.trial.inspection_source(board)
+            rule.unlink()
+            with rule.open('wb') as stream:
+                stream.truncate(examples.trial.sexpr.MAX_BYTES)
+            with self.assertRaisesRegex(ValueError, '32 MiB'):
+                examples.trial.inspection_source(board)
+
     def test_unrelated_editor_can_stay_open_and_each_private_editor_blocks_duplication(self):
         stock = '/Applications/KiCad/KiCad.app/Contents/Applications/pcbnew.app/Contents/MacOS/pcbnew'
         with patch.object(subprocess, 'run') as observe:

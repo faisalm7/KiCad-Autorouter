@@ -15,6 +15,7 @@
 #include <wx/panel.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
+#include <wx/textctrl.h>
 #include <wx/timer.h>
 #include <wx/utils.h>
 
@@ -31,6 +32,7 @@ struct SELECTION_FACTS
     VECTOR2I anchor;
     BOX2I bounds;
     double unitsPerMillimetre;
+    wxString assignments;
 
     bool SameTarget( const SELECTION_FACTS& aOther ) const
     {
@@ -50,7 +52,7 @@ public:
 
     EDITOR_PANE( wxWindow& aParent, wxWindow& aCanvas, wxString aDocument, READ aRead, VIEW aView,
                  PCB_MOVE_REVIEW::CAPTURE aCapture, PCB_MOVE_REVIEW::APPLY aApply,
-                 const wxString& aFieldCommand ) :
+                 const wxString& aFieldCommand, bool aInspectOtherBoards ) :
             wxPanel( &aParent ),
             m_canvas( aCanvas ),
             m_document( std::move( aDocument ) ),
@@ -60,11 +62,25 @@ public:
     {
         wxBoxSizer* layout = new wxBoxSizer( wxVERTICAL );
         int pad = FromDIP( 10 );
+        if( aInspectOtherBoards )
+        {
+            m_inspection = new wxStaticText( this, wxID_ANY, wxS( "Live PCB · inspection only" ) );
+            layout->Add( m_inspection, 0, wxLEFT | wxRIGHT | wxTOP, pad );
+            m_inspection->Hide();
+        }
         m_selection = new wxStaticText( this, wxID_ANY, wxS( "Select one item on the canvas." ) );
         m_position = new wxStaticText( this, wxID_ANY, wxEmptyString );
         m_locate = new wxButton( this, wxID_ANY, wxS( "Show selection" ) );
         layout->Add( m_selection, 0, wxLEFT | wxRIGHT | wxTOP, pad );
         layout->Add( m_position, 0, wxLEFT | wxRIGHT | wxTOP, pad );
+        if( m_inspection )
+        {
+            m_assignments = new wxTextCtrl( this, wxID_ANY, wxEmptyString, wxDefaultPosition,
+                    wxSize( -1, FromDIP( 184 ) ), wxTE_MULTILINE | wxTE_READONLY );
+            m_assignments->SetName( wxS( "Assigned nets on the open board" ) );
+            layout->Add( m_assignments, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, pad );
+            m_assignments->Hide();
+        }
         layout->Add( m_locate, 0, wxALL, pad );
         if( aCapture )
         {
@@ -115,7 +131,16 @@ public:
             m_move->DocumentChanging();
         ClearHighlight();
         m_current.reset();
+        m_lastDocument.reset();
         m_locate->Disable();
+        if( m_move )
+            m_move->Disable();
+        if( m_assignments )
+        {
+            m_assignments->Clear();
+            m_assignments->Hide();
+            m_inspection->Hide();
+        }
         m_selection->SetLabelText( wxS( "Select one item on the prepared design." ) );
         m_position->SetLabelText( wxEmptyString );
         Layout();
@@ -153,26 +178,36 @@ private:
         wxString document;
         auto current = m_read( document );
         const bool outside = document != m_document;
-        if( outside != m_outsideDocument )
+        const bool inspect = outside && !document.IsEmpty() && m_inspection;
+        if( !m_lastDocument || document != *m_lastDocument )
         {
             DocumentChanging();
-            m_outsideDocument = outside;
+            m_lastDocument = document;
             if( m_move )
+            {
                 m_move->Enable( !outside );
-            if( outside )
+                m_move->Show( !inspect );
+            }
+            if( inspect )
+            {
+                m_inspection->Show();
+                m_selection->SetLabelText( wxS( "Select a footprint, pad, trace or via." ) );
+            }
+            else if( outside )
                 m_selection->SetLabelText( wxS( "Return to the prepared design to use this pane." ) );
             Layout();
         }
-        if( outside )
+        if( outside && !inspect )
             return;
 
         if( ( m_overlay || m_proposal ) && m_view() != m_highlightView )
             ViewChanging();
 
-        if( current && current->document != m_document )
+        if( current && current->document != document )
             current.reset();
 
-        if( current && m_current && current->SameTarget( *m_current ) )
+        if( current && m_current && current->SameTarget( *m_current )
+            && current->assignments == m_current->assignments )
             return;
 
         if( !current && !m_current )
@@ -191,10 +226,16 @@ private:
         }
         else
         {
-            m_selection->SetLabel( wxS( "Select one item on the prepared design." ) );
+            m_selection->SetLabel( inspect ? wxS( "Select a footprint, pad, trace or via." )
+                                           : wxS( "Select one item on the prepared design." ) );
             m_position->SetLabel( wxEmptyString );
         }
 
+        if( m_assignments )
+        {
+            m_assignments->ChangeValue( inspect && m_current ? m_current->assignments : wxString() );
+            m_assignments->Show( inspect && m_current.has_value() );
+        }
         Layout();
     }
 
@@ -282,7 +323,9 @@ private:
     wxStaticText*                  m_position;
     wxButton*                      m_locate;
     PCB_MOVE_REVIEW*               m_move = nullptr;
-    bool                           m_outsideDocument = false;
+    std::optional<wxString>        m_lastDocument;
+    wxStaticText*                  m_inspection = nullptr;
+    wxTextCtrl*                    m_assignments = nullptr;
     std::optional<SELECTION_FACTS> m_current;
     std::shared_ptr<KIGFX::VIEW_OVERLAY> m_overlay;
     std::shared_ptr<KIGFX::VIEW_OVERLAY> m_proposal;
@@ -292,7 +335,7 @@ private:
 inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas,
                     EDITOR_PANE::READ aRead, EDITOR_PANE::VIEW aView,
                     PCB_MOVE_REVIEW::CAPTURE aCapture = {}, PCB_MOVE_REVIEW::APPLY aApply = {},
-                    const wxString& aFieldCommand = wxEmptyString )
+                    const wxString& aFieldCommand = wxEmptyString, bool aInspectOtherBoards = false )
 {
     wxString document;
 
@@ -301,7 +344,8 @@ inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas
         return;
 
     auto* panel = new EDITOR_PANE( aParent, aCanvas, document, std::move( aRead ), std::move( aView ),
-                                  std::move( aCapture ), std::move( aApply ), aFieldCommand );
+                                  std::move( aCapture ), std::move( aApply ), aFieldCommand,
+                                  aInspectOtherBoards );
     wxAuiPaneInfo info;
     info.Name( PANE_NAME ).Caption( wxS( "Copperpath" ) ).Left().Layer( 1 )
         .MinSize( aParent.FromDIP( wxSize( 230, 128 ) ) )

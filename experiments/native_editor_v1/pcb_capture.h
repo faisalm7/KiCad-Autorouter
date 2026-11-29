@@ -1,22 +1,103 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "copperpath_pcb_move_review.h"
+#include "copperpath_native_pane.h"
 
+#include <algorithm>
 #include <memory>
 
 #include <board.h>
 #include <board_commit.h>
 #include <footprint.h>
 #include <kicad_clipboard.h>
+#include <pad.h>
 #include <pcb_edit_frame.h>
+#include <pcb_track.h>
 #include <pcb_io/kicad_sexpr/pcb_io_kicad_sexpr.h>
 #include <project.h>
+#include <string_utils.h>
 #include <tool/tool_manager.h>
 #include <tools/pcb_selection_tool.h>
 
 namespace COPPERPATH_NATIVE
 {
+inline wxString PcbLabel( const wxString& aText )
+{
+    // One readable row per pad, even when project text includes whitespace.
+    wxString label = UnescapeString( aText.Left( 256 ) );
+    label.Replace( wxS( "\n" ), wxS( " " ) );
+    label.Replace( wxS( "\r" ), wxS( " " ) );
+    label.Replace( wxS( "\t" ), wxS( " " ) );
+    if( aText.Length() > 256 )
+        label += wxS( "…" );
+    return label;
+}
+
+inline wxString PcbAssignedNet( const BOARD& aBoard, const BOARD_CONNECTED_ITEM& aItem )
+{
+    const int code = aItem.GetNetCode();
+    if( !aItem.GetNet() || code < 0 || aBoard.FindNet( code ) != aItem.GetNet() )
+        return wxS( "Assignment unavailable" );
+    if( code == 0 )
+        return wxS( "No net assigned" );
+    return aItem.GetNetname().IsEmpty() ? wxString( wxS( "Assignment unavailable" ) )
+                                         : PcbLabel( aItem.GetNetname() );
+}
+
+inline wxString PcbPadAssignment( const BOARD& aBoard, const PAD& aPad )
+{
+    const wxString number = aPad.GetNumber().IsEmpty() ? wxString( wxS( "Unnumbered pad" ) )
+                                                       : wxS( "Pad " ) + PcbLabel( aPad.GetNumber() );
+    return number + wxS( "   " ) + PcbAssignedNet( aBoard, aPad );
+}
+
+inline std::optional<SELECTION_FACTS> ReadPcbSelection( PCB_EDIT_FRAME& aFrame,
+        const wxString& aPreparedDocument, wxString& aDocument )
+{
+    BOARD* board = aFrame.GetBoard();
+    aDocument = board ? aFrame.Prj().AbsolutePath( board->GetFileName() ) : wxString();
+    auto* tools = aFrame.GetToolManager();
+    auto* selector = tools ? tools->GetTool<PCB_SELECTION_TOOL>() : nullptr;
+    if( !board || !selector || selector->GetSelection().Size() != 1 || selector->GetSelection().IsHover() )
+        return std::nullopt;
+
+    auto* item = dynamic_cast<BOARD_ITEM*>( *selector->GetSelection().begin() );
+    if( !item || item->GetBoard() != board || board->GetCachedItemById( item->m_Uuid ) != item )
+        return std::nullopt;
+
+    const bool inspect = !aDocument.IsEmpty() && aDocument != aPreparedDocument;
+    wxString label, assignments;
+    if( auto* footprint = dynamic_cast<FOOTPRINT*>( item ) )
+    {
+        label = wxS( "Footprint " ) + PcbLabel( footprint->GetReference() );
+        if( inspect )
+        {
+            const auto& pads = footprint->Pads();
+            constexpr size_t limit = 12;
+            assignments = wxString::Format( wxS( "Assigned nets · %zu pads" ), pads.size() );
+            for( size_t i = 0; i < std::min( limit, pads.size() ); ++i )
+                assignments += wxS( "\n" ) + PcbPadAssignment( *board, *pads[i] );
+            if( pads.size() > limit )
+                assignments += wxS( "\nShowing the first 12. Select a pad to inspect it." );
+        }
+    }
+    else if( auto* pad = dynamic_cast<PAD*>( item ); inspect && pad && pad->GetParentFootprint() )
+    {
+        label = PcbLabel( pad->GetParentFootprint()->GetReference() ) + wxS( " · selected pad" );
+        assignments = wxS( "Assigned net\n" ) + PcbPadAssignment( *board, *pad );
+    }
+    else if( auto* trace = dynamic_cast<PCB_TRACK*>( item ); inspect && trace )
+    {
+        label = trace->Type() == PCB_VIA_T ? wxS( "Via" ) : wxS( "Copper trace" );
+        assignments = wxS( "Assigned net\n" ) + PcbAssignedNet( *board, *trace );
+    }
+    else
+        return std::nullopt;
+
+    return SELECTION_FACTS{ aDocument, item->m_Uuid.AsString(), label, wxEmptyString,
+            item->GetPosition(), item->GetBoundingBox(), pcbIUScale.IU_PER_MM, assignments };
+}
+
 inline std::string SerializePcb( BOARD& aBoard )
 {
     std::string content;
@@ -99,7 +180,7 @@ inline std::optional<PCB_CAPTURE> CapturePcbMove( PCB_EDIT_FRAME& aFrame, const 
     TOOL_MANAGER* tools = aFrame.GetToolManager();
     auto* tool = tools ? tools->GetTool<PCB_SELECTION_TOOL>() : nullptr;
 
-    if( !board || !tool || tool->GetSelection().Size() != 1
+    if( !board || !tool || tool->GetSelection().Size() != 1 || tool->GetSelection().IsHover()
         || ( tools->GetCurrentTool() && tools->GetCurrentTool() != tool ) )
         return std::nullopt;
 

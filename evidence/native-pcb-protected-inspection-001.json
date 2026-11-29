@@ -1,0 +1,104 @@
+{
+  "scope": "Pinned private macOS arm64 KiCad 10.0.8. Live inspection and local native commands. Software-operated controls on one Mac.",
+  "pcb_module_sha256": "21ca9447ff8e74dfc6b99673da9af61d12b6194652f6d71c966b26401efa213f",
+  "pcb_editor_sha256": "4479cb72603d89a1fa9fd39415fefcc8ad91bc007edd788858d6704c5e4f96f5",
+  "pcb_build": "013",
+  "source": "TankSync-RX by Srishti Garg, CERN-OHL-P-2.0, 11ca70b93509c3802f741c999d5f27fcdc40c441. Previously studied receiver; new native inspection workflow. Original and disposable native input verified independently.",
+  "source_board_sha256": "4976024a126fd29edc19bb0e900c73ed054b17543567fbd7e9dc9efa5217b0c0",
+  "task": "Identify the radio data assignments of the J1 header and inspect the overlapping trace and physical pad in the real open PCB.",
+  "actual": {
+    "footprint": "J1, 13 physical pads. All 12 displayed assignments independently matched the file.",
+    "pad_3": "/LORA_TX",
+    "pad_4": "/LORA_RX",
+    "trace": "/LORA_TX",
+    "selected_pad": "J1.3, /LORA_TX",
+    "separate_via_control": "Via at (210.5,64.5) mm assigned GND in the file and in the native pane.",
+    "source_hashes_and_directory_exact_at_close": true,
+    "engineering_jobs_on_receiver": 0
+  },
+  "timing": {
+    "continuous_finder_drop_to_visible_s": 2.202,
+    "continuous_drop_to_radio_answer_s": 3.403,
+    "continuous_drop_through_three_selections_s": 4.188,
+    "continuous_drop_through_close_s": 5.707,
+    "normal_actions_to_answer": 2,
+    "normal_actions_through_trace_and_pad": 4,
+    "user_cad_corrections_in_software_walkthrough": 0,
+    "first_picker_walkthrough_s_including_observer": 73.079,
+    "picker_navigation_to_visible_pane_s": 6.436,
+    "external_human_time_and_corrections": "unmeasured"
+  },
+  "guard": {
+    "host": "macOS sandbox denies writes in the source project directory except native PCB/project locks. Native read-only project settings suppress implicit saves. Other-document opens and explicit original saves refused while original locks and unsaved work were preserved.",
+    "input_scope": "Closed saved PCB with matching project and root sheet. Real, unlinked design files. The selected inputs plus local rules/preferences use the existing 32 MiB bound.",
+    "process_controls": "One private editor at a time; normal resource admission. The inspector starts no engineering worker or model request.",
+    "test_os": "Native lock creation/release permitted. Writes, creation, unlink and replacement of original controls refused.",
+    "scope_limit": "Protects the selected local project directory. View-only selection facts establish assigned nets. Routed continuity, electrical performance, independent-machine installation and broad native editing require separate checks."
+  },
+  "recovery": {
+    "explicit_source_save_refused": true,
+    "manual_work_kept_in_editor": true,
+    "action": "Native File > Save a Copy to a fresh file in another folder.",
+    "independent_copy_sha256": "9b807ecb55c87086844421f498a0415e6812d54f21cd352e7b854be82907fcbb",
+    "only_semantic_change": [
+      "title_block"
+    ],
+    "checked_counts": {
+      "footprints": 20,
+      "pads": 103,
+      "segments": 377,
+      "vias": 60,
+      "zones": 1
+    },
+    "original_files_exact": true,
+    "no_locks_left": true
+  },
+  "owned_write_regression": {
+    "task": "J1 footprint +0.5 mm right on the disposable owned board",
+    "preview_s": 2.577,
+    "approval_to_observed_s": 0.072,
+    "findings": "Two pre-existing open connections and one inherited warning",
+    "verified_native_undo": true,
+    "verified_native_redo": true,
+    "exact_saved_files": true,
+    "prior_unrelated_unsaved_and_rollback": "Covered by native-editor-two-editor-foundation-001 on the unchanged transaction core."
+  },
+  "earlier_failures": [
+    "Build 010 stopped on an ambiguous wxString conversion. Correcting the result type produced 011.",
+    "011 reported the relevant nets. Native switching normalized four sets of fields in the disposable .kicad_pro, including adding a disabled teardrop flag to three settings. The original publisher files remained intact. Passive source-preservation qualification failed.",
+    "The first pad-centre click selected its overlapping trace. The protected build reports the assigned net of either item.",
+    "012 refused a source Save but named a recovery menu item missing from standalone KiCad. 013 made the existing native Save a Copy action available in inspection mode.",
+    "The observers initially missed the native read-only window title and the Finder droplet executable. A simulated filename entry appended text. The observer corrected it before saving. No engineering reroute or CAD correction followed."
+  ],
+  "resources": {
+    "sampled_load": 3.78759765625,
+    "memory_pressure_level": 1,
+    "available_memory_bytes": 5698371584,
+    "free_disk_bytes": 141199880192,
+    "incremental_build_s": 11.614,
+    "sampled_peak_build_group_bytes": 581287936
+  },
+  "model_calls": 0,
+  "new_spending_usd": 0,
+  "schematic_shared_pane": {
+    "build": "009",
+    "editor_sha256": "a0bc79cb1a4cd0c5f6977430ae87443971784aa53864cc4016a9b3896848dce7",
+    "module_sha256": "be16a9c0e39b1451c21f3bf1dd7e2931054fa7a84f0d54f0763bef051b8700e9",
+    "task": "J1 Reference X from 40.64 to 40.89 mm",
+    "unrelated_unsaved_edit": "J2 Reference text retained at 55 mils (1.397 mm)",
+    "preview_s": 1.52,
+    "apply_s": 0.079,
+    "native_cli_version": "10.0.8",
+    "nets": 4,
+    "terminals": 8,
+    "native_findings": "4 nets · 8 terminals · 0 errors · 12 warnings · 0 exclusions",
+    "identical_ignored_checks": 4,
+    "before_and_undo_sha256": "c0aa5850902ae639d197628381ab4ff636eaf089094329ec35887ed5ebe47a22",
+    "applied_and_redo_sha256": "4fab16f4e3d10061a92bd3a642276666b8b17d1cc251bb3cfe08023821a26380",
+    "native_undo": true,
+    "native_redo": true,
+    "saved_sources_exact": true,
+    "software_test_approval": true,
+    "observer": "The first Undo verification read the preceding pane message. The native Edit menu showed Redo was available. A fresh verification of the same document returned the exact pre-move hash. Undo and the engineering check were each performed once."
+  }
+}
