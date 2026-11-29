@@ -1,0 +1,205 @@
+{
+  "scope": "Installed right-side conversation, checked PCB front reference labels and the bundled single-sheet J1 Reference presentation task.",
+  "software_operated": true,
+  "host": "Apple silicon macOS 27.2.1",
+  "upstream_version": "10.0.8",
+  "upstream_commit": "e432beac2668303194ba2040274f9e5efe773fc0",
+  "baseline_checkpoint": "3dbd52f723a1864b3fd85152d8129f9a577cb0f0",
+  "installed_source_commit": "0116b9cc54a9d72aab977684452b3406fa085099",
+  "installed": {
+    "host_manifest_sha256": "2c53b7216649de7c8e2e2a7ce425f3605cbd50d7be269063c9870f2edccf15f0",
+    "edition_sha256": "5838fc5a0ccccb23def91100121f68a4f8c24e6215156308d808cf434781a0af",
+    "finder_sha256": "a4154d26585bcc466a79801796a9c6e74514adaefa24cb6db95b6d36f686e172",
+    "module_sha256": {
+      "pcbnew": "a93222d7bc78237cab939185b59c00c0a68a5f6d6b4b29731a534e9b7ce26751",
+      "eeschema": "9b5c1903955fbe167f05617461b7dc7b04f54f326d8e56267ba95331969b70ae"
+    },
+    "private_images": 119,
+    "verified_files": 805,
+    "worker_python": "3.11.9",
+    "development_roots_denied": true,
+    "translation_units": {
+      "pcbnew": [
+        "files.cpp.o",
+        "menubar_pcb_editor.cpp.o",
+        "pcb_edit_frame.cpp.o"
+      ],
+      "eeschema": [
+        "eeschema_config.cpp.o",
+        "menubar.cpp.o",
+        "sch_edit_frame.cpp.o"
+      ]
+    }
+  },
+  "interface": {
+    "entry": "Finder in both actual editors",
+    "default": "Right of the canvas",
+    "window_points": [
+      [
+        1160,
+        720
+      ],
+      [
+        1400,
+        850
+      ]
+    ],
+    "normal_restart_remembered_hidden_and_width": {
+      "pcb_reopened_message_width": 362,
+      "schematic_reopened_message_width": 366
+    },
+    "coexisting_panels": [
+      "PCB Appearance and Layers",
+      "Schematic Hierarchy Navigator"
+    ],
+    "keyboard": "Canvas to Message with F6. The reply menu exposed Apply, Edit, Discard and findings. End and Return opened findings. The PCB composer retained typed b and native text Undo/Redo. Command+Return sent the pending request.",
+    "tail_follow": "Seven final PCB turns. An active check finished while reading the oldest turn. Its position and the composer rectangle stayed identical.",
+    "findings": "Deliberate expansion reveals the first lines above the composer. Background updates preserve the old viewport. The full wrapped schematic speaker, including Reference, was visible with the scrollbar present.",
+    "history_lifetime": "Current editor session",
+    "model_calls": 0,
+    "model_cost_usd": 0
+  },
+  "pcb": {
+    "fixture": "MIT PushButtonLed, previously studied",
+    "opened_seconds": 5.593,
+    "checked_first_request": "Move R2 Reference left by 0.50 mm",
+    "revised_request": "Move R2 Reference left by 0.25 mm",
+    "selection_staleness": [
+      "Needs a fresh check",
+      "The selection or view changed. Check the selection and send again."
+    ],
+    "selection_staleness_edition": "Earlier installed shared control 002",
+    "manual_edit_staleness": [
+      "Needs a fresh check",
+      "The open design changed. Review your draft and send it again."
+    ],
+    "two_approved_changes": "R2 from X 28.50 to 28.25 mm. C1 from X 28.00 to 28.25 mm via Move controls and Use move.",
+    "approval": "Separate explicit Apply for each checked turn. KiCad-native Undo and Redo verified. An undone state withheld Save project copy.",
+    "readback": {
+      "source_sha256": "a85c5b499b7803d184ec34ef396746afcd16c0557166bd63d7675beb7b61f7a3",
+      "delivered_sha256": "6518b1904fde0e0a8cac90961405d772cdcc9521551a490a2aec682a51f0d2e4",
+      "local_label_x_mm": {
+        "R2": [
+          "-1.095",
+          "-1.345"
+        ],
+        "C1": [
+          "-2",
+          "-1.75"
+        ]
+      },
+      "unchanged_sidecars": 4,
+      "original_files": 5,
+      "segments": 30,
+      "zones": 1,
+      "complete_tree_equal_after_declared_changes": true,
+      "same_complete_tree_as_independently_verified_delivery": true,
+      "all_original_files_rechecked": true
+    },
+    "unrelated_edit": "Operator title-block note persisted in the separate five-file project.",
+    "native_checks": {
+      "R2_after_manual_edit": {
+        "send_to_ready_seconds": 6.846,
+        "native_process_wall_seconds_sum": 5.709,
+        "native_child_cpu_seconds_sum": 18.373,
+        "checked_candidate_sha256": "a940ee7d0a7588aaec3e87708bf098b14c4a670f26a89228ad1b9881cb13ce38"
+      },
+      "C1_from_controls": {
+        "send_to_ready_seconds": 7.181,
+        "native_process_wall_seconds_sum": 5.948,
+        "native_child_cpu_seconds_sum": 17.623,
+        "checked_candidate_sha256": "264ae174d7fb6cf73e6f567f8e5d2f7cb0e7b5578650ec113b1df05ccd8cc509"
+      }
+    },
+    "refusal": "KiCad found a new silkscreen clearance warning at X 28.25, Y 41.90 mm. Choose another label position.",
+    "refusal_seconds": 8.311,
+    "active_stop_seconds": 0.662,
+    "recovery": "Fresh leftward 0.10 mm proposal reviewed and discarded. A separate two-turn walkthrough shows Stop followed by a fresh ready proposal in the same visible PCB thread.",
+    "two_controls_while_worker_active_seconds": 0.06
+  },
+  "schematic": {
+    "fixture": "Bundled owned-placement-ordinary",
+    "opened_seconds": 5.37,
+    "revised_request": "J1 Reference right, revised from 0.50 to 0.25 mm",
+    "native_check": {
+      "send_to_ready_seconds": 6.737,
+      "native_process_wall_seconds_sum": 5.756,
+      "native_child_cpu_seconds_sum": 18.216,
+      "checked_candidate_sha256": "cd6a7c590f365693f0f249fb7518bce1fd1e3b1d138e0d7e4ae5f8f0ebe4a756"
+    },
+    "readback": {
+      "entire_sheet_except_J1_reference_x_equal": true,
+      "before_anchor_iu": [
+        406400,
+        406400
+      ],
+      "after_anchor_iu": [
+        408900,
+        406400
+      ],
+      "J2_before_and_after_font_mils": 60,
+      "protected_bundled_files": 3,
+      "complete_netlist_and_erc_equal": true,
+      "warnings": {
+        "footprint_link_issues": 6,
+        "lib_symbol_issues": 6
+      },
+      "ignored": [
+        "footprint_filter",
+        "four_way_junction",
+        "single_global_label",
+        "simulation_model_issue"
+      ],
+      "checked_candidate_sha256": "cd6a7c590f365693f0f249fb7518bce1fd1e3b1d138e0d7e4ae5f8f0ebe4a756",
+      "native_saved_sha256": "5b76ed6be999e9929d2ae4ac89dcc3c81679ca9443c0b8abef52929084c8ec1d",
+      "full_saved_tree_equals_checked_candidate": true
+    },
+    "approval": "Applied in the open editor. Native Undo and Redo verified against the full live sheet. Native Save persisted the private example.",
+    "refusal": "Edit the distance in “Move J1 Reference right by 0.25 mm”. Use 0.0001 to 0.5 mm.",
+    "active_stop_seconds": 0.119,
+    "recovery": "Fresh 0.10 mm move became reviewable, keyboard revealed its findings, selecting J2 invalidated the proposal and restored its draft.",
+    "changed_selection_during_separate_live_check": {
+      "new_selection": "J2 Reference shown in native status bar",
+      "request_creation_to_cancel_signal_seconds": 0.34,
+      "late_approval": false
+    }
+  },
+  "retained_failures": [
+    "An early native build interpreted b in Message as PCB Fill Zones. Original files remained intact. The final build delivered text to the composer and kept the board clean before Send.",
+    "The installer refused edition 003 because its direct CoreGraphics dependency failed the pinned mapping. Both preceding modules and the signed edition were restored. The final build uses the existing AppKit path.",
+    "Visual review caught a clipped schematic selection name at laptop width and findings opening beneath the composer. Both were corrected and inspected in the final installed editors."
+  ],
+  "operator_observations": [
+    "Native menu enablement and Save dialogs are asynchronous. The operator verified the actual control or existing dialog before proceeding.",
+    "After changing window size the native schematic canvas kept its zoom. View > Zoom to All Objects reframed the test sheet.",
+    "Verification requires the current document. A historical reply or saved original cannot authorize an edit."
+  ],
+  "boundaries": [
+    "One prepared Apple silicon Mac. No independent human usability, physical validation, Windows installation, general schematic editing or broadly capable language understanding established.",
+    "PCB editing requires the qualified saved project, native libraries and reference-label geometry. The schematic task is confined to J1 on the bundled sheet.",
+    "Screenshots and selected native records are retained locally."
+  ],
+  "screenshot_sha256": {
+    "before-pcbnew.png": "211a50dc58a0485c308c78c1ad30f9fe8a6aad9e1733d9262e0a81d9c93a4161",
+    "before-eeschema.png": "e197fcbff923369e102f6335832ec31eaf375246252c0758eaf3da33316efd2c",
+    "pcb-005-empty.png": "6dfb62e3b3a1687d73ac46ec26f87813cef4a2e60c781af7d9ecbbd0dc79f95d",
+    "pcb-005-running.png": "94b2af57537b3db0badc25aa981c5572dc9e5d765a04fe9d2e78a4c712d891da",
+    "pcb-005-first.png": "5c34803f2e7afeacbead4e3528362fe225ea70d902176f2f37d8c52058d9b35a",
+    "pcb-005-delivery.png": "15f71c195c13e6b768a8e89fb41d5b090f77df88c07e12a10142f43acdb1db48",
+    "pcb-005-applied.png": "e2f055f9b20c26cb0f571e0ea3e8f059019d29b1995b4a47514d04c60a9d9cc6",
+    "pcb-005-refused.png": "33801c563fc6e9c805a00d88c44016e03f2bf2b8f603c1e6ffa8ddef2f2b116f",
+    "pcb-005-recovery.png": "4f41b0752522ae5117e175bf286a98723aafe704ea167367f0b43af9871e53ca",
+    "pcb-005-findings.png": "0a81a23fb44acbd42401e24c27e76b335e81475285211ccafd3ca3fc95f91726",
+    "pcb-005-layout-restored.png": "39b6d5e6c12d185a39edf3598425dbef89f848dfd89b97540fcdeb4a238414f7",
+    "sch-005-empty.png": "bd06c3c95a377a1d92b396dc43b4d04ef0f823736f05733ac757e4166d3bc0b6",
+    "sch-005-running.png": "73b34a833eef350326dbe28b5d7aa2ae2193c2b212279bd03db31fef02a837ea",
+    "sch-005-reviewed.png": "d58e036bc801ec9ec08f98d44a58080f09eaf7f0ca10c9f0efc2d25bcacc95f5",
+    "sch-005-applied.png": "65414ba47fed07aab597149708e0ce4c737ac67ca94e8fb7e7c8f220bb1feb5c",
+    "sch-005-refused.png": "a134ebc4a46931518a1d4fe3e1ff89705bac1916fa54bdb0efa0bb9846d52f1e",
+    "sch-005-recovery.png": "2c9fd0e8f0128c257cf3914bccfa67cd54b6422afc74d506dc40ecc1002df424",
+    "sch-005-keyboard-findings.png": "27941468b9389abc5e445a4c47408d1971963d3f52aedb4c328264b47c812426",
+    "sch-005-coexist.png": "44b5f7794f11ced06adb8657eaf72365589c87fc3c6001fee4adf5352417628b",
+    "sch-005-canvas-change.png": "2128f2bf537dd363e51fb540a58c88b054283748bd309ed759a1440540e19be4",
+    "pcb-005-recovery-tail.png": "ec2014a90122f6c7f8a17ec848af94fe0dbe9200baddc9b7507c99895306f233"
+  }
+}

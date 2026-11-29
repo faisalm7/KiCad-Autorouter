@@ -5,20 +5,32 @@
 On the prepared Apple silicon Mac, open Finder, choose **Go → Go to Folder…**, enter `~/Applications`, and double-click **Copperpath Editors**. The app contains its own KiCad 10.0.8 editors, stock validator, Python and libraries. First launch creates a private profile under `~/Library/Application Support/Copperpath Editors/sessions`.
 
 - **Choose a PCB project…** opens a saved `.kicad_pro` or `.kicad_pcb`. Close that project in any other editor first. Keep the matching PCB, project and root schematic together, with their original files and rules. The checked label move supports flat projects, shipped libraries and design files up to 512 KiB each.
-- Select a visible front-silkscreen reference on an unlocked, unrotated front footprint. Choose the direction and distance, then **Check move**. Inspect the canvas preview and findings before **Apply checked move**. **Undo** and **Redo** operate on the live document. **Save project copy…** keeps the source protected. Choose a different existing parent folder and keep the offered board name. Reopen the `.kicad_pro` in the new project folder to continue. [PCB walkthrough and measured result](installed-native-journey.md)
+- Select a visible front-silkscreen reference on an unlocked, unrotated front footprint. In **Message**, enter `Move selected left by 0.25 mm` and choose **Send**. For ordinary controls, open **Move controls…**, choose a direction and distance, then **Use move**. Both paths put the request through the same KiCad checks. The amber outline shows the proposed position. **Apply move**, **Edit request** and **Discard** belong to that reply. **Show findings** opens its detailed results. Use **Save project copy…** to keep approved work in a separate folder. The original board and its project files stay protected. [Licensed PCB task](installed-native-journey.md)
 - **Try the schematic** opens a private copy of the bundled project for the checked J1 Reference move. Each launch has its own session. If the app reports changed editor tools or a missing library, close it and reopen a complete verified copy. A project-specific library refusal means this validator cannot check that design with its shipped tables. [Supported schematic task](native-editor-foundation.md)
 
 Copperpath keeps one editor per Finder session. If you open a second project, the app tells you to return to the first editor, save the work you want and close its window. A checked proposal remains bound to its original document. [Installed handoff](../evidence/installed-native-finder-handoff-001.json)
 
+## Use the conversation
+
+The project, editor and selected item appear above the thread. The pane understands local move commands. On the bundled schematic, select J1 or its Reference text and enter `Move J1 Reference right by 0.25 mm`. The check compares the current and proposed sheet, including the netlist and electrical rule check. **Save** in KiCad keeps changes to this session’s example.
+
+**Enter** adds a line. **Command+Enter** sends. **Stop** cancels a running check. Editing a request or changing the design retires its preview. Review the draft and send it again. Completed and stopped turns remain in the thread while the editor is open.
+
+Press **F6** on the canvas to focus **Message**. Press **F6** in the composer to reach the latest reply’s actions. When a native action menu appears, choose with the arrow keys and **Return**. **Escape** dismisses it. **Command+Z** in the composer edits the draft. Use KiCad’s **Edit** menu for design history.
+
+**View → Panels → Copperpath** hides or reopens the conversation. Drag the divider beside the canvas to resize it. The PCB and Schematic Editors remember their layouts separately. Native **Edit → Undo** and **Redo** show the action they will perform. **Verify after Undo or Redo** checks the design against the recorded states for the selected item.
+
 ## Recreate an application from the prepared Mac
 
-The installed candidate pairs the verified PCB module from build 005, the corrected schematic module from build 007 and the updated Finder entry on macOS 27.2.1 arm64. Its host verification covered 119 private native images, 805 files, worker Python 3.11.9 and the stock 10.0.8 validator with development paths denied. These three on-disk hashes match its installation receipt. The earlier two-label walkthrough has its own build identities. [First delivery receipt](../evidence/installed-native-workspace-001.json)
+The installed conversation edition uses KiCad 10.0.8 on macOS 27.2.1 arm64. Three dependent translation units were rebuilt in each editor from the same shared pane source. Its host verification covered 119 private native images, 805 files, worker Python 3.11.9 and the stock 10.0.8 validator with development paths denied. These three on-disk hashes match its installation receipt. The earlier two-label walkthrough has its own build identities. [First delivery receipt](../evidence/installed-native-workspace-001.json)
 
-| Installed file relative to `Contents` | Installed SHA-256 |
+| Installed component | Installed SHA-256 |
 | --- | --- |
-| `Resources/host-manifest.json` | `12e2e9dceebe3ab5dd986489513e8ae01d6e4c28087b7d9e3995b0c2cba3ab82` |
-| `Resources/Copperpath/edition.json` | `7d147d763c06b381d442817dede21255b20833635216426b3ab28b63d811789b` |
-| `MacOS/CopperpathEditors` | `65f76e660714c7654df68fa199d92f238691849ef1869eea8eb5eeda5622c7da` |
+| `Resources/host-manifest.json` | `2c53b7216649de7c8e2e2a7ce425f3605cbd50d7be269063c9870f2edccf15f0` |
+| `Resources/Copperpath/edition.json` | `5838fc5a0ccccb23def91100121f68a4f8c24e6215156308d808cf434781a0af` |
+| `MacOS/CopperpathEditors` | `a4154d26585bcc466a79801796a9c6e74514adaefa24cb6db95b6d36f686e172` |
+| PCB module | `a93222d7bc78237cab939185b59c00c0a68a5f6d6b4b29731a534e9b7ce26751` |
+| Schematic module | `9b5c1903955fbe167f05617461b7dc7b04f54f326d8e56267ba95331969b70ae` |
 
 Use the prepared checkout with its CPython 3.11.9, private wxWidgets build, configured KiCad build, compiler outputs, development libraries and official 10.0.8 application or pinned disk image. The destination must be a fresh `.app` in an existing user-owned folder outside the checkout. The first plan measured 5.11 GB of vendor data and required 8.72 GB free including reserve. Run `plan` for the actual inputs and use the shared engineering lane for staging. [Preparation and verification](../experiments/native_editor_v1/installed_host.py)
 
@@ -31,14 +43,14 @@ import json, subprocess, sys, tempfile
 from pathlib import Path
 from experiments.native_editor_v1 import resources
 
-app = Path.home() / 'Applications/Copperpath Editors Candidate 007.app'
+app = Path.home() / 'Applications/Copperpath Conversation Candidate.app'
 receipts = Path(tempfile.mkdtemp(prefix='Copperpath-stage-', dir=Path.home()/'Library/Logs'))
-builds = Path('.runs/native-workspace-release-001')
+builds = Path('.runs/native-conversation-sidebar-001')
 inputs = [
-    '--pcb-module', builds/'modules-005/pcbnew/_pcbnew.kiface',
-    '--pcb-sha256', 'a4332606d313808aa05e55c96a527b5c4c33ba4efe565309625df7544e8f951a',
-    '--schematic-module', builds/'modules-007/_eeschema.kiface',
-    '--schematic-sha256', 'f6cdc1bfc0e0aeca8b15c5fb2144a1406f7f60b3db1ac068fe377d1565dd731d',
+    '--pcb-module', builds/'pcb-005/_pcbnew.kiface',
+    '--pcb-sha256', '93f40b983034a31d6dfc0492b62653ca99692c2aefd1449bc843fcd061710dae',
+    '--schematic-module', builds/'sch-005/_eeschema.kiface',
+    '--schematic-sha256', '6f33683aba9d67e74607fb7b5586fd714b31116adfafd4fd72f217d5a8d6ee0b',
 ]
 def record(name, module, *args):
     result = receipts/(name + '.json')
@@ -58,23 +70,24 @@ with resources.review_lane(receipts, Path('.runs/quality-experiment.lock'), lamb
 PY
 ```
 
-To return to the prior Finder launcher, close Copperpath and use the retained handoff transaction on this Mac. This keeps the corrected schematic and the qualified PCB module. The older Finder entry gives no visible explanation when a second project is requested. The restore command verifies the saved modules, runtime, launcher and signature before reporting completion. [Maintenance implementation](../experiments/native_editor_v1/install_workspace.py)
+To roll back only this conversation update on the prepared Mac, close Copperpath. The retained transaction contains the preceding signed editor pair and Finder edition. Recovery checks the application identity and the **original** manifest and edition listed in that transaction. [Maintenance implementation](../experiments/native_editor_v1/install_workspace.py)
 
 ```sh
 .venv/bin/python -B -m experiments.native_editor_v1.install_workspace \
   "$HOME/Applications/Copperpath Editors.app" --restore \
-  --host-manifest-sha256 12e2e9dceebe3ab5dd986489513e8ae01d6e4c28087b7d9e3995b0c2cba3ab82 \
-  --edition-sha256 7d147d763c06b381d442817dede21255b20833635216426b3ab28b63d811789b \
-  --retain "$PWD/.runs/native-workspace-release-001/installation-001/finder-008"
+  --host-manifest-sha256 999736069087c423d4ce4ed916e7859aa756fe3c5de11ae0ac73e01e2f23a71f \
+  --edition-sha256 66774298278b3d0f67c2f1b5b192d146680d70c667dd679203e842a8e9261d08 \
+  --retain "$PWD/.runs/native-conversation-sidebar-001/install-005/transition"
 ```
 
-## Rebuilding from source and distributing a binary
+## Source and binary distribution
 
 Both patches apply to the clean KiCad index at `e432beac2668303194ba2040274f9e5efe773fc0`. For a fresh **dedicated** upstream checkout at that revision, apply them and the tracked native headers with `.venv/bin/python -B -m experiments.native_editor_v1.stage_kicad_source "$PWD/.tools/kicad-copperpath-10.0.8"`. The wxWidgets revision is `0bb586c9a69cc12cd87caef874880293e55d93db`. [Source patcher](../experiments/native_editor_v1/stage_kicad_source.py) · [Toolchain record](native-editor-foundation.md)
 
-To rebuild an editor module against the provisioned CMake tree, choose a fresh directory under `.runs`. The command below verifies the original build, stages the patches from upstream Git objects, checks the recorded dependencies of every linked translation unit, compiles the affected files and writes a detached module and receipt. The installed correction required both `eeschema_config.cpp` and `sch_edit_frame.cpp`. [Module rebuild](../experiments/native_editor_v1/rebuild_module.py)
+To rebuild an editor module against the provisioned CMake tree, choose a fresh directory under `.runs`. The command below verifies the original build, stages the patches from upstream Git objects, checks the recorded dependencies of every linked translation unit, compiles the affected files and writes a detached module and receipt. The conversation update compiled three affected translation units in each editor. Build both modules for a shared-pane change. [Module rebuild](../experiments/native_editor_v1/rebuild_module.py)
 
 ```sh
+.venv/bin/python -B -m experiments.native_editor_v1.rebuild_module pcbnew "$PWD/.runs/pcb-rebuild"
 .venv/bin/python -B -m experiments.native_editor_v1.rebuild_module eeschema "$PWD/.runs/schematic-rebuild"
 ```
 
