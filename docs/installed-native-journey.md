@@ -1,5 +1,14 @@
 # Repeated changes in the native editor
 
+## Repair a gap on the open board
+
+1. Open the closed, saved project with **Copperpath Editors**. Select a pad or a straight track on the unfinished net. The pane shows the selected net.
+2. Choose **Finish gaps**. The editor draws the proposed copper at its actual width. Read the change in open connections and choose **Show findings** for the full review. **Stop** cancels an active check.
+3. Choose **Apply copper** when the preview matches your intent. Use KiCad’s **Edit → Undo** or **Redo** to reverse or reinstate that approved addition.
+4. Choose **Save project copy…** to keep the result in a separate folder. A change to the board or project can invalidate a preview. Review the current selection and send it again to get a fresh check.
+
+On the licensed DS18B20 example, the open count went from one to zero and ten inherited warnings remained. A second KiCad check examined the five stored silkscreen outlines and found two warnings the stock check missed. Both sets remained visible. More extensive routing is available in the separate saved-project workflow. [Installed results and support limits](../evidence/installed-native-selected-net-001.json)
+
 ## Use the native workspace
 
 Open **Copperpath Editors** from Finder. Choose a saved PCB project with its matching board and schematic, or choose **Try the schematic** to open a disposable copy of the bundled example. The selected design opens in KiCad’s editor. Copperpath stays beside its canvas.

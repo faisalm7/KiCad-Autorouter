@@ -1,6 +1,6 @@
 # Current state
 
-**Native selected-net routing under qualification.** The first installed DS18B20 trial recognized the selected signal and refused routing before starting a worker. A separate save check caught regenerated silkscreen artwork. Closing the owned editor then exposed a settings-lifetime crash. The original four project files and the unsaved-title capture survived. Corrections to width handling, artwork readback and editor shutdown are built for the same frozen task. [Workflow and acceptance](docs/native-engineering-workflow.md)
+**Native selected-net repair verified.** In the installed macOS PCB Editor, **Finish gaps** closed the selected DS18B20 signal with one 2.2 mm track. The checked preview took 13.31 s. Native Undo and Redo, cancellation, rollback before commit and independent readback passed. The four original files, all 26 old tracks, five silkscreen outlines and an unrelated unsaved title were preserved. Ten inherited warnings remain visible. Initial editions exposed width, artwork and shutdown defects. [Installed result, failures and scope](evidence/installed-native-selected-net-001.json)
 
 On the saved-toolchain comparison, Freerouting 2.5.0 and 2.6.0 both completed both frozen routing tasks. Version 2.6.0 left a dangling-track warning on DS18B20. Both EEPROM results retain 16 field-mismatch warnings that block current delivery. Keep the pinned engine. [Results](evidence/native-engineering-engine-pair-001.json)
 

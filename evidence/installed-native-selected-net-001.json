@@ -1,0 +1,347 @@
+{
+  "schema": 1,
+  "task": "Finish the selected /SIG gap in the open DS18B20 PCB from its right-hand conversation.",
+  "source_checkpoint": "a9cc1ebc0b117286457a26640235852be093ba7e",
+  "protocol_sha256": "dc347028214308f21d765c88ad2f1ff1f6b017bf25e4d7d6ebe8eb0ada948bca",
+  "board": {
+    "repository": "https://github.com/ampnics/DS18B20",
+    "revision": "c5420f538a77e0af03974031a5ee1c36a5b5e0a1",
+    "license": "MIT",
+    "family": "Previously studied DS18B20, first native additive-copper workflow."
+  },
+  "platform": "Development Mac, Apple silicon, macOS 27.2.1, private Copperpath Editors edition of KiCad 10.0.8",
+  "host_manifest_sha256": "8a5d9fbc13a4fe276742d88b7c39f1615314e96368c93a5ea56481eb75c6ff2c",
+  "edition_sha256": "4a99a483dcec5a05ec2e88a77772d3ef72cea3f7a2c4608a60aec9343879f79c",
+  "module_sha256": {
+    "pcbnew": "eabd07ed71e4fed99e255542bf5c959a641ce09998c781a2614813a3afea874c",
+    "eeschema": "65c4f6e5176381f7cb3d814bac2b6571a1ca5f77aad16ffa2a6fa08c1466d686"
+  },
+  "matched_cli_sha256": "159d602a272c4e17842b0fccd99ee92cb33d8080477d1fd9ad16ab3086df770f",
+  "selected": "An existing named F.Cu track selected on the canvas. Local Finish gaps command; no model request.",
+  "changes": {
+    "original_tracks_preserved": 26,
+    "original_signal_tracks_preserved": 8,
+    "new_tracks": [
+      {
+        "uuid": "c8ddfe39-f9f2-53e9-afc9-6ad91a2cc616",
+        "start": [
+          148300000,
+          97400000
+        ],
+        "end": [
+          148300000,
+          95200000
+        ],
+        "layer": "F.Cu",
+        "width": 300000,
+        "net": "/SIG"
+      }
+    ],
+    "coordinate_units": "nm",
+    "added_length_mm": 2.2,
+    "new_vias": 0,
+    "source_opens": 1,
+    "final_opens": 0,
+    "all_four_original_files_sha256": {
+      "D18BS20.kicad_pcb": "22791d9b97ac80eeca9fee57a2a8e04d85821ee68e70fcb532f72ab606bfb776",
+      "D18BS20.kicad_pro": "e6343efeaf6ee42a2d6f6a78b06780d6d1855271be9b4eaed0121bdc70a53924",
+      "D18BS20.kicad_sch": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a",
+      "D18BS20.kicad_prl": "4c5470c0b19738593564947670c111aca22badbc28229ba0e38ceb5262fb8dbe"
+    },
+    "checked_candidate_sha256": "f55c625fd34c6470012f907b96a7fcd43ae1cd6982a48060aa52f1b0958fdcab",
+    "delivered_pcb_sha256": "518da48fec629069b2e5df00eba6473a7bd4ee3582310163b40c47acd1e94023",
+    "retained_unsaved_board_title": "DS18B20 reviewed with original lettering",
+    "byte_identical_saved_sidecars": 3,
+    "original_literal_outline_hashes": {
+      "0f5f42ac-050d-4ac4-a52a-46c891837185": "3da43c33acc78bce5cc92085f711ebca94555f69cfac000b1773f8d303eb1be5",
+      "743d8895-3fc5-4b5e-968b-1098e6cd7935": "8fe5838fd52c857ee920dd3409b24ccf851c3039c64c2a72db8543ee0e47a6a8",
+      "ada122f8-caac-40ca-ba09-396f42de0ff5": "d133827830f447f7ab29c343008577d29dd84e4851e7a435cf1800235ace7557",
+      "c4938c9b-dc87-41df-b88d-3db4a9f6c2e8": "54cd71324847438e7b6ae1cd3ce2d08192b9a789717317f04502381b24c63030",
+      "d6685f69-5107-49f1-a466-1ee7baa97c57": "ba6eceec594a499390e43ca0bf412eb4e89835c3c970b5c0b2446859669d059e"
+    },
+    "retained_legacy_model_paths": 4
+  },
+  "validation": {
+    "stock": {
+      "source": {
+        "opens": 1,
+        "blocking": 0,
+        "warnings": 10,
+        "parity": 0,
+        "exclusions": 0,
+        "configured_ignored_checks": [
+          {
+            "description": "Footprint component type doesn't match footprint pads",
+            "key": "footprint_type_mismatch"
+          },
+          {
+            "description": "Footprint doesn't match symbol's footprint filters",
+            "key": "footprint_filters_mismatch"
+          },
+          {
+            "description": "Footprint has no courtyard defined",
+            "key": "missing_courtyard"
+          },
+          {
+            "description": "NPTH inside courtyard",
+            "key": "npth_inside_courtyard"
+          },
+          {
+            "description": "PTH inside courtyard",
+            "key": "pth_inside_courtyard"
+          },
+          {
+            "description": "Track endpoint not centered on via",
+            "key": "track_not_centered_on_via"
+          },
+          {
+            "description": "Tuning profile track geometries",
+            "key": "tuning_profile_track_geometries"
+          }
+        ],
+        "warning_types": {
+          "lib_footprint_mismatch": 3,
+          "silk_overlap": 1,
+          "silk_edge_clearance": 4,
+          "track_dangling": 2
+        },
+        "reviewed_report_sha256": "1884caca670d5785fbc1945b0c65862819c1499593c3a0312fce0b62d4922f6c",
+        "independent_report_sha256": "506468b555c478750fecf86ae4183c008c7a12a282dfe25206951f2de73faafd",
+        "validation_wall_seconds": 2.802,
+        "child_cpu_seconds": 8.791,
+        "sampled_peak_group_rss_bytes": 1616822272
+      },
+      "candidate": {
+        "opens": 0,
+        "blocking": 0,
+        "warnings": 8,
+        "parity": 0,
+        "exclusions": 0,
+        "configured_ignored_checks": [
+          {
+            "description": "Footprint component type doesn't match footprint pads",
+            "key": "footprint_type_mismatch"
+          },
+          {
+            "description": "Footprint doesn't match symbol's footprint filters",
+            "key": "footprint_filters_mismatch"
+          },
+          {
+            "description": "Footprint has no courtyard defined",
+            "key": "missing_courtyard"
+          },
+          {
+            "description": "NPTH inside courtyard",
+            "key": "npth_inside_courtyard"
+          },
+          {
+            "description": "PTH inside courtyard",
+            "key": "pth_inside_courtyard"
+          },
+          {
+            "description": "Track endpoint not centered on via",
+            "key": "track_not_centered_on_via"
+          },
+          {
+            "description": "Tuning profile track geometries",
+            "key": "tuning_profile_track_geometries"
+          }
+        ],
+        "warning_types": {
+          "lib_footprint_mismatch": 3,
+          "silk_overlap": 1,
+          "silk_edge_clearance": 4
+        },
+        "reviewed_report_sha256": "065f0ebb4c63b4ece7ad649f32accb47190d1f07903d5488ca855a84d43f4f35",
+        "independent_report_sha256": "5d5c2ef6809d5ccd9294a47af4ed5ac4657a10198af3e95eeb218ea182372d2f",
+        "validation_wall_seconds": 3.069,
+        "child_cpu_seconds": 9.712,
+        "sampled_peak_group_rss_bytes": 1601142784
+      }
+    },
+    "original_outlines": {
+      "source": {
+        "opens": 1,
+        "blocking": 0,
+        "warnings": 12,
+        "parity": 0,
+        "exclusions": 0,
+        "configured_ignored_checks": [
+          {
+            "description": "Footprint component type doesn't match footprint pads",
+            "key": "footprint_type_mismatch"
+          },
+          {
+            "description": "Footprint doesn't match symbol's footprint filters",
+            "key": "footprint_filters_mismatch"
+          },
+          {
+            "description": "Footprint has no courtyard defined",
+            "key": "missing_courtyard"
+          },
+          {
+            "description": "NPTH inside courtyard",
+            "key": "npth_inside_courtyard"
+          },
+          {
+            "description": "PTH inside courtyard",
+            "key": "pth_inside_courtyard"
+          },
+          {
+            "description": "Track endpoint not centered on via",
+            "key": "track_not_centered_on_via"
+          },
+          {
+            "description": "Tuning profile track geometries",
+            "key": "tuning_profile_track_geometries"
+          }
+        ],
+        "warning_types": {
+          "lib_footprint_mismatch": 3,
+          "silk_overlap": 1,
+          "silk_edge_clearance": 4,
+          "text_thickness": 2,
+          "track_dangling": 2
+        },
+        "reviewed_report_sha256": "ce54a1114a54ca3bb0cfb38cbaec8077b5d184abadcf74d3bf12f8f3992d162b",
+        "independent_report_sha256": "59a028446aea54259f41711281fa6ebbc84132b8a8e482051af577d3aff13251",
+        "validation_wall_seconds": 3.266,
+        "child_cpu_seconds": 8.987,
+        "sampled_peak_group_rss_bytes": 1616396288
+      },
+      "candidate": {
+        "opens": 0,
+        "blocking": 0,
+        "warnings": 10,
+        "parity": 0,
+        "exclusions": 0,
+        "configured_ignored_checks": [
+          {
+            "description": "Footprint component type doesn't match footprint pads",
+            "key": "footprint_type_mismatch"
+          },
+          {
+            "description": "Footprint doesn't match symbol's footprint filters",
+            "key": "footprint_filters_mismatch"
+          },
+          {
+            "description": "Footprint has no courtyard defined",
+            "key": "missing_courtyard"
+          },
+          {
+            "description": "NPTH inside courtyard",
+            "key": "npth_inside_courtyard"
+          },
+          {
+            "description": "PTH inside courtyard",
+            "key": "pth_inside_courtyard"
+          },
+          {
+            "description": "Track endpoint not centered on via",
+            "key": "track_not_centered_on_via"
+          },
+          {
+            "description": "Tuning profile track geometries",
+            "key": "tuning_profile_track_geometries"
+          }
+        ],
+        "warning_types": {
+          "lib_footprint_mismatch": 3,
+          "silk_overlap": 1,
+          "silk_edge_clearance": 4,
+          "text_thickness": 2
+        },
+        "reviewed_report_sha256": "9b4350942680306cf4d77007c11208513e0ccaee315db5ad6d61d6c098a60643",
+        "independent_report_sha256": "bba8cdf43ff9d2bbdf9a387a0baf6b8ce79cd87b8a70462326b0c70d5e87aa03",
+        "validation_wall_seconds": 2.651,
+        "child_cpu_seconds": 8.393,
+        "sampled_peak_group_rss_bytes": 1616199680
+      }
+    },
+    "remaining_findings_in_review": 10,
+    "substitutions": [
+      {
+        "requested": "IBM Plex Mono SemiBold",
+        "replacement": "Skia Bold"
+      },
+      {
+        "requested": "Segoe UI Black",
+        "replacement": "Skia Bold"
+      }
+    ],
+    "independent_result_sha256": "a9fdf3b202c48dc35b453d21d139628a9e85cf1ad1fb3ebf009721ad817d4ad4",
+    "independently_verified": "All original objects, ordered polygons including five stored text outlines, four legacy model references, and 26 tracks. Reverse the approved additions and declared title edit to recover original semantics after stock 10.0.8 format conversion. Exact fresh Native findings for both checkers."
+  },
+  "safety": {
+    "dirty_before_proposal": true,
+    "canvas_preview": true,
+    "approval_and_native_history": [
+      "Applied in this editor",
+      "Original copper restored",
+      "Applied in this editor"
+    ],
+    "originals_preserved_on_normal_exit": true,
+    "cancelled_at": "Second native validator, source stage. Cancel marker seen. No approval or late checked result.",
+    "cancel_from_start_seconds": 7.812,
+    "no_late_result": true,
+    "earlier_held_controls_on_same_transaction_code": [
+      "Intervening board title edit invalidated Apply.",
+      "An already-complete selected net refused a second addition."
+    ],
+    "forced_failure": "Isolated signed editor with a qualification-only abort after registering a new track, before publishing. Full board readback matched before and after. Only native Undo Page Settings remained. The unrelated title survived.",
+    "failed_transaction_state_sha256": "cfa5330a8c8569c64b00e14cc75f3afdadb9d3eeff4067e5d20ead9898882945",
+    "rollback_source_untouched": true,
+    "artwork_negative": "Four stored vertices were changed in a separate fixture. A clear outline produced no intersection. The modified contour produced one native silk_overlap against the same fixed segment."
+  },
+  "interactions": {
+    "operator": "Exact-window Accessibility automation exercising actual installed controls. No independent human evaluation.",
+    "laptop_logical_pixels": [
+      1160,
+      720
+    ],
+    "finder_open_seconds": 7.337,
+    "checked_positive_preview_seconds": 13.307,
+    "apply_readback_seconds": 0.089,
+    "save_with_dialog_seconds": 4.13,
+    "independent_final_readback_seconds": 13.446,
+    "full_measured_finder_to_save_seconds": 53.065,
+    "actual_finder_to_final_independent_receipt_seconds": 169.127,
+    "recorded_actions_from_open_through_save": [
+      "File → Page Settings...",
+      "Enter request or refine setting",
+      "OK",
+      "an existing signal track",
+      "Track [/SIG] on F.Cu, length 1.2750 mm",
+      "Finish gaps",
+      "Stop",
+      "Finish gaps",
+      "Show findings",
+      "Apply copper",
+      "Edit → Undo Copperpath Finish gaps",
+      "Edit → Redo Copperpath Finish gaps",
+      "Hide findings",
+      "Save project copy…",
+      "Choose separate destination",
+      "Save",
+      "OK"
+    ],
+    "measurement_notes": "17 logged control actions include the deliberately unrelated title, Stop, Undo/Redo and findings disclosure. The Finder entry, window resizing, front-layer shortcut, and navigation within the save panel are additional setup/low-level inputs. The intervals include operator and instrumentation gaps. Independent readback was interrupted by diagnosing an incidental preferences rewrite in detached stock upgrade. No natural human task time inferred.",
+    "observed_copper_repairs": 0,
+    "ui_control_issue": "One accessibility press on Save returned an error after opening its modal. The already-open dialog completed without a second press.",
+    "model_calls": 0,
+    "model_cost_usd": 0
+  },
+  "shared_native_regressions": {
+    "pcb": "U1 Reference moved left 0.25 mm on the routed disposable board, was applied and undone. F6 focused the composer; original route remained.",
+    "pcb_wait_seconds": 13.629,
+    "schematic": "Separate Finder launch. J1 Reference moved right 0.5 mm in the bundled sheet, was applied, undone and redone. F6 focused the composer. The editor closed normally.",
+    "schematic_wait_seconds": 7.303
+  },
+  "retained_failures": [
+    "First installed request refused the active connected-width policy. First save refused after the reader regenerated five stored outlines; closing the owned session exposed a native settings lifetime crash.",
+    "The next edition passed selected-net Apply/Undo/Redo and separate save. Its independent readback found different silkscreen warnings under two font substitution contexts. Its U1 move previewed but Apply refused due to detached track order.",
+    "An ABI-mismatched checker probe aborted at process exit. A matched upstream CLI was rebuilt and tested against a positive/negative stored-outline pair.",
+    "The first final-edition independent check matched both native reviews. The stock format converter also changed five default UI preference keys in its private scratch .kicad_prl. Final independent conversion denied writes to the three sidecars and verified the entire saved result. No original or delivered sidecar changed."
+  ],
+  "scope": "One previously exposed single-sheet board, one selected named net and one checked local repair. The separate saved-project workflow uses Freerouting for broader routing. Custom rules, project-local libraries, additional geometry and larger designs require additional support. Independent installation, Windows, human engineering review and physical qualification remain open."
+}
