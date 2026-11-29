@@ -26,9 +26,8 @@ inline void CheckRules( PCB_EDIT_FRAME& frame )
     auto& settings = board.GetDesignSettings();
     Require( LoadedPcbRoutePolicyMatches( frame ),
              "Finish gaps needs the saved Default netclass and the rules loaded with this PCB. Check Board Setup and reopen the saved project." );
-    Require( settings.UseNetClassTrack() && !settings.m_TempOverrideTrackWidth
-             && !settings.m_UseConnectedTrackWidth,
-             "Choose netclass track width in the PCB Editor before using Finish gaps." );
+    Require( settings.UseNetClassTrack() && !settings.m_TempOverrideTrackWidth,
+             "Finish gaps supports the netclass width and automatic connected-track width. Clear a custom track size before checking this net." );
     Require( board.Zones().empty(),
              "Finish gaps in the editor currently supports boards without zones or rule areas. Use the saved-project workflow for this board." );
     Require( !settings.GetTeadropParamsList()->GetParameters( TARGET_TRACK )->m_Enabled,
@@ -176,6 +175,7 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
             { "target_id", selection }, { "parent_id", ( pad ? owner->m_Uuid : board->m_Uuid ).AsStdString() },
             { "target_kind", pad ? "pad" : "track" }, { "net", netName }, { "from_iu", origin },
             { "layer", Layer( layer ) }, { "netclass", "Default" }, { "width_iu", cls->GetTrackWidth() },
+            { "inherit_connected_width", settings.m_UseConnectedTrackWidth },
             { "min_width_iu", settings.m_TrackMinWidth }, { "clearance_iu", cls->GetClearance() },
             { "min_clearance_iu", settings.m_MinClearance }
         };
@@ -223,7 +223,10 @@ inline APPLY_RESULT ApplyPcbRoute( PCB_EDIT_FRAME& frame, const ROUTE& route,
         const auto fresh = CapturePcbRoute( frame, captured.revision.request );
         if( !fresh || !fresh->refusal.empty() || fresh->revision.document != captured.revision.document
             || fresh->revision.selection != captured.revision.selection || fresh->revision.saved != captured.revision.saved
-            || fresh->revision.live != bytes || fresh->reference != captured.reference || fresh->from != captured.from )
+            || fresh->reference != captured.reference || fresh->from != captured.from )
+            return false;
+        if( fresh->revision.live != bytes
+            && ( bytes == captured.revision.live || !SameDetachedPcb( fresh->revision.live, bytes ) ) )
             return false;
         auto request = nlohmann::json::parse( fresh->structuredRequest );
         request.at( "context" ).at( "revision_sha256" ) = frozenRequest.at( "context" ).at( "revision_sha256" );
@@ -246,7 +249,7 @@ inline APPLY_RESULT ApplyPcbRoute( PCB_EDIT_FRAME& frame, const ROUTE& route,
             return APPLY_RESULT::REFUSED;
         auto before = ReadBoard( checked.before );
         auto after = ReadBoard( checked.after );
-        if( SerializePcb( *before ) != captured.revision.live )
+        if( !SameDetachedPcb( SerializePcb( *before ), captured.revision.live ) )
             return APPLY_RESULT::REFUSED;
         auto* detachedNet = before->FindNet( net->GetNetname() );
         if( !detachedNet )
@@ -261,7 +264,9 @@ inline APPLY_RESULT ApplyPcbRoute( PCB_EDIT_FRAME& frame, const ROUTE& route,
         {
             const std::int64_t dx = std::abs( std::int64_t( segment.end[0] ) - segment.start[0] );
             const std::int64_t dy = std::abs( std::int64_t( segment.end[1] ) - segment.start[1] );
-            if( segment.layer != Layer( layer ) || segment.width < minimum || segment.start == segment.end
+            if( segment.layer != Layer( layer ) || segment.width < minimum
+                || ( !context.at( "inherit_connected_width" ).get<bool>() && segment.width != minimum )
+                || segment.start == segment.end
                 || ( dx && dy && dx != dy ) || !ids.insert( segment.uuid ).second
                 || !outline.Contains( segment.start[0], segment.start[1] ) || !outline.Contains( segment.end[0], segment.end[1] ) )
                 return APPLY_RESULT::REFUSED;

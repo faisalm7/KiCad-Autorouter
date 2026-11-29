@@ -126,7 +126,19 @@
 
          const int unresolved = DIALOG_MIGRATE_3D_MODELS::CountUnresolvedWrlReferences( this );
 
-@@ -1964,8 +2024,12 @@
+@@ -1935,6 +1995,11 @@
+                                                        unresolved ),
+                                              unresolved );
+
++            if( COPPERPATH_NATIVE::IsPcbReferenceTask() )
++                msg = wxString::Format( wxPLURAL( "Copperpath kept %d legacy 3D model reference. Review before 3D export.",
++                                                  "Copperpath kept %d legacy 3D model references. Review before 3D export.",
++                                                  unresolved ), unresolved );
++
+             wxHyperlinkCtrl* link = new wxHyperlinkCtrl( m_loadNoticeInfoBar, wxID_ANY,
+                                                          _( "Show options" ), wxEmptyString );
+
+@@ -1964,8 +2029,12 @@
      {
          m_infoBar->RemoveAllButtons();
          m_infoBar->AddCloseButton();
@@ -141,7 +153,7 @@
      }
 
      ReCreateLayerBox();
-@@ -2087,7 +2151,8 @@
+@@ -2087,7 +2156,8 @@
 
  void PCB_EDIT_FRAME::OnModify()
  {
@@ -150,7 +162,7 @@
      Kiway().LocalHistory().NoteFileChange( GetBoard()->GetFileName() );
      m_ZoneFillsDirty = true;
 
-@@ -2104,6 +2169,8 @@
+@@ -2104,6 +2174,8 @@
 
  void PCB_EDIT_FRAME::HardRedraw()
  {
@@ -502,3 +514,28 @@
      viewMenu->Add( showHidePanels );
 
      viewMenu->AppendSeparator();
+--- a/pcbnew/pcb_io/kicad_sexpr/pcb_io_kicad_sexpr_parser.cpp
++++ b/pcbnew/pcb_io/kicad_sexpr/pcb_io_kicad_sexpr_parser.cpp
+@@ -72,6 +72,7 @@
+ #include <string_utils.h>
+ #include <stroke_params_parser.h>
+ #include <wx/log.h>
++#include <wx/utils.h>
+ #include <progress_reporter.h>
+ #include <board_stackup_manager/stackup_predefined_prms.h>
+ #include <pgm_base.h>
+@@ -3944,8 +3945,12 @@
+     }
+     else
+     {
+-        // Hidden PCB text is no longer supported
+-        text->SetVisible( true );
++        // Hidden PCB text is no longer supported. In the protected session,
++        // setting an already-visible label clears its parsed outline glyphs.
++        wxString operation;
++        if( !text->IsVisible() || !wxGetEnv( wxS( "COPPERPATH_NATIVE_OPERATION" ), &operation )
++            || operation != wxS( "pcb.reference.translate" ) )
++            text->SetVisible( true );
+     }
+
+     return text.release();

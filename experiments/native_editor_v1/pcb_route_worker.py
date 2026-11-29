@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
+from math import isqrt
 from pathlib import Path
 import re
 import uuid
@@ -23,7 +24,7 @@ LAYERS = {'F.Cu', 'B.Cu'}
 REFUSE = native_action.SelectionRefusal
 CONTEXT_KEYS = {'operation', 'document', 'instance', 'sheet', 'revision_sha256', 'saved_sha256',
                 'target_id', 'parent_id', 'target_kind', 'net', 'from_iu', 'layer', 'width_iu',
-                'min_width_iu', 'clearance_iu', 'min_clearance_iu', 'netclass'}
+                'min_width_iu', 'clearance_iu', 'min_clearance_iu', 'netclass', 'inherit_connected_width'}
 
 
 def _context(project_files, board_name, captured, saved_pcb, request):
@@ -34,6 +35,8 @@ def _context(project_files, board_name, captured, saved_pcb, request):
     ctx = request['context']
     if type(ctx) is not dict or ctx.keys() != CONTEXT_KEYS or ctx['operation'] != OPERATION:
         raise REFUSE('Inspect the selected pad or track again in its editor.')
+    if type(ctx['inherit_connected_width']) is not bool:
+        raise REFUSE('Read the current connected-track width setting in the PCB Editor again.')
     if any(name.endswith('.kicad_dru') for name in project_files):
         raise REFUSE('This project has a custom rule file. Use the saved-project routing workflow.')
     doc = ctx['document']
@@ -99,7 +102,8 @@ def _pad_position(fp, pad):
     rotations = {0: (x, y), 90_000_000: (y, -x), 180_000_000: (-x, -y), 270_000_000: (-y, x)}
     if (angle not in rotations or pcb._value(fp, 'layer') != 'F.Cu'
             or pad[2] not in ('smd', 'thru_hole') or pad[3] not in ('rect', 'circle', 'roundrect', 'oval')
-            or sexpr.one(pad, 'padstack') is not None or sexpr.one(pad, 'offset') is not None):
+            or sexpr.one(pad, 'padstack') is not None or sexpr.one(pad, 'offset') is not None
+            or sexpr.one(sexpr.one(pad, 'drill', []), 'offset') is not None):
         raise REFUSE('This connection needs supported centered pads on front footprints at right-angle rotations.')
     dx, dy = rotations[angle]
     pos = cx + dx, cy + dy
@@ -117,6 +121,7 @@ class Contact:
     points: tuple
     width: int | None
     net_atom: str | None
+    pad_radius: int | None
 
 
 def _walk(tree):
@@ -167,7 +172,7 @@ def _contacts(tree, ctx):
             else:
                 raise REFUSE('A copper item has an unrecognized net assignment.')
         kind = 'track' if node[0] == 'segment' else node[0]
-        layers, points, width = frozenset(), (), None
+        layers, points, width, pad_radius = frozenset(), (), None, None
         parent = pcb._value(fp, 'uuid') if fp is not None else None
         if name == ctx['net']:
             if kind == 'track':
@@ -178,12 +183,20 @@ def _contacts(tree, ctx):
                     raise REFUSE('A track on the selected net has unsupported geometry.')
             elif kind == 'pad':
                 raw_layers = {sexpr.unquote(x) for x in sexpr.one(node, 'layers', [])[1:]}
-                layers = frozenset(LAYERS if '*.Cu' in raw_layers else LAYERS & raw_layers)
+                layers = frozenset(x for x in raw_layers if x.endswith('.Cu'))
+                if '*.Cu' in layers:
+                    layers |= LAYERS
                 if ctx['layer'] in layers:
                     points = (_pad_position(fp, node),)
+                    w, h = _xy(sexpr.one(node, 'size'))
+                    if min(w, h) <= 0:
+                        raise REFUSE('The selected net has a pad without a positive copper size.')
+                    # Enclose every supported pad shape at any rotation. A
+                    # possible off-center contact refuses width inheritance.
+                    pad_radius = (isqrt(w*w + h*h) + 2) // 2
             else:
                 raise REFUSE('This selected net includes a via, arc or custom copper object. Use the saved-project workflow.')
-        objects[uid] = Contact(kind, name, parent, layers, points, width, atom)
+        objects[uid] = Contact(kind, name, parent, layers, points, width, atom, pad_radius)
 
     for node in tree[1:]:
         if type(node) is not list or not node:
@@ -260,6 +273,48 @@ def _anchor(uid, objects, witness, source, ctx):
     return loose[0]
 
 
+def _within_track_radius(point, track, radius):
+    """Exact finite-centerline distance test for an enclosing pad/track radius."""
+    (ax, ay), (bx, by) = track.points
+    dx, dy = bx - ax, by - ay
+    px, py = point[0] - ax, point[1] - ay
+    projection, length_squared = px*dx + py*dy, dx*dx + dy*dy
+    if projection <= 0:
+        return px*px + py*py <= radius*radius
+    if projection >= length_squared:
+        return (px-dx)**2 + (py-dy)**2 <= radius*radius
+    return (px*dy-py*dx)**2 <= radius*radius*length_squared
+
+
+def _route_width(pair, objects, ctx):
+    widths = set()
+    for item in pair:
+        end = objects[item['uuid']]
+        if end.kind == 'track':
+            widths.add(end.width)
+            continue
+        center, = end.points
+        for track in objects.values():
+            if track.kind != 'track' or track.net != end.net:
+                continue
+            if '*.Cu' not in end.layers and not (track.layers & end.layers):
+                continue
+            if center in track.points and ctx['layer'] in track.layers:
+                widths.add(track.width)
+            elif (ctx['inherit_connected_width']
+                  and _within_track_radius(center, track, end.pad_radius + (track.width + 1) // 2)):
+                raise REFUSE('A pad may connect to a track off-center or on another layer. Turn off connected-track width to use the netclass width.')
+    minimum = max(ctx['width_iu'], ctx['min_width_iu'])
+    if len(widths) > 1:
+        raise REFUSE('The gap has conflicting connected track widths. Review the connection in KiCad.')
+    if ctx['inherit_connected_width'] and widths:
+        width, = widths
+        if width < minimum:
+            raise REFUSE('The connected track width is below the required width for this gap. Review its routing settings.')
+        return width, 'existing track width'
+    return minimum, 'Default class and board minimum'
+
+
 def _route(source, objects, ids, ctx):
     gap = _gap(source, objects, ctx)
     pair = sorted(gap['items'], key=lambda item: item['uuid'])
@@ -274,11 +329,7 @@ def _route(source, objects, ids, ctx):
         # One deterministic 45-degree leg from the first witness, then an axial leg.
         path.append((a[0] + (run if dx > 0 else -run), a[1] + (run if dy > 0 else -run)))
     path.append(b)
-    widths = {objects[x['uuid']].width for x in pair if objects[x['uuid']].kind == 'track'}
-    minimum = max(ctx['width_iu'], ctx['min_width_iu'])
-    if len(widths) > 1 or widths and min(widths) < minimum:
-        raise REFUSE('The gap has incompatible existing track widths. Choose routing dimensions in the saved-project workflow.')
-    width = next(iter(widths), minimum)
+    width, width_source = _route_width(pair, objects, ctx)
     segments = []
     for start, end in zip(path, path[1:]):
         for item in objects.values():
@@ -296,7 +347,7 @@ def _route(source, objects, ids, ctx):
         if identity in ids:
             raise REFUSE('A proposed track identity already exists on the board.')
         segments.append(dict(uuid=identity, start=list(start), end=list(end), layer=ctx['layer'], width=width))
-    return gap, segments, 'existing track width' if widths else 'Default class and board minimum'
+    return gap, segments, width_source
 
 
 def _mm(nm):
@@ -320,7 +371,7 @@ def _candidate(before, ctx, objects, segments):
     return raw
 
 
-def _result(source, candidate, witness, ctx, segments):
+def _result(source, candidate, witness, ctx, segments, width_source):
     if any(source[k] != candidate[k] for k in ('included_severities', 'ignored_checks', 'schematic_parity')):
         raise REFUSE('KiCad found a change to the checks, project rules or schematic parity. No routing was applied.')
     remaining = list(source['unconnected_items'])
@@ -338,7 +389,7 @@ def _result(source, candidate, witness, ctx, segments):
     n, m, warnings = source['opens'], candidate['opens'], candidate['warnings']
     count = len(segments)
     summary = (f'{count} proposed {"segment" if count == 1 else "segments"} on {ctx["layer"]}, '
-               f'{_mm(segments[0]["width"])} mm wide. In the checked copy, {ctx["net"]} is connected '
+               f'{_mm(segments[0]["width"])} mm wide ({width_source}). In the checked copy, {ctx["net"]} is connected '
                f'and board opens go from {n} to {m}. {warnings} {"warning remains" if warnings == 1 else "warnings remain"}.')
     return dict(opens=m, warnings=warnings, summary=summary, details=validation._details(candidate))
 
@@ -367,7 +418,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     source, candidate = (native[phase]['normalized'] for phase in ('source', 'candidate'))
     validation._check_policy(candidate, project)
     segments = proposal['segments']
-    findings = _result(source, candidate, proposal['witness'], ctx, segments)
+    findings = _result(source, candidate, proposal['witness'], ctx, segments, proposal['width_source'])
     action = dict(schema=ROUTE_SCHEMA, **ctx, state='proposed', status='proposed', segments=segments,
                   requires_editor_approval=True)
     plan = dict(net=ctx['net'], source_opens=source['opens'], remaining_opens=candidate['opens'],

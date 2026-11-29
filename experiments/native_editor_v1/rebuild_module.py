@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 
@@ -18,6 +19,10 @@ from .stage_kicad_source import ASSETS, HEADERS, PATCHES, ROOT, UPSTREAM, UPSTRE
 
 PEAK = 300 * 1024**2
 CLANG = '/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++'
+AR = str(Path(CLANG).with_name('ar'))
+PCB_READER = 'pcb_io_kicad_sexpr_parser.cpp.o'
+PCB_READER_KEY = 'pcb-reader/' + PCB_READER
+PCB_READER_OBJECT = Path('common/CMakeFiles/pcbcommon.dir/__/pcbnew/pcb_io/kicad_sexpr', PCB_READER)
 
 
 def write(path, value):
@@ -149,10 +154,16 @@ def plan_objects(build, role, rows, link, watched, required):
         pchs.update(Path(p) for p in args if p.endswith('.pch'))
         reasons = dependencies(build, obj, source, watched, proof)
         if reasons:
-            if objects[obj] is None or cwd != build/role or args[0] != CLANG:
+            key = objects[obj]
+            if (role == 'pcbnew' and key is None and obj == build/PCB_READER_OBJECT
+                    and cwd == build/'common' and '../common/libpcbcommon.a' in link):
+                key = PCB_READER_KEY
+            elif key is None or cwd != build/role:
                 raise ValueError(f'Affected source requires a new archive or unsupported compiler: {source}')
+            if args[0] != CLANG:
+                raise ValueError(f'Unsupported native compiler: {args[0]}')
             found.add(source)
-            result[objects[obj]] = (args, [str(p) for p in reasons])
+            result[key] = (args, [str(p) for p in reasons])
     for pch in sorted(pchs):
         pch_source = pch.with_suffix('').with_suffix('.hxx.cxx')
         if dependencies(build, pch, pch_source, watched, proof):
@@ -162,6 +173,25 @@ def plan_objects(build, role, rows, link, watched, required):
     return result, {'direct_objects':sum(v is not None for v in objects.values()),
                     'archive_objects':sum(v is None for v in objects.values()), 'precompiled_headers':len(pchs),
                     'dependency_files_sha256':proof.hexdigest()}
+
+
+def verify_board_reader_archive(original, replacement, reader):
+    """Every member other than the rebuilt reader must match the original archive."""
+    def members(path):
+        names = subprocess.check_output([AR, '-t', path], text=True, timeout=10).splitlines()
+        return [name for name in names if name not in ('__.SYMDEF', '__.SYMDEF SORTED')]
+
+    expected = members(original)
+    if (members(replacement) != expected or PCB_READER not in expected or len(set(expected)) != len(expected)
+            or any(Path(name).name != name or not name.endswith('.o') for name in expected)):
+        raise ValueError('Unexpected members or order in the replacement PCB reader archive.')
+    for name in expected:
+        def payload(path):
+            return subprocess.check_output([AR, '-p', path, name], timeout=10)
+        before = provenance.read_bytes(reader, 32*1024**2) if name == PCB_READER else payload(original)
+        if before != payload(replacement):
+            raise ValueError(f'Unexpected archived object content: {name}')
+    return len(expected)
 
 
 def rebuild(role, out, *, plan_only=False):
@@ -190,9 +220,9 @@ def rebuild(role, out, *, plan_only=False):
     env.update(PATH='/usr/bin:/bin:/usr/sbin:/sbin', TMPDIR=str(out), CCACHE_DISABLE='1')
     policy = '(version 1)(allow default)(deny network*)(deny file-write*)(allow file-write* (subpath (param "OUTPUT")) (literal "/dev/null"))'
 
-    def run(tag, cmd):
+    def run(tag, cmd, directory=cwd):
         argv = ['/usr/bin/sandbox-exec','-D','OUTPUT='+str(out),'-p',policy,sys.executable,'-I','-B','-c',
-                'import os,sys;os.chdir(sys.argv[1]);os.execv(sys.argv[2],sys.argv[2:])',str(cwd),*cmd]
+                'import os,sys;os.chdir(sys.argv[1]);os.execv(sys.argv[2],sys.argv[2:])',str(directory),*cmd]
         receipt = runner.run(argv,cwd=out,log=out/(tag+'.log'),env=env,timeout=900,
                              max_group_rss_bytes=2*1024**3,max_workdir_bytes=PEAK)
         write(out/(tag+'.json'),receipt)
@@ -207,8 +237,23 @@ def rebuild(role, out, *, plan_only=False):
             target.parent.mkdir(parents=True,exist_ok=True)
             args[args.index('-o')+1] = str(target)
             args[1:1] = ['-ivfsoverlay',str(out/'overlay.json'),'-MD','-MF',str(target)+'.d']
-            run('compile-'+str(len(files)+1),args)
+            run('compile-'+str(len(files)+1),args,BUILD/'common' if obj == PCB_READER_KEY else cwd)
             files[obj] = str(target)
+        if PCB_READER_KEY in files:
+            original = BUILD/'common/libpcbcommon.a'
+            old_pin = provenance.file_digest(original, 32*1024**2)[0]
+            archive = out/original.name
+            shutil.copyfile(original, archive)
+            if provenance.file_digest(archive, 32*1024**2)[0] != old_pin:
+                raise ValueError('The PCB archive changed before replacement.')
+            reader = Path(files[PCB_READER_KEY])
+            run('archive-reader', [AR, 'rs', str(archive), str(reader)])
+            members = verify_board_reader_archive(original, archive, reader)
+            if provenance.file_digest(original, 32*1024**2)[0] != old_pin:
+                raise ValueError('The provisioned PCB archive changed during readback.')
+            write(out/'archive-readback.json', dict(archive=original.name, original=old_pin,
+                  replacement=provenance.file_digest(archive, 32*1024**2)[0], members=members, changed=PCB_READER))
+            link = [str(archive) if arg == '../common/libpcbcommon.a' else arg for arg in link]
         image = out/('_'+role+'.kiface')
         link = [files.get(arg,arg) for arg in link]
         link[link.index('-o')+1] = str(image)

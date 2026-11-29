@@ -53,6 +53,7 @@ struct CHECKED_PCB
 {
     std::string before;
     std::string after;
+    std::string request{};
 };
 
 enum class APPLY_RESULT { REFUSED, VERIFIED, UNCERTAIN };
@@ -721,7 +722,8 @@ private:
             return;
         std::optional<PCB_CAPTURE> now;
         try { now = m_capture( m_command ); } catch( const std::exception& ) {}
-        auto edit = now && now->refusal.empty() ? m_gate.ApproveEdit( now->revision ) : std::nullopt;
+        auto edit = now && now->refusal.empty() && RequestRecord( *now ) == m_checked->request
+                ? m_gate.ApproveEdit( now->revision ) : std::nullopt;
         CHECKED_PCB checked = std::move( *m_checked );
         ReleaseProposal();
         m_thread->SetActions( m_turn, 0 );
@@ -993,7 +995,7 @@ private:
             const bool sheet = IsSchematic();
             CHECKED_PCB checked{
                 sheet ? fresh->revision.live : value.at( "before" ).get<std::string>(),
-                value.at( "candidate" ).get<std::string>()
+                value.at( "candidate" ).get<std::string>(), request
             };
             if( details.IsEmpty() || value.at( "schema" ) != 1 || value.at( "status" ) != "checked"
                 || value.at( "request" ).dump() != request

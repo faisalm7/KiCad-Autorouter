@@ -478,7 +478,8 @@ inline bool SavePcbReferenceProjectCopy( PCB_EDIT_FRAME& aFrame, const wxString&
             PCB_IO_KICAD_SEXPR reader;
             std::unique_ptr<BOARD_ITEM> item( reader.Parse( wxString::FromUTF8( onDisk ) ) );
             auto* reread = dynamic_cast<BOARD*>( item.get() );
-            Require( reread && ModelReferences( *reread ) == ModelReferences( *board ) && SerializePcb( *reread ) == live,
+            Require( reread && ModelReferences( *reread ) == ModelReferences( *board )
+                     && SameDetachedPcb( SerializePcb( *reread ), live ),
                      "KiCad could not reproduce the complete live PCB and its model references from the staged copy." );
             Require( aFrame.GetBoard() == board && SerializePcb( *board ) == live && LivePcbPolicyMatches( aFrame )
                      && ProjectCopyRulesMatch( aFrame )

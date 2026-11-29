@@ -1,6 +1,7 @@
 """The schematic pane must be compiled consistently across all CMake consumers."""
 from pathlib import Path
 import shlex
+import subprocess
 import tempfile
 import unittest
 
@@ -8,6 +9,28 @@ from experiments.native_editor_v1 import rebuild_module as rebuild
 
 
 class NativeDependencies(unittest.TestCase):
+    @unittest.skipUnless(Path(rebuild.AR).is_file(), 'Requires the pinned native archiver.')
+    def test_only_the_board_reader_can_change_in_the_relinked_archive(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary).resolve()
+            reader, neighbor = folder/rebuild.PCB_READER, folder/'unrelated.o'
+            original, updated = folder/'original.a', folder/'replacement.a'
+            def compile_member(target, symbol, value):
+                subprocess.run([rebuild.CLANG, '-x', 'c++', '-c', '-', '-o', target],
+                               input=f'int {symbol}() {{ return {value}; }}', text=True, check=True)
+            def archive(target):
+                subprocess.run([rebuild.AR, 'qc', target, reader, neighbor], capture_output=True, check=True)
+            compile_member(reader, 'reader', 1)
+            compile_member(neighbor, 'neighbor', 1)
+            archive(original)
+            compile_member(reader, 'reader', 2)
+            archive(updated)
+            self.assertEqual(rebuild.verify_board_reader_archive(original, updated, reader), 2)
+            compile_member(neighbor, 'neighbor', 2)
+            subprocess.run([rebuild.AR, 'r', updated, neighbor], capture_output=True, check=True)
+            with self.assertRaisesRegex(ValueError, 'unrelated.o'):
+                rebuild.verify_board_reader_archive(original, updated, reader)
+
     def test_indirect_second_consumer_and_missing_evidence(self):
         with tempfile.TemporaryDirectory(prefix='pane dependency ') as temporary:
             build = Path(temporary).resolve()

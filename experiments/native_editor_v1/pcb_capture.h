@@ -14,6 +14,7 @@
 #include <board.h>
 #include <board_design_settings.h>
 #include <board_commit.h>
+#include <dsnlexer.h>
 #include <footprint.h>
 #include <kicad_clipboard.h>
 #include <pad.h>
@@ -26,6 +27,8 @@
 #include <tool/tool_manager.h>
 #include <tools/pcb_selection_tool.h>
 
+#include "copperpath_pcb_policy.h"
+
 namespace COPPERPATH_NATIVE
 {
 inline bool IsPcbReferenceTask()
@@ -36,104 +39,6 @@ inline bool IsPcbReferenceTask()
                 && operation == wxS( "pcb.reference.translate" );
     }();
     return active;
-}
-
-// Page Settings and DRC can change project settings outside the serialized PCB.
-// Remember their values after this frame has loaded its project and drawing sheet.
-struct PCB_CHECK_POLICY
-{
-    const PCB_EDIT_FRAME* frame = nullptr;
-    const BOARD* board = nullptr;
-    const PCB_SCREEN* screen = nullptr;
-    wxString drawingSheetFile;
-    std::map<int, SEVERITY> severities;
-    std::set<wxString> exclusions;
-    std::map<wxString, wxString> comments;
-    std::shared_ptr<BOARD_DESIGN_SETTINGS> routeSettings;
-    std::string defaultRouteClass;
-};
-
-// Routing is initially qualified for an unassigned Default netclass. Its
-// serialized board rules are independent of KiCad's mutable shared pointers.
-inline std::string PcbDefaultRouteClass( const BOARD_DESIGN_SETTINGS& aSettings )
-{
-    const auto& nets = aSettings.m_NetSettings;
-    if( !nets || !nets->GetNetclasses().empty() || !nets->GetNetclassLabelAssignments().empty()
-        || !nets->GetNetclassPatternAssignments().empty() )
-        return {};
-    const auto cls = nets->GetDefaultNetclass();
-    if( !cls || cls->GetName() != wxS( "Default" ) || !cls->GetTuningProfile().IsEmpty() )
-        return {};
-    google::protobuf::Any encoded;
-    cls->Serialize( encoded );
-    return encoded.value();
-}
-
-inline PCB_CHECK_POLICY& LoadedPcbPolicy()
-{
-    static PCB_CHECK_POLICY policy;
-    return policy;
-}
-
-inline void ForgetPcbPolicy( const PCB_EDIT_FRAME& aFrame )
-{
-    if( LoadedPcbPolicy().frame == &aFrame )
-        LoadedPcbPolicy() = {};
-}
-
-inline void RememberPcbPolicy( const PCB_EDIT_FRAME& aFrame )
-{
-    if( !IsPcbReferenceTask() )
-        return;
-    const BOARD* board = aFrame.GetBoard();
-    const PCB_SCREEN* screen = aFrame.GetScreen();
-    if( !board || !screen )
-    {
-        ForgetPcbPolicy( aFrame );
-        return;
-    }
-    const auto& settings = board->GetDesignSettings();
-    LoadedPcbPolicy() = { &aFrame, board, screen, BASE_SCREEN::m_DrawingSheetFileName,
-                          settings.m_DRCSeverities, settings.m_DrcExclusions,
-                          settings.m_DrcExclusionComments };
-    auto& loaded = LoadedPcbPolicy();
-    try
-    {
-        loaded.defaultRouteClass = PcbDefaultRouteClass( settings );
-        if( !loaded.defaultRouteClass.empty() )
-        {
-            // The native copy constructor registers against the source project's
-            // settings. Assign to a detached instance to keep inspection read-only.
-            loaded.routeSettings = std::make_shared<BOARD_DESIGN_SETTINGS>( nullptr, "" );
-            *loaded.routeSettings = settings;
-        }
-    }
-    catch( ... )
-    {
-        loaded.routeSettings.reset();
-        loaded.defaultRouteClass.clear();
-    }
-}
-
-inline bool LivePcbPolicyMatches( const PCB_EDIT_FRAME& aFrame )
-{
-    const auto& loaded = LoadedPcbPolicy();
-    if( loaded.frame != &aFrame || !loaded.board || loaded.board != aFrame.GetBoard()
-        || !loaded.screen || loaded.screen != aFrame.GetScreen()
-        || loaded.drawingSheetFile != BASE_SCREEN::m_DrawingSheetFileName )
-        return false;
-    const auto& settings = aFrame.GetBoard()->GetDesignSettings();
-    return loaded.severities == settings.m_DRCSeverities
-           && loaded.exclusions == settings.m_DrcExclusions && loaded.comments == settings.m_DrcExclusionComments;
-}
-
-inline bool LoadedPcbRoutePolicyMatches( const PCB_EDIT_FRAME& aFrame )
-{
-    const auto& loaded = LoadedPcbPolicy();
-    if( !LivePcbPolicyMatches( aFrame ) || !loaded.routeSettings || loaded.defaultRouteClass.empty() )
-        return false;
-    const auto& settings = aFrame.GetBoard()->GetDesignSettings();
-    return settings == *loaded.routeSettings && PcbDefaultRouteClass( settings ) == loaded.defaultRouteClass;
 }
 
 inline FOOTPRINT* ReferenceOwner( BOARD_ITEM* aItem )
@@ -255,6 +160,93 @@ inline std::string SerializePcb( BOARD& aBoard )
     } );
     serializer.SaveBoard( wxEmptyString, &aBoard, nullptr );
     return content;
+}
+
+// The stock board writer sorts tracks by session-local numeric net codes. A
+// detached reader assigns those codes anew when loading the named-net format.
+// Compare the original bytes of each top-level straight track by its UUID and
+// preserve every other byte, including font contours and ordered geometry.
+inline auto PcbTrackRecords( const std::string& data )
+{
+    struct RECORDS { std::string rest; std::map<std::string, std::string> tracks; };
+    RECORDS proof;
+    std::vector<size_t> lines{ 0 };
+    for( size_t i = 0; i < data.size(); ++i )
+        if( data[i] == '\n' )
+            lines.push_back( i + 1 );
+    DSNLEXER lex( data );
+    auto require = []( bool ok ){
+        if( !ok )
+            throw CAPTURE_REFUSAL( "KiCad could not identify the complete track records for readback." );
+    };
+    auto offset = [&]{
+        return lines.at( lex.CurLineNumber() - 1 ) + static_cast<size_t>( lex.CurOffset() - 1 );
+    };
+    require( lex.NextTok() == DSN_LEFT && lex.NextTok() == DSN_SYMBOL && lex.CurStr() == "kicad_pcb" );
+    size_t last = 0;
+    int token;
+    while( ( token = lex.NextTok() ) != DSN_RIGHT )
+    {
+        require( token == DSN_LEFT );
+        const size_t start = offset();
+        require( lex.NextTok() == DSN_SYMBOL );
+        const bool track = lex.CurStr() == "segment";
+        std::string id;
+        int depth = 1;
+        while( depth )
+        {
+            token = lex.NextTok();
+            require( token != DSN_EOF && depth <= 128 );
+            if( token == DSN_RIGHT )
+                --depth;
+            else if( token == DSN_LEFT )
+            {
+                ++depth;
+                if( track && depth == 2 )
+                {
+                    require( lex.NextTok() == DSN_SYMBOL );
+                    if( lex.CurStr() == "uuid" )
+                    {
+                        require( id.empty() && lex.NextTok() == DSN_STRING );
+                        id = lex.CurStr();
+                        require( id.size() == 36 && KIID( id ).AsStdString() == id && KIID( id ) != niluuid
+                                 && lex.NextTok() == DSN_RIGHT );
+                        --depth;
+                    }
+                }
+            }
+        }
+        if( track )
+        {
+            const size_t end = offset();
+            require( !id.empty() && start >= last && end >= start && end < data.size()
+                     && data[start] == '(' && data[end] == ')' );
+            require( proof.tracks.emplace( id, data.substr( start, end - start + 1 ) ).second );
+            proof.rest.append( data, last, start - last );
+            last = end + 1;
+        }
+    }
+    require( lex.NextTok() == DSN_EOF );
+    proof.rest.append( data, last, std::string::npos );
+    return proof;
+}
+
+inline bool SameDetachedPcb( const std::string& data, const std::string& other )
+{
+    if( data.empty() || data.size() > 2 * 1024 * 1024 || data.size() != other.size() )
+        return false;
+    if( data == other )
+        return true;
+    try
+    {
+        const auto a = PcbTrackRecords( data );
+        const auto b = PcbTrackRecords( other );
+        return !a.tracks.empty() && a.rest == b.rest && a.tracks == b.tracks;
+    }
+    catch( ... )
+    {
+        return false;
+    }
 }
 
 inline bool FootprintIndexMatches( const BOARD& aBoard, const FOOTPRINT& aFootprint )

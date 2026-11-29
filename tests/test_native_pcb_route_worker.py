@@ -68,7 +68,8 @@ class NativeRoutePolicy(unittest.TestCase):
                                                     {**self.files, 'Test.kicad_pcb': self.saved}.items()},
                             revision_sha256=sha256(self.capture).hexdigest(), target_kind='pad', target_id=uid(2),
                             parent_id=uid(1), net='/signal', layer='F.Cu', from_iu=point(1, 1),
-                            netclass='Default', width_iu=200000, min_width_iu=0, clearance_iu=200000, min_clearance_iu=0)
+                            netclass='Default', width_iu=200000, min_width_iu=0, clearance_iu=200000,
+                            min_clearance_iu=0, inherit_connected_width=True)
 
     def run_check(self, command='Finish gaps'):
         def reports(job, files, name, before, build, *, cli, current):
@@ -134,11 +135,60 @@ class NativeRoutePolicy(unittest.TestCase):
         a, b = self.run_check()['action']['segments']
         self.assertEqual((a['start'], a['end'], b['start'], b['end']), (point(2,1),point(3,2),point(3,2),point(4,2)))
 
+    def test_live_width_mode_selects_existing_or_original_class_and_minimum(self):
+        self.context['inherit_connected_width'] = False
+        result = self.run_check()
+        self.assertIs(result['action']['inherit_connected_width'], False)
+        self.assertEqual(result['action']['segments'][0]['width'], 200000)
+        self.assertIn('0.2 mm wide (Default class and board minimum)', result['findings']['summary'])
+        self.project['board']['design_settings']['rules']['min_track_width'] = 0.35
+        self.prepare()
+        self.context['min_width_iu'] = 350000
+        with self.assertRaisesRegex(route.REFUSE, 'below the required width'):
+            self.run_check()
+        self.context['inherit_connected_width'] = False
+        self.assertEqual(self.run_check()['action']['segments'][0]['width'], 350000)
+
+    def test_pad_width_inheritance_only_from_unambiguous_center_endpoints(self):
+        self.gap = pair(2, 4)
+        self.source.update(unconnected_items=[self.gap, self.unrelated],
+                           violations=[finding(4, a=(4,1)), self.old], warnings=2)
+        self.copper = self.copper.replace(line(3,(1,1),(2,1)),line(3,(1,1),(1,0)))
+        self.prepare()
+        self.assertEqual(self.run_check()['action']['segments'][0]['width'], 300000)
+        original = self.copper
+        self.copper = original.replace(line(3,(1,1),(1,0)),line(3,(1,1),(1,0),width='0.4'))
+        self.prepare()
+        with self.assertRaisesRegex(route.REFUSE, 'conflicting'):
+            self.run_check()
+        # Part of this segment runs across the pad, away from its center.
+        self.copper = original.replace(line(3,(1,1),(1,0)),line(3,(1.1,-1),(1.1,3)))
+        self.prepare()
+        with self.assertRaisesRegex(route.REFUSE, 'off-center'):
+            self.run_check()
+        self.context['inherit_connected_width'] = False
+        self.assertEqual(self.run_check()['action']['segments'][0]['width'], 200000)
+
+    def test_two_isolated_pad_witnesses_use_default_in_either_mode(self):
+        self.footprint += (f' (footprint "Test:R" (layer "F.Cu") (uuid "{uid(8)}") (at 4 1) '
+                           f'(pad "1" smd rect (at 0 0) (size 0.5 0.6) (layers "F.Cu") '
+                           f'(net "/signal") (uuid "{uid(9)}")))')
+        self.copper = ' '.join([line(6,(9,1),(9,2),'"other"'),line(7,(11,1),(11,2),'"other"')])
+        self.source.update(unconnected_items=[pair(2,9),self.unrelated], violations=[self.old], warnings=1)
+        self.prepare()
+        for mode in (True, False):
+            with self.subTest(inherit_connected_width=mode):
+                self.context['inherit_connected_width'] = mode
+                result = self.run_check()
+                self.assertEqual(result['action']['segments'][0]['width'], 200000)
+                self.assertEqual(result['plan']['width_source'], 'Default class and board minimum')
+
     def test_malformed_stale_and_different_intent_refuse(self):
         for change in (
                 dict(from_iu=point(1,2)), dict(saved_sha256={}), dict(revision_sha256='0'*64),
                 dict(operation='pcb.move'), dict(layer='B.Cu'), dict(net='other'), dict(netclass='Power'),
-                dict(width_iu=100000), dict(width_iu=True), dict(target_id=uid(5)), dict(parent_id=uid(5))):
+                dict(width_iu=100000), dict(width_iu=True), dict(inherit_connected_width=1),
+                dict(target_id=uid(5)), dict(parent_id=uid(5))):
             with self.subTest(change=change):
                 self.prepare()
                 self.context.update(change)

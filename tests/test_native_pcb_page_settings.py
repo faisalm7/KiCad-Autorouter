@@ -12,28 +12,51 @@ ASSETS = Path(__file__).resolve().parents[1] / 'experiments/native_editor_v1'
 class PcbPageSettings(unittest.TestCase):
     @unittest.skipUnless(shutil.which('clang++'), 'Requires the C++ compiler.')
     def test_frame_worksheet_comment_rules_and_reopen(self):
-        # Compile the production functions unchanged. KiCad's Page Settings
-        # writes the static screen filename and the board title block separately.
-        header = (ASSETS / 'pcb_capture.h').read_text()
-        policy = header[header.index('struct PCB_CHECK_POLICY'):header.index('inline FOOTPRINT* ReferenceOwner')]
         harness = r"""
 #include <cassert>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 using wxString = std::string;
+#define wxS(literal) literal
 enum SEVERITY { Warning, Error };
 struct BASE_SCREEN { static inline wxString m_DrawingSheetFileName; };
 struct PCB_SCREEN : BASE_SCREEN {};
-struct SETTINGS {
+namespace google::protobuf {
+struct Any { std::string data; std::string value() const { return data; } };
+}
+struct CLASS {
+    struct Profile { bool IsEmpty() const { return true; } };
+    std::string width = "original width";
+    std::string GetName() const { return "Default"; }
+    Profile GetTuningProfile() const { return {}; }
+    void Serialize(google::protobuf::Any& out) const { out.data = width; }
+};
+struct NET_SETTINGS {
+    int assigned = 0;
+    std::map<std::string,int> colors;
+    std::shared_ptr<CLASS> cls = std::make_shared<CLASS>();
+    std::set<int> GetNetclasses() const { return {}; }
+    std::set<int> GetNetclassPatternAssignments() const { return {}; }
+    std::set<int> GetNetclassLabelAssignments() const { return assigned ? std::set<int>{assigned} : std::set<int>{}; }
+    auto GetDefaultNetclass() const { return cls; }
+    const auto& GetNetColorAssignments() const { return colors; }
+    void SetNetColorAssignment(const std::string& net, int color) { colors[net] = color; }
+};
+struct BOARD_DESIGN_SETTINGS {
+    BOARD_DESIGN_SETTINGS(void* = nullptr, const char* = "") {}
+    std::shared_ptr<NET_SETTINGS> m_NetSettings = std::make_shared<NET_SETTINGS>();
     std::map<int, SEVERITY> m_DRCSeverities;
     std::set<wxString> m_DrcExclusions;
     std::map<wxString, wxString> m_DrcExclusionComments;
+    int minimumWidth = 20;
+    bool operator==(const BOARD_DESIGN_SETTINGS& rhs) const { return minimumWidth == rhs.minimumWidth; }
 };
 struct BOARD {
-    SETTINGS rules;
+    BOARD_DESIGN_SETTINGS rules;
     wxString titleComment;
-    const SETTINGS& GetDesignSettings() const { return rules; }
+    const BOARD_DESIGN_SETTINGS& GetDesignSettings() const { return rules; }
 };
 struct PCB_EDIT_FRAME {
     BOARD* board;
@@ -41,7 +64,9 @@ struct PCB_EDIT_FRAME {
     BOARD* GetBoard() const { return board; }
     PCB_SCREEN* GetScreen() const { return screen; }
 };
-bool IsPcbReferenceTask() { return true; }
+namespace COPPERPATH_NATIVE { inline bool IsPcbReferenceTask() { return true; } }
+#include "pcb_policy.h"
+using namespace COPPERPATH_NATIVE;
 """
         checks = r"""
 int main() {
@@ -52,6 +77,21 @@ int main() {
     BASE_SCREEN::m_DrawingSheetFileName = "Drawing sheets/A.kicad_wks";
     assert(!LivePcbPolicyMatches(frame));
     RememberPcbPolicy(frame);
+    assert(original.rules.m_NetSettings.use_count() == 1);
+    assert(LoadedPcbRoutePolicyMatches(frame));
+    original.rules.m_NetSettings->cls->width = "edited width";
+    assert(!LoadedPcbRoutePolicyMatches(frame));
+    original.rules.m_NetSettings->cls->width = "original width";
+    original.rules.m_NetSettings->assigned = 1;
+    assert(!LoadedPcbRoutePolicyMatches(frame));
+    original.rules.m_NetSettings->assigned = 0;
+    original.rules.m_NetSettings->SetNetColorAssignment("signal", 4);
+    assert(!LoadedPcbRoutePolicyMatches(frame));
+    RememberPcbPolicy(frame);
+    assert(LoadedPcbRoutePolicyMatches(frame) && original.rules.m_NetSettings.use_count() == 1);
+    ++original.rules.minimumWidth;
+    assert(!LoadedPcbRoutePolicyMatches(frame));
+    --original.rules.minimumWidth;
     original.titleComment = "Unrelated manual note";
     assert(LivePcbPolicyMatches(frame));
     assert(!LivePcbPolicyMatches(otherFrame));
@@ -91,8 +131,9 @@ int main() {
         with tempfile.TemporaryDirectory() as folder:
             exe = Path(folder) / 'page-policy'
             compile_result = subprocess.run(
-                ['clang++', '-std=c++17', '-Wall', '-Wextra', '-Werror', '-x', 'c++', '-', '-o', str(exe)],
-                input=harness + policy + checks, text=True, capture_output=True, timeout=30)
+                ['clang++', '-std=c++17', '-Wall', '-Wextra', '-Werror', '-I', str(ASSETS),
+                 '-x', 'c++', '-', '-o', str(exe)],
+                input=harness + checks, text=True, capture_output=True, timeout=30)
             self.assertEqual(compile_result.returncode, 0, compile_result.stderr)
             subprocess.run([exe], check=True, timeout=5)
 
