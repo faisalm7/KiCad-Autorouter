@@ -22,7 +22,7 @@ Press **F6** on the canvas to focus **Message**. Press **F6** in the composer to
 
 ## Recreate an application from the prepared Mac
 
-The installed conversation edition uses KiCad 10.0.8 on macOS 27.2.1 arm64. Three dependent translation units were rebuilt in each editor from the same shared pane source. Its host verification covered 119 private native images, 805 files, worker Python 3.11.9 and the stock 10.0.8 validator with development paths denied. These three on-disk hashes match its installation receipt. The earlier two-label walkthrough has its own build identities. [First delivery receipt](../evidence/installed-native-workspace-001.json)
+The installed conversation edition uses KiCad 10.0.8 on macOS 27.2.1 arm64. Three dependent translation units were rebuilt in each editor from the same shared pane source. Its host verification covered 119 private native images, 805 files, worker Python 3.11.9 and the stock 10.0.8 validator with development paths denied. The table gives the hashes read from this installation. [Installed conversation receipt](../evidence/installed-native-conversation-001.json)
 
 | Installed component | Installed SHA-256 |
 | --- | --- |
