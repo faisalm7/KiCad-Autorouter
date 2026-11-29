@@ -102,7 +102,10 @@ def _pad_position(fp, pad):
             or sexpr.one(pad, 'padstack') is not None or sexpr.one(pad, 'offset') is not None):
         raise REFUSE('This connection needs supported centered pads on front footprints at right-angle rotations.')
     dx, dy = rotations[angle]
-    return cx + dx, cy + dy
+    pos = cx + dx, cy + dy
+    if any(abs(value) > 2_000_000_000 for value in pos):
+        raise REFUSE('A board position is outside the supported KiCad coordinate range.')
+    return pos
 
 
 @dataclass(frozen=True)
@@ -317,7 +320,7 @@ def _candidate(before, ctx, objects, segments):
     return raw
 
 
-def _result(source, candidate, witness, ctx):
+def _result(source, candidate, witness, ctx, segments):
     if any(source[k] != candidate[k] for k in ('included_severities', 'ignored_checks', 'schematic_parity')):
         raise REFUSE('KiCad found a change to the checks, project rules or schematic parity. No routing was applied.')
     remaining = list(source['unconnected_items'])
@@ -333,8 +336,11 @@ def _result(source, candidate, witness, ctx):
     if new - old or old - new != allowed_removed:
         raise REFUSE('The route introduced or changed a finding outside the repaired track ends. Review this gap in KiCad.')
     n, m, warnings = source['opens'], candidate['opens'], candidate['warnings']
-    return dict(opens=m, warnings=warnings, summary=f'Closed one gap on {ctx["net"]}. Board open connections: {n} to {m}. '
-                f'{warnings} warnings remain.', details=validation._details(candidate))
+    count = len(segments)
+    summary = (f'{count} proposed {"segment" if count == 1 else "segments"} on {ctx["layer"]}, '
+               f'{_mm(segments[0]["width"])} mm wide. In the checked copy, {ctx["net"]} is connected '
+               f'and board opens go from {n} to {m}. {warnings} {"warning remains" if warnings == 1 else "warnings remain"}.')
+    return dict(opens=m, warnings=warnings, summary=summary, details=validation._details(candidate))
 
 
 def check_route(job, project_files, board_name, captured, saved_pcb, request, *, cli, current):
@@ -360,8 +366,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     native = validation.observe_pcb_reports(job, project_files, board_name, before, build, cli=cli, current=current)
     source, candidate = (native[phase]['normalized'] for phase in ('source', 'candidate'))
     validation._check_policy(candidate, project)
-    findings = _result(source, candidate, proposal['witness'], ctx)
     segments = proposal['segments']
+    findings = _result(source, candidate, proposal['witness'], ctx, segments)
     action = dict(schema=ROUTE_SCHEMA, **ctx, state='proposed', status='proposed', segments=segments,
                   requires_editor_approval=True)
     plan = dict(net=ctx['net'], source_opens=source['opens'], remaining_opens=candidate['opens'],

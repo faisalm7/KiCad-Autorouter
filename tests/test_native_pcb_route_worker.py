@@ -83,6 +83,7 @@ class NativeRoutePolicy(unittest.TestCase):
         plan = self.run_check()
         self.assertEqual(plan['findings']['opens'], 1)
         self.assertIn('2 to 1', plan['findings']['summary'])
+        self.assertIn('1 proposed segment on F.Cu, 0.3 mm wide', plan['findings']['summary'])
         self.assertIn('missing_courtyard', plan['findings']['details'])
         self.assertIn('Open connection', plan['findings']['details'])
         self.assertEqual(plan['plan']['source_opens'], 2)
