@@ -55,6 +55,7 @@ class NativeRoutePolicy(unittest.TestCase):
                            opens=2, blocking=0, warnings=3, exclusions=0)
         self.after = dict(self.source, unconnected_items=[self.unrelated], violations=[self.old], opens=1, warnings=1)
         self.derived = None
+        self.artwork = None
         self.prepare()
 
     def prepare(self):
@@ -74,7 +75,10 @@ class NativeRoutePolicy(unittest.TestCase):
     def run_check(self, command='Finish gaps'):
         def reports(job, files, name, before, build, *, cli, current):
             self.derived = build(self.source)
-            return {'source': {'normalized': self.source}, 'candidate': {'normalized': self.after}}
+            result = {'source': {'normalized': self.source}, 'candidate': {'normalized': self.after}}
+            if self.artwork:
+                result['protected_artwork'] = self.artwork
+            return result
         request = dict(schema='copperpath.editor-request/1', context=self.context, request=command)
         with patch.object(route.validation, 'observe_pcb_reports', side_effect=reports):
             return route.check_route(Path('/owned/job'), self.files, 'Test.kicad_pcb', self.capture, self.saved,
@@ -104,6 +108,26 @@ class NativeRoutePolicy(unittest.TestCase):
         # The pad/track selection may be elsewhere on the *same* native net.
         self.context.update(target_kind='track', target_id=uid(5), parent_id=uid(10), from_iu=point(5,1))
         self.assertEqual(seg, self.run_check('Finish gaps on the selected net')['action']['segments'][0])
+
+    def test_added_artwork_findings_or_unclosed_route_in_the_second_check_refuse(self):
+        self.source['font_diagnostics'] = []
+        self.after['font_diagnostics'] = []
+        old, new = copy.deepcopy(self.source), copy.deepcopy(self.after)
+        outline_only = finding(12, 'text_height')
+        for report in (old, new):
+            report['violations'].append(outline_only)
+            report['warnings'] += 1
+        self.artwork = dict(source=dict(normalized=old), candidate=dict(normalized=new, stored_text_count=1))
+        good = self.run_check()
+        self.assertEqual(good['findings']['warnings'], 2)
+        self.assertIn('Stored-outline check only', good['findings']['details'])
+        new['violations'].append(finding(13, 'silk_overlap'))
+        with self.assertRaisesRegex(route.REFUSE, 'introduced or changed a finding'):
+            self.run_check()
+        new['violations'].pop()
+        new['unconnected_items'].append(self.gap)
+        with self.assertRaisesRegex(route.REFUSE, 'exactly the selected gap'):
+            self.run_check()
 
     def test_only_scoped_dangling_warnings_can_disappear(self):
         orig = copy.deepcopy(self.after)

@@ -135,7 +135,8 @@ public:
         m_request = new wxTextCtrl( this, wxID_ANY, wxEmptyString, wxDefaultPosition,
                                     FromDIP( wxSize( -1, 48 ) ), wxTE_MULTILINE | wxTE_WORDWRAP );
         m_request->SetName( wxS( "Message to Copperpath" ) );
-        m_request->SetHint( wxS( "Describe a move…" ) );
+        m_request->SetHint( m_pcbLabel ? wxS( "Finish a gap or move reference text…" )
+                                       : wxS( "Describe a move…" ) );
         m_request->SetToolTip( wxS( "Enter adds a line. Command+Enter sends. F6 switches between the canvas, message and reply." ) );
 #ifdef __WXOSX__
         m_request->OSXDisableAllSmartSubstitutions();
@@ -344,7 +345,11 @@ public:
             wxString stage;
             if( m_pcbLabel )
             {
-                if( wxFileExists( m_job + wxS( "/native/candidate/drc.log" ) ) )
+                if( wxFileExists( m_job + wxS( "/native/protected-artwork/candidate/drc.log" ) ) )
+                    stage = wxS( "KiCad is checking the proposed board with its stored lettering." );
+                else if( wxFileExists( m_job + wxS( "/native/protected-artwork/source/drc.log" ) ) )
+                    stage = wxS( "KiCad is checking the original silkscreen outlines." );
+                else if( wxFileExists( m_job + wxS( "/native/candidate/drc.log" ) ) )
                     stage = wxS( "KiCad is checking the proposed board." );
                 else if( wxFileExists( m_job + wxS( "/native/source/drc.log" ) ) )
                     stage = wxS( "KiCad is checking the current board." );
@@ -695,7 +700,7 @@ private:
                  || observed->revision.saved != m_beforeApply->revision.saved )
         {
             m_thread->Reply( m_appliedTurn, wxS( "Earlier document" ),
-                             wxS( "The project or its saved files changed. This move can no longer be verified here." ), m_appliedDetails );
+                             wxS( "The project or its saved files changed. Inspect the current design before continuing." ), m_appliedDetails );
             ClearAppliedReadback();
         }
         else if( observed->revision.selection != m_beforeApply->revision.selection )

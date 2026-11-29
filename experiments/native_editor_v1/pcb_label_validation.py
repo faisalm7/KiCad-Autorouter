@@ -17,7 +17,7 @@ import stat
 
 from autorouter import drc_report, native_action, provenance, runner, sexpr
 from experiments.native_editor_v1.schematic_check_worker import CLI_SHA256, SCHEMATIC_MODULE_SHA256
-from experiments.native_editor_v1.validation_sandbox import with_read_denials
+from experiments.native_editor_v1.validation_sandbox import FONT_CONFIG, artwork_tool, with_read_denials
 
 
 VERSION = '10.0.8'
@@ -66,6 +66,65 @@ def tool_identity(cli: Path):
             raise native_action.SelectionRefusal(TOOL_CHANGED)
         observed[path.name] = digest
     return observed
+
+
+def verify_report_tools(cli, native, *, installed_stock_cli=None):
+    if tool_identity(cli) != native['tool_sha256']:
+        raise native_action.SelectionRefusal(TOOL_CHANGED)
+    if 'protected_artwork' in native:
+        anchor = installed_stock_cli or cli
+        if anchor != cli and tool_identity(anchor) != native['tool_sha256']:
+            raise native_action.SelectionRefusal(TOOL_CHANGED)
+        companion, pins = artwork_tool(anchor)
+        if (str(companion) != native['protected_artwork']['cli']
+                or pins != native['protected_artwork']['tool_sha256']):
+            raise native_action.SelectionRefusal(TOOL_CHANGED)
+
+
+def _cached_artwork(raw):
+    if b'render_cache' not in raw:
+        return {}
+    board = sexpr.parse(raw.decode())
+    pending = [board]
+    count = 0
+    while pending:
+        node = pending.pop()
+        if node and node[0] == 'render_cache':
+            count += 1
+        else:
+            pending.extend(child for child in node if isinstance(child, list))
+    pins = {}
+    refusal = 'Stored lettering must be identifiable, unchanged board text with matching literal text, rotation and outlines.'
+    for text in sexpr.children(board, 'gr_text'):
+        cache = sexpr.one(text, 'render_cache')
+        if cache is None:
+            continue
+        uid, at = sexpr.one(text, 'uuid', []), sexpr.one(text, 'at', [])
+        font = sexpr.one(sexpr.one(text, 'effects', []), 'font', [])
+        if (len(uid) != 2 or type(uid[1]) is not str or not UUID.fullmatch(sexpr.unquote(uid[1]))
+                or sexpr.unquote(uid[1]) in pins or len(at) not in (3, 4) or len(cache) < 4
+                or type(text[1]) is not str or cache[1] != text[1] or '${' in text[1]
+                or not sexpr.one(font, 'face') or sexpr.coordinate_units(cache[2], 1_000_000)
+                != sexpr.coordinate_units(at[3] if len(at) == 4 else '0', 1_000_000)):
+            raise native_action.SelectionRefusal(refusal)
+        for polygon in cache[3:]:
+            if (not isinstance(polygon, list) or len(polygon) != 2 or polygon[0] != 'polygon'
+                    or not isinstance(polygon[1], list) or len(polygon[1]) < 4 or polygon[1][0] != 'pts'
+                    or any(not isinstance(p, list) or len(p) != 3 or p[0] != 'xy' for p in polygon[1][1:])):
+                raise native_action.SelectionRefusal(refusal)
+        pins[sexpr.unquote(uid[1])] = _digest(sexpr.dump(cache).encode())
+    if len(pins) != count:
+        raise native_action.SelectionRefusal('Only stored outlines on board text have a qualified KiCad check. The other stored lettering must stay unchanged.')
+    return pins
+
+
+def check_captured_artwork(saved, captured):
+    if _cached_artwork(saved) != _cached_artwork(captured):
+        raise native_action.SelectionRefusal('Stored text outlines differ between the saved PCB and the editor. Inspect the lettering before editing this board.')
+
+
+def report_roles(native):
+    return [native, native['protected_artwork']] if 'protected_artwork' in native else [native]
 
 
 def _canonical(data):
@@ -187,6 +246,32 @@ def _normalized(raw, board_name):
     return normalized
 
 
+def _font_diagnostics(log):
+    """Read the two messages emitted by the pinned KiCad font resolver in the C locale."""
+    diagnostics = []
+    for line in log.decode('utf-8', errors='replace').splitlines():
+        if line.startswith(('Fontconfig error:', 'Fontconfig warning:')):
+            raise native_action.SelectionRefusal(
+                'KiCad could not reliably load the font configuration for this check. Reopen a verified installation.')
+        match = re.search(r"(?:^|: )Font '(.{1,256})' not found; substituting '(.{1,256})'\.$", line)
+        if match:
+            requested, replacement = match.groups()
+        else:
+            missing = re.search(r"(?:^|: )Error loading font '(.{1,256})'\.$", line)
+            if not missing:
+                if "' not found; substituting '" in line or "Error loading font '" in line:
+                    raise native_action.SelectionRefusal(
+                        'KiCad reported a missing font that could not be identified. Review the board fonts before proceeding.')
+                continue
+            requested, replacement = missing[1], None
+        if (not requested.isprintable() or replacement is not None and not replacement.isprintable()
+                or '\ufffd' in requested or replacement is not None and '\ufffd' in replacement):
+            raise native_action.SelectionRefusal('KiCad reported an unreadable font name. Review the board fonts before proceeding.')
+        diagnostics.append(dict(requested=requested, replacement=replacement))
+    # The raw authenticated log retains timestamps and original order.
+    return sorted(diagnostics, key=_canonical)
+
+
 def _check_policy(result, project):
     if result['blocking'] or result['exclusions']:
         raise ValueError('This action requires zero blocking and excluded native DRC findings.')
@@ -214,23 +299,67 @@ def _check_policy(result, project):
                 raise ValueError('A native library, rule or parity finding needs resolution before editing this board.')
 
 
-def _details(result):
+def _details(result, *, stored_text_count=None, groups=None, font_groups=None):
     def visible(value):
         return ''.join(c if c.isprintable() else ascii(c)[1:-1] for c in value)
     lines = []
-    for section in SECTIONS:
-        for row in result[section]:
+    if font_groups is None:
+        font_groups = [('Fonts used to check the current and proposed boards', result.get('font_diagnostics', []))]
+    for title, fonts in font_groups:
+        if not fonts:
+            continue
+        lines.append(title)
+        for entry in fonts:
+            name = visible(entry['requested'])
+            replacement = entry['replacement']
+            lines.append(f'  {name} was unavailable. KiCad used {visible(replacement)}.' if replacement
+                         else f'  KiCad could not load {name}.')
+    if any(fonts for _, fonts in font_groups):
+        if stored_text_count is None:
+            lines.append('The original lettering and its clearances remain unverified.')
+        else:
+            lines.append('Lettering in an unavailable font without a stored outline remains unverified.')
+    if stored_text_count is not None:
+        lines.append(f'The second KiCad check used the board’s stored outlines for {stored_text_count} text '
+                     + ('item.' if stored_text_count == 1 else 'items.'))
+    if groups is None:
+        groups = [('', [(section, row) for section in SECTIONS for row in result[section]])]
+    has_findings = False
+    for name, rows in groups:
+        if rows and name:
+            lines.append(name)
+        for section, row in rows:
+            has_findings = True
             heading = 'Open connection' if section == 'unconnected_items' else row['severity'].title()
             lines.append(f'{heading} · {visible(row["type"])} · {visible(row["description"])}')
             for item in row['items']:
                 pos = item['pos']
                 lines.append(f'  {visible(item["description"])} · {item["uuid"]} · ({pos["x"]}, {pos["y"]}) mm')
-    if not lines:
+    if not has_findings:
         lines.append('KiCad reported no active DRC or schematic parity findings.')
     if result['ignored_checks']:
         lines.append('Checks ignored by the project')
         lines.extend(f'  {visible(r["key"])} · {visible(r["description"])}' for r in result['ignored_checks'])
     return '\n'.join(lines)
+
+
+def review_findings(native):
+    stock = native['candidate']['normalized']
+    if 'protected_artwork' not in native:
+        return dict(opens=stock['opens'], warnings=stock['warnings'], details=_details(stock))
+    artwork = native['protected_artwork']['candidate']
+    protected = artwork['normalized']
+    records = [Counter((section, _canonical(row)) for section in SECTIONS for row in result[section])
+               for result in (stock, protected)]
+    a, b = records
+    groups = [(name, [(section, json.loads(raw)) for section, raw in counts.elements()]) for name, counts in (
+        ('Reported by both checks', a & b), ('Stock KiCad check only', a - b), ('Stored-outline check only', b - a))]
+    warnings = sum(row['severity'] == 'warning' for _, rows in groups for _, row in rows)
+    stock_fonts, outline_fonts = (result['font_diagnostics'] for result in (stock, protected))
+    font_groups = ([('Fonts reported by both checks', stock_fonts)] if stock_fonts == outline_fonts else
+                   [('Fonts reported by stock KiCad', stock_fonts), ('Fonts reported by the stored-outline check', outline_fonts)])
+    return dict(opens=stock['opens'], warnings=warnings,
+                details=_details(stock, stored_text_count=artwork['stored_text_count'], groups=groups, font_groups=font_groups))
 
 
 def _moved_reference_location(before, candidate, items):
@@ -289,7 +418,8 @@ def _finding_change(source, proposed, before, candidate):
     return 'KiCad reports different findings on the current and proposed boards. Choose another label position.'
 
 
-def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate, *, cli: Path, current):
+def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate, *, cli: Path, current,
+                        installed_stock_cli=None):
     """Check the captured board and one candidate under one lane and deadline.
 
     A callable may construct the candidate from the actual source observations.
@@ -325,37 +455,64 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
     work = job / 'native'
     work.mkdir(mode=0o700)
     native = dict(schema=1, kicad_version=VERSION, coordinate_units='mm', tool_sha256=tools,
+                  fontconfig_sha256=_digest(FONT_CONFIG),
                   project_files_sha256={name: _digest(data) for name, data in files.items()},
                   shipped_tables_sha256=dict(TABLES), shipped_libraries_sha256=lib_pins)
+    source_caches = _cached_artwork(before)
+    if not callable(candidate) and source_caches != _cached_artwork(candidate):
+        raise native_action.SelectionRefusal('The proposed edit changed a stored text outline. Review the lettering in KiCad.')
+    phases = ('source', 'candidate')
+    runs = [(native, work, cli, phase) for phase in phases]
+
+    def add_artwork_checks():
+        anchor = installed_stock_cli or cli
+        if anchor != cli and tool_identity(anchor) != tools:
+            raise native_action.SelectionRefusal(TOOL_CHANGED)
+        companion, pins = artwork_tool(anchor)
+        role = dict(cli=str(companion), tool_sha256=pins, stored_outline_sha256=source_caches)
+        native['protected_artwork'] = role
+        directory = work / 'protected-artwork'
+        directory.mkdir(mode=0o700)
+        runs.extend((role, directory, companion, phase) for phase in phases)
+
+    if source_caches:
+        add_artwork_checks()
     # Re-read every input and immutable output after the candidate process as well.
     bindings = {}
-    for phase in ('source', 'candidate'):
+    for role, directory, executable, phase in runs:
         remaining()
         if phase == 'candidate' and callable(candidate):
             candidate = candidate(native['source']['normalized'])
             _sources(files, board_name, before, candidate)
+            if source_caches != _cached_artwork(candidate):
+                raise native_action.SelectionRefusal('The proposed edit changed a stored text outline. Review the lettering in KiCad.')
         raw = before if phase == 'source' else candidate
-        root = work / phase
+        root = directory / phase
         root.mkdir(mode=0o700)
         for name in ('inputs', 'config', 'cache', 'home', 'documents', 'third-party', 'tmp'):
             (root / name).mkdir(mode=0o700)
         cfg = root / 'config/10.0'
         cfg.mkdir(mode=0o700)
-        for folder, mapping in ((cfg, profile), (root / 'inputs', {**files, board_name: raw})):
+        fontconfig = root / 'config/fonts.conf'
+        for folder, mapping in ((fontconfig.parent, {fontconfig.name: FONT_CONFIG}), (cfg, profile),
+                                (root / 'inputs', {**files, board_name: raw})):
             for name, data in mapping.items():
                 _new(folder / name, data)
                 bindings[folder / name] = (_digest(data), INPUT_LIMIT)
         env = dict(HOME=str(root / 'home'), TMPDIR=str(root / 'tmp'), PATH='/usr/bin:/bin:/usr/sbin:/sbin',
+                   FONTCONFIG_FILE=str(fontconfig), XDG_CACHE_HOME=str(root / 'cache'),
                    LANG='C', LC_ALL='C', KICAD_CONFIG_HOME=str(root / 'config'), KICAD_CACHE_HOME=str(root / 'cache'),
                    KICAD_DOCUMENTS_HOME=str(root / 'documents'), KICAD10_3RD_PARTY=str(root / 'third-party'),
                    KICAD10_SYMBOL_DIR=str(support / 'symbols'), KICAD10_FOOTPRINT_DIR=str(support / 'footprints'))
+        if role is not native:
+            env['COPPERPATH_NATIVE_OPERATION'] = 'pcb.reference.translate'
         report = root / 'drc.json'
         log = root / 'drc.log'
         argv = ['/usr/bin/sandbox-exec', '-D', 'PHASE=' + str(root), '-D', 'INPUT=' + str(root / 'inputs'),
-                '-D', 'CONFIG=' + str(root / 'config'), *sandbox_options, '-p', sandbox_profile, str(cli), *FLAGS,
+                '-D', 'CONFIG=' + str(root / 'config'), *sandbox_options, '-p', sandbox_profile, str(executable), *FLAGS,
                 '--output', str(report), str(root / 'inputs' / board_name)]
         limit = min(40, remaining())
-        if (os.path.lexists(report) or os.path.lexists(log)
+        if (os.path.lexists(report) or os.path.lexists(log) or provenance.read_bytes(fontconfig, INPUT_LIMIT) != FONT_CONFIG
                 or set(os.listdir(root / 'inputs')) != {*files, board_name}
                 or any(provenance.read_bytes(root / 'inputs' / name, INPUT_LIMIT) != data
                        for name, data in {**files, board_name: raw}.items())):
@@ -375,6 +532,7 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
                 or len(log_raw) != receipt['log_bytes']):
             raise ValueError('The DRC process does not bind this job, command and complete log.')
         result = _normalized(report_raw, board_name)
+        result['font_diagnostics'] = _font_diagnostics(log_raw)
         drc_report.check_parity_log(log_raw, len(result['schematic_parity']))
         for key, label in (('violations', b'violations'), ('unconnected_items', b'unconnected items')):
             counts = re.findall(rb'^Found ([0-9]+) ' + label + rb'\r?$', log_raw, re.MULTILINE)
@@ -385,11 +543,13 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
         for path, data, limit in ((report, report_raw, REPORT_LIMIT), (log, log_raw, LOG_LIMIT),
                                   (process, process_raw, REPORT_LIMIT)):
             bindings[path] = (_digest(data), limit)
-        native[phase] = dict(board_sha256=_digest(raw), report_sha256=_digest(report_raw), log_sha256=_digest(log_raw),
-                             process_sha256=_digest(process_raw), process=receipt, normalized=result)
+        role[phase] = dict(board_sha256=_digest(raw), report_sha256=_digest(report_raw), log_sha256=_digest(log_raw),
+                           process_sha256=_digest(process_raw), process=receipt, normalized=result)
+        if role is not native:
+            role[phase]['stored_text_count'] = len(source_caches)
 
-    for phase in ('source', 'candidate'):
-        if set(os.listdir(work / phase / 'inputs')) != {*files, board_name}:
+    for _, directory, _, phase in runs:
+        if set(os.listdir(directory / phase / 'inputs')) != {*files, board_name}:
             raise ValueError('A detached DRC project gained or lost files.')
     if any(provenance.file_digest(path, limit)[0] != pin for path, (pin, limit) in bindings.items()):
         raise ValueError('A DRC input, private profile or native result changed during validation.')
@@ -397,17 +557,27 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
             or any(provenance.file_digest(support / 'template' / k, 128 * 1024)[0] != pin for k, pin in TABLES.items())):
         raise ValueError('The shipped library or table changed during validation.')
     remaining()
-    if tool_identity(cli) != tools:
-        raise native_action.SelectionRefusal(TOOL_CHANGED)
+    verify_report_tools(cli, native, installed_stock_cli=installed_stock_cli)
     remaining()
+    for role in report_roles(native):
+        if role['source']['normalized']['font_diagnostics'] != role['candidate']['normalized']['font_diagnostics']:
+            raise native_action.SelectionRefusal(
+                'KiCad reported different font availability or substitutions on the two boards. Their lettering cannot be compared reliably.')
+        for phase in phases:
+            shared = ('included_severities', 'ignored_checks', 'unconnected_items', 'schematic_parity')
+            if any(role[phase]['normalized'][key] != native[phase]['normalized'][key] for key in shared):
+                raise native_action.SelectionRefusal('The two KiCad checks disagree on the rules, connectivity or schematic parity.')
     return native
 
 
-def check_label_reports(job, project_files, board_name, before: bytes, candidate: bytes, *, cli: Path, current):
-    native = observe_pcb_reports(job, project_files, board_name, before, candidate, cli=cli, current=current)
-    result = native['candidate']['normalized']
-    source = native['source']['normalized']
-    if result != source:
-        raise native_action.SelectionRefusal(_finding_change(source, result, before, candidate))
-    _check_policy(result, _json(project_files[Path(board_name).with_suffix('.kicad_pro').name]))
-    return dict(findings=dict(opens=result['opens'], warnings=result['warnings'], details=_details(result)), native=native)
+def check_label_reports(job, project_files, board_name, before: bytes, candidate: bytes, *, cli: Path, current,
+                        installed_stock_cli=None):
+    native = observe_pcb_reports(job, project_files, board_name, before, candidate, cli=cli, current=current,
+                                 installed_stock_cli=installed_stock_cli)
+    project = _json(project_files[Path(board_name).with_suffix('.kicad_pro').name])
+    for role in report_roles(native):
+        source, result = (role[phase]['normalized'] for phase in ('source', 'candidate'))
+        if result != source:
+            raise native_action.SelectionRefusal(_finding_change(source, result, before, candidate))
+        _check_policy(result, project)
+    return dict(findings=review_findings(native), native=native)

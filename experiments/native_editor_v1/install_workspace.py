@@ -26,6 +26,8 @@ NATIVE = ('resources','pcb_label_action','pcb_label_validation','pcb_route_worke
 ENTRY = {'launcher': Path('Contents/MacOS'), 'info': Path('Contents/Info.plist'),
          'runtime': Path('Contents/Resources/Copperpath'), 'signature': Path('Contents/_CodeSignature')}
 EXE = ENTRY['launcher'] / 'CopperpathEditors'
+ARTWORK_CLI = ENTRY['launcher'] / 'kicad-cli'
+ARTWORK_RPATHS = ('@executable_path/../Frameworks', '@executable_path/../Frameworks/Python.framework')
 EDITION = ENTRY['runtime'] / 'edition.json'
 LAUNCHER_SOURCE = Path('experiments/native_editor_v1/EditorLauncher.m')
 
@@ -43,18 +45,71 @@ def _compile_launcher(source, exe):
               '-mmacosx-version-min=11.6',source,'-o',exe],timeout=45)
 
 
-def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_launcher=False):
+def check_artwork_loads(app, image, manifest):
+    """Resolve the standalone front end against the same verified libraries as its editor modules."""
+    commands = host.load_commands(image)
+    required = {'@rpath/libkicommon.10.0.8.dylib', '@rpath/libkiapi.10.0.8.dylib',
+                '@rpath/libodbc.2.dylib', '@rpath/Versions/3.9/Python'}
+    if (commands.identity is not None or tuple(commands.rpaths) != ARTWORK_RPATHS
+            or not required <= set(commands.loads)
+            or host.run(['/usr/bin/lipo', '-archs', image]).strip() != 'arm64'):
+        raise ValueError('The artwork checker does not have the supported arm64 KiCad 10.0.8 dependencies.')
+    for ref in commands.loads:
+        if host.system_load(ref):
+            continue
+        if not ref.startswith('@rpath/'):
+            raise ValueError(f'External dependency in the artwork checker: {ref}')
+        suffix = host.relative(Path(ref.removeprefix('@rpath/')))
+        for root in (host.FW, host.FW/'Python.framework'):
+            path = app/root/suffix
+            if path.exists():
+                break
+        else:
+            raise ValueError(f'Missing dependency for the artwork checker: {ref}')
+        target = path.resolve(strict=True)
+        if target.is_relative_to(app/host.STOCK):
+            # host.verify verifies the vendor signature and the link into the sealed bundle.
+            if not any(p.is_symlink() and str(p.readlink()) == manifest['links'].get(str(p.relative_to(app)))
+                       for p in (path, *path.parents) if p.is_relative_to(app/host.FW)):
+                raise ValueError(f'Unrecorded vendor link for the artwork checker: {ref}')
+        elif (not target.is_relative_to(app/host.FW) or str(target.relative_to(app)) not in manifest['private_images']
+              or host.digest(host.regular(target)) != manifest['files'].get(str(target.relative_to(app)))):
+            raise ValueError(f'Unverified installed library for the artwork checker: {ref}')
+
+
+def _check_artwork_cli(app, source, pin):
+    if not isinstance(pin, str) or not re.fullmatch(r'[0-9a-f]{64}', pin):
+        raise ValueError('Supply the measured artwork checker SHA-256.')
+    info = provenance.canonical(source).stat()
+    if (not 0 < info.st_size <= 16*1024**2 or not info.st_mode & stat.S_IXUSR
+            or info.st_mode & 0o7022 or provenance.file_digest(source, 16*1024**2)[0] != pin):
+        raise ValueError('The artwork checker changed or lacks safe executable permissions.')
+    host.run(['/usr/bin/codesign', '--verify', '--strict', source])
+    check_artwork_loads(app, source, _read_note(app/host.MANIFEST))
+
+
+def _copy_artwork_cli(app, target, artwork_cli):
+    source, pin = artwork_cli
+    if os.path.lexists(target):
+        raise ValueError('The artwork checker destination is already occupied.')
+    host.run(['/bin/cp', '-cp', source, target])
+    _check_artwork_cli(app, target, pin)
+
+
+def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_launcher=False, artwork_cli=None):
     app = app.absolute()
     if verified is None:
         verified=host.verify(app,expected_manifest=expected_manifest)
     if (verified['manifest_sha256'] != expected_manifest or host.digest(app/host.MANIFEST)!=expected_manifest
             or not verified['development_reads_denied']):
         raise ValueError('Verify the staged native host before installing its application entry.')
-    occupied = ENTRY.values() if entry_stage is not None else (ENTRY['runtime'], EXE, ENTRY['info'])
+    occupied = ENTRY.values() if entry_stage is not None else (ENTRY['runtime'], EXE, ARTWORK_CLI, ENTRY['info'])
     if any(os.path.lexists(app/p) for p in occupied):
         raise ValueError('This host already has an application entry. Verify the existing installation.')
     if reuse_launcher and entry_stage is None:
         raise ValueError('Reusing the installed launcher requires its retained entry transaction.')
+    if artwork_cli is not None:
+        _check_artwork_cli(app, *artwork_cli)
     notices = {}
     for name, raw in host.missing_package_notices().items():
         member = Path('Licenses') / name
@@ -85,9 +140,12 @@ def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_lau
         pins[str(member)] = hashlib.sha256(raw).hexdigest()
         if host.digest(target) != pins[str(member)]:
             raise ValueError(f'The copied license notice differs from its pinned text: {member}')
-    (code/'edition.json').write_text(json.dumps(dict(schema=1,host_manifest_sha256=expected_manifest,files=pins),
-                                               indent=2,sort_keys=True)+'\n')
     exe.parent.mkdir(parents=True,exist_ok=True)
+    edition = dict(schema=1, host_manifest_sha256=expected_manifest, files=pins)
+    if artwork_cli is not None:
+        _copy_artwork_cli(app, target_root/ARTWORK_CLI, artwork_cli)
+        edition['artwork_cli_sha256'] = artwork_cli[1]
+    (code/'edition.json').write_text(json.dumps(edition, indent=2, sort_keys=True)+'\n')
     if reuse_launcher:
         # The new resource seal needs its own signature-bearing launcher inode.
         # Clone only these two small outer entry files from the pinned, signed edition.
@@ -122,11 +180,17 @@ def _seal_entry(app, verified, entry_stage):
     # retain their own signatures. Only the newly assembled outer app is signed here.
     host.run(['/usr/bin/codesign','--force','--sign','-','--timestamp=none',app],timeout=180)
     host.run(['/usr/bin/codesign','--verify','--strict',app],timeout=180)
-    return dict(stage=verified,entry_sha256=host.digest(app/EXE),edition_sha256=host.digest(app/EDITION),
-                signature='local ad hoc',app=str(app))
+    result = dict(stage=verified,entry_sha256=host.digest(app/EXE),edition_sha256=host.digest(app/EDITION),
+                  signature='local ad hoc',app=str(app))
+    edition = _read_note(app/EDITION)
+    if 'artwork_cli_sha256' in edition:
+        pin = edition['artwork_cli_sha256']
+        _check_artwork_cli(app, app/ARTWORK_CLI, pin)
+        result['artwork_cli_sha256'] = pin
+    return result
 
 
-def _finish_launcher_only(app, proof, retained, note, source):
+def _finish_launcher_only(app, proof, retained, note, source, artwork_cli=None):
     stage, prior = retained/'staging', retained/'prior'
     code, info, exe = (stage / p for p in (ENTRY['runtime'], ENTRY['info'], EXE))
     code.parent.mkdir(parents=True)
@@ -142,6 +206,8 @@ def _finish_launcher_only(app, proof, retained, note, source):
     if host.digest(snapshot) != note['launcher_source_sha256']:
         raise ValueError('The retained Finder launcher source differs from its pin.')
     _compile_launcher(snapshot, exe)
+    if artwork_cli is not None:
+        _copy_artwork_cli(app, stage/ARTWORK_CLI, artwork_cli)
     return _seal_entry(app, proof, stage)
 
 
@@ -203,9 +269,12 @@ def _closed(app, retained):
     fixed = [host.WORKER_EXE, host.STOCK/'Contents/MacOS/kicad-cli', *host.MODULES.values(),
              *(host.editor_binary(role) for role in host.EDITORS)]
     paths = [host.regular(provenance.canonical(app/p)) for p in fixed]
-    for path in (app/EXE, retained/'prior/launcher/CopperpathEditors', retained/'withdrawn/launcher/CopperpathEditors'):
-        if os.path.lexists(path):
-            paths.append(host.regular(provenance.canonical(path)))
+    for folder in (app/ENTRY['launcher'], retained/'prior/launcher', retained/'withdrawn/launcher',
+                   retained/'staging'/ENTRY['launcher']):
+        for name in (EXE.name, ARTWORK_CLI.name):
+            path = folder/name
+            if os.path.lexists(path):
+                paths.append(host.regular(provenance.canonical(path)))
     result = subprocess.run(['/usr/sbin/lsof', '-nP', '-t', *map(str, paths)], capture_output=True, timeout=15)
     if result.returncode != 1 or result.stdout.strip() or result.stderr.strip():
         raise ValueError('Close Copperpath Editors, both editors and their validation workers before changing this installation.')
@@ -250,14 +319,20 @@ def _verify_runtime(runtime, manifest, edition):
               if name != 'edition.json' and stat.S_ISREG(row[2])}
     if actual != recorded.get('files'):
         raise ValueError('The installed entry files differ from the pinned edition.')
+    return recorded
 
 
 def _verify_entry(app, manifest, edition):
-    _verify_runtime(app/ENTRY['runtime'], manifest, edition)
+    recorded = _verify_runtime(app/ENTRY['runtime'], manifest, edition)
     if (host.digest(host.regular(app/host.MANIFEST)) != manifest
             or plistlib.loads(provenance.read_bytes(app/ENTRY['info'])).get('CFBundleIdentifier') != 'org.copperpath.editors'):
         raise ValueError('The installed host differs from the pinned Copperpath application.')
+    if 'artwork_cli_sha256' in recorded:
+        _check_artwork_cli(app, app/ARTWORK_CLI, recorded['artwork_cli_sha256'])
+    elif os.path.lexists(app/ARTWORK_CLI):
+        raise ValueError('An artwork checker is present outside the pinned edition.')
     host.run(['/usr/bin/codesign', '--verify', '--strict', app], timeout=180)
+    return recorded
 
 
 def _originals(app, retained, note):
@@ -328,7 +403,9 @@ def _restore(app, retained, note):
         else:
             # codesign rewrites the main executable and seal within these two owned directories.
             child = 'CopperpathEditors' if key == 'launcher' else 'CodeResources'
-            ours = (key in staged and observed.get('.') == staged[key].get('.') and set(observed) <= {'.',child}
+            stable = {k:v for k,v in observed.items() if k != child}
+            expected = {k:v for k,v in staged.get(key, {}).items() if k != child}
+            ours = (key in staged and stable == expected
                     and (child not in observed or stat.S_ISREG(observed[child][2])))
         if not ours or os.path.lexists(withdrawn):
             raise ValueError(f'The current {key} entry needs inspection. All retained generations are preserved.')
@@ -370,12 +447,13 @@ def restore_finished(app, *, expected_manifest, expected_edition, retained):
         return _restore(app, retained, note)
 
 
-def update_finished(app, *, expected_manifest, expected_edition, replacements, retained, launcher_source_sha256=None):
+def update_finished(app, *, expected_manifest, expected_edition, replacements, retained, launcher_source_sha256=None,
+                    artwork_cli=None):
     """Update a closed, signed edition and any requested native modules, retaining the original entry."""
     edition_only = not replacements
     source_text = None
     if launcher_source_sha256 is not None:
-        if replacements or not isinstance(launcher_source_sha256, str) or not re.fullmatch(r'[0-9a-f]{64}', launcher_source_sha256):
+        if replacements or artwork_cli is not None or not isinstance(launcher_source_sha256, str) or not re.fullmatch(r'[0-9a-f]{64}', launcher_source_sha256):
             raise ValueError('A Finder-only update requires its exact source SHA-256 and no editor modules.')
         source_text = provenance.read_bytes(ROOT/LAUNCHER_SOURCE, 128*1024)
         if hashlib.sha256(source_text).hexdigest() != launcher_source_sha256:
@@ -383,7 +461,13 @@ def update_finished(app, *, expected_manifest, expected_edition, replacements, r
     with _locked_app(app, retained, expected_manifest, expected_edition, lock_native=edition_only) as identity:
         if not replacements.keys() <= host.MODULES.keys() or os.path.lexists(retained):
             raise ValueError('Choose supported editor modules and a fresh private retention folder.')
-        _verify_entry(app, expected_manifest, expected_edition)
+        original = _verify_entry(app, expected_manifest, expected_edition)
+        if artwork_cli is not None:
+            if artwork_cli[0].is_relative_to(app) or artwork_cli[0].is_relative_to(retained):
+                raise ValueError('Supply the measured artwork checker outside the app and its update transaction.')
+            _check_artwork_cli(app, *artwork_cli)
+        elif 'artwork_cli_sha256' in original:
+            artwork_cli = retained/'prior/launcher'/ARTWORK_CLI.name, original['artwork_cli_sha256']
         proof = host.verify(app, expected_manifest=expected_manifest) if edition_only else None
         native = _read_note(app/host.MANIFEST)['files']
         module_pins = {}
@@ -396,7 +480,9 @@ def update_finished(app, *, expected_manifest, expected_edition, replacements, r
             module_pins[path.name] = prior
             module_bytes += max(source.stat().st_size, (app/path).stat().st_size)
         before = {key:_members(app/rel) for key,rel in ENTRY.items()}
-        host.require_headroom(retained.parent, 4*module_bytes + 112*1024**2, 'Retain the Copperpath modules, entry and signature')
+        artwork_bytes = (16*1024**2 if artwork_cli is not None else 0)
+        host.require_headroom(retained.parent, 4*module_bytes + artwork_bytes + 112*1024**2,
+                              'Retain the Copperpath modules, entry and signature')
         retained.mkdir(mode=0o700)
         for name in ('prior', 'staging', 'withdrawn'):
             (retained/name).mkdir(mode=0o700)
@@ -418,11 +504,11 @@ def update_finished(app, *, expected_manifest, expected_edition, replacements, r
                 proof = prepared['verification']
                 _closed(app, retained)
             if source_text is not None:
-                result = _finish_launcher_only(app, proof, retained, note, source_text)
+                result = _finish_launcher_only(app, proof, retained, note, source_text, artwork_cli)
                 result['launcher_source_sha256'] = launcher_source_sha256
             else:
                 result = finish(app, proof['manifest_sha256'], verified=proof, entry_stage=retained/'staging',
-                                reuse_launcher=edition_only)
+                                reuse_launcher=edition_only, artwork_cli=artwork_cli)
             _closed(app, retained)
             _verify_entry(app, proof['manifest_sha256'], result['edition_sha256'])
             _originals(app, retained, note)
@@ -451,6 +537,8 @@ def main():
     action.add_argument('--restore', action='store_true')
     p.add_argument('--edition-sha256', help='Original edition digest from the installation receipt.')
     p.add_argument('--launcher-source-sha256', help='Rebuild only the Finder launcher from this verified EditorLauncher.m SHA-256.')
+    p.add_argument('--artwork-cli', type=Path, help='Install the signed, matched KiCad artwork checker.')
+    p.add_argument('--artwork-cli-sha256', help='Measured SHA-256 of the signed artwork checker.')
     p.add_argument('--retain', type=Path)
     for role in ('pcb', 'schematic'):
         p.add_argument('--'+role+'-module', type=Path)
@@ -459,6 +547,11 @@ def main():
     a=p.parse_args()
     if a.launcher_source_sha256 is not None and not a.update:
         p.error('A Finder-only update requires --update.')
+    artwork = None
+    if a.artwork_cli is not None or a.artwork_cli_sha256 is not None:
+        if a.restore or a.launcher_source_sha256 or not (a.artwork_cli and a.artwork_cli_sha256):
+            p.error('Supply both artwork checker options for first installation or a non-Finder-only update.')
+        artwork = a.artwork_cli.absolute(), a.artwork_cli_sha256
     replacements = {}
     for role, name in zip(('pcb', 'schematic'), host.EDITORS):
         src, pin, old = (getattr(a, k) for k in (role+'_module', role+'_sha256', 'previous_'+role+'_sha256'))
@@ -471,12 +564,12 @@ def main():
             p.error('Updating or restoring requires the original edition digest and a retention folder.')
         options = dict(expected_manifest=a.host_manifest_sha256, expected_edition=a.edition_sha256,
                        retained=a.retain.absolute())
-        result = (update_finished(a.app.absolute(), replacements=replacements, launcher_source_sha256=a.launcher_source_sha256, **options) if a.update
+        result = (update_finished(a.app.absolute(), replacements=replacements, launcher_source_sha256=a.launcher_source_sha256, artwork_cli=artwork, **options) if a.update
                   else restore_finished(a.app.absolute(), **options))
     else:
         if a.edition_sha256 or a.retain:
             p.error('Select --update or --restore with these options.')
-        result = finish(a.app,a.host_manifest_sha256)
+        result = finish(a.app,a.host_manifest_sha256,artwork_cli=artwork)
     print(json.dumps(result,indent=2))
 
 

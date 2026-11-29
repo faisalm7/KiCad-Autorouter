@@ -1,4 +1,5 @@
 """Exercise both native validation profiles against real macOS filesystem operations."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -9,10 +10,43 @@ import unittest
 from unittest.mock import patch
 
 from experiments.native_editor_v1 import pcb_label_validation, schematic_check_worker
-from experiments.native_editor_v1.validation_sandbox import with_read_denials
+from autorouter.native_action import SelectionRefusal
+from experiments.native_editor_v1.validation_sandbox import artwork_tool, with_read_denials
 
 
 class NativeValidationSandbox(unittest.TestCase):
+    def test_stored_artwork_uses_the_cli_and_modules_bound_to_the_installed_edition(self):
+        with tempfile.TemporaryDirectory() as temp:
+            app = Path(temp).resolve()/'Relocated editor.app'
+            c = app/'Contents'
+            stock = c/'Resources/Validation/KiCad.app/Contents/MacOS/kicad-cli'
+            cli = c/'MacOS/kicad-cli'
+            modules = [c/'PlugIns/_pcbnew.kiface', c/'PlugIns/_eeschema.kiface']
+            for p in [stock, cli, *modules]:
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(str(p.relative_to(app)).encode())
+            cli.chmod(0o700)
+            def pin(path):
+                return hashlib.sha256(path.read_bytes()).hexdigest()
+            manifest = c/'Resources/host-manifest.json'
+            manifest.write_text(json.dumps({'files': {str(p.relative_to(app)): pin(p) for p in modules}}))
+            edition = c/'Resources/Copperpath/edition.json'
+            edition.parent.mkdir()
+            note = {'schema': 1, 'host_manifest_sha256': pin(manifest)}
+            edition.write_text(json.dumps(note))
+            with self.assertRaises(SelectionRefusal):
+                artwork_tool(stock)
+            edition.write_text(json.dumps(dict(note, artwork_cli_sha256=pin(cli))))
+            self.assertEqual(artwork_tool(stock), (cli, {p.name: pin(p) for p in [cli, *modules]}))
+            with self.assertRaises(SelectionRefusal):
+                artwork_tool(cli)
+            for changed in (cli, *modules, manifest):
+                original = changed.read_bytes()
+                changed.write_bytes(original+b' ')
+                with self.subTest(changed=changed.name), self.assertRaises(SelectionRefusal):
+                    artwork_tool(stock)
+                changed.write_bytes(original)
+
     def test_default_keeps_the_original_profile(self):
         with patch.dict(os.environ, clear=True):
             self.assertEqual(with_read_denials('base'), ([], 'base'))

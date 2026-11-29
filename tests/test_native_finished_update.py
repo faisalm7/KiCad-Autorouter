@@ -118,6 +118,111 @@ class FinishedUpdate(unittest.TestCase):
         self.assertEqual(self.host.digest(self.manifest),self.old_host)
         self.assertEqual(self.real_run(['/usr/bin/xattr','-p','org.copperpath.test',self.app/install.EXE]).strip(),'original data')
 
+    def artwork_fixture(self):
+        source = self.root/'portable-kicad-cli'
+        source.write_bytes(b'fixture signed checker')
+        source.chmod(0o755)
+        def tooling(argv, **kw):
+            if argv[0] == '/usr/bin/codesign' and Path(argv[-1]).name in ('portable-kicad-cli','kicad-cli'):
+                self.assertIn('--verify',argv)
+                return ''
+            return self.run_tool(argv, **kw)
+        self.host.run.side_effect = tooling
+        patch.object(install, 'check_artwork_loads').start()
+        return source, self.host.digest(source)
+
+    def test_artwork_checker_remains_bound_across_module_launcher_and_edition_updates_and_restore(self):
+        source, pin = self.artwork_fixture()
+        active = self.app/install.ARTWORK_CLI
+        args = ['install_workspace',str(self.app),'--update','--host-manifest-sha256',self.old_host,
+                '--edition-sha256',self.old_edition,'--retain',str(self.retained),
+                '--artwork-cli',str(source),'--artwork-cli-sha256',pin]
+        with patch.object(sys,'argv',args), redirect_stdout(io.StringIO()) as output:
+            install.main()
+        added = json.loads(output.getvalue())
+        self.assertEqual(added['artwork_cli_sha256'],pin)
+        self.assertEqual(install._read_note(self.app/install.EDITION)['artwork_cli_sha256'],pin)
+        # The original external build is no longer available to later updaters.
+        source.rename(self.root/'relocated build')
+        newest, previous = added, []
+        for label, modules, launcher in [('module',self.inputs,None),('workers',{},None),
+                ('finder',{},self.host.digest(install.ROOT/install.LAUNCHER_SOURCE))]:
+            retained = self.root/label
+            options = dict(expected_edition=newest['edition_sha256'],expected_manifest=newest['stage']['manifest_sha256'],
+                           retained=retained)
+            newest = install.update_finished(self.app,replacements=modules,launcher_source_sha256=launcher,**options)
+            previous.append(options)
+            self.assertEqual(newest['artwork_cli_sha256'],pin)
+            self.assertEqual(self.host.digest(active),pin)
+            self.assertEqual(self.host.digest(retained/'prior/launcher/kicad-cli'),pin)
+        for options in reversed(previous):
+            install.restore_finished(self.app,**options)
+            self.assertEqual(self.host.digest(active),pin)
+        self.assertTrue(self.restore()['restored'])
+        self.assertFalse(active.exists())
+        self.assertEqual(self.host.digest(self.retained/'withdrawn/launcher/kicad-cli'),pin)
+        self.assert_original()
+
+    def test_artwork_wrong_digest_or_link_refuses_before_retention_and_changed_copy_blocks_restore(self):
+        source,pin = self.artwork_fixture()
+        with self.assertRaisesRegex(ValueError,'checker changed'):
+            self.update(replacements={},artwork_cli=(source,'0'*64))
+        alias = self.root/'alias'
+        alias.symlink_to(source)
+        with self.assertRaisesRegex(ValueError,'canonical'):
+            self.update(replacements={},artwork_cli=(alias,pin))
+        self.assertFalse(self.retained.exists())
+        new = self.update(replacements={},artwork_cli=(source,pin))
+        (self.app/install.ARTWORK_CLI).write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError,'checker changed'):
+            install._verify_entry(self.app,self.old_host,new['edition_sha256'])
+        with self.assertRaisesRegex(ValueError,'needs inspection'):
+            self.restore()
+        self.assertEqual(list((self.retained/'withdrawn').iterdir()),[])
+
+    def test_interrupted_signing_with_staged_checker_restores_legacy_app(self):
+        checker = self.artwork_fixture()
+        self.fail_sign = True
+        with self.assertRaisesRegex(ValueError,'interrupted signing'):
+            self.update(replacements={},artwork_cli=checker)
+        self.assertFalse((self.app/install.ARTWORK_CLI).exists())
+        self.assertEqual(self.host.digest(self.retained/'withdrawn/launcher/kicad-cli'),checker[1])
+        self.assert_original()
+
+    def test_only_recorded_frameworks_and_vendor_links_can_satisfy_checker_loads(self):
+        names = ('libkicommon.10.0.8.dylib','libkiapi.10.0.8.dylib','libodbc.2.dylib','Versions/3.9/Python')
+        manifest = dict(private_images=[],files={},links={})
+        for name in names[:2]:
+            member = self.host.FW/name
+            path = self.app/member
+            path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_bytes(name.encode())
+            manifest['private_images'].append(str(member))
+            manifest['files'][str(member)] = self.host.digest(path)
+        for name in names[2:]:
+            path = self.app/self.host.STOCK/'Contents/Frameworks'/name
+            path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_bytes(b'fixture vendor library')
+            link = self.app/self.host.FW/name
+            link.parent.mkdir(parents=True,exist_ok=True)
+            value = os.path.relpath(path,link.parent)
+            link.symlink_to(value)
+            manifest['links'][str(link.relative_to(self.app))] = value
+        loads = ['@rpath/'+name for name in names]
+        commands = self.host.MachO(loads=loads,rpaths=list(install.ARTWORK_RPATHS))
+        with patch.object(self.host,'load_commands',return_value=commands), patch.object(self.host,'run',return_value='arm64'):
+            install.check_artwork_loads(self.app,self.app/install.ARTWORK_CLI,manifest)
+            loads.append('/opt/homebrew/extra.dylib')
+            with self.assertRaisesRegex(ValueError,'External dependency'):
+                install.check_artwork_loads(self.app,self.app/install.ARTWORK_CLI,manifest)
+            loads.pop()
+            manifest['links'].clear()
+            with self.assertRaisesRegex(ValueError,'Unrecorded vendor link'):
+                install.check_artwork_loads(self.app,self.app/install.ARTWORK_CLI,manifest)
+            manifest['files'][manifest['private_images'][0]] = '0'*64
+            with self.assertRaisesRegex(ValueError,'Unverified installed library'):
+                install.check_artwork_loads(self.app,self.app/install.ARTWORK_CLI,manifest)
+
     def test_finder_only_cli_keeps_installed_workers_modules_and_document_associations(self):
         checkout = self.root/'isolated source'
         source = checkout/install.LAUNCHER_SOURCE
@@ -282,6 +387,11 @@ class FinishedUpdate(unittest.TestCase):
         self.real_closed(self.app,self.retained)
         with (self.app/self.host.WORKER_EXE).open('rb'), self.assertRaisesRegex(ValueError,'Close Copperpath'):
             self.real_closed(self.app,self.retained)
+        for path in (self.app/install.ARTWORK_CLI,self.retained/'prior/launcher/kicad-cli'):
+            path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_bytes(b'owned checker')
+            with path.open('rb'), self.assertRaisesRegex(ValueError,'Close Copperpath'):
+                self.real_closed(self.app,self.retained)
 
     def test_real_adhoc_signature_detects_changed_outer_resource(self):
         # This independent miniature app exercises macOS codesign, without opening a CAD process.

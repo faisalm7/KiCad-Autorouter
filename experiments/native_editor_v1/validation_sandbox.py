@@ -1,6 +1,56 @@
-"""Add qualification read restrictions to an existing native validation sandbox."""
+"""Fixed macOS validation resources and optional qualification read restrictions."""
+import hashlib
 import json
 import os
+from pathlib import Path
+import re
+
+from autorouter import native_action, provenance
+
+
+# Shared unchanged by the native editor host and both detached PCB checks.
+FONT_CONFIG = b'''<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+  <dir>/System/Library/Fonts</dir>
+  <dir>/Library/Fonts</dir>
+  <cachedir prefix="xdg">fontconfig</cachedir>
+</fontconfig>
+'''
+
+
+def artwork_tool(stock_cli):
+    """Resolve the matched CLI and both editor modules from the installed edition."""
+    message = ('This board has stored lettering. Open a verified Copperpath installation '
+               'that includes the artwork checker before editing it.')
+    suffix = Path('Contents/Resources/Validation/KiCad.app/Contents/MacOS/kicad-cli')
+    try:
+        stock = provenance.canonical(stock_cli)
+        if stock.parts[-len(suffix.parts):] != suffix.parts or not stock.is_file():
+            raise ValueError('Expected the nested stock validator.')
+        app = stock.parents[len(suffix.parts) - 1]
+        contents = app/'Contents'
+        edition_raw = provenance.read_bytes(contents/'Resources/Copperpath/edition.json', 256*1024)
+        manifest_raw = provenance.read_bytes(contents/'Resources/host-manifest.json', 2*1024**2)
+        edition = json.loads(edition_raw, object_pairs_hook=provenance._strict_object)
+        manifest = json.loads(manifest_raw, object_pairs_hook=provenance._strict_object)
+        if edition['schema'] != 1 or hashlib.sha256(manifest_raw).hexdigest() != edition['host_manifest_sha256']:
+            raise ValueError('The edition does not identify the current native host.')
+        cli = contents/'MacOS/kicad-cli'
+        expected = {cli: edition['artwork_cli_sha256']}
+        for module in ('_pcbnew.kiface', '_eeschema.kiface'):
+            path = contents/'PlugIns'/module
+            expected[path] = manifest['files'][str(path.relative_to(app))]
+        for path, pin in expected.items():
+            if not isinstance(pin, str) or not re.fullmatch('[0-9a-f]{64}', pin):
+                raise ValueError('Missing native image digest.')
+            if provenance.file_digest(path, 128*1024**2)[0] != pin:
+                raise ValueError('Native image differs from its installed digest.')
+        if not os.access(cli, os.X_OK):
+            raise ValueError('The installed checker cannot be executed.')
+        return cli, {path.name: pin for path, pin in expected.items()}
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise native_action.SelectionRefusal(message) from error
 
 
 def with_read_denials(profile):

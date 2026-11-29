@@ -69,7 +69,9 @@ class LabelReports(unittest.TestCase):
                         'Board.kicad_dru': b'# A file with no custom rules\n(version 1)\n',
                         'Board.kicad_prl': b'{"meta":{"version":4}}'}
         self.reports = {name: native_report() for name in ('source', 'candidate')}
+        self.outline_reports = {}
         self.calls = []
+        self.font_lines = {}
         self.override_log = None
         self.override_exit = None
         self.after = lambda cwd: None
@@ -81,11 +83,13 @@ class LabelReports(unittest.TestCase):
     def fake_process(self, argv, *, cwd, log, env, **limits):
         self.calls.append((argv, cwd, env, limits))
         output = Path(argv[argv.index('--output') + 1])
-        report = self.reports[cwd.name]
+        report = (self.outline_reports if cwd.parent.name == 'protected-artwork' and self.outline_reports
+                  else self.reports)[cwd.name]
         output.write_text(json.dumps(report))
         lines = [f'Found {len(report[k])} {label}' for k, label in
                  (('violations', 'violations'), ('unconnected_items', 'unconnected items'), ('schematic_parity', 'schematic parity issues'))]
-        log.write_text(self.override_log if self.override_log is not None else '\n'.join(lines) + '\n')
+        log.write_text(self.override_log if self.override_log is not None
+                       else '\n'.join(self.font_lines.get(cwd.name, []) + lines) + '\n')
         exit_code = self.override_exit
         if exit_code is None:
             exit_code = 5 if any(report[key] for key in check.SECTIONS) else 0
@@ -100,6 +104,75 @@ class LabelReports(unittest.TestCase):
     def run_check(self, *, job=None, current=lambda: None):
         return check.check_label_reports(job or self.job(), self.project, 'Board.kicad_pcb',
                                          self.board, self.candidate, cli=self.cli, current=current)
+
+    def use_stored_outline(self):
+        artwork = (b' (gr_text "A" (at 1 3) (layer "F.SilkS") (uuid "25000000-0000-0000-0000-000000000001") '
+                   b'(effects (font (face "Original") (size 1 1))) '
+                   b'(render_cache "A" 0 (polygon (pts (xy 1 3) (xy 2 3) (xy 1 4)))))')
+        self.board, self.candidate = [raw[:-1] + artwork + b')' for raw in (self.board, self.candidate)]
+        self.outline_reports = copy.deepcopy(self.reports)
+        return self.root / 'owned-artwork-cli', {name: '9' * 64 for name in check.tool_identity(self.cli)}
+
+    def test_stored_outlines_and_stock_findings_are_separately_checked_and_grouped(self):
+        companion, pins = self.use_stored_outline()
+        other = warning('25000000-0000-0000-0000-000000000001')
+        for report in self.outline_reports.values():
+            report['violations'][1] = other
+        self.font_lines = {phase: ["Font 'Original' not found; substituting 'Verdana Bold'."] for phase in self.reports}
+        with patch.object(check, 'artwork_tool', return_value=(companion, pins)):
+            result = self.run_check()
+        art = result['native']['protected_artwork']
+        self.assertEqual(art['tool_sha256'], pins)
+        self.assertEqual(len(art['stored_outline_sha256']), 1)
+        self.assertEqual(result['findings']['opens'], 1)
+        self.assertEqual(result['findings']['warnings'], 3)
+        details = result['findings']['details']
+        for text in ('Reported by both checks', 'Stock KiCad check only', 'Stored-outline check only',
+                     'Verdana Bold', 'stored outlines for 1 text item', 'without a stored outline remains unverified'):
+            self.assertIn(text, details)
+        self.assertEqual(details.count('03000000-0000-0000-0000-000000000003'), 1)
+        self.assertEqual(len(self.calls), 4)
+        for argv, path, env, limits in self.calls:
+            protected = path.parent.name == 'protected-artwork'
+            self.assertEqual(env.get('COPPERPATH_NATIVE_OPERATION'), 'pcb.reference.translate' if protected else None)
+            self.assertIn(str(companion if protected else self.cli), argv)
+            self.assertEqual(Path(env['KICAD10_SYMBOL_DIR']), self.support / 'symbols')
+            self.assertEqual(Path(env['FONTCONFIG_FILE']).read_bytes(), check.FONT_CONFIG)
+            self.assertEqual((path / 'inputs/Board.kicad_pcb').read_bytes(),
+                             self.board if path.name == 'source' else self.candidate)
+            self.assertEqual(Path(env['XDG_CACHE_HOME']), path / 'cache')
+            self.assertLessEqual(limits['timeout'], 40)
+            phase = (art if protected else result['native'])[path.name]
+            self.assertEqual(phase['report_sha256'], sha256((path / 'drc.json').read_bytes()).hexdigest())
+            if protected:
+                self.assertEqual(phase['stored_text_count'], 1)
+
+    def test_stored_outline_validator_missing_changed_or_reports_new_finding(self):
+        companion = self.use_stored_outline()
+        with self.assertRaisesRegex(native_action.SelectionRefusal, 'includes the artwork checker'):
+            self.run_check()
+        self.assertEqual(self.calls, [])
+        with patch.object(check, 'artwork_tool', side_effect=[companion, (companion[0], {})]):
+            with self.assertRaisesRegex(native_action.SelectionRefusal, 'validator changed'):
+                self.run_check()
+        self.outline_reports['candidate']['violations'].append(warning())
+        with patch.object(check, 'artwork_tool', return_value=companion):
+            with self.assertRaisesRegex(native_action.SelectionRefusal, 'new text height warning'):
+                self.run_check()
+
+    def test_uncertain_or_altered_artwork_refuses_and_incidental_text_needs_no_companion(self):
+        check.check_captured_artwork(b'(kicad_pcb (gr_text "render_cache"))', self.board)
+        self.use_stored_outline()
+        with self.assertRaisesRegex(native_action.SelectionRefusal, 'saved PCB and the editor'):
+            check.check_captured_artwork(self.board, self.board.replace(b'(xy 1 4)', b'(xy 2 4)'))
+        self.candidate = self.candidate.replace(b'(xy 1 4)', b'(xy 2 4)')
+        with self.assertRaisesRegex(native_action.SelectionRefusal, 'changed a stored text outline'):
+            self.run_check()
+        for altered in (self.board.replace(b'render_cache "A" 0', b'render_cache "B" 0'),
+                        self.board.replace(b'(gr_text "A"', b'(fp_text "A"')):
+            with self.assertRaises(native_action.SelectionRefusal):
+                check._cached_artwork(altered)
+        self.assertEqual(self.calls, [])
 
     def test_equal_object_bound_findings_library_inputs_process_and_source_files(self):
         self.reports['candidate']['date'] = '2026-11-29T12:00:01'
@@ -118,6 +191,7 @@ class LabelReports(unittest.TestCase):
         self.assertEqual(native['tool_sha256'], {p.name: sha256(p.read_bytes()).hexdigest() for p in self.tools})
         self.assertEqual(set(native['project_files_sha256']), set(self.project))
         self.assertEqual(set(native['shipped_libraries_sha256']), {'footprints/Test.pretty/R.kicad_mod', 'symbols/Device.kicad_sym'})
+        self.assertEqual(native['fontconfig_sha256'], sha256(check.FONT_CONFIG).hexdigest())
         for (argv, cwd, env, limits), board in zip(self.calls, (self.board, self.candidate), strict=True):
             self.assertEqual(argv[0], '/usr/bin/sandbox-exec')
             start = argv.index(str(self.cli)) + 1
@@ -126,6 +200,10 @@ class LabelReports(unittest.TestCase):
             self.assertEqual(Path(argv[-1]).read_bytes(), board)
             self.assertEqual(Path(env['KICAD10_FOOTPRINT_DIR']), self.support / 'footprints')
             self.assertEqual(Path(env['KICAD_CONFIG_HOME']).parent, cwd)
+            self.assertEqual(Path(env['FONTCONFIG_FILE']), cwd / 'config/fonts.conf')
+            self.assertEqual((cwd / 'config/fonts.conf').read_bytes(), check.FONT_CONFIG)
+            self.assertEqual(Path(env['XDG_CACHE_HOME']), cwd / 'cache')
+            self.assertEqual((cwd / 'cache').stat().st_mode & 0o077, 0)
             for name in check.TABLES:
                 self.assertEqual((cwd / 'config/10.0' / name).read_bytes(), (self.support / 'template' / name).read_bytes())
             self.assertEqual((cwd / 'inputs/Board.kicad_prl').read_bytes(), self.project['Board.kicad_prl'])
@@ -135,6 +213,36 @@ class LabelReports(unittest.TestCase):
             self.assertGreater(limits['max_group_rss_bytes'], 0)
             self.assertLessEqual(limits['timeout'], 40)
         with self.assertRaises(FileExistsError):
+            self.run_check(job=job)
+
+    def test_font_substitutions_remain_visible_separately_from_native_drc_counts(self):
+        missing = "Error loading font 'Other Font'."
+        sub = "Font 'IBM Plex Mono SemiBold' not found; substituting 'Verdana Bold'."
+        self.font_lines['source'] = [f'03:21:31\u202fPM: {sub}', f'03:21:31\u202fPM: {missing}']
+        self.font_lines['candidate'] = [f'03:21:34\u202fPM: {missing}', f'03:21:34\u202fPM: {sub}']
+        with patch.dict(os.environ, {'FONTCONFIG_FILE': '/rejected/env/file', 'XDG_CACHE_HOME': '/rejected/cache'}):
+            result = self.run_check()
+        diagnostics = result['native']['source']['normalized']['font_diagnostics']
+        self.assertEqual(diagnostics, result['native']['candidate']['normalized']['font_diagnostics'])
+        self.assertCountEqual(diagnostics, [dict(requested='Other Font', replacement=None),
+                                            dict(requested='IBM Plex Mono SemiBold', replacement='Verdana Bold')])
+        self.assertEqual(result['findings']['warnings'], 2)
+        for phrase in ('current and proposed boards', 'IBM Plex Mono SemiBold was unavailable',
+                       'KiCad used Verdana Bold', 'could not load Other Font', 'lettering and its clearances remain unverified'):
+            self.assertIn(phrase, result['findings']['details'])
+
+    def test_changed_font_resolution_damaged_profile_and_fontconfig_failure_refuse(self):
+        self.font_lines = {phase: [f"Font 'Segoe UI Black' not found; substituting '{replacement}'."]
+                           for phase, replacement in [('source', 'Verdana Bold'), ('candidate', 'Skia Bold')]}
+        with self.assertRaisesRegex(native_action.SelectionRefusal, 'different font availability'):
+            self.run_check()
+        self.font_lines = {'source': ['Fontconfig error: Cannot load default config file: No such file: (null)']}
+        with self.assertRaisesRegex(native_action.SelectionRefusal, 'font configuration'):
+            self.run_check()
+        self.font_lines = {}
+        job = self.job()
+        self.after = lambda cwd: (job / 'native/source/config/fonts.conf').write_bytes(b'altered') if cwd.name == 'candidate' else None
+        with self.assertRaisesRegex(ValueError, 'private profile.*changed'):
             self.run_check(job=job)
 
     def test_substituted_validator_refuses_before_any_drc(self):

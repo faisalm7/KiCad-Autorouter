@@ -371,7 +371,7 @@ def _candidate(before, ctx, objects, segments):
     return raw
 
 
-def _result(source, candidate, witness, ctx, segments, width_source):
+def _check_result(source, candidate, witness):
     if any(source[k] != candidate[k] for k in ('included_severities', 'ignored_checks', 'schematic_parity')):
         raise REFUSE('KiCad found a change to the checks, project rules or schematic parity. No routing was applied.')
     remaining = list(source['unconnected_items'])
@@ -386,12 +386,6 @@ def _result(source, candidate, witness, ctx, segments, width_source):
                               and len(row['items']) == 1 and row['items'][0]['uuid'] in ends)
     if new - old or old - new != allowed_removed:
         raise REFUSE('The route introduced or changed a finding outside the repaired track ends. Review this gap in KiCad.')
-    n, m, warnings = source['opens'], candidate['opens'], candidate['warnings']
-    count = len(segments)
-    summary = (f'{count} proposed {"segment" if count == 1 else "segments"} on {ctx["layer"]}, '
-               f'{_mm(segments[0]["width"])} mm wide ({width_source}). In the checked copy, {ctx["net"]} is connected '
-               f'and board opens go from {n} to {m}. {warnings} {"warning remains" if warnings == 1 else "warnings remain"}.')
-    return dict(opens=m, warnings=warnings, summary=summary, details=validation._details(candidate))
 
 
 def check_route(job, project_files, board_name, captured, saved_pcb, request, *, cli, current):
@@ -415,13 +409,27 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
         return candidate
 
     native = validation.observe_pcb_reports(job, project_files, board_name, before, build, cli=cli, current=current)
-    source, candidate = (native[phase]['normalized'] for phase in ('source', 'candidate'))
-    validation._check_policy(candidate, project)
     segments = proposal['segments']
-    findings = _result(source, candidate, proposal['witness'], ctx, segments, proposal['width_source'])
+    for role in validation.report_roles(native):
+        source, candidate = (role[phase]['normalized'] for phase in ('source', 'candidate'))
+        witness = proposal['witness']
+        if role is not native:
+            validation._check_policy(source, project)
+            witness, derived, width_source = _route(source, objects, ids, ctx)
+            if derived != segments or width_source != proposal['width_source']:
+                raise REFUSE('The two KiCad checks disagree on how to close this gap. No routing was applied.')
+        validation._check_policy(candidate, project)
+        _check_result(source, candidate, witness)
+    findings = validation.review_findings(native)
+    n, m, warnings = native['source']['normalized']['opens'], findings['opens'], findings['warnings']
+    count = len(segments)
+    findings['summary'] = (f'{count} proposed {"segment" if count == 1 else "segments"} on {ctx["layer"]}, '
+                           f'{_mm(segments[0]["width"])} mm wide ({proposal["width_source"]}). In the checked copy, '
+                           f'{ctx["net"]} is connected and board opens go from {n} to {m}. '
+                           f'{warnings} {"warning remains" if warnings == 1 else "warnings remain"}.')
     action = dict(schema=ROUTE_SCHEMA, **ctx, state='proposed', status='proposed', segments=segments,
                   requires_editor_approval=True)
-    plan = dict(net=ctx['net'], source_opens=source['opens'], remaining_opens=candidate['opens'],
+    plan = dict(net=ctx['net'], source_opens=n, remaining_opens=m,
                 witness_ids=[x['uuid'] for x in proposal['witness']['items']], segments=segments,
                 width_source=proposal['width_source'])
     return dict(before=before, candidate=proposal['candidate'], action=action, plan=plan, findings=findings, native=native)

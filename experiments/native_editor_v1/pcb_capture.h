@@ -472,12 +472,12 @@ inline APPLY_RESULT ApplyPcbMove( PCB_EDIT_FRAME& aFrame, const MOVE& aMove,
         BOARD* detachedAfter = dynamic_cast<BOARD*>( after.get() );
 
         if( !selected || !detachedBefore || !detachedAfter
-            || SerializePcb( *detachedBefore ) != aCaptured.revision.live )
+            || !SameDetachedPcb( SerializePcb( *detachedBefore ), aCaptured.revision.live ) )
             return APPLY_RESULT::REFUSED;
 
         expected = SerializePcb( *detachedAfter );
 
-        if( expected.empty() || expected == aCaptured.revision.live )
+        if( expected.empty() || SameDetachedPcb( expected, aCaptured.revision.live ) )
             return APPLY_RESULT::REFUSED;
     }
     catch( ... )
@@ -502,12 +502,12 @@ inline APPLY_RESULT ApplyPcbMove( PCB_EDIT_FRAME& aFrame, const MOVE& aMove,
         else
             selected->Move( offset );
 
-        if( SerializePcb( *live ) == expected )
+        if( SameDetachedPcb( SerializePcb( *live ), expected ) )
         {
             pushing = true;
             commit.Push( IsPcbReferenceTask() ? wxS( "Copperpath Reference label move" )
                                                : wxS( "Copperpath checked component move" ) );
-            return SerializePcb( *live ) == expected && FootprintIndexMatches( *live, *selected )
+            return SameDetachedPcb( SerializePcb( *live ), expected ) && FootprintIndexMatches( *live, *selected )
                     ? APPLY_RESULT::VERIFIED : APPLY_RESULT::UNCERTAIN;
         }
     }

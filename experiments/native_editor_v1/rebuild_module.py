@@ -31,6 +31,19 @@ def write(path, value):
         output.write('\n')
 
 
+def run_build_step(out, directory, tag, command, env, timeout):
+    """Run one compiler or packaging command in the bounded, offline native build lane."""
+    policy = '(version 1)(allow default)(deny network*)(deny file-write*)(allow file-write* (subpath (param "OUTPUT")) (literal "/dev/null"))'
+    argv = ['/usr/bin/sandbox-exec', '-D', 'OUTPUT='+str(out), '-p', policy, sys.executable, '-I', '-B', '-c',
+            'import os,sys;os.chdir(sys.argv[1]);os.execv(sys.argv[2],sys.argv[2:])', str(directory), *map(str, command)]
+    receipt = runner.run(argv, cwd=out, log=out/(tag+'.log'), env=env, timeout=timeout,
+                         max_group_rss_bytes=2*1024**3, max_workdir_bytes=PEAK)
+    write(out/(tag+'.json'), receipt)
+    if receipt['status'] != 'success' or not receipt['cleanup_complete']:
+        raise ValueError(f'{tag} failed. Its full log and runner receipt are retained at {out}.')
+    return receipt
+
+
 def stage_overlay(out, role):
     """Recreate the checked-in patches on pristine git blobs without modifying the provisioned source."""
     tree = out/'source'
@@ -218,16 +231,8 @@ def rebuild(role, out, *, plan_only=False):
         return plan
     env = {k:os.environ[k] for k in ('HOME','USER','LANG','LC_ALL') if k in os.environ}
     env.update(PATH='/usr/bin:/bin:/usr/sbin:/sbin', TMPDIR=str(out), CCACHE_DISABLE='1')
-    policy = '(version 1)(allow default)(deny network*)(deny file-write*)(allow file-write* (subpath (param "OUTPUT")) (literal "/dev/null"))'
-
     def run(tag, cmd, directory=cwd):
-        argv = ['/usr/bin/sandbox-exec','-D','OUTPUT='+str(out),'-p',policy,sys.executable,'-I','-B','-c',
-                'import os,sys;os.chdir(sys.argv[1]);os.execv(sys.argv[2],sys.argv[2:])',str(directory),*cmd]
-        receipt = runner.run(argv,cwd=out,log=out/(tag+'.log'),env=env,timeout=900,
-                             max_group_rss_bytes=2*1024**3,max_workdir_bytes=PEAK)
-        write(out/(tag+'.json'),receipt)
-        if receipt['status'] != 'success' or not receipt['cleanup_complete']:
-            raise ValueError(f'{tag} failed. Its full log and runner receipt are retained at {out}.')
+        return run_build_step(out, directory, tag, cmd, env, 900)
 
     with resources.review_lane(out,ROOT/'.runs/quality-experiment.lock',lambda:resources.measure(out)):
         write(out/'forecast.json',resources.headroom(out,PEAK,'Build a detached native editor module'))

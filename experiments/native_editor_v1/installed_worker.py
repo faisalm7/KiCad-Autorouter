@@ -100,6 +100,7 @@ def check_pcb(job, config, document, cli, lane):
                 and provenance.read_bytes(snapshot_path,MAX_INPUT) == captured)
 
     with resources.review_lane(job, lane, lambda: resources.measure(job)):
+        pcb_label_validation.check_captured_artwork(files[document.name], captured)
         support = {name: b for name, b in files.items() if name != document.name}
         if operation == native_action.PCB_FINISH_GAPS:
             result = pcb_route_worker.check_route(job, support, document.name, captured, files[document.name],
@@ -121,12 +122,11 @@ def check_pcb(job, config, document, cli, lane):
         encoded=(json.dumps(checked,ensure_ascii=False,allow_nan=False,separators=(',',':'))+'\n').encode()
         if len(encoded) > 2*1024**2:
             raise native_action.SelectionRefusal('The checked design exceeds the live review limit. Use the saved-project workflow.')
-        # Only publish a complete result from the same stock DRC and schematic-parity tools.
+        # Recheck both roles before publishing an immutable result.
         with tempfile.NamedTemporaryFile(dir=job, prefix='pending-result-') as stream:
             stream.write(encoded)
             stream.flush()
-            if pcb_label_validation.tool_identity(cli) != result['native']['tool_sha256']:
-                raise native_action.SelectionRefusal(pcb_label_validation.TOOL_CHANGED)
+            pcb_label_validation.verify_report_tools(cli, result['native'])
             if not current():
                 raise native_action.SelectionRefusal('The captured request or saved project changed during validation.')
             os.link(stream.name, job / 'checked-result.json', follow_symlinks=False)

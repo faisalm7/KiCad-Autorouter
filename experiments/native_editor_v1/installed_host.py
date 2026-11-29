@@ -29,6 +29,7 @@ from scripts.backup import BackupError, require_headroom
 from .native_examples import BUILD, BUILD_HASHES
 from .prepare_native_trial import BUNDLE, ROOT, SOURCE, WX_CONFIG, _build_files
 from . import vendor_staging
+from .validation_sandbox import FONT_CONFIG
 
 
 CONTENTS = Path('Contents')
@@ -65,14 +66,6 @@ NOTICE_PINS = {
 # macOS strict signature validation when that child is checked separately.
 RPATHS = ('@executable_path/../../../../Frameworks', '@executable_path/../../../../Frameworks/Python.framework')
 LOADS = {'LC_LOAD_DYLIB', 'LC_LOAD_WEAK_DYLIB', 'LC_LAZY_LOAD_DYLIB', 'LC_REEXPORT_DYLIB', 'LC_LOAD_UPWARD_DYLIB'}
-FONT_CONFIG = b'''<?xml version="1.0"?>
-<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
-<fontconfig>
-  <dir>/System/Library/Fonts</dir>
-  <dir>/Library/Fonts</dir>
-  <cachedir prefix="xdg">fontconfig</cachedir>
-</fontconfig>
-'''
 PYTHON_SEARCH = b'../lib/python3.11\n../lib/python3.11/lib-dynload\n'
 
 
