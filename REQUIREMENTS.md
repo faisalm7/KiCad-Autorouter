@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Next native engineering operation.** Require a checked additive change on the selected net, a real-width canvas preview, native Undo and Redo, recovery from an interrupted/stale proposal and an independently read separate save. Design creation also requires a pinned circuit specification, verified pin/pad connectivity, ERC, placement, routing and delivery. [Current scope and acceptance](docs/native-engineering-workflow.md)
+
 **Native conversation and protected delivery verified on the prepared Mac.** Both installed editors passed request revision, explicit approval, native history, refusal, active Stop and a fresh follow-up. Laptop and larger windows, keyboard reply actions, inline findings and normal layout restoration were exercised through Finder. The same PCB scroll position survived a background result. A schematic selection change during checking preserved the draft and cancelled the old request. Independent readback verified the saved board and sheet. Independent human usability, ordinary-project schematic edits and Windows qualification remain open. [Native conversation evidence](evidence/installed-native-conversation-001.json)
 
 **Switching from Finder.** The installed launcher explains how to close an existing design before opening another. The original checked proposal and unsaved schematic edit survived a second file request. Two notifications shared one alert. [Installed handoff](evidence/installed-native-finder-handoff-001.json)

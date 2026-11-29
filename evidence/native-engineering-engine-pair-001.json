@@ -1,0 +1,220 @@
+{
+  "schema": 1,
+  "scope": "Frozen corrected DSN and protected snapshot through engine, import, final default class/dimension checks, refill, native DRC/schematic parity and candidate metrics with pinned KiCad 10.0.7. Engine-only comparison; neither DSN authoring nor an interactive editor delivery was timed.",
+  "tasks": "MIT DS18B20 (exposed one-gap regression) and CERN-OHL-P-2.0 EEPROM (previous product fixture, independent of developing the native repair). Single attempt per engine/task, identical pairwise input, settings and JDK 25, one worker with 60 s engine/180 s task limits and network denied.",
+  "api_calls": 0,
+  "research_approval": "No private input or external inference.",
+  "earlier_admission": "DS18B20 2.5.0 initial check held at load 8.55/8 before any engine attempt. Subsequent fresh admission passed.",
+  "versions": "2.5.0 remains the installed saved-project engine. These four runs do not qualify an upgrade or a live Freerouting integration.",
+  "trials": [
+    {
+      "task": "ds18b20",
+      "version": "2.5.0",
+      "source_sha256": "22791d9b97ac80eeca9fee57a2a8e04d85821ee68e70fcb532f72ab606bfb776",
+      "dsn_sha256": "f90b65ae382fa1a5a0f5e27fb4faa1b9c3ba56cd7f43b480c2c231daadc60910",
+      "jar_sha256": "f6f51bb02245e8e717f9359bd260cc9c5c0b1bc0acc8b7cb2cd5b8ffeb5de3c7",
+      "candidate_sha256": "dc40d12c830663e38480e52f6190762a0a9379b7ea3a531a980fc44eb44eb265",
+      "opens": [
+        1,
+        0
+      ],
+      "protected_exact": 26,
+      "added_per_net": {
+        "/SIG": 1
+      },
+      "warnings": 11,
+      "warning_types": {
+        "silk_edge_clearance": 4,
+        "lib_footprint_issues": 4,
+        "silk_overlap": 3
+      },
+      "ignored": [
+        "missing_courtyard",
+        "track_not_centered_on_via",
+        "tuning_profile_track_geometries",
+        "footprint_filters_mismatch",
+        "pth_inside_courtyard",
+        "npth_inside_courtyard",
+        "footprint_type_mismatch"
+      ],
+      "native_errors": 0,
+      "exclusions": 0,
+      "current_policy_screen": [],
+      "vias": 0,
+      "track_mm": 52.96066376115481,
+      "engine": {
+        "status": "success",
+        "exit_code": 0,
+        "wall_seconds": 2.9611235829943325,
+        "cpu_seconds": 2.237001,
+        "max_rss_bytes": 220348416
+      },
+      "complete_wall_s": 8.533236041999771,
+      "complete_cpu_s": 6.080233,
+      "native_report_sha256": "b2625eb057e6a334a88cfde73226d573b7c12646f1865d86dcb900038f2eab77",
+      "manual_corrections": 0
+    },
+    {
+      "task": "ds18b20",
+      "version": "2.6.0",
+      "source_sha256": "22791d9b97ac80eeca9fee57a2a8e04d85821ee68e70fcb532f72ab606bfb776",
+      "dsn_sha256": "f90b65ae382fa1a5a0f5e27fb4faa1b9c3ba56cd7f43b480c2c231daadc60910",
+      "jar_sha256": "a2929fe37767a71d119f52ac99a1615a9aa2b0538742fa514ddafd72a7785729",
+      "candidate_sha256": "829663847e26f9f1a2f779bdc514bf9fc98f16f8d072fd9905c3b7c50cd96a2f",
+      "opens": [
+        1,
+        0
+      ],
+      "protected_exact": 26,
+      "added_per_net": {
+        "/SIG": 2
+      },
+      "warnings": 12,
+      "warning_types": {
+        "track_dangling": 1,
+        "silk_edge_clearance": 4,
+        "lib_footprint_issues": 4,
+        "silk_overlap": 3
+      },
+      "ignored": [
+        "missing_courtyard",
+        "track_not_centered_on_via",
+        "tuning_profile_track_geometries",
+        "footprint_filters_mismatch",
+        "pth_inside_courtyard",
+        "npth_inside_courtyard",
+        "footprint_type_mismatch"
+      ],
+      "native_errors": 0,
+      "exclusions": 0,
+      "current_policy_screen": [],
+      "vias": 0,
+      "track_mm": 53.85138274616321,
+      "engine": {
+        "status": "success",
+        "exit_code": 0,
+        "wall_seconds": 3.0019783329989878,
+        "cpu_seconds": 2.451427,
+        "max_rss_bytes": 229195776
+      },
+      "complete_wall_s": 7.099652957993385,
+      "complete_cpu_s": 6.023091999999999,
+      "native_report_sha256": "c00ffba6880f37d6d98058158c49ebfad2bd311749857faa798d8b6847940b97",
+      "manual_corrections": 0
+    },
+    {
+      "task": "eeprom",
+      "version": "2.5.0",
+      "source_sha256": "a24c13b339d462bb6c963b60d7cd6b24cf29177984953ef50577cc03c63c293a",
+      "dsn_sha256": "846b8d541fe4f0506cc21f8ebf525be1d8f9ae5ff5fa738e4d8cc865ec088e24",
+      "jar_sha256": "f6f51bb02245e8e717f9359bd260cc9c5c0b1bc0acc8b7cb2cd5b8ffeb5de3c7",
+      "candidate_sha256": "0f9b0125608fdb80e919cd4ecee93735d61d927b9f1ba2a5f08fd01162ba299b",
+      "opens": [
+        19,
+        0
+      ],
+      "protected_exact": 38,
+      "added_per_net": {
+        "3V3_EEPROM": 22,
+        "3V3_IN": 9,
+        "3V3_OUT": 5,
+        "GND": 53,
+        "I2C0_SCL": 12,
+        "I2C0_SDA": 16,
+        "Net-(D4-A)": 2,
+        "Net-(U1-E0)": 1,
+        "Net-(U1-E1)": 1,
+        "Net-(U1-E2)": 5,
+        "Net-(U1-~{WC})": 3,
+        "ON": 5
+      },
+      "warnings": 36,
+      "warning_types": {
+        "lib_footprint_issues": 20,
+        "footprint_symbol_field_mismatch": 16
+      },
+      "ignored": [
+        "missing_courtyard",
+        "track_not_centered_on_via",
+        "tuning_profile_track_geometries",
+        "footprint_filters_mismatch",
+        "pth_inside_courtyard",
+        "npth_inside_courtyard",
+        "footprint_type_mismatch"
+      ],
+      "native_errors": 0,
+      "exclusions": 0,
+      "current_policy_screen": [
+        "policy-critical native finding: footprint_symbol_field_mismatch (warning)"
+      ],
+      "vias": 9,
+      "track_mm": 491.2803552360731,
+      "engine": {
+        "status": "success",
+        "exit_code": 0,
+        "wall_seconds": 7.378531624999596,
+        "cpu_seconds": 12.294792,
+        "max_rss_bytes": 399900672
+      },
+      "complete_wall_s": 13.907025749998866,
+      "complete_cpu_s": 17.997799,
+      "native_report_sha256": "dee070033223525190aba277c47904be9935ea178633edeccc0e95b87f43202f",
+      "manual_corrections": 0
+    },
+    {
+      "task": "eeprom",
+      "version": "2.6.0",
+      "source_sha256": "a24c13b339d462bb6c963b60d7cd6b24cf29177984953ef50577cc03c63c293a",
+      "dsn_sha256": "846b8d541fe4f0506cc21f8ebf525be1d8f9ae5ff5fa738e4d8cc865ec088e24",
+      "jar_sha256": "a2929fe37767a71d119f52ac99a1615a9aa2b0538742fa514ddafd72a7785729",
+      "candidate_sha256": "3556d64c8af270b4b952269a4529b1abef3a0f47fcf81fb1c2953b5676a02a32",
+      "opens": [
+        19,
+        0
+      ],
+      "protected_exact": 38,
+      "added_per_net": {
+        "3V3_EEPROM": 17,
+        "3V3_IN": 5,
+        "3V3_OUT": 5,
+        "GND": 51,
+        "I2C0_SCL": 12,
+        "I2C0_SDA": 17,
+        "Net-(U1-E2)": 5,
+        "ON": 8
+      },
+      "warnings": 36,
+      "warning_types": {
+        "lib_footprint_issues": 20,
+        "footprint_symbol_field_mismatch": 16
+      },
+      "ignored": [
+        "missing_courtyard",
+        "track_not_centered_on_via",
+        "tuning_profile_track_geometries",
+        "footprint_filters_mismatch",
+        "pth_inside_courtyard",
+        "npth_inside_courtyard",
+        "footprint_type_mismatch"
+      ],
+      "native_errors": 0,
+      "exclusions": 0,
+      "current_policy_screen": [
+        "policy-critical native finding: footprint_symbol_field_mismatch (warning)"
+      ],
+      "vias": 9,
+      "track_mm": 474.3792162586622,
+      "engine": {
+        "status": "success",
+        "exit_code": 0,
+        "wall_seconds": 9.60428820800007,
+        "cpu_seconds": 17.24138,
+        "max_rss_bytes": 489193472
+      },
+      "complete_wall_s": 15.662397499996587,
+      "complete_cpu_s": 22.819457999999997,
+      "native_report_sha256": "ef4541cd76d372543e0e752c3c4b74f5635645fa617374235f84f9cd984c0302",
+      "manual_corrections": 0
+    }
+  ]
+}
