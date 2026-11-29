@@ -5,6 +5,7 @@
 @interface EditorLauncher : NSObject <NSApplicationDelegate>
 @property(nonatomic, strong) NSTask *session;
 @property(nonatomic) BOOL opening;
+@property(nonatomic) BOOL busyNoticePending;
 @end
 
 @implementation EditorLauncher
@@ -16,10 +17,24 @@
     [notice runModal];
 }
 
+- (void)showBusyNotice
+{
+    if (self.busyNoticePending || NSApp.modalWindow) return;
+    self.busyNoticePending = YES;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self.session && !NSApp.modalWindow) {
+            [NSApp activateIgnoringOtherApps:YES];
+            [self notice:@"A Copperpath editor is already open"
+                  detail:@"Return to the open editor, save any work you want to keep and close its window. Then open the other project from Finder."];
+        }
+        self.busyNoticePending = NO;
+    });
+}
+
 - (void)launch:(NSURL *)document
 {
-    if (self.session.running) {
-        [self notice:@"An editor is already open" detail:@"Finish or close this Copperpath editor before opening another project."];
+    if (self.session) {
+        [self showBusyNotice];
         return;
     }
     NSURL *contents = [NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:@"Contents"];
@@ -58,13 +73,25 @@
 
 - (void)application:(NSApplication *)application openFiles:(NSArray<NSString *> *)names
 {
-    if (names.count != 1 || self.session.running) {
+    if (self.session) {
+        [self showBusyNotice];
+        [application replyToOpenOrPrint:NSApplicationDelegateReplyFailure];
+        return;
+    }
+    if (names.count != 1) {
         [application replyToOpenOrPrint:NSApplicationDelegateReplyFailure];
         return;
     }
     self.opening = YES;
     [application replyToOpenOrPrint:NSApplicationDelegateReplySuccess];
     [self launch:[NSURL fileURLWithPath:names[0]]];
+}
+
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)application hasVisibleWindows:(BOOL)visible
+{
+    if (!self.session) return YES;
+    [self showBusyNotice];
+    return NO;
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)note
@@ -101,7 +128,8 @@
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender
 {
     if (self.session.running) {
-        [self notice:@"Close the editor first" detail:@"Return to the open KiCad design to save your work or discard it. Copperpath will close with the editor."];
+        if (!self.busyNoticePending && !sender.modalWindow)
+            [self notice:@"Close the editor first" detail:@"Return to the open KiCad design to save your work or discard it. Copperpath will close with the editor."];
         return NSTerminateCancel;
     }
     return NSTerminateNow;

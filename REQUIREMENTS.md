@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Switching from Finder.** The installed launcher explains how to close an existing design before opening another. The original checked proposal and unsaved schematic edit survived a second file request. Two notifications shared one alert. [Installed handoff](evidence/installed-native-finder-handoff-001.json)
+
 **Installed schematic presentation.** The final installed module moved only J1’s Reference text on the bundled example. The operator revised, reviewed and explicitly applied the move. Full-sheet Undo and Redo preserved J2’s separate manual edit, all four nets, eight terminals and every ERC finding. The same session checked a second request and discarded it. Ordinary-project schematic edits, symbol property changes and wiring each need their own admission and validation. [Native readback](evidence/installed-native-schematic-001.json)
 
 **Installed approval and recovery.** In the PCB Editor, stale input, Stop, a failed native worker and a changed drawing sheet all withheld approval. The pane retained the approved findings and its save button delivered the verified complete project. A new silkscreen warning and the TankSync library refusal are recorded separately. Rebuilding both consumers of the pane header corrected the schematic launch crash. Independent installation and human PCB evaluation remain open. [Installed controls](evidence/installed-native-recovery-001.json)

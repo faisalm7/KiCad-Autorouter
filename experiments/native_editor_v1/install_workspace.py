@@ -27,6 +27,7 @@ ENTRY = {'launcher': Path('Contents/MacOS'), 'info': Path('Contents/Info.plist')
          'runtime': Path('Contents/Resources/Copperpath'), 'signature': Path('Contents/_CodeSignature')}
 EXE = ENTRY['launcher'] / 'CopperpathEditors'
 EDITION = ENTRY['runtime'] / 'edition.json'
+LAUNCHER_SOURCE = Path('experiments/native_editor_v1/EditorLauncher.m')
 
 
 def files():
@@ -35,6 +36,11 @@ def files():
     for suffix in ('.kicad_pcb','.kicad_sch','.kicad_pro'):
         modules.append(Path('examples/owned-placement-routing/source','owned-placement-ordinary'+suffix))
     return [*modules,Path('LICENSE')]
+
+
+def _compile_launcher(source, exe):
+    host.run(['/usr/bin/clang','-fobjc-arc','-framework','Cocoa','-framework','UniformTypeIdentifiers',
+              '-mmacosx-version-min=11.6',source,'-o',exe],timeout=45)
 
 
 def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_launcher=False):
@@ -93,8 +99,7 @@ def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_lau
             if host.digest(target) != pin:
                 raise ValueError('The retained Finder entry changed before the edition update.')
     else:
-        host.run(['/usr/bin/clang','-fobjc-arc','-framework','Cocoa','-framework','UniformTypeIdentifiers',
-                  '-mmacosx-version-min=11.6',ROOT/'experiments/native_editor_v1/EditorLauncher.m','-o',exe],timeout=45)
+        _compile_launcher(ROOT/LAUNCHER_SOURCE, exe)
         application=dict(CFBundleExecutable=exe.name,CFBundleIdentifier='org.copperpath.editors',
               CFBundleName='Copperpath Editors',CFBundleDisplayName='Copperpath Editors',CFBundlePackageType='APPL',
               CFBundleVersion='1',CFBundleShortVersionString='0.1',LSMinimumSystemVersion='11.6',
@@ -102,6 +107,10 @@ def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_lau
               CFBundleDocumentTypes=[dict(CFBundleTypeName='KiCad PCB project',CFBundleTypeRole='Viewer',
                                       LSHandlerRank='Alternate',CFBundleTypeExtensions=['kicad_pcb','kicad_pro'])])
         info.write_bytes(plistlib.dumps(application))
+    return _seal_entry(app, verified, entry_stage)
+
+
+def _seal_entry(app, verified, entry_stage):
     if entry_stage is not None:
         # Bind the identities before any new entry reaches the real application.
         # Signing can replace the main binary and writes the outer CodeResources.
@@ -109,14 +118,31 @@ def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_lau
         _write_note(entry_stage.parent/'staged.json', {k:_members(entry_stage/r) for k,r in ENTRY.items()})
         for part in ('runtime', 'info', 'signature', 'launcher'):
             _move(entry_stage / ENTRY[part], app / ENTRY[part])
-        exe = app / EXE
-        code = app / ENTRY['runtime']
     # The signed upstream validator and the separately verified child editors
     # retain their own signatures. Only the newly assembled outer app is signed here.
     host.run(['/usr/bin/codesign','--force','--sign','-','--timestamp=none',app],timeout=180)
     host.run(['/usr/bin/codesign','--verify','--strict',app],timeout=180)
-    return dict(stage=verified,entry_sha256=host.digest(exe),edition_sha256=host.digest(code/'edition.json'),
+    return dict(stage=verified,entry_sha256=host.digest(app/EXE),edition_sha256=host.digest(app/EDITION),
                 signature='local ad hoc',app=str(app))
+
+
+def _finish_launcher_only(app, proof, retained, note, source):
+    stage, prior = retained/'staging', retained/'prior'
+    code, info, exe = (stage / p for p in (ENTRY['runtime'], ENTRY['info'], EXE))
+    code.parent.mkdir(parents=True)
+    exe.parent.mkdir(parents=True)
+    host.run(['/bin/cp','-cRp',prior/'runtime',code])
+    _verify_runtime(code, note['manifest'], note['edition'])
+    host.run(['/bin/cp','-cp',prior/'info',info])
+    if host.digest(info) != note['entry']['info']['.'][-1]:
+        raise ValueError('The retained Finder document associations changed.')
+    snapshot = retained/LAUNCHER_SOURCE.name
+    with snapshot.open('xb') as out:
+        out.write(source)
+    if host.digest(snapshot) != note['launcher_source_sha256']:
+        raise ValueError('The retained Finder launcher source differs from its pin.')
+    _compile_launcher(snapshot, exe)
+    return _seal_entry(app, proof, stage)
 
 
 def _sync_dir(path):
@@ -344,9 +370,16 @@ def restore_finished(app, *, expected_manifest, expected_edition, retained):
         return _restore(app, retained, note)
 
 
-def update_finished(app, *, expected_manifest, expected_edition, replacements, retained):
+def update_finished(app, *, expected_manifest, expected_edition, replacements, retained, launcher_source_sha256=None):
     """Update a closed, signed edition and any requested native modules, retaining the original entry."""
     edition_only = not replacements
+    source_text = None
+    if launcher_source_sha256 is not None:
+        if replacements or not isinstance(launcher_source_sha256, str) or not re.fullmatch(r'[0-9a-f]{64}', launcher_source_sha256):
+            raise ValueError('A Finder-only update requires its exact source SHA-256 and no editor modules.')
+        source_text = provenance.read_bytes(ROOT/LAUNCHER_SOURCE, 128*1024)
+        if hashlib.sha256(source_text).hexdigest() != launcher_source_sha256:
+            raise ValueError('The Finder launcher source differs from its expected SHA-256.')
     with _locked_app(app, retained, expected_manifest, expected_edition, lock_native=edition_only) as identity:
         if not replacements.keys() <= host.MODULES.keys() or os.path.lexists(retained):
             raise ValueError('Choose supported editor modules and a fresh private retention folder.')
@@ -369,6 +402,8 @@ def update_finished(app, *, expected_manifest, expected_edition, replacements, r
             (retained/name).mkdir(mode=0o700)
         note = dict(schema=1, app=identity, manifest=expected_manifest, edition=expected_edition,
                     modules=module_pins, entry=before, edition_only=edition_only)
+        if source_text is not None:
+            note['launcher_source_sha256'] = launcher_source_sha256
         _write_note(retained/'original.json', note)
         try:
             _closed(app, retained)
@@ -382,8 +417,12 @@ def update_finished(app, *, expected_manifest, expected_edition, replacements, r
                                                         replacements=replacements, retained=retained/'modules')
                 proof = prepared['verification']
                 _closed(app, retained)
-            result = finish(app, proof['manifest_sha256'], verified=proof, entry_stage=retained/'staging',
-                            reuse_launcher=edition_only)
+            if source_text is not None:
+                result = _finish_launcher_only(app, proof, retained, note, source_text)
+                result['launcher_source_sha256'] = launcher_source_sha256
+            else:
+                result = finish(app, proof['manifest_sha256'], verified=proof, entry_stage=retained/'staging',
+                                reuse_launcher=edition_only)
             _closed(app, retained)
             _verify_entry(app, proof['manifest_sha256'], result['edition_sha256'])
             _originals(app, retained, note)
@@ -411,12 +450,15 @@ def main():
     action.add_argument('--update', action='store_true', help='Update only the edition when no editor modules are supplied.')
     action.add_argument('--restore', action='store_true')
     p.add_argument('--edition-sha256', help='Original edition digest from the installation receipt.')
+    p.add_argument('--launcher-source-sha256', help='Rebuild only the Finder launcher from this verified EditorLauncher.m SHA-256.')
     p.add_argument('--retain', type=Path)
     for role in ('pcb', 'schematic'):
         p.add_argument('--'+role+'-module', type=Path)
         p.add_argument('--'+role+'-sha256')
         p.add_argument('--previous-'+role+'-sha256')
     a=p.parse_args()
+    if a.launcher_source_sha256 is not None and not a.update:
+        p.error('A Finder-only update requires --update.')
     replacements = {}
     for role, name in zip(('pcb', 'schematic'), host.EDITORS):
         src, pin, old = (getattr(a, k) for k in (role+'_module', role+'_sha256', 'previous_'+role+'_sha256'))
@@ -429,7 +471,7 @@ def main():
             p.error('Updating or restoring requires the original edition digest and a retention folder.')
         options = dict(expected_manifest=a.host_manifest_sha256, expected_edition=a.edition_sha256,
                        retained=a.retain.absolute())
-        result = (update_finished(a.app.absolute(), replacements=replacements, **options) if a.update
+        result = (update_finished(a.app.absolute(), replacements=replacements, launcher_source_sha256=a.launcher_source_sha256, **options) if a.update
                   else restore_finished(a.app.absolute(), **options))
     else:
         if a.edition_sha256 or a.retain:

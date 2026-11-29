@@ -118,6 +118,55 @@ class FinishedUpdate(unittest.TestCase):
         self.assertEqual(self.host.digest(self.manifest),self.old_host)
         self.assertEqual(self.real_run(['/usr/bin/xattr','-p','org.copperpath.test',self.app/install.EXE]).strip(),'original data')
 
+    def test_finder_only_cli_keeps_installed_workers_modules_and_document_associations(self):
+        checkout = self.root/'isolated source'
+        source = checkout/install.LAUNCHER_SOURCE
+        source.parent.mkdir(parents=True)
+        source.write_bytes(b'// stub source for the mock compiler')
+        pin = self.host.digest(source)
+        natives = {rel:install._members(self.app/rel) for rel in [self.host.MANIFEST,*self.host.MODULES.values()]}
+        def compile_snapshot(snapshot, exe):
+            self.assertEqual(snapshot, self.retained/'EditorLauncher.m')
+            self.assertEqual(snapshot.read_bytes(), source.read_bytes())
+            exe.write_bytes(b'fixture launcher with busy guidance')
+            exe.chmod(0o755)
+        args = ['install_workspace',str(self.app),'--update','--launcher-source-sha256',pin,
+                '--host-manifest-sha256',self.old_host,'--edition-sha256',self.old_edition,'--retain',str(self.retained)]
+        with patch.object(install,'ROOT',checkout), patch.object(install,'_compile_launcher',side_effect=compile_snapshot), \
+             patch.object(sys,'argv',args), redirect_stdout(io.StringIO()) as output:
+            install.main()
+        result = json.loads(output.getvalue())
+        self.assertNotEqual(result['entry_sha256'],self.old['entry_sha256'])
+        self.assertEqual(result['launcher_source_sha256'],pin)
+        self.assertEqual(result['edition_sha256'],self.old_edition)
+        self.assertEqual(result['stage']['manifest_sha256'],self.old_host)
+        self.assertEqual((self.app/install.ENTRY['info']).read_bytes(),(self.retained/'prior/info').read_bytes())
+        self.assertEqual({rel:install._members(self.app/rel) for rel in natives},natives)
+        self.assertEqual(self.update_calls,0)
+        self.assertTrue(self.restore()['restored'])
+        self.assert_original()
+
+    def test_finder_source_pin_or_combined_module_update_refuses_before_withdrawal(self):
+        pin = self.host.digest(install.ROOT/install.LAUNCHER_SOURCE)
+        with self.assertRaisesRegex(ValueError,'Finder-only update'):
+            self.update(launcher_source_sha256=pin)
+        with self.assertRaisesRegex(ValueError,'source differs'):
+            self.update(replacements={},launcher_source_sha256='0'*64)
+        self.assertFalse(self.retained.exists())
+        self.assert_original()
+
+    def test_worker_only_keeps_reusing_the_launcher_and_finder_compile_failure_rolls_back(self):
+        with patch.object(install,'_compile_launcher',side_effect=ValueError('synthetic compiler refusal')) as compiler:
+            self.update(replacements={})
+            compiler.assert_not_called()
+            self.assertTrue(self.restore()['restored'])
+            self.assert_original()
+            self.retained = self.root/'another transaction'
+            with self.assertRaisesRegex(ValueError,'synthetic compiler refusal'):
+                self.update(replacements={},launcher_source_sha256=self.host.digest(install.ROOT/install.LAUNCHER_SOURCE))
+            compiler.assert_called_once()
+            self.assert_original()
+
     def test_updates_and_restores_exact_originals_and_retains_both_module_generations(self):
         new = self.update()
         self.assertNotEqual(new['edition_sha256'],self.old_edition)

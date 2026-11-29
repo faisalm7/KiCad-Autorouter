@@ -1,6 +1,6 @@
 # A second request in the KiCad pane
 
-Workflow decision, November 29, 2026. Use the live selection to start each request. Keep the request editable, show its checked effect on the KiCad canvas, and let the user approve that specific change. After Apply, return the composer to the designer with the current selection. The existing native trials cover a footprint move and a schematic Reference-field move on the owned fixture. The installed, repeated-edit journey needs its own evidence. [Previous workflow research](direct-conversation-journey.md) · [Recorded two-editor trials](../evidence/native-editor-two-editor-foundation-001.json)
+Workflow decision, November 29, 2026. Use the live selection to start each request. Keep the request editable, show its checked effect on the KiCad canvas, and let the user approve that specific change. After Apply, return the composer to the designer with the current selection. The existing native trials cover a footprint move and a schematic Reference-field move on the owned fixture. The installed follow-up demonstrated two consecutive edits on the ordinary PCB and a revised schematic Reference move. [Installed PCB journey](../evidence/installed-native-workspace-001.json) · [Installed schematic journey](../evidence/installed-native-schematic-001.json) [Previous workflow research](direct-conversation-journey.md) · [Recorded two-editor trials](../evidence/native-editor-two-editor-foundation-001.json)
 
 ## From selection to the next edit
 

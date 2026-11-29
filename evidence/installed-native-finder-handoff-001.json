@@ -1,0 +1,43 @@
+{
+  "scope": "Native Finder project handoff on a Mac with an active owned schematic, an unsaved edit and a checked proposal.",
+  "macos": "27.2.1 arm64",
+  "kicad": "10.0.8",
+  "host_manifest_sha256": "12e2e9dceebe3ab5dd986489513e8ae01d6e4c28087b7d9e3995b0c2cba3ab82",
+  "edition_sha256": "7d147d763c06b381d442817dede21255b20833635216426b3ab28b63d811789b",
+  "finder_entry_sha256": "65f76e660714c7654df68fa199d92f238691849ef1869eea8eb5eeda5622c7da",
+  "finder_source_sha256": "4606b67871159189f074a077b5365b012cb7d410fe3570d58c58f148acbac098",
+  "prior_entry_sha256": "43530eea95a57ea06de468f1fc1708c62982f8a588e32fc44882b84f2c9e5bfd",
+  "native_module_and_host_inode_and_bytes_preserved": true,
+  "unchanged_worker_payload_members": 45,
+  "previous_result": "The same project-opening action kept the pending edit safely in the schematic, but Finder gave no explanation.",
+  "verified": {
+    "welcome_to_schematic_seconds": 3.439,
+    "heading": "A Copperpath editor is already open",
+    "guidance": "Return to the open editor, save any work you want to keep and close its window. Then open the other project from Finder.",
+    "two_notifications_one_modal": true,
+    "same_active_project_sheet_and_editor": true,
+    "approved_change_applied": false,
+    "pending_proposal_preserved_only_in_original_document": true,
+    "additional_worker_jobs_due_to_file_open": 0,
+    "original_live_capture_sha256": "524ff1f46da7fb5e86b155922777a3b631708c36f27e5b5c21a570581db9471e",
+    "same_checked_candidate_sha256": "cd6a7c590f365693f0f249fb7518bce1fd1e3b1d138e0d7e4ae5f8f0ebe4a756",
+    "unrelated_manual_J2_reference_size_mils": 60,
+    "verified_after_handoff_in_native_field_properties": true,
+    "discarded_plan": true,
+    "all_original_files_unchanged": true,
+    "private_example_closed_normally": true,
+    "model_requests": 0,
+    "model_cost_usd": 0
+  },
+  "interaction": "The example has overlapping Value and Reference text. The operator cancelled the first properties dialog and selected the upper edge of J2 Reference to read its size. No design correction was needed.",
+  "editor_evidence": [
+    "installed-native-workspace-001.json",
+    "installed-native-recovery-001.json",
+    "installed-native-schematic-001.json"
+  ],
+  "outstanding": [
+    "This is a protected one-editor handoff. Opening another project requires saving or discarding work and closing the current editor.",
+    "Same-Mac relocation and private profiles are verified. A fresh-account installation, independent machine, Windows native host, complete source provisioning, signing and notarization remain unqualified.",
+    "Native label requests use local bounded wording or ordinary controls. General schematic editing and live placement or routing on arbitrary designs remain unqualified."
+  ]
+}

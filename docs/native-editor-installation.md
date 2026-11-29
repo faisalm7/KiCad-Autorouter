@@ -8,15 +8,17 @@ On the prepared Apple silicon Mac, open Finder, choose **Go → Go to Folder…*
 - Select a visible front-silkscreen reference on an unlocked, unrotated front footprint. Choose the direction and distance, then **Check move**. Inspect the canvas preview and findings before **Apply checked move**. **Undo** and **Redo** operate on the live document. **Save project copy…** keeps the source protected. Choose a different existing parent folder and keep the offered board name. Reopen the `.kicad_pro` in the new project folder to continue. [PCB walkthrough and measured result](installed-native-journey.md)
 - **Try the schematic** opens a private copy of the bundled project for the checked J1 Reference move. Each launch has its own session. If the app reports changed editor tools or a missing library, close it and reopen a complete verified copy. A project-specific library refusal means this validator cannot check that design with its shipped tables. [Supported schematic task](native-editor-foundation.md)
 
+Copperpath keeps one editor per Finder session. If you open a second project, the app tells you to return to the first editor, save the work you want and close its window. A checked proposal remains bound to its original document. [Installed handoff](../evidence/installed-native-finder-handoff-001.json)
+
 ## Recreate an application from the prepared Mac
 
-The installed candidate pairs the verified PCB module from build 005 with the corrected schematic module from build 007 on macOS 27.2.1 arm64. Its host verification covered 119 private native images, 805 files, worker Python 3.11.9 and the stock 10.0.8 validator with development paths denied. These three on-disk hashes match its installation receipt. The earlier two-label walkthrough has its own build identities. [First delivery receipt](../evidence/installed-native-workspace-001.json)
+The installed candidate pairs the verified PCB module from build 005, the corrected schematic module from build 007 and the updated Finder entry on macOS 27.2.1 arm64. Its host verification covered 119 private native images, 805 files, worker Python 3.11.9 and the stock 10.0.8 validator with development paths denied. These three on-disk hashes match its installation receipt. The earlier two-label walkthrough has its own build identities. [First delivery receipt](../evidence/installed-native-workspace-001.json)
 
 | Installed file relative to `Contents` | Installed SHA-256 |
 | --- | --- |
 | `Resources/host-manifest.json` | `12e2e9dceebe3ab5dd986489513e8ae01d6e4c28087b7d9e3995b0c2cba3ab82` |
 | `Resources/Copperpath/edition.json` | `7d147d763c06b381d442817dede21255b20833635216426b3ab28b63d811789b` |
-| `MacOS/CopperpathEditors` | `43530eea95a57ea06de468f1fc1708c62982f8a588e32fc44882b84f2c9e5bfd` |
+| `MacOS/CopperpathEditors` | `65f76e660714c7654df68fa199d92f238691849ef1869eea8eb5eeda5622c7da` |
 
 Use the prepared checkout with its CPython 3.11.9, private wxWidgets build, configured KiCad build, compiler outputs, development libraries and official 10.0.8 application or pinned disk image. The destination must be a fresh `.app` in an existing user-owned folder outside the checkout. The first plan measured 5.11 GB of vendor data and required 8.72 GB free including reserve. Run `plan` for the actual inputs and use the shared engineering lane for staging. [Preparation and verification](../experiments/native_editor_v1/installed_host.py)
 
@@ -56,14 +58,14 @@ with resources.review_lane(receipts, Path('.runs/quality-experiment.lock'), lamb
 PY
 ```
 
-To undo the schematic update, close Copperpath and use its retained transaction on this Mac. The restored edition has the previously observed schematic startup crash. Use its PCB tools only until the schematic correction is reapplied. The restore command verifies the saved modules, runtime, launcher and signature before reporting completion. [Maintenance implementation](../experiments/native_editor_v1/install_workspace.py)
+To return to the prior Finder launcher, close Copperpath and use the retained handoff transaction on this Mac. This keeps the corrected schematic and the qualified PCB module. The older Finder entry gives no visible explanation when a second project is requested. The restore command verifies the saved modules, runtime, launcher and signature before reporting completion. [Maintenance implementation](../experiments/native_editor_v1/install_workspace.py)
 
 ```sh
 .venv/bin/python -B -m experiments.native_editor_v1.install_workspace \
   "$HOME/Applications/Copperpath Editors.app" --restore \
-  --host-manifest-sha256 9ff006b0dc9b9d070a15ea816178d13ab5937ce99884bf818b7b238de606afd9 \
-  --edition-sha256 f64f9bf35bf8bcff59fe66720e81278ed97c8216b00bd28c7b9765f51b6df316 \
-  --retain "$PWD/.runs/native-workspace-release-001/installation-001/schematic-007/transition"
+  --host-manifest-sha256 12e2e9dceebe3ab5dd986489513e8ae01d6e4c28087b7d9e3995b0c2cba3ab82 \
+  --edition-sha256 7d147d763c06b381d442817dede21255b20833635216426b3ab28b63d811789b \
+  --retain "$PWD/.runs/native-workspace-release-001/installation-001/finder-008"
 ```
 
 ## Rebuilding from source and distributing a binary
