@@ -81,7 +81,7 @@ def verify_report_tools(cli, native, *, installed_stock_cli=None):
             raise native_action.SelectionRefusal(TOOL_CHANGED)
 
 
-def _cached_artwork(raw):
+def _cached_artwork(raw, *, font_faces=None):
     if b'render_cache' not in raw:
         return {}
     board = sexpr.parse(raw.decode())
@@ -100,18 +100,28 @@ def _cached_artwork(raw):
         if cache is None:
             continue
         uid, at = sexpr.one(text, 'uuid', []), sexpr.one(text, 'at', [])
-        font = sexpr.one(sexpr.one(text, 'effects', []), 'font', [])
+        effects = sexpr.one(text, 'effects', [])
+        face = sexpr.one(sexpr.one(effects, 'font', []), 'face', [])
+        # The reader clears loaded glyphs when it supplies an omitted angle or
+        # parses another style after the cache. Stroke fonts do not use glyph outlines.
         if (len(uid) != 2 or type(uid[1]) is not str or not UUID.fullmatch(sexpr.unquote(uid[1]))
-                or sexpr.unquote(uid[1]) in pins or len(at) not in (3, 4) or len(cache) < 4
-                or type(text[1]) is not str or cache[1] != text[1] or '${' in text[1]
-                or not sexpr.one(font, 'face') or sexpr.coordinate_units(cache[2], 1_000_000)
-                != sexpr.coordinate_units(at[3] if len(at) == 4 else '0', 1_000_000)):
+                or sexpr.unquote(uid[1]) in pins or len(at) != 4 or len(cache) < 4 or text[-1] is not cache
+                or type(text[1]) is not str or cache[1] != text[1] or any(v in text[1] for v in ('${', '%V', '%R'))
+                or 'hide' in effects or sexpr.one(effects, 'hide') not in (None, ['hide', 'no'])
+                or len(face) != 2 or type(face[1]) is not str or not sexpr.unquote(face[1]).strip()
+                or sexpr.unquote(face[1]).startswith('KiCad Font')
+                or not 0 <= sexpr.coordinate_units(cache[2], 1_000_000) < 360_000_000
+                or sexpr.coordinate_units(cache[2], 1_000_000) != sexpr.coordinate_units(at[3], 1_000_000)):
             raise native_action.SelectionRefusal(refusal)
         for polygon in cache[3:]:
-            if (not isinstance(polygon, list) or len(polygon) != 2 or polygon[0] != 'polygon'
-                    or not isinstance(polygon[1], list) or len(polygon[1]) < 4 or polygon[1][0] != 'pts'
-                    or any(not isinstance(p, list) or len(p) != 3 or p[0] != 'xy' for p in polygon[1][1:])):
+            if not isinstance(polygon, list) or len(polygon) < 2 or polygon[0] != 'polygon':
                 raise native_action.SelectionRefusal(refusal)
+            for ring in polygon[1:]:
+                if (not isinstance(ring, list) or len(ring) < 4 or ring[0] != 'pts'
+                        or any(not isinstance(p, list) or len(p) != 3 or p[0] != 'xy' for p in ring[1:])):
+                    raise native_action.SelectionRefusal(refusal)
+        if font_faces is not None:
+            font_faces.add(sexpr.unquote(face[1]))
         pins[sexpr.unquote(uid[1])] = _digest(sexpr.dump(cache).encode())
     if len(pins) != count:
         raise native_action.SelectionRefusal('Only stored outlines on board text have a qualified KiCad check. The other stored lettering must stay unchanged.')
@@ -458,7 +468,8 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
                   fontconfig_sha256=_digest(FONT_CONFIG),
                   project_files_sha256={name: _digest(data) for name, data in files.items()},
                   shipped_tables_sha256=dict(TABLES), shipped_libraries_sha256=lib_pins)
-    source_caches = _cached_artwork(before)
+    outline_faces = set()
+    source_caches = _cached_artwork(before, font_faces=outline_faces)
     if not callable(candidate) and source_caches != _cached_artwork(candidate):
         raise native_action.SelectionRefusal('The proposed edit changed a stored text outline. Review the lettering in KiCad.')
     phases = ('source', 'candidate')
@@ -533,6 +544,9 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
             raise ValueError('The DRC process does not bind this job, command and complete log.')
         result = _normalized(report_raw, board_name)
         result['font_diagnostics'] = _font_diagnostics(log_raw)
+        if role is not native and any(f['replacement'] is None and f['requested'] in outline_faces
+                                      for f in result['font_diagnostics']):
+            raise native_action.SelectionRefusal('KiCad could not load an outline font for stored lettering. Its shapes could not be verified.')
         drc_report.check_parity_log(log_raw, len(result['schematic_parity']))
         for key, label in (('violations', b'violations'), ('unconnected_items', b'unconnected items')):
             counts = re.findall(rb'^Found ([0-9]+) ' + label + rb'\r?$', log_raw, re.MULTILINE)

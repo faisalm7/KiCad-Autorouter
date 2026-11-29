@@ -106,7 +106,7 @@ class LabelReports(unittest.TestCase):
                                          self.board, self.candidate, cli=self.cli, current=current)
 
     def use_stored_outline(self):
-        artwork = (b' (gr_text "A" (at 1 3) (layer "F.SilkS") (uuid "25000000-0000-0000-0000-000000000001") '
+        artwork = (b' (gr_text "A" (at 1 3 0) (layer "F.SilkS") (uuid "25000000-0000-0000-0000-000000000001") '
                    b'(effects (font (face "Original") (size 1 1))) '
                    b'(render_cache "A" 0 (polygon (pts (xy 1 3) (xy 2 3) (xy 1 4)))))')
         self.board, self.candidate = [raw[:-1] + artwork + b')' for raw in (self.board, self.candidate)]
@@ -169,6 +169,9 @@ class LabelReports(unittest.TestCase):
         with self.assertRaisesRegex(native_action.SelectionRefusal, 'changed a stored text outline'):
             self.run_check()
         for altered in (self.board.replace(b'render_cache "A" 0', b'render_cache "B" 0'),
+                        self.board.replace(b'(at 1 3 0)', b'(at 1 3)'),
+                        self.board.replace(b'(face "Original")', b'(face "KiCad Font")'),
+                        self.board.replace(b'(effects (font', b'(effects (hide yes) (font'),
                         self.board.replace(b'(gr_text "A"', b'(fp_text "A"')):
             with self.assertRaises(native_action.SelectionRefusal):
                 check._cached_artwork(altered)
