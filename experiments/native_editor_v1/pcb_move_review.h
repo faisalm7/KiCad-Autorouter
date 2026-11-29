@@ -39,6 +39,7 @@ struct CHECKED_PCB
 };
 
 enum class APPLY_RESULT { REFUSED, VERIFIED, UNCERTAIN };
+inline constexpr int REVIEW_HELD_EXIT = 75;  // The checker's EX_TEMPFAIL.
 
 // Each worker receives an owned byte snapshot and a typed request. Only a
 // current successful result can draw a proposal. The editor owns approval.
@@ -82,6 +83,17 @@ public:
         layout->Add( m_plan, 0, wxEXPAND );
         layout->Add( m_accept, 0, wxTOP, pad );
         m_accept->Hide();
+
+        wxString proofReadback;
+
+        if( m_enabled && wxGetEnv( wxS( "COPPERPATH_NATIVE_PROOF_READBACK" ), &proofReadback )
+            && proofReadback == wxS( "1" ) )
+        {
+            auto* readback = new wxButton( this, wxID_ANY, wxS( "Record trial state" ) );
+            layout->Add( readback, 0, wxTOP, pad );
+            readback->Bind( wxEVT_BUTTON, [this, readback]( wxCommandEvent& ){ RecordTrialState( *readback ); } );
+        }
+
         SetSizer( layout );
         m_request->Enable( m_enabled );
         m_check->Enable( m_enabled );
@@ -247,6 +259,41 @@ private:
         }.dump();
     }
 
+    void RecordTrialState( wxButton& aButton )
+    {
+        if( m_pid || m_readbackCount >= 16 )
+        {
+            aButton.SetLabel( m_pid ? wxS( "Wait for the check" ) : wxS( "Trial recording limit reached" ) );
+            return;
+        }
+
+        try
+        {
+            auto capture = m_capture( "" );
+            const wxString file = m_session + wxString::Format( wxS( "/readback-%02u.kicad_pcb" ),
+                                                                m_readbackCount + 1 );
+
+            if( !capture )
+            {
+                aButton.SetLabel( wxS( "Select one trial part" ) );
+                return;
+            }
+
+            if( Persist( file, capture->revision.live ) )
+            {
+                ++m_readbackCount;
+                aButton.SetLabel( wxString::Format( wxS( "Trial state %u recorded" ), m_readbackCount ) );
+                return;
+            }
+        }
+        catch( const std::exception& )
+        {
+            // A test readback cannot publish a move or change the live board.
+        }
+
+        aButton.SetLabel( wxS( "Trial state could not be recorded" ) );
+    }
+
     void Apply()
     {
         if( !m_planVisible || m_pid || !m_checked || !m_apply || !m_accept->IsShownOnScreen() )
@@ -388,8 +435,27 @@ private:
         if( m_retired || aEvent.GetExitCode() != 0 || std::chrono::steady_clock::now() >= m_deadline )
         {
             m_gate.Invalidate();
-            ShowStatus( m_retired ? wxS( "Check stopped. No proposal kept." )
-                                  : wxS( "KiCad could not verify this move." ) );
+            wxString status = m_retired ? wxS( "Check stopped. No proposal kept." )
+                                        : wxS( "KiCad could not verify this move." );
+
+            if( !m_retired && aEvent.GetExitCode() == REVIEW_HELD_EXIT )
+            {
+                status = wxS( "The check was paused. Try again when the Mac is ready." );
+
+                try
+                {
+                    auto reason = wxString::FromUTF8( ReadResult( m_job + wxS( "/held.txt" ), 256 ) );
+
+                    if( !reason.IsEmpty() )
+                        status = reason;
+                }
+                catch( const std::exception& )
+                {
+                    // The pause is still a refusal if its details are unavailable.
+                }
+            }
+
+            ShowStatus( status );
             return;
         }
 
@@ -461,6 +527,7 @@ private:
     wxProcess*          m_process = nullptr;
     std::chrono::steady_clock::time_point m_deadline, m_stopDeadline;
     long                m_pid = 0;
+    unsigned int        m_readbackCount = 0;
     bool                m_enabled = false;
     bool                m_retired = false;
     bool                m_termSent = false;

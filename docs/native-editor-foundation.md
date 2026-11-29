@@ -131,6 +131,13 @@ boundary assumes custody of the private project and job files by the
 local account. Forced process termination and the real editor rollback
 remain qualification cases.
 
+The checker also takes the shared engineering lock and checks ordinary
+memory, load and disk headroom before its two KiCad reads. It holds the
+lock through both reads. Cooperating project workers share this lane.
+A paused check can show its refusal in the pane and requires a fresh
+check. The real checker refused a valid owned request while a separate
+process held the lane. It returned without starting either KiCad read.
+
 ## Acceptance and continuation
 
 The shared approval gate passed with Apple Clang. The detached checker
@@ -144,10 +151,14 @@ checks have held the launch.
 The patched-editor launcher prepares a separate owned project and binds
 its design files, private configuration and validation runtime. The
 launch checks both the built editor and its PCB module and records their
-hashes. KiCad's build-directory mode loads that module from the isolated
-build. Two preparation controls refused the syntax-only configuration and
-a modified board before starting a process. The actual patched editor
-launch awaits the linked build and ordinary resource admission.
+hashes. KiCad's build-directory mode also needs the `bitmap_archive_build`
+and `api_schema_build_copy` targets alongside `pcbnew`. Preflight checks
+both generated files, and the private process uses the signed toolchain's
+stock symbol and footprint library paths. The executable needs runtime
+search paths for the matched libraries and private wx prefix. Inspect its
+`LC_RPATH` and linked dependencies before launch. Preparation controls
+refused the syntax-only configuration, an altered board, missing resources
+and a changed API schema. The actual patched editor is still unbuilt.
 [Trial preparation](../experiments/native_editor_v1/prepare_native_trial.py)
 
 1. **PCB.** Use the exact owned placement fixture from the checked move.
@@ -158,7 +169,12 @@ launch awaits the linked build and ordinary resource admission.
    unit and field metadata, nets, original rules, and protected copper.
    Plant an unrelated unsaved J2 edit before capture. Native Undo must
    recover the exact pre-move state and keep that edit. Check native Redo
-   against the same applied operation.
+   against the same applied operation. In the private trial only, use
+   **Record trial state** with a supported part selected immediately before
+   checking J1, after applying, after Undo and after Redo. This records
+   distinct numbered snapshots of the live board without a Save or Save As.
+   Compare the before/Undo and applied/Redo bytes, check the applied
+   translation against the checked plan, and rehash the saved project.
 2. **Negative controls.** Exercise changed selection, a manual edit after
    capture, Stop, cancelled delivery of a result, worker failure, project
    switch and native transaction failure. Verify no new editing history

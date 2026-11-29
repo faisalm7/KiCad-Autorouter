@@ -5,7 +5,10 @@ canvas selection and view-only proposal, and exact native transactions are
 required. The earlier isolated 10.0.8 move and Undo verified the narrower
 companion path. The saved-project workflow is the fallback. Acceptance of
 the native work requires interactive PCB and schematic proofs, stale and
-recovery controls, and independent design preservation checks.
+recovery controls, and independent design preservation checks. The private
+PCB trial includes live-state recording for exact Undo/Redo comparison.
+Resource and startup refusal controls have run. The move and recovery in
+the patched editor still need an interactive trial.
 [Native requirements and current evidence](docs/native-editor-foundation.md)
 
 **Selection-aware local requests.** Installed saved-project controls bind

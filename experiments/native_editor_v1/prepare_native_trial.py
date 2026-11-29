@@ -88,6 +88,19 @@ def _build_files(build):
         subprocess.run(['/usr/bin/lipo', '-verify_arch', 'arm64', str(path)],
                        check=True, timeout=8, capture_output=True)
         files[role] = dict(path=str(path), sha256=sha, bytes=size)
+    resources = (('bitmap_archive', 'resources/images.tar.gz', 16 * 1024**2),
+                 ('api_schema', 'schemas/api.v1.schema.json', 128 * 1024))
+    for role, relative, limit in resources:
+        path = build / relative
+        if not path.is_file():
+            raise ValueError('Build bitmap_archive_build and api_schema_build_copy before launch.')
+        sha, size = provenance.file_digest(path, limit)
+        if not size:
+            raise ValueError(f'Empty KiCad build resource {relative}.')
+        files[role] = dict(path=str(path), sha256=sha, bytes=size)
+    schema_source = SOURCE / 'api/schemas/api.v1.schema.json'
+    if files['api_schema']['sha256'] != provenance.file_digest(schema_source)[0]:
+        raise ValueError('The generated plugin API schema differs from the pinned KiCad source.')
     return files
 
 
@@ -106,8 +119,11 @@ def open_editor(run, build):
     files = _build_files(build)
     board, _ = material(run)
     env = editor_environment(run)
+    stock = BUNDLE / 'Contents/SharedSupport'
+    env.update(KICAD10_FOOTPRINT_DIR=str(stock / 'footprints'), KICAD10_SYMBOL_DIR=str(stock / 'symbols'))
     env.update(TMPDIR=str(run / 'tmp'), KICAD_RUN_FROM_BUILD_DIR='1',
                COPPERPATH_NATIVE_DOCUMENT=str(board), COPPERPATH_NATIVE_PROOF_WRITES='1',
+               COPPERPATH_NATIVE_PROOF_READBACK='1',
                COPPERPATH_NATIVE_SESSION=str(run), COPPERPATH_NATIVE_PYTHON=sys.executable,
                COPPERPATH_NATIVE_RUNTIME=runtime['path'], COPPERPATH_NATIVE_CHECKER=str(CHECKER))
     with launch.open('x', encoding='utf-8') as stream:

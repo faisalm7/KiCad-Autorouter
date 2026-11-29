@@ -11,6 +11,92 @@ from unittest.mock import Mock, patch
 from autorouter import live_move, sexpr
 from experiments.live_editor_v1 import probe
 from experiments.placement_native_proposal_v1 import contract
+from experiments.native_editor_v1 import prepare_native_trial, review_move
+
+
+class NativeEditorAdmission(unittest.TestCase):
+    def test_review_checks_fresh_pressure_memory_and_load(self):
+        def reading(pressure='1', inactive=196605, load=8):
+            vm = f'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: 3.\nPages inactive: {inactive}.\n'
+            with patch.object(review_move.subprocess, 'check_output', side_effect=[vm, pressure]), \
+                    patch.object(review_move.os, 'cpu_count', return_value=8), \
+                    patch.object(review_move.os, 'getloadavg', return_value=(load, 0, 0)), \
+                    patch('scripts.backup.require_headroom', return_value={'reserve_bytes': 3*1024**3}):
+                return review_move.check_resources()
+
+        passed = reading()
+        self.assertTrue(passed['passed'])
+        self.assertEqual(passed['available_memory_bytes'], 3*1024**3)
+        for denied in (reading(pressure='2'), reading(inactive=196604), reading(load=8.01)):
+            self.assertFalse(denied['passed'])
+        with patch.object(review_move.subprocess, 'check_output', return_value='no usable reading'):
+            with self.assertRaisesRegex(review_move.ReviewHeld, 'verify available resources'):
+                review_move.check_resources()
+
+    def test_review_shares_actual_exclusive_lane_and_never_runs_when_held(self):
+        import fcntl
+
+        with tempfile.TemporaryDirectory() as temp, \
+                patch.object(review_move, 'ROOT', Path(temp)), \
+                patch.object(review_move, 'check_resources') as resources:
+            root = Path(temp) / '.runs'
+            root.mkdir()
+            lock = root / 'quality-experiment.lock'
+            lock.touch()
+            job = root / 'job'
+            job.mkdir()
+            with lock.open('rb') as other:
+                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                with self.assertRaisesRegex(review_move.ReviewHeld, 'Another engineering check'):
+                    with review_move.native_review_lane(job):
+                        self.fail('Started while the shared lane was occupied')
+                resources.assert_not_called()
+            resources.return_value = {'passed': False}
+            with self.assertRaisesRegex(review_move.ReviewHeld, 'normal memory pressure'):
+                with review_move.native_review_lane(job):
+                    self.fail('Started under failed resource admission')
+            self.assertEqual(json.loads((job / 'admission.json').read_bytes()), {'passed': False})
+            next_job = root / 'next-job'
+            next_job.mkdir()
+            resources.return_value = {'passed': True}
+            with review_move.native_review_lane(next_job), lock.open('rb') as other:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.assertEqual(json.loads((next_job / 'admission.json').read_bytes()), {'passed': True})
+
+    def test_trial_refuses_missing_or_changed_build_resources(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            source, build = root / 'source', root / 'build'
+            wx = root / 'private-wx/bin/wx-config'
+            schema = source / 'api/schemas/api.v1.schema.json'
+            schema.parent.mkdir(parents=True)
+            schema.write_bytes(b'{"from":"pinned source"}')
+            build.mkdir()
+            (build / 'CMakeCache.txt').write_text(
+                f'CMAKE_HOME_DIRECTORY:INTERNAL={source}\nwxWidgets_CONFIG_EXECUTABLE:FILEPATH={wx}\n')
+            for name in ('pcbnew/pcbnew.app/Contents/MacOS/pcbnew', 'kicad/KiCad.app/Contents/PlugIns/_pcbnew.kiface'):
+                binary = build / name
+                binary.parent.mkdir(parents=True)
+                binary.write_bytes(b'isolated test double')
+            staged_schema = build / 'schemas/api.v1.schema.json'
+            with patch.multiple(prepare_native_trial, SOURCE=source, WX_CONFIG=wx, checked_run=lambda p: p), \
+                    patch.object(prepare_native_trial.subprocess, 'run', return_value=SimpleNamespace(
+                        stdout=prepare_native_trial.UPSTREAM_REVISION + '\n')):
+                with self.assertRaisesRegex(ValueError, 'bitmap_archive_build'):
+                    prepare_native_trial._build_files(build)
+                bitmaps = build / 'resources/images.tar.gz'
+                bitmaps.parent.mkdir()
+                bitmaps.write_bytes(b'bitmaps fixture')
+                with self.assertRaisesRegex(ValueError, 'api_schema_build_copy'):
+                    prepare_native_trial._build_files(build)
+                staged_schema.parent.mkdir()
+                staged_schema.write_bytes(b'{}')
+                with self.assertRaisesRegex(ValueError, 'schema differs'):
+                    prepare_native_trial._build_files(build)
+                staged_schema.write_bytes(schema.read_bytes())
+                self.assertEqual(set(prepare_native_trial._build_files(build)),
+                                 {'editor', 'module', 'bitmap_archive', 'api_schema'})
 
 
 class EditorReadback(unittest.TestCase):

@@ -13,11 +13,13 @@ The [November5 strategy](docs/product-strategy.md) governs. Freerouting, reused 
    shared validator and scoped transaction are prepared. KiCad generated its
    compiler commands and the shared pane passed a syntax check. Build the
    configured Cocoa wxWidgets library within measured headroom and use it
-   in a fresh KiCad build. The patched launcher has a separate private
-   profile for the same owned fixture, with the validator and input hashes
-   checked before launch. Qualify the build on the owned PCB
+   in a fresh KiCad build with the explicit bitmap and schema targets and
+   verified runtime library paths. The patched launcher has a separate
+   private profile for the same owned fixture. The checker holds the shared
+   engineering lane through validation. Qualify the build on the owned PCB
    with a visible checked preview, explicit approval, preservation,
-   Undo/Redo, changed selection/manual edits, cancellation and worker failure.
+   exact before/after/Undo/Redo snapshots, changed selection/manual edits,
+   cancellation and worker failure.
 3. **Carry the same host to Eeschema.** Qualify real selection and a checked
    visible reference-field move on a connected symbol. Verify the active
    sheet, native Undo/Redo, terminal connectivity and ERC.

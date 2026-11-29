@@ -11,9 +11,13 @@ check passed. KiCad generated its configuration header and compiler
 commands. The two complete editor source checks stopped at the compiler
 memory cap. The stock PCB hosting probe and patched-editor trial have
 separate private profiles. The patched launcher refused the diagnostic
-build and a changed board copy before starting a process. macOS memory
-pressure still holds the editor launch. The pinned wxWidgets 3.2.8
-library build, full editor compile and both live walkthroughs remain open.
+build and a changed board copy before starting a process. It also checks
+the startup bitmap archive and API schema. The move checker now requires
+fresh resource admission and holds the existing engineering lock through
+both detached KiCad reads. A real lock-contention control withheld the
+proposal before either read. The private trial can record live snapshots
+for exact Undo/Redo comparison. The pinned wxWidgets 3.2.8 build, full
+editor compile and both walkthroughs remain held by resource admission.
 [Architecture and acceptance](docs/native-editor-foundation.md)
 
 **Selection-aware requests verified in the installed workspace.** On the
