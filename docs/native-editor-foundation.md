@@ -22,6 +22,16 @@ Both final editor runs independently matched the entire pre-move and approved do
 
 The engineering checks run locally. PCB uses the existing isolated 10.0.7 checker. Schematic uses the signed 10.0.8 command-line tools for the full netlist and ERC. The recorded operations use deterministic requests. Native routing, broader schematic editing and a general-purpose installer remain open.
 
+## Open the examples on the prepared Mac
+
+Double-click **PCB Editor Example** or **Schematic Editor Example** in the owned example's **Native Editors** folder. Each Finder entry opens its own small disposable copy, checks the editor, worker and project identities and uses a private KiCad window layout. Opening a second example asks you to close the current one first. The normal installation is separate. [Example walkthrough](../examples/owned-placement-routing/Native%20Editors/README.md) · [Entry measurements](../evidence/native-editor-finder-examples-001.json)
+
+A maintainer with the existing local build and its validation runtime can prepare these two small entries using the checkout's Python environment. The installer reuses an existing entry after verifying its signature and exact compiled launch instructions.
+
+```sh
+.venv/bin/python -I -B experiments/native_editor_v1/native_examples.py install
+```
+
 ## Observed starting point
 
 The local arm64 Mac has verified standalone payloads `27086bcf7` and

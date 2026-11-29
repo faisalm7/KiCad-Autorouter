@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "scope": "Source-bound Finder examples via macOS Launch Services on the development Mac with the verified 10.0.8 editor modules. Software-operated controls. No inference or new design edits in these entry checks.",
+  "baseline": "Default private PCB window used a separate Properties panel at laptop size. Checked J1 in 2.462 s. The first coordinate action was refused by the exact-window observer and reached no application. Raising the owned window resolved that test-control issue.",
+  "editors": {
+    "pcbnew": {
+      "name": "owned-placement-ordinary — PCB Editor",
+      "observed_window_size": [
+        1160.0,
+        720.0
+      ],
+      "open_to_visible_dock_seconds": 1.889,
+      "checked_preview_seconds": 2.118,
+      "selected": "J1",
+      "request": "Move J1 right by 0.5 mm",
+      "check_discarded": true,
+      "normal_close": true,
+      "original_inputs": {
+        "owned-placement-ordinary.kicad_sch": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c",
+        "owned-placement-ordinary.kicad_pro": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+        "owned-placement-ordinary.kicad_pcb": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068"
+      },
+      "module_sha256": "a6389e2b2d965479d9470c5fa2561a629ed3bf9f7b12f279cff66a3175d9f1c3",
+      "memory_pressure": "1",
+      "available_ram_bytes": 6569033728,
+      "load": 2.47509765625
+    },
+    "eeschema": {
+      "name": "owned-placement-ordinary — Schematic Editor",
+      "observed_window_size": [
+        1160.0,
+        720.0
+      ],
+      "open_to_visible_dock_seconds": 2.539,
+      "checked_preview_seconds": 1.576,
+      "selected": "J1 Reference",
+      "request": "Move J1 Reference right by 0.5 mm",
+      "check_discarded": true,
+      "normal_close": true,
+      "original_inputs": {
+        "owned-placement-ordinary.kicad_sch": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c",
+        "owned-placement-ordinary.kicad_pro": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+        "owned-placement-ordinary.kicad_pcb": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068"
+      },
+      "module_sha256": "a5060880cebb3801b9b397b6c26a7870d287bd453d3e0e657e0d15ce0a2fd9fe",
+      "memory_pressure": "1",
+      "available_ram_bytes": 6491471872,
+      "load": 2.71337890625
+    }
+  },
+  "concurrent_launch": "Second example refused while the first private PCB Editor was running. Other installations were outside the process match.",
+  "visible_task_controls": "Check, native overlay, Discard, Apply and findings available. The diagnostic Record trial state button was absent.",
+  "setup": "The two generated local applets open the respective editors, with a fresh small example and private settings. No Terminal, global install or external service is needed for either entry.",
+  "user_actions": {
+    "pcb": "Open example, select J1, enter request, check and discard. No manual zoom was needed in the revised opening layout.",
+    "schematic": "Open example. The initial selection on the full sheet missed. Use View > Zoom to All Objects, select J1 Reference, check, optionally zoom to the selected item and discard. The observer initially expected a symbol caption and then verified the already selected Reference without repeating the selection."
+  },
+  "limits": "Source-bound installation, software-operated on one Mac. Actual human task/cleanup time is unmeasured. Native build, readback and Undo/Redo are covered separately in native-editor-two-editor-foundation-001.json."
+}

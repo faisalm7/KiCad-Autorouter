@@ -68,7 +68,7 @@ def _editor_runtime(editor, runtime):
     return _validation_runtime(runtime)
 
 
-def prepare(run, runtime=None, editor='pcbnew'):
+def prepare(run, runtime=None, editor='pcbnew', *, example_view=False):
     run = provenance.canonical(checked_run(run))
     validated = _editor_runtime(editor, runtime)
     _, common = prepare_profile(run)
@@ -86,6 +86,21 @@ def prepare(run, runtime=None, editor='pcbnew'):
            else b'(design_block_lib_table (version 7))\n')
     with (common.parent / blocks.name).open('xb') as target:
         target.write(raw)
+    if example_view:
+        # Both optional sidebars can be reopened from KiCad's View menu.
+        # These keys affect only the new private editor window, never project or rule settings.
+        panels = dict(show_properties=False)
+        if editor == 'pcbnew':
+            panels['show_layer_manager'] = False
+            settings_version = 5
+        else:
+            panels['show_schematic_hierarchy'] = False
+            settings_version = 3
+        layout = dict(meta=dict(version=settings_version), aui=panels,
+                      window=dict(size_x=1160, size_y=720, maximized=False))
+        with (common.parent / (editor + '.json')).open('x', encoding='utf-8') as stream:
+            json.dump(layout, stream)
+            stream.write('\n')
     record = _profile_record(run, validated, editor)
     with (run / 'prepared.json').open('x', encoding='utf-8') as stream:
         json.dump(record, stream, indent=2)
@@ -129,7 +144,7 @@ def _build_files(build, editor_name='pcbnew'):
     return files
 
 
-def start_editor(run, build, *, stderr=subprocess.DEVNULL):
+def start_editor(run, build, *, stderr=subprocess.DEVNULL, expected_files=None, record_trial_state=True):
     """Start the prepared project and return the process for foreground observation."""
     run = provenance.canonical(checked_run(run))
     _private(run)
@@ -146,6 +161,8 @@ def start_editor(run, build, *, stderr=subprocess.DEVNULL):
     if os.path.lexists(launch) or os.path.lexists(run / 'native-jobs'):
         raise ValueError('This profile already has a trial. Verify it or prepare a fresh profile.')
     files = _build_files(build, editor)
+    if expected_files is not None and {role: item['sha256'] for role, item in files.items()} != expected_files:
+        raise ValueError('The installed editor or a required resource has changed since its walkthrough.')
     board, _ = material(run)
     _, suffix, checker, _ = EDITORS[editor]
     document = board.with_suffix(suffix)
@@ -160,7 +177,7 @@ def start_editor(run, build, *, stderr=subprocess.DEVNULL):
     env.update(KICAD10_FOOTPRINT_DIR=str(stock / 'footprints'), KICAD10_SYMBOL_DIR=str(stock / 'symbols'))
     env.update(TMPDIR=str(run / 'tmp'), KICAD_RUN_FROM_BUILD_DIR='1',
                COPPERPATH_NATIVE_DOCUMENT=str(document), COPPERPATH_NATIVE_PROOF_WRITES='1',
-               COPPERPATH_NATIVE_PROOF_READBACK='1',
+               COPPERPATH_NATIVE_PROOF_READBACK='1' if record_trial_state else '0',
                COPPERPATH_NATIVE_SESSION=str(run), COPPERPATH_NATIVE_PYTHON=sys.executable,
                COPPERPATH_NATIVE_RUNTIME=runtime['path'], COPPERPATH_NATIVE_CHECKER=str(checker))
     with launch.open('x', encoding='utf-8') as stream:

@@ -5,8 +5,8 @@ The [November5 strategy](docs/product-strategy.md) governs. Freerouting, reused 
 ## In-editor foundation
 
 1. **Verified on the owned project.** Both native KiCad 10.0.8 editors now show a docked pane and a canvas preview. Explicit approval moves one selected footprint or its schematic Reference text. Whole-document readback, native Undo and Redo preserved a different unsaved edit. The bounded PCB controls covered a manual edit with the selection retained, a switch to an identical project and rollback before publication. The schematic controls covered first-open capture, active Stop, changed selection and the exact displayed ERC text. [Measured outcomes and retained failures](evidence/native-editor-two-editor-foundation-001.json)
-2. **Make the two demonstrations accessible from Finder.** Open the appropriate private editor on a fresh owned example, with one launch and no Terminal. Verify the exact build and source, reject concurrent use, and preserve the normal installation. Check both entry points in Launch Services.
-3. **Then improve the next native interaction.** Use the observed experience to select one bounded improvement in preview, request revision or onboarding. Check the changed interaction in its actual editor. Wider live placement, routing, wiring and independent installation have separate acceptance criteria. [Native integration scope](docs/native-editor-foundation.md)
+2. **Verified Finder entry for each editor.** Each entry opened the checked private editor on a fresh owned example at 1160 × 720. The first checked PCB proposal needed no zoom or menu navigation. A second private editor was refused. The schematic needed a separate native zoom before J1 could be selected reliably. [Observed actions and timings](evidence/native-editor-finder-examples-001.json)
+3. **Frame the schematic example at opening.** Test a first-open native view that frames the circuit on the fresh example. Verify a direct canvas selection, the Reference preview, manual zoom and fresh native readback. Keep other projects and general viewer behavior separate. [Native integration scope](docs/native-editor-foundation.md)
 
 ## Direct, selection-aware request
 
