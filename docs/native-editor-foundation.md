@@ -154,6 +154,21 @@ source unchanged and produced no candidate. These checks exercised the
 detached entry point. Actual pane interaction remains part of the editor
 trial. [Measured controls](../evidence/native-move-review-controls-001.json)
 
+The pane has a collapsed **Findings from this check** section below Apply.
+It receives the findings from the existing two KiCad reads. It lists affected
+pads or board items and names the checks the original project settings omit.
+A successful apply labels the read-only copy **Findings at approval**.
+Changing documents clears the report and request history even when the canvas
+selection is empty. Rendering, keyboard disclosure and that document change
+still require the interactive trial.
+
+The retained 10.0.7 move report distinguished the two open nets, ROUTE_A
+and ROUTE_B, by the corresponding pads on J1 and J2. It also identified the
+0.7000 mm silkscreen text under the project's 0.8000 mm minimum and named
+both ignored checks. The matching installed parser reproduced the retained
+report before the new display text was checked. This was a readback of the
+earlier move. [Review presentation](../experiments/live_editor_v1/probe.py)
+
 ## Acceptance and continuation
 
 The shared approval gate passed with Apple Clang. The detached checker

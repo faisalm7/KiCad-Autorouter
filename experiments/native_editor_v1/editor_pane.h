@@ -44,7 +44,8 @@ struct SELECTION_FACTS
 class EDITOR_PANE : public wxPanel
 {
 public:
-    using READ = std::function<std::optional<SELECTION_FACTS>()>;
+    // The open document remains identifiable when the canvas selection is empty.
+    using READ = std::function<std::optional<SELECTION_FACTS>( wxString& )>;
     using VIEW = std::function<KIGFX::VIEW*()>;
 
     EDITOR_PANE( wxWindow& aParent, wxWindow& aCanvas, wxString aDocument, READ aRead, VIEW aView,
@@ -148,7 +149,21 @@ private:
             return;
         }
 
-        auto current = m_read();
+        wxString document;
+        auto current = m_read( document );
+        const bool outside = document != m_document;
+        if( outside != m_outsideDocument )
+        {
+            DocumentChanging();
+            m_outsideDocument = outside;
+            if( m_move )
+                m_move->Enable( !outside );
+            if( outside )
+                m_selection->SetLabelText( wxS( "Return to the prepared design to use this pane." ) );
+            Layout();
+        }
+        if( outside )
+            return;
 
         if( ( m_overlay || m_proposal ) && m_view() != m_highlightView )
             ViewChanging();
@@ -239,8 +254,9 @@ private:
         if( !aMove )
             return true;
 
-        auto selected = m_read();
-        if( !selected || !m_current || !selected->SameTarget( *m_current )
+        wxString document;
+        auto selected = m_read( document );
+        if( document != m_document || !selected || !m_current || !selected->SameTarget( *m_current )
             || selected->document != m_document || selected->identity.ToStdString() != aMove->selection
             || selected->anchor != VECTOR2I( aMove->from[0], aMove->from[1] ) )
             return false;
@@ -265,6 +281,7 @@ private:
     wxStaticText*                  m_position;
     wxButton*                      m_locate;
     PCB_MOVE_REVIEW*               m_move = nullptr;
+    bool                           m_outsideDocument = false;
     std::optional<SELECTION_FACTS> m_current;
     std::shared_ptr<KIGFX::VIEW_OVERLAY> m_overlay;
     std::shared_ptr<KIGFX::VIEW_OVERLAY> m_proposal;

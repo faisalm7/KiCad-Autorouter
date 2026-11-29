@@ -364,6 +364,22 @@ class EditorReadback(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Saved inputs changed'):
                 probe.check_move_plan(dict(plan, snapshot=stale), self.fixture_path, run)
             self.assertEqual(job.drc.call_count, 2)
+            with_details, _ = probe.check_move_plan(plan, self.fixture_path, run, include_finding_details=True)
+            self.assertEqual(with_details, dict(summary, details='KiCad reported no findings for this checked position.'))
+            self.assertEqual(readback.call_count, 4)
+
+    def test_native_review_keeps_the_actual_connection_endpoints_and_ignored_rules(self):
+        report = dict(findings=[
+            dict(type='unconnected_items', severity='error', description='Missing connection between items',
+                 items=[dict(description='Pad 1 [DATA] of J1'), dict(description='Pad 1 [DATA] of J2')]),
+            dict(type='text_height', severity='warning', description='Text height out of range',
+                 items=[dict(description='Text on F.Silkscreen')])],
+            ignored_checks=[dict(key='track_not_centered_on_via', description='Track endpoint not centered on via')])
+        text = probe.move_finding_details(report)
+        for detail in ('Open connection · Missing connection', 'Pad 1 [DATA] of J1', 'Pad 1 [DATA] of J2',
+                       'Warning · Text height', 'Text on F.Silkscreen', 'Checks ignored by the project settings',
+                       'Track endpoint not centered on via'):
+            self.assertIn(detail, text)
 
     def test_revised_draft_replaces_approval_identity_and_checks_live_state(self):
         session = probe.Session.__new__(probe.Session)

@@ -14,6 +14,7 @@
 #include <kiid.h>
 #include <nlohmann/json.hpp>
 #include <wx/button.h>
+#include <wx/collpane.h>
 #include <wx/file.h>
 #include <wx/filename.h>
 #include <wx/numformatter.h>
@@ -115,6 +116,19 @@ public:
         layout->Add( m_plan, 0, wxEXPAND );
         layout->Add( m_accept, 0, wxTOP, pad );
         m_accept->Hide();
+        m_reportSection = new wxCollapsiblePane( this, wxID_ANY, wxS( "Findings from this check" ),
+                wxDefaultPosition, wxDefaultSize, wxCP_DEFAULT_STYLE | wxCP_NO_TLW_RESIZE );
+        auto* body = m_reportSection->GetPane();
+        auto* reportLayout = new wxBoxSizer( wxVERTICAL );
+        m_reportText = new wxTextCtrl( body, wxID_ANY, wxEmptyString, wxDefaultPosition,
+                FromDIP( wxSize( -1, 105 ) ), wxTE_MULTILINE | wxTE_READONLY | wxTE_WORDWRAP );
+        m_reportText->SetName( wxS( "KiCad findings and original project check settings" ) );
+        reportLayout->Add( m_reportText, 0, wxEXPAND );
+        body->SetSizer( reportLayout );
+        layout->Add( m_reportSection, 0, wxEXPAND | wxTOP, pad );
+        m_reportSection->Hide();
+        m_reportSection->Bind( wxEVT_COLLAPSIBLEPANE_CHANGED,
+            [this]( wxCollapsiblePaneEvent& ){ Relayout(); } );
 
         wxString proofReadback;
 
@@ -163,6 +177,8 @@ public:
         m_checked.reset();
         m_preview( nullptr );
         m_accept->Hide();
+        if( m_enabled )
+            SetReport( wxEmptyString );
         m_stop->SetLabel( wxS( "Stop" ) );
         m_stop->Disable();
 
@@ -219,6 +235,7 @@ public:
     void DocumentChanging()
     {
         Invalidate();
+        SetReport( wxEmptyString );
         m_submitted.clear();
         m_exchanges.clear();
         m_history->ChangeValue( wxEmptyString );
@@ -230,6 +247,7 @@ public:
     void RulesChanged()
     {
         Invalidate();
+        SetReport( wxEmptyString );
         m_submitted.clear();
         m_enabled = false;
         m_request->Disable();
@@ -268,13 +286,31 @@ private:
         InvalidateBestSize();
     }
 
+    void Relayout()
+    {
+        InvalidateBestSize();
+        GetParent()->Layout();
+        Layout();
+    }
+
+    void SetReport( const wxString& aDetails, bool aApplied = false )
+    {
+        if( aDetails.IsEmpty() && !m_reportSection->IsShown() )
+            return;
+        if( m_reportSection->IsExpanded() )
+            m_reportSection->Collapse();
+        m_reportText->ChangeValue( aDetails );
+        m_reportText->ShowPosition( 0 );
+        m_reportSection->SetLabel( aApplied ? wxS( "Findings at approval" ) : wxS( "Findings from this check" ) );
+        m_reportSection->Show( !aDetails.IsEmpty() );
+    }
+
     void ShowStatus( const wxString& aText )
     {
         m_status = aText;
         const int width = GetClientSize().GetWidth();
         WrapStatus( width > 0 ? width : FromDIP( 230 ) );
-        GetParent()->Layout();
-        Layout();
+        Relayout();
     }
 
     void FinishReply( const wxString& aReply )
@@ -318,9 +354,7 @@ private:
             m_history->ChangeValue( text );
             m_history->ShowPosition( m_history->GetLastPosition() );
             m_history->Show();
-            InvalidateBestSize();
-            GetParent()->Layout();
-            Layout();
+            Relayout();
         }
     }
 
@@ -431,6 +465,7 @@ private:
         }
 
         auto move = now ? m_gate.Approve( now->revision ) : std::nullopt;
+        const wxString reviewedFindings = m_reportText->GetValue();
         CHECKED_PCB checked = std::move( *m_checked );
         Invalidate();
 
@@ -447,7 +482,10 @@ private:
         m_check->Disable();
 
         if( result == APPLY_RESULT::VERIFIED )
+        {
+            SetReport( reviewedFindings, true );
             Decision( wxS( "Move applied and verified in KiCad. Use Edit → Undo to reverse it." ) );
+        }
         else if( result == APPLY_RESULT::REFUSED )
             Decision( wxS( "KiCad refused the exact move. No transaction was committed." ) );
         else
@@ -612,6 +650,7 @@ private:
             auto value = nlohmann::json::parse( ReadResult( m_job + wxS( "/checked-result.json" ), 2 * 1024 * 1024 ) );
             auto& plan = value.at( "plan" );
             auto& findings = value.at( "findings" );
+            const auto details = wxString::FromUTF8( findings.at( "details" ).get<std::string>() );
             const std::string request = RequestRecord( *fresh );
             CHECKED_PCB checked{
                 value.at( "before" ).get<std::string>(), value.at( "candidate" ).get<std::string>()
@@ -619,7 +658,7 @@ private:
             MOVE move{ plan.at( "uid" ).get<std::string>(), Position( plan.at( "from_nm" ) ),
                        Position( plan.at( "to_nm" ) ) };
 
-            if( value.at( "schema" ) != 1 || value.at( "status" ) != "checked"
+            if( details.IsEmpty() || value.at( "schema" ) != 1 || value.at( "status" ) != "checked"
                 || value.at( "request" ).dump() != request || plan.at( "ref" ) != fresh->reference
                 || !DigestMatches( request, value.at( "request_sha256" ).get<std::string>() )
                 || !DigestMatches( fresh->revision.live, value.at( "snapshot_sha256" ).get<std::string>() )
@@ -637,6 +676,7 @@ private:
             m_stop->SetLabel( wxS( "Discard" ) );
             m_stop->Enable();
             m_accept->Show( bool( m_apply ) );
+            SetReport( details );
             FinishReply( MoveSummary( wxString::FromUTF8( fresh->reference ), move )
                 + wxString::Format( wxS( "\nExisting findings\nOpen connections %d · Warnings %d\n%s" ),
                 findings.at( "opens" ).get<int>(), findings.at( "warnings" ).get<int>(),
@@ -648,6 +688,7 @@ private:
             m_checked.reset();
             m_preview( nullptr );
             m_accept->Hide();
+            SetReport( wxEmptyString );
             m_planVisible = false;
             m_stop->SetLabel( wxS( "Stop" ) );
             m_stop->Disable();
@@ -669,6 +710,8 @@ private:
     wxButton*           m_stop;
     wxButton*           m_accept;
     wxStaticText*       m_plan;
+    wxCollapsiblePane*  m_reportSection;
+    wxTextCtrl*         m_reportText;
     wxString            m_status;
     int                 m_wrapWidth = 0;
     wxString            m_python, m_runtime, m_checker, m_session, m_job;

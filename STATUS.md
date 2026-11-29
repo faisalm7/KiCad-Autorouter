@@ -20,7 +20,10 @@ for exact Undo/Redo comparison. The move review now gives the direction,
 distance and both positions down to 1 nm. The real detached worker returned
 selection-specific clarification and refused a replacement J1 before
 KiCad validation. The pane keeps recent requests within the open document.
-Its interactive rendering still needs inspection. The pinned wxWidgets 3.2.8 build, full
+Its finding details identified both pad pairs, the silkscreen warning and
+both project-ignored checks in the retained owned move report. The updated
+pane compiled in isolation. Its interactive rendering still needs inspection.
+The pinned wxWidgets 3.2.8 build, full
 editor compile and both walkthroughs remain held by resource admission.
 [Architecture and acceptance](docs/native-editor-foundation.md)
 

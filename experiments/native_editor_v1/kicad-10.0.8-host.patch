@@ -28,8 +28,9 @@
 +    }
 +
 +    COPPERPATH_NATIVE::Attach( *this, m_auimgr, *GetCanvas(),
-+        [this]() -> std::optional<COPPERPATH_NATIVE::SELECTION_FACTS>
++        [this]( wxString& aDocument ) -> std::optional<COPPERPATH_NATIVE::SELECTION_FACTS>
 +        {
++            aDocument = GetBoard() ? Prj().AbsolutePath( GetBoard()->GetFileName() ) : wxString();
 +            auto* tools = GetToolManager();
 +            auto* selection = tools ? tools->GetTool<PCB_SELECTION_TOOL>() : nullptr;
 +
@@ -41,9 +42,8 @@
 +            if( !footprint )
 +                return std::nullopt;
 +
-+            const wxString document = Prj().AbsolutePath( GetBoard()->GetFileName() );
 +            return COPPERPATH_NATIVE::SELECTION_FACTS{
-+                document, footprint->m_Uuid.AsString(), wxS( "Footprint " ) + footprint->GetReference(),
++                aDocument, footprint->m_Uuid.AsString(), wxS( "Footprint " ) + footprint->GetReference(),
 +                wxEmptyString, footprint->GetPosition(), footprint->GetBoundingBox(), pcbIUScale.IU_PER_MM
 +            };
 +        },
@@ -146,8 +146,9 @@
                        .Show( m_show_search ) );
 
 +    COPPERPATH_NATIVE::Attach( *this, m_auimgr, *GetCanvas(),
-+        [this]() -> std::optional<COPPERPATH_NATIVE::SELECTION_FACTS>
++        [this]( wxString& aDocument ) -> std::optional<COPPERPATH_NATIVE::SELECTION_FACTS>
 +        {
++            aDocument = GetScreen() ? Prj().AbsolutePath( GetScreen()->GetFileName() ) : wxString();
 +            auto* tools = GetToolManager();
 +            auto* selection = tools ? tools->GetTool<SCH_SELECTION_TOOL>() : nullptr;
 +
@@ -158,10 +159,9 @@
 +
 +            if( !symbol )
 +                return std::nullopt;
-+
 +            const SCH_SHEET_PATH& sheet = GetCurrentSheet();
 +            return COPPERPATH_NATIVE::SELECTION_FACTS{
-+                Prj().AbsolutePath( GetScreen()->GetFileName() ), symbol->m_Uuid.AsString(),
++                aDocument, symbol->m_Uuid.AsString(),
 +                wxS( "Symbol " ) + symbol->GetRef( &sheet ), sheet.PathAsString(),
 +                symbol->GetPosition(), symbol->GetBoundingBox(), schIUScale.IU_PER_MM
 +            };

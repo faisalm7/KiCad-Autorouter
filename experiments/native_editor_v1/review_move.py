@@ -161,7 +161,7 @@ def review(runtime, job):
     plan = core.build_move_plan(snapshot, here['ref'], here['uid'], start, target,
                                editor_format=request['editor_format'])
     with native_review_lane(job):
-        summary, native_dir = core.check_move_plan(plan, source, job)
+        summary, native_dir = core.check_move_plan(plan, source, job, include_finding_details=True)
     require_current_inputs()
     if any(not content or len(content) > 512 * 1024
            for content in (plan['source'], plan['candidate'])):
