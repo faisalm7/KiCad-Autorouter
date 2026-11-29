@@ -196,8 +196,12 @@ stock symbol and footprint library paths. The executable needs runtime
 search paths for the matched libraries and private wx prefix. Inspect its
 `LC_RPATH` and linked dependencies before launch. Preparation controls
 refused the syntax-only configuration, an altered board, missing resources
-and a changed API schema. The actual patched editor is still unbuilt.
+and a changed API schema. The real PCB executable and module subsequently linked in the isolated build.
 [Trial preparation](../experiments/native_editor_v1/prepare_native_trial.py)
+
+**Observed PCB walkthrough.** At 1280 × 800, hiding KiCad Properties and choosing Zoom to Fit left the board visible next to Copperpath. Selecting J1 and entering `Move J1 right by 0.5 mm` produced an amber outline on the canvas in 1.80 seconds from Check move. Expanding the findings listed both open pad pairs, the inherited silkscreen warning and two project-ignored checks. Apply took 0.39 seconds to observed confirmation. KiCad’s named Undo and Redo restored the two independently recorded full board states exactly. J2’s unrelated unsaved 0.5 mm move survived both. The 474.13-second full automated trial includes setup, deliberate faults, desktop-control delays and quit. Human task time and manual cleanup remain unmeasured. [Measurements and build identity](../evidence/native-pcb-pane-move-undo-001.json)
+
+The preceding build restored the position on Undo but changed the UUIDs of four mandatory fields. The correction checks a native undo image, restores the selected footprint’s live child index after cloning, and compares the image with the intact footprint before staging it. Both final design states and all original files were independently checked. The explicit readback button identifies the pre-move or approved state after native Undo or Redo.
 
 1. **PCB.** Use the exact owned placement fixture from the checked move.
    Select J1 in the PCB canvas. Bind and review one checked translation of

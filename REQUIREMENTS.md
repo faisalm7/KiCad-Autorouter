@@ -1,25 +1,8 @@
 # Requirements and release gates
 
-**Primary native experience.** The PCB and schematic editor panes, actual
-canvas selection and view-only proposal, and exact native transactions are
-required. The earlier isolated 10.0.8 move and Undo verified the narrower
-companion path. The saved-project workflow is the fallback. Acceptance of
-the native work requires interactive PCB and schematic proofs, stale and
-recovery controls, and independent design preservation checks. The private
-PCB trial includes live-state recording for exact Undo/Redo comparison.
-Resource and startup refusal controls have run. The move and recovery in
-the patched editor still need an interactive trial.
-The compiled review preserves a 1 nm change in its displayed numbers.
-The detached worker refused a validly worded move on a replacement J1.
-The signed PCB editor demonstrated a docked Copperpath pane, live J1 canvas
-selection and unchanged design files after quit. History, canvas markings
-and clarification in the patched editor still need on-screen verification.
-The owned 0.5 mm schematic reference-field move preserved the complete
-native netlist and ERC findings in a detached comparison. Capture and
-recovery inside Eeschema still require their own demonstration.
-[PCB hosting evidence](evidence/native-pcb-dock-selection-001.json) ·
-[Schematic file check](evidence/native-schematic-field-readback-001.json) ·
-[Native requirements and current evidence](docs/native-editor-foundation.md)
+**Primary native experience.** A dock in the actual KiCad PCB Editor has demonstrated canvas selection, a visible checked proposal, explicit approval, exact Undo and Redo with an unrelated unsaved edit, and fresh native readback. The isolated 10.0.8 macOS proof supports one translation on the prepared board. The earlier companion and saved-project delivery remain available within their tested scopes. The native project-switch, same-selection manual-edit and forced rollback controls remain open. [Patched PCB evidence](evidence/native-pcb-pane-move-undo-001.json) · [Stock PCB hosting](evidence/native-pcb-dock-selection-001.json)
+
+The actual Schematic Editor still needs its own pane, checks and recovery demonstration. A detached J1 reference-field move already retained the complete native netlist and ERC findings. General installation, additional designs, Windows and independent engineer evaluation remain open. [Schematic file check](evidence/native-schematic-field-readback-001.json) · [Native qualification](docs/native-editor-foundation.md)
 
 **Selection-aware local requests.** Installed saved-project controls bind
 local placement wording and follow-ups to the actual selection, area and

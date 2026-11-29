@@ -9,27 +9,9 @@ The [November5 strategy](docs/product-strategy.md) governs. Freerouting, reused 
    docked Copperpath pane. The original PCB, project and schematic kept
    their exact hashes after quitting. Reuse this result for read-only
    hosting. [Measured editor trial](evidence/native-pcb-dock-selection-001.json)
-2. **Build and qualify the native PCB move.** The pinned source patch,
-   shared validator and scoped transaction are prepared. KiCad generated its
-   compiler commands and the shared pane passed a syntax check. The pinned
-   Cocoa wxWidgets build and private installation succeeded. Continue the
-   existing KiCad build, which produced the bitmap archive, API schema,
-   IPC library, common framework and graphics framework. Verify runtime
-   library paths before launching it. The patched launcher has a separate
-   private profile for the same owned fixture. The checker holds the shared
-   engineering lane through validation. Qualify the build on the owned PCB
-   with a visible checked preview, explicit approval, preservation,
-   exact before/after/Undo/Redo snapshots, changed selection/manual edits,
-   cancellation and worker failure. On the same editor trial, check that
-   an incomplete request leaves the composer editable, the findings expand
-   beside the canvas, switching documents with an empty selection clears
-   history, and a verified move leaves its Undo guidance visible.
-   The compiled formatting and real detached clarification checks passed.
-3. **Carry the same host to Eeschema.** The signed 10.0.8 CLI confirmed
-   identical connectivity and ERC findings for a detached J1 reference-field
-   move. Establish a side-effect-free capture of the live sheet, then
-   qualify real selection, preview, approval and native Undo/Redo with
-   an unrelated unsaved edit. [Schematic readback](evidence/native-schematic-field-readback-001.json)
+2. **Checked PCB move and native recovery verified.** The compiled dock previewed and applied one selected move on the owned board. Five independent board captures proved exact Undo, Redo and preservation of another unsaved edit. Stop, Discard, changed selection and a failed worker withheld approval. Keep the original four-field Undo failure. Remaining native fault controls cover a manual edit with the same selection, project switching and forced pre-commit rollback. [Observed workflow](evidence/native-pcb-pane-move-undo-001.json)
+3. **Qualify the schematic pane.** Compile the isolated Eeschema host and the side-effect-free root-sheet writer. Show the selected J1 Reference field and its proposed position in the actual schematic. Recheck saved and unsaved rules, full live sheet identity, netlist and ERC before committing. Verify native Undo and Redo with an unrelated unsaved edit. The detached file trial already preserved all eight terminals, four nets and 12 warnings. [Schematic file check](evidence/native-schematic-field-readback-001.json)
+
 4. **Record the isolated build and walkthrough.** Retain exact source, build
    and installation identities, real screenshots, measurements and limits.
    The previous saved-schematic parser work remains a fallback task.

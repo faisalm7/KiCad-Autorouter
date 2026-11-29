@@ -1,41 +1,8 @@
 # Current state
 
-**A footprint selected on KiCad’s canvas now appears in a Copperpath pane
-inside the PCB Editor.** The isolated signed KiCad 10.0.8 trial showed
-J1 at X 12.000 mm and Y 10.000 mm. The canvas and pane shared the same
-editor frame. Undo stayed disabled after selection, the editor quit
-normally, and the original PCB, schematic and project hashes matched.
-KiCad wrote a local preferences file in the disposable copy.
-[Native evidence](evidence/native-pcb-dock-selection-001.json)
+**Copperpath moved a selected footprint in the actual PCB Editor and verified native Undo and Redo.** In the isolated macOS KiCad 10.0.8 build, the docked pane showed J1, its proposed 0.5 mm translation, an amber outline on the canvas, two open connections and one inherited warning. Approval moved J1. The editor's Undo restored the full pre-move board byte for byte, including the separate unsaved J2 edit. Redo restored the approved board exactly. The original project, PCB and schematic retained their hashes after quit. This is a development build with one authorized move on the owned design. [Measured native workflow](evidence/native-pcb-pane-move-undo-001.json)
 
-**Native preview and editing are in development.** Copperpath has a shared
-pane for the pinned KiCad 10.0.8 PCB and schematic frames. The PCB path
-captures actual selection and unsaved board state, reuses the detached
-checker and uses a native canvas outline for a checked proposal. The
-experimental transaction keeps writes off unless explicitly enabled for
-the owned test. The patch applied in a dry run against the pinned files.
-The approval gate, detached worker refusal controls and shared-pane syntax
-check passed. KiCad generated its configuration header and compiler
-commands. The two complete editor source checks stopped at the compiler
-memory cap. The stock PCB hosting probe and patched-editor trial have
-separate private profiles. The patched launcher refused the diagnostic
-build and a changed board copy before starting a process. It also checks
-the startup bitmap archive and API schema. The move checker now requires
-fresh resource admission and holds the existing engineering lock through
-both detached KiCad reads. A real lock-contention control withheld the
-proposal before either read. The private trial can record live snapshots
-for exact Undo/Redo comparison. The move review now gives the direction,
-distance and both positions down to 1 nm. The real detached worker returned
-selection-specific clarification and refused a replacement J1 before
-KiCad validation. The pane keeps recent requests within the open document.
-Its finding details identified both pad pairs, the silkscreen warning and
-both project-ignored checks in the retained owned move report. The updated
-pane compiled in isolation. Its interactive rendering still needs inspection.
-The pinned wxWidgets 3.2.8 build finished in 477.19 seconds and installed
-in a private project directory. The KiCad IPC, common and graphics
-frameworks have linked. Applying a checked move and exercising native
-Undo/Redo in the pane still need the patched editor.
-[Architecture and acceptance](docs/native-editor-foundation.md)
+The first transaction exposed four changed mandatory J1 field IDs on Undo. The corrected transaction checks the exact undo image before moving anything. The pane now offers **Verify after Undo or Redo**. Active Stop, Discard, changing selection and a worker publication failure all withdrew approval. The signed stock 10.0.8 editor separately demonstrated read-only hosting and selection. [Stock hosting](evidence/native-pcb-dock-selection-001.json) · [Native integration scope](docs/native-editor-foundation.md)
 
 **Schematic reference movement has a native file-level check.** On the
 owned root sheet, moving J1’s visible reference text 0.5 mm right preserved

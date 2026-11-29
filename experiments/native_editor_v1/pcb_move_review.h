@@ -130,6 +130,11 @@ public:
         m_reportSection->Bind( wxEVT_COLLAPSIBLEPANE_CHANGED,
             [this]( wxCollapsiblePaneEvent& ){ Relayout(); } );
 
+        m_verify = new wxButton( this, wxID_ANY, wxS( "Verify after Undo or Redo" ) );
+        layout->Add( m_verify, 0, wxTOP, pad );
+        m_verify->Hide();
+        m_verify->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ VerifyCurrentBoard(); } );
+
         wxString proofReadback;
 
         if( m_enabled && wxGetEnv( wxS( "COPPERPATH_NATIVE_PROOF_READBACK" ), &proofReadback )
@@ -235,6 +240,7 @@ public:
     void DocumentChanging()
     {
         Invalidate();
+        ClearAppliedReadback();
         SetReport( wxEmptyString );
         m_submitted.clear();
         m_exchanges.clear();
@@ -247,6 +253,7 @@ public:
     void RulesChanged()
     {
         Invalidate();
+        ClearAppliedReadback();
         SetReport( wxEmptyString );
         m_submitted.clear();
         m_enabled = false;
@@ -328,10 +335,10 @@ private:
 
     void Decision( const wxString& aText )
     {
-        if( !m_enabled )
-            ShowEarlier();
         if( !m_exchanges.empty() )
             m_exchanges.back() += wxS( "\n" ) + aText;
+        if( !m_enabled )
+            ShowEarlier();
         // The selection timer will observe the new anchor after an applied move.
         // Keep the terminal outcome and native Undo guidance visible.
         m_showingReply = m_enabled;
@@ -448,6 +455,45 @@ private:
         aButton.SetLabel( wxS( "Trial state could not be recorded" ) );
     }
 
+    void ClearAppliedReadback()
+    {
+        m_beforeApply.reset();
+        m_afterApply.clear();
+        m_verify->Hide();
+    }
+
+    void VerifyCurrentBoard()
+    {
+        if( !m_beforeApply )
+            return;
+        std::optional<PCB_CAPTURE> observed;
+        try
+        {
+            observed = m_capture( "" );
+        }
+        catch( const std::exception& )
+        {
+            ShowStatus( wxS( "KiCad could not read the open board." ) );
+            return;
+        }
+        if( !observed )
+            ShowStatus( wxS( "Select the originally moved footprint to verify this board." ) );
+        else if( observed->revision.document != m_beforeApply->revision.document
+                 || observed->revision.saved != m_beforeApply->revision.saved )
+        {
+            ClearAppliedReadback();
+            ShowStatus( wxS( "The project or its saved files changed. This check has expired." ) );
+        }
+        else if( observed->revision.selection != m_beforeApply->revision.selection )
+            ShowStatus( wxS( "Select the originally moved footprint to verify this board." ) );
+        else if( observed->revision.live == m_beforeApply->revision.live )
+            ShowStatus( wxS( "Verified the exact board state from before the move." ) );
+        else if( observed->revision.live == m_afterApply )
+            ShowStatus( wxS( "Verified the exact board state after the approved move." ) );
+        else
+            ShowStatus( wxS( "The open board differs from both recorded states. Your current edits are preserved." ) );
+    }
+
     void Apply()
     {
         if( !m_planVisible || m_pid || !m_checked || !m_apply || !m_accept->IsShownOnScreen() )
@@ -484,7 +530,23 @@ private:
         if( result == APPLY_RESULT::VERIFIED )
         {
             SetReport( reviewedFindings, true );
-            Decision( wxS( "Move applied and verified in KiCad. Use Edit → Undo to reverse it." ) );
+            try
+            {
+                auto after = m_capture( "" );
+                if( after && after->revision.document == now->revision.document
+                    && after->revision.selection == now->revision.selection
+                    && after->revision.saved == now->revision.saved && after->from == move->to )
+                {
+                    m_afterApply = std::move( after->revision.live );
+                    m_beforeApply = std::move( now );
+                    m_verify->Show();
+                }
+            }
+            catch( const std::exception& )
+            {
+                ClearAppliedReadback();
+            }
+            Decision( wxS( "KiCad verified the move at approval. Use Edit → Undo or Redo to change it." ) );
         }
         else if( result == APPLY_RESULT::REFUSED )
             Decision( wxS( "KiCad refused the exact move. No transaction was committed." ) );
@@ -701,6 +763,8 @@ private:
     APPLY               m_apply;
     REVIEW_GATE         m_gate;
     std::optional<CHECKED_PCB> m_checked;
+    std::optional<PCB_CAPTURE> m_beforeApply;
+    std::string         m_afterApply;
     REVIEW_GATE::TICKET m_ticket = 0;
     wxTextCtrl*         m_request;
     wxTextCtrl*         m_history;
@@ -709,6 +773,7 @@ private:
     wxButton*           m_check;
     wxButton*           m_stop;
     wxButton*           m_accept;
+    wxButton*           m_verify;
     wxStaticText*       m_plan;
     wxCollapsiblePane*  m_reportSection;
     wxTextCtrl*         m_reportText;

@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "scope": "One unlocked and ungrouped J1 translation on the owned fixture, using a deterministic local request and explicit software-test approval.",
+  "host": "Isolated KiCad 10.0.8, macOS arm64",
+  "upstream_revision": "e432beac2668303194ba2040274f9e5efe773fc0",
+  "editor_sha256": "4479cb72603d89a1fa9fd39415fefcc8ad91bc007edd788858d6704c5e4f96f5",
+  "module_sha256": "00d84659ebcd6c22ad9dbbd6d7cd5dd866331a3395a44febceeb074ce0982baf",
+  "detached_validation_kicad": "10.0.7",
+  "validation_runtime": "ffcfebac1ec57edd9aefa3bfe9a5121b911639e1",
+  "admission": {
+    "load": 2.06494140625,
+    "memory_pressure": "1",
+    "available_memory_bytes": 6554566656
+  },
+  "verification": {
+    "schema": 1,
+    "snapshots": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "design_sha256": {
+      "owned-placement-ordinary.kicad_pcb": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068",
+      "owned-placement-ordinary.kicad_pro": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+      "owned-placement-ordinary.kicad_sch": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c"
+    },
+    "snapshot_sha256": [
+      "ca333a9d57155e925aec9515d8d012415c6f100a894ce1a72a7f016870d0868d",
+      "b63ec7fc271694b58a7456b759a5b016f0456cd410cc5c28a0df9c764c1ce938",
+      "9757125ef828227f97e5fd0059255a58d711d9f430e1cb339d2ea71984a97b71",
+      "b63ec7fc271694b58a7456b759a5b016f0456cd410cc5c28a0df9c764c1ce938",
+      "9757125ef828227f97e5fd0059255a58d711d9f430e1cb339d2ea71984a97b71"
+    ],
+    "manual_move": {
+      "ref": "J2",
+      "uid": "fd1c85e4-2ea3-57ff-9cf8-d9c83f200abc",
+      "from_nm": [
+        26000000,
+        10000000
+      ],
+      "to_nm": [
+        26000000,
+        10500000
+      ]
+    },
+    "approved_move": {
+      "ref": "J1",
+      "uid": "f30e22ff-3f0e-5712-979f-f83e8ee05f14",
+      "from_nm": [
+        12000000,
+        10000000
+      ],
+      "to_nm": [
+        12500000,
+        10000000
+      ]
+    },
+    "both_only_planned_translations": true,
+    "exact_undo_preserved_manual_edit": true,
+    "exact_redo": true
+  },
+  "findings": {
+    "opens": 2,
+    "warnings": 1,
+    "ignored": 2,
+    "findings": [
+      "Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.7000 mm)",
+      "Missing connection between items",
+      "Missing connection between items"
+    ],
+    "details": "Warning \u00b7 Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.7000 mm)\n  PCB text 'Owned ordinary geometry task' on F.Silkscreen\n\nOpen connection \u00b7 Missing connection between items\n  Pad 1 [ROUTE_A] of J1 on F.Cu\n  Pad 1 [ROUTE_A] of J2 on F.Cu\n\nOpen connection \u00b7 Missing connection between items\n  Pad 2 [ROUTE_B] of J1 on F.Cu\n  Pad 2 [ROUTE_B] of J2 on F.Cu\n\nChecks ignored by the project settings\n  Track endpoint not centered on via\n  Tuning profile track geometries"
+  },
+  "original_files_rehashed_after_quit": true,
+  "elapsed_seconds": {
+    "full_trial_including_automation_negative_controls_and_quit": 474.125,
+    "last_check_to_visible_review": 1.797,
+    "approval_to_observed_result": 0.39,
+    "source_drc": 0.7452927920003276,
+    "move_drc": 0.697918457999549
+  },
+  "actions": [
+    "Select J1 on native canvas",
+    "Move J2 separately with native Move Exactly",
+    "Enter request for J1",
+    "Check move",
+    "Review native proposal and expand findings",
+    "Apply checked move",
+    "Native Undo and pane readback",
+    "Native Redo and pane readback"
+  ],
+  "negative_controls": [
+    "Active Stop",
+    "Discard a ready proposal",
+    "Changed footprint selection",
+    "Failed worker publication on an intentionally occupied private output"
+  ],
+  "earlier_trial": {
+    "exact_undo": false,
+    "exact_redo": true,
+    "fields_with_changed_ids": [
+      "Reference",
+      "Value",
+      "Datasheet",
+      "Description"
+    ]
+  },
+  "layout": {
+    "size": [
+      1280,
+      800
+    ],
+    "actions": [
+      "Hide Properties",
+      "Zoom to Fit"
+    ],
+    "automation": [
+      "Desktop input timed out. The approved window-specific helper completed the check.",
+      "A wrapped readback message required a corrected automation assertion. The move was reused."
+    ],
+    "human_usefulness": "Unmeasured"
+  },
+  "local_receipt_hashes": {
+    "checked-move.png": "52bcd9eb92c8248bdf26bb97420cfa3f06743991d3b1df4a9fc340c91b7fa036",
+    "applied.png": "a8142eba711c595a91753f2360aef43929d0081860a9a4ea5a64c69dbcc15dc0",
+    "undo.png": "97e13c771f85c5ad82d8ac52e2222cc2a2e482fee39edc821862cec78693f26c",
+    "timeline.jsonl": "d1b5342499364856644a2163ca2abcd4e16bb10dc537c27de869a74d383af0b0",
+    "verified-states.json": "80aafb077c8aca0471b4ce746190890a6108166fdb1f5414f68053ab1359f48a",
+    "exit-observation.json": "af12b90c010844bb454eecc1c5292567d81db8ecc2d94ea672e7b5fd71231f57"
+  },
+  "still_open": [
+    "Same-selection manual edit, project switch and forced transaction rollback in this new pane",
+    "Live Eeschema selection, preview, approval and Undo",
+    "General designs, independent installation and Windows"
+  ]
+}

@@ -32,6 +32,67 @@ inline std::string SerializePcb( BOARD& aBoard )
     return content;
 }
 
+inline bool FootprintIndexMatches( const BOARD& aBoard, const FOOTPRINT& aFootprint )
+{
+    bool exact = aBoard.GetCachedItemById( aFootprint.m_Uuid ) == &aFootprint;
+    aFootprint.RunOnChildren( [&]( BOARD_ITEM* aChild ){
+        exact &= aBoard.GetCachedItemById( aChild->m_Uuid ) == aChild;
+    }, RECURSE_MODE::RECURSE );
+    return exact;
+}
+
+// KiCad 10.0.8's undo clone gives mandatory fields fresh IDs and omits unit metadata.
+// Child clones can also displace live children in the board's UUID index.
+inline std::unique_ptr<EDA_ITEM> ExactPcbUndoImage( BOARD& aBoard, FOOTPRINT& aFootprint )
+{
+    std::unique_ptr<EDA_ITEM> owner;
+    try
+    {
+        owner.reset( BOARD_COMMIT::MakeImage( &aFootprint ) );
+    }
+    catch( ... )
+    {
+        aBoard.CacheChildrenById( &aFootprint );
+        throw;
+    }
+    aBoard.CacheChildrenById( &aFootprint );
+    auto* image = dynamic_cast<FOOTPRINT*>( owner.get() );
+    if( !image || !FootprintIndexMatches( aBoard, aFootprint ) )
+        return nullptr;
+
+    bool detached = !image->IsIndexedInBoard();
+    image->RunOnChildren( [&]( BOARD_ITEM* aChild ){ detached &= !aChild->IsIndexedInBoard(); },
+                          RECURSE_MODE::RECURSE );
+    if( !detached )
+        return nullptr;
+
+    const FOOTPRINT& original = aFootprint;
+    for( PCB_FIELD* field : image->GetFields() )
+    {
+        if( field->IsMandatory() )
+        {
+            const PCB_FIELD* source = original.GetField( field->GetId() );
+            if( !source )
+                return nullptr;
+            field->SetUuid( source->m_Uuid );
+        }
+    }
+    image->SetUnitInfo( original.GetUnitInfo() );
+
+    CLIPBOARD_IO writer;
+    STRING_FORMATTER output;
+    writer.SetBoard( &aBoard );
+    writer.SetOutputFormatter( &output );
+    writer.Format( &original );
+    const std::string before = output.GetString();
+    output.Clear();
+    writer.Format( image );
+    if( before.empty() || before != output.GetString() )
+        return nullptr;
+
+    return owner;
+}
+
 inline std::optional<PCB_CAPTURE> CapturePcbMove( PCB_EDIT_FRAME& aFrame, const std::string& aRequest )
 {
     BOARD* board = aFrame.GetBoard();
@@ -46,7 +107,8 @@ inline std::optional<PCB_CAPTURE> CapturePcbMove( PCB_EDIT_FRAME& aFrame, const 
     wxString document = aFrame.Prj().AbsolutePath( board->GetFileName() );
     wxString expected;
 
-    if( !footprint || footprint->IsLocked()
+    if( !footprint || footprint->IsLocked() || footprint->GetParentGroup() || tool->GetEnteredGroup()
+        || !footprint->Groups().empty() || !FootprintIndexMatches( *board, *footprint )
         || !wxGetEnv( wxS( "COPPERPATH_NATIVE_DOCUMENT" ), &expected ) || document != expected
         || ( footprint->GetReference() != wxS( "J1" ) && footprint->GetReference() != wxS( "J2" ) ) )
         return std::nullopt;
@@ -139,14 +201,19 @@ inline APPLY_RESULT ApplyPcbMove( PCB_EDIT_FRAME& aFrame, const MOVE& aMove,
 
     try
     {
-        commit.Modify( selected, nullptr, RECURSE_MODE::RECURSE );
+        auto image = ExactPcbUndoImage( *live, *selected );
+        if( !image )
+            return APPLY_RESULT::REFUSED;
+        commit.Modified( selected, image.get() );
+        image.release();  // KiCad now owns the checked undo image.
         selected->Move( offset );
 
         if( SerializePcb( *live ) == expected )
         {
             pushing = true;
             commit.Push( wxS( "Copperpath checked component move" ) );
-            return SerializePcb( *live ) == expected ? APPLY_RESULT::VERIFIED : APPLY_RESULT::UNCERTAIN;
+            return SerializePcb( *live ) == expected && FootprintIndexMatches( *live, *selected )
+                    ? APPLY_RESULT::VERIFIED : APPLY_RESULT::UNCERTAIN;
         }
     }
     catch( ... )
@@ -158,7 +225,8 @@ inline APPLY_RESULT ApplyPcbMove( PCB_EDIT_FRAME& aFrame, const MOVE& aMove,
     try
     {
         commit.Revert();
-        return SerializePcb( *live ) == aCaptured.revision.live ? APPLY_RESULT::REFUSED : APPLY_RESULT::UNCERTAIN;
+        return SerializePcb( *live ) == aCaptured.revision.live && FootprintIndexMatches( *live, *selected )
+                ? APPLY_RESULT::REFUSED : APPLY_RESULT::UNCERTAIN;
     }
     catch( ... )
     {

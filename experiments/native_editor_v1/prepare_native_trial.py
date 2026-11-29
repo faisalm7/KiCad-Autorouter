@@ -128,6 +128,12 @@ def start_editor(run, build, *, stderr=subprocess.DEVNULL):
     board, _ = material(run)
     env = editor_environment(run)
     stock = BUNDLE / 'Contents/SharedSupport'
+    # The unbundled editor can initialize embedded Python before KiCad installs
+    # its build-directory paths. Use the standard library from the linked framework.
+    python_home = BUNDLE / 'Contents/Frameworks/Python.framework/Versions/3.9'
+    if not (python_home / 'lib/python3.9/encodings/__init__.py').is_file():
+        raise ValueError('The isolated KiCad Python standard library is missing.')
+    env['PYTHONHOME'] = str(python_home)
     env.update(KICAD10_FOOTPRINT_DIR=str(stock / 'footprints'), KICAD10_SYMBOL_DIR=str(stock / 'symbols'))
     env.update(TMPDIR=str(run / 'tmp'), KICAD_RUN_FROM_BUILD_DIR='1',
                COPPERPATH_NATIVE_DOCUMENT=str(board), COPPERPATH_NATIVE_PROOF_WRITES='1',
