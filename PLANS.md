@@ -11,10 +11,11 @@ The [November5 strategy](docs/product-strategy.md) governs. Freerouting, reused 
    hosting. [Measured editor trial](evidence/native-pcb-dock-selection-001.json)
 2. **Build and qualify the native PCB move.** The pinned source patch,
    shared validator and scoped transaction are prepared. KiCad generated its
-   compiler commands and the shared pane passed a syntax check. Build the
-   configured Cocoa wxWidgets library within measured headroom and use it
-   in a fresh KiCad build with the explicit bitmap and schema targets and
-   verified runtime library paths. The patched launcher has a separate
+   compiler commands and the shared pane passed a syntax check. The pinned
+   Cocoa wxWidgets build and private installation succeeded. Continue the
+   existing KiCad build, which produced the bitmap archive, API schema,
+   IPC library, common framework and graphics framework. Verify runtime
+   library paths before launching it. The patched launcher has a separate
    private profile for the same owned fixture. The checker holds the shared
    engineering lane through validation. Qualify the build on the owned PCB
    with a visible checked preview, explicit approval, preservation,
@@ -24,9 +25,11 @@ The [November5 strategy](docs/product-strategy.md) governs. Freerouting, reused 
    beside the canvas, switching documents with an empty selection clears
    history, and a verified move leaves its Undo guidance visible.
    The compiled formatting and real detached clarification checks passed.
-3. **Carry the same host to Eeschema.** Qualify real selection and a checked
-   visible reference-field move on a connected symbol. Verify the active
-   sheet, native Undo/Redo, terminal connectivity and ERC.
+3. **Carry the same host to Eeschema.** The signed 10.0.8 CLI confirmed
+   identical connectivity and ERC findings for a detached J1 reference-field
+   move. Establish a side-effect-free capture of the live sheet, then
+   qualify real selection, preview, approval and native Undo/Redo with
+   an unrelated unsaved edit. [Schematic readback](evidence/native-schematic-field-readback-001.json)
 4. **Record the isolated build and walkthrough.** Retain exact source, build
    and installation identities, real screenshots, measurements and limits.
    The previous saved-schematic parser work remains a fallback task.

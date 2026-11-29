@@ -63,6 +63,14 @@ def prepare(run, runtime):
         raw = provenance.read_bytes(templates / name, 128 * 1024)
         with (common.parent / name).open('xb') as target:
             target.write(raw)
+    # KiCad 10's first-run wizard also requires a design-block table.
+    # The isolated bundle has no stock design-block libraries. This private
+    # empty table keeps its wizard from creating a link to a missing table.
+    blocks = templates / 'design-block-lib-table'
+    raw = (provenance.read_bytes(blocks, 128 * 1024) if os.path.lexists(blocks)
+           else b'(design_block_lib_table (version 7))\n')
+    with (common.parent / blocks.name).open('xb') as target:
+        target.write(raw)
     record = _profile_record(run, validated)
     with (run / 'prepared.json').open('x', encoding='utf-8') as stream:
         json.dump(record, stream, indent=2)
@@ -104,8 +112,8 @@ def _build_files(build):
     return files
 
 
-def open_editor(run, build):
-    """Start only the prepared project. Call from the ordinary admission lane."""
+def start_editor(run, build, *, stderr=subprocess.DEVNULL):
+    """Start the prepared project and return the process for foreground observation."""
     run = provenance.canonical(checked_run(run))
     _private(run)
     prepared = json.loads(provenance.read_bytes(run / 'prepared.json'),
@@ -131,7 +139,7 @@ def open_editor(run, build):
         try:
             process = subprocess.Popen([files['editor']['path'], str(board)], cwd=board.parent, env=env,
                                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                       stderr=subprocess.DEVNULL)
+                                       stderr=stderr)
             receipt.update(status='launched', pid=process.pid)
         except OSError:
             receipt['status'] = 'launch_failed'
@@ -139,7 +147,11 @@ def open_editor(run, build):
         finally:
             json.dump(receipt, stream, indent=2)
             stream.write('\n')
-    return process.pid
+    return process
+
+
+def open_editor(run, build):
+    return start_editor(run, build).pid
 
 
 if __name__ == '__main__':

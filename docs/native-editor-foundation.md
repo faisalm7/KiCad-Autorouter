@@ -65,17 +65,18 @@ against Git and staged with the pane patch in a separate developer directory.
 The local configure passed GLM, libgit2, ngspice, OpenCascade, Protobuf,
 SWIG and Python discovery. Small ARM64 programs separately checked libgit2,
 ngspice and OpenCascade loading and a generated Protobuf message round trip.
-Those checks establish only the tested interfaces. The matching wxWidgets
-development build and the two editor builds remain open.
+The matching wxWidgets development build subsequently completed. Both
+editor walkthroughs still require their own builds.
 
 Use the mac-builder's custom wx branch at
 `0bb586c9a69cc12cd87caef874880293e55d93db`. The official recipe generates
 the Cocoa configuration and `wx-config` from that source. The pinned wx
 source and its eight submodules are present. Configuration passed and
-generated wxWidgets 3.2.8 headers for arm64 and a Makefile. The next build
-step uses the configured directory with `make -j1 BUILD=debug`, then
-installs into its private prefix. Retain the existing resource admission
-and disk reserve. Make any project-cap change explicit before dispatch.
+generated wxWidgets 3.2.8 headers for arm64 and a Makefile.
+`make -j1 BUILD=debug` completed in 477.19 seconds and installed into
+the private prefix in 3.64 seconds. The build and its installed files
+occupied 546,582,520 logical bytes. The editor build uses those files,
+the verified development headers and the isolated signed runtime libraries.
 [Pinned wx recipe](https://gitlab.com/kicad/packaging/kicad-mac-builder/-/blob/0977c0f44b2f37243c1ecd38ba0c2ae08c8300c6/kicad-mac-builder/wx.cmake) ·
 [Protobuf C++ compatibility](https://protobuf.dev/support/cross-version-runtime-guarantee/#cpp)
 
@@ -86,7 +87,7 @@ framework. KiCad resolved the exact `10.0.8` source tag and generated
 `config.h` and its compiler commands. The shared pane passed a syntax
 check with those inputs. Both complete editor source checks and the
 isolated PCB capture check stopped at the 384 MiB polling guard. The
-actual editor build will use the separately built wxWidgets prefix.
+actual editor build uses the separately built wxWidgets prefix.
 [NNG v1.11 source](https://github.com/nanomsg/nng/tree/84aa701f42968bf536141a24e826da66963b571a) ·
 [unixODBC 2.3.14 source](https://github.com/lurcher/unixODBC/tree/9a814155d60c44632b23d7b1bb47b17206e21db0) ·
 [CMake project include](https://cmake.org/cmake/help/v3.31/variable/CMAKE_PROJECT_PROJECT-NAME_INCLUDE.html)
@@ -223,7 +224,13 @@ and a changed API schema. The actual patched editor is still unbuilt.
    Preserve text, symbol and pin positions, identity and connectivity.
    Compare detached before/after native ERC and netlists, then verify
    native Undo/Redo with an unrelated unsaved edit. Sheet identity is part
-   of the approval boundary.
+   of the approval boundary. The detached 10.0.8 trial moved only J1’s
+   visible reference text from (40.64, 40.64) to (41.14, 40.64) mm.
+   All four nets, eight terminals, 12 library warnings and four configured
+   ignored checks matched. The normal Eeschema save formatter changes
+   embedded-font state and touches cached fields and pins during export.
+   A live capture must preserve those objects as well as the sheet.
+   [Native files and measurements](../evidence/native-schematic-field-readback-001.json)
 4. **Evidence.** Save real editor screens for selection, view-only proposal,
    verified change and Undo. Record build identity, current host versions,
    actual step waits and measured memory, failed trials and limits. Only

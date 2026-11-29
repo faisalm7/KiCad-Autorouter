@@ -16,10 +16,33 @@ import uuid
 from autorouter import config, live_move, placement_clearance, sexpr
 from experiments.live_editor_v1 import probe
 from experiments.placement_native_proposal_v1 import contract
-from experiments.native_editor_v1 import prepare_native_trial, review_move
+from experiments.native_editor_v1 import prepare_native_trial, prepare_pcb_probe, review_move
 
 
 class NativeEditorAdmission(unittest.TestCase):
+    def test_private_trial_uses_a_valid_design_block_table_with_or_without_stock_blocks(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        (root / '.runs').mkdir()
+        bundle = root / 'stock.app'
+        templates = bundle / 'Contents/SharedSupport/template'
+        templates.mkdir(parents=True)
+        for name in ('fp-lib-table', 'sym-lib-table'):
+            (templates / name).write_text('(table fixture)')
+        self.enterContext(patch.object(prepare_pcb_probe, 'ROOT', root))
+        self.enterContext(patch.object(prepare_native_trial, 'BUNDLE', bundle))
+        self.enterContext(patch.object(prepare_native_trial, '_validation_runtime', return_value={}))
+        blocks = templates / 'design-block-lib-table'
+        for name, stock in [('without-blocks', None), ('with-blocks', b'(design_block_lib_table (version 7)\n)\n')]:
+            with self.subTest(name=name):
+                if stock is not None:
+                    blocks.write_bytes(stock)
+                run = root / '.runs' / name
+                prepare_native_trial.prepare(run, root / 'runtime')
+                raw = (run / 'config/10.0' / blocks.name).read_bytes()
+                self.assertEqual(sexpr.parse(raw.decode()), ['design_block_lib_table', ['version', '7']])
+                if stock is not None:
+                    self.assertEqual(raw, stock)
+
     def test_review_checks_fresh_pressure_memory_and_load(self):
         def reading(pressure='1', inactive=196605, load=8):
             vm = f'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: 3.\nPages inactive: {inactive}.\n'

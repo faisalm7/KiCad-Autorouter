@@ -31,9 +31,19 @@ KiCad validation. The pane keeps recent requests within the open document.
 Its finding details identified both pad pairs, the silkscreen warning and
 both project-ignored checks in the retained owned move report. The updated
 pane compiled in isolation. Its interactive rendering still needs inspection.
-The pinned wxWidgets 3.2.8 build has started. Applying a checked move,
-native Undo/Redo and the schematic walkthrough still need the patched editor.
+The pinned wxWidgets 3.2.8 build finished in 477.19 seconds and installed
+in a private project directory. The KiCad IPC, common and graphics
+frameworks have linked. Applying a checked move and exercising native
+Undo/Redo in the pane still need the patched editor.
 [Architecture and acceptance](docs/native-editor-foundation.md)
+
+**Schematic reference movement has a native file-level check.** On the
+owned root sheet, moving J1’s visible reference text 0.5 mm right preserved
+all eight terminals across four nets. Both KiCad 10.0.8 ERC reports kept
+the same six symbol-library and six footprint-link warnings, zero errors
+and four project-ignored checks. The original files kept their hashes.
+Live schematic capture, approval and Undo remain open.
+[Native exports and limits](evidence/native-schematic-field-readback-001.json)
 
 **Selection-aware requests verified in the installed workspace.** On the
 frozen licensed PushButtonLed task, two canvas selections and a same-composer

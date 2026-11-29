@@ -14,7 +14,11 @@ The detached worker refused a validly worded move on a replacement J1.
 The signed PCB editor demonstrated a docked Copperpath pane, live J1 canvas
 selection and unchanged design files after quit. History, canvas markings
 and clarification in the patched editor still need on-screen verification.
+The owned 0.5 mm schematic reference-field move preserved the complete
+native netlist and ERC findings in a detached comparison. Capture and
+recovery inside Eeschema still require their own demonstration.
 [PCB hosting evidence](evidence/native-pcb-dock-selection-001.json) ·
+[Schematic file check](evidence/native-schematic-field-readback-001.json) ·
 [Native requirements and current evidence](docs/native-editor-foundation.md)
 
 **Selection-aware local requests.** Installed saved-project controls bind

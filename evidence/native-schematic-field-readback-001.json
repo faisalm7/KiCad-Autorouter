@@ -1,0 +1,234 @@
+{
+  "schema": 1,
+  "scope": "Detached comparison for one visible reference-field translation on the owned root schematic.",
+  "fixture": "examples/owned-placement-routing/source/owned-placement-ordinary.kicad_sch",
+  "fixture_sha256": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c",
+  "tool": {
+    "version": "10.0.8",
+    "platform": "macOS arm64",
+    "developer_id_team": "9FQDHNY6U2",
+    "kicad_cli_sha256": "91c839356ea59f531a61bcfeb21cec23afa3361cb6471ed42cebb2d85aa24c4d"
+  },
+  "predeclared_move": {
+    "before_sha256": "5f495c1b203787631707b04bb78a119603dde1d5897dcbe4b958bf1fb868ed31",
+    "after_sha256": "1f7dd0fec32ac9c8c52c7737bc9e33dffeac2183a3293676e3defbde01fa40f7",
+    "project": "owned-placement-ordinary",
+    "sheet_uuid": "25adc561-9f83-5f0d-a226-172407434622",
+    "sheet_path": "/25adc561-9f83-5f0d-a226-172407434622",
+    "symbol_uuid": "1b153835-a578-5e27-a2af-f44212b0630c",
+    "reference": "J1",
+    "field": "Reference",
+    "from_iu": [
+      406400,
+      406400
+    ],
+    "to_iu": [
+      411400,
+      406400
+    ],
+    "iu_per_mm": 10000,
+    "direct_pin_labels": {
+      "1": "ROUTE_A",
+      "2": "ROUTE_B"
+    }
+  },
+  "complete_native_graph": {
+    "GND": [
+      [
+        "J5",
+        "1"
+      ],
+      [
+        "J6",
+        "1"
+      ]
+    ],
+    "KEEP": [
+      [
+        "J3",
+        "1"
+      ],
+      [
+        "J4",
+        "1"
+      ]
+    ],
+    "ROUTE_A": [
+      [
+        "J1",
+        "1"
+      ],
+      [
+        "J2",
+        "1"
+      ]
+    ],
+    "ROUTE_B": [
+      [
+        "J1",
+        "2"
+      ],
+      [
+        "J2",
+        "2"
+      ]
+    ]
+  },
+  "native_terminal_count": 8,
+  "full_native_graph_and_erc_equal": true,
+  "native_erc": {
+    "severities": [
+      "error",
+      "warning",
+      "exclusion"
+    ],
+    "findings": [
+      {
+        "type": "footprint_link_issues",
+        "severity": "warning",
+        "count": 6
+      },
+      {
+        "type": "lib_symbol_issues",
+        "severity": "warning",
+        "count": 6
+      }
+    ],
+    "configured_ignored_checks": [
+      {
+        "description": "Assigned footprint doesn't match footprint filters",
+        "key": "footprint_filter"
+      },
+      {
+        "description": "Four connection points are joined together",
+        "key": "four_way_junction"
+      },
+      {
+        "description": "Global label only appears once in the schematic",
+        "key": "single_global_label"
+      },
+      {
+        "description": "SPICE model issue",
+        "key": "simulation_model_issue"
+      }
+    ],
+    "errors": 0
+  },
+  "actual_exports": {
+    "source": {
+      "netlist_sha256": "5a30fa5dfdba3c436c14716b05e378a574c795540128e9b492f9e9e10b52e675",
+      "erc_sha256": "732b4fac959133c9c0b4c8dcfcf8ea2fef41af1100787c16999af9a52c9a2448"
+    },
+    "candidate": {
+      "netlist_sha256": "293a5d3e6d7a62bd803e6f8a8563543f952c07f5bf6e9847d06a792dfe765c1d",
+      "erc_sha256": "3beb7797b2d48cff57b311f80a2727abe72c4013624aad060d6044959ce4f4b6"
+    }
+  },
+  "native_sequence": [
+    {
+      "command": [
+        "kicad-cli",
+        "sch",
+        "upgrade",
+        "--force",
+        "owned-placement-ordinary.kicad_sch"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 1.3614082080002845
+    },
+    {
+      "command": [
+        "kicad-cli",
+        "sch",
+        "upgrade",
+        "--force",
+        "owned-placement-ordinary.kicad_sch"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 0.31115829199916334
+    },
+    {
+      "command": [
+        "kicad-cli",
+        "sch",
+        "export",
+        "netlist",
+        "--format",
+        "kicadsexpr",
+        "--output",
+        "source.net",
+        "owned-placement-ordinary.kicad_sch"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 0.2768228330005513
+    },
+    {
+      "command": [
+        "kicad-cli",
+        "sch",
+        "erc",
+        "--format",
+        "json",
+        "--severity-all",
+        "--units",
+        "mm",
+        "--output",
+        "source-erc.json",
+        "owned-placement-ordinary.kicad_sch"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 0.3256133750001027
+    },
+    {
+      "command": [
+        "kicad-cli",
+        "sch",
+        "export",
+        "netlist",
+        "--format",
+        "kicadsexpr",
+        "--output",
+        "candidate.net",
+        "owned-placement-ordinary.kicad_sch"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 0.2872387080005865
+    },
+    {
+      "command": [
+        "kicad-cli",
+        "sch",
+        "erc",
+        "--format",
+        "json",
+        "--severity-all",
+        "--units",
+        "mm",
+        "--output",
+        "candidate-erc.json",
+        "owned-placement-ordinary.kicad_sch"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 0.285342250001122
+    }
+  ],
+  "wall_seconds": 2.9454392080006073,
+  "cpu_seconds": 2.1171539999999998,
+  "peak_sampled_group_rss_bytes": 196935680,
+  "prior_administrative_refusal": "The first signature invocation interpreted its requirement as a filename. It stopped before any KiCad command and preserved the sources. The corrected invocation verified the designated signing team and CLI identifier.",
+  "first_refusal_seconds": 0.061709582999355916,
+  "original_project_files_unchanged": true,
+  "raw_observation_controls": {
+    "different source": "Missing or unexpected complete KiCad 10.0.8 electrical-rule report.",
+    "warnings omitted": "Missing or unexpected complete KiCad 10.0.8 electrical-rule report.",
+    "wrong native version": "Missing or unexpected complete KiCad 10.0.8 electrical-rule report.",
+    "missing finding": "Preserved multiset differs",
+    "changed project ignored checks": "Preserved ignored checks differ",
+    "exchanged netlist source": "hierarchy parity: native source/tool differs"
+  },
+  "excluded_from_this_claim": [
+    "Eeschema pane, selection and preview",
+    "live snapshot, explicit approval, application and native Undo/Redo",
+    "physical or electrical suitability and independent review"
+  ]
+}
