@@ -124,6 +124,8 @@ public:
             message.detail->Show( expand );
             message.box->InvalidateBestSize();
             Reflow( position );
+            if( expand )
+                Reveal( message.detail, std::min( message.detail->GetSize().y, FromDIP( 64 ) ) );
         } );
 
         BOOKMARK tail;
@@ -208,16 +210,9 @@ public:
         {
             if( button->GetId() == chosen && button->GetLabel() == menu.GetLabel( chosen ) )
             {
-                const bool disclosure = button == m_turns.back().disclose;
                 wxCommandEvent click( wxEVT_BUTTON, chosen );
                 click.SetEventObject( button );
                 button->HandleWindowEvent( click );
-                if( disclosure && self && id == m_turns.size() )
-                {
-                    auto* detail = m_turns.back().detail;
-                    if( detail->IsShown() )
-                        Reveal( detail, std::min( detail->GetSize().y, FromDIP( 48 ) ) );
-                }
                 break;
             }
         }
@@ -244,13 +239,33 @@ private:
             return true;
         }
 
-        void Rewrap( int aWidth )
+        void Rewrap()
         {
-            if( m_width == aWidth )
+            const int allocated = GetClientSize().x;
+            if( allocated < FromDIP( 12 ) || m_width == allocated )
                 return;
-            m_width = aWidth;
+            m_width = allocated;
             wxClientDC dc( this );
             dc.SetFont( GetFont() );
+            // NSTextField reserves space at both sides of its native text cell.
+            const int usable = allocated - FromDIP( 8 );
+            wxString display = Wrapped( dc, usable );
+            SetLabelText( display );
+            wxSize native = DoGetBestSize();
+            if( native.x > allocated )
+            {
+                // Native glyphs and Core Graphics' measured advances can differ.
+                display = Wrapped( dc, std::max( 1, usable - ( native.x - allocated ) ) );
+                SetLabelText( display );
+                native = DoGetBestSize();
+            }
+            const int height = std::max( dc.GetMultiLineTextExtent( display ).y, native.y );
+            SetMinSize( wxSize( 1, display.empty() ? 0 : height + FromDIP( 2 ) ) );
+        }
+
+    private:
+        wxString Wrapped( wxDC& aDC, int aWidth ) const
+        {
             wxString display;
             const auto lines = wxSplit( m_value, '\n', '\0' );
             for( size_t n = 0; n < lines.size(); ++n )
@@ -259,7 +274,7 @@ private:
                     display += '\n';
                 const wxString& line = lines[n];
                 wxArrayInt extents;
-                if( line.empty() || !dc.GetPartialTextExtents( line, extents ) || extents.size() != line.size() )
+                if( line.empty() || !aDC.GetPartialTextExtents( line, extents ) || extents.size() != line.size() )
                 {
                     display += line;
                     continue;
@@ -287,13 +302,9 @@ private:
                         display += '\n';
                 }
             }
-            SetLabelText( display );
-            int height = 0;
-            dc.GetMultiLineTextExtent( display, nullptr, &height );
-            SetMinSize( wxSize( 1, display.empty() ? 0 : height + FromDIP( 2 ) ) );
+            return display;
         }
 
-    private:
         wxString m_value;
         int      m_width = -1;
     };
@@ -464,23 +475,24 @@ private:
         for( int pass = 0; pass < 2; ++pass )
         {
             const wxSize client = GetClientSize();
-            const int width = std::max( FromDIP( 32 ), client.x - FromDIP( 24 ) );
+            // Allocate child widths first, including the actual scrollbar and
+            // nested question margins, then measure each native label in place.
+            Layout();
             if( m_intro->IsShown() )
             {
-                m_introHeading->Rewrap( width );
-                m_introBody->Rewrap( width );
+                m_introHeading->Rewrap();
+                m_introBody->Rewrap();
                 m_intro->InvalidateBestSize();
             }
             for( auto& turn : m_turns )
             {
-                const int bubble = std::max( FromDIP( 18 ), width - FromDIP( 37 ) );
-                turn.user->Rewrap( bubble );
-                turn.request->Rewrap( bubble );
-                turn.heading->Rewrap( width );
-                turn.body->Rewrap( width );
+                turn.user->Rewrap();
+                turn.request->Rewrap();
+                turn.heading->Rewrap();
+                turn.body->Rewrap();
                 if( turn.detail->IsShown() )
-                    turn.detail->Rewrap( width );
-                WrapActions( turn, width );
+                    turn.detail->Rewrap();
+                WrapActions( turn, turn.box->GetClientSize().x );
                 turn.question->InvalidateBestSize();
                 turn.box->InvalidateBestSize();
             }

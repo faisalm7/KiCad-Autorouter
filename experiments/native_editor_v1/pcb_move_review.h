@@ -986,6 +986,8 @@ private:
                     || native.at( "source" ).at( "observation" ) != native.at( "candidate" ).at( "observation" ) )
                     throw std::runtime_error( "schematic report no longer matches the live sheet" );
                 summary = wxString::FromUTF8( findings.at( "summary" ).get<std::string>() );
+                if( !summary.IsEmpty() )
+                    summary = wxS( "Unchanged from the current sheet\n" ) + summary;
             }
             else
             {
