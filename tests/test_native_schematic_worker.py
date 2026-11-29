@@ -27,6 +27,10 @@ def request_for(raw, **changes):
     return {**values, **changes}
 
 
+def edited_request(raw, distance, to_iu):
+    return request_for(raw, schema=2, instruction=f'Move J1 Reference right by {distance} mm', to_iu=to_iu)
+
+
 def export_netlist(sheet):
     """Synthetic complete 8-terminal graph to exercise the existing native output reader."""
     symbols = sexpr.children(sexpr.parse(sheet.read_text()), 'symbol')
@@ -158,11 +162,62 @@ class WorkerTests(unittest.TestCase):
     def test_only_one_coordinate_byte_range_changes(self):
         literal = '; μ (property "Reference" "J1" (at 40.64 40.64 0)\n'.encode()
         raw = literal + self.raw.replace(b'(paper "A4")', b'(paper "A4")  \n')
-        _, candidate, exact = worker.plan(raw, json.dumps(request_for(raw)).encode())
-        self.assertEqual(candidate, literal + raw[len(literal):].replace(AT, EDIT))
-        self.assertEqual(exact['after_sha256'], worker.digest(candidate))
-        _, vertical, _ = worker.plan(raw, json.dumps(request_for(raw, to_iu=[406400, 406399])).encode())
-        self.assertEqual(vertical, literal + raw[len(literal):].replace(AT, AT.replace(b'40.64 0)', b'40.6399 0)')))
+        for request, x in ((request_for(raw), b'41.14'),
+                           (edited_request(raw, '0.0001', [406401, 406400]), b'40.6401'),
+                           (edited_request(raw, '0.25', [408900, 406400]), b'40.89'),
+                           (edited_request(raw, '0.250', [408900, 406400]), b'40.89'),
+                           (edited_request(raw, '0.5', TARGET), b'41.14'),
+                           (edited_request(raw, '0.5000', TARGET), b'41.14')):
+            with self.subTest(schema=request['schema'], instruction=request.get('instruction')):
+                bound, candidate, exact = worker.plan(raw, json.dumps(request).encode())
+                new_field = AT.replace(b'(at 40.64 ', b'(at ' + x + b' ')
+                self.assertEqual(candidate, literal + raw[len(literal):].replace(AT, new_field))
+                self.assertEqual(bound, request)
+                self.assertEqual(exact['from_iu'], ORIGIN)
+                self.assertEqual(exact['to_iu'], request['to_iu'])
+                self.assertEqual(exact['after_sha256'], worker.digest(candidate))
+
+    def test_legacy_schema_refuses_edited_distance_direction_and_instruction(self):
+        for changes in (dict(to_iu=[408900, 406400]), dict(to_iu=[406400, 406399]),
+                        dict(to_iu=[401400, 406400]), dict(instruction='Move J1 Reference right by 0.5 mm')):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                worker.plan(self.raw, json.dumps(request_for(self.raw, **changes)).encode())
+
+    def test_edited_distance_requires_ascii_decimal_and_the_rightward_envelope(self):
+        for distance, x in (('0.5001', 411401), ('0.0000', 406400), ('-0.25', 403900),
+                            ('+0.25', 408900), ('2.5e-1', 408900), ('0.25000', 408900),
+                            ('.25', 408900), ('0,25', 408900), ('0.٢٥', 408900)):
+            with self.subTest(distance=distance), self.assertRaises(ValueError):
+                worker.plan(self.raw, json.dumps(edited_request(self.raw, distance, [x, 406400])).encode())
+
+    def test_edited_request_requires_one_exact_instruction_matching_both_coordinates(self):
+        valid = edited_request(self.raw, '0.25', [408900, 406400])
+        text = valid['instruction']
+        invalid = [request_for(self.raw, schema=2), {**valid, 'instruction': None},
+                   {**valid, 'additional_instruction': text}, {**valid, 'to_iu': TARGET},
+                   {**valid, 'to_iu': [406400, 408900]}, {**valid, 'to_iu': [408900, 406401]},
+                   {**valid, 'to_iu': [403900, 406400]}]
+        for instruction in (text.replace('J1', 'J2'), text.replace('Reference', 'Value'),
+                            text.replace('right', 'left'), text + ' and move J2', text + '\n',
+                            text.replace(' by ', '  by ')):
+            invalid.append({**valid, 'instruction': instruction})
+        for request in invalid:
+            with self.subTest(request=request), self.assertRaises(ValueError):
+                worker.plan(self.raw, json.dumps(request).encode())
+
+    def test_already_moved_live_reference_cannot_be_used_as_a_new_origin(self):
+        # The claimed origin matches the actual captured Reference in each case. A point
+        # only 0.01 mm right still allows a further 0.25 mm inside the absolute envelope.
+        for changed, origin in ((AT.replace(b'(at 40.64 ', b'(at 40.65 '), [406500, 406400]),
+                                (AT.replace(b'40.64 0)', b'40.65 0)'), [406400, 406500]),
+                                (EDIT, TARGET)):
+            raw = self.raw.replace(AT, changed)
+            self.assertNotEqual(raw, self.raw)
+            legacy = request_for(raw, from_iu=origin, to_iu=[origin[0] + 5000, origin[1]])
+            revised = edited_request(raw, '0.25', [origin[0] + 2500, origin[1]])
+            for request in (legacy, {**revised, 'from_iu': origin}):
+                with self.subTest(schema=request['schema'], origin=origin), self.assertRaises(ValueError):
+                    worker.plan(raw, json.dumps(request).encode())
 
     def test_request_rejects_stale_identity_ambiguous_and_unsupported_captures(self):
         for changes in (dict(snapshot_sha256='0' * 64), dict(sheet_path='/stale'), dict(reference='J2'),
@@ -182,16 +237,19 @@ class WorkerTests(unittest.TestCase):
         sexpr.one(description, 'effects').append(['href', '"https://example.invalid/40.64"'])
         self.raw = sexpr.dump(tree).encode()
         (self.job / 'snapshot.kicad_sch').write_bytes(self.raw)
-        (self.job / 'request.json').write_text(json.dumps(request_for(self.raw)))
+        request = edited_request(self.raw, '0.25', [408900, 406400])
+        (self.job / 'request.json').write_text(json.dumps(request))
         (self.source / ('~' + worker.SHEET + '.lck')).write_text('owned open editor')
         result = self.run_check()
         saved = json.loads((self.job / 'checked-result.json').read_bytes())
         self.assertEqual(self.steps, ['source-netlist.net', 'source-erc.json', 'candidate-netlist.net', 'candidate-erc.json'])
         self.assertEqual(saved['saved_inputs_sha256'], worker.SAVED)
+        self.assertEqual(saved['request'], request)
+        self.assertEqual(saved['plan']['to_iu'], request['to_iu'])
         self.assertEqual(saved['request_sha256'], worker.digest((self.job / 'request.json').read_bytes()))
         self.assertEqual(saved['snapshot_sha256'], worker.digest(self.raw))
         self.assertEqual(saved['checked_candidate_sha256'], worker.digest(saved['candidate'].encode()))
-        self.assertEqual(saved['candidate'].encode(), self.raw.replace(AT, EDIT))
+        self.assertEqual(saved['candidate'].encode(), self.raw.replace(AT, AT.replace(b'(at 40.64 ', b'(at 40.89 ')))
         self.assertEqual(saved['findings']['summary'], '4 nets · 8 terminals · 0 errors · 1 warning · 0 exclusions')
         self.assertIn('Warning · lib_symbol_issues · Example inherited finding', saved['findings']['details'])
         self.assertIn(f'J1 · {field.SYMBOL_UUID} · (40.64, 40.64) mm', saved['findings']['details'])

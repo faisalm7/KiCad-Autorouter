@@ -33,13 +33,13 @@ BUILD_HASHES = {
                    module='a6389e2b2d965479d9470c5fa2561a629ed3bf9f7b12f279cff66a3175d9f1c3',
                    **RESOURCE_HASHES),
     'eeschema': dict(editor='a0bc79cb1a4cd0c5f6977430ae87443971784aa53864cc4016a9b3896848dce7',
-                     module='d1fbd56988bec940846c8db111906754878b765c7670543a08c82f19d2a60914',
+                     module='45bbc4a371dabc91f2cd93afb03d8fa51211244e6313b36d63fe1d5d59ad3062',
                      **RESOURCE_HASHES),
 }
 WORKER_HASHES = {
     'pcbnew': ('8fe76eaeef00c4e91a12d320e837b7cbfc67426fb21f6cac1acdb45045f9f61f',
                '43f73bc6d8e2acf6a0891a35f07abef92747abb4fc47ac2f4ab1bfd1ea9be651'),
-    'eeschema': ('5835bd0b396d8fdfaa54f62d24e24ef035c62c67a7f5de7bcd7372a99fa57521',
+    'eeschema': ('5a2cc4766ca078fb9f6427ce33504562bc10d86fc4c5a1af134f309648cac890',
                  '7d9704ed9a9c75545f53f926f446808e60ee78e2062f047ad63a06226fa43f1a'),
 }
 PCB_MANIFEST = 'fadfe8a21b2eab6b263191fc29b67de539eea75f04cd386b5a22863a222f9ada'

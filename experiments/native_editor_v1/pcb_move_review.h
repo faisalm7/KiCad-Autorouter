@@ -114,8 +114,7 @@ public:
         if( IsSchematic() )
         {
             m_request->ChangeValue( m_fieldCommand );
-            m_request->SetEditable( false );
-            m_request->SetName( wxS( "Reference-label move" ) );
+            m_request->SetName( wxS( "Local Reference-label move request" ) );
         }
         m_check = new wxButton( this, wxID_ANY, wxS( "Check move" ) );
         m_stop = new wxButton( this, wxID_ANY, wxS( "Stop" ) );
@@ -301,7 +300,7 @@ private:
 
     wxString SelectionGuidance() const
     {
-        return IsSchematic() ? wxS( "Select J1 or its reference on this sheet. Check the label move to preview it." )
+        return IsSchematic() ? wxS( "Select J1. Edit the distance (max 0.5 mm)." )
                              : wxS( "Select J1 or J2. Enter one move of up to 1 mm." );
     }
 

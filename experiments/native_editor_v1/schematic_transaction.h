@@ -10,6 +10,7 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <memory>
+#include <string_view>
 #include <sys/stat.h>
 #include <type_traits>
 #include <unistd.h>
@@ -33,8 +34,32 @@ namespace SCHEMATIC_TRANSACTION_DETAIL
 inline constexpr char PROJECT_NAME[] = "owned-placement-ordinary";
 inline constexpr char SHEET_ID[] = "25adc561-9f83-5f0d-a226-172407434622";
 inline constexpr char SYMBOL_ID[] = "1b153835-a578-5e27-a2af-f44212b0630c";
-inline constexpr int STEP = schIUScale.mmToIU( 0.5 );
+// J1's Reference position in the hash-pinned original root sheet.
+inline constexpr std::array<int, 2> SOURCE_ANCHOR{ 406400, 406400 };
+inline constexpr int MAX_OFFSET = schIUScale.mmToIU( 0.5 );
 inline constexpr std::size_t FILE_LIMIT = 512 * 1024;
+
+inline std::optional<int> RequestedOffset( std::string_view aRequest )
+{
+    constexpr std::string_view prefix = "Move J1 Reference right by 0.";
+    constexpr std::string_view unit = " mm";
+    if( aRequest.size() <= prefix.size() + unit.size()
+        || aRequest.size() > prefix.size() + 4 + unit.size()
+        || aRequest.substr( 0, prefix.size() ) != prefix
+        || aRequest.substr( aRequest.size() - unit.size() ) != unit )
+        return std::nullopt;
+
+    auto digits = aRequest.substr( prefix.size(), aRequest.size() - prefix.size() - unit.size() );
+    int offset = 0, place = schIUScale.IU_PER_MM / 10;
+    for( char digit : digits )
+    {
+        if( digit < '0' || digit > '9' )
+            return std::nullopt;
+        offset += ( digit - '0' ) * place;
+        place /= 10;
+    }
+    return offset > 0 && offset <= MAX_OFFSET ? std::optional<int>( offset ) : std::nullopt;
+}
 
 // Constructed only by explicit capture after proving the active private trial document.
 // Diagnostic keys are adapter literals; project/field text never reaches the log or the pane.
@@ -509,8 +534,9 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicMove( SCH_EDIT_FRAME& aFrame, 
     const char* stageError = "The open schematic could not be verified. Reopen the prepared trial project.";
     try
     {
-        if( !aRequest.empty() && aRequest != SCHEMATIC_RIGHT_REQUEST )
-            throw CAPTURE_REFUSAL( "Use the displayed J1 Reference move for this trial." );
+        const auto offset = RequestedOffset( aRequest );
+        if( !aRequest.empty() && !offset )
+            throw CAPTURE_REFUSAL( "Edit the distance in “Move J1 Reference right by 0.25 mm”. Use 0.0001 to 0.5 mm." );
         wxString document;
         const auto root = CurrentRoot( aFrame, document );
         if( !root )
@@ -534,10 +560,9 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicMove( SCH_EDIT_FRAME& aFrame, 
         }
         selection.Require( bool( target ), "selection.target" );
         const VECTOR2I from = target->reference->GetPosition();
-        constexpr int bound = 2000000000; // Detached worker's integer coordinate domain.
-        selection.Require( from.x >= -bound && from.x <= bound - STEP && from.y >= -bound && from.y <= bound,
-                           "selection.coordinate_domain" );
-        const VECTOR2I to = from + VECTOR2I( STEP, 0 );
+        if( from.x != SOURCE_ANCHOR[0] || from.y != SOURCE_ANCHOR[1] )
+            throw CAPTURE_REFUSAL( "J1's Reference has already moved. Undo its move or open a fresh example before revising the offset." );
+        const VECTOR2I to = from + VECTOR2I( *offset, 0 );
         auto field = CaptureSchematicReferenceMove( aFrame, document, from, to, &SCH_IO_KICAD_SEXPR::WriteSheetSnapshot );
         if( !field )
         {
@@ -552,7 +577,8 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicMove( SCH_EDIT_FRAME& aFrame, 
         writer.Require( hash.size() == 64, "sheet.sha256" );
         const std::array<int, 2> origin{ from.x, from.y }, destination{ to.x, to.y };
         const std::string request = nlohmann::json{
-            { "schema", 1 }, { "project", field->project.ToStdString() }, { "sheet_uuid", field->sheetUuid.ToStdString() },
+            { "schema", 2 }, { "instruction", aRequest }, { "project", field->project.ToStdString() },
+            { "sheet_uuid", field->sheetUuid.ToStdString() },
             { "sheet_path", field->sheetPath.ToStdString() }, { "symbol_uuid", field->symbolUuid.ToStdString() },
             { "reference", field->reference.ToStdString() }, { "snapshot_sha256", hash },
             { "from_iu", origin }, { "to_iu", destination } }.dump();
@@ -589,9 +615,10 @@ inline APPLY_RESULT ApplySchematicMove( SCH_EDIT_FRAME& aFrame, const MOVE& aMov
                                         const PCB_CAPTURE& aCaptured, const CHECKED_PCB& aChecked )
 {
     using namespace SCHEMATIC_TRANSACTION_DETAIL;
-    if( aCaptured.revision.request != SCHEMATIC_RIGHT_REQUEST || aMove.selection != SYMBOL_ID
+    const auto offset = RequestedOffset( aCaptured.revision.request );
+    if( !offset || aMove.selection != SYMBOL_ID || aMove.from != SOURCE_ANCHOR
         || aMove.from != aCaptured.from || aMove.to != aCaptured.proposedTo
-        || std::int64_t( aMove.to[0] ) - aMove.from[0] != STEP || aMove.from[1] != aMove.to[1]
+        || aMove.to[0] != SOURCE_ANCHOR[0] + *offset || aMove.to[1] != SOURCE_ANCHOR[1]
         || aChecked.before != aCaptured.revision.live || aChecked.after == aChecked.before
         || aChecked.after.empty() || aChecked.after.size() > FILE_LIMIT )
         return APPLY_RESULT::REFUSED;

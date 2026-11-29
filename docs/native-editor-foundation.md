@@ -28,6 +28,8 @@ Double-click **PCB Editor Example** or **Schematic Editor Example** in the owned
 
 The schematic example opens framed around the six connectors. The starting view on build 007 exactly matched the earlier rendered result of **View → Zoom to All Objects**. Manual zoom and a checked label move were exercised in that window. Undo and Redo preserved a separate unsaved J2 field edit. [Opening view and native result](../evidence/native-schematic-opening-view-001.json)
 
+On build 008, edit the distance in the prefilled schematic request to move the selected J1 Reference between 0.0001 and 0.5 mm right from its original anchor. Editing removes the old preview and Apply action. A new check shows the actual target and current findings. The observed 0.25 mm revision took 1.41 seconds to check. Approval changed only J1’s Reference X coordinate, and native Undo and Redo preserved the complete sheet with J2’s separate unsaved font edit. [Revision and refusal evidence](../evidence/native-schematic-revised-offset-001.json)
+
 A maintainer with the existing local build and its validation runtime can prepare these two small entries using the checkout's Python environment. The installer reuses an existing entry after verifying its signature and exact compiled launch instructions.
 
 ```sh

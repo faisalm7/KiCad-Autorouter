@@ -1,0 +1,65 @@
+{
+  "scope": "Software-operated walkthrough in the real private arm64 KiCad 10.0.8 Schematic Editor, build 008, on the disposable owned root sheet.",
+  "editor_sha256": "a0bc79cb1a4cd0c5f6977430ae87443971784aa53864cc4016a9b3896848dce7",
+  "module_sha256": "45bbc4a371dabc91f2cd93afb03d8fa51211244e6313b36d63fe1d5d59ad3062",
+  "checker_sha256": "5a2cc4766ca078fb9f6427ce33504562bc10d86fc4c5a1af134f309648cac890",
+  "source_anchor_mm": [
+    40.64,
+    40.64
+  ],
+  "supported_request": "Move J1 Reference right by a distance from 0.0001 through 0.5 mm in the prefilled local command, from the original position only.",
+  "visible_window": [
+    1160.0,
+    720.0
+  ],
+  "finder_open_s": 2.756,
+  "first_proposal": {
+    "offset_mm": 0.5,
+    "to_x_mm": 41.14,
+    "wait_s": 1.558
+  },
+  "revision": {
+    "offset_mm": 0.25,
+    "to_x_mm": 40.89,
+    "wait_s": 1.41,
+    "old_apply_withdrawn": true,
+    "approval_to_observed_s": 0.146
+  },
+  "native_results": "Each of the two fresh checks compared the complete netlist and ERC. Four nets, eight terminals, zero errors, twelve inherited warnings, zero exclusions.",
+  "preservation": {
+    "before": "c0aa5850902ae639d197628381ab4ff636eaf089094329ec35887ed5ebe47a22",
+    "after": "4fab16f4e3d10061a92bd3a642276666b8b17d1cc251bb3cfe08023821a26380",
+    "only_change": "J1 Reference X 40.64 to 40.89 mm",
+    "unrelated_unsaved": "J2 Reference font retained at 1.397 mm",
+    "native_undo_exact": true,
+    "native_redo_exact": true,
+    "original_and_disposable_saved_files": {
+      "owned-placement-ordinary.kicad_sch": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c",
+      "owned-placement-ordinary.kicad_pro": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+      "owned-placement-ordinary.kicad_pcb": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068"
+    }
+  },
+  "refusals": {
+    "already_shifted": {
+      "manual_delta_mil": 10,
+      "native_job_count": 0,
+      "refused": true
+    },
+    "too_large": {
+      "request_mm": 0.5001,
+      "native_jobs_started": 0,
+      "refused": true
+    }
+  },
+  "resources": {
+    "memory_pressure_level": 1,
+    "available_memory_bytes": 6154534912,
+    "load": 4.2138671875,
+    "available_disk_bytes": 141382475776,
+    "build_s": 15.879289540998798,
+    "sampled_peak_build_process_group_bytes": 1075707904
+  },
+  "operator": "Opened the Finder example, selected the field, edited the composer, checked the revised proposal and approved it. The shifted-label refusal and distinct J2 font edit were deliberate controls. No electrical-design corrections or model calls.",
+  "cost_usd": 0,
+  "limits": "This tests one rightward Reference offset on the owned sheet. The earlier research checker allowed a cumulative or leftward displacement. The product now checks the command and absolute source anchor in both editor and worker. No human usability or hardware qualification."
+}

@@ -28,6 +28,7 @@ from experiments.native_editor_v1.review_move import ReviewHeld, native_review_l
 
 
 SHEET = field.PROJECT + '.kicad_sch'
+SOURCE_ANCHOR = (406400, 406400)  # Verified J1 Reference position in the saved project.
 SHEET_LIMIT = 512 * 1024
 OUTPUT_LIMIT = 2 * 1024**2
 STATUS_LIMIT = 192  # One ASCII stdout record, including the final newline.
@@ -60,6 +61,7 @@ REFUSALS = {
     'saved_project': 'The saved project, PCB or schematic differs from the owned fixture.',
     'identity': 'The request does not bind this owned sheet capture and J1 reference.',
     'moved': 'The J1 Reference field moved after selection.',
+    'offset': 'Use a rightward offset of 0.0001 to 0.5 mm from the original J1 Reference position.',
     'tools': 'The signed KiCad 10.0.8 validation installation changed.',
     'native': 'The full native netlist or electrical-rule findings changed.',
     'report': 'A native report changed before publication.',
@@ -122,9 +124,12 @@ def plan(before, request_raw):
     request = json.loads(request_raw, object_pairs_hook=provenance._strict_object)
     identity = dict(project=field.PROJECT, sheet_uuid=field.SHEET_UUID, sheet_path=field.SHEET_PATH,
                     symbol_uuid=field.SYMBOL_UUID, reference=field.REFERENCE)
-    if (type(request) is not dict
-            or set(request) != set(identity) | {'schema', 'snapshot_sha256', 'from_iu', 'to_iu'}
-            or type(request['schema']) is not int or request['schema'] != 1
+    if type(request) is not dict or type(request.get('schema')) is not int or request['schema'] not in (1, 2):
+        raise ValueError(REFUSALS['identity'])
+    keys = set(identity) | {'schema', 'snapshot_sha256', 'from_iu', 'to_iu'}
+    if request['schema'] == 2:
+        keys.add('instruction')
+    if (set(request) != keys
             or any(request[k] != v for k, v in identity.items())
             or request['snapshot_sha256'] != digest(before) or not 0 < len(before) <= SHEET_LIMIT):
         raise ValueError(REFUSALS['identity'])
@@ -132,9 +137,18 @@ def plan(before, request_raw):
     if any(type(pt) is not list or len(pt) != 2 or
            any(type(v) is not int or abs(v) > 2_000_000_000 for v in pt) for pt in (origin, target)):
         raise ValueError('Two integer schematic IU coordinates are required.')
-    dx, dy = target[0] - origin[0], target[1] - origin[1]
-    if (dx == 0) == (dy == 0) or max(abs(dx), abs(dy)) > field.IU_PER_MM:
-        raise ValueError('Use one nonzero cardinal reference move of at most 1 mm.')
+    # The legacy editor only offered its fixed half-millimetre move. The new editor
+    # supplies the exact text and endpoints, which must describe the same offset.
+    offset = field.IU_PER_MM // 2
+    if request['schema'] == 2:
+        text = request['instruction']
+        match = re.fullmatch(r'Move J1 Reference right by 0\.([0-9]{1,4}) mm', text) if type(text) is str else None
+        if not match:
+            raise ValueError(REFUSALS['offset'])
+        offset = int(match[1].ljust(4, '0'))
+    if (not 1 <= offset <= field.IU_PER_MM // 2 or tuple(origin) != SOURCE_ANCHOR
+            or target != [SOURCE_ANCHOR[0] + offset, SOURCE_ANCHOR[1]]):
+        raise ValueError(REFUSALS['offset'])
     text = before.decode('utf-8')
     tree = sexpr.parse(text)
     if (tree[:1] != ['kicad_sch'] or any(type(row) is not list or not row or row[0] not in ROOT_TOKENS
@@ -159,15 +173,14 @@ def plan(before, request_raw):
 
     # Locate the atom through the parsed object, so quoted text, nested library fields and
     # repeated coordinates cannot redirect the edit. Retain every other byte from Eeschema.
-    axis = 0 if dx else 1
     matches = (m for m in sexpr.TOKEN.finditer(text) if not m[0].isspace()
                and not m[0].startswith(';') and m[0] not in ('(', ')'))
     for (parent, index, atom), token in zip(_atoms(tree), matches, strict=True):
         if atom != token[0]:
             raise ValueError('Schematic atom positions differ from the parsed capture.')
-        if parent is at and index == axis + 1:
-            integer, fraction = divmod(abs(target[axis]), field.IU_PER_MM)
-            coordinate = ('-' if target[axis] < 0 else '') + f'{integer}.{fraction:04d}'.rstrip('0').rstrip('.')
+        if parent is at and index == 1:
+            integer, fraction = divmod(target[0], field.IU_PER_MM)
+            coordinate = f'{integer}.{fraction:04d}'.rstrip('0').rstrip('.')
             candidate = (text[:token.start()] + coordinate + text[token.end():]).encode('utf-8')
             break
     else:
