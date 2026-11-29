@@ -1,4 +1,5 @@
 """Approval boundaries and exact native-reference geometry, independent of a licensed dataset."""
+from decimal import localcontext
 import hashlib
 import unittest
 
@@ -51,3 +52,24 @@ class ReferenceAction(unittest.TestCase):
                     {**self.context,'saved_sha256':{'x': '0'*64}}, {**self.context,'operation':[]}):
             with self.assertRaises(ValueError):
                 label.checked_label(self.pcb,self.pcb,ctx,self.intent,clipboard=False)
+
+    def test_disk_and_capture_must_be_exact_to_one_nanometre(self):
+        for atom, extra in ((b'28.5', b'28.5' + 40*b'0' + b'1'),
+                            (b'-2)', b'-2.' + 40*b'0' + b'1)')):
+            inexact = self.pcb.replace(atom, extra)
+            for disk, capture in ((inexact, self.pcb), (self.pcb, inexact)):
+                with self.subTest(atom=atom, saved=disk == inexact):
+                    context = {**self.context, 'revision_sha256': hashlib.sha256(capture).hexdigest()}
+                    with self.assertRaisesRegex(action.SelectionRefusal, 'precision or range'):
+                        label.checked_label(capture, disk, context, self.intent, clipboard=False)
+
+    def test_negative_fractional_position_round_trips_with_low_decimal_precision(self):
+        board = self.pcb.replace(b'(at 0 -2)', b'(at -0.123456 -2)')
+        context = {**self.context, 'from_iu': [28_376_544, 38_000_000],
+                   'revision_sha256': hashlib.sha256(board).hexdigest()}
+        with localcontext() as precision:
+            precision.prec = 3
+            move, before, candidate = label.checked_label(board, board, context, self.intent, clipboard=False)
+        self.assertEqual(move['to_iu'], [28_126_544, 38_000_000])
+        self.assertIn(b'(at -0.373456 -2)', candidate)
+        self.assertEqual(before.replace(b'(at -0.123456 -2)', b'(at -0.373456 -2)'), candidate)

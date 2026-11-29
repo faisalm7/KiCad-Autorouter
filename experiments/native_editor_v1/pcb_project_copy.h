@@ -1,0 +1,384 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <array>
+#include <cerrno>
+#include <cstdlib>
+#include <dirent.h>
+#include <fcntl.h>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <sys/stat.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <sys/stdio.h>
+#endif
+
+namespace COPPERPATH_NATIVE::PROJECT_COPY
+{
+namespace fs = std::filesystem;
+using FILES = std::map<std::string, std::string>;
+inline constexpr size_t LIMIT = 512 * 1024;
+
+struct FD
+{
+    explicit FD( int aFd ) : fd( aFd ) {}
+    ~FD() { if( fd >= 0 ) close( fd ); }
+    FD( const FD& ) = delete;
+    FD& operator=( const FD& ) = delete;
+    int fd;
+};
+
+inline void Require( bool aCondition, const char* aMessage )
+{
+    if( !aCondition )
+        throw std::runtime_error( aMessage );
+}
+
+inline bool SameEntry( const struct stat& a, const struct stat& b )
+{
+    return a.st_dev == b.st_dev && a.st_ino == b.st_ino && a.st_size == b.st_size
+           && a.st_mode == b.st_mode && a.st_nlink == b.st_nlink
+           && a.st_mtimespec.tv_sec == b.st_mtimespec.tv_sec && a.st_mtimespec.tv_nsec == b.st_mtimespec.tv_nsec
+           && a.st_ctimespec.tv_sec == b.st_ctimespec.tv_sec && a.st_ctimespec.tv_nsec == b.st_ctimespec.tv_nsec;
+}
+
+inline std::set<std::string> Names( int aDirectory )
+{
+    // A separate open file description starts each listing at the beginning.
+    int fd = openat( aDirectory, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC );
+    DIR* list = fd < 0 ? nullptr : fdopendir( fd );
+    if( !list && fd >= 0 )
+        close( fd );
+    Require( list, "Could not inspect the project folder." );
+    std::unique_ptr<DIR, decltype( &closedir )> owner( list, closedir );
+    std::set<std::string> names;
+    errno = 0;
+    while( auto* entry = readdir( list ) )
+    {
+        std::string name( entry->d_name );
+        if( name != "." && name != ".." )
+            names.insert( name );
+        Require( names.size() <= 64, "This copy supports a flat project with up to 64 directory entries." );
+        errno = 0;
+    }
+    Require( errno == 0, "Could not finish inspecting the project folder." );
+    return names;
+}
+
+inline std::string Read( int aDirectory, const std::string& aName, size_t aLimit = LIMIT )
+{
+    FD file( openat( aDirectory, aName.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC ) );
+    struct stat before{}, after{}, named{};
+    Require( file.fd >= 0 && fstat( file.fd, &before ) == 0 && S_ISREG( before.st_mode )
+             && before.st_nlink == 1 && before.st_size >= 0 && size_t( before.st_size ) <= aLimit,
+             "A project input is missing, linked or exceeds the copy limit." );
+    std::string raw( size_t( before.st_size ), '\0' );
+    for( size_t count = 0; count < raw.size(); )
+    {
+        ssize_t n = read( file.fd, raw.data() + count, raw.size() - count );
+        if( n < 0 && errno == EINTR )
+            continue;
+        Require( n > 0, "A project input changed or could not be read." );
+        count += size_t( n );
+    }
+    Require( fstat( file.fd, &after ) == 0 && fstatat( aDirectory, aName.c_str(), &named, AT_SYMLINK_NOFOLLOW ) == 0
+             && SameEntry( before, after ) && SameEntry( before, named ), "A project file changed during the copy." );
+    return raw;
+}
+
+inline void Write( int aDirectory, const std::string& aName, const std::string& aRaw )
+{
+    FD file( openat( aDirectory, aName.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600 ) );
+    Require( file.fd >= 0, "Could not exclusively create a staged project file." );
+    for( size_t count = 0; count < aRaw.size(); )
+    {
+        ssize_t n = write( file.fd, aRaw.data() + count, aRaw.size() - count );
+        if( n < 0 && errno == EINTR )
+            continue;
+        Require( n > 0, "The staged project file could not be written." );
+        count += size_t( n );
+    }
+    Require( fsync( file.fd ) == 0, "The staged project file could not be synchronized." );
+}
+
+inline bool Within( const fs::path& aPath, const fs::path& aRoot )
+{
+    auto rel = aPath.lexically_relative( aRoot );
+    return !rel.empty() && *rel.begin() != "..";
+}
+
+inline fs::path Destination( const fs::path& aSource, const fs::path& aChoice )
+{
+    const auto parent = aChoice.parent_path();
+    Require( fs::canonical( aSource ) == aSource && fs::canonical( parent ) == parent
+             && aSource.extension() == ".kicad_pcb" && aChoice.filename() == aSource.filename()
+             && aSource.stem() != "." && aSource.stem() != ".." && !Within( parent, aSource.parent_path() ),
+             "Keep the original board filename and choose another existing folder outside the source project." );
+    return parent / aSource.stem();
+}
+
+inline FILES SourceFiles( int aDirectory, const std::string& aStem )
+{
+    const auto names = Names( aDirectory );
+    std::set<std::string> design;
+    for( const auto* ext : { ".kicad_pcb", ".kicad_pro", ".kicad_sch", ".kicad_prl", ".kicad_dru" } )
+        design.insert( aStem + ext );
+    const std::set<std::string> notices{ "LICENSE", "LICENSE.md", "LICENSE.txt", "README", "README.md", "README.txt" };
+    const std::set<std::string> incidental{ ".DS_Store", "~" + aStem + ".kicad_pcb.lck", "~" + aStem + ".kicad_pro.lck" };
+    FILES files;
+    for( const auto& name : names )
+    {
+        if( incidental.count( name ) )
+            continue;
+        Require( design.count( name ) || notices.count( name ),
+                 "This project has an additional file, library or folder. Use its original workflow to preserve all dependencies." );
+        files.emplace( name, Read( aDirectory, name ) );
+    }
+    for( const auto* ext : { ".kicad_pcb", ".kicad_pro", ".kicad_sch" } )
+        Require( files.count( aStem + ext ) && !files.at( aStem + ext ).empty(), "A saved board, project or root schematic is missing." );
+    return files;
+}
+
+// Verify staged bytes and the caller's native readback before one exclusive directory rename.
+// On failure, only the newly created private staging directory can contain partial output.
+template<typename VERIFY>
+inline void Publish( const fs::path& aDestination, const FILES& aFiles, VERIFY aVerify )
+{
+#ifdef __APPLE__
+    const auto parent = aDestination.parent_path();
+    Require( fs::canonical( parent ) == parent && !fs::exists( fs::symlink_status( aDestination ) ),
+             "The project folder already exists or its destination changed. Choose a different parent folder." );
+    FD dest( open( parent.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC ) );
+    struct stat parentID{}, actual{};
+    Require( dest.fd >= 0 && fstat( dest.fd, &parentID ) == 0, "Could not open the destination folder." );
+    std::string stageName( ".copperpath-project-XXXXXXXX" );
+    Require( mkdtempat_np( dest.fd, stageName.data() ) != nullptr, "Could not create private project staging." );
+    const auto stage = parent / stageName;
+    bool published = false;
+    try
+    {
+        FD output( openat( dest.fd, stageName.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC ) );
+        struct stat identity{};
+        Require( output.fd >= 0 && fstat( output.fd, &identity ) == 0 && identity.st_uid == getuid()
+                 && !( identity.st_mode & 077 ), "The private staging folder changed." );
+        std::set<std::string> expected;
+        for( const auto& [name, raw] : aFiles )
+        {
+            Require( fs::path( name ).filename() == name && name != "." && name != ".." && !name.empty()
+                     && raw.size() <= LIMIT, "Invalid staged project member." );
+            expected.insert( name );
+            Write( output.fd, name, raw );
+        }
+        aVerify( output.fd );
+        Require( Names( output.fd ) == expected, "The staged project gained or lost a file." );
+        for( const auto& [name, raw] : aFiles )
+            Require( Read( output.fd, name ) == raw, "Staged project readback differs from the captured bytes." );
+        Require( fsync( output.fd ) == 0 && fstatat( dest.fd, stageName.c_str(), &actual, AT_SYMLINK_NOFOLLOW ) == 0
+                 && identity.st_dev == actual.st_dev && identity.st_ino == actual.st_ino
+                 && stat( parent.c_str(), &actual ) == 0 && parentID.st_dev == actual.st_dev && parentID.st_ino == actual.st_ino,
+                 "The staging or destination folder changed before publication." );
+        Require( renameatx_np( dest.fd, stageName.c_str(), dest.fd, aDestination.filename().c_str(), RENAME_EXCL ) == 0,
+                 "Could not publish the new project folder exclusively. Choose a fresh destination on a supported volume." );
+        published = true;
+        Require( fsync( dest.fd ) == 0, "The destination did not confirm the published directory entry." );
+    }
+    catch( const std::exception& error )
+    {
+        throw std::runtime_error( std::string( error.what() )
+                + ( published ? "\nThe project was published. Inspect this folder before retrying:\n"
+                              : "\nThe project was not published. Private staging was retained at:\n" )
+                + ( published ? aDestination : stage ).string() );
+    }
+#else
+    throw std::runtime_error( "Exclusive project recovery requires the qualified macOS installation." );
+#endif
+}
+}
+
+#ifndef COPPERPATH_PROJECT_COPY_FILES_ONLY
+#include "copperpath_pcb_capture.h"
+#include <confirm.h>
+#include <dsnlexer.h>
+#include <io/kicad/kicad_io_utils.h>
+
+namespace COPPERPATH_NATIVE::PROJECT_COPY
+{
+inline void CheckSheet( const std::string& aSheet )
+{
+    DSNLEXER lexer( aSheet );
+    Require( lexer.NextTok() == DSN_LEFT && lexer.NextTok() == DSN_SYMBOL && lexer.CurStr() == "kicad_sch",
+             "This project copy requires a KiCad root schematic." );
+    int depth = 1;
+    while( depth )
+    {
+        int token = lexer.NextTok();
+        Require( token != DSN_EOF && depth <= 128, "The root schematic could not be read within its limits." );
+        if( token == DSN_RIGHT )
+            --depth;
+        else if( token == DSN_LEFT )
+        {
+            ++depth;
+            Require( lexer.NextTok() == DSN_SYMBOL, "The root schematic contains an unsupported list." );
+            const std::string tag = lexer.CurStr();
+            Require( !( depth == 2 && tag == "sheet" ), "A hierarchical schematic needs a complete sheet-tree copy." );
+            if( tag == "property" )
+            {
+                Require( lexer.NextTok() == DSN_STRING, "The root schematic contains an unsupported property." );
+                const std::string key = lexer.CurStr();
+                if( key == "Sim.Library" || key == "Spice_Lib_File" )
+                    Require( lexer.NextTok() == DSN_STRING && lexer.CurStr().empty(),
+                             "The schematic uses an external simulation library. Preserve it with the original project." );
+            }
+        }
+    }
+    Require( lexer.NextTok() == DSN_EOF, "The root schematic contains additional design data." );
+}
+
+inline void CheckMetadata( const fs::path& aBoard, const FILES& aFiles )
+{
+    const std::string stem = aBoard.stem().string();
+    CheckSheet( aFiles.at( stem + ".kicad_sch" ) );
+    if( aFiles.count( stem + ".kicad_prl" ) )
+        Require( nlohmann::json::parse( aFiles.at( stem + ".kicad_prl" ) ).is_object(), "The local project settings are unreadable." );
+    if( aFiles.count( stem + ".kicad_dru" ) )
+    {
+        DSNLEXER rules( aFiles.at( stem + ".kicad_dru" ) );
+        int token = rules.NextTok();
+        Require( token == DSN_EOF || ( token == DSN_LEFT && rules.NextTok() == DSN_SYMBOL && rules.CurStr() == "version"
+                  && rules.NextTok() == DSN_NUMBER && rules.CurStr() == "1" && rules.NextTok() == DSN_RIGHT
+                  && rules.NextTok() == DSN_EOF ), "Custom design rules need a separate verified project-copy workflow." );
+    }
+    const auto project = nlohmann::json::parse( aFiles.at( stem + ".kicad_pro" ) );
+    Require( project.is_object(), "The original project settings are unreadable." );
+    for( const auto* key : { "/boards", "/cvpcb/equivalence_files", "/schematic/legacy_lib_dir", "/schematic/legacy_lib_list" } )
+    {
+        const nlohmann::json::json_pointer ref( key );
+        Require( !project.contains( ref ) || project.at( ref ).empty()
+                 || ( project.at( ref ).is_string() && project.at( ref ).get<std::string>().empty() ),
+                 "Extra board or library dependencies need their original project workflow." );
+    }
+    const nlohmann::json::json_pointer sheets( "/schematic/top_level_sheets" );
+    if( project.contains( sheets ) )
+    {
+        const auto& rows = project.at( sheets );
+        Require( rows.is_array() && ( rows.empty() || ( rows.size() == 1 && rows[0].at( "filename" ) == stem + ".kicad_sch" ) ),
+                 "This project names another top-level schematic." );
+    }
+    for( const auto* key : { "/pcbnew/page_layout_descr_file", "/schematic/page_layout_descr_file" } )
+    {
+        const nlohmann::json::json_pointer ref( key );
+        if( !project.contains( ref ) || project.at( ref ) == "" )
+            continue;
+        const std::string name = project.at( ref ).get<std::string>();
+        // Older projects can name a missing, bare drawing sheet. Preserve that
+        // setting and its absence in both locations. An available dependency is never dropped.
+        Require( fs::path( name ).filename() == name && name != "." && name != ".."
+                 && name.find_first_of( "$:\\" ) == std::string::npos
+                 && !fs::exists( fs::symlink_status( aBoard.parent_path() / name ) ),
+                 "The project refers to a drawing-sheet dependency that this copy cannot preserve." );
+    }
+}
+
+inline std::string BoardFile( BOARD& aBoard )
+{
+    // The normal board serializer embeds/clears fonts during saving. Admit only
+    // the ordinary no-embedded-font case so it cannot alter the editor's data.
+    Require( !aBoard.GetAreFontsEmbedded() && aBoard.GetEmbeddedFiles()->EmbeddedFileMap().empty()
+             && aBoard.GroupsSanityCheck().IsEmpty(), "Embedded files or inconsistent board groups need their original project workflow." );
+    for( const FOOTPRINT* fp : aBoard.Footprints() )
+    {
+        Require( !fp->GetAreFontsEmbedded() && fp->EmbeddedFileMap().empty(),
+                 "Embedded footprint files need their original project workflow." );
+        for( const auto& model : fp->Models() )
+        {
+            const std::string name = model.m_Filename.ToStdString( wxConvUTF8 );
+            constexpr std::string_view prefix = "${KICAD10_3DMODEL_DIR}/";
+            const fs::path suffix = name.starts_with( prefix ) ? fs::path( name.substr( prefix.size() ) ) : fs::path();
+            Require( !suffix.empty() && !suffix.is_absolute() && suffix.lexically_normal() == suffix
+                     && *suffix.begin() != ".." && suffix.string().find_first_of( "$:\\" ) == std::string::npos,
+                     "A footprint uses a local or external 3D model that this project copy cannot preserve." );
+        }
+    }
+    PCB_IO_KICAD_SEXPR writer;
+    STRING_FORMATTER output;
+    writer.FormatBoardToFormatter( &output, &aBoard );
+    std::string raw = output.GetString();
+    KICAD_FORMAT::Prettify( raw );
+    Require( !raw.empty() && raw.size() <= LIMIT, "The live PCB exceeds the project-copy limit." );
+    return raw;
+}
+}
+
+namespace COPPERPATH_NATIVE
+{
+inline bool SavePcbReferenceProjectCopy( PCB_EDIT_FRAME& aFrame, const wxString& aChosenFile, bool aHeadless )
+{
+    using namespace PROJECT_COPY;
+    try
+    {
+        wxString original, sessionPath, runtimePath;
+        BOARD* board = aFrame.GetBoard();
+        Require( IsPcbReferenceTask() && board && wxGetEnv( wxS( "COPPERPATH_NATIVE_DOCUMENT" ), &original )
+                 && original == aFrame.Prj().AbsolutePath( board->GetFileName() )
+                 && wxGetEnv( wxS( "COPPERPATH_NATIVE_SESSION" ), &sessionPath )
+                 && wxGetEnv( wxS( "COPPERPATH_NATIVE_RUNTIME" ), &runtimePath ) && LivePcbPolicyMatches( aFrame ),
+                 "The project, drawing sheet or design rules changed. Restore the saved settings or reopen the project before copying." );
+        const fs::path source( original.ToStdString( wxConvUTF8 ) );
+        const fs::path session( sessionPath.ToStdString( wxConvUTF8 ) );
+        const fs::path app = fs::path( runtimePath.ToStdString( wxConvUTF8 ) ).parent_path().parent_path().parent_path();
+        const fs::path destination = Destination( source, fs::path( aChosenFile.ToStdString( wxConvUTF8 ) ) );
+        Require( fs::canonical( session ) == session && !Within( destination, session.parent_path().parent_path() )
+                 && !Within( destination, app ), "Choose a destination outside the application and its private sessions." );
+        FD sessionDir( open( session.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC ) );
+        FD sourceDir( open( source.parent_path().c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC ) );
+        const auto record = Read( sessionDir.fd, "session.json", 8192 );
+        const auto opened = nlohmann::json::parse( record );
+        Require( opened.at( "schema" ) == "copperpath.editor-session/1" && opened.at( "editor" ) == "pcbnew"
+                 && opened.at( "session" ) == session.filename().string() && opened.at( "document" ) == source.string(),
+                 "The open design is outside this captured session." );
+        const auto& pins = opened.at( "saved_sha256" );
+        const std::string stem = source.stem().string();
+        const FILES originals = SourceFiles( sourceDir.fd, stem );
+        Require( PcbProjectDigests( original ) == pins, "The saved project changed since opening." );
+        for( const auto& [name, raw] : originals )
+        {
+            if( name.starts_with( stem + ".kicad_" ) )
+                Require( pins.at( name ) == Sha256Hex( raw ), "The saved project files changed since opening." );
+        }
+        CheckMetadata( source, originals );
+        const std::string live = SerializePcb( *board );
+        Require( !live.empty() && live.size() <= LIMIT, "The open board exceeds the project-copy limit." );
+        FILES files = originals;
+        const auto name = source.filename().string();
+        files.at( name ) = BoardFile( *board );
+        Publish( destination, files, [&]( int staged ){
+            const auto onDisk = Read( staged, name );
+            PCB_IO_KICAD_SEXPR reader;
+            std::unique_ptr<BOARD_ITEM> item( reader.Parse( wxString::FromUTF8( onDisk ) ) );
+            auto* reread = dynamic_cast<BOARD*>( item.get() );
+            Require( reread && SerializePcb( *reread ) == live, "KiCad could not reproduce the complete live PCB from the staged copy." );
+            Require( aFrame.GetBoard() == board && SerializePcb( *board ) == live && LivePcbPolicyMatches( aFrame )
+                     && PcbProjectDigests( original ) == pins && SourceFiles( sourceDir.fd, stem ) == originals
+                     && Read( sessionDir.fd, "session.json", 8192 ) == record,
+                     "The board, original files, drawing sheet or project rules changed before publication." );
+        } );
+        if( !aHeadless )
+            DisplayInfoMessage( &aFrame, wxS( "Saved the complete project copy. Reopen it from this project file:\n" )
+                                + wxString::FromUTF8( ( destination / ( stem + ".kicad_pro" ) ).string() ) );
+        return true;
+    }
+    catch( const std::exception& error )
+    {
+        if( !aHeadless )
+            DisplayError( &aFrame, wxString::FromUTF8( error.what() ) );
+        return false;
+    }
+}
+}
+#endif

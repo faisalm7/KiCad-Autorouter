@@ -7,7 +7,6 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from autorouter import gui, live_move, placement_clearance
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,6 +23,7 @@ def checked_run(run):
 
 
 def material(run):
+    from autorouter import live_move
     board = run / 'inspection' / (live_move.EXAMPLE_NAME + '.kicad_pcb')
     plugin = run / 'config/10.0/scripting/plugins/copperpath_host_probe.py'
     return board, plugin
@@ -35,6 +35,7 @@ def file_digest(path):
 
 
 def prepare_profile(run):
+    from autorouter import placement_clearance
     checked_run(run).mkdir(mode=0o700)
     for name in ('cache', 'config', 'documents', 'third-party'):
         (run / name).mkdir(mode=0o700)
@@ -61,6 +62,7 @@ def editor_environment(run):
 
 
 def prepare(run):
+    from autorouter import gui, live_move
     board, common_path = prepare_profile(run)
     _, plugin = material(run)
     plugin.parent.mkdir(parents=True, mode=0o700)
@@ -76,6 +78,7 @@ def prepare(run):
 
 def start_editor(run, *, stderr=subprocess.DEVNULL):
     """Launch the exact private editor and return its process for foreground observation."""
+    from autorouter import gui, live_move
     checked_run(run)
     board, plugin = material(run)
     common = run / 'config/10.0/kicad_common.json'

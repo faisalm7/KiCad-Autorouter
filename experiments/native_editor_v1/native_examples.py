@@ -37,10 +37,10 @@ BUILD_HASHES = {
                      **RESOURCE_HASHES),
 }
 WORKER_HASHES = {
-    'pcbnew': ('8fe76eaeef00c4e91a12d320e837b7cbfc67426fb21f6cac1acdb45045f9f61f',
+    'pcbnew': ('c2581604b3b84843ba240aff630ad5237590040a2d4a74cc61df8b812ba80e47',
                '43f73bc6d8e2acf6a0891a35f07abef92747abb4fc47ac2f4ab1bfd1ea9be651'),
-    'eeschema': ('5a2cc4766ca078fb9f6427ce33504562bc10d86fc4c5a1af134f309648cac890',
-                 '7d9704ed9a9c75545f53f926f446808e60ee78e2062f047ad63a06226fa43f1a'),
+    'eeschema': ('1569b9d805cc7ba62eab011b497137dbb1985a5f3551c276ba5307b6be27e15e',
+                 '066c347b4b338277e52ca08e07a932e690fda7f2dd7cf897fab3ba9e2d29acc1'),
 }
 PCB_MANIFEST = 'fadfe8a21b2eab6b263191fc29b67de539eea75f04cd386b5a22863a222f9ada'
 

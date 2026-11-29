@@ -22,7 +22,7 @@ import hashlib
 from pathlib import PurePosixPath
 import re
 
-from autorouter import config as c, netclass as nc, preferences, schematic_fields as fields
+from autorouter import netclass as nc, preferences, schematic_fields as fields
 from autorouter import sexpr as sx
 
 POLICY = 'flat-class-parity-prerequisite-v1'
@@ -284,6 +284,7 @@ def _board_partitions(tree, symbols):
 
 
 def _netlist_partitions(tree, schematic_source, symbols):
+    from autorouter import config as c
     _only(tree, {'version', 'design', 'components', 'groups', 'variants',
                  'libparts', 'libraries', 'nets'})
     for key in ('groups', 'variants', 'libparts', 'libraries'):
@@ -379,6 +380,7 @@ def _netlist_partitions(tree, schematic_source, symbols):
 
 
 def _native_map(native, source, board_raw, project_raw, project, known):
+    from autorouter import config as c
     required = {'schema', 'native_version', 'units', 'resolution', 'source',
                 'board_sha256', 'project_sha256', 'board_saved', 'nets'}
     headers = (required, required | {'copper_layers'}, required | {'effective_floors_nm'},
@@ -426,6 +428,7 @@ def derive(raw_netlist, board_raw, project_raw, native_raw, *, source,
     explicit canonical absolute paths; different staging parents are permitted
     only with the same stem. The caller proves their frozen snapshot relation.
     """
+    from autorouter import config as c
     board_path = _path(source, '.kicad_pcb')
     sch_path = _path(schematic_source, '.kicad_sch')
     if board_path.stem != sch_path.stem:

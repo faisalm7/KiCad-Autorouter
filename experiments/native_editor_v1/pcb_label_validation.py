@@ -1,7 +1,7 @@
 """Detached KiCad 10.0.8 DRC for a checked PCB Reference-field translation.
 
-The caller admits the flat project, pins the CLI/bundle, proves the label-only edit,
-owns the engineering lane and checks freshness again when publishing and applying.
+The caller admits the flat project, proves the label-only edit, owns the engineering
+lane and checks freshness again when publishing and applying.
 """
 from __future__ import annotations
 
@@ -14,10 +14,18 @@ from pathlib import Path
 import re
 import stat
 
-from autorouter import drc_report, provenance, runner, sexpr
+from autorouter import drc_report, native_action, provenance, runner, sexpr
+from experiments.native_editor_v1.schematic_check_worker import CLI_SHA256, SCHEMATIC_MODULE_SHA256
+from experiments.native_editor_v1.validation_sandbox import with_read_denials
 
 
 VERSION = '10.0.8'
+TOOL_PINS = {
+    'MacOS/kicad-cli': CLI_SHA256,
+    'PlugIns/_pcbnew.kiface': 'e9cd07142efbba9f2022437c8d360a4b0fa3db5bc7a1c79fcb2a78c868fe2d62',
+    'PlugIns/_eeschema.kiface': SCHEMATIC_MODULE_SHA256,
+}
+TOOL_CHANGED = 'The installed KiCad validator changed. Reopen a verified Copperpath installation.'
 INPUT_LIMIT = 4 * 1024**2
 REPORT_LIMIT = 2 * 1024**2
 LOG_LIMIT = 64 * 1024
@@ -37,6 +45,23 @@ SANDBOX = ('(version 1)(allow default)(deny network*)(deny file-write*)'
 
 def _digest(raw):
     return hashlib.sha256(raw).hexdigest()
+
+
+def tool_identity(cli: Path):
+    """Read the stock CLI and the two stock editor modules used by DRC with schematic parity."""
+    if cli.parts[-3:] != ('Contents', 'MacOS', 'kicad-cli'):
+        raise native_action.SelectionRefusal(TOOL_CHANGED)
+    observed = {}
+    for relative, expected in TOOL_PINS.items():
+        path = cli.parents[1] / relative
+        try:
+            digest, _ = provenance.file_digest(path, 128 * 1024**2)
+        except (OSError, ValueError) as error:
+            raise native_action.SelectionRefusal(TOOL_CHANGED) from error
+        if digest != expected:
+            raise native_action.SelectionRefusal(TOOL_CHANGED)
+        observed[path.name] = digest
+    return observed
 
 
 def _canonical(data):
@@ -108,6 +133,9 @@ def _resource_files(support, before, sheet):
             lib, part = parts
             filename = lib + ('.pretty' if directory == 'footprints' else '.kicad_sym')
             if entries.get(lib) != '${' + variable + '}/' + filename:
+                if re.fullmatch(r'[A-Za-z0-9_.+-]{1,48}', lib):
+                    raise native_action.SelectionRefusal(
+                        f'The project uses library "{lib}". This check requires the shipped KiCad tables. Inspect this board or open a supported project.')
                 raise ValueError('A referenced library is missing from the shipped KiCad tables.')
             relative = Path(directory) / filename
             if directory == 'footprints':
@@ -219,6 +247,8 @@ def check_label_reports(job, project_files, board_name, before: bytes, candidate
         return left
 
     remaining()
+    tools = tool_identity(cli)
+    sandbox_options, sandbox_profile = with_read_denials(SANDBOX)
     files = _sources(project_files, board_name, before, candidate)
     stem = Path(board_name).stem
     support = provenance.canonical(cli).parents[1] / 'SharedSupport'
@@ -230,7 +260,7 @@ def check_label_reports(job, project_files, board_name, before: bytes, candidate
     profile = {**tables, 'kicad_common.json': _canonical(common).encode()}
     work = job / 'native'
     work.mkdir(mode=0o700)
-    native = dict(schema=1, kicad_version=VERSION, coordinate_units='mm',
+    native = dict(schema=1, kicad_version=VERSION, coordinate_units='mm', tool_sha256=tools,
                   project_files_sha256={name: _digest(data) for name, data in files.items()},
                   shipped_tables_sha256=dict(TABLES), shipped_libraries_sha256=lib_pins)
     # Re-read every input and immutable output after the candidate process as well.
@@ -254,7 +284,7 @@ def check_label_reports(job, project_files, board_name, before: bytes, candidate
         report = root / 'drc.json'
         log = root / 'drc.log'
         argv = ['/usr/bin/sandbox-exec', '-D', 'PHASE=' + str(root), '-D', 'INPUT=' + str(root / 'inputs'),
-                '-D', 'CONFIG=' + str(root / 'config'), '-p', SANDBOX, str(cli), *FLAGS,
+                '-D', 'CONFIG=' + str(root / 'config'), *sandbox_options, '-p', sandbox_profile, str(cli), *FLAGS,
                 '--output', str(report), str(root / 'inputs' / board_name)]
         limit = min(40, remaining())
         if (os.path.lexists(report) or os.path.lexists(log)

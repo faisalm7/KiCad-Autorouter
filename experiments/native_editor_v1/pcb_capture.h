@@ -4,9 +4,14 @@
 #include "copperpath_native_pane.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <memory>
+#include <string_view>
+#include <sys/stat.h>
 
+#include <base_screen.h>
 #include <board.h>
+#include <board_design_settings.h>
 #include <board_commit.h>
 #include <footprint.h>
 #include <kicad_clipboard.h>
@@ -21,6 +26,78 @@
 
 namespace COPPERPATH_NATIVE
 {
+inline bool IsPcbReferenceTask()
+{
+    static const bool active = []{
+        wxString operation;
+        return wxGetEnv( wxS( "COPPERPATH_NATIVE_OPERATION" ), &operation )
+                && operation == wxS( "pcb.reference.translate" );
+    }();
+    return active;
+}
+
+// Page Settings and DRC can change project settings outside the serialized PCB.
+// Remember their values after this frame has loaded its project and drawing sheet.
+struct PCB_CHECK_POLICY
+{
+    const PCB_EDIT_FRAME* frame = nullptr;
+    const BOARD* board = nullptr;
+    const PCB_SCREEN* screen = nullptr;
+    wxString drawingSheetFile;
+    std::map<int, SEVERITY> severities;
+    std::set<wxString> exclusions;
+    std::map<wxString, wxString> comments;
+};
+
+inline PCB_CHECK_POLICY& LoadedPcbPolicy()
+{
+    static PCB_CHECK_POLICY policy;
+    return policy;
+}
+
+inline void ForgetPcbPolicy( const PCB_EDIT_FRAME& aFrame )
+{
+    if( LoadedPcbPolicy().frame == &aFrame )
+        LoadedPcbPolicy() = {};
+}
+
+inline void RememberPcbPolicy( const PCB_EDIT_FRAME& aFrame )
+{
+    if( !IsPcbReferenceTask() )
+        return;
+    const BOARD* board = aFrame.GetBoard();
+    const PCB_SCREEN* screen = aFrame.GetScreen();
+    if( !board || !screen )
+    {
+        ForgetPcbPolicy( aFrame );
+        return;
+    }
+    const auto& settings = board->GetDesignSettings();
+    LoadedPcbPolicy() = { &aFrame, board, screen, BASE_SCREEN::m_DrawingSheetFileName,
+                          settings.m_DRCSeverities, settings.m_DrcExclusions,
+                          settings.m_DrcExclusionComments };
+}
+
+inline bool LivePcbPolicyMatches( const PCB_EDIT_FRAME& aFrame )
+{
+    const auto& loaded = LoadedPcbPolicy();
+    if( loaded.frame != &aFrame || !loaded.board || loaded.board != aFrame.GetBoard()
+        || !loaded.screen || loaded.screen != aFrame.GetScreen()
+        || loaded.drawingSheetFile != BASE_SCREEN::m_DrawingSheetFileName )
+        return false;
+    const auto& settings = aFrame.GetBoard()->GetDesignSettings();
+    return loaded.severities == settings.m_DRCSeverities
+           && loaded.exclusions == settings.m_DrcExclusions && loaded.comments == settings.m_DrcExclusionComments;
+}
+
+inline FOOTPRINT* ReferenceOwner( BOARD_ITEM* aItem )
+{
+    if( auto* fp = dynamic_cast<FOOTPRINT*>( aItem ) )
+        return fp;
+    auto* field = dynamic_cast<PCB_FIELD*>( aItem );
+    return field && field->IsReference() ? field->GetParentFootprint() : nullptr;
+}
+
 inline wxString PcbLabel( const wxString& aText )
 {
     // One readable row per pad, even when project text includes whitespace.
@@ -65,8 +142,20 @@ inline std::optional<SELECTION_FACTS> ReadPcbSelection( PCB_EDIT_FRAME& aFrame,
     if( !item || item->GetBoard() != board || board->GetCachedItemById( item->m_Uuid ) != item )
         return std::nullopt;
 
-    const bool inspect = !aDocument.IsEmpty() && aDocument != aPreparedDocument;
+    const bool referenceTask = IsPcbReferenceTask() && aDocument == aPreparedDocument;
+    const bool inspect = !aDocument.IsEmpty() && ( aDocument != aPreparedDocument || referenceTask );
     wxString label, assignments;
+    if( referenceTask )
+    {
+        if( FOOTPRINT* owner = ReferenceOwner( item ) )
+        {
+            PCB_FIELD& field = owner->Reference();
+            return SELECTION_FACTS{ aDocument, field.m_Uuid.AsString(),
+                    PcbLabel( owner->GetReference() ) + wxS( " · Reference label" ), wxEmptyString,
+                    field.GetPosition(), field.GetBoundingBox(), pcbIUScale.IU_PER_MM,
+                    aFrame.GetBoard()->GetLayerName( field.GetLayer() ) };
+        }
+    }
     if( auto* footprint = dynamic_cast<FOOTPRINT*>( item ) )
     {
         label = wxS( "Footprint " ) + PcbLabel( footprint->GetReference() );
@@ -120,6 +209,66 @@ inline bool FootprintIndexMatches( const BOARD& aBoard, const FOOTPRINT& aFootpr
         exact &= aBoard.GetCachedItemById( aChild->m_Uuid ) == aChild;
     }, RECURSE_MODE::RECURSE );
     return exact;
+}
+
+inline nlohmann::json PcbProjectDigests( const wxString& aDocument )
+{
+    wxFileName file( aDocument );
+    nlohmann::json hashes = nlohmann::json::object();
+    const std::filesystem::path folder( file.GetPath().ToStdString( wxConvUTF8 ) );
+    for( const auto* table : { "fp-lib-table", "sym-lib-table" } )
+        if( std::filesystem::symlink_status( folder / table ).type() != std::filesystem::file_type::not_found )
+            throw CAPTURE_REFUSAL( "This label check requires the shipped libraries. The project has a local library table." );
+    for( const auto* ext : { "kicad_pcb", "kicad_pro", "kicad_sch", "kicad_dru", "kicad_prl" } )
+    {
+        file.SetExt( wxString::FromUTF8( ext ) );
+        const auto path = std::filesystem::path( file.GetFullPath().ToStdString( wxConvUTF8 ) );
+        if( !std::filesystem::exists( std::filesystem::symlink_status( path ) )
+            && ( std::string_view( ext ) == "kicad_dru" || std::string_view( ext ) == "kicad_prl" ) )
+            continue;
+        struct stat st{};
+        if( std::filesystem::canonical( path ) != path || lstat( path.c_str(), &st ) != 0
+            || !S_ISREG( st.st_mode ) || st.st_nlink != 1 || st.st_size <= 0 || st.st_size > 512 * 1024 )
+            throw CAPTURE_REFUSAL( "Choose a complete saved project with unlinked design files up to 512 KiB each." );
+        wxFile input( file.GetFullPath() );
+        std::string data( st.st_size, '\0' );
+        if( !input.IsOpened() || input.Read( data.data(), data.size() ) != st.st_size )
+            throw CAPTURE_REFUSAL( "The saved project changed while Copperpath was reading it." );
+        hashes[file.GetFullName().ToStdString( wxConvUTF8 )] = Sha256Hex( data );
+    }
+    return hashes;
+}
+
+inline PCB_CAPTURE CapturePcbReference( PCB_EDIT_FRAME& aFrame, FOOTPRINT& aOwner, const wxString& aDocument,
+                                        const std::string& aRequest )
+{
+    PCB_FIELD& field = aOwner.Reference();
+    if( !LivePcbPolicyMatches( aFrame ) )
+        throw CAPTURE_REFUSAL( "The drawing sheet or design rules changed. Restore the saved settings or reopen the project before checking a move." );
+    BOARD& board = *aFrame.GetBoard();
+    if( aOwner.GetLayer() != F_Cu || aOwner.GetOrientation() != ANGLE_0
+        || aOwner.IsLocked() || aOwner.GetParentGroup() || !aOwner.Groups().empty()
+        || field.IsLocked() || field.GetParentGroup() || !FootprintIndexMatches( board, aOwner )
+        || field.GetLayer() != F_SilkS || !field.IsVisible() )
+        throw CAPTURE_REFUSAL( "Choose a visible, unlocked reference on an ungrouped, unrotated front footprint." );
+    const auto live = SerializePcb( board );
+    if( live.empty() || live.size() > 512 * 1024 )
+        throw CAPTURE_REFUSAL( "The current PCB capture exceeds the 512 KiB live-check limit." );
+    const auto saved = PcbProjectDigests( aDocument );
+    const auto ref = aOwner.GetReference().ToStdString( wxConvUTF8 );
+    const auto document = aDocument.ToStdString( wxConvUTF8 );
+    const auto instance = document + "@" + std::to_string( reinterpret_cast<std::uintptr_t>( &board ) );
+    const std::array<int, 2> origin{ field.GetPosition().x, field.GetPosition().y };
+    const auto id = field.m_Uuid.AsStdString();
+    nlohmann::json context{
+        { "operation", "pcb.reference.translate" }, { "document", document }, { "instance", instance },
+        { "sheet", nullptr }, { "revision_sha256", Sha256Hex( live ) }, { "saved_sha256", saved },
+        { "target_id", id }, { "parent_id", aOwner.m_Uuid.AsStdString() }, { "reference", ref },
+        { "from_iu", origin }
+    };
+    nlohmann::json request{ { "schema", "copperpath.editor-request/1" }, { "context", context },
+                            { "request", aRequest } };
+    return { { instance, id, live, saved.dump(), aRequest }, ref, origin, request.dump() };
 }
 
 // KiCad 10.0.8's undo clone gives mandatory fields fresh IDs and omits unit metadata.
@@ -184,10 +333,21 @@ inline std::optional<PCB_CAPTURE> CapturePcbMove( PCB_EDIT_FRAME& aFrame, const 
         || ( tools->GetCurrentTool() && tools->GetCurrentTool() != tool ) )
         return std::nullopt;
 
-    auto* footprint = dynamic_cast<FOOTPRINT*>( *tool->GetSelection().begin() );
+    auto* item = dynamic_cast<BOARD_ITEM*>( *tool->GetSelection().begin() );
+    auto* footprint = dynamic_cast<FOOTPRINT*>( item );
     wxString document = aFrame.Prj().AbsolutePath( board->GetFileName() );
     wxString expected;
 
+    if( IsPcbReferenceTask() )
+    {
+        if( !wxGetEnv( wxS( "COPPERPATH_NATIVE_DOCUMENT" ), &expected ) || expected != document
+            || !item || item->GetBoard() != board || tool->GetEnteredGroup() )
+            return std::nullopt;
+        FOOTPRINT* owner = ReferenceOwner( item );
+        if( !owner )
+            throw CAPTURE_REFUSAL( "Select a footprint or its Reference text. Pads and traces can be inspected." );
+        return CapturePcbReference( aFrame, *owner, document, aRequest );
+    }
     if( !footprint || footprint->IsLocked() || footprint->GetParentGroup() || tool->GetEnteredGroup()
         || !footprint->Groups().empty() || !FootprintIndexMatches( *board, *footprint )
         || !wxGetEnv( wxS( "COPPERPATH_NATIVE_DOCUMENT" ), &expected ) || document != expected
@@ -253,7 +413,8 @@ inline APPLY_RESULT ApplyPcbMove( PCB_EDIT_FRAME& aFrame, const MOVE& aMove,
 
         for( FOOTPRINT* footprint : live->Footprints() )
         {
-            if( footprint->m_Uuid.AsStdString() == aMove.selection )
+            const auto& id = IsPcbReferenceTask() ? footprint->Reference().m_Uuid : footprint->m_Uuid;
+            if( id.AsStdString() == aMove.selection )
                 selected = footprint;
         }
 
@@ -289,12 +450,16 @@ inline APPLY_RESULT ApplyPcbMove( PCB_EDIT_FRAME& aFrame, const MOVE& aMove,
             return APPLY_RESULT::REFUSED;
         commit.Modified( selected, image.get() );
         image.release();  // KiCad now owns the checked undo image.
-        selected->Move( offset );
+        if( IsPcbReferenceTask() )
+            selected->Reference().Move( offset );
+        else
+            selected->Move( offset );
 
         if( SerializePcb( *live ) == expected )
         {
             pushing = true;
-            commit.Push( wxS( "Copperpath checked component move" ) );
+            commit.Push( IsPcbReferenceTask() ? wxS( "Copperpath Reference label move" )
+                                               : wxS( "Copperpath checked component move" ) );
             return SerializePcb( *live ) == expected && FootprintIndexMatches( *live, *selected )
                     ? APPLY_RESULT::VERIFIED : APPLY_RESULT::UNCERTAIN;
         }

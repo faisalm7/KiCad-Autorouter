@@ -1,0 +1,156 @@
+"""Real macOS directory publication controls. The native editor qualifies PCB reserialization."""
+from hashlib import sha256
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+HARNESS = r"""
+#define COPPERPATH_PROJECT_COPY_FILES_ONLY
+#include "pcb_project_copy.h"
+#include <iostream>
+using namespace COPPERPATH_NATIVE::PROJECT_COPY;
+
+int main(int argc, char** argv)
+{
+    if (argc != 5) return 2;
+    try
+    {
+        const std::string mode = argv[1];
+        const fs::path source = argv[2], choice = argv[3], capture = argv[4];
+        const auto dest = Destination(source, choice);
+        FD input(open(source.parent_path().c_str(), O_RDONLY | O_DIRECTORY));
+        FD manual(open(capture.parent_path().c_str(), O_RDONLY | O_DIRECTORY));
+        auto originals = SourceFiles(input.fd, source.stem());
+        auto files = originals;
+        files.at(source.filename()) = Read(manual.fd, capture.filename());
+        Publish(dest, files, [&](int staged) {
+            Require(Read(staged, source.filename()) == files.at(source.filename()), "board readback");
+            if (mode == "race") fs::create_directory(dest);
+            if (mode == "stale") Write(input.fd, "fp-lib-table", "new table");
+            if (mode == "extra") Write(staged, "extra", "changed");
+            if (mode == "changed") {
+                auto project = source.stem().string() + ".kicad_pro";
+                if (unlinkat(staged, project.c_str(), 0) != 0) return;
+                Write(staged, project, "changed rules");
+            }
+            if (mode == "bad-readback") throw std::runtime_error("native readback failed");
+            Require(SourceFiles(input.fd, source.stem()) == originals, "stale source");
+        });
+        return 0;
+    }
+    catch (const std::exception& error)
+    {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}
+"""
+
+
+@unittest.skipUnless(sys.platform == 'darwin', 'Requires macOS exclusive directory publication.')
+class CompleteProjectCopy(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.compiler_dir = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.compiler_dir.cleanup)
+        build = Path(cls.compiler_dir.name)
+        cls.exe = build / 'check-copy'
+        source = build / 'check-copy.cpp'
+        source.write_text(HARNESS)
+        subprocess.run(['/usr/bin/clang++', '-std=c++20', '-Wall', '-Wextra', '-Werror', '-I',
+                        str(ROOT / 'experiments/native_editor_v1'), str(source), '-o', str(cls.exe)],
+                       check=True, timeout=30, capture_output=True)
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        original = self.root / 'Original'
+        original.mkdir()
+        self.board = original / 'Board.kicad_pcb'
+        self.board.write_bytes(b'saved board')
+        for suffix in ('pro', 'sch', 'dru', 'prl'):
+            self.board.with_suffix('.kicad_' + suffix).write_bytes(('saved ' + suffix).encode())
+        (original / 'LICENSE').write_bytes(b'publisher notice')
+        (original / 'README.md').write_bytes(b'project notes')
+        (original / '~Board.kicad_pcb.lck').write_bytes(b'editor lock')
+        self.manual = self.root / 'current-board'
+        self.manual.write_bytes(b'live board; unrelated current manual edit')
+        self.parent = self.root / 'Approved copies'
+        self.parent.mkdir()
+        self.choice = self.parent / self.board.name
+
+    def call(self, mode='normal', choice=None):
+        return subprocess.run([self.exe, mode, self.board, choice or self.choice, self.manual],
+                              capture_output=True, text=True, timeout=5)
+
+    def test_full_project_keeps_original_names_bytes_and_notices(self):
+        before = {p.name: p.read_bytes() for p in self.board.parent.iterdir()}
+        result = self.call()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        staged = {p.name: p.read_bytes() for p in (self.parent / 'Board').iterdir()}
+        self.assertEqual(staged, {**{k: v for k, v in before.items() if not k.endswith('.lck')},
+                                  self.board.name: self.manual.read_bytes()})
+        self.assertEqual({p.name: p.read_bytes() for p in self.board.parent.iterdir()}, before)
+        self.assertEqual([p.name for p in self.parent.iterdir()], ['Board'])
+        self.assertNotEqual(self.call().returncode, 0)
+
+    def test_collision_after_validation_preserves_even_an_empty_existing_folder(self):
+        result = self.call('race')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('not published', result.stderr)
+        self.assertEqual(list((self.parent / 'Board').iterdir()), [])
+        self.assertEqual(len(list(self.parent.glob('.copperpath-project-*'))), 1)
+
+    def test_partial_failure_reports_the_actual_private_folder_and_no_new_project(self):
+        for mode in ('stale', 'extra', 'changed', 'bad-readback'):
+            with self.subTest(mode=mode):
+                result = self.call(mode)
+                self.assertEqual(result.returncode, 1)
+                self.assertFalse((self.parent / 'Board').exists())
+                stage = Path(result.stderr.splitlines()[-1])
+                self.assertEqual(stage.parent, self.parent)
+                self.assertEqual(stage.stat().st_mode & 0o077, 0)
+                self.assertEqual((stage / 'Board.kicad_pcb').read_bytes(), self.manual.read_bytes())
+                (self.board.parent / 'fp-lib-table').unlink(missing_ok=True)
+
+    def test_changed_name_source_or_symlinked_destination_refuses(self):
+        alias = self.root / 'Alias'
+        alias.symlink_to(self.parent)
+        for path in (self.parent / 'Renamed.kicad_pcb', self.board, alias / self.board.name):
+            with self.subTest(path=path):
+                self.assertEqual(self.call(choice=path).returncode, 1)
+        self.assertEqual(list(self.parent.iterdir()), [])
+
+    def test_unknown_sidecars_and_linked_inputs_refuse_before_creating_files(self):
+        for entry in ('fp-lib-table', 'sym-lib-table', 'library.pretty', 'child.kicad_sch', 'local.step'):
+            with self.subTest(entry=entry):
+                path = self.board.parent / entry
+                path.touch()
+                self.assertEqual(self.call().returncode, 1)
+                path.unlink()
+        rules = self.board.with_suffix('.kicad_dru')
+        rules.unlink()
+        rules.symlink_to(self.manual)
+        self.assertEqual(self.call().returncode, 1)
+        self.assertEqual(list(self.parent.iterdir()), [])
+
+    def test_frozen_publisher_population_when_available(self):
+        fixture = ROOT / '.data/expansion010/push-button-led'
+        if not fixture.is_dir():
+            self.skipTest('Licensed ordinary project is not present in this checkout.')
+        self.board = self.root / 'Publisher copy/PushButtonLed.kicad_pcb'
+        shutil.copytree(fixture, self.board.parent)
+        self.assertEqual(sha256(self.board.read_bytes()).hexdigest(),
+                         'a85c5b499b7803d184ec34ef396746afcd16c0557166bd63d7675beb7b61f7a3')
+        self.choice = self.parent / self.board.name
+        self.manual.write_bytes(self.board.read_bytes())
+        result = self.call()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual({p.name: p.read_bytes() for p in (self.parent / self.board.stem).iterdir()},
+                         {p.name: p.read_bytes() for p in fixture.iterdir()})

@@ -1,0 +1,169 @@
+"""Check the installed editor's captured design. Only the live editor can apply a move."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+if not __package__:
+    sys.path.insert(0, str(ROOT))
+
+from autorouter import native_action, provenance
+from experiments.native_editor_v1 import pcb_label_action, pcb_label_validation, resources
+
+
+MAX_INPUT = pcb_label_action.MAX_BOARD
+SESSION = 'copperpath.editor-session/1'
+
+
+def digest(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def private_dir(path):
+    info = provenance.canonical(path).stat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise native_action.SelectionRefusal('The check needs its private editor session.')
+
+
+def source_files(board):
+    provenance.canonical(board)
+    if board.suffix != '.kicad_pcb' or not board.stem or not board.name.isprintable():
+        raise native_action.SelectionRefusal('Choose a saved KiCad PCB with its matching project and schematic.')
+    if any(os.path.lexists(board.parent / n) for n in ('fp-lib-table','sym-lib-table')):
+        raise native_action.SelectionRefusal('This label check requires the shipped KiCad libraries. Project library tables need separate validation.')
+    files = {}
+    for suffix in ('.kicad_pcb', '.kicad_pro', '.kicad_sch', '.kicad_dru', '.kicad_prl'):
+        path = board.with_suffix(suffix)
+        if suffix in ('.kicad_dru', '.kicad_prl') and not os.path.lexists(path):
+            continue
+        try:
+            files[path.name] = provenance.read_bytes(path, MAX_INPUT)
+        except (OSError, ValueError) as error:
+            raise native_action.SelectionRefusal('Choose a complete saved project with ordinary design files up to 512 KiB each.') from error
+    return files
+
+
+def session_for(job, root=ROOT):
+    private_dir(job)
+    jobs = job.parent
+    session = jobs.parent
+    for p in (jobs, session, session.parent, session.parent.parent):
+        private_dir(p)
+    if (jobs.name != 'native-jobs' or session.parent.name != 'sessions'
+            or not all(re.fullmatch(r'[a-f0-9]{32}', p.name) for p in (job, session))):
+        raise native_action.SelectionRefusal('Start a fresh check from the open editor.')
+    config = json.loads(provenance.read_bytes(session / 'session.json', 8192),
+                        object_pairs_hook=provenance._strict_object)
+    if (type(config) is not dict or set(config) != {'schema','editor','document','saved_sha256','session'}
+            or config['schema'] != SESSION or config['session'] != session.name
+            or config['editor'] not in ('pcbnew','eeschema')):
+        raise native_action.SelectionRefusal('The active editor session could not be identified.')
+    document = provenance.canonical(Path(config['document']))
+    cli = provenance.canonical(root.parent / 'Validation/KiCad.app/Contents/MacOS/kicad-cli')
+    if provenance.file_digest(cli, 128*1024**2)[0] != pcb_label_validation.CLI_SHA256:
+        raise native_action.SelectionRefusal(pcb_label_validation.TOOL_CHANGED)
+    return config, document, cli, session.parent.parent / 'engineering.lock'
+
+
+def check_pcb(job, config, document, cli, lane):
+    files = source_files(document)
+    pins = {name: digest(raw) for name, raw in files.items()}
+    if pins != config['saved_sha256']:
+        raise native_action.SelectionRefusal('Saved project files changed. Reopen the current project before checking another move.')
+    request_path = job / 'request.json'
+    raw = provenance.read_bytes(request_path, 8192)
+    request = json.loads(raw, object_pairs_hook=provenance._strict_object)
+    if (type(request) is not dict or set(request) != {'schema','request','context'}
+            or request['schema'] != 'copperpath.editor-request/1' or type(request['context']) is not dict
+            or type(request['request']) is not str or len(request['request'].encode()) > 128):
+        raise native_action.SelectionRefusal('Select a reference and enter a single direction and distance in millimetres.')
+    context = request['context']
+    if (context.get('document') != str(document) or context.get('saved_sha256') != pins
+            or context.get('operation') != native_action.PCB_LABEL or type(context.get('reference')) is not str
+            or not re.fullmatch(re.escape(str(document)) + r'@[1-9][0-9]{0,19}', str(context.get('instance')))):
+        raise native_action.SelectionRefusal('The request and its saved files belong to different editor states.')
+    snapshot_path = job / 'snapshot.kicad_pcb'
+    captured = provenance.read_bytes(snapshot_path, MAX_INPUT)
+    intent = native_action.local_intent(request['request'], context['reference'])
+
+    def current():
+        return (not os.path.lexists(job/'cancel') and source_files(document) == files
+                and provenance.read_bytes(request_path,8192) == raw
+                and provenance.read_bytes(snapshot_path,MAX_INPUT) == captured)
+
+    with resources.review_lane(job, lane, lambda: resources.measure(job)):
+        action, before, candidate = pcb_label_action.checked_label(captured, files[document.name], context, intent)
+        result = pcb_label_validation.check_label_reports(job,{name:b for name,b in files.items() if name != document.name},
+                                                         document.name,before,candidate,cli=cli,current=current)
+        checked = dict(schema=1,status='checked',request=request,request_sha256=digest(raw),
+                       snapshot_sha256=digest(captured),checked_before_sha256=digest(before),
+                       checked_candidate_sha256=digest(candidate),before=before.decode(),candidate=candidate.decode(),
+                       action=action,plan=dict(ref=action['reference'],uid=action['target_id'],
+                                               from_nm=action['from_iu'],to_nm=action['to_iu']),**result)
+        encoded=(json.dumps(checked,ensure_ascii=False,allow_nan=False,separators=(',',':'))+'\n').encode()
+        if len(encoded) > 2*1024**2:
+            raise native_action.SelectionRefusal('The checked design exceeds the live review limit. Use the saved-project workflow.')
+        # Only publish a complete result from the same stock DRC and schematic-parity tools.
+        with tempfile.NamedTemporaryFile(dir=job, prefix='pending-result-') as stream:
+            stream.write(encoded)
+            stream.flush()
+            if pcb_label_validation.tool_identity(cli) != result['native']['tool_sha256']:
+                raise native_action.SelectionRefusal(pcb_label_validation.TOOL_CHANGED)
+            if not current():
+                raise native_action.SelectionRefusal('The captured request or saved project changed during validation.')
+            os.link(stream.name, job / 'checked-result.json', follow_symlinks=False)
+        return digest(encoded)
+
+
+def main(argv=None):
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--job',type=Path,required=True)
+    p.add_argument('--runtime',type=Path)
+    args=p.parse_args(argv)
+    try:
+        config, document, cli, lane = session_for(args.job)
+        if config['editor'] == 'eeschema':
+            from experiments.native_editor_v1 import schematic_check_worker as sheet
+            session=args.job.parents[1]
+            profile=sheet.InstalledContext(root=ROOT,session=session,document=document,
+                        fixture=ROOT/'examples/owned-placement-routing',cli=cli,lane=lane)
+            return sheet.main(['--job',str(args.job)],installed=profile)
+        if args.runtime != ROOT:
+            raise native_action.SelectionRefusal('The editor and checker belong to different installations.')
+        result=check_pcb(args.job,config,document,cli,lane)
+        print('checked '+result,flush=True)
+        return 0
+    except resources.ReviewHeld as error:
+        print('held '+str(error),flush=True)
+        return 75
+    except native_action.SelectionRefusal as error:
+        message = str(error).replace('“','"').replace('”','"')
+        if not message.isascii() or len(message)>180 or not message.isprintable():
+            message = 'The current selection could not be checked. Review the selected label and the open project.'
+        print('refused '+message,flush=True)
+        return 65
+    except (ValueError, OSError, LookupError, TypeError, RecursionError) as error:
+        # Show only a fixed product message. Project text, keys, paths and native
+        # diagnostics are untrusted and never become status instructions.
+        reason=str(error)
+        safe = ('The saved project changed. Reopen the saved design and select the reference again.'
+                if 'saved' in reason.lower() or 'revision' in reason.lower() else
+                'The label needs a clear direction and distance up to 1 mm. Select a visible, unlocked front reference.'
+                if 'distance' in reason.lower() or 'direction' in reason.lower() else
+                'Existing DRC checks or project rules prevent this move. Review the original design in KiCad.'
+                if 'drc' in reason.lower() or 'rule' in reason.lower() or 'parity' in reason.lower() else
+                'The check stopped before approval. Inspect the current selection and the saved project.')
+        print('refused '+safe,flush=True)
+        return 65
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

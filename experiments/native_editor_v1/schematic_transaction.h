@@ -576,14 +576,26 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicMove( SCH_EDIT_FRAME& aFrame, 
         const std::string hash = Sha256Hex( field->sheetBytes );
         writer.Require( hash.size() == 64, "sheet.sha256" );
         const std::array<int, 2> origin{ from.x, from.y }, destination{ to.x, to.y };
-        const std::string request = nlohmann::json{
+        nlohmann::json request = {
             { "schema", 2 }, { "instruction", aRequest }, { "project", field->project.ToStdString() },
             { "sheet_uuid", field->sheetUuid.ToStdString() },
             { "sheet_path", field->sheetPath.ToStdString() }, { "symbol_uuid", field->symbolUuid.ToStdString() },
             { "reference", field->reference.ToStdString() }, { "snapshot_sha256", hash },
-            { "from_iu", origin }, { "to_iu", destination } }.dump();
+            { "from_iu", origin }, { "to_iu", destination } };
+        wxString operation;
+        if( wxGetEnv( wxS( "COPPERPATH_NATIVE_OPERATION" ), &operation )
+            && operation == wxS( "schematic.reference.translate" ) )
+        {
+            request["schema"] = 3;
+            request["editor_context"] = {
+                { "operation", "schematic.reference.translate" }, { "document", document.ToStdString( wxConvUTF8 ) },
+                { "instance", root->Identity() }, { "sheet", request["sheet_path"] }, { "revision_sha256", hash },
+                { "saved_sha256", nlohmann::json::parse( saved.hashes ) }, { "target_id", request["symbol_uuid"] },
+                { "parent_id", request["sheet_uuid"] }, { "reference", request["reference"] }, { "from_iu", origin }
+            };
+        }
         return PCB_CAPTURE{ { root->Identity(), SYMBOL_ID, std::move( field->sheetBytes ), saved.hashes, aRequest },
-                            "J1", origin, request, destination };
+                            "J1", origin, request.dump(), destination };
     }
     catch( const CAPTURE_REFUSAL& )
     {

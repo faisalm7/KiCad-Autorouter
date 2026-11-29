@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
-import fcntl
 import hashlib
 from importlib.util import module_from_spec, spec_from_file_location
 import json
@@ -23,8 +21,9 @@ SUFFIXES = ('.kicad_pcb', '.kicad_pro', '.kicad_sch')
 GIB = 1024**3
 
 
-class ReviewHeld(ValueError):
-    """No native checker was started because admission did not pass."""
+if not __package__:
+    sys.path.insert(0, str(ROOT))
+from experiments.native_editor_v1.resources import ReviewHeld
 
 
 class MoveClarification(ValueError):
@@ -32,44 +31,13 @@ class MoveClarification(ValueError):
 
 
 def check_resources():
-    from scripts.backup import BackupError, require_headroom
-
-    try:
-        vm = subprocess.check_output(['/usr/bin/vm_stat'], text=True, timeout=3)
-        page = int(re.search(r'page size of (\d+) bytes', vm).group(1))
-        available = page * sum(int(re.search(r'^Pages ' + name + r':\s+(\d+)\.', vm, re.M).group(1))
-                               for name in ('free', 'inactive'))
-        pressure = subprocess.check_output(['/usr/sbin/sysctl', '-n', 'kern.memorystatus_vm_pressure_level'],
-                                           text=True, timeout=3).strip()
-        load, cores = os.getloadavg()[0], os.cpu_count()
-        space = require_headroom(ROOT, GIB, 'In-editor KiCad review')
-    except (AttributeError, BackupError, OSError, subprocess.SubprocessError, ValueError) as error:
-        raise ReviewHeld('Could not verify available resources for this check.') from error
-    return dict(passed=pressure == '1' and available >= 3*GIB and cores is not None and load <= cores,
-                memory_pressure=pressure, available_memory_bytes=available, load=load, load_limit=cores,
-                space=space)
+    from experiments.native_editor_v1.resources import measure
+    return measure(ROOT)
 
 
-@contextmanager
 def native_review_lane(job):
-    """Share the existing exclusive engineering lane through both Native reads."""
-    lock = ROOT / '.runs/quality-experiment.lock'
-    with os.fdopen(os.open(lock, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as lane:
-        identity = os.fstat(lane.fileno())
-        if (not stat.S_ISREG(identity.st_mode) or identity.st_uid != os.getuid()
-                or identity.st_nlink != 1 or identity.st_mode & 0o022):
-            raise ReviewHeld('Could not verify the shared engineering lane.')
-        try:
-            fcntl.flock(lane, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as error:
-            raise ReviewHeld('Another engineering check is running.') from error
-        resources = check_resources()
-        with (job / 'admission.json').open('x', encoding='utf-8') as receipt:
-            json.dump(resources, receipt, indent=2)
-            receipt.write('\n')
-        if not resources['passed']:
-            raise ReviewHeld('This check needs normal memory pressure, 3 GiB available RAM and ordinary CPU load.')
-        yield
+    from experiments.native_editor_v1.resources import review_lane
+    return review_lane(job, ROOT / '.runs/quality-experiment.lock', check_resources)
 
 
 def selected_footprint(core, here, raw, editor_format):

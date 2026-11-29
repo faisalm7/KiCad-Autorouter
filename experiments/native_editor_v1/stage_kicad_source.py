@@ -26,7 +26,7 @@ def stage(source):
             or git('status', '--porcelain')):
         raise ValueError('The isolated source must be the clean official KiCad 10.0.8 revision.')
     headers = dict(editor_pane='native_pane', pcb_move_review='pcb_move_review',
-                   review_gate='review_gate', pcb_capture='pcb_capture',
+                   review_gate='review_gate', pcb_capture='pcb_capture', pcb_project_copy='pcb_project_copy',
                    schematic_capture='schematic_capture', schematic_transaction='schematic_transaction')
     destinations = {ASSETS / (name + '.h'): source / 'include/widgets' / ('copperpath_' + mapped + '.h')
                     for name, mapped in headers.items()}

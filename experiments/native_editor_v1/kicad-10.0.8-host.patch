@@ -51,7 +51,7 @@
  PCB_EDIT_FRAME::~PCB_EDIT_FRAME()
  {
 +    COPPERPATH_NATIVE::Stop( m_auimgr );
-+
++    COPPERPATH_NATIVE::ForgetPcbPolicy( *this );
      // Always ensure that we are unregistered even in a close without graceful doCloseWindow()
      if( GetBoard() )
          Kiway().LocalHistory().UnregisterSaver( GetBoard() );
@@ -60,7 +60,7 @@
                                 PROGRESS_REPORTER* aReporter )
  {
 +    COPPERPATH_NATIVE::DocumentChanging( m_auimgr );
-+
++    COPPERPATH_NATIVE::ForgetPcbPolicy( *this );
      if( m_pcb )
          m_pcb->ClearProject();
 
@@ -92,15 +92,16 @@
      PCB_BASE_EDIT_FRAME::ActivateGalCanvas();
      GetCanvas()->UpdateColors();
      GetCanvas()->Refresh();
-@@ -1638,6 +1681,7 @@
+@@ -1638,6 +1681,8 @@
      // QuasiModal required for Scintilla auto-complete
      if( dlg.ShowQuasiModal() == wxID_OK )
      {
++        COPPERPATH_NATIVE::ForgetPcbPolicy( *this );
 +        COPPERPATH_NATIVE::RulesChanged( m_auimgr );
          // Note: We must synchronise time domain properties before nets and classes, otherwise the updates
          // called by the board listener events are using stale data
          GetBoard()->SynchronizeTuningProfileProperties();
-@@ -2087,6 +2131,8 @@
+@@ -2087,6 +2132,8 @@
 
  void PCB_EDIT_FRAME::OnModify()
  {
@@ -109,7 +110,7 @@
      PCB_BASE_FRAME::OnModify();
      Kiway().LocalHistory().NoteFileChange( GetBoard()->GetFileName() );
      m_ZoneFillsDirty = true;
-@@ -2104,6 +2150,8 @@
+@@ -2104,6 +2151,8 @@
 
  void PCB_EDIT_FRAME::HardRedraw()
  {
@@ -265,7 +266,16 @@
          OnModify();
 --- a/pcbnew/files.cpp
 +++ b/pcbnew/files.cpp
-@@ -485,6 +485,17 @@
+@@ -90,6 +90,8 @@
+ #include <wx/stdpaths.h>
+ #include <wx/ffile.h>
+ #include <wx/filedlg.h>
++#include <filesystem>
++#include <widgets/copperpath_pcb_project_copy.h>
+ #include <wx/txtstrm.h>
+ #include <wx/wfstream.h>
+ #include <wx/zipstrm.h>
+@@ -485,6 +487,17 @@
      wxString   fullFileName( aFileSet[0] );
      wxFileName wx_filename( fullFileName );
      wxString   msg;
@@ -283,7 +293,7 @@
 
      if( Kiface().IsSingle() )
          KIPLATFORM::APP::RegisterApplicationRestart( fullFileName );
-@@ -493,6 +504,11 @@
+@@ -493,6 +506,11 @@
      wxASSERT_MSG( wx_filename.IsAbsolute(), wxT( "Path is not absolute!" ) );
 
      std::unique_ptr<LOCKFILE> lock = std::make_unique<LOCKFILE>( fullFileName );
@@ -295,7 +305,7 @@
 
      if( !lock->Valid() && lock->IsLockedByMe() )
      {
-@@ -620,9 +636,23 @@
+@@ -620,9 +638,23 @@
          Prj().SetReadOnly( !pro.Exists() && !converted );
      }
 
@@ -320,7 +330,7 @@
          CheckForAutosaveFiles( wx_filename.GetPath(), { FILEEXT::KiCadPcbFileExtension } );
 
      if( is_new )
-@@ -786,7 +816,8 @@
+@@ -786,7 +818,8 @@
 
          if( loadedBoard->m_LegacyDesignSettingsLoaded )
          {
@@ -330,7 +340,17 @@
 
              // Before we had a copper edge clearance setting, the edge line widths could be used
              // as a kludge to control them.  So if there's no setting then infer it from the
-@@ -970,6 +1001,12 @@
+@@ -963,6 +996,9 @@
+     if( KISTATUSBAR* statusBar = dynamic_cast<KISTATUSBAR*>( GetStatusBar() ) )
+         statusBar->AddWarningMessages( "load", loadReporter.GetMessages() );
+
++    if( inspecting )
++        COPPERPATH_NATIVE::RememberPcbPolicy( *this );
++
+     return true;
+ }
+
+@@ -970,6 +1006,12 @@
  bool PCB_EDIT_FRAME::SavePcbFile( const wxString& aFileName, bool addToHistory,
                                    bool aChangeProject )
  {
@@ -343,17 +363,45 @@
      // please, keep it simple.  prompting goes elsewhere.
      wxFileName pcbFileName = aFileName;
 
-@@ -1109,6 +1146,15 @@
+@@ -1108,7 +1150,43 @@
+
  bool PCB_EDIT_FRAME::SavePcbCopy( const wxString& aFileName, bool aCreateProject, bool aHeadless )
  {
++    if( COPPERPATH_NATIVE::IsPcbReferenceTask()
++        && wxGetEnv( wxS( "COPPERPATH_NATIVE_INSPECT_SOURCE" ), nullptr ) )
++        return COPPERPATH_NATIVE::SavePcbReferenceProjectCopy( *this, aFileName, aHeadless );
++
      wxFileName pcbFileName( aFileName );
 +    wxString source;
-+    if( wxGetEnv( wxS( "COPPERPATH_NATIVE_INSPECT_SOURCE" ), &source )
-+        && ( pcbFileName.FileExists()
-+             || pcbFileName.GetPathWithSep().StartsWith( wxFileName( source ).GetPathWithSep() ) ) )
++    if( wxGetEnv( wxS( "COPPERPATH_NATIVE_INSPECT_SOURCE" ), &source ) )
++    {
++        namespace fs = std::filesystem;
++        const fs::path name( pcbFileName.GetFullPath().ToStdString( wxConvUTF8 ) );
++        const fs::path origin( wxFileName( source ).GetPath().ToStdString( wxConvUTF8 ) );
++        std::error_code error;
++        const auto folder = fs::canonical( name.parent_path(), error );
++        bool fresh = !error && folder == name.parent_path() && !name.filename().empty();
++        for( auto part = folder; fresh && !part.empty(); part = part.parent_path() )
++        {
++            fresh = part != origin;
++            if( part == part.root_path() )
++                break;
++        }
++        for( const auto* ext : { ".kicad_pcb", ".kicad_pro", ".kicad_sch", ".kicad_dru", ".kicad_prl" } )
++        {
++            auto sibling = name;
++            sibling.replace_extension( ext );
++            const auto state = fs::symlink_status( sibling, error );
++            fresh &= state.type() == fs::file_type::not_found
++                     && ( !error || error == std::errc::no_such_file_or_directory );
++        }
++        if( fresh )
++            source.clear();
++    }
++    if( !source.empty() )
 +    {
 +        if( !aHeadless )
-+            DisplayError( this, wxS( "Choose a new file in another folder for your inspection copy." ) );
++            DisplayError( this, wxS( "Choose a fresh PCB name in another folder. A project there already uses this name, or the folder is protected." ) );
 +        return false;
 +    }
 

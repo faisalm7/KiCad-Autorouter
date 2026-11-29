@@ -1,5 +1,6 @@
 """Bounded KiCad S-expression reader retaining every atom, including unknown fields."""
 import re
+from decimal import Decimal, InvalidOperation
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -158,3 +159,35 @@ def unquote(atom):
         # KiCad uses C-style quote and backslash escaping; do not decode Unicode bytes.
         return re.sub(r'\\(["\\])', r'\1', atom[1:-1])
     return atom
+
+
+def coordinate_units(atom, scale):
+    """Convert a serialized coordinate exactly, independent of ambient decimal precision."""
+    if type(atom) is not str or not 0 < len(atom) <= 128:
+        raise ValueError('bounded numeric atom required')
+    if type(scale) is not int or not 1 <= scale <= 1_000_000:
+        raise ValueError('bounded integer coordinate scale required')
+    try:
+        value = Decimal(atom)
+    except InvalidOperation as exc:
+        raise ValueError('invalid coordinate') from exc
+    if not value.is_finite():
+        raise ValueError('inexact or out-of-range native coordinate')
+    sign, digits, exponent = value.as_tuple()
+    if not any(digits):
+        return 0
+    coefficient = int(''.join(map(str, digits))) * scale
+    if exponent < 0:
+        places = -exponent
+        if places >= len(str(coefficient)):
+            raise ValueError('inexact or out-of-range native coordinate')
+        coefficient, remainder = divmod(coefficient, 10**places)
+        if remainder:
+            raise ValueError('inexact or out-of-range native coordinate')
+    else:
+        if len(str(coefficient)) + exponent > 10:
+            raise ValueError('inexact or out-of-range native coordinate')
+        coefficient *= 10**exponent
+    if coefficient > 2_000_000_000:
+        raise ValueError('inexact or out-of-range native coordinate')
+    return -coefficient if sign else coefficient

@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import argparse
 from collections import deque
+from contextlib import contextmanager
 import ctypes
 from dataclasses import dataclass, field
+import fcntl
 import hashlib
 import json
 import os
@@ -25,6 +27,7 @@ import tempfile
 from scripts.backup import BackupError, require_headroom
 from .native_examples import BUILD, BUILD_HASHES
 from .prepare_native_trial import BUNDLE, ROOT, SOURCE, WX_CONFIG, _build_files
+from . import vendor_staging
 
 
 CONTENTS = Path('Contents')
@@ -112,6 +115,25 @@ def locked_vendor(path):
         raise ValueError('The official 10.0.8 signing or validator identity differs.')
 
 
+def signed_vendor(path):
+    locked_vendor(path)
+    run(['/usr/bin/codesign', '--verify', '--strict', '--deep', '-R', VENDOR_ID, path], timeout=300)
+
+
+@contextmanager
+def clean_source():
+    try:
+        signed_vendor(BUNDLE)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        # A developer may have run the embedded Python and populated __pycache__.
+        # Materialize the original signed distribution without changing that installation.
+        with vendor_staging.original_image(BUNDLE.parent / 'image.dmg.part') as original:
+            signed_vendor(original)
+            yield original
+    else:
+        yield BUNDLE
+
+
 def tree_bytes(root):
     # Bound the copy before the first write. The vendor's signed framework has
     # legitimate relative links, all of which must still resolve within this copy.
@@ -139,6 +161,7 @@ class MachO:
     loads: list[str] = field(default_factory=list)
     rpaths: list[str] = field(default_factory=list)
     identity: str | None = None
+    load_kinds: list[str] = field(default_factory=list)
 
 
 def load_commands(path):
@@ -160,6 +183,7 @@ def load_commands(path):
             result.identity = value
         else:
             result.loads.append(value)
+            result.load_kinds.append(command)
     if not result.loads or not any(v.startswith('/usr/lib/') for v in result.loads):
         raise ValueError(f'{path.name} is not a supported arm64 Mach-O image.')
     return result
@@ -415,12 +439,15 @@ def check_staged_inputs(root, pins):
             raise ValueError(f'The staged KiCad {key} differs from the pinned build.')
 
 
-def stage(app, payload, forecast):
+def stage(app, payload, forecast, *, source):
     work = Path(tempfile.mkdtemp(prefix='.copperpath-incomplete-', suffix='.app', dir=app.parent))
     try:
         vendor = work / STOCK
         vendor.parent.mkdir(parents=True)
-        run(['/bin/cp', '-cRp', BUNDLE, vendor], timeout=600)
+        if source.stat().st_dev == vendor.parent.stat().st_dev:
+            run(['/bin/cp', '-cRp', source, vendor], timeout=600)
+        else:
+            run(['/usr/bin/ditto', source, vendor], timeout=600)
         for dest, src in payload.files.items():
             out = work / dest
             out.parent.mkdir(parents=True, exist_ok=True)
@@ -533,8 +560,7 @@ def verify(app, *, expected_manifest=None):
     vendor = app / STOCK
     if vendor != vendor.resolve(strict=True):
         raise ValueError('The signed validation app must be installed inside the package.')
-    locked_vendor(vendor)
-    run(['/usr/bin/codesign', '--verify', '--strict', '--deep', '-R', VENDOR_ID, vendor], timeout=300)
+    signed_vendor(vendor)
     for dest in manifest['private_images']:
         if dest not in manifest['files']:
             raise ValueError(f'Unbound installed native image: {dest}')
@@ -549,13 +575,194 @@ def verify(app, *, expected_manifest=None):
                 vendor_cdhash=VENDOR_HASH, **verify_children(app))
 
 
+def recover_stage(work, app, retained, manifest_hash):
+    prepare_destination(app)
+    if (work != work.resolve(strict=True) or work.parent != app.parent
+            or not re.fullmatch(r'\.copperpath-incomplete-[a-z0-9_]{8}\.app', work.name)
+            or work.stat().st_uid != os.getuid() or stat.S_IMODE(work.stat().st_mode) != 0o700
+            or not re.fullmatch(r'[a-f0-9]{64}', manifest_hash) or digest(regular(work / MANIFEST)) != manifest_hash
+            or retained.is_relative_to(work) or retained.is_relative_to(app) or retained.is_relative_to(BUNDLE)
+            or retained == app or retained == work):
+        raise ValueError('Select the exact owned unfinished stage, its manifest digest and an outside retention folder.')
+    vendor = work / STOCK
+    if vendor != vendor.resolve(strict=True):
+        raise ValueError('The unfinished stage must contain its own vendor copy.')
+    locked_vendor(vendor)
+    with vendor_staging.original_image(BUNDLE.parent / 'image.dmg.part') as original:
+        signed_vendor(original)
+        rows = vendor_staging.extra_bytecode(original, vendor, retained=retained, manifest_hash=manifest_hash)
+    vendor_staging.preserve(vendor, retained, rows, manifest_hash, publish_new)
+    proof = verify(work, expected_manifest=manifest_hash)
+    publish_new(work, app)
+    return dict(app=str(app), verification=proof, preserved_files=len(rows),
+                preserved_bytes=sum(r['bytes'] for r in rows.values()), retained=str(retained))
+
+
+MODULES = {name: PLUGINS / ('_' + name + '.kiface') for name in EDITORS}
+
+
+def unused_prepared_app(app):
+    if (app != app.resolve(strict=True) or source_profile(app) or app.suffix != '.app'
+            or app.stat().st_uid != os.getuid() or stat.S_IMODE(app.stat().st_mode) != 0o700
+            or any(os.path.lexists(app / CONTENTS / name) for name in ('Info.plist', 'MacOS', '_CodeSignature'))):
+        raise ValueError('Select the owned prepared host before its Finder entry is installed.')
+    proc = subprocess.run(['/usr/sbin/lsof', '-nP', '-t', *(str(app / p) for p in MODULES.values()),
+                           *(str(app / editor_binary(name)) for name in EDITORS)],
+                          capture_output=True, text=True, timeout=12)
+    if proc.returncode != 1 or proc.stdout.strip() or proc.stderr.strip():
+        raise ValueError('The prepared editors must be closed and their files available for installation.')
+
+
+def atomic_prepared_copy(source, destination, expected, retained):
+    # Both generations live outside the app throughout the transaction. A
+    # crash during this temporary copy can leave only a file in that archive.
+    fd, tmp = tempfile.mkstemp(prefix='.install-', dir=retained)
+    os.close(fd)
+    tmp = Path(tmp)
+    run(['/bin/cp', '-cp', source, tmp])
+    if digest(regular(tmp)) != expected:
+        raise ValueError('The preparation copy differs from its recorded hash.')
+    os.replace(tmp, destination)
+
+
+def install_prepared_set(app, retained, note):
+    pairs = [(app / MODULES[role], MODULES[role].name) for role in EDITORS if role in note['sources']]
+    pairs.append((app / MANIFEST, 'host-manifest.json'))
+    for dst, key in pairs:
+        before, after = note['prior'][key], note['proposed'][key]
+        if digest(regular(dst)) not in {before, after}:
+            raise ValueError('The prepared host changed outside this installation transaction.')
+        for generation, expected in (('prior', before), ('proposed', after)):
+            stored = retained / generation / key
+            if stored != stored.resolve(strict=True) or digest(regular(stored)) != expected:
+                raise ValueError('A retained preparation input has changed.')
+    try:
+        for dst, key in pairs:
+            expected = note['proposed'][key]
+            if digest(dst) != expected:
+                atomic_prepared_copy(retained / 'proposed' / key, dst, expected, retained)
+        return verify(app, expected_manifest=note['proposed']['host-manifest.json'])
+    except BaseException as error:
+        # Restore only our recorded generations. An unrelated change is never
+        # overwritten. Recheck the complete original package after restoration.
+        for dst, key in reversed(pairs):
+            current = digest(regular(dst))
+            if current == note['proposed'][key] and current != note['prior'][key]:
+                atomic_prepared_copy(retained / 'prior' / key, dst, note['prior'][key], retained)
+            elif current != note['prior'][key]:
+                raise ValueError('A concurrent change prevents rollback. The original bytes are retained.') from error
+        verify(app, expected_manifest=note['prior']['host-manifest.json'])
+        error.add_note('The prior prepared host was restored and verified.')
+        raise
+
+
+def replace_prepared_modules(app, *, expected_manifest, replacements, retained):
+    """Finish one or both pinned editor modules before making the Finder entry available."""
+    if (not replacements or not replacements.keys() <= MODULES.keys()
+            or not re.fullmatch(r'[a-f0-9]{64}', expected_manifest)):
+        raise ValueError('Choose PCB, schematic or both modules and the measured original manifest.')
+    unused_prepared_app(app)
+    if (not retained.is_absolute() or retained != retained.resolve() or retained.is_relative_to(app)
+            or retained.is_relative_to(BUNDLE)
+            or retained.parent.stat().st_uid != os.getuid() or retained.parent.stat().st_dev != app.stat().st_dev):
+        raise ValueError('Choose a separate private same-volume retention folder.')
+    pins, sources = {'host-manifest.json': expected_manifest}, {}
+    size = 0
+    for role, (source, new_hash, previous) in replacements.items():
+        if (not all(re.fullmatch(r'[a-f0-9]{64}', h) for h in (new_hash, previous))
+                or source != source.resolve(strict=True) or source.is_relative_to(app)
+                or not 0 < regular(source).stat().st_size <= 128 * 1024**2 or digest(source) != new_hash):
+            raise ValueError(f'The {role} compiler input or its recorded hashes differ.')
+        pins[MODULES[role].name] = previous
+        sources[role] = new_hash
+        size += max(source.stat().st_size, (app / MODULES[role]).stat().st_size)
+    space = require_headroom(retained.parent, 4 * size + 16 * 1024**2, 'Finish the prepared native editor modules')
+    fd = os.open(app, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        token = dict(schema=1, device=app.stat().st_dev, inode=app.stat().st_ino, sources=sources, prior=pins)
+        path = retained / 'transaction.json'
+        prior, proposed = retained / 'prior', retained / 'proposed'
+        resume = os.path.lexists(retained)
+        if resume:
+            if (stat.S_IMODE(retained.stat().st_mode) != 0o700 or retained.stat().st_uid != os.getuid()
+                    or path != path.resolve(strict=True) or regular(path).stat().st_size > 4096):
+                raise ValueError('Use a fresh retention directory or the receipt from this exact preparation.')
+            previous_note = json.loads(path.read_bytes())
+            if any(previous_note.get(key) != value for key, value in token.items()):
+                raise ValueError('The retained transaction does not identify this source and prepared host.')
+            # Re-derive the expected replacement from the verified compiler
+            # inputs. An interrupted transaction cannot authenticate itself.
+            generation = Path(tempfile.mkdtemp(prefix='recheck-', dir=retained))
+        else:
+            verify(app, expected_manifest=expected_manifest)
+            retained.mkdir(mode=0o700)
+            prior.mkdir(mode=0o700)
+            proposed.mkdir(mode=0o700)
+            run(['/bin/cp', '-cp', app / MANIFEST, prior / 'host-manifest.json'])
+            for role in replacements:
+                run(['/bin/cp', '-cp', app / MODULES[role], prior / MODULES[role].name])
+            generation = proposed
+        for name, expected in pins.items():
+            original = prior / name
+            if original != original.resolve(strict=True) or digest(regular(original)) != expected:
+                raise ValueError('The retained original module or manifest differs from the launch pins.')
+        manifest = json.loads((prior / 'host-manifest.json').read_bytes())
+        payload = catalog(BUILD, BUNDLE, {r: values[:2] for r, values in replacements.items()}, Path(sys.base_prefix))
+        output = {}
+        for role, (source, new_hash, previous) in replacements.items():
+            module = MODULES[role]
+            if manifest['files'].get(str(module)) != previous:
+                raise ValueError(f'The prior manifest does not bind the specified {role} module.')
+            candidate = generation / module.name
+            shutil.copyfile(source, candidate)
+            candidate.chmod(stat.S_IMODE((prior / module.name).stat().st_mode))
+            if digest(candidate) != new_hash:
+                raise ValueError('The compiler output changed during preparation.')
+            patch_image(candidate, payload.images[module])
+            run(['/usr/bin/codesign', '--verify', '--strict', candidate])
+            if load_commands(candidate) != load_commands(prior / module.name):
+                raise ValueError(f'The new {role} KIFACE has a different installed dependency mapping.')
+            output[module.name] = digest(candidate)
+            manifest['inputs'][role]['module_sha256'] = new_hash
+            manifest['files'][str(module)] = output[module.name]
+        new_manifest = generation / 'host-manifest.json'
+        new_manifest.write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+        output['host-manifest.json'] = digest(new_manifest)
+        note = dict(**token, proposed=output)
+        if resume:
+            if note != previous_note:
+                raise ValueError('The proposed installation differs from the pinned compiler inputs.')
+        else:
+            with path.open('x', encoding='utf-8') as receipt:
+                receipt.write(json.dumps(note, indent=2, sort_keys=True) + '\n')
+                receipt.flush()
+                os.fsync(receipt.fileno())
+        unused_prepared_app(app)
+        proof = install_prepared_set(app, retained, note)
+        return dict(verification=proof, retained=str(retained), modules=note, space=space)
+    finally:
+        os.close(fd)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest='action', required=True)
-    for action in ('plan', 'stage', 'verify'):
+    for action in ('plan', 'stage', 'verify', 'recover-stage', 'replace-prepared-modules'):
         p = actions.add_parser(action)
         p.add_argument('app', type=Path)
-        if action != 'verify':
+        if action == 'replace-prepared-modules':
+            p.add_argument('--manifest-sha256', required=True)
+            p.add_argument('--retain', type=Path, required=True)
+            for flag in ('pcb', 'schematic'):
+                p.add_argument('--' + flag + '-module', type=Path)
+                p.add_argument('--' + flag + '-sha256')
+                p.add_argument('--previous-' + flag + '-sha256')
+        elif action == 'recover-stage':
+            p.add_argument('--incomplete', type=Path, required=True)
+            p.add_argument('--retain', type=Path, required=True)
+            p.add_argument('--manifest-sha256', required=True)
+        elif action != 'verify':
             for flag in ('pcb', 'schematic'):
                 p.add_argument('--' + flag + '-module', type=Path)
                 p.add_argument('--' + flag + '-sha256')
@@ -566,6 +773,20 @@ def main():
     try:
         if args.action == 'verify':
             result = verify(app, expected_manifest=args.manifest_sha256)
+        elif args.action == 'recover-stage':
+            result = recover_stage(args.incomplete.absolute(), app, args.retain.absolute(), args.manifest_sha256)
+        elif args.action == 'replace-prepared-modules':
+            replacements = {}
+            for name, flag in zip(EDITORS, ('pcb', 'schematic')):
+                src = getattr(args, flag + '_module')
+                new_hash = getattr(args, flag + '_sha256')
+                old_hash = getattr(args, 'previous_' + flag + '_sha256')
+                if any((src, new_hash, old_hash)):
+                    if not all((src, new_hash, old_hash)):
+                        raise ValueError(f'Supply the {flag} module and both source and installed hashes.')
+                    replacements[name] = (src.absolute(), new_hash, old_hash)
+            result = replace_prepared_modules(app, expected_manifest=args.manifest_sha256,
+                                              replacements=replacements, retained=args.retain.absolute())
         else:
             prepare_destination(app)
             modules = {}
@@ -575,10 +796,13 @@ def main():
                     raise ValueError(f'Supply both the {flag} module and its exact SHA-256.')
                 if src:
                     modules[name] = (src.absolute(), expected)
-            payload = catalog(BUILD, BUNDLE, modules, Path(sys.base_prefix))
-            result = measure(payload, BUNDLE, app.parent)
             if args.action == 'stage':
-                result = stage(app, payload, result)
+                with clean_source() as source:
+                    payload = catalog(BUILD, source, modules, Path(sys.base_prefix))
+                    result = stage(app, payload, measure(payload, source, app.parent), source=source)
+            else:
+                payload = catalog(BUILD, BUNDLE, modules, Path(sys.base_prefix))
+                result = measure(payload, BUNDLE, app.parent)
         print(json.dumps(result, indent=2))
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, BackupError) as error:
         print(str(error), *getattr(error, '__notes__', ()), sep='\n', file=sys.stderr)

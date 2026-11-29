@@ -13,6 +13,7 @@
 #include <wx/aui/aui.h>
 #include <wx/button.h>
 #include <wx/panel.h>
+#include <wx/scrolwin.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
@@ -43,7 +44,7 @@ struct SELECTION_FACTS
     }
 };
 
-class EDITOR_PANE : public wxPanel
+class EDITOR_PANE : public wxScrolledWindow
 {
 public:
     // The open document remains identifiable when the canvas selection is empty.
@@ -53,7 +54,7 @@ public:
     EDITOR_PANE( wxWindow& aParent, wxWindow& aCanvas, wxString aDocument, READ aRead, VIEW aView,
                  PCB_MOVE_REVIEW::CAPTURE aCapture, PCB_MOVE_REVIEW::APPLY aApply,
                  const wxString& aFieldCommand, bool aInspectOtherBoards ) :
-            wxPanel( &aParent ),
+            wxScrolledWindow( &aParent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL | wxTAB_TRAVERSAL ),
             m_canvas( aCanvas ),
             m_document( std::move( aDocument ) ),
             m_read( std::move( aRead ) ),
@@ -62,6 +63,10 @@ public:
     {
         wxBoxSizer* layout = new wxBoxSizer( wxVERTICAL );
         int pad = FromDIP( 10 );
+        SetScrollRate( 0, FromDIP( 12 ) );
+        m_project = new wxStaticText( this, wxID_ANY, wxFileName( m_document ).GetName() );
+        m_project->SetFont( m_project->GetFont().Bold().Larger() );
+        layout->Add( m_project, 0, wxLEFT | wxRIGHT | wxTOP, pad );
         if( aInspectOtherBoards )
         {
             m_inspection = new wxStaticText( this, wxID_ANY, wxS( "Live PCB · inspection only" ) );
@@ -141,7 +146,7 @@ public:
             m_assignments->Hide();
             m_inspection->Hide();
         }
-        m_selection->SetLabelText( wxS( "Select one item on the prepared design." ) );
+        m_selection->SetLabelText( wxS( "Select an item on the canvas." ) );
         m_position->SetLabelText( wxEmptyString );
         Layout();
     }
@@ -183,6 +188,7 @@ private:
         {
             DocumentChanging();
             m_lastDocument = document;
+            m_project->SetLabelText( document.IsEmpty() ? wxS( "No open design" ) : wxFileName( document ).GetName() );
             if( m_move )
             {
                 m_move->Enable( !outside );
@@ -194,7 +200,7 @@ private:
                 m_selection->SetLabelText( wxS( "Select a footprint, pad, trace or via." ) );
             }
             else if( outside )
-                m_selection->SetLabelText( wxS( "Return to the prepared design to use this pane." ) );
+                m_selection->SetLabelText( wxS( "Reopen this design in Copperpath to check changes." ) );
             Layout();
         }
         if( outside && !inspect )
@@ -227,7 +233,7 @@ private:
         else
         {
             m_selection->SetLabel( inspect ? wxS( "Select a footprint, pad, trace or via." )
-                                           : wxS( "Select one item on the prepared design." ) );
+                                           : wxS( "Select an item on the canvas." ) );
             m_position->SetLabel( wxEmptyString );
         }
 
@@ -320,6 +326,7 @@ private:
     VIEW                           m_view;
     wxTimer                        m_timer;
     wxStaticText*                  m_selection;
+    wxStaticText*                  m_project;
     wxStaticText*                  m_position;
     wxButton*                      m_locate;
     PCB_MOVE_REVIEW*               m_move = nullptr;

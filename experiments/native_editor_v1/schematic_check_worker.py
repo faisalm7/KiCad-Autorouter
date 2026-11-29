@@ -7,6 +7,7 @@ A checked result contains both exact sheet digests, candidate bytes and both nat
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 import hashlib
 import json
 import math
@@ -23,8 +24,10 @@ if not __package__:  # The pane can launch the installed worker by absolute path
 
 from autorouter import provenance, runner, sexpr
 from experiments.native_editor_v1 import prepare_pcb_probe as host
+from experiments.native_editor_v1 import resources
 from experiments.native_editor_v1 import schematic_field_review as field
-from experiments.native_editor_v1.review_move import ReviewHeld, native_review_lane
+from experiments.native_editor_v1.resources import ReviewHeld
+from experiments.native_editor_v1.validation_sandbox import with_read_denials
 
 
 SHEET = field.PROJECT + '.kicad_sch'
@@ -38,10 +41,9 @@ SAVED = {  # examples/owned-placement-routing/provenance.json
     field.PROJECT + '.kicad_pcb': '3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068',
 }
 CLI = host.BUNDLE / 'Contents/MacOS/kicad-cli'
-TOOL_PINS = {
-    CLI: '91c839356ea59f531a61bcfeb21cec23afa3361cb6471ed42cebb2d85aa24c4d',
-    host.BUNDLE / 'Contents/PlugIns/_eeschema.kiface': '0bb15e8595a5e5730b051fb29e976d5617562db1c9ca2b8c964777b6eca7625f',
-}
+CLI_SHA256 = '91c839356ea59f531a61bcfeb21cec23afa3361cb6471ed42cebb2d85aa24c4d'
+SCHEMATIC_MODULE_SHA256 = '0bb15e8595a5e5730b051fb29e976d5617562db1c9ca2b8c964777b6eca7625f'
+TOOL_PINS = {CLI: CLI_SHA256, host.BUNDLE / 'Contents/PlugIns/_eeschema.kiface': SCHEMATIC_MODULE_SHA256}
 ROOT_TOKENS = {'version', 'generator', 'generator_version', 'uuid', 'paper', 'title_block',
                'lib_symbols', 'symbol', 'global_label', 'sheet_instances', 'embedded_fonts'}
 SANDBOX = ('(version 1)(allow default)(deny network*)(deny file-write*)'
@@ -68,6 +70,8 @@ REFUSALS = {
     'stale': 'The captured sheet, saved project or move request changed.',
     'cancelled': 'The schematic check was cancelled.',
     'timeout': 'The schematic check exceeded its wall-time budget.',
+    'installed': 'The open sheet is outside the installed example session. Reopen the schematic example.',
+    'fixture': 'The installed schematic example differs from its verified files. Repair the installation.',
 }
 
 
@@ -89,6 +93,48 @@ def private_dir(path):
     info = provenance.canonical(path).lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise ValueError('Use private, owned directories for schematic checks.')
+
+
+def native_review_lane(job):
+    return resources.review_lane(job, host.ROOT / '.runs/quality-experiment.lock', lambda: resources.measure(host.ROOT))
+
+
+@dataclass(frozen=True)
+class InstalledContext:
+    """Bindings from the installed launcher. The request cannot supply paths or tool pins."""
+    root: Path
+    session: Path
+    document: Path
+    fixture: Path
+    cli: Path
+    lane: Path
+
+    def verify(self, job):
+        for path in (self.root, self.session, self.document, self.fixture, self.cli, self.lane, job):
+            provenance.canonical(path)
+        if (self.root != Path(__file__).resolve().parents[2]
+                or self.root.parts[-3:] != ('Contents', 'Resources', 'Copperpath')
+                or self.root.parents[2].suffix != '.app'
+                or self.session.is_relative_to(self.root.parents[2])
+                or self.cli != self.root.parent / 'Validation/KiCad.app/Contents/MacOS/kicad-cli'
+                or self.fixture != self.root / 'examples/owned-placement-routing'
+                or self.session.parent.name != 'sessions' or self.lane != self.session.parents[1] / 'engineering.lock'
+                or self.document != self.session / 'inspection' / SHEET
+                or job.parent != self.session / 'native-jobs'):
+            raise ValueError(REFUSALS['installed'])
+        for directory in (self.session.parents[1], self.session.parent, self.session, self.document.parent, job.parent, job):
+            private_dir(directory)
+        # The installed source's filename may differ from its session copy. Each of
+        # the three roles must still resolve exactly once to the original fixture bytes.
+        pins = {}
+        with os.scandir(provenance.canonical(self.fixture / 'source')) as entries:
+            for entry in entries:
+                role = field.PROJECT + Path(entry.name).suffix
+                if role not in SAVED or role in pins or not entry.is_file(follow_symlinks=False):
+                    raise ValueError(REFUSALS['fixture'])
+                pins[role] = provenance.file_digest(Path(entry.path), SHEET_LIMIT)[0]
+        if pins != SAVED:
+            raise ValueError(REFUSALS['fixture'])
 
 
 def saved_project(directory):
@@ -194,11 +240,12 @@ def plan(before, request_raw):
     return request, candidate, exact
 
 
-def tool_identity():
-    for path, expected in TOOL_PINS.items():
+def tool_identity(cli=CLI):
+    pins = TOOL_PINS if cli == CLI else {cli: CLI_SHA256, cli.parents[1] / 'PlugIns/_eeschema.kiface': SCHEMATIC_MODULE_SHA256}
+    for path, expected in pins.items():
         if provenance.file_digest(path, 128 * 1024**2)[0] != expected:
             raise ValueError(REFUSALS['tools'])
-    return {p.name: pin for p, pin in TOOL_PINS.items()}
+    return {p.name: pin for p, pin in pins.items()}
 
 
 def _write_new(path, raw):
@@ -269,7 +316,8 @@ def _findings(observation):
     return dict(summary=summary, details='\n'.join(lines))
 
 
-def _native(work, files, before, after, current):
+def _native(work, files, before, after, current, *, cli=CLI, installed_profile=False):
+    sandbox_options, sandbox_profile = with_read_denials(SANDBOX)
     work.mkdir(mode=0o700)
     for name in ('config', 'cache', 'documents', 'third-party', 'home', 'tmp', 'source', 'candidate'):
         (work / name).mkdir(mode=0o700)
@@ -280,7 +328,15 @@ def _native(work, files, before, after, current):
         do_not_show_again=dict(data_collection_prompt=True, update_check_prompt=True),
         system=dict(enable_sentry_reporting=False))))
     env = host.editor_environment(work)
-    stock = host.BUNDLE / 'Contents/SharedSupport'
+    stock = cli.parents[1] / 'SharedSupport'
+    tables = {}
+    if installed_profile:
+        for name in ('sym-lib-table', 'fp-lib-table'):
+            raw = provenance.read_bytes(stock / 'template' / name, 128 * 1024)
+            if not raw:
+                raise ValueError(REFUSALS['tools'])
+            _write_new(config_dir / name, raw)
+            tables[name] = raw
     env.update(HOME=str(work / 'home'), TMPDIR=str(work / 'tmp'), LC_ALL='C',
                PATH='/usr/bin:/bin:/usr/sbin:/sbin', KICAD10_SYMBOL_DIR=str(stock / 'symbols'),
                KICAD10_FOOTPRINT_DIR=str(stock / 'footprints'))
@@ -291,6 +347,9 @@ def _native(work, files, before, after, current):
 
     def inputs():
         current()
+        if any(provenance.read_bytes(directory / name, 128 * 1024) != raw
+               for name, raw in tables.items() for directory in (config_dir, stock / 'template')):
+            raise ValueError(REFUSALS['tools'])
         for phase, contents in staged.items():
             directory = work / phase
             if (set(os.listdir(directory)) != set(contents)
@@ -298,7 +357,7 @@ def _native(work, files, before, after, current):
                 raise ValueError('A detached schematic, project, rule input or directory entry changed.')
 
     prefix = ['/usr/bin/sandbox-exec', '-D', 'WORK=' + str(work), '-D', 'SOURCE=' + str(work / 'source'),
-              '-D', 'CANDIDATE=' + str(work / 'candidate'), '-p', SANDBOX, str(CLI)]
+              '-D', 'CANDIDATE=' + str(work / 'candidate'), *sandbox_options, '-p', sandbox_profile, str(cli)]
     deadline = runner.elapsed_time() + 90
     observations = {}
     for phase, contents in staged.items():
@@ -327,6 +386,8 @@ def _native(work, files, before, after, current):
         observed = field.native_observation(contents[SHEET], sheet, outputs['netlist'], outputs['erc'])
         _complete_erc(observed['erc'])
         observations[phase] = dict(observation=observed, sha256={k: digest(v) for k, v in outputs.items()})
+        if tables:
+            observations[phase]['shipped_tables_sha256'] = {name: digest(raw) for name, raw in tables.items()}
     if observations['source']['observation'] != observations['candidate']['observation']:
         raise ValueError(REFUSALS['native'])
     inputs()
@@ -340,11 +401,40 @@ def _native(work, files, before, after, current):
     return observations
 
 
-def check(job):
-    if (not job.is_relative_to(host.ROOT / '.runs') or job.parent.name != 'native-jobs'
-            or not re.fullmatch(r'[0-9a-f]{32}', job.name)):
+def installed_plan(before, request_raw, document, files):
+    from autorouter import native_action
+    request = json.loads(request_raw, object_pairs_hook=provenance._strict_object)
+    if type(request) is not dict or request.get('schema') != 3 or type(request.get('editor_context')) is not dict:
+        raise ValueError(REFUSALS['identity'])
+    context = request['editor_context']
+    legacy = {key: val for key, val in request.items() if key != 'editor_context'}
+    legacy['schema'] = 2
+    _, candidate, exact = plan(before, _json(legacy))
+    intent = native_action.local_intent(request['instruction'], field.REFERENCE)
+    action = native_action.proposal(context, intent)
+    if (action['operation'] != native_action.SCHEMATIC_LABEL or action['document'] != str(document)
+            or not re.fullmatch(re.escape(str(document)) + r'@[1-9][0-9]{0,19}', action['instance'])
+            or action['sheet'] != field.SHEET_PATH or action['parent_id'] != field.SHEET_UUID
+            or action['target_id'] != field.SYMBOL_UUID or action['reference'] != field.REFERENCE
+            or action['revision_sha256'] != digest(before) or action['saved_sha256'] != {n: digest(b) for n,b in files.items()}
+            or action['from_iu'] != request['from_iu'] or action['to_iu'] != exact['to_iu']):
+        raise ValueError(REFUSALS['identity'])
+    return request, candidate, exact, action
+
+
+def check(job, *, installed: InstalledContext | None = None):
+    if job.parent.name != 'native-jobs' or not re.fullmatch(r'[0-9a-f]{32}', job.name):
         raise ValueError('Use a private schematic job in the owned trial.')
     trial = job.parents[1]
+    if installed is None:
+        if not job.is_relative_to(host.ROOT / '.runs'):
+            raise ValueError('Use a private schematic job in the owned trial.')
+        cli = CLI
+        lane = native_review_lane(job)
+    else:
+        installed.verify(job)
+        cli = installed.cli
+        lane = resources.review_lane(job, installed.lane, lambda: resources.measure(installed.session))
     for directory in (trial, job.parent, job):
         private_dir(directory)
     if os.path.lexists(job / 'cancel'):
@@ -370,23 +460,33 @@ def check(job):
             raise ValueError(REFUSALS['stale'])
 
     current()
-    request, candidate, exact = plan(before, request_raw)
-    with native_review_lane(job):
+    action = None
+    if installed is None:
+        request, candidate, exact = plan(before, request_raw)
+    else:
+        request, candidate, exact, action = installed_plan(before, request_raw, installed.document, files)
+    with lane:
         current()
-        tools = tool_identity()
+        tools = tool_identity(cli)
         subprocess.run(['/usr/bin/codesign', '--verify', '--strict', '-R',
                         '=anchor apple generic and certificate leaf[subject.OU] = "9FQDHNY6U2" and identifier "kicad-cli"',
-                        str(CLI)], check=True, timeout=10, capture_output=True)
-        native = _native(job / 'native', files, before, candidate, current)
+                        str(cli)], check=True, timeout=10, capture_output=True)
+        native = _native(job / 'native', files, before, candidate, current, cli=cli, installed_profile=installed is not None)
         findings = _findings(native['source']['observation'])
-        if tool_identity() != tools:
+        if tool_identity(cli) != tools:
             raise ValueError('The checked KiCad executables changed.')
+        if installed is not None:
+            installed.verify(job)
         current()
         result = dict(schema=1, status='checked', document=str(source / SHEET), request=request,
                       request_sha256=digest(request_raw), snapshot_sha256=digest(before),
                       checked_before_sha256=digest(before), checked_candidate_sha256=digest(candidate),
                       candidate=candidate.decode('utf-8'), plan=exact, native=native, findings=findings, tool_sha256=tools,
                       saved_inputs_sha256={k: digest(v) for k, v in files.items()})
+        if installed is not None:
+            result['action'] = action
+            result['installed'] = dict(session=str(installed.session), document=str(installed.document),
+                                       cli=str(cli), fixture_sha256=dict(SAVED))
         payload = _json(result)
         if len(payload) > OUTPUT_LIMIT:
             raise ValueError('The complete result exceeds the native handoff limit.')
@@ -405,14 +505,14 @@ def _known_reason(error, allowed, fallback):
     return reason if type(reason) is str and len(reason) < STATUS_LIMIT and reason in allowed else fallback
 
 
-def main(argv=None):
+def main(argv=None, *, installed: InstalledContext | None = None):
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False, exit_on_error=False)
     parser.add_argument('--job', type=Path)
     try:
         args, unknown = parser.parse_known_args(argv)
         if args.job is None or unknown:
             raise ValueError('Invalid worker arguments.')
-        result = check(args.job)
+        result = check(args.job, installed=installed)
         # The file is writable after publication. Authenticate the exact in-memory result
         # that passed the check, including findings, before the editor reads that file.
         record, code = 'checked ' + digest(_json(result)), 0

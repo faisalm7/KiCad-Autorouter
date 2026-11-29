@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 import re
 
-from autorouter import placement_transform, provenance, schematic_classes, schematic_hierarchy, sexpr
+from autorouter import provenance, schematic_classes, schematic_hierarchy, sexpr
 
 
 PROJECT = "owned-placement-ordinary"
@@ -39,7 +39,7 @@ def _position(item):
     for atom in at[1:3]:
         if type(atom) is not str or not re.fullmatch(r"-?[0-9]+(?:\.[0-9]+)?", atom):
             raise ValueError("Expected a serialized decimal coordinate.")
-    point = tuple(placement_transform.nm(atom, IU_PER_MM) for atom in at[1:3])
+    point = tuple(sexpr.coordinate_units(atom, IU_PER_MM) for atom in at[1:3])
     return at, point
 
 
@@ -126,7 +126,7 @@ def _direct_contacts(tree, components):
         at = sexpr.one(marker, "at")
         if at is None or len(at) != 3:
             raise ValueError("Malformed no-connect marker.")
-        if tuple(placement_transform.nm(v, IU_PER_MM) for v in at[1:]) in contacts:
+        if tuple(sexpr.coordinate_units(v, IU_PER_MM) for v in at[1:]) in contacts:
             raise ValueError("No-connect marker on a required contact.")
 
 

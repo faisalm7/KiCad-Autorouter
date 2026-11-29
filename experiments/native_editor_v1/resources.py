@@ -1,0 +1,71 @@
+"""Shared resource admission for detached native checks on macOS."""
+from contextlib import contextmanager
+import fcntl
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+
+
+GIB = 1024**3
+
+
+class ReviewHeld(ValueError):
+    """The native check cannot start within the configured limits."""
+
+
+SPACE_RESERVE = 3 * 1024 ** 3
+
+
+def headroom(root, peak_bytes, operation, *, reserve=SPACE_RESERVE):
+    """A prospective temporary-allocation forecast, never an increased quota."""
+    if type(peak_bytes) is not int or peak_bytes < 0:
+        raise ValueError('Invalid peak temporary-space forecast')
+    free = shutil.disk_usage(root).free
+    required = peak_bytes + reserve
+    plan = {'operation': operation, 'available_bytes': free,
+            'peak_temporary_bytes': peak_bytes, 'reserve_bytes': reserve,
+            'required_free_bytes': required, 'guarantee': 'forecast, not filesystem reservation'}
+    if free < required:
+        raise ValueError('Insufficient headroom for ' + operation + ': ' + json.dumps(plan, sort_keys=True))
+    return plan
+
+
+def measure(volume):
+    try:
+        vm = subprocess.check_output(['/usr/bin/vm_stat'], text=True, timeout=3)
+        page = int(re.search(r'page size of (\d+) bytes', vm).group(1))
+        available = page * sum(int(re.search(r'^Pages ' + name + r':\s+(\d+)\.', vm, re.M).group(1))
+                               for name in ('free', 'inactive'))
+        pressure = subprocess.check_output(['/usr/sbin/sysctl', '-n', 'kern.memorystatus_vm_pressure_level'],
+                                           text=True, timeout=3).strip()
+        load, cores = os.getloadavg()[0], os.cpu_count()
+        space = headroom(volume, GIB, 'In-editor KiCad review')
+    except (AttributeError, OSError, subprocess.SubprocessError, ValueError) as error:
+        raise ReviewHeld('Could not verify available resources for this check.') from error
+    return dict(passed=pressure == '1' and available >= 3*GIB and cores is not None and load <= cores,
+                memory_pressure=pressure, available_memory_bytes=available, load=load, load_limit=cores,
+                space=space)
+
+
+@contextmanager
+def review_lane(job, lock, sample):
+    """Share the existing exclusive engineering lane through both Native reads."""
+    with os.fdopen(os.open(lock, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as lane:
+        identity = os.fstat(lane.fileno())
+        if (not stat.S_ISREG(identity.st_mode) or identity.st_uid != os.getuid()
+                or identity.st_nlink != 1 or identity.st_mode & 0o022):
+            raise ReviewHeld('Could not verify the shared engineering lane.')
+        try:
+            fcntl.flock(lane, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise ReviewHeld('Another engineering check is running.') from error
+        resources = sample()
+        with (job / 'admission.json').open('x', encoding='utf-8') as receipt:
+            json.dump(resources, receipt, indent=2)
+            receipt.write('\n')
+        if not resources['passed']:
+            raise ReviewHeld('This check needs normal memory pressure, 3 GiB available RAM and ordinary CPU load.')
+        yield

@@ -1,14 +1,16 @@
 """Offline controls for the detached DRC handoff. The editor trial runs the real CLI."""
 import copy
+from contextlib import nullcontext
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from autorouter import drc_report, pipeline
-from experiments.native_editor_v1 import pcb_label_validation as check
+from autorouter import drc_report, native_action, pipeline
+from experiments.native_editor_v1 import installed_worker, pcb_label_validation as check
 
 
 def warning(uid='03000000-0000-0000-0000-000000000003'):
@@ -34,8 +36,15 @@ class LabelReports(unittest.TestCase):
         self.root = Path(temp.name).resolve()
         contents = self.root / 'KiCad.app/Contents'
         self.cli = contents / 'MacOS/kicad-cli'
-        self.cli.parent.mkdir(parents=True)
-        self.cli.write_bytes(b'test stub')
+        self.tools = []
+        tool_pins = {}
+        for relative in check.TOOL_PINS:
+            path = contents / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            raw = ('test fixture ' + relative).encode()
+            path.write_bytes(raw)
+            self.tools.append(path)
+            tool_pins[relative] = sha256(raw).hexdigest()
         self.support = contents / 'SharedSupport'
         templates = self.support / 'template'
         templates.mkdir(parents=True)
@@ -65,6 +74,7 @@ class LabelReports(unittest.TestCase):
         self.override_exit = None
         self.after = lambda cwd: None
         self.addCleanup(patch.stopall)
+        patch.object(check, 'TOOL_PINS', tool_pins).start()
         patch.object(check, 'TABLES', pins).start()
         patch.object(check.runner, 'run', side_effect=self.fake_process).start()
 
@@ -104,6 +114,8 @@ class LabelReports(unittest.TestCase):
             self.assertIn(word, result['findings']['details'])
         self.assertNotEqual(native['source']['report_sha256'], native['candidate']['report_sha256'])
         self.assertEqual(native['source']['normalized'], native['candidate']['normalized'])
+        self.assertEqual(set(native['tool_sha256']), {'kicad-cli', '_pcbnew.kiface', '_eeschema.kiface'})
+        self.assertEqual(native['tool_sha256'], {p.name: sha256(p.read_bytes()).hexdigest() for p in self.tools})
         self.assertEqual(set(native['project_files_sha256']), set(self.project))
         self.assertEqual(set(native['shipped_libraries_sha256']), {'footprints/Test.pretty/R.kicad_mod', 'symbols/Device.kicad_sym'})
         for (argv, cwd, env, limits), board in zip(self.calls, (self.board, self.candidate), strict=True):
@@ -125,6 +137,66 @@ class LabelReports(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.run_check(job=job)
 
+    def test_substituted_validator_refuses_before_any_drc(self):
+        for path in self.tools:
+            with self.subTest(path=path.name):
+                original = path.read_bytes()
+                path.write_bytes(original + b'-changed')
+                try:
+                    job = self.job()
+                    with self.assertRaisesRegex(native_action.SelectionRefusal, 'validator changed'):
+                        self.run_check(job=job)
+                    self.assertEqual(self.calls, [])
+                    self.assertFalse((job / 'native').exists())
+                finally:
+                    path.write_bytes(original)
+
+    def test_installed_worker_rechecks_all_three_tools_at_publication(self):
+        design = self.root / 'saved'
+        design.mkdir()
+        document = design / 'Board.kicad_pcb'
+        parent = 'a05af751-8972-459b-8f91-a62fbe0bfbf6'
+        field = '794b11f3-f65a-4c8b-8c5d-bf081b22d730'
+        header = '(version 20260206) (generator "pcbnew") (generator_version "10.0")'
+        board = (f'(kicad_pcb {header} (footprint "Test:R" (layer "F.Cu") (uuid "{parent}") (at 10 0) '
+                 f'(property "Reference" "R1" (at 1 2) (layer "F.SilkS") (uuid "{field}"))))').encode()
+        capture = board.replace(b'(footprint "Test:R" ', f'(footprint "Test:R" {header} '.encode())
+        saved = {**self.project, document.name: board}
+        for filename, raw in saved.items():
+            (design / filename).write_bytes(raw)
+        config = dict(saved_sha256={name: sha256(raw).hexdigest() for name, raw in saved.items()})
+        context = dict(operation=native_action.PCB_LABEL, document=str(document), instance=f'{document}@123',
+                       sheet=None, parent_id=parent, target_id=field, reference='R1', from_iu=[11_000_000, 2_000_000],
+                       revision_sha256=sha256(capture).hexdigest(), **config)
+        request = dict(schema='copperpath.editor-request/1', request='Nudge R1 left by 0.25 mm', context=context)
+        for changed in (None, *self.tools):
+            with self.subTest(tool=changed and changed.name):
+                job = self.job()
+                (job / 'request.json').write_text(json.dumps(request))
+                (job / 'snapshot.kicad_pcb').write_bytes(capture)
+                result = job / 'checked-result.json'
+                self.calls.clear()
+                with patch.object(installed_worker.resources, 'review_lane', return_value=nullcontext()):
+                    if changed is None:
+                        digest = installed_worker.check_pcb(job, config, document, self.cli, self.root / 'lane')
+                        receipt = result.read_bytes()
+                        self.assertEqual(sha256(receipt).hexdigest(), digest)
+                        self.assertEqual(json.loads(receipt)['native']['tool_sha256'], check.tool_identity(self.cli))
+                    else:
+                        original = changed.read_bytes()
+                        def substitute(cwd):
+                            if cwd.name == 'candidate':
+                                changed.write_bytes(original + b'-changed')
+                        self.after = substitute
+                        try:
+                            with self.assertRaisesRegex(native_action.SelectionRefusal, 'validator changed'):
+                                installed_worker.check_pcb(job, config, document, self.cli, self.root / 'lane')
+                            self.assertFalse(result.exists())
+                        finally:
+                            changed.write_bytes(original)
+                self.assertEqual([cwd.name for _, cwd, _, _ in self.calls], ['source', 'candidate'])
+                self.assertEqual(list(job.glob('pending-result-*')), [])
+
     def test_changed_affected_object_duplicate_count_ignored_check_or_severity_refuses(self):
         mutations = [
             lambda r: r['violations'][0]['items'][0].update(uuid='99000000-0000-0000-0000-000000000009'),
@@ -140,6 +212,19 @@ class LabelReports(unittest.TestCase):
                 mutate(self.reports['candidate'])
                 with self.assertRaisesRegex(ValueError, 'changes native DRC'):
                     self.run_check()
+
+    def test_qualification_denials_reach_both_drc_runs(self):
+        roots = ['/opt/homebrew', '/Users/test/Development checkout']
+        with patch.dict(os.environ, {'COPPERPATH_TEST_DENIED_ROOTS': json.dumps(roots)}):
+            self.run_check()
+        self.assertEqual(len(self.calls), 2)
+        for argv, _, env, _ in self.calls:
+            for index, root in enumerate(roots):
+                self.assertIn(f'DENY_READ_{index}={root}', argv)
+            profile = argv[argv.index('-p') + 1]
+            self.assertTrue(profile.startswith(check.SANDBOX))
+            self.assertIn('(deny file-read*', profile)
+            self.assertNotIn('COPPERPATH_TEST_DENIED_ROOTS', env)
 
     def test_equal_blocked_excluded_unknown_or_unbound_findings_cannot_pass(self):
         for mutate in (

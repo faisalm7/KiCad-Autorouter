@@ -1,0 +1,81 @@
+{
+  "scope": "First installed two-label delivery on this Mac",
+  "platform": "macOS arm64; KiCad 10.0.8",
+  "signature": "local ad hoc signing",
+  "private_interpreter": "3.11.9",
+  "host_manifest_sha256": "b664516024a4c187d4c22af478b3806e6fbd568116ea1d162d2aec8db815c58e",
+  "edition_sha256": "bb9c85b4cf182709425e5ac8aff2b2a6bb5797d04ce39f6cde72830c37353c88",
+  "finder_entry_sha256": "addbbc250fe22ffd489998b90df880c56e9e5fb85b9a374ca306e46a157fca3a",
+  "development_checkout_and_homebrew_denied_to_installed_editor": true,
+  "documented_limits": [
+    "Same Mac. Independent installation, Developer ID signing and notarization remain unqualified.",
+    "The native PCB task moved two reference labels. The saved-project routing and placement workspace remains a different workflow.",
+    "Native schematic labels, wiring, and electrical behavior have separate qualifications."
+  ],
+  "pcb": {
+    "task": "Align R2 and C1 front-silkscreen reference labels at X 28.25 mm",
+    "publisher_family": "MIT PushButtonLed, previously studied",
+    "separate_manual_edit": "Title block comment 1: Assembly review pending",
+    "first_check_seconds": 4.802,
+    "revised_check_seconds": 4.18,
+    "second_check_seconds": 4.499,
+    "second_apply_and_observed_readback_seconds": 0.28,
+    "native_undo_before_exact": true,
+    "native_redo_after_exact": true,
+    "first_preview_withdrawn_on_revision": true,
+    "second_move_in_same_editor_process": true,
+    "second_move_used_ordinary_direction_and_distance": true,
+    "project_copy_publication_and_visible_result_seconds": 0.3,
+    "first_launch_through_save_observed_seconds": 551.891,
+    "logged_operator_actions_through_save": 23,
+    "operator_measurement": "Software operator. Includes UI observation and automation interruptions. The title check waited for a window name without KiCad’s Read Only marker. The readback after Redo initially missed a wrapped line; the existing result was observed without issuing Redo again. Some low-level folder and direction keys are grouped; this is a logged action count, not a human usability result.",
+    "manual_board_corrections": 0,
+    "native_source_and_candidate_findings": {
+      "unconnected": 0,
+      "warnings": 0,
+      "ignored_check_types": 5
+    },
+    "whole_project_readback": {
+      "method": "Independent full KiCad syntax-tree comparison to publisher source plus two exact specified label offsets and the separate Page Settings comment. Only the order of whole top-level segments was canonicalized by unique UUID. Every geometry and field within each segment compared exactly.",
+      "source_sha256": "a85c5b499b7803d184ec34ef396746afcd16c0557166bd63d7675beb7b61f7a3",
+      "delivered_sha256": "4f0a69371d574ce2a111be3db396d368c8242be65d7b8b7ff18e50fea26756f4",
+      "entire_design_equal_under_declared_changes": true,
+      "anchors_mm": {
+        "R2": [
+          "28.25",
+          "38"
+        ],
+        "C1": [
+          "28.25",
+          "42"
+        ]
+      },
+      "source_files_unchanged": true,
+      "destination_files": [
+        "LICENSE",
+        "PushButtonLed.kicad_pcb",
+        "PushButtonLed.kicad_pro",
+        "PushButtonLed.kicad_sch",
+        "README.md"
+      ],
+      "verbatim_sidecars": 4,
+      "copper": {
+        "segment": 30,
+        "arc": 0,
+        "via": 0,
+        "zone": 1
+      },
+      "project_settings_sha256": "186a7d811ca4bf09afa7c286ce0773deb0d8ca4a6404a530658ee664e69d23e0",
+      "checked_candidate_sha256": "9ffe1805e6e28c4ac5b8c5f173a00506633c352e1584f9524126a797e7f058f7"
+    }
+  },
+  "secondary_admission": {
+    "source_sha256": "4976024a126fd29edc19bb0e900c73ed054b17543567fbd7e9dc9efa5217b0c0",
+    "task": "Move front Reference C2 left 0.25 mm.",
+    "method": "Source admission through the same native label and shipped-library predicates; no editor write.",
+    "status": "refused before native validation",
+    "reason": "A referenced library is missing from the shipped KiCad tables."
+  },
+  "model_requests": 0,
+  "model_cost_usd": 0
+}
