@@ -23,6 +23,7 @@ import time
 from types import FunctionType, MappingProxyType
 from . import config as c, sexpr as sx
 from .runner import run, _workdir_bytes, elapsed_time
+from .drc_report import CRITICAL_CHECKS, CRITICAL_FINDINGS, KNOWN_CHECKS, parse_report_data
 
 ROUTES={'segment','via','arc'}
 NORMAL_DRC_LOCAL_SETTINGS_POLICY='job-owned-prl-immutable-v1'
@@ -48,12 +49,6 @@ SELECTED_PLANE_CHOICE_POLICY='native7-selected-plane-choice-v1'
 FINISH_GAPS_POLICY='native-missing-connections-v1'
 ROUTE_SOURCE_FIELDS_POLICY = 'native7-saved-source-fields-v1'
 DERIVED_ZONE={'filled_polygon','fill_segments'}
-CRITICAL_CHECKS={'hole_clearance','hole_to_hole','hole_near_hole','starved_thermal','zones_intersect','padstack','items_not_allowed','through_hole_pad_without_hole','unconnected_items','shorting_items','clearance','track_width','via_diameter','annular_width','drill_out_of_range','copper_edge_clearance','invalid_outline','tracks_crossing'}
-CRITICAL_CHECKS |= {'track_on_post_machined_layer'}
-
-# KiCad 10 keys observed in pinned project settings / native default report.
-KNOWN_CHECKS = CRITICAL_CHECKS | set('annular_width clearance connection_width copper_edge_clearance copper_sliver courtyards_overlap creepage diff_pair_gap_out_of_range diff_pair_uncoupled_length_too_long drill_out_of_range duplicate_footprints extra_footprint footprint footprint_filters_mismatch footprint_symbol_mismatch footprint_type_mismatch hole_clearance hole_near_hole hole_to_hole holes_co_located invalid_outline isolated_copper item_on_disabled_layer items_not_allowed length_out_of_range lib_footprint_issues lib_footprint_mismatch malformed_courtyard microvia_drill_out_of_range mirrored_text_on_front_layer missing_courtyard missing_footprint net_conflict nonmirrored_text_on_back_layer npth_inside_courtyard overlapping_pads padstack pth_inside_courtyard shorting_items silk_edge_clearance silk_over_copper silk_overlap skew_out_of_range solder_mask_bridge starved_thermal text_height text_thickness through_hole_pad_without_hole too_many_vias track_angle track_dangling track_segment_length track_width tracks_crossing unconnected_items unresolved_variable via_dangling zones_intersect track_not_centered_on_via tuning_profile_track_geometries'.split())
-
 class Rejected(Exception):
     pass
 
@@ -383,11 +378,6 @@ def check_rule_area_support(tree):
                 or {n[0] for n in keepout[1:]}!=flags):
             raise Rejected('rule-area restrictions not qualified by pinned native validator')
 
-
-# Registered KiCad10 metadata; global outline-text refusal remains mandatory.
-KNOWN_CHECKS |= {'text_on_edge_cuts'}
-KNOWN_CHECKS |= {'footprint_symbol_field_mismatch'}
-KNOWN_CHECKS |= {'missing_tuning_profile'}
 
 def check_hole_machining_support(tree):
     """Recognizing KiCad10 severity names does not admit removed copper.
@@ -1051,33 +1041,16 @@ def transplant_fill(original, filled):
 def parse_report(path, board_name, *, native_toolchain=None):
     expected_version=experimental_native_version(native_toolchain)
     data=json.loads(Path(path).read_text())
-    if data.get('$schema')!='https://schemas.kicad.org/drc.v1.json' or data.get('kicad_version')!=expected_version or data.get('source')!=board_name:
-        raise Rejected('validator report identity/schema/version mismatch')
-    for key in ('violations','unconnected_items','schematic_parity','ignored_checks','included_severities'):
-        if not isinstance(data.get(key),list): raise Rejected('validator report missing '+key)
-    if set(data['included_severities'])!={'error','warning','exclusion'}: raise Rejected('validator omitted severities')
-    if any(not isinstance(v,dict) or not isinstance(v.get('key'),str) or v['key'] not in KNOWN_CHECKS for v in data['ignored_checks']): raise Rejected('malformed or unknown ignored check')
-    if any(v.get('key') in CRITICAL_CHECKS for v in data['ignored_checks']): raise Rejected('validator disabled required check')
-    findings=data['violations']+data['unconnected_items']+data['schematic_parity']
-    for v in findings:
-        if not isinstance(v,dict) or v.get('severity') not in ('error','warning','exclusion') or not isinstance(v.get('type'),str) or not isinstance(v.get('items'),list):
-            raise Rejected('invalid finding schema')
-        if 'excluded' in v and type(v['excluded']) is not bool:
-            raise Rejected('invalid finding exclusion flag')
-    result={'opens':len(data['unconnected_items']), 'blocking':sum(v['severity']=='error' for v in data['violations']+data['schematic_parity']),
-            'warnings':sum(v['severity']=='warning' for v in findings), 'exclusions':sum(v['severity']=='exclusion' or v.get('excluded',False) for v in findings),
-            'ignored_checks':data['ignored_checks'],'findings':findings}
+    try:
+        result = parse_report_data(data, board_name, expected_version)
+    except ValueError as exc:
+        raise Rejected(str(exc)) from exc
+    findings = result['findings']
     from . import schematic_field_evidence as fields
     if fields.has_fields(findings):
         proof=fields.readback(path,data,native_toolchain=native_toolchain)
         if proof is not None:result['field_parity']=proof
     return result
-
-
-# Finding types are not project-setting keys: KiCad's padstack_invalid has no
-# editable severity. Keep parse_report's native summary schema unchanged so old
-# evidence can be rechecked under this stricter application acceptance policy.
-CRITICAL_FINDINGS = CRITICAL_CHECKS | {'padstack_invalid','text_on_edge_cuts','net_conflict','footprint_symbol_field_mismatch','missing_tuning_profile'}
 
 
 def native_rejection_reasons(native):
@@ -3167,10 +3140,10 @@ def validation_readback_session():
                    native_edge,netclass,netclass_native,placement_clearance,placement_strategy,routing_scope,thermal,thermal_geometry,
                    placement_transform,pour_rule_area,preferences,runner,strategy,task_copper,
                    provenance,review_export,review_view,schematic_fields,schematic_field_evidence,schematic_classes,schematic_class_evidence,schematic_hierarchy)
-    from . import finish_gaps,fixed_net_tie,native_connected,selected_plane_transport
+    from . import drc_report,finish_gaps,fixed_net_tie,native_connected,selected_plane_transport
     from experiments.selected_unselected_plane_v1 import policy as selected_plane_policy
     import sys
-    modules=(sys.modules[__name__],c,sx,selected_plane_transport,selected_plane_policy,_improve_context,adapter,board_floor,default_targets,engine_angle,finish_gaps,fixed_net_tie,native_connected,floor_context,
+    modules=(sys.modules[__name__],c,sx,drc_report,selected_plane_transport,selected_plane_policy,_improve_context,adapter,board_floor,default_targets,engine_angle,finish_gaps,fixed_net_tie,native_connected,floor_context,
              floor_route,handoff,layer_policy,legacy_zone,local_settings,padless_alias,padless_alias_native,native_edge,netclass,netclass_native,placement_clearance,
              placement_strategy,placement_transform,pour_rule_area,preferences,runner,strategy,
              routing_scope,thermal,thermal_geometry,provenance,review_export,review_view,schematic_fields,schematic_field_evidence,schematic_classes,schematic_class_evidence,schematic_hierarchy,task_copper)

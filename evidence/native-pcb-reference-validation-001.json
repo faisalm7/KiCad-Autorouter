@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "method": "Detached original-file control under pinned macOS KiCad 10.0.8. No editor selection, transaction or Undo in this run.",
+  "board": "PushButtonLed",
+  "source_sha256": "a85c5b499b7803d184ec34ef396746afcd16c0557166bd63d7675beb7b61f7a3",
+  "license": "MIT",
+  "sequential_changes": [
+    {
+      "reference": "R2",
+      "from_nm": [
+        28500000,
+        38000000
+      ],
+      "to_nm": [
+        28250000,
+        38000000
+      ],
+      "measurements": {
+        "source": {
+          "board_sha256": "da640fb250a283ce8b69a6c9628a6be31c5b064eaed38ce73adaede1624be10e",
+          "report_sha256": "14ba9040bcf92c5a33fed7ba8ba3197e942620a18d89fcad4b95d3b49a03fafd",
+          "elapsed_seconds": 2.2388055409974186,
+          "opens": 0,
+          "warnings": 0
+        },
+        "candidate": {
+          "board_sha256": "b033f536a1ef27b5807852d361325c9f4840a982353c15b419c5a256a76c150b",
+          "report_sha256": "25dc06fa98cf160461519010a9e5b7f9a90e452343574b8825b523e87eb68e6a",
+          "elapsed_seconds": 1.5231850419986586,
+          "opens": 0,
+          "warnings": 0
+        }
+      },
+      "ignored": [
+        "footprint_type_mismatch",
+        "footprint_filters_mismatch",
+        "missing_courtyard",
+        "track_not_centered_on_via",
+        "tuning_profile_track_geometries"
+      ]
+    },
+    {
+      "reference": "C1",
+      "from_nm": [
+        28000000,
+        42000000
+      ],
+      "to_nm": [
+        28250000,
+        42000000
+      ],
+      "measurements": {
+        "source": {
+          "board_sha256": "b033f536a1ef27b5807852d361325c9f4840a982353c15b419c5a256a76c150b",
+          "report_sha256": "f35fe72de52bc50880c58ba95a50d6be5c4db39a16b5fce0a7a2af145e036785",
+          "elapsed_seconds": 1.4551539579988457,
+          "opens": 0,
+          "warnings": 0
+        },
+        "candidate": {
+          "board_sha256": "9df3d8ab5cf1a4501a8be39f8dc040648ab914f7ff9cb0337a3b4c440e09ea87",
+          "report_sha256": "505fbfa55b0727a19574a502b4ca732e1042f471275846031c2d8d776009af67",
+          "elapsed_seconds": 1.4786559999993187,
+          "opens": 0,
+          "warnings": 0
+        }
+      },
+      "ignored": [
+        "footprint_type_mismatch",
+        "footprint_filters_mismatch",
+        "missing_courtyard",
+        "track_not_centered_on_via",
+        "tuning_profile_track_geometries"
+      ]
+    }
+  ],
+  "hosted_calls": 0
+}

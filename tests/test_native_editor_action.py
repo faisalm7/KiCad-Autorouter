@@ -1,0 +1,53 @@
+"""Approval boundaries and exact native-reference geometry, independent of a licensed dataset."""
+import hashlib
+import unittest
+
+from autorouter import native_action as action, sexpr
+from experiments.native_editor_v1 import pcb_label_action as label
+
+
+class ReferenceAction(unittest.TestCase):
+    def setUp(self):
+        self.parent = 'a05af751-8972-459b-8f91-a62fbe0bfbf6'
+        self.field = '794b11f3-f65a-4c8b-8c5d-bf081b22d730'
+        self.pcb = (f'(kicad_pcb (version 20260206) (generator "pcbnew") (generator_version "10.0") '
+                    f'(footprint "Device:X" (layer "F.Cu") (uuid "{self.parent}") (at 28.5 40) '
+                    f'(property "Reference" "R2" (at 0 -2) (layer "F.SilkS") (uuid "{self.field}"))) '
+                    f'(segment (start 2 3) (end 4 5) (layer "F.Cu")) )').encode()
+        self.context = dict(operation=action.PCB_LABEL, document='/work/test.kicad_pcb', sheet=None,
+                            instance='/work/test.kicad_pcb@123', target_id=self.field, parent_id=self.parent,
+                            reference='R2', from_iu=[28_500_000, 38_000_000],
+                            saved_sha256={'test.kicad_' + ext: '0'*64 for ext in ('pcb', 'pro', 'sch')},
+                            revision_sha256=hashlib.sha256(self.pcb).hexdigest())
+        self.intent = dict(direction='left', distance_mm='0.25')
+
+    def test_local_command_controls_and_controlled_model_parameters_have_no_authority(self):
+        for intent in (self.intent, action.local_intent('Nudge R2 left by 0.25 mm', 'R2'),
+                       action.local_intent('Shift selected reference left 0.25 mm', 'R2')):
+            move = action.proposal(self.context, intent)
+            self.assertEqual(move['to_iu'], [28_250_000, 38_000_000])
+            self.assertEqual((move['state'],move['requires_editor_approval']), ('proposed', True))
+        for intent in ({**self.intent,'approved':True},{**self.intent,'distance_mm':'0.0000001'},
+                       {**self.intent,'distance_mm':'1.1'},{**self.intent,'distance_mm':True}):
+            with self.assertRaises(ValueError):
+                action.proposal(self.context,intent)
+        with self.assertRaisesRegex(ValueError,'selection'):
+            action.local_intent('Move R3 left by 0.25 mm','R2')
+
+    def test_exact_pcb_readback_and_refusals(self):
+        move,before,after=label.checked_label(self.pcb,self.pcb,self.context,self.intent,clipboard=False)
+        tree=sexpr.parse(after.decode())
+        fp=sexpr.one(tree,'footprint')
+        self.assertEqual(sexpr.one(sexpr.one(fp,'property'),'at'), ['at','-0.25','-2'])
+        self.assertEqual(move['target_id'],self.field)
+        self.assertEqual(before.replace(b'(at 0 -2)',b'(at -0.25 -2)'),after)
+        for old,new in ((b'F.SilkS',b'B.SilkS'),(b'(at 28.5 40)',b'(at 28.5 40 45)'),
+                        (b'(property',b'(locked yes) (property'),(b'"R2"',b'"R3"')):
+            changed=self.pcb.replace(old,new)
+            with self.assertRaises(ValueError):
+                label.checked_label(changed,self.pcb,{**self.context,'revision_sha256':hashlib.sha256(changed).hexdigest()},
+                                    self.intent,clipboard=False)
+        for ctx in ({**self.context,'revision_sha256':'a'*64},{**self.context,'from_iu':[0,0]},
+                    {**self.context,'saved_sha256':{'x': '0'*64}}, {**self.context,'operation':[]}):
+            with self.assertRaises(ValueError):
+                label.checked_label(self.pcb,self.pcb,ctx,self.intent,clipboard=False)

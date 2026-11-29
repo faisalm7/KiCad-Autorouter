@@ -241,7 +241,7 @@ def readback(report,raw,*,native_toolchain=None):
 def check_availability(directory,stage,process,raw,*,required=False):
     """A requested native check is unavailable unless its completion is proved."""
     from . import pipeline as p,placement_clearance as pc
-    import re
+    from .drc_report import check_parity_log
     if '--schematic-parity' not in process.get('argv',[]):
         if required:raise p.Rejected('requested native schematic parity flag missing from process')
         return
@@ -252,12 +252,10 @@ def check_availability(directory,stage,process,raw,*,required=False):
     log=pc.read_bytes(path,2*1024**2)
     if len(log)!=process['log_bytes']:
         raise p.Rejected('native schematic parity availability log size differs')
-    if (b'Failed to fetch schematic netlist for parity tests.' in log
-            or b'Schematic parity tests require a fully annotated schematic.' in log):
-        raise p.Rejected('native schematic parity was skipped or unavailable')
-    counts=re.findall(rb'^Found ([0-9]+) schematic parity issues\r?$',log,re.MULTILINE)
-    if counts!=[str(len(raw['schematic_parity'])).encode()]:
-        raise p.Rejected('native schematic parity completion missing or differs from report')
+    try:
+        check_parity_log(log, len(raw['schematic_parity']))
+    except ValueError as exc:
+        raise p.Rejected(str(exc)) from exc
 
 def check_processes(directory,data,stage,board,*,sandboxed,native_toolchain=None):
     from . import pipeline as p,floor_route as f
