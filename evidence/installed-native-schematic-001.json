@@ -1,0 +1,153 @@
+{
+  "scope": "Installed Schematic Editor presentation control after a diagnosed first-open crash; same-Mac relocation.",
+  "installed": {
+    "host_sha256": "12e2e9dceebe3ab5dd986489513e8ae01d6e4c28087b7d9e3995b0c2cba3ab82",
+    "edition_sha256": "7d147d763c06b381d442817dede21255b20833635216426b3ab28b63d811789b",
+    "finder_sha256": "43530eea95a57ea06de468f1fc1708c62982f8a588e32fc44882b84f2c9e5bfd",
+    "schematic_module_sha256": "eb4b171eb9641bbd4cacd30806147aab1086e9bb4d7639c26ca90d291f93e603",
+    "pcb_module_sha256": "e4a732567e66632cf6a35f559a45342133fe01b6fc25078cf95bc55b43cabd33",
+    "pcb_module_and_validation_worker_preserved": true,
+    "worker_python": "3.11.9",
+    "stock_kicad": "10.0.8",
+    "platform": "macOS 27.2.1 arm64",
+    "development_checkout_and_homebrew_denied": true
+  },
+  "first_open": {
+    "previous_editor_exit": -11,
+    "previous_saved_files_preserved": true,
+    "cause": "The earlier schematic link mixed two builds of the shared C++ panel layout. Both sch_edit_frame.cpp and eeschema_config.cpp instantiate the pane.",
+    "correction": "Recompiled both consumers against one staged source overlay and linked the unchanged remaining inputs.",
+    "direct_objects": 379,
+    "static_archive_members": 405,
+    "precompiled_headers": 2,
+    "plan_sha256": "75b5fd470cfbe27318ca3a82c9cf25133afa4337347e92183f9b8c2636c6e8e4",
+    "compiler_output_sha256": "f6cdc1bfc0e0aeca8b15c5fb2144a1406f7f60b3db1ac068fe377d1565dd731d"
+  },
+  "actions": {
+    "operator": "Software operating actual editor controls",
+    "native_window_pixels": [
+      [
+        1160,
+        720
+      ],
+      [
+        980,
+        660
+      ]
+    ],
+    "launch_seconds": 3.755,
+    "stopped_check_seconds": 0.489,
+    "first_half_mm_preview_seconds": 4.109,
+    "revised_quarter_mm_preview_seconds": 3.705,
+    "apply_and_verify_seconds": 0.439,
+    "native_subprocess_seconds": {
+      "candidate-erc-process": 1.149,
+      "candidate-netlist-process": 0.271,
+      "source-erc-process": 1.173,
+      "source-netlist-process": 0.474
+    },
+    "native_subprocess_peak_sampled_group_rss_bytes": {
+      "candidate-erc-process": 1139392512,
+      "candidate-netlist-process": 179961856,
+      "source-erc-process": 1140441088,
+      "source-netlist-process": 172490752
+    },
+    "logged_operator_action_groups": 26,
+    "welcome_choice_through_disposable_close_seconds": 432.734,
+    "limits": "Includes safety and recovery controls, operator instrumentation, repositioning the owned window under a macOS notification, screenshots and independent reading. Some keys, resizing and focus actions are outside the grouped count. No human timing sample.",
+    "manual_design_corrections": 0,
+    "hosted_requests": 0,
+    "model_cost_usd": 0
+  },
+  "live": {
+    "source_j1_mm": [
+      40.64,
+      40.64
+    ],
+    "approved_j1_mm": [
+      40.89,
+      40.64
+    ],
+    "j2_saved_reference_size_mils": 50,
+    "j2_unsaved_reference_size_mils": 60,
+    "initial_approval_revoked_on_revision": true,
+    "stop_withheld_approval": true,
+    "source_capture_sha256": "524ff1f46da7fb5e86b155922777a3b631708c36f27e5b5c21a570581db9471e",
+    "checked_candidate_sha256": "cd6a7c590f365693f0f249fb7518bce1fd1e3b1d138e0d7e4ae5f8f0ebe4a756",
+    "only_J1_reference_x_changed": true,
+    "whole_sheet_undo_redo": true,
+    "second_j1_request_checked_in_same_process": true,
+    "second_request_mm": 0.1,
+    "second_request_discarded": true,
+    "second_check_used_exact_undo_state": true,
+    "original_three_design_files_preserved": {
+      "owned-placement-ordinary.kicad_sch": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c",
+      "owned-placement-ordinary.kicad_pro": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+      "owned-placement-ordinary.kicad_pcb": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068"
+    }
+  },
+  "engineering": {
+    "identical_native_graph": {
+      "GND": [
+        [
+          "J5",
+          "1"
+        ],
+        [
+          "J6",
+          "1"
+        ]
+      ],
+      "KEEP": [
+        [
+          "J3",
+          "1"
+        ],
+        [
+          "J4",
+          "1"
+        ]
+      ],
+      "ROUTE_A": [
+        [
+          "J1",
+          "1"
+        ],
+        [
+          "J2",
+          "1"
+        ]
+      ],
+      "ROUTE_B": [
+        [
+          "J1",
+          "2"
+        ],
+        [
+          "J2",
+          "2"
+        ]
+      ]
+    },
+    "terminals": 8,
+    "identical_full_erc": true,
+    "errors": 0,
+    "exclusions": 0,
+    "inherited_warnings_by_type": {
+      "footprint_link_issues": 6,
+      "lib_symbol_issues": 6
+    },
+    "ignored_checks": [
+      "footprint_filter",
+      "four_way_junction",
+      "single_global_label",
+      "simulation_model_issue"
+    ],
+    "expandable_findings_matched_every_warning_and_ignored_check": true
+  },
+  "finder_switch": "With a checked schematic plan, the previous Finder entry kept the active document, approval and unsaved work when a different PCB was requested. Its refusal lacked visible guidance.",
+  "scope_limits": [
+    "The schematic symbol and sheet identities are restricted to the bundled single-sheet J1 example. Only the Reference text anchor is editable. Symbol wiring and electrical behavior are unqualified.",
+    "Developer ID signing, independent-Mac and Windows installation and human task assessments remain open."
+  ]
+}

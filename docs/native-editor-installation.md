@@ -10,13 +10,13 @@ On the prepared Apple silicon Mac, open Finder, choose **Go → Go to Folder…*
 
 ## Recreate an application from the prepared Mac
 
-The installed candidate uses the `modules-005` pair on macOS 27.2.1 arm64. Its host verification covered 119 private native images, 805 files, worker Python 3.11.9 and the stock 10.0.8 validator with development paths denied. These three on-disk hashes match its installation receipt. The earlier two-label walkthrough has its own build identities. [First delivery receipt](../evidence/installed-native-workspace-001.json)
+The installed candidate pairs the verified PCB module from build 005 with the corrected schematic module from build 007 on macOS 27.2.1 arm64. Its host verification covered 119 private native images, 805 files, worker Python 3.11.9 and the stock 10.0.8 validator with development paths denied. These three on-disk hashes match its installation receipt. The earlier two-label walkthrough has its own build identities. [First delivery receipt](../evidence/installed-native-workspace-001.json)
 
-| Installed file relative to `Contents` | Candidate 005 SHA-256 |
+| Installed file relative to `Contents` | Installed SHA-256 |
 | --- | --- |
-| `Resources/host-manifest.json` | `9ff006b0dc9b9d070a15ea816178d13ab5937ce99884bf818b7b238de606afd9` |
-| `Resources/Copperpath/edition.json` | `369ec44ad54ee09fab7027bc4cab22eb8ee4267c4209fd78138a2356a9687ed9` |
-| `MacOS/CopperpathEditors` | `0405d822c83023b58a480348abb8f5c60b4403a1e5193737b98f85fac3ab3a80` |
+| `Resources/host-manifest.json` | `12e2e9dceebe3ab5dd986489513e8ae01d6e4c28087b7d9e3995b0c2cba3ab82` |
+| `Resources/Copperpath/edition.json` | `7d147d763c06b381d442817dede21255b20833635216426b3ab28b63d811789b` |
+| `MacOS/CopperpathEditors` | `43530eea95a57ea06de468f1fc1708c62982f8a588e32fc44882b84f2c9e5bfd` |
 
 Use the prepared checkout with its CPython 3.11.9, private wxWidgets build, configured KiCad build, compiler outputs, development libraries and official 10.0.8 application or pinned disk image. The destination must be a fresh `.app` in an existing user-owned folder outside the checkout. The first plan measured 5.11 GB of vendor data and required 8.72 GB free including reserve. Run `plan` for the actual inputs and use the shared engineering lane for staging. [Preparation and verification](../experiments/native_editor_v1/installed_host.py)
 
@@ -29,14 +29,14 @@ import json, subprocess, sys, tempfile
 from pathlib import Path
 from experiments.native_editor_v1 import resources
 
-app = Path.home() / 'Applications/Copperpath Editors Candidate 005.app'
+app = Path.home() / 'Applications/Copperpath Editors Candidate 007.app'
 receipts = Path(tempfile.mkdtemp(prefix='Copperpath-stage-', dir=Path.home()/'Library/Logs'))
-modules = Path('.runs/native-workspace-release-001/modules-005')
+builds = Path('.runs/native-workspace-release-001')
 inputs = [
-    '--pcb-module', modules/'pcbnew/_pcbnew.kiface',
+    '--pcb-module', builds/'modules-005/pcbnew/_pcbnew.kiface',
     '--pcb-sha256', 'a4332606d313808aa05e55c96a527b5c4c33ba4efe565309625df7544e8f951a',
-    '--schematic-module', modules/'eeschema/_eeschema.kiface',
-    '--schematic-sha256', 'bc4314c4616c5787768f96bfab98557d95897d73f2d09638f8d02aec049a0290',
+    '--schematic-module', builds/'modules-007/_eeschema.kiface',
+    '--schematic-sha256', 'f6cdc1bfc0e0aeca8b15c5fb2144a1406f7f60b3db1ac068fe377d1565dd731d',
 ]
 def record(name, module, *args):
     result = receipts/(name + '.json')
@@ -56,19 +56,25 @@ with resources.review_lane(receipts, Path('.runs/quality-experiment.lock'), lamb
 PY
 ```
 
-To roll the original installed application back from candidate 005 to the first delivery, close its editor and use the retained transaction on this Mac. The restore command verifies the saved modules, runtime, launcher and signature before reporting completion. [Maintenance implementation](../experiments/native_editor_v1/install_workspace.py)
+To undo the schematic update, close Copperpath and use its retained transaction on this Mac. The restored edition has the previously observed schematic startup crash. Use its PCB tools only until the schematic correction is reapplied. The restore command verifies the saved modules, runtime, launcher and signature before reporting completion. [Maintenance implementation](../experiments/native_editor_v1/install_workspace.py)
 
 ```sh
 .venv/bin/python -B -m experiments.native_editor_v1.install_workspace \
   "$HOME/Applications/Copperpath Editors.app" --restore \
-  --host-manifest-sha256 b664516024a4c187d4c22af478b3806e6fbd568116ea1d162d2aec8db815c58e \
-  --edition-sha256 bb9c85b4cf182709425e5ac8aff2b2a6bb5797d04ce39f6cde72830c37353c88 \
-  --retain "$PWD/.runs/native-workspace-release-001/installation-001/update-005/transition"
+  --host-manifest-sha256 9ff006b0dc9b9d070a15ea816178d13ab5937ce99884bf818b7b238de606afd9 \
+  --edition-sha256 f64f9bf35bf8bcff59fe66720e81278ed97c8216b00bd28c7b9765f51b6df316 \
+  --retain "$PWD/.runs/native-workspace-release-001/installation-001/schematic-007/transition"
 ```
 
 ## Rebuilding from source and distributing a binary
 
 Both patches apply to the clean KiCad index at `e432beac2668303194ba2040274f9e5efe773fc0`. For a fresh **dedicated** upstream checkout at that revision, apply them and the tracked native headers with `.venv/bin/python -B -m experiments.native_editor_v1.stage_kicad_source "$PWD/.tools/kicad-copperpath-10.0.8"`. The wxWidgets revision is `0bb586c9a69cc12cd87caef874880293e55d93db`. [Source patcher](../experiments/native_editor_v1/stage_kicad_source.py) · [Toolchain record](native-editor-foundation.md)
+
+To rebuild an editor module against the provisioned CMake tree, choose a fresh directory under `.runs`. The command below verifies the original build, stages the patches from upstream Git objects, checks the recorded dependencies of every linked translation unit, compiles the affected files and writes a detached module and receipt. The installed correction required both `eeschema_config.cpp` and `sch_edit_frame.cpp`. [Module rebuild](../experiments/native_editor_v1/rebuild_module.py)
+
+```sh
+.venv/bin/python -B -m experiments.native_editor_v1.rebuild_module eeschema "$PWD/.runs/schematic-rebuild"
+```
 
 A checkout-only rebuild remains unqualified. `native_examples.BUILD` names the retained `.runs/native-editor-foundation-001/kicad-build-001` tree. `_build_files` opens both original module locations and checks the configured source, wx prefix and generated resources even when replacement modules are supplied. `installed_host.catalog` checks the historical editor executable, bitmap and schema hashes separately. A portable source-build recipe needs a recorded configuration and independently verified output identities for a fresh build. The existing module override already accepts a verified replacement pair. [Build inputs](../experiments/native_editor_v1/prepare_native_trial.py) · [Reference hashes](../experiments/native_editor_v1/native_examples.py)
 

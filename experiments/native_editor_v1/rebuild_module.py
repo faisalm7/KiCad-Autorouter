@@ -1,0 +1,231 @@
+"""Rebuild one native editor module in fresh output from the provisioned KiCad 10.0.8 CMake tree."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+
+from autorouter import provenance, runner
+from . import resources
+from .native_examples import BUILD, BUILD_HASHES
+from .prepare_native_trial import SOURCE, _build_files
+from .stage_kicad_source import ASSETS, HEADERS, PATCHES, ROOT, UPSTREAM, UPSTREAM_REVISION
+
+
+PEAK = 300 * 1024**2
+CLANG = '/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++'
+
+
+def write(path, value):
+    with path.open('x', encoding='utf-8') as output:
+        json.dump(value, output, indent=2, sort_keys=True)
+        output.write('\n')
+
+
+def stage_overlay(out, role):
+    """Recreate the checked-in patches on pristine git blobs without modifying the provisioned source."""
+    tree = out/'source'
+    tree.mkdir()
+    env = dict(PATH='/usr/bin:/bin', GIT_CEILING_DIRECTORIES=str(out), GIT_OPTIONAL_LOCKS='0',
+               GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL='/dev/null')
+
+    def git(where, *args):
+        return subprocess.run(['/usr/bin/git','-C',where,*args], check=True, capture_output=True,
+                              timeout=20, env=env).stdout
+
+    if git(SOURCE,'remote','get-url','origin').decode().strip() not in UPSTREAM:
+        raise ValueError('The provisioned KiCad checkout has an unknown upstream.')
+    covered, host_sources, patch_pins = set(), set(), {}
+    for patch in PATCHES:
+        raw = provenance.read_bytes(patch)
+        patch_pins[patch.name] = hashlib.sha256(raw).hexdigest()
+        paths = {Path(p.decode()) for p in re.findall(rb'^\+\+\+ b/([\w./-]+)$', raw, re.M)}
+        if not paths or any(p.is_absolute() or '..' in p.parts or p.suffix not in ('.h','.cpp') for p in paths):
+            raise ValueError('The source patch is outside this native build scope.')
+        for path in paths - covered:
+            target = tree/path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(git(SOURCE,'show',f'{UPSTREAM_REVISION}:{path}'))
+        covered.update(paths)
+        if patch == PATCHES[0]:
+            host_sources.update(p for p in paths if p.parts[0] == role and p.suffix == '.cpp')
+        git(tree,'apply','--check',str(patch))
+        git(tree,'apply',str(patch))
+    headers = set()
+    for name, mapped in HEADERS.items():
+        rel = Path('include/widgets', 'copperpath_'+mapped+'.h')
+        headers.add(rel)
+        (tree/rel).parent.mkdir(parents=True,exist_ok=True)
+        (tree/rel).write_bytes(provenance.read_bytes(ASSETS/(name+'.h')))
+    status = git(SOURCE,'status','--porcelain','-z','--untracked-files=all')
+    if any(Path(row[3:].decode()) not in covered | headers for row in status.split(b'\0') if row):
+        raise ValueError('A provisioned KiCad source change is outside the two official patches and pane headers.')
+    watched = {}
+    mounts, pins = [], {}
+    for rel in sorted(covered | headers):
+        live, staged = SOURCE/rel, tree/rel
+        raw = provenance.read_bytes(staged)
+        pins[str(rel)] = hashlib.sha256(raw).hexdigest()
+        same = live.exists() and provenance.read_bytes(live) == raw
+        if not same:
+            mounts.append({'type':'file','name':str(live),'external-contents':str(staged)})
+        # Include every pane consumer and every patched host translation unit. For matching snapshot
+        # inputs also catch any object older than the provisioned source it claims to implement.
+        watched[live] = None if not same or rel in headers or rel in host_sources else live.stat().st_mtime_ns
+    write(out/'overlay.json', {'version':0,'use-external-names':False,'roots':mounts})
+    required = {SOURCE/p for p in host_sources}
+    required.update(p for p, stamp in watched.items() if stamp is None and p.suffix == '.cpp' and p.is_relative_to(SOURCE/role))
+    return watched, required, {'patches':patch_pins, 'effective_sources':pins}
+
+
+def make_token(path):
+    return str(path).replace('$','$$').replace(' ','\\ ').replace('#','\\#').encode()
+
+
+def dependencies(build, obj, source, watched, proof):
+    dep = Path(str(obj)+'.d')
+    raw = provenance.read_bytes(dep, 4*1024**2)
+    output, sep, body = raw.partition(b':')
+    if not sep or output.strip() != make_token(obj.relative_to(build)):
+        raise ValueError(f'The dependency file does not identify its CMake object: {dep}')
+    body = b' ' + body.replace(b'\\\n',b' ').replace(b'\t',b' ').strip() + b' '
+    if b' '+make_token(source)+b' ' not in body:
+        raise ValueError(f'The source is absent from its dependency file: {source}')
+    proof.update(output+b'\0'+hashlib.sha256(raw).digest())
+    modified = obj.stat().st_mtime_ns
+    return [key for key, stamp in watched.items() if (stamp is None or modified < stamp)
+            and b' '+make_token(key)+b' ' in body]
+
+
+def link_objects(build, role, args):
+    """Map the link's direct objects and each local static archive to its CMake members."""
+    cwd = build/role
+    if any(a.startswith('@') or 'filelist' in a or 'force_load' in a or a == '-Xlinker' for a in args):
+        raise ValueError('Unsupported indirect inputs in the native link command.')
+    direct = {cwd/a:a for a in args if a.endswith('.o')}
+    if not direct or any(args.count(a) != 1 for a in direct.values()):
+        raise ValueError('The native link object mapping is missing or ambiguous.')
+    objects = dict(direct)
+    for archive in sorted({(cwd/a).resolve(strict=True) for a in args if a.endswith('.a')}):
+        if not archive.is_relative_to(build):
+            raise ValueError(f'Unsupported external static archive: {archive}')
+        scripts = []
+        for path in archive.parent.glob('CMakeFiles/*.dir/link.txt'):
+            cmd = shlex.split(path.read_text().splitlines()[0])
+            if len(cmd) >= 3 and Path(cmd[0]).name == 'ar' and (archive.parent/cmd[2]).resolve() == archive:
+                scripts.append(cmd)
+        if len(scripts) != 1 or scripts[0][1] != 'qc' or not scripts[0][3:] or not all(a.endswith('.o') for a in scripts[0][3:]):
+            raise ValueError(f'No complete static archive member mapping: {archive}')
+        for arg in scripts[0][3:]:
+            obj = (archive.parent/arg).resolve(strict=True)
+            if obj in objects:
+                raise ValueError(f'Duplicate native link object: {obj}')
+            objects[obj] = None
+    return objects
+
+
+def plan_objects(build, role, rows, link, watched, required):
+    objects = link_objects(build, role, link)
+    commands = {}
+    for row in rows:
+        key = build/row['output']
+        if key in objects:
+            if key in commands:
+                raise ValueError(f'Ambiguous compile command for {key}')
+            commands[key] = row
+    if commands.keys() != objects.keys():
+        raise ValueError('A linked object has no matching CMake compilation command.')
+    result, found, pchs = {}, set(), set()
+    proof = hashlib.sha256()
+    for obj in sorted(objects):
+        row = commands[obj]
+        args, cwd, source = shlex.split(row['command']), Path(row['directory']), Path(row['file'])
+        if args.count('-c') != 1 or args.count('-o') != 1 or Path(args[args.index('-c')+1]) != source or (cwd/args[args.index('-o')+1]).resolve() != obj:
+            raise ValueError(f'The compiler command does not identify its source and output: {obj}')
+        pchs.update(Path(p) for p in args if p.endswith('.pch'))
+        reasons = dependencies(build, obj, source, watched, proof)
+        if reasons:
+            if objects[obj] is None or cwd != build/role or args[0] != CLANG:
+                raise ValueError(f'Affected source requires a new archive or unsupported compiler: {source}')
+            found.add(source)
+            result[objects[obj]] = (args, [str(p) for p in reasons])
+    for pch in sorted(pchs):
+        pch_source = pch.with_suffix('').with_suffix('.hxx.cxx')
+        if dependencies(build, pch, pch_source, watched, proof):
+            raise ValueError(f'A native header changed inside a precompiled header: {pch}')
+    if not result or not required <= found:
+        raise ValueError(f'Incomplete affected host source mapping: {sorted(map(str,required-found))}')
+    return result, {'direct_objects':sum(v is not None for v in objects.values()),
+                    'archive_objects':sum(v is None for v in objects.values()), 'precompiled_headers':len(pchs),
+                    'dependency_files_sha256':proof.hexdigest()}
+
+
+def rebuild(role, out, *, plan_only=False):
+    provenance.canonical(out)
+    if not out.is_relative_to(ROOT/'.runs') or out.is_relative_to(BUILD) or not out.parent.is_dir():
+        raise ValueError('Choose a fresh output under .runs and outside the provisioned CMake build.')
+    originals = _build_files(BUILD,role)
+    if {k:v['sha256'] for k,v in originals.items()} != BUILD_HASHES[role]:
+        raise ValueError('The provisioned editor binaries or resources differ from the pinned baseline.')
+    out.mkdir(mode=0o700)
+    watched, required, inputs = stage_overlay(out,role)
+    cwd = BUILD/role
+    raw = provenance.read_bytes(cwd/f'CMakeFiles/{role}_kiface.dir/link.txt')
+    link = shlex.split(raw.decode())
+    if link[0] != CLANG or link.count('-o') != 1 or (cwd/link[link.index('-o')+1]).resolve() != Path(originals['module']['path']):
+        raise ValueError('The link command does not produce the pinned native module.')
+    db = provenance.read_bytes(BUILD/'compile_commands.json', 32*1024**2)
+    selected, evidence = plan_objects(BUILD,role,json.loads(db),link,watched,required)
+    plan = dict(schema=1, role=role, upstream=UPSTREAM_REVISION, original=originals, **inputs, **evidence,
+                compile_commands_sha256=hashlib.sha256(db).hexdigest(), link_sha256=hashlib.sha256(raw).hexdigest(),
+                affected={obj:reasons for obj,(_,reasons) in selected.items()})
+    write(out/'plan.json',plan)
+    if plan_only:
+        return plan
+    env = {k:os.environ[k] for k in ('HOME','USER','LANG','LC_ALL') if k in os.environ}
+    env.update(PATH='/usr/bin:/bin:/usr/sbin:/sbin', TMPDIR=str(out), CCACHE_DISABLE='1')
+    policy = '(version 1)(allow default)(deny network*)(deny file-write*)(allow file-write* (subpath (param "OUTPUT")) (literal "/dev/null"))'
+
+    def run(tag, cmd):
+        argv = ['/usr/bin/sandbox-exec','-D','OUTPUT='+str(out),'-p',policy,sys.executable,'-I','-B','-c',
+                'import os,sys;os.chdir(sys.argv[1]);os.execv(sys.argv[2],sys.argv[2:])',str(cwd),*cmd]
+        receipt = runner.run(argv,cwd=out,log=out/(tag+'.log'),env=env,timeout=900,
+                             max_group_rss_bytes=2*1024**3,max_workdir_bytes=PEAK)
+        write(out/(tag+'.json'),receipt)
+        if receipt['status'] != 'success' or not receipt['cleanup_complete']:
+            raise ValueError(f'{tag} failed. Its full log and runner receipt are retained at {out}.')
+
+    with resources.review_lane(out,ROOT/'.runs/quality-experiment.lock',lambda:resources.measure(out)):
+        write(out/'forecast.json',resources.headroom(out,PEAK,'Build a detached native editor module'))
+        files = {}
+        for obj,(args,_) in selected.items():
+            target = out/'objects'/obj
+            target.parent.mkdir(parents=True,exist_ok=True)
+            args[args.index('-o')+1] = str(target)
+            args[1:1] = ['-ivfsoverlay',str(out/'overlay.json'),'-MD','-MF',str(target)+'.d']
+            run('compile-'+str(len(files)+1),args)
+            files[obj] = str(target)
+        image = out/('_'+role+'.kiface')
+        link = [files.get(arg,arg) for arg in link]
+        link[link.index('-o')+1] = str(image)
+        run('link',link)
+        if _build_files(BUILD,role) != originals:
+            raise ValueError('The provisioned editor changed while generating its detached replacement.')
+        digest,size = provenance.file_digest(image,128*1024**2)
+        result = dict(module=str(image),sha256=digest,bytes=size,plan_sha256=provenance.file_digest(out/'plan.json')[0],
+                      objects={k:provenance.file_digest(Path(v),128*1024**2)[0] for k,v in files.items()})
+        write(out/'result.json',result)
+        return result
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('role',choices=BUILD_HASHES)
+    parser.add_argument('out',type=Path)
+    parser.add_argument('--plan-only',action='store_true')
+    args = parser.parse_args()
+    print(json.dumps(rebuild(args.role,args.out.absolute(),plan_only=args.plan_only),indent=2))

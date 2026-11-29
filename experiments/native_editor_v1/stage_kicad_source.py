@@ -9,6 +9,10 @@ ASSETS = Path(__file__).resolve().parent
 UPSTREAM_REVISION = 'e432beac2668303194ba2040274f9e5efe773fc0'
 UPSTREAM = {'https://gitlab.com/kicad/code/kicad.git',
             'https://github.com/KiCad/kicad-source-mirror.git'}
+HEADERS = dict(editor_pane='native_pane', pcb_move_review='pcb_move_review',
+               review_gate='review_gate', pcb_capture='pcb_capture', pcb_project_copy='pcb_project_copy',
+               schematic_capture='schematic_capture', schematic_transaction='schematic_transaction')
+PATCHES = (ASSETS / 'kicad-10.0.8-host.patch', ASSETS / 'kicad-10.0.8-schematic-snapshot.patch')
 
 
 def stage(source):
@@ -25,16 +29,12 @@ def stage(source):
             or git('remote', 'get-url', 'origin') not in UPSTREAM
             or git('status', '--porcelain')):
         raise ValueError('The isolated source must be the clean official KiCad 10.0.8 revision.')
-    headers = dict(editor_pane='native_pane', pcb_move_review='pcb_move_review',
-                   review_gate='review_gate', pcb_capture='pcb_capture', pcb_project_copy='pcb_project_copy',
-                   schematic_capture='schematic_capture', schematic_transaction='schematic_transaction')
     destinations = {ASSETS / (name + '.h'): source / 'include/widgets' / ('copperpath_' + mapped + '.h')
-                    for name, mapped in headers.items()}
+                    for name, mapped in HEADERS.items()}
     if any(target.parent.resolve(strict=True) != target.parent or target.exists() or target.is_symlink()
            for target in destinations.values()):
         raise ValueError('A native header target is occupied or redirected.')
-    patches = (str(ASSETS / 'kicad-10.0.8-host.patch'),
-               str(ASSETS / 'kicad-10.0.8-schematic-snapshot.patch'))
+    patches = tuple(str(path) for path in PATCHES)
     git('apply', '--check', *patches)
     for origin, target in destinations.items():
         with target.open('xb') as stream:

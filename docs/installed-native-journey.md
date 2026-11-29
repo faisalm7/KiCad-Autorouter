@@ -26,4 +26,12 @@ Check a fresh relocatable application root using a private profile with developm
 
 At laptop size, inspect rendered selection, loading, proposal, revision, refusal, cancellation, recovery and applied states. Check keyboard focus, pane resizing and access to detailed findings. Exercise an intervening edit, a different document, stopped/failed work and duplicate or late responses. Try the support predicate against a second licensed geometry without changing it for admission. Deliver the installed entry and a short native walkthrough. Independent-machine installation, platform signing, Windows and physical review retain their separate status.
 
+
 The secondary admission uses the unchanged CERN-OHL-P-2.0 TankSync receiver previously opened for inspection. Request one 0.25 mm leftward move of the C2 front reference. Keep every footprint and all copper fixed. Allow one source/candidate comparison under the primary rules. Record either its measured result or the specific admission refusal.
+
+
+## What the installed walkthrough showed
+
+On PushButtonLed, R2 and C1 finished at X 28.25 mm. The two revised previews took 4.18 and 4.50 seconds. The saved project preserved the assembly note, all 30 copper segments, its zone and the four original sidecars. A later attempt to move C1 up introduced a silkscreen clearance warning at X 28.25, Y 41.90 mm. The pane displayed the location and withheld Apply. TankSync’s requested C2 move stopped at its unavailable project library. [Two-label delivery](../evidence/installed-native-workspace-001.json) · [Recovery and refusals](../evidence/installed-native-recovery-001.json)
+
+In **Try the schematic**, select J1’s Reference on the native canvas. Enter **Move J1 Reference right by 0.25 mm**, check the move and expand **Findings from this check**. Review the anchor at X 40.89 mm, then apply. **Edit → Undo** restores X 40.64 mm. **Verify after Undo or Redo** reads the entire live sheet. The installed check took 3.71 seconds, retained a separately edited J2 text size, and displayed twelve inherited warnings plus four ignored ERC checks. A second request was reviewed and discarded in the same editor. [Schematic findings and supported scope](../evidence/installed-native-schematic-001.json)
