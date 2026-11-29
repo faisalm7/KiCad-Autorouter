@@ -31,6 +31,12 @@
 #include <wx/tokenzr.h>
 #include <wx/utils.h>
 
+#ifdef __WXOSX_COCOA__
+#include <CoreFoundation/CFString.h>
+#include <objc/message.h>
+#include <wx/app.h>
+#endif
+
 namespace COPPERPATH_NATIVE
 {
 struct PCB_CAPTURE
@@ -116,6 +122,9 @@ public:
         const int pad = FromDIP( 10 );
 
         auto* compose = new wxBoxSizer( wxVERTICAL );
+        auto* messageLabel = new wxStaticText( this, wxID_ANY, wxS( "Message" ) );
+        messageLabel->SetFont( messageLabel->GetFont().Smaller().Bold() );
+        compose->Add( messageLabel, 0, wxBOTTOM, FromDIP( 3 ) );
         m_request = new wxTextCtrl( this, wxID_ANY, wxEmptyString, wxDefaultPosition,
                                     FromDIP( wxSize( -1, 48 ) ), wxTE_MULTILINE | wxTE_WORDWRAP );
         m_request->SetName( wxS( "Message to Copperpath" ) );
@@ -123,6 +132,35 @@ public:
         m_request->SetToolTip( wxS( "Enter adds a line. Command+Enter sends. F6 switches between the canvas, message and reply." ) );
 #ifdef __WXOSX__
         m_request->OSXDisableAllSmartSubstitutions();
+#endif
+#ifdef __WXOSX_COCOA__
+        // KiCad reconstructs menu accelerators as CHAR with no event object.
+        // Cocoa otherwise runs bare board shortcuts (e.g. Fill Zones on 'b')
+        // before its multiline editor receives the keystroke.
+        m_request->Bind( wxEVT_CHAR, [this]( wxKeyEvent& event ){
+            if( event.GetEventObject() || wxWindow::FindFocus() != m_request || !IsTypingAccelerator( event ) )
+            {
+                event.Skip();
+                return;
+            }
+            const auto key = event.GetKeyCode();
+            if( event.CmdDown() && ( key == 'z' || key == 'Z' ) )
+            {
+                if( event.ShiftDown() )
+                {
+                    if( m_request->CanRedo() ) m_request->Redo();
+                }
+                else
+                {
+                    if( m_request->CanUndo() ) m_request->Undo();
+                }
+            }
+            else if( !event.CmdDown() && !event.AltDown() && !event.RawControlDown()
+                     && key >= 32 && key < 127 )
+                m_request->WriteText( wxString( wxUniChar( key ) ) );
+            else
+                event.Skip();
+        } );
 #endif
         compose->Add( m_request, 0, wxEXPAND );
         auto* tools = new wxBoxSizer( wxHORIZONTAL );
@@ -159,23 +197,36 @@ public:
         values->Add( direction, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP( 6 ) );
         values->Add( distance, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP( 5 ) );
         values->Add( new wxStaticText( m_moveControls, wxID_ANY, wxS( "mm" ) ), 0, wxALIGN_CENTER_VERTICAL );
+        auto* useMove = new wxButton( m_moveControls, wxID_ANY, wxS( "Use move" ),
+                                      wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
+        useMove->SetToolTip( wxS( "Put this move into the message for review" ) );
+        values->Add( useMove, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 6 ) );
         m_moveControls->SetSizer( values );
         compose->Add( m_moveControls, 0, wxEXPAND | wxTOP, FromDIP( 5 ) );
         m_moveControls->Hide();
 
-        auto setDraft = [this, direction, distance]{
+        useMove->Bind( wxEVT_BUTTON, [this, direction, distance]( wxCommandEvent& ){
             const wxString subject = IsSchematic() ? wxS( "Move J1 Reference " ) : wxS( "Move selected " );
             m_request->SetValue( subject + direction->GetStringSelection().Lower()
                                  + wxS( " by " ) + distance->GetValue() + wxS( " mm" ) );
-        };
-        direction->Bind( wxEVT_CHOICE, [setDraft]( wxCommandEvent& ){ setDraft(); } );
-        distance->Bind( wxEVT_TEXT, [setDraft]( wxCommandEvent& ){ setDraft(); } );
-        m_options->Bind( wxEVT_BUTTON, [this, setDraft]( wxCommandEvent& ){
+            FocusComposer();
+        } );
+        m_options->Bind( wxEVT_BUTTON, [this, direction, distance]( wxCommandEvent& ){
             const bool open = !m_moveControls->IsShown();
             m_moveControls->Show( open );
             m_options->SetLabel( open ? wxS( "Hide move controls" ) : wxS( "Move controls…" ) );
-            if( open && m_request->IsEmpty() )
-                setDraft();
+            if( open )
+            {
+                const wxString text = m_request->IsEmpty() ? m_displayRequest : m_request->GetValue();
+                wxStringTokenizer tokens( text.Lower() );
+                wxArrayString words;
+                while( tokens.HasMoreTokens() )
+                    words.Add( tokens.GetNextToken() );
+                const size_t n = words.size();
+                if( n >= 5 && words[n-3] == wxS( "by" ) && words[n-1] == wxS( "mm" )
+                    && direction->SetStringSelection( words[n-4].Capitalize() ) )
+                    distance->ChangeValue( words[n-2] );
+            }
             Layout();
         } );
 
@@ -188,6 +239,11 @@ public:
             readback->Bind( wxEVT_BUTTON, [this, readback]( wxCommandEvent& ){ RecordTrialState( *readback ); } );
         }
 
+        m_notice = new wxStaticText( this, wxID_ANY,
+                wxS( "Reopen the saved design to load its changed settings." ) );
+        m_notice->Wrap( FromDIP( 235 ) );
+        m_notice->Hide();
+        layout->Add( m_notice, 0, wxLEFT | wxRIGHT | wxTOP, pad );
         layout->Add( compose, 0, wxEXPAND | wxALL, pad );
         SetSizer( layout );
         m_thread->SetIntroduction( wxS( "Move a reference label" ),
@@ -237,8 +293,15 @@ public:
     void DocumentEdited()
     {
         Invalidate( wxS( "The open design changed. Review your draft and send it again." ) );
+        QueueReadback();
+    }
+
+    void QueueReadback()
+    {
         // OnModify can run within a native transaction. Read back on the next editor tick after it returns.
         m_readbackPending = m_beforeApply.has_value();
+        if( m_readbackPending )
+            m_thread->SetActions( m_appliedTurn, CONVERSATION_VIEW::VERIFY );
     }
 
     void CheckDeadline()
@@ -312,7 +375,7 @@ public:
             m_thread->SetActions( m_turn, 0 );
         m_thread->SetIntroduction( wxS( "Design settings changed" ),
                 wxS( "Reopen this saved design before checking another move." ) );
-        m_request->SetToolTip( wxS( "Reopen this saved design to load the changed settings." ) );
+        m_notice->Show();
         UpdateComposer();
     }
 
@@ -333,6 +396,26 @@ public:
     }
 
 private:
+#ifdef __WXOSX_COCOA__
+    static bool IsTypingAccelerator( const wxKeyEvent& key )
+    {
+        // An explicit menu choice can generate the same wxCHAR as a shortcut.
+        // Only consume the matching physical key in the current Cocoa event.
+        id native = reinterpret_cast<id>( wxTheApp->MacGetCurrentEvent() );
+        if( !native )
+            return false;
+        // NSEventTypeKeyDown in AppKit/NSEvent.h. The editors compile this header as C++.
+        constexpr unsigned long keyDown = 10;
+        auto type = reinterpret_cast<unsigned long (*)( id, SEL )>( objc_msgSend );
+        if( type( native, sel_registerName( "type" ) ) != keyDown )
+            return false;
+        auto characters = reinterpret_cast<CFStringRef (*)( id, SEL )>( objc_msgSend );
+        CFStringRef text = characters( native, sel_registerName( "charactersIgnoringModifiers" ) );
+        return text && CFStringGetLength( text ) == 1
+               && wxToupper( CFStringGetCharacterAtIndex( text, 0 ) ) == wxToupper( key.GetKeyCode() );
+    }
+#endif
+
     bool IsSchematic() const { return !m_fieldCommand.IsEmpty(); }
 
     wxString SelectionGuidance() const
@@ -349,7 +432,7 @@ private:
         m_request->Enable( m_enabled );
         m_options->Enable( m_enabled );
         m_send->Show( !m_pid );
-        m_send->Enable( m_enabled && !m_pid && !m_request->IsEmpty() );
+        m_send->Enable( m_enabled && !m_pid && m_request->GetValue().find_first_not_of( wxS( " \t\r\n" ) ) != wxString::npos );
         m_stop->Show( m_pid != 0 );
         m_stop->Enable( m_pid && !m_retired );
         Layout();
@@ -399,7 +482,7 @@ private:
             return;
         if( action == CONVERSATION_VIEW::VERIFY && id == m_appliedTurn )
             VerifyCurrentBoard();
-        else if( action == CONVERSATION_VIEW::SAVE && id == m_appliedTurn && m_save )
+        else if( action == CONVERSATION_VIEW::SAVE && id == m_appliedTurn && m_save && VerifyCurrentBoard() )
             m_save();
         else if( id == m_turn && !m_pid && IsEnabled() && m_enabled )
         {
@@ -560,10 +643,10 @@ private:
                 CONVERSATION_VIEW::VERIFY | ( canSave && m_save ? CONVERSATION_VIEW::SAVE : 0 ) );
     }
 
-    void VerifyCurrentBoard()
+    bool VerifyCurrentBoard()
     {
         if( !m_appliedTurn || !m_beforeApply )
-            return;
+            return false;
         std::optional<PCB_CAPTURE> observed;
         try
         {
@@ -572,7 +655,7 @@ private:
         catch( const std::exception& )
         {
             ReadbackReply( wxS( "Readback unavailable" ), wxS( "Select the original item on the canvas to check its state." ), false );
-            return;
+            return false;
         }
         if( !observed )
             ReadbackReply( wxS( "Check current position" ), wxS( "Select the original item to verify the open design." ), false );
@@ -589,10 +672,14 @@ private:
             ReadbackReply( wxS( "Original position restored" ),
                     wxS( "Verified the complete design from before the move. Other edits present at that time are intact." ), false );
         else if( !m_afterApply.empty() && observed->revision.live == m_afterApply )
+        {
             ReadbackReply( wxS( "Applied in this editor" ), m_appliedMessage, true );
+            return true;
+        }
         else
             ReadbackReply( wxS( "Editor has changed" ),
                     wxS( "The current design differs from the recorded states. Inspect it in KiCad before saving." ), false );
+        return false;
     }
 
     void Apply()
@@ -615,7 +702,6 @@ private:
             return;
         }
 
-        ClearAppliedReadback();
         const APPLY_RESULT result = m_apply( *move, *now, checked );
         if( result == APPLY_RESULT::REFUSED )
         {
@@ -624,6 +710,7 @@ private:
                     m_details, CONVERSATION_VIEW::REVISE );
             return;
         }
+        ClearAppliedReadback();
         m_appliedTurn = m_turn;
         m_appliedDetails = m_details;
         m_beforeApply = std::move( now );
@@ -648,8 +735,12 @@ private:
         m_appliedMessage = wxString::Format( wxS( "%s moved to X %s, Y %s mm. " ), m_target,
                 Millimetres( move->to[0], scale ), Millimetres( move->to[1], scale ) )
                 + ( m_save ? wxS( "Save a project copy to keep your changes." )
-                           : wxS( "The change is in the open schematic. Use KiCad’s Save to keep it." ) );
-        ReadbackReply( wxS( "Applied in this editor" ), m_appliedMessage, true );
+                           : wxS( "Use KiCad’s Save to keep this session’s example. The bundled original stays protected." ) );
+        if( m_afterApply.empty() )
+            ReadbackReply( wxS( "Check the editor" ),
+                    wxS( "KiCad committed the move, but its final state could not be read back. Inspect the item before continuing." ), false );
+        else
+            ReadbackReply( wxS( "Applied in this editor" ), m_appliedMessage, true );
         if( m_moveControls->IsShown() )
         {
             m_moveControls->Hide();
@@ -663,12 +754,12 @@ private:
         if( !IsEnabled() || !m_enabled || m_pid )
             return;
         const wxString typed = m_request->GetValue();
-        wxStringTokenizer words( typed );
-        if( !words.HasMoreTokens() )
+        if( typed.find_first_not_of( wxS( " \t\r\n" ) ) == wxString::npos )
             return;
 
         Invalidate( wxS( "A new request replaced this preview." ), false );
-        m_turn = m_thread->Append( typed, m_context );
+        const bool tooLong = typed.length() > 128 || typed.utf8_str().length() > 128;
+        m_turn = m_thread->Append( tooLong ? typed.Left( 128 ) + wxS( "…" ) : typed, m_context );
         m_displayRequest = typed;
         m_details.clear();
         m_target.clear();
@@ -677,12 +768,13 @@ private:
             m_thread->Reply( m_turn, wxS( "Move needs attention" ), why, {}, CONVERSATION_VIEW::REVISE );
             UpdateComposer();
         };
-        if( typed.utf8_str().length() > 128 )
+        if( tooLong )
         {
             refuse( wxS( "Shorten your request to one item, direction and distance. Your draft is still below." ) );
             return;
         }
 
+        wxStringTokenizer words( typed );
         while( words.HasMoreTokens() )
         {
             if( !m_command.empty() )
@@ -965,6 +1057,7 @@ private:
     wxString            m_context, m_displayRequest, m_target, m_progress, m_details;
     wxString            m_appliedDetails, m_appliedMessage, m_retireTitle, m_retireMessage;
     wxTextCtrl*         m_request;
+    wxStaticText*       m_notice;
     wxButton*           m_options;
     wxButton*           m_send;
     wxButton*           m_stop;

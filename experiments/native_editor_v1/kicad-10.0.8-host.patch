@@ -119,12 +119,10 @@
      }
 
      ReCreateLayerBox();
-@@ -2087,7 +2138,10 @@
+@@ -2087,7 +2138,8 @@
 
  void PCB_EDIT_FRAME::OnModify()
  {
-+    COPPERPATH_NATIVE::ViewChanging( m_auimgr );
-+
      PCB_BASE_FRAME::OnModify();
 +    COPPERPATH_NATIVE::DocumentEdited( m_auimgr );
      Kiway().LocalHistory().NoteFileChange( GetBoard()->GetFileName() );

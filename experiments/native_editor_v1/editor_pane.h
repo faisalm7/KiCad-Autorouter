@@ -59,6 +59,8 @@ public:
             m_document( std::move( aDocument ) ),
             m_read( std::move( aRead ) ),
             m_view( std::move( aView ) ),
+            m_selectHint( aFieldCommand.IsEmpty() ? wxS( "Select an item on the canvas." )
+                        : wxS( "Select J1 or its Reference text to check a move." ) ),
             m_timer( this )
     {
         wxBoxSizer* layout = new wxBoxSizer( wxVERTICAL );
@@ -143,6 +145,7 @@ public:
     {
         if( m_move )
             m_move->DocumentEdited();
+        ClearHighlight();
     }
 
     void Stop()
@@ -186,7 +189,7 @@ public:
             m_assignments->Hide();
             m_inspection->Hide();
         }
-        m_selection->SetLabelText( wxS( "Select an item on the canvas." ) );
+        m_selection->SetLabelText( m_selectHint );
         m_position->SetLabelText( wxEmptyString );
         Layout();
     }
@@ -284,6 +287,8 @@ private:
             return;
 
         ViewChanging();
+        if( m_move )
+            m_move->QueueReadback();
         m_current = std::move( current );
         m_locate->Show( m_current.has_value() );
         m_position->Show( m_current.has_value() );
@@ -301,7 +306,7 @@ private:
         else
         {
             m_selection->SetLabel( inspect ? wxS( "Select a footprint, pad, trace or via." )
-                                           : wxS( "Select an item on the canvas." ) );
+                                           : m_selectHint );
             m_position->SetLabel( wxEmptyString );
             m_selection->UnsetToolTip();
         }
@@ -393,6 +398,7 @@ private:
     wxString                       m_document;
     READ                           m_read;
     VIEW                           m_view;
+    const wxString                 m_selectHint;
     wxTimer                        m_timer;
     wxStaticText*                  m_selection;
     wxStaticText*                  m_project;

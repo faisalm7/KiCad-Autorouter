@@ -10,11 +10,13 @@
 
 #include <wx/button.h>
 #include <wx/dcclient.h>
+#include <wx/menu.h>
 #include <wx/panel.h>
 #include <wx/scrolwin.h>
 #include <wx/settings.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
+#include <wx/weakref.h>
 
 namespace COPPERPATH_NATIVE
 {
@@ -176,22 +178,50 @@ public:
 
     bool FocusActions()
     {
-        if( m_turns.empty() )
+        const ID id = m_turns.size();
+        const auto buttons = ReplyButtons( id );
+        if( buttons.empty() )
             return false;
-        const auto& turn = m_turns.back();
-        wxWindow* target = turn.disclose->IsShownOnScreen() ? turn.disclose : nullptr;
-        for( size_t i = 0; i < ACTIONS.size(); ++i )
+
+        auto* first = buttons.front();
+        Reveal( first, first->GetSize().y );
+        first->SetFocusFromKbd();
+        if( wxWindow::FindFocus() == first )
+            return true;
+
+        // Cocoa can omit push buttons from the keyboard focus chain. A native
+        // menu is keyboard accessible under that preference and only appears on F6.
+        wxMenu menu;
+        for( auto* button : buttons )
+            menu.Append( button->GetId(), button->GetLabel() );
+        const wxPoint below = first->ClientToScreen( wxPoint( 0, first->GetSize().y ) );
+        wxWeakRef<CONVERSATION_VIEW> self( this );
+        const int chosen = GetPopupMenuSelectionFromUser( menu, ScreenToClient( below ) );
+        if( !self )
+            return true;
+        if( chosen == wxID_NONE )
+            return false; // The editor's F6 cycle returns to the canvas after Escape.
+
+        // The native menu pumps events. Resolve the turn and the clicked button
+        // again; a changed board, reply or disclosure may have retired the choice.
+        for( auto* button : ReplyButtons( id ) )
         {
-            if( HasAction( m_turns.size(), ACTIONS[i] ) )
+            if( button->GetId() == chosen && button->GetLabel() == menu.GetLabel( chosen ) )
             {
-                target = turn.buttons[i];
+                const bool disclosure = button == m_turns.back().disclose;
+                wxCommandEvent click( wxEVT_BUTTON, chosen );
+                click.SetEventObject( button );
+                button->HandleWindowEvent( click );
+                if( disclosure && self && id == m_turns.size() )
+                {
+                    auto* detail = m_turns.back().detail;
+                    if( detail->IsShown() )
+                        Reveal( detail, std::min( detail->GetSize().y, FromDIP( 48 ) ) );
+                }
                 break;
             }
         }
-        if( !target )
-            return false;
-        target->SetFocus();
-        return wxWindow::FindFocus() == target;
+        return true;
     }
 
 private:
@@ -296,6 +326,20 @@ private:
     inline static constexpr std::array<const char*, 5> LABELS{
         "Apply move", "Edit request", "Discard", "Save project copy…", "Verify after Undo or Redo" };
 
+    std::vector<wxButton*> ReplyButtons( ID aId ) const
+    {
+        std::vector<wxButton*> buttons;
+        if( !aId || aId != m_turns.size() )
+            return buttons;
+        const auto& turn = m_turns.back();
+        for( size_t i = 0; i < ACTIONS.size(); ++i )
+            if( HasAction( aId, ACTIONS[i] ) )
+                buttons.push_back( turn.buttons[i] );
+        if( turn.disclose->IsShownOnScreen() && turn.disclose->IsEnabled() )
+            buttons.push_back( turn.disclose );
+        return buttons;
+    }
+
     void StyleQuestion( TURN& aTurn )
     {
         const auto surface = GetBackgroundColour();
@@ -313,6 +357,7 @@ private:
         aTurn.mask = aMask;
         aTurn.actionWidth = -1;
         const ID id = m_turns.size();
+        wxButton* previous = nullptr;
         for( size_t i = 0; i < ACTIONS.size(); ++i )
         {
             const ACTION action = ACTIONS[i];
@@ -332,8 +377,16 @@ private:
             {
                 aTurn.buttons[i]->Enable( ( aMask & action ) != 0 );
                 aTurn.buttons[i]->Show( ( aMask & action ) != 0 );
+                if( aMask & action )
+                {
+                    if( previous )
+                        aTurn.buttons[i]->MoveAfterInTabOrder( previous );
+                    previous = aTurn.buttons[i];
+                }
             }
         }
+        if( previous )
+            aTurn.disclose->MoveAfterInTabOrder( previous );
         aTurn.box->InvalidateBestSize();
     }
 
@@ -367,6 +420,18 @@ private:
     int Offset( wxWindow* aChild ) const
     {
         return ScreenToClient( aChild->ClientToScreen( wxPoint( 0, 0 ) ) ).y;
+    }
+
+    void Reveal( wxWindow* aChild, int aHeight )
+    {
+        const int y = Offset( aChild );
+        const int delta = y < 0 ? y : std::max( 0, y + aHeight - GetClientSize().y );
+        if( delta )
+        {
+            const int unit = FromDIP( 8 );
+            const int scroll = ( delta < 0 ? delta - unit + 1 : delta + unit - 1 ) / unit;
+            Scroll( -1, std::max( 0, GetViewStart().y + scroll ) );
+        }
     }
 
     BOOKMARK Remember( wxWindow* aAnchor = nullptr ) const
