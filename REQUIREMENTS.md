@@ -9,6 +9,9 @@ recovery controls, and independent design preservation checks. The private
 PCB trial includes live-state recording for exact Undo/Redo comparison.
 Resource and startup refusal controls have run. The move and recovery in
 the patched editor still need an interactive trial.
+The compiled review preserves a 1 nm change in its displayed numbers.
+The detached worker refused a validly worded move on a replacement J1.
+History, canvas markings and clarification still need on-screen verification.
 [Native requirements and current evidence](docs/native-editor-foundation.md)
 
 **Selection-aware local requests.** Installed saved-project controls bind

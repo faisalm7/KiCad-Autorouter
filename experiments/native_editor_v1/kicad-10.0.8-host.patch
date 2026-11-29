@@ -72,7 +72,7 @@
  void PCB_EDIT_FRAME::SetBoard( BOARD* aBoard, bool aBuildConnectivity,
                                 PROGRESS_REPORTER* aReporter )
  {
-+    COPPERPATH_NATIVE::ViewChanging( m_auimgr );
++    COPPERPATH_NATIVE::DocumentChanging( m_auimgr );
 +
      if( m_pcb )
          m_pcb->ClearProject();

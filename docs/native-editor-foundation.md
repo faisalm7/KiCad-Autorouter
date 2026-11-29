@@ -138,6 +138,22 @@ A paused check can show its refusal in the pane and requires a fresh
 check. The real checker refused a valid owned request while a separate
 process held the lane. It returned without starting either KiCad read.
 
+The pane describes the checked part, direction, distance, and both positions
+in millimetres. A test linked against the isolated wxWidgets library verified
+that a one-nanometre move remains distinguishable from zero. The native
+overlay marks the proposed bounds and target anchor at board scale.
+Recent local requests and their replies stay in memory for the open PCB.
+Changing the document clears them. Only the current checked proposal offers
+Apply.
+
+An incomplete move can be revised in the same field. In a real checker
+process, “Move it a little” returned the selected J1 example, and a request
+for J2 explained that J1 was selected. A valid move on a footprint with the
+name J1 and a replacement UUID was refused. All three checks left the
+source unchanged and produced no candidate. These checks exercised the
+detached entry point. Actual pane interaction remains part of the editor
+trial. [Measured controls](../evidence/native-move-review-controls-001.json)
+
 ## Acceptance and continuation
 
 The shared approval gate passed with Apple Clang. The detached checker

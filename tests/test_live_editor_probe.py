@@ -1,14 +1,19 @@
 """Exact readback controls for the owned live-editor qualification."""
+from contextlib import redirect_stderr
+import io
 import json
+import os
 from pathlib import Path
+import stat
 from types import ModuleType, SimpleNamespace
 import runpy
 import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
+import uuid
 
-from autorouter import live_move, sexpr
+from autorouter import config, live_move, placement_clearance, sexpr
 from experiments.live_editor_v1 import probe
 from experiments.placement_native_proposal_v1 import contract
 from experiments.native_editor_v1 import prepare_native_trial, review_move
@@ -97,6 +102,133 @@ class NativeEditorAdmission(unittest.TestCase):
                 staged_schema.write_bytes(schema.read_bytes())
                 self.assertEqual(set(prepare_native_trial._build_files(build)),
                                  {'editor', 'module', 'bitmap_archive', 'api_schema'})
+
+
+class NativeMoveClarifications(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.runtime = root / '.runs/runtime'
+        self.runtime.mkdir(parents=True)
+        trial = self.runtime.parent / 'trial'
+        self.jobs = trial / 'native-jobs'
+        self.jobs.mkdir(parents=True)
+        source = trial / 'inspection'
+        source.mkdir()
+        for suffix in review_move.SUFFIXES:
+            name = probe.NAME + suffix
+            (source / name).write_bytes((probe.FIXTURE / name).read_bytes())
+        self.raw = (source / (probe.NAME + '.kicad_pcb')).read_bytes()
+        observation = contract.inspect_board(self.raw, scope=contract.THT_BASELINE_SCOPE)
+        part = next(part for part in observation['footprints'] if part['reference'] == 'J1')
+        self.selected = dict(ref='J1', uid=part['uuid'], from_nm=part['position_nm'])
+        self.enterContext(patch.object(review_move, 'ROOT', root))
+        self.enterContext(patch.multiple(config, ROOT=self.runtime, NATIVE_VERSION='10.0.7',
+                                        current_native_selection=Mock()))
+        self.lane = self.enterContext(patch.object(review_move, 'native_review_lane',
+                                                   side_effect=AssertionError('Unexpected native check')))
+
+    def invoke(self, text, *, selection=None, raw=None, editor_format='file'):
+        job = self.jobs / uuid.uuid4().hex
+        job.mkdir(mode=0o700)
+        request = dict(schema=1, selection=self.selected if selection is None else selection,
+                       request=text, editor_format=editor_format)
+        (job / 'request.json').write_text(json.dumps(request), encoding='utf-8')
+        (job / 'snapshot.kicad_pcb').write_bytes(self.raw if raw is None else raw)
+        argv = ['review_move.py', '--runtime', str(self.runtime), '--job', str(job)]
+        with patch.object(sys, 'argv', argv), patch.object(sys, 'path', list(sys.path)), \
+                redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as result:
+            review_move.main()
+        return result.exception.code, job
+
+    def test_worker_returns_only_private_parser_guidance(self):
+        for request, expected in (('', 'Move J1 right by 0.5 mm'), ('Move it a little', 'Choose a direction'),
+                                  ('Move J2 right by 0.5 mm', 'J1 is selected in KiCad'),
+                                  ('Move J1 up by 0 mm', 'greater than zero'),
+                                  ('Move J1 up by 1.000001 mm', 'no more than 1 mm')):
+            with self.subTest(request=request):
+                code, job = self.invoke(request)
+                self.assertEqual(code, os.EX_DATAERR)
+                self.assertEqual({p.name for p in job.iterdir()}, {'request.json', 'snapshot.kicad_pcb', 'clarify.txt'})
+                detail = job / 'clarify.txt'
+                self.assertEqual(stat.S_IMODE(detail.stat().st_mode), 0o600)
+                self.assertLessEqual(len(detail.read_bytes()), 256)
+                self.assertIn(expected, detail.read_text(encoding='utf-8'))
+        self.lane.assert_not_called()
+
+    def test_invalid_context_cannot_be_reported_as_request_guidance(self):
+        locked = contract.read_board(self.raw)
+        footprint = next(fp for fp in sexpr.children(locked, 'footprint') if contract.uid(fp) == self.selected['uid'])
+        footprint.append(['locked', 'yes'])
+        cases = {
+            'untrusted reference': dict(selection=dict(self.selected, ref='J1\nspoofed')),
+            'stale position': dict(selection=dict(self.selected, from_nm=[0, 0])),
+            'locked footprint': dict(raw=(sexpr.dump(locked) + '\n').encode()),
+            'malformed board': dict(raw=b'()'),
+            'unknown snapshot format': dict(editor_format='unknown'),
+        }
+        for name, options in cases.items():
+            with self.subTest(name=name):
+                code, job = self.invoke('Move it a little', **options)
+                self.assertEqual(code, 1)
+                self.assertEqual({p.name for p in job.iterdir()}, {'request.json', 'snapshot.kicad_pcb'})
+        for malformed in (None, '\u2003' * 40 + 'Move J1 right by 0.5 mm'):
+            with self.subTest(malformed=malformed):
+                code, job = self.invoke(malformed)
+                self.assertEqual(code, 1)
+                self.assertFalse((job / 'clarify.txt').exists())
+        self.lane.assert_not_called()
+
+    def test_replacement_footprint_never_generates_guidance_or_a_checked_move(self):
+        replacement = str(uuid.uuid4())
+        raw = self.raw.replace(self.selected['uid'].encode(), replacement.encode())
+        self.assertNotEqual(raw, self.raw)
+        for text in ('Move it a little', 'Move J1 right by 0.5 mm'):
+            with self.subTest(text=text):
+                code, job = self.invoke(text, selection=dict(self.selected, uid=replacement), raw=raw)
+                self.assertEqual(code, 1)
+                self.assertEqual({p.name for p in job.iterdir()}, {'request.json', 'snapshot.kicad_pcb'})
+        self.lane.assert_not_called()
+
+    def test_clarification_uses_the_unsaved_clipboard_position(self):
+        board = contract.read_board(self.raw)
+        headers = [sexpr.one(board, key) for key in ('version', 'generator', 'generator_version')]
+        start = self.selected['from_nm'].copy()
+        for fp in sexpr.children(board, 'footprint'):
+            fp[2:2] = headers
+            if contract.uid(fp) == self.selected['uid']:
+                sexpr.one(fp, 'at')[1] = '11.125'
+                start[0] = 11_125_000
+        self.assertNotEqual(start, self.selected['from_nm'])
+        raw = (sexpr.dump(board) + '\n').encode()
+        code, job = self.invoke('Move right', selection=dict(self.selected, from_nm=start),
+                                raw=raw, editor_format='clipboard')
+        self.assertEqual(code, os.EX_DATAERR)
+        self.assertIn('Move J1 right by 0.5 mm', (job / 'clarify.txt').read_text())
+        self.assertEqual((job / 'snapshot.kicad_pcb').read_bytes(), raw)
+        self.lane.assert_not_called()
+
+    def test_snapshot_changed_during_clarification_is_refused(self):
+        read = placement_clearance.read_bytes
+
+        def replace_snapshot_after_read(path, *args):
+            data = read(path, *args)
+            if path.name == 'snapshot.kicad_pcb' and data == self.raw:
+                path.write_bytes(data + b'\n')
+            return data
+
+        with patch.object(placement_clearance, 'read_bytes', side_effect=replace_snapshot_after_read):
+            code, job = self.invoke('Move right')
+        self.assertEqual(code, 1)
+        self.assertFalse((job / 'clarify.txt').exists())
+        self.lane.assert_not_called()
+
+    def test_valid_request_still_uses_the_existing_hold_status(self):
+        self.lane.side_effect = review_move.ReviewHeld('Another engineering check is running.')
+        code, job = self.invoke('Move J1 right by 0.5 mm', raw=self.raw + b'\n')
+        self.assertEqual(code, os.EX_TEMPFAIL)
+        self.assertEqual((job / 'held.txt').read_text(), 'Another engineering check is running.')
+        self.assertFalse((job / 'clarify.txt').exists())
+        self.lane.assert_called_once_with(job)
 
 
 class EditorReadback(unittest.TestCase):

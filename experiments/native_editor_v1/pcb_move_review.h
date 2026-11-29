@@ -16,6 +16,7 @@
 #include <wx/button.h>
 #include <wx/file.h>
 #include <wx/filename.h>
+#include <wx/numformatter.h>
 #include <wx/panel.h>
 #include <wx/process.h>
 #include <wx/sizer.h>
@@ -39,7 +40,30 @@ struct CHECKED_PCB
 };
 
 enum class APPLY_RESULT { REFUSED, VERIFIED, UNCERTAIN };
+inline constexpr int REVIEW_CLARIFY_EXIT = 65;  // The checker's EX_DATAERR.
 inline constexpr int REVIEW_HELD_EXIT = 75;  // The checker's EX_TEMPFAIL.
+
+inline wxString Millimetres( std::int64_t aUnits, double aUnitsPerMillimetre )
+{
+    return wxNumberFormatter::ToString( aUnits / aUnitsPerMillimetre, 6,
+                                        wxNumberFormatter::Style_NoTrailingZeroes );
+}
+
+inline wxString MoveSummary( const wxString& aReference, const MOVE& aMove )
+{
+    const auto dx = std::int64_t( aMove.to[0] ) - aMove.from[0];
+    const auto dy = std::int64_t( aMove.to[1] ) - aMove.from[1];
+    const wxString direction = dx ? ( dx > 0 ? wxS( "right" ) : wxS( "left" ) )
+                                  : ( dy > 0 ? wxS( "down" ) : wxS( "up" ) );
+    const auto distance = dx ? dx : dy;
+    auto position = []( const std::array<int, 2>& p ){
+        return wxString::Format( wxS( "X %s   Y %s" ), Millimetres( p[0], 1e6 ),
+                                 Millimetres( p[1], 1e6 ) );
+    };
+    return wxString::Format( wxS( "Proposed move\n%s %s by %s mm\nFrom %s mm\nTo %s mm" ),
+                             aReference, direction, Millimetres( distance < 0 ? -distance : distance, 1e6 ),
+                             position( aMove.from ), position( aMove.to ) );
+}
 
 // Each worker receives an owned byte snapshot and a typed request. Only a
 // current successful result can draw a proposal. The editor owns approval.
@@ -67,15 +91,23 @@ public:
         auto* layout = new wxBoxSizer( wxVERTICAL );
         auto* actions = new wxBoxSizer( wxHORIZONTAL );
         int pad = FromDIP( 8 );
+        m_history = new wxTextCtrl( this, wxID_ANY, wxEmptyString, wxDefaultPosition,
+                                   FromDIP( wxSize( -1, 78 ) ), wxTE_MULTILINE | wxTE_READONLY | wxTE_WORDWRAP );
+        m_history->SetName( wxS( "Earlier local requests and decisions" ) );
+        layout->Add( m_history, 0, wxEXPAND | wxBOTTOM, pad );
+        m_history->Hide();
         m_request = new wxTextCtrl( this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize,
                                    wxTE_PROCESS_ENTER );
         m_request->SetHint( wxS( "Move selected right by 0.5 mm" ) );
+        m_request->SetName( wxS( "Local move request" ) );
         m_check = new wxButton( this, wxID_ANY, wxS( "Check move" ) );
         m_stop = new wxButton( this, wxID_ANY, wxS( "Stop" ) );
         m_accept = new wxButton( this, wxID_ANY, wxS( "Apply checked move" ) );
         m_plan = new wxStaticText( this, wxID_ANY,
-                                  m_enabled ? wxS( "Select J1 or J2. Local move check." )
+                                  m_enabled ? wxS( "Select J1 or J2. Describe one local move of up to 1 mm." )
                                             : wxS( "Move checks need the prepared worker." ) );
+        m_status = m_plan->GetLabelText();
+        WrapStatus( FromDIP( 230 ) );
         layout->Add( m_request, 0, wxEXPAND | wxBOTTOM, pad );
         actions->Add( m_check, 0, wxRIGHT, pad );
         actions->Add( m_stop );
@@ -98,12 +130,26 @@ public:
         m_request->Enable( m_enabled );
         m_check->Enable( m_enabled );
         m_stop->Disable();
-        m_request->Bind( wxEVT_TEXT, [this]( wxCommandEvent& ){ Invalidate(); } );
+        m_request->Bind( wxEVT_TEXT, [this]( wxCommandEvent& ){ Invalidate(); ShowEarlier(); } );
         m_request->Bind( wxEVT_TEXT_ENTER, [this]( wxCommandEvent& ){ Begin(); } );
         m_check->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ Begin(); } );
-        m_stop->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ Invalidate(); } );
+        m_stop->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){
+            bool discarding = m_planVisible;
+            Invalidate();
+            if( discarding )
+                Decision( wxS( "Proposal discarded. The board was left unchanged." ) );
+        } );
         m_accept->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ Apply(); } );
         Bind( wxEVT_END_PROCESS, &PCB_MOVE_REVIEW::Finished, this );
+        Bind( wxEVT_SIZE, [this]( wxSizeEvent& event ){
+            event.Skip();
+            const int width = event.GetSize().GetWidth();
+            if( width > 0 && width != m_wrapWidth )
+            {
+                WrapStatus( width );
+                GetParent()->Layout();
+            }
+        } );
     }
 
     ~PCB_MOVE_REVIEW() override
@@ -127,12 +173,13 @@ public:
             SignalStop();
         }
 
-        if( m_planVisible || m_pid )
+        if( m_planVisible || m_showingReply || ( m_pid && !m_submitted.IsEmpty() ) )
             ShowStatus( m_pid ? ( m_termSent ? wxS( "Stopping the detached check…" )
                                              : wxS( "Stop signal unavailable. Waiting for the check to end." ) )
                               : wxS( "Check the current request." ) );
 
         m_planVisible = false;
+        m_showingReply = false;
     }
 
     void CheckDeadline()
@@ -143,14 +190,18 @@ public:
         auto now = std::chrono::steady_clock::now();
 
         if( !m_retired && now >= m_deadline )
+        {
+            m_timedOut = true;
             Invalidate();
+        }
         else if( m_retired && now >= m_stopDeadline && !m_stopRetried )
         {
             m_stopRetried = true;
             if( !m_termSent )
                 SignalStop();
 
-            ShowStatus( wxS( "Copperpath is waiting for the check to stop. Apply is unavailable." ) );
+            if( !m_submitted.IsEmpty() )
+                ShowStatus( wxS( "Copperpath is waiting for the check to stop. Apply is unavailable." ) );
         }
     }
 
@@ -165,9 +216,21 @@ public:
         return false;
     }
 
+    void DocumentChanging()
+    {
+        Invalidate();
+        m_submitted.clear();
+        m_exchanges.clear();
+        m_history->ChangeValue( wxEmptyString );
+        m_history->Hide();
+        m_request->ChangeValue( wxEmptyString );
+        ShowStatus( wxS( "The document changed. Select a part in the prepared PCB." ) );
+    }
+
     void RulesChanged()
     {
         Invalidate();
+        m_submitted.clear();
         m_enabled = false;
         m_request->Disable();
         m_check->Disable();
@@ -197,11 +260,68 @@ private:
         m_termSent = wxProcess::Kill( m_pid, wxSIGTERM ) == wxKILL_OK;
     }
 
+    void WrapStatus( int aWidth )
+    {
+        m_wrapWidth = aWidth;
+        m_plan->SetLabelText( m_status );
+        m_plan->Wrap( aWidth );
+        InvalidateBestSize();
+    }
+
     void ShowStatus( const wxString& aText )
     {
-        m_plan->SetLabelText( aText );
-        m_plan->Wrap( FromDIP( 230 ) );
+        m_status = aText;
+        const int width = GetClientSize().GetWidth();
+        WrapStatus( width > 0 ? width : FromDIP( 230 ) );
+        GetParent()->Layout();
         Layout();
+    }
+
+    void FinishReply( const wxString& aReply )
+    {
+        if( !m_submitted.IsEmpty() )
+        {
+            if( m_exchanges.size() == 3 )
+                m_exchanges.erase( m_exchanges.begin() );
+            m_exchanges.push_back( m_submitted + wxS( "\n" ) + aReply );
+            m_submitted.clear();
+        }
+        m_showingReply = true;
+        ShowStatus( aReply );
+    }
+
+    void Decision( const wxString& aText )
+    {
+        if( !m_enabled )
+            ShowEarlier();
+        if( !m_exchanges.empty() )
+            m_exchanges.back() += wxS( "\n" ) + aText;
+        // The selection timer will observe the new anchor after an applied move.
+        // Keep the terminal outcome and native Undo guidance visible.
+        m_showingReply = m_enabled;
+        ShowStatus( aText );
+    }
+
+    void ShowEarlier()
+    {
+        if( m_exchanges.empty() )
+            return;
+        wxString text;
+        for( const wxString& exchange : m_exchanges )
+        {
+            if( !text.IsEmpty() )
+                text += wxS( "\n\n" );
+            text += exchange;
+        }
+        if( text != m_history->GetValue() )
+        {
+            m_history->ChangeValue( text );
+            m_history->ShowPosition( m_history->GetLastPosition() );
+            m_history->Show();
+            InvalidateBestSize();
+            GetParent()->Layout();
+            Layout();
+        }
     }
 
     static bool Persist( const wxString& aName, const std::string& aText )
@@ -316,7 +436,7 @@ private:
 
         if( !move )
         {
-            ShowStatus( wxS( "The board changed. Check the request again." ) );
+            Decision( wxS( "The board changed. Check the request again." ) );
             return;
         }
 
@@ -327,11 +447,11 @@ private:
         m_check->Disable();
 
         if( result == APPLY_RESULT::VERIFIED )
-            ShowStatus( wxS( "Move verified in KiCad. Use Edit → Undo to recover it." ) );
+            Decision( wxS( "Move applied and verified in KiCad. Use Edit → Undo to reverse it." ) );
         else if( result == APPLY_RESULT::REFUSED )
-            ShowStatus( wxS( "KiCad refused the exact move. No transaction was committed." ) );
+            Decision( wxS( "KiCad refused the exact move. No transaction was committed." ) );
         else
-            ShowStatus( wxS( "Move outcome uncertain. Inspect the editor and its Undo history." ) );
+            Decision( wxS( "Move outcome uncertain. Inspect the editor and its Undo history." ) );
     }
 
     void Begin()
@@ -340,11 +460,17 @@ private:
             return;
 
         Invalidate();
+        ShowEarlier();
         std::string request = m_request->GetValue().ToStdString( wxConvUTF8 );
 
-        if( request.empty() || request.size() > 128 )
+        if( request.empty() )
         {
-            ShowStatus( wxS( "Describe one move of up to 1 mm." ) );
+            ShowStatus( wxS( "Enter a direction and distance, such as “Move selected right by 0.5 mm.”" ) );
+            return;
+        }
+        if( request.size() > 128 )
+        {
+            ShowStatus( wxS( "Shorten the request to one part, direction and distance." ) );
             return;
         }
 
@@ -378,7 +504,9 @@ private:
         }
 
         m_ticket = m_gate.Begin( std::move( captured->revision ) );
+        m_submitted = wxString::FromUTF8( captured->reference ) + wxS( " · " ) + wxString::FromUTF8( request );
         m_retired = false;
+        m_timedOut = false;
         m_termSent = false;
         m_stopRetried = false;
         m_process = new wxProcess( this );
@@ -411,7 +539,7 @@ private:
             delete m_process;
             m_process = nullptr;
             m_gate.Invalidate();
-            ShowStatus( wxS( "Could not start the detached check." ) );
+            FinishReply( wxS( "Could not start the local check." ) );
             return;
         }
 
@@ -432,30 +560,45 @@ private:
         m_check->Enable( m_enabled );
         m_stop->Disable();
 
-        if( m_retired || aEvent.GetExitCode() != 0 || std::chrono::steady_clock::now() >= m_deadline )
+        if( m_retired && m_submitted.IsEmpty() )
+            return;  // The new document or changed rules own the pane's status.
+
+        const int code = aEvent.GetExitCode();
+        const bool expired = m_timedOut || ( !m_retired && std::chrono::steady_clock::now() >= m_deadline );
+        if( m_retired || expired || code != 0 )
         {
-            m_gate.Invalidate();
-            wxString status = m_retired ? wxS( "Check stopped. No proposal kept." )
-                                        : wxS( "KiCad could not verify this move." );
-
-            if( !m_retired && aEvent.GetExitCode() == REVIEW_HELD_EXIT )
+            wxString status = wxS( "KiCad could not verify this move." );
+            if( expired )
+                status = wxS( "The check timed out. No proposal was kept." );
+            else if( m_retired )
+                status = wxS( "Check stopped. No proposal was kept." );
+            else if( code == REVIEW_HELD_EXIT || code == REVIEW_CLARIFY_EXIT )
             {
-                status = wxS( "The check was paused. Try again when the Mac is ready." );
-
+                status = code == REVIEW_HELD_EXIT ? wxS( "The check was paused. Try again when the Mac is ready." )
+                                                  : wxS( "Check the current selection and revise the move request." );
                 try
                 {
-                    auto reason = wxString::FromUTF8( ReadResult( m_job + wxS( "/held.txt" ), 256 ) );
-
-                    if( !reason.IsEmpty() )
-                        status = reason;
+                    bool current = true;
+                    if( code == REVIEW_CLARIFY_EXIT )
+                    {
+                        auto fresh = m_capture( m_request->GetValue().ToStdString( wxConvUTF8 ) );
+                        current = fresh && m_gate.IsCurrent( m_ticket, fresh->revision );
+                    }
+                    if( current )
+                    {
+                        const auto name = code == REVIEW_HELD_EXIT ? wxS( "/held.txt" ) : wxS( "/clarify.txt" );
+                        auto reason = wxString::FromUTF8( ReadResult( m_job + name, 256 ) );
+                        if( !reason.IsEmpty() )
+                            status = reason;
+                    }
                 }
                 catch( const std::exception& )
                 {
-                    // The pause is still a refusal if its details are unavailable.
+                    // Missing guidance cannot create a proposal.
                 }
             }
-
-            ShowStatus( status );
+            m_gate.Invalidate();
+            FinishReply( status );
             return;
         }
 
@@ -494,10 +637,10 @@ private:
             m_stop->SetLabel( wxS( "Discard" ) );
             m_stop->Enable();
             m_accept->Show( bool( m_apply ) );
-            ShowStatus( wxString::Format( wxS( "Proposed position %.3f, %.3f mm\nExisting findings retained: %d open, %d warnings\n%s" ),
-                move.to[0] / 1000000., move.to[1] / 1000000.,
+            FinishReply( MoveSummary( wxString::FromUTF8( fresh->reference ), move )
+                + wxString::Format( wxS( "\nExisting findings\nOpen connections %d · Warnings %d\n%s" ),
                 findings.at( "opens" ).get<int>(), findings.at( "warnings" ).get<int>(),
-                m_apply ? wxS( "Ready for review" ) : wxS( "Preview only" ) ) );
+                m_apply ? wxS( "Review the highlighted position before applying." ) : wxS( "Preview only" ) ) );
         }
         catch( const std::exception& )
         {
@@ -508,7 +651,7 @@ private:
             m_planVisible = false;
             m_stop->SetLabel( wxS( "Stop" ) );
             m_stop->Disable();
-            ShowStatus( wxS( "This check is unavailable or stale. Check again." ) );
+            FinishReply( wxS( "This check is unavailable or stale. Check again." ) );
         }
     }
 
@@ -519,10 +662,15 @@ private:
     std::optional<CHECKED_PCB> m_checked;
     REVIEW_GATE::TICKET m_ticket = 0;
     wxTextCtrl*         m_request;
+    wxTextCtrl*         m_history;
+    std::vector<wxString> m_exchanges;
+    wxString            m_submitted;
     wxButton*           m_check;
     wxButton*           m_stop;
     wxButton*           m_accept;
     wxStaticText*       m_plan;
+    wxString            m_status;
+    int                 m_wrapWidth = 0;
     wxString            m_python, m_runtime, m_checker, m_session, m_job;
     wxProcess*          m_process = nullptr;
     std::chrono::steady_clock::time_point m_deadline, m_stopDeadline;
@@ -530,8 +678,10 @@ private:
     unsigned int        m_readbackCount = 0;
     bool                m_enabled = false;
     bool                m_retired = false;
+    bool                m_timedOut = false;
     bool                m_termSent = false;
     bool                m_stopRetried = false;
     bool                m_planVisible = false;
+    bool                m_showingReply = false;
 };
 }

@@ -19,7 +19,10 @@ The [November5 strategy](docs/product-strategy.md) governs. Freerouting, reused 
    engineering lane through validation. Qualify the build on the owned PCB
    with a visible checked preview, explicit approval, preservation,
    exact before/after/Undo/Redo snapshots, changed selection/manual edits,
-   cancellation and worker failure.
+   cancellation and worker failure. On the same editor trial, check that
+   an incomplete request leaves the composer editable, switching documents
+   clears history, and a verified move leaves its Undo guidance visible.
+   The compiled formatting and real detached clarification checks passed.
 3. **Carry the same host to Eeschema.** Qualify real selection and a checked
    visible reference-field move on a connected symbol. Verify the active
    sheet, native Undo/Redo, terminal connectivity and ERC.

@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "scope": "KiCad 10.0.8 in-editor move review source, formatting and detached worker controls on macOS arm64",
+  "editor_source": "e432beac2668303194ba2040274f9e5efe773fc0",
+  "source_sha256": {
+    "editor_pane.h": "724b08b82f88b710717674a4fea37ec371878581962abd5fd7831f8a36efa328",
+    "pcb_move_review.h": "b5500cd3926ea413f07957b49a693966ffb95cadfb4f552f12eb721385fddfc9",
+    "review_gate.h": "46d6aec9db7ca10b1bd9f53987696a616ac16bc7436ff5e42b1b8918eb9e2430",
+    "review_move.py": "2b465ee739827e72e0a4e6761eecdc66207d3529dc438eaad9151977387cb1a1",
+    "move_summary_test.cpp": "6882813c9f23a6e1227ac58831f5f1e9f7314acd55596d4f296131eba6fb2762",
+    "kicad-10.0.8-host.patch": "4cfbdfc4ee0b8d05b1e19dacc608f86c82159a39e3dad210d2410b7101414b26"
+  },
+  "formatter": {
+    "execution": "Compiled C++ test linked to the isolated signed KiCad wxWidgets library",
+    "cases": [
+      "One nanometre left of zero shows direction, distance, original and target coordinates",
+      "Positive integer endpoint and full 32-bit coordinate precision",
+      "Positive and negative Y match board down and up"
+    ]
+  },
+  "approval_gate": {
+    "result": "success",
+    "checked": [
+      "changed request",
+      "changed saved and unsaved state",
+      "changed document or selection",
+      "consumed approval",
+      "late result"
+    ]
+  },
+  "worker_controls": [
+    {
+      "role": "ambiguous",
+      "exit_code": 65,
+      "guidance": "Try “Move J1 right by 0.5 mm.” Choose a direction and a distance up to 1 mm.",
+      "output_files": [
+        "clarify.txt",
+        "request.json",
+        "snapshot.kicad_pcb"
+      ],
+      "wall_seconds": 0.126
+    },
+    {
+      "role": "other-reference",
+      "exit_code": 65,
+      "guidance": "J1 is selected in KiCad. Change the request or read the intended selection again.",
+      "output_files": [
+        "clarify.txt",
+        "request.json",
+        "snapshot.kicad_pcb"
+      ],
+      "wall_seconds": 0.116
+    },
+    {
+      "role": "replaced-J1",
+      "exit_code": 1,
+      "guidance": null,
+      "output_files": [
+        "request.json",
+        "snapshot.kicad_pcb"
+      ],
+      "wall_seconds": 0.141
+    }
+  ],
+  "source_unchanged": true,
+  "native_validation_started": false,
+  "model_requests": 0,
+  "open_checks": [
+    "View, edit and revise inside the actual PCB pane",
+    "Render the overlay and findings",
+    "Verify approval, native Undo and Redo with the unrelated unsaved edit",
+    "Exercise the schematic editor separately"
+  ]
+}

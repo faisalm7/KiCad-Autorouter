@@ -16,7 +16,11 @@ the startup bitmap archive and API schema. The move checker now requires
 fresh resource admission and holds the existing engineering lock through
 both detached KiCad reads. A real lock-contention control withheld the
 proposal before either read. The private trial can record live snapshots
-for exact Undo/Redo comparison. The pinned wxWidgets 3.2.8 build, full
+for exact Undo/Redo comparison. The move review now gives the direction,
+distance and both positions down to 1 nm. The real detached worker returned
+selection-specific clarification and refused a replacement J1 before
+KiCad validation. The pane keeps recent requests within the open document.
+Its interactive rendering still needs inspection. The pinned wxWidgets 3.2.8 build, full
 editor compile and both walkthroughs remain held by resource admission.
 [Architecture and acceptance](docs/native-editor-foundation.md)
 

@@ -20,14 +20,17 @@ int main()
     REVIEW_GATE review;
 
     auto ticket = review.Begin( captured );
+    assert( review.IsCurrent( ticket, captured ) );
     assert( review.Receive( ticket, captured, checked ) );
     auto decision = review.Approve( captured );
     assert( decision && decision->to == checked.to );
     assert( !review.Approve( captured ) );
     assert( !review.Receive( ticket, captured, checked ) );
+    assert( !review.IsCurrent( ticket, captured ) );
 
     auto oldTicket = review.Begin( captured );
     ticket = review.Begin( captured );
+    assert( !review.IsCurrent( oldTicket, captured ) );
     assert( !review.Receive( oldTicket, captured, checked ) );
     assert( review.Receive( ticket, captured, checked ) );
     assert( !review.Receive( ticket, captured, checked ) );
@@ -40,6 +43,7 @@ int main()
         changed.*field += " changed";
 
         ticket = review.Begin( captured );
+        assert( !review.IsCurrent( ticket, changed ) );
         assert( !review.Receive( ticket, changed, checked ) );
         assert( !review.Receive( ticket, captured, checked ) );
         assert( !review.Approve( captured ) );

@@ -34,7 +34,7 @@ struct SELECTION_FACTS
 
     bool SameTarget( const SELECTION_FACTS& aOther ) const
     {
-        return document == aOther.document && identity == aOther.identity
+        return document == aOther.document && identity == aOther.identity && label == aOther.label
                && sheet == aOther.sheet && anchor == aOther.anchor
                && bounds.GetOrigin() == aOther.bounds.GetOrigin()
                && bounds.GetSize() == aOther.bounds.GetSize();
@@ -107,6 +107,18 @@ public:
             m_move->RulesChanged();
     }
 
+    void DocumentChanging()
+    {
+        if( m_move )
+            m_move->DocumentChanging();
+        ClearHighlight();
+        m_current.reset();
+        m_locate->Disable();
+        m_selection->SetLabelText( wxS( "Select one item on the prepared design." ) );
+        m_position->SetLabelText( wxEmptyString );
+        Layout();
+    }
+
     bool CanClose()
     {
         return !m_move || m_move->CanClose();
@@ -156,10 +168,10 @@ private:
 
         if( m_current )
         {
-            m_selection->SetLabel( m_current->label );
-            m_position->SetLabel( wxString::Format( wxS( "X %.3f mm   Y %.3f mm" ),
-                m_current->anchor.x / m_current->unitsPerMillimetre,
-                m_current->anchor.y / m_current->unitsPerMillimetre ) );
+            m_selection->SetLabelText( m_current->label );
+            m_position->SetLabelText( wxString::Format( wxS( "X %s mm   Y %s mm" ),
+                Millimetres( m_current->anchor.x, m_current->unitsPerMillimetre ),
+                Millimetres( m_current->anchor.y, m_current->unitsPerMillimetre ) ) );
         }
         else
         {
@@ -190,7 +202,8 @@ private:
     }
 
     std::shared_ptr<KIGFX::VIEW_OVERLAY> DrawOutline( KIGFX::VIEW& aView, BOX2I aBounds,
-                                                     const KIGFX::COLOR4D& aColour )
+                                                     const KIGFX::COLOR4D& aColour,
+                                                     const MOVE* aMove = nullptr )
     {
         const double units = m_current->unitsPerMillimetre;
         BOX2I frame = aBounds;
@@ -204,6 +217,12 @@ private:
         const VECTOR2I start = frame.GetOrigin();
         const VECTOR2I end = frame.GetEnd();
         outline->Rectangle( VECTOR2D( start.x, start.y ), VECTOR2D( end.x, end.y ) );
+        if( aMove )
+        {
+            VECTOR2D target( aMove->to[0], aMove->to[1] );
+            outline->Line( VECTOR2D( aMove->from[0], aMove->from[1] ), target );
+            outline->Circle( target, 0.15 * units );
+        }
         aView.Update( outline.get() );
         m_canvas.Refresh();
         return outline;
@@ -220,14 +239,17 @@ private:
         if( !aMove )
             return true;
 
-        if( !m_current || m_current->identity.ToStdString() != aMove->selection )
+        auto selected = m_read();
+        if( !selected || !m_current || !selected->SameTarget( *m_current )
+            || selected->document != m_document || selected->identity.ToStdString() != aMove->selection
+            || selected->anchor != VECTOR2I( aMove->from[0], aMove->from[1] ) )
             return false;
 
         if( KIGFX::VIEW* view = m_view() )
         {
             BOX2I moved = m_current->bounds;
             moved.Move( VECTOR2I( aMove->to[0] - aMove->from[0], aMove->to[1] - aMove->from[1] ) );
-            m_proposal = DrawOutline( *view, moved, KIGFX::COLOR4D( 1.0, 0.66, 0.18, 1.0 ) );
+            m_proposal = DrawOutline( *view, moved, KIGFX::COLOR4D( 1.0, 0.66, 0.18, 1.0 ), aMove );
             return true;
         }
 
@@ -285,6 +307,14 @@ inline void ViewChanging( wxAuiManager& aManager )
 
     if( pane.IsOk() )
         static_cast<EDITOR_PANE*>( pane.window )->ViewChanging();
+}
+
+inline void DocumentChanging( wxAuiManager& aManager )
+{
+    wxAuiPaneInfo& pane = aManager.GetPane( PANE_NAME );
+
+    if( pane.IsOk() )
+        static_cast<EDITOR_PANE*>( pane.window )->DocumentChanging();
 }
 
 inline void RulesChanged( wxAuiManager& aManager )

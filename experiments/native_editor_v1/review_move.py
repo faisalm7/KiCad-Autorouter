@@ -27,6 +27,10 @@ class ReviewHeld(ValueError):
     """No native checker was started because admission did not pass."""
 
 
+class MoveClarification(ValueError):
+    """The owned selection is current but its move request needs detail."""
+
+
 def check_resources():
     from scripts.backup import BackupError, require_headroom
 
@@ -68,6 +72,18 @@ def native_review_lane(job):
         yield
 
 
+def selected_footprint(core, here, raw, editor_format):
+    from experiments.placement_native_proposal_v1 import contract
+
+    try:
+        board = core.board_file(raw) if editor_format == 'clipboard' else raw
+        observation = contract.inspect_board(board, scope=contract.THT_BASELINE_SCOPE)
+    except (LookupError, TypeError) as error:
+        raise ValueError('The captured PCB does not contain a readable footprint.') from error
+    return next((part for part in observation['footprints']
+                 if part['uuid'] == here['uid'] and part['reference'] == here['ref']), None)
+
+
 def review(runtime, job):
     if (not runtime.is_relative_to(ROOT / '.runs') or not job.is_relative_to(ROOT / '.runs')
             or runtime.resolve() != runtime or job.resolve() != job
@@ -87,8 +103,9 @@ def review(runtime, job):
     spec.loader.exec_module(core)
 
     source = job.parents[1] / 'inspection' / (NAME + '.kicad_pcb')
-    initial = {suffix: core.digest(placement_clearance.read_bytes(
-        core.FIXTURE / (NAME + suffix))) for suffix in SUFFIXES}
+    fixture = {suffix: placement_clearance.read_bytes(core.FIXTURE / (NAME + suffix))
+               for suffix in SUFFIXES}
+    initial = {suffix: core.digest(raw) for suffix, raw in fixture.items()}
 
     def disk():
         if source.with_suffix('.kicad_dru').exists():
@@ -105,25 +122,47 @@ def review(runtime, job):
             or type(request['schema']) is not int or request['schema'] != 1
             or request['editor_format'] not in ('clipboard', 'file')
             or type(request['selection']) is not dict
-            or set(request['selection']) != {'ref', 'uid', 'from_nm'} or type(request['request']) is not str):
+            or set(request['selection']) != {'ref', 'uid', 'from_nm'} or type(request['request']) is not str
+            or len(request['request'].encode('utf-8')) > 128):
         raise ValueError('The editor supplied an invalid scoped request.')
     here = request['selection']
     start = here['from_nm']
     if (type(start) is not list or len(start) != 2 or any(type(value) is not int for value in start)
             or type(here['ref']) is not str or type(here['uid']) is not str):
         raise ValueError('The native item must use exact identity and an integer nanometre position.')
+    if here['ref'] not in core.SELECTION:
+        raise ValueError('Select one of the movable footprints J1 or J2 in KiCad.')
     snapshot_path = job / 'snapshot.kicad_pcb'
     raw = placement_clearance.read_bytes(snapshot_path, 512 * 1024)
     snapshot = dict(raw=raw, sha256=core.digest(raw), disk=initial)
-    delta = core.requested_offset(request['request'], here['ref'])
+    owned_board = fixture['.kicad_pcb']
+    # Both paths check the captured footprint. A different serialization also
+    # needs a lookup in the original PCB to rule out a replaced footprint.
+    if raw != owned_board and selected_footprint(core, here, owned_board, 'file') is None:
+        raise core.EditorContextChanged('The selected footprint differs from the owned PCB.')
+
+    def require_current_inputs():
+        if (disk() != initial or placement_clearance.read_bytes(snapshot_path, 512 * 1024) != raw
+                or placement_clearance.read_bytes(request_path, 4096) != request_raw):
+            raise ValueError('The source or checked request changed during validation.')
+
+    try:
+        delta = core.requested_offset(request['request'], here['ref'])
+    except ValueError as error:
+        live = selected_footprint(core, here, raw, request['editor_format'])
+        if live is None or live['position_nm'] != start or not live['placement_eligible']:
+            raise core.EditorContextChanged('Read the current movable footprint selection again.') from error
+        require_current_inputs()
+        reason = str(error)
+        if not reason or not reason.isprintable() or len(reason.encode('utf-8')) > 256:
+            raise ValueError('Invalid move clarification.') from error
+        raise MoveClarification(reason) from error
     target = [position + offset for position, offset in zip(start, delta)]
     plan = core.build_move_plan(snapshot, here['ref'], here['uid'], start, target,
                                editor_format=request['editor_format'])
     with native_review_lane(job):
         summary, native_dir = core.check_move_plan(plan, source, job)
-    if (disk() != initial or placement_clearance.read_bytes(snapshot_path, 512 * 1024) != raw
-            or placement_clearance.read_bytes(request_path, 4096) != request_raw):
-        raise ValueError('The source or checked request changed during validation.')
+    require_current_inputs()
     if any(not content or len(content) > 512 * 1024
            for content in (plan['source'], plan['candidate'])):
         raise ValueError('The checked boards exceed the native handoff limit.')
@@ -142,6 +181,11 @@ def main():
     args = parser.parse_args()
     try:
         result = review(args.runtime.absolute(), args.job.absolute())
+    except MoveClarification as error:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+        with os.fdopen(os.open(args.job / 'clarify.txt', flags, 0o600), 'w', encoding='utf-8') as output:
+            output.write(str(error))
+        parser.exit(os.EX_DATAERR)
     except ReviewHeld as error:
         with (args.job / 'held.txt').open('x', encoding='utf-8') as refusal:
             refusal.write(str(error))

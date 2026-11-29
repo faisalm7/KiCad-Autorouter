@@ -84,12 +84,17 @@ public:
         return m_ticket;
     }
 
+    bool IsCurrent( TICKET aTicket, const REVISION& aNow ) const
+    {
+        return aTicket == m_ticket && m_capture && *m_capture == aNow;
+    }
+
     bool Receive( TICKET aTicket, const REVISION& aNow, MOVE aChecked )
     {
         if( aTicket != m_ticket || !m_capture || m_checked )
             return false;
 
-        if( !( *m_capture == aNow ) || aChecked.selection != aNow.selection || !aChecked.IsSmallTranslation() )
+        if( !IsCurrent( aTicket, aNow ) || aChecked.selection != aNow.selection || !aChecked.IsSmallTranslation() )
         {
             Invalidate();
             return false;
