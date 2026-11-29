@@ -7,13 +7,14 @@
 #include <utility>
 
 #include "copperpath_pcb_move_review.h"
+#include "copperpath_dock_layout.h"
 
 #include <view/view.h>
 #include <view/view_overlay.h>
 #include <wx/aui/aui.h>
 #include <wx/button.h>
 #include <wx/panel.h>
-#include <wx/scrolwin.h>
+#include <wx/statline.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
@@ -22,8 +23,6 @@
 
 namespace COPPERPATH_NATIVE
 {
-inline const wxString PANE_NAME = wxS( "CopperpathNative" );
-
 struct SELECTION_FACTS
 {
     wxString document;
@@ -44,7 +43,7 @@ struct SELECTION_FACTS
     }
 };
 
-class EDITOR_PANE : public wxScrolledWindow
+class EDITOR_PANE : public wxPanel
 {
 public:
     // The open document remains identifiable when the canvas selection is empty.
@@ -55,7 +54,7 @@ public:
                  PCB_MOVE_REVIEW::CAPTURE aCapture, PCB_MOVE_REVIEW::APPLY aApply,
                  const wxString& aFieldCommand, bool aInspectOtherBoards,
                  std::function<void()> aSaveCopy ) :
-            wxScrolledWindow( &aParent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL | wxTAB_TRAVERSAL ),
+            wxPanel( &aParent, wxID_ANY ),
             m_canvas( aCanvas ),
             m_document( std::move( aDocument ) ),
             m_read( std::move( aRead ) ),
@@ -63,22 +62,38 @@ public:
             m_timer( this )
     {
         wxBoxSizer* layout = new wxBoxSizer( wxVERTICAL );
-        int pad = FromDIP( 10 );
-        SetScrollRate( 0, FromDIP( 12 ) );
-        m_project = new wxStaticText( this, wxID_ANY, wxFileName( m_document ).GetName() );
-        m_project->SetFont( m_project->GetFont().Bold().Larger() );
-        layout->Add( m_project, 0, wxLEFT | wxRIGHT | wxTOP, pad );
+        const int pad = FromDIP( 12 );
+        const bool sheet = !aFieldCommand.IsEmpty();
+        auto* header = new wxBoxSizer( wxHORIZONTAL );
+        m_project = new wxStaticText( this, wxID_ANY, wxFileName( m_document ).GetName(),
+                                      wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END );
+        m_project->SetFont( m_project->GetFont().Bold() );
+        header->Add( m_project, 1, wxALIGN_CENTER_VERTICAL );
+        auto* role = new wxStaticText( this, wxID_ANY, sheet ? wxS( "Schematic" ) : wxS( "PCB" ) );
+        role->SetFont( role->GetFont().Smaller() );
+        header->Add( role, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, pad );
+        layout->Add( header, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, pad );
+
         if( aInspectOtherBoards )
         {
             m_inspection = new wxStaticText( this, wxID_ANY, wxS( "Live PCB · inspection only" ) );
-            layout->Add( m_inspection, 0, wxLEFT | wxRIGHT | wxTOP, pad );
+            layout->Add( m_inspection, 0, wxLEFT | wxRIGHT, pad );
             m_inspection->Hide();
         }
-        m_selection = new wxStaticText( this, wxID_ANY, wxS( "Select one item on the canvas." ) );
+        auto* selected = new wxBoxSizer( wxHORIZONTAL );
+        m_selection = new wxStaticText( this, wxID_ANY, wxS( "Select an item on the canvas" ),
+                                        wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END );
+        m_selection->SetName( wxS( "Current canvas selection" ) );
+        m_locate = new wxButton( this, wxID_ANY, wxS( "Highlight" ), wxDefaultPosition,
+                                 wxDefaultSize, wxBU_EXACTFIT );
+        m_locate->SetToolTip( wxS( "Highlight the selected item on the KiCad canvas" ) );
+        selected->Add( m_selection, 1, wxALIGN_CENTER_VERTICAL );
+        selected->Add( m_locate, 0, wxLEFT | wxALIGN_CENTER_VERTICAL, FromDIP( 5 ) );
+        layout->Add( selected, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, pad );
         m_position = new wxStaticText( this, wxID_ANY, wxEmptyString );
-        m_locate = new wxButton( this, wxID_ANY, wxS( "Show selection" ) );
-        layout->Add( m_selection, 0, wxLEFT | wxRIGHT | wxTOP, pad );
-        layout->Add( m_position, 0, wxLEFT | wxRIGHT | wxTOP, pad );
+        m_position->SetFont( m_position->GetFont().Smaller() );
+        layout->Add( m_position, 0, wxLEFT | wxRIGHT, pad );
+        m_position->Hide();
         if( m_inspection )
         {
             m_assignments = new wxTextCtrl( this, wxID_ANY, wxEmptyString, wxDefaultPosition,
@@ -87,13 +102,13 @@ public:
             layout->Add( m_assignments, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, pad );
             m_assignments->Hide();
         }
-        layout->Add( m_locate, 0, wxALL, pad );
+        layout->Add( new wxStaticLine( this ), 0, wxEXPAND | wxTOP, FromDIP( 8 ) );
         if( aCapture )
         {
             m_move = new PCB_MOVE_REVIEW( *this, std::move( aCapture ),
                     [this]( const MOVE* aMove ){ return ShowMove( aMove ); }, std::move( aApply ),
                     aFieldCommand, std::move( aSaveCopy ) );
-            layout->Add( m_move, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, pad );
+            layout->Add( m_move, 1, wxEXPAND );
         }
         else
         {
@@ -101,11 +116,33 @@ public:
                          0, wxLEFT | wxRIGHT | wxBOTTOM, pad );
         }
         SetSizer( layout );
-        m_locate->Disable();
+        m_locate->Hide();
 
         m_locate->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ Locate(); } );
         Bind( wxEVT_TIMER, [this]( wxTimerEvent& ){ ReadSelection(); }, m_timer.GetId() );
         m_timer.Start( 250 );
+        aParent.Bind( wxEVT_CHAR_HOOK, &EDITOR_PANE::OnNavigationKey, this );
+    }
+
+    ~EDITOR_PANE() override
+    {
+        GetParent()->Unbind( wxEVT_CHAR_HOOK, &EDITOR_PANE::OnNavigationKey, this );
+    }
+
+    void FocusComposer()
+    {
+        if( m_move && m_move->IsShownOnScreen() && m_move->IsEnabled() )
+            m_move->FocusComposer();
+        else
+            m_canvas.SetFocus();
+    }
+
+    void SetFocus() override { FocusComposer(); }
+
+    void DocumentEdited()
+    {
+        if( m_move )
+            m_move->DocumentEdited();
     }
 
     void Stop()
@@ -139,7 +176,8 @@ public:
         ClearHighlight();
         m_current.reset();
         m_lastDocument.reset();
-        m_locate->Disable();
+        m_locate->Hide();
+        m_position->Hide();
         if( m_move )
             m_move->Disable();
         if( m_assignments )
@@ -159,6 +197,27 @@ public:
     }
 
 private:
+    void OnNavigationKey( wxKeyEvent& event )
+    {
+        if( event.GetKeyCode() != WXK_F6 || event.HasAnyModifiers() || !IsShownOnScreen()
+            || !m_move || !m_move->IsShownOnScreen() || !m_move->IsEnabled() )
+        {
+            event.Skip();
+            return;
+        }
+
+        wxWindow* focused = wxWindow::FindFocus();
+        if( focused && !IsDescendant( focused ) && focused != &m_canvas && !m_canvas.IsDescendant( focused ) )
+        {
+            event.Skip();
+            return;
+        }
+        if( !focused || !IsDescendant( focused ) )
+            FocusComposer();
+        else if( !m_move->FocusReplyFromComposer() )
+            m_canvas.SetFocus();
+    }
+
     void ClearHighlight()
     {
         if( m_overlay )
@@ -167,7 +226,7 @@ private:
             if( !m_proposal )
                 m_highlightView = nullptr;
             m_canvas.Refresh();
-            m_locate->SetLabel( wxS( "Show selection" ) );
+            m_locate->SetLabel( wxS( "Highlight" ) );
         }
     }
 
@@ -190,9 +249,12 @@ private:
         {
             DocumentChanging();
             m_lastDocument = document;
-            m_project->SetLabelText( document.IsEmpty() ? wxS( "No open design" ) : wxFileName( document ).GetName() );
+            const wxString name = document.IsEmpty() ? wxS( "No open design" ) : wxFileName( document ).GetName();
+            m_project->SetLabelText( name );
+            m_project->SetToolTip( name );
             if( m_move )
             {
+                m_move->SetContext( name, wxEmptyString );
                 m_move->Enable( !outside );
                 m_move->Show( !inspect );
             }
@@ -223,11 +285,15 @@ private:
 
         ViewChanging();
         m_current = std::move( current );
-        m_locate->Enable( m_current.has_value() );
+        m_locate->Show( m_current.has_value() );
+        m_position->Show( m_current.has_value() );
+        if( m_move )
+            m_move->SetContext( m_project->GetLabelText(), m_current ? m_current->label : wxString() );
 
         if( m_current )
         {
             m_selection->SetLabelText( m_current->label );
+            m_selection->SetToolTip( m_current->label );
             m_position->SetLabelText( wxString::Format( wxS( "X %s mm   Y %s mm" ),
                 Millimetres( m_current->anchor.x, m_current->unitsPerMillimetre ),
                 Millimetres( m_current->anchor.y, m_current->unitsPerMillimetre ) ) );
@@ -237,6 +303,7 @@ private:
             m_selection->SetLabel( inspect ? wxS( "Select a footprint, pad, trace or via." )
                                            : wxS( "Select an item on the canvas." ) );
             m_position->SetLabel( wxEmptyString );
+            m_selection->UnsetToolTip();
         }
 
         if( m_assignments )
@@ -341,6 +408,13 @@ private:
     KIGFX::VIEW*                   m_highlightView = nullptr;
 };
 
+inline void DocumentEdited( wxAuiManager& aManager )
+{
+    wxAuiPaneInfo& pane = aManager.GetPane( PANE_NAME );
+    if( pane.IsOk() )
+        static_cast<EDITOR_PANE*>( pane.window )->DocumentEdited();
+}
+
 inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas,
                     EDITOR_PANE::READ aRead, EDITOR_PANE::VIEW aView,
                     PCB_MOVE_REVIEW::CAPTURE aCapture = {}, PCB_MOVE_REVIEW::APPLY aApply = {},
@@ -357,12 +431,22 @@ inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas
                                   std::move( aCapture ), std::move( aApply ), aFieldCommand,
                                   aInspectOtherBoards, std::move( aSaveCopy ) );
     wxAuiPaneInfo info;
-    info.Name( PANE_NAME ).Caption( wxS( "Copperpath" ) ).Left().Layer( 1 )
-        .MinSize( aParent.FromDIP( wxSize( 230, 128 ) ) )
-        .BestSize( aParent.FromDIP( wxSize( 270, 200 ) ) )
-        .Floatable( false ).CloseButton( false );
+    info.Name( PANE_NAME ).Caption( wxS( "Copperpath" ) ).Right().Layer( 1 )
+        .MinSize( aParent.FromDIP( wxSize( 268, 140 ) ) )
+        .BestSize( aParent.FromDIP( wxSize( 338, 400 ) ) )
+        .TopDockable( false ).BottomDockable( false ).Floatable( false )
+        .DestroyOnClose( false ).CloseButton( true );
 
-    if( !aManager.AddPane( panel, info ) )
+    if( aManager.AddPane( panel, info ) )
+    {
+        aParent.Bind( wxEVT_AUI_PANE_CLOSE, []( wxAuiManagerEvent& event )
+        {
+            if( wxAuiPaneInfo* pane = event.GetPane() )
+                RememberVisibleWidth( *pane );
+            event.Skip();
+        } );
+    }
+    else
         panel->Destroy();
 }
 

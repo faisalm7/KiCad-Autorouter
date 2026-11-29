@@ -9,7 +9,7 @@
  #include <tools/pcb_picker_tool.h>
  #include <tools/pcb_point_editor.h>
  #include <tools/edit_tool.h>
-@@ -411,6 +413,37 @@
+@@ -411,7 +413,39 @@
                        .DestroyOnClose( false )
                        .CloseButton( true ) );
 
@@ -45,9 +45,11 @@
 +        [this](){ GetToolManager()->RunAction( ACTIONS::saveCopy ); } );
 +
      RestoreAuiLayout();
++    COPPERPATH_NATIVE::ShowNewConversation( m_auimgr, m_perspective );
 
      m_auimgr.GetPane( "LayersManager" ).Show( m_ShowLayerManagerTools );
-@@ -777,6 +810,8 @@
+     m_auimgr.GetPane( "SelectionFilter" ).Show( m_ShowLayerManagerTools );
+@@ -777,6 +811,8 @@
 
  PCB_EDIT_FRAME::~PCB_EDIT_FRAME()
  {
@@ -56,7 +58,7 @@
      // Always ensure that we are unregistered even in a close without graceful doCloseWindow()
      if( GetBoard() )
          Kiway().LocalHistory().UnregisterSaver( GetBoard() );
-@@ -822,6 +857,8 @@
+@@ -822,6 +858,8 @@
  void PCB_EDIT_FRAME::SetBoard( BOARD* aBoard, bool aBuildConnectivity,
                                 PROGRESS_REPORTER* aReporter )
  {
@@ -65,7 +67,7 @@
      if( m_pcb )
          m_pcb->ClearProject();
 
-@@ -1408,6 +1445,9 @@
+@@ -1408,6 +1446,9 @@
 
  bool PCB_EDIT_FRAME::canCloseWindow( wxCloseEvent& aEvent )
  {
@@ -75,7 +77,7 @@
      // Shutdown blocks must be determined and vetoed as early as possible
      if( KIPLATFORM::APP::SupportsShutdownBlockReason() && aEvent.GetId() == wxEVT_QUERY_END_SESSION
              && IsContentModified() )
-@@ -1490,6 +1530,8 @@
+@@ -1490,6 +1531,8 @@
 
  void PCB_EDIT_FRAME::doCloseWindow()
  {
@@ -84,7 +86,7 @@
      // Unregister the autosave saver before any cleanup that might invalidate the board
      if( GetBoard() )
          Kiway().LocalHistory().UnregisterSaver( GetBoard() );
-@@ -1601,6 +1643,8 @@
+@@ -1601,6 +1644,8 @@
 
  void PCB_EDIT_FRAME::ActivateGalCanvas()
  {
@@ -93,7 +95,7 @@
      PCB_BASE_EDIT_FRAME::ActivateGalCanvas();
      GetCanvas()->UpdateColors();
      GetCanvas()->Refresh();
-@@ -1638,6 +1682,8 @@
+@@ -1638,6 +1683,8 @@
      // QuasiModal required for Scintilla auto-complete
      if( dlg.ShowQuasiModal() == wxID_OK )
      {
@@ -102,7 +104,7 @@
          // Note: We must synchronise time domain properties before nets and classes, otherwise the updates
          // called by the board listener events are using stale data
          GetBoard()->SynchronizeTuningProfileProperties();
-@@ -1964,8 +2010,12 @@
+@@ -1964,8 +2011,12 @@
      {
          m_infoBar->RemoveAllButtons();
          m_infoBar->AddCloseButton();
@@ -117,16 +119,18 @@
      }
 
      ReCreateLayerBox();
-@@ -2087,6 +2137,8 @@
+@@ -2087,7 +2138,10 @@
 
  void PCB_EDIT_FRAME::OnModify()
  {
 +    COPPERPATH_NATIVE::ViewChanging( m_auimgr );
 +
      PCB_BASE_FRAME::OnModify();
++    COPPERPATH_NATIVE::DocumentEdited( m_auimgr );
      Kiway().LocalHistory().NoteFileChange( GetBoard()->GetFileName() );
      m_ZoneFillsDirty = true;
-@@ -2104,6 +2156,8 @@
+
+@@ -2104,6 +2158,8 @@
 
  void PCB_EDIT_FRAME::HardRedraw()
  {
@@ -153,7 +157,7 @@
          m_netNavigator( nullptr ),
          m_netNavigatorFilter( nullptr ),
          m_netNavigatorFilterValue(),
-@@ -299,6 +301,25 @@
+@@ -299,7 +301,27 @@
                        .DestroyOnClose( false )
                        .Show( m_show_search ) );
 
@@ -177,9 +181,11 @@
 +        }, std::move( apply ), wxString::FromUTF8( COPPERPATH_NATIVE::SCHEMATIC_RIGHT_REQUEST ) );
 +
      RestoreAuiLayout();
++    COPPERPATH_NATIVE::ShowNewConversation( m_auimgr, m_perspective );
      FinishAUIInitialization();
 
-@@ -593,6 +614,8 @@
+     wxAuiPaneInfo& hierarchy_pane = m_auimgr.GetPane( SchematicHierarchyPaneName() );
+@@ -593,6 +615,8 @@
 
  SCH_EDIT_FRAME::~SCH_EDIT_FRAME()
  {
@@ -188,7 +194,7 @@
      // Ensure that teardowns without doCloseWindow are fully unregistered
      if( m_schematic )
          Kiway().LocalHistory().UnregisterSaver( m_schematic );
-@@ -1107,6 +1130,8 @@
+@@ -1107,6 +1131,8 @@
 
  void SCH_EDIT_FRAME::HardRedraw()
  {
@@ -197,7 +203,7 @@
      SCH_SCREEN* screen = GetCurrentSheet().LastScreen();
 
      for( SCH_ITEM* item : screen->Items() )
-@@ -1134,6 +1159,9 @@
+@@ -1134,6 +1160,9 @@
 
  bool SCH_EDIT_FRAME::canCloseWindow( wxCloseEvent& aEvent )
  {
@@ -207,7 +213,7 @@
      // Exit interactive editing
      // Note this this will commit *some* pending changes.  For instance, the SCH_POINT_EDITOR
      // will cancel any drag currently in progress, but commit all changes from previous drags.
-@@ -1224,6 +1252,8 @@
+@@ -1224,6 +1253,8 @@
 
  void SCH_EDIT_FRAME::doCloseWindow()
  {
@@ -216,7 +222,15 @@
  #ifdef KICAD_IPC_API
      Pgm().GetApiServer().DeregisterHandler( m_apiHandler.get() );
      wxTheApp->Unbind( EDA_EVT_PLUGIN_AVAILABILITY_CHANGED, &SCH_EDIT_FRAME::onPluginAvailabilityChanged, this );
-@@ -1866,9 +1896,27 @@
+@@ -1336,6 +1367,7 @@
+ void SCH_EDIT_FRAME::OnModify()
+ {
+     EDA_BASE_FRAME::OnModify();
++    COPPERPATH_NATIVE::DocumentEdited( m_auimgr );
+
+     if( GetScreen() )
+     {
+@@ -1866,9 +1898,27 @@
  }
 
 
@@ -245,7 +259,7 @@
 
      if( GetScreen() )
          GetScreen()->m_zoomInitialized = true;
-@@ -2231,7 +2279,7 @@
+@@ -2231,7 +2281,7 @@
          // We only need this until the frame is done resizing and the final client size is
          // established.
          Unbind( wxEVT_SIZE, &SCH_EDIT_FRAME::onSize, this );
@@ -254,7 +268,7 @@
      }
 
      // Skip() is called in the base class.
-@@ -2322,6 +2370,8 @@
+@@ -2322,6 +2372,8 @@
 
  void SCH_EDIT_FRAME::DisplayCurrentSheet()
  {
@@ -425,7 +439,15 @@
      {
 --- a/pcbnew/menubar_pcb_editor.cpp
 +++ b/pcbnew/menubar_pcb_editor.cpp
-@@ -93,7 +93,7 @@
+@@ -36,6 +36,7 @@
+ #include <tool/tool_manager.h>
+ #include <tools/pcb_actions.h>
+ #include <tools/pcb_selection_tool.h>
++#include <widgets/copperpath_dock_layout.h>
+ #include <widgets/wx_menubar.h>
+
+
+@@ -93,7 +94,7 @@
      // under a project mgr we do not want to modify the board filename
      // to keep consistency with the project mgr which expects files names same as prj name
      // for main files
@@ -434,3 +456,29 @@
          fileMenu->Add( ACTIONS::saveAs );
      else
          fileMenu->Add( ACTIONS::saveCopy );
+@@ -224,6 +225,7 @@
+     if( ADVANCED_CFG::GetCfg().m_EnablePcbDesignBlocks )
+         showHidePanels->Add( PCB_ACTIONS::showDesignBlockPanel, ACTION_MENU::CHECK, _( "Design Blocks" ) );
+
++    COPPERPATH_NATIVE::AddConversationMenu( *showHidePanels, m_auimgr );
+     viewMenu->Add( showHidePanels );
+
+     viewMenu->AppendSeparator();
+--- a/eeschema/menubar.cpp
++++ b/eeschema/menubar.cpp
+@@ -35,6 +35,7 @@
+ #include <tools/sch_actions.h>
+ #include "eeschema_id.h"
+ #include "sch_edit_frame.h"
++#include <widgets/copperpath_dock_layout.h>
+ #include <widgets/wx_menubar.h>
+ #include <widgets/panel_remote_symbol.h>
+ #include <advanced_config.h>
+@@ -193,6 +194,7 @@
+         remoteSymbolItem->SetHelp( _( "Search signed-in remote symbol providers and download verified libraries." ) );
+     }
+
++    COPPERPATH_NATIVE::AddConversationMenu( *showHidePanels, m_auimgr );
+     viewMenu->Add( showHidePanels );
+
+     viewMenu->AppendSeparator();

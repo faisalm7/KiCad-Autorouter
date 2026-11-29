@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import argparse
+from itertools import islice
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
+import tempfile
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -73,6 +76,100 @@ def verify_startup(role):
     return edition
 
 
+def layout_at(path):
+    """Carry KiCad's window and panel layout between private sessions, excluding document settings."""
+    raw = json.loads(provenance.read_bytes(path, 256*1024), object_pairs_hook=provenance._strict_object)
+    window = raw.get('window') if isinstance(raw, dict) else None
+    perspective = window.get('perspective') if isinstance(window, dict) else None
+    if (not isinstance(perspective, str) or not perspective.startswith('layout2|')
+            or '|name=DrawFrame;' not in perspective or not perspective.endswith('|')
+            or len(perspective) > 48*1024 or not perspective.isprintable()):
+        raise ValueError('The editor did not save a usable window layout.')
+    # Unlike pane records, wx 3.2 assumes all four numbers in a dock size parse successfully.
+    for item in perspective.split('|'):
+        if item.startswith('dock_size') and not re.fullmatch(r'dock_size\([0-5],\d{1,3},\d{1,3}\)=\d{1,5}', item):
+            raise ValueError('The saved editor layout contains an invalid dock size.')
+    geometry = {'perspective': perspective}
+    for key in ('size_x', 'size_y', 'pos_x', 'pos_y', 'display', 'maximized'):
+        value = window.get(key)
+        if type(value) is (bool if key == 'maximized' else int) and abs(value) <= 32768:
+            geometry[key] = value
+    panels = {}
+    aui = raw.get('aui', {})
+    if not isinstance(aui, dict):
+        raise ValueError('The editor did not save usable panel settings.')
+    for key, value in aui.items():
+        # The pinned editors' other panel settings are booleans, numbers and coordinate pairs.
+        if type(value) in (bool, int, float) and abs(value) <= 32768:
+            panels[key] = value
+        elif (type(value) is dict and set(value) in ({'x','y'}, {'width','height'})
+              and all(type(n) is int and abs(n) <= 32768 for n in value.values())):
+            panels[key] = value
+    return {'window': geometry, 'aui': panels}
+
+
+def layout_path(session, role):
+    if role not in ('pcbnew', 'eeschema'):
+        raise ValueError('Unknown editor layout.')
+    store = session.parent.parent / 'layouts'
+    store.mkdir(mode=0o700, exist_ok=True)
+    worker.private_dir(store)
+    return store / (role + '.json')
+
+
+def previous_layout(session, role):
+    dest = layout_path(session, role)
+    if os.path.lexists(dest):
+        try:
+            return layout_at(dest)
+        except (ValueError, OSError):
+            return {}
+    # Older editions kept their layouts only in private session profiles. Import a normal
+    # close of the same editor just once. Never traverse project directories or job results.
+    previous = []
+    with os.scandir(session.parent) as dirs:
+        entries = list(islice(dirs, 257))
+    if len(entries) > 256:
+        return {}
+    for entry in entries:
+        if re.fullmatch('[0-9a-f]{32}', entry.name) and entry.is_dir(follow_symlinks=False):
+            path = Path(entry.path)
+            try:
+                worker.private_dir(path)
+                previous.append(((path / 'closed.json').lstat().st_mtime_ns, path))
+            except (OSError, ValueError):
+                continue
+    for _, path in sorted(previous, reverse=True):
+        try:
+            record = json.loads(provenance.read_bytes(path/'session.json', 8192), object_pairs_hook=provenance._strict_object)
+            closed = json.loads(provenance.read_bytes(path/'closed.json', 4096), object_pairs_hook=provenance._strict_object)
+            if (isinstance(record, dict) and isinstance(closed, dict) and record.get('editor') == role
+                    and record.get('session') == path.name and record.get('schema') == worker.SESSION
+                    and type(closed.get('editor_exit')) is int and closed['editor_exit'] == 0
+                    and (role != 'pcbnew' or closed.get('source_files_preserved') is True)):
+                return layout_at(path/'config/10.0'/(role + '.json'))
+        except (OSError, ValueError):
+            continue
+    return {}
+
+
+def remember_layout(session, role):
+    """Publish a complete layout after a normal close. Keep an unreadable prior record intact."""
+    dest = layout_path(session, role)
+    if os.path.lexists(dest):
+        layout_at(dest)
+    layout = layout_at(session/'config/10.0'/(role + '.json'))
+    with tempfile.NamedTemporaryFile(dir=dest.parent, prefix=role+'-', delete=False) as out:
+        pending = Path(out.name)
+        try:
+            out.write((json.dumps(layout, ensure_ascii=False, allow_nan=False)+'\n').encode())
+            out.flush()
+            os.fsync(out.fileno())
+            os.replace(pending, dest)
+        finally:
+            pending.unlink(missing_ok=True)
+
+
 def profile(session,role):
     for folder in PROFILES:
         (session/folder).mkdir(mode=0o700)
@@ -84,8 +181,12 @@ def profile(session,role):
     write_record(cfg/'kicad_common.json',common)
     panels={'show_properties':False,
             ('show_layer_manager' if role=='pcbnew' else 'show_schematic_hierarchy'):False}
+    layout = previous_layout(session, role)
+    panels.update(layout.get('aui', {}))
+    window = dict(size_x=1160, size_y=720, maximized=False)
+    window.update(layout.get('window', {}))
     write_record(cfg/(role+'.json'),dict(meta=dict(version=5 if role=='pcbnew' else 3),aui=panels,
-                 window=dict(size_x=1160,size_y=720,maximized=False)))
+                 window=window))
     support=CONTENTS/'Resources/Validation/KiCad.app/Contents/SharedSupport'
     for name in ('fp-lib-table','sym-lib-table','design-block-lib-table'):
         path=support/'template'/name
@@ -129,8 +230,9 @@ def start(selection=None):
             raise ValueError('Choose a saved .kicad_pro or .kicad_pcb with its matching root schematic.')
         document=p.with_suffix('.kicad_pcb')
         source=worker.source_files(document)
-        if document.is_relative_to(APP) or document.parent in state.parents or document.is_relative_to(state/'sessions'):
-            raise ValueError('Choose a project outside the application and its private sessions.')
+        if (document.is_relative_to(APP) or document.parent in (state, *state.parents)
+                or document.is_relative_to(state/'sessions') or document.is_relative_to(state/'layouts')):
+            raise ValueError('Choose a project outside the application and its private editor state.')
         if any(os.path.lexists(document.with_name('~'+f+'.lck')) for f in source):
             raise ValueError('This project is open in another KiCad editor. Close it there before opening this copy.')
     else:
@@ -179,8 +281,16 @@ def start(selection=None):
             write_record(session/'opening.json',dict(editor=role,document=str(document),pid=proc.pid,
                          development_roots_denied=[str(p) for p in denied]))
             status=link.serve(proc)
-            write_record(session/'closed.json',dict(editor_exit=status,source_files_preserved=(
-                         worker.source_files(document)==source if role=='pcbnew' else None)))
+            preserved = worker.source_files(document)==source if role=='pcbnew' else None
+            layout_saved = False
+            if status == 0 and preserved is not False:
+                try:
+                    remember_layout(session, role)
+                    layout_saved = True
+                except (OSError, ValueError):
+                    pass  # The private native profile remains in this session for recovery.
+            write_record(session/'closed.json',dict(editor_exit=status,source_files_preserved=preserved,
+                         layout_saved=layout_saved))
             if status:
                 raise ValueError('The editor stopped unexpectedly. Its session and checked work have been kept.')
 

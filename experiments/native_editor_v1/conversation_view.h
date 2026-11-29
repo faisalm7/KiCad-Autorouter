@@ -1,0 +1,445 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <utility>
+#include <vector>
+
+#include <wx/button.h>
+#include <wx/dcclient.h>
+#include <wx/panel.h>
+#include <wx/scrolwin.h>
+#include <wx/settings.h>
+#include <wx/sizer.h>
+#include <wx/stattext.h>
+
+namespace COPPERPATH_NATIVE
+{
+// The editor controller owns the request, worker, revision and approval. This
+// view keeps the conversation visible and sends back the ID on the clicked turn.
+class CONVERSATION_VIEW : public wxScrolledWindow
+{
+public:
+    using ID = std::uint64_t;
+    enum ACTION : unsigned { APPLY = 1, DISCARD = 2, VERIFY = 4, SAVE = 8, REVISE = 16 };
+    using HANDLER = std::function<void( ID, ACTION )>;
+
+    CONVERSATION_VIEW( wxWindow* aParent, HANDLER aHandler ) :
+            wxScrolledWindow( aParent, wxID_ANY, wxDefaultPosition, wxDefaultSize,
+                              wxVSCROLL | wxTAB_TRAVERSAL | wxBORDER_NONE ),
+            m_handler( std::move( aHandler ) )
+    {
+        SetName( wxS( "Copperpath conversation" ) );
+        SetMinSize( FromDIP( wxSize( 1, 42 ) ) );
+        SetScrollRate( 0, FromDIP( 8 ) );
+        m_stack = new wxBoxSizer( wxVERTICAL );
+        SetSizer( m_stack );
+        m_intro = new wxPanel( this );
+        auto* intro = new wxBoxSizer( wxVERTICAL );
+        m_introHeading = new TEXT( m_intro );
+        m_introHeading->SetFont( GetFont().Bold().Larger() );
+        m_introBody = new TEXT( m_intro );
+        intro->Add( m_introHeading, 0, wxEXPAND );
+        intro->Add( m_introBody, 0, wxEXPAND | wxTOP, FromDIP( 7 ) );
+        m_intro->SetSizer( intro );
+        m_stack->Add( m_intro, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP( 12 ) );
+        Bind( wxEVT_SIZE, [this]( wxSizeEvent& event ){
+            event.Skip();
+            if( !m_layingOut )
+                Reflow( Remember() );
+        } );
+        Bind( wxEVT_SYS_COLOUR_CHANGED, [this]( wxSysColourChangedEvent& event ){
+            for( auto& turn : m_turns )
+                StyleQuestion( turn );
+            event.Skip();
+        } );
+    }
+
+    void SetIntroduction( const wxString& aHeading, const wxString& aBody )
+    {
+        const bool headingChanged = m_introHeading->Text( aHeading );
+        const bool bodyChanged = m_introBody->Text( aBody );
+        if( m_intro->IsShown() && ( headingChanged || bodyChanged ) )
+            Reflow( Remember() );
+    }
+
+    ID Append( const wxString& aRequest, const wxString& aContext )
+    {
+        if( !m_turns.empty() )
+            ShowActions( m_turns.back(), 0 );
+
+        m_intro->Hide();
+        const ID id = m_turns.size() + 1;
+        TURN& turn = m_turns.emplace_back();
+        turn.box = new wxPanel( this );
+        auto* column = new wxBoxSizer( wxVERTICAL );
+        turn.box->SetSizer( column );
+        m_stack->Add( turn.box, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP( 12 ) );
+
+        // The inset, explicit speaker and quiet native-theme surface identify
+        // the user's message independently of colour.
+        turn.question = new wxPanel( turn.box );
+        auto* question = new wxBoxSizer( wxVERTICAL );
+        turn.user = new TEXT( turn.question );
+        turn.user->SetFont( GetFont().Smaller().Bold() );
+        turn.user->Text( aContext.empty() ? wxS( "You" ) : wxS( "You · " ) + aContext );
+        turn.request = new TEXT( turn.question );
+        turn.request->Text( aRequest );
+        const int inset = FromDIP( 9 );
+        question->Add( turn.user, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, inset );
+        question->Add( turn.request, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, inset );
+        turn.question->SetSizer( question );
+        StyleQuestion( turn );
+        column->Add( turn.question, 0, wxEXPAND | wxLEFT, FromDIP( 19 ) );
+
+        auto* speaker = new wxStaticText( turn.box, wxID_ANY, wxS( "Copperpath" ) );
+        speaker->SetFont( GetFont().Smaller().Bold() );
+        column->Add( speaker, 0, wxTOP, FromDIP( 10 ) );
+        turn.heading = new TEXT( turn.box );
+        turn.heading->SetFont( GetFont().Bold() );
+        column->Add( turn.heading, 0, wxEXPAND | wxTOP, FromDIP( 2 ) );
+        turn.body = new TEXT( turn.box );
+        column->Add( turn.body, 0, wxEXPAND | wxTOP, FromDIP( 3 ) );
+        turn.actions = new wxBoxSizer( wxVERTICAL );
+        column->Add( turn.actions, 0, wxEXPAND | wxTOP, FromDIP( 5 ) );
+        column->Hide( turn.actions );
+        turn.disclose = new wxButton( turn.box, wxID_ANY, wxS( "Show findings" ),
+                                      wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
+        turn.disclose->SetWindowVariant( wxWINDOW_VARIANT_SMALL );
+        turn.disclose->Hide();
+        column->Add( turn.disclose, 0, wxTOP, FromDIP( 5 ) );
+        turn.detail = new TEXT( turn.box );
+        turn.detail->Hide();
+        column->Add( turn.detail, 0, wxEXPAND | wxTOP, FromDIP( 5 ) );
+        turn.disclose->Bind( wxEVT_BUTTON, [this, id]( wxCommandEvent& ){
+            TURN& message = m_turns[id - 1];
+            const auto position = Remember( message.disclose );
+            const bool expand = !message.detail->IsShown();
+            message.disclose->SetLabel( expand ? wxS( "Hide findings" ) : wxS( "Show findings" ) );
+            message.detail->Show( expand );
+            message.box->InvalidateBestSize();
+            Reflow( position );
+        } );
+
+        BOOKMARK tail;
+        tail.follow = true;  // An explicit Send brings its new turn into view.
+        Reflow( tail );
+        return id;
+    }
+
+    void Reply( ID aId, const wxString& aHeading, const wxString& aBody,
+                const wxString& aFindings = {}, unsigned aActions = 0 )
+    {
+        if( !aId || aId > m_turns.size() )
+            return;
+
+        const auto position = Remember();
+        TURN& turn = m_turns[aId - 1];
+        turn.heading->Text( aHeading );
+        turn.body->Text( aBody );
+        turn.detail->Text( aFindings );
+        turn.disclose->Show( !aFindings.empty() );
+        if( aFindings.empty() )
+        {
+            turn.detail->Hide();
+            turn.disclose->SetLabel( wxS( "Show findings" ) );
+        }
+        // Superseded turns can keep their own findings but never regain actions.
+        ShowActions( turn, aId == m_turns.size() ? aActions : 0 );
+        turn.box->InvalidateBestSize();
+        Reflow( position );
+    }
+
+    void SetActions( ID aId, unsigned aActions )
+    {
+        if( aId && aId == m_turns.size() && m_turns.back().mask != aActions )
+        {
+            const auto position = Remember();
+            ShowActions( m_turns.back(), aActions );
+            Reflow( position );
+        }
+    }
+
+    bool HasAction( ID aId, ACTION aAction ) const
+    {
+        if( !aId || aId != m_turns.size() || !( m_turns.back().mask & aAction ) )
+            return false;
+        const auto& turn = m_turns.back();
+        for( size_t i = 0; i < ACTIONS.size(); ++i )
+            if( ACTIONS[i] == aAction )
+                return turn.buttons[i] && turn.buttons[i]->IsShownOnScreen() && turn.buttons[i]->IsEnabled();
+        return false;
+    }
+
+    bool FocusActions()
+    {
+        if( m_turns.empty() )
+            return false;
+        const auto& turn = m_turns.back();
+        wxWindow* target = turn.disclose->IsShownOnScreen() ? turn.disclose : nullptr;
+        for( size_t i = 0; i < ACTIONS.size(); ++i )
+        {
+            if( HasAction( m_turns.size(), ACTIONS[i] ) )
+            {
+                target = turn.buttons[i];
+                break;
+            }
+        }
+        if( !target )
+            return false;
+        target->SetFocus();
+        return wxWindow::FindFocus() == target;
+    }
+
+private:
+    // Keep the original string for every reflow. Wrapped native labels remain
+    // readable by accessibility clients, including long unbroken KiCad IDs.
+    class TEXT : public wxStaticText
+    {
+    public:
+        explicit TEXT( wxWindow* aParent ) :
+                wxStaticText( aParent, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize,
+                              wxST_NO_AUTORESIZE )
+        {}
+
+        bool Text( const wxString& aValue )
+        {
+            if( aValue == m_value )
+                return false;
+            m_value = aValue;
+            m_width = -1;
+            return true;
+        }
+
+        void Rewrap( int aWidth )
+        {
+            if( m_width == aWidth )
+                return;
+            m_width = aWidth;
+            wxClientDC dc( this );
+            dc.SetFont( GetFont() );
+            wxString display;
+            const auto lines = wxSplit( m_value, '\n', '\0' );
+            for( size_t n = 0; n < lines.size(); ++n )
+            {
+                if( n )
+                    display += '\n';
+                const wxString& line = lines[n];
+                wxArrayInt extents;
+                if( line.empty() || !dc.GetPartialTextExtents( line, extents ) || extents.size() != line.size() )
+                {
+                    display += line;
+                    continue;
+                }
+                size_t start = 0;
+                while( start < line.size() )
+                {
+                    const int base = start ? extents[start - 1] : 0;
+                    size_t end = start + 1;
+                    while( end < line.size() && extents[end] - base <= aWidth )
+                        ++end;
+                    if( end < line.size() && line[end] != ' ' )
+                    {
+                        size_t word = end;
+                        while( word > start && line[word - 1] != ' ' )
+                            --word;
+                        if( word > start + 1 )
+                            end = word - 1;
+                    }
+                    display += line.Mid( start, end - start );
+                    start = end;
+                    if( start < line.size() && line[start] == ' ' )
+                        ++start;
+                    if( start < line.size() )
+                        display += '\n';
+                }
+            }
+            SetLabelText( display );
+            int height = 0;
+            dc.GetMultiLineTextExtent( display, nullptr, &height );
+            SetMinSize( wxSize( 1, display.empty() ? 0 : height + FromDIP( 2 ) ) );
+        }
+
+    private:
+        wxString m_value;
+        int      m_width = -1;
+    };
+
+    struct TURN
+    {
+        wxPanel*                 box = nullptr;
+        wxPanel*                 question = nullptr;
+        TEXT*                    user = nullptr;
+        TEXT*                    request = nullptr;
+        TEXT*                    heading = nullptr;
+        TEXT*                    body = nullptr;
+        TEXT*                    detail = nullptr;
+        wxButton*                disclose = nullptr;
+        wxBoxSizer*              actions = nullptr;
+        std::array<wxButton*, 5> buttons{};
+        unsigned                 mask = 0;
+        int                      actionWidth = -1;
+    };
+
+    struct BOOKMARK
+    {
+        wxWindow* anchor = nullptr;
+        int       clientY = 0;
+        int       scroll = 0;
+        bool      follow = false;
+    };
+
+    inline static constexpr std::array<ACTION, 5> ACTIONS{ APPLY, REVISE, DISCARD, SAVE, VERIFY };
+    inline static constexpr std::array<const char*, 5> LABELS{
+        "Apply move", "Edit request", "Discard", "Save project copy…", "Verify after Undo or Redo" };
+
+    void StyleQuestion( TURN& aTurn )
+    {
+        const auto surface = GetBackgroundColour();
+        const auto background = surface.IsOk() ? surface : wxSystemSettings::GetColour( wxSYS_COLOUR_WINDOW );
+        const auto accent = wxSystemSettings::GetColour( wxSYS_COLOUR_HIGHLIGHT );
+        const auto tint = []( int base, int colour ){ return ( base * 7 + colour ) / 8; };
+        aTurn.question->SetBackgroundColour( wxColour( tint( background.Red(), accent.Red() ),
+                    tint( background.Green(), accent.Green() ), tint( background.Blue(), accent.Blue() ) ) );
+    }
+
+    void ShowActions( TURN& aTurn, unsigned aMask )
+    {
+        if( aTurn.mask == aMask )
+            return;
+        aTurn.mask = aMask;
+        aTurn.actionWidth = -1;
+        const ID id = m_turns.size();
+        for( size_t i = 0; i < ACTIONS.size(); ++i )
+        {
+            const ACTION action = ACTIONS[i];
+            if( ( aMask & action ) && !aTurn.buttons[i] )
+            {
+                auto* button = new wxButton( aTurn.box, wxID_ANY, wxString::FromUTF8( LABELS[i] ),
+                                             wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
+                aTurn.buttons[i] = button;
+                if( action == APPLY )
+                    button->SetFont( GetFont().Bold() );
+                button->Bind( wxEVT_BUTTON, [this, id, action]( wxCommandEvent& ){
+                    if( HasAction( id, action ) )
+                        m_handler( id, action );
+                } );
+            }
+            if( aTurn.buttons[i] )
+            {
+                aTurn.buttons[i]->Enable( ( aMask & action ) != 0 );
+                aTurn.buttons[i]->Show( ( aMask & action ) != 0 );
+            }
+        }
+        aTurn.box->InvalidateBestSize();
+    }
+
+    void WrapActions( TURN& aTurn, int aWidth )
+    {
+        if( aTurn.actionWidth == aWidth )
+            return;
+        aTurn.actionWidth = aWidth;
+        aTurn.actions->Clear( false );
+        wxBoxSizer* row = nullptr;
+        int used = 0;
+        const int gap = FromDIP( 5 );
+        for( size_t i = 0; i < ACTIONS.size(); ++i )
+        {
+            if( !( aTurn.mask & ACTIONS[i] ) )
+                continue;
+            auto* button = aTurn.buttons[i];
+            const int size = button->GetBestSize().x;
+            if( !row || used + gap + size > aWidth )
+            {
+                row = new wxBoxSizer( wxHORIZONTAL );
+                aTurn.actions->Add( row, 0, wxTOP, used ? gap : 0 );
+                used = 0;
+            }
+            row->Add( button, 0, wxLEFT, used ? gap : 0 );
+            used += size + ( used ? gap : 0 );
+        }
+        aTurn.box->GetSizer()->Show( aTurn.actions, aTurn.mask != 0 );
+    }
+
+    int Offset( wxWindow* aChild ) const
+    {
+        return ScreenToClient( aChild->ClientToScreen( wxPoint( 0, 0 ) ) ).y;
+    }
+
+    BOOKMARK Remember( wxWindow* aAnchor = nullptr ) const
+    {
+        BOOKMARK saved;
+        saved.scroll = GetViewStart().y;
+        const int unit = FromDIP( 8 );
+        saved.follow = !aAnchor && saved.scroll * unit + GetClientSize().y + unit >= GetVirtualSize().y;
+        saved.anchor = aAnchor;
+        if( !aAnchor && !saved.follow )
+            for( const auto& turn : m_turns )
+                if( Offset( turn.box ) + turn.box->GetSize().y > 0 )
+                {
+                    saved.anchor = turn.box;
+                    break;
+                }
+        if( saved.anchor )
+            saved.clientY = Offset( saved.anchor );
+        return saved;
+    }
+
+    void Reflow( const BOOKMARK& aPosition )
+    {
+        if( m_layingOut || !m_stack )
+            return;
+        m_layingOut = true;
+        const int unit = FromDIP( 8 );
+        // A scrollbar can appear after remeasurement. Account for its actual
+        // width on systems using space-consuming rather than overlay bars.
+        for( int pass = 0; pass < 2; ++pass )
+        {
+            const wxSize client = GetClientSize();
+            const int width = std::max( FromDIP( 32 ), client.x - FromDIP( 24 ) );
+            if( m_intro->IsShown() )
+            {
+                m_introHeading->Rewrap( width );
+                m_introBody->Rewrap( width );
+                m_intro->InvalidateBestSize();
+            }
+            for( auto& turn : m_turns )
+            {
+                const int bubble = std::max( FromDIP( 18 ), width - FromDIP( 37 ) );
+                turn.user->Rewrap( bubble );
+                turn.request->Rewrap( bubble );
+                turn.heading->Rewrap( width );
+                turn.body->Rewrap( width );
+                if( turn.detail->IsShown() )
+                    turn.detail->Rewrap( width );
+                WrapActions( turn, width );
+                turn.question->InvalidateBestSize();
+                turn.box->InvalidateBestSize();
+            }
+            SetVirtualSize( std::max( 1, client.x ), std::max( client.y, m_stack->GetMinSize().y + FromDIP( 10 ) ) );
+            Layout();
+            if( GetClientSize().x == client.x )
+                break;
+        }
+        const int last = std::max( 0, ( GetVirtualSize().y - GetClientSize().y + unit - 1 ) / unit );
+        int target = aPosition.scroll;
+        if( aPosition.follow )
+            target = last;
+        else if( aPosition.anchor )
+            target = GetViewStart().y + ( Offset( aPosition.anchor ) - aPosition.clientY ) / unit;
+        Scroll( -1, std::clamp( target, 0, last ) );
+        m_layingOut = false;
+    }
+
+    HANDLER           m_handler;
+    wxBoxSizer*       m_stack = nullptr;
+    wxPanel*          m_intro = nullptr;
+    TEXT*             m_introHeading = nullptr;
+    TEXT*             m_introBody = nullptr;
+    std::vector<TURN> m_turns;
+    bool              m_layingOut = false;
+};
+}

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "copperpath_review_gate.h"
+#include "copperpath_conversation_view.h"
 
 #include <array>
 #include <chrono>
@@ -24,8 +25,10 @@
 #include <wx/process.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
+#include <wx/statline.h>
 #include <wx/stream.h>
 #include <wx/textctrl.h>
+#include <wx/tokenzr.h>
 #include <wx/utils.h>
 
 namespace COPPERPATH_NATIVE
@@ -105,205 +108,180 @@ public:
                     && wxFileName( m_checker ).IsAbsolute() && wxFileExists( m_checker )
                     && ( IsSchematic() || ( wxFileName( m_runtime ).IsAbsolute() && wxDirExists( m_runtime ) ) )
                     && wxFileName( m_session ).IsAbsolute() && wxDirExists( m_session );
+        m_save = std::move( aSaveCopy );
         auto* layout = new wxBoxSizer( wxVERTICAL );
-        auto* actions = new wxBoxSizer( wxHORIZONTAL );
-        int pad = FromDIP( 8 );
-        m_history = new wxTextCtrl( this, wxID_ANY, wxEmptyString, wxDefaultPosition,
-                                   FromDIP( wxSize( -1, 78 ) ), wxTE_MULTILINE | wxTE_READONLY | wxTE_WORDWRAP );
-        m_history->SetName( wxS( "Earlier local requests and decisions" ) );
-        layout->Add( m_history, 0, wxEXPAND | wxBOTTOM, pad );
-        m_history->Hide();
-        m_request = new wxTextCtrl( this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize,
-                                   wxTE_PROCESS_ENTER );
-        m_request->SetHint( wxS( "Move selected right by 0.5 mm" ) );
-        m_request->SetName( wxS( "Local move request" ) );
+        m_thread = new CONVERSATION_VIEW( this, [this]( auto id, auto action ){ OnAction( id, action ); } );
+        layout->Add( m_thread, 1, wxEXPAND );
+        layout->Add( new wxStaticLine( this ), 0, wxEXPAND );
+        const int pad = FromDIP( 10 );
+
+        auto* compose = new wxBoxSizer( wxVERTICAL );
+        m_request = new wxTextCtrl( this, wxID_ANY, wxEmptyString, wxDefaultPosition,
+                                    FromDIP( wxSize( -1, 48 ) ), wxTE_MULTILINE | wxTE_WORDWRAP );
+        m_request->SetName( wxS( "Message to Copperpath" ) );
+        m_request->SetHint( wxS( "Describe a move…" ) );
+        m_request->SetToolTip( wxS( "Enter adds a line. Command+Enter sends. F6 switches between the canvas, message and reply." ) );
+#ifdef __WXOSX__
+        m_request->OSXDisableAllSmartSubstitutions();
+#endif
+        compose->Add( m_request, 0, wxEXPAND );
+        auto* tools = new wxBoxSizer( wxHORIZONTAL );
+        m_options = new wxButton( this, wxID_ANY, wxS( "Move controls…" ), wxDefaultPosition,
+                                  wxDefaultSize, wxBU_EXACTFIT );
+        m_options->SetToolTip( wxS( "Choose a move using direction and distance" ) );
+        tools->Add( m_options, 0, wxALIGN_CENTER_VERTICAL );
+        tools->AddStretchSpacer();
+        m_send = new wxButton( this, wxID_ANY, wxS( "Send" ), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
+        m_send->SetFont( m_send->GetFont().Bold() );
+        m_stop = new wxButton( this, wxID_ANY, wxS( "Stop" ), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
+        tools->Add( m_send, 0, wxALIGN_CENTER_VERTICAL );
+        tools->Add( m_stop, 0, wxALIGN_CENTER_VERTICAL );
+        compose->Add( tools, 0, wxEXPAND | wxTOP, FromDIP( 5 ) );
+
+        m_moveControls = new wxPanel( this );
+        auto* values = new wxBoxSizer( wxHORIZONTAL );
+        wxArrayString directions, distances;
         if( IsSchematic() )
-        {
-            m_request->ChangeValue( m_fieldCommand );
-            m_request->SetName( wxS( "Local Reference-label move request" ) );
-        }
-        if( m_pcbLabel )
-        {
-            m_request->SetHint( wxS( "Describe a label move…" ) );
-            m_request->SetName( wxS( "Request a Reference label move" ) );
-        }
-        m_check = new wxButton( this, wxID_ANY, wxS( "Check move" ) );
-        m_stop = new wxButton( this, wxID_ANY, wxS( "Stop" ) );
-        m_accept = new wxButton( this, wxID_ANY, wxS( "Apply checked move" ) );
-        m_plan = new wxStaticText( this, wxID_ANY, m_enabled ? SelectionGuidance()
-                                                   : wxS( "Move checks need the prepared worker." ) );
-        m_status = m_plan->GetLabelText();
-        WrapStatus( FromDIP( 230 ) );
-        layout->Add( m_request, 0, wxEXPAND | wxBOTTOM, pad );
-        if( m_pcbLabel )
-        {
-            auto* controls = m_moveControls = new wxCollapsiblePane( this, wxID_ANY, wxS( "Move controls" ),
-                    wxDefaultPosition, wxDefaultSize, wxCP_DEFAULT_STYLE | wxCP_NO_TLW_RESIZE );
-            auto* body = controls->GetPane();
-            auto* row = new wxBoxSizer( wxHORIZONTAL );
-            wxArrayString directions, distances;
+            directions.Add( wxS( "Right" ) );
+        else
             for( const auto* name : { "Left", "Right", "Up", "Down" } )
                 directions.Add( wxString::FromUTF8( name ) );
-            for( const auto* n : { "0.10", "0.25", "0.50", "1.00" } )
-                distances.Add( wxString::FromUTF8( n ) );
-            auto* dir = new wxChoice( body, wxID_ANY, wxDefaultPosition, wxDefaultSize, directions );
-            dir->SetName( wxS( "Label direction" ) );
-            dir->SetSelection( 0 );
-            auto* distance = new wxComboBox( body, wxID_ANY, wxS( "0.25" ), wxDefaultPosition,
-                                             FromDIP( wxSize( 76, -1 ) ), distances );
-            distance->SetName( wxS( "Label distance in millimetres" ) );
-            row->Add( dir, 0, wxRIGHT, pad / 2 );
-            row->Add( distance, 0, wxRIGHT, pad / 2 );
-            row->Add( new wxStaticText( body, wxID_ANY, wxS( "mm" ) ), 0, wxALIGN_CENTER_VERTICAL );
-            body->SetSizer( row );
-            layout->Add( controls, 0, wxEXPAND | wxBOTTOM, pad );
-            auto propose = [this, dir, distance]{
-                const auto command = wxS( "Move selected " ) + dir->GetStringSelection().Lower()
-                                     + wxS( " by " ) + distance->GetValue() + wxS( " mm" );
-                if( m_request->GetValue() != command )
-                    m_request->SetValue( command );
-            };
-            dir->Bind( wxEVT_CHOICE, [propose]( wxCommandEvent& ){ propose(); } );
-            distance->Bind( wxEVT_TEXT, [propose]( wxCommandEvent& ){ propose(); } );
-            controls->Bind( wxEVT_COLLAPSIBLEPANE_CHANGED, [this, propose, controls]( wxCollapsiblePaneEvent& ){
-                if( controls->IsExpanded() && m_request->IsEmpty() )
-                    propose();
-                Relayout();
-            } );
-        }
-        actions->Add( m_check, 0, wxRIGHT, pad );
-        actions->Add( m_stop );
-        layout->Add( actions, 0, wxBOTTOM, pad );
-        layout->Add( m_plan, 0, wxEXPAND );
-        layout->Add( m_accept, 0, wxTOP, pad );
-        m_accept->Hide();
-        if( m_pcbLabel && aSaveCopy )
-        {
-            m_saveCopy = new wxButton( this, wxID_ANY, wxS( "Save project copy…" ) );
-            layout->Add( m_saveCopy, 0, wxTOP, pad );
-            m_saveCopy->Hide();
-            m_saveCopy->Bind( wxEVT_BUTTON, [save = std::move( aSaveCopy )]( wxCommandEvent& ){ save(); } );
-        }
-        m_reportSection = new wxCollapsiblePane( this, wxID_ANY, wxS( "Findings from this check" ),
-                wxDefaultPosition, wxDefaultSize, wxCP_DEFAULT_STYLE | wxCP_NO_TLW_RESIZE );
-        auto* body = m_reportSection->GetPane();
-        auto* reportLayout = new wxBoxSizer( wxVERTICAL );
-        m_reportText = new wxTextCtrl( body, wxID_ANY, wxEmptyString, wxDefaultPosition,
-                FromDIP( wxSize( -1, 105 ) ), wxTE_MULTILINE | wxTE_READONLY | wxTE_WORDWRAP );
-        m_reportText->SetName( wxS( "KiCad findings and original project check settings" ) );
-#ifdef __WXOSX__
-        m_reportText->OSXDisableAllSmartSubstitutions();
-#endif
-        reportLayout->Add( m_reportText, 0, wxEXPAND );
-        body->SetSizer( reportLayout );
-        layout->Add( m_reportSection, 0, wxEXPAND | wxTOP, pad );
-        m_reportSection->Hide();
-        m_reportSection->Bind( wxEVT_COLLAPSIBLEPANE_CHANGED,
-            [this]( wxCollapsiblePaneEvent& ){ Relayout(); } );
+        for( const auto* n : { "0.10", "0.25", "0.50" } )
+            distances.Add( wxString::FromUTF8( n ) );
+        if( !IsSchematic() )
+            distances.Add( wxS( "1.00" ) );
+        auto* direction = new wxChoice( m_moveControls, wxID_ANY, wxDefaultPosition, wxDefaultSize, directions );
+        direction->SetName( wxS( "Move direction" ) );
+        direction->SetSelection( 0 );
+        auto* distance = new wxComboBox( m_moveControls, wxID_ANY, wxS( "0.25" ), wxDefaultPosition,
+                                         FromDIP( wxSize( 76, -1 ) ), distances );
+        distance->SetName( wxS( "Distance in millimetres" ) );
+        values->Add( direction, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP( 6 ) );
+        values->Add( distance, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP( 5 ) );
+        values->Add( new wxStaticText( m_moveControls, wxID_ANY, wxS( "mm" ) ), 0, wxALIGN_CENTER_VERTICAL );
+        m_moveControls->SetSizer( values );
+        compose->Add( m_moveControls, 0, wxEXPAND | wxTOP, FromDIP( 5 ) );
+        m_moveControls->Hide();
 
-        m_verify = new wxButton( this, wxID_ANY, wxS( "Verify after Undo or Redo" ) );
-        layout->Add( m_verify, 0, wxTOP, pad );
-        m_verify->Hide();
-        m_verify->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ VerifyCurrentBoard(); } );
+        auto setDraft = [this, direction, distance]{
+            const wxString subject = IsSchematic() ? wxS( "Move J1 Reference " ) : wxS( "Move selected " );
+            m_request->SetValue( subject + direction->GetStringSelection().Lower()
+                                 + wxS( " by " ) + distance->GetValue() + wxS( " mm" ) );
+        };
+        direction->Bind( wxEVT_CHOICE, [setDraft]( wxCommandEvent& ){ setDraft(); } );
+        distance->Bind( wxEVT_TEXT, [setDraft]( wxCommandEvent& ){ setDraft(); } );
+        m_options->Bind( wxEVT_BUTTON, [this, setDraft]( wxCommandEvent& ){
+            const bool open = !m_moveControls->IsShown();
+            m_moveControls->Show( open );
+            m_options->SetLabel( open ? wxS( "Hide move controls" ) : wxS( "Move controls…" ) );
+            if( open && m_request->IsEmpty() )
+                setDraft();
+            Layout();
+        } );
 
         wxString proofReadback;
-
         if( m_enabled && wxGetEnv( wxS( "COPPERPATH_NATIVE_PROOF_READBACK" ), &proofReadback )
             && proofReadback == wxS( "1" ) )
         {
             auto* readback = new wxButton( this, wxID_ANY, wxS( "Record trial state" ) );
-            layout->Add( readback, 0, wxTOP, pad );
+            compose->Add( readback, 0, wxTOP, pad );
             readback->Bind( wxEVT_BUTTON, [this, readback]( wxCommandEvent& ){ RecordTrialState( *readback ); } );
         }
 
+        layout->Add( compose, 0, wxEXPAND | wxALL, pad );
         SetSizer( layout );
-        m_request->Enable( m_enabled );
-        m_check->Enable( m_enabled );
-        m_stop->Hide();
-        m_request->Bind( wxEVT_TEXT, [this]( wxCommandEvent& ){ Invalidate(); ShowEarlier(); } );
-        m_request->Bind( wxEVT_TEXT_ENTER, [this]( wxCommandEvent& ){ Begin(); } );
-        m_check->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ Begin(); } );
+        m_thread->SetIntroduction( wxS( "Move a reference label" ),
+                m_enabled ? SelectionGuidance() : wxS( "Reopen a complete Copperpath installation to check a move." ) );
+        if( !m_pcbLabel && !IsSchematic() && m_enabled )
+            m_thread->SetIntroduction( wxS( "Move a selected component" ), SelectionGuidance() );
+        m_request->Bind( wxEVT_TEXT, [this]( wxCommandEvent& ){
+            Invalidate( wxS( "The request changed. Send the edited message for a fresh check." ), false );
+            UpdateComposer();
+        } );
+        m_request->Bind( wxEVT_CHAR_HOOK, [this]( wxKeyEvent& event ){
+            if( ( event.GetKeyCode() == WXK_RETURN || event.GetKeyCode() == WXK_NUMPAD_ENTER )
+                && event.CmdDown() )
+                Begin();
+            else
+                event.Skip();
+        } );
+        m_send->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ Begin(); } );
         m_stop->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){
-            bool discarding = m_planVisible;
-            Invalidate();
-            if( discarding )
-                Decision( wxS( "Proposal discarded. The design was left unchanged." ) );
+            if( m_pid && !m_retired )
+                Retire( wxS( "Stopped" ), wxS( "The check stopped. Your design is unchanged." ), false );
         } );
-        m_accept->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ Apply(); } );
         Bind( wxEVT_END_PROCESS, &PCB_MOVE_REVIEW::Finished, this );
-        Bind( wxEVT_SIZE, [this]( wxSizeEvent& event ){
-            event.Skip();
-            const int width = event.GetSize().GetWidth();
-            if( width > 0 && width != m_wrapWidth )
-            {
-                WrapStatus( width );
-                GetParent()->Layout();
-            }
-        } );
+        UpdateComposer();
     }
 
-    ~PCB_MOVE_REVIEW() override
+    ~PCB_MOVE_REVIEW() override { Stop(); }
+
+    void SetContext( const wxString& project, const wxString& selected )
     {
-        Stop();
+        m_context = selected.IsEmpty() ? project : project + wxS( " · " ) + selected;
     }
 
-    void Invalidate()
+    void FocusComposer() { m_request->SetFocus(); }
+
+    bool FocusReplyFromComposer()
     {
-        m_gate.Invalidate();
-        m_checked.reset();
-        m_preview( nullptr );
-        m_accept->Hide();
-        if( m_enabled && !m_findingsFromApproval )
-            SetReport( wxEmptyString );
-        m_stop->SetLabel( wxS( "Stop" ) );
-        m_stop->Disable();
-        m_stop->Show( m_pid != 0 );
+        return wxWindow::FindFocus() == m_request && m_thread->FocusActions();
+    }
 
-        if( m_pid && !m_retired )
-        {
-            m_retired = true;
-            m_stopDeadline = std::chrono::steady_clock::now() + std::chrono::seconds( 3 );
-            SignalStop();
-        }
+    void Invalidate( const wxString& reason = wxS( "The selection or view changed. Check the selection and send again." ),
+                     bool restoreDraft = true )
+    {
+        Retire( wxS( "Needs a fresh check" ), reason, restoreDraft );
+    }
 
-        if( m_planVisible || m_showingReply || ( m_pid && !m_submitted.IsEmpty() ) )
-            ShowStatus( m_pid ? ( m_termSent ? wxS( "Stopping the detached check…" )
-                                             : wxS( "Stop signal unavailable. Waiting for the check to end." ) )
-                              : wxS( "Check the current request." ) );
-
-        m_planVisible = false;
-        m_showingReply = false;
+    void DocumentEdited()
+    {
+        Invalidate( wxS( "The open design changed. Review your draft and send it again." ) );
+        // OnModify can run within a native transaction. Read back on the next editor tick after it returns.
+        m_readbackPending = m_beforeApply.has_value();
     }
 
     void CheckDeadline()
     {
+        if( m_readbackPending && !m_pid )
+        {
+            m_readbackPending = false;
+            VerifyCurrentBoard();
+        }
         if( !m_pid )
             return;
-
         auto now = std::chrono::steady_clock::now();
-        if( m_pcbLabel && !m_retired )
+        if( !m_retired )
         {
-            wxString stage = wxFileExists( m_job + wxS( "/native/candidate/drc.log" ) )
-                    ? wxS( "Checking the proposed label with KiCad…" )
-                    : wxFileExists( m_job + wxS( "/native/source/drc.log" ) )
-                    ? wxS( "Checking the current board with KiCad…" ) : wxEmptyString;
-            if( !stage.IsEmpty() && stage != m_status )
-                ShowStatus( stage );
+            wxString stage;
+            if( m_pcbLabel )
+            {
+                if( wxFileExists( m_job + wxS( "/native/candidate/drc.log" ) ) )
+                    stage = wxS( "KiCad is checking the proposed board." );
+                else if( wxFileExists( m_job + wxS( "/native/source/drc.log" ) ) )
+                    stage = wxS( "KiCad is checking the current board." );
+            }
+            else if( IsSchematic() )
+            {
+                if( wxFileExists( m_job + wxS( "/native/candidate-netlist.log" ) ) )
+                    stage = wxS( "KiCad is checking the proposed schematic." );
+                else if( wxFileExists( m_job + wxS( "/native/source-netlist.log" ) ) )
+                    stage = wxS( "KiCad is checking the current schematic." );
+            }
+            if( !stage.IsEmpty() && stage != m_progress )
+            {
+                m_progress = stage;
+                m_thread->Reply( m_jobTurn, wxS( "Checking" ), stage );
+            }
         }
-
         if( !m_retired && now >= m_deadline )
-        {
-            m_timedOut = true;
-            Invalidate();
-        }
+            Retire( wxS( "Check timed out" ), wxS( "The check ran out of time. Your design is unchanged. Send again when ready." ), true );
         else if( m_retired && now >= m_stopDeadline && !m_stopRetried )
         {
             m_stopRetried = true;
             if( !m_termSent )
                 SignalStop();
-
-            if( !m_submitted.IsEmpty() )
-                ShowStatus( wxS( "Copperpath is waiting for the check to stop. Apply is unavailable." ) );
+            m_thread->Reply( m_jobTurn, wxS( "Stopping" ), wxS( "Waiting for the local checker to close." ) );
         }
     }
 
@@ -311,40 +289,31 @@ public:
     {
         if( !m_pid )
             return true;
-
         if( !m_retired )
-            Invalidate();
-
+            Retire( wxS( "Stopped" ), wxS( "The editor requested that this check stop." ), false );
         return false;
     }
 
     void DocumentChanging()
     {
-        Invalidate();
+        m_changedDocument = true;
+        Invalidate( wxS( "The document changed. Check the active design before sending again." ) );
         ClearAppliedReadback();
-        if( m_saveCopy )
-            m_saveCopy->Hide();
-        SetReport( wxEmptyString );
-        m_submitted.clear();
-        m_exchanges.clear();
-        m_history->ChangeValue( wxEmptyString );
-        m_history->Hide();
-        m_request->ChangeValue( m_fieldCommand );
-        ShowStatus( SelectionGuidance() );
+        if( m_turn )
+            m_thread->SetActions( m_turn, 0 );
     }
 
     void RulesChanged()
     {
-        Invalidate();
+        Invalidate( wxS( "The design settings changed. Reopen the saved design before checking this move." ) );
         ClearAppliedReadback();
-        if( m_saveCopy )
-            m_saveCopy->Hide();
-        SetReport( wxEmptyString );
-        m_submitted.clear();
         m_enabled = false;
-        m_request->Disable();
-        m_check->Disable();
-        ShowStatus( wxS( "Design settings changed. Reopen the saved design before checking another move." ) );
+        if( m_turn )
+            m_thread->SetActions( m_turn, 0 );
+        m_thread->SetIntroduction( wxS( "Design settings changed" ),
+                wxS( "Reopen this saved design before checking another move." ) );
+        m_request->SetToolTip( wxS( "Reopen this saved design to load the changed settings." ) );
+        UpdateComposer();
     }
 
     void Stop()
@@ -369,9 +338,84 @@ private:
     wxString SelectionGuidance() const
     {
         if( m_pcbLabel )
-            return wxS( "Move a front reference label up to 1 mm. Its component and copper stay in place." );
-        return IsSchematic() ? wxS( "Select J1. Edit the distance (max 0.5 mm)." )
-                             : wxS( "Select J1 or J2. Enter one move of up to 1 mm." );
+            return wxS( "Select front reference text on the canvas. Try “Move selected left by 0.25 mm”, or choose Move controls. The component and copper stay in place." );
+        if( IsSchematic() )
+            return wxS( "Select J1 on this sheet. Try “Move J1 Reference right by 0.25 mm”, or choose Move controls. This local tool moves the text up to 0.5 mm." );
+        return wxS( "Select J1 or J2. Try “Move selected right by 0.5 mm”. This local tool checks a single component move." );
+    }
+
+    void UpdateComposer()
+    {
+        m_request->Enable( m_enabled );
+        m_options->Enable( m_enabled );
+        m_send->Show( !m_pid );
+        m_send->Enable( m_enabled && !m_pid && !m_request->IsEmpty() );
+        m_stop->Show( m_pid != 0 );
+        m_stop->Enable( m_pid && !m_retired );
+        Layout();
+    }
+
+    void RestoreDraft()
+    {
+        if( m_request->IsEmpty() )
+        {
+            m_request->ChangeValue( m_displayRequest );
+            m_request->SetInsertionPointEnd();
+        }
+    }
+
+    void ReleaseProposal()
+    {
+        m_gate.Invalidate();
+        m_checked.reset();
+        m_preview( nullptr );
+        m_planVisible = false;
+    }
+
+    void Retire( const wxString& title, const wxString& reason, bool restoreDraft )
+    {
+        if( !m_planVisible && ( !m_pid || m_retired ) )
+            return;
+        if( restoreDraft )
+            RestoreDraft();
+        ReleaseProposal();
+        if( m_pid )
+        {
+            m_retired = true;
+            m_retireTitle = title;
+            m_retireMessage = reason;
+            m_stopDeadline = std::chrono::steady_clock::now() + std::chrono::seconds( 3 );
+            SignalStop();
+            m_thread->Reply( m_jobTurn, wxS( "Stopping" ), wxS( "Waiting for the local checker to close." ) );
+        }
+        else
+            m_thread->Reply( m_turn, title, reason, m_details, CONVERSATION_VIEW::REVISE );
+        UpdateComposer();
+    }
+
+    void OnAction( CONVERSATION_VIEW::ID id, CONVERSATION_VIEW::ACTION action )
+    {
+        if( !m_thread->HasAction( id, action ) )
+            return;
+        if( action == CONVERSATION_VIEW::VERIFY && id == m_appliedTurn )
+            VerifyCurrentBoard();
+        else if( action == CONVERSATION_VIEW::SAVE && id == m_appliedTurn && m_save )
+            m_save();
+        else if( id == m_turn && !m_pid && IsEnabled() && m_enabled )
+        {
+            if( action == CONVERSATION_VIEW::APPLY )
+                Apply();
+            else if( action == CONVERSATION_VIEW::DISCARD && m_planVisible )
+                Retire( wxS( "Discarded" ), wxS( "The preview was removed. Your design is unchanged." ), false );
+            else if( action == CONVERSATION_VIEW::REVISE )
+            {
+                Invalidate( wxS( "Edit your message and send it again to check the new proposal." ) );
+                if( m_request->IsEmpty() )
+                    RestoreDraft();
+                UpdateComposer();
+                FocusComposer();
+            }
+        }
     }
 
     void SignalStop()
@@ -380,88 +424,6 @@ private:
             Persist( m_job + wxS( "/cancel" ), "stop" );
         // SIGTERM lets the shared runner retire and reap its own Native group.
         m_termSent = wxProcess::Kill( m_pid, wxSIGTERM ) == wxKILL_OK;
-    }
-
-    void WrapStatus( int aWidth )
-    {
-        m_wrapWidth = aWidth;
-        m_plan->SetLabelText( m_status );
-        m_plan->Wrap( aWidth );
-        InvalidateBestSize();
-    }
-
-    void Relayout()
-    {
-        InvalidateBestSize();
-        GetParent()->Layout();
-        Layout();
-    }
-
-    void SetReport( const wxString& aDetails, bool aApplied = false )
-    {
-        m_reviewedDetails = aDetails;
-        m_findingsFromApproval = aApplied;
-        if( aDetails.IsEmpty() && !m_reportSection->IsShown() )
-            return;
-        if( m_reportSection->IsExpanded() )
-            m_reportSection->Collapse();
-        m_reportText->ChangeValue( aDetails );
-        m_reportText->ShowPosition( 0 );
-        m_reportSection->SetLabel( aApplied ? wxS( "Last applied move · findings" ) : wxS( "Findings from this check" ) );
-        m_reportSection->Show( !aDetails.IsEmpty() );
-    }
-
-    void ShowStatus( const wxString& aText )
-    {
-        m_status = aText;
-        const int width = GetClientSize().GetWidth();
-        WrapStatus( width > 0 ? width : FromDIP( 230 ) );
-        Relayout();
-    }
-
-    void FinishReply( const wxString& aReply )
-    {
-        if( !m_submitted.IsEmpty() )
-        {
-            if( m_exchanges.size() == 3 )
-                m_exchanges.erase( m_exchanges.begin() );
-            m_exchanges.push_back( m_submitted + wxS( "\n" ) + aReply );
-            m_submitted.clear();
-        }
-        m_showingReply = true;
-        ShowStatus( aReply );
-    }
-
-    void Decision( const wxString& aText )
-    {
-        if( !m_exchanges.empty() )
-            m_exchanges.back() += wxS( "\n" ) + aText;
-        if( !m_enabled )
-            ShowEarlier();
-        // The selection timer will observe the new anchor after an applied move.
-        // Keep the terminal outcome and native Undo guidance visible.
-        m_showingReply = m_enabled;
-        ShowStatus( aText );
-    }
-
-    void ShowEarlier()
-    {
-        if( m_exchanges.empty() )
-            return;
-        wxString text;
-        for( const wxString& exchange : m_exchanges )
-        {
-            if( !text.IsEmpty() )
-                text += wxS( "\n\n" );
-            text += exchange;
-        }
-        if( text != m_history->GetValue() )
-        {
-            m_history->ChangeValue( text );
-            m_history->ShowPosition( m_history->GetLastPosition() );
-            m_history->Show();
-            Relayout();
-        }
     }
 
     static bool Persist( const wxString& aName, const std::string& aText )
@@ -570,7 +532,7 @@ private:
         catch( const CAPTURE_REFUSAL& refusal )
         {
             aButton.SetLabel( wxS( "Readback unavailable" ) );
-            ShowStatus( wxString::FromUTF8( refusal.what() ) );
+            aButton.SetToolTip( wxString::FromUTF8( refusal.what() ) );
             return;
         }
         catch( const std::exception& )
@@ -583,14 +545,24 @@ private:
 
     void ClearAppliedReadback()
     {
+        if( m_appliedTurn )
+            m_thread->SetActions( m_appliedTurn, 0 );
+        m_appliedTurn = 0;
         m_beforeApply.reset();
         m_afterApply.clear();
-        m_verify->Hide();
+        m_appliedDetails.clear();
+        m_readbackPending = false;
+    }
+
+    void ReadbackReply( const wxString& heading, const wxString& body, bool canSave )
+    {
+        m_thread->Reply( m_appliedTurn, heading, body, m_appliedDetails,
+                CONVERSATION_VIEW::VERIFY | ( canSave && m_save ? CONVERSATION_VIEW::SAVE : 0 ) );
     }
 
     void VerifyCurrentBoard()
     {
-        if( !m_beforeApply )
+        if( !m_appliedTurn || !m_beforeApply )
             return;
         std::optional<PCB_CAPTURE> observed;
         try
@@ -599,145 +571,151 @@ private:
         }
         catch( const std::exception& )
         {
-            ShowStatus( wxS( "KiCad could not read the open design." ) );
+            ReadbackReply( wxS( "Readback unavailable" ), wxS( "Select the original item on the canvas to check its state." ), false );
             return;
         }
         if( !observed )
-            ShowStatus( wxS( "Select the original item to verify this design." ) );
+            ReadbackReply( wxS( "Check current position" ), wxS( "Select the original item to verify the open design." ), false );
         else if( observed->revision.document != m_beforeApply->revision.document
                  || observed->revision.saved != m_beforeApply->revision.saved )
         {
+            m_thread->Reply( m_appliedTurn, wxS( "Earlier document" ),
+                             wxS( "The project or its saved files changed. This move can no longer be verified here." ), m_appliedDetails );
             ClearAppliedReadback();
-            ShowStatus( wxS( "The project or its saved files changed. This check has expired." ) );
         }
         else if( observed->revision.selection != m_beforeApply->revision.selection )
-            ShowStatus( wxS( "Select the original item to verify this design." ) );
+            ReadbackReply( wxS( "Check current position" ), wxS( "Select the original item to verify the open design." ), false );
         else if( observed->revision.live == m_beforeApply->revision.live )
-            ShowStatus( wxS( "Verified the exact design state from before the move." ) );
+            ReadbackReply( wxS( "Original position restored" ),
+                    wxS( "Verified the complete design from before the move. Other edits present at that time are intact." ), false );
         else if( !m_afterApply.empty() && observed->revision.live == m_afterApply )
-            ShowStatus( wxS( "Verified the exact design state after the approved move." ) );
-        else if( m_afterApply.empty() )
-            ShowStatus( wxS( "The editor differs from the captured original. Inspect the open design and its native Undo history." ) );
+            ReadbackReply( wxS( "Applied in this editor" ), m_appliedMessage, true );
         else
-            ShowStatus( wxS( "The open design differs from both recorded states. Your current edits are preserved." ) );
+            ReadbackReply( wxS( "Editor has changed" ),
+                    wxS( "The current design differs from the recorded states. Inspect it in KiCad before saving." ), false );
     }
 
     void Apply()
     {
-        if( !m_planVisible || m_pid || !m_checked || !m_apply || !m_accept->IsShownOnScreen() )
+        if( !m_planVisible || m_pid || !m_checked || !m_apply
+            || !m_thread->HasAction( m_turn, CONVERSATION_VIEW::APPLY ) )
             return;
-
         std::optional<PCB_CAPTURE> now;
-
-        try
-        {
-            now = m_capture( m_request->GetValue().ToStdString( wxConvUTF8 ) );
-        }
-        catch( const std::exception& )
-        {
-            now.reset();
-        }
-
+        try { now = m_capture( m_command ); } catch( const std::exception& ) {}
         auto move = now ? m_gate.Approve( now->revision ) : std::nullopt;
-        const wxString reviewedFindings = m_reviewedDetails;
         CHECKED_PCB checked = std::move( *m_checked );
-        Invalidate();
-
+        ReleaseProposal();
+        m_thread->SetActions( m_turn, 0 );
         if( !move )
         {
-            Decision( wxS( "The design changed. Check the request again." ) );
+            RestoreDraft();
+            m_thread->Reply( m_turn, wxS( "Needs a fresh check" ),
+                wxS( "The design changed after this preview. Review your draft and send it again." ), m_details, CONVERSATION_VIEW::REVISE );
+            UpdateComposer();
             return;
         }
 
-        // A consumed approval can never be replayed after a failed or uncertain transaction.
         ClearAppliedReadback();
         const APPLY_RESULT result = m_apply( *move, *now, checked );
-
-        if( result == APPLY_RESULT::VERIFIED )
+        if( result == APPLY_RESULT::REFUSED )
         {
-            SetReport( reviewedFindings, true );
-            try
-            {
-                auto after = m_capture( "" );
-                if( after && after->revision.document == now->revision.document
-                    && after->revision.selection == now->revision.selection
-                    && after->revision.saved == now->revision.saved && after->from == move->to )
-                {
-                    m_afterApply = std::move( after->revision.live );
-                    m_beforeApply = std::move( now );
-                    m_verify->Show();
-                }
-            }
-            catch( const std::exception& )
-            {
-                ClearAppliedReadback();
-            }
-            m_request->ChangeValue( wxEmptyString );
-            if( m_moveControls && m_moveControls->IsExpanded() )
-                m_moveControls->Collapse();
-            if( m_saveCopy )
-                m_saveCopy->Show();
-            Decision( m_pcbLabel ? wxS( "Applied in this editor. Save a separate project or continue editing." )
-                                 : wxS( "Applied in this editor. Start another request or use Edit → Undo." ) );
-            ShowEarlier();
-            m_showingReply = false;  // Keep the result visible across KiCad's selection refresh.
+            m_thread->Reply( m_turn, wxS( "Move refused" ),
+                    wxS( "KiCad refused the move before committing it. Inspect the selection and revise your request." ),
+                    m_details, CONVERSATION_VIEW::REVISE );
+            return;
         }
-        else if( result == APPLY_RESULT::REFUSED )
-            Decision( wxS( "KiCad refused the exact move. No transaction was committed." ) );
-        else
+        m_appliedTurn = m_turn;
+        m_appliedDetails = m_details;
+        m_beforeApply = std::move( now );
+        if( result == APPLY_RESULT::UNCERTAIN )
         {
-            m_beforeApply = std::move( now );
-            m_verify->Show();
-            if( m_saveCopy )
-                m_saveCopy->Hide();
             m_enabled = false;
-            m_check->Disable();
-            m_request->Disable();
-            Decision( wxS( "Move outcome uncertain. Select the original item to check its state. Native Undo remains available." ) );
+            ReadbackReply( wxS( "Check the editor" ),
+                    wxS( "The move could not be confirmed. Select the original item and verify before continuing. Native Undo remains available." ), false );
+            UpdateComposer();
+            return;
         }
+        try
+        {
+            auto after = m_capture( "" );
+            if( after && after->revision.document == m_beforeApply->revision.document
+                && after->revision.selection == m_beforeApply->revision.selection
+                && after->revision.saved == m_beforeApply->revision.saved && after->from == move->to )
+                m_afterApply = std::move( after->revision.live );
+        }
+        catch( const std::exception& ) {}
+        const double scale = IsSchematic() ? 10000.0 : 1e6;
+        m_appliedMessage = wxString::Format( wxS( "%s moved to X %s, Y %s mm. " ), m_target,
+                Millimetres( move->to[0], scale ), Millimetres( move->to[1], scale ) )
+                + ( m_save ? wxS( "Save a project copy to keep your changes." )
+                           : wxS( "The change is in the open schematic. Use KiCad’s Save to keep it." ) );
+        ReadbackReply( wxS( "Applied in this editor" ), m_appliedMessage, true );
+        if( m_moveControls->IsShown() )
+        {
+            m_moveControls->Hide();
+            m_options->SetLabel( wxS( "Move controls…" ) );
+        }
+        UpdateComposer();
     }
 
     void Begin()
     {
-        if( !m_enabled || m_pid )
+        if( !IsEnabled() || !m_enabled || m_pid )
+            return;
+        const wxString typed = m_request->GetValue();
+        wxStringTokenizer words( typed );
+        if( !words.HasMoreTokens() )
             return;
 
-        Invalidate();
-        SetReport( wxEmptyString );
-        ShowEarlier();
-        std::string request = m_request->GetValue().ToStdString( wxConvUTF8 );
-
-        if( request.empty() )
+        Invalidate( wxS( "A new request replaced this preview." ), false );
+        m_turn = m_thread->Append( typed, m_context );
+        m_displayRequest = typed;
+        m_details.clear();
+        m_target.clear();
+        m_command.clear();
+        auto refuse = [this]( const wxString& why ){
+            m_thread->Reply( m_turn, wxS( "Move needs attention" ), why, {}, CONVERSATION_VIEW::REVISE );
+            UpdateComposer();
+        };
+        if( typed.utf8_str().length() > 128 )
         {
-            ShowStatus( wxS( "Enter a direction and distance, such as “Move selected right by 0.5 mm.”" ) );
+            refuse( wxS( "Shorten your request to one item, direction and distance. Your draft is still below." ) );
             return;
         }
-        if( request.size() > 128 )
-        {
-            ShowStatus( wxS( "Shorten the request to one part, direction and distance." ) );
-            return;
-        }
 
+        while( words.HasMoreTokens() )
+        {
+            if( !m_command.empty() )
+                m_command += ' ';
+            m_command += words.GetNextToken().ToStdString( wxConvUTF8 );
+        }
+        m_request->ChangeValue( wxEmptyString );
+        if( m_moveControls->IsShown() )
+        {
+            m_moveControls->Hide();
+            m_options->SetLabel( wxS( "Move controls…" ) );
+        }
+        m_thread->Reply( m_turn, wxS( "Preparing" ), wxS( "Reading the current selection and design." ) );
         std::optional<PCB_CAPTURE> captured;
 
         try
         {
-            captured = m_capture( request );
+            captured = m_capture( m_command );
         }
         catch( const CAPTURE_REFUSAL& refusal )
         {
-            ShowStatus( wxString::FromUTF8( refusal.what() ) );
+            refuse( wxString::FromUTF8( refusal.what() ) );
             return;
         }
         catch( const std::exception& )
         {
-            ShowStatus( wxS( "KiCad could not read the current design." ) );
+            refuse( wxS( "KiCad could not read this selection. Reselect the item before sending again." ) );
             return;
         }
 
         if( !captured )
         {
-            ShowStatus( SelectionGuidance() );
+            refuse( SelectionGuidance() );
             return;
         }
 
@@ -749,14 +727,14 @@ private:
             || !Persist( m_job + ( IsSchematic() ? wxS( "/snapshot.kicad_sch" ) : wxS( "/snapshot.kicad_pcb" ) ),
                          captured->revision.live ) )
         {
-            ShowStatus( wxS( "The private validation copy could not be created." ) );
+            refuse( wxS( "The private check copy could not be created. Check available storage before sending again." ) );
             return;
         }
 
         m_ticket = m_gate.Begin( std::move( captured->revision ) );
-        m_submitted = wxString::FromUTF8( captured->reference ) + wxS( " · " ) + wxString::FromUTF8( request );
+        m_jobTurn = m_turn;
+        m_changedDocument = false;
         m_retired = false;
-        m_timedOut = false;
         m_termSent = false;
         m_stopRetried = false;
         m_process = new wxProcess( this );
@@ -792,15 +770,14 @@ private:
             delete m_process;
             m_process = nullptr;
             m_gate.Invalidate();
-            FinishReply( wxS( "Could not start the local check." ) );
+            refuse( wxS( "The local checker could not start. Reopen the installed editors before trying again." ) );
             return;
         }
 
-        m_check->Disable();
-        m_stop->Show();
-        m_stop->Enable();
         m_deadline = std::chrono::steady_clock::now() + std::chrono::seconds( IsSchematic() ? 100 : 50 );
-        ShowStatus( wxS( "Checking an isolated copy with KiCad…" ) );
+        m_progress = wxS( "The local checker is preparing a private copy." );
+        m_thread->Reply( m_jobTurn, wxS( "Checking" ), m_progress );
+        UpdateComposer();
     }
 
     void Finished( wxProcessEvent& aEvent )
@@ -812,22 +789,22 @@ private:
         delete m_process;
         m_process = nullptr;
         m_pid = 0;
-        m_check->Enable( m_enabled );
-        m_stop->Disable();
-        m_stop->Hide();
-
-        if( m_retired && m_submitted.IsEmpty() )
-            return;  // The new document or changed rules own the pane's status.
-
-        const int code = aEvent.GetExitCode();
-        const bool expired = m_timedOut || ( !m_retired && std::chrono::steady_clock::now() >= m_deadline );
-        if( m_retired || expired || code != 0 )
+        UpdateComposer();
+        if( !m_jobTurn || m_jobTurn != m_turn )
+            return;
+        if( m_retired )
         {
-            wxString status = wxS( "KiCad could not verify this move." );
+            m_thread->Reply( m_jobTurn, m_retireTitle, m_retireMessage, m_details,
+                             m_enabled && !m_changedDocument ? CONVERSATION_VIEW::REVISE : 0 );
+            return;
+        }
+        const int code = aEvent.GetExitCode();
+        const bool expired = std::chrono::steady_clock::now() >= m_deadline;
+        if( expired || code != 0 )
+        {
+            wxString status = wxS( "KiCad could not verify this move. Inspect the selected item before sending again." );
             if( expired )
-                status = wxS( "The check timed out. No proposal was kept." );
-            else if( m_retired )
-                status = wxS( "Check stopped. No proposal was kept." );
+                status = wxS( "The check ran out of time. Your design is unchanged. Send again when ready." );
             else if( IsSchematic() || m_pcbLabel )
             {
                 const std::string prefix = code == REVIEW_HELD_EXIT ? "held " : "refused ";
@@ -843,7 +820,7 @@ private:
                     bool current = true;
                     if( code == REVIEW_CLARIFY_EXIT )
                     {
-                        auto fresh = m_capture( m_request->GetValue().ToStdString( wxConvUTF8 ) );
+                        auto fresh = m_capture( m_command );
                         current = fresh && m_gate.IsCurrent( m_ticket, fresh->revision );
                     }
                     if( current )
@@ -860,13 +837,15 @@ private:
                 }
             }
             m_gate.Invalidate();
-            FinishReply( status );
+            m_thread->Reply( m_jobTurn, expired ? wxS( "Check timed out" )
+                    : code == REVIEW_HELD_EXIT ? wxS( "Check paused" ) : wxS( "Move refused" ),
+                    status, {}, CONVERSATION_VIEW::REVISE );
             return;
         }
 
         try
         {
-            auto fresh = m_capture( m_request->GetValue().ToStdString( wxConvUTF8 ) );
+            auto fresh = m_capture( m_command );
 
             if( !fresh )
                 throw std::runtime_error( "stale check" );
@@ -932,7 +911,7 @@ private:
                         || action.at( "iu_per_mm" ) != 1000000 || Position( action.at( "to_iu" ) ) != move.to )
                         throw std::runtime_error( "label proposal is unavailable" );
                 }
-                summary = wxString::Format( wxS( "Existing findings\nOpen connections %d · Warnings %d" ),
+                summary = wxString::Format( wxS( "No new findings. Existing open connections %d · Warnings %d" ),
                                             findings.at( "opens" ).get<int>(), findings.at( "warnings" ).get<int>() );
             }
 
@@ -951,28 +930,22 @@ private:
             if( !m_preview( &move ) )
                 throw std::runtime_error( "proposal was not drawn on the current canvas" );
             m_planVisible = true;
-            m_stop->SetLabel( wxS( "Discard" ) );
-            m_stop->Show();
-            m_stop->Enable();
-            m_accept->Show( bool( m_apply ) );
-            SetReport( details );
-            const auto name = wxString::FromUTF8( fresh->reference )
-                              + ( sheet || m_pcbLabel ? wxS( " Reference text" ) : wxS( "" ) );
-            FinishReply( MoveSummary( name, move, sheet ? 10000.0 : 1e6 )
-                         + wxS( "\n" ) + summary + wxS( "\n" )
-                         + ( m_apply ? wxS( "Review the highlighted position before applying." ) : wxS( "Preview only" ) ) );
+            m_target = wxString::FromUTF8( fresh->reference )
+                       + ( sheet || m_pcbLabel ? wxS( " Reference text" ) : wxString() );
+            m_details = details;
+            m_thread->Reply( m_turn, m_apply ? wxS( "Ready to apply" ) : wxS( "Preview only" ),
+                    MoveSummary( m_target, move, sheet ? 10000.0 : 1e6 ).AfterFirst( '\n' )
+                    + wxS( "\n" ) + summary, details,
+                    ( m_apply ? CONVERSATION_VIEW::APPLY : 0 ) | CONVERSATION_VIEW::DISCARD | CONVERSATION_VIEW::REVISE );
         }
         catch( const std::exception& )
         {
-            m_gate.Invalidate();
-            m_checked.reset();
-            m_preview( nullptr );
-            m_accept->Hide();
-            SetReport( wxEmptyString );
-            m_planVisible = false;
-            m_stop->SetLabel( wxS( "Stop" ) );
-            m_stop->Disable();
-            FinishReply( wxS( "This check is unavailable or stale. Check again." ) );
+            ReleaseProposal();
+            RestoreDraft();
+            m_thread->Reply( m_turn, wxS( "Needs a fresh check" ),
+                    wxS( "The result could not be verified against this selection and design. Review the draft and send again." ),
+                    {}, CONVERSATION_VIEW::REVISE );
+            UpdateComposer();
         }
     }
 
@@ -985,23 +958,19 @@ private:
     std::optional<PCB_CAPTURE> m_beforeApply;
     std::string         m_afterApply;
     REVIEW_GATE::TICKET m_ticket = 0;
+    CONVERSATION_VIEW*  m_thread;
+    CONVERSATION_VIEW::ID m_turn = 0, m_jobTurn = 0, m_appliedTurn = 0;
+    std::function<void()> m_save;
+    std::string         m_command;
+    wxString            m_context, m_displayRequest, m_target, m_progress, m_details;
+    wxString            m_appliedDetails, m_appliedMessage, m_retireTitle, m_retireMessage;
     wxTextCtrl*         m_request;
-    wxTextCtrl*         m_history;
-    std::vector<wxString> m_exchanges;
-    wxString            m_submitted;
-    wxButton*           m_check;
+    wxButton*           m_options;
+    wxButton*           m_send;
     wxButton*           m_stop;
-    wxButton*           m_accept;
-    wxButton*           m_verify;
-    wxButton*           m_saveCopy = nullptr;
-    wxCollapsiblePane*  m_moveControls = nullptr;
-    wxStaticText*       m_plan;
-    wxCollapsiblePane*  m_reportSection;
-    wxTextCtrl*         m_reportText;
-    wxString            m_reviewedDetails;
-    bool                m_findingsFromApproval = false;
-    wxString            m_status;
-    int                 m_wrapWidth = 0;
+    wxPanel*            m_moveControls;
+    bool                m_readbackPending = false;
+    bool                m_changedDocument = false;
     wxString            m_python, m_runtime, m_checker, m_session, m_job;
     wxProcess*          m_process = nullptr;
     std::chrono::steady_clock::time_point m_deadline, m_stopDeadline;
@@ -1010,10 +979,8 @@ private:
     bool                m_pcbLabel = false;
     bool                m_enabled = false;
     bool                m_retired = false;
-    bool                m_timedOut = false;
     bool                m_termSent = false;
     bool                m_stopRetried = false;
     bool                m_planVisible = false;
-    bool                m_showingReply = false;
 };
 }

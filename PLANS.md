@@ -4,6 +4,8 @@ The [November5 strategy](docs/product-strategy.md) governs. Freerouting, reused 
 
 ## In-editor foundation
 
+**Active native sidebar milestone.** Put one right-docked conversation beside the PCB and schematic canvases. Keep project and selection in a compact header, each request with its proposal and results, and an always-available composer below the scrollable thread. Completion requires installed right-side layout restoration, draft and scroll preservation, request-bound approval, keyboard use, cancellation, native history and protected saving on the retained PCB and schematic tasks. Broader editing resumes after this interaction is qualified.
+
 **Current installed milestone.** An engineer can align two front reference labels in an ordinary eligible PCB, revise a proposal, use native Undo and Redo, and save a checked separate project. The installed schematic dock handles the bundled J1 Reference presentation task with the same review and recovery controls. Full readback retained the unrelated manual edit in each editor. The custom-library PCB remains inspectable with its edit refused. [PCB delivery](evidence/installed-native-workspace-001.json) · [Recovery and refusals](evidence/installed-native-recovery-001.json) · [Schematic result](evidence/installed-native-schematic-001.json)
 
 **Finder handoff verified.** A second project request now explains how to return, save and switch. The original editor, its unsaved field and its reviewed proposal were preserved. The native modules and workers are unchanged. [Installed result](evidence/installed-native-finder-handoff-001.json)
