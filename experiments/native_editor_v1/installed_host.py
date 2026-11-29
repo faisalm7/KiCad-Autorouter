@@ -24,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 
+from autorouter import provenance
 from scripts.backup import BackupError, require_headroom
 from .native_examples import BUILD, BUILD_HASHES
 from .prepare_native_trial import BUNDLE, ROOT, SOURCE, WX_CONFIG, _build_files
@@ -50,6 +51,15 @@ MAX_FILES = 65000
 VENDOR_HASH = 'cb20750b7222d01190316cf871dded2b8b4092b4701f4f53f0ed05588bf9bf38'
 VENDOR_CLI = '91c839356ea59f531a61bcfeb21cec23afa3361cb6471ed42cebb2d85aa24c4d'
 VENDOR_ID = '=anchor apple generic and certificate leaf[subject.OU] = "9FQDHNY6U2" and identifier "org.kicad.kicad"'
+NOTICE_DIR = Path(__file__).resolve().with_name('notices')
+NOTICE_PINS = {
+    'wxWidgets/lgpl.txt': 'b7993225104d90ddd8024fd838faf300bea5e83d91203eab98e29512acebd69c',
+    'wxWidgets/gpl.txt': '8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643',
+    'Homebrew/glib/LGPL-2.1-or-later.txt': 'fa6f36630bb1e0c571d34b2bbdf188d08495c9dbf58f28cac112f303fc1f58fb',
+    'Homebrew/freetype/docs/FTL.TXT': '08c135755dd589039470f1fdbb400daaabaaa50d0b366d19cebff4d22986baa1',
+    'Homebrew/freetype/docs/GPLv2.TXT': 'c4120c6752c910c299e3bd9cb3a46ff262c268303ca2069b61f92f10a5656c18',
+    'Homebrew/freetype/CREDITS.txt': '9857a3bd04e87f5f0ed268a2e52ac6a1d4336126adde32e015b2084f399160b1',
+}
 # From Contents/Applications/<editor>.app/Contents/MacOS, reach the
 # *outer* frameworks directly. An outward symlink in the child .app fails
 # macOS strict signature validation when that child is checked separately.
@@ -245,6 +255,17 @@ def python_files(payload, prefix):
             payload.file(STDLIB / src.relative_to(base), src, image='python' if src.suffix == '.so' else None)
 
 
+def missing_package_notices():
+    """Return the pinned companion texts absent from the first prepared app, relative to Licenses."""
+    notices = {}
+    for name, expected in NOTICE_PINS.items():
+        raw = provenance.read_bytes(NOTICE_DIR / name, 64 * 1024)
+        if hashlib.sha256(raw).hexdigest() != expected:
+            raise ValueError(f'The bundled notice differs from its recorded source: {name}')
+        notices[Path(name)] = raw
+    return notices
+
+
 def catalog(build, stock, modules, prefix):
     payload = Payload()
     locked_vendor(stock)
@@ -293,6 +314,8 @@ def catalog(build, stock, modules, prefix):
         payload.file(RES / 'Licenses/KiCad' / src.name, src)
     for src in (wx.parents[1] / 'wxwidgets-kicad-0bb586c9/docs').glob('lic*.txt'):
         payload.file(RES / 'Licenses/wxWidgets' / src.name, src)
+    for path, raw in missing_package_notices().items():
+        payload.data[RES / 'Licenses' / path] = raw
     python_files(payload, prefix)
     complete_dependencies(payload, build_fw, wx, prefix)
     return payload

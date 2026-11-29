@@ -1,5 +1,15 @@
 # Repeated changes in the native editor
 
+## Use the native workspace
+
+Open **Copperpath Editors** from Finder. Choose a saved PCB project with its matching board and schematic, or choose **Try the schematic** to open a disposable copy of the bundled example. The selected design opens in KiCad’s editor. Copperpath stays beside its canvas.
+
+Select a visible front reference label or its footprint on a supported PCB. For example, enter “Move R2 Reference left by 0.25 mm” or open **Move controls** to choose a direction and distance. **Check move** compares the current board and proposed board with KiCad. Read the new position and the findings, then inspect the amber outline on the canvas. Editing the request withdraws the previous approval. **Discard** leaves the editor untouched.
+
+**Apply checked move** changes the label in the open document. The component stays in place. Native **Undo** and **Redo** work in the same window. **File → Save a Copy** saves a full project in a fresh folder. Select a destination outside the original project and keep the original filename so the board, schematic and project settings remain associated.
+
+The local request field understands bounded label moves. It makes zero model requests. The schematic example moves the presentation of J1’s Reference field on its original sheet. The separately installed saved-project workspace handles placement and Freerouting delivery. [Installed PCB result](../evidence/installed-native-workspace-001.json) · [Saved-project instructions](install-existing.md)
+
 ## Declared user journey
 
 Open the complete, unchanged MIT PushButtonLed project in the installed Copperpath PCB Editor. Align the reference text for R2 and C1 in a column at X 28.25 mm so their assembly labels share a horizontal anchor coordinate. In the publisher layout their horizontal text anchors are X 28.50 and 28.00 mm. Both footprints are unrotated on the front. Freeze the original board at `a85c5b499b7803d184ec34ef396746afcd16c0557166bd63d7675beb7b61f7a3`. This previously studied family provides a new native editing task. Preserve the untouched publisher input and use a complete working copy for the walkthrough. [Publisher revision and original licence](https://github.com/gurusaeth12/push-button-led-kicad/tree/29c46b7c03d2afd9fe3a58fe2070309b12f94b42)

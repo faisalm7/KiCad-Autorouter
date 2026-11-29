@@ -20,6 +20,25 @@ class InstalledHost(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name).resolve()
 
+    def test_companion_notices_have_relocatable_names_and_reject_modified_text(self):
+        notices = host.missing_package_notices()
+        self.assertEqual(set(map(str, notices)), {
+            'wxWidgets/lgpl.txt', 'wxWidgets/gpl.txt', 'Homebrew/glib/LGPL-2.1-or-later.txt',
+            'Homebrew/freetype/docs/FTL.TXT', 'Homebrew/freetype/docs/GPLv2.TXT',
+            'Homebrew/freetype/CREDITS.txt',
+        })
+        credit = Path('Homebrew/freetype/CREDITS.txt')
+        self.assertIn(b'work of the FreeType Team', notices[credit])
+        for relative, raw in notices.items():
+            path = self.root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(raw)
+        with patch.object(host, 'NOTICE_DIR', self.root):
+            self.assertEqual(host.missing_package_notices(), notices)
+            (self.root / credit).write_bytes(b'Other text')
+            with self.assertRaisesRegex(ValueError, 'notice differs'):
+                host.missing_package_notices()
+
     def test_resource_links_must_stay_in_the_source_bundle_even_if_readable(self):
         vendor = self.root / 'Vendor.app'
         vendor.mkdir()

@@ -5,6 +5,7 @@ lane and checks freshness again when publishing and applying.
 """
 from __future__ import annotations
 
+from collections import Counter
 import datetime
 import hashlib
 import json
@@ -37,6 +38,9 @@ TABLES = {
 FLAGS = ('pcb', 'drc', '--format', 'json', '--units', 'mm', '--severity-all',
          '--all-track-errors', '--refill-zones', '--schematic-parity', '--exit-code-violations')
 SECTIONS = ('violations', 'unconnected_items', 'schematic_parity')
+LABEL_FINDINGS = {'silk_overlap': 'silkscreen clearance', 'silk_edge_clearance': 'silkscreen edge clearance',
+                  'silk_over_copper': 'silkscreen over copper', 'text_height': 'text height',
+                  'text_thickness': 'text thickness'}
 UUID = re.compile(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}')
 SANDBOX = ('(version 1)(allow default)(deny network*)(deny file-write*)'
            '(allow file-write* (subpath (param "PHASE")) (literal "/dev/null"))'
@@ -229,6 +233,62 @@ def _details(result):
     return '\n'.join(lines)
 
 
+def _moved_reference_location(before, candidate, items):
+    affected = {item['uuid'] for item in items}
+
+    def positions(raw):
+        found = {}
+        for fp in sexpr.children(sexpr.parse(raw.decode()), 'footprint'):
+            for field in sexpr.children(fp, 'property'):
+                if len(field) < 3 or type(field[1]) is not str or sexpr.unquote(field[1]) != 'Reference':
+                    continue
+                uid = sexpr.one(field, 'uuid', [])
+                if len(uid) == 2 and type(uid[1]) is str and sexpr.unquote(uid[1]) in affected:
+                    key = sexpr.unquote(uid[1])
+                    found[key] = None if key in found else sexpr.one(field, 'at', [])[1:3]
+        return found
+
+    def millimetres(value):
+        nm = sexpr.coordinate_units(str(value), 1_000_000)
+        whole, fraction = divmod(abs(nm), 1_000_000)
+        sign = '-' if nm < 0 else ''
+        return f'{sign}{whole}.' + f'{fraction:06d}'.rstrip('0').ljust(2, '0')
+
+    try:
+        old, new = positions(before), positions(candidate)
+        moved = [item['pos'] for item in items if old.get(item['uuid']) and new.get(item['uuid'])
+                 and old[item['uuid']] != new[item['uuid']]]
+        if len(moved) == 1:
+            return f' at X {millimetres(moved[0]["x"])}, Y {millimetres(moved[0]["y"])} mm'
+    except ValueError:
+        pass
+    return ''
+
+
+def _finding_change(source, proposed, before, candidate):
+    """Explain a verified report difference using fixed text and bounded native position numbers."""
+    if any(source[k] != proposed[k] for k in ('ignored_checks', 'included_severities')):
+        return 'KiCad checked different rules or severities on the current and proposed boards. Review the project settings.'
+
+    def findings(report):
+        return Counter((section, _canonical(row)) for section in SECTIONS for row in report[section])
+
+    previous, current = findings(source), findings(proposed)
+    added, removed = current - previous, previous - current
+    if added and not removed:
+        if added.total() == 1:
+            section, encoded = next(iter(added))
+            row = json.loads(encoded)
+            kind = LABEL_FINDINGS.get(row['type'])
+            if section == 'violations' and kind and row['severity'] in ('warning', 'error') and not row.get('excluded'):
+                location = _moved_reference_location(before, candidate, row['items'])
+                return f'KiCad found a new {kind} {row["severity"]}{location}. Choose another label position.'
+        return 'KiCad found additional issues on the proposed board. Choose another label position.'
+    if removed and not added:
+        return 'A finding on the current board disappears on the proposed board. This move requires unchanged findings.'
+    return 'KiCad reports different findings on the current and proposed boards. Choose another label position.'
+
+
 def check_label_reports(job, project_files, board_name, before: bytes, candidate: bytes, *, cli: Path, current):
     """Return findings and hash-bound native observations or raise. Never writes the editor project."""
     job = provenance.canonical(job)
@@ -330,7 +390,11 @@ def check_label_reports(job, project_files, board_name, before: bytes, candidate
         raise ValueError('The shipped library or table changed during validation.')
     remaining()
     result = native['candidate']['normalized']
-    if result != native['source']['normalized']:
-        raise ValueError('The PCB label move changes native DRC findings, affected objects or ignored checks.')
+    source = native['source']['normalized']
+    if result != source:
+        if tool_identity(cli) != tools:
+            raise native_action.SelectionRefusal(TOOL_CHANGED)
+        remaining()
+        raise native_action.SelectionRefusal(_finding_change(source, result, before, candidate))
     _check_policy(result, _json(files[stem + '.kicad_pro']))
     return dict(findings=dict(opens=result['opens'], warnings=result['warnings'], details=_details(result)), native=native)

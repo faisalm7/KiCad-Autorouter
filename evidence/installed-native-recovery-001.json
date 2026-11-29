@@ -1,0 +1,210 @@
+{
+  "scope": "Installed PCB review, recovery and specific admission refusals on the same arm64 Mac",
+  "host_sha256": "9ff006b0dc9b9d070a15ea816178d13ab5937ce99884bf818b7b238de606afd9",
+  "worker_edition_sha256": "f64f9bf35bf8bcff59fe66720e81278ed97c8216b00bd28c7b9765f51b6df316",
+  "unchanged_native_images_during_worker_update": true,
+  "label_worker_source_sha256": "28de886ab4794524f15a9264864599d0813bb452428a7658167253c79a9c34c9",
+  "reopened_aligned_board_seconds": 3.339,
+  "frozen_follow_up": {
+    "request": "C1 Reference 0.10 mm up",
+    "status": "refused",
+    "source_violations": 0,
+    "proposed_violations": [
+      {
+        "description": "Silkscreen clearance",
+        "items": [
+          {
+            "description": "Circle of C1 on F.Silkscreen",
+            "pos": {
+              "x": 30.75,
+              "y": 40.5
+            },
+            "uuid": "89315a24-cc94-4cb1-98d1-74fd6f908450"
+          },
+          {
+            "description": "Reference field of C1",
+            "pos": {
+              "x": 28.25,
+              "y": 41.9
+            },
+            "uuid": "97d9e585-b270-4040-8216-b6f66fcd7117"
+          }
+        ],
+        "severity": "warning",
+        "type": "silk_overlap"
+      }
+    ],
+    "first_message": "Existing DRC checks or project rules prevent this move. Review the original design in KiCad.",
+    "actual_corrected_message": "KiCad found a new silkscreen clearance warning at X 28.25, Y 41.90 mm. Choose another label position.",
+    "seconds_to_new_finding": 4.424
+  },
+  "recovery_control": {
+    "declared_after_refusal": "Restore C1 to its publisher horizontal anchor. Retain the separate R2 move and the operator’s amended assembly note.",
+    "outcome": "separate checked project delivered",
+    "stale_before_apply": {
+      "message": "Check the current request.",
+      "target_still_at": [
+        28.25,
+        42
+      ],
+      "apply_unavailable": true,
+      "reason": "Native Page Settings edit changed Comment 1 after checked preview. KiCad invalidated the preview immediately. There was no enabled Apply to click."
+    },
+    "approved_preview_seconds": 6.362,
+    "native_undo": "Verified the exact design state from before the move.",
+    "native_redo": "Verified the exact design state after the approved move.",
+    "copy_action": "Save project copy… in the dock",
+    "whole_board_readback": {
+      "original_sha256": "4f0a69371d574ce2a111be3db396d368c8242be65d7b8b7ff18e50fea26756f4",
+      "output_sha256": "81493df4341a6698cba849098f1878eb80969355bfd56988d73a7f9b09bb6d7f",
+      "whole_board_unchanged_except_declared_C1_X_and_comment": true,
+      "coordinates_mm": {
+        "R2": [
+          28.25,
+          38
+        ],
+        "C1": [
+          28,
+          42
+        ]
+      },
+      "sidecar_sha256": {
+        "PushButtonLed.kicad_sch": "2fe34f261ee78cf81bc9e7751d9e1b2ca6416944d830d4f5ac50fe40409a0877",
+        "LICENSE": "18f4f144c2d9457195bb6383cdebed6e2e99df4c3d70378363972ddcc992f7a6",
+        "PushButtonLed.kicad_pro": "186a7d811ca4bf09afa7c286ce0773deb0d8ca4a6404a530658ee664e69d23e0",
+        "README.md": "db7a1e9afa9c288e0e5474637ab3a9d2a2abe07555f6157c06488337cf426de4"
+      },
+      "copper_segments": 30,
+      "zones": 1,
+      "stock_validator_sha256": {
+        "kicad-cli": "91c839356ea59f531a61bcfeb21cec23afa3361cb6471ed42cebb2d85aa24c4d",
+        "_pcbnew.kiface": "e9cd07142efbba9f2022437c8d360a4b0fa3db5bc7a1c79fcb2a78c868fe2d62",
+        "_eeschema.kiface": "0bb15e8595a5e5730b051fb29e976d5617562db1c9ca2b8c964777b6eca7625f"
+      }
+    },
+    "source_exit": {
+      "editor_exit": 0,
+      "source_files_preserved": true
+    }
+  },
+  "cancellation": {
+    "elapsed": 0.309,
+    "status": "Check stopped. No proposal was kept.",
+    "approval": false
+  },
+  "service_pre_dispatch_refusal": {
+    "visible": "The local validation service could not verify this request.",
+    "approval": false
+  },
+  "actual_worker_failure": {
+    "message": "The check stopped before approval. Inspect the current selection and the saved project.",
+    "source_and_candidate_native_processes_finished": true,
+    "seconds_since_dispatch": 4.664,
+    "proposal_available": false
+  },
+  "reject_review": {
+    "message": "Proposal discarded. The design was left unchanged.",
+    "source_unchanged": true,
+    "approval": false
+  },
+  "unsaved_drawing_sheet": {
+    "capture": {
+      "former_setting": "push button toggle led",
+      "new_setting": "",
+      "refused_before_dispatch": true,
+      "message": "The drawing sheet or design rules changed. Restore the saved settings or reopen the project before checking a move."
+    },
+    "copy": {
+      "message": "The project, drawing sheet or design rules changed. Restore the saved settings or reopen the project before copying.",
+      "no_file_created": true
+    }
+  },
+  "secondary": {
+    "board": "TankSync receiver",
+    "task": "C2 Reference left 0.25 mm",
+    "visible": "The project uses library \"MyLibrary\". This check requires the shipped KiCad tables. Inspect this board or open a supported project.",
+    "seconds": 0.952,
+    "status": "refused before DRC and before modification",
+    "source_sha256": "4976024a126fd29edc19bb0e900c73ed054b17543567fbd7e9dc9efa5217b0c0"
+  },
+  "resource_measurements": [
+    {
+      "target": "C1",
+      "to_nm": [
+        28250000,
+        42000000
+      ],
+      "phases": {
+        "source": {
+          "wall_seconds": 2.2493675840014475,
+          "cpu_seconds": 4.820904,
+          "max_rss_bytes": 1315618816,
+          "sampled_peak_group_rss_bytes": 1308508160
+        },
+        "candidate": {
+          "wall_seconds": 1.6873890000024403,
+          "cpu_seconds": 5.015482,
+          "max_rss_bytes": 1624784896,
+          "sampled_peak_group_rss_bytes": 1620475904
+        }
+      }
+    },
+    {
+      "target": "R2",
+      "to_nm": [
+        28000000,
+        38000000
+      ],
+      "phases": {
+        "source": {
+          "wall_seconds": 2.467401041998528,
+          "cpu_seconds": 4.943833,
+          "max_rss_bytes": 1524023296,
+          "sampled_peak_group_rss_bytes": 1523646464
+        },
+        "candidate": {
+          "wall_seconds": 1.6735181249969173,
+          "cpu_seconds": 4.913329,
+          "max_rss_bytes": 1634942976,
+          "sampled_peak_group_rss_bytes": 1632976896
+        }
+      }
+    },
+    {
+      "target": "R2",
+      "to_nm": [
+        28250000,
+        38000000
+      ],
+      "phases": {
+        "source": {
+          "wall_seconds": 1.9579242079998949,
+          "cpu_seconds": 4.728999,
+          "max_rss_bytes": 1296236544,
+          "sampled_peak_group_rss_bytes": 1293041664
+        },
+        "candidate": {
+          "wall_seconds": 1.6609354159991199,
+          "cpu_seconds": 4.901878,
+          "max_rss_bytes": 1638301696,
+          "sampled_peak_group_rss_bytes": 1636122624
+        }
+      }
+    }
+  ],
+  "model_calls": 0,
+  "model_cost_usd": 0,
+  "schematic_first_open_failure": {
+    "exit": -11,
+    "first_frame": "PCB_MOVE_REVIEW::SetReport",
+    "native_sources_using_shared_layout": [
+      "eeschema_config.cpp",
+      "sch_edit_frame.cpp"
+    ],
+    "sources_rebuilt_in_failed_incremental_link": [
+      "sch_edit_frame.cpp"
+    ],
+    "protected_example_hashes_retained": true,
+    "repair": "Rebuild every changed translation unit against the same headers and qualify the installed editor."
+  }
+}

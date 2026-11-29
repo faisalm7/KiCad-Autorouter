@@ -86,7 +86,8 @@ public:
     using APPLY = std::function<APPLY_RESULT( const MOVE&, const PCB_CAPTURE&, const CHECKED_PCB& )>;
 
     PCB_MOVE_REVIEW( wxWindow& aParent, CAPTURE aCapture, PREVIEW aPreview, APPLY aApply,
-                     const wxString& aFieldCommand = wxEmptyString ) :
+                     const wxString& aFieldCommand = wxEmptyString,
+                     std::function<void()> aSaveCopy = {} ) :
             wxPanel( &aParent ),
             m_capture( std::move( aCapture ) ),
             m_preview( std::move( aPreview ) ),
@@ -123,7 +124,7 @@ public:
         }
         if( m_pcbLabel )
         {
-            m_request->SetHint( wxS( "Move selected left by 0.25 mm" ) );
+            m_request->SetHint( wxS( "Describe a label move…" ) );
             m_request->SetName( wxS( "Request a Reference label move" ) );
         }
         m_check = new wxButton( this, wxID_ANY, wxS( "Check move" ) );
@@ -136,7 +137,7 @@ public:
         layout->Add( m_request, 0, wxEXPAND | wxBOTTOM, pad );
         if( m_pcbLabel )
         {
-            auto* controls = new wxCollapsiblePane( this, wxID_ANY, wxS( "Move controls" ),
+            auto* controls = m_moveControls = new wxCollapsiblePane( this, wxID_ANY, wxS( "Move controls" ),
                     wxDefaultPosition, wxDefaultSize, wxCP_DEFAULT_STYLE | wxCP_NO_TLW_RESIZE );
             auto* body = controls->GetPane();
             auto* row = new wxBoxSizer( wxHORIZONTAL );
@@ -176,6 +177,13 @@ public:
         layout->Add( m_plan, 0, wxEXPAND );
         layout->Add( m_accept, 0, wxTOP, pad );
         m_accept->Hide();
+        if( m_pcbLabel && aSaveCopy )
+        {
+            m_saveCopy = new wxButton( this, wxID_ANY, wxS( "Save project copy…" ) );
+            layout->Add( m_saveCopy, 0, wxTOP, pad );
+            m_saveCopy->Hide();
+            m_saveCopy->Bind( wxEVT_BUTTON, [save = std::move( aSaveCopy )]( wxCommandEvent& ){ save(); } );
+        }
         m_reportSection = new wxCollapsiblePane( this, wxID_ANY, wxS( "Findings from this check" ),
                 wxDefaultPosition, wxDefaultSize, wxCP_DEFAULT_STYLE | wxCP_NO_TLW_RESIZE );
         auto* body = m_reportSection->GetPane();
@@ -245,7 +253,7 @@ public:
         m_checked.reset();
         m_preview( nullptr );
         m_accept->Hide();
-        if( m_enabled )
+        if( m_enabled && !m_findingsFromApproval )
             SetReport( wxEmptyString );
         m_stop->SetLabel( wxS( "Stop" ) );
         m_stop->Disable();
@@ -314,6 +322,8 @@ public:
     {
         Invalidate();
         ClearAppliedReadback();
+        if( m_saveCopy )
+            m_saveCopy->Hide();
         SetReport( wxEmptyString );
         m_submitted.clear();
         m_exchanges.clear();
@@ -327,6 +337,8 @@ public:
     {
         Invalidate();
         ClearAppliedReadback();
+        if( m_saveCopy )
+            m_saveCopy->Hide();
         SetReport( wxEmptyString );
         m_submitted.clear();
         m_enabled = false;
@@ -388,13 +400,14 @@ private:
     void SetReport( const wxString& aDetails, bool aApplied = false )
     {
         m_reviewedDetails = aDetails;
+        m_findingsFromApproval = aApplied;
         if( aDetails.IsEmpty() && !m_reportSection->IsShown() )
             return;
         if( m_reportSection->IsExpanded() )
             m_reportSection->Collapse();
         m_reportText->ChangeValue( aDetails );
         m_reportText->ShowPosition( 0 );
-        m_reportSection->SetLabel( aApplied ? wxS( "Findings at approval" ) : wxS( "Findings from this check" ) );
+        m_reportSection->SetLabel( aApplied ? wxS( "Last applied move · findings" ) : wxS( "Findings from this check" ) );
         m_reportSection->Show( !aDetails.IsEmpty() );
     }
 
@@ -601,8 +614,10 @@ private:
             ShowStatus( wxS( "Select the original item to verify this design." ) );
         else if( observed->revision.live == m_beforeApply->revision.live )
             ShowStatus( wxS( "Verified the exact design state from before the move." ) );
-        else if( observed->revision.live == m_afterApply )
+        else if( !m_afterApply.empty() && observed->revision.live == m_afterApply )
             ShowStatus( wxS( "Verified the exact design state after the approved move." ) );
+        else if( m_afterApply.empty() )
+            ShowStatus( wxS( "The editor differs from the captured original. Inspect the open design and its native Undo history." ) );
         else
             ShowStatus( wxS( "The open design differs from both recorded states. Your current edits are preserved." ) );
     }
@@ -658,7 +673,11 @@ private:
                 ClearAppliedReadback();
             }
             m_request->ChangeValue( wxEmptyString );
-            Decision( m_pcbLabel ? wxS( "Applied · unsaved. Continue or use Undo. File → Save a Copy saves a complete project in another folder." )
+            if( m_moveControls && m_moveControls->IsExpanded() )
+                m_moveControls->Collapse();
+            if( m_saveCopy )
+                m_saveCopy->Show();
+            Decision( m_pcbLabel ? wxS( "Applied in this editor. Save a separate project or continue editing." )
                                  : wxS( "Applied in this editor. Start another request or use Edit → Undo." ) );
             ShowEarlier();
             m_showingReply = false;  // Keep the result visible across KiCad's selection refresh.
@@ -667,10 +686,14 @@ private:
             Decision( wxS( "KiCad refused the exact move. No transaction was committed." ) );
         else
         {
+            m_beforeApply = std::move( now );
+            m_verify->Show();
+            if( m_saveCopy )
+                m_saveCopy->Hide();
             m_enabled = false;
             m_check->Disable();
             m_request->Disable();
-            Decision( wxS( "Move outcome uncertain. Inspect the editor and its Undo history." ) );
+            Decision( wxS( "Move outcome uncertain. Select the original item to check its state. Native Undo remains available." ) );
         }
     }
 
@@ -680,6 +703,7 @@ private:
             return;
 
         Invalidate();
+        SetReport( wxEmptyString );
         ShowEarlier();
         std::string request = m_request->GetValue().ToStdString( wxConvUTF8 );
 
@@ -969,10 +993,13 @@ private:
     wxButton*           m_stop;
     wxButton*           m_accept;
     wxButton*           m_verify;
+    wxButton*           m_saveCopy = nullptr;
+    wxCollapsiblePane*  m_moveControls = nullptr;
     wxStaticText*       m_plan;
     wxCollapsiblePane*  m_reportSection;
     wxTextCtrl*         m_reportText;
     wxString            m_reviewedDetails;
+    bool                m_findingsFromApproval = false;
     wxString            m_status;
     int                 m_wrapWidth = 0;
     wxString            m_python, m_runtime, m_checker, m_session, m_job;

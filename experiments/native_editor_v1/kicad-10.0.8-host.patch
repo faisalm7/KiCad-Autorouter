@@ -9,7 +9,7 @@
  #include <tools/pcb_picker_tool.h>
  #include <tools/pcb_point_editor.h>
  #include <tools/edit_tool.h>
-@@ -411,6 +413,36 @@
+@@ -411,6 +413,37 @@
                        .DestroyOnClose( false )
                        .CloseButton( true ) );
 
@@ -41,12 +41,13 @@
 +                return std::optional<COPPERPATH_NATIVE::PCB_CAPTURE>{};
 +
 +            return COPPERPATH_NATIVE::CapturePcbMove( *this, aRequest );
-+        }, std::move( applyCopperpathMove ), wxEmptyString, /* aInspectOtherBoards */ true );
++        }, std::move( applyCopperpathMove ), wxEmptyString, /* aInspectOtherBoards */ true,
++        [this](){ GetToolManager()->RunAction( ACTIONS::saveCopy ); } );
 +
      RestoreAuiLayout();
 
      m_auimgr.GetPane( "LayersManager" ).Show( m_ShowLayerManagerTools );
-@@ -777,6 +809,8 @@
+@@ -777,6 +810,8 @@
 
  PCB_EDIT_FRAME::~PCB_EDIT_FRAME()
  {
@@ -55,7 +56,7 @@
      // Always ensure that we are unregistered even in a close without graceful doCloseWindow()
      if( GetBoard() )
          Kiway().LocalHistory().UnregisterSaver( GetBoard() );
-@@ -822,6 +856,8 @@
+@@ -822,6 +857,8 @@
  void PCB_EDIT_FRAME::SetBoard( BOARD* aBoard, bool aBuildConnectivity,
                                 PROGRESS_REPORTER* aReporter )
  {
@@ -64,7 +65,7 @@
      if( m_pcb )
          m_pcb->ClearProject();
 
-@@ -1408,6 +1444,9 @@
+@@ -1408,6 +1445,9 @@
 
  bool PCB_EDIT_FRAME::canCloseWindow( wxCloseEvent& aEvent )
  {
@@ -74,7 +75,7 @@
      // Shutdown blocks must be determined and vetoed as early as possible
      if( KIPLATFORM::APP::SupportsShutdownBlockReason() && aEvent.GetId() == wxEVT_QUERY_END_SESSION
              && IsContentModified() )
-@@ -1490,6 +1529,8 @@
+@@ -1490,6 +1530,8 @@
 
  void PCB_EDIT_FRAME::doCloseWindow()
  {
@@ -83,7 +84,7 @@
      // Unregister the autosave saver before any cleanup that might invalidate the board
      if( GetBoard() )
          Kiway().LocalHistory().UnregisterSaver( GetBoard() );
-@@ -1601,6 +1642,8 @@
+@@ -1601,6 +1643,8 @@
 
  void PCB_EDIT_FRAME::ActivateGalCanvas()
  {
@@ -92,7 +93,7 @@
      PCB_BASE_EDIT_FRAME::ActivateGalCanvas();
      GetCanvas()->UpdateColors();
      GetCanvas()->Refresh();
-@@ -1638,6 +1681,8 @@
+@@ -1638,6 +1682,8 @@
      // QuasiModal required for Scintilla auto-complete
      if( dlg.ShowQuasiModal() == wxID_OK )
      {
@@ -101,7 +102,22 @@
          // Note: We must synchronise time domain properties before nets and classes, otherwise the updates
          // called by the board listener events are using stale data
          GetBoard()->SynchronizeTuningProfileProperties();
-@@ -2087,6 +2132,8 @@
+@@ -1964,8 +2010,12 @@
+     {
+         m_infoBar->RemoveAllButtons();
+         m_infoBar->AddCloseButton();
+-        m_infoBar->ShowMessage( _( "Board file is read only." ),
+-                                wxICON_WARNING, WX_INFOBAR::MESSAGE_TYPE::OUTDATED_SAVE );
++        const bool separateCopy = COPPERPATH_NATIVE::IsPcbReferenceTask()
++                                  && wxGetEnv( wxS( "COPPERPATH_NATIVE_INSPECT_SOURCE" ), nullptr );
++        m_infoBar->ShowMessage( separateCopy
++                ? wxS( "Original files are protected. Use Save a Copy to keep your edits." )
++                : _( "Board file is read only." ),
++                wxICON_WARNING, WX_INFOBAR::MESSAGE_TYPE::OUTDATED_SAVE );
+     }
+
+     ReCreateLayerBox();
+@@ -2087,6 +2137,8 @@
 
  void PCB_EDIT_FRAME::OnModify()
  {
@@ -110,7 +126,7 @@
      PCB_BASE_FRAME::OnModify();
      Kiway().LocalHistory().NoteFileChange( GetBoard()->GetFileName() );
      m_ZoneFillsDirty = true;
-@@ -2104,6 +2151,8 @@
+@@ -2104,6 +2156,8 @@
 
  void PCB_EDIT_FRAME::HardRedraw()
  {

@@ -199,19 +199,54 @@ class LabelReports(unittest.TestCase):
 
     def test_changed_affected_object_duplicate_count_ignored_check_or_severity_refuses(self):
         mutations = [
-            lambda r: r['violations'][0]['items'][0].update(uuid='99000000-0000-0000-0000-000000000009'),
-            lambda r: r['violations'][0]['items'][0]['pos'].update(x=8),
-            lambda r: r['violations'].append(copy.deepcopy(r['violations'][0])),
-            lambda r: r['ignored_checks'].clear(),
-            lambda r: r['violations'][0].update(severity='error'),
-            lambda r: r['schematic_parity'].append(r['violations'].pop()),
+            (lambda r: r['violations'][0]['items'][0].update(uuid='99000000-0000-0000-0000-000000000009'), 'different findings'),
+            (lambda r: r['violations'][0]['items'][0]['pos'].update(x=8), 'different findings'),
+            (lambda r: r['violations'].append(copy.deepcopy(r['violations'][0])), 'new text height warning'),
+            (lambda r: r['ignored_checks'].clear(), 'different rules or severities'),
+            (lambda r: r['violations'][0].update(severity='error'), 'different findings'),
+            (lambda r: r['schematic_parity'].append(r['violations'].pop()), 'different findings'),
+            (lambda r: r['violations'].pop(), 'finding on the current board disappears'),
         ]
-        for mutate in mutations:
+        for mutate, reason in mutations:
             with self.subTest(mutate=mutate):
                 self.reports['candidate'] = native_report()
                 mutate(self.reports['candidate'])
-                with self.assertRaisesRegex(ValueError, 'changes native DRC'):
+                with self.assertRaisesRegex(native_action.SelectionRefusal, reason):
                     self.run_check()
+
+    def test_new_clearance_warning_names_only_the_verified_moved_reference_position(self):
+        field = '97d9e585-b270-4040-8216-b6f66fcd7117'
+        graphic = '89315a24-cc94-4cb1-98d1-74fd6f908450'
+        self.board = (f'(kicad_pcb (footprint "Test:R" (at 28.25 40) '
+                      f'(property "Reference" "C1" (at 0 2) (uuid "{field}"))))').encode()
+        self.candidate = self.board.replace(b'(at 0 2)', b'(at 0 1.9)')
+        for report in self.reports.values():
+            report['violations'].clear()
+        finding = dict(type='silk_overlap', severity='warning', description='Untrusted project wording',
+                       items=[dict(uuid=graphic, description='Reference field of C1', pos=dict(x=30.75, y=40.5)),
+                              dict(uuid=field, description='Do not copy this text', pos=dict(x=28.25, y=41.9))])
+        self.reports['candidate']['violations'].append(finding)
+        for kind, x, expected in (
+                ('silk_overlap', 28.25, 'KiCad found a new silkscreen clearance warning at X 28.25, Y 41.90 mm. Choose another label position.'),
+                ('silk_overlap', 1e140, 'KiCad found a new silkscreen clearance warning. Choose another label position.'),
+                ('Private project text\n', 28.25, 'KiCad found additional issues on the proposed board. Choose another label position.')):
+            with self.subTest(kind=kind, x=x):
+                finding['type'] = kind
+                finding['items'][1]['pos']['x'] = x
+                with self.assertRaises(native_action.SelectionRefusal) as refusal:
+                    self.run_check()
+                self.assertEqual(str(refusal.exception), expected)
+                self.assertTrue(expected.isascii() and expected.isprintable())
+                self.assertLessEqual(len(expected), 180)
+
+    def test_substituted_validator_cannot_supply_a_finding_explanation(self):
+        self.reports['candidate']['violations'].append(warning())
+        def substitute(cwd):
+            if cwd.name == 'candidate':
+                self.cli.write_bytes(b'changed during the refused check')
+        self.after = substitute
+        with self.assertRaisesRegex(native_action.SelectionRefusal, 'validator changed'):
+            self.run_check()
 
     def test_qualification_denials_reach_both_drc_runs(self):
         roots = ['/opt/homebrew', '/Users/test/Development checkout']

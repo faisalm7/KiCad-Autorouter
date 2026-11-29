@@ -53,7 +53,8 @@ public:
 
     EDITOR_PANE( wxWindow& aParent, wxWindow& aCanvas, wxString aDocument, READ aRead, VIEW aView,
                  PCB_MOVE_REVIEW::CAPTURE aCapture, PCB_MOVE_REVIEW::APPLY aApply,
-                 const wxString& aFieldCommand, bool aInspectOtherBoards ) :
+                 const wxString& aFieldCommand, bool aInspectOtherBoards,
+                 std::function<void()> aSaveCopy ) :
             wxScrolledWindow( &aParent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL | wxTAB_TRAVERSAL ),
             m_canvas( aCanvas ),
             m_document( std::move( aDocument ) ),
@@ -90,7 +91,8 @@ public:
         if( aCapture )
         {
             m_move = new PCB_MOVE_REVIEW( *this, std::move( aCapture ),
-                    [this]( const MOVE* aMove ){ return ShowMove( aMove ); }, std::move( aApply ), aFieldCommand );
+                    [this]( const MOVE* aMove ){ return ShowMove( aMove ); }, std::move( aApply ),
+                    aFieldCommand, std::move( aSaveCopy ) );
             layout->Add( m_move, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, pad );
         }
         else
@@ -342,7 +344,8 @@ private:
 inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas,
                     EDITOR_PANE::READ aRead, EDITOR_PANE::VIEW aView,
                     PCB_MOVE_REVIEW::CAPTURE aCapture = {}, PCB_MOVE_REVIEW::APPLY aApply = {},
-                    const wxString& aFieldCommand = wxEmptyString, bool aInspectOtherBoards = false )
+                    const wxString& aFieldCommand = wxEmptyString, bool aInspectOtherBoards = false,
+                    std::function<void()> aSaveCopy = {} )
 {
     wxString document;
 
@@ -352,7 +355,7 @@ inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas
 
     auto* panel = new EDITOR_PANE( aParent, aCanvas, document, std::move( aRead ), std::move( aView ),
                                   std::move( aCapture ), std::move( aApply ), aFieldCommand,
-                                  aInspectOtherBoards );
+                                  aInspectOtherBoards, std::move( aSaveCopy ) );
     wxAuiPaneInfo info;
     info.Name( PANE_NAME ).Caption( wxS( "Copperpath" ) ).Left().Layer( 1 )
         .MinSize( aParent.FromDIP( wxSize( 230, 128 ) ) )
