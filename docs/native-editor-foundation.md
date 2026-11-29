@@ -26,6 +26,8 @@ The engineering checks run locally. PCB uses the existing isolated 10.0.7 checke
 
 Double-click **PCB Editor Example** or **Schematic Editor Example** in the owned example's **Native Editors** folder. Each Finder entry opens its own small disposable copy, checks the editor, worker and project identities and uses a private KiCad window layout. Opening a second example asks you to close the current one first. The normal installation is separate. [Example walkthrough](../examples/owned-placement-routing/Native%20Editors/README.md) · [Entry measurements](../evidence/native-editor-finder-examples-001.json)
 
+The schematic example opens framed around the six connectors. The starting view on build 007 exactly matched the earlier rendered result of **View → Zoom to All Objects**. Manual zoom and a checked label move were exercised in that window. Undo and Redo preserved a separate unsaved J2 field edit. [Opening view and native result](../evidence/native-schematic-opening-view-001.json)
+
 A maintainer with the existing local build and its validation runtime can prepare these two small entries using the checkout's Python environment. The installer reuses an existing entry after verifying its signature and exact compiled launch instructions.
 
 ```sh

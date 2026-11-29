@@ -1,0 +1,31 @@
+{
+  "scope": "Finder, isolated KiCad 10.0.8 arm64 Eeschema build 007 on the owned single-sheet project. Software-operated controls.",
+  "module_sha256": "d1fbd56988bec940846c8db111906754878b765c7670543a08c82f19d2a60914",
+  "editor_sha256": "a0bc79cb1a4cd0c5f6977430ae87443971784aa53864cc4016a9b3896848dce7",
+  "window_size": [
+    1160.0,
+    720.0
+  ],
+  "open_to_visible_dock_s": 2.85,
+  "first_view_sha256": "f49f3d83a1130889cbf03a9a3ee32967138a4920a131db69835f11ac65270408",
+  "comparison": "The initial captured window was byte-identical to the earlier window after using View > Zoom to All Objects. All six connectors were framed at opening. First canvas click identified J1 Reference.",
+  "operator_path": "Open, select J1, check its Reference move, review, apply. Manual zoom on the selected object, named native Undo, Redo and fresh readback were separately exercised. J2 font-size change was a deliberate preservation control, not an operator repair.",
+  "checked_preview_s": 1.537,
+  "approval_to_observed_s": 0.143,
+  "checks": {
+    "only_manual_change": "J2 Reference font 1.27 to 1.397 mm on both axes",
+    "only_proposed_change": "J1 Reference X from 40.64 to 41.14 mm",
+    "before": "c0aa5850902ae639d197628381ab4ff636eaf089094329ec35887ed5ebe47a22",
+    "candidate": "7204bb2137a2c77277e36fe125c4d8773e6774dc7e192172e5ab59d87a4cd6e1",
+    "native": "4 nets \u00b7 8 terminals \u00b7 0 errors \u00b7 12 warnings \u00b7 0 exclusions"
+  },
+  "undo_reverified": true,
+  "redo_reverified": true,
+  "original_source_and_example": {
+    "owned-placement-ordinary.kicad_sch": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c",
+    "owned-placement-ordinary.kicad_pro": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+    "owned-placement-ordinary.kicad_pcb": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068"
+  },
+  "observer": "The native J2 properties value changed asynchronously and the editor gained its normal unsaved-title asterisk. Re-observation recovered both controls. No new check or engineering retry. Only the opened owned example received test input.",
+  "limits": "Same Mac and owned design. This observation adds a camera change plus an independently checked J2 font edit. Build 006 retains its separate literal-document snapshots and earlier negative controls."
+}

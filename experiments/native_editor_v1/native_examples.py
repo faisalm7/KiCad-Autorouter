@@ -33,7 +33,7 @@ BUILD_HASHES = {
                    module='a6389e2b2d965479d9470c5fa2561a629ed3bf9f7b12f279cff66a3175d9f1c3',
                    **RESOURCE_HASHES),
     'eeschema': dict(editor='a0bc79cb1a4cd0c5f6977430ae87443971784aa53864cc4016a9b3896848dce7',
-                     module='a5060880cebb3801b9b397b6c26a7870d287bd453d3e0e657e0d15ce0a2fd9fe',
+                     module='d1fbd56988bec940846c8db111906754878b765c7670543a08c82f19d2a60914',
                      **RESOURCE_HASHES),
 }
 WORKER_HASHES = {
@@ -78,7 +78,8 @@ def open_example(editor):
         run = session / 'editor'
         prepared = trial.prepare(run, PCB_VALIDATOR if editor == 'pcbnew' else None, editor, example_view=True)
         check_profile(editor, prepared)
-        return trial.start_editor(run, BUILD, expected_files=BUILD_HASHES[editor], record_trial_state=False)
+        return trial.start_editor(run, BUILD, expected_files=BUILD_HASHES[editor],
+                                  record_trial_state=False, frame_example=True)
 
 
 def install():

@@ -144,7 +144,8 @@ def _build_files(build, editor_name='pcbnew'):
     return files
 
 
-def start_editor(run, build, *, stderr=subprocess.DEVNULL, expected_files=None, record_trial_state=True):
+def start_editor(run, build, *, stderr=subprocess.DEVNULL, expected_files=None, record_trial_state=True,
+                 frame_example=False):
     """Start the prepared project and return the process for foreground observation."""
     run = provenance.canonical(checked_run(run))
     _private(run)
@@ -180,6 +181,8 @@ def start_editor(run, build, *, stderr=subprocess.DEVNULL, expected_files=None, 
                COPPERPATH_NATIVE_PROOF_READBACK='1' if record_trial_state else '0',
                COPPERPATH_NATIVE_SESSION=str(run), COPPERPATH_NATIVE_PYTHON=sys.executable,
                COPPERPATH_NATIVE_RUNTIME=runtime['path'], COPPERPATH_NATIVE_CHECKER=str(checker))
+    if frame_example and editor == 'eeschema':
+        env['COPPERPATH_NATIVE_EXAMPLE_VIEW'] = str(document)
     with launch.open('x', encoding='utf-8') as stream:
         receipt = dict(schema=1, status='starting', files=files, project=str(document), runtime=runtime)
         try:

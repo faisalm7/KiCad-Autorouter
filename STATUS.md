@@ -6,7 +6,7 @@ The PCB check took 2.35 seconds to show its proposal and reported two existing o
 
 These two operations require the isolated arm64 KiCad 10.0.8 build. The existing saved-project workspace supports constrained placement, routing and separately validated delivery. Wider native editing, independent installation and Windows still require qualification.
 
-**Open the two native examples from Finder.** On the prepared Mac, the PCB Editor dock appeared in 1.89 seconds and the Schematic Editor dock in 2.54 seconds. Both opened at 1160 × 720. The operator checked a live proposal, discarded it and closed the example with its original design files intact. The schematic's default whole-page view made the initial selection difficult. [Open the native examples](examples/owned-placement-routing/Native%20Editors/README.md) · [Finder results](evidence/native-editor-finder-examples-001.json)
+**Open the two native examples from Finder.** On the prepared Mac, the PCB Editor dock appeared in 1.89 seconds and the Schematic Editor dock in 2.54 seconds. Both opened at 1160 × 720. The operator checked a live proposal, discarded it and closed the example with its original design files intact. The first schematic entry required manual zoom. Build 007 now frames all six connectors at opening and the first click identified J1. The native move and Undo/Redo preserved an independent J2 typography edit. [Open the native examples](examples/owned-placement-routing/Native%20Editors/README.md) · [Finder results](evidence/native-editor-finder-examples-001.json) · [First-view correction](evidence/native-schematic-opening-view-001.json)
 
 **Selection-aware requests verified in the installed workspace.** On the
 frozen licensed PushButtonLed task, two canvas selections and a same-composer
