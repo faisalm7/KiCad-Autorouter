@@ -7,6 +7,21 @@ with a separate pane window. That provides a checked engineering operation
 to reuse. [Saved workflow](direct-conversation-journey.md) ·
 [Pinned companion move](../evidence/live-editor-1008-direct-002.json)
 
+## What works in the native editors
+
+On the development Mac, both private KiCad 10.0.8 editors open with Copperpath docked beside the real canvas. Select J1, check the proposed 0.5 mm move, inspect the amber overlay and findings, and explicitly apply. The PCB operation translates the footprint. The schematic operation moves only the Reference label on the owned root sheet. Use KiCad’s Edit menu for Undo or Redo and **Verify after Undo or Redo** in the pane to identify the resulting document.
+
+| Measured on the owned project | PCB Editor | Schematic Editor |
+| --- | --- | --- |
+| Check to visible proposal | 2.35 s | 1.62 s |
+| Approval to visible result | 0.43 s | 0.28 s |
+| Native findings | Two existing opens and one inherited warning | Four nets, eight terminals, zero errors and 12 inherited warnings |
+| Unrelated unsaved edit preserved through Undo and Redo | J2 position | J2 Description |
+
+Both final editor runs independently matched the entire pre-move and approved document after Undo and Redo, respectively. The original source files kept their hashes on exit. The schematic preserved all four project-ignored checks and the pane displayed the authenticated finding text literally. Separate native controls exercised stale selection, a same-selection board edit, an identical project switch, active Stop and an intentional pre-commit rollback. The rollback preserved the PCB and both native history stacks. These are software-operated trials on one arm64 Mac. [Exact builds, resource measurements and earlier failures](../evidence/native-editor-two-editor-foundation-001.json)
+
+The engineering checks run locally. PCB uses the existing isolated 10.0.7 checker. Schematic uses the signed 10.0.8 command-line tools for the full netlist and ERC. The recorded operations use deterministic requests. Native routing, broader schematic editing and a general-purpose installer remain open.
+
 ## Observed starting point
 
 The local arm64 Mac has verified standalone payloads `27086bcf7` and
@@ -65,8 +80,7 @@ against Git and staged with the pane patch in a separate developer directory.
 The local configure passed GLM, libgit2, ngspice, OpenCascade, Protobuf,
 SWIG and Python discovery. Small ARM64 programs separately checked libgit2,
 ngspice and OpenCascade loading and a generated Protobuf message round trip.
-The matching wxWidgets development build subsequently completed. Both
-editor walkthroughs still require their own builds.
+The matching wxWidgets development build subsequently completed. The isolated build outcomes are recorded above.
 
 Use the mac-builder's custom wx branch at
 `0bb586c9a69cc12cd87caef874880293e55d93db`. The official recipe generates
@@ -128,8 +142,7 @@ after bytes. The editor verifies those hashes before showing a proposal
 and requires the same current revision at approval. Stop revokes the
 proposal first. A normal close defers while the checker retires. This
 boundary assumes custody of the private project and job files by the
-local account. Forced process termination and the real editor rollback
-remain qualification cases.
+local account. The native PCB rollback is now verified. Forced termination during an editor transaction remains outside the qualification.
 
 The checker also takes the shared engineering lock and checks ordinary
 memory, load and disk headroom before its two KiCad reads. It holds the
@@ -151,16 +164,14 @@ process, “Move it a little” returned the selected J1 example, and a request
 for J2 explained that J1 was selected. A valid move on a footprint with the
 name J1 and a replacement UUID was refused. All three checks left the
 source unchanged and produced no candidate. These checks exercised the
-detached entry point. Actual pane interaction remains part of the editor
-trial. [Measured controls](../evidence/native-move-review-controls-001.json)
+detached entry point. The subsequent native pane trials are recorded above. [Measured controls](../evidence/native-move-review-controls-001.json)
 
 The pane has a collapsed **Findings from this check** section below Apply.
 It receives the findings from the existing two KiCad reads. It lists affected
 pads or board items and names the checks the original project settings omit.
 A successful apply labels the read-only copy **Findings at approval**.
 Changing documents clears the report and request history even when the canvas
-selection is empty. Rendering, keyboard disclosure and that document change
-still require the interactive trial.
+selection is empty. Subsequent pane trials verified rendered findings and document switching. A full keyboard-only walkthrough remains unmeasured.
 
 The retained 10.0.7 move report distinguished the two open nets, ROUTE_A
 and ROUTE_B, by the corresponding pads on J1 and J2. It also identified the
@@ -174,8 +185,7 @@ earlier move. [Review presentation](../experiments/live_editor_v1/probe.py)
 The shared approval gate passed with Apple Clang. The detached checker
 refused a changed selected position and an unsupported impedance request
 using the retained installed runtime. Neither request started a Native
-worker. Changes during a live transaction, native Undo/Redo, rendering
-and editor responsiveness all need actual editor runs. In the signed
+worker. Subsequent native runs recorded refusal during state changes, Undo, Redo, rendering and observed wait times. In the signed
 stock PCB Editor, the read-only probe attached to the same native frame as
 the board canvas. One canvas click changed its visible selection from empty
 to J1 at (12.000 mm, 10.000 mm). Setup took 19.4 seconds from scheduling

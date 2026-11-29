@@ -1,0 +1,306 @@
+{
+  "schema": 1,
+  "scope": "Pinned native KiCad 10.0.8 on local macOS arm64. Two ordinary in-editor actions on a disposable owned design. Software-operated controls, no paid calls.",
+  "upstream_commit": "e432beac2668303194ba2040274f9e5efe773fc0",
+  "pcb": {
+    "editor_sha256": "4479cb72603d89a1fa9fd39415fefcc8ad91bc007edd788858d6704c5e4f96f5",
+    "module_sha256": "a6389e2b2d965479d9470c5fa2561a629ed3bf9f7b12f279cff66a3175d9f1c3",
+    "plan": {
+      "ref": "J1",
+      "uid": "f30e22ff-3f0e-5712-979f-f83e8ee05f14",
+      "from_nm": [
+        12000000,
+        10000000
+      ],
+      "to_nm": [
+        12500000,
+        10000000
+      ]
+    },
+    "timing": {
+      "supervised_open_to_exit_s": 55.714,
+      "check_to_observed_preview_s": 2.351,
+      "approval_to_observed_result_s": 0.427,
+      "recorded_action_rows": 16,
+      "attribution": "Includes software-operated controls, independent readbacks, capture and closing. Action rows include verification controls and exclude some low-level gestures. Human use has not been measured."
+    },
+    "admission": {
+      "load": 2.81396484375,
+      "memory_pressure": "1",
+      "available_memory_bytes": 6319865856
+    },
+    "free_disk_bytes": 141318373376,
+    "saved_inputs": {
+      "owned-placement-ordinary.kicad_pcb": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068",
+      "owned-placement-ordinary.kicad_pro": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+      "owned-placement-ordinary.kicad_sch": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c"
+    },
+    "normal_build": "009",
+    "detached_kicad": "10.0.7",
+    "open_connections": 2,
+    "warnings": 1,
+    "five_live_board_sha256": [
+      "ca333a9d57155e925aec9515d8d012415c6f100a894ce1a72a7f016870d0868d",
+      "b63ec7fc271694b58a7456b759a5b016f0456cd410cc5c28a0df9c764c1ce938",
+      "9757125ef828227f97e5fd0059255a58d711d9f430e1cb339d2ea71984a97b71",
+      "b63ec7fc271694b58a7456b759a5b016f0456cd410cc5c28a0df9c764c1ce938",
+      "9757125ef828227f97e5fd0059255a58d711d9f430e1cb339d2ea71984a97b71"
+    ],
+    "exact_native_undo": true,
+    "exact_native_redo": true,
+    "prior_unsaved": "J2 translated 0.5 mm in Y"
+  },
+  "schematic": {
+    "editor_sha256": "a0bc79cb1a4cd0c5f6977430ae87443971784aa53864cc4016a9b3896848dce7",
+    "module_sha256": "a5060880cebb3801b9b397b6c26a7870d287bd453d3e0e657e0d15ce0a2fd9fe",
+    "plan": {
+      "before_sha256": "4aeccf63a2a0157bc1e91ce271daa607b680d5d026dd0da0b8a151ccef7327c0",
+      "after_sha256": "a7e4bed379c884b8d9da48b993c8f4df6aab3f9d1312fb086422989178bcf7ce",
+      "project": "owned-placement-ordinary",
+      "sheet_uuid": "25adc561-9f83-5f0d-a226-172407434622",
+      "sheet_path": "/25adc561-9f83-5f0d-a226-172407434622",
+      "symbol_uuid": "1b153835-a578-5e27-a2af-f44212b0630c",
+      "reference": "J1",
+      "field": "Reference",
+      "from_iu": [
+        406400,
+        406400
+      ],
+      "to_iu": [
+        411400,
+        406400
+      ],
+      "iu_per_mm": 10000,
+      "direct_pin_labels": {
+        "1": "ROUTE_A",
+        "2": "ROUTE_B"
+      }
+    },
+    "timing": {
+      "supervised_open_to_exit_s": 58.605,
+      "check_to_observed_preview_s": 1.622,
+      "approval_to_observed_result_s": 0.283,
+      "recorded_action_rows": 18,
+      "attribution": "Includes software-operated controls, independent readbacks, capture and closing. Action rows include verification controls and exclude some low-level gestures. Human use has not been measured."
+    },
+    "admission": {
+      "load": 4.4736328125,
+      "memory_pressure": "1",
+      "available_memory_bytes": 6136922112
+    },
+    "free_disk_bytes": 141326434304,
+    "saved_inputs": {
+      "owned-placement-ordinary.kicad_pcb": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068",
+      "owned-placement-ordinary.kicad_pro": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+      "owned-placement-ordinary.kicad_sch": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c"
+    },
+    "build": "006",
+    "detached_kicad": "10.0.8",
+    "detached_tools": {
+      "kicad-cli": "91c839356ea59f531a61bcfeb21cec23afa3361cb6471ed42cebb2d85aa24c4d",
+      "_eeschema.kiface": "0bb15e8595a5e5730b051fb29e976d5617562db1c9ca2b8c964777b6eca7625f"
+    },
+    "complete_graph": {
+      "GND": [
+        [
+          "J5",
+          "1"
+        ],
+        [
+          "J6",
+          "1"
+        ]
+      ],
+      "KEEP": [
+        [
+          "J3",
+          "1"
+        ],
+        [
+          "J4",
+          "1"
+        ]
+      ],
+      "ROUTE_A": [
+        [
+          "J1",
+          "1"
+        ],
+        [
+          "J2",
+          "1"
+        ]
+      ],
+      "ROUTE_B": [
+        [
+          "J1",
+          "2"
+        ],
+        [
+          "J2",
+          "2"
+        ]
+      ]
+    },
+    "terminals": 8,
+    "erc_summary": "4 nets · 8 terminals · 0 errors · 12 warnings · 0 exclusions",
+    "project_ignored_checks": [
+      {
+        "description": "Assigned footprint doesn't match footprint filters",
+        "key": "footprint_filter"
+      },
+      {
+        "description": "Four connection points are joined together",
+        "key": "four_way_junction"
+      },
+      {
+        "description": "Global label only appears once in the schematic",
+        "key": "single_global_label"
+      },
+      {
+        "description": "SPICE model issue",
+        "key": "simulation_model_issue"
+      }
+    ],
+    "equal_normalized_native_observations": true,
+    "original_native_report_sha256": {
+      "source": {
+        "netlist": "bddea54aba59e9b5f2a1fb9fef3a5682d92716007ede3ec572d4fce03db3cdb0",
+        "erc": "c21c153069ee9ef6b189aecf1eede2f7f736826e086f6d240515aba3ef1b5b0b"
+      },
+      "candidate": {
+        "netlist": "3c1b46d8afc396ec1d6c1344855013645d2d632763e16f0b5af19ba051add295",
+        "erc": "267f83ba830c121b79035f9e63000b6a0a0631073a75819057008c7a3d7ebefe"
+      }
+    },
+    "native_processes": {
+      "candidate-erc": {
+        "status": "success",
+        "exit_code": 0,
+        "wall_seconds": 0.27461070800018206,
+        "cpu_seconds": 0.27005,
+        "max_rss_bytes": 187334656,
+        "sampled_peak_group_rss_bytes": 186744832
+      },
+      "candidate-netlist": {
+        "status": "success",
+        "exit_code": 0,
+        "wall_seconds": 0.26702149999982794,
+        "cpu_seconds": 0.257048,
+        "max_rss_bytes": 180338688,
+        "sampled_peak_group_rss_bytes": 180142080
+      },
+      "source-erc": {
+        "status": "success",
+        "exit_code": 0,
+        "wall_seconds": 0.3027455830015242,
+        "cpu_seconds": 0.27585899999999997,
+        "max_rss_bytes": 187252736,
+        "sampled_peak_group_rss_bytes": 180338688
+      },
+      "source-netlist": {
+        "status": "success",
+        "exit_code": 0,
+        "wall_seconds": 0.3806850419987313,
+        "cpu_seconds": 0.27996899999999997,
+        "max_rss_bytes": 180797440,
+        "sampled_peak_group_rss_bytes": 50167808
+      }
+    },
+    "rendered_report_characters": 2555,
+    "rendered_report_sha256": "c21f63e1227dc2ef04ccfc15ae917845435796fea17cce35783b002ca7f04e46",
+    "five_live_sheet_sha256": [
+      "3095f9a1ae6a90ef1f77fdcd496d4607b03996625661e5a829dc3339420c35e1",
+      "4aeccf63a2a0157bc1e91ce271daa607b680d5d026dd0da0b8a151ccef7327c0",
+      "a7e4bed379c884b8d9da48b993c8f4df6aab3f9d1312fb086422989178bcf7ce",
+      "4aeccf63a2a0157bc1e91ce271daa607b680d5d026dd0da0b8a151ccef7327c0",
+      "a7e4bed379c884b8d9da48b993c8f4df6aab3f9d1312fb086422989178bcf7ce"
+    ],
+    "exact_native_undo": true,
+    "exact_native_redo": true,
+    "prior_unsaved": {
+      "ref": "J2",
+      "property": "Description",
+      "original": "Project-owned two-pin placement connector",
+      "changed": "Project-owned two-pin placement connector (unsaved test)",
+      "mode": "Use native symbol properties on this disposable sheet only; do not save."
+    }
+  },
+  "controls": {
+    "same_selection_and_switch": {
+      "schema": 1,
+      "qualified_module": "00d84659ebcd6c22ad9dbbd6d7cd5dd866331a3395a44febceeb074ce0982baf",
+      "same_selection": "J1 before and after native edit; old Apply and preview removed",
+      "independent_bytes": [
+        "ca333a9d57155e925aec9515d8d012415c6f100a894ce1a72a7f016870d0868d",
+        "8dbf1fbb0530172c14a8eb6f16dec92cbae07277f16fe1094effe90a811d83cf",
+        "ca333a9d57155e925aec9515d8d012415c6f100a894ce1a72a7f016870d0868d"
+      ],
+      "only_change": "Comment 1 in the title block",
+      "page_settings_undo_exact": true,
+      "outside_document": "Exact same three file hashes in alternate directory, separate current KiCad locks; pane disabled and old proposal absent.",
+      "original_reopened": "Original directory owned the current KiCad locks, fresh Check available, no proposal or Apply",
+      "saved_sources": {
+        "owned-placement-ordinary.kicad_pcb": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068",
+        "owned-placement-ordinary.kicad_pro": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+        "owned-placement-ordinary.kicad_sch": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c"
+      }
+    },
+    "forced_native_revert": {
+      "schema": 1,
+      "menu_before": [
+        "Undo Page Settings",
+        "Redo Page Settings"
+      ],
+      "menu_after": [
+        "Undo Page Settings",
+        "Redo Page Settings"
+      ],
+      "exact_full_before_and_after": "5b70a1dd559a7ff5a040faadc6ed9e8e2d5fa9daa94db2e631b18a98c3528167",
+      "unsaved_comment": "Owned rollback proof",
+      "redo_comment_absent": true,
+      "one_request": true,
+      "no_approval_remained": true,
+      "staged": "c51fa420303d6000e92f45e82595873aa915b319e50d2008ab81cee54b99763a",
+      "expected": "c51fa420303d6000e92f45e82595873aa915b319e50d2008ab81cee54b99763a",
+      "reverted": "5b70a1dd559a7ff5a040faadc6ed9e8e2d5fa9daa94db2e631b18a98c3528167",
+      "original": "5b70a1dd559a7ff5a040faadc6ed9e8e2d5fa9daa94db2e631b18a98c3528167",
+      "index_exact": true,
+      "undo_depth": 1,
+      "redo_depth": 1,
+      "saved_sources": {
+        "owned-placement-ordinary.kicad_pcb": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068",
+        "owned-placement-ordinary.kicad_pro": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+        "owned-placement-ordinary.kicad_sch": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c"
+      },
+      "exit_code": 0
+    },
+    "fault_scope": "Private test module changed only the expected in-memory comparison string after the genuine staged native result matched the checked move. The real native Revert restored the complete board and UUID lookup, and left both one-entry history stacks intact. The final 009 module has no fault injection.",
+    "schematic_stop_and_selection": {
+      "schema": 1,
+      "initial_refusal_before_setup_cancel": true,
+      "readback_worked_after_cancel": true,
+      "active_stop": true,
+      "result_absent_for_cancelled_job": true,
+      "selection_change_withdrew_apply": true,
+      "complete_sheet_sha256": "3095f9a1ae6a90ef1f77fdcd496d4607b03996625661e5a829dc3339420c35e1",
+      "all_three_states_equal": true,
+      "exact_finding_characters": 2555,
+      "findings_sha256": "c21f63e1227dc2ef04ccfc15ae917845435796fea17cce35783b002ca7f04e46",
+      "proposal_explicitly_names_reference_text": true
+    },
+    "first_open": "Native readback on final build before opening settings, then explicit software approval and exact Undo/Redo."
+  },
+  "earlier_results": [
+    "The original PCB transaction changed four mandatory field IDs on Undo. The corrected positive and fault trials are separate.",
+    "The first schematic build linked the module but missed the private ODBC directory when linking the executable.",
+    "Schematic trial 001 selected J1 but refused capture before launching any worker. Its refusing branch was not logged. Trial 002 used independent native interpretation of authenticated project settings.",
+    "Trial 002 displayed two typographic quote substitutions in a warning. Trial 003 showed the corrected literal text, preserving all 2555 characters.",
+    "Trial 003 refused initial capture. Opening and cancelling the unmodified setup dialog made capture available. The native frame read its setup dialog pointer before initialization. Final trial 004 initialized that member and captured the sheet immediately after opening."
+  ],
+  "limits": [
+    "Owned single-root example on one local development Mac.",
+    "Live schematic move is restricted to the J1 Reference text and the approved direction and distance. The symbol and pins remain fixed.",
+    "General live placement, routing and schematic connectivity edits, a standard install, Windows, independent human use and physical validation remain open."
+  ]
+}

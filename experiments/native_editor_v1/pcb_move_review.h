@@ -22,6 +22,7 @@
 #include <wx/process.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
+#include <wx/stream.h>
 #include <wx/textctrl.h>
 #include <wx/utils.h>
 
@@ -32,6 +33,8 @@ struct PCB_CAPTURE
     REVISION revision;
     std::string reference;
     std::array<int, 2> from;
+    std::string structuredRequest{};
+    std::array<int, 2> proposedTo{};
 };
 
 struct CHECKED_PCB
@@ -41,6 +44,11 @@ struct CHECKED_PCB
 };
 
 enum class APPLY_RESULT { REFUSED, VERIFIED, UNCERTAIN };
+// Only adapter-owned, user-facing messages may cross this boundary.
+struct CAPTURE_REFUSAL : std::runtime_error
+{
+    using std::runtime_error::runtime_error;
+};
 inline constexpr int REVIEW_CLARIFY_EXIT = 65;  // The checker's EX_DATAERR.
 inline constexpr int REVIEW_HELD_EXIT = 75;  // The checker's EX_TEMPFAIL.
 
@@ -50,19 +58,19 @@ inline wxString Millimetres( std::int64_t aUnits, double aUnitsPerMillimetre )
                                         wxNumberFormatter::Style_NoTrailingZeroes );
 }
 
-inline wxString MoveSummary( const wxString& aReference, const MOVE& aMove )
+inline wxString MoveSummary( const wxString& aReference, const MOVE& aMove, double aUnitsPerMm = 1e6 )
 {
     const auto dx = std::int64_t( aMove.to[0] ) - aMove.from[0];
     const auto dy = std::int64_t( aMove.to[1] ) - aMove.from[1];
     const wxString direction = dx ? ( dx > 0 ? wxS( "right" ) : wxS( "left" ) )
                                   : ( dy > 0 ? wxS( "down" ) : wxS( "up" ) );
     const auto distance = dx ? dx : dy;
-    auto position = []( const std::array<int, 2>& p ){
-        return wxString::Format( wxS( "X %s   Y %s" ), Millimetres( p[0], 1e6 ),
-                                 Millimetres( p[1], 1e6 ) );
+    auto position = [aUnitsPerMm]( const std::array<int, 2>& p ){
+        return wxString::Format( wxS( "X %s   Y %s" ), Millimetres( p[0], aUnitsPerMm ),
+                                 Millimetres( p[1], aUnitsPerMm ) );
     };
     return wxString::Format( wxS( "Proposed move\n%s %s by %s mm\nFrom %s mm\nTo %s mm" ),
-                             aReference, direction, Millimetres( distance < 0 ? -distance : distance, 1e6 ),
+                             aReference, direction, Millimetres( distance < 0 ? -distance : distance, aUnitsPerMm ),
                              position( aMove.from ), position( aMove.to ) );
 }
 
@@ -75,11 +83,13 @@ public:
     using PREVIEW = std::function<bool( const MOVE* )>;
     using APPLY = std::function<APPLY_RESULT( const MOVE&, const PCB_CAPTURE&, const CHECKED_PCB& )>;
 
-    PCB_MOVE_REVIEW( wxWindow& aParent, CAPTURE aCapture, PREVIEW aPreview, APPLY aApply ) :
+    PCB_MOVE_REVIEW( wxWindow& aParent, CAPTURE aCapture, PREVIEW aPreview, APPLY aApply,
+                     const wxString& aFieldCommand = wxEmptyString ) :
             wxPanel( &aParent ),
             m_capture( std::move( aCapture ) ),
             m_preview( std::move( aPreview ) ),
-            m_apply( std::move( aApply ) )
+            m_apply( std::move( aApply ) ),
+            m_fieldCommand( aFieldCommand )
     {
         wxGetEnv( wxS( "COPPERPATH_NATIVE_PYTHON" ), &m_python );
         wxGetEnv( wxS( "COPPERPATH_NATIVE_RUNTIME" ), &m_runtime );
@@ -87,7 +97,7 @@ public:
         wxGetEnv( wxS( "COPPERPATH_NATIVE_SESSION" ), &m_session );
         m_enabled = wxFileName( m_python ).IsAbsolute() && wxFileExists( m_python )
                     && wxFileName( m_checker ).IsAbsolute() && wxFileExists( m_checker )
-                    && wxFileName( m_runtime ).IsAbsolute() && wxDirExists( m_runtime )
+                    && ( IsSchematic() || ( wxFileName( m_runtime ).IsAbsolute() && wxDirExists( m_runtime ) ) )
                     && wxFileName( m_session ).IsAbsolute() && wxDirExists( m_session );
         auto* layout = new wxBoxSizer( wxVERTICAL );
         auto* actions = new wxBoxSizer( wxHORIZONTAL );
@@ -101,12 +111,17 @@ public:
                                    wxTE_PROCESS_ENTER );
         m_request->SetHint( wxS( "Move selected right by 0.5 mm" ) );
         m_request->SetName( wxS( "Local move request" ) );
+        if( IsSchematic() )
+        {
+            m_request->ChangeValue( m_fieldCommand );
+            m_request->SetEditable( false );
+            m_request->SetName( wxS( "Reference-label move" ) );
+        }
         m_check = new wxButton( this, wxID_ANY, wxS( "Check move" ) );
         m_stop = new wxButton( this, wxID_ANY, wxS( "Stop" ) );
         m_accept = new wxButton( this, wxID_ANY, wxS( "Apply checked move" ) );
-        m_plan = new wxStaticText( this, wxID_ANY,
-                                  m_enabled ? wxS( "Select J1 or J2. Describe one local move of up to 1 mm." )
-                                            : wxS( "Move checks need the prepared worker." ) );
+        m_plan = new wxStaticText( this, wxID_ANY, m_enabled ? SelectionGuidance()
+                                                   : wxS( "Move checks need the prepared worker." ) );
         m_status = m_plan->GetLabelText();
         WrapStatus( FromDIP( 230 ) );
         layout->Add( m_request, 0, wxEXPAND | wxBOTTOM, pad );
@@ -123,6 +138,9 @@ public:
         m_reportText = new wxTextCtrl( body, wxID_ANY, wxEmptyString, wxDefaultPosition,
                 FromDIP( wxSize( -1, 105 ) ), wxTE_MULTILINE | wxTE_READONLY | wxTE_WORDWRAP );
         m_reportText->SetName( wxS( "KiCad findings and original project check settings" ) );
+#ifdef __WXOSX__
+        m_reportText->OSXDisableAllSmartSubstitutions();
+#endif
         reportLayout->Add( m_reportText, 0, wxEXPAND );
         body->SetSizer( reportLayout );
         layout->Add( m_reportSection, 0, wxEXPAND | wxTOP, pad );
@@ -156,7 +174,7 @@ public:
             bool discarding = m_planVisible;
             Invalidate();
             if( discarding )
-                Decision( wxS( "Proposal discarded. The board was left unchanged." ) );
+                Decision( wxS( "Proposal discarded. The design was left unchanged." ) );
         } );
         m_accept->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ Apply(); } );
         Bind( wxEVT_END_PROCESS, &PCB_MOVE_REVIEW::Finished, this );
@@ -246,8 +264,8 @@ public:
         m_exchanges.clear();
         m_history->ChangeValue( wxEmptyString );
         m_history->Hide();
-        m_request->ChangeValue( wxEmptyString );
-        ShowStatus( wxS( "The document changed. Select a part in the prepared PCB." ) );
+        m_request->ChangeValue( m_fieldCommand );
+        ShowStatus( SelectionGuidance() );
     }
 
     void RulesChanged()
@@ -259,7 +277,7 @@ public:
         m_enabled = false;
         m_request->Disable();
         m_check->Disable();
-        ShowStatus( wxS( "Board setup changed. Reopen the unchanged test project for a checked move." ) );
+        ShowStatus( wxS( "Design settings changed. Reopen the saved test project to check another move." ) );
     }
 
     void Stop()
@@ -279,8 +297,18 @@ public:
     }
 
 private:
+    bool IsSchematic() const { return !m_fieldCommand.IsEmpty(); }
+
+    wxString SelectionGuidance() const
+    {
+        return IsSchematic() ? wxS( "Select J1 or its reference on this sheet. Check the label move to preview it." )
+                             : wxS( "Select J1 or J2. Enter one move of up to 1 mm." );
+    }
+
     void SignalStop()
     {
+        if( IsSchematic() && !m_job.IsEmpty() )
+            Persist( m_job + wxS( "/cancel" ), "stop" );
         // SIGTERM lets the shared runner retire and reap its own Native group.
         m_termSent = wxProcess::Kill( m_pid, wxSIGTERM ) == wxKILL_OK;
     }
@@ -302,6 +330,7 @@ private:
 
     void SetReport( const wxString& aDetails, bool aApplied = false )
     {
+        m_reviewedDetails = aDetails;
         if( aDetails.IsEmpty() && !m_reportSection->IsShown() )
             return;
         if( m_reportSection->IsExpanded() )
@@ -388,6 +417,25 @@ private:
         return data;
     }
 
+    // The worker's own pipe binds the displayed findings to the in-memory result.
+    static std::string WorkerRecord( wxProcess& aProcess )
+    {
+        auto* stream = aProcess.GetInputStream();
+        if( !stream || !aProcess.IsInputAvailable() )
+            return {};
+        char data[193]{};
+        stream->Read( data, sizeof( data ) );
+        const auto count = stream->LastRead();
+        if( count < 2 || count == sizeof( data ) || data[count - 1] != '\n' )
+            return {};
+        for( size_t i = 0; i + 1 < count; ++i )
+        {
+            if( static_cast<unsigned char>( data[i] ) < 32 || static_cast<unsigned char>( data[i] ) > 126 )
+                return {};
+        }
+        return std::string( data, count - 1 );
+    }
+
     static std::array<int, 2> Position( const nlohmann::json& aValue )
     {
         if( !aValue.is_array() || aValue.size() != 2 )
@@ -413,6 +461,8 @@ private:
 
     static std::string RequestRecord( const PCB_CAPTURE& aState )
     {
+        if( !aState.structuredRequest.empty() )
+            return aState.structuredRequest;
         return nlohmann::json{
             { "schema", 1 }, { "editor_format", "clipboard" }, { "request", aState.revision.request },
             { "selection", { { "ref", aState.reference }, { "uid", aState.revision.selection },
@@ -431,12 +481,12 @@ private:
         try
         {
             auto capture = m_capture( "" );
-            const wxString file = m_session + wxString::Format( wxS( "/readback-%02u.kicad_pcb" ),
-                                                                m_readbackCount + 1 );
+            const wxString file = m_session + wxString::Format( wxS( "/readback-%02u" ), m_readbackCount + 1 )
+                                  + ( IsSchematic() ? wxS( ".kicad_sch" ) : wxS( ".kicad_pcb" ) );
 
             if( !capture )
             {
-                aButton.SetLabel( wxS( "Select one trial part" ) );
+                aButton.SetLabel( IsSchematic() ? wxS( "Readback unavailable" ) : wxS( "Select one trial part" ) );
                 return;
             }
 
@@ -446,6 +496,12 @@ private:
                 aButton.SetLabel( wxString::Format( wxS( "Trial state %u recorded" ), m_readbackCount ) );
                 return;
             }
+        }
+        catch( const CAPTURE_REFUSAL& refusal )
+        {
+            aButton.SetLabel( wxS( "Readback unavailable" ) );
+            ShowStatus( wxString::FromUTF8( refusal.what() ) );
+            return;
         }
         catch( const std::exception& )
         {
@@ -473,11 +529,11 @@ private:
         }
         catch( const std::exception& )
         {
-            ShowStatus( wxS( "KiCad could not read the open board." ) );
+            ShowStatus( wxS( "KiCad could not read the open design." ) );
             return;
         }
         if( !observed )
-            ShowStatus( wxS( "Select the originally moved footprint to verify this board." ) );
+            ShowStatus( wxS( "Select the original item to verify this design." ) );
         else if( observed->revision.document != m_beforeApply->revision.document
                  || observed->revision.saved != m_beforeApply->revision.saved )
         {
@@ -485,13 +541,13 @@ private:
             ShowStatus( wxS( "The project or its saved files changed. This check has expired." ) );
         }
         else if( observed->revision.selection != m_beforeApply->revision.selection )
-            ShowStatus( wxS( "Select the originally moved footprint to verify this board." ) );
+            ShowStatus( wxS( "Select the original item to verify this design." ) );
         else if( observed->revision.live == m_beforeApply->revision.live )
-            ShowStatus( wxS( "Verified the exact board state from before the move." ) );
+            ShowStatus( wxS( "Verified the exact design state from before the move." ) );
         else if( observed->revision.live == m_afterApply )
-            ShowStatus( wxS( "Verified the exact board state after the approved move." ) );
+            ShowStatus( wxS( "Verified the exact design state after the approved move." ) );
         else
-            ShowStatus( wxS( "The open board differs from both recorded states. Your current edits are preserved." ) );
+            ShowStatus( wxS( "The open design differs from both recorded states. Your current edits are preserved." ) );
     }
 
     void Apply()
@@ -511,13 +567,13 @@ private:
         }
 
         auto move = now ? m_gate.Approve( now->revision ) : std::nullopt;
-        const wxString reviewedFindings = m_reportText->GetValue();
+        const wxString reviewedFindings = m_reviewedDetails;
         CHECKED_PCB checked = std::move( *m_checked );
         Invalidate();
 
         if( !move )
         {
-            Decision( wxS( "The board changed. Check the request again." ) );
+            Decision( wxS( "The design changed. Check the request again." ) );
             return;
         }
 
@@ -580,15 +636,20 @@ private:
         {
             captured = m_capture( request );
         }
+        catch( const CAPTURE_REFUSAL& refusal )
+        {
+            ShowStatus( wxString::FromUTF8( refusal.what() ) );
+            return;
+        }
         catch( const std::exception& )
         {
-            ShowStatus( wxS( "KiCad could not capture the current PCB." ) );
+            ShowStatus( wxS( "KiCad could not read the current design." ) );
             return;
         }
 
         if( !captured )
         {
-            ShowStatus( wxS( "Select one supported footprint on the prepared PCB." ) );
+            ShowStatus( SelectionGuidance() );
             return;
         }
 
@@ -597,7 +658,8 @@ private:
         m_job = m_session + wxS( "/native-jobs/" ) + id;
         if( !wxFileName::Mkdir( m_job, 0700, wxPATH_MKDIR_FULL )
             || !Persist( m_job + wxS( "/request.json" ), RequestRecord( *captured ) )
-            || !Persist( m_job + wxS( "/snapshot.kicad_pcb" ), captured->revision.live ) )
+            || !Persist( m_job + ( IsSchematic() ? wxS( "/snapshot.kicad_sch" ) : wxS( "/snapshot.kicad_pcb" ) ),
+                         captured->revision.live ) )
         {
             ShowStatus( wxS( "The private validation copy could not be created." ) );
             return;
@@ -610,8 +672,11 @@ private:
         m_termSent = false;
         m_stopRetried = false;
         m_process = new wxProcess( this );
-        const std::vector<wxString> args{ m_python, wxS( "-I" ), wxS( "-B" ), m_checker,
-                                         wxS( "--runtime" ), m_runtime, wxS( "--job" ), m_job };
+        m_process->Redirect();
+        std::vector<wxString> args{ m_python, wxS( "-I" ), wxS( "-B" ), m_checker };
+        if( !IsSchematic() )
+            args.insert( args.end(), { wxS( "--runtime" ), m_runtime } );
+        args.insert( args.end(), { wxS( "--job" ), m_job } );
         std::vector<std::wstring> wideArgs;
         std::vector<const wchar_t*> argv;
 
@@ -645,7 +710,7 @@ private:
 
         m_check->Disable();
         m_stop->Enable();
-        m_deadline = std::chrono::steady_clock::now() + std::chrono::seconds( 50 );
+        m_deadline = std::chrono::steady_clock::now() + std::chrono::seconds( IsSchematic() ? 100 : 50 );
         ShowStatus( wxS( "Checking an isolated copy with KiCad…" ) );
     }
 
@@ -654,6 +719,7 @@ private:
         if( aEvent.GetPid() != m_pid || !m_process )
             return;
 
+        const std::string worker = WorkerRecord( *m_process );
         delete m_process;
         m_process = nullptr;
         m_pid = 0;
@@ -672,6 +738,12 @@ private:
                 status = wxS( "The check timed out. No proposal was kept." );
             else if( m_retired )
                 status = wxS( "Check stopped. No proposal was kept." );
+            else if( IsSchematic() )
+            {
+                const std::string prefix = code == REVIEW_HELD_EXIT ? "held " : "refused ";
+                if( worker.rfind( prefix, 0 ) == 0 && worker.size() > prefix.size() )
+                    status = wxString::FromUTF8( worker.substr( prefix.size() ) );
+            }
             else if( code == REVIEW_HELD_EXIT || code == REVIEW_CLARIFY_EXIT )
             {
                 status = code == REVIEW_HELD_EXIT ? wxS( "The check was paused. Try again when the Mac is ready." )
@@ -709,19 +781,50 @@ private:
             if( !fresh )
                 throw std::runtime_error( "stale check" );
 
-            auto value = nlohmann::json::parse( ReadResult( m_job + wxS( "/checked-result.json" ), 2 * 1024 * 1024 ) );
+            const auto payload = ReadResult( m_job + wxS( "/checked-result.json" ), 2 * 1024 * 1024 );
+            if( worker.rfind( "checked ", 0 ) != 0 || !DigestMatches( payload, worker.substr( 8 ) ) )
+                throw std::runtime_error( "worker report changed before review" );
+            auto value = nlohmann::json::parse( payload );
             auto& plan = value.at( "plan" );
             auto& findings = value.at( "findings" );
             const auto details = wxString::FromUTF8( findings.at( "details" ).get<std::string>() );
             const std::string request = RequestRecord( *fresh );
+            const bool sheet = IsSchematic();
             CHECKED_PCB checked{
-                value.at( "before" ).get<std::string>(), value.at( "candidate" ).get<std::string>()
+                sheet ? fresh->revision.live : value.at( "before" ).get<std::string>(),
+                value.at( "candidate" ).get<std::string>()
             };
-            MOVE move{ plan.at( "uid" ).get<std::string>(), Position( plan.at( "from_nm" ) ),
-                       Position( plan.at( "to_nm" ) ) };
+            MOVE move{ plan.at( sheet ? "symbol_uuid" : "uid" ).get<std::string>(),
+                       Position( plan.at( sheet ? "from_iu" : "from_nm" ) ),
+                       Position( plan.at( sheet ? "to_iu" : "to_nm" ) ) };
 
-            if( details.IsEmpty() || value.at( "schema" ) != 1 || value.at( "status" ) != "checked"
-                || value.at( "request" ).dump() != request || plan.at( "ref" ) != fresh->reference
+            wxString summary;
+            if( sheet )
+            {
+                const auto& input = value.at( "request" );
+                const auto& native = value.at( "native" );
+                const auto separator = fresh->revision.document.rfind( '@' );
+                if( separator == std::string::npos || value.at( "document" ) != fresh->revision.document.substr( 0, separator )
+                    || value.at( "saved_inputs_sha256" ).dump() != fresh->revision.saved
+                    || plan.at( "field" ) != "Reference" || plan.at( "iu_per_mm" ) != 10000
+                    || plan.at( "sheet_path" ) != input.at( "sheet_path" )
+                    || plan.at( "sheet_uuid" ) != input.at( "sheet_uuid" )
+                    || plan.at( "reference" ) != input.at( "reference" )
+                    || move.to != fresh->proposedTo
+                    || native.at( "source" ).at( "observation" ) != native.at( "candidate" ).at( "observation" ) )
+                    throw std::runtime_error( "schematic report no longer matches the live sheet" );
+                summary = wxString::FromUTF8( findings.at( "summary" ).get<std::string>() );
+            }
+            else
+            {
+                if( plan.at( "ref" ) != fresh->reference )
+                    throw std::runtime_error( "footprint changed" );
+                summary = wxString::Format( wxS( "Existing findings\nOpen connections %d · Warnings %d" ),
+                                            findings.at( "opens" ).get<int>(), findings.at( "warnings" ).get<int>() );
+            }
+
+            if( summary.IsEmpty() || details.IsEmpty() || value.at( "schema" ) != 1 || value.at( "status" ) != "checked"
+                || value.at( "request" ).dump() != request
                 || !DigestMatches( request, value.at( "request_sha256" ).get<std::string>() )
                 || !DigestMatches( fresh->revision.live, value.at( "snapshot_sha256" ).get<std::string>() )
                 || !DigestMatches( checked.before, value.at( "checked_before_sha256" ).get<std::string>() )
@@ -739,10 +842,10 @@ private:
             m_stop->Enable();
             m_accept->Show( bool( m_apply ) );
             SetReport( details );
-            FinishReply( MoveSummary( wxString::FromUTF8( fresh->reference ), move )
-                + wxString::Format( wxS( "\nExisting findings\nOpen connections %d · Warnings %d\n%s" ),
-                findings.at( "opens" ).get<int>(), findings.at( "warnings" ).get<int>(),
-                m_apply ? wxS( "Review the highlighted position before applying." ) : wxS( "Preview only" ) ) );
+            const auto name = wxString::FromUTF8( fresh->reference ) + ( sheet ? wxS( " Reference text" ) : wxS( "" ) );
+            FinishReply( MoveSummary( name, move, sheet ? 10000.0 : 1e6 )
+                         + wxS( "\n" ) + summary + wxS( "\n" )
+                         + ( m_apply ? wxS( "Review the highlighted position before applying." ) : wxS( "Preview only" ) ) );
         }
         catch( const std::exception& )
         {
@@ -761,6 +864,7 @@ private:
     CAPTURE             m_capture;
     PREVIEW             m_preview;
     APPLY               m_apply;
+    const wxString      m_fieldCommand;
     REVIEW_GATE         m_gate;
     std::optional<CHECKED_PCB> m_checked;
     std::optional<PCB_CAPTURE> m_beforeApply;
@@ -777,6 +881,7 @@ private:
     wxStaticText*       m_plan;
     wxCollapsiblePane*  m_reportSection;
     wxTextCtrl*         m_reportText;
+    wxString            m_reviewedDetails;
     wxString            m_status;
     int                 m_wrapWidth = 0;
     wxString            m_python, m_runtime, m_checker, m_session, m_job;

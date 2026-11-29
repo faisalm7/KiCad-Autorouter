@@ -13,28 +13,31 @@
 
 namespace COPPERPATH_NATIVE
 {
-inline bool DigestMatches( const std::string& aBytes, const std::string& aDigest )
+inline std::string Sha256Hex( const std::string& aBytes )
 {
 #if defined( __APPLE__ )
-    if( aBytes.size() > 2 * 1024 * 1024 || aDigest.size() != 64 )
-        return false;
+    if( aBytes.size() > 2 * 1024 * 1024 )
+        return {};
 
     unsigned char hash[CC_SHA256_DIGEST_LENGTH];
     CC_SHA256( aBytes.data(), static_cast<CC_LONG>( aBytes.size() ), hash );
     constexpr char hex[] = "0123456789abcdef";
-
+    std::string result( 2 * sizeof( hash ), '0' );
     for( size_t i = 0; i < sizeof( hash ); ++i )
     {
-        if( aDigest[2 * i] != hex[hash[i] >> 4] || aDigest[2 * i + 1] != hex[hash[i] & 15] )
-            return false;
+        result[2 * i] = hex[hash[i] >> 4];
+        result[2 * i + 1] = hex[hash[i] & 15];
     }
-
-    return true;
+    return result;
 #else
     (void) aBytes;
-    (void) aDigest;
-    return false;
+    return {};
 #endif
+}
+
+inline bool DigestMatches( const std::string& aBytes, const std::string& aDigest )
+{
+    return aDigest.size() == 64 && Sha256Hex( aBytes ) == aDigest;
 }
 
 // Exact captured state from one editor. Files and live serialized state

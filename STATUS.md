@@ -1,16 +1,10 @@
 # Current state
 
-**Copperpath moved a selected footprint in the actual PCB Editor and verified native Undo and Redo.** In the isolated macOS KiCad 10.0.8 build, the docked pane showed J1, its proposed 0.5 mm translation, an amber outline on the canvas, two open connections and one inherited warning. Approval moved J1. The editor's Undo restored the full pre-move board byte for byte, including the separate unsaved J2 edit. Redo restored the approved board exactly. The original project, PCB and schematic retained their hashes after quit. This is a development build with one authorized move on the owned design. [Measured native workflow](evidence/native-pcb-pane-move-undo-001.json)
+**Copperpath now works inside both KiCad editors on the owned example.** Select J1 on the canvas, review its amber preview and findings in the docked pane, then approve. The PCB Editor moved the footprint 0.5 mm right. The Schematic Editor moved only its Reference text 0.5 mm right. Native Undo restored each complete document byte for byte, including an unrelated unsaved J2 edit. Redo restored each approved document exactly. The original project files kept their hashes. [Measured two-editor walkthrough](evidence/native-editor-two-editor-foundation-001.json)
 
-The first transaction exposed four changed mandatory J1 field IDs on Undo. The corrected transaction checks the exact undo image before moving anything. The pane now offers **Verify after Undo or Redo**. Active Stop, Discard, changing selection and a worker publication failure all withdrew approval. The signed stock 10.0.8 editor separately demonstrated read-only hosting and selection. [Stock hosting](evidence/native-pcb-dock-selection-001.json) · [Native integration scope](docs/native-editor-foundation.md)
+The PCB check took 2.35 seconds to show its proposal and reported two existing open connections and one inherited warning. The schematic took 1.62 seconds and preserved four nets, eight terminals and all 12 inherited ERC warnings. Both timings are observed on the development Mac. The pane withdrew approval after cancellation, a changed selection, a same-selection PCB edit and a switch to an identical copy of the board. A deliberately failed PCB commit restored the board and both native history stacks. The earlier four-field Undo failure and schematic first-open refusal remain recorded. [Scope and build](docs/native-editor-foundation.md)
 
-**Schematic reference movement has a native file-level check.** On the
-owned root sheet, moving J1’s visible reference text 0.5 mm right preserved
-all eight terminals across four nets. Both KiCad 10.0.8 ERC reports kept
-the same six symbol-library and six footprint-link warnings, zero errors
-and four project-ignored checks. The original files kept their hashes.
-Live schematic capture, approval and Undo remain open.
-[Native exports and limits](evidence/native-schematic-field-readback-001.json)
+These two operations require the isolated arm64 KiCad 10.0.8 build. The existing saved-project workspace supports constrained placement, routing and separately validated delivery. Wider native editing, independent installation and Windows still require qualification.
 
 **Selection-aware requests verified in the installed workspace.** On the
 frozen licensed PushButtonLed task, two canvas selections and a same-composer

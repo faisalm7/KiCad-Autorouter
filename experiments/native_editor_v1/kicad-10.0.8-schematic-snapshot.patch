@@ -1,0 +1,433 @@
+diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp
+--- a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp
++++ b/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp
+@@ -27,6 +27,7 @@
+ #include <wx/dir.h>
+ #include <wx/log.h>
+ #include <wx/mstream.h>
++#include <wx/thread.h>
+
+ #include <base_units.h>
+ #include <bitmap_base.h>
+@@ -34,10 +35,12 @@
+ #include <wildcards_and_files_ext.h>
+ #include <build_version.h>
+ #include <sch_selection.h>
++#include <erc/erc_settings.h>
+ #include <font/fontconfig.h>
+ #include <io/kicad/kicad_io_utils.h>
+ #include <libraries/symbol_library_adapter.h>
+ #include <progress_reporter.h>
++#include <project/project_file.h>
+ #include <schematic.h>
+ #include <schematic_lexer.h>
+ #include <sch_bitmap.h>
+@@ -402,15 +405,147 @@
+ }
+
+
++// The owned connector symbols contain fields, ordinary pins and rectangles. Other draw
++// items have separate formatting and geometry paths that have not been qualified here.
++static bool supportsSnapshotDefinition( const LIB_SYMBOL& aSymbol )
++{
++    if( !aSymbol.IsRoot() || aSymbol.GetAreFontsEmbedded() || !aSymbol.EmbeddedFileMap().empty()
++        || aSymbol.GetDrawItems().size() > 256 )
++        return false;
++
++    for( const SCH_ITEM& item : aSymbol.GetDrawItems() )
++    {
++        switch( item.Type() )
++        {
++        case SCH_FIELD_T:
++            break;
++
++        case SCH_PIN_T:
++        {
++            const auto& pin = static_cast<const SCH_PIN&>( item );
++            if( pin.GetLibPin() || !pin.GetAlt().empty() || !pin.GetAlternates().empty() )
++                return false;
++            break;
++        }
++
++        case SCH_SHAPE_T:
++            if( static_cast<const SCH_SHAPE&>( item ).GetShape() != SHAPE_T::RECTANGLE )
++                return false;
++            break;
++
++        default:
++            return false;
++        }
++    }
++
++    return true;
++}
++
++
++bool SCH_IO_KICAD_SEXPR::WriteSheetSnapshot( OUTPUTFORMATTER& aOut, const SCH_SHEET& aSheet,
++                                             const SCHEMATIC& aSchematic )
++{
++    if( !wxIsMainThread() || !aSchematic.IsValid() || !aSchematic.HasHierarchy()
++        || aSchematic.GetTopLevelSheet( 0 ) != &aSheet || aSchematic.GetTopLevelSheet( 1 )
++        || aSchematic.CurrentSheet().Last() != &aSheet || aSheet.m_Uuid == niluuid )
++        return false;
++
++    const SCH_SCREEN* screen = aSheet.GetScreen();
++    if( !screen || screen->GetParent() != &aSchematic || screen->GetUuid() != aSheet.m_Uuid
++        || screen->Items().size() > 128 || screen->GetLibSymbols().size() > 8
++        || aSchematic.GetAreFontsEmbedded() || !aSchematic.GetEmbeddedFiles()->IsEmpty()
++        || !aSchematic.GetAllBusAliases().empty() || !aSchematic.GetVariantNames().empty()
++        || !aSchematic.GetCurrentVariant().empty() )
++        return false;
++
++    // A full sheet file does not contain project ERC exclusions or display markers.
++    const ERC_SETTINGS* erc = aSchematic.Project().GetProjectFile().m_ErcSettings;
++    if( !erc || !erc->m_ErcExclusions.empty() || !erc->m_ErcExclusionComments.empty() )
++        return false;
++
++    const SCH_SHEET_LIST sheets = aSchematic.Hierarchy();
++    if( sheets.size() != 1 || sheets.front().Last() != &aSheet
++        || aSheet.GetInstances().size() > 1
++        || ( !aSheet.GetInstances().empty() && !aSheet.HasRootInstance() ) )
++        return false;
++
++    // Path() caches on the sheet path. Use only the private hierarchy copy above.
++    const SCH_SHEET_PATH& ordinal = sheets.front();
++    const KIID_PATH path = ordinal.Path();
++    if( path.size() != 1 || path.front() != aSheet.m_Uuid )
++        return false;
++
++    for( const auto& [name, lib] : screen->GetLibSymbols() )
++    {
++        if( !lib || !supportsSnapshotDefinition( *lib ) )
++            return false;
++    }
++
++    for( SCH_ITEM* item : screen->Items() )
++    {
++        if( !item || item->GetParent() != screen || item->GetParentGroup() )
++            return false;
++
++        if( item->Type() == SCH_GLOBAL_LABEL_T )
++        {
++            if( static_cast<const SCH_GLOBALLABEL*>( item )->GetFields().size() > 64 )
++                return false;
++            continue;
++        }
++
++        if( item->Type() != SCH_SYMBOL_T )
++            return false;
++
++        // GetRawPins() exposes its vector only through a non-const accessor.
++        const auto& pins = static_cast<SCH_SYMBOL*>( item )->GetRawPins();
++        if( pins.size() > 256 || std::any_of( pins.begin(), pins.end(),
++                []( const auto& pin ) { return !pin || !pin->GetLibPin() || !pin->GetAlt().empty(); } ) )
++            return false;
++
++        const auto* symbol = static_cast<const SCH_SYMBOL*>( item );
++        const SCH_FIELD* reference = symbol->GetField( FIELD_T::REFERENCE );
++        const LIB_SYMBOL* lib = symbol->GetLibSymbolRef().get();
++        if( !reference || !lib || !supportsSnapshotDefinition( *lib ) || symbol->GetUnitCount() != 1
++            || !screen->GetLibSymbols().contains( symbol->GetSchSymbolLibraryName() )
++            || symbol->GetFields().size() > 64 || symbol->GetInstances().size() != 1
++            || !symbol->GetInstances().front().m_Variants.empty()
++            || std::count_if( symbol->GetFields().begin(), symbol->GetFields().end(),
++                    []( const SCH_FIELD& f ) { return f.GetId() == FIELD_T::REFERENCE; } ) != 1 )
++            return false;
++
++        // saveSymbol normally formats the reference for the ordinal instance by setting and
++        // restoring the live field. Only use its literal field when that yields the same output.
++        SCH_SYMBOL_INSTANCE instance;
++        if( !symbol->GetInstance( instance, path ) || instance.m_Path != path
++            || instance.m_ProjectName != aSchematic.Project().GetProjectName()
++            || instance.m_Reference.empty() || instance.m_Reference != reference->GetText()
++            || instance.m_Unit != symbol->GetUnit() || reference->HasTextVars()
++            || instance.m_Reference != reference->GetShownText( &ordinal, true ) )
++            return false;
++    }
++
++    SCH_IO_KICAD_SEXPR writer;
++    writer.m_readOnlySnapshot = true;
++    writer.m_out = &aOut;
++
++    try
++    {
++        writer.formatSheet( aSheet, aSchematic );
++        return true;
++    }
++    catch( ... )
++    {
++        return false;  // The caller owns the private output and must discard any partial bytes.
++    }
++}
++
++
+ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
+ {
+     wxCHECK_RET( aSheet != nullptr, "NULL SCH_SHEET* object." );
+     wxCHECK_RET( m_schematic != nullptr, "NULL SCHEMATIC* object." );
+
+-    SCH_SHEET_LIST sheets = m_schematic->Hierarchy();
+-    SCH_SCREEN* screen = aSheet->GetScreen();
+-
+-    wxCHECK( screen, /* void */ );
++    wxCHECK( aSheet->GetScreen(), /* void */ );
+
+     // If we've requested to embed the fonts in the schematic, do so.
+     // Otherwise, clear the embedded fonts from the schematic.  Embedded
+@@ -420,6 +555,15 @@
+     else
+         m_schematic->GetEmbeddedFiles()->ClearEmbeddedFonts();
+
++    formatSheet( *aSheet, *m_schematic );
++}
++
++
++void SCH_IO_KICAD_SEXPR::formatSheet( const SCH_SHEET& aSheet, const SCHEMATIC& aSchematic )
++{
++    const SCH_SHEET_LIST sheets = aSchematic.Hierarchy();
++    const SCH_SCREEN* screen = aSheet.GetScreen();
++
+     m_out->Print( "(kicad_sch (version %d) (generator \"eeschema\") (generator_version %s)",
+                   SEXPR_SCHEMATIC_FILE_VERSION,
+                   m_out->Quotew( GetMajorMinorVersion() ).c_str() );
+@@ -433,7 +577,7 @@
+     m_out->Print( "(lib_symbols" );
+
+     for( const auto& [ libItemName, libSymbol ] : screen->GetLibSymbols() )
+-        SCH_IO_KICAD_SEXPR_LIB_CACHE::SaveSymbol( libSymbol, *m_out, libItemName );
++        SCH_IO_KICAD_SEXPR_LIB_CACHE::writeSymbol( libSymbol, *m_out, libItemName, true, m_readOnlySnapshot );
+
+     m_out->Print( ")" );
+
+@@ -461,7 +605,7 @@
+         switch( item->Type() )
+         {
+         case SCH_SYMBOL_T:
+-            saveSymbol( static_cast<SCH_SYMBOL*>( item ), *m_schematic, sheets, false );
++            saveSymbol( static_cast<SCH_SYMBOL*>( item ), aSchematic, sheets, false );
+             break;
+
+         case SCH_BITMAP_T:
+@@ -522,11 +666,11 @@
+         }
+     }
+
+-    if( aSheet->HasRootInstance() )
++    if( aSheet.HasRootInstance() )
+     {
+         std::vector< SCH_SHEET_INSTANCE> instances;
+
+-        instances.emplace_back( aSheet->GetRootInstance() );
++        instances.emplace_back( aSheet.GetRootInstance() );
+         saveInstances( instances );
+     }
+
+@@ -534,12 +678,12 @@
+     // must round-trip independently of per-sheet root-instance bookkeeping (which can legitimately
+     // be missing for some top-level sheets in flat hierarchies).  Anchor the write to the
+     // schematic's first top-level sheet so a single, predictable file owns the data.
+-    if( m_schematic->GetTopLevelSheet( 0 ) == aSheet )
+-    {
+-        KICAD_FORMAT::FormatBool( m_out, "embedded_fonts", m_schematic->GetAreFontsEmbedded() );
+-
+-        if( !m_schematic->GetEmbeddedFiles()->IsEmpty() )
+-            m_schematic->WriteEmbeddedFiles( *m_out, true );
++    if( aSchematic.GetTopLevelSheet( 0 ) == &aSheet )
++    {
++        KICAD_FORMAT::FormatBool( m_out, "embedded_fonts", aSchematic.GetAreFontsEmbedded() );
++
++        if( !aSchematic.GetEmbeddedFiles()->IsEmpty() )
++            aSchematic.WriteEmbeddedFiles( *m_out, true );
+     }
+
+     m_out->Print( ")" );
+@@ -744,10 +888,9 @@
+
+     wxASSERT( parentScreen );
+
+-    if( parentScreen && m_schematic )
+-    {
+-        std::optional<SCH_SHEET_PATH> ordinalPath =
+-                m_schematic->Hierarchy().GetOrdinalPath( parentScreen );
++    if( parentScreen )
++    {
++        std::optional<SCH_SHEET_PATH> ordinalPath = aSheetList.GetOrdinalPath( parentScreen );
+
+         // Design blocks are saved from a temporary sheet & screen which will not be found in
+         // the schematic, and will therefore have no ordinal path.
+@@ -790,6 +933,12 @@
+
+     for( SCH_FIELD* field : orderedFields )
+     {
++        if( m_readOnlySnapshot )
++        {
++            saveField( field );
++            continue;
++        }
++
+         FIELD_T  id = field->GetId();
+         wxString value = field->GetText();
+
+@@ -936,7 +1085,7 @@
+                        } );
+
+             if( currentProjectKeys.count( uuid ) )
+-                projectName = m_schematic->Project().GetProjectName();
++                projectName = aSchematic.Project().GetProjectName();
+             else
+                 projectName = instances[0].m_ProjectName;
+
+@@ -1006,7 +1155,7 @@
+ }
+
+
+-void SCH_IO_KICAD_SEXPR::saveField( SCH_FIELD* aField )
++void SCH_IO_KICAD_SEXPR::saveField( const SCH_FIELD* aField )
+ {
+     wxCHECK_RET( aField != nullptr && m_out != nullptr, "" );
+
+@@ -1033,7 +1182,14 @@
+
+     KICAD_FORMAT::FormatBool( m_out, "do_not_autoplace", !aField->CanAutoplace() );
+
+-    if( !aField->IsDefaultFormatting()
++    // IsDefaultFormatting() omits the href, width, spacing and color. The snapshot
++    // must retain those live attributes even when the remaining effects look default.
++    bool snapshotEffects = m_readOnlySnapshot
++                           && ( aField->HasHyperlink() || aField->GetTextWidth() != aField->GetTextHeight()
++                                || aField->GetLineSpacing() != 1.0
++                                || aField->GetTextColor() != COLOR4D::UNSPECIFIED );
++
++    if( snapshotEffects || !aField->IsDefaultFormatting()
+             || ( aField->GetTextHeight() != schIUScale.MilsToIU( DEFAULT_SIZE_TEXT ) ) )
+     {
+         aField->Format( m_out, 0 );
+diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.h b/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.h
+--- a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.h
++++ b/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.h
+@@ -109,6 +109,13 @@
+                                      SCHEMATIC* aSchematic,
+                                      const std::map<std::string, UTF8>* aProperties = nullptr );
+
++    /**
++     * Write one supported live root sheet to a private, bounded, throwing formatter.
++     * Discard all output on refusal or error. No editor object is prepared for saving.
++     */
++    static bool WriteSheetSnapshot( OUTPUTFORMATTER& aOut, const SCH_SHEET& aSheet,
++                                    const SCHEMATIC& aSchematic );
++
+     void Format( SCH_SHEET* aSheet );
+
+     void Format( SCH_SELECTION* aSelection, SCH_SHEET_PATH* aSelectionPath,
+@@ -151,10 +158,13 @@
+     void loadHierarchy( const SCH_SHEET_PATH& aParentSheetPath, SCH_SHEET* aSheet );
+     void loadFile( const wxString& aFileName, SCH_SHEET* aSheet );
+
++    bool m_readOnlySnapshot = false;
++    void formatSheet( const SCH_SHEET& aSheet, const SCHEMATIC& aSchematic );
++
+     void saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSchematic,
+                      const SCH_SHEET_LIST& aSheetList, bool aForClipboard,
+                      const SCH_SHEET_PATH* aRelativePath = nullptr );
+-    void saveField( SCH_FIELD* aField );
++    void saveField( const SCH_FIELD* aField );
+     void saveBitmap( const SCH_BITMAP& aBitmap );
+     void saveSheet( SCH_SHEET* aSheet, const SCH_SHEET_LIST& aSheetList );
+     void saveJunction( SCH_JUNCTION* aJunction );
+diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr_lib_cache.cpp b/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr_lib_cache.cpp
+--- a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr_lib_cache.cpp
++++ b/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr_lib_cache.cpp
+@@ -354,15 +354,23 @@
+ void SCH_IO_KICAD_SEXPR_LIB_CACHE::SaveSymbol( LIB_SYMBOL* aSymbol, OUTPUTFORMATTER& aFormatter,
+                                                const wxString& aLibName, bool aIncludeData )
+ {
++    writeSymbol( aSymbol, aFormatter, aLibName, aIncludeData, false );
++}
++
++
++void SCH_IO_KICAD_SEXPR_LIB_CACHE::writeSymbol( LIB_SYMBOL* aSymbol, OUTPUTFORMATTER& aFormatter,
++                                               const wxString& aLibName, bool aIncludeData,
++                                               bool aReadOnlySnapshot )
++{
+     wxCHECK_RET( aSymbol, "Invalid LIB_SYMBOL pointer." );
+
+-    // If we've requested to embed the fonts in the symbol, do so.
+-    // Otherwise, clear the embedded fonts from the symbol.  Embedded
+-    // fonts will be used if available
+-    if( aSymbol->GetAreFontsEmbedded() )
+-        aSymbol->EmbedFonts();
+-    else
+-        aSymbol->GetEmbeddedFiles()->ClearEmbeddedFonts();
++    if( !aReadOnlySnapshot )
++    {
++        if( aSymbol->GetAreFontsEmbedded() )
++            aSymbol->EmbedFonts();
++        else
++            aSymbol->GetEmbeddedFiles()->ClearEmbeddedFonts();
++    }
+
+     std::vector<SCH_FIELD*> orderedFields;
+     std::string name = aFormatter.Quotew( aSymbol->GetLibId().GetLibItemName().wx_str() );
+@@ -519,7 +527,7 @@
+                 save_map.insert( item );
+
+             for( SCH_ITEM* item : save_map )
+-                saveSymbolDrawItem( item, aFormatter );
++                saveSymbolDrawItem( item, aFormatter, aReadOnlySnapshot );
+
+             aFormatter.Print( ")" );
+         }
+@@ -594,7 +602,8 @@
+ }
+
+
+-void SCH_IO_KICAD_SEXPR_LIB_CACHE::saveSymbolDrawItem( SCH_ITEM* aItem, OUTPUTFORMATTER& aFormatter )
++void SCH_IO_KICAD_SEXPR_LIB_CACHE::saveSymbolDrawItem( SCH_ITEM* aItem, OUTPUTFORMATTER& aFormatter,
++                                                      bool aReadOnlySnapshot )
+ {
+     wxCHECK_RET( aItem, "Invalid SCH_ITEM pointer." );
+
+@@ -638,7 +647,7 @@
+     }
+
+     case SCH_PIN_T:
+-        savePin( static_cast<SCH_PIN*>( aItem ), aFormatter );
++        savePin( static_cast<SCH_PIN*>( aItem ), aFormatter, aReadOnlySnapshot );
+         break;
+
+     case SCH_TEXT_T:
+@@ -686,11 +695,13 @@
+ }
+
+
+-void SCH_IO_KICAD_SEXPR_LIB_CACHE::savePin( SCH_PIN* aPin, OUTPUTFORMATTER& aFormatter )
++void SCH_IO_KICAD_SEXPR_LIB_CACHE::savePin( SCH_PIN* aPin, OUTPUTFORMATTER& aFormatter,
++                                            bool aReadOnlySnapshot )
+ {
+     wxCHECK_RET( aPin && aPin->Type() == SCH_PIN_T, "Invalid SCH_PIN object." );
+
+-    aPin->ClearFlags( IS_CHANGED );
++    if( !aReadOnlySnapshot )
++        aPin->ClearFlags( IS_CHANGED );
+
+     aFormatter.Print( "(pin %s %s (at %s %s %s) (length %s)",
+                       getPinElectricalTypeToken( aPin->GetType() ),
+diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr_lib_cache.h b/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr_lib_cache.h
+--- a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr_lib_cache.h
++++ b/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr_lib_cache.h
+@@ -79,10 +79,13 @@
+
+     std::set<wxString> m_pendingFileDeletes;
+
+-    static void saveSymbolDrawItem( SCH_ITEM* aItem, OUTPUTFORMATTER& aFormatter );
++    static void writeSymbol( LIB_SYMBOL* aSymbol, OUTPUTFORMATTER& aFormatter,
++                             const wxString& aLibName, bool aIncludeData, bool aReadOnlySnapshot );
++    static void saveSymbolDrawItem( SCH_ITEM* aItem, OUTPUTFORMATTER& aFormatter,
++                                    bool aReadOnlySnapshot );
+     static void saveField( SCH_FIELD* aField, OUTPUTFORMATTER& aFormatter );
+-    static void savePin( SCH_PIN* aPin, OUTPUTFORMATTER& aFormatter );
++    static void savePin( SCH_PIN* aPin, OUTPUTFORMATTER& aFormatter, bool aReadOnlySnapshot );
+     static void saveText( SCH_TEXT* aText, OUTPUTFORMATTER& aFormatter );
+     static void saveTextBox( SCH_TEXTBOX* aTextBox, OUTPUTFORMATTER& aFormatter );
+
+     static void saveDcmInfoAsFields( LIB_SYMBOL* aSymbol, OUTPUTFORMATTER& aFormatter );

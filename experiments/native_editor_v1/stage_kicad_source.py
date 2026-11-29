@@ -26,18 +26,20 @@ def stage(source):
             or git('status', '--porcelain')):
         raise ValueError('The isolated source must be the clean official KiCad 10.0.8 revision.')
     headers = dict(editor_pane='native_pane', pcb_move_review='pcb_move_review',
-                   review_gate='review_gate', pcb_capture='pcb_capture')
+                   review_gate='review_gate', pcb_capture='pcb_capture',
+                   schematic_capture='schematic_capture', schematic_transaction='schematic_transaction')
     destinations = {ASSETS / (name + '.h'): source / 'include/widgets' / ('copperpath_' + mapped + '.h')
                     for name, mapped in headers.items()}
     if any(target.parent.resolve(strict=True) != target.parent or target.exists() or target.is_symlink()
            for target in destinations.values()):
         raise ValueError('A native header target is occupied or redirected.')
-    patch = ASSETS / 'kicad-10.0.8-host.patch'
-    git('apply', '--check', str(patch))
+    patches = (str(ASSETS / 'kicad-10.0.8-host.patch'),
+               str(ASSETS / 'kicad-10.0.8-schematic-snapshot.patch'))
+    git('apply', '--check', *patches)
     for origin, target in destinations.items():
         with target.open('xb') as stream:
             stream.write(origin.read_bytes())
-    git('apply', str(patch))
+    git('apply', *patches)
     return git('status', '--short')
 
 

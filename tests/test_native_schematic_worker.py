@@ -1,0 +1,308 @@
+"""Exercise the schematic worker with complete owned sheets and simulated command outputs."""
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from autorouter import sexpr
+from experiments.native_editor_v1 import schematic_check_worker as worker
+from experiments.native_editor_v1 import schematic_field_review as field
+
+
+FIXTURE = worker.host.FIXTURE
+ORIGIN = [406400, 406400]
+TARGET = [411400, 406400]
+AT = b'(property "Reference" "J1" (at 40.64 40.64 0)'
+EDIT = b'(property "Reference" "J1" (at 41.14 40.64 0)'
+
+
+def request_for(raw, **changes):
+    values = dict(schema=1, project=field.PROJECT, sheet_uuid=field.SHEET_UUID, sheet_path=field.SHEET_PATH,
+                  symbol_uuid=field.SYMBOL_UUID, reference=field.REFERENCE, from_iu=ORIGIN, to_iu=TARGET,
+                  snapshot_sha256=worker.digest(raw))
+    return {**values, **changes}
+
+
+def export_netlist(sheet):
+    """Synthetic complete 8-terminal graph to exercise the existing native output reader."""
+    symbols = sexpr.children(sexpr.parse(sheet.read_text()), 'symbol')
+    result = ['export', ['version', '"E"'],
+              ['design', ['source', json.dumps(str(sheet))], ['tool', '"Eeschema 10.0.8"'],
+               ['sheet', ['number', '1'], ['name', '"/"'], ['tstamps', '"/"']]]]
+    components = ['components']
+    for symbol in symbols:
+        props = {p[1]: p[2] for p in sexpr.children(symbol, 'property')}
+        lib, name = sexpr.unquote(sexpr.one(symbol, 'lib_id')[1]).split(':')
+        nums = [p[1] for p in sexpr.children(symbol, 'pin')]
+        components.append(['comp', ['ref', props['"Reference"']], ['footprint', props['"Footprint"']],
+                           ['tstamps', sexpr.one(symbol, 'uuid')[1]],
+                           ['sheetpath', ['names', '"/"'], ['tstamps', '"/"']],
+                           ['libsource', ['lib', lib], ['part', name]],
+                           ['units', ['unit', ['name', '"A"'], ['pins', *[['pin', ['num', n]] for n in nums]]]]])
+    nets = ['nets']
+    for code, (name, refs, pin) in enumerate((('ROUTE_A', (1, 2), 1), ('ROUTE_B', (1, 2), 2),
+                                               ('KEEP', (3, 4), 1), ('GND', (5, 6), 1)), 1):
+        nets.append(['net', ['name', name], ['code', str(code)], ['class', 'Default'],
+                     *[['node', ['ref', f'J{ref}'], ['pin', str(pin)]] for ref in refs]])
+    result.extend([components, ['groups'], ['variants'], ['libparts'], ['libraries'], nets])
+    return sexpr.dump(result).encode()
+
+
+def export_erc():
+    finding = dict(type='lib_symbol_issues', description='Example inherited finding', severity='warning',
+                   items=[dict(uuid=field.SYMBOL_UUID, description='J1', pos=dict(x=40.64, y=40.64))])
+    return {'$schema': 'https://schemas.kicad.org/erc.v1.json', 'source': worker.SHEET,
+            'date': '2026-11-28T02:01:00', 'kicad_version': '10.0.8', 'coordinate_units': 'mm',
+            'included_severities': ['error', 'warning', 'exclusion'],
+            'ignored_checks': [dict(key='single_global_label', description='Global label appears once')],
+            'sheets': [dict(uuid_path=field.SHEET_PATH, path='/', violations=[finding])]}
+
+
+class WorkerTests(unittest.TestCase):
+    def setUp(self):
+        # Version-updated syntax fixture. Only real KiCad runs can qualify the native writer and tools.
+        self.raw = (FIXTURE / worker.SHEET).read_bytes().replace(b'(version 20250114)', b'(version 20260306)')
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        trial = self.root / '.runs/trial'
+        trial.mkdir(parents=True, mode=0o700)
+        self.source = trial / 'inspection'
+        self.source.mkdir(mode=0o700)
+        for name in worker.SAVED:
+            (self.source / name).write_bytes((FIXTURE / name).read_bytes())
+        jobs = trial / 'native-jobs'
+        jobs.mkdir(mode=0o700)
+        self.job = jobs / ('1' * 32)
+        self.job.mkdir(mode=0o700)
+        (self.job / 'snapshot.kicad_sch').write_bytes(self.raw)
+        (self.job / 'request.json').write_text(json.dumps(request_for(self.raw)))
+        self.steps = []
+        self.fault = None
+
+    def run_check(self, *, cli=False):
+        with (patch.object(worker.host, 'ROOT', self.root),
+              patch.object(worker, 'native_review_lane', side_effect=lambda _: contextlib.nullcontext()),
+              patch.object(worker, 'tool_identity', return_value={'simulated': 'test'}),
+              patch.object(worker.subprocess, 'run'),
+              patch.object(worker.runner, 'run', side_effect=self.export)):
+            if cli:
+                return worker.main(['--job', str(self.job)])
+            return worker.check(self.job)
+
+    def cli_output(self, call):
+        # The process protocol uses bytes independently of the parent's text encoding.
+        with tempfile.TemporaryFile(mode='w+', encoding='utf-16') as stdout, io.StringIO() as stderr:
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                code = call()
+            stdout.buffer.seek(0)
+            raw = stdout.buffer.read()
+            self.assertEqual(stderr.getvalue(), '')
+        self.assertLessEqual(len(raw), worker.STATUS_LIMIT)
+        self.assertRegex(raw, rb'\A[ -~]+\n\Z')
+        return code, raw
+
+    def export(self, argv, **limits):
+        sheet, out = Path(argv[-1]), Path(argv[-2])
+        self.assertEqual(argv[-3], '--output')
+        self.assertTrue(str(limits['env']['HOME']).startswith(str(self.job)))
+        self.assertEqual(argv[0], '/usr/bin/sandbox-exec')
+        self.assertIn('(deny network*)', argv[argv.index('-p') + 1])
+        self.assertLessEqual(limits['timeout'], 35)
+        self.assertEqual((sheet.parent / (field.PROJECT + '.kicad_pro')).read_bytes(),
+                         (self.source / (field.PROJECT + '.kicad_pro')).read_bytes())
+        self.steps.append(out.name)
+        if 'netlist' in argv:
+            raw = export_netlist(sheet)
+            if self.fault == 'changed_netlist' and sheet.parent.name == 'candidate':
+                raw = raw.replace(b'(name GND)', b'(name DIFFERENT)')
+        else:
+            self.assertIn('--severity-all', argv)
+            report = export_erc()
+            rows = report['sheets'][0]['violations']
+            if self.fault == 'exclusions':
+                rows.append(dict(rows[0]))  # KiCad can list the same finding twice.
+                rows.append(dict(type='pin_to_pin', severity='error', description='Deliberate pin exception',
+                                 items=[dict(uuid=field.PEER_UUID, description='J2 pin 1', pos=dict(x=81.28, y=39.37)),
+                                        dict(uuid=field.SYMBOL_UUID, description='J1 pin 1', pos=dict(x=40.64, y=39.37))],
+                                 excluded=True, comment='Reviewed\nexception'))
+                rows.append(dict(type='pin_to_pin', severity='exclusion', description='Explicit exclusion', items=[]))
+                report['ignored_checks'].append(dict(key='footprint_filter', description='Footprint filter mismatch'))
+            if self.fault == 'clean':
+                rows.clear()
+                report['ignored_checks'].clear()
+            if self.fault == 'blocking_error':
+                rows[0]['severity'] = 'error'
+            if self.fault == 'changed_erc' and sheet.parent.name == 'candidate':
+                report['sheets'][0]['violations'][0]['items'][0]['pos']['x'] += 1
+            if self.fault == 'malformed_item':
+                del report['sheets'][0]['violations'][0]['items'][0]['uuid']
+            if self.fault == 'swapped_report' and sheet.parent.name == 'candidate':
+                (out.parent / 'source-erc.json').write_text('{}')
+            raw = json.dumps(report).encode()
+        out.write_bytes(raw)
+        if self.fault == 'cancel':
+            (self.job / 'cancel').touch()
+        if self.fault == 'stale':
+            (self.job / 'request.json').write_bytes(b'{}')
+        if self.fault == 'rules':
+            (sheet.parent / (field.PROJECT + '.kicad_pro')).write_text('{}')
+        if self.fault == 'process':
+            return dict(status='timeout', exit_code=None, cleanup_complete=False, log_truncated=False)
+        return dict(status='success', exit_code=0, cleanup_complete=True, log_truncated=False)
+
+    def test_only_one_coordinate_byte_range_changes(self):
+        literal = '; μ (property "Reference" "J1" (at 40.64 40.64 0)\n'.encode()
+        raw = literal + self.raw.replace(b'(paper "A4")', b'(paper "A4")  \n')
+        _, candidate, exact = worker.plan(raw, json.dumps(request_for(raw)).encode())
+        self.assertEqual(candidate, literal + raw[len(literal):].replace(AT, EDIT))
+        self.assertEqual(exact['after_sha256'], worker.digest(candidate))
+        _, vertical, _ = worker.plan(raw, json.dumps(request_for(raw, to_iu=[406400, 406399])).encode())
+        self.assertEqual(vertical, literal + raw[len(literal):].replace(AT, AT.replace(b'40.64 0)', b'40.6399 0)')))
+
+    def test_request_rejects_stale_identity_ambiguous_and_unsupported_captures(self):
+        for changes in (dict(snapshot_sha256='0' * 64), dict(sheet_path='/stale'), dict(reference='J2'),
+                        dict(schema=True), dict(to_iu=[406401, 406401]), dict(from_iu=[0, 0])):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                worker.plan(self.raw, json.dumps(request_for(self.raw, **changes)).encode())
+        for changed in (self.raw.replace(b'(version 20260306)', b'(version 20250114)'),
+                        self.raw.replace(b'(paper "A4")', b'(paper "A4") (wire)')):
+            with self.assertRaises(ValueError):
+                worker.plan(changed, json.dumps(request_for(changed)).encode())
+
+    def test_checked_handoff_binds_every_observation_and_saved_input(self):
+        # An unrelated, unsaved field contains a hyperlink and a repeated coordinate string.
+        tree = sexpr.parse(self.raw.decode())
+        peer = field._placed(tree, field.PEER_UUID)
+        description = next(p for p in sexpr.children(peer, 'property') if p[1] == '"Description"')
+        sexpr.one(description, 'effects').append(['href', '"https://example.invalid/40.64"'])
+        self.raw = sexpr.dump(tree).encode()
+        (self.job / 'snapshot.kicad_sch').write_bytes(self.raw)
+        (self.job / 'request.json').write_text(json.dumps(request_for(self.raw)))
+        (self.source / ('~' + worker.SHEET + '.lck')).write_text('owned open editor')
+        result = self.run_check()
+        saved = json.loads((self.job / 'checked-result.json').read_bytes())
+        self.assertEqual(self.steps, ['source-netlist.net', 'source-erc.json', 'candidate-netlist.net', 'candidate-erc.json'])
+        self.assertEqual(saved['saved_inputs_sha256'], worker.SAVED)
+        self.assertEqual(saved['request_sha256'], worker.digest((self.job / 'request.json').read_bytes()))
+        self.assertEqual(saved['snapshot_sha256'], worker.digest(self.raw))
+        self.assertEqual(saved['checked_candidate_sha256'], worker.digest(saved['candidate'].encode()))
+        self.assertEqual(saved['candidate'].encode(), self.raw.replace(AT, EDIT))
+        self.assertEqual(saved['findings']['summary'], '4 nets · 8 terminals · 0 errors · 1 warning · 0 exclusions')
+        self.assertIn('Warning · lib_symbol_issues · Example inherited finding', saved['findings']['details'])
+        self.assertIn(f'J1 · {field.SYMBOL_UUID} · (40.64, 40.64) mm', saved['findings']['details'])
+        for phase in ('source', 'candidate'):
+            state = saved['native'][phase]
+            self.assertEqual(state['observation']['terminals'], 8)
+            self.assertEqual(state['observation']['erc']['sheets'], export_erc()['sheets'])
+            self.assertEqual(state['sha256']['erc'], worker.digest((self.job / 'native' / (phase + '-erc.json')).read_bytes()))
+        self.assertEqual(result['native']['source']['observation'], result['native']['candidate']['observation'])
+        with self.assertRaisesRegex(ValueError, 'fresh job'):
+            self.run_check()
+
+    def test_findings_include_both_exclusion_forms_items_repeats_and_project_ignored_checks(self):
+        self.fault = 'exclusions'
+        self.run_check()
+        findings = json.loads((self.job / 'checked-result.json').read_bytes())['findings']
+        self.assertEqual(findings['summary'], '4 nets · 8 terminals · 0 errors · 2 warnings · 2 exclusions')
+        details = findings['details']
+        self.assertIn(f'Sheet / ({field.SHEET_PATH})', details)
+        self.assertEqual(details.count('Warning · lib_symbol_issues · Example inherited finding'), 2)
+        for line in ('Excluded error · pin_to_pin · Deliberate pin exception',
+                     'Exclusion · pin_to_pin · Explicit exclusion',
+                     f'J2 pin 1 · {field.PEER_UUID} · (81.28, 39.37) mm',
+                     f'J1 pin 1 · {field.SYMBOL_UUID} · (40.64, 39.37) mm',
+                     r'Comment · Reviewed\nexception', 'single_global_label · Global label appears once',
+                     'footprint_filter · Footprint filter mismatch'):
+            self.assertIn(line, details)
+
+    def test_empty_report_has_explicit_zero_counts(self):
+        self.fault = 'clean'
+        findings = self.run_check()['findings']
+        self.assertEqual(findings['summary'], '4 nets · 8 terminals · 0 errors · 0 warnings · 0 exclusions')
+        self.assertIn('No ERC findings.', findings['details'])
+        self.assertIn('No project-ignored ERC checks.', findings['details'])
+
+    def test_unchanged_unexcluded_erc_error_blocks_and_preserves_both_reports(self):
+        self.fault = 'blocking_error'
+        code, record = self.cli_output(lambda: self.run_check(cli=True))
+        self.assertEqual(code, 1)
+        self.assertEqual(record, b'refused This move requires zero active ERC errors. KiCad reported 1 error. '
+                                 b'The source and candidate ERC reports are saved with this check.\n')
+        saved = [(self.job / 'native' / (phase + '-erc.json')).read_bytes() for phase in ('source', 'candidate')]
+        self.assertEqual(saved[0], saved[1])
+        self.assertEqual(json.loads(saved[0])['sheets'][0]['violations'][0]['severity'], 'error')
+        self.assertFalse((self.job / 'checked-result.json').exists())
+
+    def test_cli_digest_binds_original_result_after_published_findings_change(self):
+        original_link = os.link
+        original = []
+
+        def change_published_findings(pending, published, **options):
+            original_link(pending, published, **options)
+            original.append(published.read_bytes())
+            changed = json.loads(original[0])
+            changed['findings']['details'] = 'No warnings.'
+            published.write_bytes(worker._json(changed))
+
+        with patch.object(worker.os, 'link', side_effect=change_published_findings):
+            code, record = self.cli_output(lambda: self.run_check(cli=True))
+        self.assertEqual(code, 0)
+        self.assertEqual(len(original), 1)
+        self.assertEqual(record, ('checked ' + worker.digest(original[0]) + '\n').encode('ascii'))
+        self.assertRegex(record, rb'\Achecked [0-9a-f]{64}\n\Z')
+        changed = (self.job / 'checked-result.json').read_bytes()
+        self.assertNotEqual(worker.digest(changed), worker.digest(original[0]))
+
+    def test_status_records_hide_private_diagnostics_and_unknown_arguments(self):
+        private = '/private/project/secret\r\nchecked ' + 'a' * 64 + ' token=do-not-print\x1b' * 1000
+        command = lambda: worker.main(['--job', str(self.job)])
+        for error, code, expected in (
+            (ValueError(private), 1, b'refused The captured schematic, move request or native reports could not be verified.\n'),
+            (ValueError('passphrase confidential'), 1,
+             b'refused The captured schematic, move request or native reports could not be verified.\n'),
+            (PermissionError(private), 1, b'refused The local schematic check could not complete.\n'),
+            (RuntimeError(private), 1, b'refused The local schematic check could not complete.\n'),
+            (worker.ReviewHeld(private), os.EX_TEMPFAIL,
+             b'held The Mac could not admit this check. Try again when resources are available.\n'),
+            (worker.ReviewHeld('Another engineering check is running.'), os.EX_TEMPFAIL,
+             b'held Another engineering check is running.\n'),
+        ):
+            with self.subTest(error=type(error).__name__), patch.object(worker, 'check', side_effect=error):
+                self.assertEqual(self.cli_output(command), (code, expected))
+        code, record = self.cli_output(lambda: worker.main(['--unexpected', private]))
+        self.assertEqual(code, 1)
+        self.assertTrue(record.startswith(b'refused '))
+        self.assertNotIn(b'secret', record)
+
+    def test_changed_rules_are_refused_before_subprocess(self):
+        (self.source / (field.PROJECT + '.kicad_dru')).symlink_to(self.source / 'missing')
+        with self.assertRaisesRegex(ValueError, 'additional'):
+            self.run_check()
+        self.assertEqual(self.steps, [])
+        self.assertFalse((self.job / 'checked-result.json').exists())
+
+    def test_held_lane_cannot_publish(self):
+        with (patch.object(worker.host, 'ROOT', self.root),
+              patch.object(worker, 'native_review_lane', side_effect=worker.ReviewHeld('busy')),
+              patch.object(worker.runner, 'run') as native, self.assertRaises(worker.ReviewHeld)):
+            worker.check(self.job)
+        native.assert_not_called()
+        self.assertFalse((self.job / 'checked-result.json').exists())
+
+    def test_failed_native_read_or_binding_cannot_publish(self):
+        jobs = self.job.parent
+        faults = ('changed_erc', 'changed_netlist', 'swapped_report', 'malformed_item', 'cancel', 'stale', 'rules', 'process')
+        for index, fault in enumerate(faults, 2):
+            self.fault = fault
+            self.job = jobs / f'{index:032x}'
+            os.mkdir(self.job, 0o700)
+            (self.job / 'snapshot.kicad_sch').write_bytes(self.raw)
+            (self.job / 'request.json').write_text(json.dumps(request_for(self.raw)))
+            with self.subTest(fault=fault), self.assertRaises(ValueError):
+                self.run_check()
+            self.assertFalse((self.job / 'checked-result.json').exists())

@@ -137,41 +137,45 @@
  #include <tools/sch_move_tool.h>
  #include <tools/sch_navigate_tool.h>
  #include <tools/sch_selection_tool.h>
-+#include <widgets/copperpath_native_pane.h>
++#include <widgets/copperpath_schematic_transaction.h>
  #include <tools/sch_find_replace_tool.h>
  #include <trace_helpers.h>
  #include <unordered_set>
-@@ -299,6 +300,29 @@
+@@ -165,6 +166,7 @@
+         m_ercDialog( nullptr ),
+         m_diffSymbolDialog( nullptr ),
+         m_symbolFieldsTableDialog( nullptr ),
++        m_schematicSetupDialog( nullptr ),
+         m_netNavigator( nullptr ),
+         m_netNavigatorFilter( nullptr ),
+         m_netNavigatorFilterValue(),
+@@ -299,6 +301,25 @@
                        .DestroyOnClose( false )
                        .Show( m_show_search ) );
 
++    wxString proofWrites;
++    COPPERPATH_NATIVE::PCB_MOVE_REVIEW::APPLY apply;
++    if( wxGetEnv( wxS( "COPPERPATH_NATIVE_PROOF_WRITES" ), &proofWrites ) && proofWrites == wxS( "1" ) )
++    {
++        apply = [this]( const COPPERPATH_NATIVE::MOVE& move, const COPPERPATH_NATIVE::PCB_CAPTURE& state,
++                        const COPPERPATH_NATIVE::CHECKED_PCB& checked ){
++            return m_schematicSetupDialog ? COPPERPATH_NATIVE::APPLY_RESULT::REFUSED
++                                          : COPPERPATH_NATIVE::ApplySchematicMove( *this, move, state, checked );
++        };
++    }
 +    COPPERPATH_NATIVE::Attach( *this, m_auimgr, *GetCanvas(),
-+        [this]( wxString& aDocument ) -> std::optional<COPPERPATH_NATIVE::SELECTION_FACTS>
-+        {
-+            aDocument = GetScreen() ? Prj().AbsolutePath( GetScreen()->GetFileName() ) : wxString();
-+            auto* tools = GetToolManager();
-+            auto* selection = tools ? tools->GetTool<SCH_SELECTION_TOOL>() : nullptr;
-+
-+            if( !selection || !GetScreen() || selection->GetSelection().Size() != 1 )
-+                return std::nullopt;
-+
-+            auto* symbol = dynamic_cast<SCH_SYMBOL*>( *selection->GetSelection().begin() );
-+
-+            if( !symbol )
-+                return std::nullopt;
-+            const SCH_SHEET_PATH& sheet = GetCurrentSheet();
-+            return COPPERPATH_NATIVE::SELECTION_FACTS{
-+                aDocument, symbol->m_Uuid.AsString(),
-+                wxS( "Symbol " ) + symbol->GetRef( &sheet ), sheet.PathAsString(),
-+                symbol->GetPosition(), symbol->GetBoundingBox(), schIUScale.IU_PER_MM
-+            };
-+        },
-+        [this]() { return GetCanvas() ? GetCanvas()->GetView() : nullptr; } );
++        [this]( wxString& document ){ return COPPERPATH_NATIVE::ReadSchematicReference( *this, document ); },
++        [this](){ return GetCanvas() ? GetCanvas()->GetView() : nullptr; },
++        [this]( const std::string& request ){
++            if( m_schematicSetupDialog )
++                throw COPPERPATH_NATIVE::CAPTURE_REFUSAL( "Close Schematic Setup before checking the open sheet." );
++            return COPPERPATH_NATIVE::CaptureSchematicMove( *this, request );
++        }, std::move( apply ), wxString::FromUTF8( COPPERPATH_NATIVE::SCHEMATIC_RIGHT_REQUEST ) );
 +
      RestoreAuiLayout();
      FinishAUIInitialization();
 
-@@ -593,6 +617,8 @@
+@@ -593,6 +614,8 @@
 
  SCH_EDIT_FRAME::~SCH_EDIT_FRAME()
  {
@@ -180,7 +184,7 @@
      // Ensure that teardowns without doCloseWindow are fully unregistered
      if( m_schematic )
          Kiway().LocalHistory().UnregisterSaver( m_schematic );
-@@ -1107,6 +1133,8 @@
+@@ -1107,6 +1130,8 @@
 
  void SCH_EDIT_FRAME::HardRedraw()
  {
@@ -189,6 +193,16 @@
      SCH_SCREEN* screen = GetCurrentSheet().LastScreen();
 
      for( SCH_ITEM* item : screen->Items() )
+@@ -1134,6 +1159,9 @@
+
+ bool SCH_EDIT_FRAME::canCloseWindow( wxCloseEvent& aEvent )
+ {
++    if( aEvent.CanVeto() && !COPPERPATH_NATIVE::CanClose( m_auimgr ) )
++        return false;
++
+     // Exit interactive editing
+     // Note this this will commit *some* pending changes.  For instance, the SCH_POINT_EDITOR
+     // will cancel any drag currently in progress, but commit all changes from previous drags.
 @@ -1224,6 +1252,8 @@
 
  void SCH_EDIT_FRAME::doCloseWindow()
@@ -207,3 +221,20 @@
      wxCHECK( m_toolManager, /* void */ );
 
      m_toolManager->RunAction( ACTIONS::cancelInteractive );
+--- a/eeschema/eeschema_config.cpp
++++ b/eeschema/eeschema_config.cpp
+@@ -31,6 +31,7 @@
+ #include <project/project_local_settings.h>
+ #include <project/net_settings.h>
+ #include <sch_edit_frame.h>
++#include <widgets/copperpath_native_pane.h>
+ #include <settings/color_settings.h>
+ #include <sch_painter.h>
+ #include <schematic.h>
+@@ -128,5 +129,6 @@
+
+     if( dlg.ShowModal() == wxID_OK )
+     {
++        COPPERPATH_NATIVE::RulesChanged( m_auimgr );
+         // Mark document as modified so that project settings can be saved as part of doc save
+         OnModify();

@@ -1,8 +1,8 @@
 # Requirements and release gates
 
-**Primary native experience.** A dock in the actual KiCad PCB Editor has demonstrated canvas selection, a visible checked proposal, explicit approval, exact Undo and Redo with an unrelated unsaved edit, and fresh native readback. The isolated 10.0.8 macOS proof supports one translation on the prepared board. The earlier companion and saved-project delivery remain available within their tested scopes. The native project-switch, same-selection manual-edit and forced rollback controls remain open. [Patched PCB evidence](evidence/native-pcb-pane-move-undo-001.json) · [Stock PCB hosting](evidence/native-pcb-dock-selection-001.json)
+**Native PCB and schematic foundation verified on one Mac.** In isolated KiCad 10.0.8, selecting J1 in either real editor updates its docked pane. A canvas preview, explicit approval and independent readback qualified two operations on the disposable owned project. PCB moves the selected footprint 0.5 mm. Schematic moves its Reference text 0.5 mm. Native Undo and Redo preserved a different unsaved J2 edit and exactly reproduced the full documents. Board rules and protected copper were preserved. The complete schematic netlist and ERC findings matched. [Build identities and outcomes](evidence/native-editor-two-editor-foundation-001.json)
 
-The actual Schematic Editor still needs its own pane, checks and recovery demonstration. A detached J1 reference-field move already retained the complete native netlist and ERC findings. General installation, additional designs, Windows and independent engineer evaluation remain open. [Schematic file check](evidence/native-schematic-field-readback-001.json) · [Native qualification](docs/native-editor-foundation.md)
+**Safety and remaining scope.** An intervening PCB edit, project switch, cancellation or failed worker revoked approval. A forced rollback restored copper, UUID lookups and native Undo/Redo history. The schematic refused a changed selection and stopped active work. Arbitrary projects, broader in-editor placement and routing, schematic wiring, distribution, Windows and independent engineer use still need evidence. The separately validated saved-project workflow retains its existing scope. [Native qualification](docs/native-editor-foundation.md)
 
 **Selection-aware local requests.** Installed saved-project controls bind
 local placement wording and follow-ups to the actual selection, area and
@@ -10,8 +10,7 @@ existing-copper policy. The frozen PushButtonLed delivery preserved exact
 scope with no CAD corrections. TankSync remains placement-unsupported and
 has useful read-only item context. Separate export, stale refusal and active
 cancellation are verified. The local parser recognizes bounded phrasing.
-Broader model behavior, native docking and general live application keep
-their own verification requirements.
+Broader model behavior and general live application have separate verification requirements.
 [Installed evidence](evidence/product-direct-conversation-001.json)
 
 The master specification, current strategy and owner steering govern. Historical routing superiority remains deferred. The integrated Mac candidate delivered the retained licensed PushButtonLed task in the ordinary workspace. Installed follow-up verified the Finder entry, laptop layout, edited-suggestion round trip and the owned checked move with exact native Undo. General editor writes and independent platform qualification remain separate. [Master specification](MASTER_PROMPT.md) · [Strategy](docs/product-strategy.md) · [Current plan](PLANS.md) · [Licensed delivery](evidence/product-integrated-rc-pushbutton-001.json) · [Installed qualification](evidence/product-integrated-rc-editor-001.json) · [Release gates](docs/experimental-rc.md)
@@ -25,8 +24,7 @@ real supported geometry, part and net inspection, findings and request review
 at both laptop sizes. The frozen licensed output used 13 ordinary actions and
 passed fresh validation, an independent readback and exact protected copper
 checks with warnings retained. The owned controls refused an old review after
-a source change and cancelled active work. Owner visual assessment, docking,
-broader live editing and schematic edits remain separate.
+a source change and cancelled active work. Owner visual assessment and wider live editing remain open. The native arm64 foundation is qualified separately above.
 [Design and limits](docs/design-review-refinement.md) ·
 [Installed evidence](evidence/product-design-review-refinement-001.json)
 

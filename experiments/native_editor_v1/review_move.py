@@ -202,6 +202,11 @@ def main():
         output.write(payload)
     os.link(output.name, job / 'checked-result.json', follow_symlinks=False)
     os.unlink(output.name)
+    # Return the digest of the checked bytes over our private process pipe.
+    # Rereading the file here would let a changed report authenticate itself.
+    record = ('checked ' + hashlib.sha256(payload).hexdigest() + '\n').encode('ascii')
+    if os.write(sys.stdout.fileno(), record) != len(record):
+        parser.exit(1)
 
 
 if __name__ == '__main__':

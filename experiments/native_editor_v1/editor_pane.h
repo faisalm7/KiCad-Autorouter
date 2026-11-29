@@ -49,7 +49,8 @@ public:
     using VIEW = std::function<KIGFX::VIEW*()>;
 
     EDITOR_PANE( wxWindow& aParent, wxWindow& aCanvas, wxString aDocument, READ aRead, VIEW aView,
-                 PCB_MOVE_REVIEW::CAPTURE aCapture, PCB_MOVE_REVIEW::APPLY aApply ) :
+                 PCB_MOVE_REVIEW::CAPTURE aCapture, PCB_MOVE_REVIEW::APPLY aApply,
+                 const wxString& aFieldCommand ) :
             wxPanel( &aParent ),
             m_canvas( aCanvas ),
             m_document( std::move( aDocument ) ),
@@ -68,7 +69,7 @@ public:
         if( aCapture )
         {
             m_move = new PCB_MOVE_REVIEW( *this, std::move( aCapture ),
-                    [this]( const MOVE* aMove ){ return ShowMove( aMove ); }, std::move( aApply ) );
+                    [this]( const MOVE* aMove ){ return ShowMove( aMove ); }, std::move( aApply ), aFieldCommand );
             layout->Add( m_move, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, pad );
         }
         else
@@ -290,7 +291,8 @@ private:
 
 inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas,
                     EDITOR_PANE::READ aRead, EDITOR_PANE::VIEW aView,
-                    PCB_MOVE_REVIEW::CAPTURE aCapture = {}, PCB_MOVE_REVIEW::APPLY aApply = {} )
+                    PCB_MOVE_REVIEW::CAPTURE aCapture = {}, PCB_MOVE_REVIEW::APPLY aApply = {},
+                    const wxString& aFieldCommand = wxEmptyString )
 {
     wxString document;
 
@@ -299,7 +301,7 @@ inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas
         return;
 
     auto* panel = new EDITOR_PANE( aParent, aCanvas, document, std::move( aRead ), std::move( aView ),
-                                  std::move( aCapture ), std::move( aApply ) );
+                                  std::move( aCapture ), std::move( aApply ), aFieldCommand );
     wxAuiPaneInfo info;
     info.Name( PANE_NAME ).Caption( wxS( "Copperpath" ) ).Left().Layer( 1 )
         .MinSize( aParent.FromDIP( wxSize( 230, 128 ) ) )

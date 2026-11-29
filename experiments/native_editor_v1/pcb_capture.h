@@ -197,6 +197,8 @@ inline APPLY_RESULT ApplyPcbMove( PCB_EDIT_FRAME& aFrame, const MOVE& aMove,
     }
 
     BOARD_COMMIT commit( &aFrame );
+    const int undo = aFrame.GetUndoCommandCount(), redo = aFrame.GetRedoCommandCount();
+    const wxString undoName = aFrame.GetUndoActionDescription(), redoName = aFrame.GetRedoActionDescription();
     bool pushing = false;
 
     try
@@ -226,6 +228,8 @@ inline APPLY_RESULT ApplyPcbMove( PCB_EDIT_FRAME& aFrame, const MOVE& aMove,
     {
         commit.Revert();
         return SerializePcb( *live ) == aCaptured.revision.live && FootprintIndexMatches( *live, *selected )
+                && aFrame.GetUndoCommandCount() == undo && aFrame.GetRedoCommandCount() == redo
+                && aFrame.GetUndoActionDescription() == undoName && aFrame.GetRedoActionDescription() == redoName
                 ? APPLY_RESULT::REFUSED : APPLY_RESULT::UNCERTAIN;
     }
     catch( ... )

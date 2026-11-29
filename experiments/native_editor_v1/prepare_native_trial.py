@@ -1,4 +1,4 @@
-"""Prepare a private owned-board trial for the local KiCad source build."""
+"""Prepare an owned PCB or schematic trial for the isolated KiCad editors."""
 
 import argparse
 import json
@@ -18,6 +18,11 @@ SOURCE = ROOT / '.tools/kicad-copperpath-10.0.8'
 WX_CONFIG = ROOT / '.tools/wx-ki-0bb586c9-dev/bin/wx-config'
 CHECKER = Path(__file__).with_name('review_move.py')
 CORE = ROOT / 'experiments/live_editor_v1/probe.py'
+EDITORS = {
+    'pcbnew': ('native-pcb-trial', '.kicad_pcb', CHECKER, CORE),
+    'eeschema': ('native-schematic-trial', '.kicad_sch', Path(__file__).with_name('schematic_check_worker.py'),
+                 Path(__file__).with_name('schematic_field_review.py')),
+}
 PROFILE_DIRS = ('cache', 'config', 'documents', 'third-party', 'inspection', 'tmp')
 
 
@@ -27,17 +32,18 @@ def _private(path):
         raise ValueError('The native trial requires private, owned directories.')
 
 
-def _profile_record(run, runtime):
+def _profile_record(run, runtime, editor='pcbnew'):
     _private(run)
     for directory in PROFILE_DIRS:
         _private(run / directory)
     board, _ = material(run)
-    return dict(schema=1, kind='native-pcb-trial', runtime=runtime,
+    kind, _, checker, core = EDITORS[editor]
+    return dict(schema=1, kind=kind, runtime=runtime,
                 project=gui.source_inventory(board),
                 config=placement_clearance.inventory(run / 'config', max_bytes=512*1024,
                                                      max_files=16, max_entries=24),
-                checker_sha256=provenance.file_digest(CHECKER)[0],
-                core_sha256=provenance.file_digest(CORE)[0])
+                checker_sha256=provenance.file_digest(checker)[0],
+                core_sha256=provenance.file_digest(core)[0])
 
 
 def _validation_runtime(runtime):
@@ -53,9 +59,18 @@ def _validation_runtime(runtime):
                 manifest_sha256=identity['manifest_sha256'])
 
 
-def prepare(run, runtime):
+def _editor_runtime(editor, runtime):
+    if editor == 'eeschema':
+        from .schematic_check_worker import tool_identity
+        return dict(path=str(BUNDLE), native_version='10.0.8', tool_sha256=tool_identity())
+    if editor != 'pcbnew' or runtime is None:
+        raise ValueError('Choose the isolated schematic editor or supply the PCB validation runtime.')
+    return _validation_runtime(runtime)
+
+
+def prepare(run, runtime=None, editor='pcbnew'):
     run = provenance.canonical(checked_run(run))
-    validated = _validation_runtime(runtime)
+    validated = _editor_runtime(editor, runtime)
     _, common = prepare_profile(run)
     (run / 'tmp').mkdir(mode=0o700)
     templates = BUNDLE / 'Contents/SharedSupport/template'
@@ -71,14 +86,16 @@ def prepare(run, runtime):
            else b'(design_block_lib_table (version 7))\n')
     with (common.parent / blocks.name).open('xb') as target:
         target.write(raw)
-    record = _profile_record(run, validated)
+    record = _profile_record(run, validated, editor)
     with (run / 'prepared.json').open('x', encoding='utf-8') as stream:
         json.dump(record, stream, indent=2)
         stream.write('\n')
     return record
 
 
-def _build_files(build):
+def _build_files(build, editor_name='pcbnew'):
+    if editor_name not in EDITORS:
+        raise ValueError('Choose a supported native editor target.')
     build = provenance.canonical(checked_run(build))
     cache = provenance.read_bytes(build / 'CMakeCache.txt').decode('utf-8').splitlines()
     if (f'CMAKE_HOME_DIRECTORY:INTERNAL={SOURCE}' not in cache
@@ -88,8 +105,8 @@ def _build_files(build):
                               check=True, timeout=8, capture_output=True, text=True).stdout.strip()
     if revision != UPSTREAM_REVISION:
         raise ValueError('Use the isolated KiCad 10.0.8 source revision.')
-    editor = build / 'pcbnew/pcbnew.app/Contents/MacOS/pcbnew'
-    module = build / 'kicad/KiCad.app/Contents/PlugIns/_pcbnew.kiface'
+    editor = build / editor_name / (editor_name + '.app') / 'Contents/MacOS' / editor_name
+    module = build / 'kicad/KiCad.app/Contents/PlugIns' / ('_' + editor_name + '.kiface')
     files = {}
     for role, path in (('editor', editor), ('module', module)):
         sha, size = provenance.file_digest(path, 512 * 1024**2)
@@ -118,14 +135,20 @@ def start_editor(run, build, *, stderr=subprocess.DEVNULL):
     _private(run)
     prepared = json.loads(provenance.read_bytes(run / 'prepared.json'),
                           object_pairs_hook=provenance._strict_object)
-    runtime = _validation_runtime(Path(prepared['runtime']['path']))
-    if prepared != _profile_record(run, runtime):
+    matches = [name for name, (kind, *_) in EDITORS.items() if prepared.get('kind') == kind]
+    if len(matches) != 1:
+        raise ValueError('The prepared trial has an unknown editor kind.')
+    editor = matches[0]
+    runtime = _editor_runtime(editor, Path(prepared['runtime']['path']))
+    if prepared != _profile_record(run, runtime, editor):
         raise ValueError('The prepared project, profile or validator changed.')
     launch = run / 'launch.json'
     if os.path.lexists(launch) or os.path.lexists(run / 'native-jobs'):
         raise ValueError('This profile already has a trial. Verify it or prepare a fresh profile.')
-    files = _build_files(build)
+    files = _build_files(build, editor)
     board, _ = material(run)
+    _, suffix, checker, _ = EDITORS[editor]
+    document = board.with_suffix(suffix)
     env = editor_environment(run)
     stock = BUNDLE / 'Contents/SharedSupport'
     # The unbundled editor can initialize embedded Python before KiCad installs
@@ -136,14 +159,14 @@ def start_editor(run, build, *, stderr=subprocess.DEVNULL):
     env['PYTHONHOME'] = str(python_home)
     env.update(KICAD10_FOOTPRINT_DIR=str(stock / 'footprints'), KICAD10_SYMBOL_DIR=str(stock / 'symbols'))
     env.update(TMPDIR=str(run / 'tmp'), KICAD_RUN_FROM_BUILD_DIR='1',
-               COPPERPATH_NATIVE_DOCUMENT=str(board), COPPERPATH_NATIVE_PROOF_WRITES='1',
+               COPPERPATH_NATIVE_DOCUMENT=str(document), COPPERPATH_NATIVE_PROOF_WRITES='1',
                COPPERPATH_NATIVE_PROOF_READBACK='1',
                COPPERPATH_NATIVE_SESSION=str(run), COPPERPATH_NATIVE_PYTHON=sys.executable,
-               COPPERPATH_NATIVE_RUNTIME=runtime['path'], COPPERPATH_NATIVE_CHECKER=str(CHECKER))
+               COPPERPATH_NATIVE_RUNTIME=runtime['path'], COPPERPATH_NATIVE_CHECKER=str(checker))
     with launch.open('x', encoding='utf-8') as stream:
-        receipt = dict(schema=1, status='starting', files=files, project=str(board), runtime=runtime)
+        receipt = dict(schema=1, status='starting', files=files, project=str(document), runtime=runtime)
         try:
-            process = subprocess.Popen([files['editor']['path'], str(board)], cwd=board.parent, env=env,
+            process = subprocess.Popen([files['editor']['path'], str(document)], cwd=document.parent, env=env,
                                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                        stderr=stderr)
             receipt.update(status='launched', pid=process.pid)
@@ -163,6 +186,8 @@ def open_editor(run, build):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run', type=Path)
-    parser.add_argument('--runtime', type=Path, required=True)
+    parser.add_argument('--editor', choices=tuple(EDITORS), default='pcbnew')
+    parser.add_argument('--runtime', type=Path)
     args = parser.parse_args()
-    print(json.dumps(prepare(args.run.absolute(), args.runtime.absolute())))
+    runtime = args.runtime.absolute() if args.runtime else None
+    print(json.dumps(prepare(args.run.absolute(), runtime, args.editor)))

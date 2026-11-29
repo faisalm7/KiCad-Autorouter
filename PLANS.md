@@ -4,17 +4,9 @@ The [November5 strategy](docs/product-strategy.md) governs. Freerouting, reused 
 
 ## In-editor foundation
 
-1. **PCB hosting and selection verified.** In the signed 10.0.8 editor,
-   selecting J1 on the canvas showed its reference and position in the
-   docked Copperpath pane. The original PCB, project and schematic kept
-   their exact hashes after quitting. Reuse this result for read-only
-   hosting. [Measured editor trial](evidence/native-pcb-dock-selection-001.json)
-2. **Checked PCB move and native recovery verified.** The compiled dock previewed and applied one selected move on the owned board. Five independent board captures proved exact Undo, Redo and preservation of another unsaved edit. Stop, Discard, changed selection and a failed worker withheld approval. Keep the original four-field Undo failure. Remaining native fault controls cover a manual edit with the same selection, project switching and forced pre-commit rollback. [Observed workflow](evidence/native-pcb-pane-move-undo-001.json)
-3. **Qualify the schematic pane.** Compile the isolated Eeschema host and the side-effect-free root-sheet writer. Show the selected J1 Reference field and its proposed position in the actual schematic. Recheck saved and unsaved rules, full live sheet identity, netlist and ERC before committing. Verify native Undo and Redo with an unrelated unsaved edit. The detached file trial already preserved all eight terminals, four nets and 12 warnings. [Schematic file check](evidence/native-schematic-field-readback-001.json)
-
-4. **Record the isolated build and walkthrough.** Retain exact source, build
-   and installation identities, real screenshots, measurements and limits.
-   The previous saved-schematic parser work remains a fallback task.
+1. **Verified on the owned project.** Both native KiCad 10.0.8 editors now show a docked pane and a canvas preview. Explicit approval moves one selected footprint or its schematic Reference text. Whole-document readback, native Undo and Redo preserved a different unsaved edit. The bounded PCB controls covered a manual edit with the selection retained, a switch to an identical project and rollback before publication. The schematic controls covered first-open capture, active Stop, changed selection and the exact displayed ERC text. [Measured outcomes and retained failures](evidence/native-editor-two-editor-foundation-001.json)
+2. **Make the two demonstrations accessible from Finder.** Open the appropriate private editor on a fresh owned example, with one launch and no Terminal. Verify the exact build and source, reject concurrent use, and preserve the normal installation. Check both entry points in Launch Services.
+3. **Then improve the next native interaction.** Use the observed experience to select one bounded improvement in preview, request revision or onboarding. Check the changed interaction in its actual editor. Wider live placement, routing, wiring and independent installation have separate acceptance criteria. [Native integration scope](docs/native-editor-foundation.md)
 
 ## Direct, selection-aware request
 
