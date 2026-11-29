@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstdlib>
@@ -13,6 +14,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 #include <sys/stat.h>
 #include <unistd.h>
 #ifdef __APPLE__
@@ -123,6 +125,31 @@ inline fs::path Destination( const fs::path& aSource, const fs::path& aChoice )
     return parent / aSource.stem();
 }
 
+// Only the two installed-era stock prefixes are qualified. Do not interpret
+// aliases, relative filenames or arbitrary version tokens as shipped content.
+inline fs::path StockModelSuffix( const std::string& aName )
+{
+    for( std::string_view prefix : { "${KICAD9_3DMODEL_DIR}/", "${KICAD10_3DMODEL_DIR}/" } )
+    {
+        if( !aName.starts_with( prefix ) )
+            continue;
+        const std::string rest = aName.substr( prefix.size() );
+        const fs::path suffix( rest );
+        const auto supported = { ".step", ".stp", ".stpz", ".step.gz", ".stp.gz", ".wrl", ".wrz", ".iges", ".igs" };
+        Require( !rest.empty() && rest.find_first_of( "$:\\" ) == std::string::npos
+                 && std::none_of( rest.begin(), rest.end(), []( unsigned char c ){ return c < 32 || c == 127; } )
+                 && rest.find( "//" ) == std::string::npos && !suffix.is_absolute()
+                 && suffix.lexically_normal() == suffix && suffix.has_filename()
+                 && suffix.filename() != "." && suffix.filename() != ".."
+                 && suffix.parent_path().has_filename() && suffix.parent_path().parent_path().empty()
+                 && suffix.parent_path().extension() == ".3dshapes"
+                 && std::any_of( supported.begin(), supported.end(), [&]( auto ext ){ return rest.ends_with( ext ); } ),
+                 "A 3D model needs a direct filename in a shipped KiCad model library." );
+        return suffix;
+    }
+    throw std::runtime_error( "A footprint uses a local or external 3D model that this project copy cannot preserve." );
+}
+
 inline FILES SourceFiles( int aDirectory, const std::string& aStem )
 {
     const auto names = Names( aDirectory );
@@ -203,9 +230,14 @@ inline void Publish( const fs::path& aDestination, const FILES& aFiles, VERIFY a
 
 #ifndef COPPERPATH_PROJECT_COPY_FILES_ONLY
 #include "copperpath_pcb_capture.h"
+#include <common.h>
 #include <confirm.h>
 #include <dsnlexer.h>
+#include <filename_resolver.h>
 #include <io/kicad/kicad_io_utils.h>
+#include <project_pcb.h>
+#include <settings/common_settings.h>
+#include <3d_cache/model_substitution_helpers.h>
 
 namespace COPPERPATH_NATIVE::PROJECT_COPY
 {
@@ -285,6 +317,92 @@ inline void CheckMetadata( const fs::path& aBoard, const FILES& aFiles )
     }
 }
 
+inline auto ModelReferences( const BOARD& aBoard )
+{
+    std::map<std::string, std::vector<std::string>> names;
+    for( const FOOTPRINT* fp : aBoard.Footprints() )
+        for( const auto& model : fp->Models() )
+            names[fp->m_Uuid.AsStdString()].push_back( model.m_Filename.ToStdString( wxConvUTF8 ) );
+    return names;
+}
+
+inline void CheckModels( const BOARD& aBoard, PROJECT& aProject, const fs::path& aApp,
+                         const std::string& aOriginal )
+{
+    const auto names = ModelReferences( aBoard );
+    if( aOriginal.find( "${KICAD9_3DMODEL_DIR}" ) != std::string::npos )
+    {
+        PCB_IO_KICAD_SEXPR reader;
+        std::unique_ptr<BOARD_ITEM> item( reader.Parse( wxString::FromUTF8( aOriginal ) ) );
+        const auto* saved = dynamic_cast<const BOARD*>( item.get() );
+        Require( saved && ModelReferences( *saved ) == names,
+                 "The 3D model references differ from the saved legacy PCB. Review those changes in KiCad before copying." );
+    }
+    if( names.empty() )
+        return;
+    const auto stock = aApp / "Contents/Resources/Validation/KiCad.app/Contents/SharedSupport/3dmodels";
+    Require( fs::canonical( stock ) == stock, "The installation's 3D model directory changed." );
+    auto* resolver = PROJECT_PCB::Get3DFilenameResolver( &aProject );
+    Require( resolver, "KiCad could not resolve the installed 3D libraries." );
+    std::set<std::string> checked;
+    std::map<fs::path, MODEL_SUBSTITUTION::STEP_CATALOG> catalogs;
+    for( const auto& [id, references] : names )
+    {
+        for( const auto& name : references )
+        {
+            if( !checked.insert( name ).second )
+                continue;
+            const auto suffix = StockModelSuffix( name );
+            const auto expected = stock / suffix;
+            const auto reference = wxString::FromUTF8( name );
+            const fs::path expanded( ExpandEnvVarSubstitutions( reference, &aProject ).ToStdString( wxConvUTF8 ) );
+            Require( expanded.is_absolute() && Within( expanded.lexically_normal(), aApp )
+                     && fs::canonical( expanded.parent_path() ) == expected.parent_path()
+                     && fs::canonical( expected.parent_path() ) == expected.parent_path()
+                     && expanded.filename() == suffix.filename(),
+                     "The 3D model variable points outside its shipped library. No project copy was made." );
+            const auto resolved = resolver->ResolvePath( reference, aProject.GetProjectPath(), {} );
+            if( !resolved.IsEmpty() )
+            {
+                Require( fs::is_regular_file( expected ) && fs::canonical( expected ) == expected
+                         && fs::canonical( fs::path( resolved.ToStdString( wxConvUTF8 ) ) ) == expected,
+                         "KiCad resolved the 3D model outside its installed stock location." );
+                continue;
+            }
+            // On 10.0.8 the CLI can resolve a missing stock WRL to a STEP with
+            // the same library and filename stem. Never replace the stored URI.
+            Require( MODEL_SUBSTITUTION::IsWrlExtension( reference )
+                     && !fs::exists( fs::symlink_status( expected ) ) && Pgm().GetCommonSettings()
+                     && Pgm().GetCommonSettings()->m_Extra3DSearchDirs.empty(),
+                     "A model is unavailable in the installed library. Restore its dependency before copying this project." );
+            auto replacement = expected;
+            replacement.replace_extension( ".step" );
+            Require( fs::is_regular_file( replacement ) && fs::canonical( replacement ) == replacement,
+                     "The original 3D reference has no exact STEP sibling in its shipped library." );
+            auto [entry, fresh] = catalogs.try_emplace( expected.parent_path() );
+            if( fresh )
+            {
+                // Use the pinned matcher, restricted to this installed library.
+                // Never enumerate the project, user's search folders or the rest of the installation.
+                size_t count = 0;
+                for( const auto& file : fs::directory_iterator( expected.parent_path() ) )
+                    Require( ++count <= 4096 && fs::is_regular_file( file.symlink_status() ),
+                             "This 3D library needs a flat, bounded stock directory for safe WRL resolution." );
+                FILENAME_RESOLVER local;
+                SEARCH_PATH stockLibrary;
+                stockLibrary.m_Alias = wxS( "CopperpathStockLibrary" );
+                stockLibrary.m_Pathvar = wxString::FromUTF8( expected.parent_path().string() );
+                Require( local.UpdatePathList( { stockLibrary } ) && local.GetPaths()->size() == 1,
+                         "The installed 3D library could not be identified." );
+                entry->second.Build( {}, &local );
+            }
+            const auto match = entry->second.FindMatchFor( reference );
+            Require( !match.IsEmpty() && fs::canonical( fs::path( match.ToStdString( wxConvUTF8 ) ) ) == replacement,
+                     "KiCad found a different substitute for this 3D reference. No project copy was made." );
+        }
+    }
+}
+
 inline std::string BoardFile( BOARD& aBoard )
 {
     // The normal board serializer embeds/clears fonts during saving. Admit only
@@ -295,15 +413,6 @@ inline std::string BoardFile( BOARD& aBoard )
     {
         Require( !fp->GetAreFontsEmbedded() && fp->EmbeddedFileMap().empty(),
                  "Embedded footprint files need their original project workflow." );
-        for( const auto& model : fp->Models() )
-        {
-            const std::string name = model.m_Filename.ToStdString( wxConvUTF8 );
-            constexpr std::string_view prefix = "${KICAD10_3DMODEL_DIR}/";
-            const fs::path suffix = name.starts_with( prefix ) ? fs::path( name.substr( prefix.size() ) ) : fs::path();
-            Require( !suffix.empty() && !suffix.is_absolute() && suffix.lexically_normal() == suffix
-                     && *suffix.begin() != ".." && suffix.string().find_first_of( "$:\\" ) == std::string::npos,
-                     "A footprint uses a local or external 3D model that this project copy cannot preserve." );
-        }
     }
     PCB_IO_KICAD_SEXPR writer;
     STRING_FORMATTER output;
@@ -312,6 +421,11 @@ inline std::string BoardFile( BOARD& aBoard )
     KICAD_FORMAT::Prettify( raw );
     Require( !raw.empty() && raw.size() <= LIMIT, "The live PCB exceeds the project-copy limit." );
     return raw;
+}
+
+inline bool ProjectCopyRulesMatch( const PCB_EDIT_FRAME& aFrame )
+{
+    return !LoadedPcbPolicy().routeSettings || LoadedPcbRoutePolicyMatches( aFrame );
 }
 }
 
@@ -327,7 +441,8 @@ inline bool SavePcbReferenceProjectCopy( PCB_EDIT_FRAME& aFrame, const wxString&
         Require( IsPcbReferenceTask() && board && wxGetEnv( wxS( "COPPERPATH_NATIVE_DOCUMENT" ), &original )
                  && original == aFrame.Prj().AbsolutePath( board->GetFileName() )
                  && wxGetEnv( wxS( "COPPERPATH_NATIVE_SESSION" ), &sessionPath )
-                 && wxGetEnv( wxS( "COPPERPATH_NATIVE_RUNTIME" ), &runtimePath ) && LivePcbPolicyMatches( aFrame ),
+                 && wxGetEnv( wxS( "COPPERPATH_NATIVE_RUNTIME" ), &runtimePath ) && LivePcbPolicyMatches( aFrame )
+                 && ProjectCopyRulesMatch( aFrame ),
                  "The project, drawing sheet or design rules changed. Restore the saved settings or reopen the project before copying." );
         const fs::path source( original.ToStdString( wxConvUTF8 ) );
         const fs::path session( sessionPath.ToStdString( wxConvUTF8 ) );
@@ -356,14 +471,17 @@ inline bool SavePcbReferenceProjectCopy( PCB_EDIT_FRAME& aFrame, const wxString&
         Require( !live.empty() && live.size() <= LIMIT, "The open board exceeds the project-copy limit." );
         FILES files = originals;
         const auto name = source.filename().string();
+        CheckModels( *board, aFrame.Prj(), app, originals.at( name ) );
         files.at( name ) = BoardFile( *board );
         Publish( destination, files, [&]( int staged ){
             const auto onDisk = Read( staged, name );
             PCB_IO_KICAD_SEXPR reader;
             std::unique_ptr<BOARD_ITEM> item( reader.Parse( wxString::FromUTF8( onDisk ) ) );
             auto* reread = dynamic_cast<BOARD*>( item.get() );
-            Require( reread && SerializePcb( *reread ) == live, "KiCad could not reproduce the complete live PCB from the staged copy." );
+            Require( reread && ModelReferences( *reread ) == ModelReferences( *board ) && SerializePcb( *reread ) == live,
+                     "KiCad could not reproduce the complete live PCB and its model references from the staged copy." );
             Require( aFrame.GetBoard() == board && SerializePcb( *board ) == live && LivePcbPolicyMatches( aFrame )
+                     && ProjectCopyRulesMatch( aFrame )
                      && PcbProjectDigests( original ) == pins && SourceFiles( sourceDir.fd, stem ) == originals
                      && Read( sessionDir.fd, "session.json", 8192 ) == record,
                      "The board, original files, drawing sheet or project rules changed before publication." );

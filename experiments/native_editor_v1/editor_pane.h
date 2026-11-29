@@ -33,13 +33,14 @@ struct SELECTION_FACTS
     BOX2I bounds;
     double unitsPerMillimetre;
     wxString assignments;
+    wxString routeNet{};
 
     bool SameTarget( const SELECTION_FACTS& aOther ) const
     {
         return document == aOther.document && identity == aOther.identity && label == aOther.label
                && sheet == aOther.sheet && anchor == aOther.anchor
                && bounds.GetOrigin() == aOther.bounds.GetOrigin()
-               && bounds.GetSize() == aOther.bounds.GetSize();
+               && bounds.GetSize() == aOther.bounds.GetSize() && routeNet == aOther.routeNet;
     }
 };
 
@@ -49,11 +50,12 @@ public:
     // The open document remains identifiable when the canvas selection is empty.
     using READ = std::function<std::optional<SELECTION_FACTS>( wxString& )>;
     using VIEW = std::function<KIGFX::VIEW*()>;
+    using ROUTE_DRAW = std::function<std::shared_ptr<KIGFX::VIEW_OVERLAY>( KIGFX::VIEW&, const ROUTE& )>;
 
     EDITOR_PANE( wxWindow& aParent, wxWindow& aCanvas, wxString aDocument, READ aRead, VIEW aView,
                  PCB_MOVE_REVIEW::CAPTURE aCapture, PCB_MOVE_REVIEW::APPLY aApply,
                  const wxString& aFieldCommand, bool aInspectOtherBoards,
-                 std::function<void()> aSaveCopy ) :
+                 std::function<void()> aSaveCopy, PCB_MOVE_REVIEW::ROUTE_APPLY aRouteApply, ROUTE_DRAW aRouteDraw ) :
             wxPanel( &aParent, wxID_ANY ),
             m_canvas( aCanvas ),
             m_document( std::move( aDocument ) ),
@@ -109,7 +111,20 @@ public:
         {
             m_move = new PCB_MOVE_REVIEW( *this, std::move( aCapture ),
                     [this]( const MOVE* aMove ){ return ShowMove( aMove ); }, std::move( aApply ),
-                    aFieldCommand, std::move( aSaveCopy ) );
+                    aFieldCommand, std::move( aSaveCopy ), std::move( aRouteApply ),
+                    [this, draw = std::move( aRouteDraw )]( const ROUTE& route ){
+                        wxString document;
+                        const auto selection = m_read( document );
+                        auto* view = m_view();
+                        if( !draw || !view || !selection || !m_current || document != m_document
+                            || !selection->SameTarget( *m_current ) || selection->document != m_document
+                            || selection->identity.ToStdString() != route.selection )
+                            return false;
+                        m_proposal = draw( *view, route );
+                        m_highlightView = view;
+                        m_canvas.Refresh();
+                        return bool( m_proposal );
+                    } );
             layout->Add( m_move, 1, wxEXPAND );
         }
         else
@@ -293,12 +308,15 @@ private:
         m_locate->Show( m_current.has_value() );
         m_position->Show( m_current.has_value() );
         if( m_move )
-            m_move->SetContext( m_project->GetLabelText(), m_current ? m_current->label : wxString() );
+            m_move->SetContext( m_project->GetLabelText(), m_current ? m_current->label : wxString(),
+                                m_current ? m_current->routeNet : wxString() );
 
         if( m_current )
         {
-            m_selection->SetLabelText( m_current->label );
-            m_selection->SetToolTip( m_current->label );
+            const wxString identity = m_current->routeNet.empty() ? m_current->label
+                    : m_current->label + wxS( " · " ) + m_current->routeNet;
+            m_selection->SetLabelText( identity );
+            m_selection->SetToolTip( identity );
             m_position->SetLabelText( wxString::Format( wxS( "X %s mm   Y %s mm" ),
                 Millimetres( m_current->anchor.x, m_current->unitsPerMillimetre ),
                 Millimetres( m_current->anchor.y, m_current->unitsPerMillimetre ) ) );
@@ -425,7 +443,8 @@ inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas
                     EDITOR_PANE::READ aRead, EDITOR_PANE::VIEW aView,
                     PCB_MOVE_REVIEW::CAPTURE aCapture = {}, PCB_MOVE_REVIEW::APPLY aApply = {},
                     const wxString& aFieldCommand = wxEmptyString, bool aInspectOtherBoards = false,
-                    std::function<void()> aSaveCopy = {} )
+                    std::function<void()> aSaveCopy = {}, PCB_MOVE_REVIEW::ROUTE_APPLY aRouteApply = {},
+                    EDITOR_PANE::ROUTE_DRAW aRouteDraw = {} )
 {
     wxString document;
 
@@ -435,7 +454,8 @@ inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas
 
     auto* panel = new EDITOR_PANE( aParent, aCanvas, document, std::move( aRead ), std::move( aView ),
                                   std::move( aCapture ), std::move( aApply ), aFieldCommand,
-                                  aInspectOtherBoards, std::move( aSaveCopy ) );
+                                  aInspectOtherBoards, std::move( aSaveCopy ), std::move( aRouteApply ),
+                                  std::move( aRouteDraw ) );
     wxAuiPaneInfo info;
     info.Name( PANE_NAME ).Caption( wxS( "Copperpath" ) ).Right().Layer( 1 )
         .MinSize( aParent.FromDIP( wxSize( 268, 140 ) ) )

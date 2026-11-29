@@ -157,6 +157,12 @@ public:
         Reflow( position );
     }
 
+    void SetApplyLabel( ID aId, const wxString& aLabel )
+    {
+        if( aId && aId == m_turns.size() )
+            m_turns.back().applyLabel = aLabel;
+    }
+
     void SetActions( ID aId, unsigned aActions )
     {
         if( aId && aId == m_turns.size() && m_turns.back().mask != aActions )
@@ -320,6 +326,7 @@ private:
         TEXT*                    detail = nullptr;
         wxButton*                disclose = nullptr;
         wxBoxSizer*              actions = nullptr;
+        wxString                 applyLabel;
         std::array<wxButton*, 5> buttons{};
         unsigned                 mask = 0;
         int                      actionWidth = -1;
@@ -374,7 +381,9 @@ private:
             const ACTION action = ACTIONS[i];
             if( ( aMask & action ) && !aTurn.buttons[i] )
             {
-                auto* button = new wxButton( aTurn.box, wxID_ANY, wxString::FromUTF8( LABELS[i] ),
+                const wxString label = action == APPLY && !aTurn.applyLabel.empty()
+                        ? aTurn.applyLabel : wxString::FromUTF8( LABELS[i] );
+                auto* button = new wxButton( aTurn.box, wxID_ANY, label,
                                              wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
                 aTurn.buttons[i] = button;
                 if( action == APPLY )

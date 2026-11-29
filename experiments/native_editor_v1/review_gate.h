@@ -4,8 +4,11 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
+#include <variant>
+#include <vector>
 
 #if defined( __APPLE__ )
 #include <CommonCrypto/CommonDigest.h>
@@ -72,6 +75,46 @@ struct MOVE
     }
 };
 
+inline bool IsPcbRouteRequest( std::string aRequest )
+{
+    for( char& c : aRequest )
+        if( c >= 'A' && c <= 'Z' )
+            c += 'a' - 'A';
+    if( !aRequest.empty() && aRequest.back() == '.' )
+        aRequest.pop_back();
+    return aRequest == "finish gaps" || aRequest == "finish gaps on selected net"
+           || aRequest == "finish gaps on the selected net";
+}
+
+struct ROUTE_SEGMENT
+{
+    std::string uuid, layer;
+    std::array<int, 2> start, end;
+    int width;
+};
+
+struct ROUTE
+{
+    std::string selection, net;
+    std::vector<ROUTE_SEGMENT> segments;
+
+    bool IsAdditiveCopper() const
+    {
+        if( selection.empty() || net.empty() || segments.empty() || segments.size() > 2 )
+            return false;
+        std::set<std::string> ids;
+        for( const auto& s : segments )
+        {
+            if( s.uuid.size() != 36 || s.uuid == selection || !ids.insert( s.uuid ).second
+                || ( s.layer != "F.Cu" && s.layer != "B.Cu" ) || s.width <= 0 || s.start == s.end )
+                return false;
+        }
+        return true;
+    }
+};
+
+using EDIT = std::variant<MOVE, ROUTE>;
+
 // All transitions run on the editor thread. A detached worker has only its
 // ticket and can return findings. The UI supplies the current revision again
 // for every decision, including the exact event that will apply the edit.
@@ -92,12 +135,17 @@ public:
         return aTicket == m_ticket && m_capture && *m_capture == aNow;
     }
 
-    bool Receive( TICKET aTicket, const REVISION& aNow, MOVE aChecked )
+    bool Receive( TICKET aTicket, const REVISION& aNow, EDIT aChecked )
     {
         if( aTicket != m_ticket || !m_capture || m_checked )
             return false;
 
-        if( !IsCurrent( aTicket, aNow ) || aChecked.selection != aNow.selection || !aChecked.IsSmallTranslation() )
+        const bool routeRequest = IsPcbRouteRequest( aNow.request );
+        const auto* move = std::get_if<MOVE>( &aChecked );
+        const bool eligible = move ? !routeRequest && move->selection == aNow.selection && move->IsSmallTranslation()
+                                   : routeRequest && std::get<ROUTE>( aChecked ).selection == aNow.selection
+                                     && std::get<ROUTE>( aChecked ).IsAdditiveCopper();
+        if( !IsCurrent( aTicket, aNow ) || !eligible )
         {
             Invalidate();
             return false;
@@ -107,15 +155,23 @@ public:
         return true;
     }
 
-    std::optional<MOVE> Approve( const REVISION& aNow )
+    std::optional<EDIT> ApproveEdit( const REVISION& aNow )
     {
-        std::optional<MOVE> result;
+        std::optional<EDIT> result;
 
         if( m_capture && *m_capture == aNow && m_checked )
             result = std::move( m_checked );
 
         Invalidate();
         return result;
+    }
+
+    std::optional<MOVE> Approve( const REVISION& aNow )
+    {
+        auto edit = ApproveEdit( aNow );
+        if( edit && std::holds_alternative<MOVE>( *edit ) )
+            return std::get<MOVE>( *edit );
+        return {};
     }
 
     void Invalidate()
@@ -128,6 +184,6 @@ public:
 private:
     TICKET m_ticket = 0;
     std::optional<REVISION> m_capture;
-    std::optional<MOVE> m_checked;
+    std::optional<EDIT> m_checked;
 };
 }

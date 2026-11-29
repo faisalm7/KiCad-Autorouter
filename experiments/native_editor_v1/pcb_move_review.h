@@ -46,6 +46,7 @@ struct PCB_CAPTURE
     std::array<int, 2> from;
     std::string structuredRequest{};
     std::array<int, 2> proposedTo{};
+    std::string refusal{};
 };
 
 struct CHECKED_PCB
@@ -93,14 +94,19 @@ public:
     using CAPTURE = std::function<std::optional<PCB_CAPTURE>( const std::string& )>;
     using PREVIEW = std::function<bool( const MOVE* )>;
     using APPLY = std::function<APPLY_RESULT( const MOVE&, const PCB_CAPTURE&, const CHECKED_PCB& )>;
+    using ROUTE_APPLY = std::function<APPLY_RESULT( const ROUTE&, const PCB_CAPTURE&, const CHECKED_PCB& )>;
+    using ROUTE_PREVIEW = std::function<bool( const ROUTE& )>;
 
     PCB_MOVE_REVIEW( wxWindow& aParent, CAPTURE aCapture, PREVIEW aPreview, APPLY aApply,
                      const wxString& aFieldCommand = wxEmptyString,
-                     std::function<void()> aSaveCopy = {} ) :
+                     std::function<void()> aSaveCopy = {}, ROUTE_APPLY aRouteApply = {},
+                     ROUTE_PREVIEW aRoutePreview = {} ) :
             wxPanel( &aParent ),
             m_capture( std::move( aCapture ) ),
             m_preview( std::move( aPreview ) ),
             m_apply( std::move( aApply ) ),
+            m_routeApply( std::move( aRouteApply ) ),
+            m_routePreview( std::move( aRoutePreview ) ),
             m_fieldCommand( aFieldCommand )
     {
         wxGetEnv( wxS( "COPPERPATH_NATIVE_PYTHON" ), &m_python );
@@ -168,6 +174,17 @@ public:
                                   wxDefaultSize, wxBU_EXACTFIT );
         m_options->SetToolTip( wxS( "Choose a move using direction and distance" ) );
         tools->Add( m_options, 0, wxALIGN_CENTER_VERTICAL );
+        if( m_pcbLabel && m_routeApply )
+        {
+            m_finish = new wxButton( this, wxID_ANY, wxS( "Finish gaps" ), wxDefaultPosition,
+                                     wxDefaultSize, wxBU_EXACTFIT );
+            m_finish->SetToolTip( wxS( "Review new copper for the pad or track selected on the canvas" ) );
+            tools->Add( m_finish, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 4 ) );
+            m_finish->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){
+                m_request->SetValue( wxS( "Finish gaps on the selected net" ) );
+                Begin();
+            } );
+        }
         tools->AddStretchSpacer();
         m_send = new wxButton( this, wxID_ANY, wxS( "Send" ), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
         m_send->SetFont( m_send->GetFont().Bold() );
@@ -248,6 +265,8 @@ public:
         SetSizer( layout );
         m_thread->SetIntroduction( wxS( "Move a reference label" ),
                 m_enabled ? SelectionGuidance() : wxS( "Reopen a complete Copperpath installation to check a move." ) );
+        if( m_pcbLabel && m_routeApply && m_enabled )
+            m_thread->SetIntroduction( wxS( "Work on the open board" ), SelectionGuidance() );
         if( !m_pcbLabel && !IsSchematic() && m_enabled )
             m_thread->SetIntroduction( wxS( "Move a selected component" ), SelectionGuidance() );
         m_request->Bind( wxEVT_TEXT, [this]( wxCommandEvent& ){
@@ -272,9 +291,14 @@ public:
 
     ~PCB_MOVE_REVIEW() override { Stop(); }
 
-    void SetContext( const wxString& project, const wxString& selected )
+    void SetContext( const wxString& project, const wxString& selected, const wxString& routeNet = {} )
     {
         m_context = selected.IsEmpty() ? project : project + wxS( " · " ) + selected;
+        m_hasRouteSelection = !routeNet.empty();
+        if( m_hasRouteSelection )
+            m_context += wxS( " · " ) + routeNet;
+        if( m_finish )
+            m_finish->Enable( m_hasRouteSelection && m_enabled && !m_pid );
     }
 
     void FocusComposer() { m_request->SetFocus(); }
@@ -421,7 +445,11 @@ private:
     wxString SelectionGuidance() const
     {
         if( m_pcbLabel )
+        {
+            if( m_routeApply )
+                return wxS( "Select a pad or track and choose Finish gaps to preview copper on its net. To move a front reference label, select its text and choose Move controls." );
             return wxS( "Select front reference text on the canvas. Try “Move selected left by 0.25 mm”, or choose Move controls. The component and copper stay in place." );
+        }
         if( IsSchematic() )
             return wxS( "Select J1 on this sheet. Try “Move J1 Reference right by 0.25 mm”, or choose Move controls. This local tool moves the text up to 0.5 mm." );
         return wxS( "Select J1 or J2. Try “Move selected right by 0.5 mm”. This local tool checks a single component move." );
@@ -431,6 +459,8 @@ private:
     {
         m_request->Enable( m_enabled );
         m_options->Enable( m_enabled );
+        if( m_finish )
+            m_finish->Enable( m_hasRouteSelection && m_enabled && !m_pid );
         m_send->Show( !m_pid );
         m_send->Enable( m_enabled && !m_pid && m_request->GetValue().find_first_not_of( wxS( " \t\r\n" ) ) != wxString::npos );
         m_stop->Show( m_pid != 0 );
@@ -650,14 +680,15 @@ private:
         std::optional<PCB_CAPTURE> observed;
         try
         {
-            observed = m_capture( "" );
+            const auto& command = m_beforeApply->revision.request;
+            observed = m_capture( IsPcbRouteRequest( command ) ? command : "" );
         }
         catch( const std::exception& )
         {
             ReadbackReply( wxS( "Readback unavailable" ), wxS( "Select the original item on the canvas to check its state." ), false );
             return false;
         }
-        if( !observed )
+        if( !observed || !observed->refusal.empty() )
             ReadbackReply( wxS( "Check current position" ), wxS( "Select the original item to verify the open design." ), false );
         else if( observed->revision.document != m_beforeApply->revision.document
                  || observed->revision.saved != m_beforeApply->revision.saved )
@@ -669,8 +700,9 @@ private:
         else if( observed->revision.selection != m_beforeApply->revision.selection )
             ReadbackReply( wxS( "Check current position" ), wxS( "Select the original item to verify the open design." ), false );
         else if( observed->revision.live == m_beforeApply->revision.live )
-            ReadbackReply( wxS( "Original position restored" ),
-                    wxS( "Verified the complete design from before the move. Other edits present at that time are intact." ), false );
+            ReadbackReply( IsPcbRouteRequest( m_beforeApply->revision.request ) ? wxS( "Original copper restored" )
+                                                                              : wxS( "Original position restored" ),
+                    wxS( "Verified the complete design from before approval, including edits that were already present." ), false );
         else if( !m_afterApply.empty() && observed->revision.live == m_afterApply )
         {
             ReadbackReply( wxS( "Applied in this editor" ), m_appliedMessage, true );
@@ -684,16 +716,16 @@ private:
 
     void Apply()
     {
-        if( !m_planVisible || m_pid || !m_checked || !m_apply
+        if( !m_planVisible || m_pid || !m_checked
             || !m_thread->HasAction( m_turn, CONVERSATION_VIEW::APPLY ) )
             return;
         std::optional<PCB_CAPTURE> now;
         try { now = m_capture( m_command ); } catch( const std::exception& ) {}
-        auto move = now ? m_gate.Approve( now->revision ) : std::nullopt;
+        auto edit = now && now->refusal.empty() ? m_gate.ApproveEdit( now->revision ) : std::nullopt;
         CHECKED_PCB checked = std::move( *m_checked );
         ReleaseProposal();
         m_thread->SetActions( m_turn, 0 );
-        if( !move )
+        if( !edit )
         {
             RestoreDraft();
             m_thread->Reply( m_turn, wxS( "Needs a fresh check" ),
@@ -702,11 +734,14 @@ private:
             return;
         }
 
-        const APPLY_RESULT result = m_apply( *move, *now, checked );
+        const auto* move = std::get_if<MOVE>( &*edit );
+        const auto* route = std::get_if<ROUTE>( &*edit );
+        const APPLY_RESULT result = move && m_apply ? m_apply( *move, *now, checked )
+                : route && m_routeApply ? m_routeApply( *route, *now, checked ) : APPLY_RESULT::REFUSED;
         if( result == APPLY_RESULT::REFUSED )
         {
-            m_thread->Reply( m_turn, wxS( "Move refused" ),
-                    wxS( "KiCad refused the move before committing it. Inspect the selection and revise your request." ),
+            m_thread->Reply( m_turn, route ? wxS( "Copper addition refused" ) : wxS( "Move refused" ),
+                    wxS( "KiCad declined the change before commit. Inspect the selection and revise your request." ),
                     m_details, CONVERSATION_VIEW::REVISE );
             return;
         }
@@ -718,27 +753,29 @@ private:
         {
             m_enabled = false;
             ReadbackReply( wxS( "Check the editor" ),
-                    wxS( "The move could not be confirmed. Select the original item and verify before continuing. Native Undo remains available." ), false );
+                    wxS( "The change could not be confirmed. Select the original item and verify before continuing. Native Undo remains available." ), false );
             UpdateComposer();
             return;
         }
         try
         {
-            auto after = m_capture( "" );
-            if( after && after->revision.document == m_beforeApply->revision.document
+            auto after = m_capture( route ? m_beforeApply->revision.request : "" );
+            if( after && after->refusal.empty() && after->revision.document == m_beforeApply->revision.document
                 && after->revision.selection == m_beforeApply->revision.selection
-                && after->revision.saved == m_beforeApply->revision.saved && after->from == move->to )
+                && after->revision.saved == m_beforeApply->revision.saved
+                && ( route ? after->revision.live != m_beforeApply->revision.live : after->from == move->to ) )
                 m_afterApply = std::move( after->revision.live );
         }
         catch( const std::exception& ) {}
         const double scale = IsSchematic() ? 10000.0 : 1e6;
-        m_appliedMessage = wxString::Format( wxS( "%s moved to X %s, Y %s mm. " ), m_target,
-                Millimetres( move->to[0], scale ), Millimetres( move->to[1], scale ) )
+        m_appliedMessage = ( route ? wxString::Format( wxS( "Added the checked copper to %s. " ), m_target )
+                : wxString::Format( wxS( "%s moved to X %s, Y %s mm. " ), m_target,
+                Millimetres( move->to[0], scale ), Millimetres( move->to[1], scale ) ) )
                 + ( m_save ? wxS( "Save a project copy to keep your changes." )
                            : wxS( "Use KiCad’s Save to keep this session’s example. The bundled original stays protected." ) );
         if( m_afterApply.empty() )
             ReadbackReply( wxS( "Check the editor" ),
-                    wxS( "KiCad committed the move, but its final state could not be read back. Inspect the item before continuing." ), false );
+                    wxS( "KiCad committed the change, but its final state could not be read back. Inspect the design before continuing." ), false );
         else
             ReadbackReply( wxS( "Applied in this editor" ), m_appliedMessage, true );
         if( m_moveControls->IsShown() )
@@ -765,7 +802,9 @@ private:
         m_target.clear();
         m_command.clear();
         auto refuse = [this]( const wxString& why ){
-            m_thread->Reply( m_turn, wxS( "Move needs attention" ), why, {}, CONVERSATION_VIEW::REVISE );
+            m_thread->Reply( m_turn, IsPcbRouteRequest( m_command ) ? wxS( "Routing needs attention" )
+                                                                   : wxS( "Move needs attention" ),
+                             why, {}, CONVERSATION_VIEW::REVISE );
             UpdateComposer();
         };
         if( tooLong )
@@ -805,9 +844,9 @@ private:
             return;
         }
 
-        if( !captured )
+        if( !captured || !captured->refusal.empty() )
         {
-            refuse( SelectionGuidance() );
+            refuse( captured ? wxString::FromUTF8( captured->refusal ) : SelectionGuidance() );
             return;
         }
 
@@ -930,7 +969,8 @@ private:
             }
             m_gate.Invalidate();
             m_thread->Reply( m_jobTurn, expired ? wxS( "Check timed out" )
-                    : code == REVIEW_HELD_EXIT ? wxS( "Check paused" ) : wxS( "Move refused" ),
+                    : code == REVIEW_HELD_EXIT ? wxS( "Check paused" )
+                    : IsPcbRouteRequest( m_command ) ? wxS( "Routing refused" ) : wxS( "Move refused" ),
                     status, {}, CONVERSATION_VIEW::REVISE );
             return;
         }
@@ -939,7 +979,7 @@ private:
         {
             auto fresh = m_capture( m_command );
 
-            if( !fresh )
+            if( !fresh || !fresh->refusal.empty() )
                 throw std::runtime_error( "stale check" );
 
             const auto payload = ReadResult( m_job + wxS( "/checked-result.json" ), 2 * 1024 * 1024 );
@@ -955,6 +995,19 @@ private:
                 sheet ? fresh->revision.live : value.at( "before" ).get<std::string>(),
                 value.at( "candidate" ).get<std::string>()
             };
+            if( details.IsEmpty() || value.at( "schema" ) != 1 || value.at( "status" ) != "checked"
+                || value.at( "request" ).dump() != request
+                || !DigestMatches( request, value.at( "request_sha256" ).get<std::string>() )
+                || !DigestMatches( fresh->revision.live, value.at( "snapshot_sha256" ).get<std::string>() )
+                || !DigestMatches( checked.before, value.at( "checked_before_sha256" ).get<std::string>() )
+                || !DigestMatches( checked.after, value.at( "checked_candidate_sha256" ).get<std::string>() ) )
+                throw std::runtime_error( "the checked board or request has changed" );
+
+            if( !sheet && IsPcbRouteRequest( m_command ) )
+            {
+                ShowCheckedRoute( *fresh, value, std::move( checked ), details );
+                return;
+            }
             MOVE move{ plan.at( sheet ? "symbol_uuid" : "uid" ).get<std::string>(),
                        Position( plan.at( sheet ? "from_iu" : "from_nm" ) ),
                        Position( plan.at( sheet ? "to_iu" : "to_nm" ) ) };
@@ -1009,13 +1062,7 @@ private:
                                             findings.at( "opens" ).get<int>(), findings.at( "warnings" ).get<int>() );
             }
 
-            if( summary.IsEmpty() || details.IsEmpty() || value.at( "schema" ) != 1 || value.at( "status" ) != "checked"
-                || value.at( "request" ).dump() != request
-                || !DigestMatches( request, value.at( "request_sha256" ).get<std::string>() )
-                || !DigestMatches( fresh->revision.live, value.at( "snapshot_sha256" ).get<std::string>() )
-                || !DigestMatches( checked.before, value.at( "checked_before_sha256" ).get<std::string>() )
-                || !DigestMatches( checked.after, value.at( "checked_candidate_sha256" ).get<std::string>() )
-                || move.from != fresh->from || !m_gate.Receive( m_ticket, fresh->revision, move ) )
+            if( summary.IsEmpty() || move.from != fresh->from || !m_gate.Receive( m_ticket, fresh->revision, move ) )
                 throw std::runtime_error( "check no longer matches the selected item" );
 
             if( m_apply )
@@ -1043,9 +1090,50 @@ private:
         }
     }
 
+    void ShowCheckedRoute( const PCB_CAPTURE& aFresh, const nlohmann::json& aResult,
+                           CHECKED_PCB aChecked, const wxString& aDetails )
+    {
+        const auto& context = aResult.at( "request" ).at( "context" );
+        const auto& action = aResult.at( "action" );
+        if( !m_pcbLabel || !m_routeApply || !m_routePreview
+            || context.at( "operation" ) != "pcb.route.finish_gaps"
+            || action.at( "schema" ) != "copperpath.editor-route/1"
+            || action.at( "state" ) != "proposed" || action.at( "requires_editor_approval" ) != true )
+            throw std::runtime_error( "selected-net routing is unavailable" );
+        for( const auto& [key, expected] : context.items() )
+            if( action.at( key ) != expected )
+                throw std::runtime_error( "selected-net scope has changed" );
+
+        ROUTE route{ context.at( "target_id" ).get<std::string>(), context.at( "net" ).get<std::string>(), {} };
+        const auto& segments = action.at( "segments" );
+        if( !segments.is_array() || segments.empty() || segments.size() > 2 )
+            throw std::runtime_error( "no bounded additive route" );
+        for( const auto& segment : segments )
+        {
+            const auto& width = segment.at( "width" );
+            if( !width.is_number_integer() || width <= 0 || width > std::numeric_limits<int>::max() )
+                throw std::runtime_error( "invalid copper width" );
+            route.segments.push_back( { segment.at( "uuid" ).get<std::string>(),
+                    segment.at( "layer" ).get<std::string>(), Position( segment.at( "start" ) ),
+                    Position( segment.at( "end" ) ), width.get<int>() } );
+        }
+        const auto summary = wxString::FromUTF8( aResult.at( "findings" ).at( "summary" ).get<std::string>() );
+        if( summary.empty() || !m_gate.Receive( m_ticket, aFresh.revision, route ) || !m_routePreview( route ) )
+            throw std::runtime_error( "route preview no longer matches this canvas" );
+        m_checked = std::move( aChecked );
+        m_planVisible = true;
+        m_target = wxString::FromUTF8( route.net );
+        m_details = aDetails;
+        m_thread->SetApplyLabel( m_turn, wxS( "Apply copper" ) );
+        m_thread->Reply( m_turn, wxString::Format( wxS( "Preview copper on %s" ), m_target ),
+                         summary, aDetails, CONVERSATION_VIEW::APPLY | CONVERSATION_VIEW::DISCARD | CONVERSATION_VIEW::REVISE );
+    }
+
     CAPTURE             m_capture;
     PREVIEW             m_preview;
     APPLY               m_apply;
+    ROUTE_APPLY         m_routeApply;
+    ROUTE_PREVIEW       m_routePreview;
     const wxString      m_fieldCommand;
     REVIEW_GATE         m_gate;
     std::optional<CHECKED_PCB> m_checked;
@@ -1061,10 +1149,12 @@ private:
     wxTextCtrl*         m_request;
     wxStaticText*       m_notice;
     wxButton*           m_options;
+    wxButton*           m_finish = nullptr;
     wxButton*           m_send;
     wxButton*           m_stop;
     wxPanel*            m_moveControls;
     bool                m_readbackPending = false;
+    bool                m_hasRouteSelection = false;
     bool                m_changedDocument = false;
     wxString            m_python, m_runtime, m_checker, m_session, m_job;
     wxProcess*          m_process = nullptr;

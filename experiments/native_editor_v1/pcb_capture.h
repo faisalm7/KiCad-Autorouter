@@ -9,6 +9,7 @@
 #include <string_view>
 #include <sys/stat.h>
 
+#include <google/protobuf/any.pb.h>
 #include <base_screen.h>
 #include <board.h>
 #include <board_design_settings.h>
@@ -20,6 +21,7 @@
 #include <pcb_track.h>
 #include <pcb_io/kicad_sexpr/pcb_io_kicad_sexpr.h>
 #include <project.h>
+#include <project/net_settings.h>
 #include <string_utils.h>
 #include <tool/tool_manager.h>
 #include <tools/pcb_selection_tool.h>
@@ -47,7 +49,25 @@ struct PCB_CHECK_POLICY
     std::map<int, SEVERITY> severities;
     std::set<wxString> exclusions;
     std::map<wxString, wxString> comments;
+    std::shared_ptr<BOARD_DESIGN_SETTINGS> routeSettings;
+    std::string defaultRouteClass;
 };
+
+// Routing is initially qualified for an unassigned Default netclass. Its
+// serialized board rules are independent of KiCad's mutable shared pointers.
+inline std::string PcbDefaultRouteClass( const BOARD_DESIGN_SETTINGS& aSettings )
+{
+    const auto& nets = aSettings.m_NetSettings;
+    if( !nets || !nets->GetNetclasses().empty() || !nets->GetNetclassLabelAssignments().empty()
+        || !nets->GetNetclassPatternAssignments().empty() )
+        return {};
+    const auto cls = nets->GetDefaultNetclass();
+    if( !cls || cls->GetName() != wxS( "Default" ) || !cls->GetTuningProfile().IsEmpty() )
+        return {};
+    google::protobuf::Any encoded;
+    cls->Serialize( encoded );
+    return encoded.value();
+}
 
 inline PCB_CHECK_POLICY& LoadedPcbPolicy()
 {
@@ -76,6 +96,23 @@ inline void RememberPcbPolicy( const PCB_EDIT_FRAME& aFrame )
     LoadedPcbPolicy() = { &aFrame, board, screen, BASE_SCREEN::m_DrawingSheetFileName,
                           settings.m_DRCSeverities, settings.m_DrcExclusions,
                           settings.m_DrcExclusionComments };
+    auto& loaded = LoadedPcbPolicy();
+    try
+    {
+        loaded.defaultRouteClass = PcbDefaultRouteClass( settings );
+        if( !loaded.defaultRouteClass.empty() )
+        {
+            // The native copy constructor registers against the source project's
+            // settings. Assign to a detached instance to keep inspection read-only.
+            loaded.routeSettings = std::make_shared<BOARD_DESIGN_SETTINGS>( nullptr, "" );
+            *loaded.routeSettings = settings;
+        }
+    }
+    catch( ... )
+    {
+        loaded.routeSettings.reset();
+        loaded.defaultRouteClass.clear();
+    }
 }
 
 inline bool LivePcbPolicyMatches( const PCB_EDIT_FRAME& aFrame )
@@ -88,6 +125,15 @@ inline bool LivePcbPolicyMatches( const PCB_EDIT_FRAME& aFrame )
     const auto& settings = aFrame.GetBoard()->GetDesignSettings();
     return loaded.severities == settings.m_DRCSeverities
            && loaded.exclusions == settings.m_DrcExclusions && loaded.comments == settings.m_DrcExclusionComments;
+}
+
+inline bool LoadedPcbRoutePolicyMatches( const PCB_EDIT_FRAME& aFrame )
+{
+    const auto& loaded = LoadedPcbPolicy();
+    if( !LivePcbPolicyMatches( aFrame ) || !loaded.routeSettings || loaded.defaultRouteClass.empty() )
+        return false;
+    const auto& settings = aFrame.GetBoard()->GetDesignSettings();
+    return settings == *loaded.routeSettings && PcbDefaultRouteClass( settings ) == loaded.defaultRouteClass;
 }
 
 inline FOOTPRINT* ReferenceOwner( BOARD_ITEM* aItem )
@@ -183,8 +229,17 @@ inline std::optional<SELECTION_FACTS> ReadPcbSelection( PCB_EDIT_FRAME& aFrame,
     else
         return std::nullopt;
 
+    wxString routeNet;
+    if( referenceTask && !selector->GetEnteredGroup() && ( item->Type() == PCB_PAD_T || item->Type() == PCB_TRACE_T ) )
+    {
+        auto* connected = static_cast<BOARD_CONNECTED_ITEM*>( item );
+        auto* net = connected->GetNet();
+        if( net && connected->GetNetCode() > 0 && board->FindNet( connected->GetNetCode() ) == net
+            && !net->GetNetname().IsEmpty() )
+            routeNet = PcbLabel( net->GetNetname() );
+    }
     return SELECTION_FACTS{ aDocument, item->m_Uuid.AsString(), label, wxEmptyString,
-            item->GetPosition(), item->GetBoundingBox(), pcbIUScale.IU_PER_MM, assignments };
+            item->GetPosition(), item->GetBoundingBox(), pcbIUScale.IU_PER_MM, assignments, routeNet };
 }
 
 inline std::string SerializePcb( BOARD& aBoard )

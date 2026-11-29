@@ -21,6 +21,11 @@ int main(int argc, char** argv)
     try
     {
         const std::string mode = argv[1];
+        if (mode == "model")
+        {
+            std::cout << StockModelSuffix(argv[2]).string();
+            return 0;
+        }
         const fs::path source = argv[2], choice = argv[3], capture = argv[4];
         const auto dest = Destination(source, choice);
         FD input(open(source.parent_path().c_str(), O_RDONLY | O_DIRECTORY));
@@ -54,6 +59,22 @@ int main(int argc, char** argv)
 
 @unittest.skipUnless(sys.platform == 'darwin', 'Requires macOS exclusive directory publication.')
 class CompleteProjectCopy(unittest.TestCase):
+    def test_only_direct_stock_model_aliases_are_eligible_for_resolution(self):
+        suffix = 'Device.3dshapes/R_0603.wrl'
+        for version in (9, 10):
+            name = '${KICAD' + str(version) + '_3DMODEL_DIR}/' + suffix
+            p = subprocess.run([self.exe, 'model', name, '', ''], capture_output=True, text=True)
+            self.assertEqual((p.returncode, p.stdout), (0, suffix))
+        for name in (suffix, '/tmp/' + suffix, '${MY_MODELS}/' + suffix, '${KIPRJMOD}/' + suffix,
+                     '${KICAD8_3DMODEL_DIR}/' + suffix, '${KICAD9_3DMODEL_DIR}/../' + suffix,
+                     '${KICAD10_3DMODEL_DIR}/Device.3dshapes/../R.step',
+                     '${KICAD9_3DMODEL_DIR}/Device.3dshapes/${CUSTOM}',
+                     '${KICAD9_3DMODEL_DIR}/Device.3dshapes/README.md',
+                     '${KICAD9_3DMODEL_DIR}/Device.3dshapes/folder/R.wrl'):
+            with self.subTest(name=name):
+                p = subprocess.run([self.exe, 'model', name, '', ''], capture_output=True)
+                self.assertEqual(p.returncode, 1)
+
     @classmethod
     def setUpClass(cls):
         cls.compiler_dir = tempfile.TemporaryDirectory()

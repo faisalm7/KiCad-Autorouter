@@ -1,0 +1,370 @@
+"""Propose one additive outer-layer connection on the selected net of a live PCB.
+
+The pinned KiCad source report identifies the gap. One direct or one-bend path
+is checked on a detached, complete editor capture with its actual project rules.
+The editor independently verifies the delta and owns Apply and Undo.
+"""
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+import re
+import uuid
+
+from autorouter import native_action, netclass, sexpr
+from experiments.native_editor_v1 import pcb_label_action as pcb
+from experiments.native_editor_v1 import pcb_label_validation as validation
+
+
+OPERATION = native_action.PCB_FINISH_GAPS
+ROUTE_SCHEMA = 'copperpath.editor-route/1'
+LAYERS = {'F.Cu', 'B.Cu'}
+REFUSE = native_action.SelectionRefusal
+CONTEXT_KEYS = {'operation', 'document', 'instance', 'sheet', 'revision_sha256', 'saved_sha256',
+                'target_id', 'parent_id', 'target_kind', 'net', 'from_iu', 'layer', 'width_iu',
+                'min_width_iu', 'clearance_iu', 'min_clearance_iu', 'netclass'}
+
+
+def _context(project_files, board_name, captured, saved_pcb, request):
+    if (type(request) is not dict or set(request) != {'schema', 'request', 'context'}
+            or request['schema'] != 'copperpath.editor-request/1'
+            or native_action.pcb_request_kind(request['request']) != OPERATION):
+        raise REFUSE('Select one pad or track and request Finish gaps on selected net.')
+    ctx = request['context']
+    if type(ctx) is not dict or ctx.keys() != CONTEXT_KEYS or ctx['operation'] != OPERATION:
+        raise REFUSE('Inspect the selected pad or track again in its editor.')
+    if any(name.endswith('.kicad_dru') for name in project_files):
+        raise REFUSE('This project has a custom rule file. Use the saved-project routing workflow.')
+    doc = ctx['document']
+    if (type(doc) is not str or not Path(doc).is_absolute() or '..' in Path(doc).parts
+            or Path(doc).name != board_name or not board_name.endswith('.kicad_pcb') or ctx['sheet'] is not None
+            or type(ctx['instance']) is not str or not re.fullmatch(re.escape(doc) + r'@[1-9][0-9]{0,19}', ctx['instance'])
+            or ctx['revision_sha256'] != validation._digest(captured)
+            or ctx['saved_sha256'] != {n: validation._digest(b) for n, b in {**project_files, board_name: saved_pcb}.items()}):
+        raise REFUSE('The project, editor or captured board changed. Inspect the current selection again.')
+    if (any(type(ctx[k]) is not str or not validation.UUID.fullmatch(ctx[k]) for k in ('target_id', 'parent_id'))
+            or ctx['parent_id'] == ctx['target_id'] or ctx['target_kind'] not in ('pad', 'track')
+            or ctx['layer'] not in LAYERS or type(ctx['net']) is not str or not ctx['net'].strip()
+            or not ctx['net'].isprintable() or len(ctx['net'].encode()) > 256 or ctx['netclass'] != 'Default'
+            or type(ctx['from_iu']) is not list or len(ctx['from_iu']) != 2
+            or any(type(n) is not int or abs(n) > 2_000_000_000 for n in ctx['from_iu'])):
+        raise REFUSE('Choose one named signal pad or straight track on the active front or back copper layer.')
+    return ctx
+
+
+def _rules(project, ctx):
+    try:
+        if netclass.qualify_project(project)['mode'] != 'single_default':
+            raise ValueError('multiple classes')
+        cls = project['net_settings']['classes'][0]
+        rules = project['board']['design_settings']['rules']
+        dimensions = {'width_iu': cls['track_width'], 'clearance_iu': cls['clearance'],
+                      'min_width_iu': rules['min_track_width'], 'min_clearance_iu': rules['min_clearance']}
+        for key, raw in dimensions.items():
+            nm = netclass._millimetres_to_nm(raw, allow_zero=key.startswith('min_'))
+            if type(ctx[key]) is not int or not 0 <= nm <= 2_000_000_000 or nm != ctx[key]:
+                raise ValueError('live and saved dimensions differ')
+    except (KeyError, ValueError, TypeError) as error:
+        raise REFUSE('Finish gaps requires matching live and saved Default routing rules without custom classes or tuning.') from error
+
+
+def _standard_board(captured):
+    tree = pcb._tree(captured)
+    headers = [sexpr.one(tree, name) for name in ('version', 'generator', 'generator_version')]
+    if not all(headers):
+        raise REFUSE('The open editor did not provide a full board capture.')
+    for fp in sexpr.children(tree, 'footprint'):
+        if fp[2:5] != headers or any(len(sexpr.children(fp, h[0])) != 1 for h in headers):
+            raise REFUSE('The editor capture differs from the supported KiCad clipboard format.')
+        del fp[2:5]
+    return tree
+
+
+def _nm(value):
+    return sexpr.coordinate_units(value, pcb.IU_PER_MM)
+
+
+def _xy(node):
+    if not node or len(node) not in (3, 4):
+        raise REFUSE('A selected-net position or orientation is unavailable.')
+    return _nm(node[1]), _nm(node[2])
+
+
+def _pad_position(fp, pad):
+    pose = sexpr.one(fp, 'at')
+    cx, cy = _xy(pose)
+    x, y = _xy(sexpr.one(pad, 'at'))
+    angle = _nm(pose[3]) % 360_000_000 if len(pose) == 4 else 0
+    rotations = {0: (x, y), 90_000_000: (y, -x), 180_000_000: (-x, -y), 270_000_000: (-y, x)}
+    if (angle not in rotations or pcb._value(fp, 'layer') != 'F.Cu'
+            or pad[2] not in ('smd', 'thru_hole') or pad[3] not in ('rect', 'circle', 'roundrect', 'oval')
+            or sexpr.one(pad, 'padstack') is not None or sexpr.one(pad, 'offset') is not None):
+        raise REFUSE('This connection needs supported centered pads on front footprints at right-angle rotations.')
+    dx, dy = rotations[angle]
+    return cx + dx, cy + dy
+
+
+@dataclass(frozen=True)
+class Contact:
+    kind: str
+    net: str
+    parent: str | None
+    layers: frozenset
+    points: tuple
+    width: int | None
+    net_atom: str | None
+
+
+def _walk(tree):
+    pending = [tree]
+    while pending:
+        row = pending.pop()
+        yield row
+        pending.extend(child for child in row if isinstance(child, list))
+
+
+def _contacts(tree, ctx):
+    ids = set()
+    for row in _walk(tree):
+        if not row:
+            raise REFUSE('A board record is incomplete.')
+        if row[0] == 'uuid':
+            if len(row) != 2 or type(row[1]) is not str:
+                raise REFUSE('An object identity in this board is incomplete.')
+            uid = sexpr.unquote(row[1])
+            if not validation.UUID.fullmatch(uid) or uid in ids:
+                raise REFUSE('Finish gaps needs unique KiCad object identities.')
+            ids.add(uid)
+        if (row[0] in ('zone', 'teardrop', 'net_tie_pad_groups')
+                or row[0] == 'teardrops' and sexpr.one(row, 'enabled') != ['enabled', 'no']
+                or row[0] == 'legacy_teardrops' and row != ['legacy_teardrops', 'no']):
+            raise REFUSE('Boards with zones, rule areas, net ties or active teardrops need the saved-project workflow.')
+    codes = {}
+    for row in sexpr.children(tree, 'net'):
+        if len(row) != 3 or not row[1].isdigit() or row[1] in codes:
+            raise REFUSE('The saved board has an ambiguous net table.')
+        codes[row[1]] = sexpr.unquote(row[2])
+    if len(set(codes.values())) != len(codes):
+        raise REFUSE('The saved board has duplicate net names.')
+    objects = {}
+
+    def add(node, fp=None):
+        uid = pcb._value(node, 'uuid')
+        net = sexpr.one(node, 'net')
+        atom = None
+        name = ''
+        if net:
+            if len(net) == 2 and net[1].startswith('"'):
+                name, atom = sexpr.unquote(net[1]), net[1]
+            elif len(net) in (2, 3) and net[1] in codes:
+                name, atom = codes[net[1]], net[1]
+                if len(net) == 3 and sexpr.unquote(net[2]) != name:
+                    raise REFUSE('The pad net name differs from its saved net assignment.')
+            else:
+                raise REFUSE('A copper item has an unrecognized net assignment.')
+        kind = 'track' if node[0] == 'segment' else node[0]
+        layers, points, width = frozenset(), (), None
+        parent = pcb._value(fp, 'uuid') if fp is not None else None
+        if name == ctx['net']:
+            if kind == 'track':
+                layers = frozenset([pcb._value(node, 'layer')])
+                points = (_xy(sexpr.one(node, 'start')), _xy(sexpr.one(node, 'end')))
+                width = _nm(pcb._value(node, 'width'))
+                if points[0] == points[1] or width <= 0:
+                    raise REFUSE('A track on the selected net has unsupported geometry.')
+            elif kind == 'pad':
+                raw_layers = {sexpr.unquote(x) for x in sexpr.one(node, 'layers', [])[1:]}
+                layers = frozenset(LAYERS if '*.Cu' in raw_layers else LAYERS & raw_layers)
+                if ctx['layer'] in layers:
+                    points = (_pad_position(fp, node),)
+            else:
+                raise REFUSE('This selected net includes a via, arc or custom copper object. Use the saved-project workflow.')
+        objects[uid] = Contact(kind, name, parent, layers, points, width, atom)
+
+    for node in tree[1:]:
+        if type(node) is not list or not node:
+            continue
+        if node[0] in ('segment', 'arc', 'via') or node[0] != 'net' and sexpr.one(node, 'net') is not None:
+            add(node)
+        elif node[0] == 'footprint':
+            for item in node[2:]:
+                if isinstance(item, list) and (item[0] == 'pad' or sexpr.one(item, 'net') is not None):
+                    add(item, node)
+    return objects, ids
+
+
+def _selection(objects, ctx, *, live):
+    item = objects.get(ctx['target_id'])
+    if (item is None or item.kind != ctx['target_kind'] or item.net != ctx['net']
+            or item.kind == 'pad' and item.parent != ctx['parent_id'] or ctx['layer'] not in item.layers):
+        raise REFUSE('The saved project and live selection must identify the same pad or track, net and copper layer.')
+    if live and list(item.points[0]) != ctx['from_iu']:
+        raise REFUSE('The selected pad or track moved. Read the current selection again.')
+
+
+def _on_line(point, start, end):
+    ax, ay = start
+    bx, by = end
+    x, y = point
+    return ((x - ax) * (by - ay) == (y - ay) * (bx - ax)
+            and min(ax, bx) <= x <= max(ax, bx) and min(ay, by) <= y <= max(ay, by))
+
+
+def _gap(source, objects, ctx):
+    matches = []
+    for row in source['unconnected_items']:
+        items = row['items']
+        if len(items) != 2 or any(x['uuid'] not in objects for x in items):
+            raise REFUSE('KiCad reported an open connection whose two objects could not be identified.')
+        names = {objects[x['uuid']].net for x in items}
+        if len(names) != 1 or not next(iter(names)):
+            raise REFUSE('KiCad reported an open connection without a single verified net.')
+        if ctx['net'] in names:
+            matches.append(row)
+    if not matches:
+        raise REFUSE('KiCad found no missing connection on the selected net. Select another unfinished net.')
+    if len(matches) != 1:
+        raise REFUSE('This net has multiple missing connections. Use the saved-project routing workflow.')
+    witness = matches[0]
+    if len({x['uuid'] for x in witness['items']}) != 2:
+        raise REFUSE('The open connection needs two distinct native objects.')
+    return witness
+
+
+def _anchor(uid, objects, witness, source, ctx):
+    obj = objects[uid]
+    if obj.kind not in ('track', 'pad') or ctx['layer'] not in obj.layers:
+        raise REFUSE('Both ends of the missing connection must be pads or straight tracks on the active copper layer.')
+    reported = tuple(_nm(str(witness['pos'][axis])) for axis in ('x', 'y'))
+    if reported != obj.points[0]:
+        raise REFUSE('The native finding and captured board disagree about a gap object position.')
+    if obj.kind == 'pad':
+        return obj.points[0]
+    # KiCad's JSON reports track.GetPosition() (the start), even if its other end
+    # is dangling. Pair the actual dangling finding with proof that the opposite
+    # end already touches a same-net centerline or pad center. Ambiguity refuses.
+    dangling = [row for row in source['violations'] if row['type'] == 'track_dangling'
+                and [item['uuid'] for item in row['items']] == [uid]]
+    if len(dangling) != 1 or dangling[0]['severity'] != 'warning' or dangling[0].get('excluded'):
+        raise REFUSE('KiCad did not identify exactly one dangling track end on this gap.')
+    neighbors = [other for other_id, other in objects.items()
+                 if other_id != uid and other.net == obj.net and ctx['layer'] in other.layers]
+    loose = [p for p in obj.points if not any(
+        _on_line(p, *other.points) if other.kind == 'track' else p == other.points[0] for other in neighbors)]
+    if len(loose) != 1:
+        raise REFUSE('The dangling end of a gap track is ambiguous. Review that connection in KiCad.')
+    return loose[0]
+
+
+def _route(source, objects, ids, ctx):
+    gap = _gap(source, objects, ctx)
+    pair = sorted(gap['items'], key=lambda item: item['uuid'])
+    anchors = [_anchor(item['uuid'], objects, item, source, ctx) for item in pair]
+    a, b = anchors
+    if a == b:
+        raise REFUSE('The reported gap has no distinct centers on this layer.')
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    run = min(abs(dx), abs(dy))
+    path = [a]
+    if run and abs(dx) != abs(dy):
+        # One deterministic 45-degree leg from the first witness, then an axial leg.
+        path.append((a[0] + (run if dx > 0 else -run), a[1] + (run if dy > 0 else -run)))
+    path.append(b)
+    widths = {objects[x['uuid']].width for x in pair if objects[x['uuid']].kind == 'track'}
+    minimum = max(ctx['width_iu'], ctx['min_width_iu'])
+    if len(widths) > 1 or widths and min(widths) < minimum:
+        raise REFUSE('The gap has incompatible existing track widths. Choose routing dimensions in the saved-project workflow.')
+    width = next(iter(widths), minimum)
+    segments = []
+    for start, end in zip(path, path[1:]):
+        for item in objects.values():
+            if item.kind != 'track' or item.net != ctx['net'] or ctx['layer'] not in item.layers:
+                continue
+            # A repair may meet an old endpoint. It never retraces an existing
+            # centerline (a redundant same-net overlap need not be a DRC error).
+            p, q = item.points
+            if (end[0] - start[0]) * (q[1] - p[1]) == (end[1] - start[1]) * (q[0] - p[0]):
+                shared = {v for v in (p, q, start, end) if _on_line(v, p, q) and _on_line(v, start, end)}
+                if len(shared) >= 2:
+                    raise REFUSE('The proposed connection would retrace existing copper. Review this gap manually.')
+        identity = str(uuid.uuid5(uuid.NAMESPACE_OID, validation._canonical(
+            [OPERATION, ctx['revision_sha256'], ctx['net'], ctx['layer'], start, end, width])))
+        if identity in ids:
+            raise REFUSE('A proposed track identity already exists on the board.')
+        segments.append(dict(uuid=identity, start=list(start), end=list(end), layer=ctx['layer'], width=width))
+    return gap, segments, 'existing track width' if widths else 'Default class and board minimum'
+
+
+def _mm(nm):
+    whole, fraction = divmod(abs(nm), 1_000_000)
+    return ('-' if nm < 0 else '') + f'{whole}.{fraction:06}'.rstrip('0').rstrip('.')
+
+
+def _candidate(before, ctx, objects, segments):
+    tree = pcb._tree(before)
+    atom = objects[ctx['target_id']].net_atom
+    added = []
+    for s in segments:
+        node = ['segment', ['start', *map(_mm, s['start'])], ['end', *map(_mm, s['end'])],
+                ['width', _mm(s['width'])], ['layer', '"' + s['layer'] + '"'], ['net', atom], ['uuid', '"' + s['uuid'] + '"']]
+        added.append(node)
+    tree.extend(added)
+    raw = (sexpr.dump(tree) + '\n').encode()
+    restored = pcb._tree(raw)
+    if restored[-len(added):] != added or restored[:-len(added)] != pcb._tree(before):
+        raise REFUSE('The candidate changed an existing board object. No changes were applied.')
+    return raw
+
+
+def _result(source, candidate, witness, ctx):
+    if any(source[k] != candidate[k] for k in ('included_severities', 'ignored_checks', 'schematic_parity')):
+        raise REFUSE('KiCad found a change to the checks, project rules or schematic parity. No routing was applied.')
+    remaining = list(source['unconnected_items'])
+    remaining.remove(witness)
+    if candidate['unconnected_items'] != remaining:
+        raise REFUSE('The route did not close exactly the selected gap while preserving all other missing connections.')
+    ends = {item['uuid'] for item in witness['items']}
+    old = Counter(validation._canonical(row) for row in source['violations'])
+    new = Counter(validation._canonical(row) for row in candidate['violations'])
+    allowed_removed = Counter(validation._canonical(row) for row in source['violations']
+                              if row['type'] == 'track_dangling' and row['severity'] == 'warning'
+                              and len(row['items']) == 1 and row['items'][0]['uuid'] in ends)
+    if new - old or old - new != allowed_removed:
+        raise REFUSE('The route introduced or changed a finding outside the repaired track ends. Review this gap in KiCad.')
+    n, m, warnings = source['opens'], candidate['opens'], candidate['warnings']
+    return dict(opens=m, warnings=warnings, summary=f'Closed one gap on {ctx["net"]}. Board open connections: {n} to {m}. '
+                f'{warnings} warnings remain.', details=validation._details(candidate))
+
+
+def check_route(job, project_files, board_name, captured, saved_pcb, request, *, cli, current):
+    """Return a checked proposal, two complete boards and bound native reports; never Apply."""
+    ctx = _context(project_files, board_name, captured, saved_pcb, request)
+    live = _standard_board(captured)
+    before = (sexpr.dump(live) + '\n').encode()
+    project_file = Path(board_name).with_suffix('.kicad_pro').name
+    project = validation._json(project_files[project_file])
+    _rules(project, ctx)
+    _selection(_contacts(pcb._tree(saved_pcb), ctx)[0], ctx, live=False)
+    objects, ids = _contacts(live, ctx)
+    _selection(objects, ctx, live=True)
+    proposal = {}
+
+    def build(source):
+        validation._check_policy(source, project)
+        witness, segments, width_source = _route(source, objects, ids, ctx)
+        candidate = _candidate(before, ctx, objects, segments)
+        proposal.update(witness=witness, segments=segments, width_source=width_source, candidate=candidate)
+        return candidate
+
+    native = validation.observe_pcb_reports(job, project_files, board_name, before, build, cli=cli, current=current)
+    source, candidate = (native[phase]['normalized'] for phase in ('source', 'candidate'))
+    validation._check_policy(candidate, project)
+    findings = _result(source, candidate, proposal['witness'], ctx)
+    segments = proposal['segments']
+    action = dict(schema=ROUTE_SCHEMA, **ctx, state='proposed', status='proposed', segments=segments,
+                  requires_editor_approval=True)
+    plan = dict(net=ctx['net'], source_opens=source['opens'], remaining_opens=candidate['opens'],
+                witness_ids=[x['uuid'] for x in proposal['witness']['items']], segments=segments,
+                width_source=proposal['width_source'])
+    return dict(before=before, candidate=proposal['candidate'], action=action, plan=plan, findings=findings, native=native)

@@ -9,6 +9,7 @@ import re
 VERSION = 'copperpath.editor-action/1'
 PCB_LABEL = 'pcb.reference.translate'
 SCHEMATIC_LABEL = 'schematic.reference.translate'
+PCB_FINISH_GAPS = 'pcb.route.finish_gaps'
 _LIMITS = {PCB_LABEL: (1_000_000, 1_000_000), SCHEMATIC_LABEL: (10_000, 5_000)}
 _DIRECTIONS = {'left': (-1, 0), 'right': (1, 0), 'up': (0, -1), 'down': (0, 1)}
 _DISTANCE = re.compile(r'(?:0|1)(?:\.\d{1,6})?', re.ASCII)
@@ -20,6 +21,15 @@ _COMMAND = re.compile(
 
 class SelectionRefusal(ValueError):
     """A fixed product explanation that can be shown beside the selected item."""
+
+def pcb_request_kind(text):
+    """Choose the local PCB operation. Selection and Native findings establish eligibility."""
+    if type(text) is not str or len(text.encode()) > 128:
+        raise SelectionRefusal('Enter one request for the current selection.')
+    normalized = ' '.join(text.lower().split()).removesuffix('.')
+    if normalized in ('finish gaps', 'finish gaps on selected net', 'finish gaps on the selected net'):
+        return PCB_FINISH_GAPS
+    return PCB_LABEL
 
 
 def local_intent(text, reference):

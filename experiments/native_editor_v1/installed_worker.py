@@ -16,7 +16,7 @@ if not __package__:
     sys.path.insert(0, str(ROOT))
 
 from autorouter import native_action, provenance
-from experiments.native_editor_v1 import pcb_label_action, pcb_label_validation, resources
+from experiments.native_editor_v1 import pcb_label_action, pcb_label_validation, pcb_route_worker, resources
 
 
 MAX_INPUT = pcb_label_action.MAX_BOARD
@@ -38,7 +38,7 @@ def source_files(board):
     if board.suffix != '.kicad_pcb' or not board.stem or not board.name.isprintable():
         raise native_action.SelectionRefusal('Choose a saved KiCad PCB with its matching project and schematic.')
     if any(os.path.lexists(board.parent / n) for n in ('fp-lib-table','sym-lib-table')):
-        raise native_action.SelectionRefusal('This label check requires the shipped KiCad libraries. Project library tables need separate validation.')
+        raise native_action.SelectionRefusal('This board check requires the shipped KiCad libraries. Project library tables need separate validation.')
     files = {}
     for suffix in ('.kicad_pcb', '.kicad_pro', '.kicad_sch', '.kicad_dru', '.kicad_prl'):
         path = board.with_suffix(suffix)
@@ -84,15 +84,15 @@ def check_pcb(job, config, document, cli, lane):
     if (type(request) is not dict or set(request) != {'schema','request','context'}
             or request['schema'] != 'copperpath.editor-request/1' or type(request['context']) is not dict
             or type(request['request']) is not str or len(request['request'].encode()) > 128):
-        raise native_action.SelectionRefusal('Select a reference and enter a single direction and distance in millimetres.')
+        raise native_action.SelectionRefusal('Enter a short request for the selected board item.')
     context = request['context']
+    operation = native_action.pcb_request_kind(request['request'])
     if (context.get('document') != str(document) or context.get('saved_sha256') != pins
-            or context.get('operation') != native_action.PCB_LABEL or type(context.get('reference')) is not str
+            or context.get('operation') != operation
             or not re.fullmatch(re.escape(str(document)) + r'@[1-9][0-9]{0,19}', str(context.get('instance')))):
         raise native_action.SelectionRefusal('The request and its saved files belong to different editor states.')
     snapshot_path = job / 'snapshot.kicad_pcb'
     captured = provenance.read_bytes(snapshot_path, MAX_INPUT)
-    intent = native_action.local_intent(request['request'], context['reference'])
 
     def current():
         return (not os.path.lexists(job/'cancel') and source_files(document) == files
@@ -100,14 +100,24 @@ def check_pcb(job, config, document, cli, lane):
                 and provenance.read_bytes(snapshot_path,MAX_INPUT) == captured)
 
     with resources.review_lane(job, lane, lambda: resources.measure(job)):
-        action, before, candidate = pcb_label_action.checked_label(captured, files[document.name], context, intent)
-        result = pcb_label_validation.check_label_reports(job,{name:b for name,b in files.items() if name != document.name},
-                                                         document.name,before,candidate,cli=cli,current=current)
+        support = {name: b for name, b in files.items() if name != document.name}
+        if operation == native_action.PCB_FINISH_GAPS:
+            result = pcb_route_worker.check_route(job, support, document.name, captured, files[document.name],
+                                                  request, cli=cli, current=current)
+            before, candidate = result.pop('before'), result.pop('candidate')
+        else:
+            if type(context.get('reference')) is not str:
+                raise native_action.SelectionRefusal('Select the front reference text to check a move.')
+            intent = native_action.local_intent(request['request'], context['reference'])
+            action, before, candidate = pcb_label_action.checked_label(captured, files[document.name], context, intent)
+            result = pcb_label_validation.check_label_reports(job, support, document.name, before, candidate,
+                                                             cli=cli, current=current)
+            result.update(action=action, plan=dict(ref=action['reference'], uid=action['target_id'],
+                                                  from_nm=action['from_iu'], to_nm=action['to_iu']))
         checked = dict(schema=1,status='checked',request=request,request_sha256=digest(raw),
                        snapshot_sha256=digest(captured),checked_before_sha256=digest(before),
                        checked_candidate_sha256=digest(candidate),before=before.decode(),candidate=candidate.decode(),
-                       action=action,plan=dict(ref=action['reference'],uid=action['target_id'],
-                                               from_nm=action['from_iu'],to_nm=action['to_iu']),**result)
+                       **result)
         encoded=(json.dumps(checked,ensure_ascii=False,allow_nan=False,separators=(',',':'))+'\n').encode()
         if len(encoded) > 2*1024**2:
             raise native_action.SelectionRefusal('The checked design exceeds the live review limit. Use the saved-project workflow.')

@@ -1,6 +1,6 @@
-"""Detached KiCad 10.0.8 DRC for a checked PCB Reference-field translation.
+"""Detached KiCad 10.0.8 DRC shared by native PCB actions.
 
-The caller admits the flat project, proves the label-only edit, owns the engineering
+The caller admits the flat project, proves its permitted edit, owns the engineering
 lane and checks freshness again when publishing and applying.
 """
 from __future__ import annotations
@@ -105,7 +105,7 @@ def _sources(project_files, board_name, before, candidate):
         # fallen back to implicit rules. CLI success cannot prove custom rule load.
         rules = b'\n'.join(line.partition(b'#')[0] for line in files[stem + '.kicad_dru'].splitlines())
         if rules.strip() and not re.fullmatch(rb'\s*\(\s*version\s+1\s*\)\s*', rules):
-            raise ValueError('Custom design rules need a verified rule-load check before moving a label.')
+            raise ValueError('Custom design rules need a verified rule-load check for this PCB action.')
     return files
 
 
@@ -114,7 +114,7 @@ def _resource_files(support, before, sheet):
     board = sexpr.parse(before.decode('utf-8'))
     schematic = sexpr.parse(sheet.decode('utf-8'))
     if board[0] != 'kicad_pcb' or schematic[0] != 'kicad_sch' or sexpr.children(schematic, 'sheet'):
-        raise ValueError('The label check requires one PCB and a flat root schematic.')
+        raise ValueError('This check requires one PCB and a flat root schematic.')
     symbols = [sexpr.one(row, 'lib_id') for row in sexpr.children(schematic, 'symbol')]
     if any(not node or len(node) != 2 for node in symbols):
         raise ValueError('A schematic symbol has no identifiable KiCad library source.')
@@ -189,7 +189,7 @@ def _normalized(raw, board_name):
 
 def _check_policy(result, project):
     if result['blocking'] or result['exclusions']:
-        raise ValueError('This label move requires zero blocking and excluded native DRC findings.')
+        raise ValueError('This action requires zero blocking and excluded native DRC findings.')
     required = drc_report.CRITICAL_FINDINGS | {'silk_overlap', 'silk_edge_clearance', 'silk_over_copper'}
     ignored = {row['key'] for row in result['ignored_checks']}
     if ignored & required:
@@ -199,7 +199,7 @@ def _check_policy(result, project):
     if not isinstance(settings, dict) or not isinstance(settings.get('rule_severities', {}), dict):
         raise ValueError('The saved PCB design settings or rule severities are unavailable.')
     if settings.get('drc_exclusions', []):
-        raise ValueError('Saved DRC exclusions need a separate placement check.')
+        raise ValueError('Saved DRC exclusions need separate validation.')
     severities = settings.get('rule_severities', {})
     for key, severity in severities.items():
         if (key not in drc_report.KNOWN_CHECKS or severity not in ('error', 'warning', 'ignore')
@@ -211,7 +211,7 @@ def _check_policy(result, project):
             if (kind not in drc_report.KNOWN_CHECKS or kind == 'lib_footprint_issues'
                     or section != 'unconnected_items' and kind in drc_report.CRITICAL_FINDINGS
                     or kind in severities and severities[kind] != row['severity']):
-                raise ValueError('A native library, rule or parity finding needs resolution before moving a label.')
+                raise ValueError('A native library, rule or parity finding needs resolution before editing this board.')
 
 
 def _details(result):
@@ -289,27 +289,31 @@ def _finding_change(source, proposed, before, candidate):
     return 'KiCad reports different findings on the current and proposed boards. Choose another label position.'
 
 
-def check_label_reports(job, project_files, board_name, before: bytes, candidate: bytes, *, cli: Path, current):
-    """Return findings and hash-bound native observations or raise. Never writes the editor project."""
+def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate, *, cli: Path, current):
+    """Check the captured board and one candidate under one lane and deadline.
+
+    A callable may construct the candidate from the actual source observations.
+    Never writes the editor project.
+    """
     job = provenance.canonical(job)
     if not stat.S_ISDIR(job.stat().st_mode) or job.stat().st_uid != os.getuid() or job.stat().st_mode & 0o077:
-        raise ValueError('The native label check needs a private, owned job directory.')
+        raise ValueError('The native PCB check needs a private, owned job directory.')
     deadline = runner.elapsed_time() + 90
 
     def remaining():
         if current() is False:
             raise ValueError('The captured PCB or its project inputs changed during validation.')
         if os.path.lexists(job / 'cancel'):
-            raise ValueError('The PCB label check was cancelled.')
+            raise ValueError('The PCB check was cancelled.')
         left = deadline - runner.elapsed_time()
         if left <= 0:
-            raise ValueError('The PCB label check exceeded its wall-time budget.')
+            raise ValueError('The PCB check exceeded its wall-time budget.')
         return left
 
     remaining()
     tools = tool_identity(cli)
     sandbox_options, sandbox_profile = with_read_denials(SANDBOX)
-    files = _sources(project_files, board_name, before, candidate)
+    files = _sources(project_files, board_name, before, before if callable(candidate) else candidate)
     stem = Path(board_name).stem
     support = provenance.canonical(cli).parents[1] / 'SharedSupport'
     tables, resources = _resource_files(support, before, files[stem + '.kicad_sch'])
@@ -325,8 +329,12 @@ def check_label_reports(job, project_files, board_name, before: bytes, candidate
                   shipped_tables_sha256=dict(TABLES), shipped_libraries_sha256=lib_pins)
     # Re-read every input and immutable output after the candidate process as well.
     bindings = {}
-    for phase, raw in (('source', before), ('candidate', candidate)):
+    for phase in ('source', 'candidate'):
         remaining()
+        if phase == 'candidate' and callable(candidate):
+            candidate = candidate(native['source']['normalized'])
+            _sources(files, board_name, before, candidate)
+        raw = before if phase == 'source' else candidate
         root = work / phase
         root.mkdir(mode=0o700)
         for name in ('inputs', 'config', 'cache', 'home', 'documents', 'third-party', 'tmp'):
@@ -389,12 +397,17 @@ def check_label_reports(job, project_files, board_name, before: bytes, candidate
             or any(provenance.file_digest(support / 'template' / k, 128 * 1024)[0] != pin for k, pin in TABLES.items())):
         raise ValueError('The shipped library or table changed during validation.')
     remaining()
+    if tool_identity(cli) != tools:
+        raise native_action.SelectionRefusal(TOOL_CHANGED)
+    remaining()
+    return native
+
+
+def check_label_reports(job, project_files, board_name, before: bytes, candidate: bytes, *, cli: Path, current):
+    native = observe_pcb_reports(job, project_files, board_name, before, candidate, cli=cli, current=current)
     result = native['candidate']['normalized']
     source = native['source']['normalized']
     if result != source:
-        if tool_identity(cli) != tools:
-            raise native_action.SelectionRefusal(TOOL_CHANGED)
-        remaining()
         raise native_action.SelectionRefusal(_finding_change(source, result, before, candidate))
-    _check_policy(result, _json(files[stem + '.kicad_pro']))
+    _check_policy(result, _json(project_files[Path(board_name).with_suffix('.kicad_pro').name]))
     return dict(findings=dict(opens=result['opens'], warnings=result['warnings'], details=_details(result)), native=native)

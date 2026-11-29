@@ -71,4 +71,29 @@ int main()
     review.Invalidate();
     assert( !review.Receive( ticket, captured, checked ) );
     assert( !review.Approve( captured ) );
+
+    REVISION net = captured;
+    net.request = "Finish gaps on the selected net";
+    const ROUTE copper{ net.selection, "/SIG", { { "96782001-192b-4624-b3ce-dd35c50552fe",
+                        "F.Cu", { 2000000, 2000000 }, { 2000000, 4000000 }, 300000 } } };
+    ticket = review.Begin( net );
+    assert( !review.Receive( ticket, net, checked ) );
+    ticket = review.Begin( captured );
+    assert( !review.Receive( ticket, captured, copper ) );
+    ticket = review.Begin( net );
+    assert( review.Receive( ticket, net, copper ) );
+    auto confirmed = review.ApproveEdit( net );
+    assert( confirmed && std::get<ROUTE>( *confirmed ).net == "/SIG" );
+    assert( !review.ApproveEdit( net ) );
+    for( auto member : { &REVISION::document, &REVISION::selection, &REVISION::live, &REVISION::saved, &REVISION::request } )
+    {
+        auto changed = net;
+        changed.*member += " altered";
+        ticket = review.Begin( net );
+        assert( review.Receive( ticket, net, copper ) && !review.ApproveEdit( changed ) );
+    }
+    auto duplicate = copper;
+    duplicate.segments.push_back( copper.segments.front() );
+    ticket = review.Begin( net );
+    assert( !review.Receive( ticket, net, duplicate ) && !review.ApproveEdit( net ) );
 }
