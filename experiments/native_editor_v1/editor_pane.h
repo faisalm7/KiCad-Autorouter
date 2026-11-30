@@ -57,7 +57,8 @@ public:
                  PCB_MOVE_REVIEW::CAPTURE aCapture, PCB_MOVE_REVIEW::APPLY aApply,
                  const wxString& aFieldCommand, bool aInspectOtherBoards,
                  std::function<void()> aSaveCopy, PCB_MOVE_REVIEW::ROUTE_APPLY aRouteApply, ROUTE_DRAW aRouteDraw,
-                 PCB_MOVE_REVIEW::CIRCUIT_APPLY aCircuitApply, CIRCUIT_DRAW aCircuitDraw ) :
+                 PCB_MOVE_REVIEW::CIRCUIT_APPLY aCircuitApply, CIRCUIT_DRAW aCircuitDraw,
+                 PCB_MOVE_REVIEW::CIRCUIT_SAVE aCircuitSave ) :
             wxPanel( &aParent, wxID_ANY ),
             m_canvas( aCanvas ),
             m_document( std::move( aDocument ) ),
@@ -136,7 +137,7 @@ public:
                         m_highlightView = view;
                         m_canvas.Refresh();
                         return bool( m_proposal );
-                    } );
+                    }, std::move( aCircuitSave ) );
             layout->Add( m_move, 1, wxEXPAND );
         }
         else
@@ -457,7 +458,7 @@ inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas
                     const wxString& aFieldCommand = wxEmptyString, bool aInspectOtherBoards = false,
                     std::function<void()> aSaveCopy = {}, PCB_MOVE_REVIEW::ROUTE_APPLY aRouteApply = {},
                     EDITOR_PANE::ROUTE_DRAW aRouteDraw = {}, PCB_MOVE_REVIEW::CIRCUIT_APPLY aCircuitApply = {},
-                    EDITOR_PANE::CIRCUIT_DRAW aCircuitDraw = {} )
+                    EDITOR_PANE::CIRCUIT_DRAW aCircuitDraw = {}, PCB_MOVE_REVIEW::CIRCUIT_SAVE aCircuitSave = {} )
 {
     wxString document;
 
@@ -468,7 +469,8 @@ inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas
     auto* panel = new EDITOR_PANE( aParent, aCanvas, document, std::move( aRead ), std::move( aView ),
                                   std::move( aCapture ), std::move( aApply ), aFieldCommand,
                                   aInspectOtherBoards, std::move( aSaveCopy ), std::move( aRouteApply ),
-                                  std::move( aRouteDraw ), std::move( aCircuitApply ), std::move( aCircuitDraw ) );
+                                  std::move( aRouteDraw ), std::move( aCircuitApply ), std::move( aCircuitDraw ),
+                                  std::move( aCircuitSave ) );
     wxAuiPaneInfo info;
     info.Name( PANE_NAME ).Caption( wxS( "Copperpath" ) ).Right().Layer( 1 )
         .MinSize( aParent.FromDIP( wxSize( 268, 140 ) ) )

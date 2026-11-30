@@ -10,6 +10,10 @@ import subprocess
 
 
 GIB = 1024**3
+MEMORY_PRESSURE = 'macOS reports memory pressure. Keep this design open and try again when pressure returns to normal.'
+LOW_MEMORY = 'Less than 3 GiB of memory is available. Keep this design open and try again when more memory is available.'
+BUSY_CPU = 'The Mac is busy with other work. Keep this design open and try again when CPU activity settles.'
+UNKNOWN_CAPACITY = 'Could not verify available resources for this check.'
 
 
 class ReviewHeld(ValueError):
@@ -44,7 +48,7 @@ def measure(volume):
         load, cores = os.getloadavg()[0], os.cpu_count()
         space = headroom(volume, GIB, 'In-editor KiCad review')
     except (AttributeError, OSError, subprocess.SubprocessError, ValueError) as error:
-        raise ReviewHeld('Could not verify available resources for this check.') from error
+        raise ReviewHeld(UNKNOWN_CAPACITY) from error
     return dict(passed=pressure == '1' and available >= 3*GIB and cores is not None and load <= cores,
                 memory_pressure=pressure, available_memory_bytes=available, load=load, load_limit=cores,
                 space=space)
@@ -67,5 +71,12 @@ def review_lane(job, lock, sample):
             json.dump(resources, receipt, indent=2)
             receipt.write('\n')
         if not resources['passed']:
-            raise ReviewHeld('This check needs normal memory pressure, 3 GiB available RAM and ordinary CPU load.')
+            if resources.get('memory_pressure') in ('2', '4'):
+                raise ReviewHeld(MEMORY_PRESSURE)
+            if resources.get('available_memory_bytes', 3*GIB) < 3*GIB:
+                raise ReviewHeld(LOW_MEMORY)
+            cores = resources.get('load_limit')
+            if cores is not None and resources.get('load', 0) > cores:
+                raise ReviewHeld(BUSY_CPU)
+            raise ReviewHeld(UNKNOWN_CAPACITY)
         yield

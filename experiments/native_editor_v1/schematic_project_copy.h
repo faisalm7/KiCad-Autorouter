@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#define COPPERPATH_PROJECT_COPY_FILES_ONLY
+#include "copperpath_pcb_project_copy.h"
+#undef COPPERPATH_PROJECT_COPY_FILES_ONLY
+#include "copperpath_review_gate.h"
+#include <nlohmann/json.hpp>
+#ifndef COPPERPATH_SCHEMATIC_COPY_FILES_ONLY
+#include "copperpath_schematic_transaction.h"
+#include <wx/dirdlg.h>
+#endif
+
+namespace COPPERPATH_NATIVE::SCHEMATIC_PROJECT_COPY
+{
+namespace fs = std::filesystem;
+using PROJECT_COPY::FD;
+using PROJECT_COPY::FILES;
+using json = nlohmann::json;
+
+inline void Require( bool ok, const char* message )
+{
+    if( !ok )
+        throw std::runtime_error( message );
+}
+
+#ifndef COPPERPATH_SCHEMATIC_COPY_FILES_ONLY
+inline fs::path ExternalSheet( const fs::path& working )
+{
+    wxString value;
+    if( !wxGetEnv( wxS( "COPPERPATH_NATIVE_SCHEMATIC_ORIGINAL" ), &value ) )
+        return {};
+    fs::path source( value.ToStdString( wxConvUTF8 ) );
+    std::error_code error;
+    Require( source.is_absolute() && source.filename() == working.filename() && source != working
+             && fs::canonical( source, error ) == source && !error,
+             "The original schematic moved or can no longer be identified. Reopen it to continue." );
+    return source;
+}
+#endif
+
+inline FILES PinnedFiles( int directory, const json& pins )
+{
+    FILES files;
+    Require( pins.is_object() && pins.size() >= 2 && pins.size() <= 4, "The saved project file list is incomplete." );
+    for( const auto& [name, hash] : pins.items() )
+    {
+        Require( fs::path( name ).filename() == name && name != "." && name != "..",
+                 "A source member is outside the protected project." );
+        auto bytes = PROJECT_COPY::Read( directory, name );
+        const auto digest = Sha256Hex( bytes );
+        Require( digest.size() == 64 && hash == digest, "The original schematic, project settings or a companion changed. Reopen the current project." );
+        files.emplace( name, std::move( bytes ) );
+    }
+    return files;
+}
+
+// Only copy files belonging to this design. Keep a directly accompanying
+// licence/notice verbatim; another board, local library or opaque sidecar
+// needs its own dependency check, even when the private importer omitted it.
+inline FILES OriginalNotices( const fs::path& original, const json& pins )
+{
+    if( original.empty() )
+        return {};
+    const auto name = original.filename().string(), stem = original.stem().string();
+    const std::set<std::string> design{ name, stem + ".kicad_pro", stem + ".kicad_pcb", stem + ".kicad_prl" };
+    std::error_code error;
+    Require( original.is_absolute() && original.extension() == ".kicad_sch" && fs::canonical( original, error ) == original
+             && !error && pins.contains( name ) && pins.contains( stem + ".kicad_pro" ),
+             "The original sheet or its matching project file is missing." );
+    for( const auto& entry : pins.items() )
+        Require( design.count( entry.key() ), "The original project file list includes a different design." );
+    FD directory( open( original.parent_path().c_str(), O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC ) );
+    Require( directory.fd >= 0, "The original project folder cannot be opened to check its dependencies." );
+    PinnedFiles( directory.fd, pins );
+    const auto members = PROJECT_COPY::Names( directory.fd );
+    static const std::set<std::string> notices{
+        "LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "LICENCE.md", "LICENCE.txt",
+        "COPYING", "COPYING.md", "COPYING.txt", "NOTICE", "NOTICE.md", "NOTICE.txt" };
+    FILES result;
+    for( const auto& name : members )
+    {
+        if( pins.contains( name ) )
+            continue;
+        if( name == ".DS_Store" )
+        {
+            struct stat metadata{};
+            Require( fstatat( directory.fd, name.c_str(), &metadata, AT_SYMLINK_NOFOLLOW ) == 0
+                     && S_ISREG( metadata.st_mode ), "The source Finder metadata is not a regular file." );
+            continue;
+        }
+        if( !notices.count( name ) )
+            throw std::runtime_error( "The original project has an additional file or open-editor lock (" + name
+                                  + "). This checked copy supports one flat project and its license notices." );
+        Require( result.size() < 4, "The source has more license and notice files than this checked export can preserve." );
+        result.emplace( name, PROJECT_COPY::Read( directory.fd, name, 64 * 1024 ) );
+    }
+    struct stat opened{}, named{};
+    Require( !fstat( directory.fd, &opened ) && !lstat( original.parent_path().c_str(), &named )
+             && S_ISDIR( named.st_mode ) && opened.st_dev == named.st_dev && opened.st_ino == named.st_ino
+             && members == PROJECT_COPY::Names( directory.fd ), "The original project folder changed while it was checked." );
+    return result;
+}
+
+inline std::string NoticeIdentity( const FILES& files )
+{
+    json hashes = json::object();
+    for( const auto& [name, bytes] : files )
+        hashes[name] = Sha256Hex( bytes );
+    return hashes.dump();
+}
+
+#ifndef COPPERPATH_SCHEMATIC_COPY_FILES_ONLY
+inline void CheckDependencies( const SCHEMATIC_TRANSACTION_DETAIL::ROOT& root,
+                               const fs::path& sheet, const FILES& files )
+{
+    const std::string stem = sheet.stem().string(), pcb = stem + ".kicad_pcb", project = stem + ".kicad_pro";
+    if( files.count( pcb ) )
+    {
+        // This PCB's original embedded footprint geometry and absence of
+        // linked artwork, models or custom rule files have been audited.
+        Require( Sha256Hex( files.at( pcb ) ) == "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068"
+                 && Sha256Hex( files.at( sheet.filename().string() ) ) == "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c"
+                 && Sha256Hex( files.at( project ) ) == "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+                 "This project's PCB companions and external dependencies have not been verified. Checked export supports the bundled PCB example or a supported schematic-only project." );
+    }
+    else
+    {
+        // Compare the settings which KiCad would take to a different folder,
+        // including file paths, against the installed dependency-free profile.
+        // Absent top-level sections use KiCad defaults. Existing sections
+        // keep their exact bytes. The design filename/root are project-specific.
+        wxString block;
+        Require( wxGetEnv( wxS("COPPERPATH_NATIVE_INDICATOR_BLOCK"), &block ), "The installed design resources are unavailable." );
+        const fs::path blockPath( block.ToStdString(wxConvUTF8) );
+        const auto example = blockPath.parent_path().parent_path().parent_path().parent_path() / "owned-placement-routing" / "source";
+        FD directory( open( example.c_str(), O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC ) );
+        auto profile = PROJECT_COPY::Read( directory.fd, "owned-placement-ordinary.kicad_pro" );
+        Require( Sha256Hex( profile ) == "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+                 "The installed project settings profile could not be verified." );
+        auto expected = json::parse( profile );
+        auto actual = json::parse( files.at( project ) );
+        const auto id = root.sheet->m_Uuid.AsStdString();
+        expected["meta"]["filename"] = project;
+        const auto& sheets = actual.at( "schematic" ).at( "top_level_sheets" );
+        Require( sheets.is_array() && sheets.size() == 1 && sheets.at(0).at("filename") == sheet.filename().string()
+                 && ( sheets.at(0).at("uuid") == id || sheets.at(0).at("uuid") == niluuid.AsStdString() )
+                 && sheets.at(0).at("name") == stem && sheets.at(0).size() == 3,
+                 "The saved project must name this single root sheet. Check the project and schematic names." );
+        expected["schematic"]["top_level_sheets"] = sheets;
+        if( actual.contains( "sheets" ) && actual.at("sheets") == json::array({json::array({id, stem})}) )
+            expected["sheets"] = actual.at("sheets");
+        for( const auto& [section, content] : actual.items() )
+            Require( expected.contains( section ) && expected.at( section ) == content,
+                     "Checked schematic export supports the stock flat-project settings profile. This project has additional settings or a dependency that has not been verified." );
+    }
+
+    // Source/candidate checks already prove every embedded symbol is used
+    // and every newly used stock definition equals the reviewed block.
+    // Check external symbol/footprint/simulation associations as well.
+    const std::map<wxString, wxString> stock{
+        { wxS("Connector_Generic:Conn_01x02"), wxS("Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical") },
+        { wxS("Device:R"), wxS("Resistor_SMD:R_0603_1608Metric") },
+        { wxS("Device:LED"), wxS("LED_SMD:LED_0603_1608Metric") } };
+    for( SCH_ITEM* item : root.screen->Items() )
+    {
+        auto* symbol = dynamic_cast<SCH_SYMBOL*>( item );
+        if( !symbol ) continue;
+        const auto lib = symbol->GetLibId().Format().wx_str();
+        const auto* footprint = symbol->GetField( FIELD_T::FOOTPRINT );
+        const auto found = stock.find( lib );
+        const bool stockPart = found != stock.end() && footprint
+                               && ( footprint->GetText().empty() || footprint->GetText() == found->second );
+        const bool ownedPart = files.count( pcb ) && footprint
+                        && ( ( lib == wxS("OwnedPlacement:Dual") && footprint->GetText() == wxS("owned_placement_dual") )
+                             || ( lib == wxS("OwnedTransport:Terminal") && footprint->GetText() == wxS("owned1007_transport_terminal") ) );
+        Require( stockPart || ownedPart, "A symbol or footprint uses a library outside the verified indicator and companion project. Keep the original libraries with this design." );
+        for( const auto& field : symbol->GetFields() )
+        {
+            const auto name = field.GetName( false );
+            Require( ( name != wxS("Sim.Library") && name != wxS("Spice_Lib_File") ) || field.GetText().empty(),
+                     "A symbol uses an external simulation library. Its transfer has not been verified." );
+        }
+    }
+}
+#endif
+}

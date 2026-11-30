@@ -16,6 +16,8 @@ The project, editor and selected item appear above the thread. The pane understa
 
 **Indicator…** takes a minimum and maximum DC supply and a current ceiling. The proposed circuit uses a two-pin input, a red LED and one of two reviewed resistors. The check covers connector polarity, all six terminal assignments, initial resistor tolerance, existing circuit content and page space. Brightness, connector fit, thermal conditions and service life need engineering review. Compare the proposal on the sheet before using **Add indicator**.
 
+After **Add indicator**, use **Save project copy…** in the same reply and choose a parent folder. Copperpath creates a new project folder and shows its location. This preserves the original project settings, the approved sheet and supported companions. KiCad’s ordinary **File → Save** can expand settings in the private working project. Native **Undo** withdraws the copy action. **Redo** makes it available again after Copperpath verifies the whole sheet. Review any disabled electrical checks under **Show findings**.
+
 For a conversational request, enable **Ask AI** and describe the circuit. **Review request…** shows the exact information proposed for sharing and the cost limit before each send. A follow-up such as “Keep the same supply and reduce the limit to 1.8 mA” requests a fresh calculation and preview. Each conversation allows two consented requests. The dedicated key goes in the masked field. The optional five-minute memory setting covers one follow-up. The **Use controlled replies** label appears only during an offline qualification.
 
 **Enter** adds a line. **Command+Enter** sends. **Stop** cancels a running check. Editing a request or changing the design retires its preview. Review the draft and send it again. Completed and stopped turns remain in the thread while the editor is open.
@@ -26,7 +28,7 @@ Press **F6** on the canvas to focus **Message**. Press **F6** in the composer to
 
 ## Recreate an application from the prepared Mac
 
-The installed conversation edition uses KiCad 10.0.8 on macOS 27.2.1 arm64. Three dependent translation units were rebuilt in each editor from the same shared pane source. Its host verification covered 119 private native images, 805 files, worker Python 3.11.9 and the stock 10.0.8 validator with development paths denied. The table gives the hashes read from this installation. [Installed conversation receipt](../evidence/installed-native-conversation-001.json)
+The current indicator edition and its editor hashes are recorded with the blank and occupied delivery results. The table below identifies the earlier conversation reference used to reproduce the prepared Apple silicon installation. That reference used three rebuilt translation units per editor, 119 private native images, 805 verified files, worker Python 3.11.9 and the stock 10.0.8 validator. [Indicator edition](../evidence/native-assistant-circuit-001.json) · [Earlier conversation receipt](../evidence/installed-native-conversation-001.json)
 
 | Installed component | Installed SHA-256 |
 | --- | --- |

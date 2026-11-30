@@ -26,7 +26,7 @@ from autorouter import provenance, runner, sexpr
 from experiments.native_editor_v1 import prepare_pcb_probe as host
 from experiments.native_editor_v1 import resources
 from experiments.native_editor_v1 import schematic_field_review as field
-from experiments.native_editor_v1.resources import ReviewHeld
+from experiments.native_editor_v1.resources import BUSY_CPU, LOW_MEMORY, MEMORY_PRESSURE, UNKNOWN_CAPACITY, ReviewHeld
 from experiments.native_editor_v1.validation_sandbox import with_read_denials
 
 
@@ -53,7 +53,7 @@ SANDBOX = ('(version 1)(allow default)(deny network*)(deny file-write*)'
 # Only these fixed diagnostics may be copied from an exception to the editor. Other
 # exceptions can include project text, file paths or complete subprocess arguments.
 HELD_REASONS = frozenset({
-    'Could not verify available resources for this check.',
+    UNKNOWN_CAPACITY, BUSY_CPU, LOW_MEMORY, MEMORY_PRESSURE,
     'Could not verify the shared engineering lane.',
     'Another engineering check is running.',
     'This check needs normal memory pressure, 3 GiB available RAM and ordinary CPU load.',
@@ -313,6 +313,8 @@ def _findings(observation):
         lines.extend(('', 'No project-ignored ERC checks.'))
     summary = ' · '.join([count(len(observation['graph']), 'net'), count(observation['terminals'], 'terminal'),
                           *(count(number, kind) for kind, number in counts.items())])
+    if erc['ignored_checks']:
+        summary += ' · ' + count(len(erc['ignored_checks']), 'ERC check') + ' disabled in project'
     return dict(summary=summary, details='\n'.join(lines))
 
 

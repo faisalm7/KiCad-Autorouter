@@ -1,5 +1,6 @@
 """Real macOS directory publication controls. The native editor qualifies PCB reserialization."""
 from hashlib import sha256
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -12,6 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 HARNESS = r"""
 #define COPPERPATH_PROJECT_COPY_FILES_ONLY
 #include "pcb_project_copy.h"
+#ifdef TEST_SCHEMATIC_COPY
+#define COPPERPATH_SCHEMATIC_COPY_FILES_ONLY
+#include "schematic_project_copy.h"
+#endif
 #include <iostream>
 using namespace COPPERPATH_NATIVE::PROJECT_COPY;
 
@@ -27,6 +32,23 @@ int main(int argc, char** argv)
             return 0;
         }
         const fs::path source = argv[2], choice = argv[3], capture = argv[4];
+#ifdef TEST_SCHEMATIC_COPY
+        if (mode == "sheet") {
+            namespace sheet = COPPERPATH_NATIVE::SCHEMATIC_PROJECT_COPY;
+            nlohmann::json pins;
+            std::cin >> pins;
+            FD input(open(source.parent_path().c_str(), O_RDONLY | O_DIRECTORY));
+            FD editor(open(capture.parent_path().c_str(), O_RDONLY | O_DIRECTORY));
+            auto files = sheet::PinnedFiles(input.fd, pins);
+            auto notices = sheet::OriginalNotices(source, pins);
+            files.insert(notices.begin(), notices.end());
+            files.at(source.filename().string()) = Read(editor.fd, capture.filename());
+            Publish(choice/source.stem(), files, [&](int) {
+                Require(sheet::OriginalNotices(source, pins) == notices, "source or notice changed");
+            });
+            return 0;
+        }
+#endif
         const auto dest = Destination(source, choice);
         FD input(open(source.parent_path().c_str(), O_RDONLY | O_DIRECTORY));
         FD manual(open(capture.parent_path().c_str(), O_RDONLY | O_DIRECTORY));
@@ -83,8 +105,16 @@ class CompleteProjectCopy(unittest.TestCase):
         cls.exe = build / 'check-copy'
         source = build / 'check-copy.cpp'
         source.write_text(HARNESS)
+        headers = ROOT / 'experiments/native_editor_v1'
+        json_headers = ROOT / '.tools/kicad-copperpath-10.0.8/thirdparty/nlohmann_json'
+        cls.has_schematic_headers = (json_headers / 'nlohmann/json.hpp').is_file()
+        flags = []
+        if cls.has_schematic_headers:
+            for name in ('review_gate', 'pcb_project_copy'):
+                (build / ('copperpath_' + name + '.h')).symlink_to(headers / (name + '.h'))
+            flags = ['-DTEST_SCHEMATIC_COPY', '-I', str(build), '-I', str(json_headers)]
         subprocess.run(['/usr/bin/clang++', '-std=c++20', '-Wall', '-Wextra', '-Werror', '-I',
-                        str(ROOT / 'experiments/native_editor_v1'), str(source), '-o', str(cls.exe)],
+                        str(headers), *flags, str(source), '-o', str(cls.exe)],
                        check=True, timeout=30, capture_output=True)
 
     def setUp(self):
@@ -160,6 +190,46 @@ class CompleteProjectCopy(unittest.TestCase):
         rules.symlink_to(self.manual)
         self.assertEqual(self.call().returncode, 1)
         self.assertEqual(list(self.parent.iterdir()), [])
+
+    def test_schematic_copy_keeps_exact_companions_and_refuses_changed_dependencies(self):
+        if not self.has_schematic_headers:
+            self.skipTest('Requires the JSON headers from the pinned KiCad source.')
+        origin = self.root / 'Schematic source'
+        origin.mkdir()
+        sheet = origin / 'Indicator.kicad_sch'
+        project = sheet.with_suffix('.kicad_pro')
+        board = sheet.with_suffix('.kicad_pcb')
+        sheet.write_bytes(b'opening sheet')
+        project.write_bytes(b'{"erc":{"rule_severities":{"different_unit_footprint":"error"}}}\n')
+        board.write_bytes(b'existing board with retained routes')
+        notice = origin / 'LICENSE.txt'
+        notice.write_bytes(b'original license')
+        pins = {p.name: sha256(p.read_bytes()).hexdigest() for p in (sheet, project, board)}
+        def deliver(parent):
+            return subprocess.run([self.exe, 'sheet', sheet, parent, self.manual],
+                                  input=json.dumps(pins), capture_output=True, text=True, timeout=10)
+        result = deliver(self.parent)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        target = self.parent / sheet.stem
+        self.assertEqual({f.name: f.read_bytes() for f in target.iterdir()}, {
+            sheet.name: self.manual.read_bytes(), project.name: project.read_bytes(),
+            board.name: board.read_bytes(), notice.name: notice.read_bytes()})
+        self.assertEqual(sheet.read_bytes(), b'opening sheet')
+
+        refused = self.root / 'Refused'
+        refused.mkdir()
+        extra = origin / 'sym-lib-table'
+        extra.write_bytes(b'new project library')
+        self.assertNotEqual(deliver(refused).returncode, 0)
+        extra.unlink()
+        original = project.read_bytes()
+        project.write_bytes(original.replace(b'error', b'ignore'))
+        self.assertNotEqual(deliver(refused).returncode, 0)
+        project.write_bytes(original)
+        notice.unlink()
+        notice.symlink_to(self.manual)
+        self.assertNotEqual(deliver(refused).returncode, 0)
+        self.assertEqual(list(refused.iterdir()), [])
 
     def test_frozen_publisher_population_when_available(self):
         fixture = ROOT / '.data/expansion010/push-button-led'

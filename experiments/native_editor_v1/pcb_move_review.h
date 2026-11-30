@@ -50,6 +50,7 @@ struct PCB_CAPTURE
     std::array<int, 2> proposedTo{};
     std::string refusal{};
     std::string proposedSheet{};
+    std::string sourceNotices{};
 };
 
 struct CHECKED_PCB
@@ -102,12 +103,13 @@ public:
     using ROUTE_PREVIEW = std::function<bool( const ROUTE& )>;
     using CIRCUIT_APPLY = std::function<APPLY_RESULT( const INDICATOR&, const PCB_CAPTURE&, const CHECKED_PCB& )>;
     using CIRCUIT_PREVIEW = std::function<bool( const INDICATOR&, const CHECKED_PCB& )>;
+    using CIRCUIT_SAVE = std::function<wxString( const PCB_CAPTURE&, const std::string&, const std::function<bool()>& )>;
 
     PCB_MOVE_REVIEW( wxWindow& aParent, CAPTURE aCapture, PREVIEW aPreview, APPLY aApply,
                      const wxString& aFieldCommand = wxEmptyString,
                      std::function<void()> aSaveCopy = {}, ROUTE_APPLY aRouteApply = {},
                      ROUTE_PREVIEW aRoutePreview = {}, CIRCUIT_APPLY aCircuitApply = {},
-                     CIRCUIT_PREVIEW aCircuitPreview = {} ) :
+                     CIRCUIT_PREVIEW aCircuitPreview = {}, CIRCUIT_SAVE aCircuitSave = {} ) :
             wxPanel( &aParent ),
             m_capture( std::move( aCapture ) ),
             m_preview( std::move( aPreview ) ),
@@ -116,6 +118,7 @@ public:
             m_routePreview( std::move( aRoutePreview ) ),
             m_circuitApply( std::move( aCircuitApply ) ),
             m_circuitPreview( std::move( aCircuitPreview ) ),
+            m_circuitSave( std::move( aCircuitSave ) ),
             m_fieldCommand( aFieldCommand )
     {
         wxGetEnv( wxS( "COPPERPATH_NATIVE_PYTHON" ), &m_python );
@@ -564,8 +567,13 @@ private:
             return;
         if( action == CONVERSATION_VIEW::VERIFY && id == m_appliedTurn )
             VerifyCurrentBoard();
-        else if( action == CONVERSATION_VIEW::SAVE && id == m_appliedTurn && m_save && VerifyCurrentBoard() )
-            m_save();
+        else if( action == CONVERSATION_VIEW::SAVE && id == m_appliedTurn && VerifyCurrentBoard() )
+        {
+            if( m_beforeApply && IsIndicatorRequest( m_beforeApply->revision.request ) && m_circuitSave )
+                SaveAppliedIndicator( id );
+            else if( m_save )
+                m_save();
+        }
         else if( action == CONVERSATION_VIEW::REVEAL && id == m_appliedTurn && IsSchematic() )
         {
             const wxString folder = m_session + wxS( "/inspection" );
@@ -733,9 +741,45 @@ private:
 
     void ReadbackReply( const wxString& heading, const wxString& body, bool canSave )
     {
+        const bool circuit = m_beforeApply && IsIndicatorRequest( m_beforeApply->revision.request );
+        const bool hasCopy = circuit ? bool( m_circuitSave ) : bool( m_save );
         m_thread->Reply( m_appliedTurn, heading, body, m_appliedDetails,
-                CONVERSATION_VIEW::VERIFY | ( canSave && m_save ? CONVERSATION_VIEW::SAVE : 0 )
-                | ( !m_save && IsSchematic() ? CONVERSATION_VIEW::REVEAL : 0 ) );
+                CONVERSATION_VIEW::VERIFY | ( canSave && hasCopy ? CONVERSATION_VIEW::SAVE : 0 )
+                | ( !hasCopy && IsSchematic() ? CONVERSATION_VIEW::REVEAL : 0 ) );
+    }
+
+    void SaveAppliedIndicator( CONVERSATION_VIEW::ID id )
+    {
+        const PCB_CAPTURE applied = *m_beforeApply;
+        const std::string after = m_afterApply;
+        wxWeakRef<PCB_MOVE_REVIEW> alive( this );
+        const auto current = [&, this]{
+            return alive && !IsBeingDeleted() && !m_pid && m_appliedTurn == id && m_beforeApply
+                   && m_beforeApply->revision == applied.revision && m_beforeApply->sourceNotices == applied.sourceNotices
+                   && m_afterApply == after && !after.empty() && m_beforeApply->proposedSheet == after;
+        };
+        const auto publish = m_circuitSave;
+        try
+        {
+            const wxString path = publish( applied, after, current );
+            if( path.empty() || !current() )
+                return;
+            m_appliedMessage = wxS( "Open this verified copy in KiCad:\n" ) + path
+                             + ( nlohmann::json::parse( applied.revision.saved ).contains(
+                                       std::filesystem::path( path.ToStdString( wxConvUTF8 ) ).stem().string() + ".kicad_pcb" )
+                                ? wxS( "\nThe indicator is on the schematic. The existing PCB and its embedded footprints were copied unchanged. Existing custom symbols are available from the sheet cache." )
+                                : wxS( "\nThe indicator and its checked connections are on the schematic." ) );
+            ReadbackReply( wxS( "Project copy saved" ), m_appliedMessage, true );
+        }
+        catch( const std::exception& failure )
+        {
+            if( current() )
+            {
+                const bool canSave = VerifyCurrentBoard();
+                if( m_appliedTurn == id )
+                    ReadbackReply( wxS( "Project copy needs attention" ), wxString::FromUTF8( failure.what() ), canSave );
+            }
+        }
     }
 
     bool VerifyCurrentBoard()
@@ -748,6 +792,11 @@ private:
             const auto& command = m_beforeApply->revision.request;
             observed = m_capture( IsIndicatorRequest( command ) ? "Inspect indicator context" : IsPcbRouteRequest( command ) ? command : "" );
         }
+        catch( const CAPTURE_REFUSAL& reason )
+        {
+            ReadbackReply( wxS( "Readback unavailable" ), wxString::FromUTF8( reason.what() ), false );
+            return false;
+        }
         catch( const std::exception& )
         {
             ReadbackReply( wxS( "Readback unavailable" ), wxS( "Select the original item on the canvas to check its state." ), false );
@@ -756,7 +805,8 @@ private:
         if( !observed || !observed->refusal.empty() )
             ReadbackReply( wxS( "Check current position" ), wxS( "Select the original item to verify the open design." ), false );
         else if( observed->revision.document != m_beforeApply->revision.document
-                 || observed->revision.saved != m_beforeApply->revision.saved )
+                 || observed->revision.saved != m_beforeApply->revision.saved
+                 || observed->sourceNotices != m_beforeApply->sourceNotices )
         {
             m_thread->Reply( m_appliedTurn, wxS( "Earlier document" ),
                              wxS( "The project or its saved files changed. Inspect the current design before continuing." ), m_appliedDetails );
@@ -831,6 +881,7 @@ private:
             if( after && after->refusal.empty() && after->revision.document == m_beforeApply->revision.document
                 && after->revision.selection == m_beforeApply->revision.selection
                 && after->revision.saved == m_beforeApply->revision.saved
+                && after->sourceNotices == m_beforeApply->sourceNotices
                 && ( circuit ? after->revision.live == checked.after : route ? after->revision.live != m_beforeApply->revision.live : after->from == move->to ) )
                 m_afterApply = std::move( after->revision.live );
         }
@@ -839,7 +890,8 @@ private:
         m_appliedMessage = ( circuit ? wxS( "The checked indicator is on this sheet. " ) : route ? wxString::Format( wxS( "Added the checked copper to %s. " ), m_target )
                 : wxString::Format( wxS( "%s moved to X %s, Y %s mm. " ), m_target,
                 Millimetres( move->to[0], scale ), Millimetres( move->to[1], scale ) ) )
-                + ( m_save ? wxS( "Save a project copy to keep your changes." )
+                + ( circuit && m_circuitSave ? wxS( "Save a project copy to keep this checked sheet with its original project settings." )
+                    : m_save ? wxS( "Save a project copy to keep your changes." )
                            : wxS( "Use KiCad’s Save to keep this working sheet. Show working folder opens its project in Finder." ) );
         if( m_afterApply.empty() )
             ReadbackReply( wxS( "Check the editor" ),
@@ -1481,6 +1533,7 @@ private:
     ROUTE_PREVIEW       m_routePreview;
     CIRCUIT_APPLY       m_circuitApply;
     CIRCUIT_PREVIEW     m_circuitPreview;
+    CIRCUIT_SAVE        m_circuitSave;
     wxCheckBox*         m_useAssistant = nullptr;
     wxButton*           m_indicator = nullptr;
     wxString            m_provider, m_understood, m_intentDetails, m_disclosure;

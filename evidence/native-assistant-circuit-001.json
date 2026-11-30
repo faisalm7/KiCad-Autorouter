@@ -28,7 +28,8 @@
       "stage": "Independent whole-project check after native File > Save",
       "observed": "KiCad saved the reviewed sheet but also rewrote the private working project settings. The independent checker refused the project before final saved ERC and netlist export. The original is intact.",
       "original_project_sha256": "09e1143ed67c20d0dc764abba471d4bf7b69f29ff0cb9c832fc5867b9c7d354a",
-      "working_project_sha256": "1c7c3b36f523fc454efc667e92b9999b76a1bc5da47ae21db1a5a791db22509d"
+      "working_project_sha256": "1c7c3b36f523fc454efc667e92b9999b76a1bc5da47ae21db1a5a791db22509d",
+      "measured_diff": "All 206 original JSON scalar or list values remained. Stock Save added 37 keys at existing object levels, including explicit ERC defaults. The separate-copy path preserves the complete original file bytes."
     }
   ],
   "pcb_regression": {
@@ -92,5 +93,193 @@
       3300
     ],
     "inference": "controlled, two native-pane turns, no provider request"
+  },
+  "verified_separate_delivery": {
+    "edition_sha256": "7634038e29f77b0d47f3cdfabd333ea8c83e7253d1755a85a5e547ad1b7949d5",
+    "host_manifest_sha256": "5e016f57788f73dbcc19d299b081a6ac7e8e42591cc0a11155149ba25e4b2e47",
+    "module_sha256": {
+      "pcbnew": "4d97693d104157f7eedd9b40e05a343863c9d5c55d70008ebeb42dce1b316cb0",
+      "eeschema": "b4b2f19a87ce144a8380a8f8386d37f19d79f183d2637076646c127589270f51"
+    },
+    "evidence": {
+      "new_blank_sheet": {
+        "outcome": "verified_saved_indicator",
+        "sheet_sha256": "10f73e4352894b08c54b1e08e684ed1001f3fab7c57de57752ae97eb3e110b70",
+        "approved_sha256": "10f73e4352894b08c54b1e08e684ed1001f3fab7c57de57752ae97eb3e110b70",
+        "initial_checks": "Two controlled native-pane turns",
+        "seconds_launch_through_independent_readback": 161.687,
+        "independent_readback_seconds": 2.575,
+        "preview_wait_seconds": [
+          4.772,
+          4.656
+        ],
+        "original_items": 0,
+        "added_schematic_items": 16,
+        "added_refs": [
+          "J1",
+          "R1",
+          "D1"
+        ],
+        "intended_pins": {
+          "/VIN+": [
+            [
+              "J1",
+              "1"
+            ],
+            [
+              "R1",
+              "1"
+            ]
+          ],
+          "/LED_A": [
+            [
+              "D1",
+              "2"
+            ],
+            [
+              "R1",
+              "2"
+            ]
+          ],
+          "/RETURN": [
+            [
+              "D1",
+              "1"
+            ],
+            [
+              "J1",
+              "2"
+            ]
+          ]
+        },
+        "current_ceiling_ua": 1800,
+        "worst_current_ua": 1607,
+        "resistor_ohms": 3300,
+        "findings": "3 nets · 6 terminals · 0 errors · 0 warnings · 0 exclusions · 4 ERC checks disabled in project",
+        "inherited_erc_types": {},
+        "disabled_erc_checks": [
+          "single_global_label",
+          "four_way_junction",
+          "simulation_model_issue",
+          "footprint_filter"
+        ],
+        "exact_companions": {
+          "IndicatorPractice.kicad_pro": {
+            "original_sha256": "781a799c796a20f03f283cb9f0cf8c1133cd921b163be32ea1e88abc8718c1fe",
+            "saved_sha256": "781a799c796a20f03f283cb9f0cf8c1133cd921b163be32ea1e88abc8718c1fe"
+          }
+        },
+        "whole_undo_equals_before": true,
+        "whole_redo_equals_candidate": true,
+        "maximum_sampled_RSS_bytes_across_final_engineering_children": 1192869888,
+        "operator_CAD_corrections_observed": 0,
+        "model_requests": 0,
+        "dollars_spent": 0,
+        "initial_resistor_ohms": 2700,
+        "initial_worst_current_ua": 1965,
+        "operator_actions": "Open the blank test project, enable controlled replies, enter and send two messages, review and confirm each offline data dialog, approve the revised circuit, native Undo and Redo, save a copy and choose its parent folder.",
+        "collision_control": true
+      },
+      "occupied_six_component_sheet": {
+        "outcome": "verified_saved_indicator",
+        "sheet_sha256": "0c78316dc9fa30b450d84b1e26092900357ab8e92117d51e08af4a02e985355d",
+        "approved_sha256": "0c78316dc9fa30b450d84b1e26092900357ab8e92117d51e08af4a02e985355d",
+        "initial_checks": "Ordinary native Indicator controls",
+        "seconds_launch_through_independent_readback": 172.719,
+        "independent_readback_seconds": 2.306,
+        "preview_wait_seconds": [
+          4.253
+        ],
+        "original_items": 14,
+        "added_schematic_items": 16,
+        "added_refs": [
+          "J7",
+          "R1",
+          "D1"
+        ],
+        "intended_pins": {
+          "/VIN+": [
+            [
+              "J7",
+              "1"
+            ],
+            [
+              "R1",
+              "1"
+            ]
+          ],
+          "/LED_A": [
+            [
+              "D1",
+              "2"
+            ],
+            [
+              "R1",
+              "2"
+            ]
+          ],
+          "/RETURN": [
+            [
+              "D1",
+              "1"
+            ],
+            [
+              "J7",
+              "2"
+            ]
+          ]
+        },
+        "current_ceiling_ua": 1800,
+        "worst_current_ua": 1607,
+        "resistor_ohms": 3300,
+        "findings": "7 nets · 14 terminals · 0 errors · 12 warnings · 0 exclusions · 4 ERC checks disabled in project",
+        "inherited_erc_types": {
+          "footprint_link_issues": 6,
+          "lib_symbol_issues": 6
+        },
+        "disabled_erc_checks": [
+          "single_global_label",
+          "four_way_junction",
+          "simulation_model_issue",
+          "footprint_filter"
+        ],
+        "exact_companions": {
+          "owned-placement-ordinary.kicad_pro": {
+            "original_sha256": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+            "saved_sha256": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989"
+          },
+          "owned-placement-ordinary.kicad_pcb": {
+            "original_sha256": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068",
+            "saved_sha256": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068"
+          }
+        },
+        "whole_undo_equals_before": true,
+        "whole_redo_equals_candidate": true,
+        "maximum_sampled_RSS_bytes_across_final_engineering_children": 1194754048,
+        "operator_CAD_corrections_observed": 0,
+        "model_requests": 0,
+        "dollars_spent": 0,
+        "existing_PCB_sha256": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068",
+        "unrelated_unsaved_edit": {
+          "kind": "title",
+          "original": null,
+          "live_before": "Retain this unsaved assembly note",
+          "saved": "Retain this unsaved assembly note",
+          "opening_sheet_sha256": "3095f9a1ae6a90ef1f77fdcd496d4607b03996625661e5a829dc3339420c35e1",
+          "only_user_change_since_open": "sheet title"
+        },
+        "stop_and_stale": [
+          "Stop cancelled a running native indicator check before an Apply action.",
+          "Editing the sheet title after a checked preview withdrew the preview and retained all 14 original items.",
+          "The fresh calculation used J7, the next free connector reference."
+        ],
+        "operator_actions": "Open the owned test project, open Indicator and enter the current limit, review the canvas, approve the circuit, native Undo and Redo, save a project copy and choose its parent folder. Timed qualification also includes intentional Stop, stale-preview and unrelated-edit controls."
+      }
+    },
+    "timing_scope": "From the controlled installation launch through independent saved KiCad readback. Wall times include operator automation, observation and coordination pauses. Peak memory covers the final engine/validation children only. Neither task measures independent human use.",
+    "limits": "Single flat sheet with verified dependencies. The occupied software example used its original embedded PCB and cached custom symbols. Transfer of the new indicator to PCB pads, physical brightness, thermal performance and independent human evaluation remain open."
+  },
+  "resource_holds": {
+    "occupied_first": "A worker was held at load 8.29 on eight CPUs. A subsequent admission found memory pressure 2; that dispatch did not launch. No CAD candidate resulted from either hold."
   }
 }

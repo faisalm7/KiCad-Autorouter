@@ -2,7 +2,7 @@
 
 ## Native assistant and indicator acceptance
 
-Current delivery gate: the blank-sheet revision, Apply, native Undo and Redo passed on edition `35fa14bb9a00`. Normal KiCad Save expanded the working project configuration. Implement a checked separate-project save, retain the original configuration bytes, and verify saved ERC and every intended terminal on both the blank and occupied tasks. Verify the unrelated unsaved edit on the occupied sheet. Once those controls pass, seek a separate two-turn hosted authorization. [Recorded outcomes](evidence/native-assistant-circuit-001.json)
+The blank and occupied tasks reached separate checked delivery on edition `7634038e29f7`. Both retained the exact original project configuration, all intended terminals and byte-exact native history. The occupied case also preserved its unsaved title and original PCB. Finish the Finder shortcut observed missing from the saved reply, check the PCB regression, and complete the two-turn live journey when separately authorized. The earlier stock Save and Undo failures remain recorded. [Measured outcomes](evidence/native-assistant-circuit-001.json)
 
 Start at `aa3ad0221` with the installed 10.0.8 editor pair. The deliverable is a request in the native pane, a grounded engineering check, a follow-up that revises an electrical requirement, an editable or replaceable proposal, explicit approval and native history. Keep the ordinary controls available. The existing selected-net gap is the PCB regression. Use the previous measured Sol/medium profile for a separately consented live trial after offline and installed checks. No previous spending allowance carries forward.
 

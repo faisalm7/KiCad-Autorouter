@@ -2,6 +2,7 @@
 #pragma once
 
 #include "copperpath_schematic_transaction.h"
+#include "copperpath_schematic_project_copy.h"
 #include <cmath>
 #include <sstream>
 #include <page_info.h>
@@ -610,6 +611,24 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         const std::string selection=ids.empty() ? sheet : sheet+"@"+Sha256Hex(json(ids).dump());
         PCB_CAPTURE captured{ {root.Identity(),selection,std::move(*live),saved.dump(),request},
                               "Schematic sheet", {0,0} };
+        const std::filesystem::path working( root.document.ToStdString( wxConvUTF8 ) );
+        try
+        {
+            const auto original = SCHEMATIC_PROJECT_COPY::ExternalSheet( working );
+            captured.sourceNotices = SCHEMATIC_PROJECT_COPY::NoticeIdentity(
+                    SCHEMATIC_PROJECT_COPY::OriginalNotices( original, saved ) );
+            if( request != INSPECT )
+            {
+                SCHEMATIC_PROJECT_COPY::FD files( open( working.parent_path().c_str(),
+                                                        O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC ) );
+                SCHEMATIC_PROJECT_COPY::CheckDependencies( root, working,
+                        SCHEMATIC_PROJECT_COPY::PinnedFiles( files.fd, saved ) );
+            }
+        }
+        catch( const std::exception& error )
+        {
+            throw CAPTURE_REFUSAL( error.what() );
+        }
         json context{
             {"operation","schematic.indicator.insert"},{"document",root.document.ToStdString(wxConvUTF8)},
             {"instance",root.Identity()},{"sheet_uuid",sheet},{"project",frame.Schematic().Project().GetProjectName().ToStdString(wxConvUTF8)},
@@ -633,6 +652,67 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
     }
     catch( const CAPTURE_REFUSAL& ) { throw; }
     catch( ... ) { throw CAPTURE_REFUSAL( "KiCad could not verify the schematic, its working folder and the saved rules. Reopen the project before continuing." ); }
+}
+
+inline wxString SaveSchematicIndicatorProjectCopy( SCH_EDIT_FRAME& frame, const PCB_CAPTURE& applied,
+        const std::string& after, const std::function<bool()>& stillCurrent )
+{
+    namespace fs = std::filesystem;
+    namespace copy = SCHEMATIC_PROJECT_COPY;
+    using SCHEMATIC_INDICATOR_DETAIL::Require;
+    const auto root = SCHEMATIC_INDICATOR_DETAIL::Root( frame );
+    const fs::path working( root.document.ToStdString( wxConvUTF8 ) );
+    const auto original = copy::ExternalSheet( working );
+    const auto pins = nlohmann::json::parse( applied.revision.saved );
+    const auto sheetName = working.filename().string();
+    const auto projectName = working.stem().string() + ".kicad_pro";
+    auto verify = [&]{
+        Require( stillCurrent() && IsIndicatorRequest( applied.revision.request ) && !after.empty()
+                 && after == applied.proposedSheet && after != applied.revision.live,
+                 "This applied indicator is no longer current. Check the open sheet before saving a copy." );
+        auto current = CaptureSchematicIndicator( frame, SCHEMATIC_INDICATOR_DETAIL::INSPECT );
+        Require( current && current->revision.document == applied.revision.document
+                 && current->revision.selection == applied.revision.selection && current->revision.live == after
+                 && current->revision.saved == applied.revision.saved && current->sourceNotices == applied.sourceNotices,
+                 "The sheet, selection, original files or notices changed. Inspect the current design before exporting." );
+    };
+    verify();
+    auto load = [&]{
+        copy::FD input( open( working.parent_path().c_str(), O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC ) );
+        auto members = copy::PinnedFiles( input.fd, pins );
+        copy::CheckDependencies( SCHEMATIC_INDICATOR_DETAIL::Root( frame ), working, members );
+        const auto notices = copy::OriginalNotices( original, pins );
+        Require( copy::NoticeIdentity( notices ) == applied.sourceNotices,
+                 "The original license or notice changed. Reopen the project before exporting." );
+        members.insert( notices.begin(), notices.end() );
+        members.at( sheetName ) = after;
+        return members;
+    };
+    const auto members = load();
+    fs::path parent;
+    {
+        wxDirDialog choose( &frame, wxS( "Choose where to create a new project folder" ), wxEmptyString,
+                            wxDD_DEFAULT_STYLE | wxDD_DIR_MUST_EXIST );
+        if( choose.ShowModal() != wxID_OK )
+            return {};
+        parent = fs::path( choose.GetPath().ToStdString( wxConvUTF8 ) );
+    }
+    std::error_code error;
+    Require( parent.is_absolute() && fs::canonical( parent, error ) == parent && !error
+             && !PROJECT_COPY::Within( parent, working.parent_path().parent_path().parent_path().parent_path() )
+             && ( original.empty() || !PROJECT_COPY::Within( parent, original.parent_path() ) ),
+             "Choose an existing folder outside the original project and Copperpath’s private editor state." );
+    const auto destination = parent / working.stem();
+    verify();
+    PROJECT_COPY::Publish( destination, members, [&]( int stage ){
+        // These are the same complete native sheet bytes used by the checking
+        // CLI and read back after Push/Redo. Stock File > Save would also
+        // rewrite the private .kicad_pro, invalidating that checked pair.
+        Require( PROJECT_COPY::Read( stage, sheetName ) == after && load() == members,
+                 "The checked sheet, project, or retained companions changed during export." );
+        verify();
+    } );
+    return wxString::FromUTF8( ( destination / projectName ).string() );
 }
 
 inline std::shared_ptr<KIGFX::VIEW_OVERLAY> DrawSchematicIndicator(
@@ -676,6 +756,7 @@ inline APPLY_RESULT ApplySchematicIndicator( SCH_EDIT_FRAME& frame, const INDICA
         auto matches=[&](const std::string& bytes){
             auto now=CaptureSchematicIndicator(frame,INSPECT);
             return now && now->revision.document==captured.revision.document && now->revision.saved==captured.revision.saved
+                   && now->sourceNotices==captured.sourceNotices
                    && now->revision.selection==captured.revision.selection && now->revision.live==bytes;
         };
         SCH_COMMIT commit(&frame);

@@ -13,7 +13,8 @@ HEADERS = dict(editor_pane='native_pane', pcb_move_review='pcb_move_review',
                dock_layout='dock_layout', pcb_policy='pcb_policy',
                conversation_view='conversation_view', assistant_dialogs='assistant_dialogs', schematic_indicator='schematic_indicator',
                review_gate='review_gate', pcb_capture='pcb_capture', pcb_route='pcb_route', pcb_project_copy='pcb_project_copy',
-               schematic_capture='schematic_capture', schematic_transaction='schematic_transaction')
+               schematic_capture='schematic_capture', schematic_transaction='schematic_transaction',
+               schematic_project_copy='schematic_project_copy')
 PATCHES = (ASSETS / 'kicad-10.0.8-host.patch', ASSETS / 'kicad-10.0.8-schematic-snapshot.patch')
 
 

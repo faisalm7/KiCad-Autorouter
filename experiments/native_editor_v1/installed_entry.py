@@ -308,6 +308,10 @@ def start(selection=None, *, blank=False, controlled_replies=None):
         env.update(COPPERPATH_NATIVE_OPEN_BOARD=str(document),COPPERPATH_NATIVE_INSPECT_SOURCE=str(document),
                    COPPERPATH_NATIVE_OPERATION='pcb.reference.translate')
     else:
+        if source_folder:
+            # Keep the original identity with the native publisher. Model context
+            # and the engineering worker only receive the private working document.
+            env['COPPERPATH_NATIVE_SCHEMATIC_ORIGINAL'] = str(original)
         if not blank and selection is None:
             env['COPPERPATH_NATIVE_EXAMPLE_VIEW']=str(document)
         env['COPPERPATH_NATIVE_OPERATION']='schematic.reference.translate'

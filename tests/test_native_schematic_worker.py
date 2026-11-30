@@ -250,7 +250,8 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(saved['snapshot_sha256'], worker.digest(self.raw))
         self.assertEqual(saved['checked_candidate_sha256'], worker.digest(saved['candidate'].encode()))
         self.assertEqual(saved['candidate'].encode(), self.raw.replace(AT, AT.replace(b'(at 40.64 ', b'(at 40.89 ')))
-        self.assertEqual(saved['findings']['summary'], '4 nets · 8 terminals · 0 errors · 1 warning · 0 exclusions')
+        self.assertEqual(saved['findings']['summary'],
+                         '4 nets · 8 terminals · 0 errors · 1 warning · 0 exclusions · 1 ERC check disabled in project')
         self.assertIn('Warning · lib_symbol_issues · Example inherited finding', saved['findings']['details'])
         self.assertIn(f'J1 · {field.SYMBOL_UUID} · (40.64, 40.64) mm', saved['findings']['details'])
         for phase in ('source', 'candidate'):
@@ -266,7 +267,8 @@ class WorkerTests(unittest.TestCase):
         self.fault = 'exclusions'
         self.run_check()
         findings = json.loads((self.job / 'checked-result.json').read_bytes())['findings']
-        self.assertEqual(findings['summary'], '4 nets · 8 terminals · 0 errors · 2 warnings · 2 exclusions')
+        self.assertEqual(findings['summary'],
+                         '4 nets · 8 terminals · 0 errors · 2 warnings · 2 exclusions · 2 ERC checks disabled in project')
         details = findings['details']
         self.assertIn(f'Sheet / ({field.SHEET_PATH})', details)
         self.assertEqual(details.count('Warning · lib_symbol_issues · Example inherited finding'), 2)
@@ -351,6 +353,28 @@ class WorkerTests(unittest.TestCase):
             worker.check(self.job)
         native.assert_not_called()
         self.assertFalse((self.job / 'checked-result.json').exists())
+
+    def test_paused_check_identifies_the_measured_limit_without_starting(self):
+        from experiments.native_editor_v1 import resources
+        lock = self.root / 'test-admission.lock'
+        lock.touch(mode=0o600)
+        for index, (change, reason) in enumerate((
+            ({'load': 8.29}, resources.BUSY_CPU),
+            ({'memory_pressure': '2'}, resources.MEMORY_PRESSURE),
+            ({'available_memory_bytes': 3*resources.GIB - 1}, resources.LOW_MEMORY),
+            ({'load_limit': None}, resources.UNKNOWN_CAPACITY),
+        )):
+            sample = dict(passed=False, load=1, load_limit=8, memory_pressure='1',
+                          available_memory_bytes=4*resources.GIB)
+            sample.update(change)
+            job = self.root / f'held-{index}'
+            job.mkdir()
+            with self.subTest(change=change), self.assertRaises(resources.ReviewHeld) as held:
+                with resources.review_lane(job, lock, lambda: sample):
+                    self.fail('A paused check was admitted.')
+            self.assertEqual(str(held.exception), reason)
+            self.assertIn(reason, worker.HELD_REASONS)
+            self.assertEqual(json.loads((job / 'admission.json').read_bytes()), sample)
 
     def test_failed_native_read_or_binding_cannot_publish(self):
         jobs = self.job.parent
