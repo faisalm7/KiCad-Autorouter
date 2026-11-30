@@ -1,5 +1,14 @@
 # Current product plan
 
+## Native assistant and indicator acceptance
+
+Start at `aa3ad0221` with the installed 10.0.8 editor pair. The deliverable is a request in the native pane, a grounded engineering check, a follow-up that revises an electrical requirement, an editable or replaceable proposal, explicit approval and native history. Keep the ordinary controls available. The existing selected-net gap is the PCB regression. Use the previous measured Sol/medium profile for a separately consented live trial after offline and installed checks. No previous spending allowance carries forward.
+
+- **New circuit.** Use an owned A5 sheet. Request a red positive-supply indicator for 4.75–5.25 V DC with a 2.00 mA maximum. Preserve the reviewed connector pinout, LED polarity and 1% resistor family. Revise only the maximum to 1.80 mA. Check the retained supply requirement, fresh resistor calculation and visible updated proposal. Confirm native page fit, three intended nets, six terminals, ERC, explicit application, native Undo/Redo and independent saved-sheet readback.
+- **Existing design.** Use an owned populated single sheet, with an unrelated unsaved edit. Protect existing objects, nets and references. Find free space for the indicator or show the specific restriction. A stale or cancelled proposal must never apply. Regression-check the selected PCB signal and its existing copper with the current dock.
+- **Harness.** Exercise absent electrical inputs, conflicting limits, unsupported operations, changed selection or revision, malformed or interrupted replies, repeated application and unavailable transport. Treat annotation text as project data. Keep prompts and provider results separate from deterministic calculations and KiCad findings. Freeze an unfamiliar initial wording and follow-up outside runtime code before prompt development. Record model, engineering and operator waits separately. Distinguish controlled transport from live inference.
+- **Larger journey.** Verified schematic content and insertion precede part-to-pad transfer, constrained PCB placement, routing and checked delivery. Track those stages separately. Windows, independent engineering review and measured hardware performance still require their own evidence.
+
 The [November5 strategy](docs/product-strategy.md) governs. Freerouting, reused constrained placement and optional intent assistance share deterministic checks; ordinary controls need no AI. Historical general superiority remains unmet/deferred. One lead, at most two narrow assistants; Native/heavy jobs sequential.
 
 ## In-editor foundation
