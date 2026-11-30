@@ -1,7 +1,12 @@
 """Small controlled sheet/graph cases for additive native indicator verification."""
 import copy
 from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 
 from autorouter import sexpr
 from experiments.native_editor_v1 import native_intent, schematic_indicator as indicator
@@ -51,6 +56,70 @@ def candidate(source, cap=2000, low=4750, high=5250):
 
 
 class IndicatorTests(unittest.TestCase):
+    def test_curated_runtime_reads_all_original_board_terminals(self):
+        from experiments.native_editor_v1 import install_workspace
+        with tempfile.TemporaryDirectory() as directory:
+            installed = Path(directory).resolve()
+            for path in install_workspace.files():
+                if path.suffix == '.py' or path.parent == Path('examples/owned-placement-routing/source'):
+                    (installed/path).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(ROOT/path, installed/path)
+            script = """
+from pathlib import Path
+import sys
+root = Path.cwd()
+sys.path.insert(0, str(root))
+from experiments.native_editor_v1 import schematic_indicator as indicator
+assert Path(indicator.__file__).is_relative_to(root)
+sheet = root/'examples/owned-placement-routing/source/owned-placement-ordinary.kicad_sch'
+_, _, parts = indicator._sheet_components(sheet.read_bytes(), sheet)
+tree = indicator.fields._tree(sheet.with_suffix('.kicad_pcb').read_bytes(), 'original PCB', 'kicad_pcb')
+nets, pins, extra = indicator.hierarchy._board(tree, parts)
+assert len(parts) == 6 and len(nets) == 4 and len(pins) == 8 and not extra
+"""
+            subprocess.run([sys.executable, '-I', '-B', '-c', script], cwd=installed, check=True, timeout=10)
+
+    def test_handoff_matches_library_copper_pads_and_the_checked_netlist(self):
+        parts = indicator.indicator_block.PARTS
+        refs = list(parts)
+        section = ''.join(f'(comp (ref "{ref}")(footprint "{name}"))' for ref, (_, name) in parts.items())
+        netlist = f'(export (components {section}))'.encode()
+        graph = indicator.indicator_block.TERMINALS
+        with tempfile.TemporaryDirectory() as directory:
+            stock = Path(directory).resolve()
+            libraries, modules = [], {}
+            for ref, (_, assignment) in parts.items():
+                lib, name = assignment.split(':')
+                libraries.append(f'(lib(name "{lib}")(uri "${{KICAD10_FOOTPRINT_DIR}}/{lib}.pretty"))')
+                module = stock/'footprints'/(lib+'.pretty')/(name+'.kicad_mod')
+                module.parent.mkdir(parents=True)
+                module.write_text(f'(footprint "{name}"(pad "1" smd rect (layers "F.Cu"))'
+                                  '(pad "2" smd rect (layers "F.Cu")))')
+                modules[ref] = module
+            table = ('(fp_lib_table' + ''.join(libraries) + ')').encode()
+            (stock/'template').mkdir()
+            (stock/'template/fp-lib-table').write_bytes(table)
+            pins = {'fp-lib-table': indicator.sha(table)}
+            reports = dict(source={'observation': {'graph': {}}}, candidate=dict(
+                observation={'graph': graph}, sha256={'netlist': indicator.sha(netlist)}, shipped_tables_sha256=pins))
+            with patch.dict(indicator.pcb_label_validation.TABLES, pins):
+                def check(raw=netlist):
+                    return indicator.pcb_handoff(stock, {'refs': refs}, reports, raw, BLANK, DOC, None)
+                observed = check()
+                self.assertEqual(observed['status'], 'no_board')
+                self.assertEqual(observed['parts']['D1']['pad_nets'], {'1': '/RETURN', '2': '/LED_A'})
+                with self.assertRaisesRegex(ValueError, 'netlist changed'):
+                    check(netlist + b' ')
+                led = modules['D1'].read_text()
+                for changed, message in [(led.replace('pad "2"', 'pad "1"'), 'exactly one copper pad'),
+                                         (led.replace('F.Cu', 'F.Mask'), 'checked copper-pad types')]:
+                    modules['D1'].write_text(changed)
+                    with self.assertRaisesRegex(ValueError, message):
+                        check()
+                (stock/'template/fp-lib-table').write_bytes(table + b' ')
+                with self.assertRaisesRegex(ValueError, 'table differs'):
+                    check()
+
     def test_blank_and_occupied_pin_reference_separation(self):
         first, request = candidate(BLANK)
         plan, values = indicator.verify_candidate(BLANK, first, request, BLOCK, DOC)

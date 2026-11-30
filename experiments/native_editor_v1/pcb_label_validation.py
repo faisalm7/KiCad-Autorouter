@@ -178,6 +178,37 @@ def _sources(project_files, board_name, before, candidate):
     return files
 
 
+def shipped_library_files(support, table, identifiers):
+    """Resolve part IDs only through the pinned KiCad library table and its stock directory."""
+    directory, variable = {'fp-lib-table': ('footprints', 'KICAD10_FOOTPRINT_DIR'),
+                           'sym-lib-table': ('symbols', 'KICAD10_SYMBOL_DIR')}[table]
+    resources = {}
+    raw = provenance.read_bytes(support / 'template' / table, 128 * 1024)
+    if _digest(raw) != TABLES[table]:
+        raise ValueError('The shipped KiCad library table differs from its validation binding.')
+    entries = {sexpr.unquote(sexpr.one(lib, 'name')[1]): sexpr.unquote(sexpr.one(lib, 'uri')[1])
+               for lib in sexpr.children(sexpr.parse(raw.decode()), 'lib')}
+    for key in set(identifiers):
+        parts = sexpr.unquote(key).split(':')
+        if (len(parts) != 2 or any(not p or p in ('.', '..') or '/' in p or '\\' in p
+                                  or not p.isprintable() for p in parts)):
+            raise ValueError('A project item needs an identifiable shipped KiCad library part.')
+        lib, part = parts
+        filename = lib + ('.pretty' if directory == 'footprints' else '.kicad_sym')
+        if entries.get(lib) != '${' + variable + '}/' + filename:
+            if re.fullmatch(r'[A-Za-z0-9_.+-]{1,48}', lib):
+                raise native_action.SelectionRefusal(
+                    f'The project uses library "{lib}". This check requires the shipped KiCad tables. Inspect this board or open a supported project.')
+            raise ValueError('A referenced library is missing from the shipped KiCad tables.')
+        relative = Path(directory) / filename
+        if directory == 'footprints':
+            relative /= part + '.kicad_mod'
+        resources[str(relative)] = support / relative
+    if any(not path.is_file() for path in resources.values()):
+        raise ValueError('A referenced symbol or footprint is missing from the installed KiCad libraries.')
+    return raw, resources
+
+
 def _resource_files(support, before, sheet):
     """Bind the shipped global tables and the resources referenced by the admitted flat project."""
     board = sexpr.parse(before.decode('utf-8'))
@@ -188,34 +219,10 @@ def _resource_files(support, before, sheet):
     if any(not node or len(node) != 2 for node in symbols):
         raise ValueError('A schematic symbol has no identifiable KiCad library source.')
     tables, resources = {}, {}
-    for table, ids, directory, variable in (
-        ('fp-lib-table', [row[1] for row in sexpr.children(board, 'footprint')], 'footprints', 'KICAD10_FOOTPRINT_DIR'),
-        ('sym-lib-table', [node[1] for node in symbols], 'symbols', 'KICAD10_SYMBOL_DIR'),
-    ):
-        raw = provenance.read_bytes(support / 'template' / table, 128 * 1024)
-        if _digest(raw) != TABLES[table]:
-            raise ValueError('The shipped KiCad library table differs from its validation binding.')
-        tables[table] = raw
-        entries = {sexpr.unquote(sexpr.one(lib, 'name')[1]): sexpr.unquote(sexpr.one(lib, 'uri')[1])
-                   for lib in sexpr.children(sexpr.parse(raw.decode()), 'lib')}
-        for key in set(ids):
-            parts = sexpr.unquote(key).split(':')
-            if (len(parts) != 2 or any(not p or p in ('.', '..') or '/' in p or '\\' in p
-                                      or not p.isprintable() for p in parts)):
-                raise ValueError('A project item needs an identifiable shipped KiCad library part.')
-            lib, part = parts
-            filename = lib + ('.pretty' if directory == 'footprints' else '.kicad_sym')
-            if entries.get(lib) != '${' + variable + '}/' + filename:
-                if re.fullmatch(r'[A-Za-z0-9_.+-]{1,48}', lib):
-                    raise native_action.SelectionRefusal(
-                        f'The project uses library "{lib}". This check requires the shipped KiCad tables. Inspect this board or open a supported project.')
-                raise ValueError('A referenced library is missing from the shipped KiCad tables.')
-            relative = Path(directory) / filename
-            if directory == 'footprints':
-                relative /= part + '.kicad_mod'
-            resources[str(relative)] = support / relative
-    if any(not path.is_file() for path in resources.values()):
-        raise ValueError('A referenced symbol or footprint is missing from the installed KiCad libraries.')
+    for table, identifiers in (('fp-lib-table', [row[1] for row in sexpr.children(board, 'footprint')]),
+                               ('sym-lib-table', [node[1] for node in symbols])):
+        tables[table], resolved = shipped_library_files(support, table, identifiers)
+        resources.update(resolved)
     if len(resources) > 256 or sum(path.stat().st_size for path in resources.values()) > 96 * 1024**2:
         raise ValueError('The referenced symbol and footprint library inputs exceed this check.')
     return tables, resources

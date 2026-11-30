@@ -327,5 +327,91 @@
       "native_apply_undo_redo": true,
       "four_original_files_preserved": true
     }
+  },
+  "pcb_handoff": {
+    "edition_sha256": "0773a11f7b6c95b66005b1df58cb6d4e08ab0bb02d0449bbced68b7d34da7f2d",
+    "same_signed_editor_modules_as_navigation_edition": true,
+    "ordinary_installed_checks": {
+      "blank": {
+        "preview_seconds": 5.569,
+        "finder_start_to_review_seconds": 29.428,
+        "new_schematic_has_no_board": true
+      },
+      "occupied": {
+        "preview_seconds": 5.477,
+        "finder_start_to_review_seconds": 83.884,
+        "retained_warnings": 12,
+        "ignored_checks": 4,
+        "visible_existing_refs": [
+          "J1",
+          "J2",
+          "J3",
+          "J4",
+          "J5",
+          "J6"
+        ],
+        "manual_CAD_corrections": 0,
+        "model_requests": 0
+      }
+    },
+    "verified_mapping": {
+      "J7": {
+        "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+        "pad_nets": {
+          "2": "/RETURN",
+          "1": "/VIN+"
+        }
+      },
+      "R1": {
+        "footprint": "Resistor_SMD:R_0603_1608Metric",
+        "pad_nets": {
+          "2": "/LED_A",
+          "1": "/VIN+"
+        }
+      },
+      "D1": {
+        "footprint": "LED_SMD:LED_0603_1608Metric",
+        "pad_nets": {
+          "2": "/LED_A",
+          "1": "/RETURN"
+        }
+      }
+    },
+    "shipped_resources_sha256": {
+      "template/fp-lib-table": "4042e1c92709d4f872d4cdeaddfa7ec0f6bd49be240e0d9668b76e89888b1e77",
+      "footprints/Connector_PinHeader_2.54mm.pretty/PinHeader_1x02_P2.54mm_Vertical.kicad_mod": "5301303268f72ba9cc94b7fdbac355951933e6854272ce8d300b679b86b5d45d",
+      "footprints/Resistor_SMD.pretty/R_0603_1608Metric.kicad_mod": "7190ac4a00125b807e54129ef0d87d87f2a658eeb74d025a7028203419b09f23",
+      "footprints/LED_SMD.pretty/LED_0603_1608Metric.kicad_mod": "7931ed1efba34cb13c8d74a60eb1dca4b0be57d950c38e08c3e7f007db500a1c"
+    },
+    "scope": "Read-only pin numbers, assigned nets and existing PCB parity. No board insertion, placement, footprint fit or physical polarity test. A swapped original pad assignment refused the handoff.",
+    "first_occupied_check": "The 006 installed checker lacked the layer table module and stopped before board comparison. The corrected curated runtime and the new occupied GUI passed.",
+    "stock_transfer_preview": {
+      "environment": "Stock KiCad 10.0.8 linked project manager, fresh isolated profile, one exact disposable copy of the occupied design. No design update was applied.",
+      "actual_new_footprints": [
+        "R1",
+        "J7",
+        "D1"
+      ],
+      "other_updates": "The stock preview also proposed setting the sheet name and sheet file on each of J1–J6.",
+      "warnings": 6,
+      "errors": 0,
+      "warnings_reason": "All six original schematic assignments use footprint names without library prefixes.",
+      "actions": "Two first-run wizard actions, open PCB Editor, open Update PCB from Schematic, save the complete report, confirm the filename, close the preview.",
+      "start_to_report_seconds": 179.68,
+      "setup_through_exit_seconds": 204.231,
+      "timing_scope": "Includes inspection and automation waits. A stock wx modal screenshot was unavailable. The actual dialog options and saved KiCad report were read.",
+      "report_sha256": "347e93af6029d28152b2b897132ac211ea3084718be09f0540bf1afdd26a2fbc",
+      "preservation": "Before closing the manager all three files matched. After exit both PCB and schematic still matched. The disposable project profile gained 100 leaf settings, including expansion of its empty schematic.drawing object. No pre-existing nonempty value changed. The original three files stayed byte-identical.",
+      "manager_setup_hold": "The first script used its design-file size bound for the larger signed executable. No editor had launched. Its exact prepared copy was reused after selecting the binary hasher."
+    },
+    "usability": "At 1160 × 720 the checked circuit was mostly outside the occupied viewport. The ordinary request line exposed internal integer units. Both observations are preserved."
+  },
+  "selected_evidence_backup": {
+    "checkpoint": "516ea735792e192191653e00a4e417a83b24fd6a",
+    "files": 451,
+    "source_bytes": 4866660,
+    "compressed_bytes": 2330691,
+    "archive_sha256": "32db404bd031e7dadf4abd40cc8f5128ade17068cf85e259ae0b7da2b7414f57",
+    "scope": "On-Mac selected schematic evidence and three checked separate projects through navigation edition 005. Complete archive payloads independently reread. Later 006/007 raw results, tools and off-disk recovery are outside this backup."
   }
 }

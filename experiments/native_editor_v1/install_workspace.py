@@ -20,7 +20,7 @@ from autorouter import provenance
 
 ROOT = Path(__file__).resolve().parents[2]
 CORE = ('__init__','native_action','provenance','drc_report','runner','sexpr','schematic_classes','schematic_fields',
-        'schematic_hierarchy','netclass','preferences','hosted_intent','model_intent')
+        'schematic_hierarchy','layer_policy','netclass','preferences','hosted_intent','model_intent')
 NATIVE = ('resources','pcb_label_action','pcb_label_validation','pcb_route_worker','installed_worker','installed_entry','native_job_channel',
           'schematic_check_worker','schematic_field_review','prepare_pcb_probe','validation_sandbox',
           'native_intent','assistant_job','indicator_block','schematic_indicator')

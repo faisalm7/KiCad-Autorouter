@@ -11,7 +11,7 @@ import tempfile
 from uuid import UUID
 
 from autorouter import native_action, provenance, schematic_classes as fields, schematic_hierarchy as hierarchy, sexpr
-from experiments.native_editor_v1 import indicator_block, native_intent, resources
+from experiments.native_editor_v1 import indicator_block, native_intent, pcb_label_validation, resources
 from experiments.native_editor_v1 import schematic_check_worker as worker, schematic_field_review as reference
 
 OPERATION = 'schematic.indicator.insert'
@@ -302,21 +302,93 @@ def verify_candidate(before, after, request, block, document):
     return plan, electrical
 
 
-def native_observation(sheet, source, netlist, erc):
+def _sheet_components(sheet, source):
     tree = fields._tree(sheet, 'sheet', 'kicad_sch')
     root = object_id(tree)
-    # Include blank pages with notes but no symbols. KiCad's actual netlist must
-    # still identify this page and explicitly report zero components/terminals.
-    export = fields._tree(netlist, 'native netlist', 'export')
     instances = [dict(file=source.name, ids=(), names=())]
     if sexpr.children(tree, 'symbol'):
         components, power = hierarchy._symbols({source.name: tree}, instances, {source.name: {'/' + root}}, root, source.stem)
         require(not power, 'Power-symbol semantics need a separate insertion check.')
     else:
         components = {}
+    return root, instances, components
+
+
+def native_observation(sheet, source, netlist, erc):
+    root, instances, components = _sheet_components(sheet, source)
+    export = fields._tree(netlist, 'native netlist', 'export')
     nets, terminals = hierarchy._netlist(export, components, instances, str(source), '10.0.8')
     report = reference.read_erc(source, erc, '/'+root)
     return {'terminals': len(terminals), 'graph': {net: sorted(pins) for net, pins in nets.items()}, 'erc': report}
+
+
+def pcb_handoff(support, plan, native, netlist, original, document, board):
+    """Read the six actual library pads and distinguish the existing PCB from pending transfer."""
+    previous = native['source']['observation']
+    proposed = native['candidate']['observation']
+    require(sha(netlist) == native['candidate']['sha256']['netlist'],
+            'The schematic netlist changed. Request a fresh check before board transfer.')
+    export = fields._tree(netlist, 'native netlist', 'export')
+    components = sexpr.children(sexpr.one(export, 'components'), 'comp')
+    assignments = {fields._single(part, 'ref'): fields._single(part, 'footprint') for part in components}
+    footprints = {ref: assignments.get(ref) for ref in plan['refs']}
+    expected = [indicator_block.PARTS[role][1] for role in ('J1', 'R1', 'D1')]
+    require(list(footprints.values()) == expected, 'An indicator footprint assignment differs from the reviewed circuit.')
+    table, modules = pcb_label_validation.shipped_library_files(support, 'fp-lib-table', footprints.values())
+    require(sha(table) == native['candidate']['shipped_tables_sha256']['fp-lib-table'],
+            'The footprint table differs from the one used for the native netlist.')
+    files = {'template/fp-lib-table': sha(table)}
+    parts = {}
+    for ref, assignment in footprints.items():
+        library, name = assignment.split(':')
+        relative = f'footprints/{library}.pretty/{name}.kicad_mod'
+        raw = provenance.read_bytes(modules[relative], 128*1024)
+        footprint = fields._tree(raw, 'KiCad footprint', 'footprint')
+        require(len(footprint) > 1 and fields._atom(footprint[1], 'footprint name') == name,
+                f'{ref} resolves to a different footprint in the installed library.')
+        nets = {pin: net for net, terminals in proposed['graph'].items() for item, pin in terminals if item == ref}
+        pads = []
+        for pad in sexpr.children(footprint, 'pad'):
+            layers = sexpr.one(pad, 'layers', [])
+            require(len(pad) >= 4 and pad[2] in ('smd', 'thru_hole')
+                    and any(sexpr.unquote(layer) in ('*.Cu', 'F.Cu', 'B.Cu') for layer in layers[1:]),
+                    f'{ref} has a pad outside the checked copper-pad types.')
+            pads.append(fields._atom(pad[1], 'pad number'))
+        require(sorted(pads) == sorted(nets) == ['1', '2'],
+                f'{ref} needs exactly one copper pad for each connected pin, 1 and 2.')
+        parts[ref] = {'footprint': assignment, 'pad_nets': nets}
+        files[relative] = sha(raw)
+    missing_sheet_fields = {}
+    unqualified_footprints = []
+    if board is None:
+        state = 'no_board'
+        guidance = 'This project has no PCB yet. Choose a board outline and placement before routing.'
+    else:
+        _, _, originals = _sheet_components(original, document)
+        tree = fields._tree(board, 'existing PCB', 'kicad_pcb')
+        board_nets, _, extra_pads = hierarchy._board(tree, originals)
+        source_nets = {net: {tuple(pin) for pin in pins} for net, pins in previous['graph'].items()}
+        require(not extra_pads and board_nets == source_nets
+                and originals.keys().isdisjoint(footprints),
+                'The existing PCB pad assignments differ from the source schematic. Reconcile the board before transfer.')
+        state = 'pending_transfer'
+        guidance = 'The existing PCB keeps its original pads. These three footprints still need to be transferred and placed.'
+        for item in sexpr.children(tree, 'footprint'):
+            ref = fields._properties(item)['Reference']
+            missing = [name for name in ('sheetname', 'sheetfile')
+                       if sexpr.one(item, name) is None or not fields._single(item, name)]
+            if missing:
+                missing_sheet_fields[ref] = missing
+            if ':' not in assignments[ref]:
+                unqualified_footprints.append(ref)
+        if missing_sheet_fields:
+            guidance += ('\nReview changes to existing parts in KiCad’s update preview. Sheet information is '
+                         'missing on ' + ', '.join(sorted(missing_sheet_fields)) + '.')
+        if unqualified_footprints:
+            guidance += '\nThe footprint assignments on ' + ', '.join(sorted(unqualified_footprints)) + ' omit the library name.'
+    return dict(status=state, guidance=guidance, parts=parts, library_files_sha256=files,
+                existing_missing_sheet_fields=missing_sheet_fields,
+                existing_unqualified_footprints=sorted(unqualified_footprints))
 
 
 def verify_native(before, after, plan):
@@ -375,20 +447,41 @@ def check_indicator(job, config, document, cli, lane, block_path):
                                 sheet_name=document.name, observe=native_observation,
                                 verify_pair=lambda old, new: verify_native(old, new, plan))
         findings = worker._findings(native['candidate']['observation'])
+        try:
+            netlist = provenance.read_bytes(job/'native/candidate-netlist.net', worker.OUTPUT_LIMIT)
+            handoff = pcb_handoff(cli.parents[1]/'SharedSupport', plan, native, netlist,
+                                  before, document, files.get(document.with_suffix('.kicad_pcb').name))
+        except (OSError, ValueError) as exc:
+            # A schematic insertion is independently qualified. An incomplete physical
+            # comparison cannot provide approval or readiness for a board operation.
+            reason = str(exc) if isinstance(exc, native_action.SelectionRefusal) else (
+                'Check the installed footprint libraries and reconcile the original PCB with the schematic.')
+            handoff = dict(status='unverified', guidance=reason)
+        if handoff['status'] == 'unverified':
+            board_summary = 'PCB footprint check incomplete.'
+            board_details = handoff['guidance']
+        else:
+            board_summary = 'All six pins match footprint pads.'
+            if handoff['existing_missing_sheet_fields'] or handoff['existing_unqualified_footprints']:
+                board_summary += ' Review the existing parts before updating the PCB.'
+            board_details = '\n'.join(
+                f"{ref} · {part['footprint']} · pad 1 {part['pad_nets']['1']} · pad 2 {part['pad_nets']['2']}"
+                for ref, part in handoff['parts'].items()) + '\n' + handoff['guidance']
         connector, resistor, led = plan['refs']
         findings['summary'] = (f'{resistor} uses {plan["resistance_ohm"]/1000:g} kΩ ±1%. '
                                f'Worst-case current is {electrical["worst_current_ua"]/1000:g} mA. '
-                               f'{findings["summary"]}.')
+                               f'{findings["summary"]}.\n{board_summary}')
         findings['details'] = (f'{connector} pin 1 supplies {resistor} and {led} anode pin 2. '
                                f'{led} cathode pin 1 returns to {connector} pin 2. '
                                'KiCad verified the six terminal assignments.\n'
                                f'The upper bound uses {plan["max_mv"]/1000:g} V, zero LED forward drop '
                                'and minimum initial resistance. Brightness, connector fit and performance '
-                               'over temperature or ageing need engineering review.\n\n' + findings['details'])
+                               'over temperature or ageing need engineering review.\n\n'
+                               + board_details + '\n\n' + findings['details'])
         result = dict(schema=1, status='checked', request=request, before=before.decode(), candidate=candidate.decode(),
                       request_sha256=sha(request_raw), snapshot_sha256=sha(before), checked_before_sha256=sha(before),
                       checked_candidate_sha256=sha(candidate), plan={**plan, **electrical}, action=plan,
-                      native=native, findings=findings, tool_sha256=tools, saved_inputs_sha256=pins)
+                      native=native, findings=findings, pcb_handoff=handoff, tool_sha256=tools, saved_inputs_sha256=pins)
         payload = worker._json(result)
         require(len(payload) <= worker.OUTPUT_LIMIT, 'This result exceeds the native review limit.')
         with tempfile.NamedTemporaryFile(dir=job, prefix='pending-result-') as out:
