@@ -393,6 +393,12 @@
         "D1"
       ],
       "other_updates": "The stock preview also proposed setting the sheet name and sheet file on each of J1–J6.",
+      "update_fields_option": {
+        "basis": "Source inspection of the two unchanged KiCad 10.0.8 files at the pinned upstream revision. The recorded graphical preview used its original options.",
+        "dialog_blob": "30b74ba3834436e55f53f14c5847d0f7aa7b44c9",
+        "updater_blob": "8c49e7f6be6df9dc4c62f8ccf3e761598ca9b046",
+        "finding": "DIALOG_UPDATE_PCB passes the field checkbox to SetUpdateFields. BOARD_NETLIST_UPDATER::updateFootprintParameters checks the sheet name and sheet file independently of that setting for matched footprints. The checkbox cannot restrict this stock transfer to the three new parts."
+      },
       "warnings": 6,
       "errors": 0,
       "warnings_reason": "All six original schematic assignments use footprint names without library prefixes.",
