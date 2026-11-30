@@ -26,7 +26,8 @@ class CONVERSATION_VIEW : public wxScrolledWindow
 {
 public:
     using ID = std::uint64_t;
-    enum ACTION : unsigned { APPLY = 1, DISCARD = 2, VERIFY = 4, SAVE = 8, REVISE = 16, CONSENT = 32, REVEAL = 64 };
+    enum ACTION : unsigned { APPLY = 1, DISCARD = 2, VERIFY = 4, SAVE = 8, REVISE = 16, CONSENT = 32,
+                             REVEAL = 64, SHOW_COPY = 128 };
     using HANDLER = std::function<void( ID, ACTION )>;
 
     CONVERSATION_VIEW( wxWindow* aParent, HANDLER aHandler ) :
@@ -327,7 +328,7 @@ private:
         wxButton*                disclose = nullptr;
         wxBoxSizer*              actions = nullptr;
         wxString                 applyLabel;
-        std::array<wxButton*, 7> buttons{};
+        std::array<wxButton*, 8> buttons{};
         unsigned                 mask = 0;
         int                      actionWidth = -1;
     };
@@ -340,9 +341,9 @@ private:
         bool      follow = false;
     };
 
-    inline static constexpr std::array<ACTION, 7> ACTIONS{ APPLY, REVISE, DISCARD, SAVE, VERIFY, CONSENT, REVEAL };
-    inline static constexpr std::array<const char*, 7> LABELS{
-        "Apply move", "Edit request", "Discard", "Save project copy…", "Verify after Undo or Redo", "Review request…",
+    inline static constexpr std::array<ACTION, 8> ACTIONS{ APPLY, REVISE, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL };
+    inline static constexpr std::array<const char*, 8> LABELS{
+        "Apply move", "Edit request", "Discard", "Show in Finder", "Save project copy…", "Verify after Undo or Redo", "Review request…",
         "Show working folder" };
 
     std::vector<wxButton*> ReplyButtons( ID aId ) const

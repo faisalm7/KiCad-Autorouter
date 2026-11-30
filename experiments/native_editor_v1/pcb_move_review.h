@@ -33,6 +33,10 @@
 #include <wx/tokenzr.h>
 #include <wx/utils.h>
 
+#ifdef __APPLE__
+#include <sys/stat.h>
+#endif
+
 #ifdef __WXOSX_COCOA__
 #include <CoreFoundation/CFString.h>
 #include <objc/message.h>
@@ -577,12 +581,29 @@ private:
         else if( action == CONVERSATION_VIEW::REVEAL && id == m_appliedTurn && IsSchematic() )
         {
             const wxString folder = m_session + wxS( "/inspection" );
-            const auto path = std::filesystem::path( folder.ToStdString( wxConvUTF8 ) );
-            std::error_code error;
-            if( std::filesystem::canonical( path, error ) != path || error
-                || !std::filesystem::is_directory( path, error ) || !wxLaunchDefaultApplication( folder ) )
+            if( !OpenFolder( std::filesystem::path( folder.ToStdString( wxConvUTF8 ) ) ) )
                 ReadbackReply( wxS( "Working folder unavailable" ),
                     wxS( "Use File → Save As… in this editor to choose a location for your sheet." ), false );
+        }
+        else if( action == CONVERSATION_VIEW::SHOW_COPY && id == m_appliedTurn && m_beforeApply
+                 && !m_savedFolderIdentity.empty() )
+        {
+            if( SavedFolderIdentity( m_savedProject, *m_beforeApply ) != m_savedFolderIdentity )
+            {
+                m_savedFolderIdentity.clear();
+                const bool canSave = VerifyCurrentBoard();
+                if( m_appliedTurn == id )
+                    ReadbackReply( wxS( "Saved copy changed or moved" ),
+                        canSave ? wxS( "See its last location in the findings, or save a fresh copy from this editor." )
+                                : wxS( "See its last location in the findings. Check the open design before exporting again." ), canSave );
+            }
+            else if( !OpenFolder( m_savedProject.parent_path() ) )
+            {
+                const bool canSave = VerifyCurrentBoard();
+                if( m_appliedTurn == id )
+                    ReadbackReply( wxS( "Finder could not open the folder" ),
+                        wxS( "Use the saved project path in the findings to locate it." ), canSave );
+            }
         }
         else if( id == m_turn && !m_pid && IsEnabled() && m_enabled )
         {
@@ -735,6 +756,8 @@ private:
         m_appliedTurn = 0;
         m_beforeApply.reset();
         m_afterApply.clear();
+        m_savedProject.clear();
+        m_savedFolderIdentity.clear();
         m_appliedDetails.clear();
         m_readbackPending = false;
     }
@@ -743,9 +766,59 @@ private:
     {
         const bool circuit = m_beforeApply && IsIndicatorRequest( m_beforeApply->revision.request );
         const bool hasCopy = circuit ? bool( m_circuitSave ) : bool( m_save );
-        m_thread->Reply( m_appliedTurn, heading, body, m_appliedDetails,
+        wxString details = m_appliedDetails;
+        if( !m_savedProject.empty() )
+        {
+            details += wxS( "\n\nLast saved project\n" ) + wxString::FromUTF8( m_savedProject.string() );
+            if( m_beforeApply && nlohmann::json::parse( m_beforeApply->revision.saved ).contains(
+                                      m_savedProject.stem().string() + ".kicad_pcb" ) )
+                details += wxS( "\nExisting custom symbols come from the sheet cache. The saved PCB includes its original embedded footprints." );
+        }
+        m_thread->Reply( m_appliedTurn, heading, body, details,
                 CONVERSATION_VIEW::VERIFY | ( canSave && hasCopy ? CONVERSATION_VIEW::SAVE : 0 )
+                | ( canSave && !m_savedFolderIdentity.empty() ? CONVERSATION_VIEW::SHOW_COPY : 0 )
                 | ( !hasCopy && IsSchematic() ? CONVERSATION_VIEW::REVEAL : 0 ) );
+    }
+
+    static bool OpenFolder( const std::filesystem::path& folder )
+    {
+        std::error_code error;
+        return folder.is_absolute() && std::filesystem::canonical( folder, error ) == folder && !error
+               && std::filesystem::is_directory( folder, error ) && !error
+               && wxLaunchDefaultApplication( wxString::FromUTF8( folder.string() ) );
+    }
+
+    // This is a location shortcut. Do not open a replacement or grant approval
+    // for an edited output. The checked publisher owns the engineering proof.
+    static std::string SavedFolderIdentity( const std::filesystem::path& project, const PCB_CAPTURE& applied )
+    {
+#ifdef __APPLE__
+        const auto folder = project.parent_path();
+        std::error_code error;
+        struct stat info{};
+        if( !project.is_absolute() || project.extension() != ".kicad_pro"
+            || std::filesystem::canonical( folder, error ) != folder || error
+            || lstat( folder.c_str(), &info ) || !S_ISDIR( info.st_mode ) )
+            return {};
+        auto names = nlohmann::json::parse( applied.revision.saved, nullptr, false );
+        auto notices = nlohmann::json::parse( applied.sourceNotices, nullptr, false );
+        if( !names.is_object() || !names.contains( project.filename().string() ) || !notices.is_object() )
+            return {};
+        names.update( notices );
+        auto identity = nlohmann::json::array({ info.st_dev, info.st_ino });
+        for( const auto& member : names.items() )
+        {
+            const std::filesystem::path name( member.key() );
+            if( name.empty() || name != name.filename() || name == "." || name == ".."
+                || lstat( ( folder / name ).c_str(), &info ) || !S_ISREG( info.st_mode ) || info.st_nlink != 1 )
+                return {};
+            identity.push_back( { member.key(), info.st_dev, info.st_ino, info.st_size,
+                                  info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec } );
+        }
+        return Sha256Hex( identity.dump() );
+#else
+        return {};
+#endif
     }
 
     void SaveAppliedIndicator( CONVERSATION_VIEW::ID id )
@@ -764,10 +837,15 @@ private:
             const wxString path = publish( applied, after, current );
             if( path.empty() || !current() )
                 return;
-            m_appliedMessage = wxS( "Open this verified copy in KiCad:\n" ) + path
-                             + ( nlohmann::json::parse( applied.revision.saved ).contains(
-                                       std::filesystem::path( path.ToStdString( wxConvUTF8 ) ).stem().string() + ".kicad_pcb" )
-                                ? wxS( "\nThe indicator is on the schematic. The existing PCB and its embedded footprints were copied unchanged. Existing custom symbols are available from the sheet cache." )
+            m_savedProject = std::filesystem::path( path.ToStdString( wxConvUTF8 ) );
+            m_savedFolderIdentity = SavedFolderIdentity( m_savedProject, applied );
+            const auto location = m_savedProject.parent_path().parent_path();
+            const auto shortLocation = location.has_filename() ? location.filename() : location.root_path();
+            const auto stem = m_savedProject.stem().string();
+            m_appliedMessage = wxString::Format( wxS( "Saved %s in %s." ), wxString::FromUTF8( stem ),
+                                                 wxString::FromUTF8( shortLocation.string() ) )
+                             + ( nlohmann::json::parse( applied.revision.saved ).contains( stem + ".kicad_pcb" )
+                                ? wxS( "\nThe indicator is on the schematic. The existing PCB was copied unchanged." )
                                 : wxS( "\nThe indicator and its checked connections are on the schematic." ) );
             ReadbackReply( wxS( "Project copy saved" ), m_appliedMessage, true );
         }
@@ -1552,6 +1630,8 @@ private:
     std::string         m_command;
     wxString            m_context, m_displayRequest, m_target, m_progress, m_details;
     wxString            m_appliedDetails, m_appliedMessage, m_retireTitle, m_retireMessage;
+    std::filesystem::path m_savedProject;
+    std::string          m_savedFolderIdentity;
     wxTextCtrl*         m_request;
     wxStaticText*       m_notice;
     wxButton*           m_options;
