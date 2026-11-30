@@ -1407,6 +1407,12 @@ private:
             UpdateComposer();
             return;
         }
+        if( m_previous.is_object() )
+        {
+            m_previous.erase( "reply_to_question" );
+            if( m_currentQuestionTurn && m_turn == m_currentQuestionTurn )
+                m_previous["reply_to_question"] = true;
+        }
         Invalidate( wxS( "A new message replaced the earlier preview." ), false );
         m_displayRequest = text;
         m_turn = m_thread->Append( text.Left( 2048 ), m_context );
@@ -1530,6 +1536,7 @@ private:
                  && decision.at( "status" ) != "unsupported" ) )
             throw std::runtime_error( "invalid assistant decision" );
         m_previous = link;
+        m_currentQuestionTurn = decision.at( "status" ) == "clarification" ? m_turn : 0;
         m_phase.clear();
         m_gate.Invalidate();
         m_understood = wxString::FromUTF8( decision.at( "summary" ).get<std::string>() );
@@ -1635,7 +1642,7 @@ private:
     wxCheckBox*         m_useAssistant = nullptr;
     wxButton*           m_indicator = nullptr;
     INDICATOR_INPUTS    m_indicatorInputs;
-    CONVERSATION_VIEW::ID m_indicatorTurn = 0;
+    CONVERSATION_VIEW::ID m_indicatorTurn = 0, m_currentQuestionTurn = 0;
     wxString            m_provider, m_understood, m_intentDetails, m_disclosure;
     std::string         m_privateKey, m_jobRequest, m_phase;
     std::chrono::steady_clock::time_point m_keyExpires{};

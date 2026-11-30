@@ -47,15 +47,19 @@ def linked_result(session, link, phase):
 
 def previous_review(session, link, identity, pins):
     """Read only the two receipts returned to this pane and their pinned inputs and native reports."""
-    if type(link) is not dict or set(link) not in ({'job','sha256'},{'job','sha256','engineering'}):
+    if (type(link) is not dict or set(link) - {'reply_to_question'} not in
+            ({'job','sha256'},{'job','sha256','engineering'}) or link.get('reply_to_question', True) is not True):
         raise native_action.SelectionRefusal('The previous turn is no longer available.')
     turn_link = {k:link[k] for k in ('job','sha256')}
     turn = linked_result(session,turn_link,'send')
     turn_file = linked_file(session,turn_link)
     pins[turn_file] = (64*1024,turn_link['sha256'])
     decision = turn['decision']
-    if 'engineering' not in link:
-        return decision['conversation'], None
+    conversation = decision['conversation']
+    question = (link.get('reply_to_question') is True and decision['status'] == 'clarification'
+                and decision['operation'] == native_intent.INDICATOR and conversation['pending_reason'] == 'current_limit')
+    if 'engineering' not in link and not question:
+        return conversation, None, False
 
     def require(condition):
         if not condition:
@@ -73,6 +77,10 @@ def previous_review(session, link, identity, pins):
     try:
         original = decoded(pinned(turn_file.parent/'request.json',MAX_JOB,turn['request_sha256']))
         earlier = original['identity']
+        if 'engineering' not in link:
+            require(original['schema'] == SCHEMA and original['phase'] == 'send'
+                    and earlier['revision_sha256'] == turn['snapshot_sha256'])
+            return conversation, None, earlier == identity
         require(original['schema'] == SCHEMA and original['phase'] == 'send'
                 and earlier['operation'] == decision['operation'] == native_intent.INDICATOR
                 and decision['schema'] == native_intent.SCHEMA and decision['status'] == 'proposed'
@@ -124,7 +132,7 @@ def previous_review(session, link, identity, pins):
                        ignored_erc_checks=len(erc['ignored_checks']))
         if earlier != identity:
             preview = {'status':'stale'}
-        return decision['conversation'], preview
+        return conversation, preview, False
     except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
         raise native_action.SelectionRefusal(PREVIEW_MISMATCH) from None
 
@@ -231,9 +239,11 @@ def run(job, config, document, lane, worker_python):
         current()
         previous = None
         if request['previous'] is not None:
-            previous, preview = previous_review(session,request['previous'],request['identity'],evidence_pins)
+            previous, preview, answering_limit = previous_review(session,request['previous'],request['identity'],evidence_pins)
             if preview is not None:
                 context['reviewed_previous_preview'] = preview
+            if answering_limit:
+                context['answering_current_limit'] = True  # Private editor binding, excluded from the provider payload.
         fixture = session/'controlled-replies.json'
         controlled = os.path.lexists(fixture)
         packet = native_intent.prepare(context,request['message'],previous)

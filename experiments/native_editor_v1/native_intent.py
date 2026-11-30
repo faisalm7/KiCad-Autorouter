@@ -62,7 +62,7 @@ def _digest(value):
 def _snapshot(context):
     keys = {'editor', 'document', 'instance', 'revision_sha256', 'offered', 'selection'}
     optional = {'page', 'object_counts', 'layer', 'rules_verified', 'libraries_verified',
-                'capture_sha256', 'reviewed_previous_preview'}
+                'capture_sha256', 'reviewed_previous_preview', 'answering_current_limit'}
     if type(context) is not dict or not keys <= context.keys() <= keys | optional:
         raise IntentError('Read the current editor and its available operations again.')
     editor, doc, instance = (context[k] for k in ('editor', 'document', 'instance'))
@@ -89,6 +89,8 @@ def _snapshot(context):
     if 'capture_sha256' in context and (type(context['capture_sha256']) is not str
             or not re.fullmatch('[a-f0-9]{64}', context['capture_sha256'])):
         raise IntentError('Inspect the open editor again before continuing.')
+    if 'answering_current_limit' in context and context['answering_current_limit'] is not True:
+        raise IntentError('Review the current question before answering it.')
     facts = dict(editor=editor, offered=sorted(offered), selection=copy.deepcopy(selection))
     if 'reviewed_previous_preview' in context:
         preview = context['reviewed_previous_preview']
@@ -246,6 +248,32 @@ _RANGE = re.compile(_START + '(' + _NUMBER + r')\s*(' + _VOLT + r')?\s*(?:[–�
                     + r'\s*(' + _NUMBER + r')\s*(' + _VOLT + r')\b', re.I)
 _TOLERANCE = re.compile(_START + '(' + _NUMBER + r')\s*(' + _VOLT + r')\s*(?:±|\+/-)\s*(' + _NUMBER + r')\s*%', re.I)
 
+# Match the relationship at each current value. A maximum elsewhere (for example on
+# the supply voltage) says nothing about the requested LED current.
+_CEILING = (r'\b(?:at most|up to|no (?:more|higher) than|not (?:more than|above|over|exceed(?:ing)?)|'
+            r'never exceed|less than|under|below|upper bound|'
+            r'maximum|max|ceiling|cap(?:ped)?|limit(?:ed)?)\b|≤|<=?')
+_OTHER_CURRENT = (r"\b(?:at least|no (?:less|lower) than|not less than|not (?:under|below)|more than|above|over|reach|"
+                  r"minimum|min|at exactly|exactly|nominal(?:ly)?|typical(?:ly)?|target(?:ing)?|about|approximately|"
+                  r"(?:do not|don't|not) (?:cap(?:ped)?|limit(?:ed)?))\b|≥|>=?")
+_BOUND_BEFORE = re.compile(rf'(?:(?P<other>{_OTHER_CURRENT})|(?P<upper>{_CEILING}))'
+                           r'(?:\s+(?:the|its|that|my|this|LED|diode|indicator|steady-state|current|draw|to|of|at|is|be)){0,6}'
+                           r'\s*[:=]?\s*$', re.I)
+_BOUND_AFTER = re.compile(r'^\s+(?:(?:as (?:a|the)|at (?:a|the))\s+)?'
+                          r'(?:(?P<other>minimum|min|nominal|typical|target|exactly|or (?:higher|more|greater))'
+                          r'|(?P<upper>maximum|max|ceiling|cap|limit|or (?:lower|less)))\b', re.I)
+_TRANSIENT_CURRENT = re.compile(r'\b(?:inrush|pulsed?|peak|rms|transient)\b', re.I)
+
+
+def _current_bounds(text):
+    bounds = []
+    for match in _CURRENT.finditer(text):
+        before = _BOUND_BEFORE.search(text[:match.start()])
+        after = _BOUND_AFTER.match(text[match.end():])
+        kinds = {relation.lastgroup for relation in (before, after) if relation}
+        role = 'other' if 'other' in kinds else next(iter(kinds), None)
+        bounds.append((_scaled(*match.groups()), role))
+    return bounds
 
 def _scaled(number, unit, *, voltage=False):
     prefix = unit.casefold()
@@ -278,13 +306,14 @@ def _quoted(value, text):
     return value
 
 
-def _electrical(text, args, prior):
+def _electrical(text, args, prior, *, answering_limit=False):
     if set(args) != {'supply', 'current'}:
         raise IntentError('Only the quoted supply range and maximum steady-state current can be considered.')
     s, c = (_quoted(args[key], text) for key in ('supply', 'current'))
     ranges = _ranges(text)
     voltages = {_scaled(x, u, voltage=True) for x, u in _VOLTAGE.findall(text)}
-    currents = {_scaled(x, u) for x, u in _CURRENT.findall(text)}
+    bounds = _current_bounds(text)
+    currents = {value for value, _ in bounds}
     req = dict(prior)
     if s is not None:
         values = _ranges(s)
@@ -312,10 +341,13 @@ def _electrical(text, args, prior):
         if len(listed) != 1 or not listed <= currents:
             raise IntentError('Identify one maximum steady-state current with its units.')
         value = listed.pop()
+        if any(role == 'other' for _, role in bounds) or _TRANSIENT_CURRENT.search(text):
+            raise _RequirementQuestion('electrical', 'This check can establish a maximum steady-state LED current. A minimum, target or transient current needs a separate check.')
         if not currents <= {value, prior.get('max_ua')}:
             raise _RequirementQuestion('current_limit', 'The request gives different currents. What is the intended maximum?')
-        if re.search(r'\b(?:at least|minimum|exactly|no less than)\s*' + _NUMBER + r'\s*' + _AMP + r'\b', text, re.I):
-            raise _RequirementQuestion('electrical', 'A minimum or exact current also needs a different calculation. Clarify the engineering requirement.')
+        bare_answer = answering_limit and _CURRENT.fullmatch(text.strip().removesuffix('.').strip())
+        if not bare_answer and any(role != 'upper' for amount, role in bounds if amount == value):
+            raise _RequirementQuestion('current_limit', 'What maximum steady-state LED current should I check? The value in this request could also mean a target.')
         req['max_ua'] = value
     elif currents:
         raise IntentError('The request contains a current value that the proposal omitted.')
@@ -328,10 +360,11 @@ def _partial(text, prior, reason):
     if reason == 'supply_range':
         req.pop('min_mv', None)
         req.pop('max_mv', None)
-        values = {_scaled(x, u) for x, u in _CURRENT.findall(text)}
-        if (len(values) == 1 and re.search(r'\b(?:max\w*|ceil\w*|limit\w*|cap\w*|at most|no more|under|below)\b', text, re.I)
-                and not re.search(r'\b(?:minimum|at least|no less than|exactly)\b', text, re.I)):
-            req['max_ua'] = next(iter(values))
+        bounds = _current_bounds(text)
+        if bounds:
+            req.pop('max_ua', None)
+            if len(set(bounds)) == 1 and bounds[0][1] == 'upper' and not _TRANSIENT_CURRENT.search(text):
+                req['max_ua'] = bounds[0][0]
     elif reason in ('current_limit', 'electrical'):
         req.pop('max_ua', None)
         values = _ranges(text)
@@ -396,7 +429,9 @@ def receive(context, text, name, args, previous=None):
     if op == INDICATOR:
         question = None
         try:
-            req = _electrical(text, args, req)
+            answering_limit = bool(previous and previous['pending_reason'] == 'current_limit'
+                                   and context.get('answering_current_limit'))
+            req = _electrical(text, args, req, answering_limit=answering_limit)
         except _RequirementQuestion as error:
             req = _partial(text, req, error.reason)
             question = error

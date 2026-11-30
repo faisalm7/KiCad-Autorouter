@@ -60,6 +60,28 @@ class NativeIntent(unittest.TestCase):
             self.assertEqual(r['status'], 'clarification')
             self.assertIsNone(r['command'])
 
+    def test_an_upper_bound_needs_evidence_on_the_current_itself(self):
+        for phrase in ('2 mA minimum', '2 mA nominal', 'draw 2 mA', '≥ 2 mA',
+                       'maximum supply is 5.25 V and current is 2 mA',
+                       'at most 2 mA and at least 2 mA', 'peak current limited to 2 mA',
+                       'do not limit the current to 2 mA'):
+            with self.subTest(phrase=phrase):
+                result = self.indicator('Use 4.75 to 5.25 V. ' + phrase,
+                                        dict(supply='4.75 to 5.25 V', current='2 mA'))
+                self.assertEqual(result['status'], 'clarification')
+                self.assertIsNone(result['command'])
+                self.assertEqual(result['requirements'], {'min_mv':4750, 'max_mv':5250})
+        for phrase in ('no more than 2 mA', '2 mA maximum', 'LED current ≤ 2 mA',
+                       'limit the LED current to 2 mA', '2 mA or less'):
+            with self.subTest(phrase=phrase):
+                p = self.indicator('Use 4.75 to 5.25 V. ' + phrase, dict(supply='4.75 to 5.25 V', current='2 mA'))
+                self.assertEqual(p['command'], 'Indicator 4750 5250 2000')
+        prior = self.indicator()['conversation']
+        clarified = native.receive(self.ctx, 'Maximum supply unknown; 1.8 mA nominal.',
+                                   'clarify_native_request', {'reason':'supply_range'}, prior)
+        self.assertNotIn('max_ua', clarified['requirements'])
+        self.assertIsNone(clarified['command'])
+
     def test_conflicts_unknowns_and_injected_model_authority_cannot_apply(self):
         for args in (dict(self.args, approval=True), dict(self.args, model_reasoning='source is valid'),
                      dict(self.args, supply='4.8 to 5.2 V'), dict(self.args, current='000 µA'),
@@ -235,6 +257,29 @@ class ControlledAssistantJob(unittest.TestCase):
         result_sha=assistant_job.run(job,self.config,self.document,self.root/'unused-engineering-lane',sys.executable)
         link = dict(job=job.name,sha256=result_sha)
         return link, assistant_job.linked_result(self.root,link,phase)
+
+    def test_bare_current_answers_only_the_actual_current_question_on_the_same_live_sheet(self):
+        first = 'Use a red indicator for 4.75 to 5.25 V.'
+        (self.root/'controlled-replies.json').write_text(json.dumps([
+            dict(tool='check_indicator', arguments=dict(supply='4.75 to 5.25 V', current=None)),
+            dict(tool='check_indicator', arguments=dict(supply=None, current='1.8 mA'))]))
+        prep, _ = self.step('prepare', first)
+        sent, question = self.step('send', first, prep=prep)
+        self.assertEqual(question['decision']['conversation']['pending_reason'], 'current_limit')
+        adjacent = dict(sent, reply_to_question=True)
+        for previous, sheet, expected in ((adjacent, self.board, 'proposed'), (sent, self.board, 'clarification'),
+                                          (adjacent, self.board.replace(b'MARKER', b'EDITED'), 'clarification')):
+            with self.subTest(previous=previous, sheet=sheet):
+                prepared, reviewed = self.step('prepare', '1.8 mA', previous=previous, snapshot=sheet)
+                self.assertNotIn('answering_current_limit', reviewed['disclosure'])
+                _, reply = self.step('send', '1.8 mA', previous=previous, prep=prepared, snapshot=sheet)
+                self.assertEqual(reply['decision']['status'], expected)
+                self.assertEqual(reply['decision']['command'], 'Indicator 4750 5250 1800' if expected == 'proposed' else None)
+        prior_request = self.jobs / sent['job'] / 'request.json'
+        prior_request.write_bytes(prior_request.read_bytes() + b' ')
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            self.step('prepare', '1.8 mA', previous=adjacent)
+        self.assertFalse((self.root/'assistant-ledgers').exists())
 
     def test_real_prepare_send_followup_and_refusals_on_changed_context(self):
         prep, offered = self.step('prepare',self.first)
