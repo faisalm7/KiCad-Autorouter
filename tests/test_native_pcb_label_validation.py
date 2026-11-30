@@ -372,6 +372,25 @@ class LabelReports(unittest.TestCase):
             self.assertIn('(deny file-read*', profile)
             self.assertNotIn('COPPERPATH_TEST_DENIED_ROOTS', env)
 
+    def test_blocking_finding_explains_the_next_action_without_repeating_design_text(self):
+        for kind, flags, expected in (
+            ('invalid_outline', {'severity': 'error'}, 'Edge.Cuts'),
+            ('invalid_outline', {'severity': 'error', 'excluded': True}, 'excluded findings'),
+            ('clearance', {'severity': 'error'}, 'board error or a mismatch'),
+        ):
+            with self.subTest(kind=kind, flags=flags):
+                report = native_report()
+                report['violations'][0].update(type=kind, description='Untrusted board annotation', **flags)
+                self.reports = dict(source=report, candidate=copy.deepcopy(report))
+                with self.assertRaises(native_action.SelectionRefusal) as refusal:
+                    self.run_check()
+                message = str(refusal.exception)
+                self.assertIn(expected, message)
+                self.assertIn('Design Rules Checker', message)
+                self.assertNotIn('Untrusted board annotation', message)
+                self.assertTrue(message.isascii() and message.isprintable())
+                self.assertLessEqual(len(message), 180)
+
     def test_equal_blocked_excluded_unknown_or_unbound_findings_cannot_pass(self):
         for mutate in (
             lambda r: r['violations'][0].update(severity='error'),

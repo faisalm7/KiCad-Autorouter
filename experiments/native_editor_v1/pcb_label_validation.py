@@ -290,8 +290,18 @@ def _font_diagnostics(log):
 
 
 def _check_policy(result, project):
-    if result['blocking'] or result['exclusions']:
-        raise ValueError('This action requires zero blocking and excluded native DRC findings.')
+    if result['exclusions']:
+        raise native_action.SelectionRefusal(
+            "This check contains excluded findings. Review the exclusions in the PCB Editor's Design Rules Checker. "
+            "Copperpath cannot approve an edit with excluded findings.")
+    if result['blocking']:
+        if any(row['type'] == 'invalid_outline' and row['severity'] == 'error' for row in result['violations']):
+            raise native_action.SelectionRefusal(
+                "KiCad found a missing or malformed board outline. Check that Edge.Cuts forms a closed boundary, "
+                "then run the PCB Editor's Design Rules Checker.")
+        raise native_action.SelectionRefusal(
+            "KiCad found a board error or a mismatch with the schematic. Open the PCB Editor's Design Rules "
+            "Checker to review the findings.")
     required = drc_report.CRITICAL_FINDINGS | {'silk_overlap', 'silk_edge_clearance', 'silk_over_copper'}
     ignored = {row['key'] for row in result['ignored_checks']}
     if ignored & required:

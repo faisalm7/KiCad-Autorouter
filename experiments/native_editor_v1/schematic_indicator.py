@@ -362,7 +362,9 @@ def pcb_handoff(support, plan, native, netlist, original, document, board):
     unqualified_footprints = []
     if board is None:
         state = 'no_board'
-        guidance = 'This project has no PCB yet. Choose a board outline and placement before routing.'
+        guidance = ('After saving the project copy, open its .kicad_pro in KiCad Manager. Open PCB Editor '
+                    'and choose Tools > Update PCB from Schematic. Review the three footprint additions. '
+                    'Set the outline and component positions before routing.')
     else:
         _, _, originals = _sheet_components(original, document)
         tree = fields._tree(board, 'existing PCB', 'kicad_pcb')
@@ -462,7 +464,9 @@ def check_indicator(job, config, document, cli, lane, block_path):
             board_details = handoff['guidance']
         else:
             board_summary = 'All six pins match footprint pads.'
-            if handoff['existing_missing_sheet_fields'] or handoff['existing_unqualified_footprints']:
+            if handoff['status'] == 'no_board':
+                board_summary += ' This project does not have a PCB yet.'
+            elif handoff['existing_missing_sheet_fields'] or handoff['existing_unqualified_footprints']:
                 board_summary += ' Review the existing parts before updating the PCB.'
             board_details = '\n'.join(
                 f"{ref} · {part['footprint']} · pad 1 {part['pad_nets']['1']} · pad 2 {part['pad_nets']['2']}"

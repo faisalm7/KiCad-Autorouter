@@ -130,10 +130,13 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
         auto* selector = tools ? tools->GetTool<PCB_SELECTION_TOOL>() : nullptr;
         wxString expected;
         if( !board || !selector || selector->GetEnteredGroup() || selector->GetSelection().Size() != 1
-            || selector->GetSelection().IsHover() || ( tools->GetCurrentTool() && tools->GetCurrentTool() != selector )
+            || selector->GetSelection().IsHover()
             || !wxGetEnv( wxS( "COPPERPATH_NATIVE_DOCUMENT" ), &expected )
             || frame.Prj().AbsolutePath( board->GetFileName() ) != expected )
             return std::nullopt;
+        // KiCad keeps its point editor active for a selected pad even while the board is idle.
+        Require( frame.CanAcceptApiCommands(),
+                 "Finish or cancel the active PCB operation, then select the pad or track again." );
         auto* item = dynamic_cast<BOARD_CONNECTED_ITEM*>( *selector->GetSelection().begin() );
         if( !item || ( item->Type() != PCB_PAD_T && item->Type() != PCB_TRACE_T )
             || item->GetBoard() != board || board->GetCachedItemById( item->m_Uuid ) != item )

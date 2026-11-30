@@ -658,5 +658,82 @@
     "scope_limit": "The dropped footprint group is a staging position. The outline, connector mounting, layout, silkscreen clearance, routing and final board delivery still require work. The occupied-board preview was closed because of its twelve additional changes.",
     "model_requests": 0,
     "model_cost_usd": 0
+  },
+  "native_pad_routing_and_first_board_guidance": {
+    "edition_sha256": "05f8a6075aed06456f0a06cdd28f6fff4175f21d916a8efde061bca3bcd4bfec",
+    "editor_modules_sha256": {
+      "pcbnew": "269d61fd3b3c3edd9ad4acbbf04e8fb752d289126d5cd13da8d68ec2f6a9ef7c",
+      "eeschema": "ad03810c3225a615669eb362a779933dc7a69eaa2c5b548d9fec22d001f52ce8"
+    },
+    "first_pcb_guidance": {
+      "observed_on_edition": "c1313ed72b1413366c405f25020c5c882765e2a54690836b7b4cb64c6dd2f658",
+      "schematic_module_unchanged_in_final_edition": true,
+      "ordinary_control": "At 1.80 mA the Schematic Editor indicated that the project has no PCB and showed the stock transfer steps under Show findings.",
+      "preview_seconds_after_entering_limits": 4.297,
+      "applied": false,
+      "requests": 0
+    },
+    "earlier_failure": {
+      "edition": "c1313ed72b1413366c405f25020c5c882765e2a54690836b7b4cb64c6dd2f658",
+      "selected": "J1 pad on /VIN+",
+      "heading": "Check this request",
+      "engineering_jobs": 0,
+      "apply_available": false,
+      "reselection_reproduced": true,
+      "cause": "KiCad 10.0.8 retains its point editor for an idle selected pad. Copperpath had required the selection tool to be the current tool."
+    },
+    "readiness_check": "KiCad PCB_EDIT_FRAME::CanAcceptApiCommands plus the existing checks on document, live selection, item identity and approved revision.",
+    "new_indicator_board": {
+      "selected": "J1 · selected pad · /VIN+",
+      "engineering_jobs": 1,
+      "native_review_seconds": 2.796,
+      "visible_refusal": "KiCad found a missing or malformed board outline. Check that Edge.Cuts forms a closed boundary, then run the PCB Editor's Design Rules Checker.",
+      "apply_available": false,
+      "source_preserved": true
+    },
+    "interactive_router": {
+      "finish_gaps_enabled": false,
+      "new_jobs": 0,
+      "apply_available": false,
+      "scope": "Route Single Track was active. Finish gaps was unavailable. The later capture guard was not reached in this control."
+    },
+    "ds18b20_control": {
+      "selected_item": "J1 pad 2",
+      "selected_net": "/SIG",
+      "unchanged_copper_items": 26,
+      "all_original_board_nodes_retained": true,
+      "single_addition": {
+        "layer": "F.Cu",
+        "net": "/SIG",
+        "width_mm": 0.3,
+        "length_mm": 2.2
+      },
+      "source_opens": 1,
+      "remaining_opens": 0,
+      "inherited_warnings": 10,
+      "preview_seconds": 8.021,
+      "finder_launch_through_close_seconds": 107.334,
+      "timing_includes_operator_wait": true,
+      "operator_selection_corrections": 1,
+      "selection_detail": "Clicking the pad centre selected an overlying /SIG track. Choosing the edge of the same pad selected J1.",
+      "manual_cad_corrections": 0,
+      "native_history": {
+        "undo": "Undo Copperpath Finish gaps",
+        "redo": "Redo Copperpath Finish gaps",
+        "source_preserved": true
+      },
+      "original_files_preserved": true,
+      "provider_requests": 0,
+      "model_cost_usd": 0,
+      "checked_before_sha256": "04d3e117c56a2ccf280a804f051670195a787b83955fd9ba266722231836224a",
+      "checked_candidate_sha256": "5883b1ae114f84233157b98b6d5ed86bc0f4d35d7ef84d173683947d0484fb6b"
+    },
+    "hosted_inputs": {
+      "fresh_local_preparation": true,
+      "frozen_body_and_sheet_hashes_match": true,
+      "requests_sent": 0,
+      "cost_usd": 0
+    },
+    "limits": "One prepared Apple silicon Mac. DS18B20 is a previously studied case with a single additive repair. The board geometry in this selection control was unchanged by hand. This walkthrough did not repeat the existing separate-save qualification. Independent engineer usability, other board families and the two-turn native hosted trial remain open."
   }
 }

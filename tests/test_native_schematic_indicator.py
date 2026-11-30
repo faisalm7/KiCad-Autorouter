@@ -107,6 +107,8 @@ assert len(parts) == 6 and len(nets) == 4 and len(pins) == 8 and not extra
                     return indicator.pcb_handoff(stock, {'refs': refs}, reports, raw, BLANK, DOC, None)
                 observed = check()
                 self.assertEqual(observed['status'], 'no_board')
+                self.assertIn('open its .kicad_pro in KiCad Manager', observed['guidance'])
+                self.assertIn('Tools > Update PCB from Schematic', observed['guidance'])
                 self.assertEqual(observed['parts']['D1']['pad_nets'], {'1': '/RETURN', '2': '/LED_A'})
                 with self.assertRaisesRegex(ValueError, 'netlist changed'):
                     check(netlist + b' ')
