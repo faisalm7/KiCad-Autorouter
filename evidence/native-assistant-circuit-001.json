@@ -524,5 +524,40 @@
       "CPU admission held the first installation after compilation. The unchanged compiled pair was installed after the regular guard passed.",
       "First walkthrough refused a source inside the qualification sandbox’s explicitly denied repository. No worker started. Exactly the same input bytes were supplied from the existing owned qualification location."
     ]
+  },
+  "native_PCB_conversation": {
+    "edition_sha256": "bdc3f085a2538b3998330076c13637c95a22c7f8cb4dce53da680033ade30175",
+    "boundary": "Controlled tool arguments in the installed PCB Editor, using the previously studied MIT DS18B20 board. No live inference.",
+    "wrong_selection": {
+      "selected": "GND",
+      "suggested": "/SIG",
+      "engineering_jobs": 0,
+      "seconds": 1.586,
+      "visible_refusal": "The proposed net differs from the current selection."
+    },
+    "selected_signal": {
+      "net": "/SIG",
+      "opens": [
+        1,
+        0
+      ],
+      "original_copper_items_preserved": 26,
+      "added_segment_mm": 2.2,
+      "width_mm": 0.3,
+      "layer": "F.Cu",
+      "inherited_warnings": 10,
+      "seconds_to_review": 10.502,
+      "candidate_sha256": "5883b1ae114f84233157b98b6d5ed86bc0f4d35d7ef84d173683947d0484fb6b"
+    },
+    "explicit_application_and_history": [
+      "Undo Copperpath Finish gaps",
+      "Redo Copperpath Finish gaps"
+    ],
+    "original_files_unchanged": 4,
+    "manual_CAD_repairs": 0,
+    "workflow_seconds_through_close": 104.672,
+    "timing_scope": "Includes observer time. The observer checked the typed text and selected track before wx refreshed. Reading the same controls confirmed the intended text and selection. Neither wait repeated a model or engineering attempt.",
+    "export_scope": "Checked source and candidate, explicitly applied in the native editor, used Undo and Redo, then closed the disposable copy. Prior independent separate save evidence belongs to the unchanged PCB delivery path.",
+    "model_cost_usd": 0
   }
 }
