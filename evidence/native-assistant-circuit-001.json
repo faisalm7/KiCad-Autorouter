@@ -559,5 +559,104 @@
     "timing_scope": "Includes observer time. The observer checked the typed text and selected track before wx refreshed. Reading the same controls confirmed the intended text and selection. Neither wait repeated a model or engineering attempt.",
     "export_scope": "Checked source and candidate, explicitly applied in the native editor, used Undo and Redo, then closed the disposable copy. Prior independent separate save evidence belongs to the unchanged PCB delivery path.",
     "model_cost_usd": 0
+  },
+  "new_design_indicator_pcb": {
+    "scope": "First PCB for the owned 1.80 mA, 3.3 kΩ indicator, after checked separate schematic delivery. Linked stock KiCad 10.0.8 Manager and its PCB Editor performed the transfer.",
+    "schematic_sha256": "5599f4fc5d5c0010e9d5467f4cc7459f5dc25e4d47874cee1210ac4324f1f4c0",
+    "board_sha256": "bdbd69f7ad1ebe9cf6f45dde261905bbe1431c4b50e419276f7c7a11e73bac3b",
+    "checked_sources_preserved": true,
+    "existing_sheet_unchanged": true,
+    "transferred": {
+      "R1": {
+        "footprint": "Resistor_SMD:R_0603_1608Metric",
+        "pad_nets": [
+          [
+            "1",
+            "/VIN+"
+          ],
+          [
+            "2",
+            "/LED_A"
+          ]
+        ]
+      },
+      "J1": {
+        "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+        "pad_nets": [
+          [
+            "1",
+            "/VIN+"
+          ],
+          [
+            "2",
+            "/RETURN"
+          ]
+        ]
+      },
+      "D1": {
+        "footprint": "LED_SMD:LED_0603_1608Metric",
+        "pad_nets": [
+          [
+            "1",
+            "/RETURN"
+          ],
+          [
+            "2",
+            "/LED_A"
+          ]
+        ]
+      }
+    },
+    "schematic_instance_paths_matched": 3,
+    "checked_pads": 6,
+    "stock_update_preview": {
+      "additions": 3,
+      "warnings": 0,
+      "errors": 0
+    },
+    "saved_check": {
+      "schematic_parity_findings": 0,
+      "open_connections": 3,
+      "outline_errors": 1,
+      "silkscreen_warnings": 1,
+      "silkscreen_items": [
+        "R1 reference",
+        "D1 front silkscreen segment"
+      ],
+      "excluded_findings": 0,
+      "project_ignored_drc_checks": [
+        "track_not_centered_on_via",
+        "tuning_profile_track_geometries"
+      ],
+      "fresh_netlist_and_erc_match_previous": true,
+      "erc_ignored_checks": 4,
+      "copper_tracks": 0,
+      "vias": 0,
+      "outline_edges": 0
+    },
+    "project_settings": {
+      "added_entries_or_subtrees": 37,
+      "previous_nonempty_values_changed_or_removed": 0,
+      "changed_design_or_net_rules": false
+    },
+    "timing_seconds": {
+      "declaration_to_independent_readback": 465.46,
+      "manager_launch_to_close": 242.074,
+      "manager_launch_to_reviewed_update": 173.484,
+      "native_process_times": {
+        "drc": 2.477,
+        "erc": 1.411,
+        "netlist": 0.3
+      }
+    },
+    "operator": {
+      "inputs_including_first_use_report_view_and_window_close": 18,
+      "additional_laptop_resize": 1,
+      "manual_cad_repairs": 0,
+      "notes": "Includes four fresh-profile setup buttons and saving the complete update report. One accessibility press reported an error after opening Save. The observed dialog was used without repeating the press. Operator and automation waits are included in elapsed time. Human effort was not measured."
+    },
+    "scope_limit": "The dropped footprint group is a staging position. The outline, connector mounting, layout, silkscreen clearance, routing and final board delivery still require work. The occupied-board preview was closed because of its twelve additional changes.",
+    "model_requests": 0,
+    "model_cost_usd": 0
   }
 }
