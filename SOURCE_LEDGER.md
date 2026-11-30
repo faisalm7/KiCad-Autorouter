@@ -2,6 +2,10 @@
 
 Prepared October 9, 2026. The master prompt's mechanisms, thresholds, and workflow choices are proposed engineering requirements, not findings established by these sources. Recheck mutable documentation, versions, permissions, and APIs when executing.
 
+## DC indicator circuit (November 29, 2026)
+
+The worked example uses Kingbright's APT1608SURCK drawing for LED polarity and Vishay's CRCW0603 ordering and rating tables for the series resistor. The in-project schematic includes three symbols from the official KiCad 10.0.8 library. The example includes the upstream license notice and credits. Stock KiCad provided the measured six-terminal netlist. The stated current limit is calculated from the supply and resistor tolerance. Luminous performance and hardware operation remain unmeasured. [Kingbright LED data](https://www.kingbrightusa.com/images/catalog/SPEC/APT1608SURCK.pdf) · [Vishay resistor data](https://www.vishay.com/docs/20035/dcrcwe3.pdf) · [Block attribution](examples/indicator-design-block/README.md#attribution) · [Native evidence](evidence/native-indicator-block-001.json)
+
 ## Native editor hosting (November 23, 2026)
 
 The installed KiCad 10.0.8 pins to source commit

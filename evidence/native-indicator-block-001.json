@@ -1,0 +1,476 @@
+{
+  "schema": 1,
+  "brief": "Owned worked example for a correctly connected 4.75–5.25 V DC supply, a red indicator LED and a 2.70 kΩ ±1% resistor with a 2.00 mA steady-state upper limit.",
+  "policy": "Frozen in PLANS.md at daca20cebedd8ce0dc66b98f3bf97b8cd6366b67 before content was generated.",
+  "library": "Copperpath.kicad_blocks/DC_Indicator.kicad_block",
+  "sheet_sha256": "d7293b6b8043686b508d5eb3cfe03bd1b51dd30f0ee3a88491fc57a61f1454f6",
+  "metadata_sha256": "341da283445fa20fbbabf259224301c829e9be8befc708553ce818bc12478e8b",
+  "raw_native_render_sha256": "a2a6cb82f330d72bfae93e4e566d04d57c8e5e03e1e6cf4cc3a0b77e65d6c700",
+  "native_version": "KiCad 10.0.8",
+  "shipped_tool_sha256": {
+    "kicad-cli": "91c839356ea59f531a61bcfeb21cec23afa3361cb6471ed42cebb2d85aa24c4d",
+    "_pcbnew.kiface": "e9cd07142efbba9f2022437c8d360a4b0fa3db5bc7a1c79fcb2a78c868fe2d62",
+    "_eeschema.kiface": "0bb15e8595a5e5730b051fb29e976d5617562db1c9ca2b8c964777b6eca7625f"
+  },
+  "cpu_and_wall": {
+    "source-netlist": {
+      "wall_seconds": 0.8880532920011319,
+      "cpu_seconds": 0.8062619999999999,
+      "sampled_peak_group_rss_bytes": 194936832
+    },
+    "source-erc": {
+      "wall_seconds": 2.993061624991242,
+      "cpu_seconds": 9.348038,
+      "sampled_peak_group_rss_bytes": 1191772160
+    },
+    "source-render": {
+      "wall_seconds": 0.47078429101384245,
+      "cpu_seconds": 0.46011599999999997,
+      "sampled_peak_group_rss_bytes": 46727168
+    },
+    "candidate-netlist": {
+      "wall_seconds": 0.4663818330009235,
+      "cpu_seconds": 0.451036,
+      "sampled_peak_group_rss_bytes": 46776320
+    },
+    "candidate-erc": {
+      "wall_seconds": 2.454434459010372,
+      "cpu_seconds": 8.87283,
+      "sampled_peak_group_rss_bytes": 1193951232
+    }
+  },
+  "validation_total_seconds": 7.42,
+  "declared": {
+    "graph": {
+      "matches_brief": true,
+      "differences": [],
+      "terminal_count": 6,
+      "actual_nets": {
+        "/LED_A": [
+          "D1.2",
+          "R1.2"
+        ],
+        "/RETURN": [
+          "D1.1",
+          "J1.2"
+        ],
+        "/VIN+": [
+          "J1.1",
+          "R1.1"
+        ]
+      }
+    },
+    "source_sha256": "d7293b6b8043686b508d5eb3cfe03bd1b51dd30f0ee3a88491fc57a61f1454f6",
+    "native_netlist_sha256": "63ce25fd4e9ed550bd1b4f24701119923208852e9f4983707c3dfcc7727b608b",
+    "native_erc_sha256": "84c35f0633d4e3afe961924adbfd160bfd0969186b32b4954dc472418674d3fe",
+    "erc_findings": [],
+    "ignored_checks": [
+      {
+        "description": "Global label only appears once in the schematic",
+        "key": "single_global_label"
+      },
+      {
+        "description": "Four connection points are joined together",
+        "key": "four_way_junction"
+      },
+      {
+        "description": "SPICE model issue",
+        "key": "simulation_model_issue"
+      },
+      {
+        "description": "Assigned footprint doesn't match footprint filters",
+        "key": "footprint_filter"
+      }
+    ]
+  },
+  "reversed_diode": {
+    "graph": {
+      "matches_brief": false,
+      "differences": [
+        {
+          "net": "/LED_A",
+          "expected": [
+            "D1.2",
+            "R1.2"
+          ],
+          "observed": [
+            "D1.1",
+            "R1.2"
+          ]
+        },
+        {
+          "net": "/RETURN",
+          "expected": [
+            "D1.1",
+            "J1.2"
+          ],
+          "observed": [
+            "D1.2",
+            "J1.2"
+          ]
+        }
+      ],
+      "terminal_count": 6,
+      "actual_nets": {
+        "/LED_A": [
+          "D1.1",
+          "R1.2"
+        ],
+        "/RETURN": [
+          "D1.2",
+          "J1.2"
+        ],
+        "/VIN+": [
+          "J1.1",
+          "R1.1"
+        ]
+      }
+    },
+    "source_sha256": "36418e6fab04e36f05af5b7aca9e38042efe9c3704cf414cf1e3d1a7df41072e",
+    "native_netlist_sha256": "a1873a53b3065e14d3d11fe90d796c8f3f9e63fa30372a4497a32499d39f6008",
+    "native_erc_sha256": "e1269c7cb8e28531aaa34128379c9fd921bde7d01ade509a07cb00436895eaa4",
+    "erc_findings": [],
+    "ignored_checks": [
+      {
+        "description": "Global label only appears once in the schematic",
+        "key": "single_global_label"
+      },
+      {
+        "description": "Four connection points are joined together",
+        "key": "four_way_junction"
+      },
+      {
+        "description": "SPICE model issue",
+        "key": "simulation_model_issue"
+      },
+      {
+        "description": "Assigned footprint doesn't match footprint filters",
+        "key": "footprint_filter"
+      }
+    ]
+  },
+  "negative_delta": "D1 rotated from 90° to 270° about its center with every wire, label, pin and instance identity unchanged.",
+  "facts": "The original physical pin pairs matched. Stock ERC produced no violations on either sheet; the intent comparison detected exactly the two polarity errors on the reversed LED.",
+  "footprint_scope": "KiCad source and fresh netlist match all three footprint identities. Library pins and pad numbers and manufacturer polarity were checked. PCB transfer, placed-footprint pad readback, actual lands and connector fit still need validation.",
+  "visual": "A stock KiCad SVG plot showed J1, both connector pins, R1, D1, supply range, A and K, and the three labeled connections on one sheet.",
+  "limitations": [
+    "Initial-tolerance electrical arithmetic covers the stated positive DC input. Brightness, ambient, in-service tolerance/derating, reverse input and hardware performance remain open.",
+    "Ordinary stock insertion, Undo and Redo were exercised. The first drop fell outside the printable sheet. Assistant-originated insertion, live adoption, board placement and copper delivery from this brief remain unqualified."
+  ],
+  "model_calls": 0,
+  "external_spending_usd": 0,
+  "stock_editor_placement": {
+    "protocol_sha256": "af0a5e2da900c69530fa9060bae33cd61d3deff463444c37f88e3b01a682ca9c",
+    "role": "Stock KiCad 10.0.8 Schematic Editor, project-specific design-block library, blank disposable A5 sheet.",
+    "document_layer": "Standard KiCad Design Blocks controls. Copperpath dock transaction for circuit insertion remains open.",
+    "observations": {
+      "original": {
+        "matches_brief": true,
+        "connections_match": true,
+        "differences": [],
+        "page": {
+          "nominal_page_mm": [
+            210,
+            148
+          ],
+          "checked_positions": 29,
+          "outside": []
+        },
+        "guidance": [],
+        "terminal_count": 6,
+        "actual_nets": {
+          "/LED_A": [
+            "D1.2",
+            "R1.2"
+          ],
+          "/RETURN": [
+            "D1.1",
+            "J1.2"
+          ],
+          "/VIN+": [
+            "J1.1",
+            "R1.1"
+          ]
+        }
+      },
+      "reversed": {
+        "matches_brief": false,
+        "connections_match": false,
+        "differences": [
+          {
+            "net": "/LED_A",
+            "expected": [
+              "D1.2",
+              "R1.2"
+            ],
+            "observed": [
+              "D1.1",
+              "R1.2"
+            ]
+          },
+          {
+            "net": "/RETURN",
+            "expected": [
+              "D1.1",
+              "J1.2"
+            ],
+            "observed": [
+              "D1.2",
+              "J1.2"
+            ]
+          }
+        ],
+        "page": {
+          "nominal_page_mm": [
+            210,
+            148
+          ],
+          "checked_positions": 29,
+          "outside": []
+        },
+        "guidance": [
+          "Check the listed pin pairs. D1 pin 2 is the anode toward R1. Its cathode, pin 1, connects to J1 pin 2."
+        ],
+        "terminal_count": 6,
+        "actual_nets": {
+          "/LED_A": [
+            "D1.1",
+            "R1.2"
+          ],
+          "/RETURN": [
+            "D1.2",
+            "J1.2"
+          ],
+          "/VIN+": [
+            "J1.1",
+            "R1.1"
+          ]
+        }
+      },
+      "manual_drop": {
+        "matches_brief": false,
+        "connections_match": true,
+        "differences": [],
+        "page": {
+          "nominal_page_mm": [
+            210,
+            148
+          ],
+          "checked_positions": 23,
+          "outside": [
+            {
+              "item": "D1",
+              "x_mm": 250.19,
+              "y_mm": 165.1
+            },
+            {
+              "item": "J1",
+              "x_mm": 184.15,
+              "y_mm": 152.4
+            },
+            {
+              "item": "R1",
+              "x_mm": 223.52,
+              "y_mm": 152.4
+            },
+            {
+              "item": "label",
+              "x_mm": 200.66,
+              "y_mm": 152.4
+            },
+            {
+              "item": "label",
+              "x_mm": 209.55,
+              "y_mm": 176.53
+            },
+            {
+              "item": "label",
+              "x_mm": 234.95,
+              "y_mm": 152.4
+            },
+            {
+              "item": "text",
+              "x_mm": 247.65,
+              "y_mm": 168.91
+            },
+            {
+              "item": "text",
+              "x_mm": 183.11,
+              "y_mm": 161.29
+            },
+            {
+              "item": "text",
+              "x_mm": 247.65,
+              "y_mm": 161.29
+            },
+            {
+              "item": "wire end",
+              "x_mm": 250.19,
+              "y_mm": 176.53
+            },
+            {
+              "item": "wire end",
+              "x_mm": 250.19,
+              "y_mm": 168.91
+            },
+            {
+              "item": "wire end",
+              "x_mm": 227.33,
+              "y_mm": 152.4
+            },
+            {
+              "item": "wire end",
+              "x_mm": 250.19,
+              "y_mm": 152.4
+            },
+            {
+              "item": "wire end",
+              "x_mm": 194.31,
+              "y_mm": 154.94
+            },
+            {
+              "item": "wire end",
+              "x_mm": 194.31,
+              "y_mm": 176.53
+            },
+            {
+              "item": "wire end",
+              "x_mm": 194.31,
+              "y_mm": 176.53
+            },
+            {
+              "item": "wire end",
+              "x_mm": 250.19,
+              "y_mm": 176.53
+            },
+            {
+              "item": "wire end",
+              "x_mm": 189.23,
+              "y_mm": 154.94
+            },
+            {
+              "item": "wire end",
+              "x_mm": 194.31,
+              "y_mm": 154.94
+            },
+            {
+              "item": "wire end",
+              "x_mm": 250.19,
+              "y_mm": 152.4
+            },
+            {
+              "item": "wire end",
+              "x_mm": 250.19,
+              "y_mm": 161.29
+            },
+            {
+              "item": "wire end",
+              "x_mm": 189.23,
+              "y_mm": 152.4
+            },
+            {
+              "item": "wire end",
+              "x_mm": 219.71,
+              "y_mm": 152.4
+            }
+          ]
+        },
+        "guidance": [
+          "Use View → Zoom to All Objects. Move the whole circuit inside the sheet border, save, and export a fresh netlist."
+        ],
+        "terminal_count": 6,
+        "actual_nets": {
+          "/LED_A": [
+            "D1.2",
+            "R1.2"
+          ],
+          "/RETURN": [
+            "D1.1",
+            "J1.2"
+          ],
+          "/VIN+": [
+            "J1.1",
+            "R1.1"
+          ]
+        }
+      }
+    },
+    "outcomes": {
+      "ordinary_library": "On first showing the Design Blocks panel, only Recently Used appeared. Confirming the existing Project Specific Libraries table made Copperpath and DC_Indicator visible; no new path or global preferences were required.",
+      "native_undo": "Undo Add Design Block",
+      "native_redo": "Redo Add Design Block",
+      "normal_exit": true,
+      "undone_sheet_compare": "The exact empty sheet UUID, paper, hierarchy and design content returned after Undo. Native save changed the authoring generator/version and text formatting.",
+      "undo_generator_delta": [
+        [
+          "generator",
+          "\"copperpath\"",
+          "\"eeschema\""
+        ],
+        [
+          "generator_version",
+          "\"1\"",
+          "\"10.0\""
+        ]
+      ],
+      "redo_byte_identical": true,
+      "full_placement_task": "First drop fell outside the A5 page. The correct circuit and zero ERC findings do not qualify this placed sheet for delivery. No corrective repositioning trial was run.",
+      "drawing_visible_after": "View → Zoom to All Objects revealed the circuit beyond the bottom and right of the sheet.",
+      "preflight": "The example verifier now lists component, label, note and wire anchor coordinates outside the nominal A5 sheet. Full ink, margins and title-block clearance remain separate checks.",
+      "wire_geometry": "KiCad merged ten collinear wire records into seven. Their full horizontal and vertical spans were identical after a 118.11 mm X and 91.44 mm Y translation. All three net labels and three visible notes survived.",
+      "readback_scope": "The sheet checker refused the off-page drawing even though connectivity and ERC passed."
+    },
+    "operator": {
+      "method": "Owned exact-window automation on the real schematic editor.",
+      "total_fresh_launch_to_readback_seconds": 183.409,
+      "first_ordinary_control_to_native_redo_seconds": 144.325,
+      "observed_controls": [
+        "Design Blocks",
+        "Manage Design Block Libraries...",
+        "OK",
+        "Place as group",
+        "Keep annotations",
+        "Select Place the indicator on the blank sheet",
+        "Edit → Undo Add Design Block",
+        "Edit → Redo Add Design Block",
+        "View → Zoom to All Objects"
+      ],
+      "additional_unlogged_inputs": [
+        "Selected the project-specific settings tab",
+        "Double-clicked the design block in the library tree",
+        "Saved after placement, Undo and Redo"
+      ],
+      "manual_copper_or_component_corrections_performed": 0,
+      "required_remaining_correction": "Reposition the circuit within the drawing. User-effort measurement still needs a human engineer."
+    },
+    "trust": {
+      "erc_violations": [],
+      "ignored_erc_checks": [
+        {
+          "description": "Global label only appears once in the schematic",
+          "key": "single_global_label"
+        },
+        {
+          "description": "Four connection points are joined together",
+          "key": "four_way_junction"
+        },
+        {
+          "description": "SPICE model issue",
+          "key": "simulation_model_issue"
+        },
+        {
+          "description": "Assigned footprint doesn't match footprint filters",
+          "key": "footprint_filter"
+        }
+      ],
+      "actual_native_netlist_sha256": "6ffc7988ffbb2ee5818fc91212d451d749dcd78e3c81dc87d28f1a59c3557952",
+      "native_erc_sha256": "e5fcf8e524396431228dab98211aa22bb5f96f78e1e11bee355345163b1cdf8a",
+      "placed_sha256": "c8c16920aaa61dfa9d6755afd24b50c2769bd7ecf2632d92dc87761edd58960a",
+      "undone_sha256": "0a9cd8ad82f513615b5bff2a691960826dc68076281f8cc78c000dfcb7002813",
+      "redone_sha256": "c8c16920aaa61dfa9d6755afd24b50c2769bd7ecf2632d92dc87761edd58960a",
+      "historical_checker_refusal": "First independent comparison correctly refused two project annotation records. The narrow block reader now verifies the exact template annotation and independently checks the active one against the native netlist. Unknown extra records remain refused; no source was rewritten."
+    },
+    "source_view_sha256": "7f004e15d8b6c0b53342c961764281516132a89dfec1f635c0047fa0eb7d5404",
+    "placed_view_sha256": "23ca0521578a30ecb9f79d1c0733da1cedbe04a79ea78f2b63207c8b93a80bfc"
+  }
+}

@@ -30,6 +30,8 @@ Save and close the project, then choose **Refresh inspection** before separate
 placement or routing. The bundled example is available as its own walkthrough.
 [Native project creation](https://docs.kicad.org/10.0/en/kicad/kicad.html#_creating_a_new_project) · [Schematic-to-board workflow](https://docs.kicad.org/10.0/en/getting_started_in_kicad/getting_started_in_kicad.html#_importing_changes_from_schematic)
 
+For a small circuit with a defined purpose, the reusable DC indicator includes a connector, a current-limiting resistor and a polarized LED. The worked example checks all three connections and shows why a reversed LED passes ordinary ERC. KiCad's Design Blocks pane inserted the circuit on a blank sheet and supported native Undo and Redo. The first drop was outside the sheet border. Copperpath still needs an on-page insertion preview and approval in its own schematic pane. [Place the indicator and check its pins](../examples/indicator-design-block/README.md) · [Observed placement](../evidence/native-indicator-block-001.json)
+
 KiCad 10 supports native schematic editing and saved schematic inspection.
 Automatic schematic edits need an installed version with sheet-aware typed
 commands, verified readback and Undo. KiCad 11 documents that interface. The
