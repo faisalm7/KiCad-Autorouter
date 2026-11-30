@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <string>
 #include <wx/checkbox.h>
 #include <wx/dialog.h>
@@ -79,7 +80,33 @@ inline bool ConfirmAssistantData( wxWindow& owner, bool controlled, const wxStri
     return confirmed && ( controlled || ( key.size() >= 8 && key.size() <= 4096 ) );
 }
 
-inline wxString ChooseIndicator( wxWindow& owner )
+struct INDICATOR_INPUTS
+{
+    int minimumMv = 4750;
+    int maximumMv = 5250;
+    int maximumUa = 2000;
+
+    static wxString Decimal( int milliunits )
+    {
+        return wxString::Format( milliunits % 10 ? wxS( "%.3f" ) : wxS( "%.2f" ), milliunits / 1000.0 );
+    }
+
+    wxString Request() const
+    {
+        auto supply = Decimal( minimumMv );
+        if( maximumMv != minimumMv )
+            supply += wxS( "–" ) + Decimal( maximumMv );
+        return wxString::Format( wxS( "Add an indicator for %s V DC with a %s mA current limit." ),
+                                 supply, Decimal( maximumUa ) );
+    }
+
+    wxString Command() const
+    {
+        return wxString::Format( wxS( "Indicator %d %d %d" ), minimumMv, maximumMv, maximumUa );
+    }
+};
+
+inline std::optional<INDICATOR_INPUTS> ChooseIndicator( wxWindow& owner, const INDICATOR_INPUTS& initial )
 {
     wxDialog dialog( &owner, wxID_ANY, wxS( "DC power indicator" ) );
     const int pad = dialog.FromDIP( 10 );
@@ -95,15 +122,17 @@ inline wxString ChooseIndicator( wxWindow& owner )
         grid->Add( input );
         return input;
     };
-    auto* minimum = field( wxS( "Minimum supply (V)" ), wxS( "4.75" ) );
-    auto* maximum = field( wxS( "Maximum supply (V)" ), wxS( "5.25" ) );
-    auto* current = field( wxS( "Maximum current (mA)" ), wxS( "2.00" ) );
+    auto* minimum = field( wxS( "Minimum supply (V)" ), INDICATOR_INPUTS::Decimal( initial.minimumMv ) );
+    auto* maximum = field( wxS( "Maximum supply (V)" ), INDICATOR_INPUTS::Decimal( initial.maximumMv ) );
+    auto* current = field( wxS( "Maximum current (mA)" ), INDICATOR_INPUTS::Decimal( initial.maximumUa ) );
     layout->Add( grid, 0, wxEXPAND | wxLEFT | wxRIGHT, pad );
+    auto* guidance = new wxStaticText( &dialog, wxID_ANY, wxEmptyString );
+    layout->Add( guidance, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, pad );
+    guidance->Hide();
     layout->Add( dialog.CreateSeparatedButtonSizer( wxOK | wxCANCEL ), 0, wxEXPAND | wxALL, pad );
-    static_cast<wxButton*>( dialog.FindWindow( wxID_OK ) )->SetLabel( wxS( "Preview circuit" ) );
-    dialog.SetSizerAndFit( layout );
-    if( dialog.ShowModal() != wxID_OK )
-        return {};
+    auto* preview = static_cast<wxButton*>( dialog.FindWindow( wxID_OK ) );
+    preview->SetLabel( wxS( "Preview circuit" ) );
+    std::optional<INDICATOR_INPUTS> choice;
     auto units = []( wxTextCtrl* box ){
         double value = 0;
         if( !box->GetValue().ToDouble( &value ) || !std::isfinite( value ) || value <= 0 || value > 1000 )
@@ -111,6 +140,35 @@ inline wxString ChooseIndicator( wxWindow& owner )
         const double scaled = value * 1000.;
         return std::abs( scaled - std::round( scaled ) ) <= 1e-6 ? static_cast<int>( std::round( scaled ) ) : 0;
     };
-    return wxString::Format( wxS( "Indicator %d %d %d" ), units( minimum ), units( maximum ), units( current ) );
+    auto invalid = [&]( wxTextCtrl* field, const wxString& reason ){
+        guidance->SetLabel( reason );
+        guidance->Wrap( dialog.FromDIP( 330 ) );
+        guidance->Show();
+        dialog.Layout();
+        dialog.Fit();
+        field->SetFocus();
+        field->SelectAll();
+    };
+    preview->Bind( wxEVT_BUTTON, [&]( wxCommandEvent& ){
+        const INDICATOR_INPUTS values{ units( minimum ), units( maximum ), units( current ) };
+        if( !values.minimumMv || !values.maximumMv )
+            invalid( !values.minimumMv ? minimum : maximum, wxS( "Enter the supply in volts, with up to three decimal places." ) );
+        else if( values.minimumMv < 4750 || values.minimumMv > 5250 || values.maximumMv < 4750 || values.maximumMv > 5250 )
+            invalid( values.minimumMv < 4750 || values.minimumMv > 5250 ? minimum : maximum,
+                     wxS( "This indicator supports supplies from 4.75 to 5.25 V DC." ) );
+        else if( values.minimumMv > values.maximumMv )
+            invalid( maximum, wxS( "The maximum supply must be at least the minimum supply." ) );
+        else if( !values.maximumUa || values.maximumUa > 100000 )
+            invalid( current, wxS( "Enter a positive current limit up to 100 mA, with up to three decimal places." ) );
+        else
+        {
+            choice = values;
+            dialog.EndModal( wxID_OK );
+        }
+    } );
+    dialog.SetSizerAndFit( layout );
+    if( dialog.ShowModal() == wxID_OK )
+        return choice;
+    return {};
 }
 }

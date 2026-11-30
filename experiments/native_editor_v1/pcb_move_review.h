@@ -208,12 +208,7 @@ public:
             m_indicator = new wxButton( this, wxID_ANY, wxS( "Indicator…" ), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
             m_indicator->SetToolTip( wxS( "Choose supply and current, then preview a DC indicator circuit" ) );
             tools->Add( m_indicator, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 4 ) );
-            m_indicator->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){
-                const wxString command = ChooseIndicator( *this );
-                if( command.empty() ) return;
-                m_request->SetValue( command );
-                Begin();
-            } );
+            m_indicator->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ OpenIndicatorForm(); } );
         }
         if( m_pcbLabel && m_routeApply )
         {
@@ -355,7 +350,7 @@ public:
         return wxWindow::FindFocus() == m_request && m_thread->FocusActions();
     }
 
-    void Invalidate( const wxString& reason = wxS( "The selection or view changed. Check the selection and send again." ),
+    void Invalidate( const wxString& reason = wxS( "The selection or view changed. Check the selection before previewing again." ),
                      bool restoreDraft = true )
     {
         Retire( wxS( "Needs a fresh check" ), reason, restoreDraft );
@@ -363,7 +358,7 @@ public:
 
     void DocumentEdited()
     {
-        Invalidate( wxS( "The open design changed. Review your draft and send it again." ) );
+        Invalidate( wxS( "The open design changed. Use Edit request to review it again." ) );
         QueueReadback();
     }
 
@@ -415,7 +410,7 @@ public:
             }
         }
         if( !m_retired && now >= m_deadline )
-            Retire( wxS( "Check timed out" ), wxS( "The check ran out of time. Your design is unchanged. Send again when ready." ), true );
+            Retire( wxS( "Check timed out" ), wxS( "The check ran out of time. Use Edit request for a fresh check." ), true );
         else if( m_retired && now >= m_stopDeadline && !m_stopRetried )
         {
             m_stopRetried = true;
@@ -528,7 +523,9 @@ private:
 
     void RestoreDraft()
     {
-        if( m_request->IsEmpty() )
+        // Ordinary indicator requirements stay editable in their own form.
+        // The message composer can still hold an unrelated, unsent draft.
+        if( m_request->IsEmpty() && !( m_turn && m_turn == m_indicatorTurn ) )
         {
             m_request->ChangeValue( m_displayRequest );
             m_request->SetInsertionPointEnd();
@@ -615,6 +612,11 @@ private:
                 Retire( wxS( "Discarded" ), wxS( "The preview was removed. Your design is unchanged." ), false );
             else if( action == CONVERSATION_VIEW::REVISE )
             {
+                if( id == m_indicatorTurn )
+                {
+                    OpenIndicatorForm();
+                    return;
+                }
                 Invalidate( wxS( "Edit your message and send it again to check the new proposal." ) );
                 if( m_request->IsEmpty() )
                     RestoreDraft();
@@ -923,7 +925,7 @@ private:
         {
             RestoreDraft();
             m_thread->Reply( m_turn, wxS( "Needs a fresh check" ),
-                wxS( "The design changed after this preview. Review your draft and send it again." ), m_details, CONVERSATION_VIEW::REVISE );
+                wxS( "The design changed after this preview. Use Edit request to check it again." ), m_details, CONVERSATION_VIEW::REVISE );
             UpdateComposer();
             return;
         }
@@ -990,21 +992,38 @@ private:
         else Begin();
     }
 
-    void Begin()
+    void OpenIndicatorForm()
+    {
+        if( !m_enabled || m_pid || !IsEnabled() ) return;
+        const auto turn = m_turn;
+        const auto context = m_context;
+        wxWeakRef<PCB_MOVE_REVIEW> alive( this );
+        const auto choice = ChooseIndicator( *this, m_indicatorInputs );
+        if( !alive || !choice || IsBeingDeleted() || m_turn != turn || m_context != context )
+            return;
+        Begin( &*choice );
+    }
+
+    void Begin( const INDICATOR_INPUTS* form = nullptr )
     {
         if( !IsEnabled() || !m_enabled || m_pid )
             return;
         m_phase.clear();
         m_understood.clear();
         m_intentDetails.clear();
-        const wxString typed = m_request->GetValue();
+        const wxString typed = form ? form->Command() : m_request->GetValue();
         if( typed.find_first_not_of( wxS( " \t\r\n" ) ) == wxString::npos )
             return;
 
         Invalidate( wxS( "A new request replaced this preview." ), false );
         const bool tooLong = typed.length() > 128 || typed.utf8_str().length() > 128;
-        m_turn = m_thread->Append( tooLong ? typed.Left( 128 ) + wxS( "…" ) : typed, m_context );
-        m_displayRequest = typed;
+        m_displayRequest = form ? form->Request() : typed;
+        m_turn = m_thread->Append( tooLong ? m_displayRequest.Left( 128 ) + wxS( "…" ) : m_displayRequest, m_context );
+        if( form )
+        {
+            m_indicatorInputs = *form;
+            m_indicatorTurn = m_turn;
+        }
         m_details.clear();
         m_target.clear();
         m_command.clear();
@@ -1021,7 +1040,8 @@ private:
                 m_command += ' ';
             m_command += words.GetNextToken().ToStdString( wxConvUTF8 );
         }
-        m_request->ChangeValue( wxEmptyString );
+        if( !form )
+            m_request->ChangeValue( wxEmptyString );
         if( m_moveControls->IsShown() )
         {
             m_moveControls->Hide();
@@ -1331,7 +1351,7 @@ private:
             ReleaseProposal();
             RestoreDraft();
             m_thread->Reply( m_turn, wxS( "Needs a fresh check" ),
-                    wxS( "The result could not be verified against this selection and design. Review the draft and send again." ),
+                    wxS( "The result could not be verified against this selection and design. Use Edit request for a fresh check." ),
                     {}, CONVERSATION_VIEW::REVISE );
             UpdateComposer();
         }
@@ -1614,6 +1634,8 @@ private:
     CIRCUIT_SAVE        m_circuitSave;
     wxCheckBox*         m_useAssistant = nullptr;
     wxButton*           m_indicator = nullptr;
+    INDICATOR_INPUTS    m_indicatorInputs;
+    CONVERSATION_VIEW::ID m_indicatorTurn = 0;
     wxString            m_provider, m_understood, m_intentDetails, m_disclosure;
     std::string         m_privateKey, m_jobRequest, m_phase;
     std::chrono::steady_clock::time_point m_keyExpires{};

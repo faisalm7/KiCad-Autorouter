@@ -413,5 +413,65 @@
     "compressed_bytes": 2330691,
     "archive_sha256": "32db404bd031e7dadf4abd40cc8f5128ade17068cf85e259ae0b7da2b7414f57",
     "scope": "On-Mac selected schematic evidence and three checked separate projects through navigation edition 005. Complete archive payloads independently reread. Later 006/007 raw results, tools and off-disk recovery are outside this backup."
+  },
+  "visible_revision_and_delivery": {
+    "edition_sha256": "b1bcfce463b545989b3262f561a4064a8daa4ee9e872a15a462d13dabacb82e3",
+    "host_manifest_sha256": "223a18d034641a9b413233b303e150c7e4f03740faf60326748e5c6cb63e4f0f",
+    "native_modules_sha256": {
+      "pcbnew": "4fad68538b4ce2020eaf7873ef9af70d7422f28f2a6c4661632b3a6e9e56752d",
+      "eeschema": "378cb7becc4e2e2994cf4268df273b9078d273edd212fa4cbc6ff4c63b07bdbf"
+    },
+    "starting_evidence": "On the previous occupied 1160 × 720 view only part of the rightmost circuit appeared. The checked outline had one visible vertical edge and one horizontal edge.",
+    "scope": "Ordinary form on the same owned six-component design, stock 10.0.8 engine. Two visible proposals in one editor. The view adjusts only if the checked circuit is clipped. It keeps the current zoom when the complete circuit fits.",
+    "initial": {
+      "request": "Add an indicator for 4.75–5.25 V DC with a 2.00 mA current limit.",
+      "rendered_bounds_px": [
+        146,
+        282,
+        778,
+        524
+      ],
+      "response_seconds": 4.475,
+      "resistance_ohms": 2700,
+      "worst_current_ua": 1965
+    },
+    "revision": {
+      "request": "Add an indicator for 4.75–5.25 V DC with a 1.80 mA current limit.",
+      "rendered_bounds_px": [
+        146,
+        282,
+        778,
+        524
+      ],
+      "response_seconds": 4.326,
+      "resistance_ohms": 3300,
+      "worst_current_ua": 1607
+    },
+    "controls": [
+      "cancelled revision kept approved preview",
+      "title edit revoked old preview",
+      "bad number retained visible form without engine job",
+      "second approved current recomputed",
+      "complete visible circuit border"
+    ],
+    "full_task_seconds_including_observers_and_automation": 173.738,
+    "fresh_delivery_readback_seconds": 2.522,
+    "independent_KiCad_process_CPU_seconds": 5.171,
+    "largest_sampled_group_RSS_bytes_for_one_readback_command": 1025343488,
+    "saved_sha256": "0c78316dc9fa30b450d84b1e26092900357ab8e92117d51e08af4a02e985355d",
+    "retained_old_objects": 14,
+    "added_objects": 16,
+    "original_PCB_and_project_files_byte_identical": true,
+    "independent_title_preserved": true,
+    "rendered_acceptance": "All four cyan preview edges and corners were present in both exact screenshots. The operator could read J7, R1, D1 and all three nets beside the conversation.",
+    "history": "Native Edit Undo and Redo actions plus the app’s revision readback were observed on this edition. Separate independent full-sheet history witnesses belong to edition 004. The revised saved project received fresh independent ERC/netlist and original-content checks on this edition.",
+    "findings": "7 nets, 14 terminals, 12 inherited warnings, 4 ignored ERC checks, 0 errors.",
+    "interventions": "The owner-window guard refused a coordinate click when another process covered the folder picker. Confirming the exact typed folder with Return recovered without a repeated engineering check. The operator performed zero CAD repair actions.",
+    "selected_net_regression": {
+      "task": "previously studied DS18B20 /SIG",
+      "preview_seconds": 7.752,
+      "result": "One 2.2 mm trace closed the gap. Native Apply, Undo, Redo and comparison of the four original file hashes passed. Ten inherited warnings remained."
+    },
+    "hosted_status": "Fresh installed blank session prepared the first frozen synthetic request locally. The consent dialog is closed and no external request or spending was recorded."
   }
 }

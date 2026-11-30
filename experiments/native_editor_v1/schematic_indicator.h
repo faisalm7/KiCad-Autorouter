@@ -727,6 +727,25 @@ inline std::shared_ptr<KIGFX::VIEW_OVERLAY> DrawSchematicIndicator(
         auto added=Prepare(frame,root,plan.selection,*live,"Indicator "+std::to_string(plan.minMv)+" "
                            +std::to_string(plan.maxMv)+" "+std::to_string(plan.maxUa));
         if( Action(added.plan)!=Action(plan) || Prospective(frame,root,added)!=checked.after ) return {};
+        const auto& bounds = plan.inkBounds;
+        const VECTOR2D size( bounds[2] - bounds[0], bounds[3] - bounds[1] );
+        const BOX2D ink( VECTOR2D( bounds[0], bounds[1] ), size );
+        const BOX2D visible = view.GetViewport();
+        if( size.x <= 0 || size.y <= 0 || visible.GetWidth() <= 0 || visible.GetHeight() <= 0 )
+            return {};
+        if( !visible.Contains( ink ) )
+        {
+            // The editor may have opened zoomed to the old symbols. Frame the checked
+            // additions once, preserving the current scale if they already fit at it.
+            BOX2D framed = ink;
+            framed.Inflate( std::max( size.x, size.y ) * 0.10 );
+            if( framed.GetWidth() <= visible.GetWidth() && framed.GetHeight() <= visible.GetHeight() )
+                view.SetCenter( framed.Centre() );
+            else
+                view.SetViewport( framed );
+            if( !view.GetViewport().Contains( ink ) )
+                return {};
+        }
         auto overlay=std::make_shared<PREVIEW>(std::move(added));
         view.Add(overlay.get());
         view.Update(overlay.get());
