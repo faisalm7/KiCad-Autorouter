@@ -113,7 +113,31 @@ struct ROUTE
     }
 };
 
-using EDIT = std::variant<MOVE, ROUTE>;
+inline bool IsIndicatorRequest( const std::string& request )
+{
+    return request.rfind( "Indicator ", 0 ) == 0;
+}
+
+struct INDICATOR
+{
+    std::string selection;
+    int minMv, maxMv, maxUa, resistanceOhm;
+    std::vector<std::string> refs, nets, itemIds;
+    std::array<int, 4> inkBounds;
+
+    bool IsCheckedCircuit() const
+    {
+        return !selection.empty() && minMv > 0 && maxMv >= minMv && maxUa > 0
+               && ( resistanceOhm == 2700 || resistanceOhm == 3300 )
+               && std::set<std::string>( refs.begin(), refs.end() ).size() == 3 && refs.size() == 3
+               && std::set<std::string>( nets.begin(), nets.end() ).size() == 3 && nets.size() == 3
+               && !itemIds.empty() && itemIds.size() <= 64
+               && std::set<std::string>( itemIds.begin(), itemIds.end() ).size() == itemIds.size()
+               && inkBounds[0] < inkBounds[2] && inkBounds[1] < inkBounds[3];
+    }
+};
+
+using EDIT = std::variant<MOVE, ROUTE, INDICATOR>;
 
 // All transitions run on the editor thread. A detached worker has only its
 // ticket and can return findings. The UI supplies the current revision again
@@ -142,9 +166,14 @@ public:
 
         const bool routeRequest = IsPcbRouteRequest( aNow.request );
         const auto* move = std::get_if<MOVE>( &aChecked );
-        const bool eligible = move ? !routeRequest && move->selection == aNow.selection && move->IsSmallTranslation()
-                                   : routeRequest && std::get<ROUTE>( aChecked ).selection == aNow.selection
-                                     && std::get<ROUTE>( aChecked ).IsAdditiveCopper();
+        const auto* route = std::get_if<ROUTE>( &aChecked );
+        const auto* circuit = std::get_if<INDICATOR>( &aChecked );
+        const bool indicatorRequest = IsIndicatorRequest( aNow.request );
+        const bool eligible = ( move && !routeRequest && !indicatorRequest
+                                && move->selection == aNow.selection && move->IsSmallTranslation() )
+                              || ( route && routeRequest && route->selection == aNow.selection && route->IsAdditiveCopper() )
+                              || ( circuit && indicatorRequest && circuit->selection == aNow.selection
+                                   && circuit->IsCheckedCircuit() );
         if( !IsCurrent( aTicket, aNow ) || !eligible )
         {
             Invalidate();

@@ -173,15 +173,16 @@
 
 --- a/eeschema/sch_edit_frame.cpp
 +++ b/eeschema/sch_edit_frame.cpp
-@@ -98,6 +98,7 @@
+@@ -98,6 +98,8 @@
  #include <tools/sch_move_tool.h>
  #include <tools/sch_navigate_tool.h>
  #include <tools/sch_selection_tool.h>
 +#include <widgets/copperpath_schematic_transaction.h>
++#include <widgets/copperpath_schematic_indicator.h>
  #include <tools/sch_find_replace_tool.h>
  #include <trace_helpers.h>
  #include <unordered_set>
-@@ -165,6 +166,7 @@
+@@ -165,6 +167,7 @@
          m_ercDialog( nullptr ),
          m_diffSymbolDialog( nullptr ),
          m_symbolFieldsTableDialog( nullptr ),
@@ -189,12 +190,13 @@
          m_netNavigator( nullptr ),
          m_netNavigatorFilter( nullptr ),
          m_netNavigatorFilterValue(),
-@@ -299,7 +301,27 @@
+@@ -299,7 +302,44 @@
                        .DestroyOnClose( false )
                        .Show( m_show_search ) );
 
 +    wxString proofWrites;
 +    COPPERPATH_NATIVE::PCB_MOVE_REVIEW::APPLY apply;
++    COPPERPATH_NATIVE::PCB_MOVE_REVIEW::CIRCUIT_APPLY applyCircuit;
 +    if( wxGetEnv( wxS( "COPPERPATH_NATIVE_PROOF_WRITES" ), &proofWrites ) && proofWrites == wxS( "1" ) )
 +    {
 +        apply = [this]( const COPPERPATH_NATIVE::MOVE& move, const COPPERPATH_NATIVE::PCB_CAPTURE& state,
@@ -202,22 +204,38 @@
 +            return m_schematicSetupDialog ? COPPERPATH_NATIVE::APPLY_RESULT::REFUSED
 +                                          : COPPERPATH_NATIVE::ApplySchematicMove( *this, move, state, checked );
 +        };
++        if( wxGetEnv( wxS( "COPPERPATH_NATIVE_INDICATOR_BLOCK" ), nullptr ) )
++            applyCircuit = [this]( const COPPERPATH_NATIVE::INDICATOR& circuit, const COPPERPATH_NATIVE::PCB_CAPTURE& state,
++                                   const COPPERPATH_NATIVE::CHECKED_PCB& checked ){
++                return m_schematicSetupDialog ? COPPERPATH_NATIVE::APPLY_RESULT::REFUSED
++                        : COPPERPATH_NATIVE::ApplySchematicIndicator( *this, circuit, state, checked );
++            };
 +    }
 +    COPPERPATH_NATIVE::Attach( *this, m_auimgr, *GetCanvas(),
-+        [this]( wxString& document ){ return COPPERPATH_NATIVE::ReadSchematicReference( *this, document ); },
++        [this]( wxString& document ){
++            auto reference = COPPERPATH_NATIVE::ReadSchematicReference( *this, document );
++            if( reference || !wxGetEnv( wxS( "COPPERPATH_NATIVE_INDICATOR_BLOCK" ), nullptr ) ) return reference;
++            return COPPERPATH_NATIVE::ReadIndicatorSelection( *this, document );
++        },
 +        [this](){ return GetCanvas() ? GetCanvas()->GetView() : nullptr; },
 +        [this]( const std::string& request ){
 +            if( m_schematicSetupDialog )
 +                throw COPPERPATH_NATIVE::CAPTURE_REFUSAL( "Close Schematic Setup before checking the open sheet." );
++            if( request == "Inspect indicator context" || COPPERPATH_NATIVE::IsIndicatorRequest( request ) )
++                return COPPERPATH_NATIVE::CaptureSchematicIndicator( *this, request );
 +            return COPPERPATH_NATIVE::CaptureSchematicMove( *this, request );
-+        }, std::move( apply ), wxString::FromUTF8( COPPERPATH_NATIVE::SCHEMATIC_RIGHT_REQUEST ) );
++        }, std::move( apply ), wxString::FromUTF8( COPPERPATH_NATIVE::SCHEMATIC_RIGHT_REQUEST ),
++        false, {}, {}, {}, std::move( applyCircuit ),
++        [this]( KIGFX::VIEW& view, const COPPERPATH_NATIVE::INDICATOR& circuit, const COPPERPATH_NATIVE::CHECKED_PCB& checked ){
++            return COPPERPATH_NATIVE::DrawSchematicIndicator( *this, view, circuit, checked );
++        } );
 +
      RestoreAuiLayout();
 +    COPPERPATH_NATIVE::ShowNewConversation( m_auimgr, m_perspective );
      FinishAUIInitialization();
 
      wxAuiPaneInfo& hierarchy_pane = m_auimgr.GetPane( SchematicHierarchyPaneName() );
-@@ -593,6 +615,8 @@
+@@ -593,6 +633,8 @@
 
  SCH_EDIT_FRAME::~SCH_EDIT_FRAME()
  {
@@ -226,7 +244,7 @@
      // Ensure that teardowns without doCloseWindow are fully unregistered
      if( m_schematic )
          Kiway().LocalHistory().UnregisterSaver( m_schematic );
-@@ -1107,6 +1131,8 @@
+@@ -1107,6 +1149,8 @@
 
  void SCH_EDIT_FRAME::HardRedraw()
  {
@@ -235,7 +253,7 @@
      SCH_SCREEN* screen = GetCurrentSheet().LastScreen();
 
      for( SCH_ITEM* item : screen->Items() )
-@@ -1134,6 +1160,9 @@
+@@ -1134,6 +1178,9 @@
 
  bool SCH_EDIT_FRAME::canCloseWindow( wxCloseEvent& aEvent )
  {
@@ -245,7 +263,7 @@
      // Exit interactive editing
      // Note this this will commit *some* pending changes.  For instance, the SCH_POINT_EDITOR
      // will cancel any drag currently in progress, but commit all changes from previous drags.
-@@ -1224,6 +1253,8 @@
+@@ -1224,6 +1271,8 @@
 
  void SCH_EDIT_FRAME::doCloseWindow()
  {
@@ -254,7 +272,7 @@
  #ifdef KICAD_IPC_API
      Pgm().GetApiServer().DeregisterHandler( m_apiHandler.get() );
      wxTheApp->Unbind( EDA_EVT_PLUGIN_AVAILABILITY_CHANGED, &SCH_EDIT_FRAME::onPluginAvailabilityChanged, this );
-@@ -1336,6 +1367,7 @@
+@@ -1336,6 +1385,7 @@
  void SCH_EDIT_FRAME::OnModify()
  {
      EDA_BASE_FRAME::OnModify();
@@ -262,7 +280,7 @@
 
      if( GetScreen() )
      {
-@@ -1866,9 +1898,27 @@
+@@ -1866,9 +1916,27 @@
  }
 
 
@@ -291,7 +309,7 @@
 
      if( GetScreen() )
          GetScreen()->m_zoomInitialized = true;
-@@ -2231,7 +2281,7 @@
+@@ -2231,7 +2299,7 @@
          // We only need this until the frame is done resizing and the final client size is
          // established.
          Unbind( wxEVT_SIZE, &SCH_EDIT_FRAME::onSize, this );
@@ -300,7 +318,7 @@
      }
 
      // Skip() is called in the base class.
-@@ -2322,6 +2372,8 @@
+@@ -2322,6 +2390,8 @@
 
  void SCH_EDIT_FRAME::DisplayCurrentSheet()
  {

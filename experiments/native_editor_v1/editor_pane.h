@@ -51,18 +51,20 @@ public:
     using READ = std::function<std::optional<SELECTION_FACTS>( wxString& )>;
     using VIEW = std::function<KIGFX::VIEW*()>;
     using ROUTE_DRAW = std::function<std::shared_ptr<KIGFX::VIEW_OVERLAY>( KIGFX::VIEW&, const ROUTE& )>;
+    using CIRCUIT_DRAW = std::function<std::shared_ptr<KIGFX::VIEW_OVERLAY>( KIGFX::VIEW&, const INDICATOR&, const CHECKED_PCB& )>;
 
     EDITOR_PANE( wxWindow& aParent, wxWindow& aCanvas, wxString aDocument, READ aRead, VIEW aView,
                  PCB_MOVE_REVIEW::CAPTURE aCapture, PCB_MOVE_REVIEW::APPLY aApply,
                  const wxString& aFieldCommand, bool aInspectOtherBoards,
-                 std::function<void()> aSaveCopy, PCB_MOVE_REVIEW::ROUTE_APPLY aRouteApply, ROUTE_DRAW aRouteDraw ) :
+                 std::function<void()> aSaveCopy, PCB_MOVE_REVIEW::ROUTE_APPLY aRouteApply, ROUTE_DRAW aRouteDraw,
+                 PCB_MOVE_REVIEW::CIRCUIT_APPLY aCircuitApply, CIRCUIT_DRAW aCircuitDraw ) :
             wxPanel( &aParent, wxID_ANY ),
             m_canvas( aCanvas ),
             m_document( std::move( aDocument ) ),
             m_read( std::move( aRead ) ),
             m_view( std::move( aView ) ),
             m_selectHint( aFieldCommand.IsEmpty() ? wxS( "Select an item on the canvas." )
-                        : wxS( "Select J1 or its Reference text to check a move." ) ),
+                        : wxS( "Current sheet · select a symbol for details" ) ),
             m_timer( this )
     {
         wxBoxSizer* layout = new wxBoxSizer( wxVERTICAL );
@@ -121,6 +123,16 @@ public:
                             || selection->identity.ToStdString() != route.selection )
                             return false;
                         m_proposal = draw( *view, route );
+                        m_highlightView = view;
+                        m_canvas.Refresh();
+                        return bool( m_proposal );
+                    }, std::move( aCircuitApply ),
+                    [this, draw = std::move( aCircuitDraw )]( const INDICATOR& plan, const CHECKED_PCB& checked ){
+                        wxString document;
+                        m_read( document );
+                        auto* view = m_view();
+                        if( !draw || !view || document != m_document ) return false;
+                        m_proposal = draw( *view, plan, checked );
                         m_highlightView = view;
                         m_canvas.Refresh();
                         return bool( m_proposal );
@@ -444,7 +456,8 @@ inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas
                     PCB_MOVE_REVIEW::CAPTURE aCapture = {}, PCB_MOVE_REVIEW::APPLY aApply = {},
                     const wxString& aFieldCommand = wxEmptyString, bool aInspectOtherBoards = false,
                     std::function<void()> aSaveCopy = {}, PCB_MOVE_REVIEW::ROUTE_APPLY aRouteApply = {},
-                    EDITOR_PANE::ROUTE_DRAW aRouteDraw = {} )
+                    EDITOR_PANE::ROUTE_DRAW aRouteDraw = {}, PCB_MOVE_REVIEW::CIRCUIT_APPLY aCircuitApply = {},
+                    EDITOR_PANE::CIRCUIT_DRAW aCircuitDraw = {} )
 {
     wxString document;
 
@@ -455,7 +468,7 @@ inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas
     auto* panel = new EDITOR_PANE( aParent, aCanvas, document, std::move( aRead ), std::move( aView ),
                                   std::move( aCapture ), std::move( aApply ), aFieldCommand,
                                   aInspectOtherBoards, std::move( aSaveCopy ), std::move( aRouteApply ),
-                                  std::move( aRouteDraw ) );
+                                  std::move( aRouteDraw ), std::move( aCircuitApply ), std::move( aCircuitDraw ) );
     wxAuiPaneInfo info;
     info.Name( PANE_NAME ).Caption( wxS( "Copperpath" ) ).Right().Layer( 1 )
         .MinSize( aParent.FromDIP( wxSize( 268, 140 ) ) )

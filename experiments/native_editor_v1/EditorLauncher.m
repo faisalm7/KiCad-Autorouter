@@ -31,7 +31,7 @@
     });
 }
 
-- (void)launch:(NSURL *)document
+- (void)launch:(NSURL *)document blankSheet:(BOOL)blankSheet
 {
     if (self.session) {
         [self showBusyNotice];
@@ -42,7 +42,7 @@
     task.executableURL = [contents URLByAppendingPathComponent:@"Resources/WorkerPython/bin/python3.11"];
     NSURL *entry = [contents URLByAppendingPathComponent:@"Resources/Copperpath/experiments/native_editor_v1/installed_entry.py"];
     NSMutableArray *args = [@[ @"-I", @"-B", entry.path ] mutableCopy];
-    [args addObjectsFromArray:document ? @[ @"--", document.path ] : @[ @"--schematic-example" ]];
+    [args addObjectsFromArray:document ? @[ @"--", document.path ] : @[ blankSheet ? @"--new-sheet" : @"--schematic-example" ]];
     task.arguments = args;
     task.currentDirectoryURL = [NSURL fileURLWithPath:NSHomeDirectory() isDirectory:YES];
     NSPipe *errors = [NSPipe pipe];
@@ -84,7 +84,7 @@
     }
     self.opening = YES;
     [application replyToOpenOrPrint:NSApplicationDelegateReplySuccess];
-    [self launch:[NSURL fileURLWithPath:names[0]]];
+    [self launch:[NSURL fileURLWithPath:names[0]] blankSheet:NO];
 }
 
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)application hasVisibleWindows:(BOOL)visible
@@ -102,23 +102,26 @@
         [NSApp activateIgnoringOtherApps:YES];
         NSAlert *welcome = [NSAlert new];
         welcome.messageText = @"Open a design in Copperpath";
-        welcome.informativeText = @"Select a saved PCB project to inspect its live canvas and adjust reference labels. Or try a checked label move in the bundled schematic.";
-        [welcome addButtonWithTitle:@"Choose a PCB project…"];
-        [welcome addButtonWithTitle:@"Try the schematic"];
+        welcome.informativeText = @"Open a PCB to inspect its copper, or choose a schematic to work on a separate copy. A new sheet starts an empty indicator project.";
+        [welcome addButtonWithTitle:@"Choose a design…"];
+        [welcome addButtonWithTitle:@"New schematic"];
+        [welcome addButtonWithTitle:@"Try the example"];
         [welcome addButtonWithTitle:@"Cancel"];
         NSModalResponse choice = [welcome runModal];
         if (choice == NSAlertFirstButtonReturn) {
             NSOpenPanel *panel = [NSOpenPanel openPanel];
-            panel.title = @"Choose a KiCad PCB project";
-            panel.message = @"Keep the matching project, PCB and schematic together.";
+            panel.title = @"Choose a KiCad design";
+            panel.message = @"Open a project or PCB for routing. Choose a schematic file for a schematic working copy.";
             panel.prompt = @"Open project";
             panel.canChooseDirectories = NO;
             panel.allowsMultipleSelection = NO;
-            panel.allowedContentTypes = @[[UTType typeWithFilenameExtension:@"kicad_pro"],[UTType typeWithFilenameExtension:@"kicad_pcb"]];
-            if ([panel runModal] == NSModalResponseOK) [self launch:panel.URL];
+            panel.allowedContentTypes = @[[UTType typeWithFilenameExtension:@"kicad_pro"],[UTType typeWithFilenameExtension:@"kicad_pcb"],[UTType typeWithFilenameExtension:@"kicad_sch"]];
+            if ([panel runModal] == NSModalResponseOK) [self launch:panel.URL blankSheet:NO];
             else [NSApp terminate:nil];
         } else if (choice == NSAlertSecondButtonReturn) {
-            [self launch:nil];
+            [self launch:nil blankSheet:YES];
+        } else if (choice == NSAlertThirdButtonReturn) {
+            [self launch:nil blankSheet:NO];
         } else {
             [NSApp terminate:nil];
         }

@@ -20,9 +20,10 @@ from autorouter import provenance
 
 ROOT = Path(__file__).resolve().parents[2]
 CORE = ('__init__','native_action','provenance','drc_report','runner','sexpr','schematic_classes','schematic_fields',
-        'schematic_hierarchy','netclass','preferences')
+        'schematic_hierarchy','netclass','preferences','hosted_intent','model_intent')
 NATIVE = ('resources','pcb_label_action','pcb_label_validation','pcb_route_worker','installed_worker','installed_entry','native_job_channel',
-          'schematic_check_worker','schematic_field_review','prepare_pcb_probe','validation_sandbox')
+          'schematic_check_worker','schematic_field_review','prepare_pcb_probe','validation_sandbox',
+          'native_intent','assistant_job','indicator_block','schematic_indicator')
 ENTRY = {'launcher': Path('Contents/MacOS'), 'info': Path('Contents/Info.plist'),
          'runtime': Path('Contents/Resources/Copperpath'), 'signature': Path('Contents/_CodeSignature')}
 EXE = ENTRY['launcher'] / 'CopperpathEditors'
@@ -37,6 +38,9 @@ def files():
     modules.extend(Path('experiments/native_editor_v1',name+'.py') for name in NATIVE)
     for suffix in ('.kicad_pcb','.kicad_sch','.kicad_pro'):
         modules.append(Path('examples/owned-placement-routing/source','owned-placement-ordinary'+suffix))
+    examples=Path('examples/indicator-design-block')
+    modules.extend([examples/'KiCad-library-notice.md',examples/'README.md',
+                    examples/'Copperpath.kicad_blocks/DC_Indicator.kicad_block/DC_Indicator.kicad_sch'])
     return [*modules,Path('LICENSE')]
 
 
@@ -162,8 +166,8 @@ def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_lau
               CFBundleName='Copperpath Editors',CFBundleDisplayName='Copperpath Editors',CFBundlePackageType='APPL',
               CFBundleVersion='1',CFBundleShortVersionString='0.1',LSMinimumSystemVersion='11.6',
               NSHighResolutionCapable=True,NSPrincipalClass='NSApplication',
-              CFBundleDocumentTypes=[dict(CFBundleTypeName='KiCad PCB project',CFBundleTypeRole='Viewer',
-                                      LSHandlerRank='Alternate',CFBundleTypeExtensions=['kicad_pcb','kicad_pro'])])
+              CFBundleDocumentTypes=[dict(CFBundleTypeName='KiCad design',CFBundleTypeRole='Viewer',
+                                      LSHandlerRank='Alternate',CFBundleTypeExtensions=['kicad_pcb','kicad_pro','kicad_sch'])])
         info.write_bytes(plistlib.dumps(application))
     return _seal_entry(app, verified, entry_stage)
 

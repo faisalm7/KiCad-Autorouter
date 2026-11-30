@@ -22,12 +22,11 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
  #include <schematic.h>
  #include <schematic_lexer.h>
  #include <sch_bitmap.h>
-@@ -402,15 +405,147 @@
+@@ -402,15 +405,181 @@ void SCH_IO_KICAD_SEXPR::FormatSchematicToFormatter( OUTPUTFORMATTER* aOut, SCH_
  }
 
 
-+// The owned connector symbols contain fields, ordinary pins and rectangles. Other draw
-+// items have separate formatting and geometry paths that have not been qualified here.
++// The supported connector, resistor and LED use ordinary pins, rectangles and polylines.
 +static bool supportsSnapshotDefinition( const LIB_SYMBOL& aSymbol )
 +{
 +    if( !aSymbol.IsRoot() || aSymbol.GetAreFontsEmbedded() || !aSymbol.EmbeddedFileMap().empty()
@@ -50,7 +49,8 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 +        }
 +
 +        case SCH_SHAPE_T:
-+            if( static_cast<const SCH_SHAPE&>( item ).GetShape() != SHAPE_T::RECTANGLE )
++            if( const auto shape = static_cast<const SCH_SHAPE&>( item ).GetShape();
++                shape != SHAPE_T::RECTANGLE && shape != SHAPE_T::POLY )
 +                return false;
 +            break;
 +
@@ -65,6 +65,14 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 +
 +bool SCH_IO_KICAD_SEXPR::WriteSheetSnapshot( OUTPUTFORMATTER& aOut, const SCH_SHEET& aSheet,
 +                                             const SCHEMATIC& aSchematic )
++{
++    return WriteSheetWithAdditions( aOut, aSheet, aSchematic, {} );
++}
++
++
++bool SCH_IO_KICAD_SEXPR::WriteSheetWithAdditions( OUTPUTFORMATTER& aOut, const SCH_SHEET& aSheet,
++                                                  const SCHEMATIC& aSchematic,
++                                                  const std::vector<SCH_ITEM*>& aAdditions )
 +{
 +    if( !wxIsMainThread() || !aSchematic.IsValid() || !aSchematic.HasHierarchy()
 +        || aSchematic.GetTopLevelSheet( 0 ) != &aSheet || aSchematic.GetTopLevelSheet( 1 )
@@ -102,14 +110,39 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 +            return false;
 +    }
 +
++    if( aAdditions.size() > 24 || screen->Items().size() + aAdditions.size() > 128 )
++        return false;
++
++    std::vector<SCH_ITEM*> items;
 +    for( SCH_ITEM* item : screen->Items() )
++        items.push_back( item );
++
++    std::set<KIID> ids;
++    for( SCH_ITEM* item : items )
++        if( !item || !ids.insert( item->m_Uuid ).second )
++            return false;
++
++    for( SCH_ITEM* item : aAdditions )
++    {
++        // Detached objects carry the target parent for path, text and rule resolution
++        // but have never been added to the real screen, selection, graph or view.
++        if( !item || item->m_Uuid == niluuid || !ids.insert( item->m_Uuid ).second )
++            return false;
++
++        items.push_back( item );
++    }
++
++    for( SCH_ITEM* item : items )
 +    {
 +        if( !item || item->GetParent() != screen || item->GetParentGroup() )
 +            return false;
 +
-+        if( item->Type() == SCH_GLOBAL_LABEL_T )
++        if( item->Type() == SCH_TEXT_T || ( item->Type() == SCH_LINE_T && item->GetLayer() == LAYER_WIRE ) )
++            continue;
++
++        if( item->Type() == SCH_GLOBAL_LABEL_T || item->Type() == SCH_LABEL_T )
 +        {
-+            if( static_cast<const SCH_GLOBALLABEL*>( item )->GetFields().size() > 64 )
++            if( static_cast<const SCH_LABEL_BASE*>( item )->GetFields().size() > 64 )
 +                return false;
 +            continue;
 +        }
@@ -127,7 +160,8 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 +        const SCH_FIELD* reference = symbol->GetField( FIELD_T::REFERENCE );
 +        const LIB_SYMBOL* lib = symbol->GetLibSymbolRef().get();
 +        if( !reference || !lib || !supportsSnapshotDefinition( *lib ) || symbol->GetUnitCount() != 1
-+            || !screen->GetLibSymbols().contains( symbol->GetSchSymbolLibraryName() )
++            || ( !screen->GetLibSymbols().contains( symbol->GetSchSymbolLibraryName() )
++                 && std::find( aAdditions.begin(), aAdditions.end(), item ) == aAdditions.end() )
 +            || symbol->GetFields().size() > 64 || symbol->GetInstances().size() != 1
 +            || !symbol->GetInstances().front().m_Variants.empty()
 +            || std::count_if( symbol->GetFields().begin(), symbol->GetFields().end(),
@@ -151,7 +185,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 +
 +    try
 +    {
-+        writer.formatSheet( aSheet, aSchematic );
++        writer.formatSheet( aSheet, aSchematic, aAdditions );
 +        return true;
 +    }
 +    catch( ... )
@@ -174,7 +208,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 
      // If we've requested to embed the fonts in the schematic, do so.
      // Otherwise, clear the embedded fonts from the schematic.  Embedded
-@@ -420,6 +555,15 @@
+@@ -420,6 +589,16 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
      else
          m_schematic->GetEmbeddedFiles()->ClearEmbeddedFonts();
 
@@ -182,7 +216,8 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 +}
 +
 +
-+void SCH_IO_KICAD_SEXPR::formatSheet( const SCH_SHEET& aSheet, const SCHEMATIC& aSchematic )
++void SCH_IO_KICAD_SEXPR::formatSheet( const SCH_SHEET& aSheet, const SCHEMATIC& aSchematic,
++                                     const std::vector<SCH_ITEM*>& aAdditions )
 +{
 +    const SCH_SHEET_LIST sheets = aSchematic.Hierarchy();
 +    const SCH_SCREEN* screen = aSheet.GetScreen();
@@ -190,16 +225,47 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
      m_out->Print( "(kicad_sch (version %d) (generator \"eeschema\") (generator_version %s)",
                    SEXPR_SCHEMATIC_FILE_VERSION,
                    m_out->Quotew( GetMajorMinorVersion() ).c_str() );
-@@ -433,7 +577,7 @@
+@@ -432,8 +611,30 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
+     // Save cache library.
      m_out->Print( "(lib_symbols" );
 
-     for( const auto& [ libItemName, libSymbol ] : screen->GetLibSymbols() )
+-    for( const auto& [ libItemName, libSymbol ] : screen->GetLibSymbols() )
 -        SCH_IO_KICAD_SEXPR_LIB_CACHE::SaveSymbol( libSymbol, *m_out, libItemName );
++    auto libraries = screen->GetLibSymbols();
++    for( SCH_ITEM* item : aAdditions )
++    {
++        if( item->Type() != SCH_SYMBOL_T )
++            continue;
++
++        auto* sym = static_cast<SCH_SYMBOL*>( item );
++        const auto& name = sym->GetSchSymbolLibraryName();
++        auto* lib = sym->GetLibSymbolRef().get();
++        const auto [it, inserted] = libraries.emplace( name, lib );
++
++        if( !inserted )
++        {
++            STRING_FORMATTER oldLib, added;
++            SCH_IO_KICAD_SEXPR_LIB_CACHE::writeSymbol( it->second, oldLib, name, true, true );
++            SCH_IO_KICAD_SEXPR_LIB_CACHE::writeSymbol( lib, added, name, true, true );
++
++            if( oldLib.GetString() != added.GetString() )
++                THROW_IO_ERROR( _( "The added symbol's cached definition conflicts with this sheet." ) );
++        }
++    }
++
++    for( const auto& [ libItemName, libSymbol ] : libraries )
 +        SCH_IO_KICAD_SEXPR_LIB_CACHE::writeSymbol( libSymbol, *m_out, libItemName, true, m_readOnlySnapshot );
 
      m_out->Print( ")" );
 
-@@ -461,7 +605,7 @@
+@@ -456,12 +657,14 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
+             save_map.insert( item );
+     }
+
++    save_map.insert( aAdditions.begin(), aAdditions.end() );
++
+     for( SCH_ITEM* item : save_map )
+     {
          switch( item->Type() )
          {
          case SCH_SYMBOL_T:
@@ -208,7 +274,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
              break;
 
          case SCH_BITMAP_T:
-@@ -522,11 +666,11 @@
+@@ -522,11 +725,11 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
          }
      }
 
@@ -222,40 +288,37 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
          saveInstances( instances );
      }
 
-@@ -534,12 +678,12 @@
+@@ -534,12 +737,12 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
      // must round-trip independently of per-sheet root-instance bookkeeping (which can legitimately
      // be missing for some top-level sheets in flat hierarchies).  Anchor the write to the
      // schematic's first top-level sheet so a single, predictable file owns the data.
 -    if( m_schematic->GetTopLevelSheet( 0 ) == aSheet )
--    {
++    if( aSchematic.GetTopLevelSheet( 0 ) == &aSheet )
+     {
 -        KICAD_FORMAT::FormatBool( m_out, "embedded_fonts", m_schematic->GetAreFontsEmbedded() );
--
++        KICAD_FORMAT::FormatBool( m_out, "embedded_fonts", aSchematic.GetAreFontsEmbedded() );
+
 -        if( !m_schematic->GetEmbeddedFiles()->IsEmpty() )
 -            m_schematic->WriteEmbeddedFiles( *m_out, true );
-+    if( aSchematic.GetTopLevelSheet( 0 ) == &aSheet )
-+    {
-+        KICAD_FORMAT::FormatBool( m_out, "embedded_fonts", aSchematic.GetAreFontsEmbedded() );
-+
 +        if( !aSchematic.GetEmbeddedFiles()->IsEmpty() )
 +            aSchematic.WriteEmbeddedFiles( *m_out, true );
      }
 
      m_out->Print( ")" );
-@@ -744,10 +888,9 @@
+@@ -744,10 +947,9 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
 
      wxASSERT( parentScreen );
 
 -    if( parentScreen && m_schematic )
--    {
++    if( parentScreen )
+     {
 -        std::optional<SCH_SHEET_PATH> ordinalPath =
 -                m_schematic->Hierarchy().GetOrdinalPath( parentScreen );
-+    if( parentScreen )
-+    {
 +        std::optional<SCH_SHEET_PATH> ordinalPath = aSheetList.GetOrdinalPath( parentScreen );
 
          // Design blocks are saved from a temporary sheet & screen which will not be found in
          // the schematic, and will therefore have no ordinal path.
-@@ -790,6 +933,12 @@
+@@ -790,6 +992,12 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
 
      for( SCH_FIELD* field : orderedFields )
      {
@@ -268,7 +331,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
          FIELD_T  id = field->GetId();
          wxString value = field->GetText();
 
-@@ -936,7 +1085,7 @@
+@@ -936,7 +1144,7 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
                         } );
 
              if( currentProjectKeys.count( uuid ) )
@@ -277,7 +340,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
              else
                  projectName = instances[0].m_ProjectName;
 
-@@ -1006,7 +1155,7 @@
+@@ -1006,7 +1214,7 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
  }
 
 
@@ -286,7 +349,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
  {
      wxCHECK_RET( aField != nullptr && m_out != nullptr, "" );
 
-@@ -1033,7 +1182,14 @@
+@@ -1033,7 +1241,14 @@ void SCH_IO_KICAD_SEXPR::saveField( SCH_FIELD* aField )
 
      KICAD_FORMAT::FormatBool( m_out, "do_not_autoplace", !aField->CanAutoplace() );
 
@@ -305,7 +368,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.h b/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.h
 --- a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.h
 +++ b/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.h
-@@ -109,6 +109,13 @@
+@@ -109,6 +109,17 @@ public:
                                       SCHEMATIC* aSchematic,
                                       const std::map<std::string, UTF8>* aProperties = nullptr );
 
@@ -316,15 +379,20 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.h b/eeschema/sch_io/
 +    static bool WriteSheetSnapshot( OUTPUTFORMATTER& aOut, const SCH_SHEET& aSheet,
 +                                    const SCHEMATIC& aSchematic );
 +
++    static bool WriteSheetWithAdditions( OUTPUTFORMATTER& aOut, const SCH_SHEET& aSheet,
++                                         const SCHEMATIC& aSchematic,
++                                         const std::vector<SCH_ITEM*>& aAdditions );
++
      void Format( SCH_SHEET* aSheet );
 
      void Format( SCH_SELECTION* aSelection, SCH_SHEET_PATH* aSelectionPath,
-@@ -151,10 +158,13 @@
+@@ -151,10 +162,14 @@ private:
      void loadHierarchy( const SCH_SHEET_PATH& aParentSheetPath, SCH_SHEET* aSheet );
      void loadFile( const wxString& aFileName, SCH_SHEET* aSheet );
 
 +    bool m_readOnlySnapshot = false;
-+    void formatSheet( const SCH_SHEET& aSheet, const SCHEMATIC& aSchematic );
++    void formatSheet( const SCH_SHEET& aSheet, const SCHEMATIC& aSchematic,
++                      const std::vector<SCH_ITEM*>& aAdditions = {} );
 +
      void saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSchematic,
                       const SCH_SHEET_LIST& aSheetList, bool aForClipboard,

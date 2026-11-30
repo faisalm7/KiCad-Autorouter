@@ -346,7 +346,8 @@ inline SAVED_PROJECT SavedProject( const ROOT& aRoot )
 // Use a separate native interpretation of the authenticated bytes. A live project
 // formatter would Store() its parameters and nested settings back into the editor.
 // The comparison object never has a settings manager, project owner, file load or save.
-inline void CheckRules( const SCHEMATIC& aSchematic, const nlohmann::json& aSaved )
+inline void CheckRules( const SCHEMATIC& aSchematic, const nlohmann::json& aSaved,
+                        const std::string& aRootUuid = SHEET_ID )
 {
     const CAPTURE_CHECKS check( "The open schematic rules could not be matched to the saved trial project. "
                                 "Restore the saved settings before checking the move." );
@@ -366,7 +367,7 @@ inline void CheckRules( const SCHEMATIC& aSchematic, const nlohmann::json& aSave
     check.Require( ercRead || !aSaved.contains( "erc" ), "baseline.erc" );
     SCHEMATIC_SETTINGS expectedSch( &expected, "schematic" );
     const bool schRead = expectedSch.LoadFromFile();
-    check.Require( schRead || ( aSaved.at( "schematic" ).is_object()
+    check.Require( schRead || !aSaved.contains( "schematic" ) || ( aSaved.at( "schematic" ).is_object()
                                && !aSaved.at( "schematic" ).contains( "meta" ) ), "baseline.schematic" );
 
     PROJECT_FILE& project = aSchematic.Project().GetProjectFile();
@@ -383,7 +384,7 @@ inline void CheckRules( const SCHEMATIC& aSchematic, const nlohmann::json& aSave
     check.Equal( "project.root_file", storedSheets.front().filename, sheets.front().filename );
     check.Equal( "project.root_name", storedSheets.front().name, sheets.front().name );
     check.Require( sheets.front().uuid == storedSheets.front().uuid
-                   || ( storedSheets.front().uuid == niluuid && sheets.front().uuid.AsStdString() == SHEET_ID ),
+                   || ( storedSheets.front().uuid == niluuid && sheets.front().uuid.AsStdString() == aRootUuid ),
                    "project.root_uuid" );
     check.Equal( "project.text_variables", expected.m_TextVars, project.m_TextVars );
     check.Equal( "project.bus_aliases", expected.m_BusAliases, project.m_BusAliases );

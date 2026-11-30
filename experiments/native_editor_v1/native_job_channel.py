@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import ctypes
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -106,6 +107,12 @@ def receive(conn, count, *, until_eof):
     if until_eof and len(data) == count:
         raise ValueError('The validation reply exceeds its bound.')
     return bytes(data)
+
+
+def private_key(data):
+    if not re.fullmatch(rb'[A-Za-z0-9_-]{8,4096}', data):
+        raise ValueError('Invalid private credential.')
+    return data
 
 
 def record(code, raw):
@@ -209,6 +216,13 @@ class NativeJobChannel:
             private(directory)
         snapshot = 'snapshot.kicad_pcb' if self.runtime is not None else 'snapshot.kicad_sch'
         expected = {'request.json', snapshot}
+        raw = owned_bytes(job/'request.json',16*1024)
+        if self.runtime is None and os.path.lexists(job/'proposed.kicad_sch'):
+            request=json.loads(raw)
+            if (request.get('context') or request.get('editor_context') or {}).get('operation')!='schematic.indicator.insert':
+                raise ValueError('An unrelated input was supplied to this job.')
+            owned_bytes(job/'proposed.kicad_sch',512*1024)
+            expected.add('proposed.kicad_sch')
         with os.scandir(job) as entries:
             for entry in entries:
                 if entry.name not in expected:
@@ -216,14 +230,13 @@ class NativeJobChannel:
                 expected.remove(entry.name)
         if expected:
             raise ValueError('The native job is missing its captured input.')
-        owned_bytes(job / 'request.json', 16 * 1024)
         owned_bytes(job / snapshot, 2 * 1024**2)
         private(self.session / DISPATCHES)
         mark_new(self.session / DISPATCHES / job.name, b'1\n')
         self.used.add(name)
         return job
 
-    def _run(self, job, directory_fd, editor, conn):
+    def _run(self, job, directory_fd, editor, conn, credential=None):
         identity = os.fstat(directory_fd)
         def current():
             return (job == job.resolve(strict=True) and os.path.samestat(identity, job.stat())
@@ -234,14 +247,23 @@ class NativeJobChannel:
         if self.runtime is not None:
             argv += ['--runtime', str(self.runtime)]
         argv += ['--job', str(job)]
+        if credential is not None:
+            packet = json.loads(owned_bytes('request.json', 16 * 1024, dir_fd=directory_fd))
+            if (packet.get('schema') != 'copperpath.native-assistant-job/1'
+                    or packet.get('phase') != 'send' or (self.session/'controlled-replies.json').exists()):
+                raise ValueError('Only a separately consented hosted turn can receive private input.')
         process = subprocess.Popen(argv, cwd=job, env=self.env, start_new_session=True,
-                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                   stdin=subprocess.PIPE if credential is not None else subprocess.DEVNULL, stdout=subprocess.PIPE,
                                    stderr=subprocess.DEVNULL, close_fds=True)
         # Darwin's RAW clock includes time asleep, matching the native runner.
         limit = time.clock_gettime(time.CLOCK_MONOTONIC_RAW) + self.timeout
         data = bytearray()
         eof = False
         try:
+            if credential is not None:
+                process.stdin.write(credential)
+                process.stdin.close()
+                credential = None
             while True:
                 if not current() or time.clock_gettime(time.CLOCK_MONOTONIC_RAW) >= limit:
                     break
@@ -304,13 +326,23 @@ class NativeJobChannel:
                         raise ValueError('Validation must come from this editor child.')
                     conn.settimeout(1)
                     asked = receive(conn, 33, until_eof=False)
-                    if len(asked) != 33 or asked[-1:] != b'\n':
+                    if len(asked) != 33 or asked[-1:] not in (b'\n', b'K'):
                         raise ValueError('Invalid validation request.')
                     job = self._admit(asked[:-1])
                     job_fd = os.open(job, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+                    credential = None
                     try:
-                        result = self._run(job, job_fd, editor, conn)
+                        if asked[-1:] == b'K':
+                            size = receive(conn, 2, until_eof=False)
+                            length = int.from_bytes(size, 'big')
+                            if len(size) != 2 or not 8 <= length <= 4096:
+                                raise ValueError('Invalid private input length.')
+                            credential = private_key(receive(conn, length, until_eof=False))
+                            if len(credential) != length:
+                                raise ValueError('Incomplete private input.')
+                        result = self._run(job, job_fd, editor, conn, credential)
                     finally:
+                        credential = None
                         os.close(job_fd)
                 except (OSError, ValueError, subprocess.SubprocessError):
                     result = 1, FAILED
@@ -318,7 +350,7 @@ class NativeJobChannel:
         return editor.wait()
 
 
-def client(job):
+def client(job, credential=None):
     if not job.is_absolute() or not ID.fullmatch(os.fsencode(job.name)) or job.parent.name != 'native-jobs':
         raise ValueError('Invalid private session job.')
     session = job.parents[1]
@@ -334,7 +366,12 @@ def client(job):
         if (peer(conn) != expected_parent or os.getppid() != editor
                 or process_info(editor) != (expected_parent, editor_start)):
             raise ValueError('The endpoint does not belong to the editor launcher.')
-        conn.sendall(job.name.encode('ascii') + b'\n')
+        if credential is None:
+            conn.sendall(job.name.encode('ascii') + b'\n')
+        else:
+            private_key(credential)
+            conn.sendall(job.name.encode('ascii') + b'K' + len(credential).to_bytes(2, 'big') + credential)
+            credential = None
         conn.settimeout(112)
         result = receive(conn, STATUS_LIMIT + 2, until_eof=True)
         if not result:
@@ -345,6 +382,7 @@ def client(job):
 def main(argv=None):
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     parser.add_argument('--job', required=True, type=Path)
+    parser.add_argument('--private-input', action='store_true')
     # The PCB pane supplies this fixed positional option; the wire carries
     # no runtime. Only the launcher's constructor selects the validator.
     parser.add_argument('--runtime', type=Path)
@@ -352,7 +390,11 @@ def main(argv=None):
     try:
         if args.runtime is not None and args.runtime != Path(__file__).resolve().parents[2]:
             raise ValueError('The PCB and its validator belong to different installations.')
-        code, raw = client(args.job)
+        key = private_key(sys.stdin.buffer.read(4097)) if args.private_input else None
+        try:
+            code, raw = client(args.job, key)
+        finally:
+            key = None
     except (OSError, ValueError):
         code, raw = 1, FAILED
     return code if os.write(sys.stdout.fileno(), raw) == len(raw) else 1

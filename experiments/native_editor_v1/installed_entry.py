@@ -196,13 +196,16 @@ def profile(session,role):
     return support
 
 
-def sandbox_command(document, role, socket, denied=()):
+def sandbox_command(document, role, socket, denied=(), source_folder=None):
     argv=['/usr/bin/sandbox-exec','-D','CHANNEL='+str(socket),'-D','APP='+str(APP)]
     policy='(version 1)(allow default)(deny network*)(deny file-write* (subpath (param "APP")))'+channel.SOCKET_RULE
     if role=='pcbnew':
         argv.extend(['-D','SOURCE='+str(document.parent),'-D','PCB_LOCK='+str(document.with_name('~'+document.name+'.lck')),
                      '-D','PRO_LOCK='+str(document.with_name('~'+document.stem+'.kicad_pro.lck'))])
         policy+=SOURCE_PROFILE
+    if source_folder:
+        argv.extend(['-D', 'ORIGINAL='+str(source_folder)])
+        policy+='(deny file-write* (subpath (param "ORIGINAL")))'
     for i,root in enumerate(denied):
         argv.extend(['-D','DEV'+str(i)+'='+str(root)])
         policy+='(deny file-read* (subpath (param "DEV'+str(i)+'")))'
@@ -219,22 +222,25 @@ def qualification_roots():
     return tuple(provenance.canonical(Path(v)) for v in values)
 
 
-def start(selection=None):
-    role='eeschema' if selection is None else 'pcbnew'
+def start(selection=None, *, blank=False, controlled_replies=None):
+    role='eeschema' if selection is None or Path(selection).suffix=='.kicad_sch' else 'pcbnew'
     verify_startup(role)
     state=state_root()
     session=state/'sessions'/uuid.uuid4().hex
+    source_folder=None
     if selection is not None:
         p=provenance.canonical(Path(selection))
-        if p.suffix not in ('.kicad_pcb','.kicad_pro'):
-            raise ValueError('Choose a saved .kicad_pro or .kicad_pcb with its matching root schematic.')
-        document=p.with_suffix('.kicad_pcb')
-        source=worker.source_files(document)
-        if (document.is_relative_to(APP) or document.parent in (state, *state.parents)
-                or document.is_relative_to(state/'sessions') or document.is_relative_to(state/'layouts')):
+        if p.suffix not in ('.kicad_pcb','.kicad_pro','.kicad_sch'):
+            raise ValueError('Choose a saved KiCad project, PCB or root schematic.')
+        original=p if role=='eeschema' else p.with_suffix('.kicad_pcb')
+        if (original.is_relative_to(APP) or original.parent in (state, *state.parents)
+                or original.is_relative_to(state/'sessions') or original.is_relative_to(state/'layouts')):
             raise ValueError('Choose a project outside the application and its private editor state.')
-        if any(os.path.lexists(document.with_name('~'+f+'.lck')) for f in source):
+        source=worker.schematic_files(original) if role=='eeschema' else worker.source_files(original)
+        if any(os.path.lexists(original.with_name('~'+f+'.lck')) for f in source):
             raise ValueError('This project is open in another KiCad editor. Close it there before opening this copy.')
+        source_folder=original.parent if role=='eeschema' else None
+        document=session/'inspection'/original.name if role=='eeschema' else original
     else:
         from experiments.native_editor_v1.schematic_check_worker import SAVED, SHEET
         fixture=ROOT/'examples/owned-placement-routing/source'
@@ -242,6 +248,17 @@ def start(selection=None):
         if {name:worker.digest(data) for name,data in source.items()}!=SAVED:
             raise ValueError('The bundled schematic example has changed.')
         document=session/'inspection'/SHEET
+        if blank:
+            document=session/'inspection'/'IndicatorPractice.kicad_sch'
+            sheet_id=uuid.uuid4()
+            project_name=document.with_suffix('.kicad_pro').name
+            project=json.loads(source[Path(SHEET).with_suffix('.kicad_pro').name])
+            project['meta']['filename']=project_name
+            project['sheets']=[[str(sheet_id), document.stem]]
+            source={document.name: (f'(kicad_sch (version 20260306) (generator "copperpath") '
+                    f'(generator_version "1") (uuid "{sheet_id}") (paper "A5") (lib_symbols) '
+                    '(sheet_instances (path "/" (page "1"))) (embedded_fonts no))\n').encode(),
+                    project_name: (json.dumps(project,indent=2)+'\n').encode()}
     session.mkdir(mode=0o700)
     denied=qualification_roots()
     with resources.review_lane(session,state/'engineering.lock',lambda:resources.measure(state)):
@@ -249,10 +266,22 @@ def start(selection=None):
             document.parent.mkdir(mode=0o700)
             for name,data in source.items():
                 fresh(document.parent/name,data)
+            if source_folder and worker.schematic_files(original)!=source:
+                raise ValueError('The original project changed while its working copy was opening.')
         support=profile(session,role)
         record=dict(schema=worker.SESSION,editor=role,document=str(document),session=session.name,
                     saved_sha256={k:worker.digest(v) for k,v in source.items()})
         write_record(session/'session.json',record)
+        if controlled_replies is not None:
+            if not denied:
+                raise ValueError('A controlled test provider requires isolated qualification entry.')
+            fixture=provenance.read_bytes(provenance.canonical(Path(controlled_replies)),16*1024)
+            decisions=json.loads(fixture,object_pairs_hook=provenance._strict_object)
+            if (type(decisions) is not list or not 1<=len(decisions)<=10
+                    or any(type(d) is not dict or set(d)!={'tool','arguments'} for d in decisions)):
+                raise ValueError('Use bounded recorded tool decisions for an offline test.')
+            fresh(session/'controlled-replies.json',fixture)
+        (session/'assistant-ledgers').mkdir(mode=0o700)
     env={key:os.environ[key] for key in ('USER','LANG','LC_ALL','HOME') if key in os.environ}
     env.update(PATH='/usr/bin:/bin:/usr/sbin:/sbin',TMPDIR=str(session/'tmp'),KICAD_CONFIG_HOME=str(session/'config'),
                KICAD_CACHE_HOME=str(session/'cache'),KICAD_DOCUMENTS_HOME=str(session/'documents'),
@@ -264,25 +293,36 @@ def start(selection=None):
                COPPERPATH_NATIVE_DOCUMENT=str(document),COPPERPATH_NATIVE_PROOF_WRITES='1',
                COPPERPATH_NATIVE_PYTHON=str(PYTHON),COPPERPATH_NATIVE_RUNTIME=str(ROOT),
                COPPERPATH_NATIVE_CHECKER=str(Path(channel.__file__)),COPPERPATH_NATIVE_SESSION=str(session))
+    env['COPPERPATH_NATIVE_ASSISTANT_PROFILE']='controlled' if controlled_replies is not None else 'hosted'
+    env['COPPERPATH_NATIVE_INDICATOR_BLOCK']=str(ROOT/worker.BLOCK_MEMBER)
     if role=='pcbnew':
         env.update(COPPERPATH_NATIVE_OPEN_BOARD=str(document),COPPERPATH_NATIVE_INSPECT_SOURCE=str(document),
                    COPPERPATH_NATIVE_OPERATION='pcb.reference.translate')
     else:
-        env['COPPERPATH_NATIVE_EXAMPLE_VIEW']=str(document)
+        if not blank and selection is None:
+            env['COPPERPATH_NATIVE_EXAMPLE_VIEW']=str(document)
         env['COPPERPATH_NATIVE_OPERATION']='schematic.reference.translate'
     clean_env={k:v for k,v in env.items() if k in ('USER','LANG','LC_ALL','HOME','PATH','TMPDIR')}
     if denied:
         clean_env['COPPERPATH_TEST_DENIED_ROOTS']=json.dumps([str(path) for path in denied])
     with channel.NativeJobChannel(session,python=PYTHON,worker=Path(worker.__file__),
                      runtime=ROOT if role=='pcbnew' else None,env=clean_env,timeout=48 if role=='pcbnew' else 95) as link:
-        command=sandbox_command(document,role,link.socket_path,denied)
+        command=sandbox_command(document,role,link.socket_path,denied,source_folder)
         with (session/'editor.log').open('xb') as log:
             proc=subprocess.Popen(command,cwd=document.parent,env=env,stdin=subprocess.DEVNULL,
                                   stdout=subprocess.DEVNULL,stderr=log)
             write_record(session/'opening.json',dict(editor=role,document=str(document),pid=proc.pid,
                          development_roots_denied=[str(p) for p in denied]))
             status=link.serve(proc)
-            preserved = worker.source_files(document)==source if role=='pcbnew' else None
+            if role == 'pcbnew':
+                preserved = worker.source_files(document) == source
+            elif source_folder:
+                try:
+                    preserved = worker.schematic_files(original) == source
+                except (OSError, ValueError):
+                    preserved = False
+            else:
+                preserved = None  # A new sheet or example has no external source folder.
             layout_saved = False
             if status == 0 and preserved is not False:
                 try:
@@ -299,12 +339,14 @@ def start(selection=None):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--schematic-example',action='store_true')
+    parser.add_argument('--new-sheet',action='store_true')
+    parser.add_argument('--controlled-replies',type=Path,help=argparse.SUPPRESS)
     parser.add_argument('project',nargs='?',type=Path)
     args=parser.parse_args()
-    if args.schematic_example == (args.project is not None):
-        parser.error('Choose a project or the bundled schematic example.')
+    if sum((args.schematic_example,args.new_sheet,args.project is not None)) != 1:
+        parser.error('Choose a saved project, a new sheet, or the bundled schematic example.')
     try:
-        start(args.project)
+        start(args.project,blank=args.new_sheet,controlled_replies=args.controlled_replies)
     except (ValueError, OSError, LookupError, TypeError, subprocess.SubprocessError) as error:
         # This stream goes to the local Finder entry; it is never sent to a model.
         print(str(error)[:320],file=sys.stderr,flush=True)

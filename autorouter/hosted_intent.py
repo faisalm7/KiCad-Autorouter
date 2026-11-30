@@ -30,13 +30,9 @@ import time
 
 if __package__ in (None, ''):  # Actual private worker, with no PYTHONPATH change.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from autorouter import design_intent as design, model_intent as client
-    from autorouter import gui, pipeline, provenance, runner
-    from autorouter.placement_clearance import read_bytes
+    from autorouter import model_intent as client, provenance, runner
 else:
-    from . import design_intent as design, model_intent as client
-    from . import gui, pipeline, provenance, runner
-    from .placement_clearance import read_bytes
+    from . import model_intent as client, provenance, runner
 
 ENDPOINT = 'https://api.openai.com/v1/responses'
 MODEL = 'gpt-6.1-sol'
@@ -170,6 +166,7 @@ def prepare_request(inspection, context, request_text):
     stay in memory; the consent UI may display ``consent_summary`` as plain text.
     No source paths, full PCB text or Native report descriptions are added.
     """
+    from . import design_intent as design
     if (type(request_text) is not str or not request_text.strip()
             or len(request_text.encode('utf-8')) > client.MAX_REQUEST_TEXT):
         raise HostedError('Enter a nonempty request within 4096 UTF-8 bytes.')
@@ -187,7 +184,7 @@ def prepare_request(inspection, context, request_text):
 
 def prepare_conversation(review, text, history, *, inspection, routing=False):
     """Build the exact proposal-only data preview before any hosted consent."""
-    from . import conversation
+    from . import conversation, design_intent as design
 
     text = conversation.request_text(text)
     if type(history) is not list or len(history) >= conversation.MAX_TURNS:
@@ -426,13 +423,16 @@ class _Ledger:
             raise HostedError('The task ledger directory changed; stop further requests.')
         meta = self.path.lstat()
         if (not stat.S_ISREG(meta.st_mode) or meta.st_nlink != 1 or meta.st_mode & 0o077
-                or hashlib.sha256(read_bytes(self.path, 16384)).hexdigest() != self.expected_sha256):
+                or hashlib.sha256(provenance.read_bytes(self.path, 16384)).hexdigest() != self.expected_sha256):
             raise HostedError('The task ledger changed; its reservation must be reviewed.')
-        pipeline.save_json(self.path, self.value)
-        # The common atomic writer creates a fresh inode. This is our newly
-        # created non-secret task receipt, never a retained source/board file.
-        self.path.chmod(0o600)
-        raw = read_bytes(self.path, 16384)
+        pending = self.path.with_suffix(self.path.suffix + '.partial')
+        fd = os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(_encoded(self.value) + b'\n')
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(pending, self.path)
+        raw = provenance.read_bytes(self.path, 16384)
         if client._strict_json(raw) != self.value:
             raise HostedError('The task ledger could not be read back; stop further requests.')
         self.expected_sha256 = hashlib.sha256(raw).hexdigest()
@@ -440,6 +440,17 @@ class _Ledger:
 
 def _tls_context():
     context = ssl.create_default_context()
+    if (sys.platform == 'darwin' and context.cert_store_stats().get('x509_ca', 0) == 0
+            and not any(name in os.environ for name in ('SSL_CERT_FILE', 'SSL_CERT_DIR'))):
+        # A relocated interpreter can retain a build-machine OpenSSL default path.
+        # Read the OS-provided CA bundle only when there is no explicit trust override.
+        roots = provenance.canonical(Path('/private/etc/ssl/cert.pem'))
+        for item in (roots, *roots.parents):
+            info = item.lstat()
+            if info.st_uid != 0 or info.st_mode & 0o022:
+                raise HostedError('The system CA bundle could not be verified.')
+        context.load_verify_locations(cadata=provenance.read_bytes(roots, 2 * 1024**2).decode('ascii'))
+        context._copperpath_trust = 'macos_system_ca_bundle'
     if (context.check_hostname is not True or context.verify_mode != ssl.CERT_REQUIRED
             or context.cert_store_stats().get('x509_ca', 0) <= 0):
         raise HostedError('Verified TLS trust and hostname checking are required.')
@@ -461,7 +472,7 @@ def _https_exchange(body, credential, timeout, *, probe=False):
                 'python': sys.version.split()[0], 'TLS_version': connection.sock.version(),
                 'hostname_check': context.check_hostname,
                 'certificate_required': context.verify_mode == ssl.CERT_REQUIRED,
-                'trust': 'python_default_verified_trust', 'HTTP_requests': 0,
+                'trust': getattr(context, '_copperpath_trust', 'python_default_verified_trust'), 'HTTP_requests': 0,
             })
         connection.request('POST', '/v1/responses', body=body, headers={
             'Authorization': 'Bearer ' + credential, 'Content-Type': 'application/json',
@@ -570,10 +581,8 @@ def _run_worker(body, credential, deadline, cancel_event=None, *, worker_python=
                          'credential': credential, 'timeout': remaining})
     if len(envelope) > MAX_ENVELOPE_BYTES:
         raise HostedError('The private hosted-worker envelope exceeds its bound.')
-    environment = gui.child_environment()
-    for name in list(environment):
-        if name.upper().endswith(('_API_KEY', '_ACCESS_TOKEN')):
-            del environment[name]
+    environment = {name: os.environ[name] for name in ('SSL_CERT_FILE', 'SSL_CERT_DIR') if name in os.environ}
+    environment.update(PATH=os.defpath, LANG='C', LC_ALL='C', PYTHONNOUSERSITE='1', PYTHONDONTWRITEBYTECODE='1')
     process = subprocess.Popen(_worker_argv(worker_python), cwd=Path(__file__).resolve().parents[1],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         env=environment, start_new_session=True, close_fds=True, shell=False)
@@ -683,7 +692,7 @@ def probe_tls(*, worker_python=None, cancel_event=None):
             or type(value['python']) is not str or not value['python'].startswith('3.11.')
             or value['TLS_version'] not in ('TLSv1.2', 'TLSv1.3')
             or value['hostname_check'] is not True or value['certificate_required'] is not True
-            or value['trust'] != 'python_default_verified_trust' or value['HTTP_requests'] != 0):
+            or value['trust'] not in ('python_default_verified_trust', 'macos_system_ca_bundle') or value['HTTP_requests'] != 0):
         raise HostedError('The actual-worker TLS proof was incomplete.')
     return dict(value, **stats)
 
@@ -691,6 +700,7 @@ def probe_tls(*, worker_python=None, cancel_event=None):
 def propose_placement_route(inspection, context, request_text, *, credential, consent,
                             ledger_path, cancel_event=None, worker_python=None):
     """One request; return shared proposal/clarification/metrics, never execute."""
+    from . import design_intent as design
     prepared = prepare_request(inspection, context, request_text)
     def check_context():
         design.validate_pending_placement_route_proposal(inspection, context, prepared['initial'])
@@ -701,13 +711,14 @@ def propose_placement_route(inspection, context, request_text, *, credential, co
                 else (None, design.validate_design_clarification(arguments)))
     return _send_proposal(prepared, inspection['source'], check_context, evaluate,
         ('propose_placement_route', 'clarify_design_request'), credential=credential, consent=consent,
-        ledger_path=ledger_path, cancel_event=cancel_event, worker_python=worker_python)
+        ledger_path=ledger_path, cancel_event=cancel_event, worker_python=worker_python,
+        stale_error=design.PendingContextChanged)
 
 
 def propose_conversation(review, controls, binding, history, inspection, *, routing=False,
                          credential, consent, ledger_path, cancel_event=None, worker_python=None):
     """One freshly consented conversation turn, checked by the ordinary proposal review."""
-    from . import conversation
+    from . import conversation, design_intent as design, gui
 
     prepared = prepare_conversation(review, binding['request'], history, inspection=inspection, routing=routing)
     primary = conversation.ROUTING_TOOL if routing else 'propose_placement_constraints_v2'
@@ -724,11 +735,11 @@ def propose_conversation(review, controls, binding, history, inspection, *, rout
 
     return _send_proposal(prepared, inspection['source'], check_context, evaluate,
         (primary, 'clarify_design_request'), credential=credential, consent=consent, ledger_path=ledger_path,
-        cancel_event=cancel_event, worker_python=worker_python)
+        cancel_event=cancel_event, worker_python=worker_python, stale_error=design.PendingContextChanged)
 
 
 def _send_proposal(prepared, source, check_context, evaluate, tools, *,
-                   credential, consent, ledger_path, cancel_event, worker_python):
+                   credential, consent, ledger_path, cancel_event, worker_python, stale_error=()):
     started = runner.elapsed_time(); deadline = started + DEADLINE_SECONDS
     if not _supported_platform():
         raise HostedError('Hosted-worker resource guards are not qualified on this platform; no request was sent.')
@@ -798,7 +809,8 @@ def _send_proposal(prepared, source, check_context, evaluate, tools, *,
         current, clarification = evaluate(name, arguments)
         if runner.elapsed_time() >= deadline or cancel_event is not None and cancel_event.is_set():
             raise HostedError('Hosted result was cancelled or expired; no proposal was adopted.')
-        ledger.value['outcome'] = 'intent_proposed' if clarification is None else 'clarification_received'
+        ledger.value['outcome'] = ('intent_proposed' if clarification is None else 'request_unsupported'
+                                   if clarification.get('status') == 'unsupported' else 'clarification_received')
         ledger.save()
         # Receipt publication cannot revive stale or cancelled context.
         stage = 'publication'
@@ -813,10 +825,10 @@ def _send_proposal(prepared, source, check_context, evaluate, tools, *,
         if isinstance(exc, HostedError):
             metrics.update(_saved_diagnostics(exc.metrics))
         if not metrics.get('refusal_stage'):
-            metrics['refusal_stage'] = 'post_response_context_changed' if isinstance(exc, design.PendingContextChanged) else stage
+            metrics['refusal_stage'] = 'post_response_context_changed' if isinstance(exc, stale_error) else stage
         if ledger.value['outcome'] == 'reserved':
             ledger.value['outcome'] = 'transport_unknown'
-        elif ledger.value['outcome'] in ('intent_proposed', 'clarification_received'):
+        elif ledger.value['outcome'] in ('intent_proposed', 'clarification_received', 'request_unsupported'):
             ledger.value['outcome'] = 'response_rejected'
         metrics['wall_seconds'] = runner.elapsed_time() - started
         ledger.value['diagnostics'] = _saved_diagnostics(metrics)

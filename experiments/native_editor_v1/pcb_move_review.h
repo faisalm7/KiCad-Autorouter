@@ -3,6 +3,7 @@
 
 #include "copperpath_review_gate.h"
 #include "copperpath_conversation_view.h"
+#include "copperpath_assistant_dialogs.h"
 
 #include <array>
 #include <chrono>
@@ -47,6 +48,7 @@ struct PCB_CAPTURE
     std::string structuredRequest{};
     std::array<int, 2> proposedTo{};
     std::string refusal{};
+    std::string proposedSheet{};
 };
 
 struct CHECKED_PCB
@@ -97,23 +99,29 @@ public:
     using APPLY = std::function<APPLY_RESULT( const MOVE&, const PCB_CAPTURE&, const CHECKED_PCB& )>;
     using ROUTE_APPLY = std::function<APPLY_RESULT( const ROUTE&, const PCB_CAPTURE&, const CHECKED_PCB& )>;
     using ROUTE_PREVIEW = std::function<bool( const ROUTE& )>;
+    using CIRCUIT_APPLY = std::function<APPLY_RESULT( const INDICATOR&, const PCB_CAPTURE&, const CHECKED_PCB& )>;
+    using CIRCUIT_PREVIEW = std::function<bool( const INDICATOR&, const CHECKED_PCB& )>;
 
     PCB_MOVE_REVIEW( wxWindow& aParent, CAPTURE aCapture, PREVIEW aPreview, APPLY aApply,
                      const wxString& aFieldCommand = wxEmptyString,
                      std::function<void()> aSaveCopy = {}, ROUTE_APPLY aRouteApply = {},
-                     ROUTE_PREVIEW aRoutePreview = {} ) :
+                     ROUTE_PREVIEW aRoutePreview = {}, CIRCUIT_APPLY aCircuitApply = {},
+                     CIRCUIT_PREVIEW aCircuitPreview = {} ) :
             wxPanel( &aParent ),
             m_capture( std::move( aCapture ) ),
             m_preview( std::move( aPreview ) ),
             m_apply( std::move( aApply ) ),
             m_routeApply( std::move( aRouteApply ) ),
             m_routePreview( std::move( aRoutePreview ) ),
+            m_circuitApply( std::move( aCircuitApply ) ),
+            m_circuitPreview( std::move( aCircuitPreview ) ),
             m_fieldCommand( aFieldCommand )
     {
         wxGetEnv( wxS( "COPPERPATH_NATIVE_PYTHON" ), &m_python );
         wxGetEnv( wxS( "COPPERPATH_NATIVE_RUNTIME" ), &m_runtime );
         wxGetEnv( wxS( "COPPERPATH_NATIVE_CHECKER" ), &m_checker );
         wxGetEnv( wxS( "COPPERPATH_NATIVE_SESSION" ), &m_session );
+        wxGetEnv( wxS( "COPPERPATH_NATIVE_ASSISTANT_PROFILE" ), &m_provider );
         wxString operation;
         wxGetEnv( wxS( "COPPERPATH_NATIVE_OPERATION" ), &operation );
         m_pcbLabel = operation == wxS( "pcb.reference.translate" );
@@ -171,11 +179,34 @@ public:
         } );
 #endif
         compose->Add( m_request, 0, wxEXPAND );
+        if( m_provider == wxS( "hosted" ) || m_provider == wxS( "controlled" ) )
+        {
+            m_useAssistant = new wxCheckBox( this, wxID_ANY, m_provider == wxS( "controlled" )
+                    ? wxS( "Use controlled replies · offline test" ) : wxS( "Ask AI · review data before sending" ) );
+            compose->Add( m_useAssistant, 0, wxTOP, FromDIP( 4 ) );
+            m_useAssistant->Bind( wxEVT_CHECKBOX, [this]( wxCommandEvent& ){
+                Invalidate( wxS( "Request mode changed. Review this message in the selected mode." ), false );
+                if( !m_useAssistant->GetValue() ) ForgetKey( m_privateKey );
+                UpdateComposer();
+            } );
+        }
         auto* tools = new wxBoxSizer( wxHORIZONTAL );
         m_options = new wxButton( this, wxID_ANY, wxS( "Move controls…" ), wxDefaultPosition,
                                   wxDefaultSize, wxBU_EXACTFIT );
         m_options->SetToolTip( wxS( "Choose a move using direction and distance" ) );
         tools->Add( m_options, 0, wxALIGN_CENTER_VERTICAL );
+        if( IsSchematic() && m_circuitApply )
+        {
+            m_indicator = new wxButton( this, wxID_ANY, wxS( "Indicator…" ), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
+            m_indicator->SetToolTip( wxS( "Choose supply and current, then preview a DC indicator circuit" ) );
+            tools->Add( m_indicator, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 4 ) );
+            m_indicator->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){
+                const wxString command = ChooseIndicator( *this );
+                if( command.empty() ) return;
+                m_request->SetValue( command );
+                Begin();
+            } );
+        }
         if( m_pcbLabel && m_routeApply )
         {
             m_finish = new wxButton( this, wxID_ANY, wxS( "Finish gaps" ), wxDefaultPosition,
@@ -271,6 +302,12 @@ public:
             m_thread->SetIntroduction( wxS( "Work on the open board" ), SelectionGuidance() );
         if( !m_pcbLabel && !IsSchematic() && m_enabled )
             m_thread->SetIntroduction( wxS( "Move a selected component" ), SelectionGuidance() );
+        if( IsSchematic() && m_circuitApply && m_enabled )
+        {
+            m_thread->SetIntroduction( wxS( "Work on this schematic" ),
+                    wxS( "Choose Indicator to preview a circuit, or describe what you need with Ask AI. This editor saves to a separate working project." ) );
+            m_request->SetHint( wxS( "Describe the circuit or revise a requirement…" ) );
+        }
         m_request->Bind( wxEVT_TEXT, [this]( wxCommandEvent& ){
             Invalidate( wxS( "The request changed. Send the edited message for a fresh check." ), false );
             UpdateComposer();
@@ -278,11 +315,11 @@ public:
         m_request->Bind( wxEVT_CHAR_HOOK, [this]( wxKeyEvent& event ){
             if( ( event.GetKeyCode() == WXK_RETURN || event.GetKeyCode() == WXK_NUMPAD_ENTER )
                 && event.CmdDown() )
-                Begin();
+                SendMessage();
             else
                 event.Skip();
         } );
-        m_send->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ Begin(); } );
+        m_send->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ SendMessage(); } );
         m_stop->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){
             if( m_pid && !m_retired )
                 Retire( wxS( "Stopped" ), wxS( "The check stopped. Your design is unchanged." ), false );
@@ -332,6 +369,8 @@ public:
 
     void CheckDeadline()
     {
+        if( !m_privateKey.empty() && std::chrono::steady_clock::now() >= m_keyExpires )
+            ForgetKey( m_privateKey );
         if( m_readbackPending && !m_pid )
         {
             m_readbackPending = false;
@@ -390,6 +429,8 @@ public:
     void DocumentChanging()
     {
         m_changedDocument = true;
+        m_previous = nullptr;
+        ForgetKey( m_privateKey );
         Invalidate( wxS( "The document changed. Check the active design before sending again." ) );
         ClearAppliedReadback();
         if( m_turn )
@@ -411,6 +452,7 @@ public:
 
     void Stop()
     {
+        ForgetKey( m_privateKey );
         m_gate.Invalidate();
         m_checked.reset();
 
@@ -464,7 +506,9 @@ private:
     void UpdateComposer()
     {
         m_request->Enable( m_enabled );
-        m_options->Enable( m_enabled );
+        m_options->Enable( m_enabled && !m_pid );
+        if( m_indicator ) m_indicator->Enable( m_enabled && !m_pid );
+        if( m_useAssistant ) m_useAssistant->Enable( m_enabled && !m_pid );
         if( m_finish )
             m_finish->Enable( m_hasRouteSelection && m_enabled && !m_pid );
         m_send->Show( !m_pid );
@@ -487,6 +531,7 @@ private:
     {
         m_gate.Invalidate();
         m_checked.reset();
+        m_prepared = nullptr;
         m_preview( nullptr );
         m_planVisible = false;
     }
@@ -522,7 +567,9 @@ private:
             m_save();
         else if( id == m_turn && !m_pid && IsEnabled() && m_enabled )
         {
-            if( action == CONVERSATION_VIEW::APPLY )
+            if( action == CONVERSATION_VIEW::CONSENT && m_planVisible && !m_prepared.is_null() )
+                SendConsented();
+            else if( action == CONVERSATION_VIEW::APPLY )
                 Apply();
             else if( action == CONVERSATION_VIEW::DISCARD && m_planVisible )
                 Retire( wxS( "Discarded" ), wxS( "The preview was removed. Your design is unchanged." ), false );
@@ -631,7 +678,7 @@ private:
 
         try
         {
-            auto capture = m_capture( "" );
+            auto capture = m_capture( IsSchematic() && m_circuitApply ? "Inspect indicator context" : "" );
             const wxString file = m_session + wxString::Format( wxS( "/readback-%02u" ), m_readbackCount + 1 )
                                   + ( IsSchematic() ? wxS( ".kicad_sch" ) : wxS( ".kicad_pcb" ) );
 
@@ -687,7 +734,7 @@ private:
         try
         {
             const auto& command = m_beforeApply->revision.request;
-            observed = m_capture( IsPcbRouteRequest( command ) ? command : "" );
+            observed = m_capture( IsIndicatorRequest( command ) ? "Inspect indicator context" : IsPcbRouteRequest( command ) ? command : "" );
         }
         catch( const std::exception& )
         {
@@ -706,7 +753,7 @@ private:
         else if( observed->revision.selection != m_beforeApply->revision.selection )
             ReadbackReply( wxS( "Check current position" ), wxS( "Select the original item to verify the open design." ), false );
         else if( observed->revision.live == m_beforeApply->revision.live )
-            ReadbackReply( IsPcbRouteRequest( m_beforeApply->revision.request ) ? wxS( "Original copper restored" )
+            ReadbackReply( IsIndicatorRequest( m_beforeApply->revision.request ) ? wxS( "Original sheet restored" ) : IsPcbRouteRequest( m_beforeApply->revision.request ) ? wxS( "Original copper restored" )
                                                                               : wxS( "Original position restored" ),
                     wxS( "Verified the complete design from before approval, including edits that were already present." ), false );
         else if( !m_afterApply.empty() && observed->revision.live == m_afterApply )
@@ -743,8 +790,10 @@ private:
 
         const auto* move = std::get_if<MOVE>( &*edit );
         const auto* route = std::get_if<ROUTE>( &*edit );
+        const auto* circuit = std::get_if<INDICATOR>( &*edit );
         const APPLY_RESULT result = move && m_apply ? m_apply( *move, *now, checked )
-                : route && m_routeApply ? m_routeApply( *route, *now, checked ) : APPLY_RESULT::REFUSED;
+                : route && m_routeApply ? m_routeApply( *route, *now, checked )
+                : circuit && m_circuitApply ? m_circuitApply( *circuit, *now, checked ) : APPLY_RESULT::REFUSED;
         if( result == APPLY_RESULT::REFUSED )
         {
             m_thread->Reply( m_turn, route ? wxS( "Copper addition refused" ) : wxS( "Move refused" ),
@@ -766,16 +815,16 @@ private:
         }
         try
         {
-            auto after = m_capture( route ? m_beforeApply->revision.request : "" );
+            auto after = m_capture( circuit ? "Inspect indicator context" : route ? m_beforeApply->revision.request : "" );
             if( after && after->refusal.empty() && after->revision.document == m_beforeApply->revision.document
                 && after->revision.selection == m_beforeApply->revision.selection
                 && after->revision.saved == m_beforeApply->revision.saved
-                && ( route ? after->revision.live != m_beforeApply->revision.live : after->from == move->to ) )
+                && ( circuit ? after->revision.live == checked.after : route ? after->revision.live != m_beforeApply->revision.live : after->from == move->to ) )
                 m_afterApply = std::move( after->revision.live );
         }
         catch( const std::exception& ) {}
         const double scale = IsSchematic() ? 10000.0 : 1e6;
-        m_appliedMessage = ( route ? wxString::Format( wxS( "Added the checked copper to %s. " ), m_target )
+        m_appliedMessage = ( circuit ? wxS( "The checked indicator is on this sheet. " ) : route ? wxString::Format( wxS( "Added the checked copper to %s. " ), m_target )
                 : wxString::Format( wxS( "%s moved to X %s, Y %s mm. " ), m_target,
                 Millimetres( move->to[0], scale ), Millimetres( move->to[1], scale ) ) )
                 + ( m_save ? wxS( "Save a project copy to keep your changes." )
@@ -793,10 +842,19 @@ private:
         UpdateComposer();
     }
 
+    void SendMessage()
+    {
+        if( m_useAssistant && m_useAssistant->GetValue() ) StartAssistant();
+        else Begin();
+    }
+
     void Begin()
     {
         if( !IsEnabled() || !m_enabled || m_pid )
             return;
+        m_phase.clear();
+        m_understood.clear();
+        m_intentDetails.clear();
         const wxString typed = m_request->GetValue();
         if( typed.find_first_not_of( wxS( " \t\r\n" ) ) == wxString::npos )
             return;
@@ -808,15 +866,9 @@ private:
         m_details.clear();
         m_target.clear();
         m_command.clear();
-        auto refuse = [this]( const wxString& why ){
-            m_thread->Reply( m_turn, IsPcbRouteRequest( m_command ) ? wxS( "Routing needs attention" )
-                                                                   : wxS( "Move needs attention" ),
-                             why, {}, CONVERSATION_VIEW::REVISE );
-            UpdateComposer();
-        };
         if( tooLong )
         {
-            refuse( wxS( "Shorten your request to one item, direction and distance. Your draft is still below." ) );
+            RefuseTurn( wxS( "Enable Ask AI for a description, or choose one of the ordinary controls." ) );
             return;
         }
 
@@ -834,6 +886,18 @@ private:
             m_options->SetLabel( wxS( "Move controls…" ) );
         }
         m_thread->Reply( m_turn, wxS( "Preparing" ), wxS( "Reading the current selection and design." ) );
+        StartEngineering();
+    }
+
+    void RefuseTurn( const wxString& why )
+    {
+        m_gate.Invalidate();
+        m_thread->Reply( m_turn, wxS( "Check this request" ), why, {}, CONVERSATION_VIEW::REVISE );
+        UpdateComposer();
+    }
+
+    void StartEngineering()
+    {
         std::optional<PCB_CAPTURE> captured;
 
         try
@@ -842,34 +906,42 @@ private:
         }
         catch( const CAPTURE_REFUSAL& refusal )
         {
-            refuse( wxString::FromUTF8( refusal.what() ) );
+            RefuseTurn( wxString::FromUTF8( refusal.what() ) );
             return;
         }
         catch( const std::exception& )
         {
-            refuse( wxS( "KiCad could not read this selection. Reselect the item before sending again." ) );
+            RefuseTurn( wxS( "KiCad could not read this selection. Reselect the item before sending again." ) );
             return;
         }
 
         if( !captured || !captured->refusal.empty() )
         {
-            refuse( captured ? wxString::FromUTF8( captured->refusal ) : SelectionGuidance() );
+            RefuseTurn( captured ? wxString::FromUTF8( captured->refusal ) : SelectionGuidance() );
             return;
         }
 
+        Dispatch( *captured, RequestRecord( *captured ) );
+    }
+
+    void Dispatch( const PCB_CAPTURE& captured, const std::string& record, const std::string* key = nullptr )
+    {
+        m_jobRequest = record;
         wxString id = KIID().AsString();
         id.Replace( wxS( "-" ), wxEmptyString );
         m_job = m_session + wxS( "/native-jobs/" ) + id;
         if( !wxFileName::Mkdir( m_job, 0700, wxPATH_MKDIR_FULL )
-            || !Persist( m_job + wxS( "/request.json" ), RequestRecord( *captured ) )
+            || !Persist( m_job + wxS( "/request.json" ), record )
             || !Persist( m_job + ( IsSchematic() ? wxS( "/snapshot.kicad_sch" ) : wxS( "/snapshot.kicad_pcb" ) ),
-                         captured->revision.live ) )
+                         captured.revision.live )
+            || ( m_phase.empty() && IsIndicatorRequest( m_command ) && ( captured.proposedSheet.empty()
+                 || !Persist( m_job + wxS( "/proposed.kicad_sch" ), captured.proposedSheet ) ) ) )
         {
-            refuse( wxS( "The private check copy could not be created. Check available storage before sending again." ) );
+            RefuseTurn( wxS( "The private check copy could not be created. Check available storage before sending again." ) );
             return;
         }
 
-        m_ticket = m_gate.Begin( std::move( captured->revision ) );
+        m_ticket = m_gate.Begin( captured.revision );
         m_jobTurn = m_turn;
         m_changedDocument = false;
         m_retired = false;
@@ -881,6 +953,7 @@ private:
         if( !IsSchematic() )
             args.insert( args.end(), { wxS( "--runtime" ), m_runtime } );
         args.insert( args.end(), { wxS( "--job" ), m_job } );
+        if( key ) args.push_back( wxS( "--private-input" ) );
         std::vector<std::wstring> wideArgs;
         std::vector<const wchar_t*> argv;
 
@@ -908,13 +981,28 @@ private:
             delete m_process;
             m_process = nullptr;
             m_gate.Invalidate();
-            refuse( wxS( "The local checker could not start. Reopen the installed editors before trying again." ) );
+            RefuseTurn( wxS( "The local checker could not start. Reopen the installed editors before trying again." ) );
             return;
         }
 
+        if( key )
+        {
+            auto* input = m_process->GetOutputStream();
+            if( input ) input->Write( key->data(), key->size() );
+            const bool sent = input && input->LastWrite() == key->size();
+            m_process->CloseOutput();
+            if( !sent )
+            {
+                Retire( wxS( "Request stopped" ), wxS( "Private input could not be delivered. Check the attempt before sending again." ), true );
+                return;
+            }
+        }
         m_deadline = std::chrono::steady_clock::now() + std::chrono::seconds( IsSchematic() ? 100 : 50 );
-        m_progress = wxS( "The local checker is preparing a private copy." );
-        m_thread->Reply( m_jobTurn, wxS( "Checking" ), m_progress );
+        m_progress = m_phase == "send" ? ( m_provider == wxS( "controlled" )
+                    ? wxS( "Reading the controlled reply." ) : wxS( "Waiting for the requested model response." ) )
+                : m_phase == "prepare" ? wxS( "Inspecting the current design and its available tools." )
+                : wxS( "The local checker is preparing a private copy." );
+        m_thread->Reply( m_jobTurn, wxS( "Checking" ), WithIntent( m_progress ), m_intentDetails );
         UpdateComposer();
     }
 
@@ -993,6 +1081,11 @@ private:
             if( worker.rfind( "checked ", 0 ) != 0 || !DigestMatches( payload, worker.substr( 8 ) ) )
                 throw std::runtime_error( "worker report changed before review" );
             auto value = nlohmann::json::parse( payload );
+            if( !m_phase.empty() )
+            {
+                FinishAssistant( *fresh, value, worker.substr( 8 ) );
+                return;
+            }
             auto& plan = value.at( "plan" );
             auto& findings = value.at( "findings" );
             const auto details = wxString::FromUTF8( findings.at( "details" ).get<std::string>() );
@@ -1010,6 +1103,11 @@ private:
                 || !DigestMatches( checked.after, value.at( "checked_candidate_sha256" ).get<std::string>() ) )
                 throw std::runtime_error( "the checked board or request has changed" );
 
+            if( sheet && IsIndicatorRequest( m_command ) )
+            {
+                ShowCheckedCircuit( *fresh, value, std::move( checked ), details );
+                return;
+            }
             if( !sheet && IsPcbRouteRequest( m_command ) )
             {
                 ShowCheckedRoute( *fresh, value, std::move( checked ), details );
@@ -1080,10 +1178,10 @@ private:
             m_planVisible = true;
             m_target = wxString::FromUTF8( fresh->reference )
                        + ( sheet || m_pcbLabel ? wxS( " Reference text" ) : wxString() );
-            m_details = details;
+            m_details = WithIntentDetails( details );
             m_thread->Reply( m_turn, m_apply ? wxS( "Ready to apply" ) : wxS( "Preview only" ),
-                    MoveSummary( m_target, move, sheet ? 10000.0 : 1e6 ).AfterFirst( '\n' )
-                    + wxS( "\n" ) + summary, details,
+                    WithIntent( MoveSummary( m_target, move, sheet ? 10000.0 : 1e6 ).AfterFirst( '\n' )
+                    + wxS( "\n" ) + summary ), m_details,
                     ( m_apply ? CONVERSATION_VIEW::APPLY : 0 ) | CONVERSATION_VIEW::DISCARD | CONVERSATION_VIEW::REVISE );
         }
         catch( const std::exception& )
@@ -1095,6 +1193,231 @@ private:
                     {}, CONVERSATION_VIEW::REVISE );
             UpdateComposer();
         }
+    }
+
+    std::string InspectionCommand() const
+    {
+        if( IsSchematic() ) return "Inspect indicator context";
+        return m_hasRouteSelection ? "Finish gaps on the selected net" : "Move selected left by 0.25 mm";
+    }
+
+    nlohmann::json AssistantRecord( const PCB_CAPTURE& captured ) const
+    {
+        const auto& revision = captured.revision;
+        const auto delimiter = revision.document.rfind( '@' );
+        if( delimiter == std::string::npos ) throw std::runtime_error( "missing editor identity" );
+        std::string operation = IsSchematic() ? "schematic.indicator.insert"
+                                : m_hasRouteSelection ? "pcb.route.finish_gaps" : "pcb.reference.translate";
+        std::string reference = IsSchematic() ? "" : captured.reference;
+        if( IsSchematic() )
+        {
+            // The original J1 operation has additional selection and fixture preconditions.
+            // An unavailable reference operation does not revoke an eligible whole-sheet operation.
+            try
+            {
+                auto label = m_capture( "Move J1 Reference right by 0.25 mm" );
+                if( label && label->refusal.empty() && label->reference == "J1"
+                    && label->revision.live == revision.live && label->revision.document == revision.document )
+                    reference = "J1";
+            }
+            catch( const std::exception& ) {}
+        }
+        nlohmann::json identity = {
+            { "instance", revision.document }, { "document", revision.document.substr( 0, delimiter ) },
+            { "revision_sha256", Sha256Hex( revision.live ) }, { "saved_sha256", nlohmann::json::parse( revision.saved ) },
+            { "operation", operation }, { "target", revision.selection }, { "reference", reference }
+        };
+        return { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
+                 { "identity", identity }, { "message", m_displayRequest.ToStdString( wxConvUTF8 ) },
+                 { "previous", m_previous }, { "preparation", m_phase == "send" ? m_prepared : nlohmann::json( nullptr ) } };
+    }
+
+    void StartAssistant()
+    {
+        if( !m_enabled || m_pid || !IsEnabled() ) return;
+        const wxString text = m_request->GetValue();
+        if( text.find_first_not_of( wxS( " \t\n\r" ) ) == wxString::npos ) return;
+        if( text.Contains( wxS( "sk-" ) ) )
+        {
+            m_request->ChangeValue( {} );
+            m_thread->SetIntroduction( wxS( "Use the private key field" ),
+                    wxS( "Enter only your design request here. The consent dialog has a masked field for your API key." ) );
+            UpdateComposer();
+            return;
+        }
+        Invalidate( wxS( "A new message replaced the earlier preview." ), false );
+        m_displayRequest = text;
+        m_turn = m_thread->Append( text.Left( 2048 ), m_context );
+        m_prepared = nullptr;
+        m_understood.clear();
+        m_intentDetails.clear();
+        m_details.clear();
+        if( text.utf8_str().length() > 2048 )
+        {
+            RefuseTurn( wxS( "Shorten this message to 2,048 bytes. Earlier confirmed requirements stay in the conversation." ) );
+            return;
+        }
+        m_command = InspectionCommand();
+        m_phase = "prepare";
+        try
+        {
+            auto captured = m_capture( m_command );
+            if( !captured || !captured->refusal.empty() )
+            {
+                RefuseTurn( captured && !captured->refusal.empty() ? wxString::FromUTF8( captured->refusal )
+                          : wxS( "Select a supported pad, track or reference, or open a single schematic sheet." ) );
+                return;
+            }
+            m_request->ChangeValue( {} );
+            Dispatch( *captured, AssistantRecord( *captured ).dump() );
+        }
+        catch( const CAPTURE_REFUSAL& e ) { RefuseTurn( wxString::FromUTF8( e.what() ) ); }
+        catch( const std::exception& ) { RefuseTurn( wxS( "The current editor facts could not be captured. Check the design and try again." ) ); }
+    }
+
+    void SendConsented()
+    {
+        if( m_pid || !m_planVisible || m_prepared.is_null() ) return;
+        const bool controlled = m_provider == wxS( "controlled" );
+        try
+        {
+            auto captured = m_capture( m_command );
+            if( !captured || !m_gate.IsCurrent( m_ticket, captured->revision ) )
+                throw std::runtime_error( "expired" );
+            const auto ticket = m_ticket;
+            const auto preparation = m_prepared;
+            bool retain = false;
+            const bool reuse = !m_privateKey.empty();
+            if( !ConfirmAssistantData( *this, controlled, m_disclosure, m_privateKey, retain ) )
+            {
+                ForgetKey( m_privateKey );
+                Retire( wxS( "Request cancelled" ), wxS( "No request was sent. Your design is unchanged." ), true );
+                return;
+            }
+            auto fresh = m_capture( m_command );
+            if( !fresh || !m_planVisible || ticket != m_ticket || m_prepared != preparation
+                || !m_gate.IsCurrent( ticket, fresh->revision ) )
+                throw std::runtime_error( "expired during review" );
+            m_phase = "send";
+            m_planVisible = false;
+            m_thread->SetActions( m_turn, 0 );
+            Dispatch( *fresh, AssistantRecord( *fresh ).dump(), controlled ? nullptr : &m_privateKey );
+            m_prepared = nullptr;
+            if( retain && !reuse && m_pid ) m_keyExpires = std::chrono::steady_clock::now() + std::chrono::minutes( 5 );
+            else ForgetKey( m_privateKey );
+        }
+        catch( const std::exception& )
+        {
+            ForgetKey( m_privateKey );
+            ReleaseProposal();
+            RefuseTurn( wxS( "The design or request changed while you reviewed it. Inspect it again before sharing." ) );
+        }
+    }
+
+    wxString WithIntent( const wxString& text ) const
+    {
+        return m_understood.empty() ? text : m_understood + wxS( "\n" ) + text;
+    }
+
+    wxString WithIntentDetails( const wxString& checks ) const
+    {
+        return m_intentDetails.empty() ? checks : checks + wxS( "\n\n" ) + m_intentDetails;
+    }
+
+    static wxString IntentDetails( const nlohmann::json& decision )
+    {
+        wxString result;
+        for( const auto& fact : decision.at( "facts" ) )
+            result += wxString::FromUTF8( fact.get<std::string>() ) + wxS( "\n" );
+        const auto& req = decision.at( "requirements" );
+        if( req.contains( "min_mv" ) && req.contains( "max_mv" ) )
+            result += wxString::Format( wxS( "Requested supply %.3g–%.3g V DC\n" ),
+                          req.at( "min_mv" ).get<int>() / 1000., req.at( "max_mv" ).get<int>() / 1000. );
+        if( req.contains( "max_ua" ) )
+            result += wxString::Format( wxS( "Requested current ceiling %.3g mA\n" ),
+                                        req.at( "max_ua" ).get<int>() / 1000. );
+        for( const auto& item : decision.at( "unknowns" ) )
+            result += wxString::FromUTF8( item.get<std::string>() ) + wxS( "\n" );
+        return result.Trim();
+    }
+
+    void FinishAssistant( const PCB_CAPTURE& fresh, const nlohmann::json& value, const std::string& hash )
+    {
+        if( !m_gate.IsCurrent( m_ticket, fresh.revision )
+            || value.at( "schema" ) != "copperpath.native-assistant-result/1" || value.at( "phase" ) != m_phase
+            || value.at( "provider" ) != m_provider.ToStdString() || value.at( "request_sha256" ) != Sha256Hex( m_jobRequest )
+            || value.at( "snapshot_sha256" ) != Sha256Hex( fresh.revision.live ) )
+            throw std::runtime_error( "expired assistant result" );
+        const nlohmann::json link{ { "job", wxFileName( m_job ).GetFullName().ToStdString() }, { "sha256", hash } };
+        if( m_phase == "prepare" )
+        {
+            m_prepared = link;
+            m_disclosure = wxString::FromUTF8( value.at( "disclosure" ).get<std::string>() );
+            m_planVisible = true;
+            const auto facts = wxString::FromUTF8( value.at( "summary" ).get<std::string>() );
+            m_thread->Reply( m_turn, m_provider == wxS( "controlled" ) ? wxS( "Controlled reply ready" ) : wxS( "Ready to ask AI" ),
+                    facts + ( m_provider == wxS( "controlled" ) ? wxS( " Review the offline test input." )
+                                                               : wxS( " Review the data and cost before sending." ) ),
+                    m_disclosure, CONVERSATION_VIEW::CONSENT | CONVERSATION_VIEW::REVISE | CONVERSATION_VIEW::DISCARD );
+            return;
+        }
+        const auto& decision = value.at( "decision" );
+        if( m_phase != "send" || decision.at( "schema" ) != "copperpath.native-intent/1"
+            || decision.at( "requires_editor_approval" ) != true
+            || ( decision.at( "status" ) != "proposed" && decision.at( "status" ) != "clarification"
+                 && decision.at( "status" ) != "unsupported" ) )
+            throw std::runtime_error( "invalid assistant decision" );
+        m_previous = link;
+        m_phase.clear();
+        m_gate.Invalidate();
+        m_understood = wxString::FromUTF8( decision.at( "summary" ).get<std::string>() );
+        m_intentDetails = IntentDetails( decision );
+        if( m_provider == wxS( "controlled" ) ) m_understood.Prepend( wxS( "Controlled reply · " ) );
+        if( decision.at( "status" ) != "proposed" )
+        {
+            const bool missing = decision.at( "status" ) == "clarification";
+            m_thread->Reply( m_turn, missing ? wxS( "One detail needed" ) : wxS( "Outside current support" ),
+                             m_understood, m_intentDetails );
+            m_request->SetHint( wxS( "Reply or revise a requirement…" ) );
+            return;
+        }
+        const auto op = decision.at( "operation" ).get<std::string>();
+        m_command = decision.at( "command" ).get<std::string>();
+        if( m_command.empty() || m_command.size() > 128 ||
+            !( ( IsSchematic() && op == "schematic.indicator.insert" && IsIndicatorRequest( m_command ) )
+               || ( !IsSchematic() && op == "pcb.route.finish_gaps" && IsPcbRouteRequest( m_command ) )
+               || ( op == ( IsSchematic() ? "schematic.reference.translate" : "pcb.reference.translate" )
+                    && !IsIndicatorRequest( m_command ) && !IsPcbRouteRequest( m_command ) ) ) )
+            throw std::runtime_error( "unavailable engineering operation" );
+        // This is still preparation. The ordinary native tool recaptures and checks the current document.
+        m_thread->Reply( m_turn, wxS( "Checking the proposed change" ), m_understood );
+        StartEngineering();
+    }
+
+    void ShowCheckedCircuit( const PCB_CAPTURE& fresh, const nlohmann::json& value,
+                             CHECKED_PCB checked, const wxString& details )
+    {
+        const auto& a = value.at( "action" );
+        const auto& ctx = value.at( "request" ).at( "context" );
+        if( !m_circuitApply || !m_circuitPreview || a.at( "schema" ) != "copperpath.editor-indicator/1"
+            || a.at( "state" ) != "proposed" || a.at( "requires_editor_approval" ) != true
+            || a.at( "operation" ) != "schematic.indicator.insert" || ctx.at( "operation" ) != a.at( "operation" )
+            || a != ctx.at( "approved" ) || ctx.at( "candidate_sha256" ) != Sha256Hex( checked.after )
+            || fresh.proposedSheet != checked.after )
+            throw std::runtime_error( "indicator readback differs" );
+        INDICATOR circuit{ a.at( "selection" ).get<std::string>(), a.at( "min_mv" ).get<int>(),
+            a.at( "max_mv" ).get<int>(), a.at( "max_ua" ).get<int>(), a.at( "resistance_ohm" ).get<int>(),
+            a.at( "refs" ).get<std::vector<std::string>>(), a.at( "nets" ).get<std::vector<std::string>>(),
+            a.at( "item_ids" ).get<std::vector<std::string>>(), a.at( "ink_bounds" ).get<std::array<int,4>>() };
+        if( !m_gate.Receive( m_ticket, fresh.revision, circuit ) || !m_circuitPreview( circuit, checked ) )
+            throw std::runtime_error( "indicator preview no longer fits" );
+        m_checked = std::move( checked );
+        m_planVisible = true;
+        m_details = WithIntentDetails( details );
+        m_thread->SetApplyLabel( m_turn, wxS( "Add indicator" ) );
+        wxString summary = wxString::FromUTF8( value.at( "findings" ).at( "summary" ).get<std::string>() );
+        m_thread->Reply( m_turn, wxS( "Preview on the sheet" ), WithIntent( summary ), m_details,
+                         CONVERSATION_VIEW::APPLY | CONVERSATION_VIEW::DISCARD | CONVERSATION_VIEW::REVISE );
     }
 
     void ShowCheckedRoute( const PCB_CAPTURE& aFresh, const nlohmann::json& aResult,
@@ -1130,10 +1453,10 @@ private:
         m_checked = std::move( aChecked );
         m_planVisible = true;
         m_target = wxString::FromUTF8( route.net );
-        m_details = aDetails;
+        m_details = WithIntentDetails( aDetails );
         m_thread->SetApplyLabel( m_turn, wxS( "Apply copper" ) );
         m_thread->Reply( m_turn, wxString::Format( wxS( "Preview copper on %s" ), m_target ),
-                         summary, aDetails, CONVERSATION_VIEW::APPLY | CONVERSATION_VIEW::DISCARD | CONVERSATION_VIEW::REVISE );
+                         WithIntent( summary ), m_details, CONVERSATION_VIEW::APPLY | CONVERSATION_VIEW::DISCARD | CONVERSATION_VIEW::REVISE );
     }
 
     CAPTURE             m_capture;
@@ -1141,6 +1464,14 @@ private:
     APPLY               m_apply;
     ROUTE_APPLY         m_routeApply;
     ROUTE_PREVIEW       m_routePreview;
+    CIRCUIT_APPLY       m_circuitApply;
+    CIRCUIT_PREVIEW     m_circuitPreview;
+    wxCheckBox*         m_useAssistant = nullptr;
+    wxButton*           m_indicator = nullptr;
+    wxString            m_provider, m_understood, m_intentDetails, m_disclosure;
+    std::string         m_privateKey, m_jobRequest, m_phase;
+    std::chrono::steady_clock::time_point m_keyExpires{};
+    nlohmann::json      m_previous = nullptr, m_prepared = nullptr;
     const wxString      m_fieldCommand;
     REVIEW_GATE         m_gate;
     std::optional<CHECKED_PCB> m_checked;

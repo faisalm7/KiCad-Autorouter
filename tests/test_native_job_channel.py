@@ -17,6 +17,14 @@ WORKER = r"""
 import hashlib, os, pathlib, subprocess, sys, time
 job = pathlib.Path(sys.argv[sys.argv.index('--job') + 1])
 trial = os.environ['TRIAL']
+if trial == 'private input':
+    (job / 'worker-started').touch()
+    token = ('fixture_' + job.name[:12] + '_memory').encode()
+    supplied = sys.stdin.buffer.read(4097)
+    wanted = token if job.name.startswith('a') else b''
+    if (supplied != wanted or token.decode() in str(sys.argv)
+            or any(token.decode() in value for value in os.environ.values())):
+        sys.exit(1)
 if trial == 'wait':
     (job / 'worker.pid').write_text(str(os.getpid()))
     time.sleep(20)
@@ -60,11 +68,24 @@ def request(job):
 def collect(job):
     out = subprocess.run(request(job), capture_output=True, text=True, timeout=8)
     return [out.returncode, out.stdout]
+def private(job, invalid=False):
+    token = ('fixture_' + job.name[:12] + '_memory').encode()
+    command = request(job) + ['--private-input']
+    result = subprocess.run(command, input=token + (b'\n' if invalid else b''), capture_output=True, timeout=8)
+    if token in result.stdout + result.stderr:
+        raise RuntimeError('Private test input reached the editor output.')
+    return [result.returncode, result.stdout.decode()]
 def wait_for(path):
     until = time.monotonic() + 5
     while not path.exists() and time.monotonic() < until: time.sleep(0.01)
     if not path.exists(): raise RuntimeError('fixture did not start')
-if trial == 'exit' or trial == 'busy':
+if trial == 'private send':
+    print(json.dumps([private(jobs[0]), collect(jobs[1])]), flush=True)
+elif trial == 'private refused':
+    print(json.dumps([private(job) for job in jobs]), flush=True)
+elif trial == 'private invalid':
+    print(json.dumps([private(jobs[0], invalid=True)]), flush=True)
+elif trial == 'exit' or trial == 'busy':
     first = subprocess.Popen(request(jobs[0]), stdout=subprocess.DEVNULL)
     wait_for(jobs[0] / 'worker.pid')
     if trial == 'exit': os._exit(0)
@@ -158,6 +179,40 @@ pathlib.Path(sys.argv[2]).touch()
 
     def test_oversized_status_cannot_reach_editor(self):
         self.assertEqual(self.check('one', 'too long')[0][0], 1)
+
+    def assistant_request(self, job, phase):
+        (job / 'request.json').write_text(json.dumps({'schema':'copperpath.native-assistant-job/1', 'phase':phase}))
+
+    def test_private_send_reaches_only_the_intended_child_stdin(self):
+        self.assistant_request(self.jobs[0], 'send')
+        accepted, ordinary = self.check('private send', 'private input')
+        self.assertEqual(accepted[0], 0)
+        self.assertEqual(accepted, ordinary)
+        for job in self.jobs:
+            self.assertTrue((job / 'worker-started').is_file())
+            marker = ('fixture_' + job.name[:12] + '_memory').encode()
+            for path in self.session.rglob('*'):
+                if path.is_file():
+                    self.assertNotIn(marker, path.read_bytes())
+
+    def test_private_input_refused_for_preparation_and_engineering_before_dispatch(self):
+        self.assistant_request(self.jobs[0], 'prepare')
+        (self.jobs[1] / 'request.json').write_text(json.dumps({'schema':'copperpath.editor-request/1'}))
+        self.assertEqual(self.check('private refused', 'private input'), [[1,channel.FAILED.decode()]] * 2)
+        self.assertFalse(any((job/'worker-started').exists() for job in self.jobs))
+
+    def test_controlled_sessions_never_deliver_private_input(self):
+        (self.session/'controlled-replies.json').write_bytes(b'[]')
+        for job in self.jobs:
+            self.assistant_request(job, 'send')
+        self.assertEqual(self.check('private refused', 'private input'), [[1,channel.FAILED.decode()]] * 2)
+        self.assertFalse(any((job/'worker-started').exists() for job in self.jobs))
+
+    def test_malformed_private_input_refuses_before_admitting_a_job(self):
+        self.assistant_request(self.jobs[0], 'send')
+        self.assertEqual(self.check('private invalid', 'private input'), [[1,channel.FAILED.decode()]])
+        self.assertFalse((self.jobs[0]/'worker-started').exists())
+        self.assertEqual(list((self.session/channel.DISPATCHES).iterdir()), [])
 
     def assert_reaped(self):
         pid = int((self.jobs[0] / 'worker.pid').read_text())

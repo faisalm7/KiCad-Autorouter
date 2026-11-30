@@ -1,0 +1,312 @@
+"""Independent checks for the three-part, native single-sheet indicator transaction."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+from uuid import UUID
+
+from autorouter import native_action, provenance, schematic_classes as fields, schematic_hierarchy as hierarchy, sexpr
+from experiments.native_editor_v1 import indicator_block, native_intent, resources
+from experiments.native_editor_v1 import schematic_check_worker as worker, schematic_field_review as reference
+
+OPERATION = 'schematic.indicator.insert'
+ITEMS = {'symbol', 'wire', 'text', 'label', 'global_label'}
+METADATA = {'version', 'generator', 'generator_version', 'uuid', 'paper', 'title_block',
+            'lib_symbols', 'sheet_instances', 'embedded_fonts'}
+INPUTS = {'snapshot.kicad_sch', 'request.json', 'proposed.kicad_sch'}
+UNIT = 10000  # pinned eeschema internal units per millimetre
+PLAN_KEYS = {'schema', 'operation', 'state', 'status', 'requires_editor_approval', 'selection',
+             'min_mv', 'max_mv', 'max_ua', 'resistance_ohm', 'refs', 'nets', 'item_ids', 'ink_bounds'}
+
+
+def require(ok, message):
+    if not ok:
+        raise native_action.SelectionRefusal(message)
+
+
+def sha(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def object_id(item):
+    return fields._uuid(fields._single(item, 'uuid'))
+
+
+def members(tree):
+    fields._only(tree, METADATA | ITEMS)
+    result = {}
+    ids = {object_id(tree)}
+    for item in (row for row in tree[1:] if row[0] in ITEMS):
+        uid = object_id(item)
+        children = [uid, *(object_id(pin) for pin in sexpr.children(item, 'pin'))]
+        require(not ids.intersection(children) and len(children) == len(set(children)),
+                'A drawing object or symbol pin has an ambiguous identity.')
+        ids.update(children)
+        result[uid] = item
+    libs = sexpr.one(tree, 'lib_symbols')
+    require(libs is not None and all(x[0] == 'symbol' for x in libs[1:]),
+            'The current symbols cannot be resolved from the sheet.')
+    symbols = {fields._atom(row[1], 'cached symbol'): row for row in libs[1:]}
+    require(len(symbols) == len(libs)-1, 'There are duplicate cached symbol names.')
+    return result, symbols, [row for row in tree[1:] if row[0] in METADATA - {'lib_symbols'}]
+
+
+def fresh_id(seed, original):
+    data = bytearray(hashlib.sha256((seed + ':' + original).encode()).digest()[:16])
+    data[6] = (data[6] & 15) | 128
+    data[8] = (data[8] & 63) | 128
+    return str(UUID(bytes=bytes(data)))
+
+
+def _dimension(value):
+    return sexpr.coordinate_units(value, UNIT)
+
+
+def _expected_item(row, plan, seed, displacement, project, root):
+    """Map every editable value from the pinned block, with no access to the candidate."""
+    row = sexpr.clone(row)
+    references = dict(zip(('J1', 'R1', 'D1'), plan['refs'], strict=True))
+    if row[0] == 'symbol':
+        by_name = {fields._atom(prop[1], 'property'): prop for prop in sexpr.children(row, 'property')}
+        ref = fields._atom(by_name['Reference'][2], 'reference')
+        new_ref = references[ref]
+        by_name['Reference'][2] = json.dumps(new_ref)
+        if ref == 'R1':
+            by_name['Value'][2] = json.dumps({2700: '2.7k', 3300: '3.3k'}[plan['resistance_ohm']])
+            by_name['Manufacturer Part Number'][2] = json.dumps(plan['resistor_mpn'])
+        instance = sexpr.one(row, 'instances')
+        instance[1:] = [['project', json.dumps(project, ensure_ascii=False),
+                         ['path', '"/' + root + '"', ['reference', json.dumps(new_ref)], ['unit', '1']]]]
+    elif row[0] == 'text' and row[1] == '"4.75–5.25 V DC"':
+        def voltage(mv):
+            return f'{mv//1000}.{mv%1000:03d}'.rstrip('0').rstrip('.')
+        span = voltage(plan['min_mv'])
+        if plan['min_mv'] != plan['max_mv']:
+            span += '–' + voltage(plan['max_mv'])
+        row[1] = json.dumps(span+' V DC', ensure_ascii=False)
+    elif row[0] == 'label':
+        row[1] = json.dumps(plan['nets'][('VIN+', 'LED_A', 'RETURN').index(fields._atom(row[1], 'label'))])
+    for owner in [row, *sexpr.children(row, 'pin')]:
+        uid = sexpr.one(owner, 'uuid')
+        uid[1] = json.dumps(fresh_id(seed, fields._atom(uid[1], 'UUID')))
+    stack = [row]
+    while stack:
+        node = stack.pop()
+        if node[0] in {'at', 'xy'}:
+            for axis, delta in enumerate(displacement, 1):
+                iu = _dimension(node[axis]) + delta
+                sign = '-' if iu < 0 else ''
+                node[axis] = sign + (f'{abs(iu)//UNIT}.{abs(iu)%UNIT:04d}'.rstrip('0').rstrip('.'))
+        stack.extend(child for child in node if isinstance(child, list))
+    return row
+
+
+def _normalized(row):
+    """Account only for documented default fields emitted on reading a KiCad 10 symbol."""
+    if not isinstance(row, list):
+        return row
+    result = []
+    for child in row:
+        if isinstance(child, list):
+            if row[0] == 'symbol' and child in (['body_style', '1'], ['in_pos_files', 'yes']):
+                continue
+            if row[0] == 'property' and child in (['show_name', 'no'], ['do_not_autoplace', 'no']):
+                continue
+            if (row[0] == 'property' and child == ['effects', ['font', ['size', '1.27', '1.27']]]):
+                continue  # KiCad omits exactly the default field effects.
+        result.append(_normalized(child))
+    if row[0] == 'symbol':
+        atoms = [v for v in result if isinstance(v, str)]
+        return atoms + sorted((v for v in result if isinstance(v, list)), key=sexpr.dump)
+    return result
+
+
+def verify_candidate(before, after, request, block, document):
+    """Prove source preservation and exact three-part delta before launching any native worker."""
+    require(sha(block) == indicator_block.REVIEWED_TEMPLATE, 'The installed indicator block changed.')
+    require(isinstance(request, dict) and set(request) == {'schema', 'request', 'context'}
+            and request['schema'] == 'copperpath.editor-request/1', 'The indicator request is incomplete.')
+    context = request['context']
+    require(isinstance(context, dict) and context.get('operation') == OPERATION
+            and context.get('document') == str(document) and context.get('project') == document.stem
+            and re.fullmatch(re.escape(str(document)) + r'@[1-9][0-9]{0,19}', str(context.get('instance')))
+            and context.get('revision_sha256') == sha(before) and context.get('candidate_sha256') == sha(after),
+            'The indicator belongs to an earlier sheet, candidate or editor.')
+    instruction = request['request']
+    require(type(instruction) is str and re.fullmatch(r'Indicator [1-9][0-9]{0,4} [1-9][0-9]{0,4} [1-9][0-9]{0,5}', instruction),
+            'Use a reviewed supply range and current limit.')
+    _, low, high, current = instruction.split()
+    electrical = native_intent.indicator_values(int(low), int(high), int(current))
+    plan = context['approved']
+    require(type(plan) is dict and set(plan) == PLAN_KEYS and plan['schema'] == 'copperpath.editor-indicator/1'
+            and plan['operation'] == OPERATION and plan['state'] == plan['status'] == 'proposed'
+            and plan['requires_editor_approval'] is True and plan['selection'] == context['selection']
+            and all(type(plan[k]) is int for k in ('min_mv', 'max_mv', 'max_ua', 'resistance_ohm'))
+            and (plan['min_mv'], plan['max_mv'], plan['max_ua']) == (int(low), int(high), int(current))
+            and plan['resistance_ohm'] == electrical['resistance_ohms'], 'The proposed resistor or limits do not match the reviewed brief.')
+    source, candidate, template = [fields._tree(data, 'schematic', 'kicad_sch') for data in (before, after, block)]
+    original, old_libs, old_header = members(source)
+    target, new_libs, new_header = members(candidate)
+    reviewed, libraries, _ = members(template)
+    root = object_id(source)
+    selected = context.get('selected_ids')
+    require(isinstance(selected, list) and all(isinstance(x,str) for x in selected)
+            and selected == sorted(set(selected)) and all(fields._uuid(x) == x for x in selected),
+            'The editor selection is ambiguous.')
+    signature = root + ('@' + sha(json.dumps(selected, separators=(',', ':')).encode()) if selected else '')
+    require(root == context['sheet_uuid'] and signature == context['selection']
+            and old_header == new_header and all(target.get(uid) == part for uid, part in original.items()),
+            'The proposal changed existing sheet content, project metadata or selection.')
+    require(context['source_item_count'] == len(original)
+            and fields._single(source, 'version') == '20260306' and sexpr.one(source, 'embedded_fonts') == ['embedded_fonts', 'no'],
+            'This operation requires one supported KiCad 10 root sheet.')
+    used_libs = {fields._single(item, 'lib_id') for item in original.values() if item[0]=='symbol'}
+    require(set(old_libs) == used_libs, 'An unused or aliased symbol definition has unqualified native Undo behavior.')
+    require(all(name not in old_libs or item == old_libs[name] for name, item in libraries.items())
+            and new_libs == {**old_libs, **libraries}, 'A cached symbol or its geometry does not match the reviewed component or original schematic.')
+    existing_refs = {fields._properties(obj)['Reference'] for obj in original.values() if obj[0] == 'symbol'}
+    labels = {fields._atom(obj[1], 'net label') for obj in original.values() if obj[0] in {'label', 'global_label'}}
+    refs = []
+    for prefix in ('J', 'R', 'D'):
+        number = 1
+        while prefix+str(number) in existing_refs: number += 1
+        refs.append(prefix+str(number))
+    names = []
+    for base in ('VIN+', 'LED_A', 'RETURN'):
+        name, index = base, 1
+        while name in labels:
+            index += 1
+            name = f'{base}_{index}'
+        names.append(name)
+    require(refs == plan['refs'] and names == plan['nets'] and context['source_refs'] == sorted(existing_refs),
+            'The proposed references or labels conflict with the current sheet.')
+    bounds, usable, offset = plan['ink_bounds'], context['usable_bounds'], context['translation_iu']
+    for values, length in ((bounds,4), (usable,4), (offset,2)):
+        require(type(values) is list and len(values) == length and all(type(i) is int and abs(i) <= 4_000_000 for i in values),
+                'The page, drawing bounds or placement displacement is invalid.')
+    require(usable[0] <= bounds[0] < bounds[2] <= usable[2] and usable[1] <= bounds[1] < bounds[3] <= usable[3]
+            and all(v%12700 == 0 for v in offset), 'The complete indicator must fit the usable page and connection grid.')
+    occupied = context.get('occupied_bounds')
+    require(isinstance(occupied, dict) and occupied.keys() == original.keys(),
+            'The occupied drawing bounds do not cover every original sheet item.')
+    for box in occupied.values():
+        require(type(box) is list and len(box)==4 and all(type(v) is int and abs(v)<=20_000_000 for v in box)
+                and box[0]<=box[2] and box[1]<=box[3], 'An original item has unsupported drawing bounds.')
+        gap = 25400  # 2.54 mm around existing ink, in the same units as KiCad.
+        require(bounds[2] < box[0]-gap or bounds[0] > box[2]+gap or bounds[3] < box[1]-gap or bounds[1] > box[3]+gap,
+                'The indicator drawing would overlap existing content or its reserved separation.')
+    seed = 'Copperpath schematic.indicator.insert/1:' + sha(before) + ':' + instruction
+    expected = [_expected_item(item, {**plan, **electrical}, seed, offset, document.stem, root) for item in reviewed.values()]
+    ids = {object_id(item) for item in expected}
+    require(ids.isdisjoint(original) and set(target) - set(original) == ids and plan['item_ids'] == sorted(ids),
+            'The additions contain a missing, reused or unexpected item identity.')
+    for item in expected:
+        # Include visible references/value fields and wire ends as an independent
+        # lower bound. The editor additionally measures complete painted text and
+        # symbol envelopes with KiCad's actual glyph and pin geometry.
+        points = sexpr.children(item, 'at')
+        if item[0] == 'wire':
+            points += sexpr.children(sexpr.one(item,'pts'), 'xy')
+        if item[0] == 'symbol':
+            points += [sexpr.one(prop,'at') for prop in sexpr.children(item,'property')
+                       if sexpr.one(prop,'hide') != ['hide','yes']]
+        for point in points:
+            x, y = map(_dimension, point[1:3])
+            require(bounds[0]<=x<=bounds[2] and bounds[1]<=y<=bounds[3],
+                    'A proposed wire, symbol or visible annotation lies outside the verified circuit bounds.')
+        require(_normalized(item) == _normalized(target[object_id(item)]),
+                'The proposed '+item[0]+' differs from the reviewed circuit geometry, field, pin or annotation.')
+    return plan, electrical
+
+
+def native_observation(sheet, source, netlist, erc):
+    tree = fields._tree(sheet, 'sheet', 'kicad_sch')
+    root = object_id(tree)
+    # Include blank pages with notes but no symbols. KiCad's actual netlist must
+    # still identify this page and explicitly report zero components/terminals.
+    export = fields._tree(netlist, 'native netlist', 'export')
+    instances = [dict(file=source.name, ids=(), names=())]
+    if sexpr.children(tree, 'symbol'):
+        components, power = hierarchy._symbols({source.name: tree}, instances, {source.name: {'/' + root}}, root, source.stem)
+        require(not power, 'Power-symbol semantics need a separate insertion check.')
+    else:
+        components = {}
+    nets, terminals = hierarchy._netlist(export, components, instances, str(source), '10.0.8')
+    report = reference.read_erc(source, erc, '/'+root)
+    return {'terminals': len(terminals), 'graph': {net: sorted(pins) for net, pins in nets.items()}, 'erc': report}
+
+
+def verify_native(before, after, plan):
+    """Preserve every original terminal, net and ERC finding. Verify forward LED polarity."""
+    p, a, g = ('/'+net for net in plan['nets'])
+    j, r, d = plan['refs']
+    added = {p: sorted([(j,'1'),(r,'1')]), a: sorted([(r,'2'),(d,'2')]), g: sorted([(j,'2'),(d,'1')])}
+    require(added.keys().isdisjoint(before['graph']) and after['graph'] == {**before['graph'], **added}
+            and after['terminals'] == before['terminals']+6,
+            'KiCad did not reproduce every original net and the six required indicator pin connections. Check LED polarity and net labels.')
+    require(before['erc'] == after['erc'], 'The indicator changes the electrical-rule findings. The complete reports are retained.')
+    worker._findings(after)  # Existing active errors block insertion; inherited warnings stay visible.
+
+
+def check_indicator(job, config, document, cli, lane, block_path):
+    from experiments.native_editor_v1.installed_worker import schematic_files
+
+    job, document, block_path = map(provenance.canonical, (job, document, block_path))
+    for path in (job, job.parent, job.parents[1]):
+        worker.private_dir(path)
+    require(job.parent.name == 'native-jobs' and re.fullmatch(r'[a-f0-9]{32}', job.name)
+            and document.parent == job.parents[1]/'inspection'
+            and block_path == Path(__file__).resolve().parents[2]/'examples/indicator-design-block/Copperpath.kicad_blocks/DC_Indicator.kicad_block/DC_Indicator.kicad_sch',
+            'Open this protected schematic and its installed reviewed block.')
+    require(set(os.listdir(job)) == INPUTS, 'A new indicator check requires exactly one captured sheet, proposal and request.')
+    def source_files():
+        files = schematic_files(document)
+        prl = document.with_suffix('.kicad_prl').name
+        if prl in files and prl not in config['saved_sha256']:
+            require(isinstance(json.loads(files.pop(prl)), dict), 'The local view preferences are unreadable.')
+        return files
+    files = source_files()
+    pins = {name: sha(raw) for name, raw in files.items()}
+    require(pins == config['saved_sha256'], 'The protected schematic project changed. Reopen it before inserting a circuit.')
+    request_raw = provenance.read_bytes(job/'request.json', 32*1024)
+    request = json.loads(request_raw, object_pairs_hook=provenance._strict_object)
+    before = provenance.read_bytes(job/'snapshot.kicad_sch', worker.SHEET_LIMIT)
+    candidate = provenance.read_bytes(job/'proposed.kicad_sch', worker.SHEET_LIMIT)
+    block = provenance.read_bytes(block_path, 32*1024)
+    plan, electrical = verify_candidate(before, candidate, request, block, document)
+    require(request['context']['saved_sha256'] == pins, 'The checked project sidecars have changed.')
+    def current():
+        require(not os.path.lexists(job/'cancel'), 'The indicator check was cancelled.')
+        require(source_files() == files and provenance.read_bytes(job/'snapshot.kicad_sch', worker.SHEET_LIMIT) == before
+                and provenance.read_bytes(job/'proposed.kicad_sch', worker.SHEET_LIMIT) == candidate
+                and provenance.read_bytes(job/'request.json', 32*1024) == request_raw
+                and provenance.read_bytes(block_path, 32*1024) == block,
+                'The current project, intent, proposed geometry or installed block changed.')
+    with resources.review_lane(job, lane, lambda: resources.measure(job.parents[1])):
+        current()
+        tools = worker.tool_identity(cli)
+        subprocess.run(['/usr/bin/codesign', '--verify', '--strict', '-R',
+                        '=anchor apple generic and certificate leaf[subject.OU] = "9FQDHNY6U2" and identifier "kicad-cli"',
+                        str(cli)], check=True, timeout=10, capture_output=True)
+        native = worker._native(job/'native', files, before, candidate, current, cli=cli, installed_profile=True,
+                                sheet_name=document.name, observe=native_observation,
+                                verify_pair=lambda old, new: verify_native(old, new, plan))
+        findings = worker._findings(native['candidate']['observation'])
+        result = dict(schema=1, status='checked', request=request, before=before.decode(), candidate=candidate.decode(),
+                      request_sha256=sha(request_raw), snapshot_sha256=sha(before), checked_before_sha256=sha(before),
+                      checked_candidate_sha256=sha(candidate), plan={**plan, **electrical}, action=plan,
+                      native=native, findings=findings, tool_sha256=tools, saved_inputs_sha256=pins)
+        payload = worker._json(result)
+        require(len(payload) <= worker.OUTPUT_LIMIT, 'This result exceeds the native review limit.')
+        with tempfile.NamedTemporaryFile(dir=job, prefix='pending-result-') as out:
+            out.write(payload)
+            out.flush()
+            current()
+            require(worker.tool_identity(cli) == tools, 'The native checker changed during the indicator review.')
+            os.link(out.name, job/'checked-result.json', follow_symlinks=False)
+    return sha(payload)

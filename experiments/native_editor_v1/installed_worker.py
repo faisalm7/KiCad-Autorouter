@@ -15,12 +15,13 @@ ROOT = Path(__file__).resolve().parents[2]
 if not __package__:
     sys.path.insert(0, str(ROOT))
 
-from autorouter import native_action, provenance
+from autorouter import native_action, provenance, sexpr
 from experiments.native_editor_v1 import pcb_label_action, pcb_label_validation, pcb_route_worker, resources
 
 
 MAX_INPUT = pcb_label_action.MAX_BOARD
 SESSION = 'copperpath.editor-session/1'
+BLOCK_MEMBER = Path('examples/indicator-design-block/Copperpath.kicad_blocks/DC_Indicator.kicad_block/DC_Indicator.kicad_sch')
 
 
 def digest(raw):
@@ -48,6 +49,28 @@ def source_files(board):
             files[path.name] = provenance.read_bytes(path, MAX_INPUT)
         except (OSError, ValueError) as error:
             raise native_action.SelectionRefusal('Choose a complete saved project with ordinary design files up to 512 KiB each.') from error
+    return files
+
+
+def schematic_files(sheet):
+    provenance.canonical(sheet)
+    if sheet.suffix != '.kicad_sch' or not sheet.stem or not sheet.name.isprintable():
+        raise native_action.SelectionRefusal('Choose the saved root schematic and its matching KiCad project.')
+    if any(os.path.lexists(sheet.parent/name) for name in ('sym-lib-table', 'fp-lib-table', 'design-block-lib-table')) or os.path.lexists(sheet.with_suffix('.kicad_dru')):
+        raise native_action.SelectionRefusal('This schematic uses a project library table or custom board rules. Their transfer needs a separate check.')
+    files = {p.name: provenance.read_bytes(p, MAX_INPUT) for p in (sheet, sheet.with_suffix('.kicad_pro'))}
+    board = sheet.with_suffix('.kicad_pcb')
+    if os.path.lexists(board):
+        files[board.name] = provenance.read_bytes(board, MAX_INPUT)
+    view=sheet.with_suffix('.kicad_prl')
+    if os.path.lexists(view):
+        data=provenance.read_bytes(view,MAX_INPUT)
+        if type(json.loads(data,object_pairs_hook=provenance._strict_object)) is not dict:
+            raise native_action.SelectionRefusal('The local KiCad view settings could not be read.')
+        files[view.name]=data
+    tree = sexpr.parse(files[sheet.name].decode('utf-8'))
+    if tree[0] != 'kicad_sch' or sexpr.children(tree, 'sheet'):
+        raise native_action.SelectionRefusal('Choose a single root sheet. Hierarchical indicator placement still needs sheet-instance checks.')
     return files
 
 
@@ -140,6 +163,18 @@ def main(argv=None):
     args=p.parse_args(argv)
     try:
         config, document, cli, lane = session_for(args.job)
+        request=json.loads(provenance.read_bytes(args.job/'request.json',16*1024),
+                           object_pairs_hook=provenance._strict_object)
+        if request.get('schema')=='copperpath.native-assistant-job/1':
+            from experiments.native_editor_v1 import assistant_job
+            result=assistant_job.run(args.job,config,document,lane,Path(sys.executable))
+            print('checked '+result,flush=True)
+            return 0
+        if config['editor']=='eeschema' and (request.get('context') or request.get('editor_context') or {}).get('operation')=='schematic.indicator.insert':
+            from experiments.native_editor_v1 import schematic_indicator
+            result=schematic_indicator.check_indicator(args.job,config,document,cli,lane,ROOT/BLOCK_MEMBER)
+            print('checked '+result,flush=True)
+            return 0
         if config['editor'] == 'eeschema':
             from experiments.native_editor_v1 import schematic_check_worker as sheet
             session=args.job.parents[1]

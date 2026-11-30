@@ -183,6 +183,12 @@ def native_observation(sheet, source_path, netlist, erc):
         if nets.get(name) != {(REFERENCE, pin), ("J2", pin)}:
             raise ValueError(f"Native contacts for {name} differ from the checked J1 and J2 pins.")
 
+    return {"terminals": len(terminals), "graph": {k: sorted(v) for k, v in nets.items()},
+            "erc": read_erc(source, erc, SHEET_PATH)}
+
+
+def read_erc(source, erc, sheet_path):
+    """Read the complete pinned native report for one known root sheet."""
     report = json.loads(schematic_classes._raw(erc, "native ERC"), object_pairs_hook=provenance._strict_object)
     if (type(report) is not dict or report.get("$schema") != "https://schemas.kicad.org/erc.v1.json"
             or report.get("kicad_version") != "10.0.8" or report.get("source") != source.name
@@ -192,7 +198,7 @@ def native_observation(sheet, source_path, netlist, erc):
             or len(report["sheets"]) != 1):
         raise ValueError("Missing or unexpected complete KiCad 10.0.8 electrical-rule report.")
     root = report["sheets"][0]
-    if (type(root) is not dict or root.get("uuid_path") != SHEET_PATH
+    if (type(root) is not dict or root.get("uuid_path") != sheet_path
             or type(root.get("violations")) is not list or not isinstance(root.get("path"), str)):
         raise ValueError("Electrical-rule report identifies a different or incomplete sheet.")
     for finding in root["violations"]:
@@ -205,4 +211,4 @@ def native_observation(sheet, source_path, netlist, erc):
     del report["date"]
     root["violations"].sort(key=lambda row: json.dumps(row, sort_keys=True))
     report["ignored_checks"].sort(key=lambda row: json.dumps(row, sort_keys=True))
-    return {"terminals": len(terminals), "graph": {k: sorted(v) for k, v in nets.items()}, "erc": report}
+    return report

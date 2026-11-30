@@ -1,0 +1,122 @@
+"""Small controlled sheet/graph cases for additive native indicator verification."""
+import copy
+from pathlib import Path
+import unittest
+
+from autorouter import sexpr
+from experiments.native_editor_v1 import native_intent, schematic_indicator as indicator
+
+ROOT = Path(__file__).resolve().parents[1]
+BLOCK = next((ROOT/'examples/indicator-design-block').rglob('*.kicad_sch')).read_bytes()
+UID = 'a3db22f6-bbe2-4839-b492-4ec9941ea949'
+DOC = Path('/owned/IndicatorPractice.kicad_sch')
+BLANK = f'(kicad_sch (version 20260306)(generator "eeschema")(generator_version "10.0")(uuid "{UID}")(paper "A5")(lib_symbols)(sheet_instances(path "/"(page "1")))(embedded_fonts no))'.encode()
+
+
+def candidate(source, cap=2000, low=4750, high=5250):
+    tree = sexpr.parse(source.decode())
+    template = sexpr.parse(BLOCK.decode())
+    members, _, _ = indicator.members(tree)
+    orig_refs = {indicator.fields._properties(row)['Reference'] for row in members.values() if row[0]=='symbol'}
+    orig_nets = {indicator.fields._atom(row[1], 'net') for row in members.values() if row[0] in ('label','global_label')}
+    refs = [prefix+str(next(n for n in range(1,10) if prefix+str(n) not in orig_refs)) for prefix in ('J','R','D')]
+    nets = [net if net not in orig_nets else net+'_2' for net in ('VIN+','LED_A','RETURN')]
+    command = f'Indicator {low} {high} {cap}'
+    values = native_intent.indicator_values(low, high, cap)
+    offset = [0, 0] if not members else [0, 508000]
+    ink = [500000, 480000+offset[1], 1550000, 890000+offset[1]]
+    occupied = {uid:[500000,480000,1550000,890000] for uid in members}
+    plan = dict(schema='copperpath.editor-indicator/1', operation=indicator.OPERATION, state='proposed', status='proposed',
+                requires_editor_approval=True, selection=UID,min_mv=low,max_mv=high,max_ua=cap,
+                resistance_ohm=values['resistance_ohms'],refs=refs,nets=nets,item_ids=[],
+                ink_bounds=ink)
+    seed = 'Copperpath schematic.indicator.insert/1:'+indicator.sha(source)+':'+command
+    reviewed, libs, _ = indicator.members(template)
+    cached=sexpr.one(tree,'lib_symbols')
+    for name, definition in libs.items():
+        if not any(r[1] == definition[1] for r in cached[1:]): cached.append(definition)
+    for row in reviewed.values():
+        added=indicator._expected_item(row, {**plan, **values}, seed, offset, DOC.stem, UID)
+        tree.append(added)
+        plan['item_ids'].append(indicator.object_id(added))
+    plan['item_ids'].sort()
+    out=sexpr.dump(tree).encode()
+    request=dict(schema='copperpath.editor-request/1', request=command, context=dict(
+        operation=indicator.OPERATION, document=str(DOC),project=DOC.stem,instance=str(DOC)+'@42',sheet_uuid=UID,
+        selection=UID,selected_ids=[],revision_sha256=indicator.sha(source),candidate_sha256=indicator.sha(out),
+        source_refs=sorted(orig_refs),source_item_count=len(members),approved=plan,translation_iu=offset,occupied_bounds=occupied,
+        usable_bounds=[130000,130000,1970000,1500000]))
+    return out, request
+
+
+class IndicatorTests(unittest.TestCase):
+    def test_blank_and_occupied_pin_reference_separation(self):
+        first, request = candidate(BLANK)
+        plan, values = indicator.verify_candidate(BLANK, first, request, BLOCK, DOC)
+        self.assertEqual((plan['refs'], values['worst_current_ua']), (['J1', 'R1', 'D1'], 1965))
+        second, revision = candidate(first, cap=1800, low=5000, high=5200)
+        updated, values = indicator.verify_candidate(first, second, revision, BLOCK, DOC)
+        self.assertEqual(updated['refs'], ['J2', 'R2', 'D2'])
+        self.assertEqual(updated['nets'], ['VIN+_2', 'LED_A_2', 'RETURN_2'])
+        self.assertEqual(values['resistor_mpn'], 'CRCW06033K30FKEA')
+        self.assertIn('5–5.2 V DC', second.decode())
+
+    def test_unused_cached_symbol_refuses_reuse_before_undo_can_remove_it(self):
+        tree=sexpr.parse(BLANK.decode())
+        template=sexpr.parse(BLOCK.decode())
+        sexpr.one(tree,'lib_symbols').append(sexpr.one(template,'lib_symbols')[1])
+        original=sexpr.dump(tree).encode()
+        candidate_sheet, request=candidate(original)
+        with self.assertRaisesRegex(ValueError, 'unused or aliased'):
+            indicator.verify_candidate(original,candidate_sheet,request,BLOCK,DOC)
+
+    def test_overlay_collision_refused_before_native_execution(self):
+        first, _ = candidate(BLANK)
+        second, request = candidate(first, 1800)
+        boxes = request['context']['occupied_bounds']
+        boxes[next(iter(boxes))] = request['context']['approved']['ink_bounds']
+        with self.assertRaisesRegex(ValueError, 'overlap'):
+            indicator.verify_candidate(first,second,request,BLOCK,DOC)
+
+    def test_reversed_diode_and_altered_existing_note_refused(self):
+        first, request = candidate(BLANK)
+        tree=sexpr.parse(first.decode())
+        led=next(row for row in sexpr.children(tree,'symbol') if indicator.fields._single(row,'lib_id')=='Device:LED')
+        sexpr.one(led,'at')[3]='270'
+        bad=sexpr.dump(tree).encode()
+        request['context']['candidate_sha256']=indicator.sha(bad)
+        with self.assertRaisesRegex(ValueError,'reviewed circuit geometry'):
+            indicator.verify_candidate(BLANK, bad, request, BLOCK, DOC)
+        second, revision=candidate(first, 1800)
+        source_ids=indicator.members(sexpr.parse(first.decode()))[0]
+        tree=sexpr.parse(second.decode())
+        old=next(row for row in sexpr.children(tree, 'text') if indicator.object_id(row) in source_ids)
+        old[1]='"changed title note"'
+        bad=sexpr.dump(tree).encode()
+        revision['context']['candidate_sha256']=indicator.sha(bad)
+        with self.assertRaisesRegex(ValueError, 'existing sheet'):
+            indicator.verify_candidate(first,bad,revision,BLOCK,DOC)
+
+    def test_lost_native_terminal_wrong_polarity_and_joined_existing_net(self):
+        plan={'refs':['J1','R1','D1'],'nets':['VIN+','LED_A','RETURN']}
+        erc={'ignored_checks': [], 'sheets':[{'path':'/', 'uuid_path':'/'+UID,'violations':[]}]}
+        old={'erc':erc, 'graph':{'/S':[('J2','1'),('J3','1')]}, 'terminals':2}
+        graph={**old['graph'], '/VIN+':[('J1','1'),('R1','1')], '/LED_A':[('D1','2'),('R1','2')],
+               '/RETURN':[('D1','1'),('J1','2')]}
+        new={'erc':erc,'graph':graph,'terminals':8}
+        indicator.verify_native(old,new,plan)
+        for corrupted in ({**graph,'/RETURN':[('D1','2'),('J1','2')]},
+                          {k: v for k,v in graph.items() if k!='/S'}, {**graph,'/VIN+':graph['/VIN+']+graph['/S']}):
+            with self.assertRaisesRegex(ValueError,'pin connections'):
+                indicator.verify_native(old, {**new,'graph':corrupted}, plan)
+
+    def test_stale_change_to_candidate_request_page_or_power_limit_refused(self):
+        out, request=candidate(BLANK)
+        for path, value in [(('candidate_sha256',),'bad'),(('usable_bounds',),[0,0,500000,230000]),
+                            (('selected_ids',),[UID]), (('approved','resistance_ohm'),1000)]:
+            wrong=copy.deepcopy(request)
+            child=wrong['context']
+            for key in path[:-1]:child=child[key]
+            child[path[-1]]=value
+            with self.assertRaises(ValueError):
+                indicator.verify_candidate(BLANK, out, wrong, BLOCK, DOC)

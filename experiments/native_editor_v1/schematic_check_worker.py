@@ -316,7 +316,9 @@ def _findings(observation):
     return dict(summary=summary, details='\n'.join(lines))
 
 
-def _native(work, files, before, after, current, *, cli=CLI, installed_profile=False):
+def _native(work, files, before, after, current, *, cli=CLI, installed_profile=False,
+            sheet_name=SHEET, observe=None, verify_pair=None):
+    observe = field.native_observation if observe is None else observe
     sandbox_options, sandbox_profile = with_read_denials(SANDBOX)
     work.mkdir(mode=0o700)
     for name in ('config', 'cache', 'documents', 'third-party', 'home', 'tmp', 'source', 'candidate'):
@@ -340,7 +342,7 @@ def _native(work, files, before, after, current, *, cli=CLI, installed_profile=F
     env.update(HOME=str(work / 'home'), TMPDIR=str(work / 'tmp'), LC_ALL='C',
                PATH='/usr/bin:/bin:/usr/sbin:/sbin', KICAD10_SYMBOL_DIR=str(stock / 'symbols'),
                KICAD10_FOOTPRINT_DIR=str(stock / 'footprints'))
-    staged = {phase: {**files, SHEET: raw} for phase, raw in (('source', before), ('candidate', after))}
+    staged = {phase: {**files, sheet_name: raw} for phase, raw in (('source', before), ('candidate', after))}
     for phase, contents in staged.items():
         for name, raw in contents.items():
             _write_new(work / phase / name, raw)
@@ -361,7 +363,7 @@ def _native(work, files, before, after, current, *, cli=CLI, installed_profile=F
     deadline = runner.elapsed_time() + 90
     observations = {}
     for phase, contents in staged.items():
-        sheet = work / phase / SHEET
+        sheet = work / phase / sheet_name
         outputs = {}
         for kind, args in (('netlist', ['export', 'netlist', '--format', 'kicadsexpr']),
                            ('erc', ['erc', '--format', 'json', '--severity-all', '--units', 'mm'])):
@@ -383,12 +385,14 @@ def _native(work, files, before, after, current, *, cli=CLI, installed_profile=F
                 raise ValueError(f'{label} did not complete within its validation limits ({receipt["status"]}).')
             inputs()
             outputs[kind] = provenance.read_bytes(output, OUTPUT_LIMIT)
-        observed = field.native_observation(contents[SHEET], sheet, outputs['netlist'], outputs['erc'])
+        observed = observe(contents[sheet_name], sheet, outputs['netlist'], outputs['erc'])
         _complete_erc(observed['erc'])
         observations[phase] = dict(observation=observed, sha256={k: digest(v) for k, v in outputs.items()})
         if tables:
             observations[phase]['shipped_tables_sha256'] = {name: digest(raw) for name, raw in tables.items()}
-    if observations['source']['observation'] != observations['candidate']['observation']:
+    if verify_pair is not None:
+        verify_pair(observations['source']['observation'], observations['candidate']['observation'])
+    elif observations['source']['observation'] != observations['candidate']['observation']:
         raise ValueError(REFUSALS['native'])
     inputs()
     for phase, observation in observations.items():
