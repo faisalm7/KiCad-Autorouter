@@ -222,6 +222,21 @@ def qualification_roots():
     return tuple(provenance.canonical(Path(v)) for v in values)
 
 
+def blank_project(document, template):
+    """Create one root and use the same identity in KiCad's native project records."""
+    ident = str(uuid.uuid4())
+    settings = json.loads(template)
+    project = document.with_suffix('.kicad_pro').name
+    settings['meta']['filename'] = project
+    settings['schematic']['top_level_sheets'] = [
+        dict(filename=document.name, name=document.stem, uuid=ident)]
+    settings['sheets'] = [[ident, document.stem]]
+    sheet = (f'(kicad_sch (version 20260306) (generator "copperpath") (generator_version "1") '
+             f'(uuid "{ident}") (paper "A5") (lib_symbols) (sheet_instances (path "/" (page "1"))) '
+             '(embedded_fonts no))\n')
+    return {document.name: sheet.encode(), project: (json.dumps(settings, indent=2)+'\n').encode()}
+
+
 def start(selection=None, *, blank=False, controlled_replies=None):
     role='eeschema' if selection is None or Path(selection).suffix=='.kicad_sch' else 'pcbnew'
     verify_startup(role)
@@ -250,15 +265,7 @@ def start(selection=None, *, blank=False, controlled_replies=None):
         document=session/'inspection'/SHEET
         if blank:
             document=session/'inspection'/'IndicatorPractice.kicad_sch'
-            sheet_id=uuid.uuid4()
-            project_name=document.with_suffix('.kicad_pro').name
-            project=json.loads(source[Path(SHEET).with_suffix('.kicad_pro').name])
-            project['meta']['filename']=project_name
-            project['sheets']=[[str(sheet_id), document.stem]]
-            source={document.name: (f'(kicad_sch (version 20260306) (generator "copperpath") '
-                    f'(generator_version "1") (uuid "{sheet_id}") (paper "A5") (lib_symbols) '
-                    '(sheet_instances (path "/" (page "1"))) (embedded_fonts no))\n').encode(),
-                    project_name: (json.dumps(project,indent=2)+'\n').encode()}
+            source=blank_project(document, source[Path(SHEET).with_suffix('.kicad_pro').name])
     session.mkdir(mode=0o700)
     denied=qualification_roots()
     with resources.review_lane(session,state/'engineering.lock',lambda:resources.measure(state)):
@@ -294,6 +301,8 @@ def start(selection=None, *, blank=False, controlled_replies=None):
                COPPERPATH_NATIVE_PYTHON=str(PYTHON),COPPERPATH_NATIVE_RUNTIME=str(ROOT),
                COPPERPATH_NATIVE_CHECKER=str(Path(channel.__file__)),COPPERPATH_NATIVE_SESSION=str(session))
     env['COPPERPATH_NATIVE_ASSISTANT_PROFILE']='controlled' if controlled_replies is not None else 'hosted'
+    if controlled_replies is not None:
+        env['COPPERPATH_NATIVE_PROOF_READBACK']='1'
     env['COPPERPATH_NATIVE_INDICATOR_BLOCK']=str(ROOT/worker.BLOCK_MEMBER)
     if role=='pcbnew':
         env.update(COPPERPATH_NATIVE_OPEN_BOARD=str(document),COPPERPATH_NATIVE_INSPECT_SOURCE=str(document),

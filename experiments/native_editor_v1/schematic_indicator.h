@@ -5,6 +5,7 @@
 #include <cmath>
 #include <sstream>
 #include <page_info.h>
+#include <geometry/seg.h>
 #include <sch_line.h>
 #include <sch_label.h>
 #include <sch_text.h>
@@ -270,10 +271,106 @@ inline std::string VoltageText( int mv )
     return volts;
 }
 
+// KiCad 10.0.8 runs CleanUp over the whole current screen after recording
+// the undo list, and again during Undo/Redo. Only a screen with no possible
+// topology cleanup is safe for the add-only history record.
+inline void RequireStableWires( SCH_SCREEN& screen )
+{
+    std::vector<SCH_LINE*> wires;
+    for( SCH_ITEM* item : screen.Items() )
+    {
+        Require( item->Type()!=SCH_JUNCTION_T && item->Type()!=SCH_NO_CONNECT_T,
+                 "Junction and no-connect cleanup cannot yet be preserved through this indicator's Undo." );
+        if( item->Type()!=SCH_LINE_T )
+            continue;
+        auto* wire=static_cast<SCH_LINE*>(item);
+        Require( wire->GetLayer()==LAYER_WIRE && !wire->IsNull(),
+                 "This operation cannot preserve a bus or zero-length wire through native Undo." );
+        for( SCH_LINE* old : wires )
+        {
+            if( !old->IsParallel(wire) || !old->IsStrokeEquivalent(wire) )
+                continue;
+            // Ignore possible junction exemptions deliberately. A saved wire
+            // boundary remains protected even if a future cleanup might keep it.
+            std::unique_ptr<SCH_LINE> merged(wire->MergeOverlap(&screen,old,false));
+            Require( !merged, "This sheet contains touching or overlapping collinear wires. Their existing identities cannot be guaranteed through native Undo." );
+        }
+        wires.push_back(wire);
+    }
+}
+
+// Work only on the independently SHA-pinned library block, on its private
+// screen, before assigning proposal identities, capturing the candidate or
+// showing it. Keep labels stationary on the new continuous conductive spans.
+inline void PrepareWireSpans( SCH_SCREEN& screen )
+{
+    unsigned joined=0;
+    while( true )
+    {
+        std::vector<SCH_LINE*> wires;
+        for( SCH_ITEM* item : screen.Items().OfType(SCH_LINE_T) )
+            wires.push_back(static_cast<SCH_LINE*>(item));
+        std::sort(wires.begin(),wires.end(),[](const auto* a,const auto* b){return a->m_Uuid<b->m_Uuid;});
+        bool changed=false;
+        for( std::size_t i=0; i<wires.size() && !changed; ++i )
+        {
+            for( std::size_t j=i+1; j<wires.size() && !changed; ++j )
+            {
+                auto* a=wires[i];
+                auto* b=wires[j];
+                if( !a->IsParallel(b) || !a->IsStrokeEquivalent(b) )
+                    continue;
+                std::unique_ptr<SCH_LINE> span(b->MergeOverlap(&screen,a,true));
+                if( !span )
+                    continue;
+                const auto endpoints=a->GetConnectionPoints();
+                std::vector<VECTOR2I> shared;
+                for( const auto& end : endpoints )
+                    if( b->IsEndPoint(end) ) shared.push_back(end);
+                Require( shared.size()==1 && !screen.IsJunction(shared.front()),
+                         "The reviewed circuit has an overlapping wire or an electrical branch at a proposed join." );
+                const VECTOR2I joint=shared.front();
+                unsigned localLabels=0;
+                for( SCH_ITEM* other : screen.Items() )
+                {
+                    if( other==a || other==b ) continue;
+                    if( other->Type()==SCH_LABEL_T && other->GetPosition()==joint ){ ++localLabels; continue; }
+                    if( other->Type()==SCH_LINE_T )
+                    {
+                        auto* line=static_cast<SCH_LINE*>(other);
+                        Require( !SEG(line->GetStartPoint(),line->GetEndPoint()).Contains(joint),
+                                 "A third wire touches the indicator join. A branched connection needs separate review." );
+                    }
+                    const auto pins=other->GetConnectionPoints();
+                    Require( std::find(pins.begin(),pins.end(),joint)==pins.end(),
+                             "A component pin or another electrical endpoint would lose a protected wire boundary." );
+                }
+                Require( localLabels==1, "A reviewed wire join must carry exactly one local net label." );
+                Require( screen.Remove(a,false), "Cannot remove a wire from the detached block." );
+                std::unique_ptr<SCH_LINE> first(a);
+                Require( screen.Remove(b,false), "Cannot remove the second wire from the detached block." );
+                std::unique_ptr<SCH_LINE> second(b);
+                // MergeOverlap kept the first input's UUID, the smaller library
+                // UUID. It receives a new per-revision UUID below like every item.
+                Require( span->m_Uuid==a->m_Uuid, "KiCad did not preserve the reviewed wire-span identity." );
+                screen.Append(span.get(),false);
+                span.release();
+                ++joined;
+                changed=true;
+            }
+        }
+        if( !changed ) break;
+    }
+    Require( joined==3 && screen.Items().size()==16,
+             "The reviewed indicator did not produce the expected seven straight wire spans." );
+    RequireStableWires(screen);
+}
+
 inline ADDITIONS Prepare( SCH_EDIT_FRAME& frame, const ROOT& root, const std::string& selection,
                           const std::string& live, const std::string& request )
 {
     const BRIEF brief = Brief( request );
+    RequireStableWires(*root.screen);
     const auto refs = References( root );
     std::set<std::string> labels, ids;
     std::set<wxString> usedLibraries;
@@ -323,6 +420,7 @@ inline ADDITIONS Prepare( SCH_EDIT_FRAME& frame, const ROOT& root, const std::st
     io.LoadContent( reader, &detached );
     Require( temporary->Items().size()==19 && temporary->GetLibSymbols().size()==3,
              "KiCad could not load all reviewed indicator parts and wires." );
+    PrepareWireSpans(*temporary);
     std::vector<SCH_ITEM*> items;
     for( SCH_ITEM* item : temporary->Items() ) items.push_back( item );
     const std::string seed = "Copperpath schematic.indicator.insert/1:"+Sha256Hex(live)+":"+request;

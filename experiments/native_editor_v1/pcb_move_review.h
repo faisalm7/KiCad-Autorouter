@@ -7,6 +7,7 @@
 
 #include <array>
 #include <chrono>
+#include <filesystem>
 #include <functional>
 #include <limits>
 #include <stdexcept>
@@ -565,6 +566,16 @@ private:
             VerifyCurrentBoard();
         else if( action == CONVERSATION_VIEW::SAVE && id == m_appliedTurn && m_save && VerifyCurrentBoard() )
             m_save();
+        else if( action == CONVERSATION_VIEW::REVEAL && id == m_appliedTurn && IsSchematic() )
+        {
+            const wxString folder = m_session + wxS( "/inspection" );
+            const auto path = std::filesystem::path( folder.ToStdString( wxConvUTF8 ) );
+            std::error_code error;
+            if( std::filesystem::canonical( path, error ) != path || error
+                || !std::filesystem::is_directory( path, error ) || !wxLaunchDefaultApplication( folder ) )
+                ReadbackReply( wxS( "Working folder unavailable" ),
+                    wxS( "Use File → Save As… in this editor to choose a location for your sheet." ), false );
+        }
         else if( id == m_turn && !m_pid && IsEnabled() && m_enabled )
         {
             if( action == CONVERSATION_VIEW::CONSENT && m_planVisible && !m_prepared.is_null() )
@@ -723,7 +734,8 @@ private:
     void ReadbackReply( const wxString& heading, const wxString& body, bool canSave )
     {
         m_thread->Reply( m_appliedTurn, heading, body, m_appliedDetails,
-                CONVERSATION_VIEW::VERIFY | ( canSave && m_save ? CONVERSATION_VIEW::SAVE : 0 ) );
+                CONVERSATION_VIEW::VERIFY | ( canSave && m_save ? CONVERSATION_VIEW::SAVE : 0 )
+                | ( !m_save && IsSchematic() ? CONVERSATION_VIEW::REVEAL : 0 ) );
     }
 
     bool VerifyCurrentBoard()
@@ -796,7 +808,7 @@ private:
                 : circuit && m_circuitApply ? m_circuitApply( *circuit, *now, checked ) : APPLY_RESULT::REFUSED;
         if( result == APPLY_RESULT::REFUSED )
         {
-            m_thread->Reply( m_turn, route ? wxS( "Copper addition refused" ) : wxS( "Move refused" ),
+            m_thread->Reply( m_turn, circuit ? wxS( "Circuit addition refused" ) : route ? wxS( "Copper addition refused" ) : wxS( "Move refused" ),
                     wxS( "KiCad declined the change before commit. Inspect the selection and revise your request." ),
                     m_details, CONVERSATION_VIEW::REVISE );
             return;
@@ -828,7 +840,7 @@ private:
                 : wxString::Format( wxS( "%s moved to X %s, Y %s mm. " ), m_target,
                 Millimetres( move->to[0], scale ), Millimetres( move->to[1], scale ) ) )
                 + ( m_save ? wxS( "Save a project copy to keep your changes." )
-                           : wxS( "Use KiCad’s Save to keep this session’s example. The bundled original stays protected." ) );
+                           : wxS( "Use KiCad’s Save to keep this working sheet. Show working folder opens its project in Finder." ) );
         if( m_afterApply.empty() )
             ReadbackReply( wxS( "Check the editor" ),
                     wxS( "KiCad committed the change, but its final state could not be read back. Inspect the design before continuing." ), false );
@@ -1105,7 +1117,7 @@ private:
 
             if( sheet && IsIndicatorRequest( m_command ) )
             {
-                ShowCheckedCircuit( *fresh, value, std::move( checked ), details );
+                ShowCheckedCircuit( *fresh, value, std::move( checked ), details, worker.substr( 8 ) );
                 return;
             }
             if( !sheet && IsPcbRouteRequest( m_command ) )
@@ -1395,7 +1407,7 @@ private:
     }
 
     void ShowCheckedCircuit( const PCB_CAPTURE& fresh, const nlohmann::json& value,
-                             CHECKED_PCB checked, const wxString& details )
+                             CHECKED_PCB checked, const wxString& details, const std::string& checkedHash )
     {
         const auto& a = value.at( "action" );
         const auto& ctx = value.at( "request" ).at( "context" );
@@ -1413,6 +1425,9 @@ private:
             throw std::runtime_error( "indicator preview no longer fits" );
         m_checked = std::move( checked );
         m_planVisible = true;
+        if( !m_understood.empty() && m_previous.is_object() )
+            m_previous["engineering"] = { { "job", wxFileName( m_job ).GetFullName().ToStdString() },
+                                          { "sha256", checkedHash } };
         m_details = WithIntentDetails( details );
         m_thread->SetApplyLabel( m_turn, wxS( "Add indicator" ) );
         wxString summary = wxString::FromUTF8( value.at( "findings" ).at( "summary" ).get<std::string>() );

@@ -31,7 +31,8 @@ def candidate(source, cap=2000, low=4750, high=5250):
                 resistance_ohm=values['resistance_ohms'],refs=refs,nets=nets,item_ids=[],
                 ink_bounds=ink)
     seed = 'Copperpath schematic.indicator.insert/1:'+indicator.sha(source)+':'+command
-    reviewed, libs, _ = indicator.members(template)
+    raw, libs, _ = indicator.members(template)
+    reviewed = indicator.reviewed_circuit(raw, libs)
     cached=sexpr.one(tree,'lib_symbols')
     for name, definition in libs.items():
         if not any(r[1] == definition[1] for r in cached[1:]): cached.append(definition)
@@ -60,6 +61,35 @@ class IndicatorTests(unittest.TestCase):
         self.assertEqual(updated['nets'], ['VIN+_2', 'LED_A_2', 'RETURN_2'])
         self.assertEqual(values['resistor_mpn'], 'CRCW06033K30FKEA')
         self.assertIn('5–5.2 V DC', second.decode())
+
+    def test_native_cleanup_ownership_and_protected_boundaries(self):
+        template=sexpr.parse(BLOCK.decode())
+        items,libraries,_=indicator.members(template)
+        compiled=indicator.reviewed_circuit(items,libraries)
+        self.assertEqual((len(items),len(compiled)),(19,16))
+        self.assertEqual(sum(r[0]=='wire' for r in compiled.values()),7)
+        indicator._stable_original_wires(compiled)
+        with self.assertRaisesRegex(ValueError,'collinear'):
+            indicator._stable_original_wires(items)
+        def covers(rows, p):
+            return any(indicator._on_span(p,indicator.wire_points(r)) for r in rows.values() if r[0]=='wire')
+        # All original wire endpoints and every label stay on conductive lines.
+        for row in items.values():
+            if row[0]=='wire':
+                self.assertTrue(all(covers(compiled,p) for p in indicator.wire_points(row)))
+            if row[0]=='label':
+                self.assertTrue(covers(compiled,tuple(map(indicator._dimension,sexpr.one(row,'at')[1:3]))))
+        # A third wire at the reviewed joint is outside this safe transformation.
+        wire=copy.deepcopy(next(row for row in items.values() if row[0]=='wire'))
+        sexpr.one(wire,'pts')[1:]=[['xy','82.55','60.96'],['xy','82.55','55']]
+        extra='9aa1405e-4783-4ed5-88ab-2cf759953057'
+        sexpr.one(wire,'uuid')[1]='"'+extra+'"'
+        with self.assertRaisesRegex(ValueError,'branch'):
+            indicator.reviewed_circuit({**items,extra:wire},libraries)
+        # A zero-length original must also be refused before a native commit.
+        sexpr.one(wire,'pts')[2]=sexpr.one(wire,'pts')[1][:]
+        with self.assertRaisesRegex(ValueError,'zero-length'):
+            indicator._stable_original_wires({extra:wire})
 
     def test_unused_cached_symbol_refuses_reuse_before_undo_can_remove_it(self):
         tree=sexpr.parse(BLANK.decode())

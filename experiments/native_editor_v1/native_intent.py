@@ -61,7 +61,8 @@ def _digest(value):
 
 def _snapshot(context):
     keys = {'editor', 'document', 'instance', 'revision_sha256', 'offered', 'selection'}
-    optional = {'page', 'object_counts', 'layer', 'rules_verified', 'libraries_verified'}
+    optional = {'page', 'object_counts', 'layer', 'rules_verified', 'libraries_verified',
+                'capture_sha256', 'reviewed_previous_preview'}
     if type(context) is not dict or not keys <= context.keys() <= keys | optional:
         raise IntentError('Read the current editor and its available operations again.')
     editor, doc, instance = (context[k] for k in ('editor', 'document', 'instance'))
@@ -85,7 +86,24 @@ def _snapshot(context):
     for op in offered:
         if op != INDICATOR and (selection is None or selection['kind'] != ('net' if op == GAP else 'reference')):
             raise IntentError('The selected item does not match an offered operation.')
+    if 'capture_sha256' in context and (type(context['capture_sha256']) is not str
+            or not re.fullmatch('[a-f0-9]{64}', context['capture_sha256'])):
+        raise IntentError('Inspect the open editor again before continuing.')
     facts = dict(editor=editor, offered=sorted(offered), selection=copy.deepcopy(selection))
+    if 'reviewed_previous_preview' in context:
+        preview = context['reviewed_previous_preview']
+        if editor != 'schematic' or type(preview) is not dict:
+            raise IntentError('The previous schematic review could not be verified.')
+        if preview != {'status':'stale'}:
+            counts = {'source_terminals','candidate_terminals','erc_errors','erc_warnings','erc_exclusions','ignored_erc_checks'}
+            if (set(preview) != counts | {'status','operation','resistance_ohms','worst_current_ua'}
+                    or preview['status'] != 'checked_preview' or preview['operation'] != INDICATOR
+                    or type(preview['resistance_ohms']) is not int or preview['resistance_ohms'] not in dict(RESISTORS)
+                    or type(preview['worst_current_ua']) is not int or not 0 < preview['worst_current_ua'] <= 100_000
+                    or any(type(preview[k]) is not int or not 0 <= preview[k] <= 1_000_000 for k in counts)
+                    or preview['candidate_terminals'] != preview['source_terminals'] + 6 or preview['erc_errors'] != 0):
+                raise IntentError('The previous schematic review could not be verified.')
+        facts['reviewed_previous_preview'] = dict(preview)
     for key in ('rules_verified', 'libraries_verified'):
         if key in context:
             if type(context[key]) is not bool:
@@ -135,6 +153,8 @@ def _turn(context, text, previous):
             or any(not c.isprintable() and c not in '\n\r\t' for c in text)):
         raise IntentError('Enter a short request of up to 1024 UTF-8 bytes.')
     turn, operation, requirements = _prior(previous, session, facts)
+    if 'reviewed_previous_preview' in facts and (previous is None or operation != INDICATOR):
+        raise ContextChanged('A checked preview must belong to the preceding indicator turn.')
     return facts, session, turn, operation, requirements
 
 
@@ -161,7 +181,9 @@ def contract(offered):
                     'minimum. Never infer missing electrical values, promise verification or approve edits. For the red '
                     'positive-DC indicator, take quantitative evidence only from this message and let the tool '
                     'calculate the resistor. Leave omitted fields null; incomplete values will elicit a question. '
-                    'Conflicting, ambiguous, different-target or unsupported constraints require clarification or refusal.')
+                    'Conflicting, ambiguous, different-target or unsupported constraints require clarification or refusal. '
+                    'When present, reviewed_previous_preview is the earlier isolated engineering check. Its values are '
+                    'observations about that preview only. Revisions need fresh checks and explicit editor approval.')
     tools = []
     if INDICATOR in offered:
         quote = dict(type=['string', 'null'])
@@ -186,6 +208,16 @@ INDICATOR_FACTS = ['Red Kingbright APT1608SURCK. Connector pin 1 is positive and
                    'The resistor feeds LED anode pin 2. Cathode pin 1 returns to connector pin 2.',
                    'Reviewed series resistors are 2700 and 3300 Ω at ±1% initial tolerance.']
 INDICATOR_UNKNOWNS = ['Brightness, connector fit and performance over temperature or ageing need engineering review.']
+
+
+def preview_summary(preview):
+    if preview['status'] == 'stale':
+        return 'The design or selection has changed. Earlier preview findings were left out. Check a new preview.'
+    return (f'The previous checked preview used {preview["resistance_ohms"]} Ω with an upper current bound of '
+            f'{preview["worst_current_ua"]/1000:g} mA. KiCad verified {preview["source_terminals"]} → '
+            f'{preview["candidate_terminals"]} terminals. ERC retained {preview["erc_errors"]} errors, '
+            f'{preview["erc_warnings"]} warnings and {preview["erc_exclusions"]} exclusions. '
+            f'The project ignores {preview["ignored_erc_checks"]} ERC checks. A revision needs a new preview.')
 
 
 def prepare(context, text, previous=None):
@@ -358,6 +390,8 @@ def receive(context, text, name, args, previous=None):
         display.append('Current editor inspection: ' + counts + '.')
     if 'layer' in facts:
         display.append(f'Active copper layer: {facts["layer"]}.')
+    if 'reviewed_previous_preview' in facts:
+        display.append(preview_summary(facts['reviewed_previous_preview']))
     req = dict(prior) if op in (None, prior_op) else {}
     if op == INDICATOR:
         question = None
@@ -391,9 +425,8 @@ def receive(context, text, name, args, previous=None):
                 status = 'proposed'
                 params = dict(req, **choice)
                 command = f'Indicator {req["min_mv"]} {req["max_mv"]} {req["max_ua"]}'
-                summary = (f'Review the red indicator with {choice["resistance_ohms"]} Ω ±1%. '
-                           f'The upper current bound is {choice["worst_current_ua"]} µA at the maximum supply, '
-                           'allowing zero LED forward drop. Placement, native ERC and exact pin connections still need checking.')
+                summary = (f'Keep the red indicator within {req["max_ua"]/1000:g} mA '
+                           f'on a {req["min_mv"]/1000:g}–{req["max_mv"]/1000:g} V DC supply.')
     elif op in (GAP, PCB_MOVE, SCH_MOVE):
         status = 'proposed'
         command, params = _selected_command(op, args, facts['selection'], text)

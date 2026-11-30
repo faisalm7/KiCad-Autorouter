@@ -11,6 +11,22 @@ from experiments.native_editor_v1 import native_examples as examples
 
 
 class NativeExampleEntry(unittest.TestCase):
+    def test_new_schematic_and_its_kicad_project_share_one_fresh_root(self):
+        from autorouter import sexpr
+        from experiments.native_editor_v1 import installed_entry as entry
+        template = (examples.ROOT/'examples/owned-placement-routing/source/owned-placement-ordinary.kicad_pro').read_bytes()
+        document = Path('New instrument.kicad_sch')
+        first, second = (entry.blank_project(document, template) for _ in range(2))
+        sheet = sexpr.parse(first[document.name].decode())
+        root = sexpr.unquote(sexpr.one(sheet, 'uuid')[1])
+        self.assertNotEqual(first[document.name], second[document.name])
+        settings = json.loads(first['New instrument.kicad_pro'])
+        self.assertEqual(settings['schematic']['top_level_sheets'], [
+            {'filename': document.name, 'name': document.stem, 'uuid': root}])
+        self.assertEqual(settings['sheets'], [[root, document.stem]])
+        for section in ('board', 'net_settings', 'component_class_settings'):
+            self.assertEqual(settings[section], json.loads(template)[section])
+
     @unittest.skipUnless(sys.platform == 'darwin', 'The native inspection profile is macOS-specific.')
     def test_inspector_keeps_source_read_only_and_acquires_only_the_native_locks(self):
         with tempfile.TemporaryDirectory(dir=examples.ROOT / '.runs') as tmp:

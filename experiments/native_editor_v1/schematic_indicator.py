@@ -67,6 +67,82 @@ def _dimension(value):
     return sexpr.coordinate_units(value, UNIT)
 
 
+def wire_points(wire):
+    points = sexpr.children(sexpr.one(wire, 'pts'), 'xy')
+    require(len(points)==2 and all(len(p)==3 for p in points), 'A wire lacks two complete endpoints.')
+    return tuple(tuple(_dimension(v) for v in p[1:]) for p in points)
+
+
+def _on_line(point, line):
+    a, b = line
+    return (b[0]-a[0])*(point[1]-a[1]) == (b[1]-a[1])*(point[0]-a[0])
+
+
+def _on_span(point, line):
+    return _on_line(point,line) and min(line)<=point<=max(line)
+
+
+def _would_join(first, second):
+    a, b = map(wire_points, (first,second))
+    return (sexpr.one(first,'stroke') == sexpr.one(second,'stroke')
+            and all(_on_line(end,a) for end in b) and max(min(a),min(b))<=min(max(a),max(b)))
+
+
+def _stable_original_wires(items):
+    wires=[]
+    for row in items.values():
+        if row[0] != 'wire': continue
+        a,b = wire_points(row)
+        require(a!=b, 'Native history cannot preserve a zero-length source wire.')
+        require(not any(_would_join(previous,row) for previous in wires),
+                'Native history cannot guarantee existing touching or overlapping collinear wire identities.')
+        wires.append(row)
+
+
+def reviewed_circuit(items, libraries):
+    """Derive the same physical spans independently *before* assigning new IDs."""
+    result={key:sexpr.clone(value) for key,value in items.items()}
+    # These are the two orientations in the pinned block. Use the symbol's
+    # actual embedded pins to keep a local-label join away from any terminal.
+    pins=set()
+    for part in (row for row in result.values() if row[0]=='symbol'):
+        lib=libraries[fields._single(part,'lib_id')]
+        at=sexpr.one(part,'at')
+        x,y=map(_dimension,at[1:3])
+        orientation=(at[3],fields._single(part,'mirror') if sexpr.one(part,'mirror') else None)
+        require(orientation in (('0','y'),('90',None)), 'Unknown orientation in reviewed symbol.')
+        for unit in sexpr.children(lib,'symbol'):
+            for pin in sexpr.children(unit,'pin'):
+                u,v=map(_dimension,sexpr.one(pin,'at')[1:3])
+                dx,dy=(-u,-v) if orientation==('0','y') else (-v,-u)
+                pins.add((x+dx,y+dy))
+    require(len(pins)==6,'All six physical indicator terminals must be independently located.')
+    joins=0
+    while True:
+        wires=sorted((uid for uid,row in result.items() if row[0]=='wire'))
+        pair=next(((uid,other) for i,uid in enumerate(wires) for other in wires[i+1:]
+                   if _would_join(result[uid],result[other])), None)
+        if pair is None: break
+        keep, remove = pair
+        first, second = wire_points(result[keep]), wire_points(result[remove])
+        common=set(first) & set(second)
+        require(len(common)==1,'The reviewed indicator has overlapping or duplicate schematic wires.')
+        joint=common.pop()
+        labels=[row for row in result.values() if row[0]=='label'
+                and tuple(map(_dimension,sexpr.one(row,'at')[1:3]))==joint]
+        require(joint not in pins and len(labels)==1
+                and not any(_on_span(joint,wire_points(result[uid])) for uid in wires if uid not in pair),
+                'A wire join would cross an electrical branch or component terminal.')
+        points=[*sexpr.children(sexpr.one(result[keep],'pts'),'xy'),
+                *sexpr.children(sexpr.one(result[remove],'pts'),'xy')]
+        points.sort(key=lambda p:tuple(map(_dimension,p[1:])))
+        sexpr.one(result[keep],'pts')[1:]=[points[0],points[-1]]
+        del result[remove]
+        joins+=1
+    require(joins==3 and len(result)==16,'The reviewed circuit must produce seven checked wire spans and sixteen added objects.')
+    return result
+
+
 def _expected_item(row, plan, seed, displacement, project, root):
     """Map every editable value from the pinned block, with no access to the candidate."""
     row = sexpr.clone(row)
@@ -152,7 +228,9 @@ def verify_candidate(before, after, request, block, document):
     source, candidate, template = [fields._tree(data, 'schematic', 'kicad_sch') for data in (before, after, block)]
     original, old_libs, old_header = members(source)
     target, new_libs, new_header = members(candidate)
-    reviewed, libraries, _ = members(template)
+    template_items, libraries, _ = members(template)
+    reviewed = reviewed_circuit(template_items, libraries)
+    _stable_original_wires(original)
     root = object_id(source)
     selected = context.get('selected_ids')
     require(isinstance(selected, list) and all(isinstance(x,str) for x in selected)
@@ -297,6 +375,16 @@ def check_indicator(job, config, document, cli, lane, block_path):
                                 sheet_name=document.name, observe=native_observation,
                                 verify_pair=lambda old, new: verify_native(old, new, plan))
         findings = worker._findings(native['candidate']['observation'])
+        connector, resistor, led = plan['refs']
+        findings['summary'] = (f'{resistor} uses {plan["resistance_ohm"]/1000:g} kΩ ±1%. '
+                               f'Worst-case current is {electrical["worst_current_ua"]/1000:g} mA. '
+                               f'{findings["summary"]}.')
+        findings['details'] = (f'{connector} pin 1 supplies {resistor} and {led} anode pin 2. '
+                               f'{led} cathode pin 1 returns to {connector} pin 2. '
+                               'KiCad verified the six terminal assignments.\n'
+                               f'The upper bound uses {plan["max_mv"]/1000:g} V, zero LED forward drop '
+                               'and minimum initial resistance. Brightness, connector fit and performance '
+                               'over temperature or ageing need engineering review.\n\n' + findings['details'])
         result = dict(schema=1, status='checked', request=request, before=before.decode(), candidate=candidate.decode(),
                       request_sha256=sha(request_raw), snapshot_sha256=sha(before), checked_before_sha256=sha(before),
                       checked_candidate_sha256=sha(candidate), plan={**plan, **electrical}, action=plan,

@@ -17,6 +17,8 @@ SCHEMA = 'copperpath.native-assistant-job/1'
 RESULT = 'copperpath.native-assistant-result/1'
 MAX_TURNS = 2
 MAX_JOB = 16 * 1024
+MAX_REVIEW = 2 * 1024**2  # The engineering worker's checked-result and per-report ceiling.
+PREVIEW_MISMATCH = 'The earlier engineering preview does not match its request or findings. Review a fresh preview.'
 
 
 def digest(raw):
@@ -27,16 +29,104 @@ def read_json(path, limit=MAX_JOB):
     return json.loads(provenance.read_bytes(path, limit), object_pairs_hook=provenance._strict_object)
 
 
-def linked_result(session, link, phase):
+def linked_file(session, link):
     if (type(link) is not dict or set(link) != {'job', 'sha256'}
-            or not re.fullmatch('[a-f0-9]{32}', str(link.get('job')))
-            or not re.fullmatch('[a-f0-9]{64}', str(link.get('sha256')))):
-        raise ValueError('The previous turn is no longer available.')
-    raw = provenance.read_bytes(session/'native-jobs'/link['job']/'checked-result.json', 64*1024)
+            or type(link['job']) is not str or not re.fullmatch('[a-f0-9]{32}', link['job'])
+            or type(link['sha256']) is not str or not re.fullmatch('[a-f0-9]{64}', link['sha256'])):
+        raise native_action.SelectionRefusal('The previous turn is no longer available.')
+    return session/'native-jobs'/link['job']/'checked-result.json'
+
+
+def linked_result(session, link, phase):
+    raw = provenance.read_bytes(linked_file(session,link), 64*1024)
     value = json.loads(raw, object_pairs_hook=provenance._strict_object)
-    if digest(raw) != link['sha256'] or value.get('schema') != RESULT or value.get('phase') != phase:
-        raise ValueError('The conversation record has changed.')
+    if digest(raw) != link['sha256'] or type(value) is not dict or value.get('schema') != RESULT or value.get('phase') != phase:
+        raise native_action.SelectionRefusal('The conversation record has changed.')
     return value
+
+
+def previous_review(session, link, identity, pins):
+    """Read only the two receipts returned to this pane and their pinned inputs and native reports."""
+    if type(link) is not dict or set(link) not in ({'job','sha256'},{'job','sha256','engineering'}):
+        raise native_action.SelectionRefusal('The previous turn is no longer available.')
+    turn_link = {k:link[k] for k in ('job','sha256')}
+    turn = linked_result(session,turn_link,'send')
+    turn_file = linked_file(session,turn_link)
+    pins[turn_file] = (64*1024,turn_link['sha256'])
+    decision = turn['decision']
+    if 'engineering' not in link:
+        return decision['conversation'], None
+
+    def require(condition):
+        if not condition:
+            raise native_action.SelectionRefusal(PREVIEW_MISMATCH)
+
+    def pinned(path, limit, expected):
+        data = provenance.read_bytes(path,limit)
+        require(digest(data) == expected)
+        pins[path] = (limit,expected)
+        return data
+
+    def decoded(data):
+        return json.loads(data,object_pairs_hook=provenance._strict_object)
+
+    try:
+        original = decoded(pinned(turn_file.parent/'request.json',MAX_JOB,turn['request_sha256']))
+        earlier = original['identity']
+        require(original['schema'] == SCHEMA and original['phase'] == 'send'
+                and earlier['operation'] == decision['operation'] == native_intent.INDICATOR
+                and decision['schema'] == native_intent.SCHEMA and decision['status'] == 'proposed'
+                and decision['requires_editor_approval'] is True
+                and earlier['revision_sha256'] == turn['snapshot_sha256'])
+        captured = pinned(turn_file.parent/'snapshot.kicad_sch',512*1024,turn['snapshot_sha256'])
+        review_file = linked_file(session,link['engineering'])
+        check = decoded(pinned(review_file,MAX_REVIEW,link['engineering']['sha256']))
+        request = decoded(pinned(review_file.parent/'request.json',32*1024,check['request_sha256']))
+        ctx, action, plan = request['context'], check['action'], check['plan']
+        ids = ctx['selected_ids']
+        require(type(ids) is list and all(type(uid) is str for uid in ids) and ids == sorted(set(ids)))
+        selection = ctx['sheet_uuid'] + ('@' + native_intent._digest(ids) if ids else '')
+        require(type(check['schema']) is int and check['schema'] == 1 and check['status'] == 'checked'
+                and request == check['request'] and request['schema'] == 'copperpath.editor-request/1'
+                and request['request'] == decision['command'] and ctx['operation'] == earlier['operation']
+                and ctx['document'] == earlier['document'] and ctx['instance'] == earlier['instance']
+                and ctx['selection'] == action['selection'] == earlier['target'] == selection
+                and ctx['saved_sha256'] == check['saved_inputs_sha256'] == earlier['saved_sha256']
+                and ctx['revision_sha256'] == check['checked_before_sha256'] == check['snapshot_sha256'] == turn['snapshot_sha256']
+                and ctx['candidate_sha256'] == check['checked_candidate_sha256']
+                and action == ctx['approved'] and action['schema'] == 'copperpath.editor-indicator/1'
+                and action['operation'] == native_intent.INDICATOR and action['requires_editor_approval'] is True
+                and action['status'] == action['state'] == 'proposed')
+        require(captured == check['before'].encode() == pinned(review_file.parent/'snapshot.kicad_sch',512*1024,check['checked_before_sha256'])
+                and check['candidate'].encode() == pinned(review_file.parent/'proposed.kicad_sch',512*1024,check['checked_candidate_sha256']))
+        requirements = {k:action[k] for k in ('min_mv','max_mv','max_ua')}
+        electrical = native_intent.indicator_values(**requirements)
+        require(requirements == decision['requirements'] == decision['conversation']['requirements']
+                and request['request'] == f"Indicator {requirements['min_mv']} {requirements['max_mv']} {requirements['max_ua']}"
+                and action['resistance_ohm'] == electrical['resistance_ohms'] and plan == {**action,**electrical}
+                and decision['parameters'] == {**requirements,**electrical})
+        native = check['native']
+        for phase in ('source','candidate'):
+            for output, ext in (('netlist','net'),('erc','json')):
+                report_path = review_file.parent/'native'/f'{phase}-{output}.{ext}'
+                require(provenance.file_digest(report_path,MAX_REVIEW)[0] == native[phase]['sha256'][output])
+                pins[report_path] = (MAX_REVIEW,native[phase]['sha256'][output])
+        source, candidate = (native[phase]['observation'] for phase in ('source','candidate'))
+        erc = candidate['erc']
+        require(source['erc'] == erc and len(erc['sheets']) == 1 and erc['sheets'][0]['uuid_path'] == '/'+ctx['sheet_uuid'])
+        counts = dict(error=0,warning=0,exclusion=0)
+        for finding in erc['sheets'][0]['violations']:
+            counts['exclusion' if finding.get('excluded') else finding['severity']] += 1
+        preview = dict(status='checked_preview',operation=native_intent.INDICATOR,
+                       resistance_ohms=electrical['resistance_ohms'],worst_current_ua=electrical['worst_current_ua'],
+                       source_terminals=source['terminals'],candidate_terminals=candidate['terminals'],
+                       erc_errors=counts['error'],erc_warnings=counts['warning'],erc_exclusions=counts['exclusion'],
+                       ignored_erc_checks=len(erc['ignored_checks']))
+        if earlier != identity:
+            preview = {'status':'stale'}
+        return decision['conversation'], preview
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
+        raise native_action.SelectionRefusal(PREVIEW_MISMATCH) from None
 
 
 def context_for(identity, captured, config, document):
@@ -108,6 +198,9 @@ def run(job, config, document, lane, worker_python):
     path = job/('snapshot.kicad_sch' if config['editor'] == 'eeschema' else 'snapshot.kicad_pcb')
     captured = provenance.read_bytes(path,512*1024)
     context = context_for(request['identity'],captured,config,document)
+    # Local only. A different editor target or proof cannot reuse consent even if its public numbers coincide.
+    context['capture_sha256'] = native_intent._digest([request['identity'],request['previous']])
+    evidence_pins = {}
     files = schematic_files if config['editor']=='eeschema' else source_files
     class Cancel:
         stopped = False
@@ -127,11 +220,20 @@ def run(job, config, document, lane, worker_python):
                     or provenance.read_bytes(job/'request.json',MAX_JOB)!=raw
                     or actual!=config['saved_sha256']):
                 raise native_action.SelectionRefusal('The document changed or the turn stopped. Inspect the current design again.')
+            for evidence_path, (limit, expected) in evidence_pins.items():
+                try:
+                    unchanged = provenance.file_digest(evidence_path,limit)[0] == expected
+                except (ValueError,OSError):
+                    unchanged = False
+                if not unchanged:
+                    raise native_action.SelectionRefusal('The earlier preview or conversation record changed during this turn. Review a fresh preview.')
             return context
         current()
         previous = None
         if request['previous'] is not None:
-            previous = linked_result(session,request['previous'],'send')['decision']['conversation']
+            previous, preview = previous_review(session,request['previous'],request['identity'],evidence_pins)
+            if preview is not None:
+                context['reviewed_previous_preview'] = preview
         fixture = session/'controlled-replies.json'
         controlled = os.path.lexists(fixture)
         packet = native_intent.prepare(context,request['message'],previous)
@@ -143,10 +245,13 @@ def run(job, config, document, lane, worker_python):
             result['disclosure'] = json.dumps(data,ensure_ascii=False,indent=2)
             result['summary'] = (f"Inspected the open {context['editor']}. " +
                                   ', '.join(f'{n} {k}' for k,n in context['object_counts'].items()) + '.')
+            if 'reviewed_previous_preview' in context:
+                result['summary'] += ' ' + native_intent.preview_summary(context['reviewed_previous_preview'])
             if not controlled:
                 available_slot(session/'assistant-ledgers',previous)
         else:
             authorization = linked_result(session,request['preparation'],'prepare')
+            evidence_pins[linked_file(session,request['preparation'])] = (64*1024,request['preparation']['sha256'])
             if any(authorization[k]!=result[k] for k in ('snapshot_sha256','body_sha256','context_sha256','provider')):
                 raise native_action.SelectionRefusal('The reviewed data or design changed. Review the new request before sending.')
             start = runner.elapsed_time()

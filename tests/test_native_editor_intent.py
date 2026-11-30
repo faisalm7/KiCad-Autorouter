@@ -193,65 +193,210 @@ class NativeIntent(unittest.TestCase):
 
 
 class ControlledAssistantJob(unittest.TestCase):
+    def setUp(self):
+        from tests import test_native_schematic_indicator as sheets
+
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.jobs = self.root / 'native-jobs'
+        self.jobs.mkdir(mode=0o700)
+        source = self.root / 'owned'
+        source.mkdir()
+        self.document = source / sheets.DOC.name
+        self.board = sheets.BLANK[:-1] + b'(title_block (title "ANNOTATION_TEST_MARKER")))'
+        self.document.write_bytes(self.board)
+        self.document.with_suffix('.kicad_pro').write_bytes(b'{}')
+        self.hashes = {p:assistant_job.digest(raw) for p,raw in installed_worker.schematic_files(self.document).items()}
+        self.config = dict(editor='eeschema',saved_sha256=self.hashes)
+        self.target = sheets.UID
+        self.first = 'Add a red indicator for 4.75 to 5.25 V with a 2 mA maximum.'
+        self.revised = 'Reduce its ceiling to 1850 µA.'
+        self.job_number = 0
+        (self.root/'controlled-replies.json').write_text(json.dumps([
+            dict(tool='check_indicator',arguments=dict(supply='4.75 to 5.25 V',current='2 mA')),
+            dict(tool='check_indicator',arguments=dict(supply=None,current='1850 µA'))]))
+        network = patch.object(hosted,'_run_worker',side_effect=AssertionError('Controlled turns cannot use a provider'))
+        self.addCleanup(network.stop)
+        network.start()
+
+    def step(self, phase, message, *, previous=None, prep=None, snapshot=None, instance=100, target=None):
+        snapshot = self.board if snapshot is None else snapshot
+        self.job_number += 1
+        job = self.jobs / f'{self.job_number:032x}'
+        job.mkdir(mode=0o700)
+        identity = dict(document=str(self.document),instance=f'{self.document}@{instance}',target=target or self.target,
+                        revision_sha256=assistant_job.digest(snapshot),saved_sha256=self.hashes,
+                        operation=native.INDICATOR,reference='')
+        request = dict(schema=assistant_job.SCHEMA,phase=phase,message=message,identity=identity,
+                       previous=previous,preparation=prep)
+        (job/'request.json').write_text(json.dumps(request))
+        (job/'snapshot.kicad_sch').write_bytes(snapshot)
+        result_sha=assistant_job.run(job,self.config,self.document,self.root/'unused-engineering-lane',sys.executable)
+        link = dict(job=job.name,sha256=result_sha)
+        return link, assistant_job.linked_result(self.root,link,phase)
+
     def test_real_prepare_send_followup_and_refusals_on_changed_context(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp).resolve()
-            jobs = root/'native-jobs'
-            jobs.mkdir(mode=0o700)
-            source = root/'owned'
-            source.mkdir()
-            document = source/'Device.kicad_sch'
-            board = b'(kicad_sch (paper "A5") (text "ANNOTATION_TEST_MARKER"))'
-            document.write_bytes(board)
-            document.with_suffix('.kicad_pro').write_bytes(b'{}')
-            hashes = {p:assistant_job.digest(raw) for p,raw in installed_worker.schematic_files(document).items()}
-            config = dict(editor='eeschema', saved_sha256=hashes)
-            (root/'controlled-replies.json').write_text(json.dumps([
-                dict(tool='check_indicator',arguments=dict(supply='4.75 to 5.25 V',current='2 mA')),
-                dict(tool='check_indicator',arguments=dict(supply=None,current='1850 µA'))]))
-            first = 'Add a red indicator for 4.75 to 5.25 V with a 2 mA maximum.'
-            revised = 'Reduce its ceiling to 1850 µA.'
-            job_number = 0
+        prep, offered = self.step('prepare',self.first)
+        self.assertEqual(offered['provider'],'controlled')
+        self.assertNotIn('decision',offered)
+        self.assertNotIn('ANNOTATION_TEST_MARKER',offered['disclosure'])
+        before, placed = self.step('send',self.first,prep=prep)
+        self.assertEqual(placed['decision']['command'],'Indicator 4750 5250 2000')
+        prep2, _ = self.step('prepare',self.revised,previous=before)
+        with self.assertRaisesRegex(ValueError, 'reviewed data or design changed'):
+            self.step('send',self.revised,previous=before,prep=prep2,snapshot=self.board.replace(b'MARKER',b'REVISED'))
+        with self.assertRaisesRegex(ValueError, 'conversation record has changed'):
+            self.step('send',self.revised,previous=dict(before,sha256='0'*64),prep=prep2)
+        with self.assertRaisesRegex(assistant_job.native_action.SelectionRefusal, 'fresh request for the current editor'):
+            self.step('prepare',self.revised,previous=before,instance=200)
+        _, final = self.step('send',self.revised,previous=before,prep=prep2)
+        self.assertEqual(final['decision']['command'],'Indicator 4750 5250 1850')
+        self.assertEqual(final['decision']['parameters']['resistance_ohms'],3300)
+        self.assertTrue(final['decision']['requires_editor_approval'])
+        for result in (placed,final):
+            self.assertEqual(result['metrics'],dict(request_count=0,cost_nano_usd=0,transport='controlled'))
+        self.assertEqual(assistant_job.digest(self.document.read_bytes()),self.hashes[self.document.name])
+        self.assertFalse((self.root/'assistant-ledgers').exists())
+        self.assertTrue(all(not (self.jobs/f'{n:032x}'/'checked-result.json').exists() for n in (4,5,6)))
 
-            def step(phase, message, *, previous=None, prep=None, snapshot=board, instance=100):
-                nonlocal job_number
-                job_number += 1
-                job = jobs/f'{job_number:032x}'
-                job.mkdir(mode=0o700)
-                identity = dict(document=str(document), instance=f'{document}@{instance}', target='owned-sheet',
-                                revision_sha256=assistant_job.digest(snapshot), saved_sha256=hashes,
-                                operation=native.INDICATOR, reference='')
-                request = dict(schema=assistant_job.SCHEMA, phase=phase, message=message,
-                               identity=identity, previous=previous, preparation=prep)
-                (job/'request.json').write_text(json.dumps(request))
-                (job/'snapshot.kicad_sch').write_bytes(snapshot)
-                result_sha = assistant_job.run(job,config,document,root/'unused-engineering-lane',sys.executable)
-                link = dict(job=job.name,sha256=result_sha)
-                return link, assistant_job.linked_result(root,link,phase)
+    def checked_preview(self, *, cap=2000):
+        """Real plan and synthetic native reports in the installed checker's result format."""
+        from tests import test_native_schematic_indicator as sheets
 
-            with patch.object(hosted,'_run_worker',side_effect=AssertionError('Controlled turns cannot use a provider')):
-                prep, offered = step('prepare',first)
-                self.assertEqual(offered['provider'],'controlled')
-                self.assertNotIn('decision',offered)
-                self.assertNotIn('ANNOTATION_TEST_MARKER',offered['disclosure'])
-                before, placed = step('send',first,prep=prep)
-                self.assertEqual(placed['decision']['command'],'Indicator 4750 5250 2000')
-                prep2, _ = step('prepare',revised,previous=before)
-                with self.assertRaisesRegex(ValueError, 'reviewed data or design changed'):
-                    step('send',revised,previous=before,prep=prep2,snapshot=board.replace(b'MARKER',b'REVISED'))
-                with self.assertRaisesRegex(ValueError, 'conversation record has changed'):
-                    step('send',revised,previous=dict(before,sha256='0'*64),prep=prep2)
-                with self.assertRaisesRegex(assistant_job.native_action.SelectionRefusal, 'fresh request for the current editor'):
-                    step('prepare',revised,previous=before,instance=200)
-                _, final = step('send',revised,previous=before,prep=prep2)
-                self.assertEqual(final['decision']['command'],'Indicator 4750 5250 1850')
-                self.assertEqual(final['decision']['parameters']['resistance_ohms'],3300)
-                self.assertTrue(final['decision']['requires_editor_approval'])
-                for result in (placed,final):
-                    self.assertEqual(result['metrics'],dict(request_count=0,cost_nano_usd=0,transport='controlled'))
-            self.assertEqual(assistant_job.digest(document.read_bytes()),hashes[document.name])
-            self.assertFalse((root/'assistant-ledgers').exists())
-            self.assertTrue(all(not (jobs/f'{n:032x}'/'checked-result.json').exists() for n in (4,5,6)))
+        self.job_number += 1
+        job = self.jobs / f'{self.job_number:032x}'
+        job.mkdir(mode=0o700)
+        work = job/'native'
+        work.mkdir()
+        candidate, request = sheets.candidate(self.board,cap=cap)
+        ctx = request['context']
+        ctx.update(document=str(self.document),instance=f'{self.document}@100',saved_sha256=self.hashes)
+        plan, calculated = sheets.indicator.verify_candidate(self.board,candidate,request,sheets.BLOCK,self.document)
+        payload = json.dumps(request).encode()
+        (job/'request.json').write_bytes(payload)
+        (job/'snapshot.kicad_sch').write_bytes(self.board)
+        (job/'proposed.kicad_sch').write_bytes(candidate)
+        finding = dict(severity='warning',type='wrapped',description='PRIVATE_ERC_DESCRIPTION',items=[])
+        erc = dict(ignored_checks=[dict(key='example',description='PRIVATE_IGNORED_DESCRIPTION')],
+                   sheets=[dict(path='/',uuid_path='/'+self.target,
+                                violations=[finding,dict(finding,severity='error',excluded=True)])])
+        j, r, d = plan['refs']
+        nets = [f'/{n}' for n in plan['nets']]
+        connected = {nets[0]:[(j,'1'),(r,'1')],nets[1]:[(d,'2'),(r,'2')],nets[2]:[(d,'1'),(j,'2')]}
+        observations = dict(source=dict(erc=erc,graph={},terminals=0),candidate=dict(erc=erc,graph=connected,terminals=6))
+        sheets.indicator.verify_native(observations['source'],observations['candidate'],plan)
+        native_reports={}
+        for phase, observation in observations.items():
+            hashes={}
+            for kind, ext, raw in [('erc','json',json.dumps(erc).encode()),
+                                   ('netlist','net',json.dumps(observation['graph']).encode())]:
+                (work/f'{phase}-{kind}.{ext}').write_bytes(raw)
+                hashes[kind]=assistant_job.digest(raw)
+            native_reports[phase]=dict(sha256=hashes,observation=observation)
+        record = dict(schema=1,status='checked',request=request,before=self.board.decode(),candidate=candidate.decode(),
+                      snapshot_sha256=ctx['revision_sha256'],checked_before_sha256=ctx['revision_sha256'],
+                      checked_candidate_sha256=ctx['candidate_sha256'],request_sha256=assistant_job.digest(payload),
+                      action=plan,plan={**plan,**calculated},native=native_reports,saved_inputs_sha256=self.hashes,
+                      findings=dict(details='PRIVATE_FINDING_TEXT. '*4000))
+        data=json.dumps(record).encode()
+        self.assertGreater(len(data),64*1024)  # Meaty engineering results use a separate, larger ceiling.
+        (job/'checked-result.json').write_bytes(data)
+        return dict(job=job.name,sha256=assistant_job.digest(data))
+
+    def prior_with_preview(self):
+        prep,_=self.step('prepare',self.first)
+        turn,_=self.step('send',self.first,prep=prep)
+        return {**turn,'engineering':self.checked_preview()}
+
+    def test_only_checked_preview_counts_in_exact_followup_consent(self):
+        prior=self.prior_with_preview()
+        turn_only={k:prior[k] for k in ('job','sha256')}
+        _, proposal_only=self.step('prepare',self.revised,previous=turn_only)
+        self.assertNotIn('reviewed_previous_preview',proposal_only['disclosure'])
+        consent, reviewed=self.step('prepare',self.revised,previous=prior)
+        self.assertNotEqual(reviewed['body_sha256'],proposal_only['body_sha256'])
+        self.assertNotEqual(reviewed['context_sha256'],proposal_only['context_sha256'])
+        sent=json.loads(reviewed['disclosure'])
+        facts=sent['editor_facts']['reviewed_previous_preview']
+        self.assertEqual(facts,dict(status='checked_preview',operation=native.INDICATOR,resistance_ohms=2700,
+                        worst_current_ua=1965,source_terminals=0,candidate_terminals=6,
+                        erc_errors=0,erc_warnings=1,erc_exclusions=1,ignored_erc_checks=1))
+        for private in ('ANNOTATION_TEST_MARKER','PRIVATE_',self.target,str(self.document),prior['engineering']['sha256']):
+            self.assertNotIn(private,reviewed['disclosure'])
+        _, revised=self.step('send',self.revised,previous=prior,prep=consent)
+        self.assertTrue(any('2700 Ω' in line and 'KiCad verified' in line for line in revised['decision']['facts']))
+        self.assertEqual(revised['decision']['command'],'Indicator 4750 5250 1850')
+        self.assertEqual(revised['decision']['parameters']['resistance_ohms'],3300)
+        self.assertTrue(revised['decision']['requires_editor_approval'])
+        self.assertEqual(revised['metrics'],dict(transport='controlled',request_count=0,cost_nano_usd=0))
+
+    def test_valid_earlier_preview_is_withdrawn_on_edits_and_refuses_old_consent(self):
+        prior=self.prior_with_preview()
+        consent,_=self.step('prepare',self.revised,previous=prior)
+        for change in (dict(snapshot=self.board.replace(b'MARKER',b'EDITED')),dict(target='new-selection')):
+            with self.subTest(change=tuple(change)):
+                new_consent,stale=self.step('prepare',self.revised,previous=prior,**change)
+                sent=json.loads(stale['disclosure'])
+                self.assertEqual(sent['editor_facts']['reviewed_previous_preview'],{'status':'stale'})
+                self.assertEqual(sent['retained_user_requirements']['max_ua'],2000)
+                self.assertIn('Earlier preview findings were left out',stale['summary'])
+                with self.assertRaisesRegex(ValueError,'reviewed data or design changed'):
+                    self.step('send',self.revised,previous=prior,prep=consent,**change)
+                _, result=self.step('send',self.revised,previous=prior,prep=new_consent,**change)
+                self.assertTrue(result['decision']['requires_editor_approval'])
+                self.assertFalse(any('KiCad verified' in fact for fact in result['decision']['facts']))
+        with self.assertRaisesRegex(ValueError,'fresh request for the current editor'):
+            self.step('prepare',self.revised,previous=prior,instance=200)
+
+    def test_other_proposal_tampered_reports_and_change_during_send_refuse(self):
+        prior=self.prior_with_preview()
+        consent,_=self.step('prepare',self.revised,previous=prior)
+        for link in (dict(prior['engineering'],sha256='0'*64),self.checked_preview(cap=1800)):
+            with self.subTest(job=link['job']), self.assertRaisesRegex(ValueError,'earlier engineering preview'):
+                self.step('prepare',self.revised,previous=dict(prior,engineering=link))
+        previous_job=self.jobs/prior['engineering']['job']
+        report=previous_job/'native/candidate-erc.json'
+        true_receive=native.receive
+        def change_after_read(*args,**kw):
+            result=true_receive(*args,**kw)
+            report.write_bytes(report.read_bytes()+b' ')
+            return result
+        with patch.object(native,'receive',side_effect=change_after_read), self.assertRaisesRegex(ValueError,'changed during this turn'):
+            self.step('send',self.revised,previous=prior,prep=consent)
+        refused=self.jobs/f'{self.job_number:032x}'
+        self.assertFalse((refused/'checked-result.json').exists())
+        with self.assertRaisesRegex(ValueError,'earlier engineering preview'):
+            self.step('prepare',self.revised,previous=prior,snapshot=self.board+b' ')
+        self.assertFalse((self.root/'assistant-ledgers').exists())
+
+    def test_replaced_candidate_source_selection_or_saved_sidecars_cannot_supply_preview_facts(self):
+        prior=self.prior_with_preview()
+        job=self.jobs/prior['engineering']['job']
+        for name in ('snapshot.kicad_sch','proposed.kicad_sch','request.json'):
+            path=job/name
+            original=path.read_bytes()
+            path.write_bytes(original+b' ')
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError,'earlier engineering preview'):
+                self.step('prepare',self.revised,previous=prior)
+            path.write_bytes(original)
+
+        # Matching file digests alone do not bind another selection or saved project to this suggestion.
+        record_path=job/'checked-result.json'
+        original=json.loads(record_path.read_bytes())
+        for key,value in [('selected_ids',[self.target]),('saved_sha256',dict(self.hashes,extra='a'*64))]:
+            changed=copy.deepcopy(original)
+            changed['request']['context'][key]=value
+            if key=='saved_sha256':
+                changed['saved_inputs_sha256']=value
+            raw_request=json.dumps(changed['request']).encode()
+            (job/'request.json').write_bytes(raw_request)
+            changed['request_sha256']=assistant_job.digest(raw_request)
+            checked=json.dumps(changed).encode()
+            record_path.write_bytes(checked)
+            other=dict(prior['engineering'],sha256=assistant_job.digest(checked))
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError,'earlier engineering preview'):
+                self.step('prepare',self.revised,previous=dict(prior,engineering=other))
 
 
 if __name__ == '__main__':
