@@ -137,14 +137,15 @@ def previous_review(session, link, identity, pins):
         raise native_action.SelectionRefusal(PREVIEW_MISMATCH) from None
 
 
-def context_for(identity, captured, config, document, message=''):
+def context_for(identity, captured, config, document, message='', *, tree=None):
     if (type(identity) is not dict or set(identity) != {'instance', 'document', 'revision_sha256',
             'saved_sha256', 'operation', 'target', 'reference'} or identity['document'] != str(document)
             or not re.fullmatch(re.escape(str(document)) + r'@[1-9][0-9]{0,19}', str(identity['instance']))
             or identity['revision_sha256'] != digest(captured) or identity['saved_sha256'] != config['saved_sha256']):
         raise native_action.SelectionRefusal('The active design and its saved project must match this turn.')
     role = 'schematic' if config['editor'] == 'eeschema' else 'pcb'
-    tree = sexpr.parse(captured.decode('utf-8'))
+    if tree is None:
+        tree = sexpr.parse(captured.decode('utf-8'))
     op = identity['operation']
     name = identity['reference']
     if tree[0] != ('kicad_sch' if role == 'schematic' else 'kicad_pcb'):
@@ -163,12 +164,14 @@ def context_for(identity, captured, config, document, message=''):
     else:
         counts = {'footprints':len(sexpr.children(tree,'footprint')),
                   'tracks':sum(len(sexpr.children(tree,t)) for t in ('segment','arc','via'))}
-        if op not in ('pcb.route.finish_gaps','pcb.reference.translate') or not identity['target'] or not name:
+        if op not in (native_intent.GAP,native_intent.PCB_MOVE,native_intent.NET_INFO) or not identity['target'] or not name:
             raise native_action.SelectionRefusal('Select an eligible pad, track or front reference in the PCB Editor.')
-        offered, selection = [op], {'kind':'net' if op == 'pcb.route.finish_gaps' else 'reference', 'name':name}
+        offered, selection = [op], {'kind':'reference' if op == native_intent.PCB_MOVE else 'net', 'name':name}
     result = dict(editor=role,instance=identity['instance'],document=str(document),
                   revision_sha256=identity['revision_sha256'],offered=offered,selection=selection,object_counts=counts)
     if op == native_intent.GAP:
+        offered.append(native_intent.NET_INFO)
+    if native_intent.NET_INFO in offered and message:
         # KiCad 10 writes names directly on pads and copper. Older boards declare them in a table.
         # These names stay local and only help disambiguate text the operator already entered.
         assignments = sexpr.children(tree, 'net')
@@ -199,7 +202,8 @@ def available_slot(folder, previous=None):
                 return path
             raise native_action.SelectionRefusal('The preceding model attempt could not be accounted for.')
         row = read_json(path)
-        if type(row.get('cost_nano_usd')) is not int or row.get('outcome') not in ('intent_proposed','clarification_received','request_unsupported'):
+        if type(row.get('cost_nano_usd')) is not int or row.get('outcome') not in (
+                'intent_proposed','clarification_received','request_unsupported','inspection_answered'):
             raise native_action.SelectionRefusal('The previous model attempt needs accounting review. Use the ordinary local controls.')
     raise native_action.SelectionRefusal('This model turn was already used. Continue from its existing reply or use the local controls.')
 
@@ -211,15 +215,17 @@ def run(job, config, document, lane, worker_python):
     raw = provenance.read_bytes(job/'request.json', MAX_JOB)
     request = json.loads(raw, object_pairs_hook=provenance._strict_object)
     if (type(request) is not dict or set(request) != {'schema','phase','message','previous','identity','preparation'}
-            or request['schema'] != SCHEMA or request['phase'] not in ('prepare','send')
+            or request['schema'] != SCHEMA or request['phase'] not in ('prepare','send','inspect')
             or type(request['message']) is not str or not 0 < len(request['message'].encode()) <= 2048):
         raise ValueError('Invalid assistant request.')
     phase = request['phase']
-    if (phase == 'prepare') != (request['preparation'] is None):
+    if (phase != 'send') != (request['preparation'] is None):
         raise ValueError('Missing or unexpected request approval.')
     path = job/('snapshot.kicad_sch' if config['editor'] == 'eeschema' else 'snapshot.kicad_pcb')
     captured = provenance.read_bytes(path,512*1024)
-    context = context_for(request['identity'],captured,config,document,request['message'])
+    tree = sexpr.parse(captured.decode('utf-8'))
+    context = context_for(request['identity'],captured,config,document,
+                          '' if phase == 'inspect' else request['message'],tree=tree)
     # Local only. A different editor target or proof cannot reuse consent even if its public numbers coincide.
     context['capture_sha256'] = native_intent._digest([request['identity'],request['previous']])
     evidence_pins = {}
@@ -250,7 +256,30 @@ def run(job, config, document, lane, worker_python):
                 if not unchanged:
                     raise native_action.SelectionRefusal('The earlier preview or conversation record changed during this turn. Review a fresh preview.')
             return context
+
+        def inspect_net():
+            from .pcb_route_worker import inspect_net as read_geometry
+            return read_geometry(tree, request['identity']['target'], context['selection']['name'])
+
+        def publish(result):
+            current()
+            output=(json.dumps(result,ensure_ascii=False,sort_keys=True,allow_nan=False,separators=(',',':'))+'\n').encode()
+            if len(output)>64*1024:
+                raise ValueError('The assistant result exceeds its bound.')
+            with (job/'checked-result.json').open('xb') as stream:
+                stream.write(output)
+            return digest(output)
+
         current()
+        result = dict(schema=RESULT,phase=phase,request_sha256=digest(raw),snapshot_sha256=digest(captured))
+        if phase == 'inspect':
+            if (request['previous'] is not None or request['message'] != 'Inspect the selected net'
+                    or native_intent.NET_INFO not in context['offered']):
+                raise ValueError('This local inspection needs one current PCB pad or track.')
+            decision = native_intent.receive(context,request['message'],native_intent.TOOLS[native_intent.NET_INFO],
+                                             {'net':context['selection']['name']},inspect_net=inspect_net,local_net_read=True)
+            return publish(dict(result, provider='local', decision=decision,
+                                metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
         previous = None
         if request['previous'] is not None:
             previous, preview, answering_limit = previous_review(session,request['previous'],request['identity'],evidence_pins)
@@ -261,8 +290,7 @@ def run(job, config, document, lane, worker_python):
         fixture = session/'controlled-replies.json'
         controlled = os.path.lexists(fixture)
         packet = native_intent.prepare(context,request['message'],previous)
-        result = dict(schema=RESULT,phase=phase,request_sha256=digest(raw),snapshot_sha256=digest(captured),
-                      body_sha256=packet['request_sha256'],context_sha256=packet['context_sha256'],
+        result.update(body_sha256=packet['request_sha256'],context_sha256=packet['context_sha256'],
                       provider='controlled' if controlled else 'hosted')
         if phase == 'prepare':
             data = packet['consent_summary']['data']
@@ -285,7 +313,8 @@ def run(job, config, document, lane, worker_python):
                 if type(turn_index) is not int or not 0 <= turn_index < len(entries):
                     raise native_action.SelectionRefusal('There is no recorded provider reply for this turn.')
                 answer=entries[turn_index]
-                decision=native_intent.receive(context,request['message'],answer['tool'],answer['arguments'],previous)
+                decision=native_intent.receive(context,request['message'],answer['tool'],answer['arguments'],previous,
+                                               inspect_net=inspect_net)
                 metrics=dict(request_count=0,cost_nano_usd=0,transport='controlled')
             else:
                 with resources.review_lane(job,lane,lambda: resources.measure(job)):
@@ -300,20 +329,14 @@ def run(job, config, document, lane, worker_python):
                         consent['approved']=True
                         answer=native_intent.ask(context,request['message'],previous,read_context=current,
                             credential=credential,consent=consent,ledger_path=ledger,cancel_event=cancel,
-                            worker_python=worker_python)
+                            worker_python=worker_python,inspect_net=inspect_net)
                     finally:
                         credential=None
                     decision=answer['turn']
                     metrics={k:answer['metrics'].get(k) for k in ('request_count','cost_nano_usd','wall_seconds','usage',
                                         'worker_CPU_seconds','sampled_worker_RSS_bytes','model','reasoning')}
             result.update(decision=decision,metrics=metrics,decision_seconds=runner.elapsed_time()-start)
-        current()
-        output=(json.dumps(result,ensure_ascii=False,sort_keys=True,allow_nan=False,separators=(',',':'))+'\n').encode()
-        if len(output)>64*1024:
-            raise ValueError('The assistant result exceeds its bound.')
-        with (job/'checked-result.json').open('xb') as stream:
-            stream.write(output)
-        return digest(output)
+        return publish(result)
     except native_intent.IntentError as error:
         raise native_action.SelectionRefusal(str(error)) from None
     except hosted_intent.HostedError as error:

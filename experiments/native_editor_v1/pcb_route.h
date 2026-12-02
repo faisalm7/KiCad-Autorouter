@@ -123,7 +123,8 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
     using namespace PCB_ROUTE_DETAIL;
     try
     {
-        if( !IsPcbReferenceTask() || !IsPcbRouteRequest( request ) )
+        const bool inspect = request == PCB_NET_INSPECTION;
+        if( !IsPcbReferenceTask() || ( !inspect && !IsPcbRouteRequest( request ) ) )
             return std::nullopt;
         BOARD* board = frame.GetBoard();
         auto* tools = frame.GetToolManager();
@@ -144,23 +145,9 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
         NETINFO_ITEM* net = item->GetNet();
         Require( net && item->GetNetCode() > 0 && !net->GetNetname().empty() && board->FindNet( item->GetNetCode() ) == net,
                  "Select a pad or a straight track assigned to a named net." );
-        int positive = 0, negative = 0;
-        Require( !DRC_ENGINE::IsNetADiffPair( board, net, positive, negative ),
-                 "This net is part of a differential pair. Finish gaps cannot route the pair together." );
-        CheckRules( frame );
-        const auto layer = frame.GetActiveLayer();
-        Require( ( layer == F_Cu || layer == B_Cu ) && board->GetEnabledLayers().test( layer ) && item->IsOnLayer( layer ),
-                 "Make F.Cu or B.Cu active and select a pad or straight track on that layer." );
-        auto* cls = item->GetEffectiveNetClass();
-        Require( cls && cls->GetName() == wxS( "Default" ) && cls->GetTrackWidth() > 0 && cls->GetClearance() >= 0,
-                 "Finish gaps needs a selected net with a known Default track width and clearance." );
         const auto live = SerializePcb( *board );
-        Require( !live.empty() && live.size() <= 512 * 1024, "This live PCB exceeds the 512 KiB Finish gaps limit." );
+        Require( !live.empty() && live.size() <= 512 * 1024, "This selection check supports PCB captures up to 512 KiB." );
         const auto saved = PcbProjectDigests( expected );
-        wxFileName rules( expected );
-        rules.SetExt( wxS( "kicad_dru" ) );
-        Require( !saved.contains( rules.GetFullName().ToStdString( wxConvUTF8 ) ),
-                 "This project has a custom rule file. Use the saved-project routing workflow." );
         const bool pad = item->Type() == PCB_PAD_T;
         FOOTPRINT* owner = item->GetParentFootprint();
         Require( !pad || ( owner && board->GetCachedItemById( owner->m_Uuid ) == owner ),
@@ -171,6 +158,23 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
         const auto instance = document + "@" + std::to_string( reinterpret_cast<std::uintptr_t>( board ) );
         const auto selection = item->m_Uuid.AsStdString();
         const auto netName = net->GetNetname().ToStdString( wxConvUTF8 );
+        if( inspect )
+            return PCB_CAPTURE{ { instance, selection, live, saved.dump(), request }, netName, origin };
+
+        int positive = 0, negative = 0;
+        Require( !DRC_ENGINE::IsNetADiffPair( board, net, positive, negative ),
+                 "This net is part of a differential pair. Finish gaps cannot route the pair together." );
+        CheckRules( frame );
+        const auto layer = frame.GetActiveLayer();
+        Require( ( layer == F_Cu || layer == B_Cu ) && board->GetEnabledLayers().test( layer ) && item->IsOnLayer( layer ),
+                 "Make F.Cu or B.Cu active and select a pad or straight track on that layer." );
+        auto* cls = item->GetEffectiveNetClass();
+        Require( cls && cls->GetName() == wxS( "Default" ) && cls->GetTrackWidth() > 0 && cls->GetClearance() >= 0,
+                 "Finish gaps needs a selected net with a known Default track width and clearance." );
+        wxFileName rules( expected );
+        rules.SetExt( wxS( "kicad_dru" ) );
+        Require( !saved.contains( rules.GetFullName().ToStdString( wxConvUTF8 ) ),
+                 "This project has a custom rule file. Use the saved-project routing workflow." );
         const auto& settings = board->GetDesignSettings();
         nlohmann::json context{
             { "operation", "pcb.route.finish_gaps" }, { "document", document }, { "instance", instance },

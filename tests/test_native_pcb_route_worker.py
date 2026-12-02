@@ -151,6 +151,34 @@ class NativeRoutePolicy(unittest.TestCase):
         self.prepare()
         self.assertIn(b'(net 3)', self.run_check()['candidate'])
 
+    def test_inspection_measures_drawn_copper_and_binds_the_selected_object(self):
+        self.copper += (f' (arc (width 0.1255) (layer "In1.Cu") (net "/signal") (uuid "{uid(8)}"))'
+                        f' (via (net "/signal") (uuid "{uid(9)}")) (zone (net "/signal"))')
+        self.prepare()
+        tree = sexpr.parse(self.capture.decode())
+        expected = dict(net='/signal', pads=1, segments=3, arcs=1, vias=1, widths=[
+            dict(layer='F.Cu', width_nm=300000, count=3), dict(layer='In1.Cu', width_nm=125500, count=1)])
+        for selected in (uid(2), uid(3)):
+            self.assertEqual(route.inspect_net(tree, selected, '/signal'), expected)
+        for selected in (uid(1), uid(6), uid(8), uid(9), uid(10)):
+            with self.assertRaises(route.REFUSE):
+                route.inspect_net(tree, selected, '/signal')
+        tree.append(['gr_text', '"unsaved"', ['uuid', f'"{uid(2)}"']])
+        with self.assertRaisesRegex(route.REFUSE, 'ambiguous'):
+            route.inspect_net(tree, uid(2), '/signal')
+
+    def test_net_inspection_accepts_legacy_assignments_without_guessing(self):
+        self.footprint = self.footprint.replace('(net "/signal")', '(net 3 "/signal")')
+        self.copper = '(net 3 "/signal")'
+        self.prepare()
+        self.assertEqual(route.inspect_net(sexpr.parse(self.capture.decode()), uid(2), '/signal'),
+                         dict(net='/signal', pads=1, segments=0, arcs=0, vias=0, widths=[]))
+        for changed in (self.capture.replace(b'(net 3 "/signal") (uuid', b'(net 3 "other") (uuid'),
+                        self.capture.replace(b'(net 3 "/signal") (uuid', b'(net 4) (uuid')):
+            self.assertNotEqual(changed, self.capture)
+            with self.assertRaises(route.REFUSE):
+                route.inspect_net(sexpr.parse(changed.decode()), uid(2), '/signal')
+
     def test_one_checked_bend_without_a_retry(self):
         self.copper = self.copper.replace('(start 4 1)', '(start 4 2)').replace('(end 5 1)', '(end 5 2)').replace('(start 5 1)','(start 5 2)')
         self.gap['items'][1]['pos']['y'] = 2

@@ -772,5 +772,59 @@
     "model_cost_usd": 0,
     "limitation": "The scoped parser can ask for clarification on unfamiliar phrasing. No new board coverage, hosted-language result or independent engineer assessment.",
     "schematic_first_request_body_preserved": true
+  },
+  "selected_net_inspection": {
+    "edition_sha256": "2ed193f0b25ecd51331df8a51737edf667e4696d39af11f0c1b2fd4614439afd",
+    "reference_edition_sha256": "24e9e0388c06c1899d7039cbe82ba858be4b12f15c1da3fc1e96d8f0b84d3a00",
+    "installed_modules": {
+      "pcbnew": "590a6d2dd527c96964d53a01a08fbbec5831d35087f1fdbf7159d17c0fb4c192",
+      "eeschema": "e1803e89e1f12eb7a877a993e9a73b5d47e90e92273c539ee5d79cfe4d6703ae"
+    },
+    "source": "Previously studied MIT DS18B20 development board, J1 pad 2.",
+    "stock_KiCad": "10.0.8",
+    "matched_live_selection_and_stock": true,
+    "measurements": {
+      "net": "/SIG",
+      "pads": 3,
+      "segments": 8,
+      "arcs": 0,
+      "vias": 0,
+      "widths": [
+        {
+          "layer": "F.Cu",
+          "width_nm": 300000,
+          "count": 8
+        }
+      ]
+    },
+    "ordinary": {
+      "action": "Net details",
+      "seconds": 0.669,
+      "unsent_draft_preserved": true
+    },
+    "conversation": {
+      "transport": "controlled local test reply",
+      "request": "How many pads and drawn traces are on /SIG, and what width and layer do they use?",
+      "seconds": 1.568,
+      "proposed_command": null
+    },
+    "visible": "/SIG has 3 pads, 8 straight segments, 0 arcs and 0 vias. Drawn track width is 0.30 mm on F.Cu.",
+    "details": {
+      "action": "Show findings",
+      "observed_button": "Hide findings",
+      "observed_detail": "F.Cu · 0.30 mm · 8 drawn",
+      "scope": "Zone fill, connectivity, rule compliance and current capacity need separate checks.",
+      "automation": "A literal wait split across two wrapped lines timed out. The resulting Accessibility readback contained both lines and the Hide findings button. The walkthrough closed normally."
+    },
+    "engineering_jobs": 0,
+    "apply_available": false,
+    "provider_calls": 0,
+    "model_cost_usd": 0,
+    "operator": "Software-operated, 1160 by 720 points, on the prepared Apple silicon Mac.",
+    "launch_to_close_seconds": 55.382,
+    "source_files_unchanged": 4,
+    "manual_CAD_corrections": 0,
+    "schematic_pair": "Fresh new-sheet launch displayed Move controls and Indicator. No job or edit. Its frozen hosted first request was reproduced offline.",
+    "limits": "Drawn pads and tracks only. Configured rules, electrical suitability and routed connectivity were not evaluated. No human or hosted-model outcome."
   }
 }

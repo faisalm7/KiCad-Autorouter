@@ -13,11 +13,12 @@ from autorouter import native_action
 
 INDICATOR = 'schematic.indicator.insert'
 GAP = native_action.PCB_FINISH_GAPS
+NET_INFO = 'pcb.net.inspect'
 PCB_MOVE = native_action.PCB_LABEL
 SCH_MOVE = native_action.SCHEMATIC_LABEL
-OPERATIONS = {'schematic': {INDICATOR, SCH_MOVE}, 'pcb': {GAP, PCB_MOVE}}
+OPERATIONS = {'schematic': {INDICATOR, SCH_MOVE}, 'pcb': {GAP, NET_INFO, PCB_MOVE}}
 TOOLS = {INDICATOR: 'check_indicator', GAP: 'check_selected_gap', PCB_MOVE: 'check_reference_move',
-         SCH_MOVE: 'check_reference_move'}
+         SCH_MOVE: 'check_reference_move', NET_INFO: 'inspect_selected_net'}
 RESISTORS = ((2700, 'CRCW06032K70FKEA'), (3300, 'CRCW06033K30FKEA'))
 SCHEMA = 'copperpath.native-intent/1'
 NUMERIC = {'min_mv', 'max_mv', 'max_ua'}
@@ -59,7 +60,7 @@ def _digest(value):
                                      allow_nan=False).encode()).hexdigest()
 
 
-def _snapshot(context):
+def _snapshot(context, *, local_net_read=False):
     keys = {'editor', 'document', 'instance', 'revision_sha256', 'offered', 'selection'}
     optional = {'page', 'object_counts', 'layer', 'rules_verified', 'libraries_verified',
                 'capture_sha256', 'reviewed_previous_preview', 'answering_current_limit', 'local_net_mentions'}
@@ -80,15 +81,14 @@ def _snapshot(context):
     if selection is not None:
         if (type(selection) is not dict or set(selection) != {'kind', 'name'}
                 or selection['kind'] not in ('net', 'reference') or type(selection['name']) is not str
-                or not re.fullmatch(r'/?[A-Za-z0-9_+.-]{1,32}' if selection['kind'] == 'net' else r'[A-Za-z]+[1-9][0-9]*',
-                                    selection['name']) or len(selection['name']) > 32):
+                or not _selection_name(selection['name'], selection['kind'], local_net_read)):
             raise IntentError('This selection cannot be summarized privately. Choose a named net or reference.')
     for op in offered:
-        if op != INDICATOR and (selection is None or selection['kind'] != ('net' if op == GAP else 'reference')):
+        if op != INDICATOR and (selection is None or selection['kind'] != ('net' if op in (GAP, NET_INFO) else 'reference')):
             raise IntentError('The selected item does not match an offered operation.')
     if 'local_net_mentions' in context:
         names = context['local_net_mentions']
-        if (GAP not in offered or type(names) is not list or len(names) > 256 or
+        if (not {GAP, NET_INFO}.intersection(offered) or type(names) is not list or len(names) > 256 or
                 any(type(n) is not str or not n.isprintable() or not 0 < len(n) <= 1024 for n in names)):
             raise IntentError('The named nets could not be identified. Select the intended net and choose Finish gaps.')
     if 'capture_sha256' in context and (type(context['capture_sha256']) is not str
@@ -134,6 +134,14 @@ def _snapshot(context):
     return facts, _digest([editor, doc, instance])
 
 
+def _selection_name(name, kind, local_net_read):
+    if kind == 'net' and local_net_read:
+        # A KiCad-generated label can be displayed locally without becoming provider input.
+        return bool(name.strip()) and name.isprintable() and len(name.encode()) <= 256
+    pattern = r'/?[A-Za-z0-9_+.-]{1,32}' if kind == 'net' else r'[A-Za-z]+[1-9][0-9]*'
+    return len(name) <= 32 and re.fullmatch(pattern, name) is not None
+
+
 def _prior(previous, session, facts):
     if previous is None:
         return 1, None, {}
@@ -154,8 +162,8 @@ def _prior(previous, session, facts):
     return previous['turn'] + 1, previous['operation'], dict(req)
 
 
-def _turn(context, text, previous):
-    facts, session = _snapshot(context)
+def _turn(context, text, previous, *, local_net_read=False):
+    facts, session = _snapshot(context, local_net_read=local_net_read)
     if (type(text) is not str or not text.strip() or len(text.encode()) > 1024
             or any(not c.isprintable() and c not in '\n\r\t' for c in text)):
         raise IntentError('Enter a short request of up to 1024 UTF-8 bytes.')
@@ -200,6 +208,11 @@ def contract(offered):
     if GAP in offered:
         tools.append(_tool('check_selected_gap', 'Suggest a repair only when the user wants to connect the selected net. '
                            'Distinguish the target from nets to preserve. Clarify conflicting names or unclear intent.',
+                           dict(net=dict(type='string'))))
+    if NET_INFO in offered:
+        tools.append(_tool(TOOLS[NET_INFO], 'Read drawn track widths and layers and count pads, segments, arcs and vias '
+                           'on the selected net of the open board. Use for inspection without edits. Never infer '
+                           'connectivity, rule compliance or electrical suitability from these measurements.',
                            dict(net=dict(type='string'))))
     if any(op in offered for op in (PCB_MOVE, SCH_MOVE)):
         tools.append(_tool('check_reference_move', 'Suggest moving only the selected reference text. Quote the requested '
@@ -390,7 +403,7 @@ _COPPER_WORDS = set('the a an all both my our any its their this selected curren
 _NET_TOKEN = r'[\w+/-]+(?:\.[\w+/-]+)*'
 
 
-def _gap_scope(text, selected, board_mentions):
+def _net_matcher(text, selected, board_mentions):
     names = set(board_mentions) | {selected}
     # Also catch an explicitly named target that does not exist on the captured board.
     folded = {n.casefold() for n in names}
@@ -405,6 +418,20 @@ def _gap_scope(text, selected, board_mentions):
             names.add(label)
     pattern = re.compile(r'(?<![\w/+.-])(?:' + '|'.join(re.escape(n) for n in sorted(names, key=len, reverse=True))
                          + r')(?![\w/+-]|\.\w)', re.I)
+    return names, pattern
+
+
+def _other_net(text, selected, names, pattern):
+    for match in pattern.finditer(text):
+        word = match[0]
+        if word != selected and (word.casefold() != selected.casefold() or word in names
+                                 or sum(n.casefold() == word.casefold() for n in names) > 1):
+            return word if re.fullmatch(r'[/\w.+-]{1,40}', word) else 'another net'
+    return None
+
+
+def _gap_scope(text, selected, board_mentions):
+    names, pattern = _net_matcher(text, selected, board_mentions)
     protected_other = False
     work = []
     for clause in _GAP_CLAUSES.split(text):
@@ -426,13 +453,10 @@ def _gap_scope(text, selected, board_mentions):
             if protects_selected and not nouns & {'copper','track','tracks','trace','traces','route','routes','routing'}:
                 raise _RequirementQuestion('selection', 'This request protects the selected net. Select the net to repair or edit the request.')
             continue
-        for match in pattern.finditer(clause):
-            word = match[0]
-            if word != selected and (word.casefold() != selected.casefold() or word in names
-                                     or sum(n.casefold() == word.casefold() for n in names) > 1):
-                label = word if re.fullmatch(r'[/\w.+-]{1,40}', word) else 'another net'
-                raise _RequirementQuestion('selection', f'The request names {label}, but {selected} is selected. '
-                                           'Select a pad or track on the net to repair, or edit the request.')
+        other = _other_net(clause, selected, names, pattern)
+        if other:
+            raise _RequirementQuestion('selection', f'The request names {other}, but {selected} is selected. '
+                                       'Select a pad or track on the net to repair, or edit the request.')
         work.append(clause)
     action = ' '.join(work)
     if (protected_other and not any(m[0].casefold() == selected.casefold() for m in pattern.finditer(action))
@@ -482,9 +506,34 @@ def _selected_command(op, args, selection, text, board_mentions=()):
     return command, dict(reference=selection['name'], **params)
 
 
-def receive(context, text, name, args, previous=None):
+def _net_observations(data):
+    def count(key, singular):
+        n = data[key]
+        return f"{n} {singular}{'' if n == 1 else 's'}"
+
+    def dimension(nm):
+        whole, fraction = divmod(nm, 1_000_000)
+        return f"{whole}.{str(fraction).zfill(6).rstrip('0').ljust(2, '0')} mm"
+
+    summary = (f"{data['net']} has {count('pads', 'pad')}, {count('segments', 'straight segment')}, "
+               f"{count('arcs', 'arc')} and {count('vias', 'via')}.")
+    rows = data['widths']
+    if len(rows) == 1:
+        summary += f" Drawn track width is {dimension(rows[0]['width_nm'])} on {rows[0]['layer']}."
+    elif rows:
+        summary += f" See findings for all {len(rows)} layer and width combinations."
+    else:
+        summary += ' There are no drawn track segments or arcs on this net.'
+    details = [f"{row['layer']} · {dimension(row['width_nm'])} · {row['count']} drawn"
+               for row in rows]
+    return summary, details
+
+
+def receive(context, text, name, args, previous=None, *, inspect_net=None, local_net_read=False):
     """Validate a single tool call against current native facts. Returns JSON data with no execution authority."""
-    facts, session, turn, prior_op, prior = _turn(context, text, previous)
+    if local_net_read and (name != TOOLS[NET_INFO] or text != 'Inspect the selected net' or previous is not None):
+        raise IntentError('Choose Net details on a current PCB selection.')
+    facts, session, turn, prior_op, prior = _turn(context, text, previous, local_net_read=local_net_read)
     if type(args) is not dict or type(name) is not str:
         raise IntentError('The assistant returned an unsupported decision.')
     op = next((op for op in facts['offered'] if TOOLS[op] == name), None)
@@ -534,6 +583,26 @@ def receive(context, text, name, args, previous=None):
                 command = f'Indicator {req["min_mv"]} {req["max_mv"]} {req["max_ua"]}'
                 summary = (f'Keep the red indicator within {req["max_ua"]/1000:g} mA '
                            f'on a {req["min_mv"]/1000:g}–{req["max_mv"]/1000:g} V DC supply.')
+    elif op == NET_INFO:
+        net = facts['selection']['name']
+        if args != {'net': net} or inspect_net is None:
+            raise IntentError('Inspect the pad or track currently selected in the PCB Editor.')
+        other = None
+        if not local_net_read:
+            names, pattern = _net_matcher(text, net, context.get('local_net_mentions', ()))
+            other = _other_net(text, net, names, pattern)
+        if other:
+            status, pending = 'clarification', 'selection'
+            summary = f'{net} is selected. Select a pad or track on {other} to inspect that net.'
+        else:
+            params = inspect_net()
+            if params['net'] != net:
+                raise ContextChanged('The inspected net changed. Select the intended pad or track again.')
+            summary, details = _net_observations(params)
+            display.extend(details)
+            unknowns = ['These are the drawn pads and tracks in the open editor. Zone fill, connectivity, '
+                        'rule compliance and current capacity need separate checks.']
+            status = 'answered'
     elif op in (GAP, PCB_MOVE, SCH_MOVE):
         try:
             command, params = _selected_command(op, args, facts['selection'], text, context.get('local_net_mentions', ()))
@@ -565,7 +634,7 @@ def receive(context, text, name, args, previous=None):
                  selection=copy.deepcopy(facts['selection']), requirements=dict(req), pending_reason=pending)
     return dict(schema=SCHEMA, status=status, operation=op, summary=summary, facts=display, requirements=dict(req),
                 unknowns=unknowns, parameters=params, command=command, conversation=state,
-                binding_sha256=_digest([context, text, previous, name, args]), requires_editor_approval=True)
+                binding_sha256=_digest([context, text, previous, name, args]), requires_editor_approval=status != 'answered')
 
 
 def make_consent(prepared, **limits):
@@ -574,7 +643,7 @@ def make_consent(prepared, **limits):
 
 
 def ask(context, text, previous=None, *, read_context, credential, consent, ledger_path,
-        cancel_event=None, worker_python=None):
+        cancel_event=None, worker_python=None, inspect_net=None):
     """One charged attempt at most. Caller owns the session’s frozen allowance and exact ledger per turn."""
     from autorouter import hosted_intent as hosted
     original, prior = copy.deepcopy(context), copy.deepcopy(previous)
@@ -590,7 +659,7 @@ def ask(context, text, previous=None, *, read_context, credential, consent, ledg
 
     def evaluate(name, args):
         try:
-            result = receive(original, text, name, args, prior)
+            result = receive(original, text, name, args, prior, inspect_net=inspect_net)
         except IntentError as error:
             refused.append(str(error))  # Fixed local explanations only; never provider-generated prose.
             raise

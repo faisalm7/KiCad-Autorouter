@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
+from itertools import chain
 from math import isqrt
 from pathlib import Path
 import re
@@ -132,6 +133,72 @@ def _walk(tree):
         pending.extend(child for child in row if isinstance(child, list))
 
 
+def _net_codes(tree):
+    codes = {}
+    for row in sexpr.children(tree, 'net'):
+        if (len(row) != 3 or type(row[1]) is not str or not row[1].isdigit()
+                or type(row[2]) is not str or row[1] in codes):
+            raise REFUSE('The saved board has an ambiguous net table.')
+        codes[row[1]] = sexpr.unquote(row[2])
+    if len(set(codes.values())) != len(codes):
+        raise REFUSE('The saved board has duplicate net names.')
+    return codes
+
+
+def _net_assignment(node, codes):
+    fields = sexpr.children(node, 'net')
+    if not fields:
+        return '', None
+    if len(fields) == 1:
+        net = fields[0]
+        if len(net) in (2, 3) and all(isinstance(atom, str) for atom in net[1:]):
+            if len(net) == 2 and net[1].startswith('"'):
+                return sexpr.unquote(net[1]), net[1]
+            if net[1] in codes:
+                if len(net) == 3 and sexpr.unquote(net[2]) != codes[net[1]]:
+                    raise REFUSE('The pad net name differs from its saved net assignment.')
+                return codes[net[1]], net[1]
+    raise REFUSE('A copper item has an unrecognized net assignment.')
+
+
+def inspect_net(tree, selected_id, net):
+    """Measure the named copper on the current capture without checking or editing connectivity."""
+    if (tree[:1] != ['kicad_pcb'] or type(selected_id) is not str
+            or not validation.UUID.fullmatch(selected_id) or not net):
+        raise REFUSE('Select a named pad or straight track in the open PCB.')
+    occurrences = sum(1 for row in _walk(tree) if len(row) == 2 and row[0] == 'uuid'
+                      and isinstance(row[1], str) and sexpr.unquote(row[1]) == selected_id)
+    if occurrences != 1:
+        raise REFUSE('The selected object identity is missing or ambiguous. Select it again.')
+    codes = _net_codes(tree)
+    counts = Counter()
+    widths = Counter()
+    selected = []
+    pads = (pad for fp in sexpr.children(tree, 'footprint') for pad in sexpr.children(fp, 'pad'))
+    routes = (item for item in tree if isinstance(item, list) and item and item[0] in ('segment', 'arc', 'via'))
+    for node in chain(pads, routes):
+        name, _ = _net_assignment(node, codes)
+        kind = node[0]
+        if pcb._value(node, 'uuid') == selected_id:
+            selected.append((kind, name))
+        if name != net:
+            continue
+        counts[kind] += 1
+        if kind in ('segment', 'arc'):
+            layer = pcb._value(node, 'layer')
+            width = _nm(pcb._value(node, 'width'))
+            if not re.fullmatch(r'(?:F|B|In[1-9][0-9]?)\.Cu', layer) or not 0 < width <= 2_000_000_000:
+                raise REFUSE('A drawn track on this net has an unreadable copper layer or width.')
+            widths[layer, width] += 1
+    if len(selected) != 1 or selected[0] not in (('pad', net), ('segment', net)):
+        raise REFUSE('The selected pad or track no longer identifies this net. Select it again.')
+    if len(widths) > 64:
+        raise REFUSE('This net has more than 64 layer and width combinations. Inspect its tracks in KiCad.')
+    return dict(net=net, pads=counts['pad'], segments=counts['segment'], arcs=counts['arc'], vias=counts['via'],
+                widths=[dict(layer=layer, width_nm=width, count=count)
+                        for (layer, width), count in sorted(widths.items())])
+
+
 def _contacts(tree, ctx):
     ids = set()
     for row in _walk(tree):
@@ -148,29 +215,12 @@ def _contacts(tree, ctx):
                 or row[0] == 'teardrops' and sexpr.one(row, 'enabled') != ['enabled', 'no']
                 or row[0] == 'legacy_teardrops' and row != ['legacy_teardrops', 'no']):
             raise REFUSE('Boards with zones, rule areas, net ties or active teardrops need the saved-project workflow.')
-    codes = {}
-    for row in sexpr.children(tree, 'net'):
-        if len(row) != 3 or not row[1].isdigit() or row[1] in codes:
-            raise REFUSE('The saved board has an ambiguous net table.')
-        codes[row[1]] = sexpr.unquote(row[2])
-    if len(set(codes.values())) != len(codes):
-        raise REFUSE('The saved board has duplicate net names.')
+    codes = _net_codes(tree)
     objects = {}
 
     def add(node, fp=None):
         uid = pcb._value(node, 'uuid')
-        net = sexpr.one(node, 'net')
-        atom = None
-        name = ''
-        if net:
-            if len(net) == 2 and net[1].startswith('"'):
-                name, atom = sexpr.unquote(net[1]), net[1]
-            elif len(net) in (2, 3) and net[1] in codes:
-                name, atom = codes[net[1]], net[1]
-                if len(net) == 3 and sexpr.unquote(net[2]) != name:
-                    raise REFUSE('The pad net name differs from its saved net assignment.')
-            else:
-                raise REFUSE('A copper item has an unrecognized net assignment.')
+        name, atom = _net_assignment(node, codes)
         kind = 'track' if node[0] == 'segment' else node[0]
         layers, points, width, pad_radius = frozenset(), (), None, None
         parent = pcb._value(fp, 'uuid') if fp is not None else None

@@ -809,8 +809,11 @@ def _send_proposal(prepared, source, check_context, evaluate, tools, *,
         current, clarification = evaluate(name, arguments)
         if runner.elapsed_time() >= deadline or cancel_event is not None and cancel_event.is_set():
             raise HostedError('Hosted result was cancelled or expired; no proposal was adopted.')
-        ledger.value['outcome'] = ('intent_proposed' if clarification is None else 'request_unsupported'
-                                   if clarification.get('status') == 'unsupported' else 'clarification_received')
+        if clarification is None:
+            ledger.value['outcome'] = 'intent_proposed'
+        else:
+            outcomes = {'unsupported': 'request_unsupported', 'answered': 'inspection_answered'}
+            ledger.value['outcome'] = outcomes.get(clarification.get('status'), 'clarification_received')
         ledger.save()
         # Receipt publication cannot revive stale or cancelled context.
         stage = 'publication'
@@ -828,7 +831,7 @@ def _send_proposal(prepared, source, check_context, evaluate, tools, *,
             metrics['refusal_stage'] = 'post_response_context_changed' if isinstance(exc, stale_error) else stage
         if ledger.value['outcome'] == 'reserved':
             ledger.value['outcome'] = 'transport_unknown'
-        elif ledger.value['outcome'] in ('intent_proposed', 'clarification_received', 'request_unsupported'):
+        elif ledger.value['outcome'] in ('intent_proposed', 'clarification_received', 'request_unsupported', 'inspection_answered'):
             ledger.value['outcome'] = 'response_rejected'
         metrics['wall_seconds'] = runner.elapsed_time() - started
         ledger.value['diagnostics'] = _saved_diagnostics(metrics)

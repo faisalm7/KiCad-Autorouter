@@ -28,6 +28,8 @@ For a conversational request, enable **Ask AI** and describe the circuit. **Revi
 
 In the PCB Editor, select a pad or track on the net you want to connect. Check its name at the top of the Copperpath pane. If a track covers the middle of a pad, click the pad near its edge to select the pad itself. Choose **Finish gaps**, review the highlighted copper and remaining warnings, then choose **Apply copper** to add it. Use **Edit → Undo Copperpath Finish gaps** to undo it. Finish or cancel an active editing operation before starting a repair. If the pane reports a missing or malformed outline, inspect **Edge.Cuts** and run KiCad’s **Design Rules Checker**. A conversational suggestion goes through the same selection and copper checks.
 
+To inspect existing copper, select a named pad or straight track and choose **Net details**. The reply counts pads, straight segments, arcs and vias. **Show findings** lists the drawn widths by layer. Your draft stays in the composer. Use KiCad’s Design Rules Checker to check connections and configured rules.
+
 **Enter** adds a line. **Command+Enter** sends. **Stop** cancels a running check. Editing a request or changing the design retires its preview. Review the draft and send it again. Completed and stopped turns remain in the thread while the editor is open.
 
 For a conversational repair, name the net you selected or say “the selected net.” You can also name copper to keep, as in “Finish the gap on /SIG. Leave GND untouched.” If the pane identifies a different target, select a pad or track on the intended net or edit the message. The ordinary **Finish gaps** button uses the highlighted selection.

@@ -49,7 +49,7 @@
 +            if( m_boardSetupDlg )
 +                return std::optional<COPPERPATH_NATIVE::PCB_CAPTURE>{};
 +
-+            return COPPERPATH_NATIVE::IsPcbRouteRequest( aRequest )
++            return ( aRequest == COPPERPATH_NATIVE::PCB_NET_INSPECTION || COPPERPATH_NATIVE::IsPcbRouteRequest( aRequest ) )
 +                    ? COPPERPATH_NATIVE::CapturePcbRoute( *this, aRequest )
 +                    : COPPERPATH_NATIVE::CapturePcbMove( *this, aRequest );
 +        }, std::move( applyCopperpathMove ), wxEmptyString, /* aInspectOtherBoards */ true,

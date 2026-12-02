@@ -75,6 +75,8 @@ struct MOVE
     }
 };
 
+inline constexpr char PCB_NET_INSPECTION[] = "Inspect the selected net";
+
 inline bool IsPcbRouteRequest( std::string aRequest )
 {
     for( char& c : aRequest )
@@ -169,7 +171,7 @@ public:
         const auto* route = std::get_if<ROUTE>( &aChecked );
         const auto* circuit = std::get_if<INDICATOR>( &aChecked );
         const bool indicatorRequest = IsIndicatorRequest( aNow.request );
-        const bool eligible = ( move && !routeRequest && !indicatorRequest
+        const bool eligible = ( move && !routeRequest && !indicatorRequest && aNow.request != PCB_NET_INSPECTION
                                 && move->selection == aNow.selection && move->IsSmallTranslation() )
                               || ( route && routeRequest && route->selection == aNow.selection && route->IsAdditiveCopper() )
                               || ( circuit && indicatorRequest && circuit->selection == aNow.selection

@@ -176,6 +176,31 @@ class NativeIntent(unittest.TestCase):
                     self.assertNotIn('local_net_mentions', data['editor_facts'])
                     self.assertNotIn('PRIVATE_UNUSED', json.dumps(data))
 
+    def test_inspection_answers_from_local_geometry_without_repair_authority(self):
+        current = editor('pcb', native.NET_INFO, {'kind':'net','name':'/SIG'})
+        current['local_net_mentions'] = ['GND']
+        measured = dict(net='/SIG', pads=3, segments=8, arcs=0, vias=0,
+                        widths=[dict(layer='F.Cu', width_nm=300000, count=8)])
+        tool = native.TOOLS[native.NET_INFO]
+        answer = native.receive(current, 'What widths are drawn here?', tool, {'net':'/SIG'}, inspect_net=lambda:measured)
+        self.assertEqual((answer['status'], answer['command'], answer['requires_editor_approval']), ('answered', None, False))
+        self.assertEqual(answer['parameters'], measured)
+        self.assertIn('0.30 mm on F.Cu', answer['summary'])
+        self.assertIn('current capacity', answer['unknowns'][0])
+        wrong = native.receive(current, 'What width is GND?', tool, {'net':'/SIG'}, inspect_net=lambda:self.fail('wrong net'))
+        self.assertEqual((wrong['status'], wrong['command']), ('clarification', None))
+        with self.assertRaises(native.IntentError):
+            native.receive(current, 'Read it.', tool, {'net':'other'}, inspect_net=lambda:measured)
+        with self.assertRaises(native.IntentError):
+            native.receive(current, 'Finish gaps', 'check_selected_gap', {'net':'/SIG'})
+        name = 'Net-(D1-A)'
+        current['selection']['name'] = name
+        generated = native.receive(current, 'Inspect the selected net', tool, {'net':name}, local_net_read=True,
+                                   inspect_net=lambda:dict(measured, net=name))
+        self.assertEqual(generated['status'], 'answered')
+        with self.assertRaises(native.IntentError):
+            native.prepare(current, 'Inspect this one.')
+
     def test_projection_and_two_turn_bound(self):
         self.ctx.update(page='A5',object_counts=dict(symbols=4,wires=8),libraries_verified=True)
         packet = native.prepare(self.ctx, self.text)
@@ -201,7 +226,7 @@ class NativeIntent(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
             self.ctx['document'] = str(root / 'immutable/Example.kicad_sch')
-            def send(ledger, *, mutate=False, name='check_indicator', args=None):
+            def send(ledger, *, mutate=False, name='check_indicator', args=None, inspect_net=None):
                 prepared = native.prepare(self.ctx,self.text)
                 consent = native.make_consent(prepared, ledger_path=ledger)
                 consent['approved'] = True
@@ -219,7 +244,7 @@ class NativeIntent(unittest.TestCase):
                 with patch.object(hosted,'_run_worker',side_effect=transport) as mock:
                     try:
                         return native.ask(self.ctx,self.text,read_context=lambda:live,credential=fixture_key,consent=consent,
-                                          ledger_path=ledger,worker_python=sys.executable)
+                                          ledger_path=ledger,worker_python=sys.executable,inspect_net=inspect_net)
                     finally:
                         self.assertLessEqual(mock.call_count, 1)
             ledger = root/'first.json'
@@ -234,6 +259,13 @@ class NativeIntent(unittest.TestCase):
             fail = send(root/'unsupported.json',name='unsupported_native_request',args={'reason':'electrical'})
             self.assertEqual(fail['turn']['status'], 'unsupported')
             self.assertEqual(json.loads((root/'unsupported.json').read_bytes())['outcome'],'request_unsupported')
+            self.ctx = editor('pcb', native.NET_INFO, {'kind':'net','name':'/SIG'})
+            self.ctx['document'] = str(root/'immutable/Example.kicad_pcb')
+            self.text = 'What tracks are on the selected net?'
+            reading = send(root/'inspection.json',name='inspect_selected_net',args={'net':'/SIG'},
+                           inspect_net=lambda:dict(net='/SIG', pads=1, segments=0, arcs=0, vias=0, widths=[]))
+            self.assertIn('no drawn track',reading['turn']['summary'])
+            self.assertEqual(json.loads((root/'inspection.json').read_bytes())['outcome'],'inspection_answered')
             for saved in root.iterdir():
                 self.assertNotIn(fixture_key,saved.read_text())
 

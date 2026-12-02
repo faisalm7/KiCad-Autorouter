@@ -76,6 +76,12 @@ int main()
     net.request = "Finish gaps on the selected net";
     const ROUTE copper{ net.selection, "/SIG", { { "96782001-192b-4624-b3ce-dd35c50552fe",
                         "F.Cu", { 2000000, 2000000 }, { 2000000, 4000000 }, 300000 } } };
+    REVISION read = net;
+    read.request = PCB_NET_INSPECTION;
+    ticket = review.Begin( read );
+    assert( !review.Receive( ticket, read, checked ) && !review.ApproveEdit( read ) );
+    ticket = review.Begin( read );
+    assert( !review.Receive( ticket, read, copper ) && !review.ApproveEdit( read ) );
     ticket = review.Begin( net );
     assert( !review.Receive( ticket, net, checked ) );
     ticket = review.Begin( captured );
