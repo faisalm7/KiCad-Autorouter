@@ -235,5 +235,27 @@
     "hosted_attempts": 0,
     "cost_usd": 0,
     "scope": "Stock findings must identify added copper. Ambiguous measurements remain unreported. A local response does not establish that a hosted model selects the correct tool."
+  },
+  "changed_net_recovery": {
+    "starting_commit": "5cb595f00928e4171f84ff6e963dc2274b61bd56",
+    "edition_sha256": "685578f68ec611881a74488db2341be6344f76556aa2841dbea14f61cfef08a9",
+    "task": "Continue a PCB conversation after selecting a different net. Inspect the new net locally, then return to the original conversation.",
+    "before": "The earlier read-only question displayed Routing refused. No routing had started.",
+    "result": "The native reply named both nets and offered Inspect selected net. The invitation expired when the pad changed. A fresh invitation displayed the selected pad and track measurements. Returning to the earlier net preserved its first controlled reply for an unsent preparation.",
+    "observations": {
+      "original": "/RETURN has 2 pads, 0 straight segments, 0 arcs and 0 vias. There are no drawn track segments or arcs on this net.",
+      "new": "/VIN+ has 2 pads, 2 straight segments, 0 arcs and 0 vias. Drawn track width is 0.30 mm on F.Cu."
+    },
+    "changed_net_notice_seconds": 0.647,
+    "local_read_seconds": 0.602,
+    "launch_through_close_seconds": 43.422,
+    "operator_actions": "One click on Inspect selected net after the notice. The walkthrough also exercised withdrawal, reselection and Discard on the returned preparation.",
+    "engineering_jobs": 0,
+    "manual_cad_corrections": 0,
+    "source_files_preserved": true,
+    "controlled_replies": 1,
+    "hosted_calls": 0,
+    "model_cost_usd": 0,
+    "limit": "PCB pad or straight track on a named net. Model interpretation was simulated. Human usability has not been measured."
   }
 }

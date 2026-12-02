@@ -27,7 +27,7 @@ class CONVERSATION_VIEW : public wxScrolledWindow
 public:
     using ID = std::uint64_t;
     enum ACTION : unsigned { APPLY = 1, DISCARD = 2, VERIFY = 4, SAVE = 8, REVISE = 16, CONSENT = 32,
-                             REVEAL = 64, SHOW_COPY = 128, WORKING_COPY = 256 };
+                             REVEAL = 64, SHOW_COPY = 128, WORKING_COPY = 256, READ_NET = 512 };
     using HANDLER = std::function<void( ID, ACTION )>;
 
     CONVERSATION_VIEW( wxWindow* aParent, HANDLER aHandler ) :
@@ -322,11 +322,11 @@ private:
         int      m_width = -1;
     };
 
-    inline static constexpr std::array<ACTION, 9> ACTIONS{
-        APPLY, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL };
+    inline static constexpr std::array<ACTION, 10> ACTIONS{
+        APPLY, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET };
     inline static constexpr std::array<const char*, ACTIONS.size()> LABELS{
         "Apply move", "Edit request", "Save working copy…", "Discard", "Show in Finder", "Save project copy…",
-        "Verify after Undo or Redo", "Review request…", "Show working folder" };
+        "Verify after Undo or Redo", "Review request…", "Show working folder", "Inspect selected net" };
 
     struct TURN
     {

@@ -372,6 +372,11 @@ public:
                      bool restoreDraft = true )
     {
         m_thread->RemoveAction( m_turn, CONVERSATION_VIEW::WORKING_COPY );
+        if( !m_inspectSelection.is_null() )
+        {
+            m_thread->RemoveAction( m_turn, CONVERSATION_VIEW::READ_NET );
+            m_inspectSelection = nullptr;
+        }
         Retire( wxS( "Needs a fresh check" ), reason, restoreDraft );
     }
 
@@ -457,6 +462,7 @@ public:
         m_turnRefusal = nullptr;
         m_changedDocument = true;
         m_previous = nullptr;
+        m_previousNet.clear();
         m_netReadTurn = 0;
         m_turnNetRead = nullptr;
         ForgetKey( m_privateKey );
@@ -632,7 +638,9 @@ private:
         }
         else if( id == m_turn && !m_pid && IsEnabled() && m_enabled )
         {
-            if( action == CONVERSATION_VIEW::WORKING_COPY )
+            if( action == CONVERSATION_VIEW::READ_NET && !m_inspectSelection.is_null() )
+                StartAssistant( true, m_inspectSelection );
+            else if( action == CONVERSATION_VIEW::WORKING_COPY )
             {
                 if( CanCopyRefusedRoute() )
                     m_save();
@@ -1337,6 +1345,7 @@ private:
             m_thread->Reply( m_jobTurn, expired ? wxS( "Check timed out" )
                     : code == REVIEW_HELD_EXIT ? wxS( "Check paused" )
                     : m_phase == "inspect" ? wxS( "Inspection unavailable" )
+                    : !m_phase.empty() ? wxS( "Request needs attention" )
                     : IsPcbRouteRequest( m_command ) ? wxS( "Routing refused" ) : wxS( "Move refused" ),
                     status, details,
                     CONVERSATION_VIEW::REVISE | ( offerCopy ? CONVERSATION_VIEW::WORKING_COPY : 0 ) );
@@ -1511,7 +1520,7 @@ private:
         return record;
     }
 
-    void StartAssistant( bool localRead = false )
+    void StartAssistant( bool localRead = false, nlohmann::json expectedSelection = nullptr )
     {
         if( !m_enabled || m_pid || !IsEnabled() || ( localRead && ( !m_hasRouteSelection || m_planVisible ) ) ) return;
         const wxString text = localRead ? wxString::FromUTF8( PCB_NET_INSPECTION ) : m_request->GetValue();
@@ -1569,8 +1578,29 @@ private:
                           : wxS( "Select a supported pad, track or reference, or open a single schematic sheet." ) );
                 return;
             }
+            const auto record = AssistantRecord( *captured );
+            const auto& identity = record.at( "identity" );
+            if( !expectedSelection.is_null() && expectedSelection != identity )
+            {
+                RefuseTurn( wxS( "The selection changed before inspection. Choose Net details for the current pad or track." ) );
+                return;
+            }
             if( !localRead ) m_request->ChangeValue( {} );
-            Dispatch( *captured, AssistantRecord( *captured ).dump() );
+            if( !localRead && m_hasRouteSelection && !m_previousNet.empty() && captured->reference != m_previousNet )
+            {
+                m_gate.Invalidate();
+                m_phase.clear();
+                m_inspectSelection = identity;
+                m_inspectSelection["operation"] = "pcb.net.inspect";
+                m_thread->Reply( m_turn, wxS( "Different net selected" ),
+                    wxS( "The earlier request was about " ) + wxString::FromUTF8( m_previousNet )
+                    + wxS( ". You selected " ) + wxString::FromUTF8( captured->reference )
+                    + wxS( ". Inspect this net locally, or reselect the earlier net to continue that conversation." ),
+                    {}, CONVERSATION_VIEW::READ_NET );
+                UpdateComposer();
+                return;
+            }
+            Dispatch( *captured, record.dump() );
         }
         catch( const CAPTURE_REFUSAL& e ) { RefuseTurn( wxString::FromUTF8( e.what() ) ); }
         catch( const std::exception& ) { RefuseTurn( wxS( "The current editor facts could not be captured. Check the design and try again." ) ); }
@@ -1681,7 +1711,11 @@ private:
             || ( !answered && decision.at( "status" ) != "proposed" && decision.at( "status" ) != "clarification"
                  && decision.at( "status" ) != "unsupported" ) )
             throw std::runtime_error( "invalid assistant decision" );
-        if( !localRead ) m_previous = link;
+        if( !localRead )
+        {
+            m_previous = link;
+            m_previousNet = !IsSchematic() && m_hasRouteSelection ? fresh.reference : std::string();
+        }
         m_currentQuestionTurn = decision.at( "status" ) == "clarification" ? m_turn : 0;
         m_phase.clear();
         m_gate.Invalidate();
@@ -1835,10 +1869,11 @@ private:
     CONVERSATION_VIEW::ID m_handoffTurn = 0;
     bool m_turnHandoff = false;
     wxString            m_provider, m_understood, m_intentDetails, m_disclosure;
-    std::string         m_privateKey, m_jobRequest, m_phase;
+    std::string         m_privateKey, m_jobRequest, m_phase, m_previousNet;
     std::chrono::steady_clock::time_point m_keyExpires{};
     nlohmann::json      m_previous = nullptr, m_prepared = nullptr;
     nlohmann::json      m_netRead = nullptr, m_turnNetRead = nullptr;
+    nlohmann::json      m_inspectSelection = nullptr;
     nlohmann::json      m_refusalLink = nullptr, m_turnRefusal = nullptr;
     nlohmann::json      m_requiredCopper = nlohmann::json::object();
     const wxString      m_fieldCommand;
