@@ -178,17 +178,16 @@ def _sources(project_files, board_name, before, candidate):
     return files
 
 
-def shipped_library_files(support, table, identifiers):
-    """Resolve part IDs only through the pinned KiCad library table and its stock directory."""
+def shipped_library_resolver(support, table):
+    """Open one pinned table for an inspection. Each requested part must resolve in stock resources."""
     directory, variable = {'fp-lib-table': ('footprints', 'KICAD10_FOOTPRINT_DIR'),
                            'sym-lib-table': ('symbols', 'KICAD10_SYMBOL_DIR')}[table]
-    resources = {}
     raw = provenance.read_bytes(support / 'template' / table, 128 * 1024)
     if _digest(raw) != TABLES[table]:
         raise ValueError('The shipped KiCad library table differs from its validation binding.')
     entries = {sexpr.unquote(sexpr.one(lib, 'name')[1]): sexpr.unquote(sexpr.one(lib, 'uri')[1])
                for lib in sexpr.children(sexpr.parse(raw.decode()), 'lib')}
-    for key in set(identifiers):
+    def resolve(key):
         parts = sexpr.unquote(key).split(':')
         if (len(parts) != 2 or any(not p or p in ('.', '..') or '/' in p or '\\' in p
                                   or not p.isprintable() for p in parts)):
@@ -203,10 +202,16 @@ def shipped_library_files(support, table, identifiers):
         relative = Path(directory) / filename
         if directory == 'footprints':
             relative /= part + '.kicad_mod'
-        resources[str(relative)] = support / relative
-    if any(not path.is_file() for path in resources.values()):
-        raise ValueError('A referenced symbol or footprint is missing from the installed KiCad libraries.')
-    return raw, resources
+        path = support / relative
+        if not path.is_file():
+            raise ValueError('A referenced symbol or footprint is missing from the installed KiCad libraries.')
+        return str(relative), path
+    return raw, resolve
+
+
+def shipped_library_files(support, table, identifiers):
+    raw, resolve = shipped_library_resolver(support, table)
+    return raw, dict(resolve(key) for key in sorted(set(identifiers)))
 
 
 def _resource_files(support, before, sheet):

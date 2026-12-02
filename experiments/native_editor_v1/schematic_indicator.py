@@ -322,6 +322,25 @@ def native_observation(sheet, source, netlist, erc):
     return {'terminals': len(terminals), 'graph': {net: sorted(pins) for net, pins in nets.items()}, 'erc': report}
 
 
+def existing_library_review(support, board_parts, schematic_parts):
+    """Identify the original parts that a subsequent PCB library check cannot resolve."""
+    issues = []
+    symbols = {ref:part['lib_id'] for ref,part in schematic_parts.items()}
+    for kind,table,parts in (('footprint','fp-lib-table',board_parts),('symbol','sym-lib-table',symbols)):
+        _, resolve = pcb_label_validation.shipped_library_resolver(support,table)
+        groups = {}
+        for ref,key in parts.items():
+            groups.setdefault(key,[]).append(ref)
+        for key,refs in sorted(groups.items()):
+            try:
+                resolve(key)
+            except ValueError:
+                issues.append(dict(kind=kind, part=key, references=sorted(refs)))
+    different = {ref:dict(pcb=key,schematic=schematic_parts[ref]['footprint'])
+                 for ref,key in board_parts.items() if key != schematic_parts[ref]['footprint']}
+    return dict(unresolved=issues, different_assignments=different)
+
+
 def pcb_handoff(support, plan, native, netlist, original, document, board):
     """Read the six actual library pads and distinguish the existing PCB from pending transfer."""
     previous = native['source']['observation']
@@ -360,6 +379,7 @@ def pcb_handoff(support, plan, native, netlist, original, document, board):
         files[relative] = sha(raw)
     missing_sheet_fields = {}
     unqualified_footprints = []
+    library_review = None
     if board is None:
         state = 'no_board'
         guidance = ('After saving the project copy, open its .kicad_pro in KiCad Manager. Open PCB Editor '
@@ -375,8 +395,10 @@ def pcb_handoff(support, plan, native, netlist, original, document, board):
                 'The existing PCB pad assignments differ from the source schematic. Reconcile the board before transfer.')
         state = 'pending_transfer'
         guidance = 'The existing PCB keeps its original pads. These three footprints still need to be transferred and placed.'
+        board_parts = {}
         for item in sexpr.children(tree, 'footprint'):
             ref = fields._properties(item)['Reference']
+            board_parts[ref] = fields._atom(item[1], 'PCB footprint')
             missing = [name for name in ('sheetname', 'sheetfile')
                        if sexpr.one(item, name) is None or not fields._single(item, name)]
             if missing:
@@ -386,11 +408,18 @@ def pcb_handoff(support, plan, native, netlist, original, document, board):
         if missing_sheet_fields:
             guidance += ('\nReview changes to existing parts in KiCad’s update preview. Sheet information is '
                          'missing on ' + ', '.join(sorted(missing_sheet_fields)) + '.')
-        if unqualified_footprints:
-            guidance += '\nThe footprint assignments on ' + ', '.join(sorted(unqualified_footprints)) + ' omit the library name.'
+        library_review = existing_library_review(support,board_parts,originals)
+        if library_review['unresolved']:
+            guidance += ('\nKeep the checked schematic. For a PCB update in KiCad, verify the existing parts against '
+                         'their original libraries. Copperpath’s PCB check requires the shipped KiCad libraries.')
+            for issue in library_review['unresolved']:
+                reason = 'library name missing' if ':' not in issue['part'] else 'unavailable in the shipped libraries'
+                guidance += f"\n{', '.join(issue['references'])} · {issue['kind']} {issue['part']} · {reason}."
+        for ref,part in library_review['different_assignments'].items():
+            guidance += f"\n{ref} uses {part['pcb']} on the PCB and {part['schematic']} in the schematic. Review which footprint to retain."
     return dict(status=state, guidance=guidance, parts=parts, library_files_sha256=files,
                 existing_missing_sheet_fields=missing_sheet_fields,
-                existing_unqualified_footprints=sorted(unqualified_footprints))
+                existing_unqualified_footprints=sorted(unqualified_footprints), existing_library_review=library_review)
 
 
 def verify_native(before, after, plan):
@@ -466,6 +495,12 @@ def check_indicator(job, config, document, cli, lane, block_path):
             board_summary = 'All six pins match footprint pads.'
             if handoff['status'] == 'no_board':
                 board_summary += ' This project does not have a PCB yet.'
+            elif handoff['existing_library_review']['unresolved']:
+                affected = {ref for item in handoff['existing_library_review']['unresolved'] for ref in item['references']}
+                noun = 'part' if len(affected) == 1 else 'parts'
+                board_summary += f' PCB transfer is held. Check the original libraries for {len(affected)} existing {noun}.'
+            elif handoff['existing_library_review']['different_assignments']:
+                board_summary += ' PCB transfer needs review. Existing footprint assignments differ between the PCB and schematic.'
             elif handoff['existing_missing_sheet_fields'] or handoff['existing_unqualified_footprints']:
                 board_summary += ' Review the existing parts before updating the PCB.'
             board_details = '\n'.join(

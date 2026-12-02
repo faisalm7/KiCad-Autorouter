@@ -1,5 +1,7 @@
 # Current state
 
+**The schematic pane identifies what holds up a PCB update.** On the occupied indicator example, **Show findings** listed six existing parts with missing footprint library names and their two unavailable symbol libraries. The separate staging check added J7, R1 and D1 and preserved every original board node. Stock KiCad confirmed 14 terminal assignments, zero schematic-parity findings, five unrouted connections and one board warning. PCB delivery remains held. [Installed review and readback](evidence/native-assistant-circuit-001.json)
+
 **Use the width just shown.** The installed PCB pane measured eight 0.30 mm tracks on the selected net in 2.21 seconds. A follow-up request used that reading to produce a checked preview in 10.46 seconds. Discard preserved the original project. A separate check withdrew an ordinary reading after another turn superseded it. Both checks used controlled replies. [Installed results](evidence/native-assistant-circuit-001.json)
 
 **A repair now honors the requested copper dimensions.** The installed PCB Editor refused a 0.20 mm trace because the current settings called for 0.30 mm. A revised 0.30 mm F.Cu request closed the selected gap, preserved all 26 existing copper items and kept ten warnings visible. Apply, native Undo and Redo worked. The two conversation turns used controlled replies. [Installed results](evidence/native-assistant-circuit-001.json)

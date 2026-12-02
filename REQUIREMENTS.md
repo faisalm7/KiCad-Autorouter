@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Show existing-board transfer restrictions before layout.** The installed indicator review now names affected references and missing library resources. The occupied-board staging check preserved the original geometry, copper, zones and footprint associations. Copperpath still requires qualifying libraries and a checked physical layout before PCB delivery. [Evidence](evidence/native-assistant-circuit-001.json)
+
 **Ground follow-ups in the visible measurement.** The native PCB pane binds an ordinary or conversational inspection to the selected object, unsaved revision and saved inputs. The installed workflow carried a 0.30 mm requirement into the actual checked copper and withdrew a superseded reading. Worker controls covered several drawn widths, absent tracks, changed revisions and forged receipts. Live-model interpretation remains unverified for this task. [Evidence](evidence/native-assistant-circuit-001.json)
 
 **Bind a requested trace width and layer through approval.** A matching two-turn PCB request reached native Apply, Undo and Redo. A mismatching width had no candidate to approve. Installed preflight also refused the wrong active layer and requested separate review for extra clearance. Geometry, current capacity and configured DRC remain distinct checks. [Request and copper readback](evidence/native-assistant-circuit-001.json)

@@ -959,5 +959,126 @@
     "provider_requests": 0,
     "model_cost_usd": 0,
     "human_usability_or_live_inference": "unverified"
+  },
+  "native_occupied_footprint_staging": {
+    "scope": "One owned occupied project on this Mac, stock KiCad 10.0.8 and the installed Copperpath Schematic Editor. The staged board was a disposable engineering check.",
+    "edition_sha256": "1dae96de09220d43e667b6bdf3723d3ef31e23011c54ea802d4ee2081846a86a",
+    "stock_update_preview": {
+      "stock_input_unchanged": true,
+      "actions_identical_to_frozen_preview": true,
+      "additions": [
+        "J7",
+        "R1",
+        "D1"
+      ],
+      "original_sheet_parameter_updates": 12,
+      "warnings": 6,
+      "errors": 0
+    },
+    "extracted_additions": {
+      "parts": [
+        "J7",
+        "R1",
+        "D1"
+      ],
+      "new_pad_assignments": {
+        "D1": {
+          "1": "/RETURN",
+          "2": "/LED_A"
+        },
+        "J7": {
+          "1": "/VIN+",
+          "2": "/RETURN"
+        },
+        "R1": {
+          "1": "/VIN+",
+          "2": "/LED_A"
+        }
+      },
+      "all_original_board_nodes_preserved": true,
+      "source_board_recovered_byte_for_byte": true,
+      "candidate_sha256": "fac8970e105d12219795ce538b4bcf5fbb79b539648f11c70e4466140b628d99",
+      "existing_copper": "Original KEEP track and zone retained."
+    },
+    "independent_stock_checks": {
+      "nets": 7,
+      "terminals": 14,
+      "erc": "7 nets · 14 terminals · 0 errors · 12 warnings · 0 exclusions · 4 ERC checks disabled in project",
+      "source_drc": {
+        "schematic_parity": {
+          "missing_footprint / error": 3
+        },
+        "unconnected_items": {
+          "unconnected_items / error": 2
+        },
+        "violations": {
+          "text_height / warning": 1
+        }
+      },
+      "staged_drc": {
+        "schematic_parity": {},
+        "unconnected_items": {
+          "unconnected_items / error": 5
+        },
+        "violations": {
+          "text_height / warning": 1
+        }
+      },
+      "configured_ignored_drc_checks": 2
+    },
+    "installed_review": {
+      "controls": "Indicator…; Show findings; Discard. Software-operated at 1160 × 720.",
+      "visible_summary": "R1 uses 3.3 kΩ ±1%. Worst-case current is 1.607 mA. 7 nets · 14 terminals · 0 errors · 12 warnings · 0 exclusions · 4 ERC checks disabled in project.\nAll six pins match footprint pads. PCB transfer is held. Check the original libraries for 6 existing parts.",
+      "existing_library_review": {
+        "unresolved": [
+          {
+            "kind": "footprint",
+            "part": "owned1007_transport_terminal",
+            "references": [
+              "J3",
+              "J4",
+              "J5",
+              "J6"
+            ]
+          },
+          {
+            "kind": "footprint",
+            "part": "owned_placement_dual",
+            "references": [
+              "J1",
+              "J2"
+            ]
+          },
+          {
+            "kind": "symbol",
+            "part": "OwnedPlacement:Dual",
+            "references": [
+              "J1",
+              "J2"
+            ]
+          },
+          {
+            "kind": "symbol",
+            "part": "OwnedTransport:Terminal",
+            "references": [
+              "J3",
+              "J4",
+              "J5",
+              "J6"
+            ]
+          }
+        ],
+        "different_assignments": {}
+      },
+      "source_preserved": true,
+      "operator_decision": "Discard schematic preview"
+    },
+    "eligible_pcb_regression": {
+      "check": "Installed checker resolved the same resources as the earlier native DS18B20 result.",
+      "matched_tables": 2,
+      "matched_files": 8
+    },
+    "outcome": "Checked schematic remains available. The occupied PCB fails Copperpath library admission. The stock diagnostic left five open connections and one text-height warning. The staged board was not placed, routed, accepted or delivered.",
+    "provider_requests": 0
   }
 }
