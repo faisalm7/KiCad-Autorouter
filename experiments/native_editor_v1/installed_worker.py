@@ -52,14 +52,66 @@ def source_files(board):
     return files
 
 
-def schematic_files(sheet):
+def _match_project_root(sheet, tree, project_bytes):
+    message = 'Copperpath could not match this project to one root sheet. Choose the intended .kicad_sch file directly.'
+    try:
+        settings = json.loads(project_bytes, object_pairs_hook=provenance._strict_object)
+        identity = sexpr.one(tree, 'uuid')
+    except ValueError:
+        raise native_action.SelectionRefusal(message) from None
+    if (not isinstance(settings, dict) or not identity or len(identity) != 2
+            or not isinstance(identity[1], str)):
+        raise native_action.SelectionRefusal(message)
+    root = sexpr.unquote(identity[1])
+    nil = '00000000-0000-0000-0000-000000000000'
+    if (not re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', root)
+            or root == nil):
+        raise native_action.SelectionRefusal(message)
+    if settings.get('boards', []) != []:
+        raise native_action.SelectionRefusal('This project declares a PCB. Choose its saved PCB file directly.')
+    project_name = sheet.with_suffix('.kicad_pro').name
+    meta = settings.get('meta', {})
+    schematic = settings.get('schematic', {})
+    if not isinstance(meta, dict) or meta.get('filename', project_name) != project_name or not isinstance(schematic, dict):
+        raise native_action.SelectionRefusal(message)
+    declared = schematic.get('top_level_sheets', [])
+    instances = settings.get('sheets', [])
+    if not isinstance(declared, list) or not isinstance(instances, list) or not (declared or instances):
+        raise native_action.SelectionRefusal(message)
+    if instances and (len(instances) != 1 or not isinstance(instances[0], list)
+                      or len(instances[0]) != 2 or instances[0][0] != root or not isinstance(instances[0][1], str)):
+        raise native_action.SelectionRefusal(message)
+    if 'top_level_sheets' in schematic:
+        if len(declared) != 1 or not isinstance(declared[0], dict) or declared[0].get('filename') != sheet.name:
+            raise native_action.SelectionRefusal(message)
+        recorded = declared[0].get('uuid')
+        if recorded != root and not (recorded == nil and instances):
+            raise native_action.SelectionRefusal(message)
+
+
+def schematic_files(sheet, *, project_sheet=False):
     provenance.canonical(sheet)
     if sheet.suffix != '.kicad_sch' or not sheet.stem or not sheet.name.isprintable():
         raise native_action.SelectionRefusal('Choose the saved root schematic and its matching KiCad project.')
     if any(os.path.lexists(sheet.parent/name) for name in ('sym-lib-table', 'fp-lib-table', 'design-block-lib-table')) or os.path.lexists(sheet.with_suffix('.kicad_dru')):
         raise native_action.SelectionRefusal('This schematic uses a project library table or custom board rules. Their transfer needs a separate check.')
-    files = {p.name: provenance.read_bytes(p, MAX_INPUT) for p in (sheet, sheet.with_suffix('.kicad_pro'))}
     board = sheet.with_suffix('.kicad_pcb')
+    if project_sheet:
+        # A board entry or its active lock cannot turn a refused PCB into a schematic fallback.
+        project = sheet.with_suffix('.kicad_pro')
+        legacy = board.with_suffix('.brd')
+        locks = [path.with_name('~' + path.name + '.lck') for path in (board, legacy, sheet, project)]
+        for entry in (board, legacy, *locks):
+            try:
+                entry.lstat()
+            except FileNotFoundError:
+                continue
+            if entry in locks:
+                raise native_action.SelectionRefusal('This project has an editor lock. Close the other KiCad editor before opening a working copy.')
+            if entry == legacy:
+                raise native_action.SelectionRefusal('This project has a legacy PCB. Open the board in KiCad to review it.')
+            raise native_action.SelectionRefusal('A PCB appeared while the project was opening. Choose the project again.')
+    files = {p.name: provenance.read_bytes(p, MAX_INPUT) for p in (sheet, sheet.with_suffix('.kicad_pro'))}
     if os.path.lexists(board):
         files[board.name] = provenance.read_bytes(board, MAX_INPUT)
     view=sheet.with_suffix('.kicad_prl')
@@ -71,6 +123,10 @@ def schematic_files(sheet):
     tree = sexpr.parse(files[sheet.name].decode('utf-8'))
     if tree[0] != 'kicad_sch' or sexpr.children(tree, 'sheet'):
         raise native_action.SelectionRefusal('Choose a single root sheet. Hierarchical indicator placement still needs sheet-instance checks.')
+    if project_sheet:
+        if board.name in files:
+            raise native_action.SelectionRefusal('A PCB appeared while the project was opening. Choose the project again.')
+        _match_project_root(sheet, tree, files[sheet.with_suffix('.kicad_pro').name])
     return files
 
 

@@ -102,7 +102,7 @@
         [NSApp activateIgnoringOtherApps:YES];
         NSAlert *welcome = [NSAlert new];
         welcome.messageText = @"Open a design in Copperpath";
-        welcome.informativeText = @"Open a PCB to inspect its copper, or choose a schematic to work on a separate copy. A new sheet starts an empty indicator project.";
+        welcome.informativeText = @"Choose an existing KiCad project to open its board or schematic. New schematic starts an empty project.";
         [welcome addButtonWithTitle:@"Choose a design…"];
         [welcome addButtonWithTitle:@"New schematic"];
         [welcome addButtonWithTitle:@"Try the example"];
@@ -111,7 +111,7 @@
         if (choice == NSAlertFirstButtonReturn) {
             NSOpenPanel *panel = [NSOpenPanel openPanel];
             panel.title = @"Choose a KiCad design";
-            panel.message = @"Open a project or PCB for routing. Choose a schematic file for a schematic working copy.";
+            panel.message = @"A project with a PCB opens the board. A schematic-only project opens its root sheet in a separate working copy. You can also choose the PCB or schematic file directly.";
             panel.prompt = @"Open project";
             panel.canChooseDirectories = NO;
             panel.allowsMultipleSelection = NO;

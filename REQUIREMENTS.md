@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Continue a new design before it has a board.** The installed project picker recognizes a uniquely bound root sheet when the PCB is absent. It reopened the checked power-indicator project in the native Schematic Editor on the prepared Mac. Locked or ambiguous inputs remain refused. Independent-machine installation is a separate gate. [Installed result](evidence/native-assistant-circuit-001.json)
+
 **Ground schematic answers in the open design.** Two flat schematics have installed readings for a selected two-pin resistor. On the licensed DS18B20 sheet the answer followed an unsaved Value change, matched five peer terminals on the original PCB and kept all five source files intact. An offline attempt to insert a circuit in the read-only session stayed blocked. General electrical interpretation and the native live-model follow-up require separate evidence. [Installed results](evidence/native-assistant-circuit-001.json)
 
 **Ground route explanations in native evidence.** Ordinary findings and one controlled in-editor conversation recovered the implicated crossing and candidate clearance from stock KiCad. Separate checks refused changed receipts, geometry and selections. A real hosted model choosing this read-only tool remains untested. [Observation and scope](evidence/native-indicator-practice-board-001.json)

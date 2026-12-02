@@ -11,6 +11,66 @@ from experiments.native_editor_v1 import native_examples as examples
 
 
 class NativeExampleEntry(unittest.TestCase):
+    def test_schematic_only_project_dispatch_and_competing_board_entries(self):
+        from experiments.native_editor_v1 import installed_entry as entry
+        with tempfile.TemporaryDirectory() as temp:
+            project = Path(temp).resolve() / 'Instrument.kicad_pro'
+            sheet, board = (project.with_suffix(suffix) for suffix in ('.kicad_sch', '.kicad_pcb'))
+            with self.assertRaisesRegex(ValueError, 'no matching PCB or root schematic'):
+                entry.project_document(project)
+            files = entry.blank_project(sheet, b'{"meta":{},"schematic":{}}')
+            for name, raw in files.items():
+                (project.parent / name).write_bytes(raw)
+            self.assertEqual(entry.project_document(project), sheet)
+            self.assertEqual(entry.worker.schematic_files(sheet, project_sheet=True), files)
+            self.assertEqual(entry.project_document(board), board)
+            for member in (board.with_suffix('.brd'), *(p.with_name('~' + p.name + '.lck') for p in (board, sheet, project))):
+                with self.subTest(member=member.name):
+                    member.touch()
+                    with self.assertRaisesRegex(ValueError, 'legacy PCB|editor lock'):
+                        entry.worker.schematic_files(sheet, project_sheet=True)
+                    member.unlink()
+            for dangling in (False, True):
+                if dangling:
+                    board.symlink_to(project.parent / 'missing-board')
+                else:
+                    board.write_bytes(b'invalid PCB')
+                self.assertEqual(entry.project_document(project), board)
+                with self.assertRaisesRegex(ValueError, 'PCB appeared'):
+                    entry.worker.schematic_files(sheet, project_sheet=True)
+                board.unlink()
+            with patch.object(Path, 'lstat', side_effect=PermissionError('denied')):
+                with self.assertRaises(PermissionError):
+                    entry.project_document(project)
+
+    def test_schematic_only_project_requires_a_positive_consistent_root_identity(self):
+        from experiments.native_editor_v1 import installed_entry as entry
+        with tempfile.TemporaryDirectory() as temp:
+            sheet = Path(temp).resolve() / 'Instrument.kicad_sch'
+            project = sheet.with_suffix('.kicad_pro')
+            files = entry.blank_project(sheet, b'{"meta":{},"schematic":{}}')
+            sheet.write_bytes(files[sheet.name])
+            original = json.loads(files[project.name])
+            root, = original['schematic']['top_level_sheets']
+            nil = '00000000-0000-0000-0000-000000000000'
+            def read(settings):
+                project.write_text(json.dumps(settings))
+                return entry.worker.schematic_files(sheet, project_sheet=True)
+            self.assertIn(sheet.name, read(dict(original, schematic={})))
+            sentinel = dict(original, schematic={'top_level_sheets': [dict(root, uuid=nil)]})
+            self.assertIn(sheet.name, read(sentinel))
+            for settings in (dict(original, boards=[['other', 'Different PCB']]),
+                             dict(original, sheets=[['another-uuid', 'Instrument']]),
+                             dict(original, schematic={'top_level_sheets': [dict(root, filename='Other.kicad_sch')]}),
+                             dict(original, schematic={'top_level_sheets': []}),
+                             dict(original, schematic={'top_level_sheets': [root, root]}),
+                             dict(original, sheets=[], schematic={}), dict(sentinel, sheets=[])):
+                with self.subTest(settings=settings), self.assertRaisesRegex(ValueError, 'root sheet|declares a PCB'):
+                    read(settings)
+            sheet.write_bytes(files[sheet.name].replace(root['uuid'].encode(), nil.encode()))
+            with self.assertRaisesRegex(ValueError, 'root sheet'):
+                read(dict(sentinel, sheets=[[nil, sheet.stem]]))
+
     def test_new_schematic_and_its_kicad_project_share_one_fresh_root(self):
         from autorouter import sexpr
         from experiments.native_editor_v1 import installed_entry as entry

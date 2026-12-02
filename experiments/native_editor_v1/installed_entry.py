@@ -237,21 +237,38 @@ def blank_project(document, template):
     return {document.name: sheet.encode(), project: (json.dumps(settings, indent=2)+'\n').encode()}
 
 
+def project_document(path):
+    if path.suffix in ('.kicad_pcb', '.kicad_sch'):
+        return path
+    if path.suffix != '.kicad_pro':
+        raise ValueError('Choose a saved KiCad project, PCB or root schematic.')
+    board = path.with_suffix('.kicad_pcb')
+    try:
+        board.lstat()
+    except FileNotFoundError:
+        sheet = path.with_suffix('.kicad_sch')
+        try:
+            sheet.lstat()
+        except FileNotFoundError:
+            raise ValueError('This project has no matching PCB or root schematic. Choose the saved design file directly.') from None
+        return sheet
+    return board
+
+
 def start(selection=None, *, blank=False, controlled_replies=None):
-    role='eeschema' if selection is None or Path(selection).suffix=='.kicad_sch' else 'pcbnew'
+    picked = provenance.canonical(Path(selection)) if selection is not None else None
+    original = project_document(picked) if picked is not None else None
+    role='eeschema' if original is None or original.suffix=='.kicad_sch' else 'pcbnew'
+    project_sheet = role == 'eeschema' and picked is not None and picked.suffix == '.kicad_pro'
     verify_startup(role)
     state=state_root()
     session=state/'sessions'/uuid.uuid4().hex
     source_folder=None
-    if selection is not None:
-        p=provenance.canonical(Path(selection))
-        if p.suffix not in ('.kicad_pcb','.kicad_pro','.kicad_sch'):
-            raise ValueError('Choose a saved KiCad project, PCB or root schematic.')
-        original=p if role=='eeschema' else p.with_suffix('.kicad_pcb')
+    if original is not None:
         if (original.is_relative_to(APP) or original.parent in (state, *state.parents)
                 or original.is_relative_to(state/'sessions') or original.is_relative_to(state/'layouts')):
             raise ValueError('Choose a project outside the application and its private editor state.')
-        source=worker.schematic_files(original) if role=='eeschema' else worker.source_files(original)
+        source=worker.schematic_files(original, project_sheet=project_sheet) if role=='eeschema' else worker.source_files(original)
         if any(os.path.lexists(original.with_name('~'+f+'.lck')) for f in source):
             raise ValueError('This project is open in another KiCad editor. Close it there before opening this copy.')
         source_folder=original.parent if role=='eeschema' else None
@@ -273,7 +290,7 @@ def start(selection=None, *, blank=False, controlled_replies=None):
             document.parent.mkdir(mode=0o700)
             for name,data in source.items():
                 fresh(document.parent/name,data)
-            if source_folder and worker.schematic_files(original)!=source:
+            if source_folder and worker.schematic_files(original, project_sheet=project_sheet)!=source:
                 raise ValueError('The original project changed while its working copy was opening.')
         support=profile(session,role)
         record=dict(schema=worker.SESSION,editor=role,document=str(document),session=session.name,
@@ -333,7 +350,7 @@ def start(selection=None, *, blank=False, controlled_replies=None):
                 preserved = worker.source_files(document) == source
             elif source_folder:
                 try:
-                    preserved = worker.schematic_files(original) == source
+                    preserved = worker.schematic_files(original, project_sheet=project_sheet) == source
                 except (OSError, ValueError):
                     preserved = False
             else:

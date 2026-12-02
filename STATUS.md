@@ -1,5 +1,7 @@
 # Current state
 
+**Reopen a schematic-only project.** Choosing the saved indicator’s KiCad project in the installed Mac picker opened its circuit beside the conversation in 7.44 s. The private sheet and project matched the previous validated delivery, and both source files retained their hashes after close. The earlier opener refused this same project. [Installed walkthrough](evidence/native-assistant-circuit-001.json)
+
 **Recover from an unavailable schematic request.** On a read-only sensor sheet the reply names R1 and offers its ordinary inspection. After a deliberately wrong offline tool choice, one click returned the current value and pin connections in 1.29 s. Both turns remained visible beside the circuit. The native live-model follow-up still needs separate approval. [Installed recovery](evidence/native-assistant-circuit-001.json)
 
 **Open a schematic at a readable scale.** The installed Schematic Editor opens a saved sheet with its circuit beside the conversation. On the DS18B20 drawing the visible wiring spanned 484 px at laptop size, up from 140 px. Selecting R1 required one click. KiCad’s two View commands restored the full page and the circuit while preserving selection. [Installed walkthrough](evidence/native-assistant-circuit-001.json)
