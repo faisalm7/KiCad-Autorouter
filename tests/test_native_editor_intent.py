@@ -1,5 +1,6 @@
 """Grounded editor intent and controlled Responses transport. No real inference or CAD."""
 import copy
+import io
 import json
 import os
 from pathlib import Path
@@ -728,7 +729,7 @@ class ControlledAssistantJob(unittest.TestCase):
         link = dict(job=job.name,sha256=result_sha)
         return link, assistant_job.linked_result(self.root,link,phase)
 
-    def test_resistor_preparation_stays_private_and_expires_on_unsaved_value_change(self):
+    def select_test_resistor(self):
         from tests import test_native_schematic_indicator as sheets
         from experiments.native_editor_v1 import schematic_indicator as indicator
 
@@ -740,6 +741,11 @@ class ControlledAssistantJob(unittest.TestCase):
         resistor, = [s for s in indicator.sexpr.children(tree,'symbol') if indicator.fields._properties(s)['Reference']=='R1']
         self.target = sheets.UID + '@' + native._digest([indicator.object_id(resistor)])
         self.reference = 'R1'
+
+    def test_resistor_preparation_stays_private_and_expires_on_unsaved_value_change(self):
+        from experiments.native_editor_v1 import schematic_indicator as indicator
+
+        self.select_test_resistor()
         request = 'What is the value and connectivity of this resistor?'
         with patch.object(indicator, 'inspect_resistor', side_effect=AssertionError('Unexpected native read')):
             prep, result = self.step('prepare', request)
@@ -753,7 +759,68 @@ class ControlledAssistantJob(unittest.TestCase):
                 self.step('send', request, prep=prep, snapshot=changed)
         self.assertFalse(any(self.jobs.glob('*/native')))
 
-    def test_reuse_drawn_width_binds_receipt_selection_and_revision(self):
+    def refused_hosted_reply(self, message, name, arguments, *, change_source=False, malformed=False):
+        from tests.test_hosted_intent import response, tagged
+
+        (self.root / 'controlled-replies.json').unlink()  # This fixture's transport alone supplies the reply.
+        (self.root / 'assistant-ledgers').mkdir(mode=0o700)
+        (self.root / 'unused-engineering-lane').touch(mode=0o600)
+        prep, result = self.step('prepare', message)
+        self.assertEqual(result['provider'], 'hosted')
+        before = self.document.read_bytes()
+
+        def offline_reply(*args, **kwargs):
+            if change_source:
+                self.document.write_bytes(before + b'\n')
+            reply = response(arguments, name=name)
+            if malformed:
+                reply['output'][0]['arguments'] = 'invalid JSON'
+            return tagged(reply), {}
+
+        with io.TextIOWrapper(io.BytesIO(b'owned_synthetic_fixture')) as private_input, \
+                patch.object(sys, 'stdin', private_input), \
+                patch.object(assistant_job.resources, 'measure', return_value={'passed': True}), \
+                patch.object(hosted, '_run_worker', side_effect=offline_reply) as transport, \
+                self.assertRaises(assistant_job.native_action.SelectionRefusal) as refused:
+            self.step('send', message, prep=prep)
+        transport.assert_called_once()
+        self.assertEqual(self.document.read_bytes(), before + (b'\n' if change_source else b''))
+        self.assertFalse((self.jobs / f'{self.job_number:032x}' / 'checked-result.json').exists())
+        row = json.loads((self.root / 'assistant-ledgers/turn-1.json').read_bytes())
+        self.assertEqual((row['outcome'], row['attempts'], row['cost_nano_usd']), ('response_rejected', 1, 2_410_000))
+        with self.assertRaisesRegex(assistant_job.native_action.SelectionRefusal, 'turn was used'):
+            assistant_job.available_slot(self.root / 'assistant-ledgers')
+        return installed_worker.refusal_message(refused.exception), row['diagnostics']
+
+    def refused_hosted_resistor_reply(self, name, arguments, **changes):
+        self.select_test_resistor()
+        self.operation = native.RESISTOR_INFO
+        return self.refused_hosted_reply('What is the marked value of this resistor?', name, arguments, **changes)
+
+    def test_unoffered_hosted_action_points_back_to_inspected_resistor(self):
+        message, diagnostics = self.refused_hosted_resistor_reply('check_indicator', {})
+        self.assertIn('Resistor details', message)
+        self.assertNotIn('R1', message)
+        self.assertEqual(diagnostics['refusal_code'], 'tool_not_offered')
+
+    def test_invalid_hosted_reason_points_back_to_inspected_resistor(self):
+        message, diagnostics = self.refused_hosted_resistor_reply('clarify_native_request', {'reason': 'move'})
+        self.assertIn('Resistor details', message)
+        self.assertNotIn('R1', message)
+        self.assertEqual(diagnostics['refusal_stage'], 'semantic_validation')
+
+    def test_changed_sheet_during_unoffered_reply_withholds_selection_guidance(self):
+        message, _ = self.refused_hosted_resistor_reply('check_indicator', {}, change_source=True)
+        self.assertNotIn('R1', message)
+        self.assertIn('changed', message)
+
+    def test_malformed_hosted_call_does_not_report_an_unavailable_action(self):
+        message, diagnostics = self.refused_hosted_resistor_reply('untrusted_action_name', {}, malformed=True)
+        self.assertNotIn('Resistor details', message)
+        self.assertNotIn('untrusted_action_name', message)
+        self.assertEqual(diagnostics['refusal_code'], 'tool_arguments_malformed')
+
+    def select_test_net(self):
         from tests.test_native_pcb_route_worker import uid, line
         self.operation, self.reference, self.target = native.GAP, '/signal', uid(3)
         self.document = self.document.with_suffix('.kicad_pcb')
@@ -762,6 +829,17 @@ class ControlledAssistantJob(unittest.TestCase):
         self.document.write_bytes(self.board)
         self.hashes = {n:assistant_job.digest(raw) for n,raw in installed_worker.source_files(self.document).items()}
         self.config = dict(editor='pcbnew',saved_sha256=self.hashes)
+
+    def test_unoffered_hosted_pcb_action_offers_local_copper_inspection(self):
+        self.select_test_net()
+        message, diagnostics = self.refused_hosted_reply('How wide is the track here?', 'check_indicator', {})
+        self.assertIn('Net details', message)
+        self.assertNotIn('/signal', message)
+        self.assertEqual(diagnostics['refusal_code'], 'tool_not_offered')
+
+    def test_reuse_drawn_width_binds_receipt_selection_and_revision(self):
+        from tests.test_native_pcb_route_worker import uid
+        self.select_test_net()
         (self.root/'controlled-replies.json').write_text(json.dumps([
             dict(tool='inspect_selected_net',arguments={'net':self.reference}),
             dict(tool='check_selected_gap',arguments={'net':self.reference})]))

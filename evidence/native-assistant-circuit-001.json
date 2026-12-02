@@ -1353,5 +1353,20 @@
     "admission": "Existing sibling PCB entries keep the PCB path, including invalid entries. A fallback sheet requires its recorded non-nil identity, a unique matching root, and no conflicting board declaration, legacy board or active editor lock. Explicit sheet selection retains its prior scope.",
     "installation": "The Finder-only update deliberately retained the previous worker. Comparing it to the new worker detected an intermediate mismatch and held GUI testing. The existing runtime update produced the combined candidate. All pre-signature launcher bytes matched across resealing, with strict final signature and runtime file verification.",
     "limits": "One previously checked owned flat schematic project on the prepared Apple silicon Mac. Hierarchical projects, general multi-board dispatch and independent installation remain open."
+  },
+  "installed_unavailable_action_recovery": {
+    "installed_edition_sha256": "48860df09dd6635a836351ac0497c9ccd40c0d038ba097d688324e1d70ee5361",
+    "scope": "Signed Mac installation, native job worker and stock KiCad. Both runs used an in-memory provider response. The earlier graphical walkthrough remains separate.",
+    "before": "The assistant could not verify a provider response. No engineering change was authorized.",
+    "after": "The assistant chose an unavailable action. Select the resistor and choose Resistor details to read its value and pin connections.",
+    "selection": "R1, read-only inspection of the delivered owned indicator sheet",
+    "prevented": "The proposed insertion produced no engineering candidate. The simulated turn stayed consumed.",
+    "ordinary_inspection": "On the open sheet, R1 is marked “3.3k”. Pin 1 shares /VIN+ with J1 pin 1. Pin 2 shares /LED_A with D1 pin 2.",
+    "stock_netlist_sha256": "9857f932650cf6813a38c75e03aed79bd0348bf7bcd57cfd3281f2cfa1afcc5d",
+    "ordinary_worker_seconds": 0.437,
+    "verified_source_files": 2,
+    "actual_provider_requests": 0,
+    "actual_cost_usd": 0,
+    "limits": "Live hosted interpretation and its two-turn follow-up still require owner consent. The local timing measures the worker."
   }
 }

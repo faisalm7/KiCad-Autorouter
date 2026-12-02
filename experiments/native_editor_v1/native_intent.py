@@ -33,6 +33,10 @@ class IntentError(ValueError):
     """Safe bounded message suitable for the native pane."""
 
 
+class UnavailableOption(IntentError):
+    """The reply selected a reason outside the current editor's offered choices."""
+
+
 class ContextChanged(IntentError):
     pass
 
@@ -1108,10 +1112,12 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         if facts['offered'] == [RESISTOR_INFO]:
             reference = facts['selection']['name']
             recovery = f'Choose Resistor details to read the value and pin connections of {reference}.'
-        if set(args) != {'reason'} or type(args['reason']) is not str or args['reason'] not in choices:
+        named_reason = set(args) == {'reason'} and type(args['reason']) is str
+        if not named_reason or args['reason'] not in choices:
+            refusal = UnavailableOption if choices and named_reason else IntentError
             if recovery:
-                raise IntentError('This action is unavailable on the current sheet. ' + recovery)
-            raise IntentError('The assistant requested a tool or reason unavailable for the current selection.')
+                raise refusal('This action is unavailable on the current sheet. ' + recovery)
+            raise refusal('The assistant requested a tool or reason unavailable for the current selection.')
         status = 'clarification' if clarifying else 'unsupported'
         pending = args['reason']
         summary = choices[args['reason']]
@@ -1168,6 +1174,8 @@ def ask(context, text, previous=None, *, read_context, credential, consent, ledg
     def evaluate(name, args):
         try:
             result = receive(original, text, name, args, prior, inspect_net=inspect_net, inspect_resistor=inspect_resistor)
+        except UnavailableOption:
+            raise hosted.HostedError('The selected reason is unavailable.', {'refusal_code':'tool_option_not_offered'}) from None
         except IntentError as error:
             refused.append(str(error))  # Fixed local explanations only; never provider-generated prose.
             raise

@@ -242,7 +242,7 @@ class HostedIntent(unittest.TestCase):
         row = json.loads(self.path.read_bytes())
         self.assertEqual(row['outcome'], 'response_rejected')
         self.assertNotIn('approval_granted', row)
-        self.assertEqual(row['diagnostics']['refusal_stage'], 'post_response_context_freshness')
+        self.assertEqual(row['diagnostics']['refusal_stage'], 'semantic_validation')
         self.assertGreaterEqual(row['diagnostics']['wall_seconds'], 0)
 
     def test_documented_effective_reasoning_defaults_use_same_guarded_proposal(self):

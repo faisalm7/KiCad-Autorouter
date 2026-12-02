@@ -71,7 +71,7 @@ def _saved_diagnostics(metrics):
     if type(code) is str and code in {
             'response_envelope_unsupported', 'response_metadata_unsupported',
             'reasoning_profile_mismatch', 'output_missing', 'output_item_invalid',
-            'reasoning_text_present', 'tool_call_invalid', 'tool_call_count',
+            'reasoning_text_present', 'tool_call_invalid', 'tool_call_count', 'tool_not_offered', 'tool_option_not_offered',
             'tool_arguments_malformed', 'tool_arguments_not_object'}:
         result['refusal_code'] = code
     for name in ('wall_seconds', 'worker_CPU_seconds', 'monitor_CPU_seconds'):
@@ -379,7 +379,7 @@ def _function(data, tools=('propose_placement_route', 'clarify_design_request'))
                 or set(item) - {'id','type','call_id','name','arguments','status'}
                 or item.get('status', 'completed') != 'completed'
                 or type(item.get('call_id')) is not str or not 1 <= len(item['call_id']) <= 128
-                or item.get('name') not in tools
+                or type(item.get('name')) is not str or re.fullmatch(r'[A-Za-z0-9_-]{1,64}', item['name']) is None
                 or type(item.get('arguments')) is not str or not 0 < len(item['arguments']) <= 16384):
             raise HostedError('Only one bounded placement proposal or clarification is supported.',
                               {'refusal_code': 'tool_call_invalid'})
@@ -392,7 +392,10 @@ def _function(data, tools=('propose_placement_route', 'clarify_design_request'))
         raise HostedError('Proposal arguments must be valid JSON.', {'refusal_code': 'tool_arguments_malformed'}) from None
     if type(arguments) is not dict:
         raise HostedError('Proposal arguments must be a JSON object.', {'refusal_code': 'tool_arguments_not_object'})
-    return calls[0]['name'], arguments
+    name = calls[0]['name']
+    if name not in tools:
+        raise HostedError('The requested action is unavailable for this selection.', {'refusal_code': 'tool_not_offered'})
+    return name, arguments
 
 
 class _Ledger:
@@ -804,8 +807,7 @@ def _send_proposal(prepared, source, check_context, evaluate, tools, *,
             raise HostedError('Provider credential material was refused without retaining response text.')
         stage = 'post_response_context_freshness'
         check_context()
-        if name == 'clarify_design_request':
-            stage = 'semantic_validation'
+        stage = 'semantic_validation'
         current, clarification = evaluate(name, arguments)
         if runner.elapsed_time() >= deadline or cancel_event is not None and cancel_event.is_set():
             raise HostedError('Hosted result was cancelled or expired; no proposal was adopted.')

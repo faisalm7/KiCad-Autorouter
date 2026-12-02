@@ -1,5 +1,7 @@
 # Current state
 
+**Recover from an unavailable model action.** On the signed Mac installation, a simulated provider reply asked to insert a circuit during a resistor inspection. The worker refused it and pointed to **Resistor details**. The ordinary inspection then used stock KiCad to read R1 as 3.3 kΩ between J1 pin 1 and D1 pin 2 in 0.44 s. Both original files kept their hashes. This exercised the installed worker with zero real model requests. [Before and after](evidence/native-assistant-circuit-001.json)
+
 **Reopen a schematic-only project.** Choosing the saved indicator’s KiCad project in the installed Mac picker opened its circuit beside the conversation in 7.44 s. The private sheet and project matched the previous validated delivery, and both source files retained their hashes after close. The earlier opener refused this same project. [Installed walkthrough](evidence/native-assistant-circuit-001.json)
 
 **Recover from an unavailable schematic request.** On a read-only sensor sheet the reply names R1 and offers its ordinary inspection. After a deliberately wrong offline tool choice, one click returned the current value and pin connections in 1.29 s. Both turns remained visible beside the circuit. The native live-model follow-up still needs separate approval. [Installed recovery](evidence/native-assistant-circuit-001.json)

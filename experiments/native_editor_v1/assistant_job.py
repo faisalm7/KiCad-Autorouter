@@ -249,6 +249,10 @@ def available_slot(folder, previous=None):
                 return path
             raise native_action.SelectionRefusal('The preceding model attempt could not be accounted for.')
         row = read_json(path)
+        if (row.get('outcome') == 'response_rejected' and type(row.get('cost_nano_usd')) is int
+                and isinstance(row.get('diagnostics'), dict)
+                and row['diagnostics'].get('refusal_stage') in ('response_contract', 'semantic_validation')):
+            raise native_action.SelectionRefusal('This model turn was used and its reply could not be accepted. Continue with the local controls.')
         if type(row.get('cost_nano_usd')) is not int or row.get('outcome') not in (
                 'intent_proposed','clarification_received','request_unsupported','inspection_answered'):
             raise native_action.SelectionRefusal('The previous model attempt needs accounting review. Use the ordinary local controls.')
@@ -461,7 +465,19 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
         raise native_action.SelectionRefusal(str(error)) from None
     except hosted_intent.HostedError as error:
         # The internal transport records costs before interpreting a reply. Show no provider text.
-        stage=error.metrics.get('refusal_stage') if isinstance(error.metrics,dict) else None
+        stage = error.metrics.get('refusal_stage')
+        code = error.metrics.get('refusal_code')
+        if (not error.metrics.get('ledger_update_failed')
+                and (stage, code) in {('response_contract', 'tool_not_offered'), ('semantic_validation', 'tool_option_not_offered')}):
+            current()
+            # The editor may have another selection by the time it displays this refusal.
+            if context['offered'] == [native_intent.RESISTOR_INFO]:
+                recovery = 'Select the resistor and choose Resistor details to read its value and pin connections.'
+            elif native_intent.NET_INFO in context['offered']:
+                recovery = 'Select a pad or track and choose Net details to inspect its copper.'
+            else:
+                recovery = 'Review the selection and choose an available action in the Copperpath pane.'
+            raise native_action.SelectionRefusal('The assistant chose an unavailable action. ' + recovery) from None
         detail={'http_status':'The provider refused this request. Check model access and key permissions.',
                 'tls_certificate':'The provider certificate could not be verified.','transport_timeout':'The provider timed out. Review the existing attempt before trying again.'}
         raise native_action.SelectionRefusal(detail.get(stage,'The assistant could not verify a provider response. No engineering change was authorized.')) from None
