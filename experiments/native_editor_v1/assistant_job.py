@@ -54,6 +54,21 @@ def pinned_bytes(path, limit, expected, pins, refusal):
     return data
 
 
+def _check_first_board_inputs(document, files):
+    """Check the current editor copy; the native capture separately authenticates its external source."""
+    settings = json.loads(files[document.with_suffix('.kicad_pro').name], object_pairs_hook=provenance._strict_object)
+    if type(settings) is not dict or settings.get('boards', []) != []:
+        raise native_action.SelectionRefusal('This project has conflicting PCB information. Review its saved board in KiCad.')
+    for board in (document.with_suffix('.kicad_pcb'), document.with_suffix('.brd')):
+        # An open board or an ambiguous filesystem entry cannot establish an absent PCB.
+        for entry in (board, board.with_name('~' + board.name + '.lck')):
+            try:
+                entry.lstat()
+            except FileNotFoundError:
+                continue
+            raise native_action.SelectionRefusal('A PCB or its editor lock is present. Review the current board in KiCad.')
+
+
 def reviewed_net_width(session, link, identity, previous, pins):
     """Reconstruct the visible read from its pinned capture, independently of any paid turn."""
     from .pcb_route_worker import inspect_net
@@ -280,14 +295,15 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     # Local only. A different editor target or proof cannot reuse consent even if its public numbers coincide.
     bindings = [request['identity'],request['previous']]
     evidence_pins = {}
+    board = document.with_suffix('.kicad_pcb')
+    saved = request['identity']['saved_sha256']
+    has_saved_board = board.name in saved
     def read_handoff(check, prior_job, sheet):
         from . import schematic_indicator
-        board = document.with_suffix('.kicad_pcb')
-        saved = request['identity']['saved_sha256']
-        if (stock_cli is None or board.name not in saved
-                or check.get('pcb_handoff', {}).get('status') != 'pending_transfer'):
+        expected = 'pending_transfer' if has_saved_board else 'no_board'
+        if stock_cli is None or check.get('pcb_handoff', {}).get('status') != expected:
             raise ValueError(PREVIEW_MISMATCH)
-        original = pinned_bytes(board, 512*1024, saved[board.name], evidence_pins, PREVIEW_MISMATCH)
+        original = pinned_bytes(board, 512*1024, saved[board.name], evidence_pins, PREVIEW_MISMATCH) if has_saved_board else None
         report = prior_job/'native/candidate-netlist.net'
         netlist = pinned_bytes(report, MAX_REVIEW, check['native']['candidate']['sha256']['netlist'],
                                evidence_pins, PREVIEW_MISMATCH)
@@ -296,18 +312,28 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                                                   sheet, document, original)
         if handoff != check['pcb_handoff']:
             raise ValueError(PREVIEW_MISMATCH)
-        review = handoff['existing_library_review']
-        context['local_board_handoff'] = dict(
-            library_parts=len({ref for issue in review['unresolved'] for ref in issue['references']}),
-            different_footprints=len(review['different_assignments']),
-            incomplete_sheet_fields=len(handoff['existing_missing_sheet_fields']))
+        # The table and modules were just read by pcb_handoff. Recheck these exact
+        # four bounded inputs with the other pinned evidence before publication.
+        for name, pin in handoff['library_files_sha256'].items():
+            evidence_pins[support/name] = (128*1024, pin)
+        if has_saved_board:
+            review = handoff['existing_library_review']
+            context['local_board_handoff'] = dict(
+                library_parts=len({ref for issue in review['unresolved'] for ref in issue['references']}),
+                different_footprints=len(review['different_assignments']),
+                incomplete_sheet_fields=len(handoff['existing_missing_sheet_fields']))
+        else:
+            context['local_board_handoff'] = {'status': 'no_board'}
         context['offered'].append(native_intent.HANDOFF)
 
+    inspect_handoff = False
     if 'inspectable_handoff' in request:
         if (request['inspectable_handoff'] is not True or config['editor'] != 'eeschema' or phase == 'inspect'
                 or not isinstance(request['previous'], dict) or 'engineering' not in request['previous']):
             raise ValueError(PREVIEW_MISMATCH)
-        bindings.append('inspectable_handoff')
+        inspect_handoff = has_saved_board or native_intent.board_transfer_question(request['message'])
+        if inspect_handoff:
+            bindings.append('inspectable_handoff')
     if 'net_observation' in request:
         if config['editor'] != 'pcbnew' or phase == 'inspect':
             raise ValueError('A width reading can be used only in a PCB conversation.')
@@ -328,6 +354,8 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     files = schematic_files if config['editor']=='eeschema' else source_files
     def saved_inputs():
         inputs = files(document)
+        if inspect_handoff and not has_saved_board:
+            _check_first_board_inputs(document, inputs)
         private_view = document.with_suffix('.kicad_prl').name
         if config['editor']=='eeschema' and private_view not in config['saved_sha256']:
             inputs.pop(private_view,None)
@@ -406,7 +434,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
         previous = None
         if request['previous'] is not None:
             previous, preview, answering_limit = previous_review(session,request['previous'],request['identity'],evidence_pins,
-                    read_handoff=read_handoff if request.get('inspectable_handoff') else None)
+                    read_handoff=read_handoff if inspect_handoff else None)
             if preview is not None:
                 context['reviewed_previous_preview'] = preview
             if answering_limit:

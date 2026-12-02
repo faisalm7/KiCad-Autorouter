@@ -1833,7 +1833,8 @@ private:
         {
             m_previous["engineering"] = { { "job", wxFileName( m_job ).GetFullName().ToStdString() },
                                           { "sha256", checkedHash } };
-            if( value.at( "pcb_handoff" ).at( "status" ) == "pending_transfer" )
+            const auto& handoff = value.at( "pcb_handoff" ).at( "status" );
+            if( handoff == "pending_transfer" || handoff == "no_board" )
                 m_handoffTurn = m_turn;
         }
         m_details = WithIntentDetails( details );

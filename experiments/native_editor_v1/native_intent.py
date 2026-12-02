@@ -134,10 +134,11 @@ def _snapshot(context, *, local_net_read=False):
         facts['reviewed_previous_preview'] = dict(preview)
     if HANDOFF in offered or 'local_board_handoff' in context:
         handoff = context.get('local_board_handoff')
+        existing = (type(handoff) is dict and set(handoff) == {'library_parts','different_footprints','incomplete_sheet_fields'}
+                    and all(type(n) is int and 0 <= n <= 100_000 for n in handoff.values()))
         if (HANDOFF not in offered or facts.get('reviewed_previous_preview', {}).get('status') != 'checked_preview'
-                or type(handoff) is not dict or set(handoff) != {'library_parts','different_footprints','incomplete_sheet_fields'}
-                or any(type(n) is not int or not 0 <= n <= 100_000 for n in handoff.values())):
-            raise IntentError('The existing PCB transfer needs a current checked schematic preview.')
+                or not (existing or handoff == {'status': 'no_board'})):
+            raise IntentError('A PCB transfer review needs a current checked schematic preview.')
         # Display the findings locally. Only the tool's availability enters provider facts.
     for key in ('rules_verified', 'libraries_verified'):
         if key in context:
@@ -271,8 +272,8 @@ def contract(offered):
                            'range and current limit with units exactly as typed, or null if omitted. No component choice.',
                            dict(supply=quote, current=quote)))
     if HANDOFF in offered:
-        tools.append(_tool(TOOLS[HANDOFF], 'Answer a question about taking the last checked indicator to the existing '
-                           'PCB. Read the local pin and library findings. No insertion, board update or approval.', {}))
+        tools.append(_tool(TOOLS[HANDOFF], 'Answer a question about taking the last checked indicator to a PCB. '
+                           'Read the local pin, footprint and project findings. This tool cannot create or edit a board.', {}))
     if RESISTOR_INFO in offered:
         if INDICATOR in offered:
             instructions += (' The selected resistor is read-only. check_indicator prepares a separate new circuit or '
@@ -885,6 +886,21 @@ def _resistor_observations(row, ref):
     return ' '.join(summary), details
 
 
+_BOARD_TOPIC = re.compile(r'\b(?:pcbs?|boards?|footprints?|handoff|transfer(?:red|ring)?)\b', re.I)
+_BOARD_WRITE = re.compile(
+    r'(?:^|\b(?:can|could|would|will)\s+you\s+|\b(?:please|then|also)\s+)(?:now\s+)?'
+    r'(?:(?:make|build|create|update|draw)\s+(?:(?:a|an|the|my|our|this|new|first|existing)\s+){0,5}(?:pcb|board|outline)\b'
+    r'|(?:place|route|transfer)\s+(?:(?:the|these|all|three|my|new|existing)\s+){0,4}(?:parts|components|footprints|board|pcb)\b'
+    r'|(?:put|send|transfer|apply|move)\b[^.!?;]{1,45}\b(?:to|onto|on)\s+(?:(?:a|the|my|new|first)\s+){0,4}(?:pcb|board)\b)',
+    re.I)
+
+
+def board_transfer_question(text):
+    return bool(_BOARD_TOPIC.search(text) and ('?' in text
+                or re.match(r'\s*(?:can|could|may|would|should|how|what|which|why|is|are|does|do|'
+                            r'did|explain|tell|show|inspect|review|check)\b', text, re.I)))
+
+
 def receive(context, text, name, args, previous=None, *, inspect_net=None, local_net_read=False,
             inspect_resistor=None, local_resistor_read=False):
     """Validate a single tool call against current native facts. Returns JSON data with no execution authority."""
@@ -907,10 +923,7 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
     if 'reviewed_previous_preview' in facts:
         display.append(preview_summary(facts['reviewed_previous_preview']))
     req = dict(prior) if op in (None, prior_op) else {}
-    board_question = (INDICATOR in facts['offered']
-                      and re.search(r'\b(?:pcbs?|boards?|footprints?|handoff|transfer(?:red|ring)?)\b', text, re.I)
-                      and ('?' in text or re.match(r'\s*(?:can|could|may|would|should|how|what|which|why|is|are|does|do|'
-                                                   r'did|explain|tell|show|inspect|review|check)\b', text, re.I)))
+    board_question = INDICATOR in facts['offered'] and board_transfer_question(text)
     revises_circuit = re.search(r'(?:^|[,;]|\b(?:and|then|also|please|you)\b)\s*(?:also\s+)?'
                                 r'(?:revise|reduce|increase|raise|lower|replace|change|set)\b'
                                 r'|\b(?:use|make)\b[^.!?]{0,80}\binstead\b', text, re.I)
@@ -924,6 +937,8 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         raise IntentError('Routing refusal inspection takes no arguments.')
     if op == RESISTOR_INFO and args:
         raise IntentError('Selected resistor inspection takes no arguments.')
+    if op == HANDOFF and args:
+        raise IntentError('The PCB transfer inspection takes no arguments.')
     check_subject = resistor_offered or _PART_REFERENCE.search(indicator_action) or _EXISTING_PART.search(indicator_action)
     if indicator_turn and check_subject and not _has_indicator_scope(indicator_action, facts, prior_op, previous):
         op, req = prior_op, dict(prior)
@@ -950,10 +965,13 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         summary = ('Do you want to inspect the last rejected track or check a new repair? Choose one to continue.'
                    if ROUTE_FINDINGS in facts['offered'] else
                    'There is no verified route refusal for this selection. Review the findings for the original net.')
+    elif (INDICATOR in facts['offered'] and op in (HANDOFF, INDICATOR, SCH_MOVE)
+          and _BOARD_TOPIC.search(text) and _BOARD_WRITE.search(text)):
+        status, pending, op, req = 'unsupported', 'verification', prior_op, dict(prior)
+        summary = ('I can review how the checked indicator connects to footprint pads. '
+                   'Creating, placing or routing the board requires the PCB Editor.')
     elif ((board_question and op in (INDICATOR, SCH_MOVE))
             or (op == HANDOFF and (not board_question or revises_circuit))):
-        if op == HANDOFF and args:
-            raise IntentError('The PCB transfer inspection takes no arguments.')
         op, req = prior_op, dict(prior)
         status, pending = 'clarification', 'intent'
         summary = ('Do you want to review the transfer checks for the earlier indicator, or change the schematic? '
@@ -997,13 +1015,15 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
                 summary = (f'Keep the red indicator within {req["max_ua"]/1000:g} mA '
                            f'on a {req["min_mv"]/1000:g}–{req["max_mv"]/1000:g} V DC supply.')
     elif op == HANDOFF:
-        if args or prior_op != INDICATOR or previous['pending_reason'] is not None:
-            raise IntentError('Review a checked indicator on the existing PCB before asking about transfer.')
+        if prior_op != INDICATOR or previous['pending_reason'] is not None:
+            raise IntentError('Review a checked schematic indicator before asking about PCB transfer.')
         req = dict(prior)
         params = dict(context['local_board_handoff'])
         status = 'answered'
         summary = 'All six indicator pins matched footprint pads in the checked copy. '
-        if params['library_parts']:
+        if params.get('status') == 'no_board':
+            summary += ('This project copy has no PCB yet. Choose the board outline and connector position before placing the parts.')
+        elif params['library_parts']:
             n = params['library_parts']
             summary += f"PCB transfer is held. Verify the original libraries for {n} existing {'part' if n == 1 else 'parts'}."
         elif params['different_footprints']:
@@ -1014,6 +1034,10 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
             summary += 'Review the three additions in KiCad’s PCB update preview before transferring or placing them.'
         unknowns = ['The separate PCB still needs placement, routing and board checks. Open Show findings on the '
                     'schematic preview for individual part references. Indicator… reopens the checked electrical settings.']
+        if params.get('status') == 'no_board':
+            unknowns = ['After approving and saving the schematic copy, open its project in KiCad Manager. '
+                        'In PCB Editor, choose Tools > Update PCB from Schematic and review all proposed additions. '
+                        'The six pad matches establish connectivity. Mechanical fit, placement and routing still need board checks.']
     elif op == ROUTE_FINDINGS:
         req = dict(prior)
         row = context['local_route_refusal']

@@ -1368,5 +1368,39 @@
     "actual_provider_requests": 0,
     "actual_cost_usd": 0,
     "limits": "Live hosted interpretation and its two-turn follow-up still require owner consent. The local timing measures the worker."
+  },
+  "native_first_board_conversation": {
+    "walkthrough_edition": "1f54b1f6186dd1e3f897eed4a1132a445908bb5418fe0811c4ac07146031dd6d",
+    "final_edition": "45cce1678d6b109bad9fd2dc9ae5278add124a3932c2510130e7859d9b68346f",
+    "scope": "Two controlled replies and actual stock KiCad checks inside the installed native Schematic Editor on the prepared Mac.",
+    "source": "Previously studied owned blank indicator sheet and KiCad project.",
+    "request": "Check a red indicator for 4.75 to 5.25 V and at most 1.8 mA.",
+    "preview_seconds": 6.742,
+    "requirements": {
+      "max_mv": 5250,
+      "max_ua": 1800,
+      "min_mv": 4750
+    },
+    "resistor_ohms": 3300,
+    "worst_current_ua": 1607,
+    "native_observations": "Six candidate terminals matched real copper pads on three footprints. ERC returned zero errors, warnings and exclusions. The project disables four ERC checks.",
+    "question": "Can I make my first PCB from this preview, and what do I still need to decide?",
+    "answer": "All six indicator pins matched footprint pads in the checked copy. This project copy has no PCB yet. Choose the board outline and connector position before placing the parts.",
+    "question_seconds": 3.095,
+    "actions": "The operator used 12 pane interactions after launch. These included enabling the offline fixture, entering two requests, sending and reviewing each, accepting each controlled reply, and showing or hiding findings three times. The recorded time includes launch, window setup and close.",
+    "elapsed_launch_to_close_seconds": 17.789,
+    "window_size_dip": [
+      1160,
+      720
+    ],
+    "manual_cad_corrections": 0,
+    "limits": "No human usability assessment, PCB transfer, placement or optical measurement. A subsequent message retires the pending approval. Ordinary Show findings preserves it.",
+    "final_check": "Unchanged native modules. A final argument guard refused an extra input in the installed worker and reproduced the exact visible valid answer from the captured native job.",
+    "preview_decision_binding_sha256": "caeab575f0ebc54e914b04114aec0a123433d131be1c3fa10fc5c24ca5498256",
+    "answer_decision_binding_sha256": "9436c74a83eb25ef955f02aac8be3fe603007ffc68db446ae7c2d60640ab75e5",
+    "original_files_unchanged": 2,
+    "actual_provider_calls": 0,
+    "actual_model_cost_usd": 0,
+    "pilot": "Both frozen request bodies were reproduced locally. Live model choice and revision await separate consent."
   }
 }

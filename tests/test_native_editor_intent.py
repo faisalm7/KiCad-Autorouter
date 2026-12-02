@@ -92,6 +92,33 @@ class NativeIntent(unittest.TestCase):
                                      {'supply':None, 'current':'2 mA'}, previous)
             self.assertEqual((refused['status'], refused['command']), ('clarification', None))
 
+    def test_first_board_read_distinguishes_verified_pads_from_mechanical_decisions(self):
+        previous = self.indicator()['conversation']
+        question = 'Can I make my first PCB from this preview, and what do I still need to decide?'
+        self.ctx.update(offered=[native.INDICATOR, native.HANDOFF],
+                        reviewed_previous_preview=dict(status='checked_preview', operation=native.INDICATOR,
+                            resistance_ohms=2700, worst_current_ua=1965, source_terminals=0, candidate_terminals=6,
+                            erc_errors=0, erc_warnings=0, erc_exclusions=0, ignored_erc_checks=4),
+                        local_board_handoff={'status': 'no_board'})
+        result = native.receive(self.ctx, question, 'inspect_indicator_handoff', {}, previous)
+        self.assertEqual((result['status'], result['command'], result['requires_editor_approval']), ('answered', None, False))
+        self.assertEqual(result['requirements'], previous['requirements'])
+        self.assertIn('six indicator pins', result['summary'])
+        self.assertIn('outline and connector position', result['summary'])
+        self.assertIn('all proposed additions', result['unknowns'][0])
+        for text in ('Can you make the PCB now?', 'Please place all three parts on the board.'):
+            with self.subTest(text=text):
+                refused = native.receive(self.ctx,text,'inspect_indicator_handoff',{},previous)
+                self.assertEqual((refused['status'], refused['command']), ('unsupported', None))
+                with self.assertRaisesRegex(native.IntentError, 'takes no arguments'):
+                    native.receive(self.ctx,text,'inspect_indicator_handoff',{'extra': True},previous)
+        with self.assertRaises(native.IntentError):
+            native.receive(dict(self.ctx, local_board_handoff={'status':'unverified'}),question,'inspect_indicator_handoff',{},previous)
+        clean = editor()
+        valid = native.receive(clean,'Create a red indicator for a board with a 4.75 to 5.25 V supply and a 2 mA maximum.',
+                               'check_indicator',{'supply':'4.75 to 5.25 V','current':'2 mA'})
+        self.assertEqual(valid['command'], 'Indicator 4750 5250 2000')
+
     def test_partial_clarifications_retain_known_requirements(self):
         a = self.indicator('Please use 5 V nominal and no more than 2 mA.', dict(supply=None, current='2 mA'))
         self.assertEqual(a['status'], 'clarification')

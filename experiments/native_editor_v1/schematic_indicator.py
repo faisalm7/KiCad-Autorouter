@@ -679,7 +679,7 @@ def check_indicator(job, config, document, cli, lane, block_path):
         else:
             board_summary = 'All six pins match footprint pads.'
             if handoff['status'] == 'no_board':
-                board_summary += ' This project does not have a PCB yet.'
+                board_summary += ' This project has no PCB yet. Choose the board outline and connector position before placement.'
             elif handoff['existing_library_review']['unresolved']:
                 affected = {ref for item in handoff['existing_library_review']['unresolved'] for ref in item['references']}
                 noun = 'part' if len(affected) == 1 else 'parts'
