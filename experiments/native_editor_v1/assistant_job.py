@@ -54,21 +54,6 @@ def pinned_bytes(path, limit, expected, pins, refusal):
     return data
 
 
-def _check_first_board_inputs(document, files):
-    """Check the current editor copy; the native capture separately authenticates its external source."""
-    settings = json.loads(files[document.with_suffix('.kicad_pro').name], object_pairs_hook=provenance._strict_object)
-    if type(settings) is not dict or settings.get('boards', []) != []:
-        raise native_action.SelectionRefusal('This project has conflicting PCB information. Review its saved board in KiCad.')
-    for board in (document.with_suffix('.kicad_pcb'), document.with_suffix('.brd')):
-        # An open board or an ambiguous filesystem entry cannot establish an absent PCB.
-        for entry in (board, board.with_name('~' + board.name + '.lck')):
-            try:
-                entry.lstat()
-            except FileNotFoundError:
-                continue
-            raise native_action.SelectionRefusal('A PCB or its editor lock is present. Review the current board in KiCad.')
-
-
 def reviewed_net_width(session, link, identity, previous, pins):
     """Reconstruct the visible read from its pinned capture, independently of any paid turn."""
     from .pcb_route_worker import inspect_net
@@ -355,7 +340,10 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     def saved_inputs():
         inputs = files(document)
         if inspect_handoff and not has_saved_board:
-            _check_first_board_inputs(document, inputs)
+            from .schematic_indicator import first_board_issue
+            issue = first_board_issue(document, inputs)
+            if issue:
+                raise native_action.SelectionRefusal(issue)
         private_view = document.with_suffix('.kicad_prl').name
         if config['editor']=='eeschema' and private_view not in config['saved_sha256']:
             inputs.pop(private_view,None)

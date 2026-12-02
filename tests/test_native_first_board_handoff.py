@@ -1,5 +1,7 @@
 """Controlled native conversation with a synthetic checked indicator and three library footprints."""
+from contextlib import nullcontext
 import json
+from pathlib import Path
 import sys
 import unittest
 from unittest.mock import patch
@@ -106,9 +108,76 @@ class FirstBoardHandoff(unittest.TestCase):
                 with self.subTest(name=entry.name):
                     entry.symlink_to(entry.parent/'missing-board')
                     try:
-                        with self.assertRaisesRegex(ValueError, 'PCB or its editor lock'):
-                            assistant_job._check_first_board_inputs(doc, inputs)
+                        self.assertIn('PCB or its editor lock', indicator.first_board_issue(doc, inputs))
                     finally:
                         entry.unlink()
-        with self.assertRaisesRegex(ValueError, 'conflicting PCB'):
-            assistant_job._check_first_board_inputs(doc, {doc.with_suffix('.kicad_pro').name: b'{"boards":["other"]}'})
+        self.assertIn('conflicting PCB', indicator.first_board_issue(
+            doc, {doc.with_suffix('.kicad_pro').name: b'{"boards":["other"]}'}))
+
+    def test_ordinary_preview_rechecks_board_state_before_publishing(self):
+        self.add_pad_evidence()
+        s = self.session
+        proof = assistant_job.linked_file(s.root, self.prior['engineering'])
+        recorded = assistant_job.read_json(proof, assistant_job.MAX_REVIEW)
+        netlist = (proof.parent/'native/candidate-netlist.net').read_bytes()
+        block = next((Path(indicator.__file__).resolve().parents[2]/'examples/indicator-design-block').rglob('*.kicad_sch'))
+        doc = s.root/'inspection'/s.document.name
+        doc.parent.mkdir(mode=0o700)
+        doc.write_bytes(s.board)
+        project = doc.with_suffix('.kicad_pro')
+        board = doc.with_suffix('.kicad_pcb')
+        lock = board.with_name('~' + board.name + '.lck')
+
+        def controlled_native(work, *args, **kwargs):
+            work.mkdir()
+            (work/'candidate-netlist.net').write_bytes(netlist)
+            return recorded['native']
+
+        for case in ('clean', 'declared', 'late_lock', 'changed_project'):
+            with self.subTest(case=case):
+                project.write_bytes(b'{"boards":["other"]}' if case == 'declared' else b'{}')
+                pins = {doc.name: indicator.sha(s.board), project.name: indicator.sha(project.read_bytes())}
+                s.job_number += 1
+                job = s.jobs/f'{s.job_number:032x}'
+                job.mkdir(mode=0o700)
+                request = recorded['request']
+                request['context'].update(document=str(doc), instance=f'{doc}@100', saved_sha256=pins)
+                (job/'request.json').write_text(json.dumps(request))
+                (job/'snapshot.kicad_sch').write_bytes(s.board)
+                (job/'proposed.kicad_sch').write_text(recorded['candidate'])
+
+                def final_tool_check(cli):
+                    if case == 'late_lock':
+                        lock.touch()
+                    elif case == 'changed_project':
+                        project.write_bytes(b'{"boards":["other"]}')
+                    return {}
+
+                with (patch.object(indicator.resources, 'review_lane', return_value=nullcontext()),
+                      patch.object(indicator.worker, '_native', side_effect=controlled_native),
+                      patch.object(indicator.worker, 'signed_tools', return_value={}),
+                      patch.object(indicator.worker, 'tool_identity', side_effect=final_tool_check)):
+                    args = job, dict(saved_sha256=pins), doc, self.cli, s.root/'unused-engineering-lane', block
+                    if case == 'changed_project':
+                        with self.assertRaisesRegex(ValueError, 'current project.*changed'):
+                            indicator.check_indicator(*args)
+                        self.assertFalse((job/'checked-result.json').exists())
+                        continue
+                    pin = indicator.check_indicator(*args)
+                raw = (job/'checked-result.json').read_bytes()
+                self.assertEqual(indicator.sha(raw), pin)
+                checked = json.loads(raw)
+                self.assertEqual((checked['status'], checked['candidate'], checked['native']),
+                                 ('checked', recorded['candidate'], recorded['native']))
+                self.assertIn('1 warning', checked['findings']['summary'])
+                self.assertEqual(doc.read_bytes(), s.board)
+                if case == 'clean':
+                    self.assertEqual(checked['pcb_handoff'], recorded['pcb_handoff'])
+                else:
+                    reason = 'conflicting PCB' if case == 'declared' else 'PCB or its editor lock'
+                    self.assertEqual(checked['pcb_handoff']['status'], 'unverified')
+                    self.assertIn(reason, checked['findings']['summary'])
+                    self.assertNotIn('no PCB yet', checked['findings']['summary'])
+                    self.assertNotIn('Update PCB from Schematic', checked['findings']['details'])
+                if case == 'late_lock':
+                    lock.unlink()

@@ -378,6 +378,11 @@ public:
                      bool restoreDraft = true )
     {
         m_thread->RemoveAction( m_turn, CONVERSATION_VIEW::WORKING_COPY );
+        if( !m_recheckSheet.empty() )
+        {
+            m_thread->RemoveAction( m_turn, CONVERSATION_VIEW::RECHECK_INDICATOR );
+            m_recheckSheet.clear();
+        }
         if( !m_inspectSelection.is_null() )
         {
             m_thread->RemoveAction( m_turn, CONVERSATION_VIEW::READ_NET );
@@ -649,6 +654,9 @@ private:
         {
             if( action == CONVERSATION_VIEW::READ_NET && !m_inspectSelection.is_null() )
                 StartAssistant( true, m_inspectSelection );
+            else if( action == CONVERSATION_VIEW::RECHECK_INDICATOR && !m_recheckSheet.empty()
+                     && m_request->IsEmpty() )
+                Begin( &m_indicatorInputs, m_recheckSheet );
             else if( action == CONVERSATION_VIEW::WORKING_COPY )
             {
                 if( CanCopyRefusedRoute() )
@@ -1069,7 +1077,7 @@ private:
         Begin( &*choice );
     }
 
-    void Begin( const INDICATOR_INPUTS* form = nullptr )
+    void Begin( const INDICATOR_INPUTS* form = nullptr, std::string expectedSheet = {} )
     {
         if( !IsEnabled() || !m_enabled || m_pid )
             return;
@@ -1114,7 +1122,7 @@ private:
             m_options->SetLabel( wxS( "Move controls…" ) );
         }
         m_thread->Reply( m_turn, wxS( "Preparing" ), wxS( "Reading the current selection and design." ) );
-        StartEngineering();
+        StartEngineering( expectedSheet );
     }
 
     void RefuseTurn( const wxString& why )
@@ -1124,7 +1132,15 @@ private:
         UpdateComposer();
     }
 
-    void StartEngineering()
+    static std::string IndicatorSourceHash( const PCB_CAPTURE& captured )
+    {
+        // Inspection and preview are different requests to the same editor state.
+        const auto& src = captured.revision;
+        return Sha256Hex( nlohmann::json::array( { src.document, src.selection, Sha256Hex( src.live ),
+                                                   src.saved, captured.sourceNotices } ).dump() );
+    }
+
+    void StartEngineering( const std::string& expectedSheet = {} )
     {
         std::optional<PCB_CAPTURE> captured;
 
@@ -1149,6 +1165,12 @@ private:
             return;
         }
 
+        if( !expectedSheet.empty() && expectedSheet != IndicatorSourceHash( *captured ) )
+        {
+            RefuseTurn( wxS( "The sheet, selection or project files changed since the PCB review. "
+                             "Choose Indicator… to check the requirements on the current sheet." ) );
+            return;
+        }
         Dispatch( *captured, RequestRecord( *captured ) );
     }
 
@@ -1754,7 +1776,15 @@ private:
         if( answered )
         {
             if( boardAnswer )
-                m_thread->Reply( m_turn, wxS( "PCB transfer review" ), m_understood, m_intentDetails );
+            {
+                const nlohmann::json checkedLimits = { { "min_mv", m_indicatorInputs.minimumMv },
+                        { "max_mv", m_indicatorInputs.maximumMv }, { "max_ua", m_indicatorInputs.maximumUa } };
+                if( decision.at( "requirements" ) != checkedLimits )
+                    throw std::runtime_error( "the circuit requirements changed" );
+                m_recheckSheet = IndicatorSourceHash( fresh );
+                m_thread->Reply( m_turn, wxS( "PCB transfer review" ), m_understood, m_intentDetails,
+                                 CONVERSATION_VIEW::RECHECK_INDICATOR );
+            }
             else if( resistorAnswer )
             {
                 RetireResistorReading();
@@ -1899,6 +1929,7 @@ private:
     wxCheckBox*         m_useAssistant = nullptr;
     wxButton*           m_indicator = nullptr;
     INDICATOR_INPUTS    m_indicatorInputs;
+    std::string         m_recheckSheet;
     CONVERSATION_VIEW::ID m_indicatorTurn = 0, m_currentQuestionTurn = 0;
     CONVERSATION_VIEW::ID m_netReadTurn = 0;
     CONVERSATION_VIEW::ID m_refusalTurn = 0;

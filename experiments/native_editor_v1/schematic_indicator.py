@@ -529,6 +529,26 @@ def existing_library_review(support, board_parts, schematic_parts):
     return dict(unresolved=issues, different_assignments=different)
 
 
+def first_board_issue(document, files):
+    """Check the inspection copy. The native pane separately authenticates its external source."""
+    try:
+        settings = json.loads(files[document.with_suffix('.kicad_pro').name], object_pairs_hook=provenance._strict_object)
+    except (ValueError, KeyError):
+        return 'The project’s PCB information could not be read. Review the saved project in KiCad.'
+    if type(settings) is not dict or settings.get('boards', []) != []:
+        return 'This project has conflicting PCB information. Review its saved board in KiCad.'
+    for board in (document.with_suffix('.kicad_pcb'), document.with_suffix('.brd')):
+        for entry in (board, board.with_name('~' + board.name + '.lck')):
+            try:
+                entry.lstat()
+            except FileNotFoundError:
+                continue
+            except OSError:
+                return 'The PCB or its editor lock could not be checked. Review the saved project in KiCad.'
+            return 'A PCB or its editor lock is present. Review the current board in KiCad.'
+    return None
+
+
 def pcb_handoff(support, plan, native, netlist, original, document, board):
     """Read the six actual library pads and distinguish the existing PCB from pending transfer."""
     previous = native['source']['observation']
@@ -642,6 +662,8 @@ def check_indicator(job, config, document, cli, lane, block_path):
     files = source_files()
     pins = {name: sha(raw) for name, raw in files.items()}
     require(pins == config['saved_sha256'], 'The protected schematic project changed. Reopen it before inserting a circuit.')
+    board = files.get(document.with_suffix('.kicad_pcb').name)
+    board_issue = first_board_issue(document, files) if board is None else None
     request_raw = provenance.read_bytes(job/'request.json', 32*1024)
     request = json.loads(request_raw, object_pairs_hook=provenance._strict_object)
     before = provenance.read_bytes(job/'snapshot.kicad_sch', worker.SHEET_LIMIT)
@@ -664,9 +686,11 @@ def check_indicator(job, config, document, cli, lane, block_path):
                                 verify_pair=lambda old, new: verify_native(old, new, plan))
         findings = worker._findings(native['candidate']['observation'])
         try:
+            if board_issue:
+                raise native_action.SelectionRefusal(board_issue)
             netlist = provenance.read_bytes(job/'native/candidate-netlist.net', worker.OUTPUT_LIMIT)
             handoff = pcb_handoff(cli.parents[1]/'SharedSupport', plan, native, netlist,
-                                  before, document, files.get(document.with_suffix('.kicad_pcb').name))
+                                  before, document, board)
         except (OSError, ValueError) as exc:
             # A schematic insertion is independently qualified. An incomplete physical
             # comparison cannot provide approval or readiness for a board operation.
@@ -674,7 +698,7 @@ def check_indicator(job, config, document, cli, lane, block_path):
                 'Check the installed footprint libraries and reconcile the original PCB with the schematic.')
             handoff = dict(status='unverified', guidance=reason)
         if handoff['status'] == 'unverified':
-            board_summary = 'PCB footprint check incomplete.'
+            board_summary = board_issue or 'PCB footprint check incomplete.'
             board_details = handoff['guidance']
         else:
             board_summary = 'All six pins match footprint pads.'
@@ -692,26 +716,40 @@ def check_indicator(job, config, document, cli, lane, block_path):
                 f"{ref} · {part['footprint']} · pad 1 {part['pad_nets']['1']} · pad 2 {part['pad_nets']['2']}"
                 for ref, part in handoff['parts'].items()) + '\n' + handoff['guidance']
         connector, resistor, led = plan['refs']
-        findings['summary'] = (f'{resistor} uses {plan["resistance_ohm"]/1000:g} kΩ ±1%. '
-                               f'Worst-case current is {electrical["worst_current_ua"]/1000:g} mA. '
-                               f'{findings["summary"]}.\n{board_summary}')
-        findings['details'] = (f'{connector} pin 1 supplies {resistor} and {led} anode pin 2. '
-                               f'{led} cathode pin 1 returns to {connector} pin 2. '
-                               'KiCad verified the six terminal assignments.\n'
-                               f'The upper bound uses {plan["max_mv"]/1000:g} V, zero LED forward drop '
-                               'and minimum initial resistance. Brightness, connector fit and performance '
-                               'over temperature or ageing need engineering review.\n\n'
-                               + board_details + '\n\n' + findings['details'])
+        summary = (f'{resistor} uses {plan["resistance_ohm"]/1000:g} kΩ ±1%. '
+                   f'Worst-case current is {electrical["worst_current_ua"]/1000:g} mA. '
+                   f'{findings["summary"]}.\n')
+        details = (f'{connector} pin 1 supplies {resistor} and {led} anode pin 2. '
+                   f'{led} cathode pin 1 returns to {connector} pin 2. '
+                   'KiCad verified the six terminal assignments.\n'
+                   f'The upper bound uses {plan["max_mv"]/1000:g} V, zero LED forward drop '
+                   'and minimum initial resistance. Brightness, connector fit and performance '
+                   'over temperature or ageing need engineering review.\n\n')
         result = dict(schema=1, status='checked', request=request, before=before.decode(), candidate=candidate.decode(),
                       request_sha256=sha(request_raw), snapshot_sha256=sha(before), checked_before_sha256=sha(before),
                       checked_candidate_sha256=sha(candidate), plan={**plan, **electrical}, action=plan,
-                      native=native, findings=findings, pcb_handoff=handoff, tool_sha256=tools, saved_inputs_sha256=pins)
-        payload = worker._json(result)
-        require(len(payload) <= worker.OUTPUT_LIMIT, 'This result exceeds the native review limit.')
-        with tempfile.NamedTemporaryFile(dir=job, prefix='pending-result-') as out:
+                      native=native)
+
+        def write_result(out, physical, short, full):
+            reviewed = dict(findings, summary=summary + short, details=details + full + '\n\n' + findings['details'])
+            payload = worker._json(dict(result, findings=reviewed, pcb_handoff=physical,
+                                        tool_sha256=tools, saved_inputs_sha256=pins))
+            require(len(payload) <= worker.OUTPUT_LIMIT, 'This result exceeds the native review limit.')
+            out.seek(0)
             out.write(payload)
+            out.truncate()
             out.flush()
-            current()
+            return payload
+
+        with tempfile.NamedTemporaryFile(dir=job, prefix='pending-result-') as out:
+            payload = write_result(out, handoff, board_summary, board_details)
             require(worker.tool_identity(cli) == tools, 'The native checker changed during the indicator review.')
+            current()
+            if handoff['status'] == 'no_board':
+                issue = first_board_issue(document, files)
+                if issue:
+                    # The checked schematic is independent of changes to PCB locks or legacy files.
+                    payload = write_result(out, dict(status='unverified', guidance=issue), issue, issue)
+                    current()
             os.link(out.name, job/'checked-result.json', follow_symlinks=False)
     return sha(payload)

@@ -1402,5 +1402,81 @@
     "actual_provider_calls": 0,
     "actual_model_cost_usd": 0,
     "pilot": "Both frozen request bodies were reproduced locally. Live model choice and revision await separate consent."
+  },
+  "installed_circuit_preview_recovery": {
+    "installed_edition_sha256": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61",
+    "installed_schematic_module_sha256": "5fb29727ec6200350d5d108da66e1727b952ff4fa40c07c8de7f14ccf54fda1b",
+    "scope": "Installed KiCad 10.0.8 Schematic Editor on Apple silicon, 1160 × 720. Owned synthetic source, two controlled replies per walkthrough, actual local engineering workers and native transactions.",
+    "observed_friction": "The earlier PCB answer closed the circuit preview. Returning required opening a separate settings form.",
+    "recovery": {
+      "input_mv": [
+        4750,
+        5250
+      ],
+      "current_limit_ua": 1800,
+      "operator_action": "Preview circuit again",
+      "operator_reentered_settings": 0,
+      "initial_preview_s": 6.842,
+      "board_answer_s": 3.182,
+      "fresh_check_s": 4.024,
+      "launch_to_close_s": 22.114,
+      "interactions": "From the open sheet through Undo: enable offline replies, enter/send/review/confirm two messages, select Preview circuit again, Add indicator, native Undo (12 software-operated interactions). Timing also includes launch, close, discard confirmation and three test-only readbacks.",
+      "manual_cad_corrections_observed": 0,
+      "engineering_job_distinct": true,
+      "resistance_ohm": 3300,
+      "worst_current_ua": 1607,
+      "native_before_after_terminals": [
+        0,
+        6
+      ],
+      "nets": 3,
+      "pad_nets": {
+        "J1": {
+          "2": "/RETURN",
+          "1": "/VIN+"
+        },
+        "R1": {
+          "2": "/LED_A",
+          "1": "/VIN+"
+        },
+        "D1": {
+          "2": "/LED_A",
+          "1": "/RETURN"
+        }
+      },
+      "erc": {
+        "errors": 0,
+        "warnings": 0,
+        "exclusions": 0,
+        "disabled_checks": 4
+      },
+      "native_sheet_sha256": {
+        "before": "d6f89b915534d5444d88970d187af7beab789def70b933b9ffe69fd7bad60387",
+        "applied": "5599f4fc5d5c0010e9d5467f4cc7459f5dc25e4d47874cee1210ac4324f1f4c0",
+        "undo": "d6f89b915534d5444d88970d187af7beab789def70b933b9ffe69fd7bad60387"
+      }
+    },
+    "changed_source": {
+      "change": "Added a notice only to a separate disposable copy after the answer.",
+      "refusal_s": 0.319,
+      "new_engineering_jobs": 0,
+      "approved_edits": 0
+    },
+    "conflicting_board": {
+      "control": "Created a synthetic missing-board editor lock in the isolated inspection directory. Reopened the saved electrical requirements through Edit request.",
+      "result": {
+        "guidance": "A PCB or its editor lock is present. Review the current board in KiCad.",
+        "status": "unverified"
+      },
+      "schematic": "Fresh stock ERC and netlist, 3.3 kΩ, 1.607 mA, six terminals. The operator discarded the preview.",
+      "applied_edits": 0,
+      "negative_walkthrough_launch_to_close_s": 65.355,
+      "driver_interruption_s": 42.292,
+      "interruption": "The driver read the settings dialog before the window was visible. It resumed in the same open dialog, without resending either turn."
+    },
+    "hosted_attempts": 0,
+    "model_cost_usd": 0,
+    "original_source_files_unchanged": true,
+    "limits": "The conversation used controlled tool choices. The hosted model-to-tool journey and its revised electrical limit still require the separate frozen pilot. The board-lock fixture does not represent a component placement, physical validation or another live PCB editor."
   }
 }

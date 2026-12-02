@@ -1,6 +1,6 @@
 # Requirements and release gates
 
-**Recover from a declined model suggestion.** A single well-formed request for an unavailable action remains refused and consumes its turn. The installed worker offered a local inspection and read the actual resistor using stock KiCad. Source changes, malformed replies and unavailable reasons have separate controls. Live model choice and revision remain pending. [Recovery evidence](evidence/native-assistant-circuit-001.json)
+**Recover locally from a conversation.** After an unavailable model action, the installed worker offered **Resistor details** and read the actual pins with stock KiCad. After a checked first-PCB answer, **Preview circuit again** revalidated the electrical requirements before a new approval. Changing the source withdrew that route to approval. A PCB lock held the board guidance while retaining the checked schematic. Live model choice and electrical revision remain pending. [Recovery evidence](evidence/native-assistant-circuit-001.json)
 
 **Continue a new design before it has a board.** The installed project picker recognizes a uniquely bound root sheet when the PCB is absent. It reopened the checked power-indicator project in the native Schematic Editor on the prepared Mac. Locked or ambiguous inputs remain refused. Independent-machine installation is a separate gate. [Installed result](evidence/native-assistant-circuit-001.json)
 
