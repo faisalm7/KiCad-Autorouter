@@ -34,7 +34,8 @@ def _context(project_files, board_name, captured, saved_pcb, request):
             or native_action.pcb_request_kind(request['request']) != OPERATION):
         raise REFUSE('Select one pad or track and request Finish gaps on selected net.')
     ctx = request['context']
-    if type(ctx) is not dict or ctx.keys() != CONTEXT_KEYS or ctx['operation'] != OPERATION:
+    if (type(ctx) is not dict or ctx.keys() - {'required_copper'} != CONTEXT_KEYS or ctx['operation'] != OPERATION
+            or not native_action.valid_gap_geometry(ctx.get('required_copper', {}))):
         raise REFUSE('Inspect the selected pad or track again in its editor.')
     if type(ctx['inherit_connected_width']) is not bool:
         raise REFUSE('Read the current connected-track width setting in the PCB Editor again.')
@@ -441,6 +442,10 @@ def _check_result(source, candidate, witness):
 def check_route(job, project_files, board_name, captured, saved_pcb, request, *, cli, current):
     """Return a checked proposal, two complete boards and bound native reports; never Apply."""
     ctx = _context(project_files, board_name, captured, saved_pcb, request)
+    required = ctx.get('required_copper', {})
+    if 'layer' in required and required['layer'] != ctx['layer']:
+        raise REFUSE(f"{ctx['layer']} is active. This request needs {required['layer']}. "
+                     "Make the requested layer active and select a pad or track on it.")
     live = _standard_board(captured)
     before = (sexpr.dump(live) + '\n').encode()
     project_file = Path(board_name).with_suffix('.kicad_pro').name
@@ -454,6 +459,13 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     def build(source):
         validation._check_policy(source, project)
         witness, segments, width_source = _route(source, objects, ids, ctx)
+        for segment in segments:
+            if 'width_nm' in required and segment['width'] != required['width_nm']:
+                raise REFUSE(f"The requested trace is {_mm(required['width_nm'])} mm wide. "
+                             f"The current routing settings give {_mm(segment['width'])} mm. "
+                             "Review the width in KiCad or revise the request.")
+            if 'layer' in required and segment['layer'] != required['layer']:
+                raise REFUSE('The proposed copper is on a different layer from the request. Check the active layer.')
         candidate = _candidate(before, ctx, objects, segments)
         proposal.update(witness=witness, segments=segments, width_source=width_source, candidate=candidate)
         return candidate
@@ -482,4 +494,6 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     plan = dict(net=ctx['net'], source_opens=n, remaining_opens=m,
                 witness_ids=[x['uuid'] for x in proposal['witness']['items']], segments=segments,
                 width_source=proposal['width_source'])
+    if required:
+        plan['required_copper'] = dict(required)
     return dict(before=before, candidate=proposal['candidate'], action=action, plan=plan, findings=findings, native=native)

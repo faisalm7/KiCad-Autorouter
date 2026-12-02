@@ -201,6 +201,18 @@ class NativeRoutePolicy(unittest.TestCase):
         self.context['inherit_connected_width'] = False
         self.assertEqual(self.run_check()['action']['segments'][0]['width'], 350000)
 
+    def test_explicit_copper_dimensions_constrain_the_checked_route(self):
+        for requirement, why in (({'width_nm':200000}, 'requested trace'), ({'layer':'B.Cu'}, 'is active'),
+                                 ({'width_nm':True}, 'Inspect'), ({'clearance_nm':200000}, 'Inspect')):
+            with self.subTest(required=requirement), self.assertRaisesRegex(route.REFUSE, why):
+                self.context['required_copper'] = requirement
+                self.run_check()
+        self.context['required_copper'] = {'width_nm':300000,'layer':'F.Cu'}
+        result = self.run_check()
+        self.assertEqual(result['plan']['required_copper'], self.context['required_copper'])
+        self.assertEqual(result['action']['required_copper'], self.context['required_copper'])
+        self.assertTrue(all((s['width'],s['layer'])==(300000,'F.Cu') for s in result['plan']['segments']))
+
     def test_pad_width_inheritance_only_from_unambiguous_center_endpoints(self):
         self.gap = pair(2, 4)
         self.source.update(unconnected_items=[self.gap, self.unrelated],

@@ -8,7 +8,7 @@ import json
 from pathlib import PurePath
 import re
 
-from autorouter import native_action
+from autorouter import native_action, sexpr
 
 
 INDICATOR = 'schematic.indicator.insert'
@@ -154,7 +154,10 @@ def _prior(previous, session, facts):
             or previous['pending_reason'] is not None and previous['pending_reason'] not in (*QUESTIONS, *UNSUPPORTED, 'indicator_scope')):
         raise ContextChanged('This turn needs a fresh request for the current editor and selection.')
     req = previous['requirements']
-    if (type(req) is not dict or not req.keys() <= NUMERIC or bool('min_mv' in req) != bool('max_mv' in req)
+    if previous['operation'] == GAP:
+        if not native_action.valid_gap_geometry(req):
+            raise IntentError('The previous routing dimensions could not be verified. Review a fresh request.')
+    elif (type(req) is not dict or not req.keys() <= NUMERIC or bool('min_mv' in req) != bool('max_mv' in req)
             or bool(req) and previous['operation'] != INDICATOR
             or any(type(x) is not int or not 0 < x <= 100_000 for x in req.values())
             or req.get('min_mv', 0) > req.get('max_mv', 0)):
@@ -207,7 +210,8 @@ def contract(offered):
                            dict(supply=quote, current=quote)))
     if GAP in offered:
         tools.append(_tool('check_selected_gap', 'Suggest a repair only when the user wants to connect the selected net. '
-                           'Distinguish the target from nets to preserve. Clarify conflicting names or unclear intent.',
+                           'Distinguish the target from nets to preserve. Exact trace width and outer copper layer are '
+                           'checked locally against the proposed copper. Ask about other geometric or electrical requirements.',
                            dict(net=dict(type='string'))))
     if NET_INFO in offered:
         tools.append(_tool(TOOLS[NET_INFO], 'Read drawn track widths and layers and count pads, segments, arcs and vias '
@@ -413,7 +417,9 @@ def _net_matcher(text, selected, board_mentions):
     for label in re.findall(r'\b(?:net|' + _GAP_VERBS + r'|(?:gap|connection)\s+(?:on|in|for))\s+(' + _NET_TOKEN + r')', text, re.I):
         if label.isupper() and len(label) > 1:
             names.add(label)
-    for label in re.findall(r'\b(?:(?:gap|connection)\s+(?:on|in|for)|net\s+(?:named|called))\s+(' + _NET_TOKEN + r')', text, re.I):
+    for phrase, label in re.findall(r'\b((?:gap|connection)\s+(?:on|in|for)|net\s+(?:named|called))\s+(' + _NET_TOKEN + r')', text, re.I):
+        if not phrase.casefold().startswith('net') and label.casefold() in ('f.cu', 'b.cu'):
+            continue  # A real board net with this spelling is still included in board_mentions.
         if label.casefold() not in {'this', 'that', 'the', 'my', 'our', 'its', 'a', 'an', 'net'}:
             names.add(label)
     pattern = re.compile(r'(?<![\w/+.-])(?:' + '|'.join(re.escape(n) for n in sorted(names, key=len, reverse=True))
@@ -504,6 +510,73 @@ def _selected_command(op, args, selection, text, board_mentions=()):
     command = f'Move selected {args["direction"]} by {distance} mm'
     params = native_action.local_intent(command, selection['name'])
     return command, dict(reference=selection['name'], **params)
+
+
+_DISTANCE = re.compile(r'(?<![\w.+/\-−])(' + _NUMBER + r')\s*(millimet(?:er|re)s?|mm|mils?|thou|[uµμ]m)\b', re.I)
+_WIDTH_BEFORE = re.compile(r'\bwidth(?:\s+(?:of|is|to|at|exactly))?\s*[:=]?\s*$', re.I)
+_WIDTH_AFTER = re.compile(r'^\s*[- ]?(?:(?:wide|width)\b|(?:tracks?|traces?)\b)', re.I)
+_ROUTE_LAYER = re.compile(r'(?<![\w/.])(?:[FB]\.Cu|In[1-9]\d?\.Cu|(?:front|top|back|bottom)\s+(?:copper|layer)\b|'
+                          r'(?:on|use|using)\s+(?:the\s+)?(?:front|top|back|bottom)\b)(?![\w.-])', re.I)
+_OTHER_GEOMETRY = re.compile(r'\b(?:clearances?|spacing|apart|separation|impedance|ohms?|length|creepage|'
+                             r'keepouts?|keep-outs?|amps?|amperes?|capacitance|inductance|'
+                             r'(?:trace|track|pad)[- ]to[- ](?:trace|track|pad)|gap\s+between)\b|Ω', re.I)
+_QUALIFIED_SIZE = re.compile(r'[<>≤≥±−–—]|(?:\d\s*[-/]\s*\d)|(?:-\s*\d)|\b(?:no|not|never|avoid|except|without|off|exclude|omit|'
+                             r'(?:don|can|shouldn|won)[\x27’]t|cannot|minimum|maximum|at least|at most|'
+                             r'above|below|under|over|less|more|wider|narrower|roughly|about|approximate\w*)\b', re.I)
+
+
+def _gap_geometry(text, selected, previous):
+    """Bind supported positive dimensions. A distance with an unclear purpose must never become a width."""
+    source = re.sub(r'(?<![\w/+.-])' + re.escape(selected) + r'(?![\w/+-]|\.\w)', 'the selected net', text, flags=re.I)
+    measured = {}
+    for clause in _GAP_CLAUSES.split(source):
+        if _OTHER_GEOMETRY.search(clause):
+            raise _RequirementQuestion('verification', 'Finish gaps checks the original design rules. A separate clearance, '
+                                       'spacing or electrical requirement needs an appropriate rule and review in KiCad.')
+        widths = list(_DISTANCE.finditer(clause))
+        layers = list(_ROUTE_LAYER.finditer(clause))
+        width_words = re.search(r'\b(?:width|wide|thin|thick|narrow)\b',clause,re.I)
+        layer_words = re.search(r'\b(?:layers?|inner|outer|top|bottom|side|underside|backside)\b',clause,re.I)
+        length_unit = re.search(r'(?<![A-Za-z])(?:mm|cm|mils?|thou|[uµμ]m|millimet(?:er|re)s?|inch(?:es)?)\b',clause,re.I)
+        if not (widths or layers or width_words or layer_words or length_unit):
+            continue
+        if _QUALIFIED_SIZE.search(clause):
+            raise _RequirementQuestion('verification', 'Specify one exact trace width and copper layer. This tool cannot verify '
+                                       'a range, exception or relative size.')
+        fields = []
+        for match in widths:
+            if not (_WIDTH_BEFORE.search(clause[:match.start()]) or _WIDTH_AFTER.search(clause[match.end():])):
+                raise _RequirementQuestion('verification', 'What does the distance describe? Give an exact trace width, '
+                                           'for example “a 0.30 mm trace”. Other distances need a separate check.')
+            unit = match[2].casefold()
+            scale = 25_400 if unit in ('mil','mils','thou') else 1000 if unit in ('um','μm') else 1_000_000
+            try:
+                nm = sexpr.coordinate_units(match[1], scale)
+            except ValueError:
+                nm = 0
+            if not 0 < nm <= 2_000_000_000:
+                raise _RequirementQuestion('verification', 'Give a positive trace width expressible in whole nanometres.')
+            fields.append(('width_nm',nm))
+        for match in layers:
+            label = match[0].casefold()
+            if label.startswith('in') or re.search(r'\b(?:inner|outer|either|both)\b', clause, re.I):
+                raise _RequirementQuestion('verification', 'Finish gaps can check one outer copper layer. Specify F.Cu or B.Cu.')
+            front = label == 'f.cu' or re.search(r'\b(?:top|front)\b', label)
+            fields.append(('layer','F.Cu' if front else 'B.Cu'))
+        remaining = _ROUTE_LAYER.sub(' ', _DISTANCE.sub(' ', clause))
+        if re.search(r'(?<![\w/+])(?:\d|\.\d)', remaining):
+            raise _RequirementQuestion('verification', 'The request includes another quantity. Give one exact '
+                                       'trace width and identify the outer copper layer.')
+        if not widths and (width_words or length_unit):
+            raise _RequirementQuestion('verification', 'What exact trace width should the checked repair have?')
+        if not layers and layer_words:
+            raise _RequirementQuestion('verification', 'Which outer copper layer should carry the repair? Specify F.Cu or B.Cu.')
+        for key, value in fields:
+            if key in measured and measured[key] != value:
+                raise _RequirementQuestion('conflicting_requirements', 'This request includes different routing dimensions. '
+                                           'Specify one trace width and one outer copper layer.')
+            measured[key] = value
+    return {**previous, **measured}
 
 
 def _net_observations(data):
@@ -605,13 +678,29 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
             status = 'answered'
     elif op in (GAP, PCB_MOVE, SCH_MOVE):
         try:
-            command, params = _selected_command(op, args, facts['selection'], text, context.get('local_net_mentions', ()))
+            action = text
+            if op == GAP:
+                req = _gap_geometry(text, facts['selection']['name'], req)
+                if (prior_op == GAP and re.match(r'^\s*(?:use|set|switch|make)\b',text,re.I)
+                        and (_DISTANCE.search(text) or _ROUTE_LAYER.search(text))):
+                    action = 'Finish the selected gap. ' + text
+            command, params = _selected_command(op, args, facts['selection'], action, context.get('local_net_mentions', ()))
+            if op == GAP:
+                params.update(req)
         except _RequirementQuestion as question:
+            params, command = {}, None
             status, pending, summary = 'clarification', question.reason, str(question)
         else:
             status = 'proposed'
             summary = (f'Check one missing connection on {params["net"]}. Keep existing copper and project rules.'
                        if op == GAP else f'Review {params["reference"]} reference text {params["direction"]} by {params["distance_mm"]} mm.')
+            if op == GAP and req:
+                values = []
+                if 'width_nm' in req:
+                    values.append(f'{req["width_nm"]/1_000_000:g} mm wide')
+                if 'layer' in req:
+                    values.append('on ' + req['layer'])
+                summary += ' New copper must be ' + ' '.join(values) + '.'
             unknowns = ['The native checker must verify this proposal against the current design.']
     else:
         choices = QUESTIONS if name == 'clarify_native_request' else UNSUPPORTED if name == 'unsupported_native_request' else {}
@@ -624,6 +713,13 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         if args['reason'] in ('supply_range', 'current_limit') and INDICATOR in facts['offered']:
             op = INDICATOR
             req = _partial(text, prior, args['reason'])
+        elif (status == 'clarification' and GAP in facts['offered']
+              and (prior_op == GAP or re.search(r'\b' + _GAP_VERBS + r'\b', text, re.I))):
+            op = GAP
+            try:
+                req = _gap_geometry(text, facts['selection']['name'], prior if prior_op == GAP else {})
+            except _RequirementQuestion as question:
+                pending, summary = question.reason, str(question)
     if previous and previous['pending_reason'] in ('indicator_scope', 'electrical', 'verification',
                                                   'protection', 'conflicting_requirements') and status == 'proposed':
         pending = previous['pending_reason']

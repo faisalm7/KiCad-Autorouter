@@ -1,5 +1,7 @@
 # Current state
 
+**A repair now honors the requested copper dimensions.** The installed PCB Editor refused a 0.20 mm trace because the current settings called for 0.30 mm. A revised 0.30 mm F.Cu request closed the selected gap, preserved all 26 existing copper items and kept ten warnings visible. Apply, native Undo and Redo worked. The two conversation turns used controlled replies. [Installed results](evidence/native-assistant-circuit-001.json)
+
 **Inspect copper in the PCB Editor.** Select a pad or straight track and choose **Net details**. On the DS18B20, the pane showed three pads and eight 0.30 mm segments on F.Cu in 0.67 s. Independent stock KiCad readback agreed. A controlled conversational question returned the same answer. The unsent draft and four original files were preserved. Electrical suitability and connectivity need separate checks. [Installed measurements](evidence/native-assistant-circuit-001.json)
 
 **Routing requests respect the named net.** With J1’s `/SIG` pad selected on the DS18B20 board, the native pane asked the operator to resolve a request for GND. No routing job started. “Finish the gap on /SIG. Leave GND untouched” produced one checked 2.2 mm segment in 9.81 s. All 26 original tracks and ten warnings remained. The operator discarded the preview. These were controlled replies on the installed Mac app. The earlier hosted schematic preparation closed normally with zero sends. [Checked conversation and copper](evidence/native-assistant-circuit-001.json)

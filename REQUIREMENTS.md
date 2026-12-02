@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Bind a requested trace width and layer through approval.** A matching two-turn PCB request reached native Apply, Undo and Redo. A mismatching width had no candidate to approve. Installed preflight also refused the wrong active layer and requested separate review for extra clearance. Geometry, current capacity and configured DRC remain distinct checks. [Request and copper readback](evidence/native-assistant-circuit-001.json)
+
 **Read the selected PCB net.** Ordinary **Net details** and a controlled conversation both showed the current pad count, drawn widths and copper layers in the installed 10.0.8 PCB Editor. Inspection created no routing job or approval. Stock KiCad independently verified the selected pad UUID and all reported values. The hosted two-turn engineering pilot still needs separate owner consent. [Evidence and limits](evidence/native-assistant-circuit-001.json)
 
 **Conversation routing scope.** The installed pane distinguished a request to repair GND from a request to preserve it while repairing `/SIG`. A conflicting selection produced a clarification with no engineering job or Apply button. The accepted scope produced a one-segment native preview. Both checks used controlled replies. Previously observed hosted-model behavior and native transaction history retain their separate evidence. [Scope and timing](evidence/native-assistant-circuit-001.json)

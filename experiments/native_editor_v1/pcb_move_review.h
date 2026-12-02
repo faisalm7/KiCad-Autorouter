@@ -714,10 +714,18 @@ private:
         return result;
     }
 
-    static std::string RequestRecord( const PCB_CAPTURE& aState )
+    std::string RequestRecord( const PCB_CAPTURE& aState ) const
     {
         if( !aState.structuredRequest.empty() )
+        {
+            if( !m_requiredCopper.empty() && IsPcbRouteRequest( aState.revision.request ) )
+            {
+                auto request = nlohmann::json::parse( aState.structuredRequest );
+                request.at( "context" )["required_copper"] = m_requiredCopper;
+                return request.dump();
+            }
             return aState.structuredRequest;
+        }
         return nlohmann::json{
             { "schema", 1 }, { "editor_format", "clipboard" }, { "request", aState.revision.request },
             { "selection", { { "ref", aState.reference }, { "uid", aState.revision.selection },
@@ -1031,6 +1039,7 @@ private:
             return;
 
         Invalidate( wxS( "A new request replaced this preview." ), false );
+        m_requiredCopper = nlohmann::json::object();
         const bool tooLong = typed.length() > 128 || typed.utf8_str().length() > 128;
         m_displayRequest = form ? form->Request() : typed;
         m_turn = m_thread->Append( tooLong ? m_displayRequest.Left( 128 ) + wxS( "…" ) : m_displayRequest, m_context );
@@ -1433,6 +1442,7 @@ private:
                 m_previous["reply_to_question"] = true;
         }
         Invalidate( wxS( "A new message replaced the earlier preview." ), false );
+        m_requiredCopper = nlohmann::json::object();
         m_displayRequest = text;
         m_turn = m_thread->Append( text.Left( 2048 ), m_context );
         m_prepared = nullptr;
@@ -1596,6 +1606,22 @@ private:
                || ( op == ( IsSchematic() ? "schematic.reference.translate" : "pcb.reference.translate" )
                     && !IsIndicatorRequest( m_command ) && !IsPcbRouteRequest( m_command ) ) ) )
             throw std::runtime_error( "unavailable engineering operation" );
+        if( op == "pcb.route.finish_gaps" )
+        {
+            const auto& limits = decision.at( "requirements" );
+            const auto& parameters = decision.at( "parameters" );
+            if( !limits.is_object() || !parameters.is_object() || parameters.at( "net" ) != fresh.reference
+                || parameters.size() != limits.size() + 1 )
+                throw std::runtime_error( "invalid routing requirements" );
+            for( const auto& [key, value] : limits.items() )
+            {
+                const bool width = key == "width_nm" && value.is_number_integer() && value > 0 && value <= 2000000000;
+                const bool layer = key == "layer" && ( value == "F.Cu" || value == "B.Cu" );
+                if( !( width || layer ) || parameters.at( key ) != value )
+                    throw std::runtime_error( "unsupported routing requirement" );
+            }
+            m_requiredCopper = limits;
+        }
         // This is still preparation. The ordinary native tool recaptures and checks the current document.
         m_thread->Reply( m_turn, wxS( "Checking the proposed change" ), m_understood );
         StartEngineering();
@@ -1645,13 +1671,17 @@ private:
                 throw std::runtime_error( "selected-net scope has changed" );
 
         ROUTE route{ context.at( "target_id" ).get<std::string>(), context.at( "net" ).get<std::string>(), {} };
+        if( context.value( "required_copper", nlohmann::json::object() ) != m_requiredCopper )
+            throw std::runtime_error( "the requested copper dimensions changed" );
         const auto& segments = action.at( "segments" );
         if( !segments.is_array() || segments.empty() || segments.size() > 2 )
             throw std::runtime_error( "no bounded additive route" );
         for( const auto& segment : segments )
         {
             const auto& width = segment.at( "width" );
-            if( !width.is_number_integer() || width <= 0 || width > std::numeric_limits<int>::max() )
+            if( !width.is_number_integer() || width <= 0 || width > std::numeric_limits<int>::max()
+                || ( m_requiredCopper.contains( "width_nm" ) && m_requiredCopper.at( "width_nm" ) != width )
+                || ( m_requiredCopper.contains( "layer" ) && m_requiredCopper.at( "layer" ) != segment.at( "layer" ) ) )
                 throw std::runtime_error( "invalid copper width" );
             route.segments.push_back( { segment.at( "uuid" ).get<std::string>(),
                     segment.at( "layer" ).get<std::string>(), Position( segment.at( "start" ) ),
@@ -1686,6 +1716,7 @@ private:
     std::string         m_privateKey, m_jobRequest, m_phase;
     std::chrono::steady_clock::time_point m_keyExpires{};
     nlohmann::json      m_previous = nullptr, m_prepared = nullptr;
+    nlohmann::json      m_requiredCopper = nlohmann::json::object();
     const wxString      m_fieldCommand;
     REVIEW_GATE         m_gate;
     std::optional<CHECKED_PCB> m_checked;

@@ -201,6 +201,37 @@ class NativeIntent(unittest.TestCase):
         with self.assertRaises(native.IntentError):
             native.prepare(current, 'Inspect this one.')
 
+    def test_gap_width_and_layer_survive_clarification_and_revision(self):
+        ctx = editor('pcb', native.GAP, {'kind':'net','name':'/SIG'})
+        request = 'Finish the gap with a 0.20 mm trace on F.Cu. Preserve the existing copper.'
+        args = {'net':'/SIG'}
+        held = native.receive(ctx,request,'clarify_native_request',{'reason':'selection'})
+        first = native.receive(ctx,'Finish the selected gap on /SIG.','check_selected_gap',args,held['conversation'])
+        self.assertEqual(first['requirements'], {'width_nm':200000,'layer':'F.Cu'})
+        self.assertEqual(first['parameters'], dict(net='/SIG',**first['requirements']))
+        proposal = native.receive(ctx,request,'check_selected_gap',args)
+        revision = native.receive(ctx,'Use a 300 µm trace instead.','check_selected_gap',args,proposal['conversation'])
+        self.assertEqual(revision['status'],'proposed')
+        self.assertEqual(revision['requirements'], {'width_nm':300000,'layer':'F.Cu'})
+        top = native.receive(ctx,'Finish the same gap on F.Cu.','check_selected_gap',args,proposal['conversation'])
+        self.assertEqual(top['status'],'proposed')
+        self.assertEqual(top['requirements'],proposal['requirements'])
+        for phrase, expected in (('use 10 mil traces', {'width_nm':254000}), ('use the back layer',{'layer':'B.Cu'})):
+            self.assertEqual(native.receive(ctx,'Finish /SIG and '+phrase,'check_selected_gap',args)['requirements'],expected)
+
+    def test_uncertain_geometry_cannot_authorize_a_different_trace(self):
+        ctx = editor('pcb', native.GAP, {'kind':'net','name':'/SIG'})
+        for phrase in ("don't use F.Cu", 'use no 0.30 mm traces','without using front copper',
+                       'use below 0.30 mm wide traces','keep 0.20 mm clearance','leave 0.20 mm apart',
+                       'use a 0.30 mm trace-to-trace gap', 'route on the solder side','use 0.2–0.3 mm traces',
+                       'use 0.01 inches', 'use a 0.2 mm trace and a 2 cm margin',
+                       'use the inner layer','use a 0.2 mm trace or a 0.3 mm trace'):
+            with self.subTest(phrase=phrase):
+                held=native.receive(ctx,'Finish the gap on /SIG; '+phrase+'.','check_selected_gap',{'net':'/SIG'})
+                self.assertEqual((held['status'],held['command']),('clarification',None))
+                next_turn=native.receive(ctx,'Finish the gap.','check_selected_gap',{'net':'/SIG'},held['conversation'])
+                self.assertIsNone(next_turn['command'])
+
     def test_projection_and_two_turn_bound(self):
         self.ctx.update(page='A5',object_counts=dict(symbols=4,wires=8),libraries_verified=True)
         packet = native.prepare(self.ctx, self.text)

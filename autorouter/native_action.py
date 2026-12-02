@@ -22,6 +22,13 @@ _COMMAND = re.compile(
 class SelectionRefusal(ValueError):
     """A fixed product explanation that can be shown beside the selected item."""
 
+def valid_gap_geometry(req):
+    """The explicit geometry a one-layer additive repair can independently verify."""
+    return (type(req) is dict and req.keys() <= {'width_nm', 'layer'}
+            and ('width_nm' not in req or type(req['width_nm']) is int and 0 < req['width_nm'] <= 2_000_000_000)
+            and ('layer' not in req or type(req['layer']) is str and req['layer'] in ('F.Cu', 'B.Cu')))
+
+
 def pcb_request_kind(text):
     """Choose the local PCB operation. Selection and Native findings establish eligibility."""
     if type(text) is not str or len(text.encode()) > 128:

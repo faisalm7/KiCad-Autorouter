@@ -826,5 +826,69 @@
     "manual_CAD_corrections": 0,
     "schematic_pair": "Fresh new-sheet launch displayed Move controls and Indicator. No job or edit. Its frozen hosted first request was reproduced offline.",
     "limits": "Drawn pads and tracks only. Configured rules, electrical suitability and routed connectivity were not evaluated. No human or hosted-model outcome."
+  },
+  "native_repair_dimensions": {
+    "edition_sha256": "3e458602d8cc6c9a7a54ba70d47e0bd0c5828edb769048f467a38aa2e1890cbc",
+    "reference_edition_sha256": "2ed193f0b25ecd51331df8a51737edf667e4696d39af11f0c1b2fd4614439afd",
+    "installed_modules": {
+      "pcbnew": "ce7de872c20370a4d2c63d744843d73b9bd1874fc1a6373a37c49728e7cc8fe6",
+      "eeschema": "2dfa89797e976d880bfdf82231aaae471c756dbffc79899a261cdbd0b87a8ba5"
+    },
+    "source": "Previously studied MIT DS18B20. Actual selected J1 pad 2 /SIG on the prepared Apple silicon Mac.",
+    "before": "The installed reference proposed the same unqualified command for 0.20 mm, 0.30 mm, B.Cu and an extra clearance. Controlled replay on the real capture; no edit.",
+    "scope": "An exact drawn track width and a single outer layer can constrain a repair. Original rules and the actual source copper still determine what it can propose.",
+    "mismatch": {
+      "request": "Finish the gap on /SIG using a 0.20 mm trace on F.Cu. Keep existing copper.",
+      "requirements": {
+        "width_nm": 200000,
+        "layer": "F.Cu"
+      },
+      "visible": "The requested trace is 0.2 mm wide. The current routing settings give 0.3 mm. Review the width in KiCad or revise the request.",
+      "seconds": 3.761,
+      "apply": false
+    },
+    "matching": {
+      "request": "Finish the gap on /SIG using a 0.30 mm trace on F.Cu. Preserve existing copper.",
+      "requirements": {
+        "width_nm": 300000,
+        "layer": "F.Cu"
+      },
+      "checked": {
+        "width_nm": 300000,
+        "layer": "F.Cu"
+      },
+      "preview_seconds": 9.378,
+      "net": "/SIG",
+      "added_length_mm": 2.2,
+      "original_copper_items": 26,
+      "all_other_original_nodes_preserved": true,
+      "findings": "1 proposed segment on F.Cu, 0.3 mm wide (existing track width). In the checked copy, /SIG is connected and board opens go from 1 to 0. 10 warnings remain.",
+      "candidate_sha256": "5883b1ae114f84233157b98b6d5ed86bc0f4d35d7ef84d173683947d0484fb6b",
+      "undo": "Undo Copperpath Finish gaps",
+      "redo": "Redo Copperpath Finish gaps"
+    },
+    "other_cases": [
+      {
+        "id": "layer_mismatch",
+        "reason": "F.Cu is active. This request needs B.Cu. Make the requested layer active and select a pad or track on it.",
+        "engineering_dispatches": 0,
+        "checked_candidate": false
+      },
+      {
+        "id": "clearance",
+        "reason": "Finish gaps checks the original design rules. A separate clearance, spacing or electrical requirement needs an appropriate rule and review in KiCad.",
+        "engineering_dispatches": 0,
+        "checked_candidate": false
+      }
+    ],
+    "launch_to_close_seconds": 75.318,
+    "original_files_unchanged": 4,
+    "paired_schematic": {
+      "current_build_local_preparation": true,
+      "frozen_first_body": "8f726fe932f9a6ac0df94268529785d7640655029d07f8c0d1894925869aa9ca",
+      "input_correction": "One incorrect capital I in synthetic keyboard entry. Corrected and compared the entire draft before local preparation."
+    },
+    "operator": "Software-operated 1160 by 720 point native window. Two controlled tool choices, zero model requests or charges. Native history was exercised in the private session; the original board remained untouched.",
+    "limits": "No arbitrary width override, extra clearance verification, electrical certification or independent human usability claim."
   }
 }
