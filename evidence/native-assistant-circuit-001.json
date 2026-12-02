@@ -1165,5 +1165,64 @@
     },
     "scope": "Read-only transfer guidance. Actual PCB transfer, placement, routing and hosted model choice have separate gates."
   },
-  "fixed_placement_practice_board": "native-indicator-practice-board-001.json"
+  "fixed_placement_practice_board": "native-indicator-practice-board-001.json",
+  "selected_schematic_resistor": {
+    "scope": "Installed Copperpath Schematic Editor on Apple silicon, isolated KiCad 10.0.8. Select one annotated, two-pin Device:R on a supported flat sheet and read its stored value and the other physical terminals on each pin net.",
+    "case": "Previously studied, project-owned IndicatorPractice. This is new schematic functionality on an existing example.",
+    "read_edition": "e94efe38e5a6d422b0a1b25680ff6e50dcb933be7bbe8cf0627dc48890e60277",
+    "corrected_edition": "dbad20b9d3cc4ea1de1826f9195144393a33d11a47514e0e48778a539224cede",
+    "observed": {
+      "pins": [
+        {
+          "net": "/VIN+",
+          "number": "1",
+          "peers": [
+            {
+              "pin": "1",
+              "reference": "J1"
+            }
+          ]
+        },
+        {
+          "net": "/LED_A",
+          "number": "2",
+          "peers": [
+            {
+              "pin": "2",
+              "reference": "D1"
+            }
+          ]
+        }
+      ],
+      "reference": "R1",
+      "value": "3.3k",
+      "native_source_exports": 2,
+      "ordinary_seconds": 1.322,
+      "controlled_request_seconds": 5.057,
+      "wrong_reference_seconds": 2.5,
+      "launch_through_close_seconds": 181.315,
+      "first_selection_seconds_from_launch": 131.591
+    },
+    "interaction": "Selecting R1 and choosing Resistor details returned both connections. Show findings expanded the explanation. An offline conversation reproduced the reading. Asking about R7 prompted a selection clarification without another export. Clearing selection marked the readings as earlier. The timed walkthrough includes the wait before selecting and the operator reviewing the screen.",
+    "operator": "Accessibility controls represented an operator. The schematic needed no manual correction. The pane reported recorded connectivity and value. Operating current, physical population and human usability were not established.",
+    "preservation": {
+      "source_project_files_unchanged": true,
+      "added_components": 0,
+      "editor_mutations": 0,
+      "independent_readback": "Both source netlist exports were parsed separately and matched the expected resistor and peer terminals. No ERC run was needed for this read-only question."
+    },
+    "scope_error": {
+      "before": "An offline call for an explicit edit to existing R1 incorrectly proposed a separate indicator. No engineering job or edit followed.",
+      "after": "R1 is selected. To change an existing part, open its Symbol Properties in KiCad. Select a resistor to inspect it here, or ask for a separate indicator with its own resistor.",
+      "seconds_for_corrected_answer": 3.144,
+      "controlled_steps": [
+        "prepare",
+        "send"
+      ],
+      "native_candidate_jobs": 0,
+      "source_files_unchanged": true
+    },
+    "transport": "Ordinary local reading and controlled tool decisions through the installed pane. Zero provider attempts and zero cost. The original blank-sheet first-request payload was unchanged on the corrected installed worker.",
+    "limits": "Flat single-root qualification on one owned sheet. Power symbols, additional symbol shapes and ambiguous sheet-instance identities need separate qualification. Model interpretation of these questions and broad electrical suitability are unverified."
+  }
 }

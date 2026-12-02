@@ -55,6 +55,7 @@ struct PCB_CAPTURE
     std::string refusal{};
     std::string proposedSheet{};
     std::string sourceNotices{};
+    std::string selectedResistor{};
 };
 
 struct CHECKED_PCB
@@ -266,7 +267,7 @@ public:
             FocusComposer();
         } );
         m_options->Bind( wxEVT_BUTTON, [this, direction, distance]( wxCommandEvent& ){
-            if( m_finish && m_hasRouteSelection )
+            if( ( m_finish && m_hasRouteSelection ) || m_hasResistor )
             {
                 StartAssistant( true );
                 return;
@@ -339,23 +340,26 @@ public:
 
     ~PCB_MOVE_REVIEW() override { Stop(); }
 
-    void SetContext( const wxString& project, const wxString& selected, const wxString& routeNet = {} )
+    void SetContext( const wxString& project, const wxString& selected, const wxString& routeNet = {}, bool resistor = false )
     {
         // The editor calls this when the document or the selected target changes.
         m_refusalTurn = 0;
+        RetireResistorReading();
         m_context = selected.IsEmpty() ? project : project + wxS( " · " ) + selected;
         const bool hasNet = !routeNet.empty();
-        const bool changed = m_hasRouteSelection != hasNet;
+        const bool changed = m_hasRouteSelection != hasNet || m_hasResistor != resistor;
         m_hasRouteSelection = hasNet;
+        m_hasResistor = resistor;
         if( m_hasRouteSelection )
             m_context += wxS( " · " ) + routeNet;
         if( m_finish )
             m_finish->Enable( m_hasRouteSelection && m_enabled && !m_pid );
-        if( changed && m_finish )
+        if( changed && ( m_finish || IsSchematic() ) )
         {
             m_moveControls->Hide();
-            m_options->SetLabel( m_hasRouteSelection ? wxS( "Net details" ) : wxS( "Move controls…" ) );
-            m_options->SetToolTip( m_hasRouteSelection ? wxS( "Read pads, track widths and layers in the open PCB" )
+            m_options->SetLabel( m_hasResistor ? wxS( "Resistor details" ) : m_hasRouteSelection ? wxS( "Net details" ) : wxS( "Move controls…" ) );
+            m_options->SetToolTip( m_hasResistor ? wxS( "Read the selected resistor's value and pin connections from the open sheet" )
+                                 : m_hasRouteSelection ? wxS( "Read pads, track widths and layers in the open PCB" )
                                                        : wxS( "Choose a move using direction and distance" ) );
             UpdateComposer();
         }
@@ -382,6 +386,7 @@ public:
 
     void DocumentEdited()
     {
+        RetireResistorReading();
         m_handoffTurn = 0;
         m_refusalTurn = 0;
         Invalidate( wxS( "The open design changed. Use Edit request to review it again." ) );
@@ -457,6 +462,7 @@ public:
 
     void DocumentChanging()
     {
+        RetireResistorReading();
         m_handoffTurn = 0;
         m_refusalTurn = 0;
         m_turnRefusal = nullptr;
@@ -474,6 +480,7 @@ public:
 
     void RulesChanged()
     {
+        RetireResistorReading();
         m_handoffTurn = 0;
         m_refusalTurn = 0;
         Invalidate( wxS( "The design settings changed. Reopen the saved design before checking this move." ) );
@@ -1219,7 +1226,8 @@ private:
         m_deadline = std::chrono::steady_clock::now() + std::chrono::seconds( IsSchematic() ? 100 : 50 );
         m_progress = m_phase == "send" ? ( m_provider == wxS( "controlled" )
                     ? wxS( "Reading the controlled reply." ) : wxS( "Waiting for the requested model response." ) )
-                : m_phase == "inspect" ? wxS( "Reading pads, track widths and layers from the open PCB." )
+                : m_phase == "inspect" ? ( IsSchematic() ? wxS( "Reading the selected resistor's connections with KiCad." )
+                                                         : wxS( "Reading pads, track widths and layers from the open PCB." ) )
                 : m_phase == "prepare" ? wxS( "Inspecting the current design and its available tools." )
                 : wxS( "The local checker is preparing a private copy." );
         m_thread->Reply( m_jobTurn, wxS( "Checking" ), WithIntent( m_progress ), m_intentDetails );
@@ -1483,16 +1491,25 @@ private:
         return m_hasRouteSelection ? "Finish gaps on the selected net" : "Move selected left by 0.25 mm";
     }
 
+    void RetireResistorReading()
+    {
+        if( m_resistorReadTurn )
+        {
+            m_thread->MarkEarlierReading( m_resistorReadTurn );
+            m_resistorReadTurn = 0;
+        }
+    }
+
     nlohmann::json AssistantRecord( const PCB_CAPTURE& captured ) const
     {
         const auto& revision = captured.revision;
         const auto delimiter = revision.document.rfind( '@' );
         if( delimiter == std::string::npos ) throw std::runtime_error( "missing editor identity" );
-        std::string operation = IsSchematic() ? "schematic.indicator.insert"
+        std::string operation = IsSchematic() ? ( m_phase == "inspect" ? "schematic.resistor.inspect" : "schematic.indicator.insert" )
                                 : m_command == PCB_NET_INSPECTION ? "pcb.net.inspect"
                                 : m_hasRouteSelection ? "pcb.route.finish_gaps" : "pcb.reference.translate";
-        std::string reference = IsSchematic() ? "" : captured.reference;
-        if( IsSchematic() )
+        std::string reference = IsSchematic() ? captured.selectedResistor : captured.reference;
+        if( IsSchematic() && reference.empty() )
         {
             // The original J1 operation has additional selection and fixture preconditions.
             // An unavailable reference operation does not revoke an eligible whole-sheet operation.
@@ -1522,8 +1539,9 @@ private:
 
     void StartAssistant( bool localRead = false, nlohmann::json expectedSelection = nullptr )
     {
-        if( !m_enabled || m_pid || !IsEnabled() || ( localRead && ( !m_hasRouteSelection || m_planVisible ) ) ) return;
-        const wxString text = localRead ? wxString::FromUTF8( PCB_NET_INSPECTION ) : m_request->GetValue();
+        if( !m_enabled || m_pid || !IsEnabled() || ( localRead && ( ( !m_hasRouteSelection && !m_hasResistor ) || m_planVisible ) ) ) return;
+        const wxString text = localRead ? ( IsSchematic() ? wxS( "Inspect the selected resistor" )
+                                                          : wxString::FromUTF8( PCB_NET_INSPECTION ) ) : m_request->GetValue();
         if( text.find_first_not_of( wxS( " \t\n\r" ) ) == wxString::npos ) return;
         if( text.Contains( wxS( "sk-" ) ) )
         {
@@ -1561,7 +1579,7 @@ private:
             RefuseTurn( wxS( "Shorten this message to 2,048 bytes. Earlier confirmed requirements stay in the conversation." ) );
             return;
         }
-        m_command = localRead ? PCB_NET_INSPECTION : InspectionCommand();
+        m_command = localRead && !IsSchematic() ? PCB_NET_INSPECTION : InspectionCommand();
         m_phase = localRead ? "inspect" : "prepare";
         try
         {
@@ -1580,6 +1598,11 @@ private:
             }
             const auto record = AssistantRecord( *captured );
             const auto& identity = record.at( "identity" );
+            if( localRead && IsSchematic() && captured->selectedResistor.empty() )
+            {
+                RefuseTurn( wxS( "Select the body of one resistor on this sheet to inspect its connections." ) );
+                return;
+            }
             if( !expectedSelection.is_null() && expectedSelection != identity )
             {
                 RefuseTurn( wxS( "The selection changed before inspection. Choose Net details for the current pad or track." ) );
@@ -1699,6 +1722,9 @@ private:
         const bool answered = decision.at( "status" ) == "answered";
         const bool boardAnswer = answered && IsSchematic() && !localRead && m_turnHandoff
                                  && decision.at( "operation" ) == "schematic.indicator.inspect_pcb";
+        const bool resistorAnswer = answered && IsSchematic() && !fresh.selectedResistor.empty()
+                                 && decision.at( "operation" ) == "schematic.resistor.inspect"
+                                 && decision.at( "parameters" ).at( "reference" ) == fresh.selectedResistor;
         const bool refusalAnswer = answered && !IsSchematic() && !localRead && m_hasRouteSelection && !m_turnRefusal.is_null()
                                    && decision.at( "operation" ) == "pcb.route.inspect_refusal"
                                    && decision.at( "parameters" ).at( "net" ) == fresh.reference;
@@ -1706,7 +1732,7 @@ private:
             || decision.at( "schema" ) != "copperpath.native-intent/1"
             || decision.at( "requires_editor_approval" ) != !answered
             || ( answered && !decision.at( "command" ).is_null() )
-            || ( answered && !boardAnswer && !refusalAnswer && ( IsSchematic() || !m_hasRouteSelection || decision.at( "operation" ) != "pcb.net.inspect"
+            || ( answered && !boardAnswer && !refusalAnswer && !resistorAnswer && ( IsSchematic() || !m_hasRouteSelection || decision.at( "operation" ) != "pcb.net.inspect"
                                                 || decision.at( "parameters" ).at( "net" ) != fresh.reference ) )
             || ( !answered && decision.at( "status" ) != "proposed" && decision.at( "status" ) != "clarification"
                  && decision.at( "status" ) != "unsupported" ) )
@@ -1726,6 +1752,12 @@ private:
         {
             if( boardAnswer )
                 m_thread->Reply( m_turn, wxS( "PCB transfer review" ), m_understood, m_intentDetails );
+            else if( resistorAnswer )
+            {
+                RetireResistorReading();
+                m_thread->Reply( m_turn, wxS( "Selected resistor" ), m_understood, m_intentDetails );
+                m_resistorReadTurn = m_turn;
+            }
             else if( refusalAnswer )
                 m_thread->Reply( m_turn, wxS( "Why the route stopped" ), m_understood, m_intentDetails );
             else
@@ -1866,6 +1898,7 @@ private:
     CONVERSATION_VIEW::ID m_indicatorTurn = 0, m_currentQuestionTurn = 0;
     CONVERSATION_VIEW::ID m_netReadTurn = 0;
     CONVERSATION_VIEW::ID m_refusalTurn = 0;
+    CONVERSATION_VIEW::ID m_resistorReadTurn = 0;
     CONVERSATION_VIEW::ID m_handoffTurn = 0;
     bool m_turnHandoff = false;
     wxString            m_provider, m_understood, m_intentDetails, m_disclosure;
@@ -1899,6 +1932,7 @@ private:
     wxPanel*            m_moveControls;
     bool                m_readbackPending = false;
     bool                m_hasRouteSelection = false;
+    bool                m_hasResistor = false;
     bool                m_changedDocument = false;
     wxString            m_python, m_runtime, m_checker, m_session, m_job;
     wxProcess*          m_process = nullptr;

@@ -322,6 +322,111 @@ def native_observation(sheet, source, netlist, erc):
     return {'terminals': len(terminals), 'graph': {net: sorted(pins) for net, pins in nets.items()}, 'erc': report}
 
 
+RESISTOR_SELECTION = 'Select one annotated, two-pin Device:R resistor on the supported root sheet.'
+RESISTOR_GRAPH = 'KiCad could not verify both resistor pins and their complete connections on this sheet.'
+
+
+def _local_text(value, limit):
+    return type(value) is str and bool(value) and value == value.strip() and value.isprintable() and len(value.encode()) <= limit
+
+
+def _resistor_context(sheet, document, target, reference):
+    try:
+        require(type(sheet) is bytes and 0 < len(sheet) <= worker.SHEET_LIMIT and document.is_absolute() and '..' not in document.parts
+                and document.suffix == '.kicad_sch' and re.fullmatch(r'R[1-9][0-9]{0,5}', reference), RESISTOR_SELECTION)
+        closure = hierarchy._closure({document.name: sheet}, document.name, read_only_current_flat=True)
+        tree = closure[0][document.name]
+        require(fields._single(tree, 'version') == '20260306' and not sexpr.children(tree, 'sheet'), RESISTOR_SELECTION)
+        items, libraries, _ = members(tree)
+        parts, power = hierarchy._symbols(*closure)
+        part = parts.get(reference)
+        require(part and not power and part['lib_id'] == 'Device:R' and not part['alias']
+                and set(part['units']) == {1} and part['definition']['units'] == {1: {'1', '2'}}, RESISTOR_SELECTION)
+        require(all(pin[1] == 'passive' for unit in sexpr.children(libraries['Device:R'], 'symbol')
+                    for pin in sexpr.children(unit, 'pin')), RESISTOR_SELECTION)
+        uid = part['units'][1]['uuid']
+        placed = items[uid]
+        properties = fields._properties(placed)
+        signature = closure[3] + '@' + sha(json.dumps([uid], separators=(',', ':')).encode())
+        require(placed[0] == 'symbol' and properties['Reference'] == reference and target == signature, RESISTOR_SELECTION)
+        value = properties['Value']
+        require(_local_text(value, 64), 'The selected resistor needs a short, readable Value field.')
+        return value, parts, closure[1]
+    except native_action.SelectionRefusal:
+        raise
+    except (TypeError, KeyError, ValueError, AttributeError, RecursionError, IndexError):
+        raise native_action.SelectionRefusal(RESISTOR_SELECTION) from None
+
+
+def selected_resistor(sheet_bytes, document: Path, target: str, reference: str):
+    """Return the selected placed symbol's Value field. Pin connectivity still requires KiCad."""
+    return _resistor_context(sheet_bytes, document, target, reference)[0]
+
+
+def _resistor_readback(netlist, source, reference, value, parts, instances):
+    try:
+        tree = fields._tree(netlist, 'source netlist', 'export')
+        nets, _ = hierarchy._netlist(tree, parts, instances, str(source), '10.0.8')
+        components = sexpr.children(sexpr.one(tree, 'components'), 'comp')
+        selected, = (row for row in components if fields._single(row, 'ref') == reference)
+        require(fields._single(selected, 'value') == value,
+                'The selected symbol and the KiCad netlist give different values. Refresh the sheet before inspecting it.')
+        pin_nets = {pin: (net, peers) for net, peers in nets.items() for ref, pin in peers if ref == reference}
+        require(set(pin_nets) == {'1', '2'}, RESISTOR_GRAPH)
+        require(pin_nets['1'][0] != pin_nets['2'][0], 'Both resistor pins are on one net. Inspect that connection in KiCad.')
+        pins = []
+        for number in ('1', '2'):
+            net, terminals = pin_nets[number]
+            pin = (reference, number)
+            peers = sorted(terminals - {pin})
+            require(_local_text(net, 128) and 1 <= len(peers) <= 16 and all(
+                ref != reference and len(ref) <= 32 and re.fullmatch('[A-Za-z]+[1-9][0-9]*', ref)
+                and re.fullmatch(r'[A-Za-z0-9_+.\-]{1,16}', peer_pin) for ref, peer_pin in peers),
+                'Each resistor pin needs a separate net with one to sixteen identifiable physical peer terminals.')
+            pins.append(dict(number=number, net=net, peers=[dict(reference=ref, pin=p) for ref, p in peers]))
+        return dict(reference=reference, value=value, pins=pins)
+    except native_action.SelectionRefusal:
+        raise
+    except (TypeError, KeyError, ValueError, AttributeError, RecursionError, IndexError):
+        raise native_action.SelectionRefusal(RESISTOR_GRAPH) from None
+
+
+def inspect_resistor(job, files, document, captured, target, reference, *, cli, current, evidence_pins=None):
+    """Read a selected resistor from one stock source netlist under the caller's engineering lane."""
+    from .installed_worker import schematic_files
+    job, document, cli = map(provenance.canonical, (job, document, cli))
+    worker.private_dir(job)
+    value, parts, instances = _resistor_context(captured, document, target, reference)
+
+    def fresh():
+        require(not os.path.lexists(job/'cancel') and current() is not False, 'The resistor inspection stopped.')
+        actual = schematic_files(document)
+        view = document.with_suffix('.kicad_prl').name
+        if view not in files:
+            actual.pop(view, None)
+        require(actual == files and provenance.read_bytes(job/'snapshot.kicad_sch', worker.SHEET_LIMIT) == captured,
+                'The source project or captured sheet changed. Inspect the current resistor again.')
+    fresh()
+    try:
+        tools = worker.signed_tools(cli)
+    except (ValueError, OSError, subprocess.SubprocessError):
+        raise native_action.SelectionRefusal(worker.REFUSALS['tools']) from None
+
+    def read(source, raw):
+        return _resistor_readback(raw, source, reference, value, parts, instances)
+
+    checked = worker._native(job/'native', files, captured, None, fresh, cli=cli, installed_profile=True,
+                             sheet_name=document.name, read_source_netlist=read)['source']
+    report = job/'native/source-netlist.net'
+    expected = checked['sha256']['netlist']
+    require(worker.tool_identity(cli) == tools and provenance.file_digest(report, worker.OUTPUT_LIMIT)[0] == expected,
+            'The KiCad checker or source netlist changed. Inspect the resistor again.')
+    fresh()
+    if evidence_pins is not None:
+        evidence_pins[report] = (worker.OUTPUT_LIMIT, expected)
+    return checked['observation']
+
+
 def existing_library_review(support, board_parts, schematic_parts):
     """Identify the original parts that a subsequent PCB library check cannot resolve."""
     issues = []
@@ -470,10 +575,7 @@ def check_indicator(job, config, document, cli, lane, block_path):
                 'The current project, intent, proposed geometry or installed block changed.')
     with resources.review_lane(job, lane, lambda: resources.measure(job.parents[1])):
         current()
-        tools = worker.tool_identity(cli)
-        subprocess.run(['/usr/bin/codesign', '--verify', '--strict', '-R',
-                        '=anchor apple generic and certificate leaf[subject.OU] = "9FQDHNY6U2" and identifier "kicad-cli"',
-                        str(cli)], check=True, timeout=10, capture_output=True)
+        tools = worker.signed_tools(cli)
         native = worker._native(job/'native', files, before, candidate, current, cli=cli, installed_profile=True,
                                 sheet_name=document.name, observe=native_observation,
                                 verify_pair=lambda old, new: verify_native(old, new, plan))

@@ -248,6 +248,14 @@ def tool_identity(cli=CLI):
     return {p.name: pin for p, pin in pins.items()}
 
 
+def signed_tools(cli):
+    tools = tool_identity(cli)
+    subprocess.run(['/usr/bin/codesign', '--verify', '--strict', '-R',
+                    '=anchor apple generic and certificate leaf[subject.OU] = "9FQDHNY6U2" and identifier "kicad-cli"',
+                    str(cli)], check=True, timeout=10, capture_output=True)
+    return tools
+
+
 def _write_new(path, raw):
     with path.open('xb') as stream:
         stream.write(raw)
@@ -319,18 +327,24 @@ def _findings(observation):
 
 
 def _native(work, files, before, after, current, *, cli=CLI, installed_profile=False,
-            sheet_name=SHEET, observe=None, verify_pair=None):
+            sheet_name=SHEET, observe=None, verify_pair=None, read_source_netlist=None):
+    source_only = read_source_netlist is not None
+    if source_only != (after is None) or source_only and (not installed_profile or observe or verify_pair):
+        raise ValueError('A source-only read cannot check or approve a candidate.')
     observe = field.native_observation if observe is None else observe
-    sandbox_options, sandbox_profile = with_read_denials(SANDBOX)
+    policy = SANDBOX + ('(deny file-write* (subpath (param "CONFIG")))' if source_only else '')
+    sandbox_options, sandbox_profile = with_read_denials(policy)
     work.mkdir(mode=0o700)
-    for name in ('config', 'cache', 'documents', 'third-party', 'home', 'tmp', 'source', 'candidate'):
+    phases = [('source', before)] if source_only else [('source', before), ('candidate', after)]
+    for name in ('config', 'cache', 'documents', 'third-party', 'home', 'tmp', *(p for p, _ in phases)):
         (work / name).mkdir(mode=0o700)
     config_dir = work / 'config/10.0'
     config_dir.mkdir(mode=0o700)
-    _write_new(config_dir / 'kicad_common.json', _json(dict(
+    common = _json(dict(
         meta=dict(filename='kicad_common', version=5), api=dict(enable_server=False),
         do_not_show_again=dict(data_collection_prompt=True, update_check_prompt=True),
-        system=dict(enable_sentry_reporting=False))))
+        system=dict(enable_sentry_reporting=False)))
+    _write_new(config_dir / 'kicad_common.json', common)
     env = host.editor_environment(work)
     stock = cli.parents[1] / 'SharedSupport'
     tables = {}
@@ -339,18 +353,24 @@ def _native(work, files, before, after, current, *, cli=CLI, installed_profile=F
             raw = provenance.read_bytes(stock / 'template' / name, 128 * 1024)
             if not raw:
                 raise ValueError(REFUSALS['tools'])
+            if source_only:
+                from .pcb_label_validation import TABLES
+                if digest(raw) != TABLES[name]:
+                    raise ValueError(REFUSALS['tools'])
             _write_new(config_dir / name, raw)
             tables[name] = raw
     env.update(HOME=str(work / 'home'), TMPDIR=str(work / 'tmp'), LC_ALL='C',
                PATH='/usr/bin:/bin:/usr/sbin:/sbin', KICAD10_SYMBOL_DIR=str(stock / 'symbols'),
                KICAD10_FOOTPRINT_DIR=str(stock / 'footprints'))
-    staged = {phase: {**files, sheet_name: raw} for phase, raw in (('source', before), ('candidate', after))}
+    staged = {phase: {**files, sheet_name: raw} for phase, raw in phases}
     for phase, contents in staged.items():
         for name, raw in contents.items():
             _write_new(work / phase / name, raw)
 
     def inputs():
         current()
+        if source_only and provenance.read_bytes(config_dir/'kicad_common.json', 128*1024) != common:
+            raise ValueError(REFUSALS['tools'])
         if any(provenance.read_bytes(directory / name, 128 * 1024) != raw
                for name, raw in tables.items() for directory in (config_dir, stock / 'template')):
             raise ValueError(REFUSALS['tools'])
@@ -361,14 +381,20 @@ def _native(work, files, before, after, current, *, cli=CLI, installed_profile=F
                 raise ValueError('A detached schematic, project, rule input or directory entry changed.')
 
     prefix = ['/usr/bin/sandbox-exec', '-D', 'WORK=' + str(work), '-D', 'SOURCE=' + str(work / 'source'),
-              '-D', 'CANDIDATE=' + str(work / 'candidate'), *sandbox_options, '-p', sandbox_profile, str(cli)]
-    deadline = runner.elapsed_time() + 90
+              '-D', 'CANDIDATE=' + str(work / 'candidate')]
+    if source_only:
+        prefix.extend(['-D', 'CONFIG=' + str(config_dir)])
+    prefix.extend([*sandbox_options, '-p', sandbox_profile, str(cli)])
+    deadline = runner.elapsed_time() + (35 if source_only else 90)
     observations = {}
+    process_pins = {}
     for phase, contents in staged.items():
         sheet = work / phase / sheet_name
         outputs = {}
-        for kind, args in (('netlist', ['export', 'netlist', '--format', 'kicadsexpr']),
-                           ('erc', ['erc', '--format', 'json', '--severity-all', '--units', 'mm'])):
+        commands = [('netlist', ['export', 'netlist', '--format', 'kicadsexpr'])]
+        if not source_only:
+            commands.append(('erc', ['erc', '--format', 'json', '--severity-all', '--units', 'mm']))
+        for kind, args in commands:
             inputs()
             label = phase + '-' + kind
             output = work / (label + ('.net' if kind == 'netlist' else '.json'))
@@ -377,31 +403,46 @@ def _native(work, files, before, after, current, *, cli=CLI, installed_profile=F
             remaining = deadline - runner.elapsed_time()
             if remaining <= 0:
                 raise ValueError(REFUSALS['timeout'])
-            receipt = runner.run(prefix + ['sch', *args, '--output', str(output), str(sheet)],
-                                 cwd=work, log=work / (label + '.log'), env=env, timeout=min(35, remaining),
+            argv = prefix + ['sch', *args, '--output', str(output), str(sheet)]
+            log = work / (label + '.log')
+            receipt = runner.run(argv, cwd=work, log=log, env=env, timeout=min(35, remaining),
                                  max_log_bytes=64 * 1024, max_group_rss_bytes=2 * 1024**3,
                                  max_workdir_bytes=128 * 1024**2)
-            _write_new(work / (label + '-process.json'), _json(receipt))
+            process = work / (label + '-process.json')
+            process_bytes = _json(receipt)
+            _write_new(process, process_bytes)
             if (receipt['status'] != 'success' or receipt['exit_code'] != 0
                     or receipt['cleanup_complete'] is not True or receipt['log_truncated']):
                 raise ValueError(f'{label} did not complete within its validation limits ({receipt["status"]}).')
+            if source_only:
+                log_bytes = provenance.read_bytes(log, 64*1024)
+                if (receipt['argv'] != argv or receipt['cwd'] != str(work) or receipt['log'] != str(log)
+                        or receipt['log_bytes'] != len(log_bytes)):
+                    raise ValueError(REFUSALS['report'])
+                process_pins = {log: (64*1024, digest(log_bytes)), process: (OUTPUT_LIMIT, digest(process_bytes))}
             inputs()
             outputs[kind] = provenance.read_bytes(output, OUTPUT_LIMIT)
-        observed = observe(contents[sheet_name], sheet, outputs['netlist'], outputs['erc'])
-        _complete_erc(observed['erc'])
+        if source_only:
+            observed = read_source_netlist(sheet, outputs['netlist'])
+        else:
+            observed = observe(contents[sheet_name], sheet, outputs['netlist'], outputs['erc'])
+            _complete_erc(observed['erc'])
         observations[phase] = dict(observation=observed, sha256={k: digest(v) for k, v in outputs.items()})
         if tables:
             observations[phase]['shipped_tables_sha256'] = {name: digest(raw) for name, raw in tables.items()}
     if verify_pair is not None:
         verify_pair(observations['source']['observation'], observations['candidate']['observation'])
-    elif observations['source']['observation'] != observations['candidate']['observation']:
+    elif not source_only and observations['source']['observation'] != observations['candidate']['observation']:
         raise ValueError(REFUSALS['native'])
     inputs()
     for phase, observation in observations.items():
-        for kind, suffix in (('netlist', '.net'), ('erc', '.json')):
+        for kind, expected in observation['sha256'].items():
+            suffix = '.net' if kind == 'netlist' else '.json'
             report_path = work / (phase + '-' + kind + suffix)
-            if provenance.file_digest(report_path, OUTPUT_LIMIT)[0] != observation['sha256'][kind]:
+            if provenance.file_digest(report_path, OUTPUT_LIMIT)[0] != expected:
                 raise ValueError(REFUSALS['report'])
+    if any(provenance.file_digest(path, limit)[0] != pin for path, (limit, pin) in process_pins.items()):
+        raise ValueError(REFUSALS['report'])
     if runner.elapsed_time() >= deadline:
         raise ValueError(REFUSALS['timeout'])
     return observations
@@ -473,10 +514,7 @@ def check(job, *, installed: InstalledContext | None = None):
         request, candidate, exact, action = installed_plan(before, request_raw, installed.document, files)
     with lane:
         current()
-        tools = tool_identity(cli)
-        subprocess.run(['/usr/bin/codesign', '--verify', '--strict', '-R',
-                        '=anchor apple generic and certificate leaf[subject.OU] = "9FQDHNY6U2" and identifier "kicad-cli"',
-                        str(cli)], check=True, timeout=10, capture_output=True)
+        tools = signed_tools(cli)
         native = _native(job / 'native', files, before, candidate, current, cli=cli, installed_profile=installed is not None)
         findings = _findings(native['source']['observation'])
         if tool_identity(cli) != tools:

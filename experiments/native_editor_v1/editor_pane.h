@@ -34,13 +34,14 @@ struct SELECTION_FACTS
     double unitsPerMillimetre;
     wxString assignments;
     wxString routeNet{};
+    bool resistor = false;
 
     bool SameTarget( const SELECTION_FACTS& aOther ) const
     {
         return document == aOther.document && identity == aOther.identity && label == aOther.label
                && sheet == aOther.sheet && anchor == aOther.anchor
                && bounds.GetOrigin() == aOther.bounds.GetOrigin()
-               && bounds.GetSize() == aOther.bounds.GetSize() && routeNet == aOther.routeNet;
+               && bounds.GetSize() == aOther.bounds.GetSize() && routeNet == aOther.routeNet && resistor == aOther.resistor;
     }
 };
 
@@ -322,7 +323,7 @@ private:
         m_position->Show( m_current.has_value() );
         if( m_move )
             m_move->SetContext( m_project->GetLabelText(), m_current ? m_current->label : wxString(),
-                                m_current ? m_current->routeNet : wxString() );
+                                m_current ? m_current->routeNet : wxString(), m_current && m_current->resistor );
 
         if( m_current )
         {

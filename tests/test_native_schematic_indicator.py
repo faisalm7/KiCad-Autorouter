@@ -1,5 +1,6 @@
 """Small controlled sheet/graph cases for additive native indicator verification."""
 import copy
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -10,6 +11,7 @@ from unittest.mock import patch
 
 from autorouter import sexpr
 from experiments.native_editor_v1 import native_intent, schematic_indicator as indicator
+from tests.test_native_schematic_worker import export_netlist
 
 ROOT = Path(__file__).resolve().parents[1]
 BLOCK = next((ROOT/'examples/indicator-design-block').rglob('*.kicad_sch')).read_bytes()
@@ -56,6 +58,116 @@ def candidate(source, cap=2000, low=4750, high=5250):
 
 
 class IndicatorTests(unittest.TestCase):
+    def test_selected_resistor_binds_one_root_symbol_and_its_live_value(self):
+        raw, _ = candidate(BLANK)
+        tree = sexpr.parse(raw.decode())
+        symbols = {indicator.fields._properties(row)['Reference']: row for row in sexpr.children(tree, 'symbol')}
+        def signature(ref):
+            return UID + '@' + indicator.sha(json.dumps([indicator.object_id(symbols[ref])]).encode())
+        self.assertEqual(indicator.selected_resistor(raw, DOC, signature('R1'), 'R1'), '2.7k')
+        for target, ref in ((UID, 'R1'), (signature('J1'), 'R1'), (signature('R1'), 'R2'), (signature('J1'), 'J1')):
+            with self.subTest(reference=ref, target=target), self.assertRaisesRegex(ValueError, 'Select one'):
+                indicator.selected_resistor(raw, DOC, target, ref)
+        for old, new in ((b'(lib_id "Device:R")', b'(lib_id "Device:LED")'),
+                         (b'(pin passive line', b'(pin bidirectional line'),
+                         (b'(property "Value" "2.7k"', b'(property "Value" ""'),
+                         (b'(property "Reference" "R1"', b'(property "Reference" "R2"')):
+            with self.subTest(field=old), self.assertRaises(ValueError):
+                indicator.selected_resistor(raw.replace(old, new), DOC, signature('R1'), 'R1')
+
+    def controlled_resistor_read(self, fault=None):
+        """Read through the worker with a complete simulated netlist and real protected file checks."""
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        worker = indicator.worker
+        document = root/DOC.name
+        raw, _ = candidate(BLANK)
+        tree = sexpr.parse(raw.decode())
+        symbols = {indicator.fields._properties(row)['Reference']: row for row in sexpr.children(tree, 'symbol')}
+        target = UID+'@'+indicator.sha(json.dumps([indicator.object_id(symbols['R1'])]).encode())
+        files = {document.name: BLANK, document.with_suffix('.kicad_pro').name: b'{}'}
+        for name, data in files.items():
+            (root/name).write_bytes(data)
+        job = root/'job'
+        job.mkdir(mode=0o700)
+        (job/'snapshot.kicad_sch').write_bytes(raw)
+        cli = root/'Contents/MacOS/kicad-cli'
+        stock = root/'Contents/SharedSupport/template'
+        stock.mkdir(parents=True)
+        tables = {}
+        for table in ('sym-lib-table', 'fp-lib-table'):
+            data = table.encode()
+            (stock/table).write_bytes(data)
+            tables[table] = indicator.sha(data)
+        launched, pins = [], {}
+        def export(argv, *, cwd, log, **limits):
+            self.assertIn('(deny network*)', argv[argv.index('-p')+1])
+            self.assertIn('(deny file-write* (subpath (param "CONFIG")))', argv[argv.index('-p')+1])
+            sheet, output = Path(argv[-1]), Path(argv[-2])
+            self.assertEqual(sheet.read_bytes(), raw)
+            self.assertLessEqual(limits['timeout'], 35)
+            self.assertEqual(limits['max_group_rss_bytes'], 2*1024**3)
+            self.assertEqual(argv[-7:-3], ['export', 'netlist', '--format', 'kicadsexpr'])
+            launched.append(output.name)
+            netlist = sexpr.parse(export_netlist(sheet).decode())
+            for comp in sexpr.children(sexpr.one(netlist, 'components'), 'comp'):
+                ref = indicator.fields._single(comp, 'ref')
+                value = indicator.fields._properties(symbols[ref])['Value']
+                comp.append(['value', json.dumps('390' if fault == 'value' and ref == 'R1' else value)])
+            nets = sexpr.one(netlist, 'nets')
+            nets[:] = ['nets']
+            graph = {name: set(pairs) for name, pairs in indicator.indicator_block.TERMINALS.items()}
+            if fault == 'floating':
+                graph['/VIN+'].remove(('J1','1'))
+                graph['/RETURN'].add(('J1','1'))
+            if fault == 'shared':
+                graph['/VIN+'].update(graph.pop('/LED_A'))
+            for code, (name, pairs) in enumerate(graph.items(), 1):
+                nets.append(['net', ['name', json.dumps(name)], ['code', str(code)], ['class', 'Default'],
+                             *[['node', ['ref', ref], ['pin', pin]] for ref, pin in sorted(pairs)]])
+            output.write_bytes(sexpr.dump(netlist).encode())
+            log.write_bytes(b'')
+            if fault == 'cancel':
+                (job/'cancel').touch()
+            if fault == 'saved':
+                document.write_bytes(b'changed')
+            if fault == 'snapshot':
+                (job/'snapshot.kicad_sch').write_bytes(BLANK)
+            if fault == 'tables':
+                (stock/'sym-lib-table').write_bytes(b'changed')
+            return dict(status='success', exit_code=0, cleanup_complete=True, log_truncated=False, argv=argv,
+                        cwd=str(cwd), log=str(log), log_bytes=0 if fault != 'process' else 1)
+
+        with (patch.object(worker, 'signed_tools', return_value={'test': 'original'}),
+              patch.object(worker, 'tool_identity', return_value={'test': 'different' if fault == 'tool' else 'original'}),
+              patch.dict(indicator.pcb_label_validation.TABLES, tables),
+              patch.object(worker.runner, 'run', side_effect=export)):
+            if fault:
+                with self.assertRaises(ValueError):
+                    indicator.inspect_resistor(job, files, document, raw, target, 'R1', cli=cli, current=lambda: {},
+                                               evidence_pins=pins)
+                self.assertEqual(pins, {})
+            else:
+                result = indicator.inspect_resistor(job, files, document, raw, target, 'R1', cli=cli, current=lambda: {},
+                                                    evidence_pins=pins)
+                self.assertEqual(result, dict(reference='R1', value='2.7k', pins=[
+                    dict(number='1', net='/VIN+', peers=[dict(reference='J1', pin='1')]),
+                    dict(number='2', net='/LED_A', peers=[dict(reference='D1', pin='2')])]))
+                netlist = job/'native/source-netlist.net'
+                self.assertEqual(pins, {netlist:(worker.OUTPUT_LIMIT, indicator.sha(netlist.read_bytes()))})
+                self.assertEqual(document.read_bytes(), BLANK)
+        self.assertEqual(launched, ['source-netlist.net'])
+        self.assertFalse((job/'native/candidate').exists())
+        self.assertFalse((job/'native/source-erc.json').exists())
+        self.assertFalse((job/'checked-result.json').exists())
+
+    def test_source_only_netlist_matches_value_and_complete_peers(self):
+        self.controlled_resistor_read()
+
+    def test_source_only_netlist_rejects_incomplete_graph_and_changed_proof(self):
+        for fault in ('value', 'floating', 'shared', 'cancel', 'saved', 'snapshot', 'tables', 'process', 'tool'):
+            with self.subTest(fault=fault):
+                self.controlled_resistor_read(fault)
+
     def test_curated_runtime_reads_all_original_board_terminals(self):
         from experiments.native_editor_v1 import install_workspace
         with tempfile.TemporaryDirectory() as directory:

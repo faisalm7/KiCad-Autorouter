@@ -164,6 +164,16 @@ public:
             m_turns.back().applyLabel = aLabel;
     }
 
+    void MarkEarlierReading( ID aId )
+    {
+        if( !aId || aId > m_turns.size() ) return;
+        const auto position = Remember();
+        auto& turn = m_turns[aId - 1];
+        turn.heading->Text( wxS( "Earlier resistor reading" ) );
+        turn.box->InvalidateBestSize();
+        Reflow( position );
+    }
+
     void SetActions( ID aId, unsigned aActions )
     {
         if( aId && aId == m_turns.size() && m_turns.back().mask != aActions )

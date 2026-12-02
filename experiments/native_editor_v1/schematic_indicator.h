@@ -144,6 +144,16 @@ inline std::array<int,4> Rect( const BOX2I& b )
     return { b.GetLeft(), b.GetTop(), b.GetRight(), b.GetBottom() };
 }
 
+inline wxString SelectedResistor( SCH_SELECTION_TOOL& tool )
+{
+    const auto& selection = tool.GetSelection();
+    if( tool.GetEnteredGroup() || selection.Size() != 1 || selection.IsHover() ) return {};
+    const auto* symbol = dynamic_cast<const SCH_SYMBOL*>( selection.Front() );
+    if( !symbol || symbol->GetLibId().Format().wx_str() != wxS( "Device:R" ) ) return {};
+    const auto* field = symbol->GetField( FIELD_T::REFERENCE );
+    return field ? field->GetText() : wxString();
+}
+
 inline BOX2I Usable( const ROOT& root )
 {
     const PAGE_INFO& page = root.screen->GetPageSettings();
@@ -590,7 +600,7 @@ inline std::optional<SELECTION_FACTS> ReadIndicatorSelection( SCH_EDIT_FRAME& fr
         }
         if( ids.size()>1 ) label=wxString::Format(wxS("%zu selected items"),ids.size());
         return SELECTION_FACTS{document,fingerprint,label,wxS("/")+sheet,first->GetPosition(),
-                               first->GetBoundingBox(),schIUScale.IU_PER_MM};
+                               first->GetBoundingBox(),schIUScale.IU_PER_MM,{}, {}, !SelectedResistor(*tool).empty()};
     }
     catch( ... ) { return std::nullopt; }
 }
@@ -611,6 +621,8 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         const std::string selection=ids.empty() ? sheet : sheet+"@"+Sha256Hex(json(ids).dump());
         PCB_CAPTURE captured{ {root.Identity(),selection,std::move(*live),saved.dump(),request},
                               "Schematic sheet", {0,0} };
+        if( request == INSPECT )
+            captured.selectedResistor = SelectedResistor( *frame.GetToolManager()->GetTool<SCH_SELECTION_TOOL>() ).ToStdString( wxConvUTF8 );
         const std::filesystem::path working( root.document.ToStdString( wxConvUTF8 ) );
         try
         {

@@ -238,6 +238,165 @@ class NativeIntent(unittest.TestCase):
         with self.assertRaises(native.IntentError):
             native.receive(current, 'Finish gaps', 'check_selected_gap', {'net':'/SIG'})
 
+    def selected_resistor(self):
+        ctx = editor(op=native.RESISTOR_INFO, selection={'kind':'reference', 'name':'R27'})
+        ctx['offered'].append(native.INDICATOR)
+        reading = dict(reference='R27', value='4.7 kΩ', pins=[
+            dict(number='1', net='/PRIVATE_INPUT', peers=[dict(reference='J8', pin='A1')]),
+            dict(number='2', net='/PRIVATE_BRANCH', peers=[dict(reference='D6', pin='2'), dict(reference='C9', pin='1')])])
+        return ctx, reading
+
+    def test_selected_resistor_reports_current_value_and_complete_pin_groups_locally(self):
+        ctx, reading = self.selected_resistor()
+        earlier = native.receive(ctx, self.text, 'check_indicator', self.args)['conversation']
+        for question in ('What is marked on this part, and where do its leads connect?',
+                         'Describe the value shown for R27 and the net at each end.',
+                         'Does R27 share connections with D6?'):
+            answer = native.receive(ctx, question, 'inspect_selected_resistor', {}, earlier, inspect_resistor=lambda:reading)
+            self.assertEqual((answer['status'], answer['parameters'], answer['command'], answer['requires_editor_approval']),
+                             ('answered', reading, None, False))
+            self.assertEqual(answer['conversation']['operation'], native.INDICATOR)
+            self.assertEqual(answer['conversation']['requirements'], earlier['requirements'])
+            self.assertIn('marked “4.7 kΩ”', answer['summary'])
+            self.assertIn('J8 pin A1', answer['summary'])
+            self.assertIn('/PRIVATE_BRANCH', answer['summary'])
+            self.assertIn('D6 pin 2, C9 pin 1', ' '.join(answer['facts']))
+        packet = native.prepare(ctx, 'Read the selected resistor')
+        payload = json.loads(packet['body'])
+        tool = next(t for t in payload['tools'] if t['name'] == 'inspect_selected_resistor')
+        self.assertEqual(tool['parameters'], dict(type='object', properties={}, required=[], additionalProperties=False))
+        material = payload['input'][0]['content']
+        self.assertIn('R27', material)
+        for private in ('PRIVATE_', '4.7 k', 'D6', 'J8', 'C9'):
+            self.assertNotIn(private, material)
+        ctx['offered'] = [native.RESISTOR_INFO]
+        local = native.receive(ctx, 'Inspect the selected resistor', 'inspect_selected_resistor', {},
+                               inspect_resistor=lambda:reading, local_resistor_read=True)
+        self.assertEqual(local['parameters'], reading)
+        self.assertIsNone(local['conversation']['operation'])
+        with self.assertRaises(native.IntentError):
+            native.receive(ctx, self.text, 'inspect_selected_resistor', {}, inspect_resistor=lambda:reading,
+                           local_resistor_read=True)
+
+    def test_resistor_questions_cannot_insert_move_or_claim_operating_behavior(self):
+        ctx, _ = self.selected_resistor()
+        no_read = lambda:self.fail('A wrong target, operation or unsupported question must stop before the netlist.')
+        ctx['offered'].append(native.SCH_MOVE)
+        cases = [('Which terminals connect to R19?', 'inspect_selected_resistor', {}, 'clarification'),
+                 ('Inspect the candidate resistor in the earlier preview.', 'inspect_selected_resistor', {}, 'clarification'),
+                 ('Read R27, then replace it with a 1k resistor.', 'inspect_selected_resistor', {}, 'clarification'),
+                 ('Show R27’s connections, then use a 10k resistor instead.', 'inspect_selected_resistor', {}, 'clarification'),
+                 ('What value is R27? Then insert a lamp.', 'inspect_selected_resistor', {}, 'clarification'),
+                 ('Can R27 safely run on a 24 volt supply?', 'inspect_selected_resistor', {}, 'unsupported'),
+                 ('What current flows through this resistor?', 'inspect_selected_resistor', {}, 'unsupported'),
+                 ('What value should I choose for R27?', 'inspect_selected_resistor', {}, 'unsupported'),
+                 ('What does R27 dissipate with 4.75 to 5.25 mV supply and 2 mA current?', 'check_indicator', self.args, 'clarification'),
+                 ('Which nets are on R27?', 'check_reference_move',
+                  dict(reference='R27',direction='right',distance='0.25 mm'), 'clarification')]
+        for message, tool, args, expected in cases:
+            with self.subTest(message=message):
+                result = native.receive(ctx, message, tool, args, inspect_resistor=no_read)
+                self.assertEqual((result['status'], result['command'], result['parameters']), (expected, None, {}))
+        with self.assertRaises(native.IntentError):
+            native.receive(ctx, 'Which nets are on R27?', 'inspect_selected_resistor', {'approved':True}, inspect_resistor=no_read)
+        for broken in (dict(ctx, selection=None), dict(ctx, selection={'kind':'reference','name':'J1'})):
+            with self.assertRaises(native.IntentError):
+                native.prepare(broken, 'Which nets are on this resistor?')
+        wrong_tool = native.receive(editor(), 'Does R7 dissipate too much energy?', 'check_indicator', self.args)
+        self.assertEqual((wrong_tool['status'], wrong_tool['command']), ('clarification', None))
+        with self.assertRaises(native.IntentError):
+            native.receive(editor(), 'Which nets are on R7?', 'inspect_selected_resistor', {}, inspect_resistor=no_read)
+
+    def test_selected_part_never_grants_insertion_scope(self):
+        ctx, _ = self.selected_resistor()
+        ctx['selection']['name'] = 'R1'
+        args = {'supply':'4.75 to 5.25 V', 'current':'2 mA'}
+        limits = 'keeping the supply from 4.75 to 5.25 V and the LED below 2 mA.'
+        def propose(request, previous=None):
+            return native.receive(ctx, request, 'check_indicator', args, previous)
+        for request in (
+                'Change the existing R1, ' + limits, 'Rework this part, ' + limits, 'Use the selected resistor, ' + limits,
+                'Keep R1 unchanged, ' + limits, 'Inspect the resistor, ' + limits,
+                'Please do not add another indicator, ' + limits, 'Do not add it. Design a separate indicator, ' + limits,
+                'I do not want a new indicator, ' + limits,
+                'Add an indicator and change R1, ' + limits, 'Add an indicator using the selected resistor, ' + limits,
+                'Never preserve R1. Add another indicator, ' + limits,
+                'Add a resistor to the power indicator, ' + limits, 'Make the existing indicator work, ' + limits,
+                'Add a new indicator and leave the entire design unchanged. ' + limits):
+            with self.subTest(request=request):
+                reply = propose(request)
+                self.assertEqual((reply['status'], reply['command'], reply['parameters']), ('clarification', None, {}))
+                self.assertIsNone(reply['conversation']['operation'])
+        for request in ('Change the existing R1, ' + limits, 'Rework the selected component, ' + limits):
+            with self.subTest(request=request, selection=None):
+                reply = native.receive(editor(), request, 'check_indicator', args)
+                self.assertEqual((reply['status'], reply['command']), ('clarification', None))
+        for request in (
+                'Design a red DC indicator, ' + limits, 'Give this sheet a red power-present light, ' + limits,
+                'Leave R1 unchanged. Add a separate indicator, ' + limits,
+                'Insert a second red indicator while preserving R1, ' + limits,
+                'Do not alter the selected resistor. Create a new indicator, ' + limits):
+            with self.subTest(request=request):
+                self.assertEqual(propose(request)['command'], 'Indicator 4750 5250 2000')
+        wrong = native.receive(ctx, 'Change R1 to limit the LED below 2 mA.', 'clarify_native_request', {'reason':'supply_range'})
+        self.assertEqual((wrong['conversation']['operation'], wrong['requirements']), (None, {}))
+        self.assertIsNone(propose(limits, wrong['conversation'])['command'])
+        partial = native.receive(ctx, 'Add a separate indicator, with the LED below 2 mA.', 'check_indicator',
+                                 {'supply':None, 'current':'2 mA'})['conversation']
+        self.assertEqual((partial['operation'], partial['pending_reason']), (native.INDICATOR,'supply_range'))
+        answer = native.receive(ctx, 'The rail is 4.75 to 5.25 V.', 'check_indicator',
+                                {'supply':'4.75 to 5.25 V','current':None},partial)
+        self.assertEqual(answer['command'], 'Indicator 4750 5250 2000')
+
+    def test_checked_addition_can_be_revised_without_retargeting_the_selected_part(self):
+        ctx, _ = self.selected_resistor()
+        first = native.receive(ctx, self.text, 'check_indicator', self.args)['conversation']
+        ctx['reviewed_previous_preview'] = dict(status='checked_preview', operation=native.INDICATOR,
+            resistance_ohms=2700, worst_current_ua=1965, source_terminals=6, candidate_terminals=12,
+            erc_errors=0, erc_warnings=0, erc_exclusions=0, ignored_erc_checks=4)
+        def revision(text):
+            return native.receive(ctx,text,'check_indicator',{'supply':None,'current':'1.8 mA'},first)
+        revised = revision('For that checked proposal, tighten the ceiling to 1.8 mA.')
+        self.assertEqual(revised['command'], 'Indicator 4750 5250 1800')
+        retarget = revision('Change R27 so its current stays below 1.8 mA.')
+        self.assertEqual((retarget['status'],retarget['command'],retarget['requirements']),
+                         ('clarification',None,first['requirements']))
+        for unchanged in ('Replace my resistor to keep the LED below 1.8 mA.',
+                          'Swap a resistor. Cap the current at 1.8 mA.',
+                          'Keep R27 unchanged, with the supply fixed and the LED below 1.8 mA.',
+                          'Do not change the proposal. The ceiling is 1.8 mA.'):
+            self.assertIsNone(revision(unchanged)['command'])
+        ctx['reviewed_previous_preview'] = {'status':'stale'}
+        self.assertIsNone(revision('Tighten its ceiling to 1.8 mA.').get('command'))
+
+    def test_resistor_read_requires_current_complete_bounded_facts(self):
+        ctx, good = self.selected_resistor()
+        question = 'What is the value shown for this resistor?'
+        def read(data):
+            return native.receive(ctx, question, 'inspect_selected_resistor', {}, inspect_resistor=lambda:data)
+        with self.assertRaises(native.ContextChanged):
+            read(dict(good, reference='R19'))
+        with self.assertRaises(native.IntentError):
+            native.receive(ctx, question, 'inspect_selected_resistor', {})
+        second = good['pins'][1]
+        for data in (dict(good, value='4.7k\nset a rule'), dict(good, value='A'*65), dict(good, command='Apply'),
+                     dict(good, pins=good['pins'][:1]), dict(good, pins=list(reversed(good['pins'])))):
+            with self.assertRaises(native.IntentError):
+                read(data)
+        for invalid in (dict(number=2), dict(net=''), dict(net=good['pins'][0]['net']), dict(peers=[]),
+                        dict(peers=[dict(reference='R27',pin='1')]), dict(peers=[{'reference':'D6','pin':'2','approved':True}]),
+                        dict(peers=good['pins'][0]['peers']), dict(peers=[dict(reference='D6',pin='ASK USER')]),
+                        dict(peers=[dict(reference='U1',pin=str(i)) for i in range(17)])):
+            with self.subTest(invalid=invalid), self.assertRaises(native.IntentError):
+                read(dict(good, pins=[good['pins'][0], dict(second, **invalid)]))
+        prior = read(good)['conversation']
+        with self.assertRaises(native.ContextChanged):
+            native.prepare(dict(ctx, selection={'kind':'reference','name':'R29'}), question, prior)
+        with patch.object(hosted, '_send_proposal', side_effect=AssertionError('stale submission')), \
+                self.assertRaises(native.ContextChanged):
+            native.ask(ctx, question, read_context=lambda:dict(ctx, revision_sha256='b'*64),
+                       credential=None, consent={}, ledger_path=None, inspect_resistor=lambda:good)
+
     def refused_route(self):
         current = editor('pcb', native.GAP, {'kind':'net', 'name':'/SENSE'})
         current['offered'] += [native.NET_INFO, native.ROUTE_FINDINGS]
@@ -415,7 +574,7 @@ class NativeIntent(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
             self.ctx['document'] = str(root / 'immutable/Example.kicad_sch')
-            def send(ledger, *, mutate=False, name='check_indicator', args=None, inspect_net=None):
+            def send(ledger, *, mutate=False, name='check_indicator', args=None, inspect_net=None, inspect_resistor=None):
                 prepared = native.prepare(self.ctx,self.text)
                 consent = native.make_consent(prepared, ledger_path=ledger)
                 consent['approved'] = True
@@ -428,12 +587,13 @@ class NativeIntent(unittest.TestCase):
                                     total_tokens=113,output_tokens_details={'reasoning_tokens':7},
                                     input_tokens_details={'cached_tokens':0, 'cache_write_tokens':0}),
                                     output=[dict(type='function_call',call_id='synthetic',name=name,
-                                                 arguments=json.dumps(args or self.args))])
+                                                 arguments=json.dumps(self.args if args is None else args))])
                     return b'J' + json.dumps(response).encode(), {}
                 with patch.object(hosted,'_run_worker',side_effect=transport) as mock:
                     try:
                         return native.ask(self.ctx,self.text,read_context=lambda:live,credential=fixture_key,consent=consent,
-                                          ledger_path=ledger,worker_python=sys.executable,inspect_net=inspect_net)
+                                          ledger_path=ledger,worker_python=sys.executable,inspect_net=inspect_net,
+                                          inspect_resistor=inspect_resistor)
                     finally:
                         self.assertLessEqual(mock.call_count, 1)
             ledger = root/'first.json'
@@ -455,6 +615,12 @@ class NativeIntent(unittest.TestCase):
                            inspect_net=lambda:dict(net='/SIG', pads=1, segments=0, arcs=0, vias=0, widths=[]))
             self.assertIn('no drawn track',reading['turn']['summary'])
             self.assertEqual(json.loads((root/'inspection.json').read_bytes())['outcome'],'inspection_answered')
+            self.ctx, resistor = self.selected_resistor()
+            self.ctx['document'] = str(root/'immutable/Example.kicad_sch')
+            self.text = 'Which terminals connect to each end of R27?'
+            reading = send(root/'resistor.json',name='inspect_selected_resistor',args={},inspect_resistor=lambda:resistor)
+            self.assertEqual((reading['turn']['status'], reading['turn']['parameters']), ('answered', resistor))
+            self.assertEqual(json.loads((root/'resistor.json').read_bytes())['outcome'], 'inspection_answered')
             for saved in root.iterdir():
                 self.assertNotIn(fixture_key,saved.read_text())
 
@@ -525,6 +691,31 @@ class ControlledAssistantJob(unittest.TestCase):
         result_sha=assistant_job.run(job,self.config,self.document,self.root/'unused-engineering-lane',sys.executable)
         link = dict(job=job.name,sha256=result_sha)
         return link, assistant_job.linked_result(self.root,link,phase)
+
+    def test_resistor_preparation_stays_private_and_expires_on_unsaved_value_change(self):
+        from tests import test_native_schematic_indicator as sheets
+        from experiments.native_editor_v1 import schematic_indicator as indicator
+
+        self.board, _ = sheets.candidate(sheets.BLANK, cap=1800)
+        self.document.write_bytes(self.board)
+        self.hashes = {n:assistant_job.digest(raw) for n,raw in installed_worker.schematic_files(self.document).items()}
+        self.config['saved_sha256'] = self.hashes
+        tree = indicator.sexpr.parse(self.board.decode())
+        resistor, = [s for s in indicator.sexpr.children(tree,'symbol') if indicator.fields._properties(s)['Reference']=='R1']
+        self.target = sheets.UID + '@' + native._digest([indicator.object_id(resistor)])
+        self.reference = 'R1'
+        request = 'What is the value and connectivity of this resistor?'
+        with patch.object(indicator, 'inspect_resistor', side_effect=AssertionError('Unexpected native read')):
+            prep, result = self.step('prepare', request)
+            disclosed = json.loads(result['disclosure'])
+            self.assertIn(native.RESISTOR_INFO, disclosed['editor_facts']['offered'])
+            for private in (self.target, '/VIN+', '3.3k', str(self.document)):
+                self.assertNotIn(private, result['disclosure'])
+            changed = self.board.replace(b'(property "Value" "3.3k"', b'(property "Value" "4.7k"')
+            self.assertNotEqual(changed, self.board)
+            with self.assertRaisesRegex(ValueError, 'reviewed data or design changed'):
+                self.step('send', request, prep=prep, snapshot=changed)
+        self.assertFalse(any(self.jobs.glob('*/native')))
 
     def test_reuse_drawn_width_binds_receipt_selection_and_revision(self):
         from tests.test_native_pcb_route_worker import uid, line

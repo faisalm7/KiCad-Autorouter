@@ -193,10 +193,16 @@ def context_for(identity, captured, config, document, message='', *, tree=None):
         raise ValueError('The captured document differs from the open editor.')
     if role == 'schematic':
         counts = {'symbols':len(sexpr.children(tree,'symbol')), 'wires':len(sexpr.children(tree,'wire'))}
-        if op == 'schematic.indicator.insert':
+        if op in (native_intent.INDICATOR, native_intent.RESISTOR_INFO):
             offered, selection = [op], None
-            if name == 'J1':
+            if op == native_intent.INDICATOR and name == 'J1':
                 offered.append('schematic.reference.translate')
+                selection={'kind':'reference','name':name}
+            elif name or op == native_intent.RESISTOR_INFO:
+                from .schematic_indicator import selected_resistor
+                selected_resistor(captured,document,identity['target'],name)
+                if op != native_intent.RESISTOR_INFO:
+                    offered.append(native_intent.RESISTOR_INFO)
                 selection={'kind':'reference','name':name}
         elif op == 'schematic.reference.translate' and name == 'J1':
             offered, selection = [op], {'kind':'reference', 'name':name}
@@ -316,6 +322,13 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
         bindings.append(link)
     context['capture_sha256'] = native_intent._digest(bindings)
     files = schematic_files if config['editor']=='eeschema' else source_files
+    def saved_inputs():
+        inputs = files(document)
+        private_view = document.with_suffix('.kicad_prl').name
+        if config['editor']=='eeschema' and private_view not in config['saved_sha256']:
+            inputs.pop(private_view,None)
+        return inputs
+
     class Cancel:
         stopped = False
         def is_set(self):
@@ -326,10 +339,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     old = signal.signal(signal.SIGTERM, stopping)
     try:
         def current():
-            actual={k:digest(v) for k,v in files(document).items()}
-            private_view=document.with_suffix('.kicad_prl').name
-            if config['editor']=='eeschema' and private_view not in config['saved_sha256']:
-                actual.pop(private_view,None)
+            actual={k:digest(v) for k,v in saved_inputs().items()}
             if (cancel.is_set() or provenance.read_bytes(path,512*1024)!=captured
                     or provenance.read_bytes(job/'request.json',MAX_JOB)!=raw
                     or actual!=config['saved_sha256']):
@@ -349,8 +359,24 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
             from .pcb_route_worker import inspect_net as read_geometry
             return read_geometry(tree, request['identity']['target'], context['selection']['name'])
 
+        def inspect_resistor():
+            from .schematic_indicator import inspect_resistor as read_connections
+            if stock_cli is None or native_intent.RESISTOR_INFO not in context['offered']:
+                raise native_action.SelectionRefusal('Select one resistor in the installed Schematic Editor.')
+            current()
+            return read_connections(job,saved_inputs(),document,captured,
+                                    request['identity']['target'],context['selection']['name'],
+                                    cli=stock_cli,current=current,evidence_pins=evidence_pins)
+
+        def local_resistor_read():
+            with resources.review_lane(job,lane,lambda:resources.measure(job)):
+                return inspect_resistor()
+
         def publish(result):
             current()
+            report = job/'native/source-netlist.net'
+            if report in evidence_pins:
+                result['inspected_netlist_sha256'] = evidence_pins[report][1]
             output=(json.dumps(result,ensure_ascii=False,sort_keys=True,allow_nan=False,separators=(',',':'))+'\n').encode()
             if len(output)>64*1024:
                 raise ValueError('The assistant result exceeds its bound.')
@@ -361,11 +387,16 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
         current()
         result = dict(schema=RESULT,phase=phase,request_sha256=digest(raw),snapshot_sha256=digest(captured))
         if phase == 'inspect':
-            if (request['previous'] is not None or request['message'] != 'Inspect the selected net'
-                    or native_intent.NET_INFO not in context['offered']):
-                raise ValueError('This local inspection needs one current PCB pad or track.')
-            decision = native_intent.receive(context,request['message'],native_intent.TOOLS[native_intent.NET_INFO],
-                                             {'net':context['selection']['name']},inspect_net=inspect_net,local_net_read=True)
+            if request['previous'] is not None:
+                raise ValueError('A local inspection needs a fresh selection.')
+            if request['message'] == 'Inspect the selected resistor' and native_intent.RESISTOR_INFO in context['offered']:
+                decision = native_intent.receive(context,request['message'],native_intent.TOOLS[native_intent.RESISTOR_INFO],
+                                                 {},inspect_resistor=local_resistor_read,local_resistor_read=True)
+            elif request['message'] == 'Inspect the selected net' and native_intent.NET_INFO in context['offered']:
+                decision = native_intent.receive(context,request['message'],native_intent.TOOLS[native_intent.NET_INFO],
+                                                 {'net':context['selection']['name']},inspect_net=inspect_net,local_net_read=True)
+            else:
+                raise ValueError('Select a supported pad or track on the PCB, or one resistor on the schematic.')
             return publish(dict(result, provider='local', decision=decision,
                                 metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
         previous = None
@@ -403,7 +434,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                     raise native_action.SelectionRefusal('There is no recorded provider reply for this turn.')
                 answer=entries[turn_index]
                 decision=native_intent.receive(context,request['message'],answer['tool'],answer['arguments'],previous,
-                                               inspect_net=inspect_net)
+                                               inspect_net=inspect_net,inspect_resistor=local_resistor_read)
                 metrics=dict(request_count=0,cost_nano_usd=0,transport='controlled')
             else:
                 with resources.review_lane(job,lane,lambda: resources.measure(job)):
@@ -418,7 +449,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                         consent['approved']=True
                         answer=native_intent.ask(context,request['message'],previous,read_context=current,
                             credential=credential,consent=consent,ledger_path=ledger,cancel_event=cancel,
-                            worker_python=worker_python,inspect_net=inspect_net)
+                            worker_python=worker_python,inspect_net=inspect_net,inspect_resistor=inspect_resistor)
                     finally:
                         credential=None
                     decision=answer['turn']

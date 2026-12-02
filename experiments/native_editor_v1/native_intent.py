@@ -13,15 +13,16 @@ from autorouter import native_action, sexpr
 
 INDICATOR = 'schematic.indicator.insert'
 HANDOFF = 'schematic.indicator.inspect_pcb'
+RESISTOR_INFO = 'schematic.resistor.inspect'
 GAP = native_action.PCB_FINISH_GAPS
 NET_INFO = 'pcb.net.inspect'
 ROUTE_FINDINGS = 'pcb.route.inspect_refusal'
 PCB_MOVE = native_action.PCB_LABEL
 SCH_MOVE = native_action.SCHEMATIC_LABEL
-OPERATIONS = {'schematic': {INDICATOR, HANDOFF, SCH_MOVE}, 'pcb': {GAP, NET_INFO, ROUTE_FINDINGS, PCB_MOVE}}
+OPERATIONS = {'schematic': {INDICATOR, HANDOFF, SCH_MOVE, RESISTOR_INFO}, 'pcb': {GAP, NET_INFO, ROUTE_FINDINGS, PCB_MOVE}}
 TOOLS = {INDICATOR: 'check_indicator', GAP: 'check_selected_gap', PCB_MOVE: 'check_reference_move',
          SCH_MOVE: 'check_reference_move', NET_INFO: 'inspect_selected_net', HANDOFF: 'inspect_indicator_handoff',
-         ROUTE_FINDINGS: 'inspect_route_refusal'}
+         ROUTE_FINDINGS: 'inspect_route_refusal', RESISTOR_INFO: 'inspect_selected_resistor'}
 RESISTORS = ((2700, 'CRCW06032K70FKEA'), (3300, 'CRCW06033K30FKEA'))
 SCHEMA = 'copperpath.native-intent/1'
 NUMERIC = {'min_mv', 'max_mv', 'max_ua'}
@@ -90,6 +91,8 @@ def _snapshot(context, *, local_net_read=False):
     for op in offered:
         if op not in (INDICATOR, HANDOFF) and (selection is None or selection['kind'] != ('net' if op in (GAP, NET_INFO, ROUTE_FINDINGS) else 'reference')):
             raise IntentError('The selected item does not match an offered operation.')
+    if RESISTOR_INFO in offered and not re.fullmatch(r'R[1-9][0-9]{0,5}', selection['name']):
+        raise IntentError('Select one supported two-pin resistor on the open sheet.')
     if ROUTE_FINDINGS in offered or 'local_route_refusal' in context:
         if (ROUTE_FINDINGS not in offered or GAP not in offered
                 or not _valid_route_refusal(context.get('local_route_refusal'), selection['name'])):
@@ -251,6 +254,15 @@ def contract(offered):
     if HANDOFF in offered:
         tools.append(_tool(TOOLS[HANDOFF], 'Answer a question about taking the last checked indicator to the existing '
                            'PCB. Read the local pin and library findings. No insertion, board update or approval.', {}))
+    if RESISTOR_INFO in offered:
+        if INDICATOR in offered:
+            instructions += (' The selected resistor is read-only. check_indicator prepares a separate new circuit or '
+                             'revises the checked addition. An instruction to change the existing resistor, use it '
+                             'in a new circuit, or inspect the sheet grants no authority to propose that addition.')
+        tools.append(_tool(TOOLS[RESISTOR_INFO], 'Read the value marked on the selected resistor already on the open '
+                           'sheet, its two pin nets and their other terminals. Use for questions about the existing '
+                           'part. A proposed indicator is a separate design. Actual current, power, suitability or '
+                           'a change to the circuit require other evidence or tools.', {}))
     if GAP in offered:
         tools.append(_tool('check_selected_gap', 'Suggest a repair only when the user wants to connect the selected net. '
                            'Distinguish the target from nets to preserve. Exact trace width and outer copper layer are '
@@ -749,21 +761,128 @@ def _refusal_summary(row):
     return ' '.join(sentences + ['The original gap remains open.'])
 
 
-def receive(context, text, name, args, previous=None, *, inspect_net=None, local_net_read=False):
+_PART_REFERENCE = re.compile(r'(?<![\w/])([A-Za-z]+[1-9][0-9]*)(?!\w)')
+_RESISTOR_FACT = re.compile(r'\b(?:values?|resistance|ohms?|marked|marking|labelled|rated value|'
+                            r'pins?|terminals?|ends?|legs?|nodes?|nets?|wir(?:ed|ing)|'
+                            r'connect(?:s|ed|ions|ion)?|attach(?:es|ed)?|join(?:s|ed)?|lead(?:s)? to)\b', re.I)
+_RESISTOR_BEHAVIOR = re.compile(r'\b(?:safe(?:ty|ly)?|suitab\w*|correct|overheat\w*|hot|temperatur\w*|'
+                                r'power|watts?|dissipat\w*|bright\w*|volt(?:s|age)?|amps?|milliamps?|'
+                                r'carry|handle|flow\w*|ratings?|tolerance|why|purpose|should|recommend\w*|'
+                                r'current(?!\s+(?:value|resistance|marking|sheet|schematic|design|part|selection)))\b'
+                                r'|\b\d+(?:\.\d+)?\s*(?:[muµμ]?A|m?V|m?W)\b', re.I)
+
+
+def _asks_about_resistor(text, offered):
+    asks = re.search(r'\b(?:what|which|where|how|why|whether|show|tell|read|describe|list|inspect|check|verify|identify|explain)\b'
+                     r'|^\s*(?:is|are|does|do|did|has|have)\b|^\s*(?:can|could|would|will)\s+(?!you\b)', text, re.I)
+    part = re.search(r'\bresistors?\b|(?<![\w/])R[1-9][0-9]*\b', text, re.I)
+    return bool(asks and (part or offered and (_RESISTOR_FACT.search(text) or _RESISTOR_BEHAVIOR.search(text))))
+
+
+_PART_SUBJECT = (r'(?:(?:the|my|this|that|our|existing|selected|original|current)\s+)*'
+                 r'(?:[A-Za-z]+[1-9][0-9]*|resistors?|components?|parts?)\b')
+_KEEP_PART = re.compile(r'\b(?:keep(?:ing)?|leav(?:e|ing))\s+' + _PART_SUBJECT +
+                        r'\s+(?:unchanged|untouched|alone|in place|as is)\b'
+                        r'|\b(?:preserv(?:e|ing)|protect(?:ing)?|(?:without|avoid)\s+(?:changing|editing|moving|replacing|altering)'
+                        r'|(?:do not|don.t|never)\s+(?:change|modify|edit|move|replace|alter))\s+' + _PART_SUBJECT, re.I)
+_ADD_INDICATOR = re.compile(r'\b(add|insert|create|build|design|draw|give|make|need|want)\b'
+                            r'((?:(?!\b(?:to|into|for|with|using|and|or|but|instead)\b)[^;!?]){0,64}?)'
+                            r'\b(?:indicator|(?:power[- ](?:present|on)|status|pilot)\s+light)\b', re.I)
+_EXISTING_PART = re.compile(r'\b(?:existing|selected|original|fitted|this|that|my|our)\s+'
+                            r'(?:part|component|resistor|indicator|circuit|one)\b|\bthe (?:part|component|resistor)\b', re.I)
+
+
+def _has_indicator_scope(action, facts, prior_op, previous):
+    """A selected fitted part supplies read access only. An addition needs an independent request."""
+    if (_PART_REFERENCE.search(action) or _EXISTING_PART.search(action) or re.search(
+            r'\b(?:change|replace|modify|swap|rewire|remove|reuse)'
+            r'\s+(?:it|this|that|(?:\w+\s+){0,3}(?:part|component|resistor))\b|\bits (?:resistance|value)\b',
+            action, re.I)):
+        return False
+    if re.search(r'\b(?:not|don.t|never|avoid|without|instead of|rather than)\b[^\d,.;!?]{0,36}'
+                 r'\b(?:add(?:ing)?|insert(?:ing)?|creat(?:e|ing)|build(?:ing)?|design(?:ing)?|new indicator)\b'
+                 r'|\b(?:no|not)\s+(?:new|separate|second|other|additional|another|extra)?\s*'
+                 r'(?:circuit|indicator|addition|parts?|components?|changes?|edits?)\b'
+                 r'|\b(?:read[- ]only|inspection only|leave (?:everything|the (?:(?:entire|whole) )?(?:sheet|design)) unchanged)\b'
+                 r'|\b(?:don.t|never|do not)\s+(?:change|revise|alter|edit)\s+(?:it|that|the (?:proposal|circuit))\b'
+                 r'|\b(?:not|don.t|never|avoid|without)\s*(?:[,;.!?]|$)',
+                 action, re.I):
+        return False
+    addition = _ADD_INDICATOR.search(action)
+    if addition and re.search(r"\b(?:not|never|avoid|don['’]t|instead of|rather than)\b[^,.;!?]*$",
+                              action[:addition.start()], re.I):
+        return False
+    if addition and (addition[1].lower() in ('add', 'insert', 'create', 'build', 'design', 'draw')
+                     or re.search(r'\b(?:a|an|new|another|separate|additional|second)\b', addition[2], re.I)):
+        return True
+    if prior_op != INDICATOR or previous is None:
+        return False
+    checked = facts.get('reviewed_previous_preview', {}).get('status') == 'checked_preview'
+    if previous['pending_reason'] in ('current_limit', 'supply_range'):
+        return True
+    revises_checked = re.search(r'\b(?:revise|tighten|reduce|increase|raise|lower|set|change|switch|use|limit|cap)\b',
+                                action, re.I)
+    return bool(checked and revises_checked and (_CURRENT.search(action) or _VOLTAGE.search(action)))
+
+
+def _resistor_observations(row, ref):
+    """Report only the marked value and complete, distinct physical pin groups supplied by the current native read."""
+    error = 'The resistor value and both complete pin connections could not be verified on this sheet.'
+
+    def literal(value, limit):
+        return (type(value) is str and 0 < len(value) <= limit and value == value.strip()
+                and value.isprintable() and len(value.encode()) <= limit)
+
+    if type(row) is not dict or set(row) != {'reference', 'value', 'pins'} or not literal(row['value'], 64):
+        raise IntentError(error)
+    if row['reference'] != ref:
+        raise ContextChanged('The selected resistor changed. Inspect it again.')
+    if type(row['pins']) is not list or len(row['pins']) != 2:
+        raise IntentError(error)
+    nets, terminals, details = set(), set(), []
+    summary = [f"On the open sheet, {ref} is marked “{row['value']}”."]
+    for number, pin in zip(('1', '2'), row['pins']):
+        if (type(pin) is not dict or set(pin) != {'number', 'net', 'peers'} or pin['number'] != number
+                or not literal(pin['net'], 128) or pin['net'] in nets
+                or type(pin['peers']) is not list or not 1 <= len(pin['peers']) <= 16):
+            raise IntentError(error)
+        nets.add(pin['net'])
+        peers = []
+        for peer in pin['peers']:
+            if type(peer) is not dict or set(peer) != {'reference', 'pin'}:
+                raise IntentError(error)
+            other, terminal = peer['reference'], peer['pin']
+            if (type(other) is not str or not _selection_name(other, 'reference', False) or other.casefold() == ref.casefold()
+                    or type(terminal) is not str or not re.fullmatch(r'[A-Za-z0-9_+.-]{1,16}', terminal)
+                    or (other, terminal) in terminals):
+                raise IntentError(error)
+            terminals.add((other, terminal))
+            peers.append(f'{other} pin {terminal}')
+        connection = f"Pin {number} shares {pin['net']} with "
+        summary.append(connection + (peers[0] if len(peers) == 1 else f'{len(peers)} other terminals') + '.')
+        details.append(connection + ', '.join(peers) + '.')
+    return ' '.join(summary), details
+
+
+def receive(context, text, name, args, previous=None, *, inspect_net=None, local_net_read=False,
+            inspect_resistor=None, local_resistor_read=False):
     """Validate a single tool call against current native facts. Returns JSON data with no execution authority."""
     if local_net_read and (name != TOOLS[NET_INFO] or text != 'Inspect the selected net' or previous is not None):
         raise IntentError('Choose Net details on a current PCB selection.')
+    if local_resistor_read and (name != TOOLS[RESISTOR_INFO] or text != 'Inspect the selected resistor'
+                                or previous is not None):
+        raise IntentError('Choose resistor inspection on the selected schematic symbol.')
     facts, session, turn, prior_op, prior = _turn(context, text, previous, local_net_read=local_net_read)
     if type(args) is not dict or type(name) is not str:
         raise IntentError('The assistant returned an unsupported decision.')
     op = next((op for op in facts['offered'] if TOOLS[op] == name), None)
     params, command, unknowns, pending = {}, None, [], None
-    display = [f'Current selection: {facts["selection"]["name"]}.'] if facts['selection'] else []
+    display = [f'Selected at inspection: {facts["selection"]["name"]}.'] if facts['selection'] else []
     if facts.get('object_counts'):
         counts = ', '.join(f'{v} {k.replace("_", " ")}' for k, v in facts['object_counts'].items())
-        display.append('Current editor inspection: ' + counts + '.')
+        display.append('Objects at inspection: ' + counts + '.')
     if 'layer' in facts:
-        display.append(f'Active copper layer: {facts["layer"]}.')
+        display.append(f'Copper layer at inspection: {facts["layer"]}.')
     if 'reviewed_previous_preview' in facts:
         display.append(preview_summary(facts['reviewed_previous_preview']))
     req = dict(prior) if op in (None, prior_op) else {}
@@ -775,9 +894,33 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
                                 r'(?:revise|reduce|increase|raise|lower|replace|change|set)\b'
                                 r'|\b(?:use|make)\b[^.!?]{0,80}\binstead\b', text, re.I)
     route_question = GAP in facts['offered'] and _asks_about_refusal(text)
+    resistor_offered = RESISTOR_INFO in facts['offered']
+    indicator_turn = (op == INDICATOR or name == 'clarify_native_request'
+                      and args.get('reason') in ('current_limit', 'supply_range') and INDICATOR in facts['offered'])
+    indicator_action = _KEEP_PART.sub(' ', text) if indicator_turn else text
+    resistor_question = facts['editor'] == 'schematic' and _asks_about_resistor(indicator_action, resistor_offered)
     if op == ROUTE_FINDINGS and args:
         raise IntentError('Routing refusal inspection takes no arguments.')
-    if ((route_question and op in (GAP, NET_INFO))
+    if op == RESISTOR_INFO and args:
+        raise IntentError('Selected resistor inspection takes no arguments.')
+    check_subject = resistor_offered or _PART_REFERENCE.search(indicator_action) or _EXISTING_PART.search(indicator_action)
+    if indicator_turn and check_subject and not _has_indicator_scope(indicator_action, facts, prior_op, previous):
+        op, req = prior_op, dict(prior)
+        status, pending = 'clarification', 'intent'
+        subject = f"{facts['selection']['name']} is selected. " if resistor_offered else ''
+        summary = (subject + 'To change an existing part, open its Symbol Properties in KiCad. '
+                   'Select a resistor to inspect it here, or ask for a separate indicator with its own resistor.')
+    elif ((resistor_question and op in (INDICATOR, SCH_MOVE))
+            or (resistor_question and op == HANDOFF and not re.search(r'\b(?:candidate|preview|proposed)\b', text, re.I))
+            or (op == RESISTOR_INFO and (not resistor_question or _REQUESTS_EDIT.search(text)
+                                         or revises_circuit or re.search(r'\b(?:insert|install|swap|substitute|rewire|'
+                                                                         r'propos(?:ed|al)|candidate|preview)\b', text, re.I)))):
+        op, req = prior_op, dict(prior)
+        status, pending = 'clarification', 'intent'
+        summary = ('Do you want to inspect the resistor on the sheet or change the circuit? '
+                   'Choose resistor inspection to read its value and connections.'
+                   if resistor_offered else 'Select the existing resistor to read its value and connections.')
+    elif ((route_question and op in (GAP, NET_INFO))
             or (op == ROUTE_FINDINGS and (not route_question or _REQUESTS_EDIT.search(text)))):
         if op in (GAP, NET_INFO) and args != {'net': facts['selection']['name']}:
             raise IntentError('The requested inspection differs from the current selection.')
@@ -864,6 +1007,34 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
             summary, status = _refusal_summary(params), 'answered'
             count = row['source_opens']
             display.append(f"The source board had {count} open connection{'s' if count != 1 else ''}.")
+    elif op == RESISTOR_INFO:
+        ref = facts['selection']['name']
+        req = dict(prior)
+        references = {match.casefold() for match in _PART_REFERENCE.findall(text)}
+        others = references - {ref.casefold()}
+        selected_subject = ref.casefold() in references or re.search(r'\b(?:this|selected) resistor\b', text, re.I)
+        if others and (not selected_subject or re.search(r'\b(?:values|resistors|compare)\b', text, re.I)):
+            status, pending = 'clarification', 'selection'
+            summary = f'{ref} is selected. Which component do you want to inspect? Select it on the sheet.'
+        elif (_RESISTOR_BEHAVIOR.search(text) or not (_RESISTOR_FACT.search(text)
+                or re.fullmatch(r'\s*(?:please\s+)?(?:inspect|read|describe|tell me about)\s+'
+                                r'(?:(?:the|this|selected)\s+)*(?:resistor|part|R[1-9][0-9]*)[.?!]?\s*', text, re.I))):
+            status, pending = 'unsupported', 'verification'
+            summary = (f'I can read the value and pin connections recorded for {ref}. '
+                       'Other component properties or operating behavior need separate evidence.')
+        else:
+            if inspect_resistor is None:
+                raise IntentError('Select a two-pin resistor and inspect its current schematic connections.')
+            reading = inspect_resistor()
+            summary, details = _resistor_observations(reading, ref)
+            peer_refs = {p['reference'].casefold() for pin in reading['pins'] for p in pin['peers']}
+            if others - peer_refs:
+                status, pending = 'clarification', 'selection'
+                summary = f'The question names a component outside {ref} and its directly connected terminals. Which part should I inspect?'
+            else:
+                params, status = copy.deepcopy(reading), 'answered'
+                display.extend(details)
+                unknowns = ['Operating current and power require the supply, load and part characteristics.']
     elif op == NET_INFO:
         net = facts['selection']['name']
         if args != {'net': net} or inspect_net is None:
@@ -938,7 +1109,8 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         params, command, status = {}, None, 'clarification'
         summary = ('A requirement from the preceding turn is still unresolved. Start a fresh request with the complete '
                    'clarified constraints or review them in the ordinary controls.')
-    state = dict(schema=1, turn=turn, session_sha256=session, operation=prior_op if op in (HANDOFF, ROUTE_FINDINGS) else op,
+    state = dict(schema=1, turn=turn, session_sha256=session,
+                 operation=prior_op if op in (HANDOFF, ROUTE_FINDINGS, RESISTOR_INFO) else op,
                  selection=copy.deepcopy(facts['selection']), requirements=dict(req), pending_reason=pending)
     return dict(schema=SCHEMA, status=status, operation=op, summary=summary, facts=display, requirements=dict(req),
                 unknowns=unknowns, parameters=params, command=command, conversation=state,
@@ -951,7 +1123,7 @@ def make_consent(prepared, **limits):
 
 
 def ask(context, text, previous=None, *, read_context, credential, consent, ledger_path,
-        cancel_event=None, worker_python=None, inspect_net=None):
+        cancel_event=None, worker_python=None, inspect_net=None, inspect_resistor=None):
     """One charged attempt at most. Caller owns the session’s frozen allowance and exact ledger per turn."""
     from autorouter import hosted_intent as hosted
     original, prior = copy.deepcopy(context), copy.deepcopy(previous)
@@ -967,7 +1139,7 @@ def ask(context, text, previous=None, *, read_context, credential, consent, ledg
 
     def evaluate(name, args):
         try:
-            result = receive(original, text, name, args, prior, inspect_net=inspect_net)
+            result = receive(original, text, name, args, prior, inspect_net=inspect_net, inspect_resistor=inspect_resistor)
         except IntentError as error:
             refused.append(str(error))  # Fixed local explanations only; never provider-generated prose.
             raise
