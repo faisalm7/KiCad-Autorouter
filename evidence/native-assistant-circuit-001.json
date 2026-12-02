@@ -1304,5 +1304,23 @@
     "observations": "The right-hand conversation and R1 selection survived both view commands. No zoom was required to identify R1 initially. No CAD correction, engineering job or model request occurred. The same five original file hashes matched at normal close.",
     "automation": "The observer first tried to activate the process before macOS registered its window. The ordinary composer exposed one text area without the test-only accessibility description. The same running editor was observed after matching its actual Message label. Timing includes both observer delays.",
     "limits": "One installed Mac at laptop size. The drawing span was measured from rendered stock KiCad wires on this design. The existing native action ignores the page border and includes all actual sheet objects; remote annotations can still affect framing."
+  },
+  "read_only_recovery": {
+    "edition": "5db75cd9be9c112b7883574432ed46dbd4dcc1cad540bbaac40a02b16b3a2896",
+    "scope": "Read-only sensor inspection in the native Schematic Editor. The installed welcome explains how to read a selected resistor and review a separate new indicator.",
+    "observed_contract_defect": "Which direction and distance in millimetres should the selected reference move?",
+    "correction": "The read-only conversation advertises and validates questions about the resistor or its connections. It can no longer ask for a move direction, supply range or indicator current to perform this reading. A wrong tool remains a failed decision. The message names the current selection and the ordinary local control.",
+    "controlled_wrong_tool": "check_indicator",
+    "refusal": "This action is unavailable on the current sheet. Choose Resistor details to read the value and pin connections of R1.",
+    "refusal_seconds": 1.544,
+    "recovery_action": "Resistor details",
+    "read_seconds": 1.293,
+    "result": "R1 read 4K7. VDD and /SIG terminal groups matched the earlier independent stock/PCB comparison. The failed turn and the fresh result remained visible together.",
+    "complete_seconds": 11.937,
+    "manual_CAD_corrections": 0,
+    "operator": "Software-operated walkthrough. Used the offline review and deliberately wrong reply, then chose the ordinary read and expanded findings. Source pins checked after normal close.",
+    "hosted_calls": 0,
+    "model_cost_usd": 0,
+    "frozen_first_input": "The final installed worker reproduced the frozen native first-request bytes against the original sheet capture. Live interpretation and the hosted follow-up remain unverified."
   }
 }

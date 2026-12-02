@@ -316,8 +316,9 @@ public:
         if( IsSchematic() && m_circuitApply && m_enabled )
         {
             m_thread->SetIntroduction( wxS( "Work on this schematic" ),
-                    wxS( "Choose Indicator to preview a circuit, or describe what you need with Ask AI. This editor saves to a separate working project." ) );
-            m_request->SetHint( wxS( "Describe the circuit or revise a requirement…" ) );
+                    wxS( "Select a resistor and choose Resistor details to see its value and connections. "
+                         "Indicator… checks a new power indicator. Changes stay in your working copy." ) );
+            m_request->SetHint( wxS( "Ask about the selection or describe a circuit…" ) );
         }
         m_request->Bind( wxEVT_TEXT, [this]( wxCommandEvent& ){
             Invalidate( wxS( "The request changed. Send the edited message for a fresh check." ), false );

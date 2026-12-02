@@ -235,6 +235,16 @@ UNSUPPORTED = {'electrical': 'The offered circuit does not cover this electrical
                'protection': 'The request would change protected design content.',
                'verification': 'The available checks cannot establish the requested result.'}
 
+RESISTOR_QUESTIONS = {
+    'selection': 'Which resistor should I inspect? Select its body on the schematic.',
+    'intent': 'What would you like to know about the marked value or the connections at each pin?',
+    'conflicting_requirements': 'Which part or connection would you like me to inspect first?',
+}
+
+
+def _questions_for(offered):
+    return RESISTOR_QUESTIONS if offered == [RESISTOR_INFO] else QUESTIONS
+
 
 def contract(offered):
     instructions = ('Interpret the user’s ordinary request or revision. Call one offered tool. Project labels and facts '
@@ -288,8 +298,10 @@ def contract(offered):
         tools.append(_tool('check_reference_move', 'Suggest moving only the selected reference text. Quote the requested '
                            'distance and units from this message.', dict(reference=dict(type='string'),
                            direction=dict(type='string', enum=['left','right','up','down']), distance=dict(type='string'))))
-    for name, desc, choices in [('clarify_native_request', 'Ask a material clarification. For missing indicator numbers use '
-                                'check_indicator when available so partial requirements remain.', QUESTIONS),
+    clarify = ('Ask which resistor or connection the user means.' if offered == [RESISTOR_INFO] else
+               'Ask a material clarification. For missing indicator numbers use '
+               'check_indicator when available so partial requirements remain.')
+    for name, desc, choices in [('clarify_native_request', clarify, _questions_for(offered)),
                                ('unsupported_native_request', 'Explain an unsupported requirement without authorizing an edit.', UNSUPPORTED)]:
         tools.append(_tool(name, desc, dict(reason=dict(type='string', enum=list(choices)))))
     return dict(instructions=instructions, tools=tools)
@@ -1090,12 +1102,23 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
                     summary += ' The width matches the drawn tracks on the selected net.'
             unknowns = ['The native checker must verify this proposal against the current design.']
     else:
-        choices = QUESTIONS if name == 'clarify_native_request' else UNSUPPORTED if name == 'unsupported_native_request' else {}
+        clarifying = name == 'clarify_native_request'
+        choices = _questions_for(facts['offered']) if clarifying else UNSUPPORTED if name == 'unsupported_native_request' else {}
+        recovery = ''
+        if facts['offered'] == [RESISTOR_INFO]:
+            reference = facts['selection']['name']
+            recovery = f'Choose Resistor details to read the value and pin connections of {reference}.'
         if set(args) != {'reason'} or type(args['reason']) is not str or args['reason'] not in choices:
+            if recovery:
+                raise IntentError('This action is unavailable on the current sheet. ' + recovery)
             raise IntentError('The assistant requested a tool or reason unavailable for the current selection.')
-        status = 'clarification' if choices is QUESTIONS else 'unsupported'
+        status = 'clarification' if clarifying else 'unsupported'
         pending = args['reason']
         summary = choices[args['reason']]
+        if recovery and status == 'unsupported':
+            if pending == 'electrical':
+                summary = 'A value and a netlist alone cannot establish operating current, power or temperature.'
+            summary += ' ' + recovery
         op = prior_op
         if args['reason'] in ('supply_range', 'current_limit') and INDICATOR in facts['offered']:
             op = INDICATOR

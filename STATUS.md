@@ -1,5 +1,7 @@
 # Current state
 
+**Recover from an unavailable schematic request.** On a read-only sensor sheet the reply names R1 and offers its ordinary inspection. After a deliberately wrong offline tool choice, one click returned the current value and pin connections in 1.29 s. Both turns remained visible beside the circuit. The native live-model follow-up still needs separate approval. [Installed recovery](evidence/native-assistant-circuit-001.json)
+
 **Open a schematic at a readable scale.** The installed Schematic Editor opens a saved sheet with its circuit beside the conversation. On the DS18B20 drawing the visible wiring spanned 484 px at laptop size, up from 140 px. Selecting R1 required one click. KiCad’s two View commands restored the full page and the circuit while preserving selection. [Installed walkthrough](evidence/native-assistant-circuit-001.json)
 
 **Read the live sensor schematic.** On the unchanged DS18B20 design, select R1 and choose **Resistor details**. The native pane read its 4K7 value and showed its connections to C1, J1 and U1. An unsaved edit to 5K1 appeared in a fresh reading. Both reads took 1.50 s and matched the original PCB pad assignments. All five source files were preserved. The earlier legacy-settings and README refusals remain recorded. [Installed task and limits](evidence/native-assistant-circuit-001.json)

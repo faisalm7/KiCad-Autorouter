@@ -246,6 +246,29 @@ class NativeIntent(unittest.TestCase):
             dict(number='2', net='/PRIVATE_BRANCH', peers=[dict(reference='D6', pin='2'), dict(reference='C9', pin='1')])])
         return ctx, reading
 
+    def test_unavailable_tool_recovers_from_the_current_read_only_selection(self):
+        current = editor(op=native.RESISTOR_INFO, selection={'kind': 'reference', 'name': 'R27'})
+        packet = json.loads(native.prepare(current, 'Which part is connected to this resistor?')['body'])
+        clarification, = [tool for tool in packet['tools'] if tool['name'] == 'clarify_native_request']
+        self.assertEqual(set(clarification['parameters']['properties']['reason']['enum']),
+                         {'selection', 'intent', 'conflicting_requirements'})
+        for reason in ('move', 'supply_range', 'current_limit'):
+            with self.subTest(reason=reason), self.assertRaisesRegex(native.IntentError, r'Resistor details.*R27'):
+                native.receive(current, self.text, 'clarify_native_request', {'reason': reason})
+        query = native.receive(current, 'Which one is connected?', 'clarify_native_request', {'reason': 'selection'})
+        self.assertEqual((query['status'], query['command']), ('clarification', None))
+        self.assertIn('Which resistor', query['summary'])
+        refusal = native.receive(current, 'Is it overheating?', 'unsupported_native_request', {'reason': 'electrical'})
+        self.assertEqual((refusal['status'], refusal['command']), ('unsupported', None))
+        self.assertIn('Resistor details', refusal['summary'])
+        self.assertIn('cannot establish', refusal['summary'])
+        with self.assertRaisesRegex(native.IntentError, r'Resistor details.*R27'):
+            native.receive(current, self.text, 'check_indicator', self.args,
+                           inspect_resistor=lambda: self.fail('A rejected choice ran the read'))
+        with self.assertRaises(native.IntentError) as refused:
+            native.receive(editor(), self.text, 'tool_outside_the_editor', {})
+        self.assertNotIn('Resistor details', str(refused.exception))
+
     def test_selected_resistor_reports_current_value_and_complete_pin_groups_locally(self):
         ctx, reading = self.selected_resistor()
         earlier = native.receive(ctx, self.text, 'check_indicator', self.args)['conversation']
