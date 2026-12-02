@@ -137,7 +137,7 @@ def previous_review(session, link, identity, pins):
         raise native_action.SelectionRefusal(PREVIEW_MISMATCH) from None
 
 
-def context_for(identity, captured, config, document):
+def context_for(identity, captured, config, document, message=''):
     if (type(identity) is not dict or set(identity) != {'instance', 'document', 'revision_sha256',
             'saved_sha256', 'operation', 'target', 'reference'} or identity['document'] != str(document)
             or not re.fullmatch(re.escape(str(document)) + r'@[1-9][0-9]{0,19}', str(identity['instance']))
@@ -168,6 +168,20 @@ def context_for(identity, captured, config, document):
         offered, selection = [op], {'kind':'net' if op == 'pcb.route.finish_gaps' else 'reference', 'name':name}
     result = dict(editor=role,instance=identity['instance'],document=str(document),
                   revision_sha256=identity['revision_sha256'],offered=offered,selection=selection,object_counts=counts)
+    if op == native_intent.GAP:
+        # KiCad 10 writes names directly on pads and copper. Older boards declare them in a table.
+        # These names stay local and only help disambiguate text the operator already entered.
+        assignments = sexpr.children(tree, 'net')
+        for footprint in sexpr.children(tree, 'footprint'):
+            for pad in sexpr.children(footprint, 'pad'):
+                assignments.extend(sexpr.children(pad, 'net'))
+        for kind in ('segment', 'arc', 'via', 'zone'):
+            for item in sexpr.children(tree, kind):
+                assignments.extend(sexpr.children(item, 'net'))
+        names = {sexpr.unquote(row[-1]) for row in assignments if len(row) in (2, 3)
+                 and isinstance(row[-1], str) and row[-1].startswith('"')}
+        words = message.casefold()
+        result['local_net_mentions'] = sorted(n for n in names if n and n.casefold() in words)
     if role == 'schematic' and sexpr.one(tree,'paper') == ['paper','"A5"']:
         result['page']='A5'
     return result
@@ -205,7 +219,7 @@ def run(job, config, document, lane, worker_python):
         raise ValueError('Missing or unexpected request approval.')
     path = job/('snapshot.kicad_sch' if config['editor'] == 'eeschema' else 'snapshot.kicad_pcb')
     captured = provenance.read_bytes(path,512*1024)
-    context = context_for(request['identity'],captured,config,document)
+    context = context_for(request['identity'],captured,config,document,request['message'])
     # Local only. A different editor target or proof cannot reuse consent even if its public numbers coincide.
     context['capture_sha256'] = native_intent._digest([request['identity'],request['previous']])
     evidence_pins = {}

@@ -62,7 +62,7 @@ def _digest(value):
 def _snapshot(context):
     keys = {'editor', 'document', 'instance', 'revision_sha256', 'offered', 'selection'}
     optional = {'page', 'object_counts', 'layer', 'rules_verified', 'libraries_verified',
-                'capture_sha256', 'reviewed_previous_preview', 'answering_current_limit'}
+                'capture_sha256', 'reviewed_previous_preview', 'answering_current_limit', 'local_net_mentions'}
     if type(context) is not dict or not keys <= context.keys() <= keys | optional:
         raise IntentError('Read the current editor and its available operations again.')
     editor, doc, instance = (context[k] for k in ('editor', 'document', 'instance'))
@@ -86,6 +86,11 @@ def _snapshot(context):
     for op in offered:
         if op != INDICATOR and (selection is None or selection['kind'] != ('net' if op == GAP else 'reference')):
             raise IntentError('The selected item does not match an offered operation.')
+    if 'local_net_mentions' in context:
+        names = context['local_net_mentions']
+        if (GAP not in offered or type(names) is not list or len(names) > 256 or
+                any(type(n) is not str or not n.isprintable() or not 0 < len(n) <= 1024 for n in names)):
+            raise IntentError('The named nets could not be identified. Select the intended net and choose Finish gaps.')
     if 'capture_sha256' in context and (type(context['capture_sha256']) is not str
             or not re.fullmatch('[a-f0-9]{64}', context['capture_sha256'])):
         raise IntentError('Inspect the open editor again before continuing.')
@@ -193,7 +198,8 @@ def contract(offered):
                            'range and current limit with units exactly as typed, or null if omitted. No component choice.',
                            dict(supply=quote, current=quote)))
     if GAP in offered:
-        tools.append(_tool('check_selected_gap', 'Suggest checking one gap on the selected net while preserving existing copper.',
+        tools.append(_tool('check_selected_gap', 'Suggest a repair only when the user wants to connect the selected net. '
+                           'Distinguish the target from nets to preserve. Clarify conflicting names or unclear intent.',
                            dict(net=dict(type='string'))))
     if any(op in offered for op in (PCB_MOVE, SCH_MOVE)):
         tools.append(_tool('check_reference_move', 'Suggest moving only the selected reference text. Quote the requested '
@@ -373,16 +379,82 @@ def _partial(text, prior, reason):
     return req
 
 
-def _selected_command(op, args, selection, text):
+_GAP_VERBS = r'(?:finish|route|reroute|connect|complete|close|bridge|repair|fill|fix|join|add|draw|wire)'
+_GAP_CLAUSES = re.compile(r'[;!?\n]|\.(?=\s|$)|,\s+|\s+(?:and|but|while)\s+(?=(?:keep(?:ing)?|leav(?:e|ing)|preserv(?:e|ing)|protect(?:ing)?|'
+                          r"do not|don't|never|" + _GAP_VERBS + r')\b)|\s+(?=without\b)', re.I)
+_KEEP_COPPER = re.compile(r'(?:(?:keep(?:ing)?|leav(?:e|ing))\s+(.+?)\s+(?:alone|unchanged|untouched|in place|as is)|'
+                          r'(?:preserv(?:e|ing)|protect(?:ing)?|(?:without|avoid)\s+(?:changing|touching|rerouting)|'
+                          r"(?:do not|don't|never)\s+(?:change|touch|modify|replace|remove|reroute|route))\s+(.+))", re.I)
+_COPPER_WORDS = set('the a an all both my our any its their this selected current other unselected existing original protected on of and '
+                    'net nets copper track tracks trace traces route routes routing connections'.split())
+_NET_TOKEN = r'[\w+/-]+(?:\.[\w+/-]+)*'
+
+
+def _gap_scope(text, selected, board_mentions):
+    names = set(board_mentions) | {selected}
+    # Also catch an explicitly named target that does not exist on the captured board.
+    folded = {n.casefold() for n in names}
+    for token in re.findall(_NET_TOKEN, text):
+        if token.startswith('/') or '/' in token and folded.intersection(token.casefold().split('/')):
+            names.add(token)
+    for label in re.findall(r'\b(?:net|' + _GAP_VERBS + r'|(?:gap|connection)\s+(?:on|in|for))\s+(' + _NET_TOKEN + r')', text, re.I):
+        if label.isupper() and len(label) > 1:
+            names.add(label)
+    for label in re.findall(r'\b(?:(?:gap|connection)\s+(?:on|in|for)|net\s+(?:named|called))\s+(' + _NET_TOKEN + r')', text, re.I):
+        if label.casefold() not in {'this', 'that', 'the', 'my', 'our', 'its', 'a', 'an', 'net'}:
+            names.add(label)
+    pattern = re.compile(r'(?<![\w/+.-])(?:' + '|'.join(re.escape(n) for n in sorted(names, key=len, reverse=True))
+                         + r')(?![\w/+-]|\.\w)', re.I)
+    protected_other = False
+    work = []
+    for clause in _GAP_CLAUSES.split(text):
+        clause = clause.strip()
+        if not clause:
+            continue
+        keep = _KEEP_COPPER.fullmatch(clause)
+        if keep:
+            objects = keep[1] or keep[2]
+            nouns = set(pattern.sub(' ', objects).casefold().replace('&', ' and ').split())
+            if nouns - _COPPER_WORDS:
+                raise _RequirementQuestion('selection', 'Which net should be repaired, and what must stay unchanged? '
+                                           'Finish gaps preserves all existing copper.')
+            referenced = {m[0].casefold() for m in pattern.finditer(objects)}
+            protected_other |= bool(referenced - {selected.casefold()})
+            protects_selected = bool(nouns & {'this','selected','current'}) or selected.casefold() in referenced
+            if 'nets' in nouns and nouns & {'all','any','both'} and not nouns & {'other','unselected'}:
+                protects_selected = True
+            if protects_selected and not nouns & {'copper','track','tracks','trace','traces','route','routes','routing'}:
+                raise _RequirementQuestion('selection', 'This request protects the selected net. Select the net to repair or edit the request.')
+            continue
+        for match in pattern.finditer(clause):
+            word = match[0]
+            if word != selected and (word.casefold() != selected.casefold() or word in names
+                                     or sum(n.casefold() == word.casefold() for n in names) > 1):
+                label = word if re.fullmatch(r'[/\w.+-]{1,40}', word) else 'another net'
+                raise _RequirementQuestion('selection', f'The request names {label}, but {selected} is selected. '
+                                           'Select a pad or track on the net to repair, or edit the request.')
+        work.append(clause)
+    action = ' '.join(work)
+    if (protected_other and not any(m[0].casefold() == selected.casefold() for m in pattern.finditer(action))
+            and not re.search(r'\b(?:selected|current)\b', action, re.I)):
+        raise _RequirementQuestion('selection', 'Select the net to repair and identify it in the request. '
+                                   'The other named copper will stay in place.')
+    if (not re.search(r'\b' + _GAP_VERBS + r'\b', action, re.I) or
+            re.search(r"\b(?:don.t|do not|never|without|no need to)\s+(?:(?:want|intend)\s+to\s+)?" + _GAP_VERBS + r'\b', action, re.I) or
+            re.match(r'^(?:what|why|which|where|how|does|is|are|explain|inspect|measure|'
+                     r'(?:do|can|could|should|would)\s+(?:I|we|this|the)\b)\b', action, re.I)):
+        raise _RequirementQuestion('intent', 'Would you like to repair the selected net? Choose Finish gaps to preview a repair.')
+    return action
+
+
+def _selected_command(op, args, selection, text, board_mentions=()):
     if op == GAP:
         if set(args) != {'net'} or args['net'] != selection['name']:
             raise IntentError('The proposed net differs from the current selection.')
-        named = re.findall(r'(?<!\w)/[A-Za-z0-9_+.-]+', text)
-        if any(n.rstrip('.') != selection['name'] for n in named):
-            raise IntentError('A named net differs from the current selection. Select the intended net.')
+        action = _gap_scope(text, selection['name'], board_mentions)
         if re.search(r'\b(?:all|every|other|both|unselected)\s+(?:of the\s+)?nets?\b|\b(?:whole|entire)\s+board\b'
                      r'|\b(?:remove|delete|rip up|replace)\s+(?:all |the |my )?(?:existing |protected )?(?:copper|tracks?|routes?)\b',
-                     text, re.I):
+                     action, re.I):
             raise IntentError('Finish gaps checks one selected net and preserves all existing copper. The wider request needs another workflow.')
         return 'Finish gaps on the selected net', dict(net=selection['name'])
     if (set(args) != {'reference', 'direction', 'distance'} or args['reference'] != selection['name']
@@ -463,11 +535,15 @@ def receive(context, text, name, args, previous=None):
                 summary = (f'Keep the red indicator within {req["max_ua"]/1000:g} mA '
                            f'on a {req["min_mv"]/1000:g}–{req["max_mv"]/1000:g} V DC supply.')
     elif op in (GAP, PCB_MOVE, SCH_MOVE):
-        status = 'proposed'
-        command, params = _selected_command(op, args, facts['selection'], text)
-        summary = (f'Check one missing connection on {params["net"]}. Keep existing copper and project rules.'
-                   if op == GAP else f'Review {params["reference"]} reference text {params["direction"]} by {params["distance_mm"]} mm.')
-        unknowns = ['The native checker must verify this proposal against the current design.']
+        try:
+            command, params = _selected_command(op, args, facts['selection'], text, context.get('local_net_mentions', ()))
+        except _RequirementQuestion as question:
+            status, pending, summary = 'clarification', question.reason, str(question)
+        else:
+            status = 'proposed'
+            summary = (f'Check one missing connection on {params["net"]}. Keep existing copper and project rules.'
+                       if op == GAP else f'Review {params["reference"]} reference text {params["direction"]} by {params["distance_mm"]} mm.')
+            unknowns = ['The native checker must verify this proposal against the current design.']
     else:
         choices = QUESTIONS if name == 'clarify_native_request' else UNSUPPORTED if name == 'unsupported_native_request' else {}
         if set(args) != {'reason'} or type(args['reason']) is not str or args['reason'] not in choices:

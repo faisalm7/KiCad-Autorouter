@@ -112,8 +112,9 @@ class NativeIntent(unittest.TestCase):
         c = editor('pcb', native.GAP, {'kind':'net','name':'/SENSE'})
         r = native.receive(c, 'Connect the remaining break on /SENSE.', 'check_selected_gap', dict(net='/SENSE'))
         self.assertEqual(r['command'], 'Finish gaps on the selected net')
-        with self.assertRaises(native.IntentError):
-            native.receive(c, 'Connect /OTHER.', 'check_selected_gap', dict(net='/SENSE'))
+        other = native.receive(c, 'Connect /OTHER.', 'check_selected_gap', dict(net='/SENSE'))
+        self.assertEqual(other['status'], 'clarification')
+        self.assertIsNone(other['command'])
         with self.assertRaises(native.IntentError):
             native.receive(c, 'Rip up existing tracks and connect all nets.', 'check_selected_gap', dict(net='/SENSE'))
         m = editor('pcb', native.PCB_MOVE, {'kind':'reference','name':'R2'})
@@ -131,6 +132,49 @@ class NativeIntent(unittest.TestCase):
             native.prepare(dict(m,instance='new editor'), 'Again', r['conversation'])
         with self.assertRaises(native.IntentError):
             native.receive(c, 'Suggest a lamp.', 'check_indicator', self.args)
+
+    def test_gap_scope_uses_board_net_names_without_disclosing_the_inventory(self):
+        document = Path('/owned/Example.kicad_pcb')
+        sources = [
+            b'(kicad_pcb (footprint "X" (pad "1" (net "/SIG")) (pad "2" (net "GND"))) '
+            b'(segment (net "VDD")) (via (net "PRIVATE_UNUSED")) (gr_text "NOT_A_NET"))',
+            b'(kicad_pcb (net 1 "/SIG") (net 2 "GND") (net 3 "VDD") (net 4 "PRIVATE_UNUSED") '
+            b'(footprint "X" (pad "1" (net 1 "/SIG"))) (segment (net 2)))',
+        ]
+        cases = [
+            ('Finish the gap on GND. Keep all existing copper.', 'clarification'),
+            ('Repair GND and /SIG.', 'clarification'),
+            ('Connect GND/VDD.', 'clarification'),
+            ('Connect GNDA.', 'clarification'),
+            ('Do not route any nets. Finish the gap on /SIG.', 'clarification'),
+            ('Do not route /SIG. Route GND.', 'clarification'),
+            ('Leave the selected net alone. Finish one gap.', 'clarification'),
+            ('Leave GND untouched and fix it.', 'clarification'),
+            ("I don't want to route /SIG.", 'clarification'),
+            ('What is the track width of the selected net?', 'clarification'),
+            ('Do we need to route /SIG?', 'clarification'),
+            ('Finish the gap on vcc.', 'clarification'),
+            ('Finish the gap on /SIG. Leave GND untouched.', 'proposed'),
+            ('Repair /SIG while keeping GND unchanged.', 'proposed'),
+            ('Connect /SIG and preserve GND and VDD.', 'proposed'),
+            ('Finish the selected gap. Do not replace existing tracks.', 'proposed'),
+            ('Finish the gap on /SIG and keep all other nets unchanged.', 'proposed'),
+        ]
+        for raw in sources:
+            identity = dict(document=str(document), instance=str(document)+'@42', revision_sha256=assistant_job.digest(raw),
+                            saved_sha256={}, operation=native.GAP, target='target', reference='/SIG')
+            for message, status in cases:
+                with self.subTest(format=raw[:20], message=message):
+                    ctx = assistant_job.context_for(identity, raw, {'editor':'pcbnew','saved_sha256':{}}, document, message)
+                    self.assertNotIn('PRIVATE_UNUSED', ctx['local_net_mentions'])
+                    if 'GND' in message:
+                        self.assertIn('GND', ctx['local_net_mentions'])
+                    result = native.receive(ctx, message, 'check_selected_gap', {'net':'/SIG'})
+                    self.assertEqual(result['status'], status)
+                    self.assertEqual(result['command'], 'Finish gaps on the selected net' if status == 'proposed' else None)
+                    data = native.prepare(ctx, message)['consent_summary']['data']
+                    self.assertNotIn('local_net_mentions', data['editor_facts'])
+                    self.assertNotIn('PRIVATE_UNUSED', json.dumps(data))
 
     def test_projection_and_two_turn_bound(self):
         self.ctx.update(page='A5',object_counts=dict(symbols=4,wires=8),libraries_verified=True)

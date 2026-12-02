@@ -30,6 +30,8 @@ In the PCB Editor, select a pad or track on the net you want to connect. Check i
 
 **Enter** adds a line. **Command+Enter** sends. **Stop** cancels a running check. Editing a request or changing the design retires its preview. Review the draft and send it again. Completed and stopped turns remain in the thread while the editor is open.
 
+For a conversational repair, name the net you selected or say “the selected net.” You can also name copper to keep, as in “Finish the gap on /SIG. Leave GND untouched.” If the pane identifies a different target, select a pad or track on the intended net or edit the message. The ordinary **Finish gaps** button uses the highlighted selection.
+
 Press **F6** on the canvas to focus **Message**. Press **F6** in the composer to reach the latest reply’s actions. When a native action menu appears, choose with the arrow keys and **Return**. **Escape** dismisses it. **Command+Z** in the composer edits the draft. Use KiCad’s **Edit** menu for design history.
 
 **View → Panels → Copperpath** hides or reopens the conversation. Drag the divider beside the canvas to resize it. The PCB and Schematic Editors remember their layouts separately. Native **Edit → Undo** and **Redo** show the action they will perform. **Verify after Undo or Redo** checks the design against the recorded states for the selected item.
