@@ -40,9 +40,51 @@ def linked_file(session, link):
 def linked_result(session, link, phase):
     raw = provenance.read_bytes(linked_file(session,link), 64*1024)
     value = json.loads(raw, object_pairs_hook=provenance._strict_object)
-    if digest(raw) != link['sha256'] or type(value) is not dict or value.get('schema') != RESULT or value.get('phase') != phase:
+    phases = (phase,) if isinstance(phase, str) else phase
+    if digest(raw) != link['sha256'] or type(value) is not dict or value.get('schema') != RESULT or value.get('phase') not in phases:
         raise native_action.SelectionRefusal('The conversation record has changed.')
     return value
+
+
+def pinned_bytes(path, limit, expected, pins, refusal):
+    data = provenance.read_bytes(path,limit)
+    if digest(data) != expected:
+        raise native_action.SelectionRefusal(refusal)
+    pins[path] = (limit,expected)
+    return data
+
+
+def reviewed_net_width(session, link, identity, previous, pins):
+    """Reconstruct the visible read from its pinned capture, independently of any paid turn."""
+    from .pcb_route_worker import inspect_net
+    refusal = 'The earlier net reading does not match its captured board. Inspect the selected net again.'
+    try:
+        result = linked_result(session,link,('inspect','send'))
+        receipt = linked_file(session,link)
+        pins[receipt] = (64*1024,link['sha256'])
+        raw = pinned_bytes(receipt.parent/'request.json',MAX_JOB,result['request_sha256'],pins,refusal)
+        original = json.loads(raw,object_pairs_hook=provenance._strict_object)
+        earlier, decision = original['identity'], result['decision']
+        if (original['schema'] != SCHEMA or original['phase'] != result['phase']
+                or (original['phase'] == 'send' and (previous is None or any(previous.get(k) != v for k,v in link.items())))
+                or earlier['operation'] not in (native_intent.GAP,native_intent.NET_INFO)
+                or earlier['revision_sha256'] != result['snapshot_sha256']
+                or decision['schema'] != native_intent.SCHEMA or decision['operation'] != native_intent.NET_INFO
+                or decision['status'] != 'answered' or decision['command'] is not None
+                or decision['requires_editor_approval'] is not False
+                or decision['conversation']['selection'] != {'kind':'net','name':earlier['reference']}):
+            raise ValueError(refusal)
+        capture = pinned_bytes(receipt.parent/'snapshot.kicad_pcb',512*1024,result['snapshot_sha256'],pins,refusal)
+        measured = inspect_net(sexpr.parse(capture.decode('utf-8')),earlier['target'],earlier['reference'])
+        if (native_intent._digest(measured) != native_intent._digest(decision['parameters'])
+                or native_intent._net_observations(measured)[0] != decision['summary']):
+            raise ValueError(refusal)
+        # Net details can inspect a net without first qualifying it for routing.
+        if identity['operation'] not in (native_intent.GAP,native_intent.NET_INFO) or earlier != dict(identity,operation=earlier['operation']):
+            return {'status':'stale'}
+        return native_intent.width_observation(measured)
+    except (KeyError,TypeError,ValueError,OSError,AttributeError):
+        raise native_action.SelectionRefusal(refusal) from None
 
 
 def previous_review(session, link, identity, pins):
@@ -66,10 +108,7 @@ def previous_review(session, link, identity, pins):
             raise native_action.SelectionRefusal(PREVIEW_MISMATCH)
 
     def pinned(path, limit, expected):
-        data = provenance.read_bytes(path,limit)
-        require(digest(data) == expected)
-        pins[path] = (limit,expected)
-        return data
+        return pinned_bytes(path,limit,expected,pins,PREVIEW_MISMATCH)
 
     def decoded(data):
         return json.loads(data,object_pairs_hook=provenance._strict_object)
@@ -214,7 +253,7 @@ def run(job, config, document, lane, worker_python):
     session = job.parents[1]
     raw = provenance.read_bytes(job/'request.json', MAX_JOB)
     request = json.loads(raw, object_pairs_hook=provenance._strict_object)
-    if (type(request) is not dict or set(request) != {'schema','phase','message','previous','identity','preparation'}
+    if (type(request) is not dict or set(request)-{'net_observation'} != {'schema','phase','message','previous','identity','preparation'}
             or request['schema'] != SCHEMA or request['phase'] not in ('prepare','send','inspect')
             or type(request['message']) is not str or not 0 < len(request['message'].encode()) <= 2048):
         raise ValueError('Invalid assistant request.')
@@ -227,8 +266,15 @@ def run(job, config, document, lane, worker_python):
     context = context_for(request['identity'],captured,config,document,
                           '' if phase == 'inspect' else request['message'],tree=tree)
     # Local only. A different editor target or proof cannot reuse consent even if its public numbers coincide.
-    context['capture_sha256'] = native_intent._digest([request['identity'],request['previous']])
+    bindings = [request['identity'],request['previous']]
     evidence_pins = {}
+    if 'net_observation' in request:
+        if config['editor'] != 'pcbnew' or phase == 'inspect':
+            raise ValueError('A width reading can be used only in a PCB conversation.')
+        context['reviewed_net_observation'] = reviewed_net_width(session,request['net_observation'],request['identity'],
+                                                                 request['previous'],evidence_pins)
+        bindings.append(request['net_observation'])
+    context['capture_sha256'] = native_intent._digest(bindings)
     files = schematic_files if config['editor']=='eeschema' else source_files
     class Cancel:
         stopped = False

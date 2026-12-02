@@ -193,6 +193,35 @@ class NativeIntent(unittest.TestCase):
             native.receive(current, 'Read it.', tool, {'net':'other'}, inspect_net=lambda:measured)
         with self.assertRaises(native.IntentError):
             native.receive(current, 'Finish gaps', 'check_selected_gap', {'net':'/SIG'})
+
+    def test_repair_can_match_one_drawn_width_but_cannot_guess_or_override(self):
+        ctx = editor('pcb', native.GAP, {'kind':'net','name':'/SIG'})
+        def request(text, widths=(300000,), previous=None):
+            data = dict(net='/SIG', segments=len(widths), arcs=0, widths=[
+                dict(layer=layer, width_nm=width, count=1) for layer,width in zip(('F.Cu','B.Cu'),widths)])
+            return native.receive(ctx,text,'check_selected_gap',{'net':'/SIG'},previous,inspect_net=lambda:data)
+        direct = 'Finish the gap using the same width as the existing tracks.'
+        self.assertEqual(request(direct,(300000,300000))['parameters'],{'net':'/SIG','width_nm':300000})
+        for message, widths in [(direct,()),(direct,(200000,300000)),('Finish the gap using that width.',(300000,)),
+                                ('What is the existing trace width?',(300000,)),
+                                ("Don't match the existing trace width. Finish the gap.",(300000,)),
+                                ('Use double the existing trace width to repair the gap.',(300000,)),
+                                ('Use that measurement to finish the selected gap.',(300000,)),
+                                ('Use the width you just showed divided by two to repair the gap.',(300000,))]:
+            with self.subTest(message=message,widths=widths):
+                result=request(message,widths)
+                self.assertEqual((result['status'],result['command']),('clarification',None))
+        first = request('Repair the selected net with a 0.20 mm trace.')
+        previous = first['conversation']
+        self.assertEqual(request(direct,previous=previous)['conversation']['pending_reason'],'conflicting_requirements')
+        self.assertEqual(request('Finish the gap using the existing trace width instead.',previous=previous)['requirements'],{'width_nm':300000})
+        self.assertEqual(request(direct+' Use B.Cu instead.',previous=previous)['status'],'clarification')
+        self.assertEqual(request('Finish the gap using the existing trace width and a 0.20 mm trace.')['status'],'clarification')
+
+    def test_local_net_read_accepts_generated_names_without_provider_disclosure(self):
+        current = editor('pcb', native.NET_INFO, {'kind':'net','name':'/SIG'})
+        tool = native.TOOLS[native.NET_INFO]
+        measured = dict(pads=3,segments=0,arcs=0,vias=0,widths=[])
         name = 'Net-(D1-A)'
         current['selection']['name'] = name
         generated = native.receive(current, 'Inspect the selected net', tool, {'net':name}, local_net_read=True,
@@ -339,6 +368,7 @@ class ControlledAssistantJob(unittest.TestCase):
         self.hashes = {p:assistant_job.digest(raw) for p,raw in installed_worker.schematic_files(self.document).items()}
         self.config = dict(editor='eeschema',saved_sha256=self.hashes)
         self.target = sheets.UID
+        self.operation, self.reference = native.INDICATOR, ''
         self.first = 'Add a red indicator for 4.75 to 5.25 V with a 2 mA maximum.'
         self.revised = 'Reduce its ceiling to 1850 µA.'
         self.job_number = 0
@@ -349,21 +379,77 @@ class ControlledAssistantJob(unittest.TestCase):
         self.addCleanup(network.stop)
         network.start()
 
-    def step(self, phase, message, *, previous=None, prep=None, snapshot=None, instance=100, target=None):
+    def step(self, phase, message, *, previous=None, prep=None, snapshot=None, instance=100, target=None, observation=None):
         snapshot = self.board if snapshot is None else snapshot
         self.job_number += 1
         job = self.jobs / f'{self.job_number:032x}'
         job.mkdir(mode=0o700)
         identity = dict(document=str(self.document),instance=f'{self.document}@{instance}',target=target or self.target,
                         revision_sha256=assistant_job.digest(snapshot),saved_sha256=self.hashes,
-                        operation=native.INDICATOR,reference='')
+                        operation=self.operation,reference=self.reference)
         request = dict(schema=assistant_job.SCHEMA,phase=phase,message=message,identity=identity,
                        previous=previous,preparation=prep)
+        if observation is not None:
+            request['net_observation'] = observation
         (job/'request.json').write_text(json.dumps(request))
-        (job/'snapshot.kicad_sch').write_bytes(snapshot)
+        (job/('snapshot'+self.document.suffix)).write_bytes(snapshot)
         result_sha=assistant_job.run(job,self.config,self.document,self.root/'unused-engineering-lane',sys.executable)
         link = dict(job=job.name,sha256=result_sha)
         return link, assistant_job.linked_result(self.root,link,phase)
+
+    def test_reuse_drawn_width_binds_receipt_selection_and_revision(self):
+        from tests.test_native_pcb_route_worker import uid, line
+        self.operation, self.reference, self.target = native.GAP, '/signal', uid(3)
+        self.document = self.document.with_suffix('.kicad_pcb')
+        lines = [line(3,(1,1),(2,1)),line(4,(2,1),(3,1))]
+        self.board = ('(kicad_pcb '+' '.join(lines)+')').encode()
+        self.document.write_bytes(self.board)
+        self.hashes = {n:assistant_job.digest(raw) for n,raw in installed_worker.source_files(self.document).items()}
+        self.config = dict(editor='pcbnew',saved_sha256=self.hashes)
+        (self.root/'controlled-replies.json').write_text(json.dumps([
+            dict(tool='inspect_selected_net',arguments={'net':self.reference}),
+            dict(tool='check_selected_gap',arguments={'net':self.reference})]))
+        ask = 'Which track widths are drawn here?'
+        followup = 'Finish the selected gap at the width you just measured.'
+        prep,_ = self.step('prepare',ask)
+        prior,reply = self.step('send',ask,prep=prep)
+        self.assertEqual(reply['decision']['status'],'answered')
+        consent,view = self.step('prepare',followup,previous=prior,observation=prior)
+        facts = json.loads(view['disclosure'])['editor_facts']['reviewed_net_observation']
+        self.assertEqual(facts,dict(status='measured',width_nm=300000,distinct_widths=1,drawn_tracks=2))
+        self.assertNotIn(uid(3),view['disclosure'])
+        _,result = self.step('send',followup,previous=prior,prep=consent,observation=prior)
+        self.assertEqual(result['decision']['parameters'],{'net':self.reference,'width_nm':300000})
+        superseded,_ = self.step('prepare',followup,previous=prior)
+        _,held = self.step('send',followup,previous=prior,prep=superseded)
+        self.assertEqual((held['decision']['status'],held['decision']['command']),('clarification',None))
+        for change in [dict(snapshot=self.board+b'\n'),dict(target=uid(4))]:
+            fresh,view = self.step('prepare',followup,previous=prior,observation=prior,**change)
+            self.assertEqual(json.loads(view['disclosure'])['editor_facts']['reviewed_net_observation'],{'status':'stale'})
+            with self.assertRaisesRegex(ValueError,'reviewed data or design changed'):
+                self.step('send',followup,previous=prior,prep=consent,observation=prior,**change)
+            _, refusal = self.step('send',followup,previous=prior,prep=fresh,observation=prior,**change)
+            self.assertEqual((refusal['decision']['status'],refusal['decision']['command']),('clarification',None))
+            stale_request = 'Use the existing trace width from your last inspection to finish the gap.'
+            fresh,_ = self.step('prepare',stale_request,previous=prior,observation=prior,**change)
+            _, held = self.step('send',stale_request,previous=prior,prep=fresh,observation=prior,**change)
+            self.assertEqual(held['decision']['status'],'clarification')
+        file = assistant_job.linked_file(self.root,prior)
+        reply['decision']['parameters']['widths'][0]['width_nm'] = 250000
+        file.write_text(json.dumps(reply))
+        forged = dict(prior,sha256=assistant_job.digest(file.read_bytes()))
+        with self.assertRaisesRegex(ValueError,'does not match'):
+            self.step('prepare',followup,previous=forged,observation=forged)
+        self.operation = native.NET_INFO
+        local,_ = self.step('inspect','Inspect the selected net')
+        self.operation = native.GAP
+        (self.root/'controlled-replies.json').write_text(json.dumps([dict(tool='check_selected_gap',arguments={'net':self.reference})]))
+        first,view = self.step('prepare',followup,observation=local)
+        self.assertEqual(json.loads(view['disclosure'])['editor_facts']['reviewed_net_observation'],facts)
+        _,result = self.step('send',followup,prep=first,observation=local)
+        self.assertEqual(result['decision']['requirements'],{'width_nm':300000})
+        self.assertEqual(result['decision']['conversation']['turn'],1)
+        self.assertFalse((self.root/'assistant-ledgers').exists())
 
     def test_bare_current_answers_only_the_actual_current_question_on_the_same_live_sheet(self):
         first = 'Use a red indicator for 4.75 to 5.25 V.'

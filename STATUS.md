@@ -1,5 +1,7 @@
 # Current state
 
+**Use the width just shown.** The installed PCB pane measured eight 0.30 mm tracks on the selected net in 2.21 seconds. A follow-up request used that reading to produce a checked preview in 10.46 seconds. Discard preserved the original project. A separate check withdrew an ordinary reading after another turn superseded it. Both checks used controlled replies. [Installed results](evidence/native-assistant-circuit-001.json)
+
 **A repair now honors the requested copper dimensions.** The installed PCB Editor refused a 0.20 mm trace because the current settings called for 0.30 mm. A revised 0.30 mm F.Cu request closed the selected gap, preserved all 26 existing copper items and kept ten warnings visible. Apply, native Undo and Redo worked. The two conversation turns used controlled replies. [Installed results](evidence/native-assistant-circuit-001.json)
 
 **Inspect copper in the PCB Editor.** Select a pad or straight track and choose **Net details**. On the DS18B20, the pane showed three pads and eight 0.30 mm segments on F.Cu in 0.67 s. Independent stock KiCad readback agreed. A controlled conversational question returned the same answer. The unsent draft and four original files were preserved. Electrical suitability and connectivity need separate checks. [Installed measurements](evidence/native-assistant-circuit-001.json)

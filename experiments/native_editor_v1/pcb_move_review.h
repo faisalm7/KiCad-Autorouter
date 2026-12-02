@@ -448,6 +448,8 @@ public:
     {
         m_changedDocument = true;
         m_previous = nullptr;
+        m_netReadTurn = 0;
+        m_turnNetRead = nullptr;
         ForgetKey( m_privateKey );
         Invalidate( wxS( "The document changed. Check the active design before sending again." ) );
         ClearAppliedReadback();
@@ -1416,10 +1418,12 @@ private:
             { "revision_sha256", Sha256Hex( revision.live ) }, { "saved_sha256", nlohmann::json::parse( revision.saved ) },
             { "operation", operation }, { "target", revision.selection }, { "reference", reference }
         };
-        return { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
+        nlohmann::json record = { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
                  { "identity", identity }, { "message", m_displayRequest.ToStdString( wxConvUTF8 ) },
                  { "previous", m_phase == "inspect" ? nlohmann::json( nullptr ) : m_previous },
                  { "preparation", m_phase == "send" ? m_prepared : nlohmann::json( nullptr ) } };
+        if( m_hasRouteSelection && !m_turnNetRead.is_null() ) record["net_observation"] = m_turnNetRead;
+        return record;
     }
 
     void StartAssistant( bool localRead = false )
@@ -1441,6 +1445,10 @@ private:
             if( m_currentQuestionTurn && m_turn == m_currentQuestionTurn )
                 m_previous["reply_to_question"] = true;
         }
+        // Only the immediately preceding visible answer can supply "the width you just showed".
+        // A local Net details read is independent of the paid conversation's turn count.
+        m_turnNetRead = !localRead && m_netReadTurn && m_turn == m_netReadTurn ? m_netRead : nlohmann::json( nullptr );
+        m_netReadTurn = 0;
         Invalidate( wxS( "A new message replaced the earlier preview." ), false );
         m_requiredCopper = nlohmann::json::object();
         m_displayRequest = text;
@@ -1586,6 +1594,8 @@ private:
         if( !localRead && m_provider == wxS( "controlled" ) ) m_understood.Prepend( wxS( "Controlled reply · " ) );
         if( answered )
         {
+            m_netRead = link;
+            m_netReadTurn = m_turn;
             m_thread->Reply( m_turn, wxS( "Selected net details" ), m_understood, m_intentDetails );
             UpdateComposer();
             return;
@@ -1712,10 +1722,12 @@ private:
     wxButton*           m_indicator = nullptr;
     INDICATOR_INPUTS    m_indicatorInputs;
     CONVERSATION_VIEW::ID m_indicatorTurn = 0, m_currentQuestionTurn = 0;
+    CONVERSATION_VIEW::ID m_netReadTurn = 0;
     wxString            m_provider, m_understood, m_intentDetails, m_disclosure;
     std::string         m_privateKey, m_jobRequest, m_phase;
     std::chrono::steady_clock::time_point m_keyExpires{};
     nlohmann::json      m_previous = nullptr, m_prepared = nullptr;
+    nlohmann::json      m_netRead = nullptr, m_turnNetRead = nullptr;
     nlohmann::json      m_requiredCopper = nlohmann::json::object();
     const wxString      m_fieldCommand;
     REVIEW_GATE         m_gate;

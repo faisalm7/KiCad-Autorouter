@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Ground follow-ups in the visible measurement.** The native PCB pane binds an ordinary or conversational inspection to the selected object, unsaved revision and saved inputs. The installed workflow carried a 0.30 mm requirement into the actual checked copper and withdrew a superseded reading. Worker controls covered several drawn widths, absent tracks, changed revisions and forged receipts. Live-model interpretation remains unverified for this task. [Evidence](evidence/native-assistant-circuit-001.json)
+
 **Bind a requested trace width and layer through approval.** A matching two-turn PCB request reached native Apply, Undo and Redo. A mismatching width had no candidate to approve. Installed preflight also refused the wrong active layer and requested separate review for extra clearance. Geometry, current capacity and configured DRC remain distinct checks. [Request and copper readback](evidence/native-assistant-circuit-001.json)
 
 **Read the selected PCB net.** Ordinary **Net details** and a controlled conversation both showed the current pad count, drawn widths and copper layers in the installed 10.0.8 PCB Editor. Inspection created no routing job or approval. Stock KiCad independently verified the selected pad UUID and all reported values. The hosted two-turn engineering pilot still needs separate owner consent. [Evidence and limits](evidence/native-assistant-circuit-001.json)

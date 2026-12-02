@@ -890,5 +890,74 @@
     },
     "operator": "Software-operated 1160 by 720 point native window. Two controlled tool choices, zero model requests or charges. Native history was exercised in the private session; the original board remained untouched.",
     "limits": "No arbitrary width override, extra clearance verification, electrical certification or independent human usability claim."
+  },
+  "native_grounded_width": {
+    "edition_sha256": "3c24f13b70ff70d1e1b6a3e2d1082ffd1a59827a29ea6d834016a17acbf6c475",
+    "host_sha256": "8ec57b63f4c911490d090bcb1817a3330d6038f400ef787bc2e05408ea2225c6",
+    "scope": "Previously studied licensed DS18B20 in the native Mac 10.0.8 PCB Editor, with two controlled replies. This tests a new conversational task on an existing board.",
+    "task": [
+      "Inspect the selected net’s drawn widths.",
+      "Use the width just shown to finish the selected gap and preserve all existing copper."
+    ],
+    "selection": "J1 pad 2, /SIG",
+    "read": {
+      "arcs": 0,
+      "net": "/SIG",
+      "pads": 3,
+      "segments": 8,
+      "vias": 0,
+      "widths": [
+        {
+          "count": 8,
+          "layer": "F.Cu",
+          "width_nm": 300000
+        }
+      ]
+    },
+    "required_copper": {
+      "width_nm": 300000
+    },
+    "native_preview": "1 proposed segment on F.Cu, 0.3 mm wide (existing track width). In the checked copy, /SIG is connected and board opens go from 1 to 0. 10 warnings remain.",
+    "preserved_copper": 26,
+    "all_original_board_nodes_preserved": true,
+    "operator": {
+      "actions": "Select pad, enable the offline fixture, enter and review both requests, inspect the candidate, discard and close. Software-driven UI operated at 1160 × 720.",
+      "manual_CAD_corrections": 0,
+      "decision": "Discard",
+      "engineering_jobs": 1
+    },
+    "seconds": {
+      "first_message_to_observation": 2.206,
+      "followup_to_checked_preview": 10.456,
+      "launch_to_close_including_operator_and_observation": 35.702
+    },
+    "ordinary_inspection_control": {
+      "measurement": {
+        "status": "measured",
+        "distinct_widths": 1,
+        "drawn_tracks": 8,
+        "width_nm": 300000
+      },
+      "previous_model_turn": false,
+      "after_discard": "The earlier width is unavailable for this selection and board state. Inspect the selected net again or give its exact trace width.",
+      "engineering_jobs": 0,
+      "applied_edits": 0
+    },
+    "worker_controls": [
+      "Different selected object or unsaved revision withdraws the earlier measurement.",
+      "Mixed or absent widths require clarification.",
+      "Changed inspection receipts and mismatched consent refuse.",
+      "Arithmetic and conflicting earlier width requirements do not authorize a repair."
+    ],
+    "paired_schematic": {
+      "frozen_body_sha256": "8f726fe932f9a6ac0df94268529785d7640655029d07f8c0d1894925869aa9ca",
+      "same_initial_schematic_disclosure": true,
+      "prepare_only": true,
+      "provider_requests": 0,
+      "closed": true
+    },
+    "provider_requests": 0,
+    "model_cost_usd": 0,
+    "human_usability_or_live_inference": "unverified"
   }
 }

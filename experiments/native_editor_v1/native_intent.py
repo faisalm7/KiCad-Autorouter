@@ -63,7 +63,8 @@ def _digest(value):
 def _snapshot(context, *, local_net_read=False):
     keys = {'editor', 'document', 'instance', 'revision_sha256', 'offered', 'selection'}
     optional = {'page', 'object_counts', 'layer', 'rules_verified', 'libraries_verified',
-                'capture_sha256', 'reviewed_previous_preview', 'answering_current_limit', 'local_net_mentions'}
+                'capture_sha256', 'reviewed_previous_preview', 'reviewed_net_observation',
+                'answering_current_limit', 'local_net_mentions'}
     if type(context) is not dict or not keys <= context.keys() <= keys | optional:
         raise IntentError('Read the current editor and its available operations again.')
     editor, doc, instance = (context[k] for k in ('editor', 'document', 'instance'))
@@ -97,6 +98,11 @@ def _snapshot(context, *, local_net_read=False):
     if 'answering_current_limit' in context and context['answering_current_limit'] is not True:
         raise IntentError('Review the current question before answering it.')
     facts = dict(editor=editor, offered=sorted(offered), selection=copy.deepcopy(selection))
+    if 'reviewed_net_observation' in context:
+        observation = context['reviewed_net_observation']
+        if NET_INFO not in offered or not _valid_width_observation(observation):
+            raise IntentError('Inspect the selected net again to verify its drawn width.')
+        facts['reviewed_net_observation'] = dict(observation)
     if 'reviewed_previous_preview' in context:
         preview = context['reviewed_previous_preview']
         if editor != 'schematic' or type(preview) is not dict:
@@ -211,7 +217,9 @@ def contract(offered):
     if GAP in offered:
         tools.append(_tool('check_selected_gap', 'Suggest a repair only when the user wants to connect the selected net. '
                            'Distinguish the target from nets to preserve. Exact trace width and outer copper layer are '
-                           'checked locally against the proposed copper. Ask about other geometric or electrical requirements.',
+                           'checked locally against the proposed copper. A request to match drawn width needs one '
+                           'measured width. A reference to a previous reading needs a current reviewed_net_observation. '
+                           'Ask about other geometric or electrical requirements.',
                            dict(net=dict(type='string'))))
     if NET_INFO in offered:
         tools.append(_tool(TOOLS[NET_INFO], 'Read drawn track widths and layers and count pads, segments, arcs and vias '
@@ -525,17 +533,68 @@ _QUALIFIED_SIZE = re.compile(r'[<>≤≥±−–—]|(?:\d\s*[-/]\s*\d)|(?:-\s*\
                              r'above|below|under|over|less|more|wider|narrower|roughly|about|approximate\w*)\b', re.I)
 
 
-def _gap_geometry(text, selected, previous):
+_DRAWN_WIDTH = re.compile(r'\b(?:(?:existing|drawn)\s+(?:(?:trace|track)\s+)?|current\s+(?:trace|track)\s+)width\b|'
+                          r'\b(?:same\s+)?width\s+(?:as|of)\s+(?:the\s+)?(?:existing|drawn)\s+(?:tracks?|traces?)\b', re.I)
+_SHOWN_WIDTH = re.compile(r'\b(?:(?:trace|track)\s+)?width\s+(?:(?:that|which)\s+)?you\s+(?:just\s+)?'
+                          r'(?:showed(?:\s+me)?|measured|reported|found)\b|'
+                          r'\b(?:that\s+|the\s+(?:(?:previously|just)\s+)?(?:measured|reported|shown)\s+)'
+                          r'(?:(?:measured|reported|shown|trace|track)\s+)*width\b|'
+                          r'\bwidth\b[^;.!?]{0,80}\b(?:last|previous|earlier)\s+(?:inspection|reading|measurement)\b', re.I)
+
+
+def width_observation(data):
+    """Summarize only drawn tracks and arcs. Multiple layers may share the same width."""
+    widths = {row['width_nm'] for row in data['widths']}
+    return dict(status='measured', distinct_widths=len(widths), drawn_tracks=data['segments'] + data['arcs'],
+                width_nm=next(iter(widths)) if len(widths) == 1 else None)
+
+
+def _valid_width_observation(value):
+    if type(value) is not dict:
+        return False
+    if value == {'status':'stale'}:
+        return True
+    if set(value) != {'status','distinct_widths','drawn_tracks','width_nm'} or value['status'] != 'measured':
+        return False
+    count, tracks, width = value['distinct_widths'], value['drawn_tracks'], value['width_nm']
+    return (type(count) is int and type(tracks) is int and 0 <= count <= 64 and count <= tracks <= 1_000_000
+            and bool(count) == bool(tracks) and (native_action.valid_gap_geometry({'width_nm':width})
+                                                 if count == 1 else width is None))
+
+
+def _matching_width(selected, inspect_net, earlier, refers_back):
+    if refers_back and (earlier is None or earlier['status'] == 'stale'):
+        raise _RequirementQuestion('verification', 'The earlier width is unavailable for this selection and board state. '
+                                   'Inspect the selected net again or give its exact trace width.')
+    if inspect_net is None:
+        raise _RequirementQuestion('verification', 'Inspect the selected net or give an exact trace width.')
+    data = inspect_net()
+    if data['net'] != selected:
+        raise ContextChanged('The selected net changed. Inspect it again.')
+    current = width_observation(data)
+    if not _valid_width_observation(current) or (refers_back and current != earlier):
+        raise ContextChanged('The drawn widths changed. Inspect this net again before requesting a repair.')
+    if not current['distinct_widths']:
+        raise _RequirementQuestion('verification', f'{selected} has no drawn track width to match. Give an exact width.')
+    if current['width_nm'] is None:
+        raise _RequirementQuestion('verification', f"{selected} uses {current['distinct_widths']} different drawn widths. "
+                                   'Review Net details and specify the intended width.')
+    return current['width_nm']
+
+
+def _gap_geometry(text, selected, previous, *, inspect_net=None, earlier=None):
     """Bind supported positive dimensions. A distance with an unclear purpose must never become a width."""
     source = re.sub(r'(?<![\w/+.-])' + re.escape(selected) + r'(?![\w/+-]|\.\w)', 'the selected net', text, flags=re.I)
     measured = {}
     for clause in _GAP_CLAUSES.split(source):
+        if re.search(r'\b(?:that|the\s+(?:last|previous|earlier))\s+(?:measurement|reading|value)\b',clause,re.I) and not re.search(r'\bwidth\b',clause,re.I):
+            raise _RequirementQuestion('verification', 'Which measurement should the repair match? Specify the drawn track width or an exact width.')
         if _OTHER_GEOMETRY.search(clause):
             raise _RequirementQuestion('verification', 'Finish gaps checks the original design rules. A separate clearance, '
                                        'spacing or electrical requirement needs an appropriate rule and review in KiCad.')
         widths = list(_DISTANCE.finditer(clause))
         layers = list(_ROUTE_LAYER.finditer(clause))
-        width_words = re.search(r'\b(?:width|wide|thin|thick|narrow)\b',clause,re.I)
+        width_words = re.search(r'\b(?:widths?|wide|thin|thick|narrow)\b',clause,re.I)
         layer_words = re.search(r'\b(?:layers?|inner|outer|top|bottom|side|underside|backside)\b',clause,re.I)
         length_unit = re.search(r'(?<![A-Za-z])(?:mm|cm|mils?|thou|[uµμ]m|millimet(?:er|re)s?|inch(?:es)?)\b',clause,re.I)
         if not (widths or layers or width_words or layer_words or length_unit):
@@ -544,6 +603,20 @@ def _gap_geometry(text, selected, previous):
             raise _RequirementQuestion('verification', 'Specify one exact trace width and copper layer. This tool cannot verify '
                                        'a range, exception or relative size.')
         fields = []
+        shown = _SHOWN_WIDTH.search(clause)
+        matches_drawn = shown or _DRAWN_WIDTH.search(clause)
+        if matches_drawn:
+            if re.search(r'\b(?:half|double|twice|triple|times|percent|plus|minus|scaled|fraction|divid\w*|multipl\w*)\b|[%×*/]',
+                         clause, re.I):
+                raise _RequirementQuestion('verification', 'Give an exact width for the repair. Only an unchanged drawn width can be matched.')
+            width = _matching_width(selected, inspect_net, earlier, bool(shown))
+            replaces_width = (re.match(r'\s+instead\b', clause[matches_drawn.end():], re.I)
+                              or re.search(r'\breplace\s+(?:the\s+)?(?:previous|earlier)\s+width\s+with\s+(?:the\s+)?$',
+                                           clause[:matches_drawn.start()], re.I))
+            if 'width_nm' in previous and previous['width_nm'] != width and not replaces_width:
+                raise _RequirementQuestion('conflicting_requirements', 'The measured width differs from your earlier width. '
+                                           'Which width should the repair use?')
+            fields.append(('width_nm', width))
         for match in widths:
             if not (_WIDTH_BEFORE.search(clause[:match.start()]) or _WIDTH_AFTER.search(clause[match.end():])):
                 raise _RequirementQuestion('verification', 'What does the distance describe? Give an exact trace width, '
@@ -567,7 +640,7 @@ def _gap_geometry(text, selected, previous):
         if re.search(r'(?<![\w/+])(?:\d|\.\d)', remaining):
             raise _RequirementQuestion('verification', 'The request includes another quantity. Give one exact '
                                        'trace width and identify the outer copper layer.')
-        if not widths and (width_words or length_unit):
+        if not (widths or matches_drawn) and (width_words or length_unit):
             raise _RequirementQuestion('verification', 'What exact trace width should the checked repair have?')
         if not layers and layer_words:
             raise _RequirementQuestion('verification', 'Which outer copper layer should carry the repair? Specify F.Cu or B.Cu.')
@@ -680,9 +753,10 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         try:
             action = text
             if op == GAP:
-                req = _gap_geometry(text, facts['selection']['name'], req)
+                req = _gap_geometry(text, facts['selection']['name'], req, inspect_net=inspect_net,
+                                    earlier=facts.get('reviewed_net_observation'))
                 if (prior_op == GAP and re.match(r'^\s*(?:use|set|switch|make)\b',text,re.I)
-                        and (_DISTANCE.search(text) or _ROUTE_LAYER.search(text))):
+                        and (_DISTANCE.search(text) or _ROUTE_LAYER.search(text) or _DRAWN_WIDTH.search(text))):
                     action = 'Finish the selected gap. ' + text
             command, params = _selected_command(op, args, facts['selection'], action, context.get('local_net_mentions', ()))
             if op == GAP:
@@ -701,6 +775,8 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
                 if 'layer' in req:
                     values.append('on ' + req['layer'])
                 summary += ' New copper must be ' + ' '.join(values) + '.'
+                if 'width_nm' in req and (_SHOWN_WIDTH.search(text) or _DRAWN_WIDTH.search(text)):
+                    summary += ' The width matches the drawn tracks on the selected net.'
             unknowns = ['The native checker must verify this proposal against the current design.']
     else:
         choices = QUESTIONS if name == 'clarify_native_request' else UNSUPPORTED if name == 'unsupported_native_request' else {}
@@ -717,7 +793,8 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
               and (prior_op == GAP or re.search(r'\b' + _GAP_VERBS + r'\b', text, re.I))):
             op = GAP
             try:
-                req = _gap_geometry(text, facts['selection']['name'], prior if prior_op == GAP else {})
+                req = _gap_geometry(text, facts['selection']['name'], prior if prior_op == GAP else {},
+                                    inspect_net=inspect_net, earlier=facts.get('reviewed_net_observation'))
             except _RequirementQuestion as question:
                 pending, summary = question.reason, str(question)
     if previous and previous['pending_reason'] in ('indicator_scope', 'electrical', 'verification',
