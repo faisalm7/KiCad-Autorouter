@@ -1,8 +1,11 @@
 """Offline request, geometry and native-report policy controls; no KiCad process is mocked as a pass."""
 import copy
+from contextlib import nullcontext, redirect_stdout
 from hashlib import sha256
+import io
 import json
 from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -164,6 +167,129 @@ class NativeRoutePolicy(unittest.TestCase):
         self.source.update(blocking=1, violations=[crossing])
         with self.assertRaisesRegex(route.REFUSE, 'board error or a mismatch'):
             self.run_check()
+
+    def refusal_job(self, *, change_report=None):
+        """Exercise the installed publisher with controlled report bytes, without running a CLI."""
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        document = root/'Test.kicad_pcb'
+        for name, data in {**self.files, document.name: self.saved}.items():
+            (root/name).write_bytes(data)
+        self.context.update(document=str(document), instance=f'{document}@42')
+        job = root/'job'
+        job.mkdir()
+        (job/'snapshot.kicad_pcb').write_bytes(self.capture)
+        request = dict(schema='copperpath.editor-request/1', request='Finish gaps', context=self.context)
+        (job/'request.json').write_text(json.dumps(request, indent=2) + '\n')
+
+        def observe(job, files, name, before, build, *, cli, current):
+            stock = {Path(k).name: v for k, v in route.validation.TOOL_PINS.items()}
+            observation = dict(tool_sha256=stock)
+            candidate = build(self.source)
+            last = sexpr.parse(candidate.decode())[-1]
+            added = sexpr.unquote(sexpr.one(last, 'uuid')[1])
+            crossing = dict(pair(5, 6), type='tracks_crossing')
+            crossing['items'][0]['uuid'] = added
+            clearance = dict(crossing, type='clearance', description='Clearance violation ( clearance 0.2000 mm; actual 0.1349 mm)')
+            for phase, data, board in [('source', self.source, before), ('candidate', self.after, candidate)]:
+                report = {k: data[k] for k in (*route.validation.SECTIONS, 'included_severities', 'ignored_checks')}
+                report.update({'$schema': 'https://schemas.kicad.org/drc.v1.json'}, source=name, coordinate_units='mm',
+                              date='2026-12-02T00:00:00Z', kicad_version=route.validation.VERSION)
+                if phase == 'candidate':
+                    report['violations'] = [self.old, crossing, clearance]
+                    if change_report:
+                        change_report(report)
+                raw = json.dumps(report).encode()
+                path = job/'native'/phase/'drc.json'
+                path.parent.mkdir(parents=True)
+                path.write_bytes(raw)
+                observation[phase] = dict(normalized=route.validation._normalized(raw, name),
+                                          report_sha256=sha256(raw).hexdigest(), board_sha256=sha256(board).hexdigest())
+            return observation
+
+        config = dict(editor='pcbnew', saved_sha256=self.context['saved_sha256'])
+        with (patch.object(installed_worker, 'session_for', return_value=(config, document, None, None)),
+              patch.object(installed_worker.resources, 'review_lane', return_value=nullcontext()),
+              patch.object(route.validation, 'observe_pcb_reports', side_effect=observe),
+              redirect_stdout(io.StringIO()) as output):
+            self.assertEqual(installed_worker.main(['--job', str(job), '--runtime', str(installed_worker.ROOT)]), 65)
+        identity = {k: self.context[k] for k in ('document', 'instance', 'revision_sha256', 'saved_sha256', 'operation')}
+        identity.update(target=self.context['target_id'], reference=self.context['net'])
+        return job, output.getvalue(), identity
+
+    def test_stock_refusal_receipt_status_and_reconstructed_local_evidence(self):
+        job, status, identity = self.refusal_job()
+        receipt = (job/'route-refusal.json').read_bytes()
+        expected = sha256(receipt).hexdigest()
+        self.assertEqual(status, f'blocked {expected}\n')
+        self.assertFalse((job/'checked-result.json').exists())
+        self.assertLess(len(receipt), route.REFUSAL_LIMIT)
+        self.assertNotIn(b'/owned', receipt)
+        pins = {}
+        facts = route.read_refused_route(job, expected, identity, pins)
+        self.assertEqual(facts, dict(net='/signal', layer='F.Cu', crossing=True, peer_net='other', clearance=True,
+                                     required_nm=200000, actual_nm=134900, source_opens=2))
+        self.assertEqual(facts, route.read_refused_route(job, expected, dict(identity, operation='pcb.net.inspect'), {}))
+        for path in (job/'request.json', job/'snapshot.kicad_pcb', job/'route-refusal.json',
+                     job/'native/source/drc.json', job/'native/candidate/drc.json'):
+            self.assertEqual(pins[path][1], sha256(path.read_bytes()).hexdigest())
+        for field, wrong in [('document', '/different/Test.kicad_pcb'), ('instance', identity['instance']+'1'),
+                             ('target', uid(6)), ('reference', 'other'), ('saved_sha256', {}),
+                             ('revision_sha256', '0'*64), ('operation', 'pcb.reference.translate')]:
+            with self.subTest(field=field), self.assertRaisesRegex(route.REFUSE, 'no longer matches'):
+                route.read_refused_route(job, expected, dict(identity, **{field: wrong}), {})
+        for path in pins:
+            original = path.read_bytes()
+            path.write_bytes(original + b' ')
+            with self.subTest(path=path.name), self.assertRaisesRegex(route.REFUSE, 'no longer matches'):
+                route.read_refused_route(job, expected, identity, {})
+            path.write_bytes(original)
+        # Even with a replacement receipt's digest, its own text or board pins cannot override geometry.
+        for field in ('summary', 'details', 'source_board_sha256', 'candidate_board_sha256'):
+            edited = json.dumps(dict(json.loads(receipt), **{field: 'forged'})).encode()
+            (job/'route-refusal.json').write_bytes(edited)
+            with self.subTest(field=field), self.assertRaisesRegex(route.REFUSE, 'no longer matches'):
+                route.read_refused_route(job, sha256(edited).hexdigest(), identity, {})
+        (job/'route-refusal.json').write_bytes(receipt)
+        for marker in ('cancel', 'checked-result.json'):
+            (job/marker).touch()
+            with self.subTest(marker=marker), self.assertRaisesRegex(route.REFUSE, 'no longer matches'):
+                route.read_refused_route(job, expected, identity, {})
+            (job/marker).unlink()
+
+    def test_refusal_publication_is_exclusive_and_needs_current_reports_and_input(self):
+        job, _, _ = self.refusal_job()
+        target = job/'route-refusal.json'
+        original = target.read_bytes()
+        proof = {k: v for k, v in json.loads(original).items()
+                 if k not in ('schema', 'snapshot_sha256', 'request_sha256')}
+        args = job, (job/'request.json').read_bytes(), self.capture
+        with self.assertRaisesRegex(route.REFUSE, 'no longer matches'):
+            installed_worker._record_route_refusal(*args, proof, lambda: True)
+        self.assertEqual(target.read_bytes(), original)
+        target.unlink()
+        with self.assertRaisesRegex(route.REFUSE, 'no longer matches'):
+            installed_worker._record_route_refusal(*args, proof, lambda: False)
+        self.assertFalse(target.exists())
+        with self.assertRaisesRegex(route.REFUSE, 'no longer matches'):
+            installed_worker._record_route_refusal(*args, dict(proof, candidate_report_sha256='0'*64), lambda: True)
+        self.assertFalse(target.exists())
+        self.assertFalse((job/'checked-result.json').exists())
+
+    def test_refusal_measurement_withheld_and_unrelated_blocking_finding_stays_refused(self):
+        for change in (lambda r: r['violations'][-1].update(description='board text with 12 and 27 mm'),
+                       lambda r: r['violations'].append(dict(r['violations'][-1], description=
+                           'Clearance violation ( clearance 0.2000 mm; actual 0.1200 mm)'))):
+            job, status, identity = self.refusal_job(change_report=change)
+            facts = route.read_refused_route(job, status.removeprefix('blocked ').strip(), identity, {})
+            self.assertTrue(facts['clearance'])
+            self.assertIsNone(facts['required_nm'])
+            self.assertIsNone(facts['actual_nm'])
+            self.assertNotIn('board text', (job/'route-refusal.json').read_text())
+        job, status, identity = self.refusal_job(change_report=lambda r: r['violations'].append(
+            dict(finding(1, 'invalid_outline'), severity='error')))
+        self.assertTrue(status.startswith('blocked KiCad rejected the proposed F.Cu path.'))
+        self.assertFalse((job/'route-refusal.json').exists())
+        self.assertFalse((job/'checked-result.json').exists())
 
     def test_clockwise_and_old_numeric_net_encoding(self):
         self.footprint = self.footprint.replace('at 1 1 90','at 1 3 90').replace('at 0 0 90','at 2 0 90')

@@ -126,8 +126,13 @@ def check_pcb(job, config, document, cli, lane):
         pcb_label_validation.check_captured_artwork(files[document.name], captured)
         support = {name: b for name, b in files.items() if name != document.name}
         if operation == native_action.PCB_FINISH_GAPS:
-            result = pcb_route_worker.check_route(job, support, document.name, captured, files[document.name],
-                                                  request, cli=cli, current=current)
+            try:
+                result = pcb_route_worker.check_route(job, support, document.name, captured, files[document.name],
+                                                      request, cli=cli, current=current)
+            except pcb_route_worker.RejectedPath as error:
+                if error.proof is not None:
+                    error.receipt_sha256 = _record_route_refusal(job, raw, captured, error.proof, current)
+                raise
             before, candidate = result.pop('before'), result.pop('candidate')
         else:
             if type(context.get('reference')) is not str:
@@ -154,6 +159,29 @@ def check_pcb(job, config, document, cli, lane):
                 raise native_action.SelectionRefusal('The captured request or saved project changed during validation.')
             os.link(stream.name, job / 'checked-result.json', follow_symlinks=False)
         return digest(encoded)
+
+
+def _record_route_refusal(job, request, captured, proof, current):
+    """Publish only the observation from a definitive, validated stock path refusal."""
+    receipt = dict(schema=pcb_route_worker.REFUSAL_SCHEMA, request_sha256=digest(request),
+                   snapshot_sha256=digest(captured), **proof)
+    encoded = (pcb_label_validation._canonical(receipt) + '\n').encode()
+    if len(encoded) > pcb_route_worker.REFUSAL_LIMIT:
+        raise native_action.SelectionRefusal(pcb_route_worker.REFUSAL_CHANGED)
+    try:
+        with tempfile.NamedTemporaryFile(dir=job, prefix='pending-refusal-') as stream:
+            stream.write(encoded)
+            stream.flush()
+            for phase in ('source', 'candidate'):
+                observed, _ = provenance.file_digest(job/'native'/phase/'drc.json', pcb_label_validation.REPORT_LIMIT)
+                if observed != proof[f'{phase}_report_sha256']:
+                    raise ValueError(pcb_route_worker.REFUSAL_CHANGED)
+            if not current() or os.path.lexists(job/'checked-result.json'):
+                raise ValueError(pcb_route_worker.REFUSAL_CHANGED)
+            os.link(stream.name, job/'route-refusal.json', follow_symlinks=False)
+    except (ValueError, OSError):
+        raise native_action.SelectionRefusal(pcb_route_worker.REFUSAL_CHANGED) from None
+    return digest(encoded)
 
 
 def refusal_message(error):
@@ -197,8 +225,10 @@ def main(argv=None):
         print('held '+str(error),flush=True)
         return 75
     except native_action.SelectionRefusal as error:
-        kind = 'blocked ' if isinstance(error, pcb_route_worker.RejectedPath) else 'refused '
-        print(kind+refusal_message(error),flush=True)
+        if isinstance(error, pcb_route_worker.RejectedPath):
+            print('blocked '+(error.receipt_sha256 or refusal_message(error)),flush=True)
+        else:
+            print('refused '+refusal_message(error),flush=True)
         return 65
     except (ValueError, OSError, LookupError, TypeError, RecursionError) as error:
         # Show only a fixed product message. Project text, keys, paths and native

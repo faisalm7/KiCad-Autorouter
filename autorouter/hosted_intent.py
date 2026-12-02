@@ -289,7 +289,7 @@ def _check_consent(consent, prepared, path):
     now = runner.elapsed_time()
     before, after = consent['created_elapsed_time'], consent['expires_elapsed_time']
     if (any(type(v) not in (int, float) or not math.isfinite(v) for v in (before, after, now))
-            or not 0 <= before <= now < after or not 0 < after - before <= CONSENT_SECONDS):
+            or not 0 <= before <= now < after <= before + CONSENT_SECONDS):
         raise HostedError('Hosted-task consent expired or its clock changed; no request is authorized.')
 
 

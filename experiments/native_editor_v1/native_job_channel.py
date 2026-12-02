@@ -291,8 +291,10 @@ class NativeJobChannel:
                 code = process.poll()
                 if code is not None and eof:
                     checked, status = record(code, bytes(data))
-                    if checked == 0:
-                        raw = owned_bytes('checked-result.json', 2 * 1024**2, dir_fd=directory_fd)
+                    refused_report = checked == os.EX_DATAERR and re.fullmatch(rb'blocked [0-9a-f]{64}\n', status)
+                    if checked == 0 or refused_report:
+                        name, limit = ('route-refusal.json', 16 * 1024) if refused_report else ('checked-result.json', 2 * 1024**2)
+                        raw = owned_bytes(name, limit, dir_fd=directory_fd)
                         if hashlib.sha256(raw).hexdigest().encode() != status[8:-1]:
                             return 1, FAILED
                         if not current():

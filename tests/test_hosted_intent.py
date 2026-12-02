@@ -2,6 +2,7 @@
 import copy
 import io
 import json
+import math
 from pathlib import Path
 import ssl
 import subprocess
@@ -209,6 +210,19 @@ class HostedIntent(unittest.TestCase):
             hosted.propose_placement_route(self.inspection, self.context, self.text + ' changed',
                 credential=KEY, consent=self.consent, ledger_path=self.path)
         transport.assert_not_called(); self.assertFalse(self.path.exists())
+
+    def test_elapsed_clock_rounding_accepts_true_deadline_and_refuses_extension(self):
+        before = math.nextafter(32766.0, 0.0)
+        with patch.object(runner, 'elapsed_time', return_value=before):
+            consent = hosted.make_consent(self.prepared, ledger_path=self.path)
+            consent['approved'] = True
+            hosted._check_consent(consent, self.prepared, self.path)
+            deadline = consent['expires_elapsed_time']
+            with self.assertRaises(hosted.HostedError):
+                hosted._check_consent(dict(consent, expires_elapsed_time=math.nextafter(deadline, math.inf)),
+                                      self.prepared, self.path)
+        with patch.object(runner, 'elapsed_time', return_value=deadline), self.assertRaises(hosted.HostedError):
+            hosted._check_consent(consent, self.prepared, self.path)
 
     def test_cannot_reuse_one_approval_with_another_ledger_or_append_to_used_ledger(self):
         self.call()

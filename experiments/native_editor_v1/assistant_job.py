@@ -255,7 +255,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     session = job.parents[1]
     raw = provenance.read_bytes(job/'request.json', MAX_JOB)
     request = json.loads(raw, object_pairs_hook=provenance._strict_object)
-    if (type(request) is not dict or set(request)-{'net_observation','inspectable_handoff'} != {'schema','phase','message','previous','identity','preparation'}
+    if (type(request) is not dict or set(request)-{'net_observation','inspectable_handoff','route_refusal'} != {'schema','phase','message','previous','identity','preparation'}
             or request['schema'] != SCHEMA or request['phase'] not in ('prepare','send','inspect')
             or type(request['message']) is not str or not 0 < len(request['message'].encode()) <= 2048):
         raise ValueError('Invalid assistant request.')
@@ -304,6 +304,16 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
         context['reviewed_net_observation'] = reviewed_net_width(session,request['net_observation'],request['identity'],
                                                                  request['previous'],evidence_pins)
         bindings.append(request['net_observation'])
+    refused_job = None
+    if 'route_refusal' in request:
+        if phase == 'inspect' or config['editor'] != 'pcbnew' or native_intent.GAP not in context['offered']:
+            raise native_action.SelectionRefusal('Select the same PCB net to inspect its rejected path.')
+        from .pcb_route_worker import read_refused_route
+        link = request['route_refusal']
+        refused_job = linked_file(session,link).parent
+        context['local_route_refusal'] = read_refused_route(refused_job,link['sha256'],request['identity'],evidence_pins)
+        context['offered'].append(native_intent.ROUTE_FINDINGS)
+        bindings.append(link)
     context['capture_sha256'] = native_intent._digest(bindings)
     files = schematic_files if config['editor']=='eeschema' else source_files
     class Cancel:
@@ -324,6 +334,8 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                     or provenance.read_bytes(job/'request.json',MAX_JOB)!=raw
                     or actual!=config['saved_sha256']):
                 raise native_action.SelectionRefusal('The document changed or the turn stopped. Inspect the current design again.')
+            if refused_job and any(os.path.lexists(refused_job/name) for name in ('cancel','checked-result.json')):
+                raise native_action.SelectionRefusal('The earlier routing check has changed. Inspect the current net again.')
             for evidence_path, (limit, expected) in evidence_pins.items():
                 try:
                     unchanged = provenance.file_digest(evidence_path,limit)[0] == expected

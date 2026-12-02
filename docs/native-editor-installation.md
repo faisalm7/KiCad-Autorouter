@@ -36,6 +36,8 @@ If KiCad rejects a proposed path, the checked copper you already applied stays o
 
 To inspect existing copper, select a named pad or straight track and choose **Net details**. The reply counts pads, straight segments, arcs and vias. **Show findings** lists the drawn widths by layer. Your draft stays in the composer. Use KiCad’s Design Rules Checker to check connections and configured rules.
 
+If a proposed track crosses existing copper or violates clearance, open **Show findings** in its reply. Copperpath shows the original open-connection count and the measured and required spacing when KiCad reports an unambiguous pair. With the same pad or track selected, the conversation can use these findings to explain the rejected path. The original tracks stay in place. [Installed example](../evidence/native-indicator-practice-board-001.json)
+
 **Enter** adds a line. **Command+Enter** sends. **Stop** cancels a running check. Editing a request or changing the design retires its preview. Review the draft and send it again. Completed and stopped turns remain in the thread while the editor is open.
 
 For a conversational repair, name the net you selected or say “the selected net.” You can also name copper to keep, as in “Finish the gap on /SIG. Leave GND untouched.” If the pane identifies a different target, select a pad or track on the intended net or edit the message. The ordinary **Finish gaps** button uses the highlighted selection.

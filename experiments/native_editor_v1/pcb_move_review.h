@@ -341,6 +341,8 @@ public:
 
     void SetContext( const wxString& project, const wxString& selected, const wxString& routeNet = {} )
     {
+        // The editor calls this when the document or the selected target changes.
+        m_refusalTurn = 0;
         m_context = selected.IsEmpty() ? project : project + wxS( " · " ) + selected;
         const bool hasNet = !routeNet.empty();
         const bool changed = m_hasRouteSelection != hasNet;
@@ -376,6 +378,7 @@ public:
     void DocumentEdited()
     {
         m_handoffTurn = 0;
+        m_refusalTurn = 0;
         Invalidate( wxS( "The open design changed. Use Edit request to review it again." ) );
         QueueReadback();
     }
@@ -450,6 +453,8 @@ public:
     void DocumentChanging()
     {
         m_handoffTurn = 0;
+        m_refusalTurn = 0;
+        m_turnRefusal = nullptr;
         m_changedDocument = true;
         m_previous = nullptr;
         m_netReadTurn = 0;
@@ -464,6 +469,7 @@ public:
     void RulesChanged()
     {
         m_handoffTurn = 0;
+        m_refusalTurn = 0;
         Invalidate( wxS( "The design settings changed. Reopen the saved design before checking this move." ) );
         ClearAppliedReadback();
         m_enabled = false;
@@ -1212,10 +1218,9 @@ private:
         UpdateComposer();
     }
 
-    bool CanCopyRefusedRoute() const
+    bool CurrentRefusedRoute() const
     {
-        if( !m_enabled || m_changedDocument || !m_pcbLabel || !m_phase.empty() || !m_save
-            || !IsPcbRouteRequest( m_command ) || !wxGetEnv( wxS( "COPPERPATH_NATIVE_INSPECT_SOURCE" ), nullptr ) )
+        if( !m_enabled || m_changedDocument || !m_pcbLabel || !m_phase.empty() || !IsPcbRouteRequest( m_command ) )
             return false;
         try
         {
@@ -1224,6 +1229,11 @@ private:
                    && RequestRecord( *fresh ) == m_jobRequest;
         }
         catch( const std::exception& ) { return false; }
+    }
+
+    bool CanCopyRefusedRoute() const
+    {
+        return m_save && wxGetEnv( wxS( "COPPERPATH_NATIVE_INSPECT_SOURCE" ), nullptr ) && CurrentRefusedRoute();
     }
 
     void Finished( wxProcessEvent& aEvent )
@@ -1286,13 +1296,49 @@ private:
                 }
             }
             m_gate.Invalidate();
-            const bool offerCopy = blockedPath && CanCopyRefusedRoute();
+            wxString details;
+            bool currentPath = blockedPath && CurrentRefusedRoute();
+            if( blockedPath && worker.size() == 72 && worker.find_first_not_of( "0123456789abcdef", 8 ) == std::string::npos )
+            {
+                // A verified refusal is evidence for a read-only question. It can never enable Apply.
+                try
+                {
+                    const auto hash = worker.substr( 8 );
+                    const auto payload = ReadResult( m_job + wxS( "/route-refusal.json" ), 16 * 1024 );
+                    if( !currentPath || !DigestMatches( payload, hash ) ) throw std::runtime_error( "changed refusal" );
+                    const auto finding = nlohmann::json::parse( payload );
+                    if( finding.at( "schema" ) != "copperpath.route-refusal/1"
+                        || finding.at( "request_sha256" ) != Sha256Hex( m_jobRequest )
+                        || finding.at( "snapshot_sha256" ) != nlohmann::json::parse( m_jobRequest ).at( "context" ).at( "revision_sha256" ) )
+                        throw std::runtime_error( "unbound refusal" );
+                    const auto summary = finding.at( "summary" ).get<std::string>();
+                    const auto explanation = finding.at( "details" ).get<std::string>();
+                    if( summary.empty() || summary.size() > 400 || explanation.empty() || explanation.size() > 4096 )
+                        throw std::runtime_error( "unreadable findings" );
+                    status = wxString::FromUTF8( summary );
+                    details = wxString::FromUTF8( explanation );
+                    m_refusalLink = { { "job", wxFileName( m_job ).GetFullName().ToStdString() }, { "sha256", hash } };
+                    m_refusalTurn = m_turn;
+                }
+                catch( const std::exception& )
+                {
+                    currentPath = false;
+                    m_refusalTurn = 0;
+                    status = wxS( "The earlier findings no longer match this selection. Check the current net for a fresh result." );
+                }
+            }
+            const bool offerCopy = currentPath && m_save && wxGetEnv( wxS( "COPPERPATH_NATIVE_INSPECT_SOURCE" ), nullptr );
+            if( offerCopy )
+            {
+                if( !details.empty() ) details += wxS( "\n\n" );
+                details += wxS( "A working copy keeps the board as it is, including unfinished routing. "
+                                "Use Finish gaps in the saved-project workspace to review the remaining connections." );
+            }
             m_thread->Reply( m_jobTurn, expired ? wxS( "Check timed out" )
                     : code == REVIEW_HELD_EXIT ? wxS( "Check paused" )
                     : m_phase == "inspect" ? wxS( "Inspection unavailable" )
                     : IsPcbRouteRequest( m_command ) ? wxS( "Routing refused" ) : wxS( "Move refused" ),
-                    status, offerCopy ? wxS( "A working copy keeps the board as it is, including unfinished routing. "
-                                              "Use Finish gaps in the saved-project workspace to review the remaining connections." ) : wxString(),
+                    status, details,
                     CONVERSATION_VIEW::REVISE | ( offerCopy ? CONVERSATION_VIEW::WORKING_COPY : 0 ) );
             return;
         }
@@ -1460,6 +1506,7 @@ private:
                  { "previous", m_phase == "inspect" ? nlohmann::json( nullptr ) : m_previous },
                  { "preparation", m_phase == "send" ? m_prepared : nlohmann::json( nullptr ) } };
         if( m_hasRouteSelection && !m_turnNetRead.is_null() ) record["net_observation"] = m_turnNetRead;
+        if( m_hasRouteSelection && !m_turnRefusal.is_null() ) record["route_refusal"] = m_turnRefusal;
         if( m_turnHandoff && IsSchematic() ) record["inspectable_handoff"] = true;
         return record;
     }
@@ -1487,6 +1534,9 @@ private:
         // A local Net details read is independent of the paid conversation's turn count.
         m_turnNetRead = !localRead && m_netReadTurn && m_turn == m_netReadTurn ? m_netRead : nlohmann::json( nullptr );
         m_netReadTurn = 0;
+        m_turnRefusal = !localRead && m_refusalTurn && m_refusalTurn == m_turn && CurrentRefusedRoute()
+                        ? m_refusalLink : nlohmann::json( nullptr );
+        m_refusalTurn = 0;
         m_turnHandoff = !localRead && m_handoffTurn && m_handoffTurn == m_turn && m_previous.contains( "engineering" );
         m_handoffTurn = 0;
         Invalidate( wxS( "A new message replaced the earlier preview." ), false );
@@ -1619,11 +1669,14 @@ private:
         const bool answered = decision.at( "status" ) == "answered";
         const bool boardAnswer = answered && IsSchematic() && !localRead && m_turnHandoff
                                  && decision.at( "operation" ) == "schematic.indicator.inspect_pcb";
+        const bool refusalAnswer = answered && !IsSchematic() && !localRead && m_hasRouteSelection && !m_turnRefusal.is_null()
+                                   && decision.at( "operation" ) == "pcb.route.inspect_refusal"
+                                   && decision.at( "parameters" ).at( "net" ) == fresh.reference;
         if( ( m_phase != "send" && !localRead ) || ( localRead && !answered )
             || decision.at( "schema" ) != "copperpath.native-intent/1"
             || decision.at( "requires_editor_approval" ) != !answered
             || ( answered && !decision.at( "command" ).is_null() )
-            || ( answered && !boardAnswer && ( IsSchematic() || !m_hasRouteSelection || decision.at( "operation" ) != "pcb.net.inspect"
+            || ( answered && !boardAnswer && !refusalAnswer && ( IsSchematic() || !m_hasRouteSelection || decision.at( "operation" ) != "pcb.net.inspect"
                                                 || decision.at( "parameters" ).at( "net" ) != fresh.reference ) )
             || ( !answered && decision.at( "status" ) != "proposed" && decision.at( "status" ) != "clarification"
                  && decision.at( "status" ) != "unsupported" ) )
@@ -1639,6 +1692,8 @@ private:
         {
             if( boardAnswer )
                 m_thread->Reply( m_turn, wxS( "PCB transfer review" ), m_understood, m_intentDetails );
+            else if( refusalAnswer )
+                m_thread->Reply( m_turn, wxS( "Why the route stopped" ), m_understood, m_intentDetails );
             else
             {
                 m_netRead = link;
@@ -1776,6 +1831,7 @@ private:
     INDICATOR_INPUTS    m_indicatorInputs;
     CONVERSATION_VIEW::ID m_indicatorTurn = 0, m_currentQuestionTurn = 0;
     CONVERSATION_VIEW::ID m_netReadTurn = 0;
+    CONVERSATION_VIEW::ID m_refusalTurn = 0;
     CONVERSATION_VIEW::ID m_handoffTurn = 0;
     bool m_turnHandoff = false;
     wxString            m_provider, m_understood, m_intentDetails, m_disclosure;
@@ -1783,6 +1839,7 @@ private:
     std::chrono::steady_clock::time_point m_keyExpires{};
     nlohmann::json      m_previous = nullptr, m_prepared = nullptr;
     nlohmann::json      m_netRead = nullptr, m_turnNetRead = nullptr;
+    nlohmann::json      m_refusalLink = nullptr, m_turnRefusal = nullptr;
     nlohmann::json      m_requiredCopper = nlohmann::json::object();
     const wxString      m_fieldCommand;
     REVIEW_GATE         m_gate;

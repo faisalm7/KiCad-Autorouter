@@ -15,11 +15,13 @@ INDICATOR = 'schematic.indicator.insert'
 HANDOFF = 'schematic.indicator.inspect_pcb'
 GAP = native_action.PCB_FINISH_GAPS
 NET_INFO = 'pcb.net.inspect'
+ROUTE_FINDINGS = 'pcb.route.inspect_refusal'
 PCB_MOVE = native_action.PCB_LABEL
 SCH_MOVE = native_action.SCHEMATIC_LABEL
-OPERATIONS = {'schematic': {INDICATOR, HANDOFF, SCH_MOVE}, 'pcb': {GAP, NET_INFO, PCB_MOVE}}
+OPERATIONS = {'schematic': {INDICATOR, HANDOFF, SCH_MOVE}, 'pcb': {GAP, NET_INFO, ROUTE_FINDINGS, PCB_MOVE}}
 TOOLS = {INDICATOR: 'check_indicator', GAP: 'check_selected_gap', PCB_MOVE: 'check_reference_move',
-         SCH_MOVE: 'check_reference_move', NET_INFO: 'inspect_selected_net', HANDOFF: 'inspect_indicator_handoff'}
+         SCH_MOVE: 'check_reference_move', NET_INFO: 'inspect_selected_net', HANDOFF: 'inspect_indicator_handoff',
+         ROUTE_FINDINGS: 'inspect_route_refusal'}
 RESISTORS = ((2700, 'CRCW06032K70FKEA'), (3300, 'CRCW06033K30FKEA'))
 SCHEMA = 'copperpath.native-intent/1'
 NUMERIC = {'min_mv', 'max_mv', 'max_ua'}
@@ -65,7 +67,7 @@ def _snapshot(context, *, local_net_read=False):
     keys = {'editor', 'document', 'instance', 'revision_sha256', 'offered', 'selection'}
     optional = {'page', 'object_counts', 'layer', 'rules_verified', 'libraries_verified',
                 'capture_sha256', 'reviewed_previous_preview', 'reviewed_net_observation',
-                'answering_current_limit', 'local_net_mentions', 'local_board_handoff'}
+                'answering_current_limit', 'local_net_mentions', 'local_board_handoff', 'local_route_refusal'}
     if type(context) is not dict or not keys <= context.keys() <= keys | optional:
         raise IntentError('Read the current editor and its available operations again.')
     editor, doc, instance = (context[k] for k in ('editor', 'document', 'instance'))
@@ -86,8 +88,13 @@ def _snapshot(context, *, local_net_read=False):
                 or not _selection_name(selection['name'], selection['kind'], local_net_read)):
             raise IntentError('This selection cannot be summarized privately. Choose a named net or reference.')
     for op in offered:
-        if op not in (INDICATOR, HANDOFF) and (selection is None or selection['kind'] != ('net' if op in (GAP, NET_INFO) else 'reference')):
+        if op not in (INDICATOR, HANDOFF) and (selection is None or selection['kind'] != ('net' if op in (GAP, NET_INFO, ROUTE_FINDINGS) else 'reference')):
             raise IntentError('The selected item does not match an offered operation.')
+    if ROUTE_FINDINGS in offered or 'local_route_refusal' in context:
+        if (ROUTE_FINDINGS not in offered or GAP not in offered
+                or not _valid_route_refusal(context.get('local_route_refusal'), selection['name'])):
+            raise IntentError('The last routing refusal could not be verified for the selected net.')
+        # The local names and measurements are never part of the provider's facts.
     if 'local_net_mentions' in context:
         names = context['local_net_mentions']
         if (not {GAP, NET_INFO}.intersection(offered) or type(names) is not list or len(names) > 256 or
@@ -154,6 +161,25 @@ def _selection_name(name, kind, local_net_read):
         return bool(name.strip()) and name.isprintable() and len(name.encode()) <= 256
     pattern = r'/?[A-Za-z0-9_+.-]{1,32}' if kind == 'net' else r'[A-Za-z]+[1-9][0-9]*'
     return len(name) <= 32 and re.fullmatch(pattern, name) is not None
+
+
+def _valid_route_refusal(row, selected):
+    fields = {'net', 'layer', 'crossing', 'peer_net', 'clearance', 'required_nm', 'actual_nm', 'source_opens'}
+    if type(row) is not dict or set(row) != fields:
+        return False
+    peer, required, actual = row['peer_net'], row['required_nm'], row['actual_nm']
+    if (row['net'] != selected or row['layer'] not in ('F.Cu', 'B.Cu')
+            or type(row['crossing']) is not bool or type(row['clearance']) is not bool
+            or not (row['crossing'] or row['clearance'])
+            or type(row['source_opens']) is not int or not 0 < row['source_opens'] <= 1_000_000):
+        return False
+    if peer is not None and (not row['crossing'] or type(peer) is not str or peer == selected
+                             or not re.fullmatch(r'/?[A-Za-z0-9_.+~-]{1,24}', peer)):
+        return False
+    if required is None and actual is None:
+        return True
+    return (row['clearance'] and type(required) is int and type(actual) is int
+            and 0 <= actual < required < 2_000_000_000)
 
 
 def _prior(previous, session, facts):
@@ -237,6 +263,10 @@ def contract(offered):
                            'on the selected net of the open board. Use for inspection without edits. Never infer '
                            'connectivity, rule compliance or electrical suitability from these measurements.',
                            dict(net=dict(type='string'))))
+    if ROUTE_FINDINGS in offered:
+        tools.append(_tool(TOOLS[ROUTE_FINDINGS], 'Explain why the last proposed track on the selected net was refused. '
+                           'Read the verified local findings for questions about crossing or required spacing. '
+                           'No new route, design changes or approval.', {}))
     if any(op in offered for op in (PCB_MOVE, SCH_MOVE)):
         tools.append(_tool('check_reference_move', 'Suggest moving only the selected reference text. Quote the requested '
                            'distance and units from this message.', dict(reference=dict(type='string'),
@@ -663,27 +693,60 @@ def _gap_geometry(text, selected, previous, *, inspect_net=None, earlier=None):
     return {**previous, **measured}
 
 
+def _dimension(nm):
+    whole, fraction = divmod(nm, 1_000_000)
+    return f"{whole}.{str(fraction).zfill(6).rstrip('0').ljust(2, '0')} mm"
+
+
 def _net_observations(data):
     def count(key, singular):
         n = data[key]
         return f"{n} {singular}{'' if n == 1 else 's'}"
-
-    def dimension(nm):
-        whole, fraction = divmod(nm, 1_000_000)
-        return f"{whole}.{str(fraction).zfill(6).rstrip('0').ljust(2, '0')} mm"
-
     summary = (f"{data['net']} has {count('pads', 'pad')}, {count('segments', 'straight segment')}, "
                f"{count('arcs', 'arc')} and {count('vias', 'via')}.")
     rows = data['widths']
     if len(rows) == 1:
-        summary += f" Drawn track width is {dimension(rows[0]['width_nm'])} on {rows[0]['layer']}."
+        summary += f" Drawn track width is {_dimension(rows[0]['width_nm'])} on {rows[0]['layer']}."
     elif rows:
         summary += f" See findings for all {len(rows)} layer and width combinations."
     else:
         summary += ' There are no drawn track segments or arcs on this net.'
-    details = [f"{row['layer']} · {dimension(row['width_nm'])} · {row['count']} drawn"
+    details = [f"{row['layer']} · {_dimension(row['width_nm'])} · {row['count']} drawn"
                for row in rows]
     return summary, details
+
+
+def _asks_about_refusal(text):
+    # Separate a question about a checked route from permission to try routing again.
+    if re.fullmatch(r'\s*(?:why(?: not)?|what (?:happened|went wrong))\s*[?!.]*\s*', text, re.I):
+        return True
+    question = re.search(r'\b(?:why|what|which|where|how|whether|explain|show|describe|tell)\b'
+                         r'|^\s*(?:did|was|were|is|are|does|has|have)\b',
+                         text, re.I)
+    topic = re.search(r'\b(?:refus(?:ed|al)|reject(?:ed|ion)|fail(?:ed|ure)?|blocked|prevented|stopped|'
+                      r'cross(?:ing|ed|es)?|clearances?|spacings?|too close|rules?|findings?)\b'
+                      r'|\bwhy\b.*\b(?:route|connect|open|gap)\b', text, re.I)
+    return bool(question and topic)
+
+
+_REQUESTS_EDIT = re.compile(r"(?:^|[;,.!?]|\b(?:and|then|also|please)\b|\b(?:can|could|would|will) you\b|"
+                            r"\bI(?:'d like| want| need) to\b)"
+                            r'\s*(?:please\s+|now\s+|also\s+)*(?:' + _GAP_VERBS
+                            + r'|retry|try|move|apply|change|replace|remove|lower|increase|reduce|set|switch)\b', re.I)
+
+
+def _refusal_summary(row):
+    sentences = [f"KiCad rejected the proposed {row['layer']} path on {row['net']}."]
+    if row['crossing']:
+        peer = f" on {row['peer_net']}" if row['peer_net'] else ''
+        sentences.append(f"It crossed existing copper{peer}.")
+    if row['clearance']:
+        required, actual = row['required_nm'], row['actual_nm']
+        if required is not None:
+            sentences.append(f"KiCad measured {_dimension(actual)} of clearance. The rule requires {_dimension(required)}.")
+        else:
+            sentences.append("The path violated the clearance rule.")
+    return ' '.join(sentences + ['The original gap remains open.'])
 
 
 def receive(context, text, name, args, previous=None, *, inspect_net=None, local_net_read=False):
@@ -711,7 +774,19 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
     revises_circuit = re.search(r'(?:^|[,;]|\b(?:and|then|also|please|you)\b)\s*(?:also\s+)?'
                                 r'(?:revise|reduce|increase|raise|lower|replace|change|set)\b'
                                 r'|\b(?:use|make)\b[^.!?]{0,80}\binstead\b', text, re.I)
-    if ((board_question and op in (INDICATOR, SCH_MOVE))
+    route_question = GAP in facts['offered'] and _asks_about_refusal(text)
+    if op == ROUTE_FINDINGS and args:
+        raise IntentError('Routing refusal inspection takes no arguments.')
+    if ((route_question and op in (GAP, NET_INFO))
+            or (op == ROUTE_FINDINGS and (not route_question or _REQUESTS_EDIT.search(text)))):
+        if op in (GAP, NET_INFO) and args != {'net': facts['selection']['name']}:
+            raise IntentError('The requested inspection differs from the current selection.')
+        op, req = prior_op, dict(prior)
+        status, pending = 'clarification', 'intent'
+        summary = ('Do you want to inspect the last rejected track or check a new repair? Choose one to continue.'
+                   if ROUTE_FINDINGS in facts['offered'] else
+                   'There is no verified route refusal for this selection. Review the findings for the original net.')
+    elif ((board_question and op in (INDICATOR, SCH_MOVE))
             or (op == HANDOFF and (not board_question or revises_circuit))):
         if op == HANDOFF and args:
             raise IntentError('The PCB transfer inspection takes no arguments.')
@@ -775,6 +850,20 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
             summary += 'Review the three additions in KiCad’s PCB update preview before transferring or placing them.'
         unknowns = ['The separate PCB still needs placement, routing and board checks. Open Show findings on the '
                     'schematic preview for individual part references. Indicator… reopens the checked electrical settings.']
+    elif op == ROUTE_FINDINGS:
+        req = dict(prior)
+        row = context['local_route_refusal']
+        net, peer = row['net'], row['peer_net']
+        names, pattern = _net_matcher(text, net, context.get('local_net_mentions', ()))
+        targets = pattern.sub(lambda match: '' if match[0] == peer else match[0], text)
+        if _other_net(targets, net, names, pattern):
+            status, pending = 'clarification', 'selection'
+            summary = f'The verified refusal is for {net}. Select the net whose route you want to inspect.'
+        else:
+            params = dict(row)
+            summary, status = _refusal_summary(params), 'answered'
+            count = row['source_opens']
+            display.append(f"The source board had {count} open connection{'s' if count != 1 else ''}.")
     elif op == NET_INFO:
         net = facts['selection']['name']
         if args != {'net': net} or inspect_net is None:
@@ -849,7 +938,7 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         params, command, status = {}, None, 'clarification'
         summary = ('A requirement from the preceding turn is still unresolved. Start a fresh request with the complete '
                    'clarified constraints or review them in the ordinary controls.')
-    state = dict(schema=1, turn=turn, session_sha256=session, operation=prior_op if op == HANDOFF else op,
+    state = dict(schema=1, turn=turn, session_sha256=session, operation=prior_op if op in (HANDOFF, ROUTE_FINDINGS) else op,
                  selection=copy.deepcopy(facts['selection']), requirements=dict(req), pending_reason=pending)
     return dict(schema=SCHEMA, status=status, operation=op, summary=summary, facts=display, requirements=dict(req),
                 unknowns=unknowns, parameters=params, command=command, conversation=state,

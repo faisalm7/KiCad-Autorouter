@@ -1,5 +1,6 @@
 """Native Unix peer credentials, two independent sandbox profiles, job lifetime and protocol."""
 import json
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -56,6 +57,11 @@ sys.exit(1)'''
     if checked.returncode: sys.exit(1)
 if trial == 'blocked path':
     print('blocked The proposed path crosses existing copper.')
+    sys.exit(os.EX_DATAERR)
+if trial in ('linked refusal', 'changed refusal'):
+    raw = b'local route findings'
+    (job / 'route-refusal.json').write_bytes(b'changed' if trial == 'changed refusal' else raw)
+    print('blocked ' + hashlib.sha256(raw).hexdigest())
     sys.exit(os.EX_DATAERR)
 raw = b'checked local candidate'
 (job / 'checked-result.json').write_bytes(b'substituted' if trial == 'tamper' else raw)
@@ -187,6 +193,14 @@ pathlib.Path(sys.argv[2]).touch()
         for code in (0, 1, os.EX_TEMPFAIL):
             self.assertEqual(channel.record(code, line), (1, channel.FAILED))
         self.assertEqual(channel.record(os.EX_DATAERR, b'blocked \n'), (1, channel.FAILED))
+
+    def test_linked_refusal_authenticates_only_a_non_applicable_report(self):
+        token = hashlib.sha256(b'local route findings').hexdigest()
+        self.assertEqual(self.check('one', 'linked refusal'), [[os.EX_DATAERR, f'blocked {token}\n']])
+        self.assertFalse((self.jobs[0] / 'checked-result.json').exists())
+
+    def test_changed_refusal_report_cannot_reach_editor(self):
+        self.assertEqual(self.check('one', 'changed refusal'), [[1, channel.FAILED.decode()]])
 
     def test_oversized_status_cannot_reach_editor(self):
         self.assertEqual(self.check('one', 'too long')[0][0], 1)

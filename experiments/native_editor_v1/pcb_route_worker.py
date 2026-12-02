@@ -11,10 +11,11 @@ from dataclasses import dataclass
 from itertools import chain
 from math import isqrt
 from pathlib import Path
+import os
 import re
 import uuid
 
-from autorouter import native_action, netclass, sexpr
+from autorouter import native_action, netclass, provenance, sexpr
 from experiments.native_editor_v1 import pcb_label_action as pcb
 from experiments.native_editor_v1 import pcb_label_validation as validation
 
@@ -23,6 +24,9 @@ OPERATION = native_action.PCB_FINISH_GAPS
 ROUTE_SCHEMA = 'copperpath.editor-route/1'
 LAYERS = {'F.Cu', 'B.Cu'}
 REFUSE = native_action.SelectionRefusal
+REFUSAL_SCHEMA = 'copperpath.route-refusal/1'
+REFUSAL_LIMIT = 2048
+REFUSAL_CHANGED = 'The earlier routing check no longer matches this board. Inspect the selected net again.'
 CONTEXT_KEYS = {'operation', 'document', 'instance', 'sheet', 'revision_sha256', 'saved_sha256',
                 'target_id', 'parent_id', 'target_kind', 'net', 'from_iu', 'layer', 'width_iu',
                 'min_width_iu', 'clearance_iu', 'min_clearance_iu', 'netclass', 'inherit_connected_width'}
@@ -30,6 +34,9 @@ CONTEXT_KEYS = {'operation', 'document', 'instance', 'sheet', 'revision_sha256',
 
 class RejectedPath(native_action.SelectionRefusal):
     """Native KiCad rejected new copper on a board that passed source admission."""
+
+    proof = None
+    receipt_sha256 = None
 
 
 def _context(project_files, board_name, captured, saved_pcb, request):
@@ -443,56 +450,152 @@ def _check_result(source, candidate, witness):
         raise REFUSE('The route introduced or changed a finding outside the repaired track ends. Review this gap in KiCad.')
 
 
-def _proposed_path_error(result, segments, objects):
+def _rejected_path(source, result, segments, objects, net):
     added = {segment['uuid'] for segment in segments}
-    findings = [row for row in result['violations'] if row['severity'] == 'error'
-                and any(item['uuid'] in added for item in row['items'])]
+    errors = [row for row in result['violations'] if row['severity'] == 'error']
+    findings = [row for row in errors if any(item['uuid'] in added for item in row['items'])]
     crossing = [row for row in findings if row['type'] == 'tracks_crossing']
+    clearance = [row for row in findings if row['type'] == 'clearance']
     reasons = []
+    peer = None
     if crossing:
         peers = {objects[item['uuid']].net for row in crossing for item in row['items']
                  if item['uuid'] in objects}
         name = next(iter(peers)) if len(peers) == 1 else None
-        which = f'copper on {name}' if name and re.fullmatch(r'/?[A-Za-z0-9_.+~-]{1,24}', name) else 'existing copper'
+        if name and re.fullmatch(r'/?[A-Za-z0-9_.+~-]{1,24}', name):
+            peer = name
+        which = f'copper on {peer}' if peer else 'existing copper'
         reasons.append(f'crosses {which}')
-    if any(row['type'] == 'clearance' for row in findings):
+    if clearance:
         reasons.append('violates the required clearance')
     detail = ' It ' + ' and '.join(reasons) + '.' if reasons else ''
-    return f"KiCad rejected the proposed {segments[0]['layer']} path.{detail} The original gap remains open."
+    layer = segments[0]['layer']
+    summary = f"KiCad rejected the proposed {layer} path.{detail} The original gap remains open."
+    # Explain only a complete set of known candidate errors between proposed
+    # segments and identified original copper. The ordinary refusal still applies.
+    if (not reasons or len(crossing) + len(clearance) != result['blocking'] or peer == net
+            or result['exclusions'] or not re.fullmatch(r'/?[A-Za-z0-9_.+~-]{1,32}', net)):
+        return summary, None
+    for row in findings:
+        uids = {item['uuid'] for item in row['items']}
+        existing = uids & objects.keys()
+        if (len(row['items']) != 2 or len(uids & added) != 1 or len(existing) != 1
+                or objects[next(iter(existing))].kind not in ('track', 'pad', 'arc', 'via')):
+            return summary, None
+    required = actual = None
+    if len(clearance) == 1:
+        # Only the pinned, English stock CLI's explicit metric record supplies
+        # distances. Item descriptions and board prose never supply rule values.
+        number = r'([0-9]{1,4}(?:\.[0-9]{1,6})?)'
+        match = re.fullmatch(r'Clearance violation \( clearance ' + number + ' mm; actual ' + number + r' mm\)',
+                             clearance[0]['description'])
+        if match and all(int(value.split('.')[0]) < 2000 for value in match.groups()):
+            limit, measured = (_nm(n) for n in match.groups())
+            if 0 <= measured < limit:
+                required, actual = limit, measured
+    return summary, dict(net=net, layer=layer, crossing=bool(crossing), peer_net=peer, clearance=bool(clearance),
+                         required_nm=required, actual_nm=actual, source_opens=source['opens'])
 
 
-def check_route(job, project_files, board_name, captured, saved_pcb, request, *, cli, current):
-    """Return a checked proposal, two complete boards and bound native reports; never Apply."""
+def _refusal_details(facts):
+    count = facts['source_opens']
+    details = f"The source board had {count} open connection{'s' if count != 1 else ''}."
+    if facts['required_nm'] is not None:
+        details += (f" KiCad measured {_mm(facts['actual_nm'])} mm of clearance."
+                    f" The required clearance was {_mm(facts['required_nm'])} mm.")
+    return details + ' Inspect the area in KiCad to choose a different path.'
+
+
+def _route_inputs(project_files, board_name, captured, saved_pcb, request):
     ctx = _context(project_files, board_name, captured, saved_pcb, request)
-    required = ctx.get('required_copper', {})
-    if 'layer' in required and required['layer'] != ctx['layer']:
-        raise REFUSE(f"{ctx['layer']} is active. This request needs {required['layer']}. "
+    layer = ctx.get('required_copper', {}).get('layer')
+    if layer is not None and layer != ctx['layer']:
+        raise REFUSE(f"{ctx['layer']} is active. This request needs {layer}. "
                      "Make the requested layer active and select a pad or track on it.")
     live = _standard_board(captured)
     before = (sexpr.dump(live) + '\n').encode()
-    project_file = Path(board_name).with_suffix('.kicad_pro').name
-    project = validation._json(project_files[project_file])
+    project = validation._json(project_files[Path(board_name).with_suffix('.kicad_pro').name])
     _rules(project, ctx)
     _selection(_contacts(pcb._tree(saved_pcb), ctx)[0], ctx, live=False)
     objects, ids = _contacts(live, ctx)
     _selection(objects, ctx, live=True)
+    return ctx, project, before, objects, ids
+
+
+def _proposal(source, project, ctx, before, objects, ids):
+    validation._check_policy(source, project)
+    witness, segments, width_source = _route(source, objects, ids, ctx)
+    required = ctx.get('required_copper', {})
+    for segment in segments:
+        if 'width_nm' in required and segment['width'] != required['width_nm']:
+            actual = _mm(segment['width'])
+            reason = (f'The connected track is {actual} mm wide.' if width_source == 'existing track width'
+                      else f'The netclass and board minimum give {actual} mm.')
+            raise REFUSE(f"You requested {_mm(required['width_nm'])} mm. {reason} "
+                         f'Check the width in KiCad, or say "Use a {actual} mm trace instead."')
+        if 'layer' in required and required['layer'] != segment['layer']:
+            raise REFUSE('The proposed copper is on a different layer from the request. Check the active layer.')
+    return dict(witness=witness, segments=segments, width_source=width_source,
+                candidate=_candidate(before, ctx, objects, segments))
+
+
+def read_refused_route(job, expected_sha256, identity, evidence_pins):
+    """Reconstruct local read-only facts from the same selected net and pinned stock reports."""
+    from .assistant_job import pinned_bytes
+    from .installed_worker import source_files
+    from .native_intent import NET_INFO
+
+    def pinned(relative, limit, expected):
+        return pinned_bytes(job / relative, limit, expected, pins, REFUSAL_CHANGED)
+
+    pins = {}
+    try:
+        if (os.path.lexists(job/'cancel') or os.path.lexists(job/'checked-result.json')
+                or identity['operation'] not in (OPERATION, NET_INFO)):
+            raise ValueError(REFUSAL_CHANGED)
+        receipt = validation._json(pinned('route-refusal.json', REFUSAL_LIMIT, expected_sha256))
+        if (set(receipt) != {'schema','request_sha256','snapshot_sha256','summary','details',
+                             'source_report_sha256','candidate_report_sha256','source_board_sha256','candidate_board_sha256'}
+                or receipt['schema'] != REFUSAL_SCHEMA):
+            raise ValueError(REFUSAL_CHANGED)
+        request = validation._json(pinned('request.json', 8192, receipt['request_sha256']))
+        captured = pinned('snapshot.kicad_pcb', pcb.MAX_BOARD, receipt['snapshot_sha256'])
+        ctx = request['context']
+        if (any(ctx[k] != identity[k] for k in ('instance','document','revision_sha256','saved_sha256'))
+                or ctx['target_id'] != identity['target'] or ctx['net'] != identity['reference']):
+            raise ValueError(REFUSAL_CHANGED)
+        document = Path(identity['document'])
+        files = source_files(document)
+        saved_pcb = files.pop(document.name)
+        ctx, project, before, objects, ids = _route_inputs(files, document.name, captured, saved_pcb, request)
+        reports = {}
+        for phase in ('source', 'candidate'):
+            raw = pinned(f'native/{phase}/drc.json', validation.REPORT_LIMIT, receipt[f'{phase}_report_sha256'])
+            reports[phase] = validation._normalized(raw, document.name)
+        source, candidate = reports['source'], reports['candidate']
+        proposal = _proposal(source, project, ctx, before, objects, ids)
+        if (receipt['source_board_sha256'] != validation._digest(before)
+                or receipt['candidate_board_sha256'] != validation._digest(proposal['candidate'])):
+            raise ValueError(REFUSAL_CHANGED)
+        summary, facts = _rejected_path(source, candidate, proposal['segments'], objects, ctx['net'])
+        if facts is None or receipt['summary'] != summary or receipt['details'] != _refusal_details(facts):
+            raise ValueError(REFUSAL_CHANGED)
+        for name, expected in ctx['saved_sha256'].items():
+            pins[document.parent / name] = (pcb.MAX_BOARD, expected)
+        evidence_pins.update(pins)
+        return facts
+    except (KeyError, TypeError, ValueError, OSError, AttributeError, IndexError, RecursionError):
+        raise REFUSE(REFUSAL_CHANGED) from None
+
+
+def check_route(job, project_files, board_name, captured, saved_pcb, request, *, cli, current):
+    """Return a checked proposal, two complete boards and bound native reports; never Apply."""
+    ctx, project, before, objects, ids = _route_inputs(project_files, board_name, captured, saved_pcb, request)
     proposal = {}
 
     def build(source):
-        validation._check_policy(source, project)
-        witness, segments, width_source = _route(source, objects, ids, ctx)
-        for segment in segments:
-            if 'width_nm' in required and segment['width'] != required['width_nm']:
-                actual = _mm(segment['width'])
-                reason = (f'The connected track is {actual} mm wide.' if width_source == 'existing track width'
-                          else f'The netclass and board minimum give {actual} mm.')
-                raise REFUSE(f"You requested {_mm(required['width_nm'])} mm. {reason} "
-                             f'Check the width in KiCad, or say "Use a {actual} mm trace instead."')
-            if 'layer' in required and segment['layer'] != required['layer']:
-                raise REFUSE('The proposed copper is on a different layer from the request. Check the active layer.')
-        candidate = _candidate(before, ctx, objects, segments)
-        proposal.update(witness=witness, segments=segments, width_source=width_source, candidate=candidate)
-        return candidate
+        proposal.update(_proposal(source, project, ctx, before, objects, ids))
+        return proposal['candidate']
 
     native = validation.observe_pcb_reports(job, project_files, board_name, before, build, cli=cli, current=current)
     segments = proposal['segments']
@@ -505,7 +608,15 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             if derived != segments or width_source != proposal['width_source']:
                 raise REFUSE('The two KiCad checks disagree on how to close this gap. No routing was applied.')
         if candidate['blocking'] and not candidate['exclusions']:
-            raise RejectedPath(_proposed_path_error(candidate, segments, objects))
+            summary, facts = _rejected_path(source, candidate, segments, objects, ctx['net'])
+            error = RejectedPath(summary)
+            stock_tools = {Path(name).name: pin for name, pin in validation.TOOL_PINS.items()}
+            if facts is not None and 'protected_artwork' not in native and native.get('tool_sha256') == stock_tools:
+                pins = {f'{phase}_{pin}': native[phase].get(pin) for phase in ('source', 'candidate')
+                        for pin in ('report_sha256', 'board_sha256')}
+                if all(isinstance(value, str) and re.fullmatch('[0-9a-f]{64}', value) for value in pins.values()):
+                    error.proof = dict(summary=summary, details=_refusal_details(facts), **pins)
+            raise error
         validation._check_policy(candidate, project)
         _check_result(source, candidate, witness)
     findings = validation.review_findings(native)
@@ -520,6 +631,6 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     plan = dict(net=ctx['net'], source_opens=n, remaining_opens=m,
                 witness_ids=[x['uuid'] for x in proposal['witness']['items']], segments=segments,
                 width_source=proposal['width_source'])
-    if required:
-        plan['required_copper'] = dict(required)
+    if ctx.get('required_copper'):
+        plan['required_copper'] = dict(ctx['required_copper'])
     return dict(before=before, candidate=proposal['candidate'], action=action, plan=plan, findings=findings, native=native)

@@ -201,5 +201,39 @@
       "sheet_changed": false,
       "status": "The rebuilt Schematic Editor offered the correct data review, then closed normally. Live model interpretation and revision still await authorization."
     }
+  },
+  "route_refusal_followup": {
+    "starting_commit": "7d687575579fb4252f4deba7f5c556a639058d0e",
+    "edition_sha256": "04776a3b57faf56c6751eb7dacb4c814bb14da3b88c373159626cc5c6e5451ba",
+    "platform": "Installed Copperpath PCB Editor, KiCad 10.0.8 on macOS arm64, 1160 × 720 points.",
+    "source": "Same owned four-track indicator partial. One original open connection.",
+    "task": "What stopped that trace, and how much space did KiCad measure against the clearance it requires? Leave the board the way it is.",
+    "stock_check_seconds": 4.659,
+    "controlled_reply_seconds": 2.725,
+    "measured": {
+      "actual_nm": 134900,
+      "clearance": true,
+      "crossing": true,
+      "layer": "F.Cu",
+      "net": "/RETURN",
+      "peer_net": "/VIN+",
+      "required_nm": 200000,
+      "source_opens": 1
+    },
+    "changed_selection_seconds": 0.558,
+    "launch_through_close_seconds": 39.109,
+    "checks": "One local candidate checked and rejected. Ordinary Show findings displayed both measurements. The controlled reply used the exact same request, board and stock reports. Local preparation refused the changed selection before an additional send. No new engineering job or Apply action followed either question.",
+    "actions": "Select pad, Finish gaps, Show findings. For the offline question, enable controlled replies, type, Send, Review request, and choose Use controlled reply. Change pad, enter follow-up, Send. Window setup and close are included in elapsed time.",
+    "ordinary_findings": "Source open count is distinct from the clearance and crossing on the rejected candidate.",
+    "friction": [
+      "Routing refused",
+      "This turn needs a fresh request for the current editor and selection."
+    ],
+    "manual_cad_corrections": 0,
+    "original_files_byte_unchanged": true,
+    "provider": "Controlled reply through the installed native pane",
+    "hosted_attempts": 0,
+    "cost_usd": 0,
+    "scope": "Stock findings must identify added copper. Ambiguous measurements remain unreported. A local response does not establish that a hosted model selects the correct tool."
   }
 }

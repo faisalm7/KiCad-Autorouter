@@ -238,6 +238,91 @@ class NativeIntent(unittest.TestCase):
         with self.assertRaises(native.IntentError):
             native.receive(current, 'Finish gaps', 'check_selected_gap', {'net':'/SIG'})
 
+    def refused_route(self):
+        current = editor('pcb', native.GAP, {'kind':'net', 'name':'/SENSE'})
+        current['offered'] += [native.NET_INFO, native.ROUTE_FINDINGS]
+        current['local_route_refusal'] = dict(net='/SENSE', layer='F.Cu', crossing=True, peer_net='/PRIVATE_GUARD',
+                                              clearance=True, required_nm=200000, actual_nm=134901, source_opens=2)
+        return current
+
+    def test_route_refusal_explanation_uses_local_measurements_and_no_edit_authority(self):
+        ctx = self.refused_route()
+        earlier = native.receive(ctx, 'Finish the selected gap using a 0.30 mm trace on F.Cu.',
+                                 'check_selected_gap', {'net':'/SENSE'})['conversation']
+        for question in ('Why did the proposed route fail?', 'Which rule blocked the track?',
+                         'Did the track cross /PRIVATE_GUARD?', 'What was the spacing?', 'Why?'):
+            with self.subTest(question=question):
+                answer = native.receive(ctx, question, 'inspect_route_refusal', {}, earlier)
+                self.assertEqual((answer['status'], answer['command'], answer['requires_editor_approval']),
+                                 ('answered', None, False))
+                self.assertEqual(answer['parameters'], ctx['local_route_refusal'])
+                self.assertEqual(answer['requirements'], earlier['requirements'])
+                self.assertEqual(answer['conversation']['operation'], native.GAP)
+                for value in ('/SENSE', '/PRIVATE_GUARD', 'F.Cu', '0.134901 mm', '0.20 mm', 'remains open'):
+                    self.assertIn(value, answer['summary'])
+        packet = native.prepare(ctx, 'What was the spacing?', earlier)
+        payload = json.loads(packet['body'])
+        tool = next(t for t in payload['tools'] if t['name'] == 'inspect_route_refusal')
+        self.assertEqual(tool['parameters'], {'type':'object', 'properties':{}, 'required':[],
+                                             'additionalProperties':False})
+        for private in (b'PRIVATE_GUARD', b'134901', b'200000', b'local_route_refusal', b'source_opens'):
+            self.assertNotIn(private, packet['body'])
+        with self.assertRaises(native.ContextChanged):
+            native.prepare(ctx, 'Once more?', answer['conversation'])
+        ctx['local_route_refusal'].update(peer_net=None, required_nm=None, actual_nm=None)
+        generic = native.receive(ctx, 'Explain the refusal.', 'inspect_route_refusal', {})
+        self.assertIn('existing copper', generic['summary'])
+        self.assertIn('clearance rule', generic['summary'])
+        self.assertNotIn(' mm', generic['summary'])
+        ctx['local_route_refusal'].update(crossing=False, required_nm=1, actual_nm=0)
+        precise = native.receive(ctx, 'What was the clearance?', 'inspect_route_refusal', {})
+        self.assertIn('0.000001 mm', precise['summary'])
+        self.assertIn('0.00 mm', precise['summary'])
+
+    def test_routing_question_cannot_request_a_repair_or_invent_a_finding(self):
+        ctx = self.refused_route()
+        for question, tool, args in (
+                ('Can you tell me why you could not route it?', 'check_selected_gap', {'net':'/SENSE'}),
+                ('Which spacing rule blocked it?', 'inspect_selected_net', {'net':'/SENSE'}),
+                ('Use a different layer.', 'inspect_route_refusal', {}),
+                ('Explain what failed and then retry on B.Cu.', 'inspect_route_refusal', {}),
+                ('Why did the route on /OTHER fail?', 'inspect_route_refusal', {})):
+            with self.subTest(question=question):
+                result = native.receive(ctx, question, tool, args)
+                self.assertEqual((result['status'], result['command'], result['parameters']), ('clarification', None, {}))
+        for tool, args in (('inspect_route_refusal', {'approved':True}),
+                           ('inspect_route_refusal', {'required_nm':1}),
+                           ('check_selected_gap', {'net':'/OTHER'})):
+            with self.subTest(tool=tool, args=args), self.assertRaises(native.IntentError):
+                native.receive(ctx, 'Why did this route fail?', tool, args)
+        for mutation in (dict(net='/OTHER'), dict(layer='In1.Cu'), dict(peer_net='/SENSE'), dict(crossing=False),
+                         dict(clearance=False), dict(actual_nm=200001), dict(required_nm=True), dict(actual_nm=None),
+                         dict(crossing=False, peer_net=None, clearance=False, actual_nm=None, required_nm=None),
+                         dict(actual_nm=-1), dict(source_opens=0), dict(unchecked_finding='untrusted')):
+            invalid = dict(ctx, local_route_refusal=dict(ctx['local_route_refusal'], **mutation))
+            with self.subTest(mutation=mutation), self.assertRaises(native.IntentError):
+                native.prepare(invalid, 'Why did this fail?')
+        changed = dict(ctx, local_route_refusal=dict(ctx['local_route_refusal'], actual_nm=134900))
+        prompt = 'Which rule blocked the path?'
+        initial, latest = (native.prepare(c, prompt) for c in (ctx, changed))
+        self.assertEqual(initial['body'], latest['body'])
+        self.assertNotEqual(initial['context_sha256'], latest['context_sha256'])
+        with patch.object(hosted, '_send_proposal', side_effect=AssertionError('stale submission')), \
+                self.assertRaises(native.ContextChanged):
+            native.ask(ctx, prompt, read_context=lambda:changed, credential=None, consent={}, ledger_path=None)
+        for c in (dict(ctx, offered=[native.ROUTE_FINDINGS]), dict(ctx, offered=[native.GAP]),
+                  dict(ctx, selection={'kind':'net','name':'/OTHER'})):
+            with self.assertRaises(native.IntentError):
+                native.prepare(c, prompt)
+        del ctx['local_route_refusal']
+        with self.assertRaises(native.IntentError):
+            native.prepare(ctx, prompt)
+        ctx['offered'].remove(native.ROUTE_FINDINGS)
+        with self.assertRaises(native.IntentError):
+            native.receive(ctx, prompt, 'inspect_route_refusal', {})
+        answer = native.receive(ctx, 'Can you tell me why you could not route it?', 'check_selected_gap', {'net':'/SENSE'})
+        self.assertEqual((answer['status'], answer['command'], answer['parameters']), ('clarification', None, {}))
+
     def test_repair_can_match_one_drawn_width_but_cannot_guess_or_override(self):
         ctx = editor('pcb', native.GAP, {'kind':'net','name':'/SIG'})
         def request(text, widths=(300000,), previous=None):
