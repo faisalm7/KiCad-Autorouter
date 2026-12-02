@@ -121,6 +121,7 @@ def record(code, raw):
         if code == 0 and re.fullmatch(rb'checked [0-9a-f]{64}\n', raw):
             return code, raw
         if ((code in (1, os.EX_DATAERR) and raw.startswith(b'refused '))
+                or (code == os.EX_DATAERR and raw.startswith(b'blocked ') and len(raw) > len(b'blocked \n'))
                 or (code == os.EX_TEMPFAIL and raw.startswith(b'held '))):
             return code, raw
     return 1, FAILED

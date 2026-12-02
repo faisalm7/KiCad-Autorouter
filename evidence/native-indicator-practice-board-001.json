@@ -151,5 +151,55 @@
     "Previously studied owned electrical example with new exercise-only mechanical inputs.",
     "Two distinct routing workflows with explicit software-test approval.",
     "Physical fit, automatic placement, human approval, hardware performance and live model orchestration were not tested in this board exercise."
-  ]
+  ],
+  "native_working_copy": {
+    "edition_sha256": "501fcc52f847ed52fbf0f791434b3ac7db5cea8e004a53df81aebc308a9191b7",
+    "scope": "Save an unfinished working project directly from a current native PCB routing refusal. Copying grants no approval of the proposed copper.",
+    "first_installation": {
+      "result": "The local validation service could not verify this request.",
+      "visible_copy_action": false,
+      "applied": false,
+      "cause": "The validation service rejected the new status type. It safely returned a generic refusal."
+    },
+    "correction": "Both ends of the local validation channel retain this printable, bounded status only with the worker’s refusal exit code. No successful result or Apply action is created.",
+    "reviewed_in_actual_editor": "KiCad rejected the proposed F.Cu path. It crosses copper on /VIN+ and violates the required clearance. The original gap remains open.",
+    "refusal_to_button_seconds": 4.408,
+    "cancel_created_copy": false,
+    "current_selection_change_withdrew_action": true,
+    "refusals_on_corrected_build": 1,
+    "additional_routing_attempts_after_refusal": 0,
+    "existing_tracks": 4,
+    "working_board_bytes_identical": true,
+    "schematic_and_project_byte_exact": true,
+    "remaining_net": "/RETURN",
+    "stock_10_0_8_sections": {
+      "schematic_parity": 0,
+      "unconnected_items": 1,
+      "violations": 1
+    },
+    "inherited_warning_types": {
+      "silk_overlap": 1
+    },
+    "stock_readback_seconds": 2.116,
+    "complete_pcb_seconds_through_readback": 47.861,
+    "actual_operator_action_records": 11,
+    "usability_observation": "The native pane kept the real board and conflict visible. The save confirmation displayed the exact output path in a window without an accessibility title. One selection click went to that modal before the software operator acknowledged it.",
+    "manual_cad_edits": 0,
+    "screen_size_points": [
+      1160,
+      720
+    ],
+    "schematic_entry": {
+      "source": "The same owned blank schematic and frozen initial natural-language request used for the planned two-turn task.",
+      "observed_summary": "Inspected the open schematic. 0 symbols, 0 wires.",
+      "request_body_sha256": "8f726fe932f9a6ac0df94268529785d7640655029d07f8c0d1894925869aa9ca",
+      "live_sheet_sha256": "d6f89b915534d5444d88970d187af7beab789def70b933b9ffe69fd7bad60387",
+      "local_preparation_seconds": 0.612,
+      "elapsed_including_close_seconds": 7.527,
+      "provider_attempts": 0,
+      "credential_entry_opened": false,
+      "sheet_changed": false,
+      "status": "The rebuilt Schematic Editor offered the correct data review, then closed normally. Live model interpretation and revision still await authorization."
+    }
+  }
 }

@@ -27,7 +27,7 @@ class CONVERSATION_VIEW : public wxScrolledWindow
 public:
     using ID = std::uint64_t;
     enum ACTION : unsigned { APPLY = 1, DISCARD = 2, VERIFY = 4, SAVE = 8, REVISE = 16, CONSENT = 32,
-                             REVEAL = 64, SHOW_COPY = 128 };
+                             REVEAL = 64, SHOW_COPY = 128, WORKING_COPY = 256 };
     using HANDLER = std::function<void( ID, ACTION )>;
 
     CONVERSATION_VIEW( wxWindow* aParent, HANDLER aHandler ) :
@@ -185,6 +185,12 @@ public:
         return false;
     }
 
+    void RemoveAction( ID aId, ACTION aAction )
+    {
+        if( aId && aId == m_turns.size() )
+            SetActions( aId, m_turns.back().mask & ~aAction );
+    }
+
     bool FocusActions()
     {
         const ID id = m_turns.size();
@@ -316,6 +322,12 @@ private:
         int      m_width = -1;
     };
 
+    inline static constexpr std::array<ACTION, 9> ACTIONS{
+        APPLY, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL };
+    inline static constexpr std::array<const char*, ACTIONS.size()> LABELS{
+        "Apply move", "Edit request", "Save working copy…", "Discard", "Show in Finder", "Save project copy…",
+        "Verify after Undo or Redo", "Review request…", "Show working folder" };
+
     struct TURN
     {
         wxPanel*                 box = nullptr;
@@ -328,7 +340,7 @@ private:
         wxButton*                disclose = nullptr;
         wxBoxSizer*              actions = nullptr;
         wxString                 applyLabel;
-        std::array<wxButton*, 8> buttons{};
+        std::array<wxButton*, ACTIONS.size()> buttons{};
         unsigned                 mask = 0;
         int                      actionWidth = -1;
     };
@@ -340,11 +352,6 @@ private:
         int       scroll = 0;
         bool      follow = false;
     };
-
-    inline static constexpr std::array<ACTION, 8> ACTIONS{ APPLY, REVISE, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL };
-    inline static constexpr std::array<const char*, 8> LABELS{
-        "Apply move", "Edit request", "Discard", "Show in Finder", "Save project copy…", "Verify after Undo or Redo", "Review request…",
-        "Show working folder" };
 
     std::vector<wxButton*> ReplyButtons( ID aId ) const
     {

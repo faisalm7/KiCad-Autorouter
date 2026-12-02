@@ -152,11 +152,11 @@ class NativeRoutePolicy(unittest.TestCase):
         crossing['items'][0]['uuid'] = added['uuid']
         clearance = dict(crossing, type='clearance')
         self.after.update(blocking=2, violations=[self.old, crossing, clearance])
-        with self.assertRaisesRegex(route.REFUSE, 'proposed F.Cu path. It crosses copper on other and violates the required clearance') as held:
+        with self.assertRaisesRegex(route.RejectedPath, 'proposed F.Cu path. It crosses copper on other and violates the required clearance') as held:
             self.run_check()
         self.assertEqual(installed_worker.refusal_message(held.exception), str(held.exception))
         crossing['items'][0]['uuid'] = uid(5)
-        with self.assertRaisesRegex(route.REFUSE, r'proposed F.Cu path\. Try another path'):
+        with self.assertRaisesRegex(route.RejectedPath, r'proposed F.Cu path\. The original gap remains open'):
             self.run_check()
         self.after['exclusions'] = 1
         with self.assertRaisesRegex(route.REFUSE, 'excluded findings'):

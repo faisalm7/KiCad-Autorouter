@@ -28,6 +28,10 @@ CONTEXT_KEYS = {'operation', 'document', 'instance', 'sheet', 'revision_sha256',
                 'min_width_iu', 'clearance_iu', 'min_clearance_iu', 'netclass', 'inherit_connected_width'}
 
 
+class RejectedPath(native_action.SelectionRefusal):
+    """Native KiCad rejected new copper on a board that passed source admission."""
+
+
 def _context(project_files, board_name, captured, saved_pcb, request):
     if (type(request) is not dict or set(request) != {'schema', 'request', 'context'}
             or request['schema'] != 'copperpath.editor-request/1'
@@ -454,8 +458,7 @@ def _proposed_path_error(result, segments, objects):
     if any(row['type'] == 'clearance' for row in findings):
         reasons.append('violates the required clearance')
     detail = ' It ' + ' and '.join(reasons) + '.' if reasons else ''
-    return (f"KiCad rejected the proposed {segments[0]['layer']} path.{detail} "
-            "Try another path or use File > Save a Copy.")
+    return f"KiCad rejected the proposed {segments[0]['layer']} path.{detail} The original gap remains open."
 
 
 def check_route(job, project_files, board_name, captured, saved_pcb, request, *, cli, current):
@@ -502,7 +505,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             if derived != segments or width_source != proposal['width_source']:
                 raise REFUSE('The two KiCad checks disagree on how to close this gap. No routing was applied.')
         if candidate['blocking'] and not candidate['exclusions']:
-            raise REFUSE(_proposed_path_error(candidate, segments, objects))
+            raise RejectedPath(_proposed_path_error(candidate, segments, objects))
         validation._check_policy(candidate, project)
         _check_result(source, candidate, witness)
     findings = validation.review_findings(native)

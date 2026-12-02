@@ -54,6 +54,9 @@ sys.exit(1)'''
             '-p', '(version 1)(allow default)(deny network*)(deny file-write* (literal (param "INPUT")))',
             sys.executable, '-I', '-B', '-c', probe, str(job / 'request.json')])
     if checked.returncode: sys.exit(1)
+if trial == 'blocked path':
+    print('blocked The proposed path crosses existing copper.')
+    sys.exit(os.EX_DATAERR)
 raw = b'checked local candidate'
 (job / 'checked-result.json').write_bytes(b'substituted' if trial == 'tamper' else raw)
 if trial == 'too long': print('a' * 512)
@@ -176,6 +179,14 @@ pathlib.Path(sys.argv[2]).touch()
     def test_tampered_published_result_cannot_authenticate_itself(self):
         result = self.check('one', 'tamper')
         self.assertEqual(result, [[1, channel.FAILED.decode()]])
+
+    def test_blocked_path_crosses_channel_only_as_a_refusal(self):
+        line = b'blocked The proposed path crosses existing copper.\n'
+        self.assertEqual(self.check('one', 'blocked path'), [[os.EX_DATAERR, line.decode()]])
+        self.assertFalse((self.jobs[0] / 'checked-result.json').exists())
+        for code in (0, 1, os.EX_TEMPFAIL):
+            self.assertEqual(channel.record(code, line), (1, channel.FAILED))
+        self.assertEqual(channel.record(os.EX_DATAERR, b'blocked \n'), (1, channel.FAILED))
 
     def test_oversized_status_cannot_reach_editor(self):
         self.assertEqual(self.check('one', 'too long')[0][0], 1)

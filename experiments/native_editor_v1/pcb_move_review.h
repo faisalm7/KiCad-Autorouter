@@ -369,6 +369,7 @@ public:
     void Invalidate( const wxString& reason = wxS( "The selection or view changed. Check the selection before previewing again." ),
                      bool restoreDraft = true )
     {
+        m_thread->RemoveAction( m_turn, CONVERSATION_VIEW::WORKING_COPY );
         Retire( wxS( "Needs a fresh check" ), reason, restoreDraft );
     }
 
@@ -625,7 +626,15 @@ private:
         }
         else if( id == m_turn && !m_pid && IsEnabled() && m_enabled )
         {
-            if( action == CONVERSATION_VIEW::CONSENT && m_planVisible && !m_prepared.is_null() )
+            if( action == CONVERSATION_VIEW::WORKING_COPY )
+            {
+                if( CanCopyRefusedRoute() )
+                    m_save();
+                else
+                    m_thread->Reply( id, wxS( "Board changed" ),
+                            wxS( "Check the open board again before saving from this reply." ), {}, CONVERSATION_VIEW::REVISE );
+            }
+            else if( action == CONVERSATION_VIEW::CONSENT && m_planVisible && !m_prepared.is_null() )
                 SendConsented();
             else if( action == CONVERSATION_VIEW::APPLY )
                 Apply();
@@ -1203,6 +1212,20 @@ private:
         UpdateComposer();
     }
 
+    bool CanCopyRefusedRoute() const
+    {
+        if( !m_enabled || m_changedDocument || !m_pcbLabel || !m_phase.empty() || !m_save
+            || !IsPcbRouteRequest( m_command ) || !wxGetEnv( wxS( "COPPERPATH_NATIVE_INSPECT_SOURCE" ), nullptr ) )
+            return false;
+        try
+        {
+            auto fresh = m_capture( m_command );
+            return fresh && fresh->refusal.empty() && !fresh->structuredRequest.empty()
+                   && RequestRecord( *fresh ) == m_jobRequest;
+        }
+        catch( const std::exception& ) { return false; }
+    }
+
     void Finished( wxProcessEvent& aEvent )
     {
         if( aEvent.GetPid() != m_pid || !m_process )
@@ -1225,12 +1248,15 @@ private:
         const bool expired = std::chrono::steady_clock::now() >= m_deadline;
         if( expired || code != 0 )
         {
+            const bool blockedPath = !expired && code == REVIEW_CLARIFY_EXIT && m_pcbLabel && m_phase.empty()
+                                     && IsPcbRouteRequest( m_command ) && worker.starts_with( "blocked " )
+                                     && worker.size() > 8;
             wxString status = wxS( "KiCad could not verify this move. Inspect the selected item before sending again." );
             if( expired )
                 status = wxS( "The check ran out of time. Your design is unchanged. Send again when ready." );
             else if( IsSchematic() || m_pcbLabel )
             {
-                const std::string prefix = code == REVIEW_HELD_EXIT ? "held " : "refused ";
+                const std::string prefix = blockedPath ? "blocked " : code == REVIEW_HELD_EXIT ? "held " : "refused ";
                 if( worker.rfind( prefix, 0 ) == 0 && worker.size() > prefix.size() )
                     status = wxString::FromUTF8( worker.substr( prefix.size() ) );
             }
@@ -1260,11 +1286,14 @@ private:
                 }
             }
             m_gate.Invalidate();
+            const bool offerCopy = blockedPath && CanCopyRefusedRoute();
             m_thread->Reply( m_jobTurn, expired ? wxS( "Check timed out" )
                     : code == REVIEW_HELD_EXIT ? wxS( "Check paused" )
                     : m_phase == "inspect" ? wxS( "Inspection unavailable" )
                     : IsPcbRouteRequest( m_command ) ? wxS( "Routing refused" ) : wxS( "Move refused" ),
-                    status, {}, CONVERSATION_VIEW::REVISE );
+                    status, offerCopy ? wxS( "A working copy keeps the board as it is, including unfinished routing. "
+                                              "Use Finish gaps in the saved-project workspace to review the remaining connections." ) : wxString(),
+                    CONVERSATION_VIEW::REVISE | ( offerCopy ? CONVERSATION_VIEW::WORKING_COPY : 0 ) );
             return;
         }
 

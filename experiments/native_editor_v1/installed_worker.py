@@ -197,7 +197,8 @@ def main(argv=None):
         print('held '+str(error),flush=True)
         return 75
     except native_action.SelectionRefusal as error:
-        print('refused '+refusal_message(error),flush=True)
+        kind = 'blocked ' if isinstance(error, pcb_route_worker.RejectedPath) else 'refused '
+        print(kind+refusal_message(error),flush=True)
         return 65
     except (ValueError, OSError, LookupError, TypeError, RecursionError) as error:
         # Show only a fixed product message. Project text, keys, paths and native
