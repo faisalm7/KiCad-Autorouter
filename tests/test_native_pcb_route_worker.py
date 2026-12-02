@@ -202,7 +202,7 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertEqual(self.run_check()['action']['segments'][0]['width'], 350000)
 
     def test_explicit_copper_dimensions_constrain_the_checked_route(self):
-        for requirement, why in (({'width_nm':200000}, 'requested trace'), ({'layer':'B.Cu'}, 'is active'),
+        for requirement, why in (({'width_nm':200000}, 'The connected track is 0.3 mm wide'), ({'layer':'B.Cu'}, 'is active'),
                                  ({'width_nm':True}, 'Inspect'), ({'clearance_nm':200000}, 'Inspect')):
             with self.subTest(required=requirement), self.assertRaisesRegex(route.REFUSE, why):
                 self.context['required_copper'] = requirement
@@ -212,6 +212,12 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertEqual(result['plan']['required_copper'], self.context['required_copper'])
         self.assertEqual(result['action']['required_copper'], self.context['required_copper'])
         self.assertTrue(all((s['width'],s['layer'])==(300000,'F.Cu') for s in result['plan']['segments']))
+
+        self.context['inherit_connected_width'] = False
+        with self.assertRaisesRegex(route.REFUSE, 'netclass and board minimum give 0.2 mm') as conflict:
+            self.run_check()
+        self.assertIn('"Use a 0.2 mm trace instead."', str(conflict.exception))
+        self.assertEqual(self.context['required_copper'], {'width_nm':300000, 'layer':'F.Cu'})
 
     def test_pad_width_inheritance_only_from_unambiguous_center_endpoints(self):
         self.gap = pair(2, 4)

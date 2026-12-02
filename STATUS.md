@@ -1,5 +1,7 @@
 # Current state
 
+**Revise just the conflicting width.** In the installed PCB pane, a 0.20 mm request stopped at the 0.30 mm connected track. The short reply “Use a 0.3 mm trace instead” produced a checked F.Cu preview while keeping the selected net and all 26 original copper items. The operator discarded it. Both responses were controlled and incurred no model charge. [Checks and timings](evidence/native-assistant-circuit-001.json)
+
 **The schematic pane identifies what holds up a PCB update.** On the occupied indicator example, **Show findings** listed six existing parts with missing footprint library names and their two unavailable symbol libraries. The separate staging check added J7, R1 and D1 and preserved every original board node. Stock KiCad confirmed 14 terminal assignments, zero schematic-parity findings, five unrouted connections and one board warning. PCB delivery remains held. [Installed review and readback](evidence/native-assistant-circuit-001.json)
 
 **Use the width just shown.** The installed PCB pane measured eight 0.30 mm tracks on the selected net in 2.21 seconds. A follow-up request used that reading to produce a checked preview in 10.46 seconds. Discard preserved the original project. A separate check withdrew an ordinary reading after another turn superseded it. Both checks used controlled replies. [Installed results](evidence/native-assistant-circuit-001.json)

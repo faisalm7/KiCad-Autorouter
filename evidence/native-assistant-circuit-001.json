@@ -1080,5 +1080,41 @@
     },
     "outcome": "Checked schematic remains available. The occupied PCB fails Copperpath library admission. The stock diagnostic left five open connections and one text-height warning. The staged board was not placed, routed, accepted or delivered.",
     "provider_requests": 0
+  },
+  "native_width_revision": {
+    "edition_sha256": "d532e8afb8a59573f3f5501de78892169e9340596ce106912d7ee192f832488a",
+    "reference": "Same previously studied DS18B20 pad. Controlled replies through the installed native conversation; actual PCB checks.",
+    "first": {
+      "request": "Finish the gap on /SIG using a 0.20 mm trace on F.Cu. Keep existing copper.",
+      "setting": "Connected track width",
+      "seconds": 5.056,
+      "required": {
+        "layer": "F.Cu",
+        "width_nm": 200000
+      },
+      "preview": false
+    },
+    "followup": {
+      "request": "Use a 0.3 mm trace instead.",
+      "seconds": 10.015,
+      "required": {
+        "layer": "F.Cu",
+        "width_nm": 300000
+      },
+      "actual": {
+        "layer": "F.Cu",
+        "width_nm": 300000
+      },
+      "source_opens": 1,
+      "remaining_opens": 0,
+      "existing_copper": 26,
+      "warnings": 10,
+      "original_board_nodes_preserved": true
+    },
+    "operator_decision": "Discard",
+    "original_files_unchanged": 4,
+    "elapsed_open_to_close_seconds": 74.027,
+    "hosted_requests": 0,
+    "cost_usd": 0
   }
 }

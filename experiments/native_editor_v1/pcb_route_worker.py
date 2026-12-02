@@ -461,9 +461,11 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
         witness, segments, width_source = _route(source, objects, ids, ctx)
         for segment in segments:
             if 'width_nm' in required and segment['width'] != required['width_nm']:
-                raise REFUSE(f"The requested trace is {_mm(required['width_nm'])} mm wide. "
-                             f"The current routing settings give {_mm(segment['width'])} mm. "
-                             "Review the width in KiCad or revise the request.")
+                actual = _mm(segment['width'])
+                reason = (f'The connected track is {actual} mm wide.' if width_source == 'existing track width'
+                          else f'The netclass and board minimum give {actual} mm.')
+                raise REFUSE(f"You requested {_mm(required['width_nm'])} mm. {reason} "
+                             f'Check the width in KiCad, or say "Use a {actual} mm trace instead."')
             if 'layer' in required and segment['layer'] != required['layer']:
                 raise REFUSE('The proposed copper is on a different layer from the request. Check the active layer.')
         candidate = _candidate(before, ctx, objects, segments)
