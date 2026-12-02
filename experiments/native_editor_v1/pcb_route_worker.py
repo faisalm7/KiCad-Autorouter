@@ -439,6 +439,25 @@ def _check_result(source, candidate, witness):
         raise REFUSE('The route introduced or changed a finding outside the repaired track ends. Review this gap in KiCad.')
 
 
+def _proposed_path_error(result, segments, objects):
+    added = {segment['uuid'] for segment in segments}
+    findings = [row for row in result['violations'] if row['severity'] == 'error'
+                and any(item['uuid'] in added for item in row['items'])]
+    crossing = [row for row in findings if row['type'] == 'tracks_crossing']
+    reasons = []
+    if crossing:
+        peers = {objects[item['uuid']].net for row in crossing for item in row['items']
+                 if item['uuid'] in objects}
+        name = next(iter(peers)) if len(peers) == 1 else None
+        which = f'copper on {name}' if name and re.fullmatch(r'/?[A-Za-z0-9_.+~-]{1,24}', name) else 'existing copper'
+        reasons.append(f'crosses {which}')
+    if any(row['type'] == 'clearance' for row in findings):
+        reasons.append('violates the required clearance')
+    detail = ' It ' + ' and '.join(reasons) + '.' if reasons else ''
+    return (f"KiCad rejected the proposed {segments[0]['layer']} path.{detail} "
+            "Try another path or use File > Save a Copy.")
+
+
 def check_route(job, project_files, board_name, captured, saved_pcb, request, *, cli, current):
     """Return a checked proposal, two complete boards and bound native reports; never Apply."""
     ctx = _context(project_files, board_name, captured, saved_pcb, request)
@@ -482,6 +501,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             witness, derived, width_source = _route(source, objects, ids, ctx)
             if derived != segments or width_source != proposal['width_source']:
                 raise REFUSE('The two KiCad checks disagree on how to close this gap. No routing was applied.')
+        if candidate['blocking'] and not candidate['exclusions']:
+            raise REFUSE(_proposed_path_error(candidate, segments, objects))
         validation._check_policy(candidate, project)
         _check_result(source, candidate, witness)
     findings = validation.review_findings(native)

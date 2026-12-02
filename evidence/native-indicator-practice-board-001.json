@@ -1,0 +1,155 @@
+{
+  "schema": 1,
+  "task": "Finish three indicator connections without moving any footprint. Owned, fixed-placement practice board. Software operator, ordinary installed controls.",
+  "reference": {
+    "original_board_sha256": "bdbd69f7ad1ebe9cf6f45dde261905bbe1431c4b50e419276f7c7a11e73bac3b",
+    "original_opens": 3,
+    "original_outline": "Missing. The actual design still needs its mechanical requirements.",
+    "practice_change": "One 24 by 16 mm Edge.Cuts rectangle. J1 pin 1 is 4 mm from its top and left. All three transferred footprint positions are fixed. Removing this rectangle recovers the original PCB bytes.",
+    "practice_board_sha256": "77f6ee4ecd3ad2871d37d068e0b64dc80d984ec7c250d3a9a0fe61bd86d7222f",
+    "schematic_resistor_ohms": 3300,
+    "assumed_source_range_v": [
+      4.75,
+      5.25
+    ],
+    "calculated_worst_case_ma": 1.607,
+    "qualified_supply_hardware": false
+  },
+  "native_editor": {
+    "kicad": "10.0.8 arm64, isolated locally signed edition",
+    "initial_edition_sha256": "8ed167078b6162a48e87cc32c4fe486197169e1f66e4c5dccfff5ba30278e939",
+    "scope": "Three selected pads, one checked path per net in the declared sequence. Approved paths use 0.30 mm F.Cu.",
+    "requests": [
+      {
+        "net": "/VIN+",
+        "offered": true,
+        "wait_seconds": 4.56,
+        "added": 2,
+        "opens_after": 2
+      },
+      {
+        "net": "/LED_A",
+        "offered": true,
+        "wait_seconds": 4.412,
+        "added": 2,
+        "opens_after": 1
+      },
+      {
+        "net": "/RETURN",
+        "offered": false,
+        "wait_seconds": 4.428,
+        "added": 0,
+        "opens_after": 1
+      }
+    ],
+    "partial_board_sha256": "3860ea58aa82657da6b477982a78285f6cfb386c34a2f4dbfb388ac9cbbd5aef",
+    "partial_save_seconds": 125.037,
+    "partial_stock_readback_from_launch_seconds": 225.985,
+    "partial_stock_readback_seconds": 2.55,
+    "observer_action_events": 14,
+    "operator_notes": "Selecting the next pad retires the previous reply actions. File > Save a Copy preserved the partial project. One automation click missed the confirmation. No CAD corrections.",
+    "partial_stock_findings": {
+      "schematic_parity": {},
+      "unconnected_items": {
+        "unconnected_items": 1
+      },
+      "violations": {
+        "silk_overlap": 1
+      }
+    },
+    "partial_serialization": "Independent comparison found the intact exercise rectangle and the embedded_fonts entry in stock save order. All record contents, fixed geometry, project settings and schematic matched."
+  },
+  "refused_direct_path": {
+    "result": "Source had no blocking findings. The proposed F.Cu path crossed /VIN+ and left 0.1349 mm clearance where 0.2000 mm was required. Nothing was added for /RETURN.",
+    "prior_visible_reply": "KiCad found a board error or a mismatch with the schematic. Open the PCB Editor's Design Rules Checker to review the findings.",
+    "first_correction": "The current selection could not be checked. Review the selected label and the open project.",
+    "first_correction_issue": "The installed reply filter replaced a non-ASCII message. The failed screen is retained.",
+    "corrected_edition_sha256": "44a8570966e9b86f0ea5d86ab042f1d51e7a24e6b14c130056d6ab6c350800ca",
+    "installed_reply": "KiCad rejected the proposed F.Cu path. It crosses copper on /VIN+ and violates the required clearance. Try another path or use File > Save a Copy.",
+    "corrected_wait_seconds": 4.481,
+    "refused_without_apply": true
+  },
+  "saved_workspace": {
+    "scope": "Separately declared recovery on the same partial board. All four segments protected, only /RETURN approved, 85-second Standard route, 14-minute task limit and 45-second reserve.",
+    "kicad": "10.0.7",
+    "freerouting": "2.5.0",
+    "source_sha256": "3860ea58aa82657da6b477982a78285f6cfb386c34a2f4dbfb388ac9cbbd5aef",
+    "attempts": 1,
+    "preview_nets": [
+      "/RETURN"
+    ],
+    "protected_tracks": 4,
+    "added_tracks": 4,
+    "board_tracks": 8,
+    "vias": 0,
+    "added_width_mm": 0.3,
+    "added_layer": "F.Cu",
+    "decision": "Accepted in the installed review and exported separately with fresh native validation.",
+    "route_wall_seconds": 6.844,
+    "route_cpu_seconds": 4.747,
+    "route_peak_child_rss_bytes": 211075072,
+    "native_opens": 0,
+    "native_blocking": 0,
+    "native_exclusions": 0,
+    "warning_groups": {
+      "lib_footprint_issues": 3,
+      "silk_overlap": 1
+    },
+    "ignored_checks": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "export_wall_seconds": 4.283,
+    "export_cpu_seconds": 3.716,
+    "export_and_installed_readback_from_start_seconds": 414.082,
+    "visible_stage_wait_seconds": {
+      "Preview decision visible": 2.152,
+      "Review result ready": 7.953,
+      "Accept result ready": 3.633,
+      "Export checked copy ready": 2.34,
+      "Open checked export ready": 7.607
+    },
+    "logged_operator_action_events": 15,
+    "operator_notes": "Two automation issues preceded preview, at the advanced budget disclosure and the closed-project checkbox. Retained receipts showed no duplicate dispatch. The old launcher stopped before opening because the guarded volume identity had changed. An isolated new launch profile used the unchanged installed runtime. Times include setup, inspection, observation and recovery."
+  },
+  "stock_export_readback": {
+    "kicad": "10.0.8, full shipped example libraries",
+    "final_sha256": {
+      "IndicatorPractice.kicad_pcb": "059bcb385eee30335febd8ef71ada12aa8025a8c46693f7f9e06312abb676f9e",
+      "IndicatorPractice.kicad_pro": "afdcc96b61fac127cdf61865b7cea17a206b1cf58fd1f586a9c8438d362f0489",
+      "IndicatorPractice.kicad_sch": "5599f4fc5d5c0010e9d5467f4cc7459f5dc25e4d47874cee1210ac4324f1f4c0"
+    },
+    "whole_task_seconds": 463.447,
+    "stock_check_seconds": 2.499,
+    "sections": {
+      "schematic_parity": 0,
+      "unconnected_items": 0,
+      "violations": 1
+    },
+    "findings": [
+      {
+        "description": "Silkscreen clearance",
+        "severity": "warning",
+        "type": "silk_overlap"
+      }
+    ],
+    "ignored_checks": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "exclusions": 0,
+    "unchanged_original_board_content": true,
+    "schematic_and_project_byte_exact": true,
+    "fixed_footprints": 3,
+    "matched_pads": 6,
+    "finding_difference": "The saved workspace also reported unconfigured R1, J1 and D1 footprint libraries. Stock 10.0.8 with its verified libraries retained only the inherited R1/D1 silkscreen warning."
+  },
+  "manual_cad_corrections": 0,
+  "hosted_model_calls": 0,
+  "new_model_cost_usd": 0,
+  "limits": [
+    "Previously studied owned electrical example with new exercise-only mechanical inputs.",
+    "Two distinct routing workflows with explicit software-test approval.",
+    "Physical fit, automatic placement, human approval, hardware performance and live model orchestration were not tested in this board exercise."
+  ]
+}

@@ -156,6 +156,13 @@ def check_pcb(job, config, document, cli, lane):
         return digest(encoded)
 
 
+def refusal_message(error):
+    message = str(error).replace('“','"').replace('”','"')
+    if not message.isascii() or len(message) > 180 or not message.isprintable():
+        return 'Copperpath could not verify this request. Review the active design and selection.'
+    return message
+
+
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--job',type=Path,required=True)
@@ -190,10 +197,7 @@ def main(argv=None):
         print('held '+str(error),flush=True)
         return 75
     except native_action.SelectionRefusal as error:
-        message = str(error).replace('“','"').replace('”','"')
-        if not message.isascii() or len(message)>180 or not message.isprintable():
-            message = 'The current selection could not be checked. Review the selected label and the open project.'
-        print('refused '+message,flush=True)
+        print('refused '+refusal_message(error),flush=True)
         return 65
     except (ValueError, OSError, LookupError, TypeError, RecursionError) as error:
         # Show only a fixed product message. Project text, keys, paths and native

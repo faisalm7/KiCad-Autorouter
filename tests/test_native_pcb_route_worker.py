@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from autorouter import sexpr
+from experiments.native_editor_v1 import installed_worker
 from experiments.native_editor_v1 import pcb_route_worker as route
 
 
@@ -143,6 +144,26 @@ class NativeRoutePolicy(unittest.TestCase):
                 change(self.after)
                 with self.assertRaises(ValueError):
                     self.run_check()
+
+    def test_candidate_conflict_names_only_copper_linked_by_kicad(self):
+        added, = self.run_check()['action']['segments']
+        crossing = pair(5, 6)
+        crossing['type'] = 'tracks_crossing'
+        crossing['items'][0]['uuid'] = added['uuid']
+        clearance = dict(crossing, type='clearance')
+        self.after.update(blocking=2, violations=[self.old, crossing, clearance])
+        with self.assertRaisesRegex(route.REFUSE, 'proposed F.Cu path. It crosses copper on other and violates the required clearance') as held:
+            self.run_check()
+        self.assertEqual(installed_worker.refusal_message(held.exception), str(held.exception))
+        crossing['items'][0]['uuid'] = uid(5)
+        with self.assertRaisesRegex(route.REFUSE, r'proposed F.Cu path\. Try another path'):
+            self.run_check()
+        self.after['exclusions'] = 1
+        with self.assertRaisesRegex(route.REFUSE, 'excluded findings'):
+            self.run_check()
+        self.source.update(blocking=1, violations=[crossing])
+        with self.assertRaisesRegex(route.REFUSE, 'board error or a mismatch'):
+            self.run_check()
 
     def test_clockwise_and_old_numeric_net_encoding(self):
         self.footprint = self.footprint.replace('at 1 1 90','at 1 3 90').replace('at 0 0 90','at 2 0 90')
