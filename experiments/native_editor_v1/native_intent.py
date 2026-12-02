@@ -12,13 +12,14 @@ from autorouter import native_action, sexpr
 
 
 INDICATOR = 'schematic.indicator.insert'
+HANDOFF = 'schematic.indicator.inspect_pcb'
 GAP = native_action.PCB_FINISH_GAPS
 NET_INFO = 'pcb.net.inspect'
 PCB_MOVE = native_action.PCB_LABEL
 SCH_MOVE = native_action.SCHEMATIC_LABEL
-OPERATIONS = {'schematic': {INDICATOR, SCH_MOVE}, 'pcb': {GAP, NET_INFO, PCB_MOVE}}
+OPERATIONS = {'schematic': {INDICATOR, HANDOFF, SCH_MOVE}, 'pcb': {GAP, NET_INFO, PCB_MOVE}}
 TOOLS = {INDICATOR: 'check_indicator', GAP: 'check_selected_gap', PCB_MOVE: 'check_reference_move',
-         SCH_MOVE: 'check_reference_move', NET_INFO: 'inspect_selected_net'}
+         SCH_MOVE: 'check_reference_move', NET_INFO: 'inspect_selected_net', HANDOFF: 'inspect_indicator_handoff'}
 RESISTORS = ((2700, 'CRCW06032K70FKEA'), (3300, 'CRCW06033K30FKEA'))
 SCHEMA = 'copperpath.native-intent/1'
 NUMERIC = {'min_mv', 'max_mv', 'max_ua'}
@@ -64,7 +65,7 @@ def _snapshot(context, *, local_net_read=False):
     keys = {'editor', 'document', 'instance', 'revision_sha256', 'offered', 'selection'}
     optional = {'page', 'object_counts', 'layer', 'rules_verified', 'libraries_verified',
                 'capture_sha256', 'reviewed_previous_preview', 'reviewed_net_observation',
-                'answering_current_limit', 'local_net_mentions'}
+                'answering_current_limit', 'local_net_mentions', 'local_board_handoff'}
     if type(context) is not dict or not keys <= context.keys() <= keys | optional:
         raise IntentError('Read the current editor and its available operations again.')
     editor, doc, instance = (context[k] for k in ('editor', 'document', 'instance'))
@@ -85,7 +86,7 @@ def _snapshot(context, *, local_net_read=False):
                 or not _selection_name(selection['name'], selection['kind'], local_net_read)):
             raise IntentError('This selection cannot be summarized privately. Choose a named net or reference.')
     for op in offered:
-        if op != INDICATOR and (selection is None or selection['kind'] != ('net' if op in (GAP, NET_INFO) else 'reference')):
+        if op not in (INDICATOR, HANDOFF) and (selection is None or selection['kind'] != ('net' if op in (GAP, NET_INFO) else 'reference')):
             raise IntentError('The selected item does not match an offered operation.')
     if 'local_net_mentions' in context:
         names = context['local_net_mentions']
@@ -117,6 +118,13 @@ def _snapshot(context, *, local_net_read=False):
                     or preview['candidate_terminals'] != preview['source_terminals'] + 6 or preview['erc_errors'] != 0):
                 raise IntentError('The previous schematic review could not be verified.')
         facts['reviewed_previous_preview'] = dict(preview)
+    if HANDOFF in offered or 'local_board_handoff' in context:
+        handoff = context.get('local_board_handoff')
+        if (HANDOFF not in offered or facts.get('reviewed_previous_preview', {}).get('status') != 'checked_preview'
+                or type(handoff) is not dict or set(handoff) != {'library_parts','different_footprints','incomplete_sheet_fields'}
+                or any(type(n) is not int or not 0 <= n <= 100_000 for n in handoff.values())):
+            raise IntentError('The existing PCB transfer needs a current checked schematic preview.')
+        # Display the findings locally. Only the tool's availability enters provider facts.
     for key in ('rules_verified', 'libraries_verified'):
         if key in context:
             if type(context[key]) is not bool:
@@ -214,6 +222,9 @@ def contract(offered):
         tools.append(_tool('check_indicator', 'Review an indicator or revise its requirements. Quote the complete supply '
                            'range and current limit with units exactly as typed, or null if omitted. No component choice.',
                            dict(supply=quote, current=quote)))
+    if HANDOFF in offered:
+        tools.append(_tool(TOOLS[HANDOFF], 'Answer a question about taking the last checked indicator to the existing '
+                           'PCB. Read the local pin and library findings. No insertion, board update or approval.', {}))
     if GAP in offered:
         tools.append(_tool('check_selected_gap', 'Suggest a repair only when the user wants to connect the selected net. '
                            'Distinguish the target from nets to preserve. Exact trace width and outer copper layer are '
@@ -693,7 +704,24 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
     if 'reviewed_previous_preview' in facts:
         display.append(preview_summary(facts['reviewed_previous_preview']))
     req = dict(prior) if op in (None, prior_op) else {}
-    if op == INDICATOR:
+    board_question = (INDICATOR in facts['offered']
+                      and re.search(r'\b(?:pcbs?|boards?|footprints?|handoff|transfer(?:red|ring)?)\b', text, re.I)
+                      and ('?' in text or re.match(r'\s*(?:can|could|may|would|should|how|what|which|why|is|are|does|do|'
+                                                   r'did|explain|tell|show|inspect|review|check)\b', text, re.I)))
+    revises_circuit = re.search(r'(?:^|[,;]|\b(?:and|then|also|please|you)\b)\s*(?:also\s+)?'
+                                r'(?:revise|reduce|increase|raise|lower|replace|change|set)\b'
+                                r'|\b(?:use|make)\b[^.!?]{0,80}\binstead\b', text, re.I)
+    if ((board_question and op in (INDICATOR, SCH_MOVE))
+            or (op == HANDOFF and (not board_question or revises_circuit))):
+        if op == HANDOFF and args:
+            raise IntentError('The PCB transfer inspection takes no arguments.')
+        op, req = prior_op, dict(prior)
+        status, pending = 'clarification', 'intent'
+        summary = ('Do you want to review the transfer checks for the earlier indicator, or change the schematic? '
+                   'Choose the one you want to do first.' if HANDOFF in facts['offered'] else
+                   'Open Show findings on a current indicator preview to review its PCB transfer checks. '
+                   'Ask separately if you want to change the schematic.')
+    elif op == INDICATOR:
         question = None
         try:
             answering_limit = bool(previous and previous['pending_reason'] == 'current_limit'
@@ -729,6 +757,24 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
                 command = f'Indicator {req["min_mv"]} {req["max_mv"]} {req["max_ua"]}'
                 summary = (f'Keep the red indicator within {req["max_ua"]/1000:g} mA '
                            f'on a {req["min_mv"]/1000:g}–{req["max_mv"]/1000:g} V DC supply.')
+    elif op == HANDOFF:
+        if args or prior_op != INDICATOR or previous['pending_reason'] is not None:
+            raise IntentError('Review a checked indicator on the existing PCB before asking about transfer.')
+        req = dict(prior)
+        params = dict(context['local_board_handoff'])
+        status = 'answered'
+        summary = 'All six indicator pins matched footprint pads in the checked copy. '
+        if params['library_parts']:
+            n = params['library_parts']
+            summary += f"PCB transfer is held. Verify the original libraries for {n} existing {'part' if n == 1 else 'parts'}."
+        elif params['different_footprints']:
+            summary += 'The PCB and schematic assign different footprints to existing parts. Reconcile those assignments in KiCad.'
+        elif params['incomplete_sheet_fields']:
+            summary += 'Review the existing parts in KiCad’s update preview. Their sheet information is incomplete.'
+        else:
+            summary += 'Review the three additions in KiCad’s PCB update preview before transferring or placing them.'
+        unknowns = ['The separate PCB still needs placement, routing and board checks. Open Show findings on the '
+                    'schematic preview for individual part references. Indicator… reopens the checked electrical settings.']
     elif op == NET_INFO:
         net = facts['selection']['name']
         if args != {'net': net} or inspect_net is None:
@@ -803,7 +849,7 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         params, command, status = {}, None, 'clarification'
         summary = ('A requirement from the preceding turn is still unresolved. Start a fresh request with the complete '
                    'clarified constraints or review them in the ordinary controls.')
-    state = dict(schema=1, turn=turn, session_sha256=session, operation=op,
+    state = dict(schema=1, turn=turn, session_sha256=session, operation=prior_op if op == HANDOFF else op,
                  selection=copy.deepcopy(facts['selection']), requirements=dict(req), pending_reason=pending)
     return dict(schema=SCHEMA, status=status, operation=op, summary=summary, facts=display, requirements=dict(req),
                 unknowns=unknowns, parameters=params, command=command, conversation=state,

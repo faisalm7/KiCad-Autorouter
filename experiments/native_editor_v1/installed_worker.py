@@ -167,7 +167,7 @@ def main(argv=None):
                            object_pairs_hook=provenance._strict_object)
         if request.get('schema')=='copperpath.native-assistant-job/1':
             from experiments.native_editor_v1 import assistant_job
-            result=assistant_job.run(args.job,config,document,lane,Path(sys.executable))
+            result=assistant_job.run(args.job,config,document,lane,Path(sys.executable),stock_cli=cli)
             print('checked '+result,flush=True)
             return 0
         if config['editor']=='eeschema' and (request.get('context') or request.get('editor_context') or {}).get('operation')=='schematic.indicator.insert':

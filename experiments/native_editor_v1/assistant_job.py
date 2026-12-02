@@ -87,7 +87,7 @@ def reviewed_net_width(session, link, identity, previous, pins):
         raise native_action.SelectionRefusal(refusal) from None
 
 
-def previous_review(session, link, identity, pins):
+def previous_review(session, link, identity, pins, *, read_handoff=None):
     """Read only the two receipts returned to this pane and their pinned inputs and native reports."""
     if (type(link) is not dict or set(link) - {'reply_to_question'} not in
             ({'job','sha256'},{'job','sha256','engineering'}) or link.get('reply_to_question', True) is not True):
@@ -171,6 +171,8 @@ def previous_review(session, link, identity, pins):
                        ignored_erc_checks=len(erc['ignored_checks']))
         if earlier != identity:
             preview = {'status':'stale'}
+        elif read_handoff is not None:
+            read_handoff(check, review_file.parent, captured)
         return conversation, preview, False
     except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
         raise native_action.SelectionRefusal(PREVIEW_MISMATCH) from None
@@ -247,13 +249,13 @@ def available_slot(folder, previous=None):
     raise native_action.SelectionRefusal('This model turn was already used. Continue from its existing reply or use the local controls.')
 
 
-def run(job, config, document, lane, worker_python):
+def run(job, config, document, lane, worker_python, *, stock_cli=None):
     from .installed_worker import source_files, schematic_files
     from autorouter import hosted_intent
     session = job.parents[1]
     raw = provenance.read_bytes(job/'request.json', MAX_JOB)
     request = json.loads(raw, object_pairs_hook=provenance._strict_object)
-    if (type(request) is not dict or set(request)-{'net_observation'} != {'schema','phase','message','previous','identity','preparation'}
+    if (type(request) is not dict or set(request)-{'net_observation','inspectable_handoff'} != {'schema','phase','message','previous','identity','preparation'}
             or request['schema'] != SCHEMA or request['phase'] not in ('prepare','send','inspect')
             or type(request['message']) is not str or not 0 < len(request['message'].encode()) <= 2048):
         raise ValueError('Invalid assistant request.')
@@ -268,6 +270,34 @@ def run(job, config, document, lane, worker_python):
     # Local only. A different editor target or proof cannot reuse consent even if its public numbers coincide.
     bindings = [request['identity'],request['previous']]
     evidence_pins = {}
+    def read_handoff(check, prior_job, sheet):
+        from . import schematic_indicator
+        board = document.with_suffix('.kicad_pcb')
+        saved = request['identity']['saved_sha256']
+        if (stock_cli is None or board.name not in saved
+                or check.get('pcb_handoff', {}).get('status') != 'pending_transfer'):
+            raise ValueError(PREVIEW_MISMATCH)
+        original = pinned_bytes(board, 512*1024, saved[board.name], evidence_pins, PREVIEW_MISMATCH)
+        report = prior_job/'native/candidate-netlist.net'
+        netlist = pinned_bytes(report, MAX_REVIEW, check['native']['candidate']['sha256']['netlist'],
+                               evidence_pins, PREVIEW_MISMATCH)
+        support = provenance.canonical(stock_cli).parents[1]/'SharedSupport'
+        handoff = schematic_indicator.pcb_handoff(support, check['action'], check['native'], netlist,
+                                                  sheet, document, original)
+        if handoff != check['pcb_handoff']:
+            raise ValueError(PREVIEW_MISMATCH)
+        review = handoff['existing_library_review']
+        context['local_board_handoff'] = dict(
+            library_parts=len({ref for issue in review['unresolved'] for ref in issue['references']}),
+            different_footprints=len(review['different_assignments']),
+            incomplete_sheet_fields=len(handoff['existing_missing_sheet_fields']))
+        context['offered'].append(native_intent.HANDOFF)
+
+    if 'inspectable_handoff' in request:
+        if (request['inspectable_handoff'] is not True or config['editor'] != 'eeschema' or phase == 'inspect'
+                or not isinstance(request['previous'], dict) or 'engineering' not in request['previous']):
+            raise ValueError(PREVIEW_MISMATCH)
+        bindings.append('inspectable_handoff')
     if 'net_observation' in request:
         if config['editor'] != 'pcbnew' or phase == 'inspect':
             raise ValueError('A width reading can be used only in a PCB conversation.')
@@ -328,7 +358,8 @@ def run(job, config, document, lane, worker_python):
                                 metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
         previous = None
         if request['previous'] is not None:
-            previous, preview, answering_limit = previous_review(session,request['previous'],request['identity'],evidence_pins)
+            previous, preview, answering_limit = previous_review(session,request['previous'],request['identity'],evidence_pins,
+                    read_handoff=read_handoff if request.get('inspectable_handoff') else None)
             if preview is not None:
                 context['reviewed_previous_preview'] = preview
             if answering_limit:

@@ -47,6 +47,50 @@ class NativeIntent(unittest.TestCase):
             with self.subTest(args=args), self.assertRaises(native.IntentError):
                 native.indicator_values(*args)
 
+    def test_occupied_transfer_question_uses_only_checked_local_facts_and_has_no_action(self):
+        previous = self.indicator()['conversation']
+        question = 'Can these footprints go to the PCB?'
+        with self.assertRaises(native.IntentError):
+            native.receive(self.ctx, question, 'inspect_indicator_handoff', {}, previous)
+        self.ctx['offered'].append(native.HANDOFF)
+        self.ctx.update(reviewed_previous_preview=dict(
+            status='checked_preview', operation=native.INDICATOR, resistance_ohms=2700, worst_current_ua=1965,
+            source_terminals=8, candidate_terminals=14, erc_errors=0, erc_warnings=12,
+            erc_exclusions=0, ignored_erc_checks=4),
+            local_board_handoff=dict(library_parts=6, different_footprints=0, incomplete_sheet_fields=6))
+        result = native.receive(self.ctx, question, 'inspect_indicator_handoff', {}, previous)
+        self.assertEqual(result['status'], 'answered')
+        self.assertIn('6 existing parts', result['summary'])
+        self.assertEqual(result['requirements'],previous['requirements'])
+        self.assertIsNone(result['command'])
+        self.assertFalse(result['requires_editor_approval'])
+        packet = native.prepare(self.ctx, question, previous)
+        self.assertNotIn('library_parts', json.dumps(packet['consent_summary']['data']))
+        question_with_limit = 'Can I transfer the indicator with a 2 mA ceiling to my existing PCB?'
+        wrong_tool = native.receive(self.ctx, question_with_limit, 'check_indicator',
+                                    {'supply':None, 'current':'2 mA'}, previous)
+        self.assertEqual(wrong_tool['status'], 'clarification')
+        self.assertIsNone(wrong_tool['command'])
+        mixed = native.receive(self.ctx, 'Reduce the current to 1.8 mA and tell me if the PCB is ready?',
+                               'inspect_indicator_handoff', {}, previous)
+        self.assertEqual((mixed['status'], mixed['requirements']), ('clarification', previous['requirements']))
+        still_reading = native.receive(self.ctx, 'What needs to change before transfer?',
+                                       'inspect_indicator_handoff', {}, previous)
+        self.assertEqual(still_reading['status'], 'answered')
+        with self.assertRaises(native.IntentError):
+            native.receive(self.ctx, question, 'inspect_indicator_handoff', {'approved': True}, previous)
+        self.ctx['reviewed_previous_preview'] = {'status':'stale'}
+        with self.assertRaises(native.IntentError):
+            native.receive(self.ctx, question, 'inspect_indicator_handoff', {}, previous)
+        self.ctx['offered'].remove(native.HANDOFF)
+        self.ctx.pop('local_board_handoff')
+        for has_earlier_result in (True, False):
+            if not has_earlier_result:
+                self.ctx.pop('reviewed_previous_preview')
+            refused = native.receive(self.ctx, question_with_limit, 'check_indicator',
+                                     {'supply':None, 'current':'2 mA'}, previous)
+            self.assertEqual((refused['status'], refused['command']), ('clarification', None))
+
     def test_partial_clarifications_retain_known_requirements(self):
         a = self.indicator('Please use 5 V nominal and no more than 2 mA.', dict(supply=None, current='2 mA'))
         self.assertEqual(a['status'], 'clarification')

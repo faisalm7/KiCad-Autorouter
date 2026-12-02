@@ -193,6 +193,7 @@ public:
                     ? wxS( "Use controlled replies · offline test" ) : wxS( "Ask AI · review data before sending" ) );
             compose->Add( m_useAssistant, 0, wxTOP, FromDIP( 4 ) );
             m_useAssistant->Bind( wxEVT_CHECKBOX, [this]( wxCommandEvent& ){
+                m_handoffTurn = 0;
                 Invalidate( wxS( "Request mode changed. Review this message in the selected mode." ), false );
                 if( !m_useAssistant->GetValue() ) ForgetKey( m_privateKey );
                 UpdateComposer();
@@ -373,6 +374,7 @@ public:
 
     void DocumentEdited()
     {
+        m_handoffTurn = 0;
         Invalidate( wxS( "The open design changed. Use Edit request to review it again." ) );
         QueueReadback();
     }
@@ -446,6 +448,7 @@ public:
 
     void DocumentChanging()
     {
+        m_handoffTurn = 0;
         m_changedDocument = true;
         m_previous = nullptr;
         m_netReadTurn = 0;
@@ -459,6 +462,7 @@ public:
 
     void RulesChanged()
     {
+        m_handoffTurn = 0;
         Invalidate( wxS( "The design settings changed. Reopen the saved design before checking this move." ) );
         ClearAppliedReadback();
         m_enabled = false;
@@ -626,7 +630,10 @@ private:
             else if( action == CONVERSATION_VIEW::APPLY )
                 Apply();
             else if( action == CONVERSATION_VIEW::DISCARD && m_planVisible )
+            {
+                m_handoffTurn = 0;
                 Retire( wxS( "Discarded" ), wxS( "The preview was removed. Your design is unchanged." ), false );
+            }
             else if( action == CONVERSATION_VIEW::REVISE )
             {
                 if( id == m_indicatorTurn )
@@ -936,6 +943,7 @@ private:
 
     void Apply()
     {
+        m_handoffTurn = 0;
         if( !m_planVisible || m_pid || !m_checked
             || !m_thread->HasAction( m_turn, CONVERSATION_VIEW::APPLY ) )
             return;
@@ -1423,6 +1431,7 @@ private:
                  { "previous", m_phase == "inspect" ? nlohmann::json( nullptr ) : m_previous },
                  { "preparation", m_phase == "send" ? m_prepared : nlohmann::json( nullptr ) } };
         if( m_hasRouteSelection && !m_turnNetRead.is_null() ) record["net_observation"] = m_turnNetRead;
+        if( m_turnHandoff && IsSchematic() ) record["inspectable_handoff"] = true;
         return record;
     }
 
@@ -1449,6 +1458,8 @@ private:
         // A local Net details read is independent of the paid conversation's turn count.
         m_turnNetRead = !localRead && m_netReadTurn && m_turn == m_netReadTurn ? m_netRead : nlohmann::json( nullptr );
         m_netReadTurn = 0;
+        m_turnHandoff = !localRead && m_handoffTurn && m_handoffTurn == m_turn && m_previous.contains( "engineering" );
+        m_handoffTurn = 0;
         Invalidate( wxS( "A new message replaced the earlier preview." ), false );
         m_requiredCopper = nlohmann::json::object();
         m_displayRequest = text;
@@ -1577,11 +1588,14 @@ private:
         }
         const auto& decision = value.at( "decision" );
         const bool answered = decision.at( "status" ) == "answered";
+        const bool boardAnswer = answered && IsSchematic() && !localRead && m_turnHandoff
+                                 && decision.at( "operation" ) == "schematic.indicator.inspect_pcb";
         if( ( m_phase != "send" && !localRead ) || ( localRead && !answered )
             || decision.at( "schema" ) != "copperpath.native-intent/1"
             || decision.at( "requires_editor_approval" ) != !answered
-            || ( answered && ( IsSchematic() || !m_hasRouteSelection || decision.at( "operation" ) != "pcb.net.inspect"
-                               || !decision.at( "command" ).is_null() || decision.at( "parameters" ).at( "net" ) != fresh.reference ) )
+            || ( answered && !decision.at( "command" ).is_null() )
+            || ( answered && !boardAnswer && ( IsSchematic() || !m_hasRouteSelection || decision.at( "operation" ) != "pcb.net.inspect"
+                                                || decision.at( "parameters" ).at( "net" ) != fresh.reference ) )
             || ( !answered && decision.at( "status" ) != "proposed" && decision.at( "status" ) != "clarification"
                  && decision.at( "status" ) != "unsupported" ) )
             throw std::runtime_error( "invalid assistant decision" );
@@ -1594,9 +1608,14 @@ private:
         if( !localRead && m_provider == wxS( "controlled" ) ) m_understood.Prepend( wxS( "Controlled reply · " ) );
         if( answered )
         {
-            m_netRead = link;
-            m_netReadTurn = m_turn;
-            m_thread->Reply( m_turn, wxS( "Selected net details" ), m_understood, m_intentDetails );
+            if( boardAnswer )
+                m_thread->Reply( m_turn, wxS( "PCB transfer review" ), m_understood, m_intentDetails );
+            else
+            {
+                m_netRead = link;
+                m_netReadTurn = m_turn;
+                m_thread->Reply( m_turn, wxS( "Selected net details" ), m_understood, m_intentDetails );
+            }
             UpdateComposer();
             return;
         }
@@ -1654,11 +1673,16 @@ private:
             a.at( "item_ids" ).get<std::vector<std::string>>(), a.at( "ink_bounds" ).get<std::array<int,4>>() };
         if( !m_gate.Receive( m_ticket, fresh.revision, circuit ) || !m_circuitPreview( circuit, checked ) )
             throw std::runtime_error( "indicator preview no longer fits" );
+        m_indicatorInputs = { circuit.minMv, circuit.maxMv, circuit.maxUa };
         m_checked = std::move( checked );
         m_planVisible = true;
         if( !m_understood.empty() && m_previous.is_object() )
+        {
             m_previous["engineering"] = { { "job", wxFileName( m_job ).GetFullName().ToStdString() },
                                           { "sha256", checkedHash } };
+            if( value.at( "pcb_handoff" ).at( "status" ) == "pending_transfer" )
+                m_handoffTurn = m_turn;
+        }
         m_details = WithIntentDetails( details );
         m_thread->SetApplyLabel( m_turn, wxS( "Add indicator" ) );
         wxString summary = wxString::FromUTF8( value.at( "findings" ).at( "summary" ).get<std::string>() );
@@ -1723,6 +1747,8 @@ private:
     INDICATOR_INPUTS    m_indicatorInputs;
     CONVERSATION_VIEW::ID m_indicatorTurn = 0, m_currentQuestionTurn = 0;
     CONVERSATION_VIEW::ID m_netReadTurn = 0;
+    CONVERSATION_VIEW::ID m_handoffTurn = 0;
+    bool m_turnHandoff = false;
     wxString            m_provider, m_understood, m_intentDetails, m_disclosure;
     std::string         m_privateKey, m_jobRequest, m_phase;
     std::chrono::steady_clock::time_point m_keyExpires{};

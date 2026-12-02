@@ -1116,5 +1116,53 @@
     "elapsed_open_to_close_seconds": 74.027,
     "hosted_requests": 0,
     "cost_usd": 0
+  },
+  "native_indicator_handoff_question": {
+    "transport": "Controlled model-shaped replies in the actual installed native pane; zero model calls.",
+    "checked_preview": {
+      "edition_sha256": "a9cc1e12e9e33c5689a4787b2ed4b922ad4097054abfc9346da0f6168c772a20",
+      "preview_seconds": 5.823,
+      "question_seconds": 3.346,
+      "open_to_close_seconds": 93.41,
+      "question_status": "answered",
+      "answer": "All six indicator pins matched footprint pads in the checked copy. PCB transfer is held. Verify the original libraries for 6 existing parts.",
+      "new_engineering_jobs_after_question": 0,
+      "applied_edits": 0,
+      "source_files_preserved": true,
+      "retained_electrical_controls": {
+        "supply_min_v": "4.75",
+        "supply_max_v": "5.25",
+        "current_max_ma": "1.80"
+      },
+      "hosted_requests": 0
+    },
+    "after_discard_with_wrong_tool": {
+      "edition_sha256": "8ed167078b6162a48e87cc32c4fe486197169e1f66e4c5dccfff5ba30278e939",
+      "preview_seconds": 5.804,
+      "question_seconds": 3.188,
+      "open_to_close_seconds": 24.097,
+      "question_status": "clarification",
+      "answer": "Open Show findings on a current indicator preview to review its PCB transfer checks. Ask separately if you want to change the schematic.",
+      "new_engineering_jobs_after_question": 0,
+      "applied_edits": 0,
+      "source_files_preserved": true,
+      "retained_electrical_controls": {
+        "supply_min_v": "4.75",
+        "supply_max_v": "5.25",
+        "current_max_ma": "1.80"
+      },
+      "hosted_requests": 0
+    },
+    "positive_replay_on_final_worker": "Rechecked pinned original request, saved board, circuit, netlist, ERC and library findings. The provider body, consent context and entire decision matched the earlier installed answer.",
+    "pcb_control_on_final_edition": {
+      "summary": "/SIG has 3 pads, 8 straight segments, 0 arcs and 0 vias. Drawn track width is 0.30 mm on F.Cu.",
+      "seconds": 0.641,
+      "applied": false
+    },
+    "installed_editor_modules_sha256": {
+      "pcbnew": "34ec1861a6f7e5a893d67a678d957d0adca5d75b876c2c33b52479b711303987",
+      "eeschema": "9facf71282dae78bb347f015b669bff276fe8b4d316a8a38cb6fda72e8f94ac2"
+    },
+    "scope": "Read-only transfer guidance. Actual PCB transfer, placement, routing and hosted model choice have separate gates."
   }
 }

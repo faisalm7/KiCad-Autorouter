@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Answer a transfer question within its checked scope.** The installed schematic pane used the previous preview, current saved PCB and pinned KiCad library findings to explain the occupied-board restriction. The conversation disclosed no project paths or original part library names. The worker refused a new insertion suggested in answer to a transfer question after the preview was discarded. Both installed checks used controlled replies. [Outcome and timing](evidence/native-assistant-circuit-001.json)
+
 **Show existing-board transfer restrictions before layout.** The installed indicator review now names affected references and missing library resources. The occupied-board staging check preserved the original geometry, copper, zones and footprint associations. Copperpath still requires qualifying libraries and a checked physical layout before PCB delivery. [Evidence](evidence/native-assistant-circuit-001.json)
 
 **Ground follow-ups in the visible measurement.** The native PCB pane binds an ordinary or conversational inspection to the selected object, unsaved revision and saved inputs. The installed workflow carried a 0.30 mm requirement into the actual checked copper and withdrew a superseded reading. Worker controls covered several drawn widths, absent tracks, changed revisions and forged receipts. Live-model interpretation remains unverified for this task. [Evidence](evidence/native-assistant-circuit-001.json)
