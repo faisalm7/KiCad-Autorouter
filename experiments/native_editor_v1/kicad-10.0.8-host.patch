@@ -221,7 +221,7 @@
 +        [this]( const std::string& request ){
 +            if( m_schematicSetupDialog )
 +                throw COPPERPATH_NATIVE::CAPTURE_REFUSAL( "Close Schematic Setup before checking the open sheet." );
-+            if( request == "Inspect indicator context" || COPPERPATH_NATIVE::IsIndicatorRequest( request ) )
++            if( request == "Inspect indicator context" || request == "Inspect selected resistor context" || COPPERPATH_NATIVE::IsIndicatorRequest( request ) )
 +                return COPPERPATH_NATIVE::CaptureSchematicIndicator( *this, request );
 +            return COPPERPATH_NATIVE::CaptureSchematicMove( *this, request );
 +        }, std::move( apply ), wxString::FromUTF8( COPPERPATH_NATIVE::SCHEMATIC_RIGHT_REQUEST ),

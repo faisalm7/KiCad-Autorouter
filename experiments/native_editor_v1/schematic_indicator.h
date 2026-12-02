@@ -23,6 +23,7 @@ using SCHEMATIC_TRANSACTION_DETAIL::SheetBytes;
 using json = nlohmann::json;
 inline constexpr char BLOCK_SHA[] = "d7293b6b8043686b508d5eb3cfe03bd1b51dd30f0ee3a88491fc57a61f1454f6";
 inline constexpr char INSPECT[] = "Inspect indicator context";
+inline constexpr char INSPECT_RESISTOR[] = "Inspect selected resistor context";
 
 inline void Require( bool passed, const char* message )
 {
@@ -58,7 +59,7 @@ inline ROOT Root( SCH_EDIT_FRAME& frame, bool checkDisk = true )
     return { expected, sheet, screen };
 }
 
-inline json Saved( const ROOT& root, SCH_EDIT_FRAME& frame )
+inline json Saved( const ROOT& root, SCH_EDIT_FRAME& frame, bool* inspectionOnly = nullptr )
 {
     namespace fs = std::filesystem;
     const fs::path file( root.document.ToStdString( wxConvUTF8 ) );
@@ -117,7 +118,7 @@ inline json Saved( const ROOT& root, SCH_EDIT_FRAME& frame )
     Require( !lstat( directory.c_str(), &final ) && SameFile( original, final )
              && saved == observed && observed.contains( file.filename().string() ) && project.is_object(),
              "The saved schematic, project settings or sidecars changed. Reopen the current version." );
-    SCHEMATIC_TRANSACTION_DETAIL::CheckRules( frame.Schematic(), project, root.sheet->m_Uuid.AsStdString() );
+    SCHEMATIC_TRANSACTION_DETAIL::CheckRules( frame.Schematic(), project, root.sheet->m_Uuid.AsStdString(), inspectionOnly );
     Require( frame.Schematic().Settings().m_SchDrawingSheetFileName.IsEmpty(),
              "This sheet uses a custom drawing border. Choose a sheet with KiCad’s standard border." );
     return observed;
@@ -611,8 +612,22 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
     try
     {
         auto root=Root(frame);
-        auto saved=Saved(root,frame);
-        auto live=SheetBytes(frame.Schematic(),root);
+        const bool resistorRequest = request == INSPECT_RESISTOR;
+        const bool inspecting = resistorRequest || request == INSPECT;
+        auto* tool = frame.GetToolManager()->GetTool<SCH_SELECTION_TOOL>();
+        const auto resistor = inspecting && tool ? SelectedResistor( *tool ) : wxString();
+        Require( !resistorRequest || !resistor.empty(), "Select one resistor body on the current sheet." );
+        bool inspectionOnly = false;
+        auto saved = Saved( root, frame, resistorRequest ? &inspectionOnly : nullptr );
+        auto live = inspectionOnly ? std::optional<std::string>{} : SheetBytes( frame.Schematic(), root );
+        if( resistorRequest && !live )
+        {
+            SCHEMATIC_CAPTURE_DETAIL::SHEET_OUTPUT output;
+            Require( SCH_IO_KICAD_SEXPR::WriteInspectionSheetSnapshot( output, *root.sheet, frame.Schematic() )
+                     && !output.bytes.empty(), "Copperpath cannot read all objects on this sheet. Use Highlight Net in KiCad to trace the resistor connections." );
+            live = std::move( output.bytes );
+            inspectionOnly = true;
+        }
         Require( live.has_value(), "This operation supports a small flat sheet with ordinary single-unit symbols, labels, text and straight wires. The existing sheet will stay intact." );
         const auto ids=Selection(frame);
         const auto page=Usable(root);
@@ -621,15 +636,15 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         const std::string selection=ids.empty() ? sheet : sheet+"@"+Sha256Hex(json(ids).dump());
         PCB_CAPTURE captured{ {root.Identity(),selection,std::move(*live),saved.dump(),request},
                               "Schematic sheet", {0,0} };
-        if( request == INSPECT )
-            captured.selectedResistor = SelectedResistor( *frame.GetToolManager()->GetTool<SCH_SELECTION_TOOL>() ).ToStdString( wxConvUTF8 );
+        captured.selectedResistor = resistor.ToStdString( wxConvUTF8 );
+        captured.schematicInspectionOnly = inspectionOnly;
         const std::filesystem::path working( root.document.ToStdString( wxConvUTF8 ) );
         try
         {
             const auto original = SCHEMATIC_PROJECT_COPY::ExternalSheet( working );
             captured.sourceNotices = SCHEMATIC_PROJECT_COPY::NoticeIdentity(
                     SCHEMATIC_PROJECT_COPY::OriginalNotices( original, saved ) );
-            if( request != INSPECT )
+            if( !inspecting )
             {
                 SCHEMATIC_PROJECT_COPY::FD files( open( working.parent_path().c_str(),
                                                         O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC ) );
@@ -642,12 +657,12 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
             throw CAPTURE_REFUSAL( error.what() );
         }
         json context{
-            {"operation","schematic.indicator.insert"},{"document",root.document.ToStdString(wxConvUTF8)},
+            {"operation",inspectionOnly ? "schematic.resistor.inspect" : "schematic.indicator.insert"},{"document",root.document.ToStdString(wxConvUTF8)},
             {"instance",root.Identity()},{"sheet_uuid",sheet},{"project",frame.Schematic().Project().GetProjectName().ToStdString(wxConvUTF8)},
             {"selection",selection},{"selected_ids",ids},{"saved_sha256",saved},{"revision_sha256",Sha256Hex(captured.revision.live)},
             {"source_item_count",root.screen->Items().size()},{"source_refs",refs},{"usable_bounds",Rect(page)}
         };
-        if( request!=INSPECT )
+        if( !inspecting )
         {
             auto occupied=json::object();
             for( SCH_ITEM* item : root.screen->Items() )

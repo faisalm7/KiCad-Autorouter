@@ -57,6 +57,28 @@ def candidate(source, cap=2000, low=4750, high=5250):
     return out, request
 
 
+def owned_power_sheet(raw):
+    """Original controlled two-rail symbols and junction for the read-only inspector."""
+    tree = sexpr.parse(raw.decode())
+    for part in sexpr.children(tree, 'symbol'):
+        sexpr.one(sexpr.one(part, 'instances'), 'project')[1] = '""'
+    libraries = sexpr.one(tree, 'lib_symbols')
+    for name, angle, ref in (('GND', 270, '#PWR01'), ('VDD', 90, '#PWR02')):
+        uid = indicator.fresh_id('owned-power-read', name)
+        pin_id = indicator.fresh_id('owned-power-pin', name)
+        definition = f'''(symbol "power:{name}" (power global) (property "Reference" "#PWR")
+            (property "Value" "{name}")(property "Footprint" "")
+            (symbol "{name}_1_1" (pin power_in line (at 0 0 {angle})(length 0)(name "")(number "1"))))'''
+        part = f'''(symbol (lib_id "power:{name}")(at 4 5 0)(unit 1)(on_board yes)(dnp no)(uuid "{uid}")
+            (property "Reference" "{ref}")(property "Value" "{name}")(property "Footprint" "")
+            (pin "1" (uuid "{pin_id}"))(instances(project ""(path "/{UID}"(reference "{ref}")(unit 1)))))'''
+        libraries.append(sexpr.parse(definition))
+        tree.append(sexpr.parse(part))
+    junction = indicator.fresh_id('owned-power-read', 'junction')
+    tree.append(sexpr.parse(f'(junction(at 4 5)(diameter 0)(color 0 0 0 0)(uuid "{junction}"))'))
+    return sexpr.dump(tree).encode()
+
+
 class IndicatorTests(unittest.TestCase):
     def test_selected_resistor_binds_one_root_symbol_and_its_live_value(self):
         raw, _ = candidate(BLANK)
@@ -75,12 +97,14 @@ class IndicatorTests(unittest.TestCase):
             with self.subTest(field=old), self.assertRaises(ValueError):
                 indicator.selected_resistor(raw.replace(old, new), DOC, signature('R1'), 'R1')
 
-    def controlled_resistor_read(self, fault=None):
+    def controlled_resistor_read(self, fault=None, *, power=False):
         """Read through the worker with a complete simulated netlist and real protected file checks."""
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         worker = indicator.worker
         document = root/DOC.name
         raw, _ = candidate(BLANK)
+        if power:
+            raw = owned_power_sheet(raw)
         tree = sexpr.parse(raw.decode())
         symbols = {indicator.fields._properties(row)['Reference']: row for row in sexpr.children(tree, 'symbol')}
         target = UID+'@'+indicator.sha(json.dumps([indicator.object_id(symbols['R1'])]).encode())
@@ -96,8 +120,15 @@ class IndicatorTests(unittest.TestCase):
         tables = {}
         for table in ('sym-lib-table', 'fp-lib-table'):
             data = table.encode()
+            if power and table == 'sym-lib-table':
+                data = b'(sym_lib_table (lib (name "power")(uri "${KICAD10_SYMBOL_DIR}/power.kicad_sym")))'
             (stock/table).write_bytes(data)
             tables[table] = indicator.sha(data)
+        mock_lib = b'Controlled test resource for pinning only.'
+        library = stock.parent/'symbols/power.kicad_sym'
+        if power:
+            library.parent.mkdir()
+            library.write_bytes(mock_lib)
         launched, pins = [], {}
         def export(argv, *, cwd, log, **limits):
             self.assertIn('(deny network*)', argv[argv.index('-p')+1])
@@ -109,8 +140,12 @@ class IndicatorTests(unittest.TestCase):
             self.assertEqual(argv[-7:-3], ['export', 'netlist', '--format', 'kicadsexpr'])
             launched.append(output.name)
             netlist = sexpr.parse(export_netlist(sheet).decode())
-            for comp in sexpr.children(sexpr.one(netlist, 'components'), 'comp'):
+            comps = sexpr.one(netlist, 'components')
+            for comp in sexpr.children(comps, 'comp'):
                 ref = indicator.fields._single(comp, 'ref')
+                if ref.startswith('#PWR'):
+                    comps.remove(comp)  # KiCad omits nonphysical power symbols from the physical netlist.
+                    continue
                 value = indicator.fields._properties(symbols[ref])['Value']
                 comp.append(['value', json.dumps('390' if fault == 'value' and ref == 'R1' else value)])
             nets = sexpr.one(netlist, 'nets')
@@ -121,6 +156,10 @@ class IndicatorTests(unittest.TestCase):
                 graph['/RETURN'].add(('J1','1'))
             if fault == 'shared':
                 graph['/VIN+'].update(graph.pop('/LED_A'))
+            if fault == 'virtual_peer':
+                graph['/VIN+'].add(('#PWR02','1'))
+            if fault == 'library':
+                library.write_bytes(b'changed')
             for code, (name, pairs) in enumerate(graph.items(), 1):
                 nets.append(['net', ['name', json.dumps(name)], ['code', str(code)], ['class', 'Default'],
                              *[['node', ['ref', ref], ['pin', pin]] for ref, pin in sorted(pairs)]])
@@ -140,6 +179,7 @@ class IndicatorTests(unittest.TestCase):
         with (patch.object(worker, 'signed_tools', return_value={'test': 'original'}),
               patch.object(worker, 'tool_identity', return_value={'test': 'different' if fault == 'tool' else 'original'}),
               patch.dict(indicator.pcb_label_validation.TABLES, tables),
+              patch.object(indicator, 'POWER_LIBRARY_SHA256', indicator.sha(mock_lib)),
               patch.object(worker.runner, 'run', side_effect=export)):
             if fault:
                 with self.assertRaises(ValueError):
@@ -153,7 +193,10 @@ class IndicatorTests(unittest.TestCase):
                     dict(number='1', net='/VIN+', peers=[dict(reference='J1', pin='1')]),
                     dict(number='2', net='/LED_A', peers=[dict(reference='D1', pin='2')])]))
                 netlist = job/'native/source-netlist.net'
-                self.assertEqual(pins, {netlist:(worker.OUTPUT_LIMIT, indicator.sha(netlist.read_bytes()))})
+                expected = {netlist:(worker.OUTPUT_LIMIT, indicator.sha(netlist.read_bytes()))}
+                if power:
+                    expected[library] = (512*1024, indicator.sha(mock_lib))
+                self.assertEqual(pins, expected)
                 self.assertEqual(document.read_bytes(), BLANK)
         self.assertEqual(launched, ['source-netlist.net'])
         self.assertFalse((job/'native/candidate').exists())
@@ -167,6 +210,42 @@ class IndicatorTests(unittest.TestCase):
         for fault in ('value', 'floating', 'shared', 'cancel', 'saved', 'snapshot', 'tables', 'process', 'tool'):
             with self.subTest(fault=fault):
                 self.controlled_resistor_read(fault)
+
+    def test_global_power_and_junction_are_inspection_only(self):
+        raw = owned_power_sheet(candidate(BLANK)[0])
+        tree = sexpr.parse(raw.decode())
+        r = next(row for row in sexpr.children(tree,'symbol') if indicator.fields._properties(row)['Reference'] == 'R1')
+        target = UID+'@'+indicator.sha(json.dumps([indicator.object_id(r)]).encode())
+        for capture in (raw, raw.replace(b'(power global)', b'(power)'),
+                        raw.replace(b'(project ""', b'(project "IndicatorPractice"')):
+            with self.subTest(digest=indicator.sha(capture)):
+                self.assertEqual(indicator.selected_resistor(capture, DOC, target, 'R1'), '2.7k')
+        with self.assertRaises(ValueError):
+            indicator.members(tree)  # The existing insertion policy still excludes junctions.
+        closure = indicator.hierarchy._closure({DOC.name: raw}, DOC.name, read_only_current_flat=True)
+        with self.assertRaisesRegex(ValueError, 'power definition schema'):
+            indicator.hierarchy._symbols(*closure)
+        legacy = raw.replace(b'(power global)', b'(power)')
+        closure = indicator.hierarchy._closure({DOC.name: legacy}, DOC.name, read_only_current_flat=True)
+        with self.assertRaisesRegex(ValueError, 'instance project identity'):
+            indicator.hierarchy._symbols(*closure)
+        for old, new in ((b'(power global)', b'(power local)'), (b'"power:GND"', b'"power:PWR_FLAG"'),
+                         (b'pin power_in line', b'pin power_out line'), (b'(at 0 0 270)', b'(at 1 0 270)'),
+                         (b'(reference "#PWR01")', b'(reference "#PWR99")'),
+                         (b'(reference "J1")', b'(reference "J99")'),
+                         (b'(project ""', b'(project "Other"'), (b'(diameter 0)', b'(diameter 0.2)')):
+            changed = raw.replace(old, new, 1)
+            self.assertNotEqual(changed, raw)
+            with self.subTest(change=(old,new)), self.assertRaises(ValueError):
+                indicator.selected_resistor(changed, DOC, target, 'R1')
+        # The named block on one symbol cannot lend project identity to blank blocks on the others.
+        with self.assertRaises(ValueError):
+            indicator.selected_resistor(raw.replace(b'(project ""', b'(project "IndicatorPractice"', 1), DOC, target, 'R1')
+
+    def test_read_only_power_uses_the_complete_physical_graph_and_pinned_library(self):
+        for fault in (None, 'virtual_peer', 'library'):
+            with self.subTest(fault=fault):
+                self.controlled_resistor_read(fault, power=True)
 
     def test_curated_runtime_reads_all_original_board_terminals(self):
         from experiments.native_editor_v1 import install_workspace

@@ -1224,5 +1224,26 @@
     },
     "transport": "Ordinary local reading and controlled tool decisions through the installed pane. Zero provider attempts and zero cost. The original blank-sheet first-request payload was unchanged on the corrected installed worker.",
     "limits": "Flat single-root qualification on one owned sheet. Power symbols, additional symbol shapes and ambiguous sheet-instance identities need separate qualification. Model interpretation of these questions and broad electrical suitability are unverified."
+  },
+  "licensed_sensor_inspection_030": {
+    "source": "DS18B20, Md Ammar Maniyar (Ampnics), frozen revision c5420f538a77e0af03974031a5ee1c36a5b5e0a1. Previously studied development family.",
+    "task": "Select R1 on the unmodified root schematic, read its marked value and physical peer terminals in the native pane, and check the answer against stock KiCad. The published source includes a README with its license.",
+    "source_schematic_sha256": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a",
+    "original": {
+      "edition": "dbad20b9d3cc4ea1de1826f9195144393a33d11a47514e0e48778a539224cede",
+      "refusal": "The open schematic rules could not be matched to the saved trial project. Restore the saved settings before checking the move.",
+      "launch_to_reply_seconds": 17.916,
+      "through_close_seconds": 44.211
+    },
+    "corrected": {
+      "edition": "3c38210dba53b26d6490e287680cc8bea423cbed83b5ce12fa5ed701ed51d311",
+      "refusal": "The original project has an additional file or open-editor lock (README.md). This checked copy supports one flat project and its license notices.",
+      "launch_to_reply_seconds": 7.278,
+      "through_close_seconds": 32.269
+    },
+    "result": "Both installed versions selected R1. The earlier version stopped at project rules. The next version stopped at external project-copy dependency inspection. Neither dispatched a netlist job, changed copper or schematic content, or produced a terminal result.",
+    "outcome": "Unsupported in this frozen trial. All four KiCad files and the publisher README kept their hashes. No engineering correction by the operator. The proposed protected-copy value edit and separate negative control were unexercised.",
+    "implemented": "Isolated read-only snapshot support for default junctions, cached circle/arc graphics and a single matching root instance. The reader compares legacy project defaults and stock power-symbol semantics. Strict edit/Undo gates remained separate.",
+    "continuation": "Investigate read-only inspection incorrectly depending on eligibility for separate-project export. Preserve this refusal and the original notice. No more attempts under this protocol."
   }
 }

@@ -56,6 +56,7 @@ struct PCB_CAPTURE
     std::string proposedSheet{};
     std::string sourceNotices{};
     std::string selectedResistor{};
+    bool schematicInspectionOnly = false;
 };
 
 struct CHECKED_PCB
@@ -550,7 +551,7 @@ private:
     void UpdateComposer()
     {
         m_request->Enable( m_enabled );
-        m_options->Enable( m_enabled && !m_pid && !( m_hasRouteSelection && m_planVisible ) );
+        m_options->Enable( m_enabled && !m_pid && !( ( m_hasRouteSelection || m_hasResistor ) && m_planVisible ) );
         if( m_indicator ) m_indicator->Enable( m_enabled && !m_pid );
         if( m_useAssistant ) m_useAssistant->Enable( m_enabled && !m_pid );
         if( m_finish )
@@ -1487,7 +1488,7 @@ private:
 
     std::string InspectionCommand() const
     {
-        if( IsSchematic() ) return "Inspect indicator context";
+        if( IsSchematic() ) return m_hasResistor ? "Inspect selected resistor context" : "Inspect indicator context";
         return m_hasRouteSelection ? "Finish gaps on the selected net" : "Move selected left by 0.25 mm";
     }
 
@@ -1505,7 +1506,8 @@ private:
         const auto& revision = captured.revision;
         const auto delimiter = revision.document.rfind( '@' );
         if( delimiter == std::string::npos ) throw std::runtime_error( "missing editor identity" );
-        std::string operation = IsSchematic() ? ( m_phase == "inspect" ? "schematic.resistor.inspect" : "schematic.indicator.insert" )
+        std::string operation = IsSchematic() ? ( ( m_phase == "inspect" || captured.schematicInspectionOnly )
+                                                  ? "schematic.resistor.inspect" : "schematic.indicator.insert" )
                                 : m_command == PCB_NET_INSPECTION ? "pcb.net.inspect"
                                 : m_hasRouteSelection ? "pcb.route.finish_gaps" : "pcb.reference.translate";
         std::string reference = IsSchematic() ? captured.selectedResistor : captured.reference;

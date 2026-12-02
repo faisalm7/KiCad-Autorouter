@@ -278,6 +278,19 @@ class NativeIntent(unittest.TestCase):
             native.receive(ctx, self.text, 'inspect_selected_resistor', {}, inspect_resistor=lambda:reading,
                            local_resistor_read=True)
 
+    def test_inspection_only_sheet_cannot_dispatch_a_model_selected_insertion(self):
+        ctx, measurement = self.selected_resistor()
+        ctx['offered'] = [native.RESISTOR_INFO]
+        contract = native.contract(ctx['offered'])
+        offered = {tool['function']['name'] for tool in contract['tools']}
+        self.assertIn('inspect_selected_resistor', offered)
+        self.assertNotIn('check_indicator', offered)
+        answer = native.receive(ctx, 'Where do the pins of R27 connect?', 'inspect_selected_resistor', {},
+                                inspect_resistor=lambda: measurement)
+        self.assertEqual((answer['status'], answer['parameters'], answer['command']), ('answered', measurement, None))
+        with self.assertRaises(native.IntentError):
+            native.receive(ctx, self.text, 'check_indicator', self.args)
+
     def test_resistor_questions_cannot_insert_move_or_claim_operating_behavior(self):
         ctx, _ = self.selected_resistor()
         no_read = lambda:self.fail('A wrong target, operation or unsupported question must stop before the netlist.')

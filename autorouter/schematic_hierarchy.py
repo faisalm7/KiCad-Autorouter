@@ -81,7 +81,7 @@ def _instance_paths(node, project, fields):
     return result
 
 
-def _definition(node):
+def _definition(node, *, inspected_global_power=None):
     """Prove pin membership from embedded common/unit/style definitions."""
     if len(node) < 2:
         _fail('embedded definition key missing')
@@ -90,8 +90,11 @@ def _definition(node):
     if sx.one(node, 'extends') is not None:
         _fail('inherited embedded definition unsupported')
     power = sx.one(node, 'power')
-    if power not in (None, ['power']):
-        _fail('power definition schema differs')
+    if power is not None:
+        supported = (power == ['power'] if inspected_global_power is None else
+                     key in inspected_global_power and power in (['power'], ['power', 'global']))
+        if not supported:
+            _fail('power definition schema differs')
     blocks = {}; styles = set(); prefixes = set()
     for sub in sx.children(node, 'symbol'):
         if len(sub) < 2:
@@ -233,7 +236,8 @@ def _closure(schematics, root_name, *, read_only_current_flat=False):
     return trees, instances, paths, root_uuid, project
 
 
-def _symbols(trees, instances, paths, root_uuid, project):
+def _symbols(trees, instances, paths, root_uuid, project, *, inspected_global_power=None):
+    """The optional flat inspection supplies separately verified global power definitions."""
     components = {}; powers = []; refs = set()
     definitions_seen = 0; library_pins = 0; placed_units = 0; expanded_pins = 0
     for name, tree in trees.items():
@@ -244,7 +248,7 @@ def _symbols(trees, instances, paths, root_uuid, project):
         for row in lib[1:]:
             if type(row) is not list or not row or row[0] != 'symbol':
                 _fail('embedded library schema differs')
-            definition = _definition(row)
+            definition = _definition(row, inspected_global_power=inspected_global_power)
             definitions_seen += 1; library_pins += len(definition['pins'])
             if definitions_seen > flat.MAX_COMPONENTS or library_pins > flat.MAX_TERMINALS:
                 _fail('embedded definition/terminal census limit')
@@ -280,6 +284,8 @@ def _symbols(trees, instances, paths, root_uuid, project):
                     _fail('expanded source unit/terminal census limit')
                 full = '/' + '/'.join((root_uuid, *instance['ids']))
                 bound = bindings[full]; ref = _ref(bound['reference'])
+                if inspected_global_power is not None and ref != props.get('Reference'):
+                    _fail('placed and root-instance references differ')
                 if bound['unit'] != unit_text:
                     _fail('instance/placed unit differs')
                 footprint = props.get('Footprint')

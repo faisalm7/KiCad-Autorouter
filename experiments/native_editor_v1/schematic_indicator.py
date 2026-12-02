@@ -37,12 +37,22 @@ def object_id(item):
     return fields._uuid(fields._single(item, 'uuid'))
 
 
-def members(tree):
-    fields._only(tree, METADATA | ITEMS)
+def members(tree, *, inspect_junctions=False):
+    item_types = ITEMS | {'junction'} if inspect_junctions else ITEMS
+    fields._only(tree, METADATA | item_types)
     result = {}
     ids = {object_id(tree)}
-    for item in (row for row in tree[1:] if row[0] in ITEMS):
+    for item in (row for row in tree[1:] if row[0] in item_types):
         uid = object_id(item)
+        if item[0] == 'junction':
+            fields._only(item, {'uuid','at','diameter','color'})
+            at = sexpr.one(item, 'at')
+            require(uid != '00000000-0000-0000-0000-000000000000' and at is not None and len(at) == 3
+                    and _dimension(fields._single(item, 'diameter')) == 0
+                    and sexpr.one(item, 'color') == ['color','0','0','0','0'],
+                    'This schematic inspection supports junctions with KiCad’s default diameter and color.')
+            for coordinate in at[1:]:
+                _dimension(coordinate)
         children = [uid, *(object_id(pin) for pin in sexpr.children(item, 'pin'))]
         require(not ids.intersection(children) and len(children) == len(set(children)),
                 'A drawing object or symbol pin has an ambiguous identity.')
@@ -324,10 +334,70 @@ def native_observation(sheet, source, netlist, erc):
 
 RESISTOR_SELECTION = 'Select one annotated, two-pin Device:R resistor on the supported root sheet.'
 RESISTOR_GRAPH = 'KiCad could not verify both resistor pins and their complete connections on this sheet.'
+POWER_READ = 'Resistor inspection supports stock one-pin global GND and VDD symbols. This sheet contains another power-symbol form.'
+POWER_LIBRARY_SHA256 = 'dfd086b4029e347d7a0041744b684ba8dda351ba8d8f7838cc0cbaeb06c87b54'
 
 
 def _local_text(value, limit):
     return type(value) is str and bool(value) and value == value.strip() and value.isprintable() and len(value.encode()) <= limit
+
+
+def _global_power_definitions(libraries):
+    """Recognize only the electrical definitions shared by stock GND/VDD and their legacy caches."""
+    approved = set()
+    for key, definition in libraries.items():
+        marker = sexpr.one(definition, 'power')
+        if marker is None and not key.startswith('power:'):
+            continue
+        require(key in ('power:GND','power:VDD') and marker in (['power'], ['power','global']), POWER_READ)
+        name = key.split(':')[1]
+        fields._only(definition, {'power','pin_numbers','pin_names','exclude_from_sim','in_bom','on_board',
+                                  'in_pos_files','duplicate_pin_numbers_are_jumpers','property','symbol',
+                                  'embedded_fonts'}, start=2)
+        props = fields._properties(definition)
+        require(props.get('Reference') == '#PWR' and props.get('Value') == name and props.get('Footprint') == '', POWER_READ)
+        units = sexpr.children(definition, 'symbol')
+        for unit in units:
+            require(fields._atom(unit[1], 'unit') in (name+'_0_1', name+'_1_1'), POWER_READ)
+            fields._only(unit, {'polyline','pin'}, start=2)
+        pins = [(fields._atom(unit[1], 'unit'), pin) for unit in units for pin in sexpr.children(unit, 'pin')]
+        require(len(pins) == 1 and pins[0][0] == name+'_1_1', POWER_READ)
+        pin = pins[0][1]
+        fields._only(pin, {'at','length','number','name'}, start=3)
+        pin_name, pin_number = sexpr.one(pin, 'name'), sexpr.one(pin, 'number')
+        require(pin[:3] == ['pin','power_in','line'] and fields._single(pin,'length') == '0'
+                and sexpr.one(pin,'at') == ['at','0','0','270' if name == 'GND' else '90']
+                and pin_name and len(pin_name) >= 2 and fields._atom(pin_name[1],'pin name') in ('', '~')
+                and pin_number and len(pin_number) >= 2 and fields._atom(pin_number[1],'pin') == '1', POWER_READ)
+        fields._only(pin_name, {'effects'}, start=2)
+        approved.add(key)
+    return approved
+
+
+def _resistor_parts(closure, items, libraries, document):
+    root = closure[3]
+    power = _global_power_definitions(libraries)
+    project_names = set()
+    for symbol in (item for item in items.values() if item[0] == 'symbol'):
+        group = sexpr.one(symbol, 'instances')
+        project = sexpr.one(group, 'project') if group else None
+        require(project is not None and len(group) == 2 and len(project) == 3, RESISTOR_SELECTION)
+        project_names.add(fields._atom(project[1], 'instance project'))
+        lib_id = fields._single(symbol, 'lib_id')
+        if lib_id in power:
+            props = fields._properties(symbol)
+            require(sexpr.one(symbol, 'lib_name') is None and fields._single(symbol,'unit') == '1'
+                    and re.fullmatch(r'#PWR[0-9]{1,6}', props.get('Reference',''))
+                    and int(props['Reference'][4:]) > 0
+                    and props.get('Value') == lib_id.split(':')[1] and props.get('Footprint') == '', POWER_READ)
+    require(project_names in ({document.stem}, {''}),
+            'The placed symbols must identify the same saved project and root sheet.')
+    # The native exporter indexes this root by UUID. A sole blank project name is
+    # meaningful only with the exact root path, unit and placed reference on every symbol.
+    parts, virtual = hierarchy._symbols(*closure[:4], project_names.pop(), inspected_global_power=power)
+    for binding in virtual:
+        require(binding['path'] == '/'+root and fields._single(items[binding['uuid']], 'lib_id') in power, POWER_READ)
+    return parts, power
 
 
 def _resistor_context(sheet, document, target, reference):
@@ -337,10 +407,15 @@ def _resistor_context(sheet, document, target, reference):
         closure = hierarchy._closure({document.name: sheet}, document.name, read_only_current_flat=True)
         tree = closure[0][document.name]
         require(fields._single(tree, 'version') == '20260306' and not sexpr.children(tree, 'sheet'), RESISTOR_SELECTION)
-        items, libraries, _ = members(tree)
-        parts, power = hierarchy._symbols(*closure)
+        sheets = sexpr.one(tree,'sheet_instances')
+        if sheets is not None:
+            path = sexpr.one(sheets,'path')
+            require(len(sheets) == 2 and path and len(path) == 3 and fields._atom(path[1],'sheet') == '/'
+                    and re.fullmatch('[1-9][0-9]{0,3}', fields._single(path,'page')), RESISTOR_SELECTION)
+        items, libraries, _ = members(tree, inspect_junctions=True)
+        parts, power = _resistor_parts(closure, items, libraries, document)
         part = parts.get(reference)
-        require(part and not power and part['lib_id'] == 'Device:R' and not part['alias']
+        require(part and part['lib_id'] == 'Device:R' and not part['alias']
                 and set(part['units']) == {1} and part['definition']['units'] == {1: {'1', '2'}}, RESISTOR_SELECTION)
         require(all(pin[1] == 'passive' for unit in sexpr.children(libraries['Device:R'], 'symbol')
                     for pin in sexpr.children(unit, 'pin')), RESISTOR_SELECTION)
@@ -351,7 +426,7 @@ def _resistor_context(sheet, document, target, reference):
         require(placed[0] == 'symbol' and properties['Reference'] == reference and target == signature, RESISTOR_SELECTION)
         value = properties['Value']
         require(_local_text(value, 64), 'The selected resistor needs a short, readable Value field.')
-        return value, parts, closure[1]
+        return value, parts, closure[1], power
     except native_action.SelectionRefusal:
         raise
     except (TypeError, KeyError, ValueError, AttributeError, RecursionError, IndexError):
@@ -396,7 +471,12 @@ def inspect_resistor(job, files, document, captured, target, reference, *, cli, 
     from .installed_worker import schematic_files
     job, document, cli = map(provenance.canonical, (job, document, cli))
     worker.private_dir(job)
-    value, parts, instances = _resistor_context(captured, document, target, reference)
+    value, parts, instances, power = _resistor_context(captured, document, target, reference)
+    stock_pins = {}
+    if power:
+        _, sources = pcb_label_validation.shipped_library_files(cli.parents[1]/'SharedSupport', 'sym-lib-table', power)
+        require(set(sources) == {'symbols/power.kicad_sym'}, POWER_READ)
+        stock_pins[sources['symbols/power.kicad_sym']] = (512*1024, POWER_LIBRARY_SHA256)
 
     def fresh():
         require(not os.path.lexists(job/'cancel') and current() is not False, 'The resistor inspection stopped.')
@@ -406,6 +486,8 @@ def inspect_resistor(job, files, document, captured, target, reference, *, cli, 
             actual.pop(view, None)
         require(actual == files and provenance.read_bytes(job/'snapshot.kicad_sch', worker.SHEET_LIMIT) == captured,
                 'The source project or captured sheet changed. Inspect the current resistor again.')
+        require(all(provenance.file_digest(p, limit)[0] == expected for p,(limit,expected) in stock_pins.items()),
+                'The stock KiCad power-symbol library changed. Reopen a verified installation before inspecting this sheet.')
     fresh()
     try:
         tools = worker.signed_tools(cli)
@@ -424,6 +506,7 @@ def inspect_resistor(job, files, document, captured, target, reference, *, cli, 
     fresh()
     if evidence_pins is not None:
         evidence_pins[report] = (worker.OUTPUT_LIMIT, expected)
+        evidence_pins.update(stock_pins)
     return checked['observation']
 
 

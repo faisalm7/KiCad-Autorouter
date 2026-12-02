@@ -347,17 +347,23 @@ inline SAVED_PROJECT SavedProject( const ROOT& aRoot )
 // formatter would Store() its parameters and nested settings back into the editor.
 // The comparison object never has a settings manager, project owner, file load or save.
 inline void CheckRules( const SCHEMATIC& aSchematic, const nlohmann::json& aSaved,
-                        const std::string& aRootUuid = SHEET_ID )
+                        const std::string& aRootUuid = SHEET_ID, bool* aInspectionOnly = nullptr )
 {
-    const CAPTURE_CHECKS check( "The open schematic rules could not be matched to the saved trial project. "
-                                "Restore the saved settings before checking the move." );
+    const CAPTURE_CHECKS check( aInspectionOnly ? "Copperpath could not match this project's saved settings to the open sheet. Use KiCad’s Highlight Net to trace the pins directly."
+                                                : "The open schematic settings could not be matched to the saved project. Check its settings before proposing a change." );
     PROJECT_FILE expected( wxS( "owned-placement-ordinary.kicad_pro" ) );
     expected.SetReadOnly( true );
     for( const auto& [key, value] : aSaved.items() )
         expected.Set<nlohmann::json>( key, value );
     expected.Load();
     check.Require( expected.m_NetSettings->LoadFromFile(), "baseline.net_settings" );
-    check.Require( expected.m_ComponentClassSettings->LoadFromFile(), "baseline.component_classes" );
+    const bool classSettings = expected.m_ComponentClassSettings->LoadFromFile();
+    // Older projects omit this block. The stock nested loader has still loaded its defaults.
+    // All live assignments are compared below. This compatibility path cannot authorize edits.
+    if( !classSettings && aInspectionOnly && !aSaved.contains( "component_class_settings" ) )
+        *aInspectionOnly = true;
+    else
+        check.Require( classSettings, "baseline.component_classes" );
 
     // NESTED_SETTINGS::LoadFromFile reads only the supplied parent's in-memory JSON.
     // The authenticated fixture omits "erc" and its schematic block predates the
@@ -379,13 +385,31 @@ inline void CheckRules( const SCHEMATIC& aSchematic, const nlohmann::json& aSave
     const auto& storedSheets = expected.GetTopLevelSheets();
     check.Require( erc && sch && classes && nets, "rules.settings_available" );
     check.Require( !project.m_BoardSettings, "rules.board_editor_settings_present" );
-    check.Require( storedSheets.size() == 1, "baseline.root_count" );
-    check.Equal( "project.root_count", storedSheets.size(), sheets.size() );
-    check.Equal( "project.root_file", storedSheets.front().filename, sheets.front().filename );
-    check.Equal( "project.root_name", storedSheets.front().name, sheets.front().name );
-    check.Require( sheets.front().uuid == storedSheets.front().uuid
-                   || ( storedSheets.front().uuid == niluuid && sheets.front().uuid.AsStdString() == aRootUuid ),
-                   "project.root_uuid" );
+    if( aInspectionOnly && storedSheets.empty() && aSaved.contains( "schematic" )
+        && aSaved.at( "schematic" ).is_object() && !aSaved.at( "schematic" ).contains( "top_level_sheets" ) )
+    {
+        // PROJECT_FILE::LoadFromFile names a legacy single root after its project. Our comparison
+        // object deliberately has no live PROJECT owner. Authenticate the old root as well.
+        const auto name = aSchematic.Project().GetProjectName();
+        check.Require( aSaved.contains( "sheets" ) && aSaved.at( "sheets" ).is_array()
+                       && aSaved.at( "sheets" ).size() == 1, "legacy.root_count" );
+        const auto& old = aSaved.at( "sheets" ).front();
+        check.Require( old.is_array() && old.size() == 2 && old.at(0) == aRootUuid && old.at(1).is_string()
+                       && sheets.size() == 1 && sheets.front().filename == name + wxS( ".kicad_sch" )
+                       && sheets.front().name == name && ( sheets.front().uuid == niluuid
+                               || sheets.front().uuid.AsStdString() == aRootUuid ), "legacy.root_identity" );
+        *aInspectionOnly = true;
+    }
+    else
+    {
+        check.Require( storedSheets.size() == 1, "baseline.root_count" );
+        check.Equal( "project.root_count", storedSheets.size(), sheets.size() );
+        check.Equal( "project.root_file", storedSheets.front().filename, sheets.front().filename );
+        check.Equal( "project.root_name", storedSheets.front().name, sheets.front().name );
+        check.Require( sheets.front().uuid == storedSheets.front().uuid
+                       || ( storedSheets.front().uuid == niluuid && sheets.front().uuid.AsStdString() == aRootUuid ),
+                       "project.root_uuid" );
+    }
     check.Equal( "project.text_variables", expected.m_TextVars, project.m_TextVars );
     check.Equal( "project.bus_aliases", expected.m_BusAliases, project.m_BusAliases );
     check.Equal( "project.legacy_lib_dir", expected.m_LegacyLibDir, project.m_LegacyLibDir );
