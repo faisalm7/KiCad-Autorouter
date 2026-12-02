@@ -312,7 +312,9 @@ def start(selection=None, *, blank=False, controlled_replies=None):
             # Keep the original identity with the native publisher. Model context
             # and the engineering worker only receive the private working document.
             env['COPPERPATH_NATIVE_SCHEMATIC_ORIGINAL'] = str(original)
-        if not blank and selection is None:
+        # Fit the initial view to the drawing on the exact working sheet.
+        # KiCad uses the page for an empty sheet and owns subsequent zoom commands.
+        if not blank:
             env['COPPERPATH_NATIVE_EXAMPLE_VIEW']=str(document)
         env['COPPERPATH_NATIVE_OPERATION']='schematic.reference.translate'
     clean_env={k:v for k,v in env.items() if k in ('USER','LANG','LC_ALL','HOME','PATH','TMPDIR')}

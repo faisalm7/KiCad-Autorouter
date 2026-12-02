@@ -1277,5 +1277,32 @@
     "limits": "No fresh electrical simulation, physical test, candidate, or live model call. No third netlist or whole-sheet byte comparison after Undo. The stock full-sheet view left the small circuit hard to read at laptop size.",
     "request_count": 0,
     "cost_usd": 0
+  },
+  "opening_circuit_view": {
+    "edition": "0839d722649f4fe3454221af7095c9035ed70a2ead842771f5fb7b84517c65ff",
+    "scope": "Open the unchanged licensed DS18B20 in the installed application. Reuse the qualified native opening action on the exact privately opened sheet. Both signed native editor modules and the engineering workers were reused.",
+    "window_points": [
+      1160,
+      720
+    ],
+    "original_wiring_width_px": 140,
+    "initial_wiring_width_px": 484,
+    "returned_page_width_px": 140,
+    "returned_circuit_width_px": 484,
+    "navigation": [
+      "Open the saved root schematic",
+      "Select the R1 symbol body",
+      "View → Zoom to Fit",
+      "View → Zoom to All Objects",
+      "Close the working session"
+    ],
+    "stock_view_wait_seconds": [
+      0.783,
+      0.754
+    ],
+    "entire_walkthrough_seconds": 37.924,
+    "observations": "The right-hand conversation and R1 selection survived both view commands. No zoom was required to identify R1 initially. No CAD correction, engineering job or model request occurred. The same five original file hashes matched at normal close.",
+    "automation": "The observer first tried to activate the process before macOS registered its window. The ordinary composer exposed one text area without the test-only accessibility description. The same running editor was observed after matching its actual Message label. Timing includes both observer delays.",
+    "limits": "One installed Mac at laptop size. The drawing span was measured from rendered stock KiCad wires on this design. The existing native action ignores the page border and includes all actual sheet objects; remote annotations can still affect framing."
   }
 }
