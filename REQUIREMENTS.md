@@ -1,6 +1,6 @@
 # Requirements and release gates
 
-**Ground schematic answers in the open design.** An actual R1 selection, current sheet snapshot and isolated stock KiCad netlist produced the marked value and physical terminals in the native pane. A different reference prompted clarification. The installed controlled response to a request to change R1 offered no insertion. The first supported scope is a standard two-pin resistor on a flat sheet. Physical operation and live model interpretation remain unverified. [Installed evidence](evidence/native-assistant-circuit-001.json)
+**Ground schematic answers in the open design.** Two flat schematics have installed readings for a selected two-pin resistor. On the licensed DS18B20 sheet the answer followed an unsaved Value change, matched five peer terminals on the original PCB and kept all five source files intact. An offline attempt to insert a circuit in the read-only session stayed blocked. General electrical interpretation and the native live-model follow-up require separate evidence. [Installed results](evidence/native-assistant-circuit-001.json)
 
 **Ground route explanations in native evidence.** Ordinary findings and one controlled in-editor conversation recovered the implicated crossing and candidate clearance from stock KiCad. Separate checks refused changed receipts, geometry and selections. A real hosted model choosing this read-only tool remains untested. [Observation and scope](evidence/native-indicator-practice-board-001.json)
 

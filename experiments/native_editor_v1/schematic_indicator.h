@@ -637,13 +637,12 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         PCB_CAPTURE captured{ {root.Identity(),selection,std::move(*live),saved.dump(),request},
                               "Schematic sheet", {0,0} };
         captured.selectedResistor = resistor.ToStdString( wxConvUTF8 );
-        captured.schematicInspectionOnly = inspectionOnly;
         const std::filesystem::path working( root.document.ToStdString( wxConvUTF8 ) );
         try
         {
             const auto original = SCHEMATIC_PROJECT_COPY::ExternalSheet( working );
             captured.sourceNotices = SCHEMATIC_PROJECT_COPY::NoticeIdentity(
-                    SCHEMATIC_PROJECT_COPY::OriginalNotices( original, saved ) );
+                    SCHEMATIC_PROJECT_COPY::OriginalNotices( original, saved, resistorRequest ? &inspectionOnly : nullptr ) );
             if( !inspecting )
             {
                 SCHEMATIC_PROJECT_COPY::FD files( open( working.parent_path().c_str(),
@@ -656,6 +655,7 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         {
             throw CAPTURE_REFUSAL( error.what() );
         }
+        captured.schematicInspectionOnly = inspectionOnly;
         json context{
             {"operation",inspectionOnly ? "schematic.resistor.inspect" : "schematic.indicator.insert"},{"document",root.document.ToStdString(wxConvUTF8)},
             {"instance",root.Identity()},{"sheet_uuid",sheet},{"project",frame.Schematic().Project().GetProjectName().ToStdString(wxConvUTF8)},

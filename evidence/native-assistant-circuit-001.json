@@ -1245,5 +1245,37 @@
     "outcome": "Unsupported in this frozen trial. All four KiCad files and the publisher README kept their hashes. No engineering correction by the operator. The proposed protected-copy value edit and separate negative control were unexercised.",
     "implemented": "Isolated read-only snapshot support for default junctions, cached circle/arc graphics and a single matching root instance. The reader compares legacy project defaults and stock power-symbol semantics. Strict edit/Undo gates remained separate.",
     "continuation": "Investigate read-only inspection incorrectly depending on eligibility for separate-project export. Preserve this refusal and the original notice. No more attempts under this protocol."
+  },
+  "licensed_sensor_inspection_031": {
+    "edition": "1f091ee635b34cf87c91336cdeadff8ef732d9ad1848e903487179bb80d9b449",
+    "task": "Read R1 at both ends on the unchanged DS18B20 root sheet. This is a prospectively corrected read-only task on the previously studied MIT-licensed Ampnics development design. Both earlier admission failures remain in the 030 entry.",
+    "first_selection": "Select the resistor body. Resistor details reads the current Value and the count of other terminals on each net. Show findings lists each peer inside the pane.",
+    "physical_terminals": {
+      "1": [
+        "VDD",
+        "C1.1",
+        "J1.1",
+        "U1.3"
+      ],
+      "2": [
+        "/SIG",
+        "J1.2",
+        "U1.2"
+      ]
+    },
+    "marked_value_on_disk": "4K7",
+    "temporary_unsaved_value": "5K1",
+    "read_seconds": [
+      1.502,
+      1.5
+    ],
+    "launch_to_first_answer_seconds": 8.466,
+    "entire_observed_session_seconds": 222.18,
+    "identity_and_connectivity": "Independent comparison of both stock KiCad netlists and the original PCB pad assignments, root and selected UUIDs, symbol, wire, label and junction identities. Both readings matched the appropriate live Value. All five original file hashes matched after close.",
+    "read_only_refusal": "A deliberately wrong tool choice from the offline test transport stopped before candidate generation. The adjacent README was never opened by the production reader. Strict export, source hashes, locks, ambiguous links and other sidecar restrictions remain in force.",
+    "operator": "No CAD correction was needed for the reading. A deliberate edit in the private session tested freshness. KiCad offered Undo Edit Value Field. The close observer timed out while the stock save prompt waited for Discard Changes. Explicit discard closed the session normally.",
+    "limits": "No fresh electrical simulation, physical test, candidate, or live model call. No third netlist or whole-sheet byte comparison after Undo. The stock full-sheet view left the small circuit hard to read at laptop size.",
+    "request_count": 0,
+    "cost_usd": 0
   }
 }

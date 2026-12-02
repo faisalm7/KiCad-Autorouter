@@ -12,7 +12,7 @@ Copperpath keeps one editor per Finder session. If you open a second project, th
 
 ## Use the conversation
 
-In the Schematic Editor, select the body of a standard two-pin resistor and choose **Resistor details**. The reply shows the Value printed on the sheet and the component pins connected to each end. **Show findings** keeps the answer beside the drawing. Choosing another component marks the old reading as earlier. To change an existing resistor, use its KiCad **Symbol Properties**. **Indicator…** previews a separate circuit. [Supported example and limits](../evidence/native-assistant-circuit-001.json)
+In the Schematic Editor, select the body of a standard two-pin resistor and choose **Resistor details**. The reply reads the current Value, including an unsaved edit. **Show findings** lists the component pins connected to each end. Selecting a different component or editing the sheet marks the previous reading as earlier. On a supported flat project with an adjacent README, this action can read the pins without opening the document. Use KiCad **Symbol Properties** to change an existing resistor. **Indicator…** previews a separate circuit on eligible designs. [Supported examples and limits](../evidence/native-assistant-circuit-001.json)
 
 Select a pad or straight track and choose **Net details** to read its net’s drawn widths without a model. You can then ask to finish its gap using the width just shown. Copperpath checks the new copper against that width and the project rules before offering **Apply copper**. If the net has several widths, specify the one to use. If you change selection or another result supersedes the reading, choose **Net details** again.
 

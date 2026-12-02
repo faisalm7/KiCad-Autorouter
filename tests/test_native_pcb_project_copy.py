@@ -1,6 +1,7 @@
 """Real macOS directory publication controls. The native editor qualifies PCB reserialization."""
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -33,10 +34,16 @@ int main(int argc, char** argv)
         }
         const fs::path source = argv[2], choice = argv[3], capture = argv[4];
 #ifdef TEST_SCHEMATIC_COPY
-        if (mode == "sheet") {
+        if (mode == "sheet" || mode == "inspect-sheet") {
             namespace sheet = COPPERPATH_NATIVE::SCHEMATIC_PROJECT_COPY;
             nlohmann::json pins;
             std::cin >> pins;
+            if (mode == "inspect-sheet") {
+                bool readOnly = false;
+                const auto notices = sheet::OriginalNotices(source, pins, &readOnly);
+                std::cout << nlohmann::json{{"read_only", readOnly}, {"notices", notices}};
+                return 0;
+            }
             FD input(open(source.parent_path().c_str(), O_RDONLY | O_DIRECTORY));
             FD editor(open(capture.parent_path().c_str(), O_RDONLY | O_DIRECTORY));
             auto files = sheet::PinnedFiles(input.fd, pins);
@@ -230,6 +237,44 @@ class CompleteProjectCopy(unittest.TestCase):
         notice.symlink_to(self.manual)
         self.assertNotEqual(deliver(refused).returncode, 0)
         self.assertEqual(list(refused.iterdir()), [])
+
+    def test_schematic_read_ignores_document_contents_without_granting_copy_authority(self):
+        if not self.has_schematic_headers:
+            self.skipTest('Requires the JSON headers from the pinned KiCad source.')
+        origin = self.root / 'Read-only schematic'
+        origin.mkdir()
+        sheet = origin / 'Sensor.kicad_sch'
+        project = sheet.with_suffix('.kicad_pro')
+        sheet.write_bytes(b'opening sheet')
+        project.write_bytes(b'original rules')
+        pins = {p.name: sha256(p.read_bytes()).hexdigest() for p in (sheet, project)}
+
+        def check(mode='inspect-sheet'):
+            return subprocess.run([self.exe, mode, sheet, self.parent, self.manual], input=json.dumps(pins),
+                                  capture_output=True, text=True, timeout=5)
+
+        self.assertEqual(json.loads(check().stdout), {'read_only': False, 'notices': {}})
+        readme = origin / 'README.md'
+        with os.fdopen(os.open(readme, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0), 'wb') as stream:
+            stream.write(b'private project documentation')
+        self.assertEqual(json.loads(check().stdout), {'read_only': True, 'notices': {}})
+        self.assertNotEqual(check('sheet').returncode, 0)
+        self.assertEqual(list(self.parent.iterdir()), [])
+        for unknown in ('~Sensor.kicad_sch.lck', 'Sensor.kicad_dru', 'sym-lib-table'):
+            with self.subTest(unknown=unknown):
+                entry = origin / unknown
+                entry.touch()
+                self.assertNotEqual(check().returncode, 0)
+                entry.unlink()
+        readme.unlink()
+        readme.symlink_to(project)
+        self.assertNotEqual(check().returncode, 0)
+        readme.unlink()
+        os.link(project, readme)
+        self.assertNotEqual(check().returncode, 0)
+        readme.unlink()
+        project.write_bytes(b'changed rules')
+        self.assertNotEqual(check().returncode, 0)
 
     def test_frozen_publisher_population_when_available(self):
         fixture = ROOT / '.data/expansion010/push-button-led'

@@ -1,6 +1,6 @@
 # Current state
 
-**Sensor schematic admission.** Both installed checks recognized R1 on the unchanged DS18B20. The first stopped at legacy project settings. The corrected reader reached a separate-project check that refused the publisher’s README. Neither produced a terminal reading. All five source files were preserved. [Frozen trial and timing](evidence/native-assistant-circuit-001.json)
+**Read the live sensor schematic.** On the unchanged DS18B20 design, select R1 and choose **Resistor details**. The native pane read its 4K7 value and showed its connections to C1, J1 and U1. An unsaved edit to 5K1 appeared in a fresh reading. Both reads took 1.50 s and matched the original PCB pad assignments. All five source files were preserved. The earlier legacy-settings and README refusals remain recorded. [Installed task and limits](evidence/native-assistant-circuit-001.json)
 
 **Inspect the resistor on the open schematic.** Select its body and choose **Resistor details**. On the indicator sheet the pane read R1’s marked value of 3.3k and showed its two connections to J1 and D1 in 1.32 seconds. An offline conversation gave the same result and asked for clarification when the request named R7. A corrected installed check directed edits of an existing part to KiCad’s Symbol Properties without offering to insert a circuit. [Measured results and earlier scope error](evidence/native-assistant-circuit-001.json)
 

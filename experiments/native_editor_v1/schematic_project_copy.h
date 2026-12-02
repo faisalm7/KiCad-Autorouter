@@ -58,7 +58,7 @@ inline FILES PinnedFiles( int directory, const json& pins )
 // Only copy files belonging to this design. Keep a directly accompanying
 // licence/notice verbatim; another board, local library or opaque sidecar
 // needs its own dependency check, even when the private importer omitted it.
-inline FILES OriginalNotices( const fs::path& original, const json& pins )
+inline FILES OriginalNotices( const fs::path& original, const json& pins, bool* inspectionOnly = nullptr )
 {
     if( original.empty() )
         return {};
@@ -77,11 +77,23 @@ inline FILES OriginalNotices( const fs::path& original, const json& pins )
     static const std::set<std::string> notices{
         "LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "LICENCE.md", "LICENCE.txt",
         "COPYING", "COPYING.md", "COPYING.txt", "NOTICE", "NOTICE.md", "NOTICE.txt" };
+    static const std::set<std::string> readmes{ "README", "README.md", "README.txt", "README.rst" };
     FILES result;
     for( const auto& name : members )
     {
         if( pins.contains( name ) )
             continue;
+        // An adjacent document supplies neither connectivity nor engineering authority. Its
+        // contents stay private. Publishing still requires the original strict dependency check.
+        if( inspectionOnly && readmes.count( name ) )
+        {
+            struct stat file{};
+            Require( fstatat( directory.fd, name.c_str(), &file, AT_SYMLINK_NOFOLLOW ) == 0
+                     && S_ISREG( file.st_mode ) && file.st_nlink == 1,
+                     "This source has an ambiguous README entry. Inspect its connections directly in KiCad." );
+            *inspectionOnly = true;
+            continue;
+        }
         if( name == ".DS_Store" )
         {
             struct stat metadata{};
