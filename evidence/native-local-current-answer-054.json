@@ -1,0 +1,64 @@
+{
+  "deployment": {
+    "latest_attempt": {
+      "available_ram_bytes": 3526836224,
+      "free_disk_bytes": 117331701760,
+      "installation_started": false,
+      "load": 10.142578125,
+      "load_limit": 8,
+      "memory_pressure": "normal",
+      "required_free_disk_bytes": 4294967296
+    },
+    "previous_installation_verified": "ad88383c4c426b541f8549b859ddbbe2af8867ac6e5a69dd1cdcd8b064887bb4",
+    "separate_pilot_verified": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61",
+    "status": "Both modules compiled. Installation and both on-screen qualification roles await native admission."
+  },
+  "earlier_failure": {
+    "correction": "Read the recorded hash as the expected string type before comparison.",
+    "error": "Ambiguous comparison of std::string and JSON in the source-identity check.",
+    "exit_code": 1,
+    "source_commit": "227c86a85c7092f99e275dda3e815f4f4151d642",
+    "stage": "Schematic Editor compile"
+  },
+  "earlier_interaction": {
+    "answer": "1.8 mA",
+    "answer_through_readback_seconds": 6.756,
+    "calculated_upper_ua": 1607,
+    "checked_resistor_ohms": 3300,
+    "disabled_erc_checks": 4,
+    "edition_sha256": "ad88383c4c426b541f8549b859ddbbe2af8867ac6e5a69dd1cdcd8b064887bb4",
+    "evidence": "native-schematic-current-question-053.json",
+    "inherited_erc_warnings": 12
+  },
+  "implementation": {
+    "modules": {
+      "eeschema": {
+        "bytes": 36295760,
+        "module_sha256": "4f2d1e5be3ce2b31a662a749fe946a434499b65ab920a5e14fa62cf3db614122",
+        "plan_sha256": "aae8a2d30f31a331b467376fa9504fa7e8d34ad5f0e449a440afa64dbd906570"
+      },
+      "pcbnew": {
+        "bytes": 46509920,
+        "module_sha256": "14467eef7fb4658a8e043ce3d7e88fd31c1db165f63892c9e914190cf4902536",
+        "plan_sha256": "51b9577b92bf6887795924ed1f67d13a2fd72d9efc2821070cda89f91d30de53"
+      }
+    },
+    "source_commit": "26fe8d3e8eaa0c9e8a358418d747bd2453b9c204",
+    "source_files": {
+      "experiments/native_editor_v1/assistant_job.py": "c852c4bdb4175659b4c798e0a40964c44ac10792ce8643beb8e19a6972ba09a1",
+      "experiments/native_editor_v1/native_intent.py": "4eb109e9acab1243923e344468bb6ebfd926610dff3a6d8dc9b6b3cdb330fbff",
+      "experiments/native_editor_v1/pcb_move_review.h": "58686f99e98255586f5892b8b6cabb40e69b139aae3829f8d54d74d6f7770b99"
+    },
+    "worker_controls": "101 affected worker, intent, circuit and runner controls passed on the notice-bound workers. Both Python workers match the compiled-source checkpoint."
+  },
+  "installed_acceptance": [
+    "With only the first recorded assistant choice available, answer the maximum-current question with 1.8 mA. Expect one local check of the occupied sheet, full findings and explicit Add indicator. A later prose request must offer its own disclosure bound to the engineering result.",
+    "On an owned copy, change the project notice after the question. Expect no preview for the numeric answer and no retained prior rail on a later fully worded answer. Keep both originals and the zero-call boundary."
+  ],
+  "limits": "The 054 screen roles have no result. The preserved 037 paid two-turn pilot requires its separate owner decision. No new physical, platform or independent engineer evidence.",
+  "new_api_cost_usd": "0",
+  "new_model_attempts": 0,
+  "platform": "Apple silicon Mac, paired KiCad 10.0.8 qualification editors",
+  "schema": "copperpath.native-local-current-answer/1",
+  "scope": "An immediately preceding verified question for a maximum indicator current can send one complete quantity to local engineering. A fresh checked preview still needs explicit design approval."
+}
