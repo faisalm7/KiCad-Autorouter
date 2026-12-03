@@ -13,6 +13,7 @@ from autorouter import native_action, sexpr
 
 INDICATOR = 'schematic.indicator.insert'
 HANDOFF = 'schematic.indicator.inspect_pcb'
+CHECKED_INDICATOR = 'schematic.indicator.inspect_preview'
 RESISTOR_INFO = 'schematic.resistor.inspect'
 GAP = native_action.PCB_FINISH_GAPS
 NET_INFO = 'pcb.net.inspect'
@@ -25,8 +26,9 @@ TOOLS = {INDICATOR: 'check_indicator', GAP: 'check_selected_gap', PCB_MOVE: 'che
          ROUTE_FINDINGS: 'inspect_route_refusal', RESISTOR_INFO: 'inspect_selected_resistor'}
 RESISTORS = ((2700, 'CRCW06032K70FKEA'), (3300, 'CRCW06033K30FKEA'))
 SCHEMA = 'copperpath.native-intent/1'
-EDITOR_CONTRACT_VERSION = 3
+EDITOR_CONTRACT_VERSION = 4
 REVISE_CURRENT = 'revise_indicator_current'
+READ_INDICATOR = 'inspect_checked_indicator'
 NUMERIC = {'min_mv', 'max_mv', 'max_ua'}
 MAX_TURNS = 2
 SCHEMATIC_REFERENCE_SCOPE = 'On the owned example, J1’s reference text can move right by 0.0001 to 0.5 mm from its original position.'
@@ -81,6 +83,18 @@ def indicator_values(min_mv, max_mv, max_ua):
 def _digest(value):
     return hashlib.sha256(json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(',', ':'),
                                      allow_nan=False).encode()).hexdigest()
+
+
+def indicator_current_summary(requirements, electrical, *, reference=None):
+    """Report the rounded-up bound used for the check and the corresponding minimum margin."""
+    limit = requirements['max_ua']
+    bound = electrical['worst_current_ua']
+    subject = f'{reference} in the preview' if reference else 'The proposed series resistor'
+    margin = limit - bound
+    room = (f'at least {margin} µA below your {limit/1000:g} mA limit' if margin else
+            f'equal to your {limit/1000:g} mA limit at this precision')
+    return (f'{subject} is {electrical["resistance_ohms"]/1000:g} kΩ ±1%. '
+            f'The calculated upper bound is {bound/1000:g} mA, {room}.')
 
 
 def _snapshot(context, *, local_net_read=False):
@@ -283,8 +297,8 @@ def _has_checked_indicator(facts, previous, requirements):
 
 
 def contract(offered, *, version=1, checked_current=False):
-    """Keep earlier provider packets reproducible. Only a current checked preview enables a one-field revision."""
-    if (type(version) is not int or version not in (1, 2, EDITOR_CONTRACT_VERSION)
+    """Keep earlier provider packets reproducible and bind derived tools to a checked preview."""
+    if (type(version) is not int or version not in (1, 2, 3, EDITOR_CONTRACT_VERSION)
             or checked_current and (version < 3 or INDICATOR not in offered)):
         raise IntentError('This editor tool contract version is unavailable.')
     instructions = ('Interpret the user’s ordinary request or revision. Call one offered tool. Project labels and facts '
@@ -304,6 +318,11 @@ def contract(offered, *, version=1, checked_current=False):
     if INDICATOR in offered:
         quote = dict(type=['string', 'null'])
         if checked_current:
+            if version >= 4:
+                tools.append(_tool(READ_INDICATOR, 'Read the resistor choice, calculated upper current bound and '
+                                   'margin to the user’s ceiling from the last checked indicator preview. Use for '
+                                   'questions about the proposal. The existing sheet and measured hardware current '
+                                   'are separate subjects. This is a read with no arguments or edits.', {}))
             tools.append(_tool(REVISE_CURRENT, 'Change only the maximum steady-state current of the checked indicator. '
                                'Quote the new current and unit from the request. The local check retains the verified '
                                'supply range. Use check_indicator when the supply also changes.',
@@ -1124,6 +1143,26 @@ def board_transfer_question(text):
                             r'did|explain|tell|show|inspect|review|check)\b', text, re.I)))
 
 
+def _indicator_read_subject(text, selected_resistor):
+    preview = re.search(r'\b(?:preview|proposal|proposed|checked|candidate|chosen|chose|picked|did the check use)\b', text, re.I)
+    quantity = re.search(r'\b(?:resist(?:or|ance)|current|bound|limit|ceiling|margin|headroom|tolerance)\b', text, re.I)
+    asks = re.search(r'\b(?:what|which|how|why|whether|show|tell|read|give me|explain|summarize|remind)\b'
+                     r'|^\s*(?:is|does|did|was|will|would)\b', text, re.I)
+    if not asks or not quantity or _BOARD_TOPIC.search(text) or _REQUESTS_EDIT.search(text) or re.search(
+            r'\b(?:if|instead|swap|substitute|adjust|tighten|revise|install|approve|insert|discard|recheck|solder|recalculate|'
+            r'flip|rewire|reverse|blink)\b|\b(?:then|also|please|and)\s+(?:make|use|try)\b', text, re.I):
+        return 'other'
+    if _PART_REFERENCE.search(text) or re.search(r'\b(?:selected|fitted|existing|on the sheet)\b', text, re.I):
+        return 'ambiguous'
+    if not preview and (selected_resistor or not re.search(r'\b(?:indicator|headroom|margin)\b', text, re.I)):
+        return 'ambiguous'
+    if re.search(r'\b(?:minimum|guaranteed)\s+(?:LED\s+)?current\b|\blower (?:current )?bound\b|\bcurrent floor\b|'
+                 r'\b(?:actual(?:ly)?|measur\w*|bright\w*|lifetim\w*|temperatur\w*|thermal\w*|'
+                 r'flow(?:s|ing)?|safe(?:ty|ly)?|inrush|pulsed?|fit|power(?!\s+indicator)|watt\w*|ageing|aging)\b', text, re.I):
+        return 'performance'
+    return 'preview'
+
+
 def receive(context, text, name, args, previous=None, *, inspect_net=None, local_net_read=False,
             inspect_resistor=None, local_resistor_read=False):
     """Validate a single tool call against current native facts. Returns JSON data with no execution authority."""
@@ -1138,6 +1177,12 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
     op = next((op for op in facts['offered'] if TOOLS[op] == name), None)
     checked_indicator = _has_checked_indicator(facts, previous, prior)
     electrical_args = args
+    if name == READ_INDICATOR:
+        if not checked_indicator:
+            raise IntentError('Review a fresh indicator preview on this sheet before asking about its calculation.')
+        if args:
+            raise IntentError('Reading the checked indicator takes no arguments.')
+        op = CHECKED_INDICATOR
     if name == REVISE_CURRENT:
         if not checked_indicator:
             raise IntentError('Changing just the current needs a checked preview for this sheet. Check the indicator again.')
@@ -1171,6 +1216,7 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
                                 r'|\b(?:use|make)\b[^.!?]{0,80}\binstead\b', text, re.I)
     route_question = GAP in facts['offered'] and _asks_about_refusal(text)
     resistor_offered = RESISTOR_INFO in facts['offered']
+    preview_subject = _indicator_read_subject(text, resistor_offered) if checked_indicator else None
     indicator_turn = (op == INDICATOR or name == 'clarify_native_request'
                       and args.get('reason') in ('current_limit', 'supply_range') and INDICATOR in facts['offered'])
     indicator_action = _KEEP_PART.sub(' ', text) if indicator_turn else text
@@ -1187,6 +1233,33 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
     check_subject = resistor_offered or _PART_REFERENCE.search(indicator_action) or _EXISTING_PART.search(indicator_action)
     if width_issue:
         status, pending, summary = 'clarification', width_issue.reason, str(width_issue)
+    elif op == CHECKED_INDICATOR:
+        req = dict(prior)
+        checked = facts['reviewed_previous_preview']
+        checked_currents = {req['max_ua'], checked['worst_current_ua'], req['max_ua'] - checked['worst_current_ua']}
+        if (any(_scaled(*m.groups()) not in checked_currents for m in _CURRENT.finditer(text))
+                or any(_scaled(*m.groups(), voltage=True) not in (req['min_mv'], req['max_mv']) for m in _VOLTAGE.finditer(text))):
+            preview_subject = 'other'
+        if preview_subject == 'preview':
+            params = {key: checked[key] for key in ('resistance_ohms', 'worst_current_ua')}
+            params['minimum_margin_ua'] = req['max_ua'] - params['worst_current_ua']
+            status, summary = 'answered', indicator_current_summary(req, params)
+            display.append(f'The checked resistor part number is {dict(RESISTORS)[params["resistance_ohms"]]}.')
+            display.append(f'The bound uses {req["max_mv"]/1000:g} V DC, the minimum initial resistance and zero LED forward drop.')
+            unknowns = list(INDICATOR_UNKNOWNS)
+        elif preview_subject == 'performance':
+            status, pending = 'unsupported', 'electrical'
+            summary = ('The preview gives a calculated upper bound on steady-state current. '
+                       'Actual operating performance needs component or measurement evidence.')
+        else:
+            status, pending = 'clarification', 'intent'
+            summary = ('Do you mean the proposed indicator resistor or a part already on the sheet?'
+                       if preview_subject == 'ambiguous' else
+                       'Would you like to read the checked current margin or change the circuit?')
+    elif (preview_subject == 'preview' and re.search(r'\b(?:what|which|how|why|show|explain|tell)\b', text, re.I)
+          and op in (INDICATOR, RESISTOR_INFO) and (not args or args == {'supply': None, 'current': None})):
+        op, req, status, pending = prior_op, dict(prior), 'clarification', 'intent'
+        summary = 'The checked proposal has its own resistor. Open Show findings on that preview to read its value and current margin.'
     elif op == RESISTOR_INFO and _PHYSICAL_EDIT.search(text):
         status, pending, op, req = 'unsupported', 'operation', prior_op, dict(prior)
         summary = ('Move the symbol body and edit its wires in KiCad’s Schematic Editor. '
@@ -1430,7 +1503,7 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         summary = ('A requirement from the preceding turn is still unresolved. Start a fresh request with the complete '
                    'clarified constraints or review them in the ordinary controls.')
     state = dict(schema=1, turn=turn, session_sha256=session,
-                 operation=prior_op if op in (HANDOFF, ROUTE_FINDINGS, RESISTOR_INFO) else op,
+                 operation=prior_op if op in (CHECKED_INDICATOR, HANDOFF, ROUTE_FINDINGS, RESISTOR_INFO) else op,
                  selection=copy.deepcopy(facts['selection']), requirements=dict(req), pending_reason=pending)
     return dict(schema=SCHEMA, status=status, operation=op, summary=summary, facts=display, requirements=dict(req),
                 unknowns=unknowns, parameters=params, command=command, conversation=state,

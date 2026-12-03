@@ -36,6 +36,9 @@ class NativeIntent(unittest.TestCase):
         self.assertEqual(first['command'], 'Indicator 4750 5250 2000')
         self.assertEqual(first['parameters']['resistor_mpn'], 'CRCW06032K70FKEA')
         self.assertEqual(first['parameters']['worst_current_ua'], 1965)
+        at_limit = dict(min_mv=4750, max_mv=5250, max_ua=1965)
+        self.assertIn('equal to your 1.965 mA limit at this precision',
+                      native.indicator_current_summary(at_limit, native.indicator_values(**at_limit)))
         self.ctx['revision_sha256'] = 'c' * 64
         second = self.indicator('Limit that to 1.8 milliamps.', dict(supply=None, current='1.8 milliamps'), first['conversation'])
         self.assertEqual(second['command'], 'Indicator 4750 5250 1800')
@@ -1394,6 +1397,46 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertEqual(revised['decision']['parameters']['resistance_ohms'],3300)
         self.assertTrue(revised['decision']['requires_editor_approval'])
         self.assertEqual(revised['metrics'],dict(transport='controlled',request_count=0,cost_nano_usd=0))
+
+    def test_read_checked_indicator_reports_bound_and_margin_without_action(self):
+        prior = self.prior_with_preview()
+        fixture = self.root/'controlled-replies.json'
+        replies = json.loads(fixture.read_bytes())
+        replies[1] = dict(tool=native.READ_INDICATOR, arguments={})
+        fixture.write_text(json.dumps(replies))
+        question = 'How far below my current limit is the checked indicator, and which resistor did the check use?'
+        prep, _ = self.step('prepare', question, previous=prior)
+        _, reply = self.step('send', question, previous=prior, prep=prep)
+        answer = reply['decision']
+        self.assertEqual((answer['status'], answer['operation'], answer['command'], answer['requires_editor_approval']),
+                         ('answered', native.CHECKED_INDICATOR, None, False))
+        self.assertEqual(answer['parameters'], dict(resistance_ohms=2700, worst_current_ua=1965, minimum_margin_ua=35))
+        self.assertIn('35 µA below your 2 mA limit', answer['summary'])
+        self.assertIn('1.965 mA', answer['summary'])
+        self.assertTrue(any('CRCW06032K70FKEA' in fact for fact in answer['facts']))
+        self.assertEqual(reply['metrics']['request_count'], 0)
+        for message, status in [
+                ('How much headroom does the power indicator preview have?', 'answered'),
+                ('What is the checked indicator’s actual current?', 'unsupported'),
+                ('What is the minimum LED current for the checked indicator?', 'unsupported'),
+                ('What bound did the preview get for current, and make it blink?', 'clarification'),
+                ('How much current margin does the checked indicator have, then apply it?', 'clarification'),
+                ('What current margin does the preview have against a 1.5 mA limit?', 'clarification'),
+                ('Which resistor did you pick for the preview, and can you swap R27?', 'clarification'),
+                ('What resistance is marked on the existing resistor?', 'clarification')]:
+            with self.subTest(message=message):
+                prepared, _ = self.step('prepare', message, previous=prior)
+                _, result = self.step('send', message, previous=prior, prep=prepared)
+                self.assertEqual((result['decision']['status'], result['decision']['command']), (status, None))
+        for link, sheet in (({k: prior[k] for k in ('job','sha256')}, self.board), (prior, self.board+b'\n')):
+            prepared, _ = self.step('prepare', question, previous=link, snapshot=sheet)
+            with self.assertRaisesRegex(ValueError, 'fresh indicator preview'):
+                self.step('send', question, previous=link, prep=prepared, snapshot=sheet)
+        replies[1]['arguments'] = dict(resistance_ohms=1200)
+        fixture.write_text(json.dumps(replies))
+        with self.assertRaisesRegex(ValueError, 'takes no arguments'):
+            self.step('send', question, previous=prior, prep=prep)
+        self.assertFalse((self.root/'assistant-ledgers').exists())
 
     def test_current_only_decision_requires_the_linked_engineering_result(self):
         prior = self.prior_with_preview()

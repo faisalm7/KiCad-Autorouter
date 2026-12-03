@@ -716,12 +716,12 @@ def check_indicator(job, config, document, cli, lane, block_path):
                 f"{ref} · {part['footprint']} · pad 1 {part['pad_nets']['1']} · pad 2 {part['pad_nets']['2']}"
                 for ref, part in handoff['parts'].items()) + '\n' + handoff['guidance']
         connector, resistor, led = plan['refs']
-        summary = (f'{resistor} uses {plan["resistance_ohm"]/1000:g} kΩ ±1%. '
-                   f'Worst-case current is {electrical["worst_current_ua"]/1000:g} mA. '
-                   f'{findings["summary"]}.\n')
+        calculation = native_intent.indicator_current_summary(plan, electrical, reference=resistor)
+        summary = f'{calculation} {findings["summary"]}.\n'
         details = (f'{connector} pin 1 supplies {resistor} and {led} anode pin 2. '
                    f'{led} cathode pin 1 returns to {connector} pin 2. '
                    'KiCad verified the six terminal assignments.\n'
+                   f'{calculation}\n'
                    f'The upper bound uses {plan["max_mv"]/1000:g} V, zero LED forward drop '
                    'and minimum initial resistance. Brightness, connector fit and performance '
                    'over temperature or ageing need engineering review.\n\n')

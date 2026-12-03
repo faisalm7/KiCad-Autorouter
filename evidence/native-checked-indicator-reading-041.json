@@ -1,0 +1,81 @@
+{
+  "before": {
+    "message": "Select the existing resistor to read its value and connections.",
+    "status": "clarification",
+    "tool": [
+      "revise_indicator_current",
+      "check_indicator",
+      "clarify_native_request",
+      "unsupported_native_request"
+    ]
+  },
+  "contract": {
+    "arguments": [],
+    "availability": "A still-current checked indicator from the preceding turn. The candidate pane retires its link on discard, application or a change of design or selection.",
+    "command": null,
+    "operation": "schematic.indicator.inspect_preview",
+    "requires_editor_approval": false,
+    "tool": "inspect_checked_indicator",
+    "version": 4
+  },
+  "controlled_read": {
+    "cad_runs": 0,
+    "checked_resistor_mpn": "CRCW06032K70FKEA",
+    "earlier_files_rechecked": 11,
+    "elapsed_seconds": {
+      "prepare": 0.05762358399806544,
+      "send": 0.00858895901183132
+    },
+    "existing_native_result_sha256": "d5dcc33f9741385a0f966a83cc115e53cff2c878fa41125a9fa320228299b387",
+    "lower_bound_outcome": "unsupported",
+    "lower_bound_question": "What is the minimum LED current for the checked indicator?",
+    "model_calls": 0,
+    "parameters": {
+      "minimum_margin_ua": 35,
+      "resistance_ohms": 2700,
+      "worst_current_ua": 1965
+    },
+    "reply": "The proposed series resistor is 2.7 kΩ ±1%. The calculated upper bound is 1.965 mA, at least 35 µA below your 2 mA limit.",
+    "saved_project_files_rechecked": 2,
+    "second_wording": "How much headroom does the power indicator preview have?",
+    "second_wording_reply": "The proposed series resistor is 2.7 kΩ ±1%. The calculated upper bound is 1.965 mA, at least 35 µA below your 2 mA limit."
+  },
+  "invalid_controls": [
+    "An omitted or stale engineering receipt cannot supply the read.",
+    "Unrequested tool arguments refuse.",
+    "An existing part, an additional requested edit or a different electrical ceiling needs clarification.",
+    "Actual or minimum operating current is outside the calculated upper-bound check."
+  ],
+  "native_modules": {
+    "eeschema": {
+      "bytes": 36254896,
+      "plan_sha256": "1a142290ed9047a1faa3be2e3cbec85c22be2f934777553acf86a2816b7cec82",
+      "sha256": "665bef81989ce43cbcaeaf2c6aa6f03f1347d055d80ddf3db899aac308ceb7bf"
+    },
+    "pcbnew": {
+      "bytes": 46485792,
+      "plan_sha256": "a3c97d7e31129410f9ff46b884642b06f75dae940c808c615ca7ce2e3d15d71e",
+      "sha256": "2a9d88d293747e82cc243992edf3dddfb4de13059bc9a7daa203aeb82580574b"
+    }
+  },
+  "ordinary_findings": {
+    "bound_and_margin_in_collapsed_and_expanded_findings": true,
+    "candidate_sha256": "10f73e4352894b08c54b1e08e684ed1001f3fab7c57de57752ae97eb3e110b70",
+    "candidate_terminals": 6,
+    "erc_findings": 0,
+    "ignored_checks": 4,
+    "originals_and_erc_preserved": true,
+    "preserved_source_files": 2,
+    "seconds": 7.849179875003756,
+    "sha256": "45becd5497a9eeb98c6c65d6a82ab2604bbd694363bc9d0127a3a45a4e296d43",
+    "source_terminals": 0,
+    "summary": "R1 in the preview is 3.3 kΩ ±1%. The calculated upper bound is 1.607 mA, at least 193 µA below your 1.8 mA limit. 3 nets · 6 terminals · 0 errors · 0 warnings · 0 exclusions · 4 ERC checks disabled in project.\nAll six pins match footprint pads. This project has no PCB yet. Choose the board outline and connector position before placement."
+  },
+  "question": "How far below my current limit is the checked indicator, and which resistor did the check use?",
+  "source_sha256": {
+    "experiments/native_editor_v1/native_intent.py": "0ceed8c1aa4cd1ae6db81754e91bfd76c586137cf6c4ba21afab4f50fa4bad38",
+    "experiments/native_editor_v1/pcb_move_review.h": "56b6930ee258293bce2eef9df43b429f4919af0f379b4a4c4cab6f484780bb49",
+    "experiments/native_editor_v1/schematic_indicator.py": "bebc54545830a8e279f675e3e8df111bbe2b61915b9636f5f04d385e262ad8d4"
+  },
+  "verification": "Detached development conversation plus fresh pinned stock KiCad in isolated scratch. Direct on-screen entry, discard and original hosted model choice for this change remain unverified. The comparison retains its frozen packets and results."
+}

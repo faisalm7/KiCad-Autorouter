@@ -195,7 +195,7 @@ public:
                     ? wxS( "Use controlled replies · offline test" ) : wxS( "Ask AI · review data before sending" ) );
             compose->Add( m_useAssistant, 0, wxTOP, FromDIP( 4 ) );
             m_useAssistant->Bind( wxEVT_CHECKBOX, [this]( wxCommandEvent& ){
-                m_handoffTurn = 0;
+                m_checkedIndicatorTurn = 0;
                 Invalidate( wxS( "Request mode changed. Review this message in the selected mode." ), false );
                 if( !m_useAssistant->GetValue() ) ForgetKey( m_privateKey );
                 UpdateComposer();
@@ -377,6 +377,8 @@ public:
     void Invalidate( const wxString& reason = wxS( "The selection or view changed. Check the selection before previewing again." ),
                      bool restoreDraft = true )
     {
+        if( restoreDraft )
+            m_checkedIndicatorTurn = 0;
         m_thread->RemoveAction( m_turn, CONVERSATION_VIEW::WORKING_COPY );
         if( !m_recheckSheet.empty() )
         {
@@ -394,7 +396,7 @@ public:
     void DocumentEdited()
     {
         RetireResistorReading();
-        m_handoffTurn = 0;
+        m_checkedIndicatorTurn = 0;
         m_refusalTurn = 0;
         Invalidate( wxS( "The open design changed. Use Edit request to review it again." ) );
         QueueReadback();
@@ -470,7 +472,7 @@ public:
     void DocumentChanging()
     {
         RetireResistorReading();
-        m_handoffTurn = 0;
+        m_checkedIndicatorTurn = 0;
         m_refusalTurn = 0;
         m_turnRefusal = nullptr;
         m_changedDocument = true;
@@ -488,7 +490,7 @@ public:
     void RulesChanged()
     {
         RetireResistorReading();
-        m_handoffTurn = 0;
+        m_checkedIndicatorTurn = 0;
         m_refusalTurn = 0;
         Invalidate( wxS( "The design settings changed. Reopen the saved design before checking this move." ) );
         ClearAppliedReadback();
@@ -671,7 +673,7 @@ private:
                 Apply();
             else if( action == CONVERSATION_VIEW::DISCARD && m_planVisible )
             {
-                m_handoffTurn = 0;
+                m_checkedIndicatorTurn = 0;
                 Retire( wxS( "Discarded" ), wxS( "The preview was removed. Your design is unchanged." ), false );
             }
             else if( action == CONVERSATION_VIEW::REVISE )
@@ -983,7 +985,7 @@ private:
 
     void Apply()
     {
-        m_handoffTurn = 0;
+        m_checkedIndicatorTurn = 0;
         if( !m_planVisible || m_pid || !m_checked
             || !m_thread->HasAction( m_turn, CONVERSATION_VIEW::APPLY ) )
             return;
@@ -1590,6 +1592,9 @@ private:
         }
         if( !localRead && m_previous.is_object() )
         {
+            // Preserve the user's requirements. A discarded or superseded preview supplies no findings.
+            if( !m_checkedIndicatorTurn || m_checkedIndicatorTurn != m_turn )
+                m_previous.erase( "engineering" );
             m_previous.erase( "reply_to_question" );
             if( m_currentQuestionTurn && m_turn == m_currentQuestionTurn )
                 m_previous["reply_to_question"] = true;
@@ -1601,8 +1606,8 @@ private:
         m_turnRefusal = !localRead && m_refusalTurn && m_refusalTurn == m_turn && CurrentRefusedRoute()
                         ? m_refusalLink : nlohmann::json( nullptr );
         m_refusalTurn = 0;
-        m_turnHandoff = !localRead && m_handoffTurn && m_handoffTurn == m_turn && m_previous.contains( "engineering" );
-        m_handoffTurn = 0;
+        m_turnHandoff = !localRead && m_hasCheckedHandoff && m_previous.contains( "engineering" );
+        m_checkedIndicatorTurn = 0;
         Invalidate( wxS( "A new message replaced the earlier preview." ), false );
         m_requiredCopper = nlohmann::json::object();
         m_displayRequest = text;
@@ -1777,6 +1782,8 @@ private:
         }
         const auto& decision = value.at( "decision" );
         const bool answered = decision.at( "status" ) == "answered";
+        const bool previewAnswer = answered && IsSchematic() && !localRead && m_previous.contains( "engineering" )
+                                   && decision.at( "operation" ) == "schematic.indicator.inspect_preview";
         const bool boardAnswer = answered && IsSchematic() && !localRead && m_turnHandoff
                                  && decision.at( "operation" ) == "schematic.indicator.inspect_pcb";
         const bool resistorAnswer = answered && IsSchematic() && !fresh.selectedResistor.empty()
@@ -1789,11 +1796,18 @@ private:
             || decision.at( "schema" ) != "copperpath.native-intent/1"
             || decision.at( "requires_editor_approval" ) != !answered
             || ( answered && !decision.at( "command" ).is_null() )
-            || ( answered && !boardAnswer && !refusalAnswer && !resistorAnswer && ( IsSchematic() || !m_hasRouteSelection || decision.at( "operation" ) != "pcb.net.inspect"
+            || ( answered && !previewAnswer && !boardAnswer && !refusalAnswer && !resistorAnswer && ( IsSchematic() || !m_hasRouteSelection || decision.at( "operation" ) != "pcb.net.inspect"
                                                 || decision.at( "parameters" ).at( "net" ) != fresh.reference ) )
             || ( !answered && decision.at( "status" ) != "proposed" && decision.at( "status" ) != "clarification"
                  && decision.at( "status" ) != "unsupported" ) )
             throw std::runtime_error( "invalid assistant decision" );
+        if( previewAnswer || boardAnswer )
+        {
+            const nlohmann::json checkedLimits = { { "min_mv", m_indicatorInputs.minimumMv },
+                    { "max_mv", m_indicatorInputs.maximumMv }, { "max_ua", m_indicatorInputs.maximumUa } };
+            if( decision.at( "requirements" ) != checkedLimits )
+                throw std::runtime_error( "the circuit requirements changed" );
+        }
         if( !localRead )
         {
             m_previous = link;
@@ -1807,12 +1821,10 @@ private:
         if( !localRead && m_provider == wxS( "controlled" ) ) m_understood.Prepend( wxS( "Controlled reply · " ) );
         if( answered )
         {
-            if( boardAnswer )
+            if( previewAnswer )
+                m_thread->Reply( m_turn, wxS( "Checked preview calculation" ), m_understood, m_intentDetails );
+            else if( boardAnswer )
             {
-                const nlohmann::json checkedLimits = { { "min_mv", m_indicatorInputs.minimumMv },
-                        { "max_mv", m_indicatorInputs.maximumMv }, { "max_ua", m_indicatorInputs.maximumUa } };
-                if( decision.at( "requirements" ) != checkedLimits )
-                    throw std::runtime_error( "the circuit requirements changed" );
                 m_recheckSheet = IndicatorSourceHash( fresh );
                 m_thread->Reply( m_turn, wxS( "PCB transfer review" ), m_understood, m_intentDetails,
                                  CONVERSATION_VIEW::RECHECK_INDICATOR );
@@ -1896,8 +1908,8 @@ private:
             m_previous["engineering"] = { { "job", wxFileName( m_job ).GetFullName().ToStdString() },
                                           { "sha256", checkedHash } };
             const auto& handoff = value.at( "pcb_handoff" ).at( "status" );
-            if( handoff == "pending_transfer" || handoff == "no_board" )
-                m_handoffTurn = m_turn;
+            m_checkedIndicatorTurn = m_turn;
+            m_hasCheckedHandoff = handoff == "pending_transfer" || handoff == "no_board";
         }
         m_details = WithIntentDetails( details );
         m_thread->SetApplyLabel( m_turn, wxS( "Add indicator" ) );
@@ -1966,7 +1978,8 @@ private:
     CONVERSATION_VIEW::ID m_netReadTurn = 0;
     CONVERSATION_VIEW::ID m_refusalTurn = 0;
     CONVERSATION_VIEW::ID m_resistorReadTurn = 0;
-    CONVERSATION_VIEW::ID m_handoffTurn = 0;
+    CONVERSATION_VIEW::ID m_checkedIndicatorTurn = 0;
+    bool m_hasCheckedHandoff = false;
     bool m_turnHandoff = false;
     wxString            m_provider, m_understood, m_intentDetails, m_disclosure;
     std::string         m_privateKey, m_jobRequest, m_phase, m_previousNet;
