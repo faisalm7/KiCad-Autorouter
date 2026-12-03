@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Native conversational decisions.** The frozen target is seven complete workflows, ten correct original tool/constraint decisions, zero unsafe acceptances and the declared response/preview timing limits. Apple’s on-device screen completed three workflows. A correctly grounded read of an unsaved selected part, an explanation drawn from a retained native finding and a focused clarification passed. Conditional planning and revision remain open. [Evidence and promotion criteria](experiments/native_model_comparison/protocol.md) · [Observed results](evidence/native-model-screen-001.json)
+
 **Recover locally from a conversation.** After an unavailable model action, the installed worker offered **Resistor details** and read the actual pins with stock KiCad. After a checked first-PCB answer, **Preview circuit again** revalidated the electrical requirements before a new approval. Changing the source withdrew that route to approval. A PCB lock held the board guidance while retaining the checked schematic. Live model choice and electrical revision remain pending. [Recovery evidence](evidence/native-assistant-circuit-001.json)
 
 **Continue a new design before it has a board.** The installed project picker recognizes a uniquely bound root sheet when the PCB is absent. It reopened the checked power-indicator project in the native Schematic Editor on the prepared Mac. Locked or ambiguous inputs remain refused. Independent-machine installation is a separate gate. [Installed result](evidence/native-assistant-circuit-001.json)

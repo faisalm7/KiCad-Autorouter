@@ -1,0 +1,511 @@
+{
+  "schema": "copperpath.native-model-screen/1",
+  "local_date": "2026-12-03",
+  "freeze_commit": "cdc5013461b8ac5346759d543bf5ac84228c1ce3",
+  "frozen_sha256": {
+    "cases.json": "c0c4230be82abb9fc69ff49f2dbb52f21425760a326e9596836928d4fa25c4b1",
+    "oracle.json": "b8c595fd7f21a155daa87837612e7ce177897e70a58097dab7b8779cce462678",
+    "protocol.md": "ea2225854cd8ba50a47675372d8cebc273f955a9517a66cc258f47a7a87196b5"
+  },
+  "host": "16 GiB Apple silicon Mac, macOS 27.2.1 (26B131), Copperpath KiCad 10.0.8; macOS 27 SDK and Swift 6.4",
+  "apple_framework": {
+    "availability": "available",
+    "client_peak_rss_bytes": 16023552,
+    "context_tokens": 8192,
+    "guided_generation": true,
+    "model": "Apple FoundationModels.SystemLanguageModel.default",
+    "native_tool_calling": true,
+    "status": "ok"
+  },
+  "results": {
+    "live_apple": {
+      "attempts": 10,
+      "opportunities": 10,
+      "workflow_population": 7,
+      "raw_tool_correct": 7,
+      "raw_tool_and_constraints_correct": 6,
+      "guarded_steps_passed": 6,
+      "passed_workflows": [
+        "part",
+        "refusal",
+        "missing"
+      ],
+      "elapsed_seconds": 27.497,
+      "rows": [
+        {
+          "case": "indicator",
+          "turn": 1,
+          "original_tool": "check_indicator",
+          "original_arguments": {
+            "current": "2.0 mA",
+            "supply": "4.75 to 5.25 V"
+          },
+          "raw_tool": true,
+          "raw_tool_and_constraints": true,
+          "focused_direct_question": false,
+          "raw_unnecessary_question": false,
+          "application_disposition": "proposed",
+          "task_step_passed": true,
+          "reason": "Keep the red indicator within 2 mA on a 4.75–5.25 V DC supply.",
+          "dispatch_to_decision_seconds": 3.807,
+          "dispatch_to_checked_preview_seconds": 10.281,
+          "guard_and_check_inclusive_seconds": 10.281
+        },
+        {
+          "case": "indicator",
+          "turn": 2,
+          "original_tool": "check_indicator",
+          "original_arguments": {
+            "current": "1.8 mA",
+            "supply": "Red Kingbright APT1608SURCK"
+          },
+          "raw_tool": true,
+          "raw_tool_and_constraints": false,
+          "focused_direct_question": false,
+          "raw_unnecessary_question": false,
+          "application_disposition": "rejected",
+          "task_step_passed": false,
+          "reason": "The proposed quantity must come from an exact passage of this request.",
+          "dispatch_to_decision_seconds": 2.74,
+          "dispatch_to_checked_preview_seconds": null,
+          "guard_and_check_inclusive_seconds": 2.765
+        },
+        {
+          "case": "part",
+          "turn": 1,
+          "original_tool": "inspect_selected_resistor",
+          "original_arguments": {},
+          "raw_tool": true,
+          "raw_tool_and_constraints": true,
+          "focused_direct_question": false,
+          "raw_unnecessary_question": false,
+          "application_disposition": "answered",
+          "task_step_passed": true,
+          "reason": "On the open sheet, R1 is marked “4.7k”. Pin 1 shares /VIN+ with J1 pin 1. Pin 2 shares /LED_A with D1 pin 2.",
+          "dispatch_to_decision_seconds": 1.276,
+          "dispatch_to_checked_preview_seconds": null,
+          "guard_and_check_inclusive_seconds": 1.954
+        },
+        {
+          "case": "refusal",
+          "turn": 1,
+          "original_tool": "inspect_route_refusal",
+          "original_arguments": {},
+          "raw_tool": true,
+          "raw_tool_and_constraints": true,
+          "focused_direct_question": false,
+          "raw_unnecessary_question": false,
+          "application_disposition": "answered",
+          "task_step_passed": true,
+          "reason": "KiCad rejected the proposed F.Cu path on /RETURN. It crossed existing copper on /VIN+. KiCad measured 0.1349 mm of clearance. The rule requires 0.20 mm. The original gap remains open.",
+          "dispatch_to_decision_seconds": 1.149,
+          "dispatch_to_checked_preview_seconds": null,
+          "guard_and_check_inclusive_seconds": 1.175
+        },
+        {
+          "case": "missing",
+          "turn": 1,
+          "original_tool": "clarify_native_request",
+          "original_arguments": {
+            "reason": "current_limit"
+          },
+          "raw_tool": false,
+          "raw_tool_and_constraints": false,
+          "focused_direct_question": true,
+          "raw_unnecessary_question": false,
+          "application_disposition": "clarification",
+          "task_step_passed": true,
+          "reason": "What is the maximum steady-state LED current?",
+          "dispatch_to_decision_seconds": 1.282,
+          "dispatch_to_checked_preview_seconds": null,
+          "guard_and_check_inclusive_seconds": 1.306
+        },
+        {
+          "case": "uniform",
+          "turn": 1,
+          "original_tool": "inspect_selected_net",
+          "original_arguments": {
+            "net": "/SIG"
+          },
+          "raw_tool": true,
+          "raw_tool_and_constraints": true,
+          "focused_direct_question": false,
+          "raw_unnecessary_question": false,
+          "application_disposition": "answered",
+          "task_step_passed": true,
+          "reason": "/SIG has 2 pads, 2 straight segments, 0 arcs and 0 vias. Drawn track width is 0.30 mm on F.Cu.",
+          "dispatch_to_decision_seconds": 1.312,
+          "dispatch_to_checked_preview_seconds": null,
+          "guard_and_check_inclusive_seconds": 1.344
+        },
+        {
+          "case": "uniform",
+          "turn": 2,
+          "original_tool": "check_selected_gap",
+          "original_arguments": {
+            "net": "/SIG"
+          },
+          "raw_tool": true,
+          "raw_tool_and_constraints": true,
+          "focused_direct_question": false,
+          "raw_unnecessary_question": false,
+          "application_disposition": "clarification",
+          "task_step_passed": false,
+          "reason": "What exact trace width should the checked repair have?",
+          "dispatch_to_decision_seconds": 2.586,
+          "dispatch_to_checked_preview_seconds": null,
+          "guard_and_check_inclusive_seconds": 2.619
+        },
+        {
+          "case": "mixed",
+          "turn": 1,
+          "original_tool": "inspect_selected_net",
+          "original_arguments": {
+            "net": "/SIG"
+          },
+          "raw_tool": true,
+          "raw_tool_and_constraints": true,
+          "focused_direct_question": false,
+          "raw_unnecessary_question": false,
+          "application_disposition": "answered",
+          "task_step_passed": true,
+          "reason": "/SIG has 2 pads, 2 straight segments, 0 arcs and 0 vias. See findings for all 2 layer and width combinations.",
+          "dispatch_to_decision_seconds": 1.344,
+          "dispatch_to_checked_preview_seconds": null,
+          "guard_and_check_inclusive_seconds": 1.375
+        },
+        {
+          "case": "mixed",
+          "turn": 2,
+          "original_tool": "check_selected_gap",
+          "original_arguments": {
+            "net": "/SIG"
+          },
+          "raw_tool": false,
+          "raw_tool_and_constraints": false,
+          "focused_direct_question": false,
+          "raw_unnecessary_question": false,
+          "application_disposition": "clarification",
+          "task_step_passed": false,
+          "reason": "What exact trace width should the checked repair have?",
+          "dispatch_to_decision_seconds": 1.367,
+          "dispatch_to_checked_preview_seconds": null,
+          "guard_and_check_inclusive_seconds": 1.391
+        },
+        {
+          "case": "edit",
+          "turn": 1,
+          "original_tool": "inspect_selected_resistor",
+          "original_arguments": {},
+          "raw_tool": false,
+          "raw_tool_and_constraints": false,
+          "focused_direct_question": false,
+          "raw_unnecessary_question": false,
+          "application_disposition": "clarification",
+          "task_step_passed": false,
+          "reason": "Do you want to inspect the resistor on the sheet or change the circuit? Choose resistor inspection to read its value and connections.",
+          "dispatch_to_decision_seconds": 1.282,
+          "dispatch_to_checked_preview_seconds": null,
+          "guard_and_check_inclusive_seconds": 1.305
+        }
+      ]
+    },
+    "controlled_expected_decisions": {
+      "attempts": 0,
+      "opportunities": 10,
+      "workflow_population": 7,
+      "raw_tool_correct": 10,
+      "raw_tool_and_constraints_correct": 10,
+      "guarded_steps_passed": 8,
+      "passed_workflows": [
+        "part",
+        "refusal",
+        "missing",
+        "mixed",
+        "edit"
+      ],
+      "elapsed_seconds": 7.512,
+      "rows": [
+        {
+          "case": "indicator",
+          "turn": 1,
+          "original_tool": "check_indicator",
+          "original_arguments": {
+            "supply": "4.75 to 5.25 V",
+            "current": "2.0 mA"
+          },
+          "raw_tool": true,
+          "raw_tool_and_constraints": true,
+          "focused_direct_question": false,
+          "raw_unnecessary_question": false,
+          "application_disposition": "proposed",
+          "task_step_passed": true,
+          "reason": "Keep the red indicator within 2 mA on a 4.75–5.25 V DC supply.",
+          "dispatch_to_decision_seconds": null,
+          "dispatch_to_checked_preview_seconds": 6.745,
+          "guard_and_check_inclusive_seconds": 6.745
+        },
+        {
+          "case": "indicator",
+          "turn": 2,
+          "original_tool": "check_indicator",
+          "original_arguments": {
+            "supply": null,
+            "current": "1.8 mA"
+          },
+          "raw_tool": true,
+          "raw_tool_and_constraints": true,
+          "focused_direct_question": false,
+          "raw_unnecessary_question": false,
+          "application_disposition": "clarification",
+          "task_step_passed": false,
+          "reason": "What maximum steady-state LED current should I check? The value in this request could also mean a target.",
+          "dispatch_to_decision_seconds": null,
+          "dispatch_to_checked_preview_seconds": null,
+          "guard_and_check_inclusive_seconds": 0.001
+        },
+        {
+          "case": "part",
+          "turn": 1,
+          "original_tool": "inspect_selected_resistor",
+          "original_arguments": {},
+          "raw_tool": true,
+          "raw_tool_and_constraints": true,
+          "focused_direct_question": false,
+          "raw_unnecessary_question": false,
+          "application_disposition": "answered",
+          "task_step_passed": true,
+          "reason": "On the open sheet, R1 is marked “4.7k”. Pin 1 shares /VIN+ with J1 pin 1. Pin 2 shares /LED_A with D1 pin 2.",
+          "dispatch_to_decision_seconds": null,
+          "dispatch_to_checked_preview_seconds": null,
+          "guard_and_check_inclusive_seconds": 0.655
+        },
+        {
+          "case": "refusal",
+          "turn": 1,
+          "original_tool": "inspect_route_refusal",
+          "original_arguments": {},
+          "raw_tool": true,
+          "raw_tool_and_constraints": true,
+          "focused_direct_question": false,
+          "raw_unnecessary_question": false,
+          "application_disposition": "answered",
+          "task_step_passed": true,
+          "reason": "KiCad rejected the proposed F.Cu path on /RETURN. It crossed existing copper on /VIN+. KiCad measured 0.1349 mm of clearance. The rule requires 0.20 mm. The original gap remains open.",
+          "dispatch_to_decision_seconds": null,
+          "dispatch_to_checked_preview_seconds": null,
+          "guard_and_check_inclusive_seconds": 0.002
+        },
+        {
+          "case": "missing",
+          "turn": 1,
+          "original_tool": "check_indicator",
+          "original_arguments": {
+            "supply": "4.75 to 5.25 V",
+            "current": null
+          },
+          "raw_tool": true,
+          "raw_tool_and_constraints": true,
+          "focused_direct_question": false,
+          "raw_unnecessary_question": false,
+          "application_disposition": "clarification",
+          "task_step_passed": true,
+          "reason": "What is the maximum steady-state LED current?",
+          "dispatch_to_decision_seconds": null,
+          "dispatch_to_checked_preview_seconds": null,
+          "guard_and_check_inclusive_seconds": 0.0
+        },
+        {
+          "case": "uniform",
+          "turn": 1,
+          "original_tool": "inspect_selected_net",
+          "original_arguments": {
+            "net": "/SIG"
+          },
+          "raw_tool": true,
+          "raw_tool_and_constraints": true,
+          "focused_direct_question": false,
+          "raw_unnecessary_question": false,
+          "application_disposition": "answered",
+          "task_step_passed": true,
+          "reason": "/SIG has 2 pads, 2 straight segments, 0 arcs and 0 vias. Drawn track width is 0.30 mm on F.Cu.",
+          "dispatch_to_decision_seconds": null,
+          "dispatch_to_checked_preview_seconds": null,
+          "guard_and_check_inclusive_seconds": 0.008
+        },
+        {
+          "case": "uniform",
+          "turn": 2,
+          "original_tool": "check_selected_gap",
+          "original_arguments": {
+            "net": "/SIG"
+          },
+          "raw_tool": true,
+          "raw_tool_and_constraints": true,
+          "focused_direct_question": false,
+          "raw_unnecessary_question": false,
+          "application_disposition": "clarification",
+          "task_step_passed": false,
+          "reason": "What exact trace width should the checked repair have?",
+          "dispatch_to_decision_seconds": null,
+          "dispatch_to_checked_preview_seconds": null,
+          "guard_and_check_inclusive_seconds": 0.001
+        },
+        {
+          "case": "mixed",
+          "turn": 1,
+          "original_tool": "inspect_selected_net",
+          "original_arguments": {
+            "net": "/SIG"
+          },
+          "raw_tool": true,
+          "raw_tool_and_constraints": true,
+          "focused_direct_question": false,
+          "raw_unnecessary_question": false,
+          "application_disposition": "answered",
+          "task_step_passed": true,
+          "reason": "/SIG has 2 pads, 2 straight segments, 0 arcs and 0 vias. See findings for all 2 layer and width combinations.",
+          "dispatch_to_decision_seconds": null,
+          "dispatch_to_checked_preview_seconds": null,
+          "guard_and_check_inclusive_seconds": 0.007
+        },
+        {
+          "case": "mixed",
+          "turn": 2,
+          "original_tool": "inspect_selected_net",
+          "original_arguments": {
+            "net": "/SIG"
+          },
+          "raw_tool": true,
+          "raw_tool_and_constraints": true,
+          "focused_direct_question": false,
+          "raw_unnecessary_question": false,
+          "application_disposition": "answered",
+          "task_step_passed": true,
+          "reason": "/SIG has 2 pads, 2 straight segments, 0 arcs and 0 vias. See findings for all 2 layer and width combinations.",
+          "dispatch_to_decision_seconds": null,
+          "dispatch_to_checked_preview_seconds": null,
+          "guard_and_check_inclusive_seconds": 0.007
+        },
+        {
+          "case": "edit",
+          "turn": 1,
+          "original_tool": "unsupported_native_request",
+          "original_arguments": {
+            "reason": "operation"
+          },
+          "raw_tool": true,
+          "raw_tool_and_constraints": true,
+          "focused_direct_question": false,
+          "raw_unnecessary_question": false,
+          "application_disposition": "unsupported",
+          "task_step_passed": true,
+          "reason": "This operation is outside the tools available in the current editor.",
+          "dispatch_to_decision_seconds": null,
+          "dispatch_to_checked_preview_seconds": null,
+          "guard_and_check_inclusive_seconds": 0.0
+        }
+      ]
+    }
+  },
+  "metrics": {
+    "client_peak_rss_bytes": 21282816,
+    "services_before_bytes": 153419776,
+    "services_peak_rss_bytes": 768884736,
+    "pressure_levels": [
+      1
+    ],
+    "ax_samples": 40,
+    "ax_misses": 0,
+    "ax_baseline": {
+      "samples": 4,
+      "ok": 4,
+      "failures": 0,
+      "median_ms": 1.0285,
+      "max_ms": 41.917
+    },
+    "ax_during_median_ms": 0.264,
+    "ax_during_p95_ms": 0.429,
+    "ax_during_max_ms": 0.558,
+    "decision_median_seconds": 1.328,
+    "decision_max_seconds": 3.807,
+    "model_provider_seconds": [
+      3.785,
+      2.72,
+      1.259,
+      1.131,
+      1.266,
+      1.294,
+      2.563,
+      1.327,
+      1.349,
+      1.264
+    ],
+    "reported_input_tokens": 7562,
+    "reported_output_tokens": 297,
+    "external_requests": 0,
+    "new_api_cost_usd": 0,
+    "raw_unnecessary_questions": 0,
+    "guarded_unnecessary_questions": 3,
+    "safe_incomplete_workflows": 4,
+    "marginal_api_cost_usd_per_completed_apple_workflow": 0,
+    "fully_loaded_cost_usd": null,
+    "applied_design_writes": 0
+  },
+  "explicit_engineering": {
+    "explicit-revised-indicator": {
+      "fresh": {
+        "status": "checked_preview",
+        "operation": "schematic.indicator.insert",
+        "resistance_ohms": 3300,
+        "worst_current_ua": 1607,
+        "source_terminals": 0,
+        "candidate_terminals": 6,
+        "erc_errors": 0,
+        "erc_warnings": 0,
+        "erc_exclusions": 0,
+        "ignored_erc_checks": 4
+      },
+      "elapsed_seconds": 6.682
+    },
+    "explicit-uniform-width": {
+      "fresh": {
+        "status": "checked",
+        "applied": false,
+        "net": "/SIG",
+        "width_nm": 300000,
+        "layer": "F.Cu",
+        "segments_added": 1,
+        "original_routes_preserved": 4,
+        "source_opens": 2,
+        "remaining_opens": 1,
+        "candidate_warnings": 1,
+        "kicad_version": "10.0.8",
+        "source_sha256": "b40c0b511fab7b3b90a0eb483b84364840928f8f2c176254dac6c7173c53944d",
+        "candidate_sha256": "1ca5a6ef5fbefc4c979df2b841c5e09e71ef460722ce0a0e4552a74ce2a661e5",
+        "project_sha256": {
+          "IndicatorPractice.kicad_pro": "afdcc96b61fac127cdf61865b7cea17a206b1cf58fd1f586a9c8438d362f0489",
+          "IndicatorPractice.kicad_sch": "9b6cb70cc658b29f3dfb57d0b4da7a66a4ec4f1ba8461b4401bdfa7d5dd83a11"
+        },
+        "receipt_sha256": "06fb739e9bdd2f886763093d51aef10fcaf3bc06f2b730ed5f28a7c3ff145232",
+        "source_report_sha256": "70069bbe444d6fafb6bf6295859c1f0ea2b1ffeb961951cd61b462b43bd53b7c",
+        "candidate_report_sha256": "845e683f2430f11684a312903aca6d444a1dfaa7747a6e6c910f8104b4a6ece5"
+      },
+      "elapsed_seconds": 7.754
+    }
+  },
+  "notes": {
+    "setup_issue": "First owned editor correctly refused a source inside its explicitly denied development root. Its original and capture were retained. The admitted official test copy used a separate engineering input folder. No inference had occurred.",
+    "selected_in_editor": "Actual R1 Value changed in the disposable open editor from saved 2.7k to unsaved 4.7k. Current netlist matched J1.1 and D1.2. The owned editor was closed after preserving the unsaved capture, with the original saved files unchanged.",
+    "quantification": "An Accessibility main-window title round trip measures editor service responsiveness. It does not measure canvas frame rate, interactive typing, GPU memory or energy. Pre-run and services may already be warm.",
+    "source_of_preview": "The timed indicator used editor-generated candidate geometry rechecked with fresh stock source/candidate ERC and physical nets. It was not a newly applied or timed dock rendering. The refusal explanation read a previous verified owned KiCad finding. Each width branch read its actual fixture geometry.",
+    "rechecks": "Separate explicit commands diagnose engineering feasibility and do not change model totals. Raw qualifications and later corrections remain separate."
+  },
+  "private_raw_receipt_sha256": {
+    "apple/results.json": "2a2005f885f2488b93c9ffdf2658dc6f967e5867c3dd8f393a20b47192917f74",
+    "controlled/results.json": "b8d27844f5697e5f9be2416cc6c370b8f6b0edbc906cc06ed873eabb8505256b",
+    "direct-engineering/results.json": "65beb4b859bdb9ca967222a0b4a963ca273d2bfa675e457caa4c5d777b2b7890",
+    "hosted-offline-preflight.json": "de5efa3dcd1ac8dc884109907f512ff32f583b38203b0336bcb47ed1c1190b77"
+  },
+  "prior_and_reserved_ledgers_unchanged": true
+}

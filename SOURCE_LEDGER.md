@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+**Application model research, December 3.** The [provider catalog](experiments/native_model_comparison/provider-sources.md) records checked primary sources for tool interfaces, tariffs, retention, weights and hardware. The [decision](docs/native-copilot-model-decision.md) links the checked SchGen, pcbGPT, PCBSchemaGen, PCB-QA, HWE-Bench, PCB-Bench and FunctionGemma sources. No external model weights, datasets or example boards were acquired. The new cases are owned synthetic requests and the measured local provider was Apple's already installed system model.
+
 Prepared October 9, 2026. The master prompt's mechanisms, thresholds, and workflow choices are proposed engineering requirements, not findings established by these sources. Recheck mutable documentation, versions, permissions, and APIs when executing.
 
 ## DC indicator circuit (November 29, 2026)

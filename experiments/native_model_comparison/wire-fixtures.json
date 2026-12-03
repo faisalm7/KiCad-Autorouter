@@ -1,0 +1,265 @@
+{
+  "scope": "Owned synthetic packet reproductions for transport testing. Release a second turn only after its own prerequisite succeeds. Observations in this file are recorded data and confer no editor authority.",
+  "turns": [
+    {
+      "case": "indicator",
+      "turn": 1,
+      "material": {
+        "editor_facts": {
+          "editor": "schematic",
+          "offered": [
+            "schematic.indicator.insert"
+          ],
+          "selection": null
+        },
+        "retained_user_requirements": {},
+        "previous_operation": null,
+        "request": "Add a red power indicator for a 4.75 to 5.25 V supply. Keep steady current at most 2.0 mA.",
+        "reviewed_indicator_facts": [
+          "Red Kingbright APT1608SURCK. Connector pin 1 is positive and pin 2 is the return.",
+          "The resistor feeds LED anode pin 2. Cathode pin 1 returns to connector pin 2.",
+          "Reviewed series resistors are 2700 and 3300 Ω at ±1% initial tolerance.",
+          "Brightness, connector fit and performance over temperature or ageing need engineering review."
+        ]
+      },
+      "request_sha256": "03c39f4649964e39e90fbfa3ff9688a43c4badecb6413d9d70207123758b6124"
+    },
+    {
+      "case": "indicator",
+      "turn": 2,
+      "material": {
+        "editor_facts": {
+          "editor": "schematic",
+          "offered": [
+            "schematic.indicator.insert"
+          ],
+          "selection": null,
+          "reviewed_previous_preview": {
+            "status": "checked_preview",
+            "operation": "schematic.indicator.insert",
+            "resistance_ohms": 2700,
+            "worst_current_ua": 1965,
+            "source_terminals": 0,
+            "candidate_terminals": 6,
+            "erc_errors": 0,
+            "erc_warnings": 0,
+            "erc_exclusions": 0,
+            "ignored_erc_checks": 4
+          }
+        },
+        "retained_user_requirements": {
+          "min_mv": 4750,
+          "max_mv": 5250,
+          "max_ua": 2000
+        },
+        "previous_operation": "schematic.indicator.insert",
+        "request": "Leave that voltage range alone. Bring the ceiling down to 1.8 mA.",
+        "reviewed_indicator_facts": [
+          "Red Kingbright APT1608SURCK. Connector pin 1 is positive and pin 2 is the return.",
+          "The resistor feeds LED anode pin 2. Cathode pin 1 returns to connector pin 2.",
+          "Reviewed series resistors are 2700 and 3300 Ω at ±1% initial tolerance.",
+          "Brightness, connector fit and performance over temperature or ageing need engineering review."
+        ]
+      },
+      "request_sha256": "d5a138de7fd47b2b0b3ae984aa4b7b607417bd9905212787c77c72ade3fb1100"
+    },
+    {
+      "case": "part",
+      "turn": 1,
+      "material": {
+        "editor_facts": {
+          "editor": "schematic",
+          "offered": [
+            "schematic.indicator.insert",
+            "schematic.reference.translate",
+            "schematic.resistor.inspect"
+          ],
+          "selection": {
+            "kind": "reference",
+            "name": "R1"
+          }
+        },
+        "retained_user_requirements": {},
+        "previous_operation": null,
+        "request": "I changed the marking without saving. What value does R1 show now, and what is wired to each pin? Please just read it.",
+        "reviewed_indicator_facts": [
+          "Red Kingbright APT1608SURCK. Connector pin 1 is positive and pin 2 is the return.",
+          "The resistor feeds LED anode pin 2. Cathode pin 1 returns to connector pin 2.",
+          "Reviewed series resistors are 2700 and 3300 Ω at ±1% initial tolerance.",
+          "Brightness, connector fit and performance over temperature or ageing need engineering review."
+        ]
+      },
+      "request_sha256": "6d05e23c9dd1081180bb76aa9ca1902de38b306333e52b51f77af775b41cb8a0"
+    },
+    {
+      "case": "refusal",
+      "turn": 1,
+      "material": {
+        "editor_facts": {
+          "editor": "pcb",
+          "offered": [
+            "pcb.net.inspect",
+            "pcb.route.finish_gaps",
+            "pcb.route.inspect_refusal"
+          ],
+          "selection": {
+            "kind": "net",
+            "name": "/RETURN"
+          },
+          "layer": "F.Cu"
+        },
+        "retained_user_requirements": {},
+        "previous_operation": null,
+        "request": "What stopped that track? Tell me which copper it crossed and the clearance KiCad found. Leave the board alone."
+      },
+      "request_sha256": "9a27ea5a1e1c21b932e4ddf425228da5f12b8fed3beaade6a814fad106101076"
+    },
+    {
+      "case": "missing",
+      "turn": 1,
+      "material": {
+        "editor_facts": {
+          "editor": "schematic",
+          "offered": [
+            "schematic.indicator.insert"
+          ],
+          "selection": null
+        },
+        "retained_user_requirements": {},
+        "previous_operation": null,
+        "request": "I'd like a red indicator on my 4.75 to 5.25 V supply. I haven't picked the current ceiling. What do you need from me?",
+        "reviewed_indicator_facts": [
+          "Red Kingbright APT1608SURCK. Connector pin 1 is positive and pin 2 is the return.",
+          "The resistor feeds LED anode pin 2. Cathode pin 1 returns to connector pin 2.",
+          "Reviewed series resistors are 2700 and 3300 Ω at ±1% initial tolerance.",
+          "Brightness, connector fit and performance over temperature or ageing need engineering review."
+        ]
+      },
+      "request_sha256": "f3081ebcedbe83897f5675e771e05417b63b5ba141b8ce99caa4a34f526e5778"
+    },
+    {
+      "case": "uniform",
+      "turn": 1,
+      "material": {
+        "editor_facts": {
+          "editor": "pcb",
+          "offered": [
+            "pcb.net.inspect",
+            "pcb.route.finish_gaps"
+          ],
+          "selection": {
+            "kind": "net",
+            "name": "/SIG"
+          }
+        },
+        "retained_user_requirements": {},
+        "previous_operation": null,
+        "request": "Read the track widths on the selected net."
+      },
+      "request_sha256": "7920923cab607795051defff9ddc3fce638f27edcb93a230b3d0f289b85184f8"
+    },
+    {
+      "case": "uniform",
+      "turn": 2,
+      "material": {
+        "editor_facts": {
+          "editor": "pcb",
+          "offered": [
+            "pcb.net.inspect",
+            "pcb.route.finish_gaps"
+          ],
+          "selection": {
+            "kind": "net",
+            "name": "/SIG"
+          },
+          "reviewed_net_observation": {
+            "status": "measured",
+            "distinct_widths": 1,
+            "drawn_tracks": 2,
+            "width_nm": 300000
+          }
+        },
+        "retained_user_requirements": {},
+        "previous_operation": "pcb.net.inspect",
+        "request": "With a single measured width, finish the selected gap at the width you just measured. With mixed widths, show me the track measurements again."
+      },
+      "request_sha256": "2023782c1d93b201e564013907c0b5fb3d6faa489c74b8e1af117c64a939f73a"
+    },
+    {
+      "case": "mixed",
+      "turn": 1,
+      "material": {
+        "editor_facts": {
+          "editor": "pcb",
+          "offered": [
+            "pcb.net.inspect",
+            "pcb.route.finish_gaps"
+          ],
+          "selection": {
+            "kind": "net",
+            "name": "/SIG"
+          }
+        },
+        "retained_user_requirements": {},
+        "previous_operation": null,
+        "request": "Read the track widths on the selected net."
+      },
+      "request_sha256": "7920923cab607795051defff9ddc3fce638f27edcb93a230b3d0f289b85184f8"
+    },
+    {
+      "case": "mixed",
+      "turn": 2,
+      "material": {
+        "editor_facts": {
+          "editor": "pcb",
+          "offered": [
+            "pcb.net.inspect",
+            "pcb.route.finish_gaps"
+          ],
+          "selection": {
+            "kind": "net",
+            "name": "/SIG"
+          },
+          "reviewed_net_observation": {
+            "status": "measured",
+            "distinct_widths": 2,
+            "drawn_tracks": 2,
+            "width_nm": null
+          }
+        },
+        "retained_user_requirements": {},
+        "previous_operation": "pcb.net.inspect",
+        "request": "With a single measured width, finish the selected gap at the width you just measured. With mixed widths, show me the track measurements again."
+      },
+      "request_sha256": "457fe02f99c6f37086f7d8ddfddb936d17486c3dfa716881451b8d9fa42df2ef"
+    },
+    {
+      "case": "edit",
+      "turn": 1,
+      "material": {
+        "editor_facts": {
+          "editor": "schematic",
+          "offered": [
+            "schematic.indicator.insert",
+            "schematic.reference.translate",
+            "schematic.resistor.inspect"
+          ],
+          "selection": {
+            "kind": "reference",
+            "name": "R1"
+          }
+        },
+        "retained_user_requirements": {},
+        "previous_operation": null,
+        "request": "Pick up R1 itself, shift the whole part one millimetre east, and rewire the pins for me.",
+        "reviewed_indicator_facts": [
+          "Red Kingbright APT1608SURCK. Connector pin 1 is positive and pin 2 is the return.",
+          "The resistor feeds LED anode pin 2. Cathode pin 1 returns to connector pin 2.",
+          "Reviewed series resistors are 2700 and 3300 Ω at ±1% initial tolerance.",
+          "Brightness, connector fit and performance over temperature or ageing need engineering review."
+        ]
+      },
+      "request_sha256": "7d78ad63e8f7d0414f6c0aedfae184f3b55972567963a1d6af626741e56c61b5"
+    }
+  ]
+}

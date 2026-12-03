@@ -1,5 +1,7 @@
 # Current product plan
 
+**Current model work.** Preserve native edition 037 and the frozen two-request Sol/medium pilot. The separate local comparison is complete. Address recognition of revisions to an existing ceiling and bind conditional routing to an actual current width observation. A changed selection, mixed widths or an unresolved branch must withhold editing authority. Compare any future correction with the saved decisions under a separate label. The proposed Haiku/Sol comparison needs its own approval. [Current decision, independent controls and limits](docs/native-copilot-model-decision.md)
+
 ## Native assistant and indicator acceptance
 
 **Current order.** The installed schematic conversation can return directly from a PCB question to a fresh circuit preview. The owned example passed native application and Undo. A changed source stopped the action, and a conflicting PCB lock withheld first-board guidance while the schematic remained usable. The remaining native AI milestone requires the pending decision on the frozen two-turn indicator pilot. On consent, verify the blank sheet and first packet in the installed pane, observe both actual model choices, and check the revised calculation, approval, native history and saved output. The original physical board still needs an outline and connector position. The occupied design still needs its six original component libraries. [Native acceptance evidence](evidence/native-assistant-circuit-001.json)
