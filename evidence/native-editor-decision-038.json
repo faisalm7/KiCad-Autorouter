@@ -208,7 +208,8 @@
         "71ad9578cfea6af156a80e8f7f70171569682cd507ce4f60c947d8653bfae03d",
         "1f57a79f3052d3bb45b37b5423513bd8dd0d939c7b03a7a31c1acf97a2387a37",
         "2cb7a18b80b061d1555f56c59805e205be80881ab4602a47a09a12114e9ea533"
-      ]
+      ],
+      "elapsed_open_to_close_seconds_including_locked_desktop": 30905.437
     },
     "first_pcb_selection": {
       "outcome": "Software operator selected the adjacent signal trace. The independent check required J1 pad 1 and rejected the selection. Both original turns and the checked routing preview were retained.",
@@ -217,6 +218,75 @@
         7.378
       ],
       "credit_for_pad_control": false
+    },
+    "pcb": {
+      "uniform-pad": {
+        "selection": "J1 pad 1 on /SIG",
+        "widths": [
+          {
+            "count": 2,
+            "layer": "F.Cu",
+            "width_nm": 300000
+          }
+        ],
+        "decision": "proposed",
+        "turn_seconds": [
+          2.223,
+          7.472
+        ],
+        "elapsed_open_to_close_seconds": 36.065,
+        "independent_readback_sha256": "2b86f7bff42f23f3d36480cea9d1a1342546bba08f1ff3ef25e3ba67fcd25357",
+        "source_preserved": true,
+        "requests": 0,
+        "checked_width_nm": 300000,
+        "opens": [
+          2,
+          1
+        ],
+        "visible_warning": "silk_overlap",
+        "preserved_original_tracks": 4,
+        "applied": false
+      },
+      "mixed": {
+        "selection": "J1 pad 1 on /SIG",
+        "widths": [
+          {
+            "count": 1,
+            "layer": "F.Cu",
+            "width_nm": 200000
+          },
+          {
+            "count": 1,
+            "layer": "F.Cu",
+            "width_nm": 300000
+          }
+        ],
+        "decision": "answered",
+        "turn_seconds": [
+          2.153,
+          2.426
+        ],
+        "elapsed_open_to_close_seconds": 20.752,
+        "independent_readback_sha256": "b3fde4a60a1ec582db6015537d9d6e4df04753f93cd3e34ac15c9b663ee97d11",
+        "source_preserved": true,
+        "requests": 0,
+        "issued_edit_command": false,
+        "engineering_job": false
+      }
+    },
+    "existing_reference": {
+      "selected": "J1 Reference",
+      "request": "Do not move the reference on J1 left by 0.25 mm.",
+      "received": "clarification",
+      "visible_friction": "The pane asked which direction to move, although the request prohibited moving. The reference guard in the newer source addresses this.",
+      "move_available": false,
+      "engineering_jobs": 0,
+      "turn_seconds": 2.179,
+      "packaged_and_working_files_rechecked": 3,
+      "normal_exit": true,
+      "saved_layout": false,
+      "source_flag_in_launcher": null,
+      "readback_sha256": "0d265049e9fdac7bed1c28acfdf2b384f3354d891062870f4d813e3da5abfaaf"
     }
   }
 }
