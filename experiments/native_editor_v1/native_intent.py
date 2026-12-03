@@ -395,13 +395,19 @@ def prepare(context, text, previous=None):
     """Prepare the bounded exact consent preview. Local document and revision stay off the wire."""
     from autorouter import hosted_intent as hosted
     facts, _, turn, prior_op, req = _turn(context, text, previous)
+    checked_current = _has_checked_indicator(facts, previous, req)
+    # A request can carry user-stated limits across revisions. A reference to an
+    # earlier verification needs a current result before we offer paid consent.
+    if (INDICATOR in facts['offered'] and not checked_current and _refers_to_checked_supply(text)
+            and not _VOLTAGE.search(text)
+            and any(role == 'upper' for _, role in _current_bounds(text, revising=True))):
+        raise ContextChanged(_SUPPLY_RECHECK)
     material = dict(editor_facts=facts, retained_user_requirements=req, previous_operation=prior_op, request=text)
     if previous and previous['pending_reason']:
         material['unresolved_requirement'] = previous['pending_reason']
     if INDICATOR in facts['offered']:
         material['reviewed_indicator_facts'] = INDICATOR_FACTS + INDICATOR_UNKNOWNS
-    choices = contract(facts['offered'], version=EDITOR_CONTRACT_VERSION,
-                       checked_current=_has_checked_indicator(facts, previous, req))
+    choices = contract(facts['offered'], version=EDITOR_CONTRACT_VERSION, checked_current=checked_current)
     prepared = hosted._request_packet(choices, material,
                                       dict(editor_context=copy.deepcopy(context), turn=turn, previous=copy.deepcopy(previous)))
     prepared['consent_summary']['omitted'] = ['No project path, object UUID, CAD file or annotation text is added. '
@@ -513,6 +519,14 @@ def _protected_supply(text, prior):
     return 'min_mv' in prior and 'max_mv' in prior and bool(_PRESERVE_SUPPLY.search(text))
 
 
+_SUPPLY_RECHECK = ('The earlier check is unavailable for this sheet. In Indicator, confirm the supply range and '
+                   'current ceiling, then choose Preview circuit. You can also state both in a new message.')
+
+
+def _refers_to_checked_supply(text):
+    return any(re.search(r'\b(?:checked|reviewed)\b', hold[0], re.I) for hold in _PRESERVE_SUPPLY.finditer(text))
+
+
 _SUPPLY_SETTING = re.compile(r'(?:please\s+)?(?:use|keep|retain|set|change|preserve)\s+'
                              r'(?:' + _SUPPLY + r'\s+(?:at|to|from)\s+)?\x00(?:\s+(?:supply|rail))?', re.I)
 
@@ -520,11 +534,8 @@ _SUPPLY_SETTING = re.compile(r'(?:please\s+)?(?:use|keep|retain|set|change|prese
 def _current_revision_clause(text, supply, prior, checked):
     # Consume only complete independent supply instructions. A model quotation may
     # include surrounding words, so never erase it wholesale from the original request.
-    if (not checked and supply is None and
-            any(re.search(r'\b(?:checked|reviewed)\b', hold[0], re.I) for hold in _PRESERVE_SUPPLY.finditer(text))):
-        raise _RequirementQuestion('intent',
-                f'The earlier check is unavailable for this sheet. Do you still want to use '
-                f'{prior["min_mv"]/1000:g}–{prior["max_mv"]/1000:g} V for a new preview?')
+    if not checked and supply is None and _refers_to_checked_supply(text):
+        raise _RequirementQuestion('intent', _SUPPLY_RECHECK)
     remainder = _PRESERVE_SUPPLY.sub(' ', text)
     if supply is not None:
         _quoted(supply, text, indicator=True)

@@ -1,6 +1,6 @@
 # Requirements and release gates
 
-**Revise an indicator on an occupied sheet.** User-stated supply limits survive a current revision. A changed unsaved title withdraws the earlier preview. Supplying the complete requirements again produced a freshly checked preview that preserved the title, original nets and warnings. The visible conversation, its approval and native history still need checking on this build. [Revision and recovery](evidence/native-occupied-indicator-revision-043.json)
+**Revise an indicator on an occupied sheet.** User-stated supply limits survive a current revision. A changed unsaved title withdraws the earlier preview. Supplying the complete requirements again produced a freshly checked preview that preserved the title, original nets and warnings. An explicit request to reuse an expired check now offers local recovery before provider consent. A self-contained request can proceed. The visible conversation, its approval and native history still need checking on this build. [Revision and recovery](evidence/native-occupied-indicator-revision-043.json) · [Consent checks](evidence/native-schematic-stale-consent-044.json)
 
 **Keep electrical and PCB transfer findings independently usable.** Every follow-up verifies the saved board, native schematic reports and preview identity. Only a PCB transfer question needs the additional footprint checks. Confirmed through the worker on the owned occupied design. Installed pane observation remains open. [Checks and refusal](evidence/native-occupied-schematic-followup-042.json)
 

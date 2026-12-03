@@ -530,8 +530,8 @@ class NativeIntent(unittest.TestCase):
         ctx = dict(self.ctx, reviewed_previous_preview=preview)
         question = 'Cap the current at 1800 µA and retain the supply limits we checked.'
         fields = {'current':'1800 µA'}
-        def offered(current, previous):
-            body = json.loads(native.prepare(current, question, previous)['body'])
+        def offered(current, previous, message=question):
+            body = json.loads(native.prepare(current, message, previous)['body'])
             return {t['name']:t['parameters'] for t in body['tools']}
         schema = offered(ctx, first)[native.REVISE_CURRENT]
         self.assertEqual(schema['properties'], {'current':{'type':'string'}})
@@ -539,7 +539,10 @@ class NativeIntent(unittest.TestCase):
         for current, previous in [(self.ctx, None), (self.ctx, first),
                 (dict(ctx, reviewed_previous_preview={'status':'stale'}), first),
                 (ctx, dict(first, pending_reason='conflicting_requirements'))]:
-            self.assertNotIn(native.REVISE_CURRENT, offered(current, previous))
+            self.assertNotIn(native.REVISE_CURRENT, offered(current, previous, 'What schematic checks are available?'))
+            with self.assertRaisesRegex(native.ContextChanged, 'In Indicator, confirm the supply range') as held:
+                native.prepare(current, question, previous)
+            self.assertEqual(installed_worker.refusal_message(held.exception), str(held.exception))
             with self.assertRaisesRegex(native.IntentError, 'checked preview'):
                 native.receive(current, question, native.REVISE_CURRENT, fields, previous)
         with self.assertRaisesRegex(native.ContextChanged, 'requirements differ'):
@@ -571,6 +574,17 @@ class NativeIntent(unittest.TestCase):
             held = native.receive(unverified, question, 'check_indicator', generic, first)
             self.assertIsNone(held['command'])
             self.assertIn('earlier check is unavailable', held['summary'])
+            with patch.object(hosted, '_send_proposal', side_effect=AssertionError('sent expired preview')), \
+                    self.assertRaisesRegex(native.ContextChanged, 'Preview circuit'):
+                native.ask(unverified, question, first, read_context=lambda:unverified,
+                           credential=None, consent=None, ledger_path=None)
+            full = 'Use 4.75 to 5.25 V and cap the current at 1800 µA.'
+            self.assertIn('check_indicator', offered(unverified, first, full))
+            recovered = native.receive(unverified, full, 'check_indicator', dict(generic, supply='4.75 to 5.25 V'), first)
+            self.assertEqual(recovered['command'], 'Indicator 4750 5250 1800')
+            self.assertTrue(recovered['requires_editor_approval'])
+            self.assertIn('check_indicator', offered(unverified, first,
+                          'Keep the supply we checked. What would a target of 1800 µA mean?'))
         for previous_view in (self.ctx, dict(ctx, reviewed_previous_preview={'status':'stale'}), ctx):
             for text, supplied in [('Cap the current at 1800 µA. Switch to the battery supply.', None),
                         ('Cap the current at 1800 µA. Use 4.75 to 5.25 V and swap the connector pins.', '4.75 to 5.25 V'),
