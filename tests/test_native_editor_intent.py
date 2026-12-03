@@ -32,6 +32,25 @@ class NativeIntent(unittest.TestCase):
     def indicator(self, text=None, args=None, previous=None):
         return native.receive(self.ctx, text or self.text, 'check_indicator', self.args if args is None else args, previous)
 
+    def test_new_form_owns_its_selection_while_prior_model_count_and_holds_survive(self):
+        selected = dict(self.ctx,selection={'kind':'reference','name':'J1'})
+        prior = native.receive(selected,self.text,'check_indicator',self.args)['conversation']
+        form = dict(min_mv=4750,max_mv=5250,max_ua=1800)
+        preview = dict(status='checked_preview',operation=native.INDICATOR,resistance_ohms=3300,worst_current_ua=1607,
+                       source_terminals=8,candidate_terminals=14,erc_errors=0,erc_warnings=12,erc_exclusions=0,
+                       ignored_erc_checks=4)
+        current = dict(self.ctx,ordinary_indicator_requirements=form,reviewed_previous_preview=preview)
+        question = 'What was the calculated current margin in the checked preview?'
+        read = native.receive(current,question,native.READ_INDICATOR,{},previous=prior)
+        self.assertEqual((read['conversation']['turn'],read['parameters']['minimum_margin_ua']), (2,193))
+        self.assertIsNone(read['conversation']['selection'])
+        with self.assertRaisesRegex(native.ContextChanged,'fresh request'):
+            native.prepare(dict(current,instance='another-editor'),question,previous=prior)
+        with self.assertRaisesRegex(native.ContextChanged,'needs clarification'):
+            native.prepare(current,question,previous=dict(prior,pending_reason='protection'))
+        with self.assertRaisesRegex(native.ContextChanged,'fresh request'):
+            native.prepare(current,question,previous=read['conversation'])
+
     def test_indicator_unit_prefixes_and_fractional_limits_cannot_change_magnitude(self):
         for rail, current, message in (
                 ('4750 to 5250 MV', '2 mA', 'megavolts'), ('4.75 to 5.25 V', '2 MA', 'megaamperes'),
@@ -1102,7 +1121,7 @@ class ControlledAssistantJob(unittest.TestCase):
         network.start()
 
     def step(self, phase, message, *, previous=None, prep=None, snapshot=None, instance=100, target=None, observation=None,
-             reference_selection=None, stock_cli=None):
+             reference_selection=None, stock_cli=None, indicator_preview=None):
         snapshot = self.board if snapshot is None else snapshot
         self.job_number += 1
         job = self.jobs / f'{self.job_number:032x}'
@@ -1116,6 +1135,8 @@ class ControlledAssistantJob(unittest.TestCase):
                        previous=previous,preparation=prep)
         if observation is not None:
             request['net_observation'] = observation
+        if indicator_preview is not None:
+            request['indicator_preview'] = indicator_preview
         (job/'request.json').write_text(json.dumps(request))
         (job/('snapshot'+self.document.suffix)).write_bytes(snapshot)
         result_sha=assistant_job.run(job,self.config,self.document,self.root/'unused-engineering-lane',sys.executable,
@@ -1548,6 +1569,65 @@ class ControlledAssistantJob(unittest.TestCase):
         prep,_=self.step('prepare',self.first)
         turn,_=self.step('send',self.first,prep=prep)
         return {**turn,'engineering':self.checked_preview()}
+
+    def test_ordinary_circuit_supplies_checked_settings_without_spending_a_turn(self):
+        origin = self.checked_preview()
+        fixture = self.root/'controlled-replies.json'
+        message = 'Keep the supply limits we checked. Please cap the current at 1.8 mA.'
+        fixture.write_text(json.dumps([dict(tool=native.REVISE_CURRENT, arguments={'current':'1.8 mA'})]))
+        consent, prepared = self.step('prepare',message,indicator_preview=origin)
+        data = json.loads(prepared['disclosure'])
+        self.assertEqual(data['retained_user_requirements'],dict(min_mv=4750,max_mv=5250,max_ua=2000))
+        self.assertEqual(data['editor_facts']['reviewed_previous_preview']['worst_current_ua'],1965)
+        self.assertIn('Indicator controls',data['requirement_source'])
+        for private in (str(self.document), self.target, origin['sha256'], 'PRIVATE_', 'ANNOTATION_TEST_MARKER'):
+            self.assertNotIn(private,prepared['disclosure'])
+        _, result = self.step('send',message,indicator_preview=origin,prep=consent)
+        decision = result['decision']
+        self.assertEqual((decision['conversation']['turn'],decision['command']), (1,'Indicator 4750 5250 1800'))
+        self.assertEqual(decision['parameters']['worst_current_ua'],1607)
+        self.assertTrue(decision['requires_editor_approval'])
+        self.assertEqual(result['metrics']['request_count'],0)
+        self.assertFalse((self.root/'assistant-ledgers').exists())
+
+        # Hosted preparation must use the first real spending slot and honor an earlier reservation.
+        fixture.unlink()
+        _, ready = self.step('prepare',message,indicator_preview=origin)
+        self.assertEqual(ready['provider'],'hosted')
+        ledgers = self.root/'assistant-ledgers'
+        ledgers.mkdir()
+        (ledgers/'turn-1.json').write_text('{"outcome":"reserved"}')
+        with self.assertRaisesRegex(ValueError,'accounting review'):
+            self.step('prepare',message,indicator_preview=origin)
+
+    def test_ordinary_preview_has_its_own_identity_and_preserves_model_history(self):
+        prep, _ = self.step('prepare',self.first)
+        prior, _ = self.step('send',self.first,prep=prep)
+        first, revised = self.checked_preview(), self.checked_preview(cap=1800)
+        message = 'What was the calculated current margin in the checked preview?'
+        fixture = self.root/'controlled-replies.json'
+        choices = json.loads(fixture.read_bytes())
+        choices[1] = dict(tool=native.READ_INDICATOR,arguments={})
+        fixture.write_text(json.dumps(choices))
+        consent, _ = self.step('prepare',message,previous=prior,indicator_preview=revised)
+        for different in (first,self.checked_preview(cap=1800)):
+            with self.assertRaisesRegex(ValueError,'reviewed data or design changed'):
+                self.step('send',message,previous=prior,indicator_preview=different,prep=consent)
+        _, result = self.step('send',message,previous=prior,indicator_preview=revised,prep=consent)
+        answer = result['decision']
+        self.assertEqual((answer['conversation']['turn'], answer['parameters']['minimum_margin_ua']), (2,193))
+        self.assertIsNone(answer['command'])
+        for change in (dict(snapshot=self.board+b' '),dict(target='different'),dict(instance=200)):
+            with self.subTest(change=tuple(change)), self.assertRaisesRegex(ValueError,'earlier engineering preview'):
+                self.step('prepare',message,indicator_preview=revised,**change)
+        with self.assertRaisesRegex(ValueError,'earlier engineering preview'):
+            self.step('prepare',message,previous=dict(prior,engineering=first),indicator_preview=revised)
+        with self.assertRaisesRegex(ValueError,'earlier engineering preview'):
+            self.step('prepare',message,indicator_preview=dict(revised,sha256='0'*64))
+        (self.jobs/revised['job']/'cancel').touch()
+        with self.assertRaisesRegex(ValueError,'cancelled|earlier engineering preview'):
+            self.step('prepare',message,indicator_preview=revised)
+        self.assertFalse((self.root/'assistant-ledgers').exists())
 
     def test_only_checked_preview_counts_in_exact_followup_consent(self):
         prior=self.prior_with_preview()

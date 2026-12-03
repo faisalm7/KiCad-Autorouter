@@ -292,8 +292,11 @@ public:
                     ? wxS( "Use controlled replies · offline test" ) : wxS( "Ask AI · review data before sending" ) );
             compose->Add( m_useAssistant, 0, wxTOP, FromDIP( 4 ) );
             m_useAssistant->Bind( wxEVT_CHECKBOX, [this]( wxCommandEvent& ){
-                m_checkedIndicatorTurn = 0;
-                Invalidate( wxS( "Request mode changed. Review this message in the selected mode." ), false );
+                if( !m_useAssistant->GetValue() || m_pid || !HasOrdinaryIndicatorReview() )
+                {
+                    m_checkedIndicatorTurn = 0;
+                    Invalidate( wxS( "Request mode changed. Review this message in the selected mode." ), false );
+                }
                 if( !m_useAssistant->GetValue() ) ForgetKey( m_privateKey );
                 UpdateComposer();
             } );
@@ -1186,6 +1189,7 @@ private:
         if( !IsEnabled() || !m_enabled || m_pid )
             return;
         m_phase.clear();
+        m_turnOrdinaryIndicator = false;
         m_understood.clear();
         m_intentDetails.clear();
         const wxString typed = form ? form->Command() : m_request->GetValue();
@@ -1243,6 +1247,11 @@ private:
         const auto& src = captured.revision;
         return Sha256Hex( nlohmann::json::array( { src.document, src.selection, Sha256Hex( src.live ),
                                                    src.saved, captured.sourceNotices } ).dump() );
+    }
+
+    bool HasOrdinaryIndicatorReview() const
+    {
+        return m_checkedIndicatorTurn && m_checkedIndicatorTurn == m_turn && m_ordinaryIndicator.is_object();
     }
 
     bool CurrentIndicatorReply() const
@@ -1708,6 +1717,12 @@ private:
                  { "preparation", m_phase == "send" ? m_prepared : nlohmann::json( nullptr ) } };
         if( m_hasRouteSelection && !m_turnNetRead.is_null() ) record["net_observation"] = m_turnNetRead;
         if( m_hasRouteSelection && !m_turnRefusal.is_null() ) record["route_refusal"] = m_turnRefusal;
+        if( m_turnOrdinaryIndicator && ( m_phase == "prepare" || m_phase == "send" ) )
+        {
+            if( m_ordinaryIndicatorSheet != IndicatorSourceHash( captured ) )
+                throw CAPTURE_REFUSAL( "The sheet or selection changed. Check the indicator settings again." );
+            record["indicator_preview"] = m_ordinaryIndicator;
+        }
         if( m_turnHandoff && IsSchematic() ) record["inspectable_handoff"] = true;
         return record;
     }
@@ -1726,10 +1741,11 @@ private:
             UpdateComposer();
             return;
         }
+        m_turnOrdinaryIndicator = !localRead && HasOrdinaryIndicatorReview();
         if( !localRead && m_previous.is_object() )
         {
             // Preserve the user's requirements. A discarded or superseded preview supplies no findings.
-            if( !m_checkedIndicatorTurn || m_checkedIndicatorTurn != m_turn )
+            if( !m_checkedIndicatorTurn || m_checkedIndicatorTurn != m_turn || m_turnOrdinaryIndicator )
                 m_previous.erase( "engineering" );
             m_previous.erase( "reply_to_question" );
             if( m_currentQuestionTurn && m_turn == m_currentQuestionTurn )
@@ -1742,7 +1758,8 @@ private:
         m_turnRefusal = !localRead && m_refusalTurn && m_refusalTurn == m_turn && CurrentRefusedRoute()
                         ? m_refusalLink : nlohmann::json( nullptr );
         m_refusalTurn = 0;
-        m_turnHandoff = !localRead && m_hasCheckedHandoff && m_previous.contains( "engineering" );
+        m_turnHandoff = !localRead && m_hasCheckedHandoff
+                        && ( m_turnOrdinaryIndicator || m_previous.contains( "engineering" ) );
         m_checkedIndicatorTurn = 0;
         Invalidate( wxS( "A new message replaced the earlier preview." ), false );
         m_requiredCopper = nlohmann::json::object();
@@ -1879,6 +1896,7 @@ private:
         const bool localRead = m_phase == "inspect";
         const bool localHold = m_phase == "prepare" && value.at( "provider" ) == "local";
         if( !m_gate.IsCurrent( m_ticket, fresh.revision )
+            || ( m_turnOrdinaryIndicator && m_ordinaryIndicatorSheet != IndicatorSourceHash( fresh ) )
             || value.at( "schema" ) != "copperpath.native-assistant-result/1" || value.at( "phase" ) != m_phase
             || value.at( "provider" ) != ( localRead || localHold ? "local" : m_provider.ToStdString() )
             || value.at( "request_sha256" ) != Sha256Hex( m_jobRequest )
@@ -1919,7 +1937,8 @@ private:
         }
         const auto& decision = value.at( "decision" );
         const bool answered = decision.at( "status" ) == "answered";
-        const bool previewAnswer = answered && IsSchematic() && !localRead && m_previous.contains( "engineering" )
+        const bool previewAnswer = answered && IsSchematic() && !localRead
+                                   && ( m_turnOrdinaryIndicator || m_previous.contains( "engineering" ) )
                                    && decision.at( "operation" ) == "schematic.indicator.inspect_preview";
         const bool boardAnswer = answered && IsSchematic() && !localRead && m_turnHandoff
                                  && decision.at( "operation" ) == "schematic.indicator.inspect_pcb";
@@ -2046,14 +2065,20 @@ private:
         m_indicatorInputs = { circuit.minMv, circuit.maxMv, circuit.maxUa };
         m_checked = std::move( checked );
         m_planVisible = true;
+        const nlohmann::json engineering = { { "job", wxFileName( m_job ).GetFullName().ToStdString() },
+                                             { "sha256", checkedHash } };
+        m_ordinaryIndicator = nullptr;
+        m_ordinaryIndicatorSheet.clear();
         if( !m_understood.empty() && m_previous.is_object() )
+            m_previous["engineering"] = engineering;
+        else
         {
-            m_previous["engineering"] = { { "job", wxFileName( m_job ).GetFullName().ToStdString() },
-                                          { "sha256", checkedHash } };
-            const auto& handoff = value.at( "pcb_handoff" ).at( "status" );
-            m_checkedIndicatorTurn = m_turn;
-            m_hasCheckedHandoff = handoff == "pending_transfer" || handoff == "no_board";
+            m_ordinaryIndicator = engineering;
+            m_ordinaryIndicatorSheet = IndicatorSourceHash( fresh );
         }
+        const auto& handoff = value.at( "pcb_handoff" ).at( "status" );
+        m_checkedIndicatorTurn = m_turn;
+        m_hasCheckedHandoff = handoff == "pending_transfer" || handoff == "no_board";
         m_details = WithIntentDetails( details );
         m_thread->SetApplyLabel( m_turn, wxS( "Add indicator" ) );
         wxString summary = wxString::FromUTF8( value.at( "findings" ).at( "summary" ).get<std::string>() );
@@ -2124,6 +2149,9 @@ private:
     CONVERSATION_VIEW::ID m_checkedIndicatorTurn = 0;
     bool m_hasCheckedHandoff = false;
     bool m_turnHandoff = false;
+    bool m_turnOrdinaryIndicator = false;
+    nlohmann::json m_ordinaryIndicator = nullptr;
+    std::string m_ordinaryIndicatorSheet;
     wxString            m_provider, m_understood, m_intentDetails, m_disclosure;
     std::string         m_privateKey, m_jobRequest, m_phase, m_previousNet;
     std::chrono::steady_clock::time_point m_keyExpires{};

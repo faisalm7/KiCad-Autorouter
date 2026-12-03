@@ -102,7 +102,8 @@ def _snapshot(context, *, local_net_read=False):
     keys = {'editor', 'document', 'instance', 'revision_sha256', 'offered', 'selection'}
     optional = {'page', 'object_counts', 'layer', 'rules_verified', 'libraries_verified',
                 'capture_sha256', 'reviewed_previous_preview', 'reviewed_net_observation',
-                'answering_current_limit', 'local_net_mentions', 'local_board_handoff', 'local_route_refusal'}
+                'answering_current_limit', 'ordinary_indicator_requirements',
+                'local_net_mentions', 'local_board_handoff', 'local_route_refusal'}
     if type(context) is not dict or not keys <= context.keys() <= keys | optional:
         raise IntentError('Read the current editor and its available operations again.')
     editor, doc, instance = (context[k] for k in ('editor', 'document', 'instance'))
@@ -220,16 +221,27 @@ def _valid_route_refusal(row, selected):
             and 0 <= actual < required < 2_000_000_000)
 
 
-def _prior(previous, session, facts):
+def _prior(previous, session, facts, *, ordinary_indicator=False):
     if previous is None:
         return 1, None, {}
     if (type(previous) is not dict or set(previous) != {'schema', 'turn', 'session_sha256', 'operation',
                                                         'selection', 'requirements', 'pending_reason'}
             or type(previous['schema']) is not int or previous['schema'] != 1 or type(previous['turn']) is not int
             or not 1 <= previous['turn'] < MAX_TURNS or previous['session_sha256'] != session
-            or previous['selection'] != facts['selection']
-            or previous['operation'] is not None and previous['operation'] not in facts['offered']
             or previous['pending_reason'] is not None and previous['pending_reason'] not in (*QUESTIONS, *UNSUPPORTED, 'indicator_scope')):
+        raise ContextChanged('This turn needs a fresh request for the current editor and selection.')
+    selected = previous['selection']
+    # A new, independently checked form supplies its own target. The earlier
+    # model turn still belongs to this exact document, editor and allowance.
+    if ordinary_indicator:
+        if selected is not None and (type(selected) is not dict or set(selected) != {'kind','name'}
+                or selected['kind'] != 'reference' or type(selected['name']) is not str
+                or not _selection_name(selected['name'],'reference',False)):
+            raise ContextChanged('The earlier schematic selection could not be verified.')
+    elif selected != facts['selection']:
+        raise ContextChanged('This turn needs a fresh request for the current editor and selection.')
+    allowed = OPERATIONS[facts['editor']] if ordinary_indicator else facts['offered']
+    if previous['operation'] is not None and previous['operation'] not in allowed:
         raise ContextChanged('This turn needs a fresh request for the current editor and selection.')
     req = previous['requirements']
     if previous['operation'] == GAP:
@@ -248,10 +260,22 @@ def _turn(context, text, previous, *, local_net_read=False):
     if (type(text) is not str or not text.strip() or len(text.encode()) > 1024
             or any(not c.isprintable() and c not in '\n\r\t' for c in text)):
         raise IntentError('Enter a short request of up to 1024 UTF-8 bytes.')
-    turn, operation, requirements = _prior(previous, session, facts)
-    if 'reviewed_previous_preview' in facts and (previous is None or operation != INDICATOR):
+    ordinary = 'ordinary_indicator_requirements' in context
+    turn, operation, requirements = _prior(previous, session, facts, ordinary_indicator=ordinary)
+    pending = previous['pending_reason'] if previous else None
+    if ordinary:
+        # These values come from the form's checked engineering result. Only real
+        # conversation history sets the model turn and its spending slot.
+        settings = context['ordinary_indicator_requirements']
+        if (INDICATOR not in facts['offered'] or type(settings) is not dict or set(settings) != NUMERIC
+                or facts.get('reviewed_previous_preview', {}).get('status') != 'checked_preview'):
+            raise ContextChanged('Review the indicator settings and preview on this sheet again.')
+        if pending not in (None,'supply_range','current_limit'):
+            raise ContextChanged('An earlier requirement still needs clarification. Review it before asking about the new circuit.')
+        operation, requirements, pending = INDICATOR, dict(settings), None
+    if 'reviewed_previous_preview' in facts and operation != INDICATOR:
         raise ContextChanged('A checked preview must belong to the preceding indicator turn.')
-    return facts, session, turn, operation, requirements
+    return facts, session, turn, operation, requirements, pending
 
 
 def _tool(name, desc, fields):
@@ -285,10 +309,10 @@ def _questions_for(offered):
     return QUESTIONS
 
 
-def _has_checked_indicator(facts, previous, requirements):
+def _has_checked_indicator(facts, operation, requirements, pending):
     preview = facts.get('reviewed_previous_preview', {})
     if (INDICATOR not in facts['offered'] or preview.get('status') != 'checked_preview'
-            or previous is None or previous['operation'] != INDICATOR or previous['pending_reason'] is not None
+            or operation != INDICATOR or pending is not None
             or set(requirements) != NUMERIC):
         return False
     expected = indicator_values(**requirements)
@@ -395,19 +419,21 @@ def preview_summary(preview):
 def prepare(context, text, previous=None):
     """Prepare the bounded exact consent preview. Local document and revision stay off the wire."""
     from autorouter import hosted_intent as hosted
-    facts, _, turn, prior_op, req = _turn(context, text, previous)
-    checked_current = _has_checked_indicator(facts, previous, req)
+    facts, _, turn, prior_op, req, pending = _turn(context, text, previous)
+    checked_current = _has_checked_indicator(facts, prior_op, req, pending)
     # A request can carry user-stated limits across revisions. A reference to an
     # earlier verification needs a current result before we offer paid consent.
     if (INDICATOR in facts['offered'] and not checked_current and _refers_to_checked_supply(text)
             and not _VOLTAGE.search(text)
             and any(role == 'upper' for _, role in _current_bounds(text, revising=True))):
         raise ContextChanged(_SUPPLY_RECHECK)
-    if INDICATOR in facts['offered'] and _has_indicator_scope(_KEEP_PART.sub(' ', text), facts, prior_op, previous):
+    if INDICATOR in facts['offered'] and _has_indicator_scope(_KEEP_PART.sub(' ', text), facts, prior_op, pending):
         _check_indicator_units(text)
     material = dict(editor_facts=facts, retained_user_requirements=req, previous_operation=prior_op, request=text)
-    if previous and previous['pending_reason']:
-        material['unresolved_requirement'] = previous['pending_reason']
+    if 'ordinary_indicator_requirements' in context:
+        material['requirement_source'] = 'Indicator controls in the checked schematic preview'
+    if pending:
+        material['unresolved_requirement'] = pending
     if INDICATOR in facts['offered']:
         material['reviewed_indicator_facts'] = INDICATOR_FACTS + INDICATOR_UNKNOWNS
     choices = contract(facts['offered'], version=EDITOR_CONTRACT_VERSION, checked_current=checked_current)
@@ -1141,7 +1167,7 @@ _EXISTING_PART = re.compile(r'\b(?:existing|selected|original|fitted|this|that|m
                             r'(?:part|component|resistor|indicator|circuit|one)\b|\bthe (?:part|component|resistor)\b', re.I)
 
 
-def _has_indicator_scope(action, facts, prior_op, previous):
+def _has_indicator_scope(action, facts, prior_op, pending):
     """A selected fitted part supplies read access only. An addition needs an independent request."""
     if (_PART_REFERENCE.search(action) or _EXISTING_PART.search(action) or re.search(
             r'\b(?:change|replace|modify|swap|rewire|remove|reuse)'
@@ -1164,10 +1190,10 @@ def _has_indicator_scope(action, facts, prior_op, previous):
     if addition and (addition[1].lower() in ('add', 'insert', 'create', 'build', 'design', 'draw')
                      or re.search(r'\b(?:a|an|new|another|separate|additional|second)\b', addition[2], re.I)):
         return True
-    if prior_op != INDICATOR or previous is None:
+    if prior_op != INDICATOR:
         return False
     checked = facts.get('reviewed_previous_preview', {}).get('status') == 'checked_preview'
-    if previous['pending_reason'] in ('current_limit', 'supply_range'):
+    if pending in ('current_limit', 'supply_range'):
         return True
     revises_checked = re.search(r'\b(?:revise|tighten|reduce|increase|raise|lower|set|change|switch|use|limit|cap)\b',
                                 action, re.I)
@@ -1271,11 +1297,11 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
     if local_resistor_read and (name != TOOLS[RESISTOR_INFO] or text != 'Inspect the selected resistor'
                                 or previous is not None):
         raise IntentError('Choose resistor inspection on the selected schematic symbol.')
-    facts, session, turn, prior_op, prior = _turn(context, text, previous, local_net_read=local_net_read)
+    facts, session, turn, prior_op, prior, prior_pending = _turn(context, text, previous, local_net_read=local_net_read)
     if type(args) is not dict or type(name) is not str:
         raise IntentError('The assistant returned an unsupported decision.')
     op = next((op for op in facts['offered'] if TOOLS[op] == name), None)
-    checked_indicator = _has_checked_indicator(facts, previous, prior)
+    checked_indicator = _has_checked_indicator(facts, prior_op, prior, prior_pending)
     electrical_args = args
     if name == READ_INDICATOR:
         if not checked_indicator:
@@ -1366,7 +1392,7 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         status, pending, op, req = 'unsupported', 'operation', prior_op, dict(prior)
         summary = ('Move the symbol body and edit its wires in KiCad’s Schematic Editor. '
                    'Use Resistor details here to check its marked value and pin connections.')
-    elif indicator_turn and check_subject and not _has_indicator_scope(indicator_action, facts, prior_op, previous):
+    elif indicator_turn and check_subject and not _has_indicator_scope(indicator_action, facts, prior_op, prior_pending):
         op, req = prior_op, dict(prior)
         status, pending = 'clarification', 'intent'
         subject = f"{facts['selection']['name']} is selected. " if resistor_offered else ''
@@ -1407,10 +1433,10 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
     elif op == INDICATOR:
         question = None
         _check_indicator_units(text)
-        revising_current = (prior_op == INDICATOR and set(prior) == NUMERIC and not previous['pending_reason']
+        revising_current = (prior_op == INDICATOR and set(prior) == NUMERIC and not prior_pending
                             and set(electrical_args) == {'supply', 'current'} and electrical_args['current'] is not None)
         try:
-            answering_limit = bool(previous and previous['pending_reason'] == 'current_limit'
+            answering_limit = bool(prior_pending == 'current_limit'
                                    and context.get('answering_current_limit'))
             clause = (_current_revision_clause(text, electrical_args['supply'], prior, checked_indicator)
                       if revising_current and not disputed_supply else None)
@@ -1447,7 +1473,7 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
                                f'Keep the checked {req["min_mv"]/1000:g}–{req["max_mv"]/1000:g} V supply. '
                                f'The proposed resistor is {choice["resistance_ohms"]/1000:g} kΩ.')
     elif op == HANDOFF:
-        if prior_op != INDICATOR or previous['pending_reason'] is not None:
+        if prior_op != INDICATOR or prior_pending is not None:
             raise IntentError('Review a checked schematic indicator before asking about PCB transfer.')
         req = dict(prior)
         params = dict(context['local_board_handoff'])
@@ -1605,9 +1631,9 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
     elif indicator_turn and _INDICATOR_INCOMPATIBLE.search(text):
         op, req, status, pending, params, command = INDICATOR, {}, 'clarification', 'indicator_scope', {}, None
         summary = 'This tool offers a red, constant positive-DC indicator with two reviewed resistor choices. Can those fixed features meet your requirement?'
-    if previous and previous['pending_reason'] in ('indicator_scope', 'electrical', 'verification',
-                                                  'protection', 'conflicting_requirements') and status == 'proposed':
-        pending = previous['pending_reason']
+    if prior_pending in ('indicator_scope', 'electrical', 'verification',
+                         'protection', 'conflicting_requirements') and status == 'proposed':
+        pending = prior_pending
         params, command, status = {}, None, 'clarification'
         summary = ('A requirement from the preceding turn is still unresolved. Start a fresh request with the complete '
                    'clarified constraints or review them in the ordinary controls.')

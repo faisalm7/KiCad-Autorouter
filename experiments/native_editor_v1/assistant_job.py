@@ -88,7 +88,7 @@ def reviewed_net_width(session, link, identity, previous, pins):
 
 
 def previous_review(session, link, identity, pins, *, read_handoff=None):
-    """Read only the two receipts returned to this pane and their pinned inputs and native reports."""
+    """Recover the real model turn and, when present, its checked engineering result."""
     if (type(link) is not dict or set(link) - {'reply_to_question'} not in
             ({'job','sha256'},{'job','sha256','engineering'}) or link.get('reply_to_question', True) is not True):
         raise native_action.SelectionRefusal('The previous turn is no longer available.')
@@ -103,9 +103,32 @@ def previous_review(session, link, identity, pins, *, read_handoff=None):
     if 'engineering' not in link and not question:
         return conversation, None, False
 
+    try:
+        raw = pinned_bytes(turn_file.parent/'request.json',MAX_JOB,turn['request_sha256'],pins,PREVIEW_MISMATCH)
+        original = json.loads(raw,object_pairs_hook=provenance._strict_object)
+        earlier = original['identity']
+        if (original['schema'] != SCHEMA or original['phase'] != 'send'
+                or earlier['revision_sha256'] != turn['snapshot_sha256']):
+            raise ValueError(PREVIEW_MISMATCH)
+        if 'engineering' not in link:
+            return conversation, None, earlier == identity
+        if (earlier['operation'] != native_intent.INDICATOR or decision['operation'] != earlier['operation']
+                or decision['schema'] != native_intent.SCHEMA or decision['status'] != 'proposed'
+                or decision['requires_editor_approval'] is not True):
+            raise ValueError(PREVIEW_MISMATCH)
+        pinned_bytes(turn_file.parent/'snapshot.kicad_sch',512*1024,turn['snapshot_sha256'],pins,PREVIEW_MISMATCH)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
+        raise native_action.SelectionRefusal(PREVIEW_MISMATCH) from None
+    _, preview = checked_indicator_review(session,link['engineering'],earlier,pins,decision=decision,
+                                          read_handoff=read_handoff if earlier == identity else None)
+    return conversation, preview if earlier == identity else {'status':'stale'}, False
+
+
+def checked_indicator_review(session, link, identity, pins, *, decision=None, read_handoff=None):
+    """Project the exact native preview shown by the editor, independently of who requested it."""
     def require(condition):
         if not condition:
-            raise native_action.SelectionRefusal(PREVIEW_MISMATCH)
+            raise ValueError(PREVIEW_MISMATCH)
 
     def pinned(path, limit, expected):
         return pinned_bytes(path,limit,expected,pins,PREVIEW_MISMATCH)
@@ -114,20 +137,9 @@ def previous_review(session, link, identity, pins, *, read_handoff=None):
         return json.loads(data,object_pairs_hook=provenance._strict_object)
 
     try:
-        original = decoded(pinned(turn_file.parent/'request.json',MAX_JOB,turn['request_sha256']))
-        earlier = original['identity']
-        if 'engineering' not in link:
-            require(original['schema'] == SCHEMA and original['phase'] == 'send'
-                    and earlier['revision_sha256'] == turn['snapshot_sha256'])
-            return conversation, None, earlier == identity
-        require(original['schema'] == SCHEMA and original['phase'] == 'send'
-                and earlier['operation'] == decision['operation'] == native_intent.INDICATOR
-                and decision['schema'] == native_intent.SCHEMA and decision['status'] == 'proposed'
-                and decision['requires_editor_approval'] is True
-                and earlier['revision_sha256'] == turn['snapshot_sha256'])
-        captured = pinned(turn_file.parent/'snapshot.kicad_sch',512*1024,turn['snapshot_sha256'])
-        review_file = linked_file(session,link['engineering'])
-        check = decoded(pinned(review_file,MAX_REVIEW,link['engineering']['sha256']))
+        review_file = linked_file(session,link)
+        require(not os.path.lexists(review_file.parent/'cancel'))
+        check = decoded(pinned(review_file,MAX_REVIEW,link['sha256']))
         request = decoded(pinned(review_file.parent/'request.json',32*1024,check['request_sha256']))
         ctx, action, plan = request['context'], check['action'], check['plan']
         ids = ctx['selected_ids']
@@ -135,23 +147,26 @@ def previous_review(session, link, identity, pins, *, read_handoff=None):
         selection = ctx['sheet_uuid'] + ('@' + native_intent._digest(ids) if ids else '')
         require(type(check['schema']) is int and check['schema'] == 1 and check['status'] == 'checked'
                 and request == check['request'] and request['schema'] == 'copperpath.editor-request/1'
-                and request['request'] == decision['command'] and ctx['operation'] == earlier['operation']
-                and ctx['document'] == earlier['document'] and ctx['instance'] == earlier['instance']
-                and ctx['selection'] == action['selection'] == earlier['target'] == selection
-                and ctx['saved_sha256'] == check['saved_inputs_sha256'] == earlier['saved_sha256']
-                and ctx['revision_sha256'] == check['checked_before_sha256'] == check['snapshot_sha256'] == turn['snapshot_sha256']
+                and ctx['operation'] == identity['operation'] == native_intent.INDICATOR
+                and ctx['document'] == identity['document'] and ctx['instance'] == identity['instance']
+                and ctx['selection'] == action['selection'] == identity['target'] == selection
+                and ctx['saved_sha256'] == check['saved_inputs_sha256'] == identity['saved_sha256']
+                and ctx['revision_sha256'] == check['checked_before_sha256'] == check['snapshot_sha256'] == identity['revision_sha256']
                 and ctx['candidate_sha256'] == check['checked_candidate_sha256']
                 and action == ctx['approved'] and action['schema'] == 'copperpath.editor-indicator/1'
                 and action['operation'] == native_intent.INDICATOR and action['requires_editor_approval'] is True
                 and action['status'] == action['state'] == 'proposed')
-        require(captured == check['before'].encode() == pinned(review_file.parent/'snapshot.kicad_sch',512*1024,check['checked_before_sha256'])
+        captured = pinned(review_file.parent/'snapshot.kicad_sch',512*1024,check['checked_before_sha256'])
+        require(captured == check['before'].encode()
                 and check['candidate'].encode() == pinned(review_file.parent/'proposed.kicad_sch',512*1024,check['checked_candidate_sha256']))
         requirements = {k:action[k] for k in ('min_mv','max_mv','max_ua')}
         electrical = native_intent.indicator_values(**requirements)
-        require(requirements == decision['requirements'] == decision['conversation']['requirements']
-                and request['request'] == f"Indicator {requirements['min_mv']} {requirements['max_mv']} {requirements['max_ua']}"
-                and action['resistance_ohm'] == electrical['resistance_ohms'] and plan == {**action,**electrical}
-                and decision['parameters'] == {**requirements,**electrical})
+        require(request['request'] == f"Indicator {requirements['min_mv']} {requirements['max_mv']} {requirements['max_ua']}"
+                and action['resistance_ohm'] == electrical['resistance_ohms'] and plan == {**action,**electrical})
+        if decision is not None:
+            require(decision['command'] == request['request']
+                    and decision['requirements'] == decision['conversation']['requirements'] == requirements
+                    and decision['parameters'] == {**requirements,**electrical})
         native = check['native']
         for phase in ('source','candidate'):
             for output, ext in (('netlist','net'),('erc','json')):
@@ -171,8 +186,6 @@ def previous_review(session, link, identity, pins, *, read_handoff=None):
                        ignored_erc_checks=len(erc['ignored_checks']))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
         raise native_action.SelectionRefusal(PREVIEW_MISMATCH) from None
-    if earlier != identity:
-        return conversation, {'status':'stale'}, False
     if read_handoff is not None:
         try:
             read_handoff(check, review_file.parent, captured)
@@ -180,7 +193,7 @@ def previous_review(session, link, identity, pins, *, read_handoff=None):
             raise native_action.SelectionRefusal(
                 'Copperpath could not verify this preview for PCB transfer. '
                 'Check the saved board and its footprint libraries in KiCad before transferring parts.') from None
-    return conversation, preview, False
+    return requirements, preview
 
 
 def context_for(identity, captured, config, document, message='', *, tree=None):
@@ -310,7 +323,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     session = job.parents[1]
     raw = provenance.read_bytes(job/'request.json', MAX_JOB)
     request = json.loads(raw, object_pairs_hook=provenance._strict_object)
-    if (type(request) is not dict or set(request)-{'net_observation','inspectable_handoff','route_refusal'} != {'schema','phase','message','previous','identity','preparation'}
+    if (type(request) is not dict or set(request)-{'net_observation','inspectable_handoff','route_refusal','indicator_preview'} != {'schema','phase','message','previous','identity','preparation'}
             or request['schema'] != SCHEMA or request['phase'] not in ('prepare','send','inspect')
             or type(request['message']) is not str or not 0 < len(request['message'].encode()) <= 2048):
         raise ValueError('Invalid assistant request.')
@@ -353,10 +366,19 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
             context['local_board_handoff'] = {'status': 'no_board'}
         context['offered'].append(native_intent.HANDOFF)
 
+    previous_link = request['previous']
+    preview_link = previous_link.get('engineering') if isinstance(previous_link,dict) else None
+    ordinary = 'indicator_preview' in request
+    if ordinary:
+        if phase == 'inspect' or preview_link is not None or config['editor'] != 'eeschema':
+            raise native_action.SelectionRefusal(PREVIEW_MISMATCH)
+        preview_link = request['indicator_preview']
+        bindings.append(['indicator_preview',preview_link])
+    review_job = linked_file(session,preview_link).parent if ordinary or preview_link is not None else None
     inspect_handoff = False
     if 'inspectable_handoff' in request:
         if (request['inspectable_handoff'] is not True or config['editor'] != 'eeschema' or phase == 'inspect'
-                or not isinstance(request['previous'], dict) or 'engineering' not in request['previous']):
+                or review_job is None):
             raise ValueError(PREVIEW_MISMATCH)
         # Only a transfer question can use these physical findings. Every turn still checks the saved PCB.
         inspect_handoff = native_intent.board_transfer_question(request['message'])
@@ -409,6 +431,8 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                 raise native_action.SelectionRefusal('The document changed or the turn stopped. Inspect the current design again.')
             if refused_job and any(os.path.lexists(refused_job/name) for name in ('cancel','checked-result.json')):
                 raise native_action.SelectionRefusal('The earlier routing check has changed. Inspect the current net again.')
+            if review_job and os.path.lexists(review_job/'cancel'):
+                raise native_action.SelectionRefusal('The indicator check was cancelled. Review a fresh preview.')
             for evidence_path, (limit, expected) in evidence_pins.items():
                 try:
                     unchanged = provenance.file_digest(evidence_path,limit)[0] == expected
@@ -485,13 +509,18 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
             return publish(dict(result, provider='local', decision=decision,
                                 metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
         previous = None
-        if request['previous'] is not None:
-            previous, preview, answering_limit = previous_review(session,request['previous'],request['identity'],evidence_pins,
+        if previous_link is not None:
+            previous, preview, answering_limit = previous_review(session,previous_link,request['identity'],evidence_pins,
                     read_handoff=read_handoff if inspect_handoff else None)
             if preview is not None:
                 context['reviewed_previous_preview'] = preview
             if answering_limit:
                 context['answering_current_limit'] = True  # Private editor binding, excluded from the provider payload.
+        if ordinary:
+            settings, preview = checked_indicator_review(session,preview_link,request['identity'],evidence_pins,
+                                                         read_handoff=read_handoff if inspect_handoff else None)
+            context['ordinary_indicator_requirements'] = settings
+            context['reviewed_previous_preview'] = preview
         fixture = session/'controlled-replies.json'
         controlled = os.path.lexists(fixture)
         packet = native_intent.prepare(context,request['message'],previous)
