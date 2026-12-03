@@ -1,0 +1,63 @@
+{
+  "admission": {
+    "installation": true,
+    "negative": true,
+    "positive": true
+  },
+  "application": "Qualification Schematic Editor on one Apple silicon Mac with KiCad 10.0.8",
+  "edition_sha256": "ad88383c4c426b541f8549b859ddbbe2af8867ac6e5a69dd1cdcd8b064887bb4",
+  "frozen_pilot_edition_sha256": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61",
+  "inspection_only": {
+    "engineering_jobs": 0,
+    "first_message_seconds": 3.208,
+    "first_receipt_sha256": "b72e844d5573db9db74b5da84946addf1ef5529841c9cdf16b02a19005e0b5da",
+    "first_summary": "You asked for inspection only. What would you like to check? Select a resistor and choose Resistor details to see its marked value and connections.",
+    "proposal_actions": 0,
+    "retained_requirements": {},
+    "saved_source_preserved": true,
+    "window_open_through_verified_close_seconds": 11.017
+  },
+  "limitations": [
+    "Inherited warnings and four project-disabled ERC rules remain visible.",
+    "The occupied schematic still lacks six existing-part PCB library assignments.",
+    "Installed application, native history and separate stock KiCad export from the prior milestone have independent evidence. Only the changed question/preview boundary was exercised here."
+  ],
+  "missing_limit": {
+    "action_taken": "Discard",
+    "answer_through_onscreen_preview_and_native_readback_seconds": 6.756,
+    "approval_action_visible": true,
+    "candidate_nets": 7,
+    "checked": {
+      "candidate_terminals": 14,
+      "erc_errors": 0,
+      "erc_exclusions": 0,
+      "erc_warnings": 12,
+      "ignored_erc_checks": 4,
+      "operation": "schematic.indicator.insert",
+      "resistance_ohms": 3300,
+      "source_terminals": 8,
+      "status": "checked_preview",
+      "worst_current_ua": 1607
+    },
+    "clarification_engineering_jobs": 0,
+    "design_corrections": 0,
+    "first_message_seconds": 3.653,
+    "first_receipt_sha256": "92a3906e5a93a7687d53703d355f94597eb854fed11b0c5b5b786640e4315e87",
+    "first_summary": "Your message specifies a 4.75\u20135.25 V supply. What is the maximum steady-state LED current?",
+    "minimum_calculated_margin_ua": 193,
+    "operator_reply": "1.8 mA",
+    "original_nets": 4,
+    "preview_screenshot_sha256": "41e7242a1915654839a0bda3868abce50070ac38b02713f9dbdfa4164e21facf",
+    "retained_user_requirements": {
+      "max_mv": 5250,
+      "min_mv": 4750
+    },
+    "saved_source_preserved": true,
+    "window_open_through_verified_close_seconds": 35.148
+  },
+  "operator_actions": "Each offline message required entry, Send, Review request and Use controlled reply. The positive role used two messages and Discard. Window launch/close, test-mode selection and readback instrumentation were separate.",
+  "regression": "Whole-worker controls cover exact current replies, edited sheet with explicit or bare current, retained question tampering, scope, conflicts, unsupported units and factual absence. No deployment or live-model claim outside the tested qualification editor.",
+  "schema": "copperpath.native-clarification/1",
+  "source_commit": "911710060df338ef96a17fb095df10b44b006ca9",
+  "transport": "The first choice replays the saved Haiku missing-current arguments. The follow-up and negative choices are constructed controls. No model inference, new charges or changes to historical grades."
+}
