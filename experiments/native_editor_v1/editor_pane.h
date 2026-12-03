@@ -35,13 +35,15 @@ struct SELECTION_FACTS
     wxString assignments;
     wxString routeNet{};
     bool resistor = false;
+    bool movableSchematicReference = false;
 
     bool SameTarget( const SELECTION_FACTS& aOther ) const
     {
         return document == aOther.document && identity == aOther.identity && label == aOther.label
                && sheet == aOther.sheet && anchor == aOther.anchor
                && bounds.GetOrigin() == aOther.bounds.GetOrigin()
-               && bounds.GetSize() == aOther.bounds.GetSize() && routeNet == aOther.routeNet && resistor == aOther.resistor;
+               && bounds.GetSize() == aOther.bounds.GetSize() && routeNet == aOther.routeNet
+               && resistor == aOther.resistor && movableSchematicReference == aOther.movableSchematicReference;
     }
 };
 
@@ -66,7 +68,7 @@ public:
             m_read( std::move( aRead ) ),
             m_view( std::move( aView ) ),
             m_selectHint( aFieldCommand.IsEmpty() ? wxS( "Select an item on the canvas." )
-                        : wxS( "Current sheet · select a symbol for details" ) ),
+                        : wxS( "Current sheet" ) ),
             m_timer( this )
     {
         wxBoxSizer* layout = new wxBoxSizer( wxVERTICAL );
@@ -89,7 +91,7 @@ public:
             m_inspection->Hide();
         }
         auto* selected = new wxBoxSizer( wxHORIZONTAL );
-        m_selection = new wxStaticText( this, wxID_ANY, wxS( "Select an item on the canvas" ),
+        m_selection = new wxStaticText( this, wxID_ANY, sheet ? m_selectHint : wxS( "Select an item on the canvas" ),
                                         wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END );
         m_selection->SetName( wxS( "Current canvas selection" ) );
         m_locate = new wxButton( this, wxID_ANY, wxS( "Highlight" ), wxDefaultPosition,
@@ -323,7 +325,8 @@ private:
         m_position->Show( m_current.has_value() );
         if( m_move )
             m_move->SetContext( m_project->GetLabelText(), m_current ? m_current->label : wxString(),
-                                m_current ? m_current->routeNet : wxString(), m_current && m_current->resistor );
+                                m_current ? m_current->routeNet : wxString(), m_current && m_current->resistor,
+                                m_current && m_current->movableSchematicReference );
 
         if( m_current )
         {

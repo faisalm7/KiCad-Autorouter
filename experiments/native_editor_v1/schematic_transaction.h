@@ -543,9 +543,11 @@ inline std::optional<SELECTION_FACTS> ReadSchematicReference( SCH_EDIT_FRAME& aF
         if( !target )
             return std::nullopt;
         SCHEMATIC_CAPTURE_DETAIL::REFERENCE_GEOMETRY geometry( *target->reference );
-        return SELECTION_FACTS{ aDocument, target->symbol->m_Uuid.AsString(), wxS( "J1 Reference" ),
+        SELECTION_FACTS facts{ aDocument, target->symbol->m_Uuid.AsString(), wxS( "J1 Reference" ),
             wxS( "/" ) + root->sheet->m_Uuid.AsString(), target->reference->GetPosition(),
             geometry.GetBoundingBox(), schIUScale.IU_PER_MM };
+        facts.movableSchematicReference = true;
+        return facts;
     }
     catch( ... )
     {

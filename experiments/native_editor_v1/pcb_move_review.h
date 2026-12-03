@@ -379,6 +379,7 @@ public:
         m_moveControls->Hide();
 
         useMove->Bind( wxEVT_BUTTON, [this, direction, distance]( wxCommandEvent& ){
+            if( IsSchematic() && !m_movableSchematicReference ) return;
             const wxString subject = IsSchematic() ? wxS( "Move J1 Reference " ) : wxS( "Move selected " );
             m_request->SetValue( subject + direction->GetStringSelection().Lower()
                                  + wxS( " by " ) + distance->GetValue() + wxS( " mm" ) );
@@ -390,6 +391,7 @@ public:
                 StartAssistant( true );
                 return;
             }
+            if( IsSchematic() && !m_movableSchematicReference ) return;
             const bool open = !m_moveControls->IsShown();
             m_moveControls->Show( open );
             m_options->SetLabel( open ? wxS( "Hide move controls" ) : wxS( "Move controls…" ) );
@@ -432,9 +434,7 @@ public:
             m_thread->SetIntroduction( wxS( "Move a selected component" ), SelectionGuidance() );
         if( IsSchematic() && m_circuitApply && m_enabled )
         {
-            m_thread->SetIntroduction( wxS( "Work on this schematic" ),
-                    wxS( "Select a resistor and choose Resistor details to see its value and connections. "
-                         "Indicator… checks a new power indicator. Changes stay in your working copy." ) );
+            m_thread->SetIntroduction( wxS( "Work on this schematic" ), SelectionGuidance() );
             m_request->SetHint( wxS( "Ask about the selection or describe a circuit…" ) );
         }
         m_request->Bind( wxEVT_TEXT, [this]( wxCommandEvent& ){
@@ -459,16 +459,19 @@ public:
 
     ~PCB_MOVE_REVIEW() override { Stop(); }
 
-    void SetContext( const wxString& project, const wxString& selected, const wxString& routeNet = {}, bool resistor = false )
+    void SetContext( const wxString& project, const wxString& selected, const wxString& routeNet = {},
+                     bool resistor = false, bool movableSchematicReference = false )
     {
         // The editor calls this when the document or the selected target changes.
         m_refusalTurn = 0;
         RetireResistorReading();
         m_context = selected.IsEmpty() ? project : project + wxS( " · " ) + selected;
         const bool hasNet = !routeNet.empty();
-        const bool changed = m_hasRouteSelection != hasNet || m_hasResistor != resistor;
+        const bool changed = m_hasRouteSelection != hasNet || m_hasResistor != resistor
+                             || m_movableSchematicReference != movableSchematicReference;
         m_hasRouteSelection = hasNet;
         m_hasResistor = resistor;
+        m_movableSchematicReference = movableSchematicReference;
         if( m_hasRouteSelection )
             m_context += wxS( " · " ) + routeNet;
         if( m_finish )
@@ -480,6 +483,8 @@ public:
             m_options->SetToolTip( m_hasResistor ? wxS( "Read the selected resistor's value and pin connections from the open sheet" )
                                  : m_hasRouteSelection ? wxS( "Read pads, track widths and layers in the open PCB" )
                                                        : wxS( "Choose a move using direction and distance" ) );
+            if( m_indicator && m_enabled )
+                m_thread->SetIntroduction( wxS( "Work on this schematic" ), SelectionGuidance() );
             UpdateComposer();
         }
     }
@@ -682,13 +687,23 @@ private:
             return wxS( "Select front reference text on the canvas. Try “Move selected left by 0.25 mm”, or choose Move controls. The component and copper stay in place." );
         }
         if( IsSchematic() )
-            return wxS( "Select J1 on this sheet. Try “Move J1 Reference right by 0.25 mm”, or choose Move controls. This local tool moves the text up to 0.5 mm." );
+        {
+            if( m_movableSchematicReference )
+                return wxS( "Choose Move controls… to preview moving the selected J1 reference text up to 0.5 mm to the right." );
+            if( m_hasResistor )
+                return wxS( "Choose Resistor details to read the selected resistor’s value and pin connections." );
+            if( m_indicator )
+                return wxS( "Choose Indicator… to preview a power indicator for your working copy. "
+                            "If the sheet already has a resistor, select its body to see its value and connections." );
+            return wxS( "Select the supported J1 reference or its symbol to preview a label move." );
+        }
         return wxS( "Select J1 or J2. Try “Move selected right by 0.5 mm”. This local tool checks a single component move." );
     }
 
     void UpdateComposer()
     {
         m_request->Enable( m_enabled );
+        m_options->Show( !IsSchematic() || m_movableSchematicReference || m_hasResistor );
         m_options->Enable( m_enabled && !m_pid && !( ( m_hasRouteSelection || m_hasResistor ) && m_planVisible ) );
         if( m_indicator ) m_indicator->Enable( m_enabled && !m_pid );
         if( m_useAssistant ) m_useAssistant->Enable( m_enabled && !m_pid );
@@ -2284,6 +2299,7 @@ private:
     bool                m_readbackPending = false;
     bool                m_hasRouteSelection = false;
     bool                m_hasResistor = false;
+    bool                m_movableSchematicReference = false;
     bool                m_changedDocument = false;
     wxString            m_python, m_runtime, m_checker, m_session, m_job;
     wxProcess*          m_process = nullptr;
