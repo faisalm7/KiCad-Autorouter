@@ -531,12 +531,22 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                                         'worker_CPU_seconds','sampled_worker_RSS_bytes','model','reasoning')}
             result.update(decision=decision,metrics=metrics,decision_seconds=runner.elapsed_time()-start)
         return publish(result)
+    except native_intent.IndicatorQuantityError:
+        current()
+        raise native_action.SelectionRefusal(native_intent.INDICATOR_INPUT_GUIDANCE) from None
     except native_intent.IntentError as error:
         raise native_action.SelectionRefusal(str(error)) from None
     except hosted_intent.HostedError as error:
         # The internal transport records costs before interpreting a reply. Show no provider text.
         stage = error.metrics.get('refusal_stage')
         code = error.metrics.get('refusal_code')
+        if stage in ('post_response_context_freshness', 'post_response_context_changed') and not error.metrics.get('ledger_update_failed'):
+            current()
+            raise native_action.SelectionRefusal('The design or selection changed during this turn. Review the current design with the local controls.') from None
+        if (stage == 'semantic_validation' and not error.metrics.get('ledger_update_failed')
+                and error.metrics.get('editor_recovery') == 'indicator_settings'):
+            current()
+            raise native_action.SelectionRefusal(native_intent.INDICATOR_INPUT_GUIDANCE) from None
         if (not error.metrics.get('ledger_update_failed')
                 and (stage, code) in {('response_contract', 'tool_not_offered'), ('semantic_validation', 'tool_option_not_offered')}):
             current()

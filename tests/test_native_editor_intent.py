@@ -1106,7 +1106,8 @@ class ControlledAssistantJob(unittest.TestCase):
                 self.step('send', request, prep=prep, snapshot=changed)
         self.assertFalse(any(self.jobs.glob('*/native')))
 
-    def refused_hosted_reply(self, message, name, arguments, *, change_source=False, malformed=False):
+    def refused_hosted_reply(self, message, name, arguments, *, change_source=False, malformed=False,
+                            slot_message='turn was used'):
         from tests.test_hosted_intent import response, tagged
 
         (self.root / 'controlled-replies.json').unlink()  # This fixture's transport alone supplies the reply.
@@ -1135,7 +1136,7 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertFalse((self.jobs / f'{self.job_number:032x}' / 'checked-result.json').exists())
         row = json.loads((self.root / 'assistant-ledgers/turn-1.json').read_bytes())
         self.assertEqual((row['outcome'], row['attempts'], row['cost_nano_usd']), ('response_rejected', 1, 2_410_000))
-        with self.assertRaisesRegex(assistant_job.native_action.SelectionRefusal, 'turn was used'):
+        with self.assertRaisesRegex(assistant_job.native_action.SelectionRefusal, slot_message):
             assistant_job.available_slot(self.root / 'assistant-ledgers')
         return installed_worker.refusal_message(refused.exception), row['diagnostics']
 
@@ -1149,6 +1150,21 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertIn('Resistor details', message)
         self.assertNotIn('R1', message)
         self.assertEqual(diagnostics['refusal_code'], 'tool_not_offered')
+
+    def test_ungrounded_circuit_quantity_offers_the_ordinary_controls(self):
+        message, diagnostics = self.refused_hosted_reply(
+            'Leave that voltage range alone. Bring the ceiling down to 1.8 mA.', 'check_indicator',
+            {'supply':'Red Kingbright APT1608SURCK', 'current':'1.8 mA'})
+        self.assertEqual(message, native.INDICATOR_INPUT_GUIDANCE)
+        self.assertNotIn('Kingbright', message)
+        self.assertEqual(diagnostics['refusal_stage'], 'semantic_validation')
+
+    def test_changed_sheet_withholds_quantity_recovery(self):
+        message, diagnostics = self.refused_hosted_reply(self.first, 'check_indicator',
+                {'supply':'ungrounded voltage', 'current':'2 mA'}, change_source=True, slot_message='accounting review')
+        self.assertNotIn('Open Indicator', message)
+        self.assertIn('changed', message)
+        self.assertEqual(diagnostics['refusal_stage'], 'post_response_context_freshness')
 
     def test_invalid_hosted_reason_points_back_to_inspected_resistor(self):
         message, diagnostics = self.refused_hosted_resistor_reply('clarify_native_request', {'reason': 'move'})

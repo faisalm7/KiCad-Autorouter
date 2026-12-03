@@ -44,6 +44,14 @@ class ContextChanged(IntentError):
     pass
 
 
+class IndicatorQuantityError(IntentError):
+    """A model-supplied electrical quantity could not be grounded in the request."""
+
+
+INDICATOR_INPUT_GUIDANCE = ('The assistant supplied a value that could not be matched to your request. '
+                            'Open Indicator to review the supply range and maximum current, then choose Preview circuit.')
+
+
 class _RequirementQuestion(IntentError):
     def __init__(self, reason, message):
         super().__init__(message)
@@ -473,11 +481,12 @@ def _ranges(text):
     return result
 
 
-def _quoted(value, text):
+def _quoted(value, text, *, indicator=False):
+    error = IndicatorQuantityError if indicator else IntentError
     if value is not None and (type(value) is not str or not value.strip() or len(value) > 240 or value not in text):
-        raise IntentError('The proposed quantity must come from an exact passage of this request.')
+        raise error('The proposed quantity must come from an exact passage of this request.')
     if value and value[0] in '.0123456789' and not re.search(_START + re.escape(value), text):
-        raise IntentError('The quoted quantity starts inside a different value or has lost its sign.')
+        raise error('The quoted quantity starts inside a different value or has lost its sign.')
     return value
 
 
@@ -499,7 +508,7 @@ def _current_revision_clause(text, supply, prior, checked):
                 f'{prior["min_mv"]/1000:g}–{prior["max_mv"]/1000:g} V for a new preview?')
     remainder = _PRESERVE_SUPPLY.sub(' ', text)
     if supply is not None:
-        _quoted(supply, text)
+        _quoted(supply, text, indicator=True)
         remainder = _RANGE.sub('\0', _TOLERANCE.sub('\0', remainder))
     clauses = [s.strip(' ,\t') for s in re.split(r'[;!?\n]|\.(?=\s|$)|\s+\band\b\s+', remainder, flags=re.I)
                if s.strip(' ,\t') and not _SUPPLY_SETTING.fullmatch(s.strip(' ,\t'))]
@@ -524,7 +533,7 @@ def _current_revision_clause(text, supply, prior, checked):
 def _electrical(text, args, prior, *, answering_limit=False, current_clause=None):
     if set(args) != {'supply', 'current'}:
         raise IntentError('Only the quoted supply range and maximum steady-state current can be considered.')
-    s, c = (_quoted(args[key], text) for key in ('supply', 'current'))
+    s, c = (_quoted(args[key], text, indicator=True) for key in ('supply', 'current'))
     ranges = _ranges(text)
     voltages = {_scaled(x, u, voltage=True) for x, u in _VOLTAGE.findall(text)}
     bounds = _current_bounds(current_clause if current_clause is not None else text, revising='max_ua' in prior)
@@ -1132,8 +1141,10 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
     if name == REVISE_CURRENT:
         if not checked_indicator:
             raise IntentError('Changing just the current needs a checked preview for this sheet. Check the indicator again.')
-        if set(args) != {'current'} or type(args['current']) is not str or not _CURRENT.fullmatch(args['current']):
-            raise IntentError('Quote just the new current and its unit to revise the checked ceiling.')
+        if set(args) != {'current'}:
+            raise IntentError('Only a new current ceiling is accepted by this tool.')
+        if type(args['current']) is not str or not _CURRENT.fullmatch(args['current']):
+            raise IndicatorQuantityError('Quote just the new current and its unit to revise the checked ceiling.')
         op, electrical_args = INDICATOR, dict(supply=None, current=args['current'])
     params, command, unknowns, pending = {}, None, [], None
     display = [f'Selected at inspection: {facts["selection"]["name"]}.'] if facts['selection'] else []
@@ -1452,7 +1463,7 @@ def ask(context, text, previous=None, *, read_context, credential, consent, ledg
         except UnavailableOption:
             raise hosted.HostedError('The selected reason is unavailable.', {'refusal_code':'tool_option_not_offered'}) from None
         except IntentError as error:
-            refused.append(str(error))  # Fixed local explanations only; never provider-generated prose.
+            refused.append(error)  # Fixed local explanations only; never provider-generated prose.
             raise
         return (result, None) if result['status'] == 'proposed' else (None, result)
 
@@ -1463,6 +1474,9 @@ def ask(context, text, previous=None, *, read_context, credential, consent, ledg
                                        worker_python=worker_python, stale_error=ContextChanged)
     except hosted.HostedError as error:
         if refused:
-            raise hosted.HostedError(refused[0], error.metrics) from None
+            metrics = dict(error.metrics)
+            if isinstance(refused[0], IndicatorQuantityError):
+                metrics['editor_recovery'] = 'indicator_settings'
+            raise hosted.HostedError(str(refused[0]), metrics) from None
         raise
     return dict(turn=answer['proposal'] or answer['clarification'], metrics=answer['metrics'])

@@ -89,6 +89,34 @@
     "scoring": "No decision was returned. The empty response caused an error in the initial report. Offline readback recorded the interruption. No second attempt.",
     "ui_latency_ms": null
   },
+  "ordinary_recovery": {
+    "actual_model_requests": 0,
+    "approval_required": true,
+    "candidate_sha256": "10f73e4352894b08c54b1e08e684ed1001f3fab7c57de57752ae97eb3e110b70",
+    "controlled_refusal_seconds": 0.047,
+    "design_applied": false,
+    "erc_findings": 0,
+    "full_driver_seconds": 7.677,
+    "ignored_erc_checks": 4,
+    "method": "Replayed the original incorrect Apple tool arguments on a new owned request. Used the development suggestion worker and the unchanged installed 038 ordinary circuit checker with retained editor-generated geometry. No canvas interaction, fresh model choice or application was observed.",
+    "native_report_hashes_rechecked": 4,
+    "native_sha256": "93205d6cd620af2ddf7cc81927a936f5713f554701d8c81bf204a248bf36f8e2",
+    "operator_actions_observed": null,
+    "private_readback_sha256": "72f31aeb490f492bcd7e53d7c2bbc6abb52a4db15197cd5a0128c6a9a15a902c",
+    "recovery_settings_source": "Supplied independently by the ordinary controls test.",
+    "resistor_ohms": 3300,
+    "result_after": "The assistant supplied a value that could not be matched to your request. Open Indicator to review the supply range and maximum current, then choose Preview circuit.",
+    "result_before": "The assistant could not verify a provider response. No engineering change was authorized.",
+    "source_files": {
+      "experiments/native_editor_v1/assistant_job.py": "7d3822cb6edb90b879a14bec939bd0d14a67d599c110b89bd048f90b6662e4dd",
+      "experiments/native_editor_v1/native_intent.py": "14a7a396df7b247695cd4f99fd0193003fb895f7b2911901345f8f006cfcf029"
+    },
+    "source_preserved": true,
+    "stock_preview_seconds": 7.627,
+    "terminals": 6,
+    "tests": "Native editor and hosted transport modules passed 79 offline controls. A changed source withheld the settings guidance. Both charging ledgers were preserved.",
+    "worst_current_ua": 1607
+  },
   "regression": {
     "command": ".venv/bin/python -B -m unittest -q tests.test_native_editor_intent tests.test_native_schematic_indicator tests.test_native_indicator_block",
     "passed": 67
