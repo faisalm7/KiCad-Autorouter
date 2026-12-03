@@ -1746,7 +1746,8 @@ private:
         if( ( m_phase == "prepare" || m_phase == "send" ) && m_currentLimitQuestion
             && m_previous.contains( "reply_to_question" ) )
         {
-            if( operation != "schematic.indicator.insert" || m_currentLimitQuestion->sheet != identity.at( "indicator_source_sha256" ) )
+            if( operation != "schematic.indicator.insert"
+                || m_currentLimitQuestion->sheet != identity.at( "indicator_source_sha256" ).get<std::string>() )
                 throw CAPTURE_REFUSAL( "The sheet, selection or project files changed since the current question. "
                                        "Choose Indicator… to confirm the supply and current on this sheet." );
             record["current_question"] = true;
