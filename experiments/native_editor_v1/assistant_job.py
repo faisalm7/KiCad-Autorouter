@@ -426,13 +426,23 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
             return read_geometry(tree, request['identity']['target'], context['selection']['name'])
 
         def inspect_resistor():
-            from .schematic_indicator import inspect_resistor as read_connections
+            from .schematic_indicator import inspect_resistor as read_connections, selected_resistor
             if stock_cli is None or native_intent.RESISTOR_INFO not in context['offered']:
                 raise native_action.SelectionRefusal('Select one resistor in the installed Schematic Editor.')
             current()
-            return read_connections(job,saved_inputs(),document,captured,
-                                    request['identity']['target'],context['selection']['name'],
-                                    cli=stock_cli,current=current,evidence_pins=evidence_pins)
+            files = saved_inputs()
+            target, reference = request['identity']['target'], context['selection']['name']
+            reading = read_connections(job, files, document, captured, target, reference,
+                                       cli=stock_cli, current=current, evidence_pins=evidence_pins)
+            saved = files[document.name]
+            saved_value = reading['value']
+            if saved != captured:
+                try:
+                    saved_value = selected_resistor(saved, document, target, reference)
+                except ValueError:
+                    # The saved sheet can lack this exact instance. Its markings cannot speak for the open one.
+                    saved_value = None
+            return dict(reading, saved_value=saved_value)
 
         def local_resistor_read():
             with resources.review_lane(job,lane,lambda:resources.measure(job)):

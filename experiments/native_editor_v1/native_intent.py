@@ -1101,21 +1101,36 @@ def _has_indicator_scope(action, facts, prior_op, previous):
 
 
 def _resistor_observations(row, ref):
-    """Report only the marked value and complete, distinct physical pin groups supplied by the current native read."""
+    """Report live markings and pin groups, with the local saved marking when the caller checked it."""
     error = 'The resistor value and both complete pin connections could not be verified on this sheet.'
 
     def literal(value, limit):
         return (type(value) is str and 0 < len(value) <= limit and value == value.strip()
                 and value.isprintable() and len(value.encode()) <= limit)
 
-    if type(row) is not dict or set(row) != {'reference', 'value', 'pins'} or not literal(row['value'], 64):
+    def marking(value):
+        # A Value is board-authored text. Its own quotation marks cannot close our label.
+        escaped = value.translate(str.maketrans({'\\': r'\\', '"': r'\u0022', '“': r'\u201c', '”': r'\u201d'}))
+        return f'“{escaped}”'
+
+    if type(row) is not dict or set(row) - {'saved_value'} != {'reference', 'value', 'pins'} or not literal(row['value'], 64):
         raise IntentError(error)
     if row['reference'] != ref:
         raise ContextChanged('The selected resistor changed. Inspect it again.')
     if type(row['pins']) is not list or len(row['pins']) != 2:
         raise IntentError(error)
     nets, terminals, details = set(), set(), []
-    summary = [f"On the open sheet, {ref} is marked “{row['value']}”."]
+    summary = [f"On the open sheet, {ref} is marked {marking(row['value'])}."]
+    if 'saved_value' in row:
+        saved = row['saved_value']
+        if saved is None:
+            summary.append('The saved marking could not be verified for this symbol.')
+        elif not literal(saved, 64):
+            raise IntentError(error)
+        elif saved == row['value']:
+            summary.append('This marking matches the saved sheet.')
+        else:
+            summary.append(f'The saved sheet marks it {marking(saved)}.')
     for number, pin in zip(('1', '2'), row['pins']):
         if (type(pin) is not dict or set(pin) != {'number', 'net', 'peers'} or pin['number'] != number
                 or not literal(pin['net'], 128) or pin['net'] in nets

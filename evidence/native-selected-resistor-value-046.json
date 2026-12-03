@@ -1,0 +1,71 @@
+{
+  "scope": "Development worker used by ordinary Resistor details and controlled conversation. Existing project-owned IndicatorPractice selection and unsaved snapshot from the real KiCad editor. Both observations used fresh stock KiCad 10.0.8 netlists.",
+  "question": "What value does R1 show here, and is it the same as the marking on the last saved sheet?",
+  "previous_answer": "On the open sheet, R1 is marked “4.7k”. Pin 1 shares /VIN+ with J1 pin 1. Pin 2 shares /LED_A with D1 pin 2.",
+  "answer": "On the open sheet, R1 is marked “4.7k”. The saved sheet marks it “2.7k”. Pin 1 shares /VIN+ with J1 pin 1. Pin 2 shares /LED_A with D1 pin 2.",
+  "identity": "The saved comparison must match the pinned working sheet, root UUID, selected symbol UUID, annotated reference and eligible Device:R unit. An unverified counterpart leaves the current pin results available.",
+  "checked": {
+    "working_sheet_inputs_unchanged": 2,
+    "reading": {
+      "pins": [
+        {
+          "net": "/VIN+",
+          "number": "1",
+          "peers": [
+            {
+              "pin": "1",
+              "reference": "J1"
+            }
+          ]
+        },
+        {
+          "net": "/LED_A",
+          "number": "2",
+          "peers": [
+            {
+              "pin": "2",
+              "reference": "D1"
+            }
+          ]
+        }
+      ],
+      "reference": "R1",
+      "saved_value": "2.7k",
+      "value": "4.7k"
+    },
+    "source_snapshot_sha256": "cf741d3fee7cea6027c34bb2bace0d6eeb30a66ceb36cca4778e583f15c056b2",
+    "saved_sheet_sha256": "d24ed568e0890e75728d658482d4da41a12dccbca44e5abda9b3d88074b104c0",
+    "checked_netlists": 2,
+    "new_design_writes": 0,
+    "command": null,
+    "model_attempts": 0,
+    "cost_usd": 0
+  },
+  "measured": {
+    "inspect": {
+      "worker_seconds": 0.937,
+      "transport": "local",
+      "stock_netlist_seconds": 0.706,
+      "stock_netlist_sha256": "346ac7bebbf8424543522a301cad481c1ccb1bc4df0f5f42c2943d4bb7361e11"
+    },
+    "prepare": {
+      "worker_seconds": 0.012,
+      "transport": "controlled"
+    },
+    "send": {
+      "worker_seconds": 0.72,
+      "transport": "controlled",
+      "stock_netlist_seconds": 0.494,
+      "stock_netlist_sha256": "520d188b54a1ce65ad313f8597f1c4b99f10354bdf7787f3aa7279cdb86c4e80"
+    }
+  },
+  "complete_worker_trial_seconds": 1.679,
+  "privacy": "The original provider packet stayed byte-identical. The next-turn input also omitted the saved and open markings, both pin nets, file path and native selection ID. Locally displayed Value delimiters are escaped. Original Value text is retained.",
+  "first_packet_sha256": "20444483f5a800954b49e7d3f3737adfde3a2cbfd40a7fdceb1248fb6c4835cb",
+  "controls": [
+    "Matched, changed and equal markings; replacement symbol with the same reference; different root; new symbol; unreadable saved marking; expired consent after a changed saved sheet.",
+    "Private markings and connector nets stayed out of fresh follow-up inputs. Quotation marks inside board-authored text cannot end its displayed Value. The two source-netlist observations retained their exact normal summaries after the presentation check.",
+    "70 affected worker and semantic tests passed. Ten frozen provider packets matched, with zero requests."
+  ],
+  "limits": "Read-only Value comparison on supported flat sheets. It compares literal markings. Saved connectivity, physical resistance, design intent and electrical ratings require their own evidence. Actual button and conversation rendering on this build remain unobserved. Earlier model scores retain their original outcomes."
+}
