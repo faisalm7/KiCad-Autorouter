@@ -1,6 +1,6 @@
 {
   "deployment": {
-    "latest_attempt": {
+    "earlier_installation_hold": {
       "available_ram_bytes": 3526836224,
       "free_disk_bytes": 117331701760,
       "installation_started": false,
@@ -9,9 +9,16 @@
       "memory_pressure": "normal",
       "required_free_disk_bytes": 4294967296
     },
+    "edition_sha256": "a8b6510b02bd6bfc119c7331fedd3dc61ec89ce146548ff6eb6baf0d4e5c74f7",
+    "host_manifest_sha256": "7e85869b390514bf855f25eecaad19dc907ffa4dcbb17cf2eab5b96473177450",
     "previous_installation_verified": "ad88383c4c426b541f8549b859ddbbe2af8867ac6e5a69dd1cdcd8b064887bb4",
+    "seconds": 58.582,
     "separate_pilot_verified": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61",
-    "status": "Both modules compiled. Installation and both on-screen qualification roles await native admission."
+    "signed_module_sha256": {
+      "eeschema": "ae0adeca94ed8aa140d16169c32adb61ad124834678a780c597d3153f52aac71",
+      "pcbnew": "5d357f3b2ed70cfab96345ea630d307f5deb97cc7019824da3c2430a16d84db6"
+    },
+    "status": "Installed both signed modules, verified all 42 payload files and completed both native pane roles."
   },
   "earlier_failure": {
     "correction": "Read the recorded hash as the expected string type before comparison.",
@@ -55,10 +62,99 @@
     "With only the first recorded assistant choice available, answer the maximum-current question with 1.8 mA. Expect one local check of the occupied sheet, full findings and explicit Add indicator. A later prose request must offer its own disclosure bound to the engineering result.",
     "On an owned copy, change the project notice after the question. Expect no preview for the numeric answer and no retained prior rail on a later fully worded answer. Keep both originals and the zero-call boundary."
   ],
-  "limits": "The 054 screen roles have no result. The preserved 037 paid two-turn pilot requires its separate owner decision. No new physical, platform or independent engineer evidence.",
+  "installed_results": {
+    "notice": {
+      "assistant_ledger_entries": 0,
+      "bare_reply_refusal_seconds": 0.614,
+      "change": "A project notice was added to the separate owned source after the current question. No schematic or PCB geometry changed.",
+      "design_edits": 0,
+      "first_question_seconds": 3.643,
+      "followup": "The fully worded current requirement still had no earlier voltage. The preparation listed a supply range as unresolved. No request was transmitted.",
+      "jobs": {
+        "prepare": 2,
+        "send": 1
+      },
+      "launch_through_verified_close_seconds": 16.43,
+      "native_admission": true,
+      "shown": "The sheet, selection or project files changed since the current question. Choose Indicator\u2026 to confirm the supply and current on this sheet.",
+      "source_preserved": true
+    },
+    "question": {
+      "answer_actions": [
+        "Type the value with its unit",
+        "Send"
+      ],
+      "assistant_ledger_entries": 0,
+      "calculation": {
+        "minimum_margin_ua": 193,
+        "resistance_ohms": 3300,
+        "worst_current_ua": 1607
+      },
+      "engineering_receipt_sha256": "a77ac310701284e803486805360630a3605bb7614fbde00893fd3b85c61d05ab",
+      "first_question_seconds": 3.804,
+      "jobs": {
+        "engineering": 1,
+        "prepare": 3,
+        "send": 1
+      },
+      "launch_through_verified_close_seconds": 21.835,
+      "native_admission": true,
+      "native_readback": {
+        "candidate_nets": 7,
+        "candidate_terminals": 14,
+        "disabled_erc_rules": 4,
+        "erc_errors": 0,
+        "erc_new_findings": 0,
+        "exclusions": 0,
+        "inherited_warnings": 12,
+        "original_nets": 4,
+        "original_terminals": 8
+      },
+      "operator_reply": "1.8 mA",
+      "reply_transport": {
+        "cost_nano_usd": 0,
+        "request_count": 0,
+        "transport": "local"
+      },
+      "review": "Add indicator was available. The subsequent prose question withdrew that approval and displayed a separate consent step using this checked preview. The operator chose Discard.",
+      "screenshot_sha256": "7e6672b3c22deadf34f3735e290ea340ac460de5f4b89325125a3d193ea82ec9",
+      "seconds_through_checked_readback": 5.689,
+      "seconds_to_visible": 5.524,
+      "source_preserved": true
+    }
+  },
+  "limits": "First assistant decision was the one previously received Haiku response, replayed locally. The numeric answer used no model. Both workflows closed with the original files intact. The circuit was previewed here. Prior approval, Undo, Redo and separate stock KiCad delivery are recorded in native-circuit-preview-return-052.json. The real two-request Sol/medium native pilot has separate pending authorization.",
   "new_api_cost_usd": "0",
   "new_model_attempts": 0,
+  "ordinary_opening": {
+    "actions": [
+      "Open Copperpath Preview",
+      "Choose New schematic",
+      "Close the new schematic"
+    ],
+    "alias_bytes": 1192,
+    "approach": "macOS Launch Services opened the native Finder alias. The software operator used the ordinary welcome window and verified both the launcher and Schematic Editor belonged to the designated qualification bundle.",
+    "ask_ai_default": "off",
+    "blank_session_files_preserved": true,
+    "displayed_sheet": "Blank sheet in the native Schematic Editor",
+    "engineering_jobs": 0,
+    "finder_alias": "Copperpath Preview",
+    "hosted_pilot_edition": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61",
+    "launch_through_verified_close_seconds": 52.808,
+    "model_calls": 0,
+    "observed_friction": "The empty sheet suggests selecting a resistor and displays Move controls before any part is present.",
+    "screenshot_sha256": "1cae13e9e569a40c28e20ad3487d5396c7051fb4b12d19ad3f449775a3786578",
+    "source_projects_opened": 0,
+    "timing": "Inclusive of the operator pauses between steps and the separate identity checks.",
+    "welcomed_choices": [
+      "Choose a design\u2026",
+      "New schematic",
+      "Try the example",
+      "Cancel"
+    ]
+  },
   "platform": "Apple silicon Mac, paired KiCad 10.0.8 qualification editors",
   "schema": "copperpath.native-local-current-answer/1",
-  "scope": "An immediately preceding verified question for a maximum indicator current can send one complete quantity to local engineering. A fresh checked preview still needs explicit design approval."
+  "scope": "An immediately preceding verified question for a maximum indicator current can send one complete quantity to local engineering. A fresh checked preview still needs explicit design approval.",
+  "timing_scope": "Time from opening through verified close includes automation and inspection waits. The answer time includes operator input and KiCad checking. One Mac and one occupied fixture. No cross-run speedup or human usability estimate."
 }
