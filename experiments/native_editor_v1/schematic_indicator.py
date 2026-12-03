@@ -440,6 +440,39 @@ def selected_resistor(sheet_bytes, document: Path, target: str, reference: str):
     return _resistor_context(sheet_bytes, document, target, reference)[0]
 
 
+def resistor_peer_location(tree, document, terminal):
+    """Locate a checked physical terminal on the exact flat sheet that supplied its reading."""
+    source_pin, reference, number = terminal
+    try:
+        if source_pin not in ('1', '2'):
+            return None
+        items, libraries, _ = members(tree, inspect_junctions=True)
+        root = '/' + object_id(tree)
+        matches = []
+        for placed in items.values():
+            if placed[0] != 'symbol' or fields._properties(placed).get('Reference') != reference:
+                continue
+            project = fields._atom(sexpr.one(sexpr.one(placed, 'instances'), 'project')[1], 'project')
+            unit = fields._single(placed, 'unit')
+            if (project not in ('', document.stem) or hierarchy._instance_paths(placed, project, ('reference', 'unit'))
+                    != {root: {'reference': reference, 'unit': unit}}):
+                return None
+            key = fields._single(placed, 'lib_name' if sexpr.one(placed, 'lib_name') is not None else 'lib_id')
+            definition = hierarchy._definition(libraries[key])
+            if definition['power'] or number not in definition['units'][int(unit)]:
+                continue
+            pin, = (p for p in sexpr.children(placed, 'pin') if fields._atom(p[1], 'placed pin') == number)
+            matches.append((object_id(placed), object_id(pin)))
+        if len(matches) == 1 and '00000000-0000-0000-0000-000000000000' not in matches[0]:
+            symbol_uuid, pin_uuid = matches[0]
+            return dict(reference=reference, number=number, source_pin=source_pin,
+                        symbol_uuid=symbol_uuid, pin_uuid=pin_uuid)
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError):
+        # Locating a pin is optional even when the verified netlist answered the question.
+        pass
+    return None
+
+
 def _unconnected_findings(raw, source, sheet_uuid, pin_ids, singletons):
     def excerpt(value):
         text = ''.join(c if c.isprintable() else ascii(c)[1:-1] for c in value[:128]).strip()

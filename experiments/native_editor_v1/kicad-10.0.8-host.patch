@@ -190,7 +190,7 @@
          m_netNavigator( nullptr ),
          m_netNavigatorFilter( nullptr ),
          m_netNavigatorFilterValue(),
-@@ -299,7 +302,51 @@
+@@ -299,7 +302,54 @@
                        .DestroyOnClose( false )
                        .Show( m_show_search ) );
 
@@ -235,6 +235,9 @@
 +                throw COPPERPATH_NATIVE::CAPTURE_REFUSAL( "Close Schematic Setup before exporting the checked project." );
 +            return COPPERPATH_NATIVE::SaveSchematicIndicatorProjectCopy( *this, applied, after,
 +                    [&]{ return current() && !m_schematicSetupDialog; } );
++        },
++        [this]( const COPPERPATH_NATIVE::SCHEMATIC_PEER_PIN& pin ){
++            return !m_schematicSetupDialog && COPPERPATH_NATIVE::FocusSchematicPeerPin( *this, pin );
 +        } );
 +
      RestoreAuiLayout();
@@ -242,7 +245,7 @@
      FinishAUIInitialization();
 
      wxAuiPaneInfo& hierarchy_pane = m_auimgr.GetPane( SchematicHierarchyPaneName() );
-@@ -593,6 +640,8 @@
+@@ -593,6 +643,8 @@
 
  SCH_EDIT_FRAME::~SCH_EDIT_FRAME()
  {
@@ -251,7 +254,7 @@
      // Ensure that teardowns without doCloseWindow are fully unregistered
      if( m_schematic )
          Kiway().LocalHistory().UnregisterSaver( m_schematic );
-@@ -1107,6 +1156,8 @@
+@@ -1107,6 +1159,8 @@
 
  void SCH_EDIT_FRAME::HardRedraw()
  {
@@ -260,7 +263,7 @@
      SCH_SCREEN* screen = GetCurrentSheet().LastScreen();
 
      for( SCH_ITEM* item : screen->Items() )
-@@ -1134,6 +1185,9 @@
+@@ -1134,6 +1188,9 @@
 
  bool SCH_EDIT_FRAME::canCloseWindow( wxCloseEvent& aEvent )
  {
@@ -270,7 +273,7 @@
      // Exit interactive editing
      // Note this this will commit *some* pending changes.  For instance, the SCH_POINT_EDITOR
      // will cancel any drag currently in progress, but commit all changes from previous drags.
-@@ -1224,6 +1278,8 @@
+@@ -1224,6 +1281,8 @@
 
  void SCH_EDIT_FRAME::doCloseWindow()
  {
@@ -279,7 +282,7 @@
  #ifdef KICAD_IPC_API
      Pgm().GetApiServer().DeregisterHandler( m_apiHandler.get() );
      wxTheApp->Unbind( EDA_EVT_PLUGIN_AVAILABILITY_CHANGED, &SCH_EDIT_FRAME::onPluginAvailabilityChanged, this );
-@@ -1336,6 +1392,7 @@
+@@ -1336,6 +1395,7 @@
  void SCH_EDIT_FRAME::OnModify()
  {
      EDA_BASE_FRAME::OnModify();
@@ -287,7 +290,7 @@
 
      if( GetScreen() )
      {
-@@ -1866,9 +1923,27 @@
+@@ -1866,9 +1926,27 @@
  }
 
 
@@ -316,7 +319,7 @@
 
      if( GetScreen() )
          GetScreen()->m_zoomInitialized = true;
-@@ -2231,7 +2306,7 @@
+@@ -2231,7 +2309,7 @@
          // We only need this until the frame is done resizing and the final client size is
          // established.
          Unbind( wxEVT_SIZE, &SCH_EDIT_FRAME::onSize, this );
@@ -325,7 +328,7 @@
      }
 
      // Skip() is called in the base class.
-@@ -2322,6 +2397,8 @@
+@@ -2322,6 +2400,8 @@
 
  void SCH_EDIT_FRAME::DisplayCurrentSheet()
  {

@@ -80,6 +80,42 @@ def owned_power_sheet(raw):
 
 
 class IndicatorTests(unittest.TestCase):
+    def test_peer_location_requires_one_pin_on_the_captured_instance(self):
+        raw, _ = candidate(BLANK)
+        tree = sexpr.parse(raw.decode())
+        def diode(sheet):
+            return next(s for s in sexpr.children(sheet, 'symbol') if indicator.fields._properties(s)['Reference'] == 'D1')
+        def pin_two(symbol):
+            return next(p for p in sexpr.children(symbol, 'pin') if indicator.fields._atom(p[1], 'pin') == '2')
+        terminal = ('1', 'D1', '2')
+        placed = diode(tree)
+        expected = dict(reference='D1', source_pin='1', number='2', symbol_uuid=indicator.object_id(placed),
+                        pin_uuid=indicator.object_id(pin_two(placed)))
+        self.assertEqual(indicator.resistor_peer_location(tree, DOC, terminal), expected)
+        for wrong in (('3','D1','2'), ('1','D2','2'), ('1','D1','3')):
+            self.assertIsNone(indicator.resistor_peer_location(tree, DOC, wrong))
+        for condition in ('cross-sheet', 'wrong bound reference', 'wrong unit', 'nil pin', 'duplicate UUID', 'ambiguous unit'):
+            with self.subTest(condition=condition):
+                other = copy.deepcopy(tree)
+                placed = diode(other)
+                binding = sexpr.one(sexpr.one(sexpr.one(placed, 'instances'), 'project'), 'path')
+                if condition == 'cross-sheet':
+                    binding[1] = '"/another-sheet"'
+                elif condition == 'wrong bound reference':
+                    sexpr.one(binding, 'reference')[1] = '"D7"'
+                elif condition == 'wrong unit':
+                    sexpr.one(placed, 'unit')[1] = sexpr.one(binding, 'unit')[1] = '2'
+                elif condition == 'nil pin':
+                    sexpr.one(pin_two(placed), 'uuid')[1] = '"00000000-0000-0000-0000-000000000000"'
+                elif condition == 'duplicate UUID':
+                    sexpr.one(pin_two(placed), 'uuid')[1] = sexpr.one(placed, 'uuid')[1]
+                else:
+                    duplicate = copy.deepcopy(placed)
+                    for item in [duplicate, *sexpr.children(duplicate, 'pin')]:
+                        sexpr.one(item, 'uuid')[1] = json.dumps(indicator.fresh_id('other unit', indicator.object_id(item)))
+                    other.append(duplicate)
+                self.assertIsNone(indicator.resistor_peer_location(other, DOC, terminal))
+
     def test_selected_resistor_binds_one_root_symbol_and_its_live_value(self):
         raw, _ = candidate(BLANK)
         tree = sexpr.parse(raw.decode())

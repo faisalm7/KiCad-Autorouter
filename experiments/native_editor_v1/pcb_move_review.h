@@ -67,6 +67,11 @@ struct CHECKED_PCB
     std::string request{};
 };
 
+struct SCHEMATIC_PEER_PIN
+{
+    std::string sourceReference, sourcePin, reference, number, symbolUuid, pinUuid;
+};
+
 enum class APPLY_RESULT { REFUSED, VERIFIED, UNCERTAIN };
 // Only adapter-owned, user-facing messages may cross this boundary.
 struct CAPTURE_REFUSAL : std::runtime_error
@@ -223,12 +228,13 @@ public:
     using CIRCUIT_APPLY = std::function<APPLY_RESULT( const INDICATOR&, const PCB_CAPTURE&, const CHECKED_PCB& )>;
     using CIRCUIT_PREVIEW = std::function<bool( const INDICATOR&, const CHECKED_PCB& )>;
     using CIRCUIT_SAVE = std::function<wxString( const PCB_CAPTURE&, const std::string&, const std::function<bool()>& )>;
+    using FOCUS_PIN = std::function<bool( const SCHEMATIC_PEER_PIN& )>;
 
     PCB_MOVE_REVIEW( wxWindow& aParent, CAPTURE aCapture, PREVIEW aPreview, APPLY aApply,
                      const wxString& aFieldCommand = wxEmptyString,
                      std::function<void()> aSaveCopy = {}, ROUTE_APPLY aRouteApply = {},
                      ROUTE_PREVIEW aRoutePreview = {}, CIRCUIT_APPLY aCircuitApply = {},
-                     CIRCUIT_PREVIEW aCircuitPreview = {}, CIRCUIT_SAVE aCircuitSave = {} ) :
+                     CIRCUIT_PREVIEW aCircuitPreview = {}, CIRCUIT_SAVE aCircuitSave = {}, FOCUS_PIN aFocusPin = {} ) :
             wxPanel( &aParent ),
             m_capture( std::move( aCapture ) ),
             m_preview( std::move( aPreview ) ),
@@ -238,6 +244,7 @@ public:
             m_circuitApply( std::move( aCircuitApply ) ),
             m_circuitPreview( std::move( aCircuitPreview ) ),
             m_circuitSave( std::move( aCircuitSave ) ),
+            m_focusPin( std::move( aFocusPin ) ),
             m_fieldCommand( aFieldCommand )
     {
         wxGetEnv( wxS( "COPPERPATH_NATIVE_PYTHON" ), &m_python );
@@ -798,6 +805,8 @@ private:
         {
             if( action == CONVERSATION_VIEW::READ_NET && !m_inspectSelection.is_null() )
                 StartAssistant( true, m_inspectSelection );
+            else if( action == CONVERSATION_VIEW::LOCATE_PIN && id == m_resistorReadTurn )
+                ShowPeerPin( id );
             else if( action == CONVERSATION_VIEW::RECHECK_INDICATOR && !m_recheckSheet.empty()
                      && m_request->IsEmpty() )
                 Begin( {}, &m_indicatorInputs, m_recheckSheet );
@@ -1721,12 +1730,81 @@ private:
 
     void RetireResistorReading()
     {
+        m_peerLocation.reset();
+        m_peerReceipts.clear();
         m_resistorReading.reset();
         m_resistorFollowupTurn = 0;
         if( m_resistorReadTurn )
         {
             m_thread->MarkEarlierReading( m_resistorReadTurn );
             m_resistorReadTurn = 0;
+        }
+    }
+
+    static SCHEMATIC_PEER_PIN CheckedPeerPin( const nlohmann::json& marker,
+                                              const nlohmann::json& reading, bool ordinary )
+    {
+        if( !marker.is_object() || marker.size() != 5 )
+            throw std::runtime_error( "invalid peer location" );
+        SCHEMATIC_PEER_PIN pin{ reading.at( "reference" ).get<std::string>(), marker.at( "source_pin" ).get<std::string>(),
+                                marker.at( "reference" ).get<std::string>(), marker.at( "number" ).get<std::string>(),
+                                marker.at( "symbol_uuid" ).get<std::string>(), marker.at( "pin_uuid" ).get<std::string>() };
+        const auto& pins = reading.at( "pins" );
+        if( !pins.is_array() || pins.size() != 2 || pin.sourceReference == pin.reference
+            || pin.sourcePin.empty() || pin.reference.empty() || pin.number.empty()
+            || pin.symbolUuid.empty() || pin.pinUuid.empty() )
+            throw std::runtime_error( "incomplete peer location" );
+        size_t total = 0, named = 0, matches = 0;
+        for( const auto& terminal : pins )
+        {
+            const auto& peers = terminal.at( "peers" );
+            if( !peers.is_array() ) throw std::runtime_error( "invalid resistor terminals" );
+            total += peers.size();
+            for( const auto& peer : peers )
+            {
+                if( peer.at( "reference" ) != pin.reference ) continue;
+                ++named;
+                if( terminal.at( "number" ) == pin.sourcePin && peer.at( "pin" ) == pin.number ) ++matches;
+            }
+        }
+        if( matches != 1 || named != 1 || ( ordinary && total != 1 ) )
+            throw std::runtime_error( "the peer is not uniquely identified in the checked terminals" );
+        return pin;
+    }
+
+    void ShowPeerPin( CONVERSATION_VIEW::ID id )
+    {
+        if( !m_focusPin || !m_peerLocation || !IsSchematic() || m_planVisible
+            || id != m_turn || id != m_resistorReadTurn ) return;
+        const auto pin = *m_peerLocation;
+        try
+        {
+            const auto fresh = m_capture( "Inspect selected resistor context" );
+            if( !fresh || !fresh->refusal.empty() || fresh->selectedResistor != pin.sourceReference
+                || m_assistantSheet.empty() || IndicatorSourceHash( *fresh ) != m_assistantSheet )
+                throw std::runtime_error( "resistor context changed" );
+            for( const auto& [job, digest] : m_peerReceipts )
+            {
+                const auto result = job / "checked-result.json";
+                if( std::filesystem::canonical( job ) != job
+                    || std::filesystem::symlink_status( job / "cancel" ).type() != std::filesystem::file_type::not_found
+                    || !std::filesystem::is_regular_file( std::filesystem::symlink_status( result ) )
+                    || !DigestMatches( ReadResult( wxString::FromUTF8( result.string() ), 2 * 1024 * 1024 ), digest ) )
+                    throw std::runtime_error( "resistor reading changed" );
+            }
+            if( !m_peerLocation || m_peerReceipts.empty() || id != m_turn || id != m_resistorReadTurn
+                || !m_thread->HasAction( id, CONVERSATION_VIEW::LOCATE_PIN ) ) return;
+            if( !m_focusPin( pin ) ) throw std::runtime_error( "pin unavailable" );
+            if( !m_peerLocation || id != m_turn || id != m_resistorReadTurn ) return;
+            m_thread->Reply( id, wxS( "Showing " ) + wxString::FromUTF8( pin.reference ) + wxS( " pin " )
+                                + wxString::FromUTF8( pin.number ), m_understood, m_intentDetails, CONVERSATION_VIEW::LOCATE_PIN );
+        }
+        catch( const std::exception& )
+        {
+            if( id != m_turn || id != m_resistorReadTurn ) return;
+            RetireResistorReading();
+            m_thread->Reply( id, wxS( "Pin could not be located" ), m_understood
+                    + wxS( "\nSelect the resistor and choose Resistor details for a fresh reading." ), m_intentDetails );
         }
     }
 
@@ -1844,6 +1922,11 @@ private:
         const bool followResistor = !localRead && m_hasResistor && m_resistorReading
                                     && m_resistorReadTurn && m_resistorReadTurn == m_turn;
         if( !followResistor ) RetireResistorReading();
+        else
+        {
+            m_peerLocation.reset();
+            m_peerReceipts.clear();
+        }
         m_requiredCopper = nlohmann::json::object();
         m_displayRequest = text;
         m_turn = m_thread->Append( text.Left( 2048 ), m_context );
@@ -2112,6 +2195,12 @@ private:
             || ( !answered && decision.at( "status" ) != "proposed" && decision.at( "status" ) != "clarification"
                  && decision.at( "status" ) != "unsupported" ) )
             throw std::runtime_error( "invalid assistant decision" );
+        std::optional<SCHEMATIC_PEER_PIN> peerLocation;
+        if( value.contains( "peer_location" ) )
+        {
+            if( !resistorAnswer ) throw std::runtime_error( "unexpected pin location" );
+            peerLocation = CheckedPeerPin( value.at( "peer_location" ), decision.at( "parameters" ), localRead );
+        }
         if( previewAnswer || boardAnswer )
         {
             const nlohmann::json checkedLimits = { { "min_mv", m_indicatorInputs.minimumMv },
@@ -2158,8 +2247,26 @@ private:
             }
             else if( resistorAnswer )
             {
-                m_thread->Reply( m_turn, wxS( "Selected resistor" ), m_understood, m_intentDetails );
                 m_resistorReadTurn = m_turn;
+                if( peerLocation && m_focusPin )
+                {
+                    m_peerLocation = peerLocation;
+                    const std::filesystem::path job( m_job.ToStdString( wxConvUTF8 ) );
+                    m_peerReceipts.emplace_back( job, hash );
+                    if( reviewedResistor )
+                    {
+                        const auto& original = value.at( "reviewed_resistor" );
+                        m_peerReceipts.emplace_back( job.parent_path() / original.at( "job" ).get<std::string>(),
+                                                     original.at( "sha256" ).get<std::string>() );
+                    }
+                }
+                const auto title = reviewedResistor && m_peerLocation ? wxS( "Checked pin connection" ) : wxS( "Selected resistor" );
+                m_thread->Reply( m_turn, title, m_understood, m_intentDetails,
+                                 m_peerLocation ? CONVERSATION_VIEW::LOCATE_PIN : 0 );
+                if( m_peerLocation )
+                    m_thread->SetActionTip( m_turn, CONVERSATION_VIEW::LOCATE_PIN,
+                            wxS( "Highlight " ) + wxString::FromUTF8( m_peerLocation->reference )
+                            + wxS( " pin " ) + wxString::FromUTF8( m_peerLocation->number ) + wxS( " on this sheet" ) );
                 // Only the job that read KiCad's reports can ground the next question.
                 if( !reviewedResistor )
                     m_resistorReading = RESISTOR_READING{ link, fresh.selectedResistor, m_assistantSheet };
@@ -2310,6 +2417,7 @@ private:
     CIRCUIT_APPLY       m_circuitApply;
     CIRCUIT_PREVIEW     m_circuitPreview;
     CIRCUIT_SAVE        m_circuitSave;
+    FOCUS_PIN           m_focusPin;
     wxCheckBox*         m_useAssistant = nullptr;
     wxButton*           m_indicator = nullptr;
     INDICATOR_INPUTS    m_indicatorInputs;
@@ -2334,6 +2442,8 @@ private:
         std::string reference, sheet;
     };
     std::optional<RESISTOR_READING> m_resistorReading;
+    std::optional<SCHEMATIC_PEER_PIN> m_peerLocation;
+    std::vector<std::pair<std::filesystem::path, std::string>> m_peerReceipts;
     CONVERSATION_VIEW::ID m_checkedIndicatorTurn = 0;
     bool m_hasCheckedHandoff = false;
     bool m_turnHandoff = false;

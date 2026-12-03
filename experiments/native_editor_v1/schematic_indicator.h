@@ -681,6 +681,54 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
     catch( ... ) { throw CAPTURE_REFUSAL( "KiCad could not verify the schematic, its working folder and the saved rules. Reopen the project before continuing." ); }
 }
 
+inline bool FocusSchematicPeerPin( SCH_EDIT_FRAME& frame, const SCHEMATIC_PEER_PIN& peer )
+{
+    using namespace SCHEMATIC_INDICATOR_DETAIL;
+    const auto root = Root( frame, false );
+    const auto& path = frame.GetCurrentSheet();
+    auto* tool = frame.GetToolManager()->GetTool<SCH_SELECTION_TOOL>();
+    if( !tool || !frame.GetCanvas() || SelectedResistor( *tool ).ToStdString( wxConvUTF8 ) != peer.sourceReference )
+        return false;
+    const auto selection = Selection( frame );
+    auto* source = dynamic_cast<SCH_SYMBOL*>( tool->GetSelection().Front() );
+    if( !source || source->GetRef( &path, false ).ToStdString( wxConvUTF8 ) != peer.sourceReference )
+        return false;
+
+    const auto sourcePins = source->GetPins( &path );
+    if( std::count_if( sourcePins.begin(), sourcePins.end(), [&]( const SCH_PIN* pin ){
+                return pin && pin->GetNumber().ToStdString( wxConvUTF8 ) == peer.sourcePin;
+            } ) != 1 ) return false;
+
+    SCH_SYMBOL* symbol = nullptr;
+    for( SCH_ITEM* item : root.screen->Items().OfType( SCH_SYMBOL_T ) )
+    {
+        auto* candidate = static_cast<SCH_SYMBOL*>( item );
+        if( candidate->GetRef( &path, false ).ToStdString( wxConvUTF8 ) != peer.reference ) continue;
+        if( symbol || candidate == source || candidate->m_Uuid == niluuid
+            || candidate->m_Uuid.AsStdString() != peer.symbolUuid ) return false;
+        symbol = candidate;
+    }
+    if( !symbol ) return false;
+
+    SCH_PIN* pin = nullptr;
+    for( auto* candidate : symbol->GetPins( &path ) )
+    {
+        if( !candidate || candidate->GetNumber().ToStdString( wxConvUTF8 ) != peer.number ) continue;
+        if( pin || candidate->GetParentSymbol() != symbol || candidate->m_Uuid == niluuid
+            || candidate->m_Uuid.AsStdString() != peer.pinUuid || !candidate->IsVisible() ) return false;
+        pin = candidate;
+    }
+    if( !pin ) return false;
+
+    // FocusOnItem refreshes the view and can update the screen's spatial index.
+    // Keep it outside the item traversal and leave the actual editor selection intact.
+    const bool modified = frame.IsContentModified();
+    frame.FocusOnItem( pin, true );
+    frame.GetCanvas()->Refresh();
+    return pin->IsBrightened() && frame.GetCurrentSheet().LastScreen() == root.screen
+           && frame.IsContentModified() == modified && Selection( frame ) == selection;
+}
+
 inline wxString SaveSchematicIndicatorProjectCopy( SCH_EDIT_FRAME& frame, const PCB_CAPTURE& applied,
         const std::string& after, const std::function<bool()>& stillCurrent )
 {

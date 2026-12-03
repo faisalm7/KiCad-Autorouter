@@ -28,7 +28,7 @@ public:
     using ID = std::uint64_t;
     enum ACTION : unsigned { APPLY = 1, DISCARD = 2, VERIFY = 4, SAVE = 8, REVISE = 16, CONSENT = 32,
                              REVEAL = 64, SHOW_COPY = 128, WORKING_COPY = 256, READ_NET = 512,
-                             RECHECK_INDICATOR = 1024, RETRY_CIRCUIT = 2048 };
+                             RECHECK_INDICATOR = 1024, RETRY_CIRCUIT = 2048, LOCATE_PIN = 4096 };
     using HANDLER = std::function<void( ID, ACTION )>;
 
     CONVERSATION_VIEW( wxWindow* aParent, HANDLER aHandler ) :
@@ -171,6 +171,7 @@ public:
         const auto position = Remember();
         auto& turn = m_turns[aId - 1];
         turn.heading->Text( wxS( "Earlier resistor reading" ) );
+        ShowActions( turn, turn.mask & ~LOCATE_PIN );
         turn.box->InvalidateBestSize();
         Reflow( position );
     }
@@ -200,6 +201,14 @@ public:
     {
         if( aId && aId == m_turns.size() )
             SetActions( aId, m_turns.back().mask & ~aAction );
+    }
+
+    void SetActionTip( ID aId, ACTION aAction, const wxString& aTip )
+    {
+        if( !aId || aId != m_turns.size() ) return;
+        for( size_t i = 0; i < ACTIONS.size(); ++i )
+            if( ACTIONS[i] == aAction && m_turns.back().buttons[i] )
+                m_turns.back().buttons[i]->SetToolTip( aTip );
     }
 
     bool FocusActions()
@@ -333,11 +342,11 @@ private:
         int      m_width = -1;
     };
 
-    inline static constexpr std::array<ACTION, 12> ACTIONS{
-        APPLY, RETRY_CIRCUIT, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR };
+    inline static constexpr std::array<ACTION, 13> ACTIONS{
+        APPLY, RETRY_CIRCUIT, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN };
     inline static constexpr std::array<const char*, ACTIONS.size()> LABELS{
         "Apply move", "Check circuit locally", "Edit request", "Save working copy…", "Discard", "Show in Finder", "Save project copy…",
-        "Verify after Undo or Redo", "Review request…", "Show working folder", "Inspect selected net", "Preview circuit again" };
+        "Verify after Undo or Redo", "Review request…", "Show working folder", "Inspect selected net", "Preview circuit again", "Show on schematic" };
 
     struct TURN
     {

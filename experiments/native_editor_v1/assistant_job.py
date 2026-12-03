@@ -535,6 +535,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
 
         prior_reading = None
         resistor_proof = {}
+        peer_terminals = []
         def inspect_resistor():
             from .schematic_indicator import inspect_resistor as read_connections
             if stock_cli is None or native_intent.RESISTOR_INFO not in context['offered']:
@@ -556,7 +557,6 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                 return inspect_resistor()
 
         def publish(result):
-            current()
             for kind, name in (('netlist', 'source-netlist.net'), ('erc', 'source-erc.json')):
                 report = job/'native'/name
                 if report in evidence_pins:
@@ -567,9 +567,16 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                     result['reviewed_resistor'] = request['resistor_observation']
                 elif resistor_proof:
                     result['resistor_proof'] = resistor_proof
+                if len(peer_terminals) == 1 and ((phase == 'inspect' and resistor_proof)
+                                                 or (phase == 'send' and prior_reading is not None)):
+                    from .schematic_indicator import resistor_peer_location
+                    location = resistor_peer_location(tree, document, peer_terminals[0])
+                    if location is not None:
+                        result['peer_location'] = location
             output=(json.dumps(result,ensure_ascii=False,sort_keys=True,allow_nan=False,separators=(',',':'))+'\n').encode()
             if len(output)>64*1024:
                 raise ValueError('The assistant result exceeds its bound.')
+            current()
             with (job/'checked-result.json').open('xb') as stream:
                 stream.write(output)
             return digest(output)
@@ -597,7 +604,8 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                 raise ValueError('A local inspection needs a fresh selection.')
             if request['message'] == 'Inspect the selected resistor' and native_intent.RESISTOR_INFO in context['offered']:
                 decision = native_intent.receive(context,request['message'],native_intent.TOOLS[native_intent.RESISTOR_INFO],
-                                                 {},inspect_resistor=local_resistor_read,local_resistor_read=True)
+                                                 {},inspect_resistor=local_resistor_read,local_resistor_read=True,
+                                                 on_peer_terminal=peer_terminals.append)
             elif request['message'] == 'Inspect the selected net' and native_intent.NET_INFO in context['offered']:
                 decision = native_intent.receive(context,request['message'],native_intent.TOOLS[native_intent.NET_INFO],
                                                  {'net':context['selection']['name']},inspect_net=inspect_net,local_net_read=True)
@@ -658,7 +666,8 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                     raise native_action.SelectionRefusal('There is no recorded provider reply for this turn.')
                 answer=entries[turn_index]
                 decision=native_intent.receive(context,request['message'],answer['tool'],answer['arguments'],previous,
-                                               inspect_net=inspect_net,inspect_resistor=local_resistor_read)
+                                               inspect_net=inspect_net,inspect_resistor=local_resistor_read,
+                                               on_peer_terminal=peer_terminals.append)
                 metrics=dict(request_count=0,cost_nano_usd=0,transport='controlled')
             else:
                 with resources.review_lane(job,lane,lambda: resources.measure(job)):
@@ -673,7 +682,8 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                         consent['approved']=True
                         answer=native_intent.ask(context,request['message'],previous,read_context=current,
                             credential=credential,consent=consent,ledger_path=ledger,cancel_event=cancel,
-                            worker_python=worker_python,inspect_net=inspect_net,inspect_resistor=inspect_resistor)
+                            worker_python=worker_python,inspect_net=inspect_net,inspect_resistor=inspect_resistor,
+                            on_peer_terminal=peer_terminals.append)
                     finally:
                         credential=None
                     decision=answer['turn']

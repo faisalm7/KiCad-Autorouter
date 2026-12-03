@@ -1379,18 +1379,6 @@ def _resistor_observations(row, ref):
     return ' '.join(summary), details
 
 
-def _resistor_peer_summary(reading, peer):
-    """Use only terminal groups already checked by _resistor_observations."""
-    connections = []
-    for pin in reading['pins']:
-        for other in pin['peers']:
-            if other['reference'].casefold() == peer.casefold():
-                connections.append(f"{reading['reference']} pin {pin['number']} and {other['reference']} "
-                                   f"pin {other['pin']} share {pin['net']}.")
-    return ' '.join(connections) if connections else (
-        f"The checked netlist lists no {peer} pin on either net of {reading['reference']}.")
-
-
 _BOARD_TOPIC = re.compile(r'\b(?:pcbs?|boards?|footprints?|handoff|transfer(?:red|ring)?)\b', re.I)
 _BOARD_WRITE = re.compile(
     r'(?:^|\b(?:can|could|would|will)\s+you\s+|\b(?:please|then|also)\s+)(?:now\s+)?'
@@ -1427,7 +1415,7 @@ def _indicator_read_subject(text, selected_resistor):
 
 
 def receive(context, text, name, args, previous=None, *, inspect_net=None, local_net_read=False,
-            inspect_resistor=None, local_resistor_read=False):
+            inspect_resistor=None, local_resistor_read=False, on_peer_terminal=None):
     """Validate a single tool call against current native facts. Returns JSON data with no execution authority."""
     if local_net_read and (name != TOOLS[NET_INFO] or text != 'Inspect the selected net' or previous is not None):
         raise IntentError('Choose Net details on a current PCB selection.')
@@ -1696,7 +1684,9 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
                 raise IntentError('Select a two-pin resistor and inspect its current schematic connections.')
             reading = inspect_resistor()
             summary, details = _resistor_observations(reading, ref)
-            peer_refs = {p['reference'].casefold() for pin in reading['pins'] for p in pin['peers']}
+            connections = [(pin['number'], other['reference'], other['pin'], pin['net'])
+                           for pin in reading['pins'] for other in pin['peers']]
+            peer_refs = {reference.casefold() for _, reference, _, _ in connections}
             if not tracing and others - peer_refs:
                 status, pending = 'clarification', 'selection'
                 summary = f'The question names a component outside {ref} and its directly connected terminals. Which part should I inspect?'
@@ -1704,9 +1694,16 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
                 params, status = copy.deepcopy(reading), 'answered'
                 display.extend(details)
                 if tracing:
-                    summary = _resistor_peer_summary(reading, args['peer'])
+                    peer = args['peer']
+                    connections = [row for row in connections if row[1].casefold() == peer.casefold()]
+                    summary = ' '.join(f'{ref} pin {source_pin} and {reference} pin {number} share {net}.'
+                                       for source_pin, reference, number, net in connections) or (
+                        f'The checked netlist lists no {peer} pin on either net of {ref}.')
                 else:
                     unknowns = ['Operating current and power require the supply, load and part characteristics.']
+                if (local_resistor_read or tracing) and on_peer_terminal is not None and len(connections) == 1:
+                    source_pin, reference, number, _ = connections[0]
+                    on_peer_terminal((source_pin, reference, number))
     elif op == NET_INFO:
         net = facts['selection']['name']
         if args != {'net': net} or inspect_net is None:
@@ -1824,7 +1821,7 @@ def make_consent(prepared, **limits):
 
 
 def ask(context, text, previous=None, *, read_context, credential, consent, ledger_path,
-        cancel_event=None, worker_python=None, inspect_net=None, inspect_resistor=None):
+        cancel_event=None, worker_python=None, inspect_net=None, inspect_resistor=None, on_peer_terminal=None):
     """One charged attempt at most. Caller owns the session’s frozen allowance and exact ledger per turn."""
     from autorouter import hosted_intent as hosted
     original, prior = copy.deepcopy(context), copy.deepcopy(previous)
@@ -1840,7 +1837,8 @@ def ask(context, text, previous=None, *, read_context, credential, consent, ledg
 
     def evaluate(name, args):
         try:
-            result = receive(original, text, name, args, prior, inspect_net=inspect_net, inspect_resistor=inspect_resistor)
+            result = receive(original, text, name, args, prior, inspect_net=inspect_net,
+                             inspect_resistor=inspect_resistor, on_peer_terminal=on_peer_terminal)
         except UnavailableOption:
             raise hosted.HostedError('The selected reason is unavailable.', {'refusal_code':'tool_option_not_offered'}) from None
         except IntentError as error:
