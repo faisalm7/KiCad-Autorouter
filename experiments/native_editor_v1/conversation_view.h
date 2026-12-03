@@ -28,7 +28,7 @@ public:
     using ID = std::uint64_t;
     enum ACTION : unsigned { APPLY = 1, DISCARD = 2, VERIFY = 4, SAVE = 8, REVISE = 16, CONSENT = 32,
                              REVEAL = 64, SHOW_COPY = 128, WORKING_COPY = 256, READ_NET = 512,
-                             RECHECK_INDICATOR = 1024, RETRY_CIRCUIT = 2048, LOCATE_PIN = 4096 };
+                             RECHECK_INDICATOR = 1024, RETRY_CIRCUIT = 2048, LOCATE_PIN = 4096, CHOOSE_PIN = 8192 };
     using HANDLER = std::function<void( ID, ACTION )>;
 
     CONVERSATION_VIEW( wxWindow* aParent, HANDLER aHandler ) :
@@ -171,7 +171,7 @@ public:
         const auto position = Remember();
         auto& turn = m_turns[aId - 1];
         turn.heading->Text( wxS( "Earlier resistor reading" ) );
-        ShowActions( turn, turn.mask & ~LOCATE_PIN );
+        ShowActions( turn, turn.mask & ~( LOCATE_PIN | CHOOSE_PIN ) );
         turn.box->InvalidateBestSize();
         Reflow( position );
     }
@@ -190,11 +190,8 @@ public:
     {
         if( !aId || aId != m_turns.size() || !( m_turns.back().mask & aAction ) )
             return false;
-        const auto& turn = m_turns.back();
-        for( size_t i = 0; i < ACTIONS.size(); ++i )
-            if( ACTIONS[i] == aAction )
-                return turn.buttons[i] && turn.buttons[i]->IsShownOnScreen() && turn.buttons[i]->IsEnabled();
-        return false;
+        auto* button = ActionButton( aId, aAction );
+        return button && button->IsShownOnScreen() && button->IsEnabled();
     }
 
     void RemoveAction( ID aId, ACTION aAction )
@@ -205,10 +202,26 @@ public:
 
     void SetActionTip( ID aId, ACTION aAction, const wxString& aTip )
     {
-        if( !aId || aId != m_turns.size() ) return;
-        for( size_t i = 0; i < ACTIONS.size(); ++i )
-            if( ACTIONS[i] == aAction && m_turns.back().buttons[i] )
-                m_turns.back().buttons[i]->SetToolTip( aTip );
+        if( auto* button = ActionButton( aId, aAction ) ) button->SetToolTip( aTip );
+    }
+
+    int ChoosePin( ID aId, const std::vector<wxString>& labels )
+    {
+        if( labels.size() < 2 || labels.size() > 8 || !HasAction( aId, CHOOSE_PIN ) )
+            return wxNOT_FOUND;
+        auto* button = ActionButton( aId, CHOOSE_PIN );
+        wxMenu menu;
+        std::vector<int> itemIds;
+        for( const auto& label : labels )
+            itemIds.push_back( menu.Append( wxID_ANY, label )->GetId() );
+
+        const auto below = button->ClientToScreen( wxPoint( 0, button->GetSize().y ) );
+        wxWeakRef<CONVERSATION_VIEW> self( this );
+        const int chosen = GetPopupMenuSelectionFromUser( menu, ScreenToClient( below ) );
+        if( !self || chosen == wxID_NONE || !HasAction( aId, CHOOSE_PIN ) )
+            return wxNOT_FOUND;
+        const auto found = std::find( itemIds.begin(), itemIds.end(), chosen );
+        return found == itemIds.end() ? wxNOT_FOUND : static_cast<int>( found - itemIds.begin() );
     }
 
     bool FocusActions()
@@ -342,11 +355,12 @@ private:
         int      m_width = -1;
     };
 
-    inline static constexpr std::array<ACTION, 13> ACTIONS{
-        APPLY, RETRY_CIRCUIT, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN };
+    inline static constexpr std::array<ACTION, 14> ACTIONS{
+        APPLY, RETRY_CIRCUIT, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN };
     inline static constexpr std::array<const char*, ACTIONS.size()> LABELS{
         "Apply move", "Check circuit locally", "Edit request", "Save working copy…", "Discard", "Show in Finder", "Save project copy…",
-        "Verify after Undo or Redo", "Review request…", "Show working folder", "Inspect selected net", "Preview circuit again", "Show on schematic" };
+        "Verify after Undo or Redo", "Review request…", "Show working folder", "Inspect selected net", "Preview circuit again",
+        "Show on schematic", "Choose a connected pin…" };
 
     struct TURN
     {
@@ -372,6 +386,14 @@ private:
         int       scroll = 0;
         bool      follow = false;
     };
+
+    wxButton* ActionButton( ID aId, ACTION aAction ) const
+    {
+        if( aId && aId == m_turns.size() )
+            for( size_t i = 0; i < ACTIONS.size(); ++i )
+                if( ACTIONS[i] == aAction ) return m_turns.back().buttons[i];
+        return nullptr;
+    }
 
     std::vector<wxButton*> ReplyButtons( ID aId ) const
     {

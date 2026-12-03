@@ -872,18 +872,24 @@ class NativeIntent(unittest.TestCase):
             with self.assertRaises(native.IntentError):
                 native.receive(ctx, query, 'inspect_selected_resistor', {}, inspect_resistor=lambda:invalid)
 
-    def test_ordinary_resistor_inspection_offers_only_one_confirmed_physical_peer(self):
+    def test_ordinary_resistor_inspection_offers_complete_bounded_physical_peers(self):
         ctx, wired = self.selected_resistor()
         empty = dict(number='1', net='unconnected-(R27-Pad1)', peers=[], erc_finding='pin_not_connected')
         one = dict(wired, sheet_erc=dict(error=1, warning=0, exclusion=0, ignored=0),
                    pins=[empty, dict(wired['pins'][1], peers=[dict(reference='D6', pin='2')])])
-        for reading, expected in ((wired, []), (one, [('2', 'D6', '2')])):
+        eight = dict(wired, pins=[wired['pins'][0], dict(wired['pins'][1], peers=[
+            dict(reference=f'C{i}', pin='2') for i in range(1, 8)])])
+        nine = dict(wired, pins=[eight['pins'][0], dict(eight['pins'][1], peers=[
+            *eight['pins'][1]['peers'], dict(reference='C8', pin='2')])])
+        for reading, expected in ((wired, [('1','J8','A1'), ('2','D6','2'), ('2','C9','1')]),
+                (one, [('2','D6','2')]), (eight, [('1','J8','A1'), *(('2',f'C{i}','2') for i in range(1, 8))]),
+                (nine, [])):
             locations = []
             answer = native.receive(ctx, 'Inspect the selected resistor', 'inspect_selected_resistor', {},
                                     inspect_resistor=lambda:reading, local_resistor_read=True,
                                     on_peer_terminal=locations.append)
             self.assertEqual((answer['status'], answer['parameters'], locations), ('answered', reading, expected))
-            self.assertNotIn('peer_location', answer)
+            self.assertFalse({'peer_location', 'peer_choices'} & answer.keys())
         locations = []
         native.receive(ctx, 'What is the value of R27?', 'inspect_selected_resistor', {},
                        inspect_resistor=lambda:one, on_peer_terminal=locations.append)
@@ -1427,29 +1433,36 @@ class ControlledAssistantJob(unittest.TestCase):
         question = 'Which pin reaches D1?'
         options = dict(stock_cli=self.document, resistor_observation=link, resistor_source='a'*64)
         tree = indicator.sexpr.parse(self.board.decode())
-        diode, = [s for s in indicator.sexpr.children(tree, 'symbol') if indicator.fields._properties(s)['Reference'] == 'D1']
-        diode_pin, = [pin for pin in indicator.sexpr.children(diode, 'pin') if indicator.fields._atom(pin[1], 'pin') == '2']
-        location = dict(reference='D1', number='2', source_pin='2', symbol_uuid=indicator.object_id(diode),
-                        pin_uuid=indicator.object_id(diode_pin))
+        symbols = {indicator.fields._properties(s)['Reference']: s for s in indicator.sexpr.children(tree, 'symbol')}
+        expected = []
+        for source, reference, number in (('1','J1','1'), ('2','D1','2')):
+            placed = symbols[reference]
+            pin, = [p for p in indicator.sexpr.children(placed, 'pin') if indicator.fields._atom(p[1], 'pin') == number]
+            expected.append(dict(reference=reference, number=number, source_pin=source,
+                                 symbol_uuid=indicator.object_id(placed), pin_uuid=indicator.object_id(pin)))
+        location = expected[1]
+        self.assertEqual(first['peer_choices'], expected)
         self.assertNotIn('peer_location', first)
+        private_locations = ['peer_location', 'peer_choices', *(row[key] for row in expected for key in ('pin_uuid', 'symbol_uuid'))]
         with patch.object(indicator, 'inspect_resistor', side_effect=AssertionError('Unexpected native dispatch')), \
                 patch.object(indicator, 'replay_resistor', side_effect=replay):
             prep, prepared = self.step('prepare', question, **options)
             self.assertTrue(json.loads(prepared['disclosure'])['editor_facts']['reviewed_resistor_available'])
             self.assertNotIn('/LED_A', prepared['disclosure'])
             self.assertNotIn(link['sha256'], prepared['disclosure'])
-            for private in ('peer_location', location['symbol_uuid'], location['pin_uuid']):
+            for private in private_locations:
                 self.assertNotIn(private, prepared['disclosure'])
             second, answer = self.step('send', question, prep=prep, **options)
             self.assertEqual(answer['reviewed_resistor'], link)
             self.assertEqual(answer['decision']['summary'], 'R1 pin 2 and D1 pin 2 share /LED_A.')
             self.assertEqual(answer['peer_location'], location)
+            self.assertNotIn('peer_choices', answer)
             self.assertEqual(answer['decision']['parameters'], first['decision']['parameters'])
             self.assertFalse({'resistor_proof','inspected_netlist_sha256','inspected_erc_sha256'} & answer.keys())
             self.assertEqual(answer['metrics']['request_count'], 0)
             self.assertFalse((self.jobs/second['job']/'native').exists())
             _, next_turn = self.step('prepare', 'Which pin reaches J1?', previous=second, **options)
-            for private in ('peer_location', location['symbol_uuid'], location['pin_uuid'], '/LED_A'):
+            for private in [*private_locations, '/LED_A']:
                 self.assertNotIn(private, next_turn['disclosure'])
             with self.assertRaisesRegex(ValueError, 'earlier resistor reading'):
                 self.step('prepare', question, **dict(options, previous=second, resistor_observation=second))
@@ -1479,11 +1492,17 @@ class ControlledAssistantJob(unittest.TestCase):
                 patch.object(assistant_job.resources, 'measure', return_value={'passed':True}):
             _, ordinary = self.step('inspect', 'Inspect the selected resistor', stock_cli=self.document, resistor_source='a'*64)
             self.assertEqual(ordinary['peer_location'], location)
+            self.assertNotIn('peer_choices', ordinary)
             self.assertEqual(ordinary['decision']['parameters'], dict(reading, saved_value='3.3k'))
             reading['pins'][1]['peers'][0]['pin'] = '88'
             _, unknown = self.step('inspect', 'Inspect the selected resistor', stock_cli=self.document, resistor_source='a'*64)
             self.assertEqual(unknown['decision']['status'], 'answered')
-            self.assertNotIn('peer_location', unknown)
+            self.assertFalse({'peer_location', 'peer_choices'} & unknown.keys())
+            reading['pins'][0] = dict(number='1', net='/VIN+', peers=[dict(reference='J1', pin='1')])
+            del reading['sheet_erc']
+            _, incomplete = self.step('inspect', 'Inspect the selected resistor', stock_cli=self.document, resistor_source='a'*64)
+            self.assertEqual(incomplete['decision']['status'], 'answered')
+            self.assertFalse({'peer_location', 'peer_choices'} & incomplete.keys())
 
     def test_resistor_preparation_stays_private_and_expires_on_unsaved_value_change(self):
         from experiments.native_editor_v1 import schematic_indicator as indicator

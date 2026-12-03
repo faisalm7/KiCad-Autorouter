@@ -17,6 +17,7 @@ HANDOFF = 'schematic.indicator.inspect_pcb'
 CHECKED_INDICATOR = 'schematic.indicator.inspect_preview'
 RESISTOR_INFO = 'schematic.resistor.inspect'
 RESISTOR_FINDING_LIMIT = 4
+RESISTOR_PEER_CHOICE_LIMIT = 8
 GAP = native_action.PCB_FINISH_GAPS
 NET_INFO = 'pcb.net.inspect'
 ROUTE_FINDINGS = 'pcb.route.inspect_refusal'
@@ -1701,9 +1702,11 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
                         f'The checked netlist lists no {peer} pin on either net of {ref}.')
                 else:
                     unknowns = ['Operating current and power require the supply, load and part characteristics.']
-                if (local_resistor_read or tracing) and on_peer_terminal is not None and len(connections) == 1:
-                    source_pin, reference, number, _ = connections[0]
-                    on_peer_terminal((source_pin, reference, number))
+                if on_peer_terminal is not None and (
+                        local_resistor_read and len(connections) <= RESISTOR_PEER_CHOICE_LIMIT
+                        or tracing and len(connections) == 1):
+                    for source_pin, reference, number, _ in connections:
+                        on_peer_terminal((source_pin, reference, number))
     elif op == NET_INFO:
         net = facts['selection']['name']
         if args != {'net': net} or inspect_net is None:

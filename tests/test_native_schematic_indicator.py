@@ -91,9 +91,9 @@ class IndicatorTests(unittest.TestCase):
         placed = diode(tree)
         expected = dict(reference='D1', source_pin='1', number='2', symbol_uuid=indicator.object_id(placed),
                         pin_uuid=indicator.object_id(pin_two(placed)))
-        self.assertEqual(indicator.resistor_peer_location(tree, DOC, terminal), expected)
+        self.assertEqual(indicator.resistor_peer_locations(tree, DOC, [terminal]), [expected])
         for wrong in (('3','D1','2'), ('1','D2','2'), ('1','D1','3')):
-            self.assertIsNone(indicator.resistor_peer_location(tree, DOC, wrong))
+            self.assertEqual(indicator.resistor_peer_locations(tree, DOC, [wrong]), [])
         for condition in ('cross-sheet', 'wrong bound reference', 'wrong unit', 'nil pin', 'duplicate UUID', 'ambiguous unit'):
             with self.subTest(condition=condition):
                 other = copy.deepcopy(tree)
@@ -114,7 +114,21 @@ class IndicatorTests(unittest.TestCase):
                     for item in [duplicate, *sexpr.children(duplicate, 'pin')]:
                         sexpr.one(item, 'uuid')[1] = json.dumps(indicator.fresh_id('other unit', indicator.object_id(item)))
                     other.append(duplicate)
-                self.assertIsNone(indicator.resistor_peer_location(other, DOC, terminal))
+                self.assertEqual(indicator.resistor_peer_locations(other, DOC, [terminal]), [])
+
+    def test_peer_choices_resolve_complete_distinct_pins_in_one_sheet_census(self):
+        raw, _ = candidate(BLANK)
+        tree = sexpr.parse(raw.decode())
+        terminals = [('2','J1','2'), ('1','J1','1'), ('1','D1','2')]
+        with patch.object(indicator, 'members', wraps=indicator.members) as census:
+            choices = indicator.resistor_peer_locations(tree, DOC, terminals)
+        census.assert_called_once()
+        self.assertEqual([(row['source_pin'], row['reference'], row['number']) for row in choices], sorted(terminals))
+        self.assertEqual(len({row['pin_uuid'] for row in choices}), 3)
+        self.assertEqual(choices[1]['symbol_uuid'], choices[2]['symbol_uuid'])
+        for extra in (('1','J1','99'), ('1','J1','2'), ('1','Q92','1')):
+            with self.subTest(extra=extra):
+                self.assertEqual(indicator.resistor_peer_locations(tree, DOC, [*terminals, extra]), [])
 
     def test_selected_resistor_binds_one_root_symbol_and_its_live_value(self):
         raw, _ = candidate(BLANK)

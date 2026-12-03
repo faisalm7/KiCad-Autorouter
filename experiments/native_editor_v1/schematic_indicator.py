@@ -440,37 +440,52 @@ def selected_resistor(sheet_bytes, document: Path, target: str, reference: str):
     return _resistor_context(sheet_bytes, document, target, reference)[0]
 
 
-def resistor_peer_location(tree, document, terminal):
-    """Locate a checked physical terminal on the exact flat sheet that supplied its reading."""
-    source_pin, reference, number = terminal
+def resistor_peer_locations(tree, document, terminals):
+    """Resolve every requested terminal in one census of the verified flat sheet, or omit navigation."""
     try:
-        if source_pin not in ('1', '2'):
-            return None
+        if not 1 <= len(terminals) <= native_intent.RESISTOR_PEER_CHOICE_LIMIT:
+            return []
+        wanted = {}
+        for source_pin, reference, number in terminals:
+            pins = wanted.setdefault(reference, set())
+            if source_pin not in ('1', '2') or number in pins:
+                return []
+            pins.add(number)
         items, libraries, _ = members(tree, inspect_junctions=True)
         root = '/' + object_id(tree)
-        matches = []
-        for placed in items.values():
-            if placed[0] != 'symbol' or fields._properties(placed).get('Reference') != reference:
+        matches = {}
+        for symbol_uuid, placed in items.items():
+            if placed[0] != 'symbol':
+                continue
+            reference = fields._properties(placed).get('Reference')
+            if reference not in wanted:
                 continue
             project = fields._atom(sexpr.one(sexpr.one(placed, 'instances'), 'project')[1], 'project')
             unit = fields._single(placed, 'unit')
             if (project not in ('', document.stem) or hierarchy._instance_paths(placed, project, ('reference', 'unit'))
                     != {root: {'reference': reference, 'unit': unit}}):
-                return None
+                return []
             key = fields._single(placed, 'lib_name' if sexpr.one(placed, 'lib_name') is not None else 'lib_id')
             definition = hierarchy._definition(libraries[key])
-            if definition['power'] or number not in definition['units'][int(unit)]:
+            if definition['power']:
                 continue
-            pin, = (p for p in sexpr.children(placed, 'pin') if fields._atom(p[1], 'placed pin') == number)
-            matches.append((object_id(placed), object_id(pin)))
-        if len(matches) == 1 and '00000000-0000-0000-0000-000000000000' not in matches[0]:
-            symbol_uuid, pin_uuid = matches[0]
-            return dict(reference=reference, number=number, source_pin=source_pin,
-                        symbol_uuid=symbol_uuid, pin_uuid=pin_uuid)
+            placed_pins = sexpr.children(placed, 'pin')
+            pin_ids = {fields._atom(p[1], 'placed pin'): object_id(p) for p in placed_pins}
+            if len(pin_ids) != len(placed_pins):
+                return []
+            for number in wanted[reference] & definition['units'][int(unit)]:
+                located = (symbol_uuid, pin_ids[number])
+                if (reference, number) in matches or '00000000-0000-0000-0000-000000000000' in located:
+                    return []
+                matches[reference, number] = located
+        result = []
+        for source_pin, reference, number in sorted(terminals):
+            symbol_uuid, pin_uuid = matches[reference, number]
+            result.append(dict(reference=reference, number=number, source_pin=source_pin,
+                               symbol_uuid=symbol_uuid, pin_uuid=pin_uuid))
+        return result
     except (ValueError, TypeError, KeyError, IndexError, AttributeError):
-        # Locating a pin is optional even when the verified netlist answered the question.
-        pass
-    return None
+        return []
 
 
 def _unconnected_findings(raw, source, sheet_uuid, pin_ids, singletons):

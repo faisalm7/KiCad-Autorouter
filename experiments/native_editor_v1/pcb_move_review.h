@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <functional>
 #include <limits>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -70,6 +71,7 @@ struct CHECKED_PCB
 struct SCHEMATIC_PEER_PIN
 {
     std::string sourceReference, sourcePin, reference, number, symbolUuid, pinUuid;
+    bool operator==( const SCHEMATIC_PEER_PIN& ) const = default;
 };
 
 enum class APPLY_RESULT { REFUSED, VERIFIED, UNCERTAIN };
@@ -805,8 +807,9 @@ private:
         {
             if( action == CONVERSATION_VIEW::READ_NET && !m_inspectSelection.is_null() )
                 StartAssistant( true, m_inspectSelection );
-            else if( action == CONVERSATION_VIEW::LOCATE_PIN && id == m_resistorReadTurn )
-                ShowPeerPin( id );
+            else if( ( action == CONVERSATION_VIEW::LOCATE_PIN || action == CONVERSATION_VIEW::CHOOSE_PIN )
+                     && id == m_resistorReadTurn )
+                ShowPeerPin( id, action );
             else if( action == CONVERSATION_VIEW::RECHECK_INDICATOR && !m_recheckSheet.empty()
                      && m_request->IsEmpty() )
                 Begin( {}, &m_indicatorInputs, m_recheckSheet );
@@ -1730,7 +1733,7 @@ private:
 
     void RetireResistorReading()
     {
-        m_peerLocation.reset();
+        m_peerLocations.clear();
         m_peerReceipts.clear();
         m_resistorReading.reset();
         m_resistorFollowupTurn = 0;
@@ -1741,49 +1744,99 @@ private:
         }
     }
 
-    static SCHEMATIC_PEER_PIN CheckedPeerPin( const nlohmann::json& marker,
-                                              const nlohmann::json& reading, bool ordinary )
+    static std::vector<SCHEMATIC_PEER_PIN> CheckedPeerPins( const nlohmann::json& result,
+                                                           const nlohmann::json& reading, bool ordinary )
     {
-        if( !marker.is_object() || marker.size() != 5 )
-            throw std::runtime_error( "invalid peer location" );
-        SCHEMATIC_PEER_PIN pin{ reading.at( "reference" ).get<std::string>(), marker.at( "source_pin" ).get<std::string>(),
-                                marker.at( "reference" ).get<std::string>(), marker.at( "number" ).get<std::string>(),
-                                marker.at( "symbol_uuid" ).get<std::string>(), marker.at( "pin_uuid" ).get<std::string>() };
+        const bool choices = result.contains( "peer_choices" );
+        const auto& entry = result.at( choices ? "peer_choices" : "peer_location" );
+        if( choices && ( !ordinary || result.contains( "peer_location" ) || !entry.is_array()
+                         || entry.size() < 2 || entry.size() > 8 ) )
+            throw std::runtime_error( "invalid pin choices" );
+        const auto source = reading.at( "reference" ).get<std::string>();
         const auto& pins = reading.at( "pins" );
-        if( !pins.is_array() || pins.size() != 2 || pin.sourceReference == pin.reference
-            || pin.sourcePin.empty() || pin.reference.empty() || pin.number.empty()
-            || pin.symbolUuid.empty() || pin.pinUuid.empty() )
-            throw std::runtime_error( "incomplete peer location" );
-        size_t total = 0, named = 0, matches = 0;
+        if( source.empty() || !pins.is_array() || pins.size() != 2
+            || pins[0].at( "number" ) != "1" || pins[1].at( "number" ) != "2" )
+            throw std::runtime_error( "incomplete resistor terminals" );
+        std::map<std::pair<std::string, std::string>, std::string> expected;
         for( const auto& terminal : pins )
         {
+            const auto sourcePin = terminal.at( "number" ).get<std::string>();
             const auto& peers = terminal.at( "peers" );
             if( !peers.is_array() ) throw std::runtime_error( "invalid resistor terminals" );
-            total += peers.size();
             for( const auto& peer : peers )
             {
-                if( peer.at( "reference" ) != pin.reference ) continue;
-                ++named;
-                if( terminal.at( "number" ) == pin.sourcePin && peer.at( "pin" ) == pin.number ) ++matches;
+                const auto ref = peer.at( "reference" ).get<std::string>();
+                const auto number = peer.at( "pin" ).get<std::string>();
+                if( ref.empty() || ref == source || number.empty()
+                    || !expected.emplace( std::make_pair( ref, number ), sourcePin ).second )
+                    throw std::runtime_error( "ambiguous resistor terminal" );
             }
         }
-        if( matches != 1 || named != 1 || ( ordinary && total != 1 ) )
-            throw std::runtime_error( "the peer is not uniquely identified in the checked terminals" );
-        return pin;
+        const size_t count = choices ? entry.size() : 1;
+        if( ordinary && expected.size() != count )
+            throw std::runtime_error( "the locations omit a checked terminal" );
+
+        const auto validId = []( const std::string& id ){
+            return KIID::SniffTest( wxString::FromUTF8( id ) ) && id != niluuid.AsStdString()
+                   && id[8] == '-' && id[13] == '-' && id[18] == '-' && id[23] == '-'
+                   && std::count( id.begin(), id.end(), '-' ) == 4 && id.find_first_of( "ABCDEF" ) == std::string::npos;
+        };
+        std::vector<SCHEMATIC_PEER_PIN> checked;
+        for( size_t i = 0; i < count; ++i )
+        {
+            const auto& marker = choices ? entry[i] : entry;
+            if( !marker.is_object() || marker.size() != 5 )
+                throw std::runtime_error( "invalid peer location" );
+            SCHEMATIC_PEER_PIN pin{ source, marker.at( "source_pin" ).get<std::string>(),
+                                    marker.at( "reference" ).get<std::string>(), marker.at( "number" ).get<std::string>(),
+                                    marker.at( "symbol_uuid" ).get<std::string>(), marker.at( "pin_uuid" ).get<std::string>() };
+            const auto matched = expected.find( { pin.reference, pin.number } );
+            if( matched == expected.end() || matched->second != pin.sourcePin || !validId( pin.symbolUuid )
+                || !validId( pin.pinUuid ) || pin.symbolUuid == pin.pinUuid )
+                throw std::runtime_error( "the pin location differs from its checked terminal" );
+            expected.erase( matched );
+            for( const auto& previous : checked )
+                if( ( previous.reference == pin.reference ) != ( previous.symbolUuid == pin.symbolUuid )
+                    || previous.pinUuid == pin.pinUuid || previous.symbolUuid == pin.pinUuid || previous.pinUuid == pin.symbolUuid )
+                    throw std::runtime_error( "the pin locations disagree about their placed identities" );
+            if( !ordinary && std::any_of( expected.begin(), expected.end(), [&]( const auto& other ){
+                        return other.first.first == pin.reference;
+                    } ) ) throw std::runtime_error( "the named peer has multiple terminals" );
+            checked.push_back( std::move( pin ) );
+        }
+        return checked;
     }
 
-    void ShowPeerPin( CONVERSATION_VIEW::ID id )
+    void ShowPeerPin( CONVERSATION_VIEW::ID id, CONVERSATION_VIEW::ACTION action )
     {
-        if( !m_focusPin || !m_peerLocation || !IsSchematic() || m_planVisible
+        if( !m_focusPin || m_peerLocations.empty() || !IsSchematic() || m_planVisible
+            || ( action == CONVERSATION_VIEW::CHOOSE_PIN ) != ( m_peerLocations.size() > 1 )
             || id != m_turn || id != m_resistorReadTurn ) return;
-        const auto pin = *m_peerLocation;
+        const auto offered = m_peerLocations;
+        const auto receipts = m_peerReceipts;
+        size_t index = 0; // The direct shortcut has exactly one target.
+        if( action == CONVERSATION_VIEW::CHOOSE_PIN )
+        {
+            std::vector<wxString> labels;
+            for( const auto& pin : offered )
+                labels.push_back( wxString::FromUTF8( pin.sourceReference ) + wxS( " pin " ) + wxString::FromUTF8( pin.sourcePin )
+                                  + wxS( " → " ) + wxString::FromUTF8( pin.reference ) + wxS( " pin " ) + wxString::FromUTF8( pin.number ) );
+            wxWeakRef<PCB_MOVE_REVIEW> self( this );
+            const int chosen = m_thread->ChoosePin( id, labels );
+            // The native popup processes events, including editor changes and closing the pane.
+            if( !self || chosen < 0 || static_cast<size_t>( chosen ) >= offered.size()
+                || m_peerLocations != offered || m_peerReceipts != receipts
+                || id != m_turn || id != m_resistorReadTurn ) return;
+            index = static_cast<size_t>( chosen );
+        }
+        const auto& pin = offered[index];
         try
         {
             const auto fresh = m_capture( "Inspect selected resistor context" );
             if( !fresh || !fresh->refusal.empty() || fresh->selectedResistor != pin.sourceReference
                 || m_assistantSheet.empty() || IndicatorSourceHash( *fresh ) != m_assistantSheet )
                 throw std::runtime_error( "resistor context changed" );
-            for( const auto& [job, digest] : m_peerReceipts )
+            for( const auto& [job, digest] : receipts )
             {
                 const auto result = job / "checked-result.json";
                 if( std::filesystem::canonical( job ) != job
@@ -1792,12 +1845,12 @@ private:
                     || !DigestMatches( ReadResult( wxString::FromUTF8( result.string() ), 2 * 1024 * 1024 ), digest ) )
                     throw std::runtime_error( "resistor reading changed" );
             }
-            if( !m_peerLocation || m_peerReceipts.empty() || id != m_turn || id != m_resistorReadTurn
-                || !m_thread->HasAction( id, CONVERSATION_VIEW::LOCATE_PIN ) ) return;
+            if( m_peerLocations != offered || receipts.empty() || receipts != m_peerReceipts || id != m_turn
+                || id != m_resistorReadTurn || !m_thread->HasAction( id, action ) ) return;
             if( !m_focusPin( pin ) ) throw std::runtime_error( "pin unavailable" );
-            if( !m_peerLocation || id != m_turn || id != m_resistorReadTurn ) return;
+            if( m_peerLocations != offered || id != m_turn || id != m_resistorReadTurn ) return;
             m_thread->Reply( id, wxS( "Showing " ) + wxString::FromUTF8( pin.reference ) + wxS( " pin " )
-                                + wxString::FromUTF8( pin.number ), m_understood, m_intentDetails, CONVERSATION_VIEW::LOCATE_PIN );
+                                + wxString::FromUTF8( pin.number ), m_understood, m_intentDetails, action );
         }
         catch( const std::exception& )
         {
@@ -1924,7 +1977,7 @@ private:
         if( !followResistor ) RetireResistorReading();
         else
         {
-            m_peerLocation.reset();
+            m_peerLocations.clear();
             m_peerReceipts.clear();
         }
         m_requiredCopper = nlohmann::json::object();
@@ -2195,11 +2248,17 @@ private:
             || ( !answered && decision.at( "status" ) != "proposed" && decision.at( "status" ) != "clarification"
                  && decision.at( "status" ) != "unsupported" ) )
             throw std::runtime_error( "invalid assistant decision" );
-        std::optional<SCHEMATIC_PEER_PIN> peerLocation;
-        if( value.contains( "peer_location" ) )
+        std::vector<SCHEMATIC_PEER_PIN> peerLocations;
+        bool invalidPeerChoices = false;
+        if( value.contains( "peer_location" ) || value.contains( "peer_choices" ) )
         {
             if( !resistorAnswer ) throw std::runtime_error( "unexpected pin location" );
-            peerLocation = CheckedPeerPin( value.at( "peer_location" ), decision.at( "parameters" ), localRead );
+            try { peerLocations = CheckedPeerPins( value, decision.at( "parameters" ), localRead ); }
+            catch( const std::exception& )
+            {
+                if( !value.contains( "peer_choices" ) ) throw;
+                invalidPeerChoices = true;
+            }
         }
         if( previewAnswer || boardAnswer )
         {
@@ -2248,9 +2307,9 @@ private:
             else if( resistorAnswer )
             {
                 m_resistorReadTurn = m_turn;
-                if( peerLocation && m_focusPin )
+                if( !peerLocations.empty() && m_focusPin )
                 {
-                    m_peerLocation = peerLocation;
+                    m_peerLocations = std::move( peerLocations );
                     const std::filesystem::path job( m_job.ToStdString( wxConvUTF8 ) );
                     m_peerReceipts.emplace_back( job, hash );
                     if( reviewedResistor )
@@ -2260,13 +2319,17 @@ private:
                                                      original.at( "sha256" ).get<std::string>() );
                     }
                 }
-                const auto title = reviewedResistor && m_peerLocation ? wxS( "Checked pin connection" ) : wxS( "Selected resistor" );
-                m_thread->Reply( m_turn, title, m_understood, m_intentDetails,
-                                 m_peerLocation ? CONVERSATION_VIEW::LOCATE_PIN : 0 );
-                if( m_peerLocation )
+                const auto title = reviewedResistor && !m_peerLocations.empty() ? wxS( "Checked pin connection" ) : wxS( "Selected resistor" );
+                unsigned actions = 0;
+                if( !m_peerLocations.empty() )
+                    actions = m_peerLocations.size() == 1 ? CONVERSATION_VIEW::LOCATE_PIN : CONVERSATION_VIEW::CHOOSE_PIN;
+                if( invalidPeerChoices )
+                    m_intentDetails += wxS( "\nThe locations on the sheet could not be matched to every checked terminal." );
+                m_thread->Reply( m_turn, title, m_understood, m_intentDetails, actions );
+                if( m_peerLocations.size() == 1 )
                     m_thread->SetActionTip( m_turn, CONVERSATION_VIEW::LOCATE_PIN,
-                            wxS( "Highlight " ) + wxString::FromUTF8( m_peerLocation->reference )
-                            + wxS( " pin " ) + wxString::FromUTF8( m_peerLocation->number ) + wxS( " on this sheet" ) );
+                            wxS( "Highlight " ) + wxString::FromUTF8( m_peerLocations.front().reference )
+                            + wxS( " pin " ) + wxString::FromUTF8( m_peerLocations.front().number ) + wxS( " on this sheet" ) );
                 // Only the job that read KiCad's reports can ground the next question.
                 if( !reviewedResistor )
                     m_resistorReading = RESISTOR_READING{ link, fresh.selectedResistor, m_assistantSheet };
@@ -2442,7 +2505,7 @@ private:
         std::string reference, sheet;
     };
     std::optional<RESISTOR_READING> m_resistorReading;
-    std::optional<SCHEMATIC_PEER_PIN> m_peerLocation;
+    std::vector<SCHEMATIC_PEER_PIN> m_peerLocations;
     std::vector<std::pair<std::filesystem::path, std::string>> m_peerReceipts;
     CONVERSATION_VIEW::ID m_checkedIndicatorTurn = 0;
     bool m_hasCheckedHandoff = false;

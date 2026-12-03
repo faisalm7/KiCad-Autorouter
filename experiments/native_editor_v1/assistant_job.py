@@ -567,12 +567,14 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                     result['reviewed_resistor'] = request['resistor_observation']
                 elif resistor_proof:
                     result['resistor_proof'] = resistor_proof
-                if len(peer_terminals) == 1 and ((phase == 'inspect' and resistor_proof)
-                                                 or (phase == 'send' and prior_reading is not None)):
-                    from .schematic_indicator import resistor_peer_location
-                    location = resistor_peer_location(tree, document, peer_terminals[0])
-                    if location is not None:
-                        result['peer_location'] = location
+                if peer_terminals and ((phase == 'inspect' and resistor_proof)
+                                       or (phase == 'send' and prior_reading is not None and len(peer_terminals) == 1)):
+                    from .schematic_indicator import resistor_peer_locations
+                    locations = resistor_peer_locations(tree, document, peer_terminals)
+                    if len(locations) == 1:
+                        result['peer_location'] = locations[0]
+                    elif locations:
+                        result['peer_choices'] = locations
             output=(json.dumps(result,ensure_ascii=False,sort_keys=True,allow_nan=False,separators=(',',':'))+'\n').encode()
             if len(output)>64*1024:
                 raise ValueError('The assistant result exceeds its bound.')
