@@ -75,7 +75,7 @@ def frozen_intent(app):
     return module
 
 
-def run(args, *, provider_decide=None, cancelled=None, progress=None):
+def run(args, *, provider_decide=None, cancelled=None, progress=None, interrupted_first_case=None):
     for name, pin in PINS.items():
         if digest((HERE/name).read_bytes()) != pin:
             raise ValueError('The frozen comparison changed.')
@@ -101,6 +101,19 @@ def run(args, *, provider_decide=None, cancelled=None, progress=None):
         if baseline['status'] != 'ok' or not baseline['ax']['ok']:
             raise RuntimeError('Could not measure the exact owned editor before dispatch.')
     records, stopped = [], None
+    if interrupted_first_case is not None:
+        # A coordinator can carry a failed workflow into a new segment. Its
+        # original attempt stays in the denominator and its dependents are skipped.
+        first = cases[0]
+        rows = interrupted_first_case
+        if (provider_decide is None or len(rows) != len(first['turns'])
+                or any(row['case'] != first['id'] or row['turn'] != i or row['completed'] is not False
+                       for i,row in enumerate(rows,1))
+                or rows[0]['attempted'] is not True
+                or any(row['attempted'] is not False or not row.get('skipped') for row in rows[1:])):
+            raise ValueError('Cannot associate the interrupted workflow with the frozen population.')
+        records.extend(rows)
+        cases = cases[1:]
     for case in cases:
         ctx, previous, complete = work.context(case), None, True
         assert len(case['turns']) == len(oracle[case['id']])
@@ -187,6 +200,8 @@ def run(args, *, provider_decide=None, cancelled=None, progress=None):
                   elapsed_seconds=round(time.monotonic()-started,3), api_cost_usd=None if uncertain else known/1e9,
                   known_cost_nano_usd=known, unknown_usage=uncertain,
                   note='Usage-priced cost, including unsuccessful attempts. Local hardware costs are unpriced.')
+    if interrupted_first_case is not None:
+        report['earlier_interrupted_seconds'] = interrupted_first_case[0]['total_seconds']
     write(out/'results.json',report)
     return report
 
