@@ -118,11 +118,14 @@ def private_key(data):
 def record(code, raw):
     if (2 <= len(raw) <= STATUS_LIMIT and raw.endswith(b'\n')
             and all(32 <= c < 127 for c in raw[:-1])):
+        label, _, detail = raw[:-1].partition(b' ')
+        if not detail.strip(b' '):
+            return 1, FAILED
         if code == 0 and re.fullmatch(rb'checked [0-9a-f]{64}\n', raw):
             return code, raw
-        if ((code in (1, os.EX_DATAERR) and raw.startswith(b'refused '))
-                or (code == os.EX_DATAERR and raw.startswith(b'blocked ') and len(raw) > len(b'blocked \n'))
-                or (code == os.EX_TEMPFAIL and raw.startswith(b'held '))):
+        if ((code in (1, os.EX_DATAERR) and label == b'refused')
+                or (code == os.EX_DATAERR and label == b'blocked')
+                or (code == os.EX_TEMPFAIL and label == b'held')):
             return code, raw
     return 1, FAILED
 

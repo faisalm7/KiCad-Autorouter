@@ -58,7 +58,8 @@
         "bytes": 46489120,
         "compiler_and_link_seconds": 36.394
       }
-    }
+    },
+    "channel_status": "Before correction, a spaces-only held, blocked or refused message crossed the worker channel. The channel now reports a service failure for each. A real sandboxed worker returning an empty hold produced no checked result. All 17 channel tests passed."
   },
   "limits": {
     "new_model_requests": 0,

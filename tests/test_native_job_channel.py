@@ -58,6 +58,9 @@ sys.exit(1)'''
 if trial == 'blocked path':
     print('blocked The proposed path crosses existing copper.')
     sys.exit(os.EX_DATAERR)
+if trial == 'empty hold':
+    sys.stdout.buffer.write(b'held  \n')
+    sys.exit(os.EX_TEMPFAIL)
 if trial in ('linked refusal', 'changed refusal'):
     raw = b'local route findings'
     (job / 'route-refusal.json').write_bytes(b'changed' if trial == 'changed refusal' else raw)
@@ -193,6 +196,17 @@ pathlib.Path(sys.argv[2]).touch()
         for code in (0, 1, os.EX_TEMPFAIL):
             self.assertEqual(channel.record(code, line), (1, channel.FAILED))
         self.assertEqual(channel.record(os.EX_DATAERR, b'blocked \n'), (1, channel.FAILED))
+
+    def test_worker_status_needs_a_reason(self):
+        self.assertEqual(self.check('one', 'empty hold'), [[1, channel.FAILED.decode()]])
+        self.assertFalse((self.jobs[0] / 'checked-result.json').exists())
+        for code, tag in ((os.EX_TEMPFAIL, b'held'), (os.EX_DATAERR, b'blocked'),
+                          (os.EX_DATAERR, b'refused'), (1, b'refused')):
+            with self.subTest(code=code, tag=tag):
+                for empty in (b'\n', b' \n', b'   \n'):
+                    self.assertEqual(channel.record(code, tag + empty), (1, channel.FAILED))
+                reason = tag + b' Keep this design open.\n'
+                self.assertEqual(channel.record(code, reason), (code, reason))
 
     def test_linked_refusal_authenticates_only_a_non_applicable_report(self):
         token = hashlib.sha256(b'local route findings').hexdigest()
