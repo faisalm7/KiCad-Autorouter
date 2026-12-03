@@ -1,0 +1,71 @@
+{
+  "scope": "Development pane code and stock KiCad 10.0.8 on an owned six-component schematic. On-screen operation is pending.",
+  "user_action": "Check circuit locally resumes a temporarily held engineering check using the original interpreted limits. The code allows one local recheck in the same turn. The user reviews the fresh preview before applying.",
+  "previous": "native-occupied-indicator-revision-043.json",
+  "transport": "Retained controlled decision",
+  "operation": {
+    "original_supply_mv": [
+      4750,
+      5250
+    ],
+    "original_current_ua": 2000,
+    "revised_current_ua": 1800,
+    "managed_hold": "Another engineering check is running.",
+    "original_model_link_preserved": true,
+    "readback": {
+      "status": "checked_preview",
+      "operation": "schematic.indicator.insert",
+      "resistance_ohms": 3300,
+      "worst_current_ua": 1607,
+      "source_terminals": 8,
+      "candidate_terminals": 14,
+      "erc_errors": 0,
+      "erc_warnings": 12,
+      "erc_exclusions": 0,
+      "ignored_erc_checks": 4
+    },
+    "original_saved_files_unchanged": 3,
+    "original_graph_preserved": true,
+    "original_warnings_retained": true,
+    "stale_on_unsaved_edit": true,
+    "retained_proof_files_checked": 11,
+    "approval_required": true,
+    "approval_granted": false,
+    "board_transfer": "Six existing parts still require footprint library review."
+  },
+  "timing_seconds": {
+    "hold": 0.021,
+    "native": 6.799,
+    "complete_after_initial_decision": 6.856,
+    "stock_processes": {
+      "candidate-erc": 2.582,
+      "candidate-netlist": 0.47,
+      "source-erc": 2.764,
+      "source-netlist": 0.705
+    }
+  },
+  "tests": {
+    "cpp": "Both requested current limits, inconsistent quantities, held status, changed source, request, candidate or receipt files, cancel markers, unexpected publication and wrong command. Production receipt check also passed on the real held files.",
+    "channel": "Three targeted controls passed for private input, timeout cancellation and altered output.",
+    "modules": {
+      "eeschema": {
+        "sha256": "edd00284cfe05f0c96e3d2bfebeb2a719c1c07701b467efd82ca6254aa5267d5",
+        "bytes": 36274656,
+        "compiler_and_link_seconds": 27.346
+      },
+      "pcbnew": {
+        "sha256": "d0bd50c05473bef99d4494e4dea36ee2a37a2f13130777b2073131858f284c89",
+        "bytes": 46489120,
+        "compiler_and_link_seconds": 36.394
+      }
+    }
+  },
+  "limits": {
+    "new_model_requests": 0,
+    "incremental_model_cost_usd": 0,
+    "gui_observed": false,
+    "installed_apps_changed": false,
+    "retry_grant": "A stopped, replaced or late worker cannot offer recovery. A displayed local action remains subject to the current sheet, settings, retained receipts and draft. It grants no Apply authority.",
+    "separate_study": "Earlier live model choices, costs and failed workflows retain their original scores."
+  }
+}

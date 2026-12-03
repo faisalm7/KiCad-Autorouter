@@ -12,6 +12,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <kiid.h>
@@ -95,6 +96,102 @@ inline wxString MoveSummary( const wxString& aReference, const MOVE& aMove, doub
     return wxString::Format( wxS( "Proposed move\n%s %s by %s mm\nFrom %s mm\nTo %s mm" ),
                              aReference, direction, Millimetres( distance < 0 ? -distance : distance, aUnitsPerMm ),
                              position( aMove.from ), position( aMove.to ) );
+}
+
+inline std::string ReadResult( const wxString& aName, wxFileOffset aLimit )
+{
+    wxFile file( aName );
+    wxFileOffset count = file.IsOpened() ? file.Length() : 0;
+
+    if( count <= 0 || count > aLimit )
+        throw std::runtime_error( "missing or oversized result" );
+
+    std::string data( static_cast<size_t>( count ), '\0' );
+
+    if( file.Read( data.data(), data.size() ) != count )
+        throw std::runtime_error( "incomplete result" );
+
+    return data;
+}
+
+inline bool HasResourceHold( int code, const std::string& record )
+{
+    return code == REVIEW_HELD_EXIT && record.starts_with( "held " )
+           && record.find_first_not_of( ' ', 5 ) != std::string::npos;
+}
+
+inline INDICATOR_INPUTS IndicatorProposalInputs( const nlohmann::json& decision )
+{
+    const auto& limits = decision.at( "requirements" );
+    const auto& parameters = decision.at( "parameters" );
+    if( !limits.is_object() || limits.size() != 3 || decision.at( "conversation" ).at( "requirements" ) != limits )
+        throw std::runtime_error( "inconsistent indicator requirements" );
+    for( const auto* field : { "min_mv", "max_mv", "max_ua" } )
+    {
+        const auto& value = limits.at( field );
+        const auto& proposed = parameters.at( field );
+        const auto& described = decision.at( "conversation" ).at( "requirements" ).at( field );
+        if( !value.is_number_integer() || value <= 0 || value > 100000
+            || !proposed.is_number_integer() || proposed != value || !described.is_number_integer() )
+            throw std::runtime_error( "invalid indicator quantity" );
+    }
+    INDICATOR_INPUTS inputs{ limits.at( "min_mv" ).get<int>(), limits.at( "max_mv" ).get<int>(),
+                             limits.at( "max_ua" ).get<int>() };
+    if( inputs.minimumMv < 4750 || inputs.maximumMv > 5250 || inputs.minimumMv > inputs.maximumMv
+        || decision.at( "command" ) != inputs.Command().ToStdString() )
+        throw std::runtime_error( "indicator command differs from its requirements" );
+    return inputs;
+}
+
+// Rechecking a held engineering job can reuse its earlier interpretation only while
+// both original requests and their captured data still match the worker's receipts.
+inline bool RetainedIndicatorReply( const std::filesystem::path& held, const nlohmann::json& link,
+                                    const std::string& command, const std::string& heldRequest )
+{
+    namespace fs = std::filesystem;
+    try
+    {
+        if( !link.is_object() || link.size() != 2 )
+            return false;
+        const auto id = link.at( "job" ).get<std::string>();
+        if( id.size() != 32 || id.find_first_not_of( "0123456789abcdef" ) != std::string::npos )
+            return false;
+        const auto original = held.parent_path() / id;
+        const auto absent = []( const fs::path& path ){
+            return fs::symlink_status( path ).type() == fs::file_type::not_found;
+        };
+        for( const auto& job : { original, held } )
+        {
+            if( fs::canonical( job ) != job || !fs::is_directory( job ) || !absent( job / "cancel" ) )
+                return false;
+        }
+        if( held == original || !absent( held / "checked-result.json" ) )
+            return false;
+        const auto read = []( const fs::path& path, wxFileOffset limit ){
+            if( !fs::is_regular_file( fs::symlink_status( path ) ) )
+                throw std::runtime_error( "missing or replaced job file" );
+            return ReadResult( wxString::FromUTF8( path.string() ), limit );
+        };
+        const auto bytes = read( original / "checked-result.json", 64 * 1024 );
+        if( !DigestMatches( bytes, link.at( "sha256" ).get<std::string>() ) )
+            return false;
+        const auto result = nlohmann::json::parse( bytes );
+        const auto& decision = result.at( "decision" );
+        const auto request = nlohmann::json::parse( heldRequest );
+        const auto snapshot = result.at( "snapshot_sha256" ).get<std::string>();
+        return result.at( "schema" ) == "copperpath.native-assistant-result/1" && result.at( "phase" ) == "send"
+               && decision.at( "operation" ) == "schematic.indicator.insert" && decision.at( "status" ) == "proposed"
+               && decision.at( "requires_editor_approval" ) == true
+               && IndicatorProposalInputs( decision ).Command().ToStdString() == command && request.at( "request" ) == command
+               && read( held / "request.json", 32 * 1024 ) == heldRequest
+               && DigestMatches( read( original / "request.json", 16 * 1024 ), result.at( "request_sha256" ).get<std::string>() )
+               && request.at( "context" ).at( "revision_sha256" ) == snapshot
+               && DigestMatches( read( original / "snapshot.kicad_sch", 512 * 1024 ), snapshot )
+               && DigestMatches( read( held / "snapshot.kicad_sch", 512 * 1024 ), snapshot )
+               && DigestMatches( read( held / "proposed.kicad_sch", 512 * 1024 ),
+                                 request.at( "context" ).at( "candidate_sha256" ).get<std::string>() );
+    }
+    catch( const std::exception& ) { return false; }
 }
 
 // Each worker receives an owned byte snapshot and a typed request. Only a
@@ -383,6 +480,7 @@ public:
         if( !m_recheckSheet.empty() )
         {
             m_thread->RemoveAction( m_turn, CONVERSATION_VIEW::RECHECK_INDICATOR );
+            m_thread->RemoveAction( m_turn, CONVERSATION_VIEW::RETRY_CIRCUIT );
             m_recheckSheet.clear();
         }
         if( !m_inspectSelection.is_null() )
@@ -408,6 +506,14 @@ public:
         m_readbackPending = m_beforeApply.has_value();
         if( m_readbackPending )
             m_thread->SetActions( m_appliedTurn, CONVERSATION_VIEW::VERIFY );
+    }
+
+    wxString TimeoutGuidance() const
+    {
+        return m_phase == "send" && m_provider == wxS( "hosted" )
+                ? wxS( "The model did not reply in time and the request may have been billed. "
+                       "Use the ordinary controls to continue without another model request." )
+                : wxS( "The check ran out of time. Use Edit request for a fresh check." );
     }
 
     void CheckDeadline()
@@ -446,11 +552,11 @@ public:
             if( !stage.IsEmpty() && stage != m_progress )
             {
                 m_progress = stage;
-                m_thread->Reply( m_jobTurn, wxS( "Checking" ), stage );
+                m_thread->Reply( m_jobTurn, wxS( "Checking" ), WithIntent( stage ), m_intentDetails );
             }
         }
         if( !m_retired && now >= m_deadline )
-            Retire( wxS( "Check timed out" ), wxS( "The check ran out of time. Use Edit request for a fresh check." ), true );
+            Retire( wxS( "Check timed out" ), TimeoutGuidance(), true );
         else if( m_retired && now >= m_stopDeadline && !m_stopRetried )
         {
             m_stopRetried = true;
@@ -595,6 +701,7 @@ private:
     {
         if( !m_planVisible && ( !m_pid || m_retired ) )
             return;
+        m_recheckSheet.clear();
         if( restoreDraft )
             RestoreDraft();
         ReleaseProposal();
@@ -659,6 +766,17 @@ private:
             else if( action == CONVERSATION_VIEW::RECHECK_INDICATOR && !m_recheckSheet.empty()
                      && m_request->IsEmpty() )
                 Begin( &m_indicatorInputs, m_recheckSheet );
+            else if( action == CONVERSATION_VIEW::RETRY_CIRCUIT && !m_recheckSheet.empty()
+                     && m_request->IsEmpty() && m_phase.empty() && IsIndicatorRequest( m_command ) )
+            {
+                // Finish the existing turn. Starting a new conversation would lose its model receipt.
+                const auto sheet = std::exchange( m_recheckSheet, {} );
+                m_thread->SetActions( id, 0 );
+                if( !CurrentIndicatorReply() )
+                    RefuseTurn( wxS( "The earlier circuit proposal changed. Choose Indicator… to review the requirements." ) );
+                else
+                    StartEngineering( sheet, m_jobRequest );
+            }
             else if( action == CONVERSATION_VIEW::WORKING_COPY )
             {
                 if( CanCopyRefusedRoute() )
@@ -705,22 +823,6 @@ private:
         wxFile file( aName, wxFile::write_excl );
         return file.IsOpened() && file.Write( aText.data(), aText.size() ) == aText.size()
                && file.Close();
-    }
-
-    static std::string ReadResult( const wxString& aName, wxFileOffset aLimit )
-    {
-        wxFile file( aName );
-        wxFileOffset count = file.IsOpened() ? file.Length() : 0;
-
-        if( count <= 0 || count > aLimit )
-            throw std::runtime_error( "missing or oversized result" );
-
-        std::string data( static_cast<size_t>( count ), '\0' );
-
-        if( file.Read( data.data(), data.size() ) != count )
-            throw std::runtime_error( "incomplete result" );
-
-        return data;
     }
 
     // The worker's own pipe binds the displayed findings to the in-memory result.
@@ -1129,6 +1231,7 @@ private:
 
     void RefuseTurn( const wxString& why )
     {
+        m_recheckSheet.clear();
         m_gate.Invalidate();
         m_thread->Reply( m_turn, wxS( "Check this request" ), why, {}, CONVERSATION_VIEW::REVISE );
         UpdateComposer();
@@ -1142,7 +1245,28 @@ private:
                                                    src.saved, captured.sourceNotices } ).dump() );
     }
 
-    void StartEngineering( const std::string& expectedSheet = {} )
+    bool CurrentIndicatorReply() const
+    {
+        return m_indicatorInputs.Command().ToStdString() == m_command
+               && RetainedIndicatorReply( m_job.ToStdString( wxConvUTF8 ), m_previous, m_command, m_jobRequest );
+    }
+
+    bool CanRecheckHeldCircuit() const
+    {
+        if( !m_enabled || m_changedDocument || !IsSchematic() || !m_phase.empty() || !m_request->IsEmpty()
+            || !IsIndicatorRequest( m_command ) || m_recheckSheet.empty() )
+            return false;
+        try
+        {
+            auto now = m_capture( m_command );
+            return now && now->refusal.empty() && m_gate.IsCurrent( m_ticket, now->revision )
+                   && m_recheckSheet == IndicatorSourceHash( *now ) && RequestRecord( *now ) == m_jobRequest
+                   && CurrentIndicatorReply();
+        }
+        catch( const std::exception& ) { return false; }
+    }
+
+    void StartEngineering( const std::string& expectedSheet = {}, const std::string& expectedRequest = {} )
     {
         std::optional<PCB_CAPTURE> captured;
 
@@ -1167,13 +1291,15 @@ private:
             return;
         }
 
-        if( !expectedSheet.empty() && expectedSheet != IndicatorSourceHash( *captured ) )
+        const auto request = RequestRecord( *captured );
+        if( ( !expectedSheet.empty() && expectedSheet != IndicatorSourceHash( *captured ) )
+            || ( !expectedRequest.empty() && expectedRequest != request ) )
         {
-            RefuseTurn( wxS( "The sheet, selection or project files changed since the PCB review. "
+            RefuseTurn( wxS( "The sheet, selection or project files changed since the earlier request. "
                              "Choose Indicator… to check the requirements on the current sheet." ) );
             return;
         }
-        Dispatch( *captured, RequestRecord( *captured ) );
+        Dispatch( *captured, request );
     }
 
     void Dispatch( const PCB_CAPTURE& captured, const std::string& record, const std::string* key = nullptr )
@@ -1305,7 +1431,7 @@ private:
                                      && worker.size() > 8;
             wxString status = wxS( "KiCad could not verify this move. Inspect the selected item before sending again." );
             if( expired )
-                status = wxS( "The check ran out of time. Your design is unchanged. Send again when ready." );
+                status = TimeoutGuidance();
             else if( IsSchematic() || m_pcbLabel )
             {
                 const std::string prefix = blockedPath ? "blocked " : code == REVIEW_HELD_EXIT ? "held " : "refused ";
@@ -1337,6 +1463,9 @@ private:
                     // Missing guidance cannot create a proposal.
                 }
             }
+            const bool heldCircuit = !expired && HasResourceHold( code, worker ) && CanRecheckHeldCircuit();
+            if( !heldCircuit )
+                m_recheckSheet.clear();
             m_gate.Invalidate();
             wxString details;
             bool currentPath = blockedPath && CurrentRefusedRoute();
@@ -1376,13 +1505,20 @@ private:
                 details += wxS( "A working copy keeps the board as it is, including unfinished routing. "
                                 "Use Finish gaps in the saved-project workspace to review the remaining connections." );
             }
+            if( heldCircuit )
+            {
+                status += wxS( " When ready, check this plan locally. It uses the same limits and no model request." );
+                details = m_intentDetails;
+            }
             m_thread->Reply( m_jobTurn, expired ? wxS( "Check timed out" )
                     : code == REVIEW_HELD_EXIT ? wxS( "Check paused" )
                     : m_phase == "inspect" ? wxS( "Inspection unavailable" )
                     : !m_phase.empty() ? wxS( "Request needs attention" )
-                    : IsPcbRouteRequest( m_command ) ? wxS( "Routing refused" ) : wxS( "Move refused" ),
-                    status, details,
-                    CONVERSATION_VIEW::REVISE | ( offerCopy ? CONVERSATION_VIEW::WORKING_COPY : 0 ) );
+                    : IsPcbRouteRequest( m_command ) ? wxS( "Routing refused" )
+                    : IsIndicatorRequest( m_command ) ? wxS( "Circuit check stopped" ) : wxS( "Move refused" ),
+                    heldCircuit ? WithIntent( status ) : status, details,
+                    CONVERSATION_VIEW::REVISE | ( offerCopy ? CONVERSATION_VIEW::WORKING_COPY : 0 )
+                                              | ( heldCircuit ? CONVERSATION_VIEW::RETRY_CIRCUIT : 0 ) );
             return;
         }
 
@@ -1862,6 +1998,11 @@ private:
                || ( op == ( IsSchematic() ? "schematic.reference.translate" : "pcb.reference.translate" )
                     && !IsIndicatorRequest( m_command ) && !IsPcbRouteRequest( m_command ) ) ) )
             throw std::runtime_error( "unavailable engineering operation" );
+        if( op == "schematic.indicator.insert" )
+        {
+            m_indicatorInputs = IndicatorProposalInputs( decision );
+            m_recheckSheet = IndicatorSourceHash( fresh );
+        }
         if( op == "pcb.route.finish_gaps" )
         {
             const auto& limits = decision.at( "requirements" );
@@ -1880,7 +2021,7 @@ private:
         }
         // This is still preparation. The ordinary native tool recaptures and checks the current document.
         m_thread->Reply( m_turn, wxS( "Checking the proposed change" ), m_understood );
-        StartEngineering();
+        StartEngineering( m_recheckSheet );
     }
 
     void ShowCheckedCircuit( const PCB_CAPTURE& fresh, const nlohmann::json& value,
@@ -1900,6 +2041,7 @@ private:
             a.at( "item_ids" ).get<std::vector<std::string>>(), a.at( "ink_bounds" ).get<std::array<int,4>>() };
         if( !m_gate.Receive( m_ticket, fresh.revision, circuit ) || !m_circuitPreview( circuit, checked ) )
             throw std::runtime_error( "indicator preview no longer fits" );
+        m_recheckSheet.clear();
         m_indicatorInputs = { circuit.minMv, circuit.maxMv, circuit.maxUa };
         m_checked = std::move( checked );
         m_planVisible = true;
