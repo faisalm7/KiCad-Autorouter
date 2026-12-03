@@ -1,5 +1,7 @@
 # Current state
 
+**Read a partly wired resistor in KiCad.** Select the resistor and choose **Resistor details**. On the owned unfinished schematic, Copperpath showed the live 2.7k marking, the unwired pin and the other pin’s connection to D1 in 2.70 seconds. The stock netlist and electrical rules identified the same placed pin. The source stayed intact. [Installed walkthrough](evidence/native-partial-resistor-057.json)
+
 **Preview a move or finish a gap while writing a question.** On the bundled sheet, **Preview move** checked the displayed 0.25 mm, even with 0.50 mm in an unsent message. **Edit request** reopened the move settings. The revised 0.10 mm preview closed when J1 was deselected. On the owned PCB, **Finish gaps** proposed one 0.30 mm segment on /SIG, kept all four original tracks and showed the remaining open connection and warning. Discard preserved the board. Neither control contacted a model. [Measured native walkthroughs](evidence/native-ordinary-preview-draft-056.json)
 
 **Schematic actions follow the selection.** On a blank sheet the first available action is **Indicator…**. On the bundled schematic, selecting the J1 reference revealed its move controls. On the saved indicator schematic, selecting R1 revealed **Resistor details**. Clicking empty canvas retired the selected action and kept the unsent draft. All three ordinary windows closed with their designs intact and AI off. [Installed walkthrough](evidence/native-schematic-opening-055.json)

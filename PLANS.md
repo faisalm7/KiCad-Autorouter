@@ -1,5 +1,7 @@
 # Current product plan
 
+**Inspect unfinished schematics.** The installed reader can distinguish an unwired resistor pin from a missing report. Next, show the other electrical-rule findings from that same read in the conversation pane and bind both native reports to the published answer. Verify that opening the detail starts no additional check. [Installed pin inspection](evidence/native-partial-resistor-057.json)
+
 **Current interaction.** The installed Schematic Editor now offers the indicator on an empty sheet, label-move controls on the supported J1 reference and resistor details on R1. Clearing the selection removed the action and preserved an unsent message. The ordinary controls and corrected direct-current answer are available through **Copperpath Preview** on this Mac. The frozen two-turn native AI demonstration is waiting for its separate authorization. [Installed schematic actions](evidence/native-schematic-opening-055.json) · [Checked numeric answer](evidence/native-local-current-answer-054.json)
 
 **Ordinary previews keep the conversation draft.** The installed move and gap controls use their displayed settings directly. Two checked J1 moves and one scoped /SIG copper preview kept the unsent message intact. Deselecting J1 and discarding the route withdrew approval. The next native AI milestone is the frozen two-turn hosted pilot on its reserved edition. [Installed checks and timings](evidence/native-ordinary-preview-draft-056.json)

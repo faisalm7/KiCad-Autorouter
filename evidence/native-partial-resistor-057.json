@@ -1,0 +1,47 @@
+{
+  "actions": [
+    "Open owned schematic with Copperpath Preview",
+    "Select R1 on the canvas",
+    "Choose Resistor details"
+  ],
+  "answer": "On the open sheet, R1 is marked \u201c2.7k\u201d. This marking matches the saved sheet. KiCad reports pin 1 as unconnected. Pin 2 shares /LED_A with D1 pin 2.",
+  "checked_result_sha256": "395dd83e43bb8ca8167e73daedb4fe17b7574fd92c4e2bd6de49a8d50005541e",
+  "edition_sha256": "4c8ad9776b8dbff3eba2deecdd74bc996352e8e9c1822fadd282db3de82fb7c4",
+  "fixture_sha256": "d9d64e52af8619ce3009a325ace82fec0376bdf4df8dd92d23c11a3f2773afdd",
+  "limits": [
+    "An active stock ERC finding must match the selected placed pin UUID and the complete source netlist. A missing report, excluded finding or inconsistent identity cannot confirm an unconnected pin.",
+    "Intentional no-connect markers and shared resistor-pin nets remain outside this read. No electrical suitability assessment or live model trial."
+  ],
+  "native_modules_unchanged": true,
+  "native_receipt_sha256": {
+    "source-erc-process.json": "a09ecbfa45df716737f6e4325143a4db06a73bf81f9643c2dd29994d64e01724",
+    "source-erc.json": "b1507314632f209de6d3f69c6a2647a2bf75a9eb8775af88dc4b98d276d95682",
+    "source-netlist-process.json": "1375060e63cee2ace74c3685f408e9af5d04f003e0fbed0f5f89ba88bac44bec",
+    "source-netlist.net": "d84dbbce3d448d01deb2d6fc217296540cadc97aef8651543e9a3ac3e3d23ae4"
+  },
+  "observation": "Software-operated installed walkthrough. Evidence capture corrected its result field from display to facts and checked the existing answer; no new engineering check.",
+  "original_sheet_sha256": "d24ed568e0890e75728d658482d4da41a12dccbca44e5abda9b3d88074b104c0",
+  "payload_files_checked": 42,
+  "pre_correction": "Each resistor pin needs a separate net with one to sixteen identifiable physical peer terminals.",
+  "previous_edition": "7be5154d067e79ecd24d3ded57d9b79469767a9f6f9414759dced2b9bffd8b65",
+  "result": "No design write, model request or correction to the design. Both working and source files matched after normal close.",
+  "schema": 1,
+  "scope": "Ordinary Resistor details in the qualification KiCad 10.0.8 Schematic Editor on one owned unfinished root sheet.",
+  "screenshot_sha256": "1e1e57bcce7d9fc1dcf6b22d7ba9df8d6b47fe51a7208dfae043efd90e97d069",
+  "seconds": {
+    "from_open_through_independent_observation_and_close": 45.366,
+    "from_open_to_visible": 4.377,
+    "submitted_to_published": 2.699
+  },
+  "sheet_electrical_rules": {
+    "error": 3,
+    "exclusion": 0,
+    "ignored": 4,
+    "warning": 0
+  },
+  "source": "0eb058a8be696e3e6addfe0660e8fd52e32d242b",
+  "window": [
+    1160,
+    720
+  ]
+}

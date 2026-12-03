@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Ground assistance on an unfinished design.** An unwired-pin answer requires the complete stock source netlist and an active ERC finding for the placed pin UUID on the current sheet. The installed read preserved the other pin’s connection and all sheet findings. Explicit no-connect markers remain outside the supported scope. [Verified case and limitations](evidence/native-partial-resistor-057.json)
+
 **Show relevant schematic actions beside the canvas.** The ordinary installed pane showed circuit creation on a blank sheet, a scoped label move for the bundled J1 reference, and inspection for the selected R1. Deselecting J1 collapsed the controls and kept the unsent text. [Three installed checks](evidence/native-schematic-opening-055.json) The ordinary move and routing controls also kept an unrelated draft during checking and revision. The displayed move, the selected net and the current native evidence determined what could be approved. [Installed preview checks](evidence/native-ordinary-preview-draft-056.json)
 
 **Ground initial electrical requirements.** On the occupied example the installed conversation recovered only the operating rail independently present in the user's request. It asked for the current, retained all native findings and withheld insertion on an inspection-only request. Changed-sheet and conflicting-input controls must continue to withhold a preview. The live two-turn native acceptance remains open. [Question and checked preview](evidence/native-schematic-current-question-053.json)
