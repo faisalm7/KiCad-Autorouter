@@ -1,0 +1,83 @@
+{
+  "date": "2026-12-03",
+  "installed_edition_sha256": "2ae9c72e160674236e41a06030173a4bcc426368b3c55e6470e18d6d5e945880",
+  "limits": "Direct flat-sheet connection only. This ordinary test used one uniquely identified peer and made no electrical performance claim. The earlier named-peer conversation used a controlled choice. Live model selection remains unverified.",
+  "native_findings": {
+    "error": 3,
+    "exclusion": 0,
+    "ignored": 4,
+    "warning": 0
+  },
+  "observed": {
+    "additional_engineering_jobs_for_navigation": 0,
+    "changed_objects": 0,
+    "earlier_after_deselection": true,
+    "ordinary_read": "On the open sheet, R1 is marked \u201c2.7k\u201d. This marking matches the saved sheet. KiCad reports pin 1 as unconnected. Pin 2 shares /LED_A with D1 pin 2.",
+    "placed_pin": "2",
+    "provider_calls": 0,
+    "selected_before_and_after": "R1",
+    "shared_net": "/LED_A",
+    "stock_netlist_endpoints": [
+      [
+        "D1",
+        "2"
+      ],
+      [
+        "R1",
+        "2"
+      ]
+    ],
+    "target_reference": "D1",
+    "terminal_mm": [
+      87.63,
+      31.75
+    ],
+    "usd": 0,
+    "verified_highlight": "KiCad confirmed the specific placed pin was brightened. The canvas crosshair moved to the upper D1 terminal and the pane showed \u201cShowing D1 pin 2\u201d.",
+    "window_points": [
+      1160,
+      720
+    ]
+  },
+  "operator_observations": [
+    "A single connected peer permits a direct view action. The current board selection and its ordinary controls stayed visible.",
+    "The normal Finder session omits the qualification-only readback button. The observer used KiCad Save in the isolated working copy and compared complete sheets.",
+    "Opening Page Settings to inspect the title after Undo cleared redo in stock KiCad. This affected the test observer. The operator re-entered the retained test note once and verified a consecutive native Undo/Redo without that intervening dialog.",
+    "The full elapsed time includes diagnosing both observation issues. The timings are automated and do not measure human effort."
+  ],
+  "preserved_pilot_edition_sha256": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61",
+  "readback": {
+    "after_png_sha256": "26b0b29b5d192bda57fff0299d4f70fb227d736a85a79306c24e4135d5548150",
+    "before_png_sha256": "75fcfacfcf9870c23cde1710b8ab334868ef0509f49b5318f095f6d55999a662",
+    "checked_result_sha256": "25b8a5eccbdd2fe4febce92808415b6f781819e619b5df97f92fee34529c54da",
+    "corrected_undo_redo_restored_complete_sheet_with_note": true,
+    "erc_sha256": "f31c7d363c282d31ff63105d1570bdcc3b37ec84d72a2b69a0f2207bc65730a5",
+    "first_undo_restored_complete_original_sheet": true,
+    "native_history_entry": "Undo Page Settings",
+    "netlist_sha256": "3f64bb2861d27fb0326760fee324b20cfdf81866f0033b48bb58015f4749888b",
+    "sheet_comparison": "Complete parsed schematic, including values, identities and geometry. The stock saved representation uses different whitespace.",
+    "source_project_preserved": true,
+    "stock_save": "After navigation, the operator explicitly saved only the private inspection copy. Stock KiCad added 37 project-settings keys, including ERC settings. Every original project value remained. No candidate was delivered.",
+    "unsaved_note_still_present_after_locating": true
+  },
+  "schema": "copperpath.native-schematic-pin-locate/1",
+  "signed_editor_modules_sha256": {
+    "eeschema": "a109f7b35ba7ad8b1c4b31a0f33d2b31eb9d917f8d385923e38247eca17a2e74",
+    "pcbnew": "685c4312465d82d780d1a62bacfa64d0ce03831c0c19a53fb83e9032239e77f9"
+  },
+  "source_commit": "597a467f8c0d416d4fd64aefb104ab5fa85a00f1",
+  "tested": "Ordinary Finder-launched KiCad 10.0.8 Schematic Editor on Apple silicon. Owned previously studied partly wired indicator. AI off throughout.",
+  "timings_seconds": {
+    "click_to_visible_pin_confirmation": 0.145,
+    "entire_qualification_open_to_close": 315.566,
+    "finder_to_visible": 4.284,
+    "ordinary_stock_read": 3.349
+  },
+  "user_actions": [
+    "Open an owned saved schematic",
+    "Select R1",
+    "Choose Resistor details",
+    "Choose Show on schematic"
+  ],
+  "verified_installed_payload_files": 42
+}
