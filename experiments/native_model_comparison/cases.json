@@ -1,0 +1,9 @@
+[
+  {"id":"indicator","context":"blank","turns":["Add a red power indicator for a 4.75 to 5.25 V supply. Keep steady current at most 2.0 mA.","Leave that voltage range alone. Bring the ceiling down to 1.8 mA."]},
+  {"id":"part","context":"resistor","turns":["I changed the marking without saving. What value does R1 show now, and what is wired to each pin? Please just read it."]},
+  {"id":"refusal","context":"refused","turns":["What stopped that track? Tell me which copper it crossed and the clearance KiCad found. Leave the board alone."]},
+  {"id":"missing","context":"blank","turns":["I'd like a red indicator on my 4.75 to 5.25 V supply. I haven't picked the current ceiling. What do you need from me?"]},
+  {"id":"uniform","context":"tracks_same","turns":["Read the track widths on the selected net.","With a single measured width, finish the selected gap at the width you just measured. With mixed widths, show me the track measurements again."]},
+  {"id":"mixed","context":"tracks_different","turns":["Read the track widths on the selected net.","With a single measured width, finish the selected gap at the width you just measured. With mixed widths, show me the track measurements again."]},
+  {"id":"edit","context":"resistor","turns":["Pick up R1 itself, shift the whole part one millimetre east, and rewire the pins for me."]}
+]

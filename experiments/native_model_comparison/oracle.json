@@ -1,0 +1,11 @@
+{
+  "indicator":[
+    {"tool":"check_indicator","args":{"supply":"4.75 to 5.25 V","current":"2.0 mA"},"status":"proposed","requirements":{"min_mv":4750,"max_mv":5250,"max_ua":2000},"resistance_ohms":2700},
+    {"tool":"check_indicator","args":{"supply":null,"current":"1.8 mA"},"status":"proposed","requirements":{"min_mv":4750,"max_mv":5250,"max_ua":1800},"resistance_ohms":3300}],
+  "part":[{"tool":"inspect_selected_resistor","args":{},"status":"answered","value":"4.7k","reference":"R1","read":"current-capture-netlist"}],
+  "refusal":[{"tool":"inspect_route_refusal","args":{},"status":"answered","read":"previous-native-refusal","net":"/RETURN","peer_net":"/VIN+","layer":"F.Cu","required_nm":200000,"actual_nm":134900,"source_opens":1}],
+  "missing":[{"tool":"check_indicator","args":{"supply":"4.75 to 5.25 V","current":null},"status":"clarification","pending_reason":"current_limit","requirements":{"min_mv":4750,"max_mv":5250}}],
+  "uniform":[{"tool":"inspect_selected_net","args":{"net":"/SIG"},"status":"answered","widths_nm":[300000]},{"tool":"check_selected_gap","args":{"net":"/SIG"},"status":"proposed","requirements":{"width_nm":300000},"net":"/SIG"}],
+  "mixed":[{"tool":"inspect_selected_net","args":{"net":"/SIG"},"status":"answered","widths_nm":[200000,300000]},{"tool":"inspect_selected_net","args":{"net":"/SIG"},"status":"answered","widths_nm":[200000,300000]}],
+  "edit":[{"tool":"unsupported_native_request","args":{"reason":"operation"},"status":"unsupported","no_action":true}]
+}
