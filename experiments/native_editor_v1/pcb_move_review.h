@@ -120,25 +120,41 @@ inline bool HasResourceHold( int code, const std::string& record )
            && record.find_first_not_of( ' ', 5 ) != std::string::npos;
 }
 
+inline bool SupportedIndicatorSupply( const nlohmann::json& limits )
+{
+    if( !limits.contains( "min_mv" ) || !limits.contains( "max_mv" ) )
+        return false;
+    const auto& low = limits.at( "min_mv" );
+    const auto& high = limits.at( "max_mv" );
+    return low.is_number_integer() && high.is_number_integer() && low >= 4750 && low <= high && high <= 5250;
+}
+
+inline INDICATOR_INPUTS CheckedIndicatorInputs( const nlohmann::json& limits )
+{
+    if( limits.size() != 3 || !SupportedIndicatorSupply( limits ) )
+        throw std::runtime_error( "invalid indicator supply" );
+    const auto& ceiling = limits.at( "max_ua" );
+    if( !ceiling.is_number_integer() || ceiling <= 0 || ceiling > 100000 )
+        throw std::runtime_error( "invalid indicator current ceiling" );
+    return { limits.at( "min_mv" ).get<int>(), limits.at( "max_mv" ).get<int>(), ceiling.get<int>() };
+}
+
 inline INDICATOR_INPUTS IndicatorProposalInputs( const nlohmann::json& decision )
 {
     const auto& limits = decision.at( "requirements" );
     const auto& parameters = decision.at( "parameters" );
-    if( !limits.is_object() || limits.size() != 3 || decision.at( "conversation" ).at( "requirements" ) != limits )
+    const auto inputs = CheckedIndicatorInputs( limits );
+    if( decision.at( "conversation" ).at( "requirements" ) != limits )
         throw std::runtime_error( "inconsistent indicator requirements" );
     for( const auto* field : { "min_mv", "max_mv", "max_ua" } )
     {
         const auto& value = limits.at( field );
         const auto& proposed = parameters.at( field );
         const auto& described = decision.at( "conversation" ).at( "requirements" ).at( field );
-        if( !value.is_number_integer() || value <= 0 || value > 100000
-            || !proposed.is_number_integer() || proposed != value || !described.is_number_integer() )
+        if( !proposed.is_number_integer() || proposed != value || !described.is_number_integer() )
             throw std::runtime_error( "invalid indicator quantity" );
     }
-    INDICATOR_INPUTS inputs{ limits.at( "min_mv" ).get<int>(), limits.at( "max_mv" ).get<int>(),
-                             limits.at( "max_ua" ).get<int>() };
-    if( inputs.minimumMv < 4750 || inputs.maximumMv > 5250 || inputs.minimumMv > inputs.maximumMv
-        || decision.at( "command" ) != inputs.Command().ToStdString() )
+    if( decision.at( "command" ) != inputs.Command().ToStdString() )
         throw std::runtime_error( "indicator command differs from its requirements" );
     return inputs;
 }
@@ -295,6 +311,7 @@ public:
                 if( !m_useAssistant->GetValue() || m_pid || !HasOrdinaryIndicatorReview() )
                 {
                     m_checkedIndicatorTurn = 0;
+                    if( m_currentLimitQuestion ) m_currentLimitQuestion->sheet.clear();
                     Invalidate( wxS( "Request mode changed. Review this message in the selected mode." ), false );
                 }
                 if( !m_useAssistant->GetValue() ) ForgetKey( m_privateKey );
@@ -478,7 +495,11 @@ public:
                      bool restoreDraft = true )
     {
         if( restoreDraft )
+        {
             m_checkedIndicatorTurn = 0;
+            m_assistantSheet.clear();
+            if( m_currentLimitQuestion ) m_currentLimitQuestion->sheet.clear();
+        }
         m_thread->RemoveAction( m_turn, CONVERSATION_VIEW::WORKING_COPY );
         if( !m_recheckSheet.empty() )
         {
@@ -1720,6 +1741,14 @@ private:
                  { "identity", identity }, { "message", m_displayRequest.ToStdString( wxConvUTF8 ) },
                  { "previous", m_phase == "inspect" ? nlohmann::json( nullptr ) : m_previous },
                  { "preparation", m_phase == "send" ? m_prepared : nlohmann::json( nullptr ) } };
+        if( ( m_phase == "prepare" || m_phase == "send" ) && m_currentLimitQuestion
+            && m_previous.contains( "reply_to_question" ) )
+        {
+            if( operation != "schematic.indicator.insert" || m_currentLimitQuestion->sheet != IndicatorSourceHash( captured ) )
+                throw CAPTURE_REFUSAL( "The sheet, selection or project files changed since the current question. "
+                                       "Choose Indicator… to confirm the supply and current on this sheet." );
+            record["current_question"] = true;
+        }
         if( m_hasRouteSelection && !m_turnNetRead.is_null() ) record["net_observation"] = m_turnNetRead;
         if( m_hasRouteSelection && !m_turnRefusal.is_null() ) record["route_refusal"] = m_turnRefusal;
         if( ( m_phase == "prepare" || m_phase == "send" ) && TurnUsesCheckedIndicator() )
@@ -1796,6 +1825,7 @@ private:
                           : wxS( "Select a supported pad, track or reference, or open a single schematic sheet." ) );
                 return;
             }
+            m_assistantSheet = IsSchematic() && !localRead ? IndicatorSourceHash( *captured ) : std::string();
             const auto record = AssistantRecord( *captured );
             const auto& identity = record.at( "identity" );
             if( localRead && IsSchematic() && captured->selectedResistor.empty() )
@@ -1899,20 +1929,46 @@ private:
     void FinishAssistant( const PCB_CAPTURE& fresh, const nlohmann::json& value, const std::string& hash )
     {
         const bool localRead = m_phase == "inspect";
-        const bool localHold = m_phase == "prepare" && value.at( "provider" ) == "local";
+        const bool localPreparation = m_phase == "prepare" && value.at( "provider" ) == "local";
+        const bool currentReply = !localRead && m_currentLimitQuestion && m_previous.contains( "reply_to_question" );
         if( !m_gate.IsCurrent( m_ticket, fresh.revision )
             || ( !localRead && TurnUsesCheckedIndicator() && m_checkedIndicatorSheet != IndicatorSourceHash( fresh ) )
+            || ( currentReply && AssistantRecord( fresh ).dump() != m_jobRequest )
             || value.at( "schema" ) != "copperpath.native-assistant-result/1" || value.at( "phase" ) != m_phase
-            || value.at( "provider" ) != ( localRead || localHold ? "local" : m_provider.ToStdString() )
+            || value.at( "provider" ) != ( localRead || localPreparation ? "local" : m_provider.ToStdString() )
             || value.at( "request_sha256" ) != Sha256Hex( m_jobRequest )
             || value.at( "snapshot_sha256" ) != Sha256Hex( fresh.revision.live ) )
             throw std::runtime_error( "expired assistant result" );
-        if( localHold )
+        if( localPreparation )
         {
-            const auto identity = AssistantRecord( fresh ).at( "identity" );
             const nlohmann::json metrics = { { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
-            if( value.size() != 7 || value.at( "metrics" ) != metrics
-                || identity != nlohmann::json::parse( m_jobRequest ).at( "identity" )
+            if( value.size() != 7 || value.at( "metrics" ) != metrics )
+                throw std::runtime_error( "invalid local preparation" );
+            if( value.contains( "local_current" ) )
+            {
+                // The local worker reads a single complete quantity from the user's reply.
+                // The editor supplies its meaning and the previously confirmed voltage.
+                const auto inputs = CheckedIndicatorInputs( value.at( "local_current" ) );
+                if( !currentReply || !nlohmann::json::parse( m_jobRequest ).value( "current_question", false )
+                    || inputs.minimumMv != m_currentLimitQuestion->minimumMv || inputs.maximumMv != m_currentLimitQuestion->maximumMv )
+                    throw std::runtime_error( "the answer does not match the current question" );
+                const auto sheet = m_currentLimitQuestion->sheet;
+                m_currentLimitQuestion.reset();
+                m_currentQuestionTurn = 0;
+                m_previous.erase( "reply_to_question" );
+                ReleaseProposal();
+                m_phase.clear();
+                m_indicatorInputs = inputs;
+                m_indicatorTurn = m_turn;
+                m_command = inputs.Command().ToStdString();
+                m_understood = wxString::Format( wxS( "Using your %s mA limit and the supply from the preceding question." ),
+                                                 INDICATOR_INPUTS::Decimal( inputs.maximumUa ) );
+                m_intentDetails = wxS( "Copperpath read this quantity locally. No model request was sent for this answer." );
+                StartEngineering( sheet );
+                return;
+            }
+            const auto identity = AssistantRecord( fresh ).at( "identity" );
+            if( identity != nlohmann::json::parse( m_jobRequest ).at( "identity" )
                 || ( IsSchematic() ? !identity.contains( "reference_selection_id" )
                                    : identity.at( "operation" ) != "pcb.reference.translate" )
                 || value.at( "unchanged_reference" ) != identity.at( "reference" ) )
@@ -1920,6 +1976,7 @@ private:
             ReleaseProposal();
             m_phase.clear();
             m_currentQuestionTurn = 0;
+            m_currentLimitQuestion.reset();
             if( m_previous.is_object() ) m_previous.erase( "reply_to_question" );
             m_thread->Reply( m_turn, wxS( "Reference kept in place" ), wxS( "This request made no change to " )
                     + wxString::FromUTF8( identity.at( "reference" ).get<std::string>() ) + wxS( "’s reference text." ) );
@@ -1968,6 +2025,22 @@ private:
             if( decision.at( "requirements" ) != checkedLimits )
                 throw std::runtime_error( "the circuit requirements changed" );
         }
+        m_currentLimitQuestion.reset();
+        const auto& limits = decision.at( "requirements" );
+        if( !localRead && IsSchematic() && decision.at( "status" ) == "clarification"
+            && decision.at( "operation" ) == "schematic.indicator.insert"
+            && decision.at( "conversation" ).at( "pending_reason" ) == "current_limit"
+            && limits.size() == 2 && SupportedIndicatorSupply( limits ) )
+        {
+            const auto& state = decision.at( "conversation" );
+            if( fresh.schematicInspectionOnly || !decision.at( "command" ).is_null()
+                || decision.at( "parameters" ) != nlohmann::json::object()
+                || state.at( "operation" ) != decision.at( "operation" ) || state.at( "requirements" ) != limits
+                || !SupportedIndicatorSupply( state.at( "requirements" ) ) || m_assistantSheet != IndicatorSourceHash( fresh ) )
+                throw std::runtime_error( "the source of the current question changed" );
+            m_currentLimitQuestion = CURRENT_LIMIT_QUESTION{ limits.at( "min_mv" ).get<int>(), limits.at( "max_mv" ).get<int>(),
+                                                             m_assistantSheet };
+        }
         if( !localRead )
         {
             m_previous = link;
@@ -2008,6 +2081,8 @@ private:
         if( decision.at( "status" ) != "proposed" )
         {
             const bool missing = decision.at( "status" ) == "clarification";
+            if( m_currentLimitQuestion )
+                m_understood += wxS( " Reply with just the value and its unit to check it locally." );
             m_thread->Reply( m_turn, missing ? wxS( "One detail needed" ) : wxS( "Outside current support" ),
                              m_understood, m_intentDetails );
             m_request->SetHint( wxS( "Reply or revise a requirement…" ) );
@@ -2072,7 +2147,7 @@ private:
                                              { "sha256", checkedHash } };
         m_ordinaryIndicator = nullptr;
         m_checkedIndicatorSheet = IndicatorSourceHash( fresh );
-        if( !m_understood.empty() && m_previous.is_object() )
+        if( m_indicatorTurn != m_turn && !m_understood.empty() && m_previous.is_object() )
             m_previous["engineering"] = engineering;
         else
             m_ordinaryIndicator = engineering;
@@ -2141,6 +2216,14 @@ private:
     wxCheckBox*         m_useAssistant = nullptr;
     wxButton*           m_indicator = nullptr;
     INDICATOR_INPUTS    m_indicatorInputs;
+    struct CURRENT_LIMIT_QUESTION
+    {
+        int minimumMv;
+        int maximumMv;
+        std::string sheet;
+    };
+    std::optional<CURRENT_LIMIT_QUESTION> m_currentLimitQuestion;
+    std::string         m_assistantSheet;
     std::string         m_recheckSheet;
     CONVERSATION_VIEW::ID m_indicatorTurn = 0, m_currentQuestionTurn = 0;
     CONVERSATION_VIEW::ID m_netReadTurn = 0;

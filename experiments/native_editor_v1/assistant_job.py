@@ -327,7 +327,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     session = job.parents[1]
     raw = provenance.read_bytes(job/'request.json', MAX_JOB)
     request = json.loads(raw, object_pairs_hook=provenance._strict_object)
-    if (type(request) is not dict or set(request)-{'net_observation','inspectable_handoff','route_refusal','indicator_preview'} != {'schema','phase','message','previous','identity','preparation'}
+    if (type(request) is not dict or set(request)-{'net_observation','inspectable_handoff','route_refusal','indicator_preview','current_question'} != {'schema','phase','message','previous','identity','preparation'}
             or request['schema'] != SCHEMA or request['phase'] not in ('prepare','send','inspect')
             or type(request['message']) is not str or not 0 < len(request['message'].encode()) <= 2048):
         raise ValueError('Invalid assistant request.')
@@ -373,6 +373,13 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     previous_link = request['previous']
     preview_link = previous_link.get('engineering') if isinstance(previous_link,dict) else None
     ordinary = 'indicator_preview' in request
+    current_question = 'current_question' in request
+    if current_question:
+        if (request['current_question'] is not True or config['editor'] != 'eeschema' or phase == 'inspect'
+                or native_intent.INDICATOR not in context['offered'] or ordinary or preview_link is not None
+                or not isinstance(previous_link,dict) or previous_link.get('reply_to_question') is not True):
+            raise native_action.SelectionRefusal('Reply to the current-limit question on the same schematic, or use Indicator to check new settings.')
+        bindings.append('current_question')
     if ordinary:
         if phase == 'inspect' or preview_link is not None or config['editor'] != 'eeschema':
             raise native_action.SelectionRefusal(PREVIEW_MISMATCH)
@@ -520,6 +527,17 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                 context['reviewed_previous_preview'] = preview
             if answering_limit:
                 context['answering_current_limit'] = True  # Private editor binding, excluded from the provider payload.
+            if current_question:
+                if not answering_limit or set(previous['requirements']) != {'min_mv','max_mv'}:
+                    raise native_action.SelectionRefusal('The sheet or the current-limit question changed. Review the supply in Indicator before checking a new ceiling.')
+                current_ua = native_intent.reply_current_ua(request['message'])
+                if current_ua is not None:
+                    if phase != 'prepare':
+                        raise native_action.SelectionRefusal('A complete answer to this question is checked locally.')
+                    limits = dict(previous['requirements'], max_ua=current_ua)
+                    native_intent.indicator_values(**limits)
+                    return publish(dict(result, provider='local', local_current=limits,
+                                        metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
         if ordinary:
             settings, preview = checked_indicator_review(session,preview_link,request['identity'],evidence_pins,
                                                          read_handoff=read_handoff if inspect_handoff else None)

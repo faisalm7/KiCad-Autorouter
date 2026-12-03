@@ -1170,7 +1170,7 @@ class ControlledAssistantJob(unittest.TestCase):
         network.start()
 
     def step(self, phase, message, *, previous=None, prep=None, snapshot=None, instance=100, target=None, observation=None,
-             reference_selection=None, stock_cli=None, indicator_preview=None):
+             reference_selection=None, stock_cli=None, indicator_preview=None, current_question=None):
         snapshot = self.board if snapshot is None else snapshot
         self.job_number += 1
         job = self.jobs / f'{self.job_number:032x}'
@@ -1186,6 +1186,8 @@ class ControlledAssistantJob(unittest.TestCase):
             request['net_observation'] = observation
         if indicator_preview is not None:
             request['indicator_preview'] = indicator_preview
+        if current_question is not None:
+            request['current_question'] = current_question
         (job/'request.json').write_text(json.dumps(request))
         (job/('snapshot'+self.document.suffix)).write_bytes(snapshot)
         result_sha=assistant_job.run(job,self.config,self.document,self.root/'unused-engineering-lane',sys.executable,
@@ -1569,6 +1571,40 @@ class ControlledAssistantJob(unittest.TestCase):
                     self.assertIsNone(decision['command'])
                     self.assertNotIn('min_mv', decision['requirements'])
                     self.assertEqual(decision['conversation']['pending_reason'], 'supply_range')
+
+    def test_complete_current_answer_stays_local_and_requires_the_actual_adjacent_question(self):
+        first = 'Design a red indicator on a 4.75 to 5.25 V supply.'
+        (self.root/'controlled-replies.json').write_text(json.dumps([
+            dict(tool='check_indicator',arguments=dict(supply='4.75 to 5.25 V',current=None))]))
+        prep, _ = self.step('prepare',first)
+        sent, q = self.step('send',first,prep=prep)
+        self.assertEqual(q['decision']['conversation']['pending_reason'],'current_limit')
+        adjacent = dict(sent,reply_to_question=True)
+        with patch.object(native,'prepare',side_effect=AssertionError('A numeric answer needs no model packet')), \
+                patch.object(assistant_job,'available_slot',side_effect=AssertionError('No model slot for a quantity')):
+            for value in ('1.8 mA', '1800 µA.', '  0.0018 amperes '):
+                with self.subTest(value=value):
+                    _, r = self.step('prepare',value,previous=adjacent,current_question=True)
+                    self.assertEqual(r['local_current'],{'min_mv':4750,'max_mv':5250,'max_ua':1800})
+                    self.assertEqual(r['metrics'],dict(request_count=0,cost_nano_usd=0,transport='local'))
+                    self.assertEqual(set(r),{'phase','provider','schema','metrics','local_current','snapshot_sha256','request_sha256'})
+                    self.assertEqual(r['provider'],'local')
+            for args in (dict(previous=sent),dict(previous=None),dict(previous=adjacent,snapshot=self.board+b'\n')):
+                with self.subTest(args=list(args)), self.assertRaises(ValueError):
+                    self.step('prepare','1.8 mA',current_question=True,**args)
+            with self.assertRaisesRegex(ValueError,'locally'):
+                self.step('send','1.8 mA',previous=adjacent,current_question=True,prep=prep)
+            for invalid in ('2 MA', '0 mA', '1.8000001 mA', '100 µA'):
+                with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                    self.step('prepare',invalid,previous=adjacent,current_question=True)
+        # A different request needs its own visible preparation and consent.
+        for prose in ('Is 1.8 mA enough?', 'Use 1.8 mA and move J1.', '1.8'):
+            with self.subTest(prose=prose):
+                _, ask = self.step('prepare',prose,previous=adjacent,current_question=True)
+                self.assertEqual(ask['provider'],'controlled')
+                self.assertIn('disclosure',ask)
+                self.assertNotIn('local_current',ask)
+        self.assertFalse((self.root/'assistant-ledgers').exists())
 
     def test_real_prepare_send_followup_and_refusals_on_changed_context(self):
         prep, offered = self.step('prepare',self.first)

@@ -600,6 +600,12 @@ def _other_voltages(text):
     return {_scaled(n, u, voltage=True) for n, u in _VOLTAGE.findall(_RANGE.sub(' ', text))}
 
 
+def reply_current_ua(text):
+    """A standalone answer with units can go directly to the current-limit question."""
+    match = _CURRENT.fullmatch(text.strip().removesuffix('.').strip())
+    return _scaled(*match.groups()) if match else None
+
+
 def _quoted(value, text, *, indicator=False):
     error = IndicatorQuantityError if indicator else IntentError
     if value is not None and (type(value) is not str or not value.strip() or len(value) > 240 or value not in text):
@@ -708,7 +714,7 @@ def _electrical(text, args, prior, *, answering_limit=False, current_clause=None
             raise _RequirementQuestion('electrical', 'This check can establish a maximum steady-state LED current. A minimum, target or transient current needs a separate check.')
         if not currents <= {value, prior.get('max_ua')}:
             raise _RequirementQuestion('current_limit', 'The request gives different currents. What is the intended maximum?')
-        bare_answer = answering_limit and _CURRENT.fullmatch(text.strip().removesuffix('.').strip())
+        bare_answer = answering_limit and reply_current_ua(text) == value
         if not bare_answer and any(role != 'upper' for amount, role in bounds if amount == value):
             raise _RequirementQuestion('current_limit', 'What maximum steady-state LED current should I check? The value in this request could also mean a target.')
         req['max_ua'] = value
