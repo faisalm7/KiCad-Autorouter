@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Library identity at PCB admission.** The native check distinguishes a stock symbol from a same-library missing name or nested drawing unit, and binds the library bytes used. The installed real-part route reached a verified preview. The missing-part control stopped before DRC and offered no Apply. A name match alone does not certify device choice, pin compatibility or manufacturing readiness. [Installed PCB checks](evidence/native-stock-symbol-048.json)
+
 **A voltage must be an operating requirement.** Explicitly withdrawn or example-only rails cannot authorize a circuit in the tested cases. The installed conversation retained the stated ceiling and asked for the rail on both turns. Ordinary entry of complete requirements reached a fresh preview. Discard withdrew that preview’s supply, and the installed pane explained how to recover before any model request. The frozen hosted comparison keeps its original outcomes. [Source and installed checks](evidence/native-indicator-supply-intent-047.json)
 
 **Conversational model choice.** Seven predeclared owned workflows separated tool selection, constraint fidelity and checked engineering outcomes. Sol/medium completed five, Haiku and Apple each completed three, and the 7/7 promotion criterion remains open. Native installed AI revision and separate delivery still require their own pilot. [Measured comparison and decision](docs/native-copilot-model-decision.md)

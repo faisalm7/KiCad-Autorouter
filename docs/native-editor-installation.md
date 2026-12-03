@@ -24,6 +24,8 @@ Choose **Indicator…** and enter the supply range in volts and the current limi
 
 If the conversation asks which supply to use, enter the minimum and maximum positive DC voltages intended for this indicator. If a suggested quantity does not match what you wrote, open **Indicator…**, review the two voltages and the current ceiling, and choose **Preview circuit**. You can finish with ordinary controls. **Add indicator** applies the reviewed circuit to the open working sheet. [Tested recovery and separate delivery](../evidence/native-checked-current-revision-040.json)
 
+Schematic insertion supports eligible single sheets without a PCB and the bundled, verified six-connector project. Other projects with an existing PCB need separate dependency qualification before Copperpath can add a circuit to their schematic.
+
 Under **Show findings**, the footprint list identifies the assigned net on each copper pad. For an existing PCB, Copperpath flags original parts with missing sheet information or library names. To preview the transfer in stock KiCad, open the exported project in KiCad’s project manager and choose **Tools → Update PCB from Schematic** in its PCB Editor.
 
 Open **Show findings** to inspect all six pad assignments while keeping **Add indicator** available. You can also ask the conversation what the circuit needs for a first PCB or what holds up transfer to an existing board. The answer uses the checked footprint pads. For a first PCB, you still need to choose the board outline and connector position.

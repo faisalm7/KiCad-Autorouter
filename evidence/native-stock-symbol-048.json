@@ -1,0 +1,159 @@
+{
+  "schema": "copperpath.stock-symbol-membership/1",
+  "local_date": "2026-12-03",
+  "question": "Does the ordinary physical handoff require the referenced symbol itself to be defined at the top level of the named installed library?",
+  "before": {
+    "Device:R": {
+      "resolved_stock_file": "symbols/Device.kicad_sym",
+      "handoff_missing": []
+    },
+    "Device:CopperpathAbsentSymbol": {
+      "resolved_stock_file": "symbols/Device.kicad_sym",
+      "handoff_missing": []
+    },
+    "Device:R_0_1": {
+      "resolved_stock_file": "symbols/Device.kicad_sym",
+      "handoff_missing": []
+    }
+  },
+  "implementation": "52db93bbb2beb1d1776dcc802d30c998b6e79f5e",
+  "edition": "2b71ce5e1b21458041fcdffa069d563295d86947d9da387da96ce3f4ccf5ff0b",
+  "unchanged_host": "5c068f61e81e3fa2fd8424ca71d68944929fc81fa8821b0b2a5be8581b5ab249",
+  "frozen_037": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61",
+  "reused_native_modules": true,
+  "changed_payload": {
+    "experiments/native_editor_v1/assistant_job.py": "20290ea2a297113c97b1e9fb01a48be0c7a9366e777e4f8e386a04d745ff04aa",
+    "experiments/native_editor_v1/pcb_label_validation.py": "0ce33241b41c728ab5d0d0011d81c45fc5f52880755b669502cec0c7377c8165",
+    "experiments/native_editor_v1/schematic_indicator.py": "a3a44b6e7c73184ccd735ead03fe33bfd7a2d8a150f304464aff148146fc978d"
+  },
+  "stock_version": "10.0.8",
+  "platform": "Apple silicon macOS",
+  "source_observation": {
+    "Device:R": true,
+    "Device:CopperpathAbsentSymbol": false,
+    "Device:R_0_1": false,
+    "Device:LED": true
+  },
+  "installed_shared_checker": {
+    "owned_source": {
+      "unresolved": [],
+      "different_assignments": {}
+    },
+    "controlled_absent": {
+      "unresolved": [
+        {
+          "kind": "symbol",
+          "part": "Device:CopperpathAbsentSymbol",
+          "references": [
+            "R1"
+          ]
+        }
+      ],
+      "different_assignments": {}
+    }
+  },
+  "walkthroughs": {
+    "positive": {
+      "status": "preview",
+      "ordinary_actions": [
+        "Select J1 pad 1 on /SIG",
+        "Finish gaps",
+        "Discard"
+      ],
+      "visible": [
+        "Preview copper on /SIG",
+        "1 proposed segment on F.Cu, 0.3 mm wide (existing track width). In the checked copy, /SIG is connected and board opens go from 2 to 1. 1 warning remains."
+      ],
+      "approved": false,
+      "source_files_preserved": true,
+      "provider_calls": 0,
+      "manual_design_corrections": 0,
+      "launched_until_click_seconds": 95.791,
+      "click_until_visible_seconds": 6.181,
+      "launch_until_editor_close_seconds": 104.144,
+      "capture_sha256": "cd4bf9fd1247b91b6d7945b9feabfb58b7816e8d445f9524d4d17c7940b6a750",
+      "source_sha256": {
+        "IndicatorPractice.kicad_pcb": "b40c0b511fab7b3b90a0eb483b84364840928f8f2c176254dac6c7173c53944d",
+        "IndicatorPractice.kicad_pro": "afdcc96b61fac127cdf61865b7cea17a206b1cf58fd1f586a9c8438d362f0489",
+        "IndicatorPractice.kicad_sch": "9b6cb70cc658b29f3dfb57d0b4da7a66a4ec4f1ba8461b4401bdfa7d5dd83a11"
+      },
+      "details": {
+        "device_library_sha256": "d8cd2847723eef0397104b8647872c80147795358312230604a502750f87023d",
+        "exclusions": 0,
+        "findings": "1 proposed segment on F.Cu, 0.3 mm wide (existing track width). In the checked copy, /SIG is connected and board opens go from 2 to 1. 1 warning remains.",
+        "opens": [
+          2,
+          1
+        ],
+        "receipt": "035b82b064fb552d74358058a03f66f5d37bc89dcbb26be9e02f9210238aac2c",
+        "reports": {
+          "candidate": "44e2652b38b1f4ff85c6720db9895f1fa6c9d9906bd62821558aa44d806cb247",
+          "source": "d708d268878c4da5236dc2492f7dda4299d4aaa95a87a424bc1445addfd0001c"
+        },
+        "segment": {
+          "end": [
+            3250000,
+            1795000
+          ],
+          "layer": "F.Cu",
+          "net": "/SIG",
+          "start": [
+            3720000,
+            1795000
+          ],
+          "uuid": "87f462de-d427-5f65-bff1-95f8d23182ea",
+          "width": 300000
+        },
+        "warnings": 1
+      }
+    },
+    "missing": {
+      "status": "refusal",
+      "ordinary_actions": [
+        "Select J1 pad 1 on /SIG",
+        "Finish gaps"
+      ],
+      "visible": [
+        "Routing refused",
+        "Cannot resolve \"Device:CopperpathAbsentSymbol\" in its installed library. Check the symbol assignment in KiCad."
+      ],
+      "approved": false,
+      "source_files_preserved": true,
+      "provider_calls": 0,
+      "manual_design_corrections": 0,
+      "launched_until_click_seconds": 8.406,
+      "click_until_visible_seconds": 1.662,
+      "launch_until_editor_close_seconds": 11.913,
+      "capture_sha256": "f5999575725ac9243e13a790395a268b6b625c3061280026e5ffe23ac1c4eb51",
+      "source_sha256": {
+        "IndicatorPractice.kicad_pcb": "b40c0b511fab7b3b90a0eb483b84364840928f8f2c176254dac6c7173c53944d",
+        "IndicatorPractice.kicad_pro": "afdcc96b61fac127cdf61865b7cea17a206b1cf58fd1f586a9c8438d362f0489",
+        "IndicatorPractice.kicad_sch": "7768ebb64fb68609bbe0bbf4525eb8727a510ab95f4ea1bffbc79ac3c6e7262a"
+      },
+      "details": {
+        "before_stock_drc": true
+      }
+    }
+  },
+  "operator": "Automated interaction with the ordinary controls of the installed editor, at 1160 by 720. Project choice used the installed file entry. The positive session remained open while the test driver was prepared. Whole-session times include that wait.",
+  "result": "Only the negative schematic changed a library identifier and its owned cached symbol names. Existing pad identities, net choices, four tracks and rules were held fixed. The checked positive preview was discarded. Neither task applied copper.",
+  "retained_qualification_issue": "The first positive-close assertion expected the controlled-session layout flag. The ordinary editor saved its layout. Its process exited normally and the two persistent layout file hashes matched the prior values. No repetition of the positive route was needed.",
+  "boundaries": "A unique direct symbol declaration verifies name membership. Pin compatibility and electrical performance need separate checks. The physical handoff reader was exercised from the installed runtime. The actual window tests used the PCB Editor. Paired-board schematic insertion outside the bundled fixture still has its own capture restriction.",
+  "occupied_example": {
+    "existing_footprints": {
+      "J1": "owned_placement_dual",
+      "J2": "owned_placement_dual",
+      "J3": "owned1007_transport_terminal",
+      "J4": "owned1007_transport_terminal",
+      "J5": "owned1007_transport_terminal",
+      "J6": "owned1007_transport_terminal"
+    },
+    "existing_symbol_libraries": [
+      "OwnedPlacement",
+      "OwnedTransport"
+    ],
+    "reason": "A project item needs an identifiable shipped KiCad library part.",
+    "status": "refused"
+  },
+  "inference_cost_usd": 0
+}
