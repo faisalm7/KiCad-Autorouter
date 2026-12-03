@@ -1,0 +1,56 @@
+{
+  "actual_window_points": [
+    1160,
+    720
+  ],
+  "cost_usd": 0,
+  "date": "2026-12-03",
+  "followup": {
+    "click_to_native_confirmation_seconds": 0.126,
+    "grounded_placed_pin": true,
+    "new_exports": 0,
+    "reply": "R1 pin 1 and J1 pin 1 share /VIN+.",
+    "request": "Which end of this resistor is wired to J1?",
+    "selected_resistor": "R1",
+    "visible_confirmation": "Showing J1 pin 1",
+    "whole_question_including_local_consent_seconds": 3.157
+  },
+  "installed_edition_sha256": "2ae9c72e160674236e41a06030173a4bcc426368b3c55e6470e18d6d5e945880",
+  "limits": "The general reading listed both connections. It could not locate a specific destination through ordinary controls. The named tool choice was controlled. Independent human usability and live decision quality remain open.",
+  "live_model_requests": 0,
+  "method": "Installed native Schematic Editor, ordinary resistor inspection, then one constructed tool choice in the native Conversation pane. No inference.",
+  "operator_corrections": 0,
+  "ordinary": {
+    "automatic_destination": false,
+    "connections": [
+      [
+        "1",
+        "J1",
+        "1",
+        "/VIN+"
+      ],
+      [
+        "2",
+        "D1",
+        "2",
+        "/LED_A"
+      ]
+    ],
+    "source_netlist_sha256": "73b910d945b1e2424efa506f0af8a112d8e9f7d832d3b4bf032241bd3b09abe6",
+    "stock_read_seconds": 1.503,
+    "visible_answer": "On the open sheet, R1 is marked \u201c2.7k\u201d. This marking matches the saved sheet. Pin 1 shares /VIN+ with J1 pin 1. Pin 2 shares /LED_A with D1 pin 2."
+  },
+  "previously_studied_owned_fixture": true,
+  "readback": {
+    "closed_normally": true,
+    "deselection_retired_navigation": true,
+    "original_and_working_files_preserved": true,
+    "saved_and_all_open_schematic_readbacks_sha256": "d24ed568e0890e75728d658482d4da41a12dccbca44e5abda9b3d88074b104c0",
+    "screenshot_sha256": "f53d4d3621e43ceac9fdac8099674452733708f6b2b9a5a8aa062dd7f6497ff3",
+    "sha256_checked_followup": "f7d0909d9b811947331ffd92f68252d4bf998dce659f27adcc4fdd9606664103",
+    "sha256_checked_initial": "eeaf3cc15a822eb26c725e5e4182e0bb0551dcae6c0a1c5020ee79a6e589f6df"
+  },
+  "schema": "copperpath.native-schematic-named-pin/1",
+  "source": "597a467f8c0d416d4fd64aefb104ab5fa85a00f1",
+  "whole_open_to_close_seconds": 11.972
+}
