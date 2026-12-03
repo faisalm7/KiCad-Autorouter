@@ -384,7 +384,7 @@ public:
             Begin( subject + direction->GetStringSelection().Lower()
                    + wxS( " by " ) + distance->GetValue() + wxS( " mm" ) );
         } );
-        m_options->Bind( wxEVT_BUTTON, [this, direction, distance]( wxCommandEvent& ){
+        m_options->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){
             if( ( m_finish && m_hasRouteSelection ) || m_hasResistor )
             {
                 StartAssistant( true );
@@ -392,21 +392,9 @@ public:
             }
             if( IsSchematic() && !m_movableSchematicReference ) return;
             const bool open = !m_moveControls->IsShown();
-            m_moveControls->Show( open );
-            m_options->SetLabel( open ? wxS( "Hide move controls" ) : wxS( "Move controls…" ) );
-            if( open )
-            {
-                const wxString text = m_request->IsEmpty() ? m_displayRequest : m_request->GetValue();
-                wxStringTokenizer tokens( text.Lower() );
-                wxArrayString words;
-                while( tokens.HasMoreTokens() )
-                    words.Add( tokens.GetNextToken() );
-                const size_t n = words.size();
-                if( n >= 5 && words[n-3] == wxS( "by" ) && words[n-1] == wxS( "mm" )
-                    && direction->SetStringSelection( words[n-4].Capitalize() ) )
-                    distance->ChangeValue( words[n-2] );
-            }
-            Layout();
+            if( open && m_planVisible )
+                Invalidate( wxS( "Choose the move settings and preview again." ), false );
+            ShowMoveControls( open );
         } );
 
         wxString proofReadback;
@@ -715,11 +703,18 @@ private:
         Layout();
     }
 
+    void ShowMoveControls( bool open )
+    {
+        m_moveControls->Show( open );
+        m_options->SetLabel( open ? wxS( "Hide move controls" ) : wxS( "Move controls…" ) );
+        Layout();
+    }
+
     void RestoreDraft()
     {
-        // Ordinary indicator requirements stay editable in their own form.
-        // The message composer can still hold an unrelated, unsent draft.
-        if( m_phase != "inspect" && m_request->IsEmpty() && !( m_turn && m_turn == m_indicatorTurn ) )
+        // A preview from ordinary controls has its own settings. The composer belongs to the user.
+        if( m_phase != "inspect" && m_request->IsEmpty()
+            && !( m_turn && ( m_turn == m_indicatorTurn || m_turn == m_controlTurn ) ) )
         {
             m_request->ChangeValue( m_displayRequest );
             m_request->SetInsertionPointEnd();
@@ -837,6 +832,19 @@ private:
                 if( id == m_indicatorTurn )
                 {
                     OpenIndicatorForm();
+                    return;
+                }
+                if( id == m_controlTurn )
+                {
+                    const bool route = IsPcbRouteRequest( m_command );
+                    const bool canMove = !route && m_options->IsShown() && !m_hasResistor && !m_hasRouteSelection;
+                    const wxString guidance = route ? wxS( "Select a pad or track on the desired net, then choose Finish gaps." )
+                            : canMove ? wxS( "Choose the distance and select Preview move to check the new position." )
+                                      : SelectionGuidance();
+                    Invalidate( guidance, false );
+                    m_thread->Reply( id, canMove ? wxS( "Revise the move" ) : wxS( "Choose the target" ),
+                                     guidance, m_details );
+                    if( canMove ) ShowMoveControls( true );
                     return;
                 }
                 Invalidate( wxS( "Edit your message and send it again to check the new proposal." ) );
@@ -1240,6 +1248,8 @@ private:
         const bool tooLong = typed.length() > 128 || typed.utf8_str().length() > 128;
         m_displayRequest = form ? form->Request() : typed;
         m_turn = m_thread->Append( tooLong ? m_displayRequest.Left( 128 ) + wxS( "…" ) : m_displayRequest, m_context );
+        if( !fromMessage && !form )
+            m_controlTurn = m_turn;
         if( form )
         {
             m_indicatorInputs = *form;
@@ -1264,10 +1274,7 @@ private:
         if( fromMessage )
             m_request->ChangeValue( wxEmptyString );
         if( m_moveControls->IsShown() )
-        {
-            m_moveControls->Hide();
-            m_options->SetLabel( wxS( "Move controls…" ) );
-        }
+            ShowMoveControls( false );
         m_thread->Reply( m_turn, wxS( "Preparing" ), wxS( "Reading the current selection and design." ) );
         StartEngineering( expectedSheet );
     }
@@ -2261,6 +2268,7 @@ private:
     std::string         m_assistantSheet;
     std::string         m_recheckSheet;
     CONVERSATION_VIEW::ID m_indicatorTurn = 0, m_currentQuestionTurn = 0;
+    CONVERSATION_VIEW::ID m_controlTurn = 0;
     CONVERSATION_VIEW::ID m_netReadTurn = 0;
     CONVERSATION_VIEW::ID m_refusalTurn = 0;
     CONVERSATION_VIEW::ID m_resistorReadTurn = 0;
