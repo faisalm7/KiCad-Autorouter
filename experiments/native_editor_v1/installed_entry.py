@@ -136,6 +136,8 @@ def previous_layout(session, role):
             path = Path(entry.path)
             try:
                 worker.private_dir(path)
+                if os.path.lexists(path/'controlled-replies.json'):
+                    continue
                 previous.append(((path / 'closed.json').lstat().st_mtime_ns, path))
             except (OSError, ValueError):
                 continue
@@ -146,6 +148,7 @@ def previous_layout(session, role):
             if (isinstance(record, dict) and isinstance(closed, dict) and record.get('editor') == role
                     and record.get('session') == path.name and record.get('schema') == worker.SESSION
                     and type(closed.get('editor_exit')) is int and closed['editor_exit'] == 0
+                    and closed.get('layout_saved', True) is True
                     and (role != 'pcbnew' or closed.get('source_files_preserved') is True)):
                 return layout_at(path/'config/10.0'/(role + '.json'))
         except (OSError, ValueError):
@@ -153,8 +156,10 @@ def previous_layout(session, role):
     return {}
 
 
-def remember_layout(session, role):
+def remember_layout(session, role, *, controlled=False):
     """Publish a complete layout after a normal close. Keep an unreadable prior record intact."""
+    if controlled:
+        return False
     dest = layout_path(session, role)
     if os.path.lexists(dest):
         layout_at(dest)
@@ -168,6 +173,7 @@ def remember_layout(session, role):
             os.replace(pending, dest)
         finally:
             pending.unlink(missing_ok=True)
+    return True
 
 
 def profile(session,role):
@@ -358,8 +364,7 @@ def start(selection=None, *, blank=False, controlled_replies=None):
             layout_saved = False
             if status == 0 and preserved is not False:
                 try:
-                    remember_layout(session, role)
-                    layout_saved = True
+                    layout_saved = remember_layout(session, role, controlled=controlled_replies is not None)
                 except (OSError, ValueError):
                     pass  # The private native profile remains in this session for recovery.
             write_record(session/'closed.json',dict(editor_exit=status,source_files_preserved=preserved,

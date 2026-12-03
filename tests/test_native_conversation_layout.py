@@ -74,6 +74,21 @@ class EditorLayout(unittest.TestCase):
         self.assertEqual(next_config['window']['size_x'], 1200)
         self.assertFalse(next_config['aui']['show_properties'])
 
+    def test_controlled_walkthrough_cannot_replace_or_seed_the_ordinary_layout(self):
+        saved, _ = self.closed_profile(2)
+        trial, _ = self.closed_profile(3)
+        ordinary_session, controlled_session = saved.parents[2], trial.parents[2]
+        (controlled_session/'controlled-replies.json').write_text('[]')
+        config = json.loads(trial.read_bytes())
+        config['window']['size_x'] = 800
+        trial.write_text(json.dumps(config))
+        self.assertEqual(entry.previous_layout(self.session, 'pcbnew')['window']['size_x'], 1040)
+        self.assertTrue(entry.remember_layout(ordinary_session, 'pcbnew'))
+        pref = entry.layout_path(ordinary_session, 'pcbnew')
+        before = pref.read_bytes()
+        self.assertFalse(entry.remember_layout(controlled_session, 'pcbnew', controlled=True))
+        self.assertEqual(pref.read_bytes(), before)
+
     def test_redirected_or_unreadable_preference_remains_intact(self):
         old, _ = self.closed_profile(2)
         original = old.read_bytes()

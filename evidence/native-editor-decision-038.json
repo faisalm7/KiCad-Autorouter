@@ -1,0 +1,62 @@
+{
+  "baseline_unchanged": true,
+  "candidate_checker_sha256": "8ec66a6600d6c8744f19608a0b56423e363a970bcb1b76e59429187fcf001ffa",
+  "candidate_edition": "8de920731ede036a41ab85e3ec2c903ba52cea18b948403a77dcc659730f6080",
+  "contract_after": "In controlled tests of both editor contracts, negative, hypothetical, directionless, ambiguous bare-component and extra-constraint requests produced no movement command. A single explicit reference-text request retained its separate approval.",
+  "date": "2026-12-03",
+  "design_writes": 0,
+  "distribution": "separate locally signed qualification copy",
+  "gui": "The exact installed Schematic Editor process opened on the controlled owned copy. macOS reported a locked session before the first on-screen action. The prepared walkthrough is pending.",
+  "installed_entry_sha256": "ddca3a78a0b9aeec6847e3b62672e45c6802f382e2debbed475d631272e6feab",
+  "installed_worker": [
+    {
+      "case": "body",
+      "elapsed_s": 0.964,
+      "exit": 0,
+      "message": "Move the symbol body and edit its wires in KiCad\u2019s Schematic Editor. Use Resistor details here to check its marked value and pin connections.",
+      "snapshot_sha256": "cf741d3fee7cea6027c34bb2bace0d6eeb30a66ceb36cca4778e583f15c056b2",
+      "status": "unsupported"
+    },
+    {
+      "case": "current",
+      "elapsed_s": 1.822,
+      "exit": 0,
+      "message": "On the open sheet, R1 is marked \u201c4.7k\u201d. Pin 1 shares /VIN+ with J1 pin 1. Pin 2 shares /LED_A with D1 pin 2.",
+      "netlist_sha256": "7919f1b856c1caf067c12ca2e150072a8966a105d93177465e1b17c82a163f30",
+      "snapshot_sha256": "cf741d3fee7cea6027c34bb2bace0d6eeb30a66ceb36cca4778e583f15c056b2",
+      "status": "answered"
+    },
+    {
+      "case": "stale",
+      "elapsed_s": 0.922,
+      "exit": 65,
+      "message": "refused The reviewed data or design changed. Review the new request before sending.",
+      "status": "refused"
+    }
+  ],
+  "live_model_comparison_unchanged": {
+    "Haiku_attempts": 0,
+    "Sol_attempts": 1,
+    "known_cost_nano_usd": 1470000
+  },
+  "method": "Two phases through the installed Python 3.11 worker with a retained, genuine unsaved KiCad snapshot and controlled tool selections. The factual answer used a new stock KiCad netlist.",
+  "model_calls": 0,
+  "observed_before": [
+    "A wrong tool selection after \u201cDo not move the reference on R2 left by 0.25 mm\u201d yielded a left-move proposal.",
+    "A question about available clearance yielded a left-move proposal.",
+    "A move without a direction allowed the tool to choose left. These were proposals only, with no application."
+  ],
+  "prior_saved_marking": "2.7k",
+  "receipts": {
+    "gui_prelaunch_hold": "3fb4fe73244aa0c45268de0ea5d71531270e6448647dfc77e9b1be5753f0888e",
+    "installation": "75134acd807f9edfc61261efbe2469c3469fcd4f5bdb8982a3af29566ecbb1d7",
+    "installed_worker_readback": "c3f30859e70c7abbe5c82701139c1a974a507469413bc3177e17926464c00a98"
+  },
+  "schema": "copperpath.native-editor-decision-check/1",
+  "scope": "Two prospective native guard corrections and selected reference-text intent in the separate Mac qualification edition.",
+  "setup": "The first recursive copy request returned EINVAL before producing an app. A small native copy-on-write control passed, and one separate application was then staged and signed.",
+  "signed_host_manifest": "1817af18cd623b5a513b7aef25a0beb455d82b2096f0fa75d9c7d63df399f3fe",
+  "stock_kicad": "10.0.8",
+  "unchanged_native_modules": 2,
+  "unchanged_reference_edition": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61"
+}

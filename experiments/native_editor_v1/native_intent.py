@@ -609,6 +609,24 @@ def _gap_scope(text, selected, board_mentions):
     return action
 
 
+def _reference_move_request(text, reference, direction, quantity):
+    """Bind the model's suggestion to a single affirmative request about the selected label."""
+    name = re.escape(reference)
+    field = r'(?:reference(?: (?:text|field|label|designator))?|label|designator)'
+    target = (rf'(?:{name}(?:[’\']s)? {field}|selected|'
+              rf'(?:the |its )?(?:selected )?{field}(?: (?:of|on|for) {name})?)')
+    imperative = rf'(?:please )?(?:move|shift|nudge|slide) (?:only )?{target}'
+    where = rf'(?:(?:to|towards?) (?:the )?)?{re.escape(direction)}'
+    distance = re.escape(' '.join(quantity.split()))
+    motion = rf'(?:{where} (?:by )?{distance}|(?:by )?{distance} {where})'
+    request = (rf'(?:(?:can|could|would) you {imperative} {motion}[.!?]?'
+               rf'|(?:{imperative}|{target} should (?:sit|move|shift)) {motion}[.!]?)')
+    if not re.fullmatch(request, ' '.join(text.split()), re.I):
+        raise _RequirementQuestion('move', f'How should I move the reference text for {reference}? '
+                                   'Give one direction and distance, such as “Move the label left by 0.25 mm”. '
+                                   'The part and its wiring stay in place.')
+
+
 def _selected_command(op, args, selection, text, board_mentions=()):
     if op == GAP:
         if set(args) != {'net'} or args['net'] != selection['name']:
@@ -634,6 +652,7 @@ def _selected_command(op, args, selection, text, board_mentions=()):
     directions = set(re.findall(r'\b(left|right|up|down)\b', text.casefold()))
     if directions and directions != {args['direction']}:
         raise IntentError('The proposed direction differs from the request. Clarify the intended movement.')
+    _reference_move_request(text, selection['name'], args['direction'], quote)
     value = Decimal(mm[1])
     scale, limit = native_action._LIMITS[op]
     if not 0 < value * scale <= limit or value * scale != int(value * scale):
@@ -886,6 +905,15 @@ def _asks_about_resistor(text, offered):
 
 _PART_SUBJECT = (r'(?:(?:the|my|this|that|our|existing|selected|original|current)\s+)*'
                  r'(?:[A-Za-z]+[1-9][0-9]*|resistors?|components?|parts?)\b')
+_PHYSICAL_EDIT = re.compile(
+    r"(?:^\s*|[.!?]\s+)(?:(?:can|could|would) you\s+)?(?:please\s+)?"
+    r"(?:rewire\s+(?:(?:its|the|both|these)\s+)?(?:pins?|terminals?|connections?)\b"
+    r"|(?:move|shift|slide|relocate|pick up|reposition)\s+(?:(?:the|this|that|selected|whole|entire)\s+)*"
+    r"(?:symbol body|(?:part|component|resistor)\s+body|(?:part|component|resistor)\s+itself|"
+    r"[A-Za-z]+[1-9][0-9]*\s+itself|(?:whole|entire)\s+(?:part|symbol|resistor|component))\b)", re.I)
+_PRIOR_SCHEMATIC_EDIT = re.compile(
+    r'^\s*(?:I|we)\s+(?:(?:just|already|have)\s+)*(?:used|moved|changed|edited|rewired)\b'
+    r'[^.!?;]*\.\s+(?=(?:what|which|where)\b)', re.I)
 _KEEP_PART = re.compile(r'\b(?:keep(?:ing)?|leav(?:e|ing))\s+' + _PART_SUBJECT +
                         r'\s+(?:unchanged|untouched|alone|in place|as is)\b'
                         r'|\b(?:preserv(?:e|ing)|protect(?:ing)?|(?:without|avoid)\s+(?:changing|editing|moving|replacing|altering)'
@@ -1025,6 +1053,9 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
                       and args.get('reason') in ('current_limit', 'supply_range') and INDICATOR in facts['offered'])
     indicator_action = _KEEP_PART.sub(' ', text) if indicator_turn else text
     resistor_question = facts['editor'] == 'schematic' and _asks_about_resistor(indicator_action, resistor_offered)
+    # A report of the operator's earlier edit is context for a current read.
+    # Keep the complete message for identity, performance and mutation checks.
+    read_question = _PRIOR_SCHEMATIC_EDIT.sub('', text) if op == RESISTOR_INFO else text
     if op == ROUTE_FINDINGS and args:
         raise IntentError('Routing refusal inspection takes no arguments.')
     if op == RESISTOR_INFO and args:
@@ -1034,6 +1065,10 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
     check_subject = resistor_offered or _PART_REFERENCE.search(indicator_action) or _EXISTING_PART.search(indicator_action)
     if width_issue:
         status, pending, summary = 'clarification', width_issue.reason, str(width_issue)
+    elif op == RESISTOR_INFO and _PHYSICAL_EDIT.search(text):
+        status, pending, op, req = 'unsupported', 'operation', prior_op, dict(prior)
+        summary = ('Move the symbol body and edit its wires in KiCad’s Schematic Editor. '
+                   'Use Resistor details here to check its marked value and pin connections.')
     elif indicator_turn and check_subject and not _has_indicator_scope(indicator_action, facts, prior_op, previous):
         op, req = prior_op, dict(prior)
         status, pending = 'clarification', 'intent'
@@ -1044,7 +1079,7 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
             or (resistor_question and op == HANDOFF and not re.search(r'\b(?:candidate|preview|proposed)\b', text, re.I))
             or (op == RESISTOR_INFO and (not resistor_question or _REQUESTS_EDIT.search(text)
                                          or revises_circuit or re.search(r'\b(?:insert|install|swap|substitute|rewire|'
-                                                                         r'propos(?:ed|al)|candidate|preview)\b', text, re.I)))):
+                                                                         r'propos(?:ed|al)|candidate|preview)\b', read_question, re.I)))):
         op, req = prior_op, dict(prior)
         status, pending = 'clarification', 'intent'
         summary = ('Do you want to inspect the resistor on the sheet or change the circuit? '

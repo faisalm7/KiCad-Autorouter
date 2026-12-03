@@ -232,7 +232,7 @@ class NativeIntent(unittest.TestCase):
         with self.assertRaises(native.IntentError):
             native.receive(c, 'Rip up existing tracks and connect all nets.', 'check_selected_gap', dict(net='/SENSE'))
         m = editor('pcb', native.PCB_MOVE, {'kind':'reference','name':'R2'})
-        r = native.receive(m, 'R2 should sit 0.25 mm to the left.', 'check_reference_move',
+        r = native.receive(m, 'R2’s label should sit 0.25 mm to the left.', 'check_reference_move',
                            dict(reference='R2', direction='left', distance='0.25 mm'))
         self.assertEqual(r['command'], 'Move selected left by 0.25 mm')
         for request, distance, direction in [('Move R7 left by 0.25 mm','0.25 mm','left'),
@@ -370,6 +370,44 @@ class NativeIntent(unittest.TestCase):
         with self.assertRaises(native.IntentError):
             native.receive(ctx, self.text, 'inspect_selected_resistor', {}, inspect_resistor=lambda:reading,
                            local_resistor_read=True)
+
+    def test_move_tool_cannot_turn_a_question_or_prohibition_into_a_label_move(self):
+        for kind, operation in (('pcb', native.PCB_MOVE), ('schematic', native.SCH_MOVE)):
+            ctx = editor(kind, operation, {'kind':'reference','name':'R2'})
+            args = dict(reference='R2', direction='left', distance='0.25 mm')
+            for text in (
+                'Do not move the reference on R2 left by 0.25 mm.',
+                'How much space would R2 have if its reference were 0.25 mm to the left?',
+                'The label should sit 0.25 mm to the left?', 'R2 should move left by 0.25 mm?',
+                'Move the label by 0.25 mm.',
+                'R2 should sit 0.25 mm to the left.', 'Move R2 left by 0.25 mm.',
+                'Move the label left by 0.25 mm only if there is room for 0.5 mm clearance.',
+                'Move R2 left by 0.25 mm and rewire its pins.',
+                'Move R2’s label left by 0.25 mm or by 0.50 mm.',
+            ):
+                with self.subTest(text=text, editor=kind):
+                    decision = native.receive(ctx, text, 'check_reference_move', args)
+                    self.assertEqual((decision['status'], decision['command']), ('clarification', None))
+                    self.assertEqual(decision['parameters'], {})
+            for text in ('Could you nudge the reference text on R2 left by 0.25 mm?',
+                         'Slide R2’s label 0.25 mm to the left.', 'Move selected left by 0.25 mm'):
+                with self.subTest(text=text, editor=kind):
+                    decision = native.receive(ctx, text, 'check_reference_move', args)
+                    self.assertTrue(decision['requires_editor_approval'])
+                    self.assertEqual(decision['command'], 'Move selected left by 0.25 mm')
+
+    def test_explicit_body_and_wire_edit_is_unavailable_even_when_the_model_chooses_read(self):
+        ctx, reading = self.selected_resistor()
+        for text in ('Pick up R27 itself, shift the whole part one millimetre east, and rewire the pins.',
+                     'Please reposition the entire symbol body.', 'Could you rewire both terminals?'):
+            with self.subTest(text=text):
+                decision = native.receive(ctx, text, 'inspect_selected_resistor', {},
+                                          inspect_resistor=lambda: self.fail('Unrequested netlist read'))
+                self.assertEqual((decision['status'], decision['command']), ('unsupported', None))
+                self.assertIn('Schematic Editor', decision['summary'])
+        observed = native.receive(ctx, 'I used KiCad to move the body and rewire its pins. What value is marked on R27?',
+                                  'inspect_selected_resistor', {}, inspect_resistor=lambda: reading)
+        self.assertEqual(observed['parameters'], reading)
 
     def test_inspection_only_sheet_cannot_dispatch_a_model_selected_insertion(self):
         ctx, measurement = self.selected_resistor()
