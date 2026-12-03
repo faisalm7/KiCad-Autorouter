@@ -1,0 +1,116 @@
+{
+  "authorization": "Ordinary editor walkthrough on owned inputs. AI stayed off in each window.",
+  "date": "2026-12-03",
+  "design_edits": 0,
+  "edition": "9387d9a9ebd4a800a4852e3639c185f178e14268d1b402dd7a97931e4f96fc7c",
+  "engineering_jobs": 0,
+  "limits": [
+    "Software-operated windows. Human design effort and accessibility across machines are unmeasured.",
+    "The initial reference launch was held at load 12.12 against the limit of 8. It ran later under the ordinary admission policy. Admission waiting is separate from the per-window timings.",
+    "The rightward J1 action applies to the qualified reference in the bundled design. Other schematic labels have no qualified live move in this result.",
+    "The opening and selection changes did not change the calculation, transaction or model client. Earlier native engineering and model-study outcomes retain their original scope."
+  ],
+  "model_requests": 0,
+  "platform": "Apple silicon macOS, private KiCad 10.0.8 qualification installation",
+  "previous_edition": "a8b6510b02bd6bfc119c7331fedd3dc61ec89ce146548ff6eb6baf0d4e5c74f7",
+  "previous_finder_edition_reserved": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61",
+  "roles": {
+    "blank": {
+      "actions": [
+        "Open Copperpath Preview",
+        "Choose New schematic",
+        "Open Indicator\u2026",
+        "Cancel the form",
+        "Close the working sheet"
+      ],
+      "cancelled": true,
+      "initial_guidance": "Choose Indicator\u2026 to preview a power indicator for your working copy. If the sheet already has a resistor, select its body to see its value and connections.",
+      "initial_window_sha256": "6bd3be013f0e397415609523da99c703a52891fe895170a30d54cd8bf7f63384",
+      "manual_design_corrections": 0,
+      "ordinary_indicator_fields": {
+        "maximum_V": "5.25",
+        "maximum_mA": "2.00",
+        "minimum_V": "4.75"
+      },
+      "recorded_window": [
+        1160.0,
+        720.0
+      ],
+      "saved_inputs_sha256": {
+        "IndicatorPractice.kicad_pro": "0c68eb2f7c2a4b344d8018180ae2ad45e4cac120ff76f648329b6d82bab15f75",
+        "IndicatorPractice.kicad_sch": "a28e5cfe2853983613e4ef104001c3ae495e82f7e6b34e8505b3cd861dece97d"
+      },
+      "seconds_through_normal_close": 35.594,
+      "seconds_until_window_verified": 32.957,
+      "timing_note": "Includes recovery of the test observer after it checked for the window too early. The same editor process continued.",
+      "working_files_preserved": true
+    },
+    "reference": {
+      "actions": [
+        "Open Copperpath Preview",
+        "Choose Try the example",
+        "Enter an unsent draft",
+        "Select the J1 reference",
+        "Open Move controls\u2026",
+        "Click empty canvas",
+        "Close the working sheet"
+      ],
+      "clearing_selection_hides_control": true,
+      "guidance": "Choose Move controls\u2026 to preview moving the selected J1 reference text up to 0.5 mm to the right.",
+      "initial_guidance": "Choose Indicator\u2026 to preview a power indicator for your working copy. If the sheet already has a resistor, select its body to see its value and connections.",
+      "initial_window_sha256": "47c426230caa04555eabf15ce310c09f196a27157cc269ae5faa44eb19211516",
+      "manual_design_corrections": 0,
+      "move_options_opened": true,
+      "recorded_window": [
+        1160.0,
+        720.0
+      ],
+      "saved_inputs_sha256": {
+        "owned-placement-ordinary.kicad_pcb": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068",
+        "owned-placement-ordinary.kicad_pro": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+        "owned-placement-ordinary.kicad_sch": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c"
+      },
+      "seconds_through_normal_close": 9.42,
+      "seconds_until_window_verified": 4.249,
+      "selected_window_sha256": "282f5ee152941110c7ac8311a2d011b619a5755859c89f7acb3d209225021071",
+      "selection_control": "Move controls\u2026",
+      "unsent_message_preserved_after_deselect": true,
+      "working_files_preserved": true
+    },
+    "resistor": {
+      "actions": [
+        "Open the owned saved schematic with Copperpath",
+        "Select the R1 body",
+        "Click empty canvas",
+        "Close the working sheet"
+      ],
+      "clearing_selection_hides_control": true,
+      "external_original_preserved": true,
+      "guidance": "Choose Resistor details to read the selected resistor\u2019s value and pin connections.",
+      "initial_guidance": "Choose Indicator\u2026 to preview a power indicator for your working copy. If the sheet already has a resistor, select its body to see its value and connections.",
+      "initial_window_sha256": "635984a123a61abf64bce7277999c2f2a74dcdf1dfd43f00721a66e3784a6ff3",
+      "manual_design_corrections": 0,
+      "recorded_window": [
+        1160.0,
+        720.0
+      ],
+      "saved_inputs_sha256": {
+        "IndicatorPractice.kicad_pro": "781a799c796a20f03f283cb9f0cf8c1133cd921b163be32ea1e88abc8718c1fe",
+        "IndicatorPractice.kicad_sch": "d24ed568e0890e75728d658482d4da41a12dccbca44e5abda9b3d88074b104c0"
+      },
+      "seconds_through_normal_close": 5.728,
+      "seconds_until_window_verified": 2.728,
+      "selected_window_sha256": "79de2cab93234ca0e51852468f4cd14f3bfe59ac3e3e669106e4586001217f1f",
+      "selection_control": "Resistor details",
+      "working_files_preserved": true
+    }
+  },
+  "runtime_file_changes": {},
+  "runtime_files_verified": 42,
+  "schema": "copperpath.native-schematic-opening/1",
+  "signed_modules": {
+    "eeschema": "f7e9ba9822d12667a881d6bdbcfd43d01b8a523e11d9d2d7db6af5d594c2bffb",
+    "pcbnew": "b093e674a63ed8cd2c7b44daef7892d554d52d6d4e1d77819fc58df9a325e734"
+  },
+  "source": "b20b02f2c682dbf908d2c691da7696b80dc31dc6"
+}

@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Show relevant schematic actions beside the canvas.** The ordinary installed pane showed circuit creation on a blank sheet, a scoped label move for the bundled J1 reference, and inspection for the selected R1. Deselecting J1 collapsed the controls and kept the unsent text. [Three installed checks](evidence/native-schematic-opening-055.json)
+
 **Ground initial electrical requirements.** On the occupied example the installed conversation recovered only the operating rail independently present in the user's request. It asked for the current, retained all native findings and withheld insertion on an inspection-only request. Changed-sheet and conflicting-input controls must continue to withhold a preview. The live two-turn native acceptance remains open. [Question and checked preview](evidence/native-schematic-current-question-053.json)
 
 **Check a direct numeric answer locally.** In the installed pane, a complete current answer produced a freshly checked preview and offered explicit approval with zero provider requests. Changing a project notice expired its voltage across a later message. A general follow-up still offered separate consent. The first assistant turn used a recorded decision on an owned schematic. [Two installed workflows](evidence/native-local-current-answer-054.json)
