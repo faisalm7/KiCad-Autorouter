@@ -15,7 +15,7 @@ from pathlib import Path
 import re
 import stat
 
-from autorouter import drc_report, native_action, provenance, runner, sexpr
+from autorouter import drc_report, native_action, provenance, runner, schematic_classes, schematic_hierarchy, sexpr
 from experiments.native_editor_v1.schematic_check_worker import CLI_SHA256, SCHEMATIC_MODULE_SHA256
 from experiments.native_editor_v1.validation_sandbox import FONT_CONFIG, artwork_tool, with_read_denials
 
@@ -179,6 +179,45 @@ def _sources(project_files, board_name, before, candidate):
     return files
 
 
+class UnresolvedStockSymbol(native_action.SelectionRefusal):
+    def __init__(self, identifier, references=()):
+        self.identifier = identifier
+        assignment = f'"{identifier}"' if re.fullmatch(r'[A-Za-z0-9_.+:-]{1,90}', identifier) else 'the assigned symbol'
+        if references:
+            location = ', '.join(references[:2])
+            if len(references) > 2:
+                location += f' and {len(references) - 2} more'
+            guidance = f' for {location}. Check the symbol assignment in the source schematic, then reopen the project.'
+            if len(f'Cannot resolve {assignment}{guidance}') > 180:
+                assignment = 'the assigned symbol'
+        else:
+            guidance = ' in its installed library. Check the symbol assignment in KiCad.'
+        super().__init__(f'Cannot resolve {assignment}{guidance}')
+
+
+def _source_symbol_references(schematic, project, identifier):
+    """Name parts only when their displayed reference and active root-sheet instance agree."""
+    try:
+        path = '/' + schematic_classes._uuid(schematic_classes._single(schematic, 'uuid'))
+        parts = {}
+        for symbol in sexpr.children(schematic, 'symbol'):
+            library = schematic_classes._single(symbol, 'lib_id')
+            ref = schematic_classes._properties(symbol).get('Reference')
+            unit = schematic_classes._single(symbol, 'unit')
+            bindings = schematic_hierarchy._instance_paths(symbol, project, ('reference', 'unit'))
+            if (bindings != {path: {'reference': ref, 'unit': unit}} or not re.fullmatch(r'[1-9][0-9]*', unit)
+                    or (ref, unit) in parts):
+                return []
+            parts[ref, unit] = library
+        refs = {ref for (ref, _), lib in parts.items() if lib == identifier}
+        if (any(not ref or not re.fullmatch(r'[A-Za-z]{1,8}[1-9][0-9]{0,6}', ref) for ref in refs)
+                or any(ref in refs and lib != identifier for (ref, _), lib in parts.items())):
+            return []
+        return sorted(refs)
+    except ValueError:
+        return []
+
+
 def shipped_library_resolver(support, table, *, symbol_pins=None):
     """Open one pinned table for an inspection. Each requested part must resolve in stock resources."""
     directory, variable = {'fp-lib-table': ('footprints', 'KICAD10_FOOTPRINT_DIR'),
@@ -229,9 +268,7 @@ def shipped_library_resolver(support, table, *, symbol_pins=None):
                     names[sexpr.unquote(declaration[1])] += 1
                 symbol_names[relative] = names
             if symbol_names[relative][part] != 1:
-                assignment = f'"{identifier}"' if re.fullmatch(r'[A-Za-z0-9_.+:-]{1,90}', identifier) else 'the assigned symbol'
-                raise native_action.SelectionRefusal(
-                    f'Cannot resolve {assignment} in its installed library. Check the symbol assignment in KiCad.')
+                raise UnresolvedStockSymbol(identifier)
         return str(relative), path
     return raw, resolve
 
@@ -241,7 +278,7 @@ def shipped_library_files(support, table, identifiers, *, symbol_pins=None):
     return raw, dict(resolve(key) for key in sorted(set(identifiers)))
 
 
-def _resource_files(support, before, sheet):
+def _resource_files(support, before, sheet, project):
     """Bind the shipped global tables and the resources referenced by the admitted flat project."""
     board = sexpr.parse(before.decode('utf-8'))
     schematic = sexpr.parse(sheet.decode('utf-8'))
@@ -253,7 +290,13 @@ def _resource_files(support, before, sheet):
     tables, resources, pins = {}, {}, {}
     for table, identifiers in (('fp-lib-table', [row[1] for row in sexpr.children(board, 'footprint')]),
                                ('sym-lib-table', [node[1] for node in symbols])):
-        tables[table], resolved = shipped_library_files(support, table, identifiers, symbol_pins=pins)
+        try:
+            tables[table], resolved = shipped_library_files(support, table, identifiers, symbol_pins=pins)
+        except UnresolvedStockSymbol as error:
+            references = _source_symbol_references(schematic, project, error.identifier)
+            if not references:
+                raise
+            raise UnresolvedStockSymbol(error.identifier, references) from error
         resources.update(resolved)
     if len(resources) > 256 or sum(path.stat().st_size for path in resources.values()) > LIBRARY_SET_LIMIT:
         raise ValueError('The referenced symbol and footprint library inputs exceed this check.')
@@ -508,7 +551,7 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
     files = _sources(project_files, board_name, before, before if callable(candidate) else candidate)
     stem = Path(board_name).stem
     support = provenance.canonical(cli).parents[1] / 'SharedSupport'
-    tables, resources, lib_pins = _resource_files(support, before, files[stem + '.kicad_sch'])
+    tables, resources, lib_pins = _resource_files(support, before, files[stem + '.kicad_sch'], stem)
     common = dict(meta=dict(filename='kicad_common', version=5), api=dict(enable_server=False),
                   do_not_show_again=dict(data_collection_prompt=True, update_check_prompt=True),
                   system=dict(enable_sentry_reporting=False))

@@ -155,5 +155,43 @@
     "reason": "A project item needs an identifiable shipped KiCad library part.",
     "status": "refused"
   },
-  "inference_cost_usd": 0
+  "inference_cost_usd": 0,
+  "reference_guidance_049": {
+    "question": "Can ordinary Finish gaps name the affected root-sheet component and where to check its assignment?",
+    "edition": "8c9ec369b95bf76d52bc15474751056780ea74fe4e6f152b8d125ceec83cd81f",
+    "signed_host": "5c068f61e81e3fa2fd8424ca71d68944929fc81fa8821b0b2a5be8581b5ab249",
+    "changed_payload": {
+      "experiments/native_editor_v1/pcb_label_validation.py": "73412137a8f604f258f7a14065e3e4346ca0f7ce4661c0fce58f8d4fa8d204e3"
+    },
+    "payload_files_verified": 42,
+    "unchanged_frozen_pilot": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61",
+    "source": "Same owned negative input and active J1 pad on /SIG as the preceding walkthrough.",
+    "source_sha256": {
+      "IndicatorPractice.kicad_pcb": "b40c0b511fab7b3b90a0eb483b84364840928f8f2c176254dac6c7173c53944d",
+      "IndicatorPractice.kicad_pro": "afdcc96b61fac127cdf61865b7cea17a206b1cf58fd1f586a9c8438d362f0489",
+      "IndicatorPractice.kicad_sch": "7768ebb64fb68609bbe0bbf4525eb8727a510ab95f4ea1bffbc79ac3c6e7262a"
+    },
+    "choice": "Readiness guidance only. The positive preview and earlier refusal stand as recorded.",
+    "actions": [
+      "Select J1 pad 1 on /SIG",
+      "Finish gaps"
+    ],
+    "observed": [
+      "Routing refused",
+      "Cannot resolve \"Device:CopperpathAbsentSymbol\" for R1. Check the symbol assignment in the source schematic, then reopen the project."
+    ],
+    "seconds_from_launch_to_click": 4.887,
+    "seconds_from_click_to_observation": 1.508,
+    "seconds_from_launch_to_normal_close": 48.904,
+    "capture_sha256": "e793c0c42f062df7e2515aaf89c4910e1db99cb267c456d2a8b0ae2104056b19",
+    "ordinary_engineering_jobs": 1,
+    "native_drc_started": false,
+    "apply_available": false,
+    "provider_requests": 0,
+    "manual_design_corrections": 0,
+    "source_files_preserved": true,
+    "automated_operator": true,
+    "limitations": "Room for two references and a remaining count. If the active root-sheet identity, reference or unit cannot be verified, only the general symbol explanation is shown. The ordinary controls were observed on one owned Mac example.",
+    "measurement_note": "The initial capture expected a title without KiCad’s Read Only marker. The same open protected project, finished job and visible refusal were independently verified before capture and normal close. Whole-session time includes this test-driver delay."
+  }
 }

@@ -465,6 +465,34 @@ class LabelReports(unittest.TestCase):
         self.run_check()
         self.assertEqual(len(self.calls), 2)
 
+    def test_missing_stock_symbol_names_only_verified_active_sheet_references(self):
+        root = '02000000-0000-0000-0000-000000000002'
+        row = (f'(symbol (lib_id "Device:Absent") (unit 1) (property "Reference" "R1") '
+               f'(instances (project "Board" (path "/{root}" (reference "R1") (unit 1)))))')
+        multiple = row + row.replace('R1', 'R2') + row.replace('R1', 'R3')
+        generic = 'Cannot resolve "Device:Absent" in its installed library. Check the symbol assignment in KiCad.'
+        for label, symbols, location in (
+                ('one part', row, 'R1'),
+                ('several parts', multiple, 'R1, R2 and 1 more'),
+                ('wrong project', row.replace('"Board"', '"Other"'), None),
+                ('wrong sheet', row.replace('/' + root, '/' + root[::-1]), None),
+                ('reference disagreement', row.replace('(reference "R1")', '(reference "R2")'), None),
+                ('unit disagreement', row.replace('(unit 1)', '(unit 2)', 1), None),
+                ('duplicated instance', row + row, None),
+                ('same reference on a different part', row + row.replace(':Absent', ':R').replace('(unit 1)', '(unit 2)'), None),
+                ('non-reference text', row.replace('R1', 'show other designs'), None)):
+            with self.subTest(label=label):
+                self.project['Board.kicad_sch'] = f'(kicad_sch (uuid "{root}") {symbols})'.encode()
+                with self.assertRaises(native_action.SelectionRefusal) as refusal:
+                    self.run_check()
+                message = installed_worker.refusal_message(refusal.exception)
+                if location:
+                    self.assertEqual(message, f'Cannot resolve "Device:Absent" for {location}. '
+                                              'Check the symbol assignment in the source schematic, then reopen the project.')
+                else:
+                    self.assertEqual(message, generic)
+                self.assertEqual(self.calls, [])
+
     def test_expired_deadline_and_stale_callback_leave_no_accepted_result(self):
         with self.assertRaisesRegex(ValueError, 'inputs changed'):
             self.run_check(current=lambda: False)
