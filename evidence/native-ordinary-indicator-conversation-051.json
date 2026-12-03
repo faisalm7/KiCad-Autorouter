@@ -1,0 +1,254 @@
+{
+  "after_discard": {
+    "edit_available": false,
+    "provider_and_engineering_requests": 0,
+    "reason": "The earlier check is unavailable for this sheet. In Indicator, confirm the supply range and current ceiling, then choose Preview circuit. You can also state both in a new message."
+  },
+  "all_three_candidates": {
+    "application_requires_separate_approval": true,
+    "nets": 7,
+    "new_pins_matched_to_pads": 6,
+    "preserved_original_net_groups": 4,
+    "project_disabled_erc_checks": 4,
+    "source_and_candidate_native_reports_read_back": 12,
+    "terminals": 14,
+    "unchanged_erc_errors": 0,
+    "unchanged_erc_exclusions": 0,
+    "unchanged_erc_warnings": 12
+  },
+  "api_attempts": 0,
+  "api_cost_usd": 0,
+  "before": "Previously the ordinary Indicator preview was lost when Ask AI was enabled. The checker asked for both limits again on a current-only revision. Reproduced from the prior native receipt without repeating the prior walkthrough.",
+  "edition_sha256": "959a0ee1770740800f448f2ee98ce3a6a72357cf0e68b196bec326cd51a769d0",
+  "edits_applied": 0,
+  "followup": {
+    "controlled_choice": {
+      "arguments": {},
+      "tool": "inspect_checked_indicator"
+    },
+    "edit_available": false,
+    "message": "What was the calculated current margin in the checked preview?",
+    "new_engineering_jobs": 0,
+    "operator_seconds": {
+      "offline_confirmation_through_answer": 0.643,
+      "request_through_local_preparation": 2.336,
+      "review_and_confirm_offline_dialog": 0.314
+    },
+    "preceding_form_ceiling_ua": 1700,
+    "previous_assistant_ceiling_ua": 1800,
+    "verified_answer": "The proposed series resistor is 3.3 kΩ ±1%. The calculated upper bound is 1.607 mA, at least 93 µA below your 1.7 mA limit."
+  },
+  "frozen_pilot_edition_sha256": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61",
+  "host_manifest_sha256": "1f1465c35921a8f67a6fdfbf61492329c64c9ebaf72b1cdfc90c9ad616c40972",
+  "installed_native_modules_sha256": {
+    "eeschema": "885e398cc9ea7256ef0e4636d1069ba3d1e10cced46d619ce3119029d6e5fbf0",
+    "pcbnew": "e02d67fa8317b71ea4b43c665e9d9654ac466906b49a3ea4168fec20eee43aa4"
+  },
+  "installed_workers_sha256": {
+    "experiments/native_editor_v1/assistant_job.py": "8e2b21dba228a0c73816bf2a20d4da34e9b40c7ea7ca6908d6abf4d02f6f98d9",
+    "experiments/native_editor_v1/native_intent.py": "cfc8654551b5401eb64d016f6f35535c6619d329b985fdbd0f972e7f4d28a4c0"
+  },
+  "limitations": [
+    "This walkthrough ended at review and Discard. Native application, Undo/Redo and separate delivery have earlier, separately recorded qualifications.",
+    "Transfer to the occupied PCB is still held on original library assignments for six parts.",
+    "Human usability, hardware performance of the proposed circuit and live model interpretation in this installed journey remain unmeasured."
+  ],
+  "matching_live_sheet_readbacks": 9,
+  "model_decisions": "Two predeclared controlled choices. No provider or on-device inference.",
+  "opening_sheet": {
+    "existing_nets": 4,
+    "existing_terminals": 8
+  },
+  "operator": "Software operating ordinary controls through the owned editor window at 1160 × 720.",
+  "original_pcb_project_and_schematic_preserved": true,
+  "previews": [
+    {
+      "candidate_sha256": "decdc0c40b9a034b35c682367260c1a938aa368155dabed26be22c895c438cf1",
+      "ceiling_ua": 2000,
+      "maximum_mv": 5250,
+      "minimum_margin_ua": 35,
+      "minimum_mv": 4750,
+      "native_reports_sha256": {
+        "candidate": {
+          "erc": "96d4bc899a055310ad3e51777320b6f965b484d81d7abf313f2fdecbc94617cd",
+          "netlist": "f3f6b2e5f0a25945fda32316f1fb566a9a87eb94093d3e003dba53a38a3bfc86"
+        },
+        "source": {
+          "erc": "3ab3165fe3bc2cc38f6be6b45632824a92ad9c5f79b58d6560b5d689a9aba56c",
+          "netlist": "d263462c02a0316d4f8f5c63fef455e2cbb6f3f66b51b2024059a4db387af598"
+        }
+      },
+      "receipt_sha256": "8a6183fe01e4bf32e6223b8fcaafea09ad585714cb2b639a93e14e361b82df17",
+      "resistor_ohms": 2700,
+      "role": "ordinary",
+      "upper_current_ua": 1965
+    },
+    {
+      "candidate_sha256": "a66c6363dd43f8257f166b4637e389a286cfefeea314aaad41b78f849ef02f5f",
+      "ceiling_ua": 1800,
+      "maximum_mv": 5250,
+      "minimum_margin_ua": 193,
+      "minimum_mv": 4750,
+      "native_reports_sha256": {
+        "candidate": {
+          "erc": "2ff2d55f538bcd880b548420c2ba20cf3808da85c96f39ae1184f36ae15b4454",
+          "netlist": "e2c01badd886d2c7a7e6b7a83bb814553303b731ce0d1f63d1a6a8803744d958"
+        },
+        "source": {
+          "erc": "db7ed6caa40da51d2652a0cf5c3710265d2d69efdf5a7840f12f80923ad14595",
+          "netlist": "bffa60d305acc050f4ca101846da4b9c497207135d31593d864cdce877010d00"
+        }
+      },
+      "receipt_sha256": "042ff57af6946bb574bb7de15f7aa97371c099b446b4867a05a88b8672e27d5a",
+      "resistor_ohms": 3300,
+      "role": "revised",
+      "upper_current_ua": 1607
+    },
+    {
+      "candidate_sha256": "ca1d8ccb49d5354122325f6e4bbfc0d9bbe4fd0fb4cd782fa61c3b181053aa22",
+      "ceiling_ua": 1700,
+      "maximum_mv": 5250,
+      "minimum_margin_ua": 93,
+      "minimum_mv": 4750,
+      "native_reports_sha256": {
+        "candidate": {
+          "erc": "39ae62f62b42564eca71247851c9ccfdc8f94a7e2d7ce0555b7accd4f73fc111",
+          "netlist": "62efcf745b8f596130ae0634b75929d3629fafba9435c545135306beb08017b7"
+        },
+        "source": {
+          "erc": "1d79ccaf69369ed37f7eb13505b313121de42c20d5dac8c38390d235ccc9853f",
+          "netlist": "8d8b85388a1f99db2cf82acc7677b689c03faec9dd0968fd793c0562b9e1457e"
+        }
+      },
+      "receipt_sha256": "562c5960a98f717ebbeea887a10e2431b76bdf654a45695f11220534263a4b9f",
+      "resistor_ohms": 3300,
+      "role": "replacement",
+      "upper_current_ua": 1607
+    }
+  ],
+  "revised_screen_sha256": "9b7c55cc89c4e9a1a3ef3900081f7a199a642f0a3a4ad5da9fb33b5026d5eb3e",
+  "revision": {
+    "controlled_choice": {
+      "arguments": {
+        "current": "1.8 mA",
+        "supply": null
+      },
+      "tool": "check_indicator"
+    },
+    "message": "Keep the supply limits we checked. Please cap the current at 1.8 mA.",
+    "operator_seconds": {
+      "offline_confirmation_through_checked_preview": 4.716,
+      "request_through_local_preparation": 2.414,
+      "review_and_confirm_offline_dialog": 0.375
+    },
+    "prior_model_turns": 0,
+    "result": "Controlled reply · Change the current ceiling from 2 to 1.8 mA. Keep the checked 4.75–5.25 V supply. The proposed resistor is 3.3 kΩ. R1 in the preview is 3.3 kΩ ±1%. The calculated upper bound is 1.607 mA, at least 193 µA below your 1.8 mA limit. 7 nets · 14 terminals · 0 errors · 12 warnings · 0 exclusions · 4 ERC checks disabled in project. All six pins match footprint pads. PCB transfer is held. Check the original libraries for 6 existing parts.",
+    "review": "Inspected the open schematic. 6 symbols, 0 wires. The previous checked preview used 2700 Ω with an upper current bound of 1.965 mA. KiCad verified 8 → 14 terminals. ERC retained 0 errors, 12 warnings and 0 exclusions. The project ignores 4 ERC checks. A revision needs a new preview."
+  },
+  "scope": "Installed qualification edition of the KiCad 10.0.8 Schematic Editor on one Apple silicon Mac. One occupied, owned sheet with six existing connectors. Both conversational tool choices were controlled.",
+  "source_commit": "abf24c758395043b8bbbe5f8f88a1b808facadfd",
+  "timing": {
+    "includes": "Window automation and assertions. Open-to-close also includes session verification and evidence collection.",
+    "seconds_from_open_to_normal_close": 35.047,
+    "seconds_in_task_steps": 24.073,
+    "steps": {
+      "discarded": {
+        "actions": [
+          "Discard"
+        ],
+        "seconds": 0.167,
+        "verification_only": false,
+        "waits": [
+          {
+            "seconds": 0.01,
+            "until": "Discarded"
+          }
+        ]
+      },
+      "enabled": {
+        "actions": [
+          "Enable offline assistant"
+        ],
+        "seconds": 0.272,
+        "verification_only": false,
+        "waits": []
+      },
+      "margin": {
+        "actions": [
+          "Enter margin question",
+          "Send for local preparation",
+          "Review request…",
+          "Use controlled reply"
+        ],
+        "seconds": 3.467,
+        "verification_only": false,
+        "waits": [
+          {
+            "seconds": 0.633,
+            "until": "Checked preview calculation"
+          }
+        ]
+      },
+      "ordinary": {
+        "actions": [
+          "Open Indicator…",
+          "Preview circuit"
+        ],
+        "seconds": 4.968,
+        "verification_only": false,
+        "waits": [
+          {
+            "seconds": 4.44,
+            "until": "Preview on the sheet"
+          }
+        ]
+      },
+      "refused": {
+        "actions": [
+          "Enter the same revision",
+          "Send for local preparation"
+        ],
+        "seconds": 2.597,
+        "verification_only": false,
+        "waits": [
+          {
+            "seconds": 0.567,
+            "until": "Request needs attention"
+          }
+        ]
+      },
+      "replacement": {
+        "actions": [
+          "Open Indicator…",
+          "Change only current ceiling to 1.70 mA",
+          "Preview circuit"
+        ],
+        "seconds": 4.917,
+        "verification_only": false,
+        "waits": [
+          {
+            "seconds": 4.028,
+            "until": "at least 93 µA"
+          }
+        ]
+      },
+      "revised": {
+        "actions": [
+          "Enter current-only revision",
+          "Send for local preparation",
+          "Review request…",
+          "Use controlled reply"
+        ],
+        "seconds": 7.685,
+        "verification_only": false,
+        "waits": [
+          {
+            "seconds": 4.691,
+            "until": "1.607 mA"
+          }
+        ]
+      }
+    },
+    "task_operations": 17
+  }
+}
