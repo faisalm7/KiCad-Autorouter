@@ -98,7 +98,7 @@ def previous_review(session, link, identity, pins, *, read_handoff=None):
     pins[turn_file] = (64*1024,turn_link['sha256'])
     decision = turn['decision']
     conversation = decision['conversation']
-    question = (link.get('reply_to_question') is True and decision['status'] == 'clarification'
+    question = (decision['status'] == 'clarification'
                 and decision['operation'] == native_intent.INDICATOR and conversation['pending_reason'] == 'current_limit')
     if 'engineering' not in link and not question:
         return conversation, None, False
@@ -111,7 +111,11 @@ def previous_review(session, link, identity, pins, *, read_handoff=None):
                 or earlier['revision_sha256'] != turn['snapshot_sha256']):
             raise ValueError(PREVIEW_MISMATCH)
         if 'engineering' not in link:
-            return conversation, None, earlier == identity
+            if earlier != identity:
+                # The question's supply belonged to the sheet on which it was read.
+                # An explicitly worded new ceiling cannot confirm a stale rail either.
+                conversation = dict(conversation, requirements={}, pending_reason='supply_range')
+            return conversation, None, earlier == identity and link.get('reply_to_question') is True
         if (earlier['operation'] != native_intent.INDICATOR or decision['operation'] != earlier['operation']
                 or decision['schema'] != native_intent.SCHEMA or decision['status'] != 'proposed'
                 or decision['requires_editor_approval'] is not True):

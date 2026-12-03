@@ -32,6 +32,55 @@ class NativeIntent(unittest.TestCase):
     def indicator(self, text=None, args=None, previous=None):
         return native.receive(self.ctx, text or self.text, 'check_indicator', self.args if args is None else args, previous)
 
+    def test_rejected_voltage_quote_can_only_recover_an_independent_user_question(self):
+        formatted = dict(supply='{"min": "4.75 V", "max": "5.25 V"}', current=None)
+        for request in ("I'd like a red indicator on my 4.75 to 5.25 V supply. I haven't picked the current ceiling.",
+                        'Design a red indicator. Our rail spans 4750 through 5250 mV.'):
+            with self.subTest(request=request):
+                result = self.indicator(request, formatted)
+                self.assertEqual((result['status'], result['conversation']['pending_reason'], result['requirements']),
+                                 ('clarification', 'current_limit', dict(min_mv=4750, max_mv=5250)))
+                self.assertEqual((result['command'], result['parameters']), (None, {}))
+                self.assertIn('4.75–5.25 V', result['summary'])
+                self.assertEqual(result['summary'].count('?'), 1)
+                self.assertTrue(any('your message' in fact for fact in result['facts']))
+        for request in ('Add a red indicator. Its forward voltage is 4.75 to 5.25 V.',
+                        'Design a red indicator. Hypothetically, my supply is 4.75 to 5.25 V.',
+                        'Design a red indicator. For example, it runs on a 4.75 to 5.25 V supply.',
+                        'Design a red indicator. My supply is 4.75 to 5.25 V. Its actual limits are still undecided.',
+                        'Design a red indicator. My rail is 4.75 to 5.25 V. That was the old one.',
+                        'Add a red indicator on a 4.75 to 5.25 V rail or a 5 to 6 V supply.',
+                        'The red indicator uses a 4.75 to 5.25 V supply.',
+                        'Add a red indicator on a 4.75 to 5.25 V rail at most 2 mA.'):
+            with self.subTest(request=request), self.assertRaises(native.IndicatorQuantityError):
+                self.indicator(request, formatted)
+        for bad in ('4.8 to 5.25 V', '4.75 to 5.25 V and 12 V', 'a voltage', 5,
+                    {'min':'4.75 V', 'max':'5.25 V'}):
+            with self.subTest(field=bad), self.assertRaises(native.IntentError):
+                self.indicator('Add a red indicator. Our supply is 4750 to 5250 mV.', dict(supply=bad, current=None))
+        with self.assertRaises(native.IndicatorQuantityError):
+            self.indicator('Add a red indicator on my 12 to 24 V rail.', dict(supply='12 V – 24 V', current=None))
+
+    def test_inspection_only_discussion_cannot_seed_circuit_work_without_a_selection(self):
+        for hold in ('Read only.', 'Inspection only.', 'Please just read it.', 'Do not insert anything.',
+                     'Leave the sheet unchanged.', 'Please do not add a red indicator.'):
+            for name, args in (('check_indicator',dict(supply='4.75 to 5.25 V',current='2 mA')),
+                               ('clarify_native_request',dict(reason='current_limit'))):
+                with self.subTest(hold=hold, tool=name):
+                    text = hold + ' The red indicator is on 4.75 to 5.25 V with a 2 mA maximum.'
+                    result = native.receive(self.ctx, text, name, args)
+                    self.assertEqual((result['command'], result['parameters'], result['requirements']), (None, {}, {}))
+                    self.assertEqual((result['conversation']['operation'], result['conversation']['pending_reason']),
+                                     (None, 'protection'))
+                    self.assertIn('inspection only', result['summary'])
+                    next_turn = self.indicator('1.8 mA', dict(supply=None, current='1.8 mA'), result['conversation'])
+                    self.assertIsNone(next_turn['command'])
+        for fact in ('There are no components on the blank sheet.', 'There is no indicator yet.',
+                     'The component datasheet is a read-only file.'):
+            request = fact + ' Add a red indicator on my 4.75 to 5.25 V supply, with a 2 mA maximum.'
+            self.assertEqual(self.indicator(request, dict(supply='4.75 to 5.25 V', current='2 mA'))['command'],
+                             'Indicator 4750 5250 2000')
+
     def test_new_form_owns_its_selection_while_prior_model_count_and_holds_survive(self):
         selected = dict(self.ctx,selection={'kind':'reference','name':'J1'})
         prior = native.receive(selected,self.text,'check_indicator',self.args)['conversation']
@@ -1496,6 +1545,30 @@ class ControlledAssistantJob(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'does not match'):
             self.step('prepare', '1.8 mA', previous=adjacent)
         self.assertFalse((self.root/'assistant-ledgers').exists())
+
+    def test_recovered_current_question_discards_its_rail_on_a_changed_sheet(self):
+        first = "I'd like a red indicator on my 4.75 to 5.25 V supply. What do you need?"
+        reply = 'Set the ceiling to 1.8 mA.'
+        (self.root/'controlled-replies.json').write_text(json.dumps([
+            dict(tool='check_indicator', arguments=dict(supply='4750 through 5250 mV', current=None)),
+            dict(tool='check_indicator', arguments=dict(supply=None, current='1.8 mA'))]))
+        prep, _ = self.step('prepare', first)
+        sent, question = self.step('send', first, prep=prep)
+        self.assertEqual(question['decision']['conversation']['pending_reason'], 'current_limit')
+        changed = self.board.replace(b'MARKER', b'EDITED')
+        self.assertNotEqual(changed, self.board)
+        for previous, sheet, valid in ((dict(sent, reply_to_question=True), self.board, True),
+                                       (dict(sent, reply_to_question=True), changed, False), (sent, changed, False)):
+            with self.subTest(current=valid, link=previous):
+                prepared, _ = self.step('prepare', reply, previous=previous, snapshot=sheet)
+                _, result = self.step('send', reply, previous=previous, prep=prepared, snapshot=sheet)
+                decision = result['decision']
+                if valid:
+                    self.assertEqual(decision['command'], 'Indicator 4750 5250 1800')
+                else:
+                    self.assertIsNone(decision['command'])
+                    self.assertNotIn('min_mv', decision['requirements'])
+                    self.assertEqual(decision['conversation']['pending_reason'], 'supply_range')
 
     def test_real_prepare_send_followup_and_refusals_on_changed_context(self):
         prep, offered = self.step('prepare',self.first)

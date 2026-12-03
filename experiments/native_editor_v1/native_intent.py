@@ -654,6 +654,14 @@ def _current_revision_clause(text, supply, prior, checked):
                                'state the new supply range and current ceiling separately.')
 
 
+def _supply_pairs(text):
+    ranges = _ranges(text)
+    if ranges:
+        return ranges
+    explicit = [_scaled(x, u, voltage=True) for x, u in _VOLTAGE.findall(text)]
+    return [tuple(explicit)] if len(explicit) == 2 else []
+
+
 def _electrical(text, args, prior, *, answering_limit=False, current_clause=None, disputed_supply=False):
     if set(args) != {'supply', 'current'}:
         raise IntentError('Only the quoted supply range and maximum steady-state current can be considered.')
@@ -670,10 +678,7 @@ def _electrical(text, args, prior, *, answering_limit=False, current_clause=None
         raise _RequirementQuestion('intent', 'You asked to preserve the supply and mentioned a different or incomplete range. '
                                    'Should I keep the previous supply range for this preview?')
     if s is not None:
-        values = _ranges(s)
-        if not values:
-            explicit = [_scaled(x, u, voltage=True) for x, u in _VOLTAGE.findall(s)]
-            values = [tuple(explicit)] if len(explicit) == 2 else []
+        values = _supply_pairs(s)
         if len(values) != 1 or values[0][0] > values[0][1]:
             raise _RequirementQuestion('supply_range', QUESTIONS['supply_range'])
         low, high = values[0]
@@ -1160,11 +1165,21 @@ _KEEP_PART = re.compile(r'\b(?:keep(?:ing)?|leav(?:e|ing))\s+' + _PART_SUBJECT +
                         r'\s+(?:unchanged|untouched|alone|in place|as is)\b'
                         r'|\b(?:preserv(?:e|ing)|protect(?:ing)?|(?:without|avoid)\s+(?:changing|editing|moving|replacing|altering)'
                         r'|(?:do not|don.t|never)\s+(?:change|modify|edit|move|replace|alter))\s+' + _PART_SUBJECT, re.I)
-_ADD_INDICATOR = re.compile(r'\b(add|insert|create|build|design|draw|give|make|need|want)\b'
+_ADD_INDICATOR = re.compile(r"\b(add|insert|create|build|design|draw|give|make|need|want|I(?:['’]d| would) like)\b"
                             r'((?:(?!\b(?:to|into|for|with|using|and|or|but|instead)\b)[^;!?]){0,64}?)'
                             r'\b(?:indicator|(?:power[- ](?:present|on)|status|pilot)\s+light)\b', re.I)
-_EXISTING_PART = re.compile(r'\b(?:existing|selected|original|fitted|this|that|my|our)\s+'
-                            r'(?:part|component|resistor|indicator|circuit|one)\b|\bthe (?:part|component|resistor)\b', re.I)
+_EXISTING_PART = re.compile(r'(?:\b(?:existing|selected|original|fitted|this|that|my|our)\s+'
+                            r'(?:part|component|resistor|indicator|circuit|one)|\bthe (?:part|component|resistor))'
+                            r'\b(?!\s+data\s*sheet\b)', re.I)
+_INSPECTION_ONLY = re.compile(
+    r'\bread[- ]only(?=\s*[,;:.!?]|\s*$|\s+(?:please|inspection|mode|request)\b)|'
+    r'\b(?:inspection only|(?:just|only) (?:read|inspect) (?:it|this|the (?:sheet|design))|'
+    r'leave (?:everything|the (?:(?:entire|whole) )?(?:sheet|design)) unchanged|'
+    r"(?:do not|don['’]t|never) (?:insert|add|edit|change) anything)\b|"
+    r'\b(?:not|don.t|never|avoid|without|instead of|rather than)\b[^\d,.;!?]{0,36}'
+    r'\b(?:add(?:ing)?|insert(?:ing)?|creat(?:e|ing)|build(?:ing)?|design(?:ing)?|new indicator)\b|'
+    r'(?:^|[;.!?])\s*(?:please\s+)?no (?:new |additional |extra )?'
+    r'(?:circuits?|indicators?|additions?|parts?|components?|changes|edits)(?=\s*[,;.!?]|\s*$)', re.I)
 
 
 def _has_indicator_scope(action, facts, prior_op, pending):
@@ -1174,12 +1189,8 @@ def _has_indicator_scope(action, facts, prior_op, pending):
             r'\s+(?:it|this|that|(?:\w+\s+){0,3}(?:part|component|resistor))\b|\bits (?:resistance|value)\b',
             action, re.I)):
         return False
-    if re.search(r'\b(?:not|don.t|never|avoid|without|instead of|rather than)\b[^\d,.;!?]{0,36}'
-                 r'\b(?:add(?:ing)?|insert(?:ing)?|creat(?:e|ing)|build(?:ing)?|design(?:ing)?|new indicator)\b'
-                 r'|\b(?:no|not)\s+(?:new|separate|second|other|additional|another|extra)?\s*'
-                 r'(?:circuit|indicator|addition|parts?|components?|changes?|edits?)\b'
-                 r'|\b(?:read[- ]only|inspection only|leave (?:everything|the (?:(?:entire|whole) )?(?:sheet|design)) unchanged)\b'
-                 r'|\b(?:don.t|never|do not)\s+(?:change|revise|alter|edit)\s+(?:it|that|the (?:proposal|circuit))\b'
+    if _INSPECTION_ONLY.search(action) or re.search(
+                 r'\b(?:don.t|never|do not)\s+(?:change|revise|alter|edit)\s+(?:it|that|the (?:proposal|circuit))\b'
                  r'|\b(?:not|don.t|never|avoid|without)\s*(?:[,;.!?]|$)',
                  action, re.I):
         return False
@@ -1198,6 +1209,39 @@ def _has_indicator_scope(action, facts, prior_op, pending):
     revises_checked = re.search(r'\b(?:revise|tighten|reduce|increase|raise|lower|set|change|switch|use|limit|cap)\b',
                                 action, re.I)
     return bool(checked and revises_checked and (_CURRENT.search(action) or _VOLTAGE.search(action)))
+
+
+def _user_rail_after_bad_quote(text, args, facts):
+    """Read only an affirmative supply in the user's message. A failed quote can lead only to a question."""
+    field = args.get('supply')
+    if (set(args) != {'supply', 'current'} or args['current'] is not None or type(field) is not str
+            or not 0 < len(field) <= 240 or _CURRENT.search(text) or _INSPECTION_ONLY.search(text)
+            or not _has_indicator_scope(text, facts, None, None)):
+        return None
+    rail = _partial(text, {}, 'current_limit')
+    if not rail or not 4750 <= rail['min_mv'] <= rail['max_mv'] <= 5250:
+        return None
+    # Attribute the range to an operating supply. A component rating or an example
+    # is not sufficient. Keep commas inside the sentence so qualifiers survive.
+    marked = _RANGE.sub('\x00', _TOLERANCE.sub('\x00', text))
+    sentences = [part.strip() for part in re.split(r'[;!?\n]|\.(?=\s|$)', marked)]
+    sentence, = (part for part in sentences if '\x00' in part)
+    for part in sentences:
+        if re.fullmatch(r"(?:I|we) (?:have not|haven['’]t) (?:yet )?(?:picked|chosen|set|decided on) "
+                        r'(?:the |a |our |my )?(?:steady[- ]state )?current (?:limit|ceiling)(?: yet)?', part, re.I):
+            continue
+        if (_SUPPLY_IN_DOUBT.search(part) or re.search(
+                r'\b(?:might|could|perhaps|maybe|hypothetically|assum\w*|rated|rating|forward|old|uncertain)\b', part, re.I)):
+            return None
+    if not re.search(r'\x00\s+(?:supply|rail)\b|\b(?:supply|rail)(?: (?:range|voltage))?'
+                     r'(?: (?:is|of|from|spans|runs|between)){0,2}\s+\x00', sentence, re.I):
+        return None
+    # Equality can disqualify a mismatched model field. It never supplies values
+    # to the next turn, even when the provider returned a stringified object.
+    endpoints = (rail['min_mv'], rail['max_mv'])
+    if _supply_pairs(field) != [endpoints] or _other_voltages(field) - set(endpoints):
+        return None
+    return rail
 
 
 def _resistor_observations(row, ref):
@@ -1442,6 +1486,16 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
                       if revising_current and not disputed_supply else None)
             req = _electrical(text, electrical_args, req, answering_limit=answering_limit,
                               current_clause=clause, disputed_supply=disputed_supply)
+        except IndicatorQuantityError:
+            retained = (_user_rail_after_bad_quote(text, electrical_args, facts)
+                        if previous is None and prior_op is None and not disputed_supply else None)
+            if not retained:
+                raise
+            req = retained
+            display.append('Copperpath read the supply directly from your message after it could not verify the assistant’s quotation.')
+            question = _RequirementQuestion('current_limit',
+                    f'Your message specifies a {req["min_mv"]/1000:g}–{req["max_mv"]/1000:g} V supply. '
+                    + QUESTIONS['current_limit'])
         except _RequirementQuestion as error:
             if not revising_current:
                 req = _partial(text, req, error.reason)
@@ -1623,7 +1677,11 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
                 pending, summary = question.reason, str(question)
     # Resolve the user's voltage statement after validating the original tool call.
     # Reading a previously checked calculation does not choose a new operating rail.
-    if disputed_supply and not (op == CHECKED_INDICATOR and status == 'answered'):
+    if indicator_turn and _INSPECTION_ONLY.search(indicator_action):
+        op, req, status, pending, params, command = prior_op, dict(prior), 'clarification', 'protection', {}, None
+        summary = ('You asked for inspection only. What would you like to check? '
+                   'Select a resistor and choose Resistor details to see its marked value and connections.')
+    elif disputed_supply and not (op == CHECKED_INDICATOR and status == 'answered'):
         op, status, pending, params, command = INDICATOR, 'clarification', 'supply_range', {}, None
         remaining = {k: v for k, v in prior.items() if k == 'max_ua'}
         req = _partial(text, remaining, pending)
