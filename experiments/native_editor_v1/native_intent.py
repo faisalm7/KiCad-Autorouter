@@ -664,6 +664,16 @@ _SHOWN_WIDTH = re.compile(r'\b(?:(?:trace|track)\s+)?width\s+(?:(?:that|which)\s
                           r'\b(?:that\s+|the\s+(?:(?:previously|just)\s+)?(?:measured|reported|shown)\s+)'
                           r'(?:(?:measured|reported|shown|trace|track)\s+)*width\b|'
                           r'\bwidth\b[^;.!?]{0,80}\b(?:last|previous|earlier)\s+(?:inspection|reading|measurement)\b', re.I)
+_WIDTH_CONDITION = re.compile(r'\b(?:if|when|unless|otherwise|else|provided|depending)\b|'
+                              r'\bwith (?:a single|one|uniform|mixed|different|multiple) (?:measured |drawn |track |trace )*widths?\s*[,;:]', re.I)
+_WIDTH_BRANCHES = re.compile(
+    r'(?:(?:with|if (?:there is|the selected net has)) (?:a single|one) (?:measured |drawn )?(?:track |trace )?width|'
+    r'if (?:the )?(?:measured |drawn )?widths (?:match|are uniform|are all the same)),\s*'
+    r'(?P<repair>(?:finish|close|repair|complete) the selected gap (?:at|using) '
+    r'(?:(?:the|that) measured width|the width you (?:just )?(?:measured|reported|showed)))\s*[.;]\s*'
+    r'(?:with (?:mixed|different|multiple) (?:measured |drawn )?widths,|'
+    r'if (?:the )?(?:measured |drawn )?widths (?:differ|are mixed),|otherwise,?)\s*'
+    r'(?P<read>(?:show(?: me)?|list|read|display) the (?:track |trace )?(?:measurements|widths)(?: again)?)\.?', re.I)
 
 
 def width_observation(data):
@@ -686,24 +696,48 @@ def _valid_width_observation(value):
                                                  if count == 1 else width is None))
 
 
-def _matching_width(selected, inspect_net, earlier, refers_back):
+def _observed_widths(selected, inspect_net, earlier, refers_back):
     if refers_back and (earlier is None or earlier['status'] == 'stale'):
         raise _RequirementQuestion('verification', 'The earlier width is unavailable for this selection and board state. '
                                    'Inspect the selected net again or give its exact trace width.')
     if inspect_net is None:
         raise _RequirementQuestion('verification', 'Inspect the selected net or give an exact trace width.')
     data = inspect_net()
-    if data['net'] != selected:
+    if not isinstance(data, dict) or data.get('net') != selected:
         raise ContextChanged('The selected net changed. Inspect it again.')
     current = width_observation(data)
     if not _valid_width_observation(current) or (refers_back and current != earlier):
         raise ContextChanged('The drawn widths changed. Inspect this net again before requesting a repair.')
     if not current['distinct_widths']:
         raise _RequirementQuestion('verification', f'{selected} has no drawn track width to match. Give an exact width.')
+    return data, current
+
+
+def _matching_width(selected, inspect_net, earlier, refers_back):
+    _, current = _observed_widths(selected, inspect_net, earlier, refers_back)
     if current['width_nm'] is None:
         raise _RequirementQuestion('verification', f"{selected} uses {current['distinct_widths']} different drawn widths. "
                                    'Review Net details and specify the intended width.')
     return current['width_nm']
+
+
+def _width_branch(text, facts, op, args, inspect_net):
+    """Resolve only the complete two-way request; a read-only proposal cannot start a repair."""
+    net = facts['selection']['name']
+    if args != {'net': net}:
+        raise IntentError('The proposed net differs from the current selection.')
+    clauses = _WIDTH_BRANCHES.fullmatch(' '.join(text.split()))
+    if not clauses or not {NET_INFO, GAP}.issubset(facts['offered']):
+        raise _RequirementQuestion('verification', 'I cannot verify every part of that condition. Inspect the selected '
+                                   'net, then request a repair with one exact width and the required constraints.')
+    data, observation = _observed_widths(net, inspect_net, facts.get('reviewed_net_observation'), True)
+    if observation['distinct_widths'] > 1:
+        return NET_INFO, clauses['read'], data
+    if op != GAP:
+        width = _dimension(observation['width_nm'])
+        raise _RequirementQuestion('intent', f'The selected net has one measured width, {width}. The assistant requested '
+                                   'inspection. To preview routing, request a Finish gaps check at that exact width.')
+    return GAP, clauses['repair'], data
 
 
 def _gap_geometry(text, selected, previous, *, inspect_net=None, earlier=None):
@@ -971,6 +1005,15 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         display.append(f'Copper layer at inspection: {facts["layer"]}.')
     if 'reviewed_previous_preview' in facts:
         display.append(preview_summary(facts['reviewed_previous_preview']))
+    net_request, width_issue = text, None
+    if (op in (NET_INFO, GAP) and re.search(r'\bwidths?\b', text, re.I) and _WIDTH_CONDITION.search(' '.join(text.split()))
+            and (op == GAP or _REQUESTS_EDIT.search(text) or
+                 re.search(r"\b(?:otherwise|never|do not|don['’]t)\s+" + _GAP_VERBS + r'\b', text, re.I))):
+        try:
+            op, net_request, track_read = _width_branch(text, facts, op, args, inspect_net)
+            inspect_net = lambda: track_read  # The ordinary handler uses this same fresh, checked capture.
+        except _RequirementQuestion as error:
+            width_issue = error
     req = dict(prior) if op in (None, prior_op) else {}
     board_question = INDICATOR in facts['offered'] and board_transfer_question(text)
     revises_circuit = re.search(r'(?:^|[,;]|\b(?:and|then|also|please|you)\b)\s*(?:also\s+)?'
@@ -989,7 +1032,9 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
     if op == HANDOFF and args:
         raise IntentError('The PCB transfer inspection takes no arguments.')
     check_subject = resistor_offered or _PART_REFERENCE.search(indicator_action) or _EXISTING_PART.search(indicator_action)
-    if indicator_turn and check_subject and not _has_indicator_scope(indicator_action, facts, prior_op, previous):
+    if width_issue:
+        status, pending, summary = 'clarification', width_issue.reason, str(width_issue)
+    elif indicator_turn and check_subject and not _has_indicator_scope(indicator_action, facts, prior_op, previous):
         op, req = prior_op, dict(prior)
         status, pending = 'clarification', 'intent'
         subject = f"{facts['selection']['name']} is selected. " if resistor_offered else ''
@@ -1135,8 +1180,8 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
             raise IntentError('Inspect the pad or track currently selected in the PCB Editor.')
         other = None
         if not local_net_read:
-            names, pattern = _net_matcher(text, net, context.get('local_net_mentions', ()))
-            other = _other_net(text, net, names, pattern)
+            names, pattern = _net_matcher(net_request, net, context.get('local_net_mentions', ()))
+            other = _other_net(net_request, net, names, pattern)
         if other:
             status, pending = 'clarification', 'selection'
             summary = f'{net} is selected. Select a pad or track on {other} to inspect that net.'
@@ -1151,9 +1196,9 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
             status = 'answered'
     elif op in (GAP, PCB_MOVE, SCH_MOVE):
         try:
-            action = text
+            action = net_request
             if op == GAP:
-                req = _gap_geometry(text, facts['selection']['name'], req, inspect_net=inspect_net,
+                req = _gap_geometry(net_request, facts['selection']['name'], req, inspect_net=inspect_net,
                                     earlier=facts.get('reviewed_net_observation'))
                 if (prior_op == GAP and re.match(r'^\s*(?:use|set|switch|make)\b',text,re.I)
                         and (_DISTANCE.search(text) or _ROUTE_LAYER.search(text) or _DRAWN_WIDTH.search(text))):

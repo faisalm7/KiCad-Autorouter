@@ -612,6 +612,73 @@ class NativeIntent(unittest.TestCase):
         self.assertEqual(request(direct+' Use B.Cu instead.',previous=previous)['status'],'clarification')
         self.assertEqual(request('Finish the gap using the existing trace width and a 0.20 mm trace.')['status'],'clarification')
 
+    def test_conditional_gap_requires_a_whole_request_and_agreeing_track_reads(self):
+        net = '/PWM_OUT'
+        ctx = editor('pcb', native.NET_INFO, {'kind':'net','name':net})
+        ctx['offered'].append(native.GAP)
+        uniform = dict(net=net, pads=4, segments=1, arcs=1, vias=0,
+                       widths=[dict(layer=layer, width_nm=250000, count=1) for layer in ('F.Cu','B.Cu')])
+        mixed = copy.deepcopy(uniform)
+        mixed['widths'][1]['width_nm'] = 350000
+        request = ('If the selected net has one measured track width, close the selected gap using that measured width; '
+                   'otherwise list the track widths.')
+        other_wording = ('With a single measured width, finish the selected gap at the width you just measured. '
+                         'With mixed widths, show me the track measurements again.')
+
+        def decide(tool, message, data, earlier):
+            current = dict(ctx, reviewed_net_observation=earlier)
+            calls = []
+            def read():
+                calls.append(net)
+                return data
+            result = native.receive(current, message, native.TOOLS[tool], {'net':net}, inspect_net=read)
+            self.assertLessEqual(len(calls), 1)
+            return result
+
+        for wording in (request, other_wording):
+            for data, tool in ((uniform,native.GAP), (mixed,native.NET_INFO), (mixed,native.GAP), (uniform,native.NET_INFO)):
+                with self.subTest(wording=wording, data=data, tool=tool):
+                    out = decide(tool, wording, data, native.width_observation(data))
+                    if data is uniform and tool == native.GAP:
+                        self.assertEqual((out['status'],out['parameters']), ('proposed',{'net':net,'width_nm':250000}))
+                        self.assertTrue(out['requires_editor_approval'])
+                    elif data is mixed:
+                        self.assertEqual((out['operation'],out['status'],out['parameters']), (native.NET_INFO,'answered',data))
+                        self.assertIsNone(out['command'])
+                    else:
+                        self.assertEqual((out['status'],out['command']), ('clarification',None))
+            with self.assertRaises(native.ContextChanged):
+                decide(native.GAP, wording, mixed, native.width_observation(uniform))
+            self.assertIsNone(decide(native.GAP, wording, uniform, {'status':'stale'})['command'])
+        none_drawn = dict(uniform, segments=0, arcs=0, widths=[])
+        self.assertIsNone(decide(native.GAP, request, none_drawn, native.width_observation(none_drawn))['command'])
+        with self.assertRaises(native.ContextChanged):
+            decide(native.GAP, request, dict(uniform,net='/OTHER'), native.width_observation(uniform))
+        prior = native.receive(ctx, 'Finish the selected gap with a 0.20 mm trace.', native.TOOLS[native.GAP], {'net':net})
+        clash = native.receive(dict(ctx,reviewed_net_observation=native.width_observation(uniform)), request,
+                native.TOOLS[native.GAP], {'net':net}, prior['conversation'], inspect_net=lambda:uniform)
+        self.assertEqual((clash['command'],clash['conversation']['pending_reason']), (None,'conflicting_requirements'))
+        for message in (request.replace('otherwise', 'if the widths are uniform,'),
+                        request.replace('one measured track width', 'mixed track widths'),
+                        request.replace('close the selected gap', 'do not close the selected gap'),
+                        request.replace('otherwise list the track widths', 'otherwise close another gap'),
+                        request.replace('the selected net has one measured track width', 'the resistor is fitted'),
+                        request + ' Also move R1.', request + ' Keep 0.5 mm of clearance.'):
+            for tool in (native.GAP,native.NET_INFO):
+                with self.subTest(message=message,tool=tool):
+                    out = native.receive(dict(ctx,reviewed_net_observation=native.width_observation(uniform)),
+                            message, native.TOOLS[tool], {'net':net}, inspect_net=lambda:self.fail('unrelated read'))
+                    self.assertEqual((out['status'],out['command']),('clarification',None))
+        for context, reader in ((ctx, lambda:self.fail('missing reviewed observation')),
+                                (dict(ctx,reviewed_net_observation=native.width_observation(uniform)),None)):
+            out = native.receive(context, request, native.TOOLS[native.GAP], {'net':net}, inspect_net=reader)
+            self.assertEqual((out['status'],out['command']),('clarification',None))
+        for read_only in ('Tell me if the widths differ.', 'Tell me if the track widths differ on this route.'):
+            answered = native.receive(ctx, read_only, native.TOOLS[native.NET_INFO], {'net':net}, inspect_net=lambda:mixed)
+            self.assertEqual((answered['status'],answered['parameters'],answered['command']),('answered',mixed,None))
+            refused = native.receive(ctx, read_only, native.TOOLS[native.GAP], {'net':net}, inspect_net=lambda:mixed)
+            self.assertEqual((refused['status'],refused['command']),('clarification',None))
+
     def test_local_net_read_accepts_generated_names_without_provider_disclosure(self):
         current = editor('pcb', native.NET_INFO, {'kind':'net','name':'/SIG'})
         tool = native.TOOLS[native.NET_INFO]
@@ -905,6 +972,35 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertIn('Net details', message)
         self.assertNotIn('/signal', message)
         self.assertEqual(diagnostics['refusal_code'], 'tool_not_offered')
+
+    def test_conditional_width_uses_the_same_inspected_net_and_entire_request(self):
+        self.select_test_net()
+        message = ('If the measured widths are uniform, repair the selected gap at the width you just measured; '
+                   'if the widths differ, show me the measurements again.')
+        (self.root/'controlled-replies.json').write_text(json.dumps([
+            dict(tool='check_selected_gap',arguments={'net':self.reference})]))
+        mixed = self.board.replace(b'(width 0.3)', b'(width 0.22)', 1)
+        self.assertNotEqual(mixed, self.board)
+        for capture in (self.board, mixed):
+            self.operation = native.NET_INFO
+            observation, observed = self.step('inspect','Inspect the selected net',snapshot=capture)
+            self.operation = native.GAP
+            prep, view = self.step('prepare',message,observation=observation,snapshot=capture)
+            facts = json.loads(view['disclosure'])
+            self.assertEqual(facts['request'], message)
+            self.assertEqual(facts['editor_facts']['reviewed_net_observation'],
+                             native.width_observation(observed['decision']['parameters']))
+            _, result = self.step('send',message,prep=prep,observation=observation,snapshot=capture)
+            decision = result['decision']
+            if capture == self.board:
+                self.assertEqual(decision['parameters'], {'net':self.reference,'width_nm':300000})
+                self.assertEqual(decision['command'], 'Finish gaps on the selected net')
+            else:
+                self.assertEqual((decision['summary'],decision['parameters']),
+                                 (observed['decision']['summary'],observed['decision']['parameters']))
+                self.assertFalse(decision['requires_editor_approval'])
+                self.assertIsNone(decision['command'])
+        self.assertEqual(self.document.read_bytes(), self.board)
 
     def test_reuse_drawn_width_binds_receipt_selection_and_revision(self):
         from tests.test_native_pcb_route_worker import uid
