@@ -1,0 +1,99 @@
+{
+  "action": {
+    "controls": "The model quotes the new absolute ceiling. The application checks the entire request, earlier supply range, source, selection and native evidence. Both revision tools require approval after engineering checks.",
+    "inputs": [
+      "current"
+    ],
+    "name": "revise_indicator_current",
+    "offered": "A still-current checked indicator with complete requirements and no outstanding question."
+  },
+  "contract_version": 3,
+  "controlled": {
+    "approval_given": false,
+    "approval_required": true,
+    "earlier_files_and_receipts_rechecked": 22,
+    "matched_native_receipt_sha256": "74ccbb0a0d3758d664906c29543c871ab5b12125c16f0f1fdc5cfea1989ad576",
+    "new_native_execution": false,
+    "previously_checked_result": {
+      "candidate_terminals": 6,
+      "erc_errors": 0,
+      "erc_exclusions": 0,
+      "erc_warnings": 0,
+      "ignored_erc_checks": 4,
+      "operation": "schematic.indicator.insert",
+      "resistance_ohms": 3300,
+      "source_terminals": 0,
+      "status": "checked_preview",
+      "worst_current_ua": 1607
+    },
+    "prior": {
+      "max_mv": 5250,
+      "max_ua": 2000,
+      "min_mv": 4750
+    },
+    "proposal": {
+      "max_mv": 5250,
+      "max_ua": 1800,
+      "min_mv": 4750
+    },
+    "refusals": [
+      "Stale or missing preview for a checked-supply reference",
+      "A second circuit change",
+      "Relative, pulsed or contradictory current",
+      "Provider-invented voltage"
+    ],
+    "runtime_command": "Indicator 4750 5250 1800",
+    "summary": "Change the current ceiling from 2 to 1.8 mA. Keep the checked 4.75\u20135.25 V supply. The proposed resistor is 3.3 k\u03a9."
+  },
+  "date": "2026-12-03",
+  "evidence_sha256": {
+    "controlled-final-readback.json": "7fc52379c354dbb581165b1c2a597c2f004680f6e9f1989cfebe4d55925bbf0f",
+    "local-preflight.json": "334c608b5b0cf1acc21d08f74dc1adf58a1ca6745ee8e4421beb2080f61b3f7d",
+    "outcome.json": "4d8c8d3176f6e59a17eacb82050637c789523acdbdeab242b44a9a41415eb0b2",
+    "prospective.json": "cb74d7b300a643422e4d1432c25298b00e24a86658c02b3f58dc30903d74852c"
+  },
+  "historical": {
+    "apple_screen_completed_workflows": 3,
+    "apple_screen_population": 7,
+    "current_haiku_attempts": 0,
+    "current_sol_attempts": 1,
+    "current_total_known_usd": 0.00147,
+    "frozen_hosted_wire_packets_unchanged": 10,
+    "installed_sol_pilot": "Separate two-request pilot awaiting owner authorization.",
+    "new_hosted_attempts": 0,
+    "original_apple_bad_voltage_still_refused": true
+  },
+  "included_in_curated_runtime": true,
+  "live_local": {
+    "attempts": 1,
+    "available_bytes_at_admission": 3991666688,
+    "cost_usd": 0,
+    "elapsed_to_stop_seconds": 4.244,
+    "engineering_checks": 0,
+    "external_requests": 0,
+    "inference_services_baseline_bytes": 28131328,
+    "inference_services_peak_sampled_bytes": 781156352,
+    "last_pressure_samples": [
+      2,
+      2
+    ],
+    "model": "Apple FoundationModels.SystemLanguageModel.default",
+    "model_client_peak_rss_bytes": null,
+    "original_tool_decisions": 0,
+    "pressure_at_admission": "1",
+    "reason": "sustained_memory_pressure",
+    "request": "Keep the supply limits we checked. Please cap the current at 1.8 mA.",
+    "response_bytes": 0,
+    "retries": 0,
+    "scope": "Fresh wording on the previously studied owned task, using captured current-sheet evidence and the already installed Apple bridge.",
+    "scoring": "No decision was returned. The empty response caused an error in the initial report. Offline readback recorded the interruption. No second attempt.",
+    "ui_latency_ms": null
+  },
+  "regression": {
+    "command": ".venv/bin/python -B -m unittest -q tests.test_native_editor_intent tests.test_native_schematic_indicator tests.test_native_indicator_block",
+    "passed": 67
+  },
+  "schema": 1,
+  "scope": "Development-source current revision on the owned red indicator. Native-pane rollout pending.",
+  "source_sha256": "7b02f6a4712911ec05e34ce1e3aa607e14865d4936b9cc1de6992e703f0e1049"
+}

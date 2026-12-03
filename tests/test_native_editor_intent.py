@@ -516,6 +516,69 @@ class NativeIntent(unittest.TestCase):
         ctx['reviewed_previous_preview'] = {'status':'stale'}
         self.assertIsNone(revision('Tighten its ceiling to 1.8 mA.').get('command'))
 
+    def test_ceiling_only_tool_is_bound_to_checked_requirements_and_complete_request(self):
+        first = self.indicator()['conversation']
+        preview = dict(status='checked_preview', operation=native.INDICATOR, resistance_ohms=2700,
+                       worst_current_ua=1965, source_terminals=0, candidate_terminals=6, erc_errors=0,
+                       erc_warnings=0, erc_exclusions=0, ignored_erc_checks=4)
+        ctx = dict(self.ctx, reviewed_previous_preview=preview)
+        question = 'Cap the current at 1800 µA and retain the supply limits we checked.'
+        fields = {'current':'1800 µA'}
+        def offered(current, previous):
+            body = json.loads(native.prepare(current, question, previous)['body'])
+            return {t['name']:t['parameters'] for t in body['tools']}
+        schema = offered(ctx, first)[native.REVISE_CURRENT]
+        self.assertEqual(schema['properties'], {'current':{'type':'string'}})
+        self.assertEqual((schema['required'],schema['additionalProperties']), (['current'], False))
+        for current, previous in [(self.ctx, None), (self.ctx, first),
+                (dict(ctx, reviewed_previous_preview={'status':'stale'}), first),
+                (ctx, dict(first, pending_reason='conflicting_requirements'))]:
+            self.assertNotIn(native.REVISE_CURRENT, offered(current, previous))
+            with self.assertRaisesRegex(native.IntentError, 'checked preview'):
+                native.receive(current, question, native.REVISE_CURRENT, fields, previous)
+        with self.assertRaisesRegex(native.ContextChanged, 'requirements differ'):
+            offered(dict(ctx, reviewed_previous_preview=dict(preview, resistance_ohms=3300)), first)
+        result = native.receive(ctx, question, native.REVISE_CURRENT, fields, first)
+        self.assertEqual(result['command'], 'Indicator 4750 5250 1800')
+        self.assertIn('from 2 to 1.8 mA', result['summary'])
+        self.assertIn('3.3 kΩ', result['summary'])
+        self.assertTrue(result['requires_editor_approval'])
+        for args in [dict(fields,supply=None), {'current':None}, {'current':'0.8 mA'},
+                     {'current':'Red Kingbright APT1608SURCK'}]:
+            with self.subTest(args=args), self.assertRaises(native.IntentError):
+                native.receive(ctx, question, native.REVISE_CURRENT, args, first)
+        for text in ('Cap the current at 1800 µA. Switch to the battery supply.',
+                     'Change the rail to 3.3 V and cap the current at 1800 µA.',
+                     'Cap the current at 1800 µA and make it blink.',
+                     'Set the current limit to 1800 µA and retain the 2.7k resistor.',
+                     'Cap the current at 1800 µA. Swap the connector pins.',
+                     'Increase the maximum to 1800 µA.', 'Lower the maximum by 1800 µA.',
+                     'Should we cap the current at 1800 µA?', 'Set the pulsed current to 1800 µA.',
+                     'Do not change the supply or ceiling. Cap the current at 1800 µA.'):
+            for tool, args in ((native.REVISE_CURRENT, fields), ('check_indicator', dict(fields,supply=None))):
+                with self.subTest(text=text,tool=tool):
+                    held = native.receive(ctx, text, tool, args, first)
+                    self.assertEqual((held['status'],held['command'],held['requirements']),
+                                     ('clarification',None,first['requirements']))
+        generic = dict(supply=None, current='1800 µA')
+        for unverified in (self.ctx, dict(ctx, reviewed_previous_preview={'status':'stale'})):
+            held = native.receive(unverified, question, 'check_indicator', generic, first)
+            self.assertIsNone(held['command'])
+            self.assertIn('earlier check is unavailable', held['summary'])
+        for previous_view in (self.ctx, dict(ctx, reviewed_previous_preview={'status':'stale'}), ctx):
+            for text, supplied in [('Cap the current at 1800 µA. Switch to the battery supply.', None),
+                        ('Cap the current at 1800 µA. Use 4.75 to 5.25 V and swap the connector pins.', '4.75 to 5.25 V'),
+                        ('Retain 4.75 to 5.25 V and make it blink. Cap the current at 1800 µA.',
+                         '4.75 to 5.25 V and make it blink')]:
+                held = native.receive(previous_view,text,'check_indicator',dict(generic,supply=supplied),first)
+                self.assertEqual((held['command'],held['requirements']), (None,first['requirements']))
+        both = native.receive(ctx,'Change the supply to 4.8 to 5.2 V and cap the current at 1800 µA.',
+                              'check_indicator',dict(generic,supply='4.8 to 5.2 V'),first)
+        self.assertEqual(both['command'], 'Indicator 4800 5200 1800')
+        exact = native.receive(ctx,'Keep the checked supply; lower the LED current ceiling to 1800 µA.',
+                               native.REVISE_CURRENT,fields,first)
+        self.assertEqual(exact['command'], result['command'])
+
     def test_resistor_read_requires_current_complete_bounded_facts(self):
         ctx, good = self.selected_resistor()
         question = 'What is the value shown for this resistor?'
@@ -788,8 +851,10 @@ class NativeIntent(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
             self.ctx['document'] = str(root / 'immutable/Example.kicad_sch')
-            def send(ledger, *, mutate=False, name='check_indicator', args=None, inspect_net=None, inspect_resistor=None):
-                prepared = native.prepare(self.ctx,self.text)
+            def send(ledger, *, mutate=False, name='check_indicator', args=None, inspect_net=None, inspect_resistor=None,
+                     message=None, previous=None):
+                message = self.text if message is None else message
+                prepared = native.prepare(self.ctx,message,previous)
                 consent = native.make_consent(prepared, ledger_path=ledger)
                 consent['approved'] = True
                 live = copy.deepcopy(self.ctx)
@@ -805,7 +870,7 @@ class NativeIntent(unittest.TestCase):
                     return b'J' + json.dumps(response).encode(), {}
                 with patch.object(hosted,'_run_worker',side_effect=transport) as mock:
                     try:
-                        return native.ask(self.ctx,self.text,read_context=lambda:live,credential=fixture_key,consent=consent,
+                        return native.ask(self.ctx,message,previous,read_context=lambda:live,credential=fixture_key,consent=consent,
                                           ledger_path=ledger,worker_python=sys.executable,inspect_net=inspect_net,
                                           inspect_resistor=inspect_resistor)
                     finally:
@@ -814,6 +879,18 @@ class NativeIntent(unittest.TestCase):
             first = send(ledger)
             self.assertEqual(first['turn']['parameters']['resistance_ohms'],2700)
             self.assertEqual(first['metrics']['cost_nano_usd'],370000)
+            self.ctx['reviewed_previous_preview'] = dict(status='checked_preview',operation=native.INDICATOR,
+                resistance_ohms=2700,worst_current_ua=1965,source_terminals=0,candidate_terminals=6,
+                erc_errors=0,erc_warnings=0,erc_exclusions=0,ignored_erc_checks=4)
+            kwargs = dict(name=native.REVISE_CURRENT,args={'current':'1.8 mA'},
+                          message='Cap the current at 1.8 mA.',previous=first['turn']['conversation'])
+            revised = send(root/'ceiling-only.json', **kwargs)
+            self.assertEqual(revised['turn']['command'], 'Indicator 4750 5250 1800')
+            del self.ctx['reviewed_previous_preview']
+            with self.assertRaises(hosted.HostedError) as unavailable:
+                send(root/'unoffered-ceiling-only.json', **kwargs)
+            self.assertEqual(unavailable.exception.metrics['refusal_code'], 'tool_not_offered')
+            self.assertEqual(json.loads((root/'unoffered-ceiling-only.json').read_bytes())['outcome'], 'response_rejected')
             with self.assertRaises(hosted.HostedError):
                 send(ledger)
             with self.assertRaises(hosted.HostedError):
@@ -1301,6 +1378,22 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertEqual(revised['decision']['parameters']['resistance_ohms'],3300)
         self.assertTrue(revised['decision']['requires_editor_approval'])
         self.assertEqual(revised['metrics'],dict(transport='controlled',request_count=0,cost_nano_usd=0))
+
+    def test_current_only_decision_requires_the_linked_engineering_result(self):
+        prior = self.prior_with_preview()
+        fixture = self.root/'controlled-replies.json'
+        choices = json.loads(fixture.read_bytes())
+        choices[1] = dict(tool=native.REVISE_CURRENT, arguments={'current':'1850 µA'})
+        fixture.write_text(json.dumps(choices))
+        consent, _ = self.step('prepare', self.revised, previous=prior)
+        _, reply = self.step('send', self.revised, previous=prior, prep=consent)
+        self.assertEqual(reply['decision']['command'], 'Indicator 4750 5250 1850')
+        self.assertTrue(reply['decision']['requires_editor_approval'])
+        for link, capture in (({k:prior[k] for k in ('job','sha256')},self.board), (prior,self.board+b'\n')):
+            current, _ = self.step('prepare',self.revised,previous=link,snapshot=capture)
+            with self.assertRaisesRegex(ValueError,'needs a checked preview'):
+                self.step('send',self.revised,previous=link,prep=current,snapshot=capture)
+        self.assertFalse((self.root/'assistant-ledgers').exists())
 
     def test_valid_earlier_preview_is_withdrawn_on_edits_and_refuses_old_consent(self):
         prior=self.prior_with_preview()
