@@ -165,5 +165,58 @@
   "signed_host_manifest": "1817af18cd623b5a513b7aef25a0beb455d82b2096f0fa75d9c7d63df399f3fe",
   "stock_kicad": "10.0.8",
   "unchanged_native_modules": 2,
-  "unchanged_reference_edition": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61"
+  "unchanged_reference_edition": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61",
+  "observed_panes": {
+    "mode": "Installed edition 038, controlled replies in the KiCad editor. Software operator on owned inputs.",
+    "indicator": {
+      "operator_actions": [
+        "Enter the 4.75\u20135.25 V, 2.0 mA request in the schematic pane and review the controlled reply.",
+        "Revise the limit to 1.8 mA in the same pane and review the controlled reply.",
+        "Inspect the new on-sheet preview, discard and close normally."
+      ],
+      "supply_mv": [
+        4750,
+        5250
+      ],
+      "turns": [
+        {
+          "current_ceiling_ua": 2000,
+          "resistance_ohms": 2700,
+          "worst_current_ua": 1965,
+          "seconds": 8.368,
+          "requires_approval": true
+        },
+        {
+          "current_ceiling_ua": 1800,
+          "resistance_ohms": 3300,
+          "worst_current_ua": 1607,
+          "seconds": 7.145,
+          "requires_approval": true
+        }
+      ],
+      "erc": {
+        "errors": 0,
+        "warnings": 0,
+        "disabled_checks": 4
+      },
+      "nets": 3,
+      "terminals": 6,
+      "source_preserved": true,
+      "applied": false,
+      "hosted_requests": 0,
+      "turn_receipts_sha256": [
+        "71ad9578cfea6af156a80e8f7f70171569682cd507ce4f60c947d8653bfae03d",
+        "1f57a79f3052d3bb45b37b5423513bd8dd0d939c7b03a7a31c1acf97a2387a37",
+        "2cb7a18b80b061d1555f56c59805e205be80881ab4602a47a09a12114e9ea533"
+      ]
+    },
+    "first_pcb_selection": {
+      "outcome": "Software operator selected the adjacent signal trace. The independent check required J1 pad 1 and rejected the selection. Both original turns and the checked routing preview were retained.",
+      "decision_seconds": [
+        2.161,
+        7.378
+      ],
+      "credit_for_pad_control": false
+    }
+  }
 }
