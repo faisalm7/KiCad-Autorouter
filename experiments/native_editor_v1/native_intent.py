@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 from decimal import Decimal
+from fractions import Fraction
 import hashlib
 import json
 from pathlib import PurePath
@@ -402,6 +403,8 @@ def prepare(context, text, previous=None):
             and not _VOLTAGE.search(text)
             and any(role == 'upper' for _, role in _current_bounds(text, revising=True))):
         raise ContextChanged(_SUPPLY_RECHECK)
+    if INDICATOR in facts['offered'] and _has_indicator_scope(_KEEP_PART.sub(' ', text), facts, prior_op, previous):
+        _check_indicator_units(text)
     material = dict(editor_facts=facts, retained_user_requirements=req, previous_operation=prior_op, request=text)
     if previous and previous['pending_reason']:
         material['unresolved_requirement'] = previous['pending_reason']
@@ -417,13 +420,19 @@ def prepare(context, text, previous=None):
 
 _NUMBER = r'(?:\d+(?:\.\d+)?|\.\d+)'
 _START = r'(?<![\w.,+\-−])'
-_VOLT = r'(?:millivolts?|mV|volts?|V)(?:\s*DC)?'
-_AMP = r'(?:microamp(?:ere)?s?|[µμu]A|milliamp(?:ere)?s?|mA|amp(?:ere)?s?|A)'
-_CURRENT = re.compile(_START + '(' + _NUMBER + r')\s*(' + _AMP + r')\b', re.I)
-_VOLTAGE = re.compile(_START + '(' + _NUMBER + r')\s*(' + _VOLT + r')\b', re.I)
-_RANGE = re.compile(_START + '(' + _NUMBER + r')\s*(' + _VOLT + r')?\s*(?:[–—-]|\bto\b|\bthrough\b|\band\b)'
-                    + r'\s*(' + _NUMBER + r')\s*(' + _VOLT + r')\b', re.I)
-_TOLERANCE = re.compile(_START + '(' + _NUMBER + r')\s*(' + _VOLT + r')\s*(?:±|\+/-)\s*(' + _NUMBER + r')\s*%', re.I)
+_ELECTRICAL_NUMBER = rf'[+−-]?{_NUMBER}(?:[eE][+−-]?\d+)?'
+# Recognize other SI prefixes too. A quoted supported limit must not hide a
+# second, unsupported limit elsewhere in the request. _scaled checks the case.
+_SYMBOL_PREFIX = r'(?:da|[qryzafpnumcdhkMGTPEZYRQµμ])?'
+_WORD_PREFIX = (r'(?:quecto|ronto|yocto|zepto|atto|femto|pico|nano|micro|milli|centi|deci|'
+                r'deca|deka|hecto|kilo|mega|giga|tera|peta|exa|zetta|yotta|ronna|quetta)?')
+_VOLT = rf'(?:{_WORD_PREFIX}volts?|{_SYMBOL_PREFIX}V)(?:\s*DC)?'
+_AMP = rf'(?:{_WORD_PREFIX}amp(?:ere)?s?|{_SYMBOL_PREFIX}A)'
+_CURRENT = re.compile(_START + '(' + _ELECTRICAL_NUMBER + r')\s*(' + _AMP + r')\b', re.I)
+_VOLTAGE = re.compile(_START + '(' + _ELECTRICAL_NUMBER + r')\s*(' + _VOLT + r')\b', re.I)
+_RANGE = re.compile(_START + '(' + _ELECTRICAL_NUMBER + r')\s*(' + _VOLT + r')?\s*(?:[–—-]|\bto\b|\bthrough\b|\band\b)'
+                    + r'\s*(' + _ELECTRICAL_NUMBER + r')\s*(' + _VOLT + r')\b', re.I)
+_TOLERANCE = re.compile(_START + '(' + _ELECTRICAL_NUMBER + r')\s*(' + _VOLT + r')\s*(?:±|\+/-)\s*(' + _ELECTRICAL_NUMBER + r')\s*%', re.I)
 
 # Match the relationship at each current value. A maximum elsewhere (for example on
 # the supply voltage) says nothing about the requested LED current.
@@ -507,14 +516,36 @@ def _current_bounds(text, *, revising=False):
             bounds.append((_scaled(*match.groups()), role))
     return bounds
 
+_MILLIVOLTS = {'V': 1000, 'mV': 1, 'volt': 1000, 'millivolt': 1}
+_MICROAMPS = {'A': 1_000_000, 'mA': 1000, 'uA': 1, 'µA': 1, 'μA': 1,
+              'amp': 1_000_000, 'ampere': 1_000_000, 'milliamp': 1000, 'milliampere': 1000,
+              'microamp': 1, 'microampere': 1}
+
+
+def _exact_quantity(number):
+    literal = number.replace('−', '-')
+    exponent = literal.lower().partition('e')[2]
+    # The complete request is bounded to 1024 bytes. Larger exponents cannot
+    # represent a nonzero supported quantity and must not allocate huge integers.
+    if exponent and abs(int(exponent)) > 1024:
+        raise IntentError('The exponent is outside the supported indicator range. Review the quantity and its units.')
+    return Fraction(literal)
+
+
 def _scaled(number, unit, *, voltage=False):
-    prefix = unit.casefold()
-    scale = ((1 if prefix.startswith('m') else 1000) if voltage else
-             (1 if prefix.startswith(('u', 'μ', 'micro')) else 1000 if prefix.startswith('m') else 1_000_000))
-    value = Decimal(number) * scale
-    if value <= 0 or value > 100_000 or value != int(value):
+    raw = re.sub(r'\s*DC$', '', unit, flags=re.I) if voltage else unit
+    key = raw[:-1] + raw[-1].upper() if len(raw) <= 2 else raw.casefold().removesuffix('s')
+    scale = (_MILLIVOLTS if voltage else _MICROAMPS).get(key)
+    if scale is None:
+        if key in ('MV', 'megavolt'):
+            raise IntentError('MV means megavolts. This indicator supports 4.75 to 5.25 V. If you meant millivolts, write mV.')
+        if key in ('MA', 'megaamp', 'megaampere'):
+            raise IntentError('MA means megaamperes. This indicator supports up to 100 mA. If you meant milliamperes, write mA.')
+        raise IntentError('For this indicator, give the supply in V or mV and the current in A, mA or microamps. Keep the actual magnitude when converting units.')
+    value = _exact_quantity(number) * scale
+    if value <= 0 or value > 100_000 or value.denominator != 1:
         raise IntentError('Use positive quantities expressible in whole millivolts or microamps within the reviewed circuit range.')
-    return int(value)
+    return value.numerator
 
 
 def _ranges(text):
@@ -523,11 +554,24 @@ def _ranges(text):
         result.append((_scaled(low, unit or last, voltage=True), _scaled(high, last, voltage=True)))
     for voltage, unit, percent in _TOLERANCE.findall(text):
         midpoint = _scaled(voltage, unit, voltage=True)
-        delta = Decimal(midpoint) * Decimal(percent) / 100
-        if delta != int(delta):
+        delta = midpoint * _exact_quantity(percent) / 100
+        if delta < 0 or delta.denominator != 1:
             raise IntentError('Give the minimum and maximum supply voltages in whole millivolts.')
-        result.append((midpoint - int(delta), midpoint + int(delta)))
+        result.append((midpoint - delta.numerator, midpoint + delta.numerator))
     return result
+
+
+def _check_indicator_units(text):
+    for number, unit in _CURRENT.findall(text):
+        _scaled(number, unit)
+    _other_voltages(text)
+    _ranges(text)  # Also check implicit range endpoints and percentage tolerances.
+
+
+def _other_voltages(text):
+    # A hyphen between two endpoints is a range separator; a sign on a
+    # separate supply is part of the value, including when a model omits it.
+    return {_scaled(n, u, voltage=True) for n, u in _VOLTAGE.findall(_RANGE.sub(' ', text))}
 
 
 def _quoted(value, text, *, indicator=False):
@@ -591,11 +635,11 @@ def _electrical(text, args, prior, *, answering_limit=False, current_clause=None
     if disputed_supply:
         raise _RequirementQuestion('supply_range', QUESTIONS['supply_range'])
     ranges = _ranges(text)
-    voltages = {_scaled(x, u, voltage=True) for x, u in _VOLTAGE.findall(text)}
+    voltages = _other_voltages(text)
     bounds = _current_bounds(current_clause if current_clause is not None else text, revising='max_ua' in prior)
     currents = {value for value, _ in bounds}
     req = dict(prior)
-    if (_protected_supply(text, prior) and voltages and
+    if (_protected_supply(text, prior) and (voltages or ranges) and
             set(ranges) != {(prior['min_mv'], prior['max_mv'])}):
         raise _RequirementQuestion('intent', 'You asked to preserve the supply and mentioned a different or incomplete range. '
                                    'Should I keep the previous supply range for this preview?')
@@ -647,6 +691,7 @@ def _partial(text, prior, reason):
     req = dict(prior)
     if reason not in ('supply_range', 'current_limit', 'electrical'):
         return req
+    _check_indicator_units(text)
     bounds = _current_bounds(text, revising='max_ua' in prior)
     if prior and any(role == 'withheld' for _, role in bounds):
         return req
@@ -1361,6 +1406,7 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
                    'Ask separately if you want to change the schematic.')
     elif op == INDICATOR:
         question = None
+        _check_indicator_units(text)
         revising_current = (prior_op == INDICATOR and set(prior) == NUMERIC and not previous['pending_reason']
                             and set(electrical_args) == {'supply', 'current'} and electrical_args['current'] is not None)
         try:

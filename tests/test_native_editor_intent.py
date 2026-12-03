@@ -1,5 +1,6 @@
 """Grounded editor intent and controlled Responses transport. No real inference or CAD."""
 import copy
+from decimal import localcontext
 import io
 import json
 import os
@@ -30,6 +31,50 @@ class NativeIntent(unittest.TestCase):
 
     def indicator(self, text=None, args=None, previous=None):
         return native.receive(self.ctx, text or self.text, 'check_indicator', self.args if args is None else args, previous)
+
+    def test_indicator_unit_prefixes_and_fractional_limits_cannot_change_magnitude(self):
+        for rail, current, message in (
+                ('4750 to 5250 MV', '2 mA', 'megavolts'), ('4.75 to 5.25 V', '2 MA', 'megaamperes'),
+                ('4.75 to 5.25 kV', '2 mA', 'V or mV'), ('4.75 to 5.25 V', '2 nanoamperes', 'V or mV'),
+                ('5 V ±5.00000000000000000000000000001%', '2 mA', 'whole millivolts'),
+                ('4.75 to 5.25 V', '2e999999999 A', 'exponent'),
+                ('4.75 to 5.25 V', '1.96499999999999999999999999999 mA', 'whole millivolts')):
+            request = f'Add a red indicator on {rail} with a {current} ceiling.'
+            with self.subTest(rail=rail, current=current):
+                with self.assertRaisesRegex(native.IntentError, message):
+                    native.prepare(self.ctx, request)
+                for tool, args in (('check_indicator', dict(supply=rail, current=current)),
+                                   ('clarify_native_request', dict(reason='current_limit'))):
+                    with self.assertRaisesRegex(native.IntentError, message):
+                        native.receive(self.ctx, request, tool, args)
+        for extra in ('Another operating limit is 2 MA.', 'The other supply is 4.75 to 5.25 kV.'):
+            with self.subTest(extra=extra), self.assertRaises(native.IntentError):
+                self.indicator(self.text + ' ' + extra)
+        with self.assertRaisesRegex(native.IntentError, 'positive quantities'):
+            self.indicator(self.text + ' It must also operate at −12 V.')
+        for extra in ('Also require at most 1e-3 A.', 'It must also operate at +12 V.'):
+            with self.subTest(extra=extra):
+                held = self.indicator(self.text + ' ' + extra)
+                self.assertEqual(held['status'], 'clarification')
+                self.assertIsNone(held['command'])
+        first = self.indicator()['conversation']
+        with self.assertRaisesRegex(native.IntentError, 'megaamperes'):
+            self.indicator('Change the ceiling to 2 MA.', dict(supply=None, current='2 MA'), first)
+
+    def test_supported_indicator_units_are_exact_at_resistor_selection_thresholds(self):
+        with localcontext() as decimal_context:
+            decimal_context.prec = 2
+            for rail, current, expected in (
+                    ('4750 to 5250 mV', '1965 µA', '4750 5250 1965'),
+                    ('4.75 to 5.25 V', '1607 μA', '4750 5250 1607'),
+                    ('+4.75 -5.25 V', '2e-3 A', '4750 5250 2000'),
+                    ('5 V ±0.02%', '2 mA', '4999 5001 2000'),
+                    ('5 V ±0%', '0.002000 amperes', '5000 5000 2000'),
+                    ('4750 to 5250 Millivolts', '2 Milliamps', '4750 5250 2000')):
+                with self.subTest(rail=rail, current=current):
+                    text = f'Add a red indicator on {rail} with a {current} ceiling.'
+                    self.assertEqual(self.indicator(text, dict(supply=rail, current=current))['command'],
+                                     'Indicator ' + expected)
 
     def test_calculation_changes_one_requirement_and_preserves_the_other(self):
         first = self.indicator()

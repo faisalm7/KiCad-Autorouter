@@ -2,11 +2,12 @@
 #pragma once
 
 #include <algorithm>
-#include <cmath>
 #include <optional>
+#include <regex>
 #include <string>
 #include <wx/checkbox.h>
 #include <wx/dialog.h>
+#include <wx/numformatter.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
@@ -88,7 +89,44 @@ struct INDICATOR_INPUTS
 
     static wxString Decimal( int milliunits )
     {
-        return wxString::Format( milliunits % 10 ? wxS( "%.3f" ) : wxS( "%.2f" ), milliunits / 1000.0 );
+        const int fraction = milliunits % 1000;
+        const wxString places = fraction % 10 ? wxString::Format( wxS( "%03d" ), fraction )
+                                              : wxString::Format( wxS( "%02d" ), fraction / 10 );
+        return wxString::Format( wxS( "%d" ), milliunits / 1000 ) + wxNumberFormatter::GetDecimalSeparator() + places;
+    }
+
+    static int Milliunits( wxString input )
+    {
+        input.Trim().Trim( false );
+        if( input.empty() || input.length() > 1024 )
+            return 0;
+        const wxChar separator = wxNumberFormatter::GetDecimalSeparator();
+        if( separator != '.' )
+            input.Replace( wxString( separator ), wxS( "." ) );
+        const std::string text = input.ToStdString( wxConvUTF8 );
+        static const std::regex decimal( R"(\+?([0-9]*)(?:\.([0-9]*))?(?:[eE]([+-]?[0-9]+))?)" );
+        std::smatch fields;
+        if( !std::regex_match( text, fields, decimal ) )
+            return 0;
+        std::string digits = fields[1].str() + fields[2].str();
+        const size_t first = digits.find_first_not_of( '0' );
+        if( first == std::string::npos )
+            return 0;
+        long exponent = 0;
+        if( fields[3].matched && ( !wxString::FromUTF8( fields[3].str() ).ToLong( &exponent )
+                                  || exponent < -1024 || exponent > 1024 ) )
+            return 0;
+
+        // Nonzero digits beyond a whole milliunit cannot be rounded into the requested limit.
+        const size_t last = digits.find_last_not_of( '0' );
+        const long shift = 3 + exponent - static_cast<long>( fields[2].length() )
+                           + static_cast<long>( digits.size() - last - 1 );
+        digits = digits.substr( first, last - first + 1 );
+        if( shift < 0 || digits.size() + static_cast<size_t>( shift ) > 7 )
+            return 0;
+        digits.append( static_cast<size_t>( shift ), '0' );
+        const int value = std::stoi( digits );
+        return value <= 1'000'000 ? value : 0;
     }
 
     wxString Request() const
@@ -133,13 +171,6 @@ inline std::optional<INDICATOR_INPUTS> ChooseIndicator( wxWindow& owner, const I
     auto* preview = static_cast<wxButton*>( dialog.FindWindow( wxID_OK ) );
     preview->SetLabel( wxS( "Preview circuit" ) );
     std::optional<INDICATOR_INPUTS> choice;
-    auto units = []( wxTextCtrl* box ){
-        double value = 0;
-        if( !box->GetValue().ToDouble( &value ) || !std::isfinite( value ) || value <= 0 || value > 1000 )
-            return 0;
-        const double scaled = value * 1000.;
-        return std::abs( scaled - std::round( scaled ) ) <= 1e-6 ? static_cast<int>( std::round( scaled ) ) : 0;
-    };
     auto invalid = [&]( wxTextCtrl* field, const wxString& reason ){
         guidance->SetLabel( reason );
         guidance->Wrap( dialog.FromDIP( 330 ) );
@@ -150,7 +181,9 @@ inline std::optional<INDICATOR_INPUTS> ChooseIndicator( wxWindow& owner, const I
         field->SelectAll();
     };
     preview->Bind( wxEVT_BUTTON, [&]( wxCommandEvent& ){
-        const INDICATOR_INPUTS values{ units( minimum ), units( maximum ), units( current ) };
+        const INDICATOR_INPUTS values{ INDICATOR_INPUTS::Milliunits( minimum->GetValue() ),
+                                      INDICATOR_INPUTS::Milliunits( maximum->GetValue() ),
+                                      INDICATOR_INPUTS::Milliunits( current->GetValue() ) };
         if( !values.minimumMv || !values.maximumMv )
             invalid( !values.minimumMv ? minimum : maximum, wxS( "Enter the supply in volts, with up to three decimal places." ) );
         else if( values.minimumMv < 4750 || values.minimumMv > 5250 || values.maximumMv < 4750 || values.maximumMv > 5250 )

@@ -1863,11 +1863,12 @@ private:
             result += wxString::FromUTF8( fact.get<std::string>() ) + wxS( "\n" );
         const auto& req = decision.at( "requirements" );
         if( req.contains( "min_mv" ) && req.contains( "max_mv" ) )
-            result += wxString::Format( wxS( "Requested supply %.3g–%.3g V DC\n" ),
-                          req.at( "min_mv" ).get<int>() / 1000., req.at( "max_mv" ).get<int>() / 1000. );
+            result += wxString::Format( wxS( "Requested supply %s–%s V DC\n" ),
+                                        INDICATOR_INPUTS::Decimal( req.at( "min_mv" ).get<int>() ),
+                                        INDICATOR_INPUTS::Decimal( req.at( "max_mv" ).get<int>() ) );
         if( req.contains( "max_ua" ) )
-            result += wxString::Format( wxS( "Requested current ceiling %.3g mA\n" ),
-                                        req.at( "max_ua" ).get<int>() / 1000. );
+            result += wxString::Format( wxS( "Requested current ceiling %s mA\n" ),
+                                        INDICATOR_INPUTS::Decimal( req.at( "max_ua" ).get<int>() ) );
         for( const auto& item : decision.at( "unknowns" ) )
             result += wxString::FromUTF8( item.get<std::string>() ) + wxS( "\n" );
         return result.Trim();

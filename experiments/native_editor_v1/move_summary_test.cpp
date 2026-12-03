@@ -98,6 +98,16 @@ int main( int argc, char** argv )
     assert( argc == 1 );
     CheckHeldCircuit();
     const wxString decimal = wxNumberFormatter::GetDecimalSeparator();
+    for( int expected : { 1, 1607, 1800, 1965, 2000, 4750, 4751, 5250, 100000 } )
+        assert( INDICATOR_INPUTS::Milliunits( INDICATOR_INPUTS::Decimal( expected ) ) == expected );
+    assert( INDICATOR_INPUTS::Decimal( 1965 ) == wxS( "1" ) + decimal + wxS( "965" ) );
+    assert( INDICATOR_INPUTS::Decimal( 4751 ) == wxS( "4" ) + decimal + wxS( "751" ) );
+    assert( INDICATOR_INPUTS::Milliunits( wxS( "  +.002000e3 " ) ) == 2000 );
+    assert( INDICATOR_INPUTS::Milliunits( wxS( "1965e-3" ) ) == 1965 );
+    for( const auto* invalid : { "4.7499999999", "5.2500000001", "1.9649999999", "1.6070000001",
+                                 "1.96499999999999999999999999999", "0.0001", "-2", "2 MA", "NaN",
+                                 "1e", "1e9999999999999999", "1.9.65", "." } )
+        assert( INDICATOR_INPUTS::Milliunits( wxString::FromUTF8( invalid ) ) == 0 );
     const auto tiny = wxS( "0" ) + decimal + wxS( "000001" );
     const MOVE left{ "J1 UUID", { 0, 10000000 }, { -1, 10000000 } };
     const auto summary = MoveSummary( wxS( "J1" ), left );
