@@ -1,0 +1,126 @@
+{
+  "scope": "Offline development worker on one previously studied owned six-component sheet. Tool choices were supplied. Stock KiCad 10.0.8 freshly checked geometry captured by the real editor in earlier trials. Each preview needed a new explicit approval for application.",
+  "question": "Can the conversation revise an explicit current ceiling while retaining the supply range and existing connections, then recover after an unrelated unsaved edit?",
+  "original_failure": {
+    "request": "Review a red indicator for 4.75 to 5.25 V. Limit its steady current to 2.0 mA.",
+    "status": "clarification",
+    "message": "What maximum steady-state LED current should I check? The value in this request could also mean a target.",
+    "applied": false,
+    "stock_checks_started": 0
+  },
+  "current_interpretation": "Steady, steady state and steady-state qualify an explicitly bounded current. Target, minimum, pulsed, negated and conflicting currents continue to require clarification.",
+  "requests": [
+    "Review a red indicator for 4.75 to 5.25 V. Limit its steady current to 2.0 mA.",
+    "Keep the supply limits we checked. Please cap the current at 1.8 mA.",
+    "Review a red indicator for 4.75 to 5.25 V on this sheet. Limit its steady current to 1.8 mA."
+  ],
+  "initial": {
+    "source_sha256": "3095f9a1ae6a90ef1f77fdcd496d4607b03996625661e5a829dc3339420c35e1",
+    "candidate_sha256": "decdc0c40b9a034b35c682367260c1a938aa368155dabed26be22c895c438cf1",
+    "limit_uA": 2000,
+    "resistor_ohms": 2700,
+    "conservative_bound_uA": 1965,
+    "time_to_checked_preview_s": 7.088,
+    "stock_source_and_candidate_checks_s": 7.038
+  },
+  "revised": {
+    "source_sha256": "3095f9a1ae6a90ef1f77fdcd496d4607b03996625661e5a829dc3339420c35e1",
+    "candidate_sha256": "a66c6363dd43f8257f166b4637e389a286cfefeea314aaad41b78f849ef02f5f",
+    "limit_uA": 1800,
+    "resistor_ohms": 3300,
+    "conservative_bound_uA": 1607,
+    "time_to_checked_preview_s": 5.473,
+    "stock_source_and_candidate_checks_s": 5.443
+  },
+  "stale_result": {
+    "old_source_sha256": "3095f9a1ae6a90ef1f77fdcd496d4607b03996625661e5a829dc3339420c35e1",
+    "edited_source_sha256": "6ba87bae302b6fbdabd0b48d0ffd3aa8e3d8272fb9d9aa32b82d01405287b743",
+    "reason": "Changing just the current needs a checked preview for this sheet. Check the indicator again.",
+    "linked_files": 11,
+    "operation": null
+  },
+  "recovery": {
+    "source_sha256": "6ba87bae302b6fbdabd0b48d0ffd3aa8e3d8272fb9d9aa32b82d01405287b743",
+    "candidate_sha256": "0c78316dc9fa30b450d84b1e26092900357ab8e92117d51e08af4a02e985355d",
+    "limit_uA": 1800,
+    "resistor_ohms": 3300,
+    "conservative_bound_uA": 1607,
+    "time_to_checked_preview_s": 6.211,
+    "stock_source_and_candidate_checks_s": 6.189,
+    "retained_actual_unsaved_title": true
+  },
+  "engineering": {
+    "supply_mV": [
+      4750,
+      5250
+    ],
+    "bound_assumptions": "Correct polarity, steady state, zero LED voltage drop and the resistor's initial 1% tolerance. Brightness, temperature behaviour, ageing and actual operating current remain unmeasured.",
+    "original_components": [
+      "J1",
+      "J2",
+      "J3",
+      "J4",
+      "J5",
+      "J6"
+    ],
+    "original_net_memberships_retained": 4,
+    "original_terminals": 8,
+    "reviewed_circuit_terminals": 6,
+    "candidate_terminals": 14,
+    "candidate_nets": 7,
+    "net_pairs": {
+      "/VIN+": [
+        [
+          "J7",
+          "1"
+        ],
+        [
+          "R1",
+          "1"
+        ]
+      ],
+      "/LED_A": [
+        [
+          "D1",
+          "2"
+        ],
+        [
+          "R1",
+          "2"
+        ]
+      ],
+      "/RETURN": [
+        [
+          "D1",
+          "1"
+        ],
+        [
+          "J7",
+          "2"
+        ]
+      ]
+    },
+    "inherited_erc_warnings": 12,
+    "erc_errors": 0,
+    "erc_exclusions": 0,
+    "original_disabled_erc_checks": 4,
+    "saved_inputs_sha256": {
+      "owned-placement-ordinary.kicad_sch": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c",
+      "owned-placement-ordinary.kicad_pro": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+      "owned-placement-ordinary.kicad_pcb": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068"
+    },
+    "stock_cli_sha256": {
+      "kicad-cli": "91c839356ea59f531a61bcfeb21cec23afa3361cb6471ed42cebb2d85aa24c4d",
+      "_eeschema.kiface": "0bb15e8595a5e5730b051fb29e976d5617562db1c9ca2b8c964777b6eca7625f"
+    },
+    "pcb_transfer": "Held for original library information on six existing components."
+  },
+  "accounting": {
+    "corrected_three_native_checks_and_controls_wall_s": 18.8,
+    "live_model_requests": 0,
+    "model_cost_USD": 0,
+    "on_screen_actions_observed": 0,
+    "application_or_native_history_exercised_here": false
+  },
+  "limits": "Measured waits run from the development conversation worker to fresh checked files. The changed build still needs its visible native-pane walkthrough and a separately authorized installed-model selection."
+}

@@ -427,7 +427,7 @@ _CEILING = (r'\b(?:at most|up to|no (?:more|higher) than|not (?:more than|above|
 _OTHER_CURRENT = (r"\b(?:at least|no (?:less|lower) than|not less than|not (?:under|below)|more than|above|over|reach|"
                   r"minimum|min|at exactly|exactly|nominal(?:ly)?|typical(?:ly)?|target(?:ing)?|about|approximately|"
                   r"(?:do not|don't|not) (?:cap(?:ped)?|limit(?:ed)?))\b|≥|>=?")
-_CURRENT_WORDS = (r'(?:\s+(?:the|its|that|my|this|new|LED|diode|indicator|steady-state|current|draw|'
+_CURRENT_WORDS = (r'(?:\s+(?:the|its|that|my|this|new|LED|diode|indicator|steady(?:[- ]state)?|current|draw|'
                   r'(?:down|up)\s+to|to|of|at|is|be)){0,6}\s*[:=]?\s*')
 _BOUND_BEFORE = re.compile(rf'(?:(?P<other>{_OTHER_CURRENT})|(?P<upper>{_CEILING})){_CURRENT_WORDS}$', re.I)
 _BOUND_AFTER = re.compile(r'^\s+(?:(?:as (?:a|the)|at (?:a|the))\s+)?'

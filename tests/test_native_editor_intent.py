@@ -139,7 +139,9 @@ class NativeIntent(unittest.TestCase):
         for phrase in ('2 mA minimum', '2 mA nominal', 'draw 2 mA', '≥ 2 mA',
                        'maximum supply is 5.25 V and current is 2 mA',
                        'at most 2 mA and at least 2 mA', 'peak current limited to 2 mA',
-                       'do not limit the current to 2 mA'):
+                       'do not limit the current to 2 mA', 'target a steady current of 2 mA',
+                       'steady state current of at least 2 mA', 'limit its steady current to 2 mA or higher',
+                       'do not cap the steady LED current at 2 mA', 'limit the peak current to 2 mA'):
             with self.subTest(phrase=phrase):
                 result = self.indicator('Use 4.75 to 5.25 V. ' + phrase,
                                         dict(supply='4.75 to 5.25 V', current='2 mA'))
@@ -147,7 +149,8 @@ class NativeIntent(unittest.TestCase):
                 self.assertIsNone(result['command'])
                 self.assertEqual(result['requirements'], {'min_mv':4750, 'max_mv':5250})
         for phrase in ('no more than 2 mA', '2 mA maximum', 'LED current ≤ 2 mA',
-                       'limit the LED current to 2 mA', '2 mA or less'):
+                       'limit the LED current to 2 mA', '2 mA or less', 'limit its steady current to 2 mA',
+                       'cap the steady state LED current at 2 mA', 'maximum steady-state draw of 2 mA'):
             with self.subTest(phrase=phrase):
                 p = self.indicator('Use 4.75 to 5.25 V. ' + phrase, dict(supply='4.75 to 5.25 V', current='2 mA'))
                 self.assertEqual(p['command'], 'Indicator 4750 5250 2000')

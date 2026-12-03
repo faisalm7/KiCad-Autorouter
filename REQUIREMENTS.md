@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Revise an indicator on an occupied sheet.** User-stated supply limits survive a current revision. A changed unsaved title withdraws the earlier preview. Supplying the complete requirements again produced a freshly checked preview that preserved the title, original nets and warnings. The visible conversation, its approval and native history still need checking on this build. [Revision and recovery](evidence/native-occupied-indicator-revision-043.json)
+
 **Keep electrical and PCB transfer findings independently usable.** Every follow-up verifies the saved board, native schematic reports and preview identity. Only a PCB transfer question needs the additional footprint checks. Confirmed through the worker on the owned occupied design. Installed pane observation remains open. [Checks and refusal](evidence/native-occupied-schematic-followup-042.json)
 
 **Explain an engineering result in context.** A read-only follow-up now distinguishes the proposed indicator resistor from a fitted part and the calculated upper bound from actual operating current. The native worker verified the earlier decision, geometry, reports and saved sources before answering. The candidate pane limits reuse to the preceding checked preview. Verify a visible read, discard and subsequent refusal in the updated editor. [Checks and limits](evidence/native-checked-indicator-reading-041.json)
