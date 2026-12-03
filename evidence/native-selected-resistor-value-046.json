@@ -67,5 +67,32 @@
     "Private markings and connector nets stayed out of fresh follow-up inputs. Quotation marks inside board-authored text cannot end its displayed Value. The two source-netlist observations retained their exact normal summaries after the presentation check.",
     "70 affected worker and semantic tests passed. Ten frozen provider packets matched, with zero requests."
   ],
-  "limits": "Read-only Value comparison on supported flat sheets. It compares literal markings. Saved connectivity, physical resistance, design intent and electrical ratings require their own evidence. Actual button and conversation rendering on this build remain unobserved. Earlier model scores retain their original outcomes."
+  "limits": "Read-only Value comparison on supported flat sheets. It compares literal markings. Saved connectivity, physical resistance, design intent and electrical ratings require their own evidence. Actual button and conversation rendering on this build remain unobserved. Earlier model scores retain their original outcomes.",
+  "installed_pane": {
+    "edition_sha256": "92de7737d8a3aabd3a77341d1229ca2b0543201f0d0492b41043764a972f00eb",
+    "ordinary_answer": "On the open sheet, R1 is marked “4.7k”. The saved sheet marks it “2.7k”. Pin 1 shares /VIN+ with J1 pin 1. Pin 2 shares /LED_A with D1 pin 2.",
+    "controlled_answer": "Controlled reply · On the open sheet, R1 is marked “4.7k”. The saved sheet marks it “2.7k”. Pin 1 shares /VIN+ with J1 pin 1. Pin 2 shares /LED_A with D1 pin 2.",
+    "procedure": [
+      "Select the owned R1 symbol in KiCad.",
+      "Use the native Value dialog to change 2.7k to 4.7k and leave the edit unsaved.",
+      "Choose Resistor details, then ask the question in the pane.",
+      "Choose Undo Edit Value Field and close normally."
+    ],
+    "operator_elapsed_seconds_including_automation_wait": 126.433,
+    "manual_pcb_or_schematic_corrections": 0,
+    "operator_friction": "The native Value widget did not expose the displayed marking as an accessibility text field. An exact-window image showed the selected 2.7k marking before entry.",
+    "native_undo_restores_complete_pre_edit_sheet": true,
+    "source_files_preserved": true,
+    "requests": 0,
+    "receipts_sha256": {
+      "selected": "903f03d99951f5078be629d27f066aeb15dbaa555695c6649307aaf041a70854",
+      "value-dialog-review": "a81c44c8ad73635c4459997a807f38393dc3ee38285a6a50479c483d77ccad5a",
+      "edited": "c7d4ea9dac50f4a3c8ff3ce121af01162ba9b0a4cf814cefcef887ae256da82f",
+      "read": "6b8a6401473965787c3ee4049f3192cda17aaba58ec136106428a852a173cf11",
+      "asked": "7e90b301d945698320c9b0f3d04c68d226f27218638dc5641e183d9a957bce0c",
+      "undo": "b837e79a449e555453dce8ec92c12a13ee7f264b9891a66a6cf826cf530d0e5c",
+      "closed": "17448b8d4efab1cc259a2ad5e42af5f7cee9edc400bbf4117dd814fdced28861"
+    },
+    "owned_pane_image_sha256": "767c1add361b6bfaf639f7b23f9243638772b174f5ef9b79f516fe1367793e3e"
+  }
 }

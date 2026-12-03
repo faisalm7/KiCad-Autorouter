@@ -68,5 +68,82 @@
     "installed_apps_changed": false,
     "retry_grant": "A stopped, replaced or late worker cannot offer recovery. A displayed local action remains subject to the current sheet, settings, retained receipts and draft. It grants no Apply authority.",
     "separate_study": "Earlier live model choices, costs and failed workflows retain their original scores."
+  },
+  "installed_pane": {
+    "edition_sha256": "92de7737d8a3aabd3a77341d1229ca2b0543201f0d0492b41043764a972f00eb",
+    "frozen_study_edition_sha256": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61",
+    "operator": "Native on-screen software test with controlled model decisions and local engineering. Zero provider requests.",
+    "source": "Owned populated single-sheet project, six original symbols.",
+    "sequence": [
+      "Request a checked 2.0 mA indicator preview.",
+      "Revise the current ceiling to 1.8 mA. With the engineering worker occupied, the pane kept the proposal and withheld Add indicator.",
+      "Choose Check circuit locally after the worker becomes available. Inspect the checked result and its explicit approval action. Discard and close."
+    ],
+    "held_reason": "Shared engineering lane held by the controlled test. No CPU load or memory thresholds were changed.",
+    "first_preview": {
+      "candidate_terminals": 14,
+      "erc_errors": 0,
+      "erc_exclusions": 0,
+      "erc_warnings": 12,
+      "ignored_erc_checks": 4,
+      "operation": "schematic.indicator.insert",
+      "resistance_ohms": 2700,
+      "source_terminals": 8,
+      "status": "checked_preview",
+      "worst_current_ua": 1965
+    },
+    "retry_preview": {
+      "candidate_terminals": 14,
+      "erc_errors": 0,
+      "erc_exclusions": 0,
+      "erc_warnings": 12,
+      "ignored_erc_checks": 4,
+      "operation": "schematic.indicator.insert",
+      "resistance_ohms": 3300,
+      "source_terminals": 8,
+      "status": "checked_preview",
+      "worst_current_ua": 1607
+    },
+    "current_margin_ua": 193,
+    "supply_mv": [
+      4750,
+      5250
+    ],
+    "checked_followup": "Controlled reply · The proposed series resistor is 2.7 kΩ ±1%. The calculated upper bound is 1.965 mA, at least 35 µA below your 2 mA limit.",
+    "followup_limit_ua": 2000,
+    "retry_withdrawn_on_draft_edit": true,
+    "new_job_from_draft_edit": false,
+    "design_writes": 0,
+    "operator_elapsed_seconds_including_automation_wait": {
+      "two_turn_revision_and_retry": 110.614,
+      "margin_after_retry": 21.475,
+      "edit_held_draft": 13.438
+    },
+    "native_progress_visible_for": [
+      "source",
+      "candidate"
+    ],
+    "source_preserved": true,
+    "receipts_sha256": {
+      "revision": {
+        "first": "6d862c6b9c85d5b235aedf00cf97854d1147decdebb576f6992f930edd07705f",
+        "held": "0ba2fea12c4dc937119563a8ae6230379a1e6771ba52be49e51e43ef6f741738",
+        "retry-progress": "4b73c4cd4740680b479804573b0324b0afd4ab741342cf9485d6d3c91a535010",
+        "retry": "c2fb00a7b45fd64b24280a94e391974cbde603d490a9c136b6d4238694b41b53",
+        "closed": "17448b8d4efab1cc259a2ad5e42af5f7cee9edc400bbf4117dd814fdced28861"
+      },
+      "margin": {
+        "held": "26c68396a9fe9a2c1f479ed82901cbc9d0e7c6a538577d1e71f9677f45a30c98",
+        "retry": "4d85d94fd6c730ed8e816596dc92977484ff1cf4d1939f8853e40988a3a0f8a8",
+        "followup": "98af321c50f1dc272313f44acf1ccd31e7ac6de51ac4ed3d39648dfeb298a8ee",
+        "closed": "17448b8d4efab1cc259a2ad5e42af5f7cee9edc400bbf4117dd814fdced28861"
+      },
+      "draft": {
+        "held": "20c0772a6bad1620cd1b243df101f51ccb1ae08ff2a63bd714b0aba80cfd497f",
+        "withdrawn": "7bcad1371995afebf9dfa3f82a28df85b73ae5354945916e0d223a9583cfe002",
+        "closed": "17448b8d4efab1cc259a2ad5e42af5f7cee9edc400bbf4117dd814fdced28861"
+      }
+    },
+    "limits": "On-screen proof covers one owned project with software-test input. The separate paid native revision remains pending."
   }
 }
