@@ -13,7 +13,7 @@ On the licensed DS18B20 example, the open count went from one to zero and ten in
 
 Open **Copperpath Editors** from Finder. Choose a saved PCB project with its matching board and schematic, or choose **Try the schematic** to open a disposable copy of the bundled example. The selected design opens in KiCad’s editor. Copperpath stays beside its canvas.
 
-Select a visible front reference label or its footprint on a supported PCB. For example, enter “Move R2 Reference left by 0.25 mm” or open **Move controls…**, choose the direction and distance, then select **Use move**. **Send** compares the current board and proposed board with KiCad. Read the new position and the findings, then inspect the amber outline on the canvas. Editing the request withdraws the previous approval. **Discard** leaves the editor untouched.
+Select a visible front reference label or its footprint on a supported PCB. For example, enter “Move R2 Reference left by 0.25 mm” or open **Move controls…**, choose the direction and distance, then select **Preview move** to start the local check. If your edition shows **Use move**, choose that button and then **Send**. When typing a move, **Send** starts the check. Read the new position and the findings, then inspect the amber outline on the canvas. Editing the request withdraws the previous approval. **Discard** leaves the editor untouched.
 
 **Apply move** changes the label in the open document. The component stays in place. Native **Undo** and **Redo** work in the same window. **File → Save a Copy** saves a full project in a fresh folder. Select a destination outside the original project and keep the original filename so the board, schematic and project settings remain associated.
 

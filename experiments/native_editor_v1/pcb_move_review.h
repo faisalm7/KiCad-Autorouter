@@ -337,8 +337,7 @@ public:
             m_finish->SetToolTip( wxS( "Review new copper for the pad or track selected on the canvas" ) );
             tools->Add( m_finish, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 4 ) );
             m_finish->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){
-                m_request->SetValue( wxS( "Finish gaps on the selected net" ) );
-                Begin();
+                Begin( wxS( "Finish gaps on the selected net" ) );
             } );
         }
         tools->AddStretchSpacer();
@@ -361,7 +360,8 @@ public:
             distances.Add( wxString::FromUTF8( n ) );
         if( !IsSchematic() )
             distances.Add( wxS( "1.00" ) );
-        auto* direction = new wxChoice( m_moveControls, wxID_ANY, wxDefaultPosition, wxDefaultSize, directions );
+        auto* direction = new wxChoice( m_moveControls, wxID_ANY, wxDefaultPosition,
+                                        FromDIP( wxSize( 76, -1 ) ), directions );
         direction->SetName( wxS( "Move direction" ) );
         direction->SetSelection( 0 );
         auto* distance = new wxComboBox( m_moveControls, wxID_ANY, wxS( "0.25" ), wxDefaultPosition,
@@ -370,20 +370,19 @@ public:
         values->Add( direction, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP( 6 ) );
         values->Add( distance, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP( 5 ) );
         values->Add( new wxStaticText( m_moveControls, wxID_ANY, wxS( "mm" ) ), 0, wxALIGN_CENTER_VERTICAL );
-        auto* useMove = new wxButton( m_moveControls, wxID_ANY, wxS( "Use move" ),
+        auto* previewMove = new wxButton( m_moveControls, wxID_ANY, wxS( "Preview move" ),
                                       wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
-        useMove->SetToolTip( wxS( "Put this move into the message for review" ) );
-        values->Add( useMove, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 6 ) );
+        previewMove->SetToolTip( wxS( "Check the move locally and show it on the canvas for review" ) );
+        values->Add( previewMove, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 6 ) );
         m_moveControls->SetSizer( values );
         compose->Add( m_moveControls, 0, wxEXPAND | wxTOP, FromDIP( 5 ) );
         m_moveControls->Hide();
 
-        useMove->Bind( wxEVT_BUTTON, [this, direction, distance]( wxCommandEvent& ){
+        previewMove->Bind( wxEVT_BUTTON, [this, direction, distance]( wxCommandEvent& ){
             if( IsSchematic() && !m_movableSchematicReference ) return;
             const wxString subject = IsSchematic() ? wxS( "Move J1 Reference " ) : wxS( "Move selected " );
-            m_request->SetValue( subject + direction->GetStringSelection().Lower()
-                                 + wxS( " by " ) + distance->GetValue() + wxS( " mm" ) );
-            FocusComposer();
+            Begin( subject + direction->GetStringSelection().Lower()
+                   + wxS( " by " ) + distance->GetValue() + wxS( " mm" ) );
         } );
         m_options->Bind( wxEVT_BUTTON, [this, direction, distance]( wxCommandEvent& ){
             if( ( m_finish && m_hasRouteSelection ) || m_hasResistor )
@@ -804,7 +803,7 @@ private:
                 StartAssistant( true, m_inspectSelection );
             else if( action == CONVERSATION_VIEW::RECHECK_INDICATOR && !m_recheckSheet.empty()
                      && m_request->IsEmpty() )
-                Begin( &m_indicatorInputs, m_recheckSheet );
+                Begin( {}, &m_indicatorInputs, m_recheckSheet );
             else if( action == CONVERSATION_VIEW::RETRY_CIRCUIT && !m_recheckSheet.empty()
                      && m_request->IsEmpty() && m_phase.empty() && IsIndicatorRequest( m_command ) )
             {
@@ -1217,10 +1216,10 @@ private:
         const auto choice = ChooseIndicator( *this, m_indicatorInputs );
         if( !alive || !choice || IsBeingDeleted() || m_turn != turn || m_context != context )
             return;
-        Begin( &*choice );
+        Begin( {}, &*choice );
     }
 
-    void Begin( const INDICATOR_INPUTS* form = nullptr, std::string expectedSheet = {} )
+    void Begin( wxString typed = {}, const INDICATOR_INPUTS* form = nullptr, std::string expectedSheet = {} )
     {
         if( !IsEnabled() || !m_enabled || m_pid )
             return;
@@ -1228,7 +1227,11 @@ private:
         m_turnOrdinaryIndicator = false;
         m_understood.clear();
         m_intentDetails.clear();
-        const wxString typed = form ? form->Command() : m_request->GetValue();
+        const bool fromMessage = !form && typed.empty();
+        if( form )
+            typed = form->Command();
+        else if( fromMessage )
+            typed = m_request->GetValue();
         if( typed.find_first_not_of( wxS( " \t\r\n" ) ) == wxString::npos )
             return;
 
@@ -1258,7 +1261,7 @@ private:
                 m_command += ' ';
             m_command += words.GetNextToken().ToStdString( wxConvUTF8 );
         }
-        if( !form )
+        if( fromMessage )
             m_request->ChangeValue( wxEmptyString );
         if( m_moveControls->IsShown() )
         {
