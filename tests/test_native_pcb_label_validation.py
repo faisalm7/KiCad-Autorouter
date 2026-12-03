@@ -450,6 +450,21 @@ class LabelReports(unittest.TestCase):
             self.run_check(job=job)
         self.assertEqual(len(self.calls), 1)
 
+    def test_exact_stock_symbol_required_before_running_drc(self):
+        symbol = self.support / 'symbols/Device.kicad_sym'
+        for library in ('(kicad_symbol_lib (symbol "Other" (symbol "R")))',
+                        '(kicad_symbol_lib (symbol "R") (symbol "R"))',
+                        '(kicad_symbol_lib (symbol "Other"))'):
+            with self.subTest(library=library):
+                symbol.write_text(library)
+                with self.assertRaises(native_action.SelectionRefusal) as refusal:
+                    self.run_check()
+                self.assertIn('Device:R', installed_worker.refusal_message(refusal.exception))
+                self.assertEqual(self.calls, [])
+        symbol.write_text('(kicad_symbol_lib (symbol "Base") (symbol "R" (extends "Base")))')
+        self.run_check()
+        self.assertEqual(len(self.calls), 2)
+
     def test_expired_deadline_and_stale_callback_leave_no_accepted_result(self):
         with self.assertRaisesRegex(ValueError, 'inputs changed'):
             self.run_check(current=lambda: False)

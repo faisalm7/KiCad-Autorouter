@@ -124,7 +124,7 @@ class IndicatorTests(unittest.TestCase):
                 data = b'(sym_lib_table (lib (name "power")(uri "${KICAD10_SYMBOL_DIR}/power.kicad_sym")))'
             (stock/table).write_bytes(data)
             tables[table] = indicator.sha(data)
-        mock_lib = b'Controlled test resource for pinning only.'
+        mock_lib = b'(kicad_symbol_lib (symbol "GND") (symbol "VDD"))'
         library = stock.parent/'symbols/power.kicad_sym'
         if power:
             library.parent.mkdir()
@@ -317,22 +317,27 @@ assert len(parts) == 6 and len(nets) == 4 and len(pins) == 8 and not extra
         board = {'J1':'custom_dual','J2':'custom_dual','R1':'Stock:R','R2':'Stock:Missing'}
         sheet = {ref:dict(lib_id='Stock:R',footprint=value) for ref,value in board.items()}
         sheet['J1'].update(lib_id='External:Dual',footprint='External:Dual')
+        sheet['R2']['lib_id'] = 'Stock:R_0_1'
         with tempfile.TemporaryDirectory() as directory:
             support = Path(directory).resolve()
             (support/'template').mkdir()
             (support/'footprints/Stock.pretty').mkdir(parents=True)
             (support/'footprints/Stock.pretty/R.kicad_mod').write_text('(footprint R)')
             (support/'symbols').mkdir()
-            (support/'symbols/Stock.kicad_sym').write_text('(kicad_symbol_lib)')
+            symbol_library = b'(kicad_symbol_lib(symbol "R"(symbol "R_0_1")))'
+            (support/'symbols/Stock.kicad_sym').write_bytes(symbol_library)
             tables = {'fp-lib-table':b'(fp_lib_table(lib(name "Stock")(uri "${KICAD10_FOOTPRINT_DIR}/Stock.pretty")))',
                       'sym-lib-table':b'(sym_lib_table(lib(name "Stock")(uri "${KICAD10_SYMBOL_DIR}/Stock.kicad_sym")))'}
             for key,raw in tables.items():
                 (support/'template'/key).write_bytes(raw)
             with patch.dict(indicator.pcb_label_validation.TABLES,{key:indicator.sha(raw) for key,raw in tables.items()}):
-                observed=indicator.existing_library_review(support,board,sheet)
+                pins = {}
+                observed=indicator.existing_library_review(support,board,sheet,library_pins=pins)
                 issues={(v['kind'],v['part']):v['references'] for v in observed['unresolved']}
                 self.assertEqual(issues,{('footprint','custom_dual'):['J1','J2'],
-                                         ('footprint','Stock:Missing'):['R2'],('symbol','External:Dual'):['J1']})
+                                         ('footprint','Stock:Missing'):['R2'],('symbol','External:Dual'):['J1'],
+                                         ('symbol','Stock:R_0_1'):['R2']})
+                self.assertEqual(pins['symbols/Stock.kicad_sym'],indicator.sha(symbol_library))
                 self.assertEqual(observed['different_assignments'],{'J1':{'pcb':'custom_dual','schematic':'External:Dual'}})
                 with self.assertRaises(ValueError):
                     indicator.pcb_label_validation.shipped_library_files(support,'fp-lib-table',board.values())

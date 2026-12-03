@@ -342,10 +342,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                                                   sheet, document, original)
         if handoff != check['pcb_handoff']:
             raise ValueError(PREVIEW_MISMATCH)
-        # The table and modules were just read by pcb_handoff. Recheck these exact
-        # four bounded inputs with the other pinned evidence before publication.
-        for name, pin in handoff['library_files_sha256'].items():
-            evidence_pins[support/name] = (128*1024, pin)
+        evidence_pins.update(schematic_indicator.handoff_library_pins(support, handoff))
         if has_saved_board:
             review = handoff['existing_library_review']
             context['local_board_handoff'] = dict(

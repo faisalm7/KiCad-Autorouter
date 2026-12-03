@@ -151,7 +151,8 @@ class FirstBoardHandoff(unittest.TestCase):
             doc, {doc.with_suffix('.kicad_pro').name: b'{"boards":["other"]}'}))
 
     def test_ordinary_preview_rechecks_board_state_before_publishing(self):
-        self.add_pad_evidence()
+        footprint = self.add_pad_evidence()
+        footprint_source = footprint.read_bytes()
         s = self.session
         proof = assistant_job.linked_file(s.root, self.prior['engineering'])
         recorded = assistant_job.read_json(proof, assistant_job.MAX_REVIEW)
@@ -169,8 +170,9 @@ class FirstBoardHandoff(unittest.TestCase):
             (work/'candidate-netlist.net').write_bytes(netlist)
             return recorded['native']
 
-        for case in ('clean', 'declared', 'late_lock', 'changed_project'):
+        for case in ('clean', 'declared', 'late_lock', 'changed_library', 'changed_project'):
             with self.subTest(case=case):
+                footprint.write_bytes(footprint_source)
                 project.write_bytes(b'{"boards":["other"]}' if case == 'declared' else b'{}')
                 pins = {doc.name: indicator.sha(s.board), project.name: indicator.sha(project.read_bytes())}
                 s.job_number += 1
@@ -185,6 +187,8 @@ class FirstBoardHandoff(unittest.TestCase):
                 def final_tool_check(cli):
                     if case == 'late_lock':
                         lock.touch()
+                    elif case == 'changed_library':
+                        footprint.write_bytes(footprint_source + b'\n')
                     elif case == 'changed_project':
                         project.write_bytes(b'{"boards":["other"]}')
                     return {}
@@ -210,7 +214,8 @@ class FirstBoardHandoff(unittest.TestCase):
                 if case == 'clean':
                     self.assertEqual(checked['pcb_handoff'], recorded['pcb_handoff'])
                 else:
-                    reason = 'conflicting PCB' if case == 'declared' else 'PCB or its editor lock'
+                    reason = {'declared':'conflicting PCB','late_lock':'PCB or its editor lock',
+                              'changed_library':'library evidence changed'}[case]
                     self.assertEqual(checked['pcb_handoff']['status'], 'unverified')
                     self.assertIn(reason, checked['findings']['summary'])
                     self.assertNotIn('no PCB yet', checked['findings']['summary'])

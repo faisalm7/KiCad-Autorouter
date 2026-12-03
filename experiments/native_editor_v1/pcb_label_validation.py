@@ -31,6 +31,7 @@ INPUT_LIMIT = 4 * 1024**2
 REPORT_LIMIT = 2 * 1024**2
 LOG_LIMIT = 64 * 1024
 LIBRARY_LIMIT = 32 * 1024**2
+LIBRARY_SET_LIMIT = 96 * 1024**2
 TABLES = {
     'fp-lib-table': '4042e1c92709d4f872d4cdeaddfa7ec0f6bd49be240e0d9668b76e89888b1e77',
     'sym-lib-table': '70d7bba56bcfd2f59d98e2354a8979661f2c49f3686d13e989b20202514654c3',
@@ -178,7 +179,7 @@ def _sources(project_files, board_name, before, candidate):
     return files
 
 
-def shipped_library_resolver(support, table):
+def shipped_library_resolver(support, table, *, symbol_pins=None):
     """Open one pinned table for an inspection. Each requested part must resolve in stock resources."""
     directory, variable = {'fp-lib-table': ('footprints', 'KICAD10_FOOTPRINT_DIR'),
                            'sym-lib-table': ('symbols', 'KICAD10_SYMBOL_DIR')}[table]
@@ -187,8 +188,14 @@ def shipped_library_resolver(support, table):
         raise ValueError('The shipped KiCad library table differs from its validation binding.')
     entries = {sexpr.unquote(sexpr.one(lib, 'name')[1]): sexpr.unquote(sexpr.one(lib, 'uri')[1])
                for lib in sexpr.children(sexpr.parse(raw.decode()), 'lib')}
+    # One library contains many symbols and nested drawing units. Only its direct
+    # symbol declarations can resolve a schematic library ID.
+    symbol_names = {}
+    remaining_symbol_bytes = LIBRARY_SET_LIMIT
     def resolve(key):
-        parts = sexpr.unquote(key).split(':')
+        nonlocal remaining_symbol_bytes
+        identifier = sexpr.unquote(key)
+        parts = identifier.split(':')
         if (len(parts) != 2 or any(not p or p in ('.', '..') or '/' in p or '\\' in p
                                   or not p.isprintable() for p in parts)):
             raise ValueError('A project item needs an identifiable shipped KiCad library part.')
@@ -205,12 +212,32 @@ def shipped_library_resolver(support, table):
         path = support / relative
         if not path.is_file():
             raise ValueError('A referenced symbol or footprint is missing from the installed KiCad libraries.')
+        if directory == 'symbols':
+            if relative not in symbol_names:
+                data = provenance.read_bytes(path, min(LIBRARY_LIMIT, remaining_symbol_bytes))
+                remaining_symbol_bytes -= len(data)
+                symbol_names[relative] = Counter()
+                if symbol_pins is not None:
+                    symbol_pins[str(relative)] = _digest(data)
+                tree = sexpr.parse(data.decode('utf-8'))
+                if not tree or tree[0] != 'kicad_symbol_lib':
+                    raise ValueError('The referenced KiCad symbol library could not be read.')
+                names = Counter()
+                for declaration in sexpr.children(tree, 'symbol'):
+                    if len(declaration) < 2 or not isinstance(declaration[1], str):
+                        raise ValueError('The referenced KiCad library contains an unnamed symbol.')
+                    names[sexpr.unquote(declaration[1])] += 1
+                symbol_names[relative] = names
+            if symbol_names[relative][part] != 1:
+                assignment = f'"{identifier}"' if re.fullmatch(r'[A-Za-z0-9_.+:-]{1,90}', identifier) else 'the assigned symbol'
+                raise native_action.SelectionRefusal(
+                    f'Cannot resolve {assignment} in its installed library. Check the symbol assignment in KiCad.')
         return str(relative), path
     return raw, resolve
 
 
-def shipped_library_files(support, table, identifiers):
-    raw, resolve = shipped_library_resolver(support, table)
+def shipped_library_files(support, table, identifiers, *, symbol_pins=None):
+    raw, resolve = shipped_library_resolver(support, table, symbol_pins=symbol_pins)
     return raw, dict(resolve(key) for key in sorted(set(identifiers)))
 
 
@@ -223,14 +250,17 @@ def _resource_files(support, before, sheet):
     symbols = [sexpr.one(row, 'lib_id') for row in sexpr.children(schematic, 'symbol')]
     if any(not node or len(node) != 2 for node in symbols):
         raise ValueError('A schematic symbol has no identifiable KiCad library source.')
-    tables, resources = {}, {}
+    tables, resources, pins = {}, {}, {}
     for table, identifiers in (('fp-lib-table', [row[1] for row in sexpr.children(board, 'footprint')]),
                                ('sym-lib-table', [node[1] for node in symbols])):
-        tables[table], resolved = shipped_library_files(support, table, identifiers)
+        tables[table], resolved = shipped_library_files(support, table, identifiers, symbol_pins=pins)
         resources.update(resolved)
-    if len(resources) > 256 or sum(path.stat().st_size for path in resources.values()) > 96 * 1024**2:
+    if len(resources) > 256 or sum(path.stat().st_size for path in resources.values()) > LIBRARY_SET_LIMIT:
         raise ValueError('The referenced symbol and footprint library inputs exceed this check.')
-    return tables, resources
+    for name, path in resources.items():
+        if name not in pins:
+            pins[name] = provenance.file_digest(path, LIBRARY_LIMIT)[0]
+    return tables, resources, pins
 
 
 def _normalized(raw, board_name):
@@ -478,8 +508,7 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
     files = _sources(project_files, board_name, before, before if callable(candidate) else candidate)
     stem = Path(board_name).stem
     support = provenance.canonical(cli).parents[1] / 'SharedSupport'
-    tables, resources = _resource_files(support, before, files[stem + '.kicad_sch'])
-    lib_pins = {name: provenance.file_digest(path, LIBRARY_LIMIT)[0] for name, path in resources.items()}
+    tables, resources, lib_pins = _resource_files(support, before, files[stem + '.kicad_sch'])
     common = dict(meta=dict(filename='kicad_common', version=5), api=dict(enable_server=False),
                   do_not_show_again=dict(data_collection_prompt=True, update_check_prompt=True),
                   system=dict(enable_sentry_reporting=False))

@@ -510,23 +510,40 @@ def inspect_resistor(job, files, document, captured, target, reference, *, cli, 
     return checked['observation']
 
 
-def existing_library_review(support, board_parts, schematic_parts):
+def existing_library_review(support, board_parts, schematic_parts, *, library_pins=None):
     """Identify the original parts that a subsequent PCB library check cannot resolve."""
     issues = []
     symbols = {ref:part['lib_id'] for ref,part in schematic_parts.items()}
     for kind,table,parts in (('footprint','fp-lib-table',board_parts),('symbol','sym-lib-table',symbols)):
-        _, resolve = pcb_label_validation.shipped_library_resolver(support,table)
+        raw, resolve = pcb_label_validation.shipped_library_resolver(support,table,symbol_pins=library_pins)
+        if library_pins is not None:
+            library_pins['template/'+table] = sha(raw)
         groups = {}
         for ref,key in parts.items():
             groups.setdefault(key,[]).append(ref)
         for key,refs in sorted(groups.items()):
             try:
-                resolve(key)
+                name, path = resolve(key)
+                if kind == 'footprint' and library_pins is not None and name not in library_pins:
+                    library_pins[name] = provenance.file_digest(path, pcb_label_validation.LIBRARY_LIMIT)[0]
             except ValueError:
                 issues.append(dict(kind=kind, part=key, references=sorted(refs)))
     different = {ref:dict(pcb=key,schematic=schematic_parts[ref]['footprint'])
                  for ref,key in board_parts.items() if key != schematic_parts[ref]['footprint']}
     return dict(unresolved=issues, different_assignments=different)
+
+
+def handoff_library_pins(support, handoff):
+    return {support/name: (128*1024 if name.startswith('template/') else pcb_label_validation.LIBRARY_LIMIT, pin)
+            for name, pin in handoff['library_files_sha256'].items()}
+
+
+def handoff_libraries_current(support, handoff):
+    try:
+        return all(provenance.file_digest(path, limit)[0] == pin
+                   for path, (limit, pin) in handoff_library_pins(support, handoff).items())
+    except (ValueError, OSError):
+        return False
 
 
 def first_board_issue(document, files):
@@ -616,12 +633,14 @@ def pcb_handoff(support, plan, native, netlist, original, document, board):
         if missing_sheet_fields:
             guidance += ('\nReview changes to existing parts in KiCad’s update preview. Sheet information is '
                          'missing on ' + ', '.join(sorted(missing_sheet_fields)) + '.')
-        library_review = existing_library_review(support,board_parts,originals)
+        library_review = existing_library_review(support,board_parts,originals,library_pins=files)
         if library_review['unresolved']:
             guidance += ('\nKeep the checked schematic. For a PCB update in KiCad, verify the existing parts against '
                          'their original libraries. Copperpath’s PCB check requires the shipped KiCad libraries.')
             for issue in library_review['unresolved']:
                 reason = 'library name missing' if ':' not in issue['part'] else 'unavailable in the shipped libraries'
+                if issue['kind'] == 'symbol' and f"symbols/{issue['part'].split(':', 1)[0]}.kicad_sym" in files:
+                    reason = 'symbol could not be resolved in its installed library'
                 guidance += f"\n{', '.join(issue['references'])} · {issue['kind']} {issue['part']} · {reason}."
         for ref,part in library_review['different_assignments'].items():
             guidance += f"\n{ref} uses {part['pcb']} on the PCB and {part['schematic']} in the schematic. Review which footprint to retain."
@@ -744,12 +763,13 @@ def check_indicator(job, config, document, cli, lane, block_path):
         with tempfile.NamedTemporaryFile(dir=job, prefix='pending-result-') as out:
             payload = write_result(out, handoff, board_summary, board_details)
             require(worker.tool_identity(cli) == tools, 'The native checker changed during the indicator review.')
-            current()
-            if handoff['status'] == 'no_board':
+            issue = None
+            if handoff['status'] != 'unverified' and not handoff_libraries_current(cli.parents[1]/'SharedSupport', handoff):
+                issue = 'The PCB library evidence changed. Keep the checked schematic and run a fresh preview before transfer.'
+            if not issue and handoff['status'] == 'no_board':
                 issue = first_board_issue(document, files)
-                if issue:
-                    # The checked schematic is independent of changes to PCB locks or legacy files.
-                    payload = write_result(out, dict(status='unverified', guidance=issue), issue, issue)
-                    current()
+            if issue:
+                payload = write_result(out, dict(status='unverified', guidance=issue), issue, issue)
+            current()
             os.link(out.name, job/'checked-result.json', follow_symlinks=False)
     return sha(payload)
