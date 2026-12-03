@@ -31,6 +31,11 @@ def edited_request(raw, distance, to_iu):
     return request_for(raw, schema=2, instruction=f'Move J1 Reference right by {distance} mm', to_iu=to_iu)
 
 
+def current_syntax_fixture():
+    """Version-updated syntax fixture. The native writer needs a separate real KiCad check."""
+    return (FIXTURE / worker.SHEET).read_bytes().replace(b'(version 20250114)', b'(version 20260306)')
+
+
 def export_netlist(sheet):
     """Synthetic complete 8-terminal graph to exercise the existing native output reader."""
     symbols = sexpr.children(sexpr.parse(sheet.read_text()), 'symbol')
@@ -68,8 +73,7 @@ def export_erc():
 
 class WorkerTests(unittest.TestCase):
     def setUp(self):
-        # Version-updated syntax fixture. Only real KiCad runs can qualify the native writer and tools.
-        self.raw = (FIXTURE / worker.SHEET).read_bytes().replace(b'(version 20250114)', b'(version 20260306)')
+        self.raw = current_syntax_fixture()
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name).resolve()

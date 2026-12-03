@@ -53,6 +53,17 @@ class ReferenceAction(unittest.TestCase):
             with self.assertRaises(ValueError):
                 label.checked_label(self.pcb,self.pcb,ctx,self.intent,clipboard=False)
 
+    def test_local_label_acknowledgement_resolves_the_field_on_this_board(self):
+        from experiments.native_editor_v1.assistant_job import verify_reference_selection
+
+        identity = dict(operation=action.PCB_LABEL, target=self.field, reference='R2')
+        verify_reference_selection(identity, sexpr.parse(self.pcb.decode()))
+        for wrong, raw in ((dict(identity, target=self.parent), self.pcb), (dict(identity, reference='R3'), self.pcb),
+                           (identity, self.pcb.replace(b'"F.SilkS"', b'"B.SilkS"')),
+                           (identity, self.pcb.replace(b'(at 0 -2)', b'(hide yes) (at 0 -2)'))):
+            with self.subTest(wrong=wrong, raw=raw), self.assertRaises(action.SelectionRefusal):
+                verify_reference_selection(wrong, sexpr.parse(raw.decode()))
+
     def test_disk_and_capture_must_be_exact_to_one_nanometre(self):
         for atom, extra in ((b'28.5', b'28.5' + 40*b'0' + b'1'),
                             (b'-2)', b'-2.' + 40*b'0' + b'1)')):

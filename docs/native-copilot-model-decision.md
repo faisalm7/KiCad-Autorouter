@@ -38,6 +38,8 @@ A separate installed build then ran both indicator turns through its conversatio
 
 ## Scope of the model decision
 
+An explicit request to leave the selected label in place took 37 ms through Copperpath’s local worker and used zero provider calls. A controlled affirmative request exposed a different source of failure. The assistant could name a schematic move that the editor could never check. Using the ordinary editor’s supported command produced a native preview in 7.25 s with every inherited warning visible. These measurements belong to the development application and carry no credit in either model study. [Reference request and preview](../evidence/native-reference-conversation-039.json)
+
 | User work | Initial design |
 | --- | --- |
 | Inspect a selected object, show existing findings, calculate bounds, place, route, validate, approve, Undo | Use Copperpath and KiCad directly. The unsaved reading and both explicit engineering previews establish the local path. |

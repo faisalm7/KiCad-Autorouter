@@ -179,7 +179,7 @@ def previous_review(session, link, identity, pins, *, read_handoff=None):
 
 
 def context_for(identity, captured, config, document, message='', *, tree=None):
-    if (type(identity) is not dict or set(identity) != {'instance', 'document', 'revision_sha256',
+    if (type(identity) is not dict or set(identity) - {'reference_selection_id'} != {'instance', 'document', 'revision_sha256',
             'saved_sha256', 'operation', 'target', 'reference'} or identity['document'] != str(document)
             or not re.fullmatch(re.escape(str(document)) + r'@[1-9][0-9]{0,19}', str(identity['instance']))
             or identity['revision_sha256'] != digest(captured) or identity['saved_sha256'] != config['saved_sha256']):
@@ -189,6 +189,8 @@ def context_for(identity, captured, config, document, message='', *, tree=None):
         tree = sexpr.parse(captured.decode('utf-8'))
     op = identity['operation']
     name = identity['reference']
+    if 'reference_selection_id' in identity and (role != 'schematic' or op != native_intent.INDICATOR or name != 'J1'):
+        raise native_action.SelectionRefusal('Inspect the selected schematic reference again.')
     if tree[0] != ('kicad_sch' if role == 'schematic' else 'kicad_pcb'):
         raise ValueError('The captured document differs from the open editor.')
     if role == 'schematic':
@@ -235,6 +237,44 @@ def context_for(identity, captured, config, document, message='', *, tree=None):
     if role == 'schematic' and sexpr.one(tree,'paper') == ['paper','"A5"']:
         result['page']='A5'
     return result
+
+
+def verify_reference_selection(identity, tree):
+    """Check the label owner in the captured document, including the linked native selection."""
+    refusal = 'Copperpath could not verify the reference and its owner. Select its visible text in the editor and try again.'
+    target, name = identity['target'], identity['reference']
+    try:
+        if identity['operation'] == native_intent.PCB_MOVE:
+            from . import pcb_label_action as labels
+            owners = [fp for fp in sexpr.children(tree, 'footprint') for field in sexpr.children(fp, 'property')
+                      if len(field) >= 4 and sexpr.unquote(field[1]) == 'Reference'
+                      and labels._value(field, 'uuid') == target]
+            if len(owners) != 1:
+                raise ValueError(refusal)
+            labels._target(tree, dict(parent_id=labels._value(owners[0], 'uuid'), target_id=target, reference=name))
+            return
+        from . import schematic_field_review as field
+        if (name != field.REFERENCE or Path(identity['document']).name != field.PROJECT + '.kicad_sch'
+                or field.schematic_classes._single(tree, 'uuid') != field.SHEET_UUID):
+            raise ValueError(refusal)
+        field._check_root(tree)
+        field._reference_at(field._placed(tree, field.SYMBOL_UUID))
+        if identity['operation'] == native_intent.SCH_MOVE and target == field.SYMBOL_UUID:
+            return
+        # KiCad's schematic field UUID can be transient. The live editor resolves the
+        # selected pointer against J1 and captures the same singleton again on receipt.
+        selected = identity.get('reference_selection_id')
+        if (identity['operation'] == native_intent.INDICATOR and isinstance(selected, str)
+                and re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', selected)
+                and target == field.SHEET_UUID + '@' + native_intent._digest([selected])):
+            if selected != field.SYMBOL_UUID and any(
+                    isinstance(item, list) and (uid := sexpr.one(item, 'uuid')) and sexpr.unquote(uid[1]) == selected
+                    for item in tree[1:]):
+                raise ValueError(refusal)
+            return
+    except (KeyError, TypeError, IndexError, ValueError):
+        pass
+    raise native_action.SelectionRefusal(refusal)
 
 
 def available_slot(folder, previous=None):
@@ -406,6 +446,18 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
 
         current()
         result = dict(schema=RESULT,phase=phase,request_sha256=digest(raw),snapshot_sha256=digest(captured))
+        selected = context['selection'] or {}
+        hold = None if phase == 'inspect' else native_intent.requested_reference_hold(
+            request['message'], selected.get('name') if selected.get('kind') == 'reference' else None)
+        if hold is not None:
+            if (not {native_intent.SCH_MOVE, native_intent.PCB_MOVE}.intersection(context['offered'])
+                    or hold.casefold() != selected.get('name', '').casefold()):
+                raise native_action.SelectionRefusal('Select the matching reference text to confirm it in this editor. No change was made.')
+            verify_reference_selection(request['identity'], tree)
+            if phase != 'prepare':
+                raise native_action.SelectionRefusal('This request already leaves the reference in place. Nothing needs to be sent.')
+            return publish(dict(result, provider='local', unchanged_reference=context['selection']['name'],
+                                metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
         if phase == 'inspect':
             if request['previous'] is not None:
                 raise ValueError('A local inspection needs a fresh selection.')
@@ -443,6 +495,8 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                 available_slot(session/'assistant-ledgers',previous)
         else:
             authorization = linked_result(session,request['preparation'],'prepare')
+            if authorization.get('provider') == 'local':
+                raise native_action.SelectionRefusal('A local answer cannot authorize sharing or editing. Review the new request first.')
             evidence_pins[linked_file(session,request['preparation'])] = (64*1024,request['preparation']['sha256'])
             if any(authorization[k]!=result[k] for k in ('snapshot_sha256','body_sha256','context_sha256','provider')):
                 raise native_action.SelectionRefusal('The reviewed data or design changed. Review the new request before sending.')

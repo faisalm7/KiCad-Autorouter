@@ -1534,6 +1534,7 @@ private:
                                 : m_command == PCB_NET_INSPECTION ? "pcb.net.inspect"
                                 : m_hasRouteSelection ? "pcb.route.finish_gaps" : "pcb.reference.translate";
         std::string reference = IsSchematic() ? captured.selectedResistor : captured.reference;
+        std::string referenceSelection;
         if( IsSchematic() && reference.empty() )
         {
             // The original J1 operation has additional selection and fixture preconditions.
@@ -1543,7 +1544,17 @@ private:
                 auto label = m_capture( "Move J1 Reference right by 0.25 mm" );
                 if( label && label->refusal.empty() && label->reference == "J1"
                     && label->revision.live == revision.live && label->revision.document == revision.document )
+                {
                     reference = "J1";
+                    const auto ids = nlohmann::json::parse( captured.structuredRequest ).at( "context" ).at( "selected_ids" );
+                    const auto saved = nlohmann::json::parse( revision.saved );
+                    const auto labelFiles = nlohmann::json::parse( label->revision.saved );
+                    bool sameFiles = labelFiles.is_object() && !labelFiles.empty();
+                    for( const auto& entry : labelFiles.items() )
+                        sameFiles = sameFiles && saved.contains( entry.key() ) && saved.at( entry.key() ) == entry.value();
+                    if( sameFiles && ids.is_array() && ids.size() == 1 && ids.front().is_string() )
+                        referenceSelection = ids.front().get<std::string>();
+                }
             }
             catch( const std::exception& ) {}
         }
@@ -1552,6 +1563,7 @@ private:
             { "revision_sha256", Sha256Hex( revision.live ) }, { "saved_sha256", nlohmann::json::parse( revision.saved ) },
             { "operation", operation }, { "target", revision.selection }, { "reference", reference }
         };
+        if( !referenceSelection.empty() ) identity["reference_selection_id"] = referenceSelection;
         nlohmann::json record = { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
                  { "identity", identity }, { "message", m_displayRequest.ToStdString( wxConvUTF8 ) },
                  { "previous", m_phase == "inspect" ? nlohmann::json( nullptr ) : m_previous },
@@ -1723,12 +1735,32 @@ private:
     void FinishAssistant( const PCB_CAPTURE& fresh, const nlohmann::json& value, const std::string& hash )
     {
         const bool localRead = m_phase == "inspect";
+        const bool localHold = m_phase == "prepare" && value.at( "provider" ) == "local";
         if( !m_gate.IsCurrent( m_ticket, fresh.revision )
             || value.at( "schema" ) != "copperpath.native-assistant-result/1" || value.at( "phase" ) != m_phase
-            || value.at( "provider" ) != ( localRead ? "local" : m_provider.ToStdString() )
+            || value.at( "provider" ) != ( localRead || localHold ? "local" : m_provider.ToStdString() )
             || value.at( "request_sha256" ) != Sha256Hex( m_jobRequest )
             || value.at( "snapshot_sha256" ) != Sha256Hex( fresh.revision.live ) )
             throw std::runtime_error( "expired assistant result" );
+        if( localHold )
+        {
+            const auto identity = AssistantRecord( fresh ).at( "identity" );
+            const nlohmann::json metrics = { { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
+            if( value.size() != 7 || value.at( "metrics" ) != metrics
+                || identity != nlohmann::json::parse( m_jobRequest ).at( "identity" )
+                || ( IsSchematic() ? !identity.contains( "reference_selection_id" )
+                                   : identity.at( "operation" ) != "pcb.reference.translate" )
+                || value.at( "unchanged_reference" ) != identity.at( "reference" ) )
+                throw std::runtime_error( "the selected reference changed" );
+            ReleaseProposal();
+            m_phase.clear();
+            m_currentQuestionTurn = 0;
+            if( m_previous.is_object() ) m_previous.erase( "reply_to_question" );
+            m_thread->Reply( m_turn, wxS( "Reference kept in place" ), wxS( "This request made no change to " )
+                    + wxString::FromUTF8( identity.at( "reference" ).get<std::string>() ) + wxS( "’s reference text." ) );
+            UpdateComposer();
+            return;
+        }
         const nlohmann::json link{ { "job", wxFileName( m_job ).GetFullName().ToStdString() }, { "sha256", hash } };
         if( m_phase == "prepare" )
         {

@@ -1,0 +1,90 @@
+{
+  "corrected_handoff": {
+    "candidate_sha256": "cd6a7c590f365693f0f249fb7518bce1fd1e3b1d138e0d7e4ae5f8f0ebe4a756",
+    "command": "Move J1 Reference right by 0.25 mm",
+    "controlled_model_attempts": 0,
+    "engineering_result_sha256": "e43d6ab8c8d5ab8b276b8f5aef0e2857b5002ff311498534c95a2ed7faff31a4",
+    "erc": {
+      "errors": 0,
+      "exclusions": 0,
+      "project_ignored_checks": 4,
+      "warnings": 12
+    },
+    "expected_connections": "4 nets; 8 terminals",
+    "from_schematic_iu": [
+      406400,
+      406400
+    ],
+    "live_writes": 0,
+    "original_files_unchanged": true,
+    "other_directions": "Left, up and down withheld in the schematic conversation. Existing PCB direction set retained.",
+    "preview_seconds": 7.247,
+    "requires_editor_approval": true,
+    "to_schematic_iu": [
+      408900,
+      406400
+    ]
+  },
+  "date": "2026-12-03",
+  "frozen_comparison": {
+    "existing_sol_attempts": 1,
+    "existing_sol_cost_usd": "0.001470",
+    "frozen_packets_checked": 10,
+    "independent_haiku_attempts": 0,
+    "new_inference_attempts": 0
+  },
+  "local_no_change": {
+    "candidate": false,
+    "limit": "This turn only; no lock or ongoing layout requirement created.",
+    "model_attempts": 0,
+    "provider_consent": false,
+    "result_sha256": "47959b2f523e49ed1e80d768c3f42dff5aa9b1e11a5085a9d9362f349875fe36",
+    "seconds": 0.037,
+    "text": "Do not move the reference on J1 left by 0.25 mm."
+  },
+  "modules": {
+    "eeschema": {
+      "architecture": "arm64",
+      "build_plan_sha256": "e2c69e8ee5233ccca3ba471945361c3b9dfea059e485a57b002ffed35e0e8c5f",
+      "bytes": 36254848,
+      "sha256": "ee976be2a13e330b4dba8cdf524f06f0813d3b7543131dff5e28f461038bcf61"
+    },
+    "pcbnew": {
+      "architecture": "arm64",
+      "build_plan_sha256": "766e208e0ef71fcfab996afaa9ade3d61124c25e779c4bb3991af8697d0a16b1",
+      "bytes": 46468992,
+      "sha256": "1f96c390ce5513c2b46ab40cf1fc1946160ab345cda626eb3b73e5242f219366"
+    }
+  },
+  "next_native_check": "Use the bundled owned-placement-ordinary root. IndicatorPractice does not satisfy the J1 operation\u2019s identity checks. The signed 038 pane still needs its prepared walkthrough before deploying the two new modules.",
+  "prior_handoff": [
+    {
+      "checker": "refused",
+      "command": "Move selected right by 0.25 mm",
+      "reason": "Use a rightward offset of 0.0001 to 0.5 mm from the original J1 Reference position.",
+      "request": "Could you shift the reference on J1 right by 0.25 mm?",
+      "status": "proposed"
+    },
+    {
+      "checker": "refused",
+      "command": "Move selected left by 0.25 mm",
+      "reason": "Use a rightward offset of 0.0001 to 0.5 mm from the original J1 Reference position.",
+      "request": "Could you shift the reference on J1 left by 0.25 mm?",
+      "status": "proposed"
+    }
+  ],
+  "qualified_application_edition_038_unchanged": true,
+  "reference_example": "Owned root schematic, J1 Reference field",
+  "scope": "Development candidate. Unchanged installed engineering worker and stock KiCad 10.0.8. Retained editor selection and controlled suggestion. Actual new pane, installation, Apply and Undo not exercised in this check.",
+  "separate_installed_pilot": {
+    "attempts": 0,
+    "pending_owner_decision": true
+  },
+  "source_before_sha256": "524ff1f46da7fb5e86b155922777a3b631708c36f27e5b5c21a570581db9471e",
+  "source_sha256": {
+    "experiments/native_editor_v1/assistant_job.py": "fde5c58259a556678efd58df0517f9285a0148bd6b47d057a975506c16e5155c",
+    "experiments/native_editor_v1/native_intent.py": "eb625baea4108e170f866036b4cf13cc4b9fc6a19bcbfec13ea923d07beca936",
+    "experiments/native_editor_v1/pcb_move_review.h": "d527a86f6e4f07b97b62ea954e96d6bb264c29c51b5b44e62a25b969eb1221cb"
+  },
+  "study_edition_037_unchanged": true
+}

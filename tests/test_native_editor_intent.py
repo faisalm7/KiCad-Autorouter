@@ -393,8 +393,11 @@ class NativeIntent(unittest.TestCase):
                          'Slide R2’s label 0.25 mm to the left.', 'Move selected left by 0.25 mm'):
                 with self.subTest(text=text, editor=kind):
                     decision = native.receive(ctx, text, 'check_reference_move', args)
-                    self.assertTrue(decision['requires_editor_approval'])
-                    self.assertEqual(decision['command'], 'Move selected left by 0.25 mm')
+                    if kind == 'pcb':
+                        self.assertTrue(decision['requires_editor_approval'])
+                        self.assertEqual(decision['command'], 'Move selected left by 0.25 mm')
+                    else:
+                        self.assertEqual((decision['status'], decision['command']), ('unsupported', None))
 
     def test_explicit_body_and_wire_edit_is_unavailable_even_when_the_model_chooses_read(self):
         ctx, reading = self.selected_resistor()
@@ -885,7 +888,8 @@ class ControlledAssistantJob(unittest.TestCase):
         self.addCleanup(network.stop)
         network.start()
 
-    def step(self, phase, message, *, previous=None, prep=None, snapshot=None, instance=100, target=None, observation=None):
+    def step(self, phase, message, *, previous=None, prep=None, snapshot=None, instance=100, target=None, observation=None,
+             reference_selection=None):
         snapshot = self.board if snapshot is None else snapshot
         self.job_number += 1
         job = self.jobs / f'{self.job_number:032x}'
@@ -893,6 +897,8 @@ class ControlledAssistantJob(unittest.TestCase):
         identity = dict(document=str(self.document),instance=f'{self.document}@{instance}',target=target or self.target,
                         revision_sha256=assistant_job.digest(snapshot),saved_sha256=self.hashes,
                         operation=self.operation,reference=self.reference)
+        if reference_selection is not None:
+            identity['reference_selection_id'] = reference_selection
         request = dict(schema=assistant_job.SCHEMA,phase=phase,message=message,identity=identity,
                        previous=previous,preparation=prep)
         if observation is not None:
@@ -902,6 +908,96 @@ class ControlledAssistantJob(unittest.TestCase):
         result_sha=assistant_job.run(job,self.config,self.document,self.root/'unused-engineering-lane',sys.executable)
         link = dict(job=job.name,sha256=result_sha)
         return link, assistant_job.linked_result(self.root,link,phase)
+
+    def select_owned_reference(self):
+        from experiments.native_editor_v1 import schematic_field_review as field
+        source = Path(__file__).resolve().parents[1]/'examples/owned-placement-routing/source'
+        self.document = self.document.with_name(field.PROJECT + '.kicad_sch')
+        self.board = (source/self.document.name).read_bytes()
+        self.document.write_bytes(self.board)
+        self.document.with_suffix('.kicad_pro').write_bytes(b'{}')
+        self.hashes = {n:assistant_job.digest(raw) for n,raw in installed_worker.schematic_files(self.document).items()}
+        self.config['saved_sha256'] = self.hashes
+        self.operation, self.reference, self.target = native.SCH_MOVE, field.REFERENCE, field.SYMBOL_UUID
+        return field
+
+    def test_declining_a_reference_move_finishes_before_consent_or_model_accounting(self):
+        self.select_owned_reference()
+        refusal = 'Do not move the reference on J1 left by 0.25 mm.'
+        for text in (refusal, 'Please leave J1’s label where it is.', 'Keep the selected reference text in place.',
+                     'Don’t shift the designator on j1.', 'Leave the label alone.'):
+            with self.subTest(text=text), patch.object(native, 'prepare', side_effect=self.fail), \
+                    patch.object(assistant_job, 'available_slot', side_effect=self.fail):
+                link, value = self.step('prepare', text)
+                self.assertEqual(value['unchanged_reference'], 'J1')
+                self.assertEqual(value['metrics'], dict(request_count=0, cost_nano_usd=0, transport='local'))
+                self.assertEqual(set(value), {'schema','phase','request_sha256','snapshot_sha256','provider',
+                                              'unchanged_reference','metrics'})
+        (self.root/'controlled-replies.json').unlink()
+        with patch.object(assistant_job, 'available_slot', side_effect=self.fail):
+            self.assertEqual(self.step('prepare', refusal)[1]['provider'], 'local')
+            with self.assertRaisesRegex(ValueError, 'Nothing needs to be sent'):
+                self.step('send', refusal, prep=link)
+            with self.assertRaisesRegex(ValueError, 'cannot authorize'):
+                self.step('send', 'Move the label left by 0.25 mm.', prep=link)
+        self.assertFalse((self.root/'assistant-ledgers').exists())
+
+    def test_declining_a_label_move_requires_current_native_owner_and_single_selection(self):
+        field = self.select_owned_reference()
+        text = 'Keep J1’s reference text in place.'
+        self.operation = native.INDICATOR
+        self.target = field.SHEET_UUID + '@' + native._digest([field.SYMBOL_UUID])
+        self.assertEqual(self.step('prepare', text, reference_selection=field.SYMBOL_UUID)[1]['provider'], 'local')
+        for ids, selected in (([field.PEER_UUID], field.PEER_UUID), ([field.SYMBOL_UUID], None),
+                              ([field.SYMBOL_UUID, field.PEER_UUID], field.SYMBOL_UUID)):
+            with self.subTest(ids=ids), self.assertRaisesRegex(ValueError, 'verify the reference and its owner'):
+                self.step('prepare', text, target=field.SHEET_UUID+'@'+native._digest(ids), reference_selection=selected)
+        self.operation, self.target = native.SCH_MOVE, field.SYMBOL_UUID
+        with self.assertRaisesRegex(ValueError, 'matching reference text'):
+            self.step('prepare', 'Keep J2’s label in place.')
+        with self.assertRaisesRegex(ValueError, 'verify the reference and its owner'):
+            self.step('prepare', text, target=field.PEER_UUID)
+        for extra in (' during routing', ' and move J2 instead', ' unless it overlaps copper'):
+            self.assertEqual(self.step('prepare', text[:-1]+extra+'.')[1]['provider'], 'controlled')
+        for other in ('Keep J1 fixed.', 'I did not move the label.', 'Should I leave the label alone?',
+                      'Do not leave J1’s label where it is.', 'Move the label left by 0.25 mm.'):
+            self.assertEqual(self.step('prepare', other)[1]['provider'], 'controlled')
+        self.document.write_bytes(self.board + b'\n')
+        with self.assertRaisesRegex(ValueError, 'document changed'):
+            self.step('prepare', text)
+
+    def test_selected_resistor_body_does_not_attest_a_reference_field(self):
+        self.select_test_resistor()
+        with self.assertRaisesRegex(ValueError, 'matching reference text'):
+            self.step('prepare', 'Leave R1’s label in place.')
+
+    def test_schematic_move_handoff_matches_the_actual_native_checker(self):
+        from experiments.native_editor_v1 import schematic_check_worker as checker
+        from tests.test_native_schematic_worker import current_syntax_fixture, edited_request
+
+        self.select_owned_reference()
+        live = current_syntax_fixture()
+        for direction in ('right', 'left', 'up', 'down'):
+            text = f'Could you shift the reference on J1 {direction} by 0.25 mm?'
+            reply = dict(tool='check_reference_move', arguments=dict(direction=direction, distance='0.25 mm', reference='J1'))
+            (self.root/'controlled-replies.json').write_text(json.dumps([reply]))
+            preparation, _ = self.step('prepare', text, snapshot=live)
+            _, result = self.step('send', text, prep=preparation, snapshot=live)
+            decision = result['decision']
+            if direction != 'right':
+                self.assertEqual((decision['status'], decision['command']), ('unsupported', None))
+                continue
+            self.assertTrue(decision['requires_editor_approval'])
+            self.assertEqual(decision['status'], 'proposed')
+            request = edited_request(live, '0.25', [408900,406400])
+            request['instruction'] = decision['command']
+            _, candidate, proof = checker.plan(live, json.dumps(request).encode())
+            self.assertNotEqual(candidate, live)
+            self.assertEqual(proof['to_iu'], [408900,406400])
+        for operation, allowed in ((native.SCH_MOVE, ['right']), (native.PCB_MOVE, ['left','right','up','down'])):
+            tools = [t['function'] for t in native.contract([operation], version=native.EDITOR_CONTRACT_VERSION)['tools']]
+            move, = [t for t in tools if t['name'] == 'check_reference_move']
+            self.assertEqual(move['parameters']['properties']['direction']['enum'], allowed)
 
     def select_test_resistor(self):
         from tests import test_native_schematic_indicator as sheets
