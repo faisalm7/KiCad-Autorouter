@@ -1,0 +1,204 @@
+{
+  "api_cost_usd": 0,
+  "frozen_pilot_edition_sha256": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61",
+  "host_manifest_sha256": "2dee204081b57ec808bf78742cc4321eb9fb7c808f210b062e8744adad0265d3",
+  "paid_calls": 0,
+  "positive": {
+    "added_sheet_items": 16,
+    "before_sha256": "3095f9a1ae6a90ef1f77fdcd496d4607b03996625661e5a829dc3339420c35e1",
+    "ceiling_ua": 1800,
+    "commands_in_answer": 0,
+    "consent_to_controlled_answer_seconds": 0.563,
+    "findings": "7 nets · 14 terminals · 0 errors · 12 warnings · 0 exclusions · 4 ERC checks disabled in project",
+    "fresh_engineering_result_sha256": "cb9c26bccfe2a5d66e098157b4170ac299a6646626a265f4b1302c2b7eafec10",
+    "fresh_local_check_seconds": 4.046,
+    "independent_native_report_sha256": {
+      "erc": "8efd1a1fd355f98c158ac323153609c16cb6ba8088bbc34a61ecc31f131fcd4f",
+      "netlist": "11fba920b0c0e3cd70923880d7aa0857d01d4bfb5596bafc1205ef203259d792"
+    },
+    "independent_stock_readback_seconds": 2.488,
+    "initial_engineering_result_sha256": "a4df684637a968a13c527df40dc4c9412c3b32607f516923612497aa7c56a725",
+    "native_history": {
+      "redo_interface": {
+        "action": "Redo Copperpath checked indicator circuit",
+        "readback_heading": "Applied in this editor",
+        "sha256": "7de7c8a711c3f14d037a49ad8029b170a19cd88326894fa73083cd44c4856439"
+      },
+      "redo_state": {
+        "sha256": "a66c6363dd43f8257f166b4637e389a286cfefeea314aaad41b78f849ef02f5f",
+        "whole_sheet_match": true
+      },
+      "undo_interface": {
+        "action": "Undo Copperpath checked indicator circuit",
+        "readback_heading": "Original sheet restored",
+        "sha256": "8198c973b7b9971aaba8f4e61e9f12db2d03b89336c5d5de16798bc24403befc"
+      },
+      "undo_state": {
+        "sha256": "3095f9a1ae6a90ef1f77fdcd496d4607b03996625661e5a829dc3339420c35e1",
+        "whole_sheet_match": true
+      }
+    },
+    "netlist": {
+      "/LED_A": [
+        [
+          "D1",
+          "2"
+        ],
+        [
+          "R1",
+          "2"
+        ]
+      ],
+      "/RETURN": [
+        [
+          "D1",
+          "1"
+        ],
+        [
+          "J7",
+          "2"
+        ]
+      ],
+      "/VIN+": [
+        [
+          "J7",
+          "1"
+        ],
+        [
+          "R1",
+          "1"
+        ]
+      ]
+    },
+    "next_action": "Preview circuit again",
+    "ordinary_supply_mv": [
+      4750,
+      5250
+    ],
+    "original_items_preserved": 14,
+    "original_nets": 4,
+    "original_terminals": 8,
+    "pcb_and_project_bytes_preserved": true,
+    "proposal": "3.3 kΩ ±1%, upper bound 1.607 mA, minimum margin 193 µA",
+    "read_answer": "Controlled reply · The proposed series resistor is 3.3 kΩ ±1%. The calculated upper bound is 1.607 mA, at least 193 µA below your 1.8 mA limit.",
+    "request": "What was the calculated current margin in the checked preview?",
+    "saved_and_reapplied_sheet_sha256": "a66c6363dd43f8257f166b4637e389a286cfefeea314aaad41b78f849ef02f5f",
+    "saved_check_same_geometry_connectivity_and_erc": true,
+    "screenshot_sha256": "46446d3f99b4e77328b36d749c48f4031232c9491f886ff4293d3cab64b024be",
+    "separate_software_test_approval": "Add indicator",
+    "stock_tool_sha256": {
+      "_eeschema.kiface": "0bb15e8595a5e5730b051fb29e976d5617562db1c9ca2b8c964777b6eca7625f",
+      "kicad-cli": "91c839356ea59f531a61bcfeb21cec23afa3361cb6471ed42cebb2d85aa24c4d"
+    },
+    "total_nets": 7,
+    "total_terminals": 14
+  },
+  "previous_behavior": "In 051 the checked current answer showed findings. Returning to a circuit required opening the settings form.",
+  "qualification_interventions": [
+    "One paired build was superseded after source review found that the assistant-originated receipt did not bind the original accompanying notices. Its modules were retained separately.",
+    "One build admission was held above the existing load limit of 8. The successful build used the same limit.",
+    "A private installation preflight initially looked for a generated third-party notice in the checkout. Checking the existing notice provider and the installed payload resolved it before any installation change."
+  ],
+  "remaining": [
+    "The two live Sol/medium turns in the native editor need separate authorization.",
+    "PCB transfer on this occupied example remains held for the six original library assignments.",
+    "Human usability and physical circuit performance have no independent validation in this walkthrough."
+  ],
+  "scope": "Two installed qualifications on one prepared Apple silicon Mac with KiCad 10.0.8. The positive session used the owned six-connector schematic. The negative session used a separately owned copy. Each used one controlled reply. Zero inference.",
+  "signed_native_modules_sha256": {
+    "eeschema": "d0a2fb60ba721f708b31913c8c5607cda7d99a8902a99a0b06c3498feef55d84",
+    "pcbnew": "ef5f44af6d5405c22fcbb694ec6c2ad99812db2c7677f4c5f89a2469e36ef7b1"
+  },
+  "source_commit": "cac73bab80381b662fb95900cc0199ad9a2a34f9",
+  "stale_notice_control": {
+    "condition": "Added a small allowed NOTICE.txt to the owned source copy after reviewing a request about an assistant-originated preview, while its controlled consent dialog remained open.",
+    "edit_offered": false,
+    "further_engineering_jobs": 0,
+    "late_inflight_result": "The same source hash is checked again before the completed result can appear. The installed fault was injected during consent.",
+    "observed": "The design or request changed while you reviewed it. Inspect it again before sharing.",
+    "original_sheet_pcb_and_project_preserved": true,
+    "second_send": false
+  },
+  "timing": {
+    "first_redo_lookup_to_redone_sheet_seconds": 38.701,
+    "includes": "Wall times include control access, idle gaps and operator verification. Human time was not measured.",
+    "manual_design_corrections": 0,
+    "menu_intervention": "The first exact Redo menu lookup found no enabled match and issued no command. The operator verified the undone sheet, waited for the named menu item, and used Redo once. This is an automation observation. There was no PCB or schematic correction.",
+    "open_to_independent_readback_seconds": 74.375,
+    "open_to_normal_close_seconds": 64.242,
+    "open_to_saved_copy_seconds": 62.379,
+    "software_operator_steps": {
+      "answer": {
+        "actions": [
+          "Enter question",
+          "Send",
+          "Review request…",
+          "Use controlled reply"
+        ],
+        "operator_seconds": 3.295
+      },
+      "approve": {
+        "actions": [
+          "Add indicator (software-test approval)"
+        ],
+        "operator_seconds": 0.415
+      },
+      "choose": {
+        "actions": [
+          "Go to Folder",
+          "Enter destination",
+          "Confirm folder",
+          "Open"
+        ],
+        "operator_seconds": 2.663
+      },
+      "closed": {
+        "actions": [
+          "Close disposable inspection"
+        ],
+        "operator_seconds": 1.861
+      },
+      "enabled": {
+        "actions": [
+          "Enable offline assistant"
+        ],
+        "operator_seconds": 0.141
+      },
+      "ordinary": {
+        "actions": [
+          "Open Indicator…",
+          "Set the current ceiling to 1.80 mA",
+          "Preview circuit"
+        ],
+        "operator_seconds": 5.468
+      },
+      "picker": {
+        "actions": [
+          "Save project copy…"
+        ],
+        "operator_seconds": 1.413
+      },
+      "recheck": {
+        "actions": [
+          "Preview circuit again"
+        ],
+        "operator_seconds": 4.273
+      },
+      "redo": {
+        "actions": [
+          "Edit → Redo Copperpath checked indicator circuit"
+        ],
+        "operator_seconds": 0.608
+      },
+      "undo": {
+        "actions": [
+          "Edit → Undo Copperpath checked indicator circuit"
+        ],
+        "operator_seconds": 0.778
+      }
+    },
+    "total_actions": 18
+  },
+  "unchanged_runtime_files": 42,
+  "updated_edition_sha256": "6546a0c321a6c2775e62b875f2dca67d213dacee049ce589a82c682c8cc2e915"
+}
