@@ -1,0 +1,111 @@
+{
+  "actions": [
+    "Open the owned schematic",
+    "Select R1 on the canvas",
+    "Choose Resistor details",
+    "Expand Show findings",
+    "Collapse Hide findings"
+  ],
+  "additional_jobs_for_expand_or_collapse": 0,
+  "admission": "Two prelaunch load holds and one preinspection memory hold were retained. No threshold or deadline changed. The open-to-close clock excludes the earlier prelaunch holds.",
+  "answer": "On the open sheet, R1 is marked \u201c2.7k\u201d. This marking matches the saved sheet. KiCad reports pin 1 as unconnected. Pin 2 shares /LED_A with D1 pin 2.",
+  "checked_result_sha256": "2ac5a58e571cb61f5c6e86f5b271ca79bad6c836d93c4843b9e878f06dfcdaa5",
+  "controls": [
+    "Controlled full-worker checks refused a wrong pin UUID, replaced ERC bytes and an altered first process receipt.",
+    "Additional controls covered excluded and disabled findings, duplicate reports, changed sheets, injection-shaped local labels, output bounds and isolation of the next provider packet."
+  ],
+  "display": "At 1160 \u00d7 720 the board and conversation stayed visible; lower findings require scrolling inside the pane.",
+  "edition_sha256": "a4488563c3ddc0dbe78bee00c2769d1a461fa67b14325fec83955d47d50046e4",
+  "engineer_corrections_by_test_operator": 0,
+  "expanded_examples": [
+    {
+      "description": "Label not connected",
+      "item": "Label 'VIN+'",
+      "item_count": 1,
+      "severity": "error"
+    },
+    {
+      "description": "Pin not connected",
+      "item": "Symbol J1 Pin 1 [Pin_1, Passive, Line]",
+      "item_count": 1,
+      "severity": "error"
+    },
+    {
+      "description": "Pin not connected",
+      "item": "Symbol R1 Pin 1 [Passive, Line]",
+      "item_count": 1,
+      "severity": "error"
+    }
+  ],
+  "fixture_sha256": "d9d64e52af8619ce3009a325ace82fec0376bdf4df8dd92d23c11a3f2773afdd",
+  "frozen_pilot_unchanged": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61",
+  "human_engineer_observation": false,
+  "limits": [
+    "Four severity-ranked findings can be expanded. Larger reports show the residual count. The complete native report is retained locally.",
+    "Intentional no-connect marks, other geometries, circuit suitability, independent engineer review and a two-turn live native model demonstration remain outside this result."
+  ],
+  "model_requests": 0,
+  "native_receipts_sha256": {
+    "source-erc-process.json": "63a4cdcbe41c5a062f2d90534ffc39caef03211930837c7937aedf701a203b8d",
+    "source-erc.json": "f61191907c7c66a1bda32b13020497161d67d9f3e09d6ab5df58c39bf7a56c9e",
+    "source-netlist-process.json": "875e869a7a8c019b7326d8c23e4dfc3133e877a83bb3c6f5e55feb0f17b47c58",
+    "source-netlist.net": "bc795cc7937dbc00f71e2955e4cab8804469c067dfae8fca371d4f9ea10b011c"
+  },
+  "payload_files_checked": 42,
+  "prior_edition": "4c8ad9776b8dbff3eba2deecdd74bc996352e8e9c1822fadd282db3de82fb7c4",
+  "schema": 1,
+  "scope": "Installed native read-only assistance on the same owned unfinished root schematic as the prior 057 inspection.",
+  "screenshot_sha256": "c2d56dcf21900d26ee38c68ef576f41c482b2e88110e83514890eced34b66e38",
+  "shared_edit_regression": {
+    "edition": "a4488563c3ddc0dbe78bee00c2769d1a461fa67b14325fec83955d47d50046e4",
+    "editor_write": false,
+    "findings": "4 nets \u00b7 8 terminals \u00b7 0 errors \u00b7 12 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+    "four_process_wall_seconds": 3.1337,
+    "peak_group_rss_bytes": 1139818496,
+    "reference": "4b72bd753b29d593c5d49db9fcfc8c0e666e7908895d14131fd764c0860f931c",
+    "reports": {
+      "candidate": {
+        "full_observation_equal": true,
+        "native_sha256": {
+          "erc": "e60ed2239ee49f9d7c9901400f539ad599252c63565f3b4441a5f32b6ff14e1b",
+          "netlist": "b17581ad489682a84b93c69af8ce71ebd60e3895dd370e70e53a59dc5de515c1"
+        },
+        "net_count": 4,
+        "terminals": 8
+      },
+      "source": {
+        "full_observation_equal": true,
+        "native_sha256": {
+          "erc": "59964fc34453a70e6dc820e8adc47dce60f2c2b8dc821188471f81f049c316fa",
+          "netlist": "dc2533c953fb3383005ec880fc81133d6851b42c9a57e5f3993633d69ccdef2a"
+        },
+        "net_count": 4,
+        "terminals": 8
+      }
+    },
+    "result": "The native before/after checks finished once. The initial verifier compared in-memory pin tuples to JSON lists. Independent readback matched the complete canonical observations, every finding, original inputs, tool pins and raw process receipts; no second native run."
+  },
+  "sheet_electrical_rules": {
+    "error": 3,
+    "exclusion": 0,
+    "ignored": 4,
+    "warning": 0
+  },
+  "source": "f5651d058ffb5af2c77334d44c81959358216a72",
+  "source_and_working_files_verified_after_close": true,
+  "timing_seconds": {
+    "expand_until_visible": 0.137,
+    "open_through_verified_normal_close": 93.496,
+    "open_until_visible": 4.759,
+    "selection_until_press_including_resource_hold": 82.741,
+    "submitted_until_published": 3.095
+  },
+  "unchanged_signed_modules": {
+    "eeschema": "913277ef362dbe4b36244685074fe2411afa0becf43907ef8e6577f8b146cc2d",
+    "pcbnew": "6bc8e5a7253389c704594a8a5abd72b520ff4af7d4524f9033551a32e5384a86"
+  },
+  "window": [
+    1160,
+    720
+  ]
+}

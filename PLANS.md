@@ -1,6 +1,6 @@
 # Current product plan
 
-**Inspect unfinished schematics.** The installed reader can distinguish an unwired resistor pin from a missing report. Next, show the other electrical-rule findings from that same read in the conversation pane and bind both native reports to the published answer. Verify that opening the detail starts no additional check. [Installed pin inspection](evidence/native-partial-resistor-057.json)
+**Inspect unfinished schematics.** The installed reader identifies an unwired resistor pin and shows the affected component pins and labels beside the drawing. Expanding the existing answer starts no further check. The prepared two-turn indicator demonstration awaits separate owner authorization. The original PCB handoff still requires its intended outline and connector position. [Installed pin inspection](evidence/native-partial-resistor-057.json) · [Findings and preserved edit checks](evidence/native-schematic-findings-058.json)
 
 **Current interaction.** The installed Schematic Editor now offers the indicator on an empty sheet, label-move controls on the supported J1 reference and resistor details on R1. Clearing the selection removed the action and preserved an unsent message. The ordinary controls and corrected direct-current answer are available through **Copperpath Preview** on this Mac. The frozen two-turn native AI demonstration is waiting for its separate authorization. [Installed schematic actions](evidence/native-schematic-opening-055.json) · [Checked numeric answer](evidence/native-local-current-answer-054.json)
 
