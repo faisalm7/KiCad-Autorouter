@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Keep electrical and PCB transfer findings independently usable.** Every follow-up verifies the saved board, native schematic reports and preview identity. Only a PCB transfer question needs the additional footprint checks. Confirmed through the worker on the owned occupied design. Installed pane observation remains open. [Checks and refusal](evidence/native-occupied-schematic-followup-042.json)
+
 **Explain an engineering result in context.** A read-only follow-up now distinguishes the proposed indicator resistor from a fitted part and the calculated upper bound from actual operating current. The native worker verified the earlier decision, geometry, reports and saved sources before answering. The candidate pane limits reuse to the preceding checked preview. Verify a visible read, discard and subsequent refusal in the updated editor. [Checks and limits](evidence/native-checked-indicator-reading-041.json)
 
 **Revise one checked circuit requirement.** A controlled current-limit change preserved the earlier supply, displayed both limits and produced the same command and resistor choice as the validated native preview. Stale preview references, extra constraints and conflicting directions withheld the change. Recovery from an ungrounded model value reached a fresh ordinary KiCad preview with separate approval still required. A live model choosing the action in the installed pane and a freshly approved revision there remain open. [Contract and native evidence](evidence/native-checked-current-revision-040.json)

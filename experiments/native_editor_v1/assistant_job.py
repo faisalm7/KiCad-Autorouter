@@ -169,13 +169,18 @@ def previous_review(session, link, identity, pins, *, read_handoff=None):
                        source_terminals=source['terminals'],candidate_terminals=candidate['terminals'],
                        erc_errors=counts['error'],erc_warnings=counts['warning'],erc_exclusions=counts['exclusion'],
                        ignored_erc_checks=len(erc['ignored_checks']))
-        if earlier != identity:
-            preview = {'status':'stale'}
-        elif read_handoff is not None:
-            read_handoff(check, review_file.parent, captured)
-        return conversation, preview, False
     except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
         raise native_action.SelectionRefusal(PREVIEW_MISMATCH) from None
+    if earlier != identity:
+        return conversation, {'status':'stale'}, False
+    if read_handoff is not None:
+        try:
+            read_handoff(check, review_file.parent, captured)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
+            raise native_action.SelectionRefusal(
+                'Copperpath could not verify this preview for PCB transfer. '
+                'Check the saved board and its footprint libraries in KiCad before transferring parts.') from None
+    return conversation, preview, False
 
 
 def context_for(identity, captured, config, document, message='', *, tree=None):
@@ -356,7 +361,8 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
         if (request['inspectable_handoff'] is not True or config['editor'] != 'eeschema' or phase == 'inspect'
                 or not isinstance(request['previous'], dict) or 'engineering' not in request['previous']):
             raise ValueError(PREVIEW_MISMATCH)
-        inspect_handoff = has_saved_board or native_intent.board_transfer_question(request['message'])
+        # Only a transfer question can use these physical findings. Every turn still checks the saved PCB.
+        inspect_handoff = native_intent.board_transfer_question(request['message'])
         if inspect_handoff:
             bindings.append('inspectable_handoff')
     if 'net_observation' in request:

@@ -74,6 +74,39 @@ class FirstBoardHandoff(unittest.TestCase):
             self.assertEqual(current[key], earlier[key])
         self.assertNotIn(native_intent.HANDOFF, json.loads(current['disclosure'])['editor_facts']['offered'])
 
+    def test_saved_pcb_keeps_its_identity_without_requiring_a_transfer_checker_for_current(self):
+        session = self.session
+        board = session.document.with_suffix('.kicad_pcb')
+        board_bytes = b'(kicad_pcb (version 20260206) (generator pcbnew) (layers (0 "F.Cu" signal) (2 "B.Cu" signal)))'
+        board.write_bytes(board_bytes)
+        session.hashes[board.name] = assistant_job.digest(board_bytes)
+        self.prior = session.prior_with_preview()
+        self.cli = None
+        replies = session.root/'controlled-replies.json'
+        choices = json.loads(replies.read_bytes())
+        choices[1] = dict(tool=native_intent.READ_INDICATOR, arguments={})
+        replies.write_text(json.dumps(choices))
+        question = 'What current margin does the checked indicator have?'
+
+        with patch.object(indicator, 'pcb_handoff', wraps=indicator.pcb_handoff) as physical:
+            consent, prepared = self.followup(question)
+            self.assertNotIn(native_intent.HANDOFF, json.loads(prepared['disclosure'])['editor_facts']['offered'])
+            _, answer = self.followup(question, consent=consent)
+            self.assertEqual((answer['decision']['status'], answer['decision']['command']), ('answered', None))
+            self.assertEqual(answer['decision']['parameters']['minimum_margin_ua'], 35)
+            self.assertEqual(physical.call_count, 0)
+            with self.assertRaisesRegex(ValueError, 'could not verify this preview for PCB transfer'):
+                self.followup(self.question)
+        board.write_bytes(board_bytes+b' ')
+        with self.assertRaisesRegex(ValueError, 'document changed'):
+            self.followup(question, consent=consent)
+        board.write_bytes(board_bytes)
+        report = assistant_job.linked_file(session.root, self.prior['engineering']).parent/'native/candidate-netlist.net'
+        report.write_bytes(report.read_bytes()+b' ')
+        with self.assertRaisesRegex(ValueError, 'earlier engineering preview'):
+            self.followup(question)
+        self.assertFalse((session.root/'assistant-ledgers').exists())
+
     def test_read_uses_current_library_and_absent_board_without_execution(self):
         module = self.add_pad_evidence()
         session = self.session
@@ -98,6 +131,9 @@ class FirstBoardHandoff(unittest.TestCase):
         with patch.object(native_intent, 'prepare', side_effect=replace_footprint), self.assertRaisesRegex(
                 ValueError, 'changed during this turn'):
             self.followup(self.question)
+        module.unlink()
+        with self.assertRaisesRegex(ValueError, 'could not verify this preview for PCB transfer'):
+            self.followup(self.question, consent=link)
 
     def test_modern_or_legacy_board_or_declaration_withholds_first_board_status(self):
         doc = self.session.document

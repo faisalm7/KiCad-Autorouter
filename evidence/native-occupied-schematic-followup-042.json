@@ -1,0 +1,87 @@
+{
+  "scope": "Controlled choices in the ordinary development assistant worker. Previously studied owned six-component schematic and its original PCB. The unavailable case withheld the reviewed resistor footprint only in isolated test resources. Both installed applications and all original evidence were retained.",
+  "earlier_capture_sha256": "3095f9a1ae6a90ef1f77fdcd496d4607b03996625661e5a829dc3339420c35e1",
+  "earlier_native_candidate_sha256": "a66c6363dd43f8257f166b4637e389a286cfefeea314aaad41b78f849ef02f5f",
+  "previous_native_engineering_sha256": "5350f851afabed528ca9ff1e11340815d3e6e636c340d13095160749cfe6f1da",
+  "source_files_rechecked": 3,
+  "linked_files_rechecked": 11,
+  "prior_native": {
+    "source_terminals": 8,
+    "candidate_terminals": 14,
+    "retained_warnings": 12,
+    "errors": 0,
+    "exclusions": 0,
+    "project_disabled_erc_checks": 4
+  },
+  "results": [
+    {
+      "question": "electrical",
+      "stock_footprint": "available",
+      "before": {
+        "physical_verifications": 2,
+        "prepare_seconds": 0.054552,
+        "response_seconds": 0.039271,
+        "outcome": "The proposed series resistor is 3.3 kΩ ±1%. The calculated upper bound is 1.607 mA, at least 193 µA below your 1.8 mA limit."
+      },
+      "after": {
+        "physical_verifications": 0,
+        "prepare_seconds": 0.035608,
+        "response_seconds": 0.020003,
+        "outcome": "The proposed series resistor is 3.3 kΩ ±1%. The calculated upper bound is 1.607 mA, at least 193 µA below your 1.8 mA limit."
+      }
+    },
+    {
+      "question": "electrical",
+      "stock_footprint": "unavailable",
+      "before": {
+        "physical_verifications": 1,
+        "prepare_seconds": 0.013996,
+        "response_seconds": null,
+        "outcome": "The earlier engineering preview does not match its request or findings. Review a fresh preview."
+      },
+      "after": {
+        "physical_verifications": 0,
+        "prepare_seconds": 0.016273,
+        "response_seconds": 0.017813,
+        "outcome": "The proposed series resistor is 3.3 kΩ ±1%. The calculated upper bound is 1.607 mA, at least 193 µA below your 1.8 mA limit."
+      }
+    },
+    {
+      "question": "transfer",
+      "stock_footprint": "available",
+      "before": {
+        "physical_verifications": 2,
+        "prepare_seconds": 0.037097,
+        "response_seconds": 0.036848,
+        "outcome": "All six indicator pins matched footprint pads in the checked copy. PCB transfer is held. Verify the original libraries for 6 existing parts."
+      },
+      "after": {
+        "physical_verifications": 2,
+        "prepare_seconds": 0.056521,
+        "response_seconds": 0.040571,
+        "outcome": "All six indicator pins matched footprint pads in the checked copy. PCB transfer is held. Verify the original libraries for 6 existing parts."
+      }
+    },
+    {
+      "question": "transfer",
+      "stock_footprint": "unavailable",
+      "before": {
+        "physical_verifications": 1,
+        "prepare_seconds": 0.01384,
+        "response_seconds": null,
+        "outcome": "The earlier engineering preview does not match its request or findings. Review a fresh preview."
+      },
+      "after": {
+        "physical_verifications": 1,
+        "prepare_seconds": 0.014165,
+        "response_seconds": null,
+        "outcome": "Copperpath could not verify this preview for PCB transfer. Check the saved board and its footprint libraries in KiCad before transferring parts."
+      }
+    }
+  ],
+  "operator_or_model_claim": "Worker timing for one prepare and one controlled response where possible. No screen interaction or live inference.",
+  "new_inference_attempts": 0,
+  "new_CAD_edits": 0,
+  "new_paid_spending_usd": 0,
+  "checks": "The real transfer question produced the same exact provider packet and local library findings with stock resources. A changed saved PCB after consent, changed schematic netlist or changed footprint prevents the affected result. The native application still needs the pending pane checks."
+}
