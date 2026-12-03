@@ -1,0 +1,160 @@
+{
+  "date": "2026-12-03",
+  "design_writes_applied": 0,
+  "edition": "7be5154d067e79ecd24d3ded57d9b79469767a9f6f9414759dced2b9bffd8b65",
+  "editor_mode": "Ordinary buttons with Ask AI off",
+  "limits": [
+    "These were owned tasks with a software operator. They measured native previews, revision and withdrawal. No human cleanup or fabrication was evaluated.",
+    "The native model comparison and the separate pilot retain their own outcomes and authorizations. These direct engineering controls cost $0 in provider calls.",
+    "The scoped label action moves a J1 reference on the qualified schematic. The PCB preview completed the selected net, with another open connection elsewhere."
+  ],
+  "model_requests": 0,
+  "native_window_points": [
+    1160,
+    720
+  ],
+  "platform": "Copperpath qualification edition of KiCad 10.0.8 on Apple silicon macOS",
+  "previous_edition": "9387d9a9ebd4a800a4852e3639c185f178e14268d1b402dd7a97931e4f96fc7c",
+  "roles": {
+    "board": {
+      "actions": 7,
+      "approval_withdrawn": "discarded",
+      "design_corrections": 0,
+      "draft_preserved": true,
+      "inherited_warning_count": 1,
+      "native_checks": {
+        "first": {
+          "proof": {
+            "device_library_sha256": "d8cd2847723eef0397104b8647872c80147795358312230604a502750f87023d",
+            "exclusions": 0,
+            "findings": "1 proposed segment on F.Cu, 0.3 mm wide (existing track width). In the checked copy, /SIG is connected and board opens go from 2 to 1. 1 warning remains.",
+            "opens": [
+              2,
+              1
+            ],
+            "receipt": "5b9eb6c3b3e5cfe2d2f2127111ad41036c2654e7eb3c78fa56062e20d82694c6",
+            "reports": {
+              "candidate": "d4e3975c5f2d27a29dbbef34d450d9c525e336f6c8243f3995cdae8dabc094c5",
+              "source": "93b79f12f85811829dad3d444e1903c0ea6d659e07e3843b01487a1f7f57cb95"
+            },
+            "segment": {
+              "end": [
+                3250000,
+                1795000
+              ],
+              "layer": "F.Cu",
+              "net": "/SIG",
+              "start": [
+                3720000,
+                1795000
+              ],
+              "uuid": "87f462de-d427-5f65-bff1-95f8d23182ea",
+              "width": 300000
+            },
+            "warnings": 1
+          },
+          "screenshot_sha256": "a20ce556bb3071cf8151463600d5262f85c89c0c1db7d3a607baf7284caaaade",
+          "seconds_from_control_to_observation": 5.936
+        }
+      },
+      "new_preview_segments": 1,
+      "observation_delay": "Includes a stopped test observer that expected the title without its [Read Only] suffix. The same editor continued. No route or editor launch was repeated.",
+      "operator": "Test software using installed native controls",
+      "original_draft": "Could you explain the red warning when I finish this board?",
+      "preserved_tracks": 4,
+      "revision_guidance": "Select a pad or track on the desired net, then choose Finish gaps.",
+      "selected_net_connected_in_candidate": true,
+      "setup_through_close_seconds": 52.457,
+      "source_and_working_files_preserved": true,
+      "user_actions": [
+        "Open the owned stock-backed PCB",
+        "Select J1 pad 1 on /SIG",
+        "Enter an unrelated draft",
+        "Finish gaps",
+        "Discard",
+        "Edit request to see target guidance",
+        "Close the editor"
+      ],
+      "whole_board_opens_remaining_in_candidate": 1
+    },
+    "sheet": {
+      "actions": 11,
+      "approval_withdrawn": "deselected",
+      "design_corrections": 0,
+      "disabled_erc_checks": 4,
+      "draft_preserved": true,
+      "erc_errors": 0,
+      "first_visible_setting_mm": "0.25",
+      "inherited_warnings": 12,
+      "native_checks": {
+        "first": {
+          "proof": {
+            "candidate": "b290f5ffb1422a2cd8ea60e6c87c41c4aef4c0a2d2823046f9de626046ababe5",
+            "command": "Move J1 Reference right by 0.25 mm",
+            "findings": "4 nets \u00b7 8 terminals \u00b7 0 errors \u00b7 12 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+            "from_iu": [
+              406400,
+              406400
+            ],
+            "receipt": "4b72bd753b29d593c5d49db9fcfc8c0e666e7908895d14131fd764c0860f931c",
+            "source": "3095f9a1ae6a90ef1f77fdcd496d4607b03996625661e5a829dc3339420c35e1",
+            "to_iu": [
+              408900,
+              406400
+            ]
+          },
+          "screenshot_sha256": "af94b3805a2f10570959304c359f207d4d489f57be2c517a0914b838371cb7c7",
+          "seconds_from_control_to_observation": 4.339
+        },
+        "revision": {
+          "proof": {
+            "candidate": "75d17f1bffb6e6417d6e78c82a87178ec7f16970113ecb0eb1230c8f7638637b",
+            "command": "Move J1 Reference right by 0.10 mm",
+            "findings": "4 nets \u00b7 8 terminals \u00b7 0 errors \u00b7 12 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+            "from_iu": [
+              406400,
+              406400
+            ],
+            "receipt": "adbf7581b60ddda2d9fe8401367d912c32a458b0ea96c1fd07f9c2b2577e5644",
+            "source": "3095f9a1ae6a90ef1f77fdcd496d4607b03996625661e5a829dc3339420c35e1",
+            "to_iu": [
+              407400,
+              406400
+            ]
+          },
+          "screenshot_sha256": "c3f6361296435e498d88c345805bf431e4a13190c658f334fc869f358c294ada",
+          "seconds_from_control_to_observation": 4.156
+        }
+      },
+      "operator": "Test software using installed native controls",
+      "original_draft": "Please explain why the old label was offset right by 0.50 mm",
+      "original_nets": 4,
+      "original_terminals": 8,
+      "second_visible_setting_mm": "0.10",
+      "setup_through_close_seconds": 20.95,
+      "source_and_working_files_preserved": true,
+      "stale_recovery": "The selection or view changed. Check the selection before previewing again.",
+      "user_actions": [
+        "Open Copperpath Preview",
+        "Try the example",
+        "Select J1 reference",
+        "Enter an unrelated draft mentioning 0.50 mm",
+        "Move controls\u2026",
+        "Preview move",
+        "Edit request",
+        "Set distance to 0.10 mm",
+        "Preview move",
+        "Clear the selection",
+        "Close the editor"
+      ]
+    }
+  },
+  "schema": "copperpath.native-ordinary-preview-draft/1",
+  "signed_modules": {
+    "eeschema": "913277ef362dbe4b36244685074fe2411afa0becf43907ef8e6577f8b146cc2d",
+    "pcbnew": "6bc8e5a7253389c704594a8a5abd72b520ff4af7d4524f9033551a32e5384a86"
+  },
+  "source": "6dd0faf82babe41edef6b8aa0aa0851ccf53c282",
+  "verified_worker_files": 42,
+  "worker_file_changes": {}
+}
