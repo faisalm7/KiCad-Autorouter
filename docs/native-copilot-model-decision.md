@@ -34,6 +34,8 @@ The development source now accepts an explicit revision to the current ceiling w
 
 A second development correction uses a fresh reading of the selected net to resolve an explicit two-branch instruction. With one measured width, the saved Apple decision reached a freshly checked 0.30 mm preview in 8.74 s. It preserved all four original traces, closed the selected open and left one unrelated open and one warning visible. With mixed 0.20/0.30 mm widths, the same saved repair choice returned the requested measurements in 0.007 s and produced no editing command. The mixed-width choice remains an original model error. Other conditional forms can still need clarification. [Development checks and original hosted interruption](../evidence/native-model-comparison-followup-001.json)
 
+A separate installed build then ran both indicator turns through its conversation worker with controlled replies. The 2.0 mA request reached a checked 2.7 kΩ preview in 8.26 s. The revision read that proof, preserved the 4.75–5.25 V requirement and reached a new 3.3 kΩ preview at 15.57 s from the beginning. Both had the intended six terminals, zero ERC findings and four project-ignored checks. This used retained editor-generated geometry and fresh stock KiCad validation. The live comparison still uses its frozen installation. [Installed worker results](../evidence/native-editor-decision-038.json)
+
 ## Scope of the model decision
 
 | User work | Initial design |

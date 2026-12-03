@@ -7,7 +7,104 @@
   "design_writes": 0,
   "distribution": "separate locally signed qualification copy",
   "gui": "The exact installed Schematic Editor process opened on the controlled owned copy. macOS reported a locked session before the first on-screen action. The prepared walkthrough is pending.",
+  "installed_circuit_revision": {
+    "checked_connectivity": {
+      "/LED_A": [
+        [
+          "D1",
+          "2"
+        ],
+        [
+          "R1",
+          "2"
+        ]
+      ],
+      "/RETURN": [
+        [
+          "D1",
+          "1"
+        ],
+        [
+          "J1",
+          "2"
+        ]
+      ],
+      "/VIN+": [
+        [
+          "J1",
+          "1"
+        ],
+        [
+          "R1",
+          "1"
+        ]
+      ]
+    },
+    "method": "Two controlled decisions through the installed preparation, consent and reply worker phases. The follow-up links to the first native proof. Stock KiCad checked the retained editor-generated candidates afresh. No editor application or new model decision.",
+    "previews": [
+      {
+        "erc_findings": 0,
+        "from_start_s": 8.261,
+        "ignored_erc_checks": 4,
+        "max_ua": 2000,
+        "resistance_ohms": 2700,
+        "terminals": 6,
+        "turn": 1,
+        "turn_seconds": 8.261,
+        "worst_current_ua": 1965
+      },
+      {
+        "erc_findings": 0,
+        "from_start_s": 15.569,
+        "ignored_erc_checks": 4,
+        "max_ua": 1800,
+        "resistance_ohms": 3300,
+        "terminals": 6,
+        "turn": 2,
+        "turn_seconds": 7.307,
+        "worst_current_ua": 1607
+      }
+    ],
+    "supply_mv": [
+      4750,
+      5250
+    ]
+  },
+  "installed_conditional_net": {
+    "design_writes": 0,
+    "interruption": "The local walkthrough driver compared its fixture shorthand with the longer native pane command and stopped before the route check. Its four completed preparation and reply jobs were re-read by hash. The continuation passed through the exact command and ran the one pending native check. Uniform elapsed time includes this interruption.",
+    "method": "Two linked decisions through the real installed worker, synthetic pad selection, same tool choices on both owned boards. A fresh stock KiCad route check ran only on the uniform branch.",
+    "mixed": {
+      "command": null,
+      "engineering_jobs": 0,
+      "seconds": 1.807,
+      "widths_mm": [
+        0.2,
+        0.3
+      ]
+    },
+    "uniform": {
+      "added_segments": 1,
+      "opens": [
+        2,
+        1
+      ],
+      "preserved_copper_items": 4,
+      "remaining_warning": "silk_overlap",
+      "seconds_including_driver_interruption": 123.358,
+      "selected_net": "/SIG",
+      "width_mm": 0.3
+    }
+  },
   "installed_entry_sha256": "ddca3a78a0b9aeec6847e3b62672e45c6802f382e2debbed475d631272e6feab",
+  "installed_reference_selection": {
+    "asked_to_leave_in_place": "clarification",
+    "command_for_prohibition": null,
+    "positive_request": "proposed",
+    "positive_requires_approval": true,
+    "source": "Retained native J1 selection and unsaved sheet capture from KiCad. The two controlled replies proposed the same 0.25 mm left move.",
+    "ui_limitation": "The worker withheld the prohibited move but asked an unnecessary follow-up about how to move the label."
+  },
   "installed_worker": [
     {
       "case": "body",
@@ -46,10 +143,20 @@
     "A question about available clearance yielded a left-move proposal.",
     "A move without a direction allowed the tool to choose left. These were proposals only, with no application."
   ],
+  "pcb_prelaunch_hold": {
+    "load": 8.88134765625,
+    "load_limit": 8,
+    "native_jobs_started": 0,
+    "receipt": "0afc9d90a856a8ef2f96d1ce53a61137ed08bad9ecd4b5c75c6131dd0a88cadb"
+  },
   "prior_saved_marking": "2.7k",
   "receipts": {
+    "driver_hold": "1e2a2cbd8fd882ad822cf7e1a1eb452a847001ee3ff381b1b0d6d8e40e8206e4",
     "gui_prelaunch_hold": "3fb4fe73244aa0c45268de0ea5d71531270e6448647dfc77e9b1be5753f0888e",
     "installation": "75134acd807f9edfc61261efbe2469c3469fcd4f5bdb8982a3af29566ecbb1d7",
+    "installed_conditional_readback": "0d9afe970bddf638bc162046f8459b29afab4f6c542e76a9d4f0c8e31a6af16a",
+    "installed_label_decisions": "263bfcc0f2ab0e188397b961a538412e456b3b519f590f8ba0ab360de51ca10b",
+    "installed_revision_chain": "f9007292da3c00b3d6a0dd76ad7f3975921f0a4bc38696e74ae4264b76cf8c92",
     "installed_worker_readback": "c3f30859e70c7abbe5c82701139c1a974a507469413bc3177e17926464c00a98"
   },
   "schema": "copperpath.native-editor-decision-check/1",
