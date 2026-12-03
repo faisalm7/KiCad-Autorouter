@@ -8,10 +8,12 @@ From the repository root, run the following with the project's Python 3.11.
 
 ```sh
 python -B -m experiments.native_model_comparison.hosted_packets
-python -B -m unittest experiments.native_model_comparison.test_comparison tests.test_native_editor_intent
+python -B -m unittest experiments.native_model_comparison.test_comparison experiments.native_model_comparison.test_anthropic_worker tests.test_native_editor_intent
 ```
 
 The first command regenerates ten original request bodies from the recorded synthetic disclosures in `wire-fixtures.json`, verifies each hash and translates the exact tools and facts to Anthropic Messages. It prints the joint prospective reservation and makes zero network calls. The second command exercises tool arguments, clarification behavior, stale-context protections and malformed replies. Neither command requires an API key, a board archive or a paid account. The recorded second-turn observations reproduce the inputs. Task credit requires the actual preceding tool result.
+
+The standalone Haiku worker accepts only the published synthetic packet hashes. A credential-free TLS handshake in the actual worker can be verified with `python -B -m experiments.native_model_comparison.anthropic_worker --probe` from the project Python 3.11. It sends zero HTTP requests. The comparison controller and its private, one-time spending authorization stay on the owner’s Mac.
 
 ## Repeat a native profile on the prepared Mac
 

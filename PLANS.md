@@ -1,6 +1,6 @@
 # Current product plan
 
-**Current model work.** Preserve native edition 037 and the frozen two-request Sol/medium pilot. The separate local comparison is complete. Address recognition of revisions to an existing ceiling and bind conditional routing to an actual current width observation. A changed selection, mixed widths or an unresolved branch must withhold editing authority. Compare any future correction with the saved decisions under a separate label. The proposed Haiku/Sol comparison needs its own approval. [Current decision, independent controls and limits](docs/native-copilot-model-decision.md)
+**Current model work.** Preserve native edition 037 and the frozen two-request Sol/medium pilot. The separate local comparison is complete. The owner approved the separate Haiku/Sol comparison with ten attempts per provider and a $0.45 shared ceiling. The two HTTPS workers passed anonymous TLS checks. Run only profiles with a privately supplied key, against the frozen application contract. The development source corrected the current-ceiling revision and refusal controls. A conditional repair still needs a fresh, matching width observation. Record corrections separately from the provider scores. [Current decision, independent controls and limits](docs/native-copilot-model-decision.md)
 
 ## Native assistant and indicator acceptance
 

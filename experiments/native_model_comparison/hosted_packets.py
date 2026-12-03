@@ -14,7 +14,9 @@ RATES = {hosted_intent.MODEL: (2500, 10000), HAIKU: (200, 500)}
 
 def reserved_nano_usd(model):
     input_rate, output_rate = RATES[model]
-    return INPUT_LIMIT * input_rate + OUTPUT_LIMIT * output_rate
+    maximum = INPUT_LIMIT * input_rate + OUTPUT_LIMIT * output_rate
+    # Honor a workspace's US-only inference default and its documented 1.1x rate.
+    return (maximum * 11 + 9) // 10 if model == HAIKU else maximum
 
 
 def messages_packet(body):

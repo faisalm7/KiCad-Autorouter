@@ -22,7 +22,7 @@ class ComparisonTest(unittest.TestCase):
         self.assertEqual(translated['tool_choice'], {'type':'any','disable_parallel_tool_use':True})
         self.assertTrue(all(t['strict'] and t['input_schema']['additionalProperties'] is False for t in translated['tools']))
         combined = sum(hosted.reserved_nano_usd(model) for model in hosted.RATES) * hosted.ATTEMPTS_PER_PROFILE
-        self.assertEqual(combined, 436_224_000)
+        self.assertEqual(combined, 438_886_400)
 
     def test_native_clarification_and_original_decision_are_independent(self):
         case = next(c for c in read(HERE/'cases.json') if c['id']=='missing')
