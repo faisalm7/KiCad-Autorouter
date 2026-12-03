@@ -1736,6 +1736,8 @@ private:
             { "revision_sha256", Sha256Hex( revision.live ) }, { "saved_sha256", nlohmann::json::parse( revision.saved ) },
             { "operation", operation }, { "target", revision.selection }, { "reference", reference }
         };
+        if( operation == "schematic.indicator.insert" )
+            identity["indicator_source_sha256"] = IndicatorSourceHash( captured );
         if( !referenceSelection.empty() ) identity["reference_selection_id"] = referenceSelection;
         nlohmann::json record = { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
                  { "identity", identity }, { "message", m_displayRequest.ToStdString( wxConvUTF8 ) },
@@ -1744,7 +1746,7 @@ private:
         if( ( m_phase == "prepare" || m_phase == "send" ) && m_currentLimitQuestion
             && m_previous.contains( "reply_to_question" ) )
         {
-            if( operation != "schematic.indicator.insert" || m_currentLimitQuestion->sheet != IndicatorSourceHash( captured ) )
+            if( operation != "schematic.indicator.insert" || m_currentLimitQuestion->sheet != identity.at( "indicator_source_sha256" ) )
                 throw CAPTURE_REFUSAL( "The sheet, selection or project files changed since the current question. "
                                        "Choose Indicator… to confirm the supply and current on this sheet." );
             record["current_question"] = true;
@@ -1825,9 +1827,9 @@ private:
                           : wxS( "Select a supported pad, track or reference, or open a single schematic sheet." ) );
                 return;
             }
-            m_assistantSheet = IsSchematic() && !localRead ? IndicatorSourceHash( *captured ) : std::string();
             const auto record = AssistantRecord( *captured );
             const auto& identity = record.at( "identity" );
+            m_assistantSheet = identity.value( "indicator_source_sha256", std::string() );
             if( localRead && IsSchematic() && captured->selectedResistor.empty() )
             {
                 RefuseTurn( wxS( "Select the body of one resistor on this sheet to inspect its connections." ) );
@@ -1866,7 +1868,10 @@ private:
         try
         {
             auto captured = m_capture( m_command );
-            if( !captured || !m_gate.IsCurrent( m_ticket, captured->revision ) )
+            const auto reviewedIdentity = nlohmann::json::parse( m_jobRequest ).at( "identity" );
+            if( !captured || !m_gate.IsCurrent( m_ticket, captured->revision )
+                || ( reviewedIdentity.contains( "indicator_source_sha256" )
+                     && reviewedIdentity.at( "indicator_source_sha256" ) != IndicatorSourceHash( *captured ) ) )
                 throw std::runtime_error( "expired" );
             const auto ticket = m_ticket;
             const auto preparation = m_prepared;
@@ -1885,7 +1890,10 @@ private:
             m_phase = "send";
             m_planVisible = false;
             m_thread->SetActions( m_turn, 0 );
-            Dispatch( *fresh, AssistantRecord( *fresh ).dump(), controlled ? nullptr : &m_privateKey );
+            const auto request = AssistantRecord( *fresh );
+            if( IsSchematic() && request.at( "identity" ) != reviewedIdentity )
+                throw std::runtime_error( "the schematic changed during consent" );
+            Dispatch( *fresh, request.dump(), controlled ? nullptr : &m_privateKey );
             m_prepared = nullptr;
             if( retain && !reuse && m_pid ) m_keyExpires = std::chrono::steady_clock::now() + std::chrono::minutes( 5 );
             else ForgetKey( m_privateKey );
@@ -1933,12 +1941,21 @@ private:
         const bool currentReply = !localRead && m_currentLimitQuestion && m_previous.contains( "reply_to_question" );
         if( !m_gate.IsCurrent( m_ticket, fresh.revision )
             || ( !localRead && TurnUsesCheckedIndicator() && m_checkedIndicatorSheet != IndicatorSourceHash( fresh ) )
-            || ( currentReply && AssistantRecord( fresh ).dump() != m_jobRequest )
             || value.at( "schema" ) != "copperpath.native-assistant-result/1" || value.at( "phase" ) != m_phase
             || value.at( "provider" ) != ( localRead || localPreparation ? "local" : m_provider.ToStdString() )
             || value.at( "request_sha256" ) != Sha256Hex( m_jobRequest )
             || value.at( "snapshot_sha256" ) != Sha256Hex( fresh.revision.live ) )
             throw std::runtime_error( "expired assistant result" );
+        const auto dispatched = nlohmann::json::parse( m_jobRequest );
+        if( ( IsSchematic() && !localRead ) || localPreparation )
+        {
+            // A send consumes m_prepared at dispatch. Its immutable request digest
+            // binds that consent link; compare the still-live design and question here.
+            const auto current = AssistantRecord( fresh );
+            if( current.at( "identity" ) != dispatched.at( "identity" ) || current.at( "previous" ) != dispatched.at( "previous" )
+                || current.value( "current_question", false ) != dispatched.value( "current_question", false ) )
+                throw std::runtime_error( "the assistant request no longer matches this design and question" );
+        }
         if( localPreparation )
         {
             const nlohmann::json metrics = { { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
@@ -1949,7 +1966,7 @@ private:
                 // The local worker reads a single complete quantity from the user's reply.
                 // The editor supplies its meaning and the previously confirmed voltage.
                 const auto inputs = CheckedIndicatorInputs( value.at( "local_current" ) );
-                if( !currentReply || !nlohmann::json::parse( m_jobRequest ).value( "current_question", false )
+                if( !currentReply || !dispatched.value( "current_question", false )
                     || inputs.minimumMv != m_currentLimitQuestion->minimumMv || inputs.maximumMv != m_currentLimitQuestion->maximumMv )
                     throw std::runtime_error( "the answer does not match the current question" );
                 const auto sheet = m_currentLimitQuestion->sheet;
@@ -1967,9 +1984,8 @@ private:
                 StartEngineering( sheet );
                 return;
             }
-            const auto identity = AssistantRecord( fresh ).at( "identity" );
-            if( identity != nlohmann::json::parse( m_jobRequest ).at( "identity" )
-                || ( IsSchematic() ? !identity.contains( "reference_selection_id" )
+            const auto& identity = dispatched.at( "identity" );
+            if( ( IsSchematic() ? !identity.contains( "reference_selection_id" )
                                    : identity.at( "operation" ) != "pcb.reference.translate" )
                 || value.at( "unchanged_reference" ) != identity.at( "reference" ) )
                 throw std::runtime_error( "the selected reference changed" );

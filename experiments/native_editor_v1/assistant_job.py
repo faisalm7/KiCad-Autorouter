@@ -201,11 +201,14 @@ def checked_indicator_review(session, link, identity, pins, *, decision=None, re
 
 
 def context_for(identity, captured, config, document, message='', *, tree=None):
-    if (type(identity) is not dict or set(identity) - {'reference_selection_id'} != {'instance', 'document', 'revision_sha256',
+    if (type(identity) is not dict or set(identity) - {'reference_selection_id','indicator_source_sha256'} != {'instance', 'document', 'revision_sha256',
             'saved_sha256', 'operation', 'target', 'reference'} or identity['document'] != str(document)
             or not re.fullmatch(re.escape(str(document)) + r'@[1-9][0-9]{0,19}', str(identity['instance']))
             or identity['revision_sha256'] != digest(captured) or identity['saved_sha256'] != config['saved_sha256']):
         raise native_action.SelectionRefusal('The active design and its saved project must match this turn.')
+    if 'indicator_source_sha256' in identity and (config['editor'] != 'eeschema' or identity['operation'] != native_intent.INDICATOR
+            or type(identity['indicator_source_sha256']) is not str or not re.fullmatch('[0-9a-f]{64}',identity['indicator_source_sha256'])):
+        raise native_action.SelectionRefusal('The source of the current schematic requirements could not be verified.')
     role = 'schematic' if config['editor'] == 'eeschema' else 'pcb'
     if tree is None:
         tree = sexpr.parse(captured.decode('utf-8'))
@@ -376,7 +379,8 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     current_question = 'current_question' in request
     if current_question:
         if (request['current_question'] is not True or config['editor'] != 'eeschema' or phase == 'inspect'
-                or native_intent.INDICATOR not in context['offered'] or ordinary or preview_link is not None
+                or 'indicator_source_sha256' not in request['identity'] or native_intent.INDICATOR not in context['offered']
+                or ordinary or preview_link is not None
                 or not isinstance(previous_link,dict) or previous_link.get('reply_to_question') is not True):
             raise native_action.SelectionRefusal('Reply to the current-limit question on the same schematic, or use Indicator to check new settings.')
         bindings.append('current_question')

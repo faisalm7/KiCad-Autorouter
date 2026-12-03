@@ -1170,7 +1170,7 @@ class ControlledAssistantJob(unittest.TestCase):
         network.start()
 
     def step(self, phase, message, *, previous=None, prep=None, snapshot=None, instance=100, target=None, observation=None,
-             reference_selection=None, stock_cli=None, indicator_preview=None, current_question=None):
+             reference_selection=None, stock_cli=None, indicator_preview=None, current_question=None, indicator_source=None):
         snapshot = self.board if snapshot is None else snapshot
         self.job_number += 1
         job = self.jobs / f'{self.job_number:032x}'
@@ -1180,6 +1180,8 @@ class ControlledAssistantJob(unittest.TestCase):
                         operation=self.operation,reference=self.reference)
         if reference_selection is not None:
             identity['reference_selection_id'] = reference_selection
+        if indicator_source is not None:
+            identity['indicator_source_sha256'] = indicator_source
         request = dict(schema=assistant_job.SCHEMA,phase=phase,message=message,identity=identity,
                        previous=previous,preparation=prep)
         if observation is not None:
@@ -1574,36 +1576,55 @@ class ControlledAssistantJob(unittest.TestCase):
 
     def test_complete_current_answer_stays_local_and_requires_the_actual_adjacent_question(self):
         first = 'Design a red indicator on a 4.75 to 5.25 V supply.'
+        pin = assistant_job.digest(b'first source and project notices')
+        options = dict(current_question=True, indicator_source=pin)
         (self.root/'controlled-replies.json').write_text(json.dumps([
             dict(tool='check_indicator',arguments=dict(supply='4.75 to 5.25 V',current=None))]))
-        prep, _ = self.step('prepare',first)
-        sent, q = self.step('send',first,prep=prep)
+        prep, _ = self.step('prepare',first,indicator_source=pin)
+        sent, q = self.step('send',first,prep=prep,indicator_source=pin)
         self.assertEqual(q['decision']['conversation']['pending_reason'],'current_limit')
         adjacent = dict(sent,reply_to_question=True)
         with patch.object(native,'prepare',side_effect=AssertionError('A numeric answer needs no model packet')), \
                 patch.object(assistant_job,'available_slot',side_effect=AssertionError('No model slot for a quantity')):
             for value in ('1.8 mA', '1800 µA.', '  0.0018 amperes '):
                 with self.subTest(value=value):
-                    _, r = self.step('prepare',value,previous=adjacent,current_question=True)
+                    _, r = self.step('prepare',value,previous=adjacent,**options)
                     self.assertEqual(r['local_current'],{'min_mv':4750,'max_mv':5250,'max_ua':1800})
                     self.assertEqual(r['metrics'],dict(request_count=0,cost_nano_usd=0,transport='local'))
                     self.assertEqual(set(r),{'phase','provider','schema','metrics','local_current','snapshot_sha256','request_sha256'})
                     self.assertEqual(r['provider'],'local')
             for args in (dict(previous=sent),dict(previous=None),dict(previous=adjacent,snapshot=self.board+b'\n')):
                 with self.subTest(args=list(args)), self.assertRaises(ValueError):
-                    self.step('prepare','1.8 mA',current_question=True,**args)
+                    self.step('prepare','1.8 mA',**options,**args)
             with self.assertRaisesRegex(ValueError,'locally'):
-                self.step('send','1.8 mA',previous=adjacent,current_question=True,prep=prep)
+                self.step('send','1.8 mA',previous=adjacent,prep=prep,**options)
             for invalid in ('2 MA', '0 mA', '1.8000001 mA', '100 µA'):
                 with self.subTest(invalid=invalid), self.assertRaises(ValueError):
-                    self.step('prepare',invalid,previous=adjacent,current_question=True)
+                    self.step('prepare',invalid,previous=adjacent,**options)
         # A different request needs its own visible preparation and consent.
         for prose in ('Is 1.8 mA enough?', 'Use 1.8 mA and move J1.', '1.8'):
             with self.subTest(prose=prose):
-                _, ask = self.step('prepare',prose,previous=adjacent,current_question=True)
+                _, ask = self.step('prepare',prose,previous=adjacent,**options)
                 self.assertEqual(ask['provider'],'controlled')
                 self.assertIn('disclosure',ask)
                 self.assertNotIn('local_current',ask)
+                self.assertNotIn(pin,ask['disclosure'])
+        # A prior refusal or intervening read can separate the messages. The
+        # earlier rail still belongs to its original capture and project notices.
+        new_pin = assistant_job.digest(b'same sheet with a different project notice')
+        with self.assertRaisesRegex(ValueError,'current-limit question changed'):
+            self.step('prepare','1.8 mA',previous=adjacent,current_question=True,indicator_source=new_pin)
+        with self.assertRaises(ValueError):
+            self.step('prepare','1.8 mA',previous=adjacent,current_question=True)
+        text='Set the ceiling to 1.8 mA.'
+        prior_fixture=json.loads((self.root/'controlled-replies.json').read_text())
+        prior_fixture.append(dict(tool='check_indicator',arguments=dict(supply=None,current='1.8 mA')))
+        (self.root/'controlled-replies.json').write_text(json.dumps(prior_fixture))
+        p, data = self.step('prepare',text,previous=sent,indicator_source=new_pin)
+        self.assertEqual(json.loads(data['disclosure'])['retained_user_requirements'],{})
+        _, held = self.step('send',text,previous=sent,prep=p,indicator_source=new_pin)
+        self.assertIsNone(held['decision']['command'])
+        self.assertEqual(held['decision']['conversation']['pending_reason'],'supply_range')
         self.assertFalse((self.root/'assistant-ledgers').exists())
 
     def test_real_prepare_send_followup_and_refusals_on_changed_context(self):
