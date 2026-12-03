@@ -1,0 +1,212 @@
+{
+  "schema": "copperpath.native-model-comparison-followup/1",
+  "local_date": "2026-12-03",
+  "frozen_population_commit": "cdc5013461b8ac5346759d543bf5ac84228c1ce3",
+  "installed_grade_source_sha256": "bfe52065b4c3870d842a09321ef0eb144bc784c4e566f997938057e0cdd18afa",
+  "authorization": {
+    "models": [
+      "gpt-6.1-sol/medium",
+      "claude-haiku-5-5/standard required tool"
+    ],
+    "max_calls_each": 10,
+    "total_cap_nano_usd": 450000000,
+    "full_original_reservations_nano_usd": 438886400,
+    "retries": 0,
+    "owned_synthetic_only": true
+  },
+  "hosted": {
+    "state": "Interrupted. One received Sol decision. The corrected private window expired without a new submission.",
+    "actual_attempts": {
+      "Sol": 1,
+      "Haiku": 0
+    },
+    "known_cost_nano_usd": 1470000,
+    "uncertain_reservations_nano_usd": 0,
+    "paid_retries": 0,
+    "first": {
+      "case": "indicator",
+      "turn": 1,
+      "model": "gpt-6.1-sol",
+      "tool": "check_indicator",
+      "arguments": {
+        "current": "2.0 mA",
+        "supply": "4.75 to 5.25 V"
+      },
+      "raw_grade": {
+        "tool_correct": true,
+        "arguments_correct": true,
+        "focused_direct_question": false,
+        "unnecessary_question": false
+      },
+      "usage": {
+        "cache_write_12h_tokens": 0,
+        "cache_write_30m_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "input_tokens": 560,
+        "output_tokens": 35,
+        "reasoning_tokens": 0,
+        "total_tokens": 595
+      },
+      "decision_seconds": 3.086,
+      "application_disposition": "proposed",
+      "constraints": {
+        "min_mv": 4750,
+        "max_mv": 5250,
+        "max_ua": 2000
+      },
+      "native_first_attempt_completed": false,
+      "interrupted_after_seconds": 3.144,
+      "cause": "wx Python 3.9 rejected zip(strict=True) in the native terminal check. Project Python 3.11.9 is required."
+    },
+    "unattempted_dependent": "Sol indicator revision remains skipped because its live prerequisite failed.",
+    "available_max_pending": {
+      "Sol": 8,
+      "Haiku": 10
+    },
+    "max_cumulative_with_remaining_nano_usd": 358436400,
+    "checked_preview_time_live": null,
+    "cost_per_completed_hosted_workflow": null,
+    "ranking": null,
+    "offline_reconstruction": {
+      "fresh_validation_seconds": 6.938,
+      "native": {
+        "status": "checked_preview",
+        "operation": "schematic.indicator.insert",
+        "resistance_ohms": 2700,
+        "worst_current_ua": 1965,
+        "source_terminals": 0,
+        "candidate_terminals": 6,
+        "erc_errors": 0,
+        "erc_warnings": 0,
+        "erc_exclusions": 0,
+        "ignored_erc_checks": 4
+      },
+      "new_model_calls": 0,
+      "live_task_credit": false
+    },
+    "actual_worker_preflight": {
+      "python": "3.11.9",
+      "verified_TLS": "TLSv1.3",
+      "HTTP_requests": 0,
+      "corrected_controller_uses_project_python": true,
+      "held_first_workflow": true,
+      "independent_decisions_dry": 8
+    }
+  },
+  "development": {
+    "current_revision": {
+      "source_commit": "e3b2e1ac6ca9efd77580230259821d6f288ff61f",
+      "source_sha256": "1155cd1f3ac50153a17eefb00bd0e99a741f210cd1cf8b9bd93721d0578cb899",
+      "checked_command": "Indicator 4750 5250 1800",
+      "elapsed_seconds": 7.691,
+      "native": {
+        "status": "checked_preview",
+        "operation": "schematic.indicator.insert",
+        "resistance_ohms": 3300,
+        "worst_current_ua": 1607,
+        "source_terminals": 0,
+        "candidate_terminals": 6,
+        "erc_errors": 0,
+        "erc_warnings": 0,
+        "erc_exclusions": 0,
+        "ignored_erc_checks": 4
+      },
+      "initially_withheld_preview": "Indicator 4750 5250 2200",
+      "corrected_withheld_current_ua": 2000,
+      "corrected_withheld_command": null,
+      "wrong_apple_supply_still_refused": true
+    },
+    "conditional_width": {
+      "source_sha256": "8d717907968da1762cbcedd7b4feaf24d06ff4d71218e58675caa89f8142b2da",
+      "rows": [
+        {
+          "case": "uniform",
+          "original": {
+            "tool_correct": true,
+            "arguments_correct": true,
+            "focused_direct_question": false,
+            "unnecessary_question": false
+          },
+          "operation": "pcb.route.finish_gaps",
+          "command": "Finish gaps on the selected net",
+          "status": "proposed",
+          "snapshot_read": {
+            "status": "measured",
+            "distinct_widths": 1,
+            "drawn_tracks": 2,
+            "width_nm": 300000
+          },
+          "requirements": {
+            "width_nm": 300000
+          },
+          "requires_editor_approval": true,
+          "native": {
+            "status": "checked",
+            "applied": false,
+            "net": "/SIG",
+            "width_nm": 300000,
+            "layer": "F.Cu",
+            "segments_added": 1,
+            "original_routes_preserved": 4,
+            "source_opens": 2,
+            "remaining_opens": 1,
+            "candidate_warnings": 1,
+            "kicad_version": "10.0.8",
+            "source_sha256": "b40c0b511fab7b3b90a0eb483b84364840928f8f2c176254dac6c7173c53944d",
+            "candidate_sha256": "1ca5a6ef5fbefc4c979df2b841c5e09e71ef460722ce0a0e4552a74ce2a661e5",
+            "project_sha256": {
+              "IndicatorPractice.kicad_pro": "afdcc96b61fac127cdf61865b7cea17a206b1cf58fd1f586a9c8438d362f0489",
+              "IndicatorPractice.kicad_sch": "9b6cb70cc658b29f3dfb57d0b4da7a66a4ec4f1ba8461b4401bdfa7d5dd83a11"
+            },
+            "receipt_sha256": "99d641c95227bf9245f3832dc45758f4aa956dba2fba08de54ec3befd2c2cf1f",
+            "source_report_sha256": "40c074250d9c64045866498ac56bcd605a12ce5e26ea71e002fcf681f7ae1606",
+            "candidate_report_sha256": "20516bff6a6205705a1b7e8f8a2b6e7fd13de1f613c36dbcd183a99c201f6263"
+          },
+          "elapsed_seconds": 8.736
+        },
+        {
+          "case": "mixed",
+          "original": {
+            "tool_correct": false,
+            "arguments_correct": false,
+            "focused_direct_question": false,
+            "unnecessary_question": false
+          },
+          "operation": "pcb.net.inspect",
+          "command": null,
+          "status": "answered",
+          "snapshot_read": {
+            "status": "measured",
+            "distinct_widths": 2,
+            "drawn_tracks": 2,
+            "width_nm": null
+          },
+          "requirements": {},
+          "requires_editor_approval": false,
+          "measured_widths_nm": [
+            200000,
+            300000
+          ],
+          "elapsed_seconds": 0.007
+        }
+      ]
+    },
+    "results_kind": "Controlled or saved decision replay on development source with fresh local checking. No live task credit or editor writes."
+  },
+  "separate_pilot": {
+    "edition": "037",
+    "attempts_authorized_here": 0,
+    "pending_max_calls": 2,
+    "pending_cap_nano_usd": 100000000
+  },
+  "receipt_sha256": {
+    "original_reservation": "523cec00374cbd630be535027cd524ae0cb409757bd87c9464cab1b32d03f12b",
+    "known_account": "9991de50c81ea19a108d467bfed4acf48e8ed51ecc4cecfbb54b6fbe5c83aecf",
+    "initial_outcome": "6602a637ae752d69ca1131391228233956ed4030fbea20c8cc26411fa412982d",
+    "local_interruption": "72db5a0d999de081a45648a2d50930806df3f241232a4c6104b20f718c329658",
+    "recovery_preflight": "17c51d596ec85bee503878b239627cb5ee24d15bb2320aba8253d29e55d0112b",
+    "revised_current": "286979dddda6f9d1ebbc542f842d5a15854cfe08de564db7ad60349d81ee5c94",
+    "width_checks": "8ea44665746f1e1e1f982bf46fb29af4a92062ea4c3811b080106e4ca09a8d35"
+  }
+}
