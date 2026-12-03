@@ -24,6 +24,8 @@ Choose **Indicator…** and enter the supply range in volts and the current limi
 
 If the conversation asks which supply to use, enter the minimum and maximum positive DC voltages intended for this indicator. If a suggested quantity does not match what you wrote, open **Indicator…**, review the two voltages and the current ceiling, and choose **Preview circuit**. You can finish with ordinary controls. **Add indicator** applies the reviewed circuit to the open working sheet. [Tested recovery and separate delivery](../evidence/native-checked-current-revision-040.json)
 
+In the updated qualification editor, write `mA` for milliamps. For example, enter 4.75 and 5.25 V with a 2 mA ceiling. The ordinary fields accept exact millivolts and microamps. If a value needs finer precision, the form keeps it visible so you can choose an exact limit. The preview shows the calculated current bound and its margin before you choose **Add indicator** or **Discard**. [Installed example and support limits](../evidence/native-indicator-precision-050.json)
+
 Schematic insertion supports eligible single sheets without a PCB and the bundled, verified six-connector project. Other projects with an existing PCB need separate dependency qualification before Copperpath can add a circuit to their schematic.
 
 Under **Show findings**, the footprint list identifies the assigned net on each copper pad. For an existing PCB, Copperpath flags original parts with missing sheet information or library names. To preview the transfer in stock KiCad, open the exported project in KiCad’s project manager and choose **Tools → Update PCB from Schematic** in its PCB Editor.

@@ -1,0 +1,161 @@
+{
+  "additional_original_conflicts": [
+    {
+      "clause": "also require at most 1e-3 A",
+      "wrong_command": "Indicator 4750 5250 2000"
+    },
+    {
+      "clause": "also require operation at -12 V",
+      "wrong_command": "Indicator 4750 5250 2000"
+    },
+    {
+      "clause": "also require operation at +12 V",
+      "wrong_command": "Indicator 4750 5250 2000"
+    }
+  ],
+  "corrected_shared_contract": {
+    "also require at most 1e-3 A": "clarification",
+    "also require operation at +12 V": "clarification",
+    "also require operation at -12 V": "refused",
+    "fractional microampere": "refused_before_consent",
+    "fractional millivolt endpoints": "refused_before_consent",
+    "megaampere": "refused_before_consent",
+    "megavolt": "refused_before_consent",
+    "standard": "same_authorization_packet_and_checked_arguments"
+  },
+  "edition_sha256": "e3962710b213e451828ff09a01918560d068330f81ac4f5b60d29208ad8202da",
+  "frozen_pilot_edition_sha256": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61",
+  "host_sha256": "01fc70692fe11315fda179353431fc9c340bdc077a8d5f132ff3d66f277109ba",
+  "installed_schematic": {
+    "actions_through_discard": [
+      "Enter request",
+      "Send for local preparation",
+      "Open Indicator\u2026",
+      "Enter maximum voltage",
+      "Preview circuit",
+      "Correct only maximum voltage to 5.25",
+      "Preview circuit",
+      "Discard"
+    ],
+    "all_live_readbacks_match_before": 5,
+    "applied_edits": 0,
+    "capture_sha256": "b3552405a908bde6e5618fe2647bf37ecda0de157e17560535dc831ba1961592",
+    "controlled_model_decisions_consumed": 0,
+    "corrected_preview": {
+      "calculated_upper_bound_ua": 1965,
+      "ceiling_ua": 2000,
+      "erc_errors": 0,
+      "ignored_erc_checks": 4,
+      "inherited_warnings": 12,
+      "margin_ua": 35,
+      "native_processes": {
+        "candidate-erc": {
+          "cleanup_complete": true,
+          "exit_code": 0,
+          "status": "success",
+          "wall_seconds": 1.4454163330083247
+        },
+        "candidate-netlist": {
+          "cleanup_complete": true,
+          "exit_code": 0,
+          "status": "success",
+          "wall_seconds": 0.26278250000905246
+        },
+        "source-erc": {
+          "cleanup_complete": true,
+          "exit_code": 0,
+          "status": "success",
+          "wall_seconds": 1.412209417001577
+        },
+        "source-netlist": {
+          "cleanup_complete": true,
+          "exit_code": 0,
+          "status": "success",
+          "wall_seconds": 0.6312153330072761
+        }
+      },
+      "nets_source_candidate": [
+        4,
+        7
+      ],
+      "original_graph_preserved": true,
+      "preview_seconds_from_button": 4.547,
+      "receipt_sha256": "6533ac4ff4dd0403676e7e69670b033a88cd6733287e0c777b6f1f0c00919422",
+      "report_hashes": {
+        "candidate": {
+          "erc": "9427368d385b43f3e026cb8ee240b34c35cc5b49f34715ca4ead24979e84e533",
+          "netlist": "eda472898212e24514bb282c70d95488176d2395a9ef579491bd1fa6e8cf0374"
+        },
+        "source": {
+          "erc": "b546816ac5c1124119d0071da8ec90dc87506e11b99a1273919d339713d39ae2",
+          "netlist": "0679cb3c31778427be76246634b37ca917803733f13a14ae783fb18c4548baaf"
+        }
+      },
+      "resistance_ohms": 2700,
+      "supply_mv": [
+        4750,
+        5250
+      ],
+      "terminals_source_candidate": [
+        8,
+        14
+      ]
+    },
+    "first_request": {
+      "displayed": "MA means megaamperes. This indicator supports up to 100 mA. If you meant milliamperes, write mA.",
+      "engineering_checks_started": 0,
+      "offered_consent": false,
+      "text": "Add a red DC indicator on 4.75 to 5.25 V with a 2 MA ceiling."
+    },
+    "operator": "Software operating ordinary KiCad controls on an owned disposable project",
+    "ordinary_input": {
+      "correction": "Only the maximum supply was changed to 5.25 V.",
+      "displayed": "Enter the supply in volts, with up to three decimal places.",
+      "engineering_checks_started": 0,
+      "maximum_entered_v": "5.2500000001"
+    },
+    "original_companions_checked": 3,
+    "preview_discarded": true,
+    "provider_attempts": 0,
+    "setup_to_normal_close_seconds": 52.425,
+    "timing_scope": "Includes opening, operator verification, capture, normal close and time diagnosing the line-wrapped label. The operator resumed from the displayed refusal without repeating the invalid submission."
+  },
+  "limits": [
+    "This walkthrough stopped at Discard. Approved delivery and native Undo/Redo have separate earlier evidence.",
+    "Stock checks and the calculated upper bound cover the reviewed circuit. No physical, temperature or brightness measurements were taken.",
+    "Transfer to this existing PCB remains held for six original parts with unresolved library assignments.",
+    "The separately frozen two-request AI pilot and completed model comparison retain their original scope and records."
+  ],
+  "local_date": "2026-12-03",
+  "native_input_and_display_controls": {
+    "assertions_enabled": true,
+    "compile": "success",
+    "controls": "success",
+    "scope": "Production native pane assertions including exact field input and display, scientific notation and value boundaries; existing receipt and cancellation controls retained."
+  },
+  "original_shared_contract": {
+    "fractional microampere": {
+      "observed_command": "Indicator 4750 5250 1965",
+      "request": "Add a red DC indicator on 4.75 to 5.25 V with a 1.96499999999999999999999999999 mA ceiling."
+    },
+    "fractional millivolt endpoints": {
+      "observed_command": "Indicator 4750 5250 2000",
+      "request": "Add a red DC indicator on 5 V \u00b15.00000000000000000000000000001% with a 2 mA ceiling."
+    },
+    "megaampere": {
+      "observed_command": "Indicator 4750 5250 2000",
+      "request": "Add a red DC indicator on 4.75 to 5.25 V with a 2 MA ceiling."
+    },
+    "megavolt": {
+      "observed_command": "Indicator 4750 5250 2000",
+      "request": "Add a red DC indicator on 4750 to 5250 MV with a 2 mA ceiling."
+    }
+  },
+  "platform": "Apple silicon macOS, isolated KiCad 10.0.8 qualification editor",
+  "schema": "copperpath.indicator-quantities/1",
+  "signed_editor_modules": {
+    "eeschema": "18a9689d800a91c1add8f64212d77c5c5f1c4a890c5b22ce4be6b1ddb0d635cc",
+    "pcbnew": "287153d6667437c7156a0d444f55bfcdedb5eaddfc8f614a9c335e6aa45b3817"
+  },
+  "source_commit": "e5c4b403461ebfcf9b1e23c0cedb06cc45fce4da"
+}
