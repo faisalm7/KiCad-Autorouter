@@ -1,0 +1,88 @@
+{
+  "actions": [
+    "Open owned sheet",
+    "Select R1",
+    "Enable recorded offline choices",
+    "Choose Resistor details",
+    "Enter the question",
+    "Send",
+    "Review request",
+    "Use controlled reply",
+    "Clear the selection",
+    "Close the editor"
+  ],
+  "answer": "R1 pin 2 and D1 pin 2 share /LED_A.",
+  "before": {
+    "old_tool": "inspect_selected_resistor",
+    "status": "clarification",
+    "summary": "R1 is selected. Which component do you want to inspect? Select it on the sheet."
+  },
+  "controls": [
+    "Name mismatch, ambiguous parts, pin qualifiers, electrical roles and circuit topology withheld a definitive pin answer.",
+    "Changed selection, sheet, original files, source notice, native evidence, cancelled read and a second-generation link refused in targeted controls.",
+    "The installed worker refused the older 058 receipt because it lacked the new source proof. The original receipt stayed intact."
+  ],
+  "cost_usd": 0,
+  "date": "2026-12-03",
+  "evidence_type": "Actual installed KiCad 10.0.8 arm64 pane, real original stock tools, one constructed tool choice, zero hosted or on-device model requests.",
+  "followup_receipt_sha256": "020a7b9e80402d046082d757c685c376797277d79885753d01a7ae87b52e7497",
+  "frozen_pilot_edition_sha256": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61",
+  "input": "Previously studied owned partial indicator schematic. Standard R1 and D1 on a flat root sheet.",
+  "installed_edition_sha256": "110207293b4f09cb356e74936ff7d61a78bb0e0479a4bff3fdc3c266562f996a",
+  "installed_payload_files_verified": 42,
+  "limits": "A direct same-net connection does not establish pin function, current, component suitability or hardware behavior. A live model choosing this tool in the installed application remains unverified.",
+  "observations": {
+    "added_netlist_or_erc_processes": 0,
+    "apply_available": false,
+    "closed_normally": true,
+    "command": null,
+    "deselection": {
+      "latest_marked_earlier": true,
+      "live_sheet_unchanged": true,
+      "no_jobs_added": true
+    },
+    "independent_netlist_readback": [
+      [
+        "R1",
+        "2"
+      ],
+      [
+        "D1",
+        "2"
+      ]
+    ],
+    "open_sheet_unchanged": true,
+    "ordinary_read": "On the open sheet, R1 is marked \u201c2.7k\u201d. This marking matches the saved sheet. KiCad reports pin 1 as unconnected. Pin 2 shares /LED_A with D1 pin 2.",
+    "source_and_working_files_preserved": true,
+    "source_findings": {
+      "error": 3,
+      "exclusion": 0,
+      "ignored": 4,
+      "warning": 0
+    },
+    "stock_reports": [
+      "source netlist",
+      "source ERC"
+    ]
+  },
+  "original_inspection_receipt_sha256": "59e7b35e96756c6583a38a59f159897272c98e61f1cfc4f2e1670e24e4a223f6",
+  "question": "Which pin reaches D1?",
+  "schema": "copperpath.native-resistor-peer-followup/1",
+  "screenshot_sha256": "1ae854bec429709f9e3aaca075f46dd1500961b6b620ad86d17970b90d4e637e",
+  "signed_editor_modules_sha256": {
+    "eeschema": "d3d14d917f40d8088cf8c5e5cd8cb4d3ad63b8d803898def055ed2afbad92639",
+    "pcbnew": "010fd45f091f9305712e1f3ef9dc01d4519c9c3ba74412238b66ad0fc5f851e8"
+  },
+  "source_commit": "fe0d1eb922f1e5aed08318f75104c945f3c9ae09",
+  "timing_limit": "Includes two CPU admission holds, automation and evidence readbacks. Decisions and corrections were exercised by software. Human cleanup was not measured.",
+  "timing_seconds": {
+    "controlled_followup_including_consent": 2.834,
+    "guarded_tool_decision": 0.033,
+    "ordinary_read": 3.457,
+    "whole_open_to_close": 199.604
+  },
+  "whole_window_points": [
+    1160,
+    720
+  ]
+}
