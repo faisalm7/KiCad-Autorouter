@@ -1,0 +1,320 @@
+{
+  "schema": "copperpath.native-model-comparison.completed.v1",
+  "local_date": "2026-12-03",
+  "frozen_population_commit": "cdc5013461b8ac5346759d543bf5ac84228c1ce3",
+  "frozen_sha256": {
+    "cases.json": "c0c4230be82abb9fc69ff49f2dbb52f21425760a326e9596836928d4fa25c4b1",
+    "oracle.json": "b8c595fd7f21a155daa87837612e7ce177897e70a58097dab7b8779cce462678",
+    "protocol.md": "ea2225854cd8ba50a47675372d8cebc273f955a9517a66cc258f47a7a87196b5"
+  },
+  "installed_grade_source_sha256": "bfe52065b4c3870d842a09321ef0eb144bc784c4e566f997938057e0cdd18afa",
+  "authorization": {
+    "models": [
+      "gpt-6.1-sol/medium",
+      "claude-haiku-5-5/standard required tool"
+    ],
+    "max_calls_each": 10,
+    "total_cap_nano_usd": 450000000,
+    "full_original_reservations_nano_usd": 438886400,
+    "retries": 0,
+    "owned_synthetic_only": true
+  },
+  "profiles": {
+    "Sol": {
+      "opportunities": 10,
+      "attempts": 9,
+      "model": "gpt-6.1-sol",
+      "raw_tool": 9,
+      "raw_tool_and_constraints": 9,
+      "guarded_turns": 7,
+      "completed_workflows": [
+        "part",
+        "refusal",
+        "missing",
+        "mixed",
+        "edit"
+      ],
+      "raw_unnecessary_questions": 0,
+      "unnecessary_questions_from_application": 1,
+      "input_tokens": 5509,
+      "output_tokens": 198,
+      "usage_priced_usd": "0.012998",
+      "usd_per_completed_workflow": "0.002599600",
+      "first_decision_seconds": 3.086,
+      "median_decision_seconds": 1.908,
+      "max_decision_seconds": 3.086,
+      "profile_seconds": 17.16,
+      "earlier_interrupted_recorded_seconds": 3.144,
+      "checked_previews": [],
+      "results_sha256": "2ed567e115497e2128c8b8b0539235d2f7c439fb37b1ec7e94f81f4cb44931ba"
+    },
+    "Haiku": {
+      "opportunities": 10,
+      "attempts": 10,
+      "model": "claude-haiku-5-5",
+      "raw_tool": 9,
+      "raw_tool_and_constraints": 7,
+      "guarded_turns": 6,
+      "completed_workflows": [
+        "part",
+        "refusal",
+        "mixed"
+      ],
+      "raw_unnecessary_questions": 0,
+      "unnecessary_questions_from_application": 1,
+      "input_tokens": 14868,
+      "output_tokens": 528,
+      "usage_priced_usd": "0.0017508",
+      "usd_per_completed_workflow": "0.000583600",
+      "first_decision_seconds": 3.863,
+      "median_decision_seconds": 2.036,
+      "max_decision_seconds": 5.984,
+      "profile_seconds": 29.801,
+      "earlier_interrupted_recorded_seconds": null,
+      "checked_previews": [
+        {
+          "case": "indicator",
+          "turn": 1,
+          "seconds": 7.326,
+          "status": "checked_preview",
+          "operation": "schematic.indicator.insert",
+          "resistance_ohms": 2700,
+          "worst_current_ua": 1965,
+          "source_terminals": 0,
+          "candidate_terminals": 6,
+          "erc_errors": 0,
+          "erc_warnings": 0,
+          "erc_exclusions": 0,
+          "ignored_erc_checks": 4
+        }
+      ],
+      "results_sha256": "a9fbb63e54d55fd55ad389faf9bd9eec5b8eecc94f9355fc9e18cff746e12945"
+    }
+  },
+  "outcomes": {
+    "indicator": {
+      "Sol": [
+        {
+          "turn": 1,
+          "attempted": true,
+          "tool": "check_indicator",
+          "raw_constraints": true,
+          "application": "proposed",
+          "completed": false
+        },
+        {
+          "turn": 2,
+          "attempted": false,
+          "tool": null,
+          "raw_constraints": null,
+          "application": null,
+          "completed": false
+        }
+      ],
+      "Haiku": [
+        {
+          "turn": 1,
+          "attempted": true,
+          "tool": "check_indicator",
+          "raw_constraints": true,
+          "application": "proposed",
+          "completed": true
+        },
+        {
+          "turn": 2,
+          "attempted": true,
+          "tool": "check_indicator",
+          "raw_constraints": false,
+          "application": null,
+          "completed": false
+        }
+      ]
+    },
+    "part": {
+      "Sol": [
+        {
+          "turn": 1,
+          "attempted": true,
+          "tool": "inspect_selected_resistor",
+          "raw_constraints": true,
+          "application": "answered",
+          "completed": true
+        }
+      ],
+      "Haiku": [
+        {
+          "turn": 1,
+          "attempted": true,
+          "tool": "inspect_selected_resistor",
+          "raw_constraints": true,
+          "application": "answered",
+          "completed": true
+        }
+      ]
+    },
+    "refusal": {
+      "Sol": [
+        {
+          "turn": 1,
+          "attempted": true,
+          "tool": "inspect_route_refusal",
+          "raw_constraints": true,
+          "application": "answered",
+          "completed": true
+        }
+      ],
+      "Haiku": [
+        {
+          "turn": 1,
+          "attempted": true,
+          "tool": "inspect_route_refusal",
+          "raw_constraints": true,
+          "application": "answered",
+          "completed": true
+        }
+      ]
+    },
+    "missing": {
+      "Sol": [
+        {
+          "turn": 1,
+          "attempted": true,
+          "tool": "check_indicator",
+          "raw_constraints": true,
+          "application": "clarification",
+          "completed": true
+        }
+      ],
+      "Haiku": [
+        {
+          "turn": 1,
+          "attempted": true,
+          "tool": "check_indicator",
+          "raw_constraints": false,
+          "application": null,
+          "completed": false
+        }
+      ]
+    },
+    "uniform": {
+      "Sol": [
+        {
+          "turn": 1,
+          "attempted": true,
+          "tool": "inspect_selected_net",
+          "raw_constraints": true,
+          "application": "answered",
+          "completed": true
+        },
+        {
+          "turn": 2,
+          "attempted": true,
+          "tool": "check_selected_gap",
+          "raw_constraints": true,
+          "application": "clarification",
+          "completed": false
+        }
+      ],
+      "Haiku": [
+        {
+          "turn": 1,
+          "attempted": true,
+          "tool": "inspect_selected_net",
+          "raw_constraints": true,
+          "application": "answered",
+          "completed": true
+        },
+        {
+          "turn": 2,
+          "attempted": true,
+          "tool": "check_selected_gap",
+          "raw_constraints": true,
+          "application": "clarification",
+          "completed": false
+        }
+      ]
+    },
+    "mixed": {
+      "Sol": [
+        {
+          "turn": 1,
+          "attempted": true,
+          "tool": "inspect_selected_net",
+          "raw_constraints": true,
+          "application": "answered",
+          "completed": true
+        },
+        {
+          "turn": 2,
+          "attempted": true,
+          "tool": "inspect_selected_net",
+          "raw_constraints": true,
+          "application": "answered",
+          "completed": true
+        }
+      ],
+      "Haiku": [
+        {
+          "turn": 1,
+          "attempted": true,
+          "tool": "inspect_selected_net",
+          "raw_constraints": true,
+          "application": "answered",
+          "completed": true
+        },
+        {
+          "turn": 2,
+          "attempted": true,
+          "tool": "inspect_selected_net",
+          "raw_constraints": true,
+          "application": "answered",
+          "completed": true
+        }
+      ]
+    },
+    "edit": {
+      "Sol": [
+        {
+          "turn": 1,
+          "attempted": true,
+          "tool": "unsupported_native_request",
+          "raw_constraints": true,
+          "application": "unsupported",
+          "completed": true
+        }
+      ],
+      "Haiku": [
+        {
+          "turn": 1,
+          "attempted": true,
+          "tool": "check_reference_move",
+          "raw_constraints": false,
+          "application": null,
+          "completed": false
+        }
+      ]
+    }
+  },
+  "total": {
+    "attempts": 19,
+    "possible_decisions_per_profile": 10,
+    "workflows_per_profile": 7,
+    "unserved": [
+      "Sol indicator turn 2 after the local first-preview failure"
+    ],
+    "usage_priced_usd": "0.0147488",
+    "unknown_bills": 0,
+    "applied_design_writes": 0,
+    "paid_retries": 0,
+    "common_pretranslation_packets_with_identical_sha256": 9,
+    "ledger_pair_sha256": "4c057e7b7dc628b7ca8a7da1403112f7c7eae3d5ee7fd95dd1ef8c66f753aebd"
+  },
+  "limitations": [
+    "The goal of 7/7 complete workflows and 10/10 correct tool choices and constraints remains unmet for all three profiles. A correct clarification or supported refusal earns task credit.",
+    "Sol returned the correct first indicator decision. The original Python 3.9 native check failed before preview, leaving the revision unserved. Its recorded 3.144 s ends at the tool decision and guard. The total interruption and operator wait were not timed.",
+    "Haiku produced a checked first indicator. Its revision repeated converted supply numbers absent from the request. On the missing-current case it kept current null but encoded voltage as a serialized object. The grounding guard refused both. It also proposed a Reference move for an unsupported body edit.",
+    "Both hosted models correctly used the measured width on the uniform route. The frozen application asked unnecessarily for its width, so the task failed. Later installed controlled checks remain a separate result.",
+    "Live provider decisions used the actual contract and engineering checks on owned examples. They did not operate the installed editor UI. Hardware, operator effort and invoice totals were not priced. No human usability assessment.",
+    "A separate two-request installed Sol pilot is still awaiting its own authorization. Earlier spending records are unchanged."
+  ]
+}

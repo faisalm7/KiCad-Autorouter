@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Conversational model choice.** Seven predeclared owned workflows separated tool selection, constraint fidelity and checked engineering outcomes. Sol/medium completed five, Haiku and Apple each completed three, and the 7/7 promotion criterion remains open. Native installed AI revision and separate delivery still require their own pilot. [Measured comparison and decision](docs/native-copilot-model-decision.md)
+
 **Recover a paused schematic check.** Verified in the installed Schematic Editor with a controlled two-turn revision. The engineering worker verified the original response, electrical limits and current design before returning a fresh, approval-required preview. Editing the held draft withdrew the action. A separate follow-up used the recovered preview for the calculated margin. Applying the indicator on this build and qualifying PCB transfer remain open. [Installed controls](evidence/native-held-indicator-recovery-045.json)
 
 **Answer from the selected part.** Ordinary inspection and conversation independently checked the unsaved R1 value and its live netlist against the saved working sheet. Native Undo restored the full pre-edit sheet. [Installed controls](evidence/native-selected-resistor-value-046.json)
