@@ -130,6 +130,7 @@ class IndicatorTests(unittest.TestCase):
             library.parent.mkdir()
             library.write_bytes(mock_lib)
         launched, pins = [], {}
+        second_report = fault in ('wrong_erc_pin', 'changed_erc', 'changed_first_receipt')
         def export(argv, *, cwd, log, **limits):
             self.assertIn('(deny network*)', argv[argv.index('-p')+1])
             self.assertIn('(deny file-write* (subpath (param "CONFIG")))', argv[argv.index('-p')+1])
@@ -137,8 +138,25 @@ class IndicatorTests(unittest.TestCase):
             self.assertEqual(sheet.read_bytes(), raw)
             self.assertLessEqual(limits['timeout'], 35)
             self.assertEqual(limits['max_group_rss_bytes'], 2*1024**3)
-            self.assertEqual(argv[-7:-3], ['export', 'netlist', '--format', 'kicadsexpr'])
             launched.append(output.name)
+            if output.name == 'source-erc.json':
+                self.assertTrue(second_report)
+                self.assertEqual(argv[argv.index('sch')+1:-3], ['erc','--format','json','--severity-all','--units','mm'])
+                report = export_erc()
+                report['source'] = sheet.name
+                report['sheets'][0]['uuid_path'] = '/' + UID
+                number = '2' if fault == 'wrong_erc_pin' else '1'
+                pin, = [p for p in sexpr.children(symbols['R1'], 'pin') if indicator.fields._atom(p[1], 'pin') == number]
+                report['sheets'][0]['violations'].append(dict(type='pin_not_connected', severity='error',
+                    description='Pin not connected', items=[dict(uuid=indicator.object_id(pin),
+                    description='Resistor pin', pos=dict(x=10, y=10))]))
+                output.write_text(json.dumps(report))
+                if fault == 'changed_first_receipt':
+                    (cwd/'source-netlist-process.json').write_bytes(b'{}')
+                log.write_bytes(b'')
+                return dict(status='success', exit_code=0, cleanup_complete=True, log_truncated=False, argv=argv,
+                            cwd=str(cwd), log=str(log), log_bytes=0)
+            self.assertEqual(argv[-7:-3], ['export', 'netlist', '--format', 'kicadsexpr'])
             netlist = sexpr.parse(export_netlist(sheet).decode())
             comps = sexpr.one(netlist, 'components')
             for comp in sexpr.children(comps, 'comp'):
@@ -151,7 +169,7 @@ class IndicatorTests(unittest.TestCase):
             nets = sexpr.one(netlist, 'nets')
             nets[:] = ['nets']
             graph = {name: set(pairs) for name, pairs in indicator.indicator_block.TERMINALS.items()}
-            if fault == 'floating':
+            if fault == 'floating' or second_report:
                 graph['/VIN+'].remove(('J1','1'))
                 graph['/RETURN'].add(('J1','1'))
             if fault == 'shared':
@@ -161,8 +179,10 @@ class IndicatorTests(unittest.TestCase):
             if fault == 'library':
                 library.write_bytes(b'changed')
             for code, (name, pairs) in enumerate(graph.items(), 1):
-                nets.append(['net', ['name', json.dumps(name)], ['code', str(code)], ['class', 'Default'],
-                             *[['node', ['ref', ref], ['pin', pin]] for ref, pin in sorted(pairs)]])
+                nodes = [['node', ['ref', ref], ['pin', pin]] for ref, pin in sorted(pairs)]
+                if second_report and name == '/VIN+':
+                    nodes[0].append(['pintype', 'passive'])
+                nets.append(['net', ['name', json.dumps(name)], ['code', str(code)], ['class', 'Default'], *nodes])
             output.write_bytes(sexpr.dump(netlist).encode())
             log.write_bytes(b'')
             if fault == 'cancel':
@@ -176,15 +196,25 @@ class IndicatorTests(unittest.TestCase):
             return dict(status='success', exit_code=0, cleanup_complete=True, log_truncated=False, argv=argv,
                         cwd=str(cwd), log=str(log), log_bytes=0 if fault != 'process' else 1)
 
+        def tool_identity(_cli):
+            if fault == 'changed_erc':
+                (job/'native/source-erc.json').write_bytes(b'{}')
+            return {'test': 'different' if fault == 'tool' else 'original'}
+
         with (patch.object(worker, 'signed_tools', return_value={'test': 'original'}),
-              patch.object(worker, 'tool_identity', return_value={'test': 'different' if fault == 'tool' else 'original'}),
+              patch.object(worker, 'tool_identity', side_effect=tool_identity),
               patch.dict(indicator.pcb_label_validation.TABLES, tables),
               patch.object(indicator, 'POWER_LIBRARY_SHA256', indicator.sha(mock_lib)),
               patch.object(worker.runner, 'run', side_effect=export)):
             if fault:
-                with self.assertRaises(ValueError):
+                with self.assertRaises(ValueError) as refused:
                     indicator.inspect_resistor(job, files, document, raw, target, 'R1', cli=cli, current=lambda: {},
                                                evidence_pins=pins)
+                if second_report:
+                    expected_reason = {'wrong_erc_pin': indicator.UNCONFIRMED_PIN,
+                                       'changed_erc': 'The KiCad checker or source report changed.',
+                                       'changed_first_receipt': worker.REFUSALS['report']}
+                    self.assertIn(expected_reason[fault], str(refused.exception))
                 self.assertEqual(pins, {})
             else:
                 result = indicator.inspect_resistor(job, files, document, raw, target, 'R1', cli=cli, current=lambda: {},
@@ -198,16 +228,17 @@ class IndicatorTests(unittest.TestCase):
                     expected[library] = (512*1024, indicator.sha(mock_lib))
                 self.assertEqual(pins, expected)
                 self.assertEqual(document.read_bytes(), BLANK)
-        self.assertEqual(launched, ['source-netlist.net'])
+        self.assertEqual(launched, ['source-netlist.net', 'source-erc.json'] if second_report else ['source-netlist.net'])
         self.assertFalse((job/'native/candidate').exists())
-        self.assertFalse((job/'native/source-erc.json').exists())
+        self.assertEqual((job/'native/source-erc.json').exists(), second_report)
         self.assertFalse((job/'checked-result.json').exists())
 
     def test_source_only_netlist_matches_value_and_complete_peers(self):
         self.controlled_resistor_read()
 
     def test_source_only_netlist_rejects_incomplete_graph_and_changed_proof(self):
-        for fault in ('value', 'floating', 'shared', 'cancel', 'saved', 'snapshot', 'tables', 'process', 'tool'):
+        for fault in ('value', 'floating', 'shared', 'cancel', 'saved', 'snapshot', 'tables', 'process', 'tool',
+                      'wrong_erc_pin', 'changed_erc', 'changed_first_receipt'):
             with self.subTest(fault=fault):
                 self.controlled_resistor_read(fault)
 
