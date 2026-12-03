@@ -486,9 +486,10 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
 
         def publish(result):
             current()
-            report = job/'native/source-netlist.net'
-            if report in evidence_pins:
-                result['inspected_netlist_sha256'] = evidence_pins[report][1]
+            for kind, name in (('netlist', 'source-netlist.net'), ('erc', 'source-erc.json')):
+                report = job/'native'/name
+                if report in evidence_pins:
+                    result[f'inspected_{kind}_sha256'] = evidence_pins[report][1]
             output=(json.dumps(result,ensure_ascii=False,sort_keys=True,allow_nan=False,separators=(',',':'))+'\n').encode()
             if len(output)>64*1024:
                 raise ValueError('The assistant result exceeds its bound.')

@@ -811,8 +811,19 @@ class NativeIntent(unittest.TestCase):
         self.assertIn('Pin 2 shares', answer['summary'])
         self.assertIsNone(answer['command'])
         self.assertNotIn(pin['net'].encode(), native.prepare(ctx, query, answer['conversation'])['body'])
+        # Source-authored labels stay in the local disclosure even when it includes part of a larger report.
+        row = dict(severity='error', description='Pin not connected', item='Schematic label “private”', item_count=2)
+        sheet_erc = dict(error=4, warning=1, exclusion=0, ignored=2, examples=[row] * 4)
+        extended = dict(partial, sheet_erc=sheet_erc)
+        detailed = native.receive(ctx, query, 'inspect_selected_resistor', {}, inspect_resistor=lambda:extended)
+        details = ' '.join(detailed['facts'])
+        self.assertIn(r'“Schematic label \u201cprivate\u201d”', details)
+        self.assertIn('1 more finding.', details)
+        self.assertNotIn(b'private', native.prepare(ctx, query, detailed['conversation'])['body'])
         for invalid in (dict(wired, pins=partial['pins']), dict(wired, sheet_erc=partial['sheet_erc']),
                         dict(partial, sheet_erc=dict(partial['sheet_erc'], error=0, warning=0)),
+                        dict(partial, sheet_erc=dict(sheet_erc, examples=[row] * 3)),
+                        dict(partial, sheet_erc=dict(sheet_erc, examples=[dict(row, severity='warning')] * 4)),
                         dict(partial, pins=[dict(pin, erc_finding='excluded'), wired['pins'][1]])):
             with self.assertRaises(native.IntentError):
                 native.receive(ctx, query, 'inspect_selected_resistor', {}, inspect_resistor=lambda:invalid)

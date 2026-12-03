@@ -224,7 +224,20 @@ class IndicatorTests(unittest.TestCase):
         def read(data):
             return indicator._unconnected_findings(json.dumps(data).encode(), DOC, UID, ids, ['1'])
 
-        self.assertEqual(read(report), dict(error=1, warning=1, exclusion=0, ignored=1))
+        counts = read(report)
+        examples = counts.pop('examples')
+        self.assertEqual(counts, dict(error=1, warning=1, exclusion=0, ignored=1))
+        self.assertEqual([(row['severity'], row['item']) for row in examples], [('error', 'Pin 1'), ('warning', 'J1')])
+        large = copy.deepcopy(report)
+        for i in range(6):
+            item = dict(uuid=UID, description='Note\n' + '長'*90, pos=dict(x=i, y=20))
+            large['sheets'][0]['violations'].append(dict(type='label_dangling', description='Label not connected',
+                                                        severity='warning', items=[item]))
+        extensive = read(large)
+        self.assertEqual(extensive['warning'], 7)
+        self.assertEqual(len(extensive['examples']), native_intent.RESISTOR_FINDING_LIMIT)
+        self.assertTrue(any('…' in row['item'] for row in extensive['examples']))
+        self.assertTrue(all(row['item'].isprintable() and len(row['item'].encode()) <= 128 for row in extensive['examples']))
         for fault in ('wrong_pin', 'unrelated', 'missing', 'duplicate', 'excluded', 'disabled', 'different_sheet'):
             with self.subTest(fault=fault):
                 altered = copy.deepcopy(report)

@@ -16,6 +16,7 @@ INDICATOR = 'schematic.indicator.insert'
 HANDOFF = 'schematic.indicator.inspect_pcb'
 CHECKED_INDICATOR = 'schematic.indicator.inspect_preview'
 RESISTOR_INFO = 'schematic.resistor.inspect'
+RESISTOR_FINDING_LIMIT = 4
 GAP = native_action.PCB_FINISH_GAPS
 NET_INFO = 'pcb.net.inspect'
 ROUTE_FINDINGS = 'pcb.route.inspect_refusal'
@@ -1250,42 +1251,80 @@ def _user_rail_after_bad_quote(text, args, facts):
     return rail
 
 
+def _local_label(value, limit):
+    return (type(value) is str and 0 < len(value) <= limit and value == value.strip()
+            and value.isprintable() and len(value.encode()) <= limit)
+
+
+def _quote_label(value):
+    # Board-authored text cannot close the quoted label in the conversation.
+    escaped = value.translate(str.maketrans({'\\': r'\\', '"': r'\u0022', '“': r'\u201c', '”': r'\u201d'}))
+    return f'“{escaped}”'
+
+
+def _resistor_sheet_findings(counts, unconnected):
+    error = 'The whole-sheet electrical-rule findings could not be verified.'
+    labels = dict(error='error', warning='warning', exclusion='exclusion', ignored='disabled check')
+    if (type(counts) is not dict or set(counts) - {'examples'} != set(labels)
+            or any(type(counts[k]) is not int or not 0 <= counts[k] <= 2**21 for k in labels)
+            or counts['error'] + counts['warning'] < unconnected):
+        raise IntentError(error)
+    lines = ['Whole-sheet electrical rules · ' + ', '.join(
+        f'{counts[k]} {word}' + ('' if counts[k] == 1 else 's') for k, word in labels.items()) + '.']
+    total = counts['error'] + counts['warning'] + counts['exclusion']
+    expected = [kind for kind in ('error', 'warning', 'exclusion')
+                for _ in range(min(counts[kind], RESISTOR_FINDING_LIMIT))][:RESISTOR_FINDING_LIMIT]
+    examples = counts.get('examples', [])
+    if type(examples) is not list or ('examples' in counts and len(examples) != len(expected)):
+        raise IntentError(error)
+    for example, kind in zip(examples, expected):
+        if (type(example) is not dict or set(example) != {'severity', 'description', 'item', 'item_count'}
+                or example['severity'] != kind or not _local_label(example['description'], 128)
+                or type(example['item_count']) is not int or not 0 <= example['item_count'] <= 2**21):
+            raise IntentError(error)
+        item, count = example['item'], example['item_count']
+        if (count == 0 and item is not None) or (count > 0 and not _local_label(item, 128)):
+            raise IntentError(error)
+        line = f'{kind.title()} · {_quote_label(example["description"])}'
+        if count:
+            line += ' · ' + _quote_label(item)
+        if count > 1:
+            line += f' (+{count - 1} other affected)'
+        lines.append(line)
+    if len(examples) < total:
+        remaining = total - len(examples)
+        lines.append(f'Open Electrical Rules Checker in KiCad for {remaining} more '
+                     + ('finding.' if remaining == 1 else 'findings.'))
+    return lines
+
+
 def _resistor_observations(row, ref):
     """Report live markings and pin groups, with the local saved marking when the caller checked it."""
     error = 'The resistor value and both complete pin connections could not be verified on this sheet.'
 
-    def literal(value, limit):
-        return (type(value) is str and 0 < len(value) <= limit and value == value.strip()
-                and value.isprintable() and len(value.encode()) <= limit)
-
-    def marking(value):
-        # A Value is board-authored text. Its own quotation marks cannot close our label.
-        escaped = value.translate(str.maketrans({'\\': r'\\', '"': r'\u0022', '“': r'\u201c', '”': r'\u201d'}))
-        return f'“{escaped}”'
-
     if (type(row) is not dict or set(row) - {'saved_value', 'sheet_erc'} != {'reference', 'value', 'pins'}
-            or not literal(row['value'], 64)):
+            or not _local_label(row['value'], 64)):
         raise IntentError(error)
     if row['reference'] != ref:
         raise ContextChanged('The selected resistor changed. Inspect it again.')
     if type(row['pins']) is not list or len(row['pins']) != 2:
         raise IntentError(error)
     nets, terminals, details = set(), set(), []
-    summary = [f"On the open sheet, {ref} is marked {marking(row['value'])}."]
+    summary = [f"On the open sheet, {ref} is marked {_quote_label(row['value'])}."]
     if 'saved_value' in row:
         saved = row['saved_value']
         if saved is None:
             summary.append('The saved marking could not be verified for this symbol.')
-        elif not literal(saved, 64):
+        elif not _local_label(saved, 64):
             raise IntentError(error)
         elif saved == row['value']:
             summary.append('This marking matches the saved sheet.')
         else:
-            summary.append(f'The saved sheet marks it {marking(saved)}.')
+            summary.append(f'The saved sheet marks it {_quote_label(saved)}.')
     unconnected = 0
     for number, pin in zip(('1', '2'), row['pins']):
         if (type(pin) is not dict or set(pin) - {'erc_finding'} != {'number', 'net', 'peers'} or pin['number'] != number
-                or not literal(pin['net'], 128) or pin['net'] in nets
+                or not _local_label(pin['net'], 128) or pin['net'] in nets
                 or type(pin['peers']) is not list or len(pin['peers']) > 16):
             raise IntentError(error)
         nets.add(pin['net'])
@@ -1294,7 +1333,7 @@ def _resistor_observations(row, ref):
                 raise IntentError(error)
             unconnected += 1
             summary.append(f'KiCad reports pin {number} as unconnected.')
-            details.append(f'Pin {number} is the only component terminal on {marking(pin["net"])}. '
+            details.append(f'Pin {number} is the only component terminal on {_quote_label(pin["net"])}. '
                            'The electrical rules identify the same pin.')
             continue
         if 'erc_finding' in pin:
@@ -1316,15 +1355,7 @@ def _resistor_observations(row, ref):
     if bool(unconnected) != ('sheet_erc' in row):
         raise IntentError(error)
     if unconnected:
-        counts = row['sheet_erc']
-        if (type(counts) is not dict or set(counts) != {'error', 'warning', 'exclusion', 'ignored'}
-                or any(type(n) is not int or not 0 <= n <= 2**21 for n in counts.values())
-                or counts['error'] + counts['warning'] < unconnected):
-            raise IntentError(error)
-        details.append('Whole-sheet electrical rules · ' + ', '.join(
-            f'{counts[k]} {word}' + ('' if counts[k] == 1 else 's')
-            for k, word in (('error', 'error'), ('warning', 'warning'), ('exclusion', 'exclusion'),
-                            ('ignored', 'disabled check'))) + '. Open Electrical Rules Checker in KiCad for all findings.')
+        details.extend(_resistor_sheet_findings(row['sheet_erc'], unconnected))
     return ' '.join(summary), details
 
 

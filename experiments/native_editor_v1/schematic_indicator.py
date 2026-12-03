@@ -441,15 +441,27 @@ def selected_resistor(sheet_bytes, document: Path, target: str, reference: str):
 
 
 def _unconnected_findings(raw, source, sheet_uuid, pin_ids, singletons):
+    def excerpt(value):
+        text = ''.join(c if c.isprintable() else ascii(c)[1:-1] for c in value[:128]).strip()
+        raw_text = text.encode()
+        if len(value) > 128 or len(raw_text) > 128:
+            return raw_text[:124].decode('utf-8', 'ignore') + '…'
+        return text or 'No description'
+
     report = reference.read_erc(source, raw, '/' + sheet_uuid)
     worker._complete_erc(report)
     require(all(row['key'] != 'pin_not_connected' for row in report['ignored_checks']), UNCONFIRMED_PIN)
     confirmed = set()
     selected_ids = set(pin_ids.values())
     counts = dict(error=0, warning=0, exclusion=0, ignored=len(report['ignored_checks']))
+    examples = {'error': [], 'warning': [], 'exclusion': []}
     for finding in report['sheets'][0]['violations']:
         severity = 'exclusion' if finding.get('excluded') else finding['severity']
         counts[severity] += 1
+        if len(examples[severity]) < native_intent.RESISTOR_FINDING_LIMIT:
+            items = finding['items']
+            examples[severity].append(dict(severity=severity, description=excerpt(finding['description']),
+                                           item=excerpt(items[0]['description']) if items else None, item_count=len(items)))
         if finding['type'] != 'pin_not_connected':
             continue
         affected = {item['uuid'] for item in finding['items']} & selected_ids
@@ -458,6 +470,7 @@ def _unconnected_findings(raw, source, sheet_uuid, pin_ids, singletons):
                     and confirmed.isdisjoint(affected), UNCONFIRMED_PIN)
             confirmed.update(affected)
     require(confirmed == {pin_ids[number] for number in singletons}, UNCONFIRMED_PIN)
+    counts['examples'] = [row for group in examples.values() for row in group][:native_intent.RESISTOR_FINDING_LIMIT]
     return counts
 
 
