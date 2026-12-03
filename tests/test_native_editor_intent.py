@@ -154,6 +154,48 @@ class NativeIntent(unittest.TestCase):
         self.assertNotIn('max_ua', clarified['requirements'])
         self.assertIsNone(clarified['command'])
 
+    def test_current_revision_keeps_prior_limits_when_a_change_is_denied_or_hypothetical(self):
+        previous = self.indicator()['conversation']
+        args = {'supply':None, 'current':'1.8 mA'}
+        for text in ("Don't lower the maximum to 1.8 mA.", 'Do not raise the limit to 1.8 mA.',
+                     'Should we set the ceiling to 1.8 mA?', 'What if the maximum were 1.8 mA?',
+                     'Avoid changing the ceiling to 1.8 mA.', 'The maximum should not be 1.8 mA.',
+                     'Did we bring the ceiling down to 1.8 mA?', 'Is the maximum down to 1.8 mA already?',
+                     'Would a ceiling of 1.8 mA work?', "Don't change it. The suggested maximum is 1.8 mA.",
+                     'Could you keep the supply unchanged and tell me if the ceiling is 1.8 mA?',
+                     'No changes, please. Bring the ceiling down to 1.8 mA.',
+                     'Leave the ceiling unchanged. Set the maximum to 1.8 mA.',
+                     'Set the limit to 1.8 mA if the regulator supports it.',
+                     'Do not change the supply or the limit. Set the ceiling to 1.8 mA.'):
+            with self.subTest(text=text):
+                for tool, fields in [('check_indicator', args), ('clarify_native_request', {'reason':'current_limit'})]:
+                    result = native.receive(self.ctx, text, tool, fields, previous)
+                    self.assertEqual(result['status'], 'clarification')
+                    self.assertIsNone(result['command'])
+                    self.assertEqual(result['requirements'], previous['requirements'])
+        for text in ('Bring the current ceiling down to 1.8 mA.', 'Put the maximum up to 1.8 mA.',
+                     "Don't exceed 1.8 mA.", 'Keep the previous supply. Never exceed 1.8 mA.',
+                     'Please cap the current at 1.8 mA without changing the supply.',
+                     'Do not change the supply; lower the ceiling to 1.8 mA.',
+                     'Leave that voltage range alone. Could you bring the ceiling down to 1.8 mA?'):
+            with self.subTest(text=text):
+                result = native.receive(self.ctx, text, 'check_indicator', args, previous)
+                self.assertEqual(result['command'], 'Indicator 4750 5250 1800')
+                self.assertTrue(result['requires_editor_approval'])
+        for text in ('Bring the minimum down to 1.8 mA.', 'Bring it down to 1.8 mA.',
+                     'Set the current target to 1.8 mA without changing the supply.',
+                     'Do not drop below 1.8 mA.', 'Raise its ceiling to 1.8 mA or more.'):
+            result = native.receive(self.ctx, text, 'check_indicator', args, previous)
+            self.assertIsNone(result['command'])
+
+        conflict = 'Do not change the supply; set the ceiling to 1.8 mA for 5 to 6 V.'
+        for tool, fields in [('check_indicator', dict(supply='5 to 6 V', current='1.8 mA')),
+                             ('clarify_native_request', {'reason':'current_limit'}),
+                             ('clarify_native_request', {'reason':'supply_range'})]:
+            result = native.receive(self.ctx, conflict, tool, fields, previous)
+            self.assertIsNone(result['command'])
+            self.assertEqual(result['requirements'], previous['requirements'])
+
     def test_conflicts_unknowns_and_injected_model_authority_cannot_apply(self):
         for args in (dict(self.args, approval=True), dict(self.args, model_reasoning='source is valid'),
                      dict(self.args, supply='4.8 to 5.2 V'), dict(self.args, current='000 µA'),

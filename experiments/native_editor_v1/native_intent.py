@@ -357,28 +357,58 @@ _TOLERANCE = re.compile(_START + '(' + _NUMBER + r')\s*(' + _VOLT + r')\s*(?:±|
 # Match the relationship at each current value. A maximum elsewhere (for example on
 # the supply voltage) says nothing about the requested LED current.
 _CEILING = (r'\b(?:at most|up to|no (?:more|higher) than|not (?:more than|above|over|exceed(?:ing)?)|'
-            r'never exceed|less than|under|below|upper bound|'
+            r"never exceed|(?:do|must|should)n['’]t exceed|less than|under|below|upper bound|"
             r'maximum|max|ceiling|cap(?:ped)?|limit(?:ed)?)\b|≤|<=?')
 _OTHER_CURRENT = (r"\b(?:at least|no (?:less|lower) than|not less than|not (?:under|below)|more than|above|over|reach|"
                   r"minimum|min|at exactly|exactly|nominal(?:ly)?|typical(?:ly)?|target(?:ing)?|about|approximately|"
                   r"(?:do not|don't|not) (?:cap(?:ped)?|limit(?:ed)?))\b|≥|>=?")
-_BOUND_BEFORE = re.compile(rf'(?:(?P<other>{_OTHER_CURRENT})|(?P<upper>{_CEILING}))'
-                           r'(?:\s+(?:the|its|that|my|this|LED|diode|indicator|steady-state|current|draw|to|of|at|is|be)){0,6}'
-                           r'\s*[:=]?\s*$', re.I)
+_CURRENT_WORDS = (r'(?:\s+(?:the|its|that|my|this|new|LED|diode|indicator|steady-state|current|draw|'
+                  r'(?:down|up)\s+to|to|of|at|is|be)){0,6}\s*[:=]?\s*')
+_BOUND_BEFORE = re.compile(rf'(?:(?P<other>{_OTHER_CURRENT})|(?P<upper>{_CEILING})){_CURRENT_WORDS}$', re.I)
 _BOUND_AFTER = re.compile(r'^\s+(?:(?:as (?:a|the)|at (?:a|the))\s+)?'
                           r'(?:(?P<other>minimum|min|nominal|typical|target|exactly|or (?:higher|more|greater))'
                           r'|(?P<upper>maximum|max|ceiling|cap|limit|or (?:lower|less)))\b', re.I)
 _TRANSIENT_CURRENT = re.compile(r'\b(?:inrush|pulsed?|peak|rms|transient)\b', re.I)
+_NEGATED_CHANGE = re.compile(
+    r"\b(?:not|never|without|avoid|[a-z]+n['’]t)\b|\bno\s+(?:changes?|edits?|increase|decrease)\b|"
+    r"\b(?:keep|leave)\s+(?:it|everything|(?:the |its |that )?(?:current )?(?:ceiling|cap|limit|maximum|current|proposal))"
+    r"\s+(?:unchanged|untouched|alone|as is)\b|"
+    r"\b(?:should\s+(?:I|we)|if|unless|suppose|would\s+it\s+(?:be|help|work))\b", re.I)
+_EXPLICIT_UPPER = re.compile(r"\b(?:(?:do|must|should)\s+not|(?:do|must|should)n['’]t|never|not)\s+"
+                             r"(?:exceed(?:ing)?|more\s+than|above|over)\b", re.I)
+_REVISION_VERBS = r'bring|put|cap|limit|set|use|keep|raise|lower|reduce|increase|change|revise|tighten'
+_SUPPLY = r'(?:(?:the|this|that|my|our|original|existing|previous|same)\s+)*(?:supply(?: voltage)?|voltage|rail)(?: range)?'
+_PRESERVE_SUPPLY = re.compile(
+    r"\b(?:(?:(?:without|avoid) (?:changing|altering|adjusting)|(?:do not|don['’]t|never) (?:change|alter|adjust)) "
+    + _SUPPLY + r'|(?:leave|keep) ' + _SUPPLY + r' (?:alone|unchanged|untouched|as is|fixed))'
+    r'(?=\s*[,;.!?\n]|\s*$|\s+and\s+(?:(?:' + _REVISION_VERBS + r')\b|(?:never|do not|don[’\']t) exceed))', re.I)
+_REQUEST_REVISION = re.compile(
+    r"^[\s,]*(?:please\s+)?(?:and\s+)?(?:for (?:this|that|the) (?:checked |current )?(?:proposal|preview),\s*)?"
+    r"(?:(?:can|could|would) you\s+)?(?:please\s+|just\s+)?(?:(?:" + _REVISION_VERBS + r")\b|"
+    r"(?:(?:do|must|should)(?: not|n['’]t)|never) exceed\b|(?:my |our |the )?new (?:maximum|limit|ceiling|cap)\b)", re.I)
 
 
-def _current_bounds(text):
+def _current_bounds(text, *, revising=False):
+    # A reserved supply is independent of a current change. Only remove the
+    # complete supply-only phrase so a reservation covering both still wins.
+    scope = _PRESERVE_SUPPLY.sub(' ', text)
+    veto = revising and _NEGATED_CHANGE.search(_EXPLICIT_UPPER.sub('', scope))
     bounds = []
-    for match in _CURRENT.finditer(text):
-        before = _BOUND_BEFORE.search(text[:match.start()])
-        after = _BOUND_AFTER.match(text[match.end():])
-        kinds = {relation.lastgroup for relation in (before, after) if relation}
-        role = 'other' if 'other' in kinds else next(iter(kinds), None)
-        bounds.append((_scaled(*match.groups()), role))
+    for clause in re.split(r'[;!?\n]|\.(?=\s|$)', scope):
+        withheld = veto or _NEGATED_CHANGE.search(_EXPLICIT_UPPER.sub('', clause))
+        action = _REQUEST_REVISION.match(clause) if revising else None
+        for match in _CURRENT.finditer(clause):
+            before = _BOUND_BEFORE.search(clause[:match.start()])
+            after = _BOUND_AFTER.match(clause[match.end():])
+            kinds = {relation.lastgroup for relation in (before, after) if relation}
+            role = 'other' if 'other' in kinds else next(iter(kinds), None)
+            # A factual question, quotation or hypothetical supplies no new
+            # requirement, even when it quotes a perfectly valid ceiling.
+            end = before.start() if action and before and before.start() >= action.end() else match.start()
+            if withheld or (revising and role == 'upper' and
+                            (not action or not re.fullmatch(_CURRENT_WORDS, clause[action.end():end], re.I))):
+                role = 'withheld'
+            bounds.append((_scaled(*match.groups()), role))
     return bounds
 
 def _scaled(number, unit, *, voltage=False):
@@ -412,15 +442,23 @@ def _quoted(value, text):
     return value
 
 
+def _protected_supply(text, prior):
+    return 'min_mv' in prior and 'max_mv' in prior and bool(_PRESERVE_SUPPLY.search(text))
+
+
 def _electrical(text, args, prior, *, answering_limit=False):
     if set(args) != {'supply', 'current'}:
         raise IntentError('Only the quoted supply range and maximum steady-state current can be considered.')
     s, c = (_quoted(args[key], text) for key in ('supply', 'current'))
     ranges = _ranges(text)
     voltages = {_scaled(x, u, voltage=True) for x, u in _VOLTAGE.findall(text)}
-    bounds = _current_bounds(text)
+    bounds = _current_bounds(text, revising='max_ua' in prior)
     currents = {value for value, _ in bounds}
     req = dict(prior)
+    if (_protected_supply(text, prior) and voltages and
+            set(ranges) != {(prior['min_mv'], prior['max_mv'])}):
+        raise _RequirementQuestion('intent', 'You asked to preserve the supply and mentioned a different or incomplete range. '
+                                   'Should I keep the previous supply range for this preview?')
     if s is not None:
         values = _ranges(s)
         if not values:
@@ -447,6 +485,10 @@ def _electrical(text, args, prior, *, answering_limit=False):
         if len(listed) != 1 or not listed <= currents:
             raise IntentError('Identify one maximum steady-state current with its units.')
         value = listed.pop()
+        if any(role == 'withheld' for _, role in bounds):
+            raise _RequirementQuestion('intent' if prior else 'electrical',
+                    'The wording discusses or rules out a change to the current. '
+                    'To request a new preview, state the maximum steady-state current you want to use.')
         if any(role == 'other' for _, role in bounds) or _TRANSIENT_CURRENT.search(text):
             raise _RequirementQuestion('electrical', 'This check can establish a maximum steady-state LED current. A minimum, target or transient current needs a separate check.')
         if not currents <= {value, prior.get('max_ua')}:
@@ -463,10 +505,17 @@ def _electrical(text, args, prior, *, answering_limit=False):
 def _partial(text, prior, reason):
     """Keep grounded, undisputed fields when a clarification tool asks about the other quantity."""
     req = dict(prior)
+    if reason not in ('supply_range', 'current_limit', 'electrical'):
+        return req
+    bounds = _current_bounds(text, revising='max_ua' in prior)
+    if prior and any(role == 'withheld' for _, role in bounds):
+        return req
+    keep_supply = _protected_supply(text, prior)
+    if keep_supply and (reason == 'supply_range' or _VOLTAGE.search(text)):
+        return req
     if reason == 'supply_range':
         req.pop('min_mv', None)
         req.pop('max_mv', None)
-        bounds = _current_bounds(text)
         if bounds:
             req.pop('max_ua', None)
             if len(set(bounds)) == 1 and bounds[0][1] == 'upper' and not _TRANSIENT_CURRENT.search(text):
@@ -474,7 +523,7 @@ def _partial(text, prior, reason):
     elif reason in ('current_limit', 'electrical'):
         req.pop('max_ua', None)
         values = _ranges(text)
-        if len(values) == 1 and 0 < values[0][0] <= values[0][1]:
+        if not keep_supply and len(values) == 1 and 0 < values[0][0] <= values[0][1]:
             req.update(min_mv=values[0][0], max_mv=values[0][1])
     return req
 
