@@ -1,0 +1,140 @@
+{
+  "schema": "copperpath.native-supply-intent/1",
+  "date": "2026-12-03",
+  "scope": "The qualification editor separates the stated positive DC operating range from explicitly denied, historical, test-only and conflicting supplies. Checked-history questions and previously verified supply preservation retain separate controls.",
+  "source_commit": "64b9ef6eea4ea33c617e63c41631172d7d6703ae",
+  "previous_source_sha256": "e3609b3ccd4867b6e382b31550fa39d37d61026fe39719287a049f5a29a1827a",
+  "updated_source_sha256": "80576ce7c7f6718d24a98827cee6eddfe3fdc676d80f718ee49de310edad1ae5",
+  "earlier_edition": "92de7737d8a3aabd3a77341d1229ca2b0543201f0d0492b41043764a972f00eb",
+  "new_edition": "3a65eb1097366be59fd1f936cb142e5c8e02a5c802448ae1b0a5315d55edff30",
+  "unchanged_host": "5c068f61e81e3fa2fd8424ca71d68944929fc81fa8821b0b2a5be8581b5ab249",
+  "frozen_037": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61",
+  "changed_payload_files": [
+    "experiments/native_editor_v1/native_intent.py"
+  ],
+  "original_failure_and_controlled_replay": [
+    {
+      "request": "Do not use 4.75 to 5.25 V. Use a maximum steady-state LED current of 2 mA.",
+      "chosen_tool": "check_indicator",
+      "before_immediate": "Indicator 4750 5250 2000",
+      "before_followup": null,
+      "corrected_requirements": {
+        "max_ua": 2000
+      },
+      "corrected_disposition": "clarification",
+      "corrected_followup_command": null
+    },
+    {
+      "request": "The example ran at 4.75 to 5.25 V. I have not picked the supply yet. Set the ceiling to 2 mA.",
+      "chosen_tool": "check_indicator",
+      "before_immediate": "Indicator 4750 5250 2000",
+      "before_followup": null,
+      "corrected_requirements": {
+        "max_ua": 2000
+      },
+      "corrected_disposition": "clarification",
+      "corrected_followup_command": null
+    },
+    {
+      "request": "Do not use 4.75 to 5.25 V. I have not picked a current ceiling.",
+      "chosen_tool": "clarify_native_request",
+      "before_immediate": null,
+      "before_followup": "Indicator 4750 5250 2000",
+      "corrected_requirements": {},
+      "corrected_disposition": "clarification",
+      "corrected_followup_command": null
+    },
+    {
+      "request": "Build an indicator for 3.3 V. The reference fixture used 4.75 to 5.25 V.",
+      "chosen_tool": "clarify_native_request",
+      "before_immediate": null,
+      "before_followup": "Indicator 4750 5250 2000",
+      "corrected_requirements": {},
+      "corrected_disposition": "clarification",
+      "corrected_followup_command": null
+    },
+    {
+      "request": "Design a green indicator for 4.75 to 5.25 V AC.",
+      "chosen_tool": "clarify_native_request",
+      "before_immediate": null,
+      "before_followup": "Indicator 4750 5250 2000",
+      "corrected_requirements": {},
+      "corrected_disposition": "clarification",
+      "corrected_followup_command": null
+    }
+  ],
+  "installed": {
+    "host": "Apple silicon Mac, isolated Copperpath KiCad 10.0.8 Schematic Editor",
+    "method": "Two controlled replies on an owned six-component sheet followed by local ordinary settings.",
+    "raw_model_inference": false,
+    "disputed_range": [
+      {
+        "summary": "Which minimum and maximum positive DC supply voltages should this indicator use?",
+        "remaining_requirements": {
+          "max_ua": 2000
+        },
+        "engineering_jobs": 0,
+        "approval_available": false
+      },
+      {
+        "summary": "What are the minimum and maximum positive DC supply voltages?",
+        "remaining_requirements": {
+          "max_ua": 2000
+        },
+        "engineering_jobs": 0,
+        "approval_available": false
+      }
+    ],
+    "ordinary_positive": {
+      "supply_mv": [
+        4750,
+        5250
+      ],
+      "max_ua": 2000,
+      "ohms": 2700,
+      "source_and_candidate_terminal_counts": [
+        8,
+        14
+      ],
+      "explicit_approval_available": true,
+      "applied": false
+    },
+    "post_discard": "two_turn_limit_before_stale_supply_check",
+    "owner_actions": "Automated control of the actual installed pane. No human PCB assessment.",
+    "total_seconds": 25.245,
+    "source_preserved": true,
+    "first_launch": "The test driver requested the editor window before it was available. No request, engineering job or provider call was dispatched. The separate supervised launcher verified the actual window before driving the controls.",
+    "discard_without_prior_model_turn": {
+      "method": "Open the ordinary Indicator form, check its 2 mA preview, discard it, then request 1.8 mA with the previously checked supply.",
+      "previous_conversation_turns": 0,
+      "former_preview_resistance_ohms": 2700,
+      "former_preview_current_bound_ua": 1965,
+      "request_after_discard": "Keep the supply limits we checked. Please cap the current at 1.8 mA.",
+      "visible_guidance": "The earlier check is unavailable for this sheet. In Indicator, confirm the supply range and current ceiling, then choose Preview circuit. You can also state both in a new message.",
+      "local_request_preparations_after_discard": 1,
+      "provider_requests": 0,
+      "controlled_sends": 0,
+      "additional_engineering_jobs": 0,
+      "approval_offered_after_discard": false,
+      "source_preserved": true,
+      "local_receipt_sha256": {
+        "opening": "69851c930158dee70a7aed275466f5f300cb447f29550e305a0c583e0c69e4a1",
+        "focused": "c3f1d13562e70c1950c114263aa971d9fb4491622b5c8116ca1f6a6cc709b106",
+        "ordinary": "c6353de042dd78489e831baea34758430c13911ea521dfd8178c0dc70697d365",
+        "discarded": "56b381af50921d891610c117355d2f2d23b944f14f135ec46ac89c29218461fa",
+        "refused": "d9e3375e49a58edc3e0a961e57b461928131a1eb66e09bf920f49222ed8859b6",
+        "closed": "17448b8d4efab1cc259a2ad5e42af5f7cee9edc400bbf4117dd814fdced28861"
+      }
+    }
+  },
+  "no_additional_paid_attempts": true,
+  "source_safety": "Every active electrical candidate still needs exact user-supplied quantities, a fresh native preview and separate editor approval. The software has no claim of understanding every wording.",
+  "local_receipt_sha256": {
+    "focused": "971efff677d36023518fb6a81b0c4a96e9f692550bdaa90c6e1457a7f2a866c9",
+    "denied": "2436cc1e64ed942c0399531b1b077aa270329885c850a6d7f03ac86c9b90ab24",
+    "current": "a69042f73571ad904017a6afa31a88845db820e947edff8a28de1a4f9aaaa181",
+    "positive": "2f6e0aabaf3e18f2ccd26f2012c0f3405f23329a7b321aecad8b8d8e0c8134e6",
+    "discarded": "0fbbe00dbc8a476e909c6756fbec49246d7328d21aa56d69813a1213723512cb",
+    "closed": "17448b8d4efab1cc259a2ad5e42af5f7cee9edc400bbf4117dd814fdced28861"
+  }
+}
