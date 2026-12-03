@@ -43,7 +43,7 @@
       "Provider-invented voltage"
     ],
     "runtime_command": "Indicator 4750 5250 1800",
-    "summary": "Change the current ceiling from 2 to 1.8 mA. Keep the checked 4.75\u20135.25 V supply. The proposed resistor is 3.3 k\u03a9."
+    "summary": "Change the current ceiling from 2 to 1.8 mA. Keep the checked 4.75–5.25 V supply. The proposed resistor is 3.3 kΩ."
   },
   "date": "2026-12-03",
   "evidence_sha256": {
@@ -123,5 +123,66 @@
   },
   "schema": 1,
   "scope": "Development-source current revision on the owned red indicator. Native-pane rollout pending.",
-  "source_sha256": "7b02f6a4712911ec05e34ce1e3aa607e14865d4936b9cc1de6992e703f0e1049"
+  "source_sha256": "7b02f6a4712911ec05e34ce1e3aa607e14865d4936b9cc1de6992e703f0e1049",
+  "installed_ordinary_recovery": {
+    "edition": "92de7737d8a3aabd3a77341d1229ca2b0543201f0d0492b41043764a972f00eb",
+    "mode": "One previously checked indicator, a controlled reply with a misquoted supply, and recovery through the ordinary settings in the installed native Schematic Editor.",
+    "off_device_requests": 0,
+    "additional_provider_turns_after_refusal": 0,
+    "restarted_placement_or_routing": false,
+    "original_user_draft_preserved": true,
+    "ordinary_form_volts": [
+      4.75,
+      5.25
+    ],
+    "previous_milliamps": 2.0,
+    "operator_entered_milliamps": 1.8,
+    "operator_edits": 1,
+    "engineering_jobs_for_revised_settings": 1,
+    "explicit_editor_approval": "Add indicator",
+    "candidate_sha256": "a66c6363dd43f8257f166b4637e389a286cfefeea314aaad41b78f849ef02f5f",
+    "source_items_preserved": 14,
+    "added_items": 16,
+    "new_components": [
+      "J7",
+      "R1",
+      "D1"
+    ],
+    "source_nets": 4,
+    "saved_nets": 7,
+    "terminals": 14,
+    "findings": {
+      "summary": "7 nets · 14 terminals · 0 errors · 12 warnings · 0 exclusions · 4 ERC checks disabled in project",
+      "details": "Sheet / (/25adc561-9f83-5f0d-a226-172407434622)\nWarning · footprint_link_issues · The current configuration does not include the footprint library ''\n  Symbol J1 [Dual] · 1b153835-a578-5e27-a2af-f44212b0630c · (40.64, 40.64) mm\nWarning · footprint_link_issues · The current configuration does not include the footprint library ''\n  Symbol J2 [Dual] · 3e70a59e-1b79-5de1-922f-17b475eb7648 · (81.28, 40.64) mm\nWarning · footprint_link_issues · The current configuration does not include the footprint library ''\n  Symbol J3 [Terminal] · d24dae6e-ca23-561b-8da9-4bd11e3352e3 · (40.64, 71.12) mm\nWarning · footprint_link_issues · The current configuration does not include the footprint library ''\n  Symbol J4 [Terminal] · 6e8688c6-0cce-5273-95e3-de86c5ae81d3 · (81.28, 71.12) mm\nWarning · footprint_link_issues · The current configuration does not include the footprint library ''\n  Symbol J5 [Terminal] · e1df942e-f666-553d-84ab-d8fe9871143c · (40.64, 101.6) mm\nWarning · footprint_link_issues · The current configuration does not include the footprint library ''\n  Symbol J6 [Terminal] · 3f167b8b-7941-57fd-98bf-9df3e66c8a7e · (81.28, 101.6) mm\nWarning · lib_symbol_issues · The current configuration does not include the symbol library 'OwnedPlacement'\n  Symbol J1 [Dual] · 1b153835-a578-5e27-a2af-f44212b0630c · (40.64, 40.64) mm\nWarning · lib_symbol_issues · The current configuration does not include the symbol library 'OwnedPlacement'\n  Symbol J2 [Dual] · 3e70a59e-1b79-5de1-922f-17b475eb7648 · (81.28, 40.64) mm\nWarning · lib_symbol_issues · The current configuration does not include the symbol library 'OwnedTransport'\n  Symbol J3 [Terminal] · d24dae6e-ca23-561b-8da9-4bd11e3352e3 · (40.64, 71.12) mm\nWarning · lib_symbol_issues · The current configuration does not include the symbol library 'OwnedTransport'\n  Symbol J4 [Terminal] · 6e8688c6-0cce-5273-95e3-de86c5ae81d3 · (81.28, 71.12) mm\nWarning · lib_symbol_issues · The current configuration does not include the symbol library 'OwnedTransport'\n  Symbol J5 [Terminal] · e1df942e-f666-553d-84ab-d8fe9871143c · (40.64, 101.6) mm\nWarning · lib_symbol_issues · The current configuration does not include the symbol library 'OwnedTransport'\n  Symbol J6 [Terminal] · 3f167b8b-7941-57fd-98bf-9df3e66c8a7e · (81.28, 101.6) mm\n\nProject-ignored ERC checks\nfootprint_filter · Assigned footprint doesn't match footprint filters\nfour_way_junction · Four connection points are joined together\nsingle_global_label · Global label only appears once in the schematic\nsimulation_model_issue · SPICE model issue"
+    },
+    "electrical": {
+      "resistance_ohms": 3300,
+      "resistor_mpn": "CRCW06033K30FKEA",
+      "worst_current_ua": 1607,
+      "worst_resistor_power_uw": 8437
+    },
+    "native_undo_whole_sheet": "3095f9a1ae6a90ef1f77fdcd496d4607b03996625661e5a829dc3339420c35e1",
+    "native_redo_whole_sheet": "a66c6363dd43f8257f166b4637e389a286cfefeea314aaad41b78f849ef02f5f",
+    "separate_saved_sha256": "a66c6363dd43f8257f166b4637e389a286cfefeea314aaad41b78f849ef02f5f",
+    "original_and_saved_sidecars": {
+      "owned-placement-ordinary.kicad_pro": {
+        "original_sha256": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+        "saved_sha256": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989"
+      },
+      "owned-placement-ordinary.kicad_pcb": {
+        "original_sha256": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068",
+        "saved_sha256": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068"
+      }
+    },
+    "unrelated_edit": "No separate unrelated-edit witness supplied.",
+    "closed_originals_intact": true,
+    "operator_elapsed_seconds_including_intermediate_analysis": 563.937,
+    "scope": "Software-test approval on an owned six-component project. The current and voltage bounds are computed design constraints. No electrical hardware test or human review.",
+    "independent_receipt_sha256": "e550a95cec507bf98add3ffcadcbc813f649d4c6c7961553bc03957ec06bb757",
+    "saved_native_reports": {
+      "netlist": "e8880e079307d1c65451a07c645fb64d575690fb8b74ec49bac95f96d4fe1f8f",
+      "erc": "13b79f9f4d11c5e88d6e60f8147b9044c3ec95d3646a8e3fba3bf039d518f46a"
+    },
+    "ordinary_preview_screenshot_sha256": "3876716d71a766085558f48f188c9ecf9d09676e6bc531277426bebdb792df50"
+  }
 }

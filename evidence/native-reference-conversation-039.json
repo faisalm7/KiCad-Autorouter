@@ -56,7 +56,7 @@
       "sha256": "1f96c390ce5513c2b46ab40cf1fc1946160ab345cda626eb3b73e5242f219366"
     }
   },
-  "next_native_check": "Use the bundled owned-placement-ordinary root. IndicatorPractice does not satisfy the J1 operation\u2019s identity checks. The signed 038 pane still needs its prepared walkthrough before deploying the two new modules.",
+  "next_native_check": "Use the bundled owned-placement-ordinary root. IndicatorPractice does not satisfy the J1 operation’s identity checks. The signed 038 pane still needs its prepared walkthrough before deploying the two new modules.",
   "prior_handoff": [
     {
       "checker": "refused",
@@ -86,5 +86,54 @@
     "experiments/native_editor_v1/native_intent.py": "eb625baea4108e170f866036b4cf13cc4b9fc6a19bcbfec13ea923d07beca936",
     "experiments/native_editor_v1/pcb_move_review.h": "d527a86f6e4f07b97b62ea954e96d6bb264c29c51b5b44e62a25b969eb1221cb"
   },
-  "study_edition_037_unchanged": true
+  "study_edition_037_unchanged": true,
+  "installed_pane": {
+    "edition": "92de7737d8a3aabd3a77341d1229ca2b0543201f0d0492b41043764a972f00eb",
+    "method": "Explicit local preservation and two controlled, offline model replies in the actual Schematic Editor.",
+    "window_points": [
+      1160,
+      720
+    ],
+    "selected_reference": "J1",
+    "unchanged_request_provider": "local",
+    "new_provider_requests": 0,
+    "checked_preview_seconds": 6.93,
+    "from_mm": [
+      40.64,
+      40.64
+    ],
+    "to_mm": [
+      40.89,
+      40.64
+    ],
+    "source_sha256": "3095f9a1ae6a90ef1f77fdcd496d4607b03996625661e5a829dc3339420c35e1",
+    "candidate_sha256": "b290f5ffb1422a2cd8ea60e6c87c41c4aef4c0a2d2823046f9de626046ababe5",
+    "findings": "4 nets · 8 terminals · 0 errors · 12 warnings · 0 exclusions · 4 ERC checks disabled in project",
+    "discard_preserved_source": true,
+    "unsupported_leftward_seconds": 2.514,
+    "applied": false,
+    "operator_elapsed_including_driver_corrections_seconds": 375.235,
+    "original_and_working_project_sha256": {
+      "owned-placement-ordinary.kicad_pcb": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068",
+      "owned-placement-ordinary.kicad_pro": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+      "owned-placement-ordinary.kicad_sch": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c"
+    },
+    "normal_exit": 0,
+    "external_source_flag": null,
+    "verification": "The bundled example has no external-source flag. Independent byte checks covered each packaged and working schematic, PCB and project.",
+    "retained_driver_failures": [
+      "The detached J2 font was 1.524 mm. The actual bundled example and previous installed capture use 1.27 mm. Only those font numbers differed.",
+      "The driver expected a transient field UUID. The selected J1 mapped to the exact stable owner UUID, rechecked by the original resolver. The single local leave request was retained.",
+      "AppleScript rejected escaped Unicode before entering the rightward request. Passing the original message as an argument preserved its punctuation."
+    ],
+    "private_preview_sha256": "9f53beb776a9a5fdc256d5961f8adabc550ac2956c01f0d928f2f9307ec36370",
+    "stage_sha256": {
+      "focus": "31a33eb1c2b3f973fed2db90d535311ab8b9534b11a1d6f8f958f14969923b63",
+      "leave": "c53864d58e97eab434acb239da2a4676b0c82d8030918596b0c3fac531938dc9",
+      "right": "d4239998f11227bc14f45ffc30bdd68085b2a8f1beb63215080a56b80dd26980",
+      "discard": "0f67b293f429d6e9886a3195703c78549761a2ffaf08184e46c2e646899b9454",
+      "left": "5219880104cdfc0f450d5838366fe50b0c778f4a250343840989899d4b204a3c",
+      "close": "328e157189ed9de171040bd101f9903a4ba7a6f5595b66f1f88e8a28c340396c"
+    }
+  }
 }

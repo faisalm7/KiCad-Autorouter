@@ -135,6 +135,64 @@ class NativeIntent(unittest.TestCase):
             self.assertEqual(r['status'], 'clarification')
             self.assertIsNone(r['command'])
 
+    def test_rejected_and_example_supplies_do_not_become_design_requirements(self):
+        rail = '4.75 to 5.25 V'
+        for wording in (
+                f'Do not use {rail}.',
+                f'{rail} was a bench test, not the operating supply.',
+                f'The example ran at {rail}. I have not picked the supply yet.',
+                f'Build the indicator for 3.3 V. The reference fixture used {rail}.',
+                f'If the jig used {rail}, what would it need?',
+                f'The old rail was {rail}.'):
+            for tool, args in (('check_indicator', dict(supply=rail, current='2 mA')),
+                               ('clarify_native_request', dict(reason='current_limit'))):
+                with self.subTest(wording=wording, tool=tool):
+                    result = native.receive(self.ctx, wording + ' Set the maximum LED current to 2 mA.', tool, args)
+                    self.assertIsNone(result['command'])
+                    self.assertEqual(result['conversation']['pending_reason'], 'supply_range')
+                    self.assertFalse({'min_mv', 'max_mv'} & result['requirements'].keys())
+                    self.assertEqual(result['requirements'], result['conversation']['requirements'])
+                    follow = self.indicator('Set the ceiling to 2 mA.', dict(supply=None, current='2 mA'),
+                                            result['conversation'])
+                    self.assertIsNone(follow['command'])
+                    self.assertNotIn('min_mv', follow['requirements'])
+
+    def test_withdrawn_supply_cannot_be_reused_by_a_different_tool_choice(self):
+        checked = self.indicator()['conversation']
+        text = 'That earlier 4.75 to 5.25 V is no longer my supply. I have not chosen a replacement.'
+        for tool, args in (('check_indicator', dict(supply='4.75 to 5.25 V', current=None)),
+                           ('check_indicator', dict(supply=None, current=None)),
+                           ('clarify_native_request', dict(reason='intent')),
+                           ('unsupported_native_request', dict(reason='verification'))):
+            with self.subTest(tool=tool, args=args):
+                result = native.receive(self.ctx, text, tool, args, checked)
+                self.assertIsNone(result['command'])
+                self.assertEqual(result['conversation']['pending_reason'], 'supply_range')
+                self.assertNotIn('min_mv', result['conversation']['requirements'])
+                self.assertIn('maximum', result['summary'].lower())
+        for name, args in (('undeclared_tool', {}), ('check_indicator', {'skip': True}),
+                           ('clarify_native_request', {'reason': 'invented'}),
+                           ('check_indicator', dict(supply='an invented range', current=None))):
+            with self.subTest(name=name, args=args), self.assertRaises(native.IntentError):
+                native.receive(self.ctx, text, name, args, checked)
+
+    def test_supply_review_respects_current_bounds_and_the_checked_history(self):
+        request = 'Design a red indicator for a 4.75 to 5.25 V supply with a steady current that must not exceed 2 mA.'
+        result = self.indicator(request, dict(supply='4.75 to 5.25 V', current='2 mA'))
+        self.assertEqual(result['command'], 'Indicator 4750 5250 2000')
+        self.ctx['reviewed_previous_preview'] = dict(
+            status='checked_preview', operation=native.INDICATOR, resistance_ohms=2700, worst_current_ua=1965,
+            source_terminals=0, candidate_terminals=6, erc_errors=0, erc_warnings=0,
+            erc_exclusions=0, ignored_erc_checks=4)
+        read = native.receive(self.ctx, 'What was the current margin in the checked 4.75 to 5.25 V indicator preview?',
+                              native.READ_INDICATOR, {}, result['conversation'])
+        self.assertEqual((read['status'], read['parameters']['minimum_margin_ua'], read['command']),
+                         ('answered', 35, None))
+        unsupported = native.receive(editor(), 'Design a green indicator for 4.75 to 5.25 V AC.',
+                                     'clarify_native_request', {'reason': 'current_limit'})
+        self.assertEqual((unsupported['status'], unsupported['conversation']['pending_reason'],
+                          unsupported['requirements']), ('clarification', 'indicator_scope', {}))
+
     def test_an_upper_bound_needs_evidence_on_the_current_itself(self):
         for phrase in ('2 mA minimum', '2 mA nominal', 'draw 2 mA', '≥ 2 mA',
                        'maximum supply is 5.25 V and current is 2 mA',

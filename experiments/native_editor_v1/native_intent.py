@@ -459,6 +459,30 @@ _REQUEST_REVISION = re.compile(
     r"(?:(?:can|could|would) you\s+)?(?:please\s+|just\s+)?(?:(?:" + _REVISION_VERBS + r")\b|"
     r"(?:(?:do|must|should)(?: not|n['’]t)|never) exceed\b|(?:my |our |the )?new (?:maximum|limit|ceiling|cap)\b)", re.I)
 
+_SUPPLY_TOPIC = re.compile(r'\b(?:supply|supplies|voltage|rails?)\b', re.I)
+_SUPPLY_IN_DOUBT = re.compile(
+    r"\b(?:not|never|without|avoid|ignore|reject(?:ed)?|disregard|exclude[ds]?|withdrawn?|"
+    r"[a-z]+n['’]t|no longer|unknown|undecided|unspecified|unconfirmed|undetermined|tbd|unsure|if|unless|"
+    r"hypothetical|suppose|example|fixture|jig|bench|simulation|datasheet|previously|formerly|"
+    r"used to|was|were|ran at)\b", re.I)
+_INDICATOR_INCOMPATIBLE = re.compile(r'\b(?:AC|mains|bicolou?r|RGB|blue|green|yellow|white|infrared|candelas?|lumens?)\b'
+                                    r'|\b\d+(?:\.\d+)?\s*(?:k?ohms?|k?Ω)\b', re.I)
+
+
+def _disputed_supply(text):
+    """A quoted rating or withdrawn rail cannot establish the present operating range."""
+    # Keep the endpoints together when a range uses "and". Evaluate denials about
+    # current in their own clause, and leave explicit instructions to keep the rail intact.
+    stated = _PRESERVE_SUPPLY.sub(' ', text)
+    stated = re.sub(r"\b(?:do not|don['’]t|never) (?:change|alter|adjust) (?=" + _SUPPLY + r"\b)",
+                    'keep ', stated, flags=re.I)
+    stated = re.sub(_EXPLICIT_UPPER.pattern + _CURRENT_WORDS + _CURRENT.pattern,
+                    ' current limit ', stated, flags=re.I)
+    stated = _RANGE.sub(' voltage ', _TOLERANCE.sub(' voltage ', stated))
+    stated = _VOLTAGE.sub(' voltage ', stated)
+    clauses = re.split(r'[,;!?\n]|\.(?=\s|$)|\b(?:and|but)\b', stated, flags=re.I)
+    return any(_SUPPLY_TOPIC.search(clause) and _SUPPLY_IN_DOUBT.search(clause) for clause in clauses)
+
 
 def _current_bounds(text, *, revising=False):
     # A reserved supply is independent of a current change. Only remove the
@@ -560,10 +584,12 @@ def _current_revision_clause(text, supply, prior, checked):
                                'state the new supply range and current ceiling separately.')
 
 
-def _electrical(text, args, prior, *, answering_limit=False, current_clause=None):
+def _electrical(text, args, prior, *, answering_limit=False, current_clause=None, disputed_supply=False):
     if set(args) != {'supply', 'current'}:
         raise IntentError('Only the quoted supply range and maximum steady-state current can be considered.')
     s, c = (_quoted(args[key], text, indicator=True) for key in ('supply', 'current'))
+    if disputed_supply:
+        raise _RequirementQuestion('supply_range', QUESTIONS['supply_range'])
     ranges = _ranges(text)
     voltages = {_scaled(x, u, voltage=True) for x, u in _VOLTAGE.findall(text)}
     bounds = _current_bounds(current_clause if current_clause is not None else text, revising='max_ua' in prior)
@@ -637,7 +663,10 @@ def _partial(text, prior, reason):
     elif reason in ('current_limit', 'electrical'):
         req.pop('max_ua', None)
         values = _ranges(text)
-        if not keep_supply and len(values) == 1 and 0 < values[0][0] <= values[0][1]:
+        outside_ranges = _RANGE.sub(' ', _TOLERANCE.sub(' ', text))
+        other_volts = {_scaled(v, u, voltage=True) for v, u in _VOLTAGE.findall(outside_ranges)}
+        if (not keep_supply and len(values) == 1 and 0 < values[0][0] <= values[0][1]
+                and other_volts.issubset(values[0])):
             req.update(min_mv=values[0][0], max_mv=values[0][1])
     return req
 
@@ -1257,6 +1286,8 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
     if op == HANDOFF and args:
         raise IntentError('The PCB transfer inspection takes no arguments.')
     check_subject = resistor_offered or _PART_REFERENCE.search(indicator_action) or _EXISTING_PART.search(indicator_action)
+    disputed_supply = (INDICATOR in facts['offered'] and (indicator_turn or prior_op == INDICATOR)
+                       and _disputed_supply(text))
     if width_issue:
         status, pending, summary = 'clarification', width_issue.reason, str(width_issue)
     elif op == CHECKED_INDICATOR:
@@ -1336,21 +1367,17 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
             answering_limit = bool(previous and previous['pending_reason'] == 'current_limit'
                                    and context.get('answering_current_limit'))
             clause = (_current_revision_clause(text, electrical_args['supply'], prior, checked_indicator)
-                      if revising_current else None)
-            req = _electrical(text, electrical_args, req, answering_limit=answering_limit, current_clause=clause)
+                      if revising_current and not disputed_supply else None)
+            req = _electrical(text, electrical_args, req, answering_limit=answering_limit,
+                              current_clause=clause, disputed_supply=disputed_supply)
         except _RequirementQuestion as error:
             if not revising_current:
                 req = _partial(text, req, error.reason)
             question = error
         display.extend(INDICATOR_FACTS)
         unknowns = list(INDICATOR_UNKNOWNS)
-        incompatible = re.search(r'\b(?:AC|mains|bicolou?r|RGB|blue|green|yellow|white|infrared|candelas?|lumens?)\b'
-                                 r'|\b\d+(?:\.\d+)?\s*(?:k?ohms?|k?Ω)\b', text, re.I)
         if question:
             pending, status, summary = question.reason, 'clarification', str(question)
-        elif incompatible:
-            pending = 'indicator_scope'
-            status, summary = 'clarification', 'This tool offers a red, constant positive-DC indicator with two reviewed resistor choices. Can those fixed features meet your requirement?'
         elif 'min_mv' not in req or 'max_ua' not in req:
             pending = 'supply_range' if 'min_mv' not in req else 'current_limit'
             status = 'clarification'
@@ -1522,6 +1549,16 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
                                     inspect_net=inspect_net, earlier=facts.get('reviewed_net_observation'))
             except _RequirementQuestion as question:
                 pending, summary = question.reason, str(question)
+    # Resolve the user's voltage statement after validating the original tool call.
+    # Reading a previously checked calculation does not choose a new operating rail.
+    if disputed_supply and not (op == CHECKED_INDICATOR and status == 'answered'):
+        op, status, pending, params, command = INDICATOR, 'clarification', 'supply_range', {}, None
+        remaining = {k: v for k, v in prior.items() if k == 'max_ua'}
+        req = _partial(text, remaining, pending)
+        summary = 'Which minimum and maximum positive DC supply voltages should this indicator use?'
+    elif indicator_turn and _INDICATOR_INCOMPATIBLE.search(text):
+        op, req, status, pending, params, command = INDICATOR, {}, 'clarification', 'indicator_scope', {}, None
+        summary = 'This tool offers a red, constant positive-DC indicator with two reviewed resistor choices. Can those fixed features meet your requirement?'
     if previous and previous['pending_reason'] in ('indicator_scope', 'electrical', 'verification',
                                                   'protection', 'conflicting_requirements') and status == 'proposed':
         pending = previous['pending_reason']
