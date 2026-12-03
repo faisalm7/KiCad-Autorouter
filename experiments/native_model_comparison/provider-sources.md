@@ -1,6 +1,6 @@
 # Alternatives for Copperpath’s model comparison
 
-Primary sources checked December 3, 2026. Prices below are USD per million tokens for interactive text. The amounts use uncached input and standard output unless specified. They exclude local energy, installation time, taxes and engineering work. Only Apple's locally installed model ran in this comparison. The existing Copperpath studies and the pending Sol/medium pilot have separate records.
+Primary sources checked December 3, 2026. Prices below are USD per million tokens for interactive text. The amounts use uncached input and standard output unless specified. They exclude local energy, installation time, taxes and engineering work. Apple completed the on-device screen. The hosted screen recorded one Sol decision before the local engineering check stopped. Haiku awaits its first request. The separate installed Sol pilot awaits approval. [Results and cost ledger](../../docs/native-copilot-model-decision.md)
 
 | Family and exact offering | Fit for a Copperpath request | Price, deployment and data treatment |
 | --- | --- | --- |
