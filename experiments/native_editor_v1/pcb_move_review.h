@@ -488,6 +488,7 @@ public:
     {
         if( restoreDraft )
         {
+            RetireResistorReading();
             m_checkedIndicatorTurn = 0;
             m_assistantSheet.clear();
             if( m_currentLimitQuestion ) m_currentLimitQuestion->sheet.clear();
@@ -734,6 +735,7 @@ private:
     {
         if( !m_planVisible && ( !m_pid || m_retired ) )
             return;
+        RetireResistorReading();
         m_recheckSheet.clear();
         if( restoreDraft )
             RestoreDraft();
@@ -1243,6 +1245,7 @@ private:
         if( typed.find_first_not_of( wxS( " \t\r\n" ) ) == wxString::npos )
             return;
 
+        RetireResistorReading();
         Invalidate( wxS( "A new request replaced this preview." ), false );
         m_requiredCopper = nlohmann::json::object();
         const bool tooLong = typed.length() > 128 || typed.utf8_str().length() > 128;
@@ -1281,6 +1284,7 @@ private:
 
     void RefuseTurn( const wxString& why )
     {
+        RetireResistorReading();
         m_recheckSheet.clear();
         m_gate.Invalidate();
         m_thread->Reply( m_turn, wxS( "Check this request" ), why, {}, CONVERSATION_VIEW::REVISE );
@@ -1486,6 +1490,7 @@ private:
         const bool expired = std::chrono::steady_clock::now() >= m_deadline;
         if( expired || code != 0 )
         {
+            RetireResistorReading();
             const bool blockedPath = !expired && code == REVIEW_CLARIFY_EXIT && m_pcbLabel && m_phase.empty()
                                      && IsPcbRouteRequest( m_command ) && worker.starts_with( "blocked " )
                                      && worker.size() > 8;
@@ -1698,6 +1703,7 @@ private:
         }
         catch( const std::exception& )
         {
+            RetireResistorReading();
             ReleaseProposal();
             RestoreDraft();
             m_thread->Reply( m_turn, wxS( "Needs a fresh check" ),
@@ -1715,6 +1721,8 @@ private:
 
     void RetireResistorReading()
     {
+        m_resistorReading.reset();
+        m_resistorFollowupTurn = 0;
         if( m_resistorReadTurn )
         {
             m_thread->MarkEarlierReading( m_resistorReadTurn );
@@ -1763,6 +1771,8 @@ private:
         };
         if( operation == "schematic.indicator.insert" )
             identity["indicator_source_sha256"] = IndicatorSourceHash( captured );
+        if( !captured.selectedResistor.empty() )
+            identity["resistor_source_sha256"] = IndicatorSourceHash( captured );
         if( !referenceSelection.empty() ) identity["reference_selection_id"] = referenceSelection;
         nlohmann::json record = { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
                  { "identity", identity }, { "message", m_displayRequest.ToStdString( wxConvUTF8 ) },
@@ -1778,6 +1788,13 @@ private:
             record["current_question"] = true;
         }
         if( m_hasRouteSelection && !m_turnNetRead.is_null() ) record["net_observation"] = m_turnNetRead;
+        if( m_resistorFollowupTurn && m_resistorFollowupTurn == m_turn && ( m_phase == "prepare" || m_phase == "send" ) )
+        {
+            if( !m_resistorReading || captured.selectedResistor != m_resistorReading->reference
+                || IndicatorSourceHash( captured ) != m_resistorReading->sheet )
+                throw CAPTURE_REFUSAL( "The resistor or its sheet changed. Choose Resistor details for a fresh reading." );
+            record["resistor_observation"] = m_resistorReading->link;
+        }
         if( m_hasRouteSelection && !m_turnRefusal.is_null() ) record["route_refusal"] = m_turnRefusal;
         if( ( m_phase == "prepare" || m_phase == "send" ) && TurnUsesCheckedIndicator() )
         {
@@ -1824,9 +1841,13 @@ private:
         m_turnHandoff = !localRead && m_hasCheckedHandoff && TurnUsesCheckedIndicator();
         m_checkedIndicatorTurn = 0;
         Invalidate( wxS( "A new message replaced the earlier preview." ), false );
+        const bool followResistor = !localRead && m_hasResistor && m_resistorReading
+                                    && m_resistorReadTurn && m_resistorReadTurn == m_turn;
+        if( !followResistor ) RetireResistorReading();
         m_requiredCopper = nlohmann::json::object();
         m_displayRequest = text;
         m_turn = m_thread->Append( text.Left( 2048 ), m_context );
+        m_resistorFollowupTurn = followResistor ? m_turn : 0;
         m_prepared = nullptr;
         m_understood.clear();
         m_intentDetails.clear();
@@ -1856,6 +1877,8 @@ private:
             const auto record = AssistantRecord( *captured );
             const auto& identity = record.at( "identity" );
             m_assistantSheet = identity.value( "indicator_source_sha256", std::string() );
+            if( m_assistantSheet.empty() && !captured->selectedResistor.empty() )
+                m_assistantSheet = IndicatorSourceHash( *captured );
             if( localRead && IsSchematic() && captured->selectedResistor.empty() )
             {
                 RefuseTurn( wxS( "Select the body of one resistor on this sheet to inspect its connections." ) );
@@ -1894,8 +1917,11 @@ private:
         try
         {
             auto captured = m_capture( m_command );
-            const auto reviewedIdentity = nlohmann::json::parse( m_jobRequest ).at( "identity" );
+            const auto reviewed = nlohmann::json::parse( m_jobRequest );
+            const auto& reviewedIdentity = reviewed.at( "identity" );
             if( !captured || !m_gate.IsCurrent( m_ticket, captured->revision )
+                || ( !reviewedIdentity.contains( "indicator_source_sha256" ) && !captured->selectedResistor.empty()
+                     && m_assistantSheet != IndicatorSourceHash( *captured ) )
                 || ( reviewedIdentity.contains( "indicator_source_sha256" )
                      && reviewedIdentity.at( "indicator_source_sha256" ) != IndicatorSourceHash( *captured ) ) )
                 throw std::runtime_error( "expired" );
@@ -1917,7 +1943,11 @@ private:
             m_planVisible = false;
             m_thread->SetActions( m_turn, 0 );
             const auto request = AssistantRecord( *fresh );
-            if( IsSchematic() && request.at( "identity" ) != reviewedIdentity )
+            if( IsSchematic() && ( request.at( "identity" ) != reviewedIdentity
+                || request.value( "resistor_observation", nlohmann::json( nullptr ) )
+                   != reviewed.value( "resistor_observation", nlohmann::json( nullptr ) )
+                || ( !reviewedIdentity.contains( "indicator_source_sha256" ) && !fresh->selectedResistor.empty()
+                     && m_assistantSheet != IndicatorSourceHash( *fresh ) ) ) )
                 throw std::runtime_error( "the schematic changed during consent" );
             Dispatch( *fresh, request.dump(), controlled ? nullptr : &m_privateKey );
             m_prepared = nullptr;
@@ -1979,11 +2009,14 @@ private:
             // binds that consent link; compare the still-live design and question here.
             const auto current = AssistantRecord( fresh );
             if( current.at( "identity" ) != dispatched.at( "identity" ) || current.at( "previous" ) != dispatched.at( "previous" )
+                || current.value( "resistor_observation", nlohmann::json( nullptr ) )
+                   != dispatched.value( "resistor_observation", nlohmann::json( nullptr ) )
                 || current.value( "current_question", false ) != dispatched.value( "current_question", false ) )
                 throw std::runtime_error( "the assistant request no longer matches this design and question" );
         }
         if( localPreparation )
         {
+            RetireResistorReading();
             const nlohmann::json metrics = { { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
             if( value.size() != 7 || value.at( "metrics" ) != metrics )
                 throw std::runtime_error( "invalid local preparation" );
@@ -2048,6 +2081,25 @@ private:
         const bool resistorAnswer = answered && IsSchematic() && !fresh.selectedResistor.empty()
                                  && decision.at( "operation" ) == "schematic.resistor.inspect"
                                  && decision.at( "parameters" ).at( "reference" ) == fresh.selectedResistor;
+        const bool reviewedResistor = value.contains( "reviewed_resistor" );
+        if( reviewedResistor && ( !resistorAnswer || localRead || !dispatched.contains( "resistor_observation" )
+            || value.at( "reviewed_resistor" ) != dispatched.at( "resistor_observation" )
+            || value.contains( "resistor_proof" ) || value.contains( "inspected_netlist_sha256" )
+            || value.contains( "inspected_erc_sha256" ) ) )
+            throw std::runtime_error( "the earlier resistor reading does not match this request" );
+        if( resistorAnswer && ( m_assistantSheet.empty() || m_assistantSheet != IndicatorSourceHash( fresh ) ) )
+            throw std::runtime_error( "the resistor or its sheet changed" );
+        if( resistorAnswer && !reviewedResistor )
+        {
+            auto hasPin = [&]( const char* name ) {
+                const auto pin = value.value( name, std::string() );
+                return pin.size() == 64 && pin.find_first_not_of( "0123456789abcdef" ) == std::string::npos;
+            };
+            const bool hasFindings = decision.at( "parameters" ).contains( "sheet_erc" );
+            if( !value.contains( "resistor_proof" ) || !hasPin( "inspected_netlist_sha256" )
+                || value.contains( "inspected_erc_sha256" ) != hasFindings || ( hasFindings && !hasPin( "inspected_erc_sha256" ) ) )
+                throw std::runtime_error( "the resistor findings and their source reports differ" );
+        }
         const bool refusalAnswer = answered && !IsSchematic() && !localRead && m_hasRouteSelection && !m_turnRefusal.is_null()
                                    && decision.at( "operation" ) == "pcb.route.inspect_refusal"
                                    && decision.at( "parameters" ).at( "net" ) == fresh.reference;
@@ -2090,6 +2142,7 @@ private:
         }
         m_currentQuestionTurn = decision.at( "status" ) == "clarification" ? m_turn : 0;
         m_phase.clear();
+        RetireResistorReading();
         m_gate.Invalidate();
         m_understood = wxString::FromUTF8( decision.at( "summary" ).get<std::string>() );
         m_intentDetails = IntentDetails( decision );
@@ -2105,9 +2158,11 @@ private:
             }
             else if( resistorAnswer )
             {
-                RetireResistorReading();
                 m_thread->Reply( m_turn, wxS( "Selected resistor" ), m_understood, m_intentDetails );
                 m_resistorReadTurn = m_turn;
+                // Only the job that read KiCad's reports can ground the next question.
+                if( !reviewedResistor )
+                    m_resistorReading = RESISTOR_READING{ link, fresh.selectedResistor, m_assistantSheet };
             }
             else if( refusalAnswer )
                 m_thread->Reply( m_turn, wxS( "Why the route stopped" ), m_understood, m_intentDetails );
@@ -2272,6 +2327,13 @@ private:
     CONVERSATION_VIEW::ID m_netReadTurn = 0;
     CONVERSATION_VIEW::ID m_refusalTurn = 0;
     CONVERSATION_VIEW::ID m_resistorReadTurn = 0;
+    CONVERSATION_VIEW::ID m_resistorFollowupTurn = 0;
+    struct RESISTOR_READING
+    {
+        nlohmann::json link;
+        std::string reference, sheet;
+    };
+    std::optional<RESISTOR_READING> m_resistorReading;
     CONVERSATION_VIEW::ID m_checkedIndicatorTurn = 0;
     bool m_hasCheckedHandoff = false;
     bool m_turnHandoff = false;

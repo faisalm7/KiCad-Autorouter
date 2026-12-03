@@ -97,7 +97,7 @@ class IndicatorTests(unittest.TestCase):
             with self.subTest(field=old), self.assertRaises(ValueError):
                 indicator.selected_resistor(raw.replace(old, new), DOC, signature('R1'), 'R1')
 
-    def controlled_resistor_read(self, fault=None, *, power=False):
+    def controlled_resistor_read(self, fault=None, *, power=False, reuse=False, partial=False):
         """Read through the worker with a complete simulated netlist and real protected file checks."""
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         worker = indicator.worker
@@ -115,6 +115,13 @@ class IndicatorTests(unittest.TestCase):
         job.mkdir(mode=0o700)
         (job/'snapshot.kicad_sch').write_bytes(raw)
         cli = root/'Contents/MacOS/kicad-cli'
+        module = root/'Contents/PlugIns/_eeschema.kiface'
+        tools = {'test': 'original'}
+        if reuse:
+            for path in (cli, module):
+                path.parent.mkdir(parents=True)
+                path.write_bytes(path.name.encode())
+            tools = {p.name: indicator.sha(p.read_bytes()) for p in (cli, module)}
         stock = root/'Contents/SharedSupport/template'
         stock.mkdir(parents=True)
         tables = {}
@@ -130,7 +137,7 @@ class IndicatorTests(unittest.TestCase):
             library.parent.mkdir()
             library.write_bytes(mock_lib)
         launched, pins = [], {}
-        second_report = fault in ('wrong_erc_pin', 'changed_erc', 'changed_first_receipt')
+        second_report = partial or fault in ('wrong_erc_pin', 'changed_erc', 'changed_first_receipt')
         def export(argv, *, cwd, log, **limits):
             self.assertIn('(deny network*)', argv[argv.index('-p')+1])
             self.assertIn('(deny file-write* (subpath (param "CONFIG")))', argv[argv.index('-p')+1])
@@ -199,10 +206,12 @@ class IndicatorTests(unittest.TestCase):
         def tool_identity(_cli):
             if fault == 'changed_erc':
                 (job/'native/source-erc.json').write_bytes(b'{}')
-            return {'test': 'different' if fault == 'tool' else 'original'}
+            return {'test': 'different'} if fault == 'tool' else tools
 
-        with (patch.object(worker, 'signed_tools', return_value={'test': 'original'}),
+        with (patch.object(worker, 'signed_tools', return_value=tools),
               patch.object(worker, 'tool_identity', side_effect=tool_identity),
+              patch.object(worker, 'CLI_SHA256', tools.get(cli.name, worker.CLI_SHA256)),
+              patch.object(worker, 'SCHEMATIC_MODULE_SHA256', tools.get(module.name, worker.SCHEMATIC_MODULE_SHA256)),
               patch.dict(indicator.pcb_label_validation.TABLES, tables),
               patch.object(indicator, 'POWER_LIBRARY_SHA256', indicator.sha(mock_lib)),
               patch.object(worker.runner, 'run', side_effect=export)):
@@ -217,16 +226,24 @@ class IndicatorTests(unittest.TestCase):
                     self.assertIn(expected_reason[fault], str(refused.exception))
                 self.assertEqual(pins, {})
             else:
+                proof = {} if reuse else None
                 result = indicator.inspect_resistor(job, files, document, raw, target, 'R1', cli=cli, current=lambda: {},
-                                                    evidence_pins=pins)
-                self.assertEqual(result, dict(reference='R1', value='2.7k', pins=[
-                    dict(number='1', net='/VIN+', peers=[dict(reference='J1', pin='1')]),
-                    dict(number='2', net='/LED_A', peers=[dict(reference='D1', pin='2')])]))
+                                                    evidence_pins=pins, reuse_proof=proof)
+                first = dict(number='1', net='/VIN+', peers=[] if partial else [dict(reference='J1', pin='1')])
+                if partial:
+                    first['erc_finding'] = 'pin_not_connected'
+                    self.assertGreaterEqual(result['sheet_erc']['error'], 1)
+                self.assertEqual(result['reference'], 'R1')
+                self.assertEqual(result['value'], '2.7k')
+                self.assertEqual(result['pins'], [first, dict(number='2', net='/LED_A', peers=[dict(reference='D1', pin='2')])])
                 netlist = job/'native/source-netlist.net'
                 expected = {netlist:(worker.OUTPUT_LIMIT, indicator.sha(netlist.read_bytes()))}
                 if power:
                     expected[library] = (512*1024, indicator.sha(mock_lib))
-                self.assertEqual(pins, expected)
+                if reuse:
+                    self.check_resistor_replay(job, files, document, raw, target, cli, pins, proof, result)
+                else:
+                    self.assertEqual(pins, expected)
                 self.assertEqual(document.read_bytes(), BLANK)
         self.assertEqual(launched, ['source-netlist.net', 'source-erc.json'] if second_report else ['source-netlist.net'])
         self.assertFalse((job/'native/candidate').exists())
@@ -235,6 +252,55 @@ class IndicatorTests(unittest.TestCase):
 
     def test_source_only_netlist_matches_value_and_complete_peers(self):
         self.controlled_resistor_read()
+
+    def check_resistor_replay(self, job, files, document, raw, target, cli, original_pins, proof, reading):
+        def replay(pins, retained=proof, **kwargs):
+            return indicator.replay_resistor(job, files, document, raw, target, 'R1', cli=cli,
+                                             evidence_pins=pins, reuse_proof=retained,
+                                             current=kwargs.get('current', lambda: {}))
+        published = {}
+        self.assertEqual(replay(published), reading)
+        self.assertEqual(published, original_pins)
+        for path in (*original_pins, document):
+            with self.subTest(changed=path.relative_to(job.parent)):
+                before = path.read_bytes()
+                path.write_bytes(before + b'changed')
+                pins = {}
+                try:
+                    with self.assertRaises(ValueError):
+                        replay(pins)
+                finally:
+                    path.write_bytes(before)
+                self.assertEqual(pins, {})
+        forbidden = dict(proof['artifacts_sha256'])
+        forbidden['../another-job'] = '0'*64
+        incomplete = dict(proof['artifacts_sha256'])
+        incomplete.pop('source-netlist-process.json')
+        for retained in ({}, dict(proof, source_sha256='0'*64), dict(proof, artifacts_sha256=forbidden),
+                         dict(proof, artifacts_sha256=incomplete)):
+            with self.assertRaises(ValueError):
+                replay({}, retained)
+        checks = 0
+        def cancel_at_publication():
+            nonlocal checks
+            checks += 1
+            if checks == 2:
+                (job/'cancel').touch()
+            return True
+        unpublished = {}
+        with self.assertRaisesRegex(ValueError, 'stopped'):
+            replay(unpublished, current=cancel_at_publication)
+        self.assertEqual(unpublished, {})
+        (job/'cancel').unlink()
+        with self.assertRaises(ValueError):
+            replay({}, current=lambda: False)
+        (job/'cancel').touch()
+        with self.assertRaises(ValueError):
+            replay({})
+
+    def test_verified_resistor_reuse_checks_original_files_without_native_dispatch(self):
+        self.controlled_resistor_read(reuse=True)
+        self.controlled_resistor_read(reuse=True, partial=True, power=True)
 
     def test_source_only_netlist_rejects_incomplete_graph_and_changed_proof(self):
         for fault in ('value', 'floating', 'shared', 'cancel', 'saved', 'snapshot', 'tables', 'process', 'tool',

@@ -19,6 +19,7 @@ MAX_TURNS = 2
 MAX_JOB = 16 * 1024
 MAX_REVIEW = 2 * 1024**2  # The engineering worker's checked-result and per-report ceiling.
 PREVIEW_MISMATCH = 'The earlier engineering preview does not match its request or findings. Review a fresh preview.'
+RESISTOR_MISMATCH = 'The earlier resistor reading no longer matches this sheet or its findings. Select the resistor and choose Resistor details again.'
 
 
 def digest(raw):
@@ -85,6 +86,63 @@ def reviewed_net_width(session, link, identity, previous, pins):
         return native_intent.width_observation(measured)
     except (KeyError,TypeError,ValueError,OSError,AttributeError):
         raise native_action.SelectionRefusal(refusal) from None
+
+
+def resistor_with_saved_marking(reading, files, document, captured, identity):
+    from .schematic_indicator import selected_resistor
+    saved = files[document.name]
+    value = reading['value']
+    if saved != captured:
+        try:
+            value = selected_resistor(saved, document, identity['target'], identity['reference'])
+        except ValueError:
+            value = None  # A new or replaced live symbol has no verified saved marking.
+    return dict(reading, saved_value=value)
+
+
+def reviewed_resistor(session, link, previous, identity, files, document, captured, cli, current, pins):
+    """Only an original answered inspection can supply a subsequent turn on this selection."""
+    from .schematic_indicator import replay_resistor
+    try:
+        receipt = linked_file(session, link)
+        result = linked_result(session, link, ('inspect', 'send'))
+        pins[receipt] = (64*1024, link['sha256'])
+        original = json.loads(pinned_bytes(receipt.parent/'request.json', MAX_JOB, result['request_sha256'],
+                                          pins, RESISTOR_MISMATCH), object_pairs_hook=provenance._strict_object)
+        earlier, decision = original['identity'], result['decision']
+        # Indicator controls and the ordinary read can cover the same current resistor.
+        # Only the former has an optional hash of the source used by the indicator form.
+        optional = {'operation', 'indicator_source_sha256'}
+        if (original['schema'] != SCHEMA or original['phase'] != result['phase']
+                or 'reviewed_resistor' in result or 'resistor_observation' in original
+                or earlier['operation'] not in (native_intent.RESISTOR_INFO, native_intent.INDICATOR)
+                or 'resistor_source_sha256' not in earlier
+                or {k:v for k,v in earlier.items() if k not in optional} != {k:v for k,v in identity.items() if k not in optional}
+                or result['snapshot_sha256'] != identity['revision_sha256']
+                or (original['phase'] == 'inspect' and (result['provider'] != 'local'
+                    or original['message'] != 'Inspect the selected resistor' or original['previous'] is not None))
+                or (original['phase'] == 'send' and (result['provider'] not in ('controlled','hosted')
+                    or type(previous) is not dict or any(previous.get(k) != v for k,v in link.items())))
+                or decision['schema'] != native_intent.SCHEMA or decision['operation'] != native_intent.RESISTOR_INFO
+                or decision['status'] != 'answered' or decision['command'] is not None or decision['requires_editor_approval'] is not False
+                or decision['conversation']['selection'] != {'kind':'reference', 'name':identity['reference']}):
+            raise ValueError(RESISTOR_MISMATCH)
+        if pinned_bytes(receipt.parent/'snapshot.kicad_sch', 512*1024, result['snapshot_sha256'],
+                        pins, RESISTOR_MISMATCH) != captured:
+            raise ValueError(RESISTOR_MISMATCH)
+        observed = replay_resistor(receipt.parent, files, document, captured, identity['target'], identity['reference'],
+                                   cli=cli, current=current, evidence_pins=pins, reuse_proof=result['resistor_proof'])
+        reading = resistor_with_saved_marking(observed, files, document, captured, identity)
+        netlist = pins[receipt.parent/'native/source-netlist.net'][1]
+        erc = pins.get(receipt.parent/'native/source-erc.json')
+        if (result['inspected_netlist_sha256'] != netlist or ('sheet_erc' in reading) != (erc is not None)
+                or ('inspected_erc_sha256' in result) != bool(erc) or erc and result['inspected_erc_sha256'] != erc[1]
+                or native_intent._digest(decision['parameters']) != native_intent._digest(reading)
+                or native_intent._resistor_observations(reading, identity['reference'])[0] != decision['summary']):
+            raise ValueError(RESISTOR_MISMATCH)
+        return reading
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        raise native_action.SelectionRefusal(RESISTOR_MISMATCH) from None
 
 
 def previous_review(session, link, identity, pins, *, read_handoff=None):
@@ -201,7 +259,7 @@ def checked_indicator_review(session, link, identity, pins, *, decision=None, re
 
 
 def context_for(identity, captured, config, document, message='', *, tree=None):
-    if (type(identity) is not dict or set(identity) - {'reference_selection_id','indicator_source_sha256'} != {'instance', 'document', 'revision_sha256',
+    if (type(identity) is not dict or set(identity) - {'reference_selection_id','indicator_source_sha256','resistor_source_sha256'} != {'instance', 'document', 'revision_sha256',
             'saved_sha256', 'operation', 'target', 'reference'} or identity['document'] != str(document)
             or not re.fullmatch(re.escape(str(document)) + r'@[1-9][0-9]{0,19}', str(identity['instance']))
             or identity['revision_sha256'] != digest(captured) or identity['saved_sha256'] != config['saved_sha256']):
@@ -209,6 +267,12 @@ def context_for(identity, captured, config, document, message='', *, tree=None):
     if 'indicator_source_sha256' in identity and (config['editor'] != 'eeschema' or identity['operation'] != native_intent.INDICATOR
             or type(identity['indicator_source_sha256']) is not str or not re.fullmatch('[0-9a-f]{64}',identity['indicator_source_sha256'])):
         raise native_action.SelectionRefusal('The source of the current schematic requirements could not be verified.')
+    if 'resistor_source_sha256' in identity and (config['editor'] != 'eeschema'
+            or identity['operation'] not in (native_intent.INDICATOR, native_intent.RESISTOR_INFO)
+            or type(identity['reference']) is not str or not re.fullmatch(r'R[1-9][0-9]{0,5}', identity['reference'])
+            or type(identity['resistor_source_sha256']) is not str or not re.fullmatch('[0-9a-f]{64}', identity['resistor_source_sha256'])
+            or 'indicator_source_sha256' in identity and identity['resistor_source_sha256'] != identity['indicator_source_sha256']):
+        raise native_action.SelectionRefusal(RESISTOR_MISMATCH)
     role = 'schematic' if config['editor'] == 'eeschema' else 'pcb'
     if tree is None:
         tree = sexpr.parse(captured.decode('utf-8'))
@@ -330,7 +394,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     session = job.parents[1]
     raw = provenance.read_bytes(job/'request.json', MAX_JOB)
     request = json.loads(raw, object_pairs_hook=provenance._strict_object)
-    if (type(request) is not dict or set(request)-{'net_observation','inspectable_handoff','route_refusal','indicator_preview','current_question'} != {'schema','phase','message','previous','identity','preparation'}
+    if (type(request) is not dict or set(request)-{'net_observation','resistor_observation','inspectable_handoff','route_refusal','indicator_preview','current_question'} != {'schema','phase','message','previous','identity','preparation'}
             or request['schema'] != SCHEMA or request['phase'] not in ('prepare','send','inspect')
             or type(request['message']) is not str or not 0 < len(request['message'].encode()) <= 2048):
         raise ValueError('Invalid assistant request.')
@@ -405,6 +469,12 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
         context['reviewed_net_observation'] = reviewed_net_width(session,request['net_observation'],request['identity'],
                                                                  request['previous'],evidence_pins)
         bindings.append(request['net_observation'])
+    resistor_job = None
+    if 'resistor_observation' in request:
+        if config['editor'] != 'eeschema' or phase == 'inspect' or stock_cli is None or native_intent.RESISTOR_INFO not in context['offered']:
+            raise native_action.SelectionRefusal(RESISTOR_MISMATCH)
+        resistor_job = linked_file(session, request['resistor_observation']).parent
+        bindings.append(['resistor_observation', request['resistor_observation']])
     refused_job = None
     if 'route_refusal' in request:
         if phase == 'inspect' or config['editor'] != 'pcbnew' or native_intent.GAP not in context['offered']:
@@ -448,6 +518,8 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                 raise native_action.SelectionRefusal('The earlier routing check has changed. Inspect the current net again.')
             if review_job and os.path.lexists(review_job/'cancel'):
                 raise native_action.SelectionRefusal('The indicator check was cancelled. Review a fresh preview.')
+            if resistor_job and os.path.lexists(resistor_job/'cancel'):
+                raise native_action.SelectionRefusal(RESISTOR_MISMATCH)
             for evidence_path, (limit, expected) in evidence_pins.items():
                 try:
                     unchanged = provenance.file_digest(evidence_path,limit)[0] == expected
@@ -461,26 +533,25 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
             from .pcb_route_worker import inspect_net as read_geometry
             return read_geometry(tree, request['identity']['target'], context['selection']['name'])
 
+        prior_reading = None
+        resistor_proof = {}
         def inspect_resistor():
-            from .schematic_indicator import inspect_resistor as read_connections, selected_resistor
+            from .schematic_indicator import inspect_resistor as read_connections
             if stock_cli is None or native_intent.RESISTOR_INFO not in context['offered']:
                 raise native_action.SelectionRefusal('Select one resistor in the installed Schematic Editor.')
             current()
+            if prior_reading is not None:
+                return prior_reading
             files = saved_inputs()
             target, reference = request['identity']['target'], context['selection']['name']
             reading = read_connections(job, files, document, captured, target, reference,
-                                       cli=stock_cli, current=current, evidence_pins=evidence_pins)
-            saved = files[document.name]
-            saved_value = reading['value']
-            if saved != captured:
-                try:
-                    saved_value = selected_resistor(saved, document, target, reference)
-                except ValueError:
-                    # The saved sheet can lack this exact instance. Its markings cannot speak for the open one.
-                    saved_value = None
-            return dict(reading, saved_value=saved_value)
+                                       cli=stock_cli, current=current, evidence_pins=evidence_pins,
+                                       reuse_proof=resistor_proof if 'resistor_source_sha256' in request['identity'] else None)
+            return resistor_with_saved_marking(reading, files, document, captured, request['identity'])
 
         def local_resistor_read():
+            if prior_reading is not None:
+                return inspect_resistor()
             with resources.review_lane(job,lane,lambda:resources.measure(job)):
                 return inspect_resistor()
 
@@ -490,6 +561,12 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                 report = job/'native'/name
                 if report in evidence_pins:
                     result[f'inspected_{kind}_sha256'] = evidence_pins[report][1]
+            decision = result.get('decision', {})
+            if decision.get('operation') == native_intent.RESISTOR_INFO and decision.get('status') == 'answered':
+                if prior_reading is not None:
+                    result['reviewed_resistor'] = request['resistor_observation']
+                elif resistor_proof:
+                    result['resistor_proof'] = resistor_proof
             output=(json.dumps(result,ensure_ascii=False,sort_keys=True,allow_nan=False,separators=(',',':'))+'\n').encode()
             if len(output)>64*1024:
                 raise ValueError('The assistant result exceeds its bound.')
@@ -498,6 +575,10 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
             return digest(output)
 
         current()
+        if resistor_job:
+            prior_reading = reviewed_resistor(session, request['resistor_observation'], request['previous'], request['identity'],
+                                              saved_inputs(), document, captured, stock_cli, current, evidence_pins)
+            context['reviewed_resistor_available'] = True
         result = dict(schema=RESULT,phase=phase,request_sha256=digest(raw),snapshot_sha256=digest(captured))
         selected = context['selection'] or {}
         hold = None if phase == 'inspect' else native_intent.requested_reference_hold(

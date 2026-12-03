@@ -514,28 +514,90 @@ def _resistor_readback(netlist, source, reference, value, parts, instances, *, p
         raise native_action.SelectionRefusal(RESISTOR_GRAPH) from None
 
 
-def inspect_resistor(job, files, document, captured, target, reference, *, cli, current, evidence_pins=None):
-    """Check the source netlist and corroborate solitary pins by placed pin UUID in stock ERC."""
+READING_CHANGED = 'The proof for the earlier resistor reading is missing or changed. Choose Resistor details to read the selected part again.'
+
+
+def _resistor_power_pins(cli, power):
+    if not power:
+        return {}
+    _, sources = pcb_label_validation.shipped_library_files(cli.parents[1]/'SharedSupport', 'sym-lib-table', power)
+    require(set(sources) == {'symbols/power.kicad_sym'}, POWER_READ)
+    return {sources['symbols/power.kicad_sym']: (512*1024, POWER_LIBRARY_SHA256)}
+
+
+def _check_resistor_source(job, files, document, captured, current, stock_pins):
     from .installed_worker import schematic_files
+    require(not os.path.lexists(job/'cancel') and current() is not False, 'The resistor inspection stopped.')
+    actual = schematic_files(document)
+    view = document.with_suffix('.kicad_prl').name
+    if view not in files:
+        actual.pop(view, None)
+    require(actual == files and provenance.read_bytes(job/'snapshot.kicad_sch', worker.SHEET_LIMIT) == captured,
+            'The source project or captured sheet changed. Inspect the current resistor again.')
+    require(all(provenance.file_digest(p, limit)[0] == expected for p,(limit,expected) in stock_pins.items()),
+            'The stock KiCad power-symbol library changed. Reopen a verified installation before inspecting this sheet.')
+
+
+def _resistor_source_digest(job, files, document, captured, target, reference):
+    return native_intent._digest([str(job), str(document), target, reference, sha(captured),
+                                  {name: sha(raw) for name, raw in files.items()}])
+
+
+def _resistor_proof_pins(proof, job, files, document, captured, target, reference, cli, power_pins):
+    work = job/'native'
+    source = work/'source'
+    worker.private_dir(work)
+    worker.private_dir(source)
+    worker.private_dir(work/'config'/'10.0')
+    tools = worker.tool_file_pins(cli)
+    tables = pcb_label_validation.TABLES
+    require(type(proof) is dict and set(proof) == {'schema', 'source_sha256', 'tool_sha256', 'shipped_tables_sha256',
+                                                  'power_sha256', 'artifacts_sha256'}
+            and proof['schema'] == 'copperpath.schematic.resistor-reading/1'
+            and proof['source_sha256'] == _resistor_source_digest(job, files, document, captured, target, reference)
+            and proof['tool_sha256'] == {p.name: expected for p, expected in tools.items()}
+            and proof['shipped_tables_sha256'] == tables
+            and proof['power_sha256'] == (POWER_LIBRARY_SHA256 if power_pins else None), READING_CHANGED)
+    artifacts = proof['artifacts_sha256']
+    require(type(artifacts) is dict and not os.path.lexists(work/'candidate'), READING_CHANGED)
+    limits = {'source-netlist.net': worker.OUTPUT_LIMIT, 'source-netlist.log': 64*1024,
+              'source-netlist-process.json': worker.OUTPUT_LIMIT, 'config/10.0/kicad_common.json': 128*1024}
+    erc_limits = {'source-erc.json': worker.OUTPUT_LIMIT, 'source-erc.log': 64*1024,
+                  'source-erc-process.json': worker.OUTPUT_LIMIT}
+    if 'source-erc.json' in artifacts:
+        limits.update(erc_limits)
+    else:
+        require(not any(os.path.lexists(work/name) for name in erc_limits), READING_CHANGED)
+    require(set(artifacts) == set(limits) and all(type(h) is str and re.fullmatch('[0-9a-f]{64}', h)
+                                                   for h in artifacts.values()), READING_CHANGED)
+    pins = {work/name: (limit, artifacts[name]) for name, limit in limits.items()}
+    pins.update({p: (128*1024**2, h) for p, h in tools.items()})
+    pins.update(power_pins)
+    for folder in (work/'config'/'10.0', cli.parents[1]/'SharedSupport'/'template'):
+        pins.update({folder/name: (128*1024, h) for name, h in tables.items()})
+    staged = {**files, document.name: captured}
+    require(set(os.listdir(source)) == set(staged), READING_CHANGED)
+    pins.update({source/name: (worker.SHEET_LIMIT, sha(raw)) for name, raw in staged.items()})
+    pins[job/'snapshot.kicad_sch'] = (worker.SHEET_LIMIT, sha(captured))
+    return pins
+
+
+def _check_resistor_pins(job, pins):
+    require(all(provenance.file_digest(path, limit)[0] == expected for path, (limit, expected) in pins.items()),
+            READING_CHANGED)
+    require(not os.path.lexists(job/'cancel'), 'The resistor inspection stopped.')
+
+
+def inspect_resistor(job, files, document, captured, target, reference, *, cli, current, evidence_pins=None, reuse_proof=None):
+    """Check the source netlist and corroborate solitary pins by placed pin UUID in stock ERC."""
+    require(reuse_proof is None or type(reuse_proof) is dict and not reuse_proof, READING_CHANGED)
     job, document, cli = map(provenance.canonical, (job, document, cli))
     worker.private_dir(job)
     value, parts, instances, power, pin_ids = _resistor_context(captured, document, target, reference)
-    stock_pins = {}
-    if power:
-        _, sources = pcb_label_validation.shipped_library_files(cli.parents[1]/'SharedSupport', 'sym-lib-table', power)
-        require(set(sources) == {'symbols/power.kicad_sym'}, POWER_READ)
-        stock_pins[sources['symbols/power.kicad_sym']] = (512*1024, POWER_LIBRARY_SHA256)
+    stock_pins = _resistor_power_pins(cli, power)
 
     def fresh():
-        require(not os.path.lexists(job/'cancel') and current() is not False, 'The resistor inspection stopped.')
-        actual = schematic_files(document)
-        view = document.with_suffix('.kicad_prl').name
-        if view not in files:
-            actual.pop(view, None)
-        require(actual == files and provenance.read_bytes(job/'snapshot.kicad_sch', worker.SHEET_LIMIT) == captured,
-                'The source project or captured sheet changed. Inspect the current resistor again.')
-        require(all(provenance.file_digest(p, limit)[0] == expected for p,(limit,expected) in stock_pins.items()),
-                'The stock KiCad power-symbol library changed. Reopen a verified installation before inspecting this sheet.')
+        _check_resistor_source(job, files, document, captured, current, stock_pins)
     fresh()
     try:
         tools = worker.signed_tools(cli)
@@ -546,19 +608,63 @@ def inspect_resistor(job, files, document, captured, target, reference, *, cli, 
         return _resistor_readback(raw, source, reference, value, parts, instances, pin_ids=pin_ids,
                                   sheet_uuid=target.split('@', 1)[0], read_erc=read_erc)
 
+    artifacts = {} if reuse_proof is not None else None
     checked = worker._native(job/'native', files, captured, None, fresh, cli=cli, installed_profile=True,
-                             sheet_name=document.name, read_source_netlist=read, allow_source_erc=True)['source']
-    reports = {job/'native/source-netlist.net': (worker.OUTPUT_LIMIT, checked['sha256']['netlist'])}
-    if 'sheet_erc' in checked['observation']:
-        reports[job/'native/source-erc.json'] = (worker.OUTPUT_LIMIT, checked['sha256']['erc'])
-    require(worker.tool_identity(cli) == tools and all(
-        provenance.file_digest(report, limit)[0] == expected for report, (limit, expected) in reports.items()),
-        'The KiCad checker or source report changed. Inspect the resistor again.')
-    fresh()
+                             sheet_name=document.name, read_source_netlist=read, allow_source_erc=True,
+                             source_artifacts=artifacts)['source']
+    if reuse_proof is not None:
+        proof = dict(schema='copperpath.schematic.resistor-reading/1', artifacts_sha256=artifacts, tool_sha256=tools,
+                     shipped_tables_sha256=checked['shipped_tables_sha256'], power_sha256=POWER_LIBRARY_SHA256 if power else None,
+                     source_sha256=_resistor_source_digest(job, files, document, captured, target, reference))
+        fresh()
+        pins = _resistor_proof_pins(proof, job, files, document, captured, target, reference, cli, stock_pins)
+        _check_resistor_pins(job, pins)
+    else:
+        pins = {job/'native/source-netlist.net': (worker.OUTPUT_LIMIT, checked['sha256']['netlist'])}
+        if 'sheet_erc' in checked['observation']:
+            pins[job/'native/source-erc.json'] = (worker.OUTPUT_LIMIT, checked['sha256']['erc'])
+        require(worker.tool_identity(cli) == tools and all(
+            provenance.file_digest(report, limit)[0] == expected for report, (limit, expected) in pins.items()),
+            'The KiCad checker or source report changed. Inspect the resistor again.')
+        pins.update(stock_pins)
+        fresh()
     if evidence_pins is not None:
-        evidence_pins.update(reports)
-        evidence_pins.update(stock_pins)
+        evidence_pins.update(pins)
+    if reuse_proof is not None:
+        reuse_proof.update(proof)
     return checked['observation']
+
+
+def replay_resistor(job, files, document, captured, target, reference, *, cli, current, evidence_pins, reuse_proof):
+    """Reconstruct a current read from its authenticated original job, without launching KiCad."""
+    from .assistant_job import pinned_bytes
+    try:
+        job, document, cli = map(provenance.canonical, (job, document, cli))
+        worker.private_dir(job)
+        value, parts, instances, power, pin_ids = _resistor_context(captured, document, target, reference)
+        stock = _resistor_power_pins(cli, power)
+        _check_resistor_source(job, files, document, captured, current, stock)
+        pins = _resistor_proof_pins(reuse_proof, job, files, document, captured, target, reference, cli, stock)
+        work = job/'native'
+
+        def report(name):
+            path = work/name
+            require(path in pins, READING_CHANGED)
+            limit, expected = pins[path]
+            return pinned_bytes(path, limit, expected, pins, READING_CHANGED)
+
+        result = _resistor_readback(report('source-netlist.net'), work/'source'/document.name, reference, value,
+                                    parts, instances, pin_ids=pin_ids, sheet_uuid=target.split('@', 1)[0],
+                                    read_erc=lambda: report('source-erc.json'))
+        require(('sheet_erc' in result) == (work/'source-erc.json' in pins), READING_CHANGED)
+        _check_resistor_source(job, files, document, captured, current, stock)
+        _check_resistor_pins(job, pins)
+        evidence_pins.update(pins)
+        return result
+    except native_action.SelectionRefusal:
+        raise
+    except (OSError, KeyError, TypeError, ValueError, AttributeError, IndexError, RecursionError):
+        raise native_action.SelectionRefusal(READING_CHANGED) from None
 
 
 def existing_library_review(support, board_parts, schematic_parts, *, library_pins=None):

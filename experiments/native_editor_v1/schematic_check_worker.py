@@ -240,8 +240,12 @@ def plan(before, request_raw):
     return request, candidate, exact
 
 
+def tool_file_pins(cli):
+    return TOOL_PINS if cli == CLI else {cli: CLI_SHA256, cli.parents[1] / 'PlugIns/_eeschema.kiface': SCHEMATIC_MODULE_SHA256}
+
+
 def tool_identity(cli=CLI):
-    pins = TOOL_PINS if cli == CLI else {cli: CLI_SHA256, cli.parents[1] / 'PlugIns/_eeschema.kiface': SCHEMATIC_MODULE_SHA256}
+    pins = tool_file_pins(cli)
     for path, expected in pins.items():
         if provenance.file_digest(path, 128 * 1024**2)[0] != expected:
             raise ValueError(REFUSALS['tools'])
@@ -327,11 +331,14 @@ def _findings(observation):
 
 
 def _native(work, files, before, after, current, *, cli=CLI, installed_profile=False,
-            sheet_name=SHEET, observe=None, verify_pair=None, read_source_netlist=None, allow_source_erc=False):
+            sheet_name=SHEET, observe=None, verify_pair=None, read_source_netlist=None, allow_source_erc=False,
+            source_artifacts=None):
     source_only = read_source_netlist is not None
     if (source_only != (after is None) or allow_source_erc and not source_only
             or source_only and (not installed_profile or observe or verify_pair)):
         raise ValueError('A source-only read cannot check or approve a candidate.')
+    if source_artifacts is not None and (not source_only or type(source_artifacts) is not dict or source_artifacts):
+        raise ValueError('A fresh source-only inspection is required to retain its proof.')
     observe = field.native_observation if observe is None else observe
     policy = SANDBOX + ('(deny file-write* (subpath (param "CONFIG")))' if source_only else '')
     sandbox_options, sandbox_profile = with_read_denials(policy)
@@ -453,6 +460,11 @@ def _native(work, files, before, after, current, *, cli=CLI, installed_profile=F
         raise ValueError(REFUSALS['report'])
     if runner.elapsed_time() >= deadline:
         raise ValueError(REFUSALS['timeout'])
+    if source_artifacts is not None:
+        source_artifacts.update({p.name: expected for p, (_, expected) in process_pins.items()})
+        source_artifacts['config/10.0/kicad_common.json'] = digest(common)
+        for kind, expected in observations['source']['sha256'].items():
+            source_artifacts['source-' + kind + ('.net' if kind == 'netlist' else '.json')] = expected
     return observations
 
 

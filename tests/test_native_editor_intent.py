@@ -516,6 +516,42 @@ class NativeIntent(unittest.TestCase):
             native.receive(editor(), self.text, 'tool_outside_the_editor', {})
         self.assertNotIn('Resistor details', str(refused.exception))
 
+    def test_followup_traces_named_terminals_without_sending_the_reading(self):
+        ctx, reading = self.selected_resistor()
+        tool = native.TRACE_RESISTOR_PEER
+        def packet():
+            return json.loads(native.prepare(ctx, 'Which pin reaches D6?')['body'])
+        self.assertNotIn(tool, [t['name'] for t in packet()['tools']])
+        with self.assertRaises(native.ContextChanged):
+            native.receive(ctx, 'Which pin reaches D6?', tool, {'peer':'D6'})
+        ctx['reviewed_resistor_available'] = True
+        body = packet()
+        self.assertIn(tool, [t['name'] for t in body['tools']])
+        for private in ('PRIVATE_', '4.7 kΩ', 'J8', 'C9'):
+            self.assertNotIn(private, json.dumps(body, ensure_ascii=False))
+        def ask(text, peer):
+            return native.receive(ctx, text, tool, {'peer':peer}, inspect_resistor=lambda:reading)
+        for question in ('Which pin reaches D6?', 'Which end of this resistor goes to d6?', 'Do R27 and D6 share a net?',
+                         'Does it reach D6?'):
+            answer = ask(question, 'D6')
+            self.assertEqual((answer['status'], answer['summary'], answer['command'], answer['requires_editor_approval']),
+                             ('answered', 'R27 pin 2 and D6 pin 2 share /PRIVATE_BRANCH.', None, False))
+        reading['pins'][0]['peers'].append(dict(reference='D6', pin='1'))
+        self.assertEqual(ask('Which terminals are wired to D6?', 'D6')['summary'],
+                         'R27 pin 1 and D6 pin 1 share /PRIVATE_INPUT. R27 pin 2 and D6 pin 2 share /PRIVATE_BRANCH.')
+        self.assertIn('no Q7 pin on either net of R27', ask('Which pin reaches Q7?', 'Q7')['summary'])
+        for question,peer in (('What value is D6?', 'D6'), ('Which pin reaches D6 or J8?', 'D6'),
+                              ('Which pin reaches D6?', 'C9'), ('Wire D6 to R27.', 'D6'),
+                              ('Which pin on D6 is unconnected?', 'D6'), ('Which pin goes to D6 on /OTHER?', 'D6'),
+                              ('Is the current through D6 safe?', 'D6'), ('Which pin connects to D6 pin #1?', 'D6'),
+                              ('Does the first pin connect to D6?', 'D6'), ('Which pin is connected to D6.1?', 'D6'),
+                              ('Which pin connects to the anode of D6?', 'D6'), ('Are R27 and D6 wired in series?', 'D6')):
+            held = ask(question, peer)
+            self.assertIn(held['status'], ('clarification','unsupported'))
+            self.assertIsNone(held['command'])
+        with self.assertRaises(native.IntentError):
+            native.receive(ctx, 'Which pin reaches D6?', tool, {'peer':'D6','approve': True})
+
     def test_selected_resistor_reports_current_value_and_complete_pin_groups_locally(self):
         ctx, reading = self.selected_resistor()
         earlier = native.receive(ctx, self.text, 'check_indicator', self.args)['conversation']
@@ -1199,7 +1235,8 @@ class ControlledAssistantJob(unittest.TestCase):
         network.start()
 
     def step(self, phase, message, *, previous=None, prep=None, snapshot=None, instance=100, target=None, observation=None,
-             reference_selection=None, stock_cli=None, indicator_preview=None, current_question=None, indicator_source=None):
+             reference_selection=None, stock_cli=None, indicator_preview=None, current_question=None, indicator_source=None,
+             resistor_observation=None, resistor_source=None):
         snapshot = self.board if snapshot is None else snapshot
         self.job_number += 1
         job = self.jobs / f'{self.job_number:032x}'
@@ -1211,10 +1248,14 @@ class ControlledAssistantJob(unittest.TestCase):
             identity['reference_selection_id'] = reference_selection
         if indicator_source is not None:
             identity['indicator_source_sha256'] = indicator_source
+        if resistor_source is not None:
+            identity['resistor_source_sha256'] = resistor_source
         request = dict(schema=assistant_job.SCHEMA,phase=phase,message=message,identity=identity,
                        previous=previous,preparation=prep)
         if observation is not None:
             request['net_observation'] = observation
+        if resistor_observation is not None:
+            request['resistor_observation'] = resistor_observation
         if indicator_preview is not None:
             request['indicator_preview'] = indicator_preview
         if current_question is not None:
@@ -1328,6 +1369,68 @@ class ControlledAssistantJob(unittest.TestCase):
         resistor, = [s for s in indicator.sexpr.children(tree,'symbol') if indicator.fields._properties(s)['Reference']=='R1']
         self.target = sheets.UID + '@' + native._digest([indicator.object_id(resistor)])
         self.reference = 'R1'
+
+    def test_resistor_followup_authenticates_original_inspection_and_expires_before_send(self):
+        from experiments.native_editor_v1 import schematic_indicator as indicator
+        self.select_test_resistor()
+        self.operation = native.RESISTOR_INFO
+        reading = dict(reference='R1', value='3.3k', pins=[
+            dict(number='1', net='/VIN+', peers=[dict(reference='J1', pin='1')]),
+            dict(number='2', net='/LED_A', peers=[dict(reference='D1', pin='2')])])
+        sample = b'controlled source-netlist'
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        def read(job, *args, evidence_pins, reuse_proof, **kwargs):
+            native_dir = job/'native'
+            native_dir.mkdir(mode=0o700)
+            path = native_dir/'source-netlist.net'
+            path.write_bytes(sample)
+            evidence_pins[path] = (128, assistant_job.digest(sample))
+            reuse_proof['test'] = 'unit-test-only'
+            return reading
+        def replay(job, *args, evidence_pins, reuse_proof, **kwargs):
+            self.assertEqual(reuse_proof, {'test':'unit-test-only'})
+            assistant_job.pinned_bytes(job/'native/source-netlist.net', 128, assistant_job.digest(sample),
+                                       evidence_pins, 'altered report')
+            return reading
+        with patch.object(indicator, 'inspect_resistor', side_effect=read) as fresh, \
+                patch.object(assistant_job.resources, 'measure', return_value={'passed':True}):
+            link, first = self.step('inspect', 'Inspect the selected resistor', stock_cli=self.document, resistor_source='a'*64)
+            self.assertEqual(fresh.call_count, 1)
+        self.assertIn('resistor_proof', first)
+        self.operation = native.INDICATOR
+        (self.root/'controlled-replies.json').write_text(json.dumps([dict(tool=native.TRACE_RESISTOR_PEER, arguments={'peer':'D1'})]))
+        question = 'Which pin reaches D1?'
+        options = dict(stock_cli=self.document, resistor_observation=link, resistor_source='a'*64)
+        with patch.object(indicator, 'inspect_resistor', side_effect=AssertionError('Unexpected native dispatch')), \
+                patch.object(indicator, 'replay_resistor', side_effect=replay):
+            prep, prepared = self.step('prepare', question, **options)
+            self.assertTrue(json.loads(prepared['disclosure'])['editor_facts']['reviewed_resistor_available'])
+            self.assertNotIn('/LED_A', prepared['disclosure'])
+            self.assertNotIn(link['sha256'], prepared['disclosure'])
+            second, answer = self.step('send', question, prep=prep, **options)
+            self.assertEqual(answer['reviewed_resistor'], link)
+            self.assertEqual(answer['decision']['summary'], 'R1 pin 2 and D1 pin 2 share /LED_A.')
+            self.assertFalse({'resistor_proof','inspected_netlist_sha256','inspected_erc_sha256'} & answer.keys())
+            self.assertEqual(answer['metrics']['request_count'], 0)
+            self.assertFalse((self.jobs/second['job']/'native').exists())
+            with self.assertRaisesRegex(ValueError, 'earlier resistor reading'):
+                self.step('prepare', question, **dict(options, previous=second, resistor_observation=second))
+            with self.assertRaisesRegex(ValueError, 'earlier resistor reading'):
+                self.step('prepare', question, **dict(options, resistor_source='b'*64))
+            for change in (dict(instance=101), dict(snapshot=self.board+b'\n')):
+                with self.subTest(change=next(iter(change))), self.assertRaisesRegex(ValueError, 'earlier resistor reading'):
+                    self.step('prepare', question, **options, **change)
+            with self.assertRaisesRegex(ValueError, 'reviewed data or design changed'):
+                self.step('send', question, prep=prep, stock_cli=self.document)
+            original = self.jobs/link['job']
+            (original/'native/source-netlist.net').write_bytes(b'different')
+            with self.assertRaisesRegex(ValueError, 'earlier resistor reading'):
+                self.step('send', question, prep=prep, **options)
+            (original/'native/source-netlist.net').write_bytes(sample)
+            (original/'cancel').touch()
+            with self.assertRaisesRegex(ValueError, 'earlier resistor reading'):
+                self.step('prepare', question, **options)
+        self.assertFalse((self.root/'assistant-ledgers').exists())
 
     def test_resistor_preparation_stays_private_and_expires_on_unsaved_value_change(self):
         from experiments.native_editor_v1 import schematic_indicator as indicator
