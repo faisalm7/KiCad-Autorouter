@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from autorouter import sexpr
 from experiments.native_editor_v1 import native_intent, schematic_indicator as indicator
-from tests.test_native_schematic_worker import export_netlist
+from tests.test_native_schematic_worker import export_erc, export_netlist
 
 ROOT = Path(__file__).resolve().parents[1]
 BLOCK = next((ROOT/'examples/indicator-design-block').rglob('*.kicad_sch')).read_bytes()
@@ -210,6 +210,49 @@ class IndicatorTests(unittest.TestCase):
         for fault in ('value', 'floating', 'shared', 'cancel', 'saved', 'snapshot', 'tables', 'process', 'tool'):
             with self.subTest(fault=fault):
                 self.controlled_resistor_read(fault)
+
+    def test_unconnected_pin_requires_one_active_finding_for_the_exact_placed_pin(self):
+        ids = {'1': '6e2bd991-9766-4a07-b365-1c337b31f474', '2': 'c2718967-3755-4f91-bbd3-4ffa42237716'}
+        report = export_erc()
+        report['source'] = DOC.name
+        sheet = report['sheets'][0]
+        sheet['uuid_path'] = '/' + UID
+        finding = dict(type='pin_not_connected', description='Pin not connected', severity='error',
+                       items=[dict(uuid=ids['1'], description='Pin 1', pos=dict(x=30, y=20))])
+        sheet['violations'].append(finding)
+
+        def read(data):
+            return indicator._unconnected_findings(json.dumps(data).encode(), DOC, UID, ids, ['1'])
+
+        self.assertEqual(read(report), dict(error=1, warning=1, exclusion=0, ignored=1))
+        for fault in ('wrong_pin', 'unrelated', 'missing', 'duplicate', 'excluded', 'disabled', 'different_sheet'):
+            with self.subTest(fault=fault):
+                altered = copy.deepcopy(report)
+                rows = altered['sheets'][0]['violations']
+                if fault == 'wrong_pin':
+                    rows[-1]['items'][0]['uuid'] = ids['2']
+                elif fault == 'unrelated':
+                    rows[-1]['items'][0]['uuid'] = rows[0]['items'][0]['uuid']
+                elif fault == 'missing':
+                    rows.pop()
+                elif fault == 'duplicate':
+                    rows.append(rows[-1])
+                elif fault == 'excluded':
+                    rows[-1]['excluded'] = True
+                elif fault == 'disabled':
+                    altered['ignored_checks'].append(dict(key='pin_not_connected', description='Disabled in project'))
+                elif fault == 'different_sheet':
+                    altered['sheets'][0]['uuid_path'] = '/' + ids['2']
+                with self.assertRaises(ValueError):
+                    read(altered)
+
+    def test_explicit_no_connect_marker_is_outside_this_inspection(self):
+        tree = sexpr.parse(candidate(BLANK)[0].decode())
+        resistor, = [row for row in sexpr.children(tree, 'symbol') if indicator.fields._properties(row)['Reference'] == 'R1']
+        target = UID+'@'+indicator.sha(json.dumps([indicator.object_id(resistor)]).encode())
+        tree.append(['no_connect', ['at','101.6','60.96'], ['uuid','3aa2ccd0-331e-4a17-9a76-e76e9cb08615']])
+        with self.assertRaises(ValueError):
+            indicator.selected_resistor(sexpr.dump(tree).encode(), DOC, target, 'R1')
 
     def test_global_power_and_junction_are_inspection_only(self):
         raw = owned_power_sheet(candidate(BLANK)[0])

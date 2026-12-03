@@ -1263,7 +1263,8 @@ def _resistor_observations(row, ref):
         escaped = value.translate(str.maketrans({'\\': r'\\', '"': r'\u0022', '“': r'\u201c', '”': r'\u201d'}))
         return f'“{escaped}”'
 
-    if type(row) is not dict or set(row) - {'saved_value'} != {'reference', 'value', 'pins'} or not literal(row['value'], 64):
+    if (type(row) is not dict or set(row) - {'saved_value', 'sheet_erc'} != {'reference', 'value', 'pins'}
+            or not literal(row['value'], 64)):
         raise IntentError(error)
     if row['reference'] != ref:
         raise ContextChanged('The selected resistor changed. Inspect it again.')
@@ -1281,12 +1282,23 @@ def _resistor_observations(row, ref):
             summary.append('This marking matches the saved sheet.')
         else:
             summary.append(f'The saved sheet marks it {marking(saved)}.')
+    unconnected = 0
     for number, pin in zip(('1', '2'), row['pins']):
-        if (type(pin) is not dict or set(pin) != {'number', 'net', 'peers'} or pin['number'] != number
+        if (type(pin) is not dict or set(pin) - {'erc_finding'} != {'number', 'net', 'peers'} or pin['number'] != number
                 or not literal(pin['net'], 128) or pin['net'] in nets
-                or type(pin['peers']) is not list or not 1 <= len(pin['peers']) <= 16):
+                or type(pin['peers']) is not list or len(pin['peers']) > 16):
             raise IntentError(error)
         nets.add(pin['net'])
+        if not pin['peers']:
+            if pin.get('erc_finding') != 'pin_not_connected':
+                raise IntentError(error)
+            unconnected += 1
+            summary.append(f'KiCad reports pin {number} as unconnected.')
+            details.append(f'Pin {number} is the only component terminal on {marking(pin["net"])}. '
+                           'The electrical rules identify the same pin.')
+            continue
+        if 'erc_finding' in pin:
+            raise IntentError(error)
         peers = []
         for peer in pin['peers']:
             if type(peer) is not dict or set(peer) != {'reference', 'pin'}:
@@ -1301,6 +1313,18 @@ def _resistor_observations(row, ref):
         connection = f"Pin {number} shares {pin['net']} with "
         summary.append(connection + (peers[0] if len(peers) == 1 else f'{len(peers)} other terminals') + '.')
         details.append(connection + ', '.join(peers) + '.')
+    if bool(unconnected) != ('sheet_erc' in row):
+        raise IntentError(error)
+    if unconnected:
+        counts = row['sheet_erc']
+        if (type(counts) is not dict or set(counts) != {'error', 'warning', 'exclusion', 'ignored'}
+                or any(type(n) is not int or not 0 <= n <= 2**21 for n in counts.values())
+                or counts['error'] + counts['warning'] < unconnected):
+            raise IntentError(error)
+        details.append('Whole-sheet electrical rules · ' + ', '.join(
+            f'{counts[k]} {word}' + ('' if counts[k] == 1 else 's')
+            for k, word in (('error', 'error'), ('warning', 'warning'), ('exclusion', 'exclusion'),
+                            ('ignored', 'disabled check'))) + '. Open Electrical Rules Checker in KiCad for all findings.')
     return ' '.join(summary), details
 
 

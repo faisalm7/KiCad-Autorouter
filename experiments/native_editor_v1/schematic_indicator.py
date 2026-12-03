@@ -334,6 +334,7 @@ def native_observation(sheet, source, netlist, erc):
 
 RESISTOR_SELECTION = 'Select one annotated, two-pin Device:R resistor on the supported root sheet.'
 RESISTOR_GRAPH = 'KiCad could not verify both resistor pins and their complete connections on this sheet.'
+UNCONFIRMED_PIN = 'The netlist lists a resistor pin on its own, but the electrical rules did not confirm it as unconnected. Inspect that pin in KiCad.'
 POWER_READ = 'Resistor inspection supports stock one-pin global GND and VDD symbols. This sheet contains another power-symbol form.'
 POWER_LIBRARY_SHA256 = 'dfd086b4029e347d7a0041744b684ba8dda351ba8d8f7838cc0cbaeb06c87b54'
 
@@ -426,7 +427,8 @@ def _resistor_context(sheet, document, target, reference):
         require(placed[0] == 'symbol' and properties['Reference'] == reference and target == signature, RESISTOR_SELECTION)
         value = properties['Value']
         require(_local_text(value, 64), 'The selected resistor needs a short, readable Value field.')
-        return value, parts, closure[1], power
+        pin_ids = {fields._atom(row[1], 'placed pin'): object_id(row) for row in sexpr.children(placed, 'pin')}
+        return value, parts, closure[1], power, pin_ids
     except native_action.SelectionRefusal:
         raise
     except (TypeError, KeyError, ValueError, AttributeError, RecursionError, IndexError):
@@ -438,7 +440,28 @@ def selected_resistor(sheet_bytes, document: Path, target: str, reference: str):
     return _resistor_context(sheet_bytes, document, target, reference)[0]
 
 
-def _resistor_readback(netlist, source, reference, value, parts, instances):
+def _unconnected_findings(raw, source, sheet_uuid, pin_ids, singletons):
+    report = reference.read_erc(source, raw, '/' + sheet_uuid)
+    worker._complete_erc(report)
+    require(all(row['key'] != 'pin_not_connected' for row in report['ignored_checks']), UNCONFIRMED_PIN)
+    confirmed = set()
+    selected_ids = set(pin_ids.values())
+    counts = dict(error=0, warning=0, exclusion=0, ignored=len(report['ignored_checks']))
+    for finding in report['sheets'][0]['violations']:
+        severity = 'exclusion' if finding.get('excluded') else finding['severity']
+        counts[severity] += 1
+        if finding['type'] != 'pin_not_connected':
+            continue
+        affected = {item['uuid'] for item in finding['items']} & selected_ids
+        if affected:
+            require(len(finding['items']) == 1 and severity in ('error', 'warning')
+                    and confirmed.isdisjoint(affected), UNCONFIRMED_PIN)
+            confirmed.update(affected)
+    require(confirmed == {pin_ids[number] for number in singletons}, UNCONFIRMED_PIN)
+    return counts
+
+
+def _resistor_readback(netlist, source, reference, value, parts, instances, *, pin_ids=None, sheet_uuid=None, read_erc=None):
     try:
         tree = fields._tree(netlist, 'source netlist', 'export')
         nets, _ = hierarchy._netlist(tree, parts, instances, str(source), '10.0.8')
@@ -450,16 +473,28 @@ def _resistor_readback(netlist, source, reference, value, parts, instances):
         require(set(pin_nets) == {'1', '2'}, RESISTOR_GRAPH)
         require(pin_nets['1'][0] != pin_nets['2'][0], 'Both resistor pins are on one net. Inspect that connection in KiCad.')
         pins = []
+        singletons = []
         for number in ('1', '2'):
             net, terminals = pin_nets[number]
             pin = (reference, number)
             peers = sorted(terminals - {pin})
-            require(_local_text(net, 128) and 1 <= len(peers) <= 16 and all(
+            require(_local_text(net, 128) and len(peers) <= 16 and all(
                 ref != reference and len(ref) <= 32 and re.fullmatch('[A-Za-z]+[1-9][0-9]*', ref)
                 and re.fullmatch(r'[A-Za-z0-9_+.\-]{1,16}', peer_pin) for ref, peer_pin in peers),
-                'Each resistor pin needs a separate net with one to sixteen identifiable physical peer terminals.')
-            pins.append(dict(number=number, net=net, peers=[dict(reference=ref, pin=p) for ref, p in peers]))
-        return dict(reference=reference, value=value, pins=pins)
+                'Each resistor pin needs a separate net with at most sixteen identifiable physical peer terminals.')
+            row = dict(number=number, net=net, peers=[dict(reference=ref, pin=p) for ref, p in peers])
+            if not peers:
+                entry, = (n for n in sexpr.children(sexpr.one(tree, 'nets'), 'net') if fields._single(n, 'name') == net)
+                node, = sexpr.children(entry, 'node')
+                require(sexpr.one(node, 'pintype') is not None and fields._single(node, 'pintype') == 'passive'
+                        and pin_ids and number in pin_ids and read_erc is not None, UNCONFIRMED_PIN)
+                singletons.append(number)
+                row['erc_finding'] = 'pin_not_connected'
+            pins.append(row)
+        result = dict(reference=reference, value=value, pins=pins)
+        if singletons:
+            result['sheet_erc'] = _unconnected_findings(read_erc(), source, sheet_uuid, pin_ids, singletons)
+        return result
     except native_action.SelectionRefusal:
         raise
     except (TypeError, KeyError, ValueError, AttributeError, RecursionError, IndexError):
@@ -467,11 +502,11 @@ def _resistor_readback(netlist, source, reference, value, parts, instances):
 
 
 def inspect_resistor(job, files, document, captured, target, reference, *, cli, current, evidence_pins=None):
-    """Read a selected resistor from one stock source netlist under the caller's engineering lane."""
+    """Check the source netlist and corroborate solitary pins by placed pin UUID in stock ERC."""
     from .installed_worker import schematic_files
     job, document, cli = map(provenance.canonical, (job, document, cli))
     worker.private_dir(job)
-    value, parts, instances, power = _resistor_context(captured, document, target, reference)
+    value, parts, instances, power, pin_ids = _resistor_context(captured, document, target, reference)
     stock_pins = {}
     if power:
         _, sources = pcb_label_validation.shipped_library_files(cli.parents[1]/'SharedSupport', 'sym-lib-table', power)
@@ -494,18 +529,21 @@ def inspect_resistor(job, files, document, captured, target, reference, *, cli, 
     except (ValueError, OSError, subprocess.SubprocessError):
         raise native_action.SelectionRefusal(worker.REFUSALS['tools']) from None
 
-    def read(source, raw):
-        return _resistor_readback(raw, source, reference, value, parts, instances)
+    def read(source, raw, read_erc):
+        return _resistor_readback(raw, source, reference, value, parts, instances, pin_ids=pin_ids,
+                                  sheet_uuid=target.split('@', 1)[0], read_erc=read_erc)
 
     checked = worker._native(job/'native', files, captured, None, fresh, cli=cli, installed_profile=True,
-                             sheet_name=document.name, read_source_netlist=read)['source']
-    report = job/'native/source-netlist.net'
-    expected = checked['sha256']['netlist']
-    require(worker.tool_identity(cli) == tools and provenance.file_digest(report, worker.OUTPUT_LIMIT)[0] == expected,
-            'The KiCad checker or source netlist changed. Inspect the resistor again.')
+                             sheet_name=document.name, read_source_netlist=read, allow_source_erc=True)['source']
+    reports = {job/'native/source-netlist.net': (worker.OUTPUT_LIMIT, checked['sha256']['netlist'])}
+    if 'sheet_erc' in checked['observation']:
+        reports[job/'native/source-erc.json'] = (worker.OUTPUT_LIMIT, checked['sha256']['erc'])
+    require(worker.tool_identity(cli) == tools and all(
+        provenance.file_digest(report, limit)[0] == expected for report, (limit, expected) in reports.items()),
+        'The KiCad checker or source report changed. Inspect the resistor again.')
     fresh()
     if evidence_pins is not None:
-        evidence_pins[report] = (worker.OUTPUT_LIMIT, expected)
+        evidence_pins.update(reports)
         evidence_pins.update(stock_pins)
     return checked['observation']
 

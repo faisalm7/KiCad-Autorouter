@@ -327,9 +327,10 @@ def _findings(observation):
 
 
 def _native(work, files, before, after, current, *, cli=CLI, installed_profile=False,
-            sheet_name=SHEET, observe=None, verify_pair=None, read_source_netlist=None):
+            sheet_name=SHEET, observe=None, verify_pair=None, read_source_netlist=None, allow_source_erc=False):
     source_only = read_source_netlist is not None
-    if source_only != (after is None) or source_only and (not installed_profile or observe or verify_pair):
+    if (source_only != (after is None) or allow_source_erc and not source_only
+            or source_only and (not installed_profile or observe or verify_pair)):
         raise ValueError('A source-only read cannot check or approve a candidate.')
     observe = field.native_observation if observe is None else observe
     policy = SANDBOX + ('(deny file-write* (subpath (param "CONFIG")))' if source_only else '')
@@ -391,10 +392,8 @@ def _native(work, files, before, after, current, *, cli=CLI, installed_profile=F
     for phase, contents in staged.items():
         sheet = work / phase / sheet_name
         outputs = {}
-        commands = [('netlist', ['export', 'netlist', '--format', 'kicadsexpr'])]
-        if not source_only:
-            commands.append(('erc', ['erc', '--format', 'json', '--severity-all', '--units', 'mm']))
-        for kind, args in commands:
+
+        def run_report(kind, args):
             inputs()
             label = phase + '-' + kind
             output = work / (label + ('.net' if kind == 'netlist' else '.json'))
@@ -419,13 +418,22 @@ def _native(work, files, before, after, current, *, cli=CLI, installed_profile=F
                 if (receipt['argv'] != argv or receipt['cwd'] != str(work) or receipt['log'] != str(log)
                         or receipt['log_bytes'] != len(log_bytes)):
                     raise ValueError(REFUSALS['report'])
-                process_pins = {log: (64*1024, digest(log_bytes)), process: (OUTPUT_LIMIT, digest(process_bytes))}
+                process_pins.update({log: (64*1024, digest(log_bytes)), process: (OUTPUT_LIMIT, digest(process_bytes))})
             inputs()
             outputs[kind] = provenance.read_bytes(output, OUTPUT_LIMIT)
-        if source_only:
+
+        def read_erc():
+            if 'erc' not in outputs:
+                run_report('erc', ['erc', '--format', 'json', '--severity-all', '--units', 'mm'])
+            return outputs['erc']
+
+        run_report('netlist', ['export', 'netlist', '--format', 'kicadsexpr'])
+        if allow_source_erc:
+            observed = read_source_netlist(sheet, outputs['netlist'], read_erc)
+        elif source_only:
             observed = read_source_netlist(sheet, outputs['netlist'])
         else:
-            observed = observe(contents[sheet_name], sheet, outputs['netlist'], outputs['erc'])
+            observed = observe(contents[sheet_name], sheet, outputs['netlist'], read_erc())
             _complete_erc(observed['erc'])
         observations[phase] = dict(observation=observed, sha256={k: digest(v) for k, v in outputs.items()})
         if tables:

@@ -799,6 +799,24 @@ class NativeIntent(unittest.TestCase):
             native.ask(ctx, question, read_context=lambda:dict(ctx, revision_sha256='b'*64),
                        credential=None, consent={}, ledger_path=None, inspect_resistor=lambda:good)
 
+    def test_confirmed_unconnected_pin_preserves_the_other_pin_and_read_only_authority(self):
+        ctx, wired = self.selected_resistor()
+        query = 'What are the pin connections on this resistor?'
+        partial = dict(wired, sheet_erc=dict(error=3, warning=1, exclusion=0, ignored=2))
+        pin = dict(number='1', net='unconnected-(R27-Pad1)', peers=[], erc_finding='pin_not_connected')
+        partial['pins'] = [pin, wired['pins'][1]]
+        answer = native.receive(ctx, query, 'inspect_selected_resistor', {}, inspect_resistor=lambda:partial)
+        self.assertEqual(answer['status'], 'answered')
+        self.assertIn('KiCad reports pin 1 as unconnected.', answer['summary'])
+        self.assertIn('Pin 2 shares', answer['summary'])
+        self.assertIsNone(answer['command'])
+        self.assertNotIn(pin['net'].encode(), native.prepare(ctx, query, answer['conversation'])['body'])
+        for invalid in (dict(wired, pins=partial['pins']), dict(wired, sheet_erc=partial['sheet_erc']),
+                        dict(partial, sheet_erc=dict(partial['sheet_erc'], error=0, warning=0)),
+                        dict(partial, pins=[dict(pin, erc_finding='excluded'), wired['pins'][1]])):
+            with self.assertRaises(native.IntentError):
+                native.receive(ctx, query, 'inspect_selected_resistor', {}, inspect_resistor=lambda:invalid)
+
     def test_resistor_markings_remain_quoted_local_data(self):
         ctx, parts = self.selected_resistor()
         query = 'Which value is marked on the selected resistor?'
