@@ -810,6 +810,14 @@ def reply_current_ua(text):
     return _scaled(*match.groups()) if match else None
 
 
+def reply_supply_mv(text):
+    """Only a complete range or explicit tolerance answers the operating-range question locally."""
+    answer = text.strip().removesuffix('.').strip()
+    if _RANGE.fullmatch(answer) or _TOLERANCE.fullmatch(answer):
+        return _ranges(answer)[0]
+    return None
+
+
 def _quoted(value, text, *, indicator=False):
     error = IndicatorQuantityError if indicator else IntentError
     if value is not None and (type(value) is not str or not value.strip() or len(value) > 240 or value not in text):

@@ -146,7 +146,7 @@ def reviewed_resistor(session, link, previous, identity, files, document, captur
 
 
 def previous_review(session, link, identity, pins, *, read_handoff=None, context=None):
-    """Recover the real model turn and, when present, its checked engineering result."""
+    """Recover the model turn, checked engineering result and any bound adjacent question."""
     if (type(link) is not dict or set(link) - {'reply_to_question'} not in
             ({'job','sha256'},{'job','sha256','engineering'}) or link.get('reply_to_question', True) is not True):
         raise native_action.SelectionRefusal('The previous turn is no longer available.')
@@ -161,7 +161,7 @@ def previous_review(session, link, identity, pins, *, read_handoff=None, context
     pending = conversation['pending_reason']
     question = indicator and decision['status'] == 'clarification' and pending in ('current_limit', 'supply_range')
     if 'engineering' not in link and not (proposal or question):
-        return conversation, None, False
+        return conversation, None, None
 
     try:
         raw = pinned_bytes(turn_file.parent/'request.json',MAX_JOB,turn['request_sha256'],pins,PREVIEW_MISMATCH)
@@ -180,23 +180,23 @@ def previous_review(session, link, identity, pins, *, read_handoff=None, context
                     conversation = dict(conversation, requirements={}, pending_reason='supply_range')
                 else:
                     conversation = dict(conversation, operation=None, requirements={}, pending_reason=None)
-                return conversation, None, False
+                return conversation, None, None
             adjacent = question and link.get('reply_to_question') is True
             if adjacent and context is not None:
                 counts = context['object_counts']
                 if counts['symbols'] or counts['wires']:
                     if ('indicator_source_sha256' not in earlier or not native_intent._has_indicator_scope(
                             native_intent._indicator_target_request(original['message']), context, None, None)):
-                        return conversation, None, False
+                        return conversation, None, None
                     context['current_indicator_question'] = True
-            return conversation, None, adjacent and pending == 'current_limit'
+            return conversation, None, pending if adjacent else None
         if not proposal:
             raise ValueError(PREVIEW_MISMATCH)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
         raise native_action.SelectionRefusal(PREVIEW_MISMATCH) from None
     _, preview = checked_indicator_review(session,link['engineering'],earlier,pins,decision=decision,
                                           read_handoff=read_handoff if earlier == identity else None)
-    return conversation, preview if earlier == identity else {'status':'stale'}, False
+    return conversation, preview if earlier == identity else {'status':'stale'}, None
 
 
 def checked_indicator_review(session, link, identity, pins, *, decision=None, read_handoff=None):
@@ -415,7 +415,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     session = job.parents[1]
     raw = provenance.read_bytes(job/'request.json', MAX_JOB)
     request = json.loads(raw, object_pairs_hook=provenance._strict_object)
-    if (type(request) is not dict or set(request)-{'assistant_model','net_observation','resistor_observation','inspectable_handoff','route_refusal','indicator_preview','current_question'} != {'schema','phase','message','previous','identity','preparation'}
+    if (type(request) is not dict or set(request)-{'assistant_model','net_observation','resistor_observation','inspectable_handoff','route_refusal','indicator_preview','current_question','supply_question'} != {'schema','phase','message','previous','identity','preparation'}
             or request['schema'] != SCHEMA or request['phase'] not in ('prepare','send','inspect')
             or type(request['message']) is not str or not 0 < len(request['message'].encode()) <= 2048):
         raise ValueError('Invalid assistant request.')
@@ -462,14 +462,20 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     previous_link = request['previous']
     preview_link = previous_link.get('engineering') if isinstance(previous_link,dict) else None
     ordinary = 'indicator_preview' in request
-    current_question = 'current_question' in request
-    if current_question:
-        if (request['current_question'] is not True or config['editor'] != 'eeschema' or phase == 'inspect'
+    question_flags = request.keys() & {'current_question','supply_question'}
+    if len(question_flags) > 1:
+        raise native_action.SelectionRefusal('Answer one indicator question at a time.')
+    question_flag = next(iter(question_flags), None)
+    question_job = None
+    if question_flag:
+        question_label = 'current-limit' if question_flag == 'current_question' else 'supply-range'
+        if (request[question_flag] is not True or config['editor'] != 'eeschema' or phase == 'inspect'
                 or 'indicator_source_sha256' not in request['identity'] or native_intent.INDICATOR not in context['offered']
                 or ordinary or preview_link is not None
                 or not isinstance(previous_link,dict) or previous_link.get('reply_to_question') is not True):
-            raise native_action.SelectionRefusal('Reply to the current-limit question on the same schematic, or use Indicator to check new settings.')
-        bindings.append('current_question')
+            raise native_action.SelectionRefusal(f'Reply to the {question_label} question on the same schematic, or use Indicator to check new settings.')
+        question_job = linked_file(session, {key:previous_link.get(key) for key in ('job','sha256')}).parent
+        bindings.append(question_flag)
     if ordinary:
         if phase == 'inspect' or preview_link is not None or config['editor'] != 'eeschema':
             raise native_action.SelectionRefusal(PREVIEW_MISMATCH)
@@ -540,6 +546,8 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                 raise native_action.SelectionRefusal('The earlier routing check has changed. Inspect the current net again.')
             if review_job and os.path.lexists(review_job/'cancel'):
                 raise native_action.SelectionRefusal('The indicator check was cancelled. Review a fresh preview.')
+            if question_job and os.path.lexists(question_job/'cancel'):
+                raise native_action.SelectionRefusal('The preceding indicator question was cancelled. Review fresh settings in Indicator.')
             if resistor_job and os.path.lexists(resistor_job/'cancel'):
                 raise native_action.SelectionRefusal(RESISTOR_MISMATCH)
             for evidence_path, (limit, expected) in evidence_pins.items():
@@ -639,23 +647,32 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                                 metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
         previous = None
         if previous_link is not None:
-            previous, preview, answering_limit = previous_review(session,previous_link,request['identity'],evidence_pins,
+            previous, preview, adjacent_question = previous_review(session,previous_link,request['identity'],evidence_pins,
                     read_handoff=read_handoff if inspect_handoff else None, context=context)
             if preview is not None:
                 context['reviewed_previous_preview'] = preview
-            if answering_limit:
+            if adjacent_question == 'current_limit':
                 context['answering_current_limit'] = True  # Private editor binding, excluded from the provider payload.
-            if current_question:
-                if not answering_limit or set(previous['requirements']) != {'min_mv','max_mv'}:
+            limits = None
+            if question_flag == 'current_question':
+                if adjacent_question != 'current_limit' or set(previous['requirements']) != {'min_mv','max_mv'}:
                     raise native_action.SelectionRefusal('The sheet or the current-limit question changed. Review the supply in Indicator before checking a new ceiling.')
                 current_ua = native_intent.reply_current_ua(request['message'])
                 if current_ua is not None:
-                    if phase != 'prepare':
-                        raise native_action.SelectionRefusal('A complete answer to this question is checked locally.')
                     limits = dict(previous['requirements'], max_ua=current_ua)
-                    native_intent.indicator_values(**limits)
-                    return publish(dict(result, provider='local', local_current=limits,
-                                        metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
+            elif question_flag == 'supply_question':
+                if adjacent_question != 'supply_range' or set(previous['requirements']) != {'max_ua'}:
+                    raise native_action.SelectionRefusal('The sheet or the supply-range question changed. Review the current ceiling in Indicator before checking a new supply range.')
+                bounds = native_intent.reply_supply_mv(request['message'])
+                if bounds is not None:
+                    limits = dict(previous['requirements'], min_mv=bounds[0], max_mv=bounds[1])
+            if limits is not None:
+                if phase != 'prepare':
+                    raise native_action.SelectionRefusal('A complete answer to this question is checked locally.')
+                native_intent.indicator_values(**limits)
+                field = 'local_current' if question_flag == 'current_question' else 'local_supply'
+                return publish({**result, 'provider':'local', field:limits,
+                                'metrics':dict(request_count=0, cost_nano_usd=0, transport='local')})
         if ordinary:
             settings, preview = checked_indicator_review(session,preview_link,request['identity'],evidence_pins,
                                                          read_handoff=read_handoff if inspect_handoff else None)

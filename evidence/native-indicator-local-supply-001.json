@@ -1,0 +1,108 @@
+{
+  "case": "Answer a missing supply range on the same open sheet, keeping the confirmed current ceiling.",
+  "scope_sha256": "59c79d78b940f9820113aaa39da8d900f38a1d291c1f61a32538b2a8bcba15ae",
+  "initial_request": "My other board uses a 4.8 to 5.2 V supply. Add a red DC indicator on this sheet with a 2 mA maximum.",
+  "controlled_first_tool": {
+    "arguments": {
+      "current": "2 mA",
+      "supply": "4.8 to 5.2 V"
+    },
+    "tool": "check_indicator"
+  },
+  "question": "Your message mentions another design. Which minimum and maximum positive DC supply voltages should this indicator use?",
+  "requirements_at_question": {
+    "max_ua": 2000
+  },
+  "operator_answer": "5 V ±5%",
+  "checked_requirements": {
+    "max_mv": 5250,
+    "max_ua": 2000,
+    "min_mv": 4750
+  },
+  "engineering_input": "Indicator 4750 5250 2000",
+  "interpretation": {
+    "first_turn": "controlled",
+    "answer": "local",
+    "model_requests": 0,
+    "api_cost_usd": 0
+  },
+  "source_identity": {
+    "worker": "fe59bc8ab2672113aa4a952e3d71a286af4171be50f674557a313e028fc0d4d7",
+    "intent": "59a4a92354c823a49237d8e8282f6cb4e56921df970f9331a6e029141e177603",
+    "pane_header": "e7db92e41a2ed44e63c89306471ededce15ed9023fb9bc295ef0b96d72ad1df0",
+    "compiled_schematic_module": "13daea6e8550d7e1961e63337f52f2e122e2137f2050b366fb34c17187843441",
+    "compiled_bytes": 36369712
+  },
+  "native": {
+    "version": "10.0.8",
+    "tool_sha256": {
+      "kicad-cli": "91c839356ea59f531a61bcfeb21cec23afa3361cb6471ed42cebb2d85aa24c4d",
+      "_eeschema.kiface": "0bb15e8595a5e5730b051fb29e976d5617562db1c9ca2b8c964777b6eca7625f"
+    },
+    "current_sheet_capture_sha256": "0490856d96eb9efd355a4904e4122e8b7c96cfcfb0a88e4244e52aa560f54e99",
+    "checked_candidate_sha256": "0dab5257a20af92c715061d08f49d400addace1b460d1635ac6dc24f3a5cf12e",
+    "checked_result_sha256": "f3953440131a387d14d2722fd542502efab2c28603dbb3d57d86f77c5ba3c220",
+    "same_editor_document_instance_sheet_and_saved_files": true,
+    "source_preserved": true,
+    "requires_editor_approval": true,
+    "resistance_ohms": 2700,
+    "calculated_upper_current_ua": 1965,
+    "nets": {
+      "/LED_A": [
+        [
+          "D1",
+          "2"
+        ],
+        [
+          "R1",
+          "2"
+        ]
+      ],
+      "/RETURN": [
+        [
+          "D1",
+          "1"
+        ],
+        [
+          "J1",
+          "2"
+        ]
+      ],
+      "/VIN+": [
+        [
+          "J1",
+          "1"
+        ],
+        [
+          "R1",
+          "1"
+        ]
+      ]
+    },
+    "terminals": 6,
+    "erc": {
+      "errors": 0,
+      "warnings": 0,
+      "exclusions": 0,
+      "configured_ignored_checks": 4
+    }
+  },
+  "elapsed_seconds": {
+    "worker_answer": 0.00208,
+    "fresh_native_engineering": 3.828252,
+    "controlled_worker_through_fresh_check": 3.877118
+  },
+  "controls": {
+    "changed_sheet_or_selection": "refused",
+    "mismatched_question_or_changed_record": "refused",
+    "cancelled_prior_question": "refused before publishing a local answer",
+    "nominal_only_negation_or_extra_action": "no automatic engineering input",
+    "range_outside_reviewed_circuit": "refused"
+  },
+  "verification": {
+    "command": "python3.11 -B -m unittest tests.test_native_editor_intent tests.test_native_provider_profiles tests.test_hosted_intent",
+    "checks": 125,
+    "passed": true
+  },
+  "limits": "The initial tool call was controlled. The current worker used a retained native capture containing an unrelated unsaved title. The engineering checker freshly ran stock netlist and ERC on the matching source and editor-generated candidate. This trial made no live edit. Rendering, Apply, history and saved delivery for the new pane still need the next installed edition. Both frozen installations and the paid comparison are separate."
+}

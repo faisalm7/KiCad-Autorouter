@@ -1432,7 +1432,7 @@ class ControlledAssistantJob(unittest.TestCase):
         network.start()
 
     def step(self, phase, message, *, previous=None, prep=None, snapshot=None, instance=100, target=None, observation=None,
-             reference_selection=None, stock_cli=None, indicator_preview=None, current_question=None, indicator_source=None,
+             reference_selection=None, stock_cli=None, indicator_preview=None, current_question=None, supply_question=None, indicator_source=None,
              resistor_observation=None, resistor_source=None):
         snapshot = self.board if snapshot is None else snapshot
         self.job_number += 1
@@ -1457,6 +1457,8 @@ class ControlledAssistantJob(unittest.TestCase):
             request['indicator_preview'] = indicator_preview
         if current_question is not None:
             request['current_question'] = current_question
+        if supply_question is not None:
+            request['supply_question'] = supply_question
         (job/'request.json').write_text(json.dumps(request))
         (job/('snapshot'+self.document.suffix)).write_bytes(snapshot)
         result_sha=assistant_job.run(job,self.config,self.document,self.root/'unused-engineering-lane',sys.executable,
@@ -2064,6 +2066,84 @@ class ControlledAssistantJob(unittest.TestCase):
         _, held = self.step('send',text,previous=sent,prep=p,indicator_source=new_pin)
         self.assertIsNone(held['decision']['command'])
         self.assertEqual(held['decision']['conversation']['pending_reason'],'supply_range')
+        self.assertFalse((self.root/'assistant-ledgers').exists())
+
+    def indicator_waiting_for_supply(self):
+        first = ('My other board uses a 4.75 to 5.25 V rail. Add a red indicator to this sheet. '
+                 'Keep its steady current under 1.8 mA.')
+        source = assistant_job.digest(b'current sheet and project notices')
+        (self.root/'controlled-replies.json').write_text(json.dumps([
+            dict(tool='check_indicator', arguments=dict(supply='4.75 to 5.25 V', current='1.8 mA'))]))
+        prepared, _ = self.step('prepare', first, indicator_source=source)
+        sent, result = self.step('send', first, prep=prepared, indicator_source=source)
+        question = result['decision']
+        self.assertEqual((question['conversation']['pending_reason'], question['requirements'], question['command']),
+                         ('supply_range', {'max_ua':1800}, None))
+        self.assertTrue(question['requires_editor_approval'])
+        return source, dict(sent, reply_to_question=True)
+
+    def test_complete_supply_answer_stays_local_without_another_model_turn(self):
+        source, adjacent = self.indicator_waiting_for_supply()
+        options = dict(supply_question=True, indicator_source=source, previous=adjacent)
+        with patch.object(native, 'prepare', side_effect=AssertionError('No model preparation for numeric ranges')), \
+                patch.object(assistant_job, 'available_slot', side_effect=AssertionError('No model slot for numeric ranges')):
+            for answer in ('4.8 to 5.2 V', '4800 mV–5.2 V.', '5 V ±4%', ' 5000 mV +/- 4% '):
+                with self.subTest(answer=answer):
+                    _, result = self.step('prepare', answer, **options)
+                    self.assertEqual(result['local_supply'], {'min_mv':4800, 'max_mv':5200, 'max_ua':1800})
+                    self.assertEqual(set(result), {'schema','phase','request_sha256','snapshot_sha256','provider',
+                                                   'metrics','local_supply'})
+                    self.assertEqual(result['provider'], 'local')
+                    self.assertEqual(result['metrics'], dict(request_count=0,cost_nano_usd=0,transport='local'))
+            for outside in ('5.2 to 4.8 V', '0 to 5 V', '4.8 to 5.2 MV', '5 V ±10%', '5 V ±0.0001%'):
+                with self.subTest(answer=outside), self.assertRaises(ValueError):
+                    self.step('prepare', outside, **options)
+            with self.assertRaisesRegex(ValueError, 'locally'):
+                self.step('send', '4.8 to 5.2 V', prep={k:adjacent[k] for k in ('job','sha256')}, **options)
+        for ambiguous in ('5 V', '4.8 to 5.2', 'Do not use 4.8 to 5.2 V.', '4.8 to 5.2 V or 5 V ±5%',
+                          '4.8 to 5.2 V and reverse the LED.'):
+            with self.subTest(answer=ambiguous):
+                _, preparation = self.step('prepare', ambiguous, **options)
+                self.assertEqual(preparation['provider'], 'controlled')
+                self.assertNotIn('local_supply', preparation)
+        self.assertFalse((self.root/'assistant-ledgers').exists())
+
+    def test_supply_answer_requires_its_own_adjacent_untampered_question(self):
+        source, adjacent = self.indicator_waiting_for_supply()
+        options = dict(supply_question=True, indicator_source=source, previous=adjacent)
+        for change in (dict(previous=None), dict(previous={k:adjacent[k] for k in ('job','sha256')}),
+                       dict(indicator_source=None), dict(indicator_source='b'*64), dict(instance=200),
+                       dict(snapshot=self.board+b'\n'), dict(supply_question=False),
+                       dict(current_question=True), dict(previous=dict(adjacent, sha256='c'*64))):
+            with self.subTest(change=list(change)), self.assertRaises(ValueError):
+                self.step('prepare', '4.8 to 5.2 V', **(options | change))
+        with self.assertRaisesRegex(ValueError, 'current-limit question changed'):
+            self.step('prepare', '1.8 mA', current_question=True, previous=adjacent, indicator_source=source)
+        earlier_result = assistant_job.linked_file(self.root, {k:adjacent[k] for k in ('job','sha256')})
+        earlier_request = earlier_result.parent/'request.json'
+        earlier_request.write_bytes(earlier_request.read_bytes()+b' ')
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            self.step('prepare', '4.8 to 5.2 V', **options)
+        first = 'Add a red indicator to this sheet.'
+        (self.root/'controlled-replies.json').write_text(json.dumps([
+            dict(tool='check_indicator', arguments=dict(supply=None,current=None))]))
+        prep, _ = self.step('prepare', first, indicator_source=source)
+        empty, result = self.step('send', first, prep=prep, indicator_source=source)
+        self.assertEqual((result['decision']['conversation']['pending_reason'], result['decision']['requirements']),
+                         ('supply_range', {}))
+        with self.assertRaisesRegex(ValueError, 'supply-range question changed'):
+            self.step('prepare', '4.8 to 5.2 V', **(options | {'previous':dict(empty, reply_to_question=True)}))
+        self.assertFalse((self.root/'assistant-ledgers').exists())
+
+    def test_cancelled_prior_question_cannot_publish_a_local_supply_answer(self):
+        source, adjacent = self.indicator_waiting_for_supply()
+        def cancel_previous(_text):
+            (self.jobs/adjacent['job']/'cancel').touch()
+            return 4800, 5200
+        with patch.object(native, 'reply_supply_mv', side_effect=cancel_previous), \
+                self.assertRaisesRegex(ValueError, 'preceding indicator question was cancelled'):
+            self.step('prepare', '4.8 to 5.2 V', previous=adjacent, supply_question=True, indicator_source=source)
+        self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
         self.assertFalse((self.root/'assistant-ledgers').exists())
 
     def test_real_prepare_send_followup_and_refusals_on_changed_context(self):
