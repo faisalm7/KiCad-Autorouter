@@ -409,10 +409,19 @@ public:
         m_moveControls->Hide();
 
         previewMove->Bind( wxEVT_BUTTON, [this, direction, distance]( wxCommandEvent& ){
-            if( IsSchematic() && !m_movableSchematicReference ) return;
+            if( !m_enabled || m_pid || !IsEnabled() || ( IsSchematic() && !m_movableSchematicReference ) ) return;
+            const wxString value = distance->GetValue().Strip( wxString::both );
+            double number;
+            if( value.find_first_not_of( wxS( "0123456789." ) ) != wxString::npos || !value.ToCDouble( &number ) )
+            {
+                if( value.Contains( wxS( "sk-" ) ) ) distance->ChangeValue( {} );
+                ShowEntryNotice( wxS( "Enter a distance in millimetres, such as 0.25, then preview the move." ) );
+                distance->SetFocus();
+                return;
+            }
             const wxString subject = IsSchematic() ? wxS( "Move J1 Reference " ) : wxS( "Move selected " );
             Begin( subject + direction->GetStringSelection().Lower()
-                   + wxS( " by " ) + distance->GetValue() + wxS( " mm" ) );
+                   + wxS( " by " ) + value + wxS( " mm" ) );
         } );
         m_options->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){
             if( ( m_finish && m_hasRouteSelection ) || m_hasResistor )
@@ -436,9 +445,8 @@ public:
             readback->Bind( wxEVT_BUTTON, [this, readback]( wxCommandEvent& ){ RecordTrialState( *readback ); } );
         }
 
-        m_notice = new wxStaticText( this, wxID_ANY,
-                wxS( "Reopen the saved design to load its changed settings." ) );
-        m_notice->Wrap( FromDIP( 235 ) );
+        m_notice = new wxStaticText( this, wxID_ANY, wxEmptyString );
+        m_notice->SetName( wxS( "Editor guidance" ) );
         m_notice->Hide();
         layout->Add( m_notice, 0, wxLEFT | wxRIGHT | wxTOP, pad );
         layout->Add( compose, 0, wxEXPAND | wxALL, pad );
@@ -455,6 +463,7 @@ public:
             m_request->SetHint( wxS( "Ask about the selection or describe a circuit…" ) );
         }
         m_request->Bind( wxEVT_TEXT, [this]( wxCommandEvent& ){
+            if( m_enabled ) m_notice->Hide();
             Invalidate( wxS( "The request changed. Send the edited message for a fresh check." ), false );
             UpdateComposer();
         } );
@@ -657,7 +666,7 @@ public:
             m_thread->SetActions( m_turn, 0 );
         m_thread->SetIntroduction( wxS( "Design settings changed" ),
                 wxS( "Reopen this saved design before checking another move." ) );
-        m_notice->Show();
+        ShowEntryNotice( wxS( "Reopen the saved design to load its changed settings." ) );
         UpdateComposer();
     }
 
@@ -1256,8 +1265,31 @@ private:
         UpdateComposer();
     }
 
+    void ShowEntryNotice( const wxString& text )
+    {
+        m_notice->SetLabel( text );
+        m_notice->Wrap( FromDIP( 235 ) );
+        m_notice->Show();
+        Layout();
+    }
+
     void SendMessage()
     {
+        if( !m_enabled || m_pid || !IsEnabled() ) return;
+        const wxString text = m_request->GetValue();
+        if( const auto draft = WithheldMessageDraft( text ) )
+        {
+            if( *draft == text )
+                ShowEntryNotice( wxS( "This hyphenated wording resembles an API key. For a design term, replace the hyphen with a space and send again. Your draft is still here." ) );
+            else
+            {
+                m_request->ChangeValue( *draft );
+                ShowEntryNotice( wxS( "A possible API key was removed. Check your draft before sending. Enter keys only in the private field." ) );
+            }
+            m_request->SetFocus();
+            UpdateComposer();
+            return;
+        }
         if( m_useAssistant && m_useAssistant->GetValue() ) StartAssistant();
         else Begin();
     }
@@ -1313,6 +1345,7 @@ private:
         if( typed.find_first_not_of( wxS( " \t\r\n" ) ) == wxString::npos )
             return;
 
+        m_notice->Hide();
         RetireResistorReading();
         Invalidate( wxS( "A new request replaced this preview." ), false );
         m_requiredCopper = nlohmann::json::object();
@@ -2042,14 +2075,7 @@ private:
         const wxString text = localRead ? ( IsSchematic() ? wxS( "Inspect the selected resistor" )
                                                           : wxString::FromUTF8( PCB_NET_INSPECTION ) ) : m_request->GetValue();
         if( text.find_first_not_of( wxS( " \t\n\r" ) ) == wxString::npos ) return;
-        if( text.Contains( wxS( "sk-" ) ) )
-        {
-            m_request->ChangeValue( {} );
-            m_thread->SetIntroduction( wxS( "Use the private key field" ),
-                    wxS( "Enter only your design request here. The consent dialog has a masked field for your API key." ) );
-            UpdateComposer();
-            return;
-        }
+        m_notice->Hide();
         m_turnOrdinaryIndicator = !localRead && HasOrdinaryIndicatorReview();
         if( !localRead && m_previous.is_object() )
         {

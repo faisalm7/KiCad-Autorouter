@@ -22,6 +22,32 @@ inline void ForgetKey( std::string& key )
     key.clear();
 }
 
+// Any draft containing the marker stays in the composer until the user edits and sends again.
+// A short word such as "mask-defined" can be rephrased in place. This distinction is only
+// for draft recovery. It never permits sending a possible key.
+inline std::optional<wxString> WithheldMessageDraft( const wxString& text )
+{
+    if( !text.Contains( wxS( "sk-" ) ) ) return std::nullopt;
+
+    static const std::regex compound( R"([^A-Za-z0-9_-]*[A-Za-z][A-Za-z-]*sk-[a-z]{1,16}[^A-Za-z0-9_-]*)" );
+    wxString kept;
+    for( size_t start = 0; start < text.size(); )
+    {
+        const auto end = text.find_first_of( wxS( " \t\r\n" ), start );
+        const auto word = text.substr( start, end == wxString::npos ? end : end - start );
+        const auto marker = word.find( wxS( "sk-" ) );
+        if( marker == wxString::npos
+            || ( word.size() <= 64 && word.find( wxS( "sk-" ), marker + 3 ) == wxString::npos
+                 && std::regex_match( word.ToStdString( wxConvUTF8 ), compound ) ) )
+            kept += word;
+        if( end == wxString::npos ) break;
+        kept += text[end];
+        start = end + 1;
+    }
+    if( kept.find_first_not_of( wxS( " \t\r\n" ) ) == wxString::npos ) kept.clear();
+    return kept;
+}
+
 inline bool ConfirmAssistantData( wxWindow& owner, bool controlled, const wxString& profile, const wxString& disclosure,
                                   std::string& key, bool& retain )
 {

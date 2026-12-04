@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "pcb_move_review.h"
+
+#include <cassert>
+#include <wx/frame.h>
+
+using namespace COPPERPATH_NATIVE;
+
+class ENTRY_TEST_APP : public wxApp
+{
+public:
+    bool OnInit() override { return true; }
+};
+wxIMPLEMENT_APP_NO_MAIN( ENTRY_TEST_APP );
+
+static void Press( wxWindow& control, wxEventType event )
+{
+    wxCommandEvent click( event, control.GetId() );
+    click.SetEventObject( &control );
+    assert( control.ProcessWindowEvent( click ) );
+}
+
+int main( int argc, char** argv )
+{
+    assert( argc == 2 );
+    const auto session = std::filesystem::canonical( argv[1] );
+    assert( std::filesystem::is_empty( session ) );
+    assert( wxEntryStart( argc, argv ) && wxTheApp->CallOnInit() );
+    wxSetEnv( "COPPERPATH_NATIVE_SESSION", wxString::FromUTF8( session.string() ) );
+    wxSetEnv( "COPPERPATH_NATIVE_RUNTIME", wxString::FromUTF8( session.string() ) );
+    wxSetEnv( "COPPERPATH_NATIVE_PYTHON", "/usr/bin/false" );
+    wxSetEnv( "COPPERPATH_NATIVE_CHECKER", "/usr/bin/false" );
+    wxSetEnv( "COPPERPATH_NATIVE_ASSISTANT_PROFILE", "controlled" );
+    wxSetEnv( "COPPERPATH_NATIVE_OPERATION", "pcb.footprint.translate" );
+
+    {
+        wxFrame frame( nullptr, wxID_ANY, "Private synthetic entry test" );
+        std::vector<std::string> captures;
+        PCB_MOVE_REVIEW pane( frame, [&]( const std::string& command ) -> std::optional<PCB_CAPTURE> {
+            captures.push_back( command );
+            return std::nullopt;
+        }, []( const MOVE* ) { return true; }, {} );
+        auto* draft = dynamic_cast<wxTextCtrl*>( wxWindow::FindWindowByName( "Message to Copperpath", &pane ) );
+        auto* ai = dynamic_cast<wxCheckBox*>( wxWindow::FindWindowByLabel( wxS( "Use controlled replies · offline test" ), &pane ) );
+        auto* send = wxWindow::FindWindowByLabel( "Send", &pane );
+        auto* thread = dynamic_cast<CONVERSATION_VIEW*>( pane.GetChildren().GetFirst()->GetData() );
+        auto* distance = dynamic_cast<wxComboBox*>( wxWindow::FindWindowByName( "Distance in millimetres", &pane ) );
+        auto* notice = wxWindow::FindWindowByName( "Editor guidance", &pane );
+        assert( draft && ai && send && thread && distance && notice && send->IsShown() );
+        const wxString marker = wxS( "sk-" );
+        const wxString invented = marker + wxS( "ant-" ) + wxS( "fixture_only" );
+        const wxString natural = wxS( "Keep soldermask-defined pads unchanged." );
+
+        draft->SetValue( "Move selected right by 0.25 mm" );
+        Press( *send, wxEVT_BUTTON );
+        assert( captures == std::vector<std::string>{ "Move selected right by 0.25 mm" } );
+        const auto turns = thread->GetChildren().GetCount();
+        for( bool enabled : { false, true } )
+        {
+            ai->SetValue( enabled );
+            Press( *ai, wxEVT_CHECKBOX );
+            draft->SetValue( wxS( "Keep R2 " ) + invented + wxS( " fixed." ) );
+            Press( *send, wxEVT_BUTTON );
+            assert( draft->GetValue() == wxS( "Keep R2  fixed." ) );
+            assert( notice->IsShown() && notice->GetLabel().Contains( "removed" ) );
+            draft->SetValue( natural );
+            Press( *send, wxEVT_BUTTON );
+            assert( draft->GetValue() == natural );
+            assert( notice->IsShown() && notice->GetLabel().Contains( "hyphen" ) );
+            assert( thread->GetChildren().GetCount() == turns && captures.size() == 1 );
+        }
+        assert( WithheldMessageDraft( natural + " (" + invented + ")\n" + marker + "example" ) == natural + " \n" );
+        assert( WithheldMessageDraft( "prefix" + invented ) == wxEmptyString );
+        assert( !WithheldMessageDraft( "Keep soldermask defined pads unchanged." ) );
+        ai->SetValue( false );
+        Press( *ai, wxEVT_CHECKBOX );
+        draft->SetValue( "Keep soldermask defined pads unchanged." );
+        Press( *send, wxEVT_BUTTON );
+        assert( captures.size() == 2 && captures.back() == "Keep soldermask defined pads unchanged." );
+        assert( !notice->IsShown() );
+
+        auto* options = wxWindow::FindWindowByLabel( wxS( "Move controls…" ), &pane );
+        auto* preview = wxWindow::FindWindowByLabel( "Preview move", &pane );
+        assert( options && preview );
+        Press( *options, wxEVT_BUTTON );
+        const auto previous = thread->GetChildren().GetCount();
+        distance->SetValue( invented );
+        Press( *preview, wxEVT_BUTTON );
+        assert( distance->GetValue().empty() && captures.size() == 2 && thread->GetChildren().GetCount() == previous );
+        assert( notice->IsShown() && notice->GetLabel().Contains( "millimetres" ) );
+        distance->SetValue( "0.125" );
+        Press( *preview, wxEVT_BUTTON );
+        assert( captures.size() == 3 && captures.back() == "Move selected left by 0.125 mm" );
+        assert( !notice->IsShown() );
+        pane.RulesChanged();
+        distance->SetValue( "distance?" );
+        Press( *preview, wxEVT_BUTTON );
+        assert( notice->IsShown() && notice->GetLabel().Contains( "changed settings" ) && captures.size() == 3 );
+        assert( std::filesystem::is_empty( session ) );
+    }
+
+    wxTheApp->OnExit();
+    wxEntryCleanup();
+}

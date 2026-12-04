@@ -2,6 +2,8 @@
 
 ## Provider independence in the native pane
 
+**Private credentials.** Keep recognizable provider keys out of ordinary and AI conversation history, geometry commands and jobs. Native widget checks cover both send modes, move distance, editable draft recovery and the reopen instruction after rules change. The next normal signed installation still needs a visual check. [Evidence](evidence/native-request-entry-001.json)
+
 **Recover from an unusable paid reply.** Keep the attempted turn and its accounting. Offer a relevant local control only while its design context is current. The Responses and Messages workers have reached the same safe recovery with controlled replies, including a missing tool and a valid tool outside the current selection. The next signed installation still needs an on-screen check. [Worker and native message checks](evidence/native-provider-reply-recovery-001.json)
 
 **Keep the electrical requirement attached to its owner.** A sensor’s draw cannot set an indicator’s current ceiling. A question about the purpose of an indicator needs clarification before insertion. Both original worker failures and the corrected replay are recorded. For an unambiguous request, the development pane can carry the user’s limits into the ordinary editable form after rejecting a misquoted voltage. Checking the circuit and applying it remain separate user decisions. Observed controls cover Cancel, changed draft, checked preview and byte-identical Discard. [Source controls and native proof](evidence/native-indicator-form-recovery-001.json)

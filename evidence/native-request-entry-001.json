@@ -1,0 +1,30 @@
+{
+  "subject": "Private entry and recoverable drafting in the native conversation",
+  "base": "82ba8a9b589b7743763c8e0c80fb6fd728955270",
+  "before": "Hosted Send erased the complete draft for any matching key prefix. Ordinary Send and the editable movement distance could put submitted text into history before rejecting it.",
+  "implementation": "Both typed send modes withhold a marked message before adding a turn or capturing the design. Suspect tokens are removed from the editable draft. A short hyphenated word can stay in the field for explicit rewording. The movement control accepts a numeric field before constructing its ordinary command. The engineering checker still owns distances and permitted moves.",
+  "verification": {
+    "mode": "Compiled production wxWidgets pane on macOS arm64, using its normal button events and a controlled capture callback. Native views were constructed without bringing a window to the front. The worker executable was inert and network access was denied.",
+    "checks": [
+      "Existing history remained intact with Ask AI on and off. Neither a marked draft nor an invalid distance reached capture or created a job.",
+      "A possible key in the middle of a sentence was removed and surrounding words were preserved. A hyphenated engineering draft remained editable. Rewording it reached ordinary capture.",
+      "The guidance remained visible after an earlier turn. A valid distance reached normal capture. After a design-rule change, even an additional invalid preview click preserved the reopen instruction."
+    ],
+    "process_exit": 0,
+    "session_files": 0,
+    "widget_runtime_seconds": 0.691,
+    "provider_requests": 0,
+    "billed_cost_usd": 0,
+    "source_sha256": {
+      "experiments/native_editor_v1/assistant_dialogs.h": "7e0712a4f16e272940814dac94caa5ec308351d3fee842fc4811a28992bd24e5",
+      "experiments/native_editor_v1/pcb_move_review.h": "7e8024153e3ef779b3d42e8bf3bbf4b5bbe991257eb7892d4a2eb2c1db97a448",
+      "experiments/native_editor_v1/request_entry_test.cpp": "3bef722b86fda25db24bc45a353a90faf35c353a26395b78614698f2290d27ea"
+    },
+    "reproduction": "Compile request_entry_test.cpp as C++20 with the provisioned native KiCad/wx headers, the same copperpath_ header mapping as stage_kicad_source.HEADERS, and the pinned wx and kicommon libraries. Run it with a fresh empty test directory on macOS. Assertions must be enabled."
+  },
+  "previously_consented_editions": {
+    "baseline": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61",
+    "candidate": "ae756614e6ef85ea70f8b80707498a506fa0c2f7ba4dc34eb6925cc4063ff88a"
+  },
+  "open": "Normal signed deployment and rendered layout of this change remain pending. The guard recognizes the existing provider-key marker. Other confidential text still depends on the user's disclosure choices. Exact design terms containing a held marker may need selection in the editor or a rephrased request."
+}
