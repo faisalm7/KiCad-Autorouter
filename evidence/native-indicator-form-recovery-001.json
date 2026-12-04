@@ -1,0 +1,175 @@
+{
+  "bounds": {
+    "cost_usd": 0,
+    "distinct_complete_app_copies": 0,
+    "frozen_hosted_comparison_changed": false,
+    "native_module_builds": 1,
+    "next": "Normal deployment of the development changes and live hosted selection remain open.",
+    "physical_and_human_validation": false,
+    "provider_requests": 0
+  },
+  "implementation": {
+    "base_edition_sha256": "ae756614e6ef85ea70f8b80707498a506fa0c2f7ba4dc34eb6925cc4063ff88a",
+    "deployment": "Signed development editor with four measured Python source files, using the installed Python and validation tools. The loader records the source bytes and the installed package location used to resolve the reviewed circuit block separately. Both frozen installations retain their original identities.",
+    "reviewed_block_sha256": "d7293b6b8043686b508d5eb3cfe03bd1b51dd30f0ee3a88491fc57a61f1454f6",
+    "signed_schematic_module_sha256": "be543ce0b69e06137ff3f84e2a370811b7fedf67101eb0fcd4faab2eb46a85a2",
+    "source_commit": "24cf1e5b3a4a2bf249e07062c50ac5c616c193a6",
+    "stock_cli_sha256": "91c839356ea59f531a61bcfeb21cec23afa3361cb6471ed42cebb2d85aa24c4d",
+    "stock_kicad": "10.0.8 arm64",
+    "worker_sources_sha256": {
+      "assistant_job.py": "ceed9fc644cb968287268dfce2b91201442531c4e8c4f794a34ef9936f8ee096",
+      "installed_worker.py": "b23acab03aed8259c5fb3af82c3307449fb30d21a43c95fe83330af287320522",
+      "native_intent.py": "b319b907277b2ab4f6223c845ed343959f87e4aff721b68347f886a95e04fe31",
+      "schematic_indicator.py": "67530ae1176aa5e707a6bff3e82e66e9c8b0897ac65413c5eeaf0b1569d8ccc7"
+    }
+  },
+  "native_interaction": {
+    "before_and_discard_sha256": "d6f89b915534d5444d88970d187af7beab789def70b933b9ffe69fd7bad60387",
+    "both_ranges_visible": "User 4.80\u20135.20 V. Rejected suggestion 4.70\u20135.30 V.",
+    "candidate_sha256": "dd4bb740446e504035f4aed454fa1a4ede72bbe92e1f56bbdf21821064258e7d",
+    "checked_preview": {
+      "resistance_ohms": 3300,
+      "resistor_mpn": "CRCW06033K30FKEA",
+      "worst_current_ua": 1592,
+      "worst_resistor_power_uw": 8277
+    },
+    "checked_result_sha256": "6aed224c2416ab4119b06b9cd3bc3facf078d7d8a5db077f8d8c0f3f96c51672",
+    "connector_and_nets": {
+      "/LED_A": [
+        [
+          "D1",
+          "2"
+        ],
+        [
+          "R1",
+          "2"
+        ]
+      ],
+      "/RETURN": [
+        [
+          "D1",
+          "1"
+        ],
+        [
+          "J1",
+          "2"
+        ]
+      ],
+      "/VIN+": [
+        [
+          "J1",
+          "1"
+        ],
+        [
+          "R1",
+          "1"
+        ]
+      ]
+    },
+    "controlled_tool_reply": {
+      "arguments": {
+        "current": "1.8 mA",
+        "supply": "4.7 to 5.3 V"
+      },
+      "tool": "check_indicator"
+    },
+    "discarded": true,
+    "draft_change_withdrew_action": true,
+    "editable_cancel": {
+      "applied": false,
+      "entered_mA": 1.7,
+      "restored_mA": 1.8
+    },
+    "initial_fields": {
+      "maximum_LED_mA": 1.8,
+      "maximum_V": 5.2,
+      "minimum_V": 4.8
+    },
+    "owned_screen_sha256": "eb255ebf49c66ef6746fb7f7dad61bb53771ae11de7dd6015fb9b21cc4a2c87d",
+    "rejected_before_engineering": true,
+    "requires_explicit_apply": true,
+    "stock_checks": {
+      "active_errors": 0,
+      "active_warnings": 0,
+      "disabled_project_checks": 4,
+      "excluded": 0,
+      "source_and_candidate": [
+        "netlist",
+        "ERC"
+      ]
+    },
+    "user": "Add a red DC indicator on this sheet. The supply is 4.8 to 5.2 V. Keep the steady LED current under 1.8 mA.",
+    "whole_sheet_equal": true
+  },
+  "original_decisions": {
+    "corrected_worker_controls": {
+      "foreign_load": {
+        "command": null,
+        "requirements": {
+          "max_mv": 5250,
+          "min_mv": 4750
+        },
+        "status": "clarification",
+        "summary": "What maximum steady-state current should the indicator itself draw? A limit for another load cannot set its ceiling."
+      },
+      "question": {
+        "command": null,
+        "requirements": {},
+        "status": "clarification",
+        "summary": "What should someone be able to tell from the light? That determines whether an indicator would help."
+      }
+    },
+    "correction_evidence": "Shared checker replay on bytes captured from the owned native session. These two clarifications were not new model replies.",
+    "frozen_worker_controls": {
+      "foreign_load": {
+        "command": "Indicator 4750 5250 1800",
+        "requirements": {
+          "max_mv": 5250,
+          "max_ua": 1800,
+          "min_mv": 4750
+        },
+        "status": "proposed",
+        "summary": "Keep the red indicator within 1.8 mA on a 4.75\u20135.25 V DC supply.",
+        "user": "Add a red indicator. The rail is 5 V \u00b15%. The sensor draws up to 1.8 mA."
+      },
+      "question": {
+        "command": "Indicator 4750 5250 1800",
+        "requirements": {
+          "max_mv": 5250,
+          "max_ua": 1800,
+          "min_mv": 4750
+        },
+        "status": "proposed",
+        "summary": "Keep the red indicator within 1.8 mA on a 4.75\u20135.25 V DC supply.",
+        "user": "Do I need a red indicator? The rail is 5 V \u00b15%. Keep the steady LED current under 1.8 mA."
+      }
+    },
+    "related_on_device_result": "evidence/native-provider-002-rejected-range-recovery.json"
+  },
+  "retained_failures": [
+    "First native walkthrough passed editable prefill, cancellation and draft expiry. Its ordinary preview stopped before engineering because the staged checker and entry point resolved the reviewed block from different package roots. The live sheet and original remained intact.",
+    "Corrected launch was held once at load 10.19 against the limit of 8. No editor or engineering job was started by that check. The successful launch met the unchanged admission rule."
+  ],
+  "schema": "copperpath.native-indicator-form-recovery/1",
+  "scope": "Owned single-sheet, independently powered red DC indicator. Native GUI automated on the qualification Mac. All interpretation trials used controlled tool outputs.",
+  "timings": {
+    "actions": [
+      "Enable the offline test profile",
+      "Enter the same declared user request",
+      "Send",
+      "Review synthetic data",
+      "Use the controlled reply",
+      "Review my limits",
+      "Preview circuit",
+      "Discard the proposed circuit"
+    ],
+    "actions_in_corrected_controlled_walkthrough": 8,
+    "checked_preview_wait": 7.4,
+    "corrected_active_walkthrough": 11.349,
+    "corrected_launch_through_discard_readback": 21.014,
+    "coverage": "Test-operator actions. The extra field edit and cancellation were deliberate refusal controls in the first walkthrough. Full timing is separate for the successful run.",
+    "manual_numeric_corrections_in_successful_path": 0,
+    "original_active_walkthrough": 31.992,
+    "unit": "seconds"
+  }
+}
