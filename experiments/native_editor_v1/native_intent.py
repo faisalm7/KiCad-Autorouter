@@ -29,7 +29,7 @@ TOOLS = {INDICATOR: 'check_indicator', GAP: 'check_selected_gap', PCB_MOVE: 'che
          ROUTE_FINDINGS: 'inspect_route_refusal', RESISTOR_INFO: 'inspect_selected_resistor'}
 RESISTORS = ((2700, 'CRCW06032K70FKEA'), (3300, 'CRCW06033K30FKEA'))
 SCHEMA = 'copperpath.native-intent/1'
-EDITOR_CONTRACT_VERSION = 4
+EDITOR_CONTRACT_VERSION = 5
 REVISE_CURRENT = 'revise_indicator_current'
 READ_INDICATOR = 'inspect_checked_indicator'
 TRACE_RESISTOR_PEER = 'trace_resistor_peer'
@@ -68,16 +68,19 @@ class _UnsupportedReferenceMove(IntentError):
     pass
 
 
+def _resistor_bounds(max_mv, ohms):
+    # Zero LED drop, minimum initial resistance. Round both upper bounds upwards.
+    low = ohms * 99
+    return (max_mv * 100_000 + low - 1) // low, (max_mv**2 * 100 + low - 1) // low
+
+
 def indicator_values(min_mv, max_mv, max_ua):
     """Worst-case steady state under correct polarity, zero LED drop and initial 1% tolerance."""
     if (any(type(value) is not int for value in (min_mv, max_mv, max_ua))
             or not 4750 <= min_mv <= max_mv <= 5250 or not 0 < max_ua <= 100_000):
         raise IntentError('This indicator covers positive DC between 4.75 and 5.25 V and needs a positive current ceiling.')
     for ohms, mpn in RESISTORS:
-        # I[µA] = V[mV] × 1000 / R[Ω]; the low-end resistance is 99/100 of nominal.
-        low = ohms * 99
-        current_ua = (max_mv * 100_000 + low - 1) // low
-        power_uw = (max_mv**2 * 100 + low - 1) // low
+        current_ua, power_uw = _resistor_bounds(max_mv, ohms)
         if current_ua <= max_ua and power_uw <= 100_000:
             return dict(resistance_ohms=ohms, resistor_mpn=mpn, worst_current_ua=current_ua,
                         worst_resistor_power_uw=power_uw)
@@ -105,7 +108,7 @@ def _snapshot(context, *, local_net_read=False):
     keys = {'editor', 'document', 'instance', 'revision_sha256', 'offered', 'selection'}
     optional = {'page', 'object_counts', 'layer', 'rules_verified', 'libraries_verified',
                 'capture_sha256', 'reviewed_previous_preview', 'reviewed_net_observation', 'reviewed_resistor_available',
-                'answering_current_limit', 'ordinary_indicator_requirements',
+                'answering_current_limit', 'current_indicator_question', 'ordinary_indicator_requirements',
                 'local_net_mentions', 'local_board_handoff', 'local_route_refusal'}
     if type(context) is not dict or not keys <= context.keys() <= keys | optional:
         raise IntentError('Read the current editor and its available operations again.')
@@ -282,6 +285,14 @@ def _turn(context, text, previous, *, local_net_read=False):
         operation, requirements, pending = INDICATOR, dict(settings), None
     if 'reviewed_previous_preview' in facts and operation != INDICATOR:
         raise ContextChanged('A checked preview must belong to the preceding indicator turn.')
+    # A separate addition has its own design brief. Conversation history still counts
+    # against the same turn allowance, including after the preceding circuit was applied.
+    addition = _explicit_indicator_addition(_KEEP_PART.sub(' ', text)) if operation == INDICATOR and not pending else None
+    if (addition
+            and (facts.get('reviewed_previous_preview', {}).get('status') != 'checked_preview'
+                 or re.search(r'\b(?:another|new|second|separate|additional)\b', addition[2], re.I))):
+        facts.pop('reviewed_previous_preview', None)
+        operation, requirements = None, {}
     return facts, session, turn, operation, requirements, pending
 
 
@@ -330,7 +341,7 @@ def _has_checked_indicator(facts, operation, requirements, pending):
 
 def contract(offered, *, version=1, checked_current=False, reviewed_resistor=False):
     """Keep earlier provider packets reproducible and bind derived tools to a checked preview."""
-    if (type(version) is not int or version not in (1, 2, 3, EDITOR_CONTRACT_VERSION)
+    if (type(version) is not int or version not in (1, 2, 3, 4, EDITOR_CONTRACT_VERSION)
             or checked_current and (version < 3 or INDICATOR not in offered)
             or reviewed_resistor and (version < 4 or RESISTOR_INFO not in offered)):
         raise IntentError('This editor tool contract version is unavailable.')
@@ -350,6 +361,12 @@ def contract(offered, *, version=1, checked_current=False, reviewed_resistor=Fal
     tools = []
     if INDICATOR in offered:
         quote = dict(type=['string', 'null'])
+        if version >= 5:
+            instructions += (' The indicator tool adds a new circuit. It can revise a current, unapplied preview. '
+                             'On an occupied sheet distinguish a requested additional circuit from an edit to '
+                             'an existing one. A new circuit needs its own supply and current requirements. '
+                             'A required resistor value, part number or sourcing restriction needs review. '
+                             'Never silently substitute the automatically selected part.')
         if checked_current:
             if version >= 4:
                 tools.append(_tool(READ_INDICATOR, 'Read the resistor choice, calculated upper current bound and '
@@ -440,7 +457,8 @@ def prepare(context, text, previous=None):
             and not _VOLTAGE.search(text)
             and any(role == 'upper' for _, role in _current_bounds(text, revising=True))):
         raise ContextChanged(_SUPPLY_RECHECK)
-    if INDICATOR in facts['offered'] and _has_indicator_scope(_KEEP_PART.sub(' ', text), facts, prior_op, pending):
+    if INDICATOR in facts['offered'] and _has_indicator_scope(_KEEP_PART.sub(' ', text), facts, prior_op, pending,
+                                                             current_question=context.get('current_indicator_question') is True):
         _check_indicator_units(text)
     material = dict(editor_facts=facts, retained_user_requirements=req, previous_operation=prior_op, request=text)
     if 'ordinary_indicator_requirements' in context:
@@ -514,8 +532,52 @@ _SUPPLY_IN_DOUBT = re.compile(
     r"[a-z]+n['’]t|no longer|unknown|undecided|unspecified|unconfirmed|undetermined|tbd|unsure|if|unless|"
     r"hypothetical|suppose|example|fixture|jig|bench|simulation|datasheet|previously|formerly|"
     r"used to|was|were|ran at)\b", re.I)
-_INDICATOR_INCOMPATIBLE = re.compile(r'\b(?:AC|mains|bicolou?r|RGB|blue|green|yellow|white|infrared|candelas?|lumens?)\b'
-                                    r'|\b\d+(?:\.\d+)?\s*(?:k?ohms?|k?Ω)\b', re.I)
+_INDICATOR_INCOMPATIBLE = re.compile(r'\b(?:AC|mains|bicolou?r|RGB|blue|green|yellow|white|infrared|candelas?|lumens?)\b', re.I)
+_RESISTANCE_MARKING = re.compile(
+    r'(?<![\w.,])(?P<number>\d+(?:\.\d+)?)\s*(?:[-‐‑]\s*)?'
+    r'(?:(?P<unit>(?:[km]|kil|kilo|meg|mega|milli)?(?:ohms?|Ω))|(?P<scale>[rkm])(?P<places>\d*))(?!\w)', re.I)
+_RESISTOR_SOURCE = re.compile(r'\b(?:BOM|bill of materials|part (?:number|no\.)|MPN|'
+                              r'in (?:our )?stock|stocked|inventory|parts list)\b|'
+                              r'\bresist(?:or|ance)\s+(?:must|shall|has to be|needs to be|is fixed|is specified)\b', re.I)
+
+
+def _specified_resistors(text):
+    """An explicit part is a constraint. Identify reviewed values only for explaining the hold."""
+    specified = set()
+    for marking in _RESISTANCE_MARKING.finditer(text):
+        number, unit, scale, places = marking.groups()
+        # Other prefixes, combined formats and unknown values still block substitution.
+        unit = (unit or scale).casefold()
+        if unit not in ('r', 'k', 'ohm', 'ohms', 'ω', 'kohm', 'kohms', 'kω', 'kilohm', 'kilohms',
+                        'kiloohm', 'kiloohms') or (places and '.' in number):
+            specified.add(None)
+            continue
+        value = Fraction(number + ('.' + places if places else '')) * (1000 if unit.startswith('k') else 1)
+        specified.add(next((ohms for ohms, _ in RESISTORS if ohms == value), None))
+    for ohms, part in RESISTORS:
+        if re.search(r'\b' + part + r'\b', text, re.I):
+            specified.add(ohms)
+    if not specified and re.search(r'\bresist(?:or|ance)s?\b', text, re.I) and (
+            _RESISTOR_SOURCE.search(text) or re.search(r'\b(?=[A-Z0-9-]{6,}\b)[A-Z]{1,6}\d[A-Z0-9-]+\b', text, re.I)):
+        specified.add(None)
+    return specified
+
+
+def _resistor_constraint_message(specified, requirements, checked):
+    message = 'The indicator tool chooses its series resistor automatically.'
+    if len(specified) == 1 and None not in specified:
+        ohms = next(iter(specified))
+        if (set(requirements) == NUMERIC and 4750 <= requirements['min_mv'] <= requirements['max_mv'] <= 5250):
+            limit, maximum = requirements['max_ua'], requirements['max_mv']
+            bound, _ = _resistor_bounds(maximum, ohms)
+            message = (f'At {maximum/1000:g} V, the reviewed {ohms/1000:g} kΩ ±1% part has a '
+                       f'calculated upper bound of {bound/1000:g} mA. ')
+            message += (f'This check cannot guarantee your {limit/1000:g} mA ceiling.' if bound > limit else
+                        'A specific resistor must also be retained through any later revision.')
+        elif checked and checked['resistance_ohms'] == ohms:
+            message = (f'The checked {ohms/1000:g} kΩ ±1% part has a calculated upper bound of '
+                       f'{checked["worst_current_ua"]/1000:g} mA on the previous supply range.')
+    return message + ' To keep a specified part, review it in KiCad. To allow automatic selection, start a new indicator request.'
 
 
 def _disputed_supply(text):
@@ -1198,7 +1260,10 @@ _ADD_INDICATOR = re.compile(r"\b(add|insert|create|build|design|draw|give|make|n
                             r'\b(?:indicator|(?:power[- ](?:present|on)|status|pilot)\s+light)\b', re.I)
 _EXISTING_PART = re.compile(r'(?:\b(?:existing|selected|original|fitted|this|that|my|our)\s+'
                             r'(?:part|component|resistor|indicator|circuit|one)|\bthe (?:part|component|resistor))'
-                            r'\b(?!\s+data\s*sheet\b)', re.I)
+                            r'\b(?!\s+data\s*sheet\b)|'
+                            r'\b(?:the|an existing)\s+(?:(?:red|power|DC)\s+)*(?:indicator|LED|circuit)\s+'
+                            r'(?:(?:that|which|is|already|currently)\s+)*(?:on (?:the |this )?(?:sheet|schematic)|'
+                            r'(?:we|I|you)\s+(?:(?:just|already|previously)\s+)?(?:added|placed|applied|inserted))\b', re.I)
 _INSPECTION_ONLY = re.compile(
     r'\bread[- ]only(?=\s*[,;:.!?]|\s*$|\s+(?:please|inspection|mode|request)\b)|'
     r'\b(?:inspection only|(?:just|only) (?:read|inspect) (?:it|this|the (?:sheet|design))|'
@@ -1210,8 +1275,19 @@ _INSPECTION_ONLY = re.compile(
     r'(?:circuits?|indicators?|additions?|parts?|components?|changes|edits)(?=\s*[,;.!?]|\s*$)', re.I)
 
 
-def _has_indicator_scope(action, facts, prior_op, pending):
-    """A selected fitted part supplies read access only. An addition needs an independent request."""
+def _explicit_indicator_addition(action):
+    addition = _ADD_INDICATOR.search(action)
+    if addition and not re.search(r"\b(?:not|never|avoid|don['’]t|instead of|rather than)\b[^,.;!?]*$",
+                                  action[:addition.start()], re.I):
+        indefinite = re.search(r'\b(?:a|an|new|another|separate|additional|second)\b', addition[2], re.I)
+        if indefinite or (addition[1].lower() in ('add', 'insert', 'create', 'build', 'design', 'draw')
+                          and not re.search(r'\b(?:the|this|that|my|our|existing|fitted)\b', addition[2], re.I)):
+            return addition
+    return None
+
+
+def _has_indicator_scope(action, facts, prior_op, pending, *, current_question=False):
+    """An insertion on an occupied sheet needs an independent addition or its current review."""
     if (_PART_REFERENCE.search(action) or _EXISTING_PART.search(action) or re.search(
             r'\b(?:change|replace|modify|swap|rewire|remove|reuse)'
             r'\s+(?:it|this|that|(?:\w+\s+){0,3}(?:part|component|resistor))\b|\bits (?:resistance|value)\b',
@@ -1222,18 +1298,13 @@ def _has_indicator_scope(action, facts, prior_op, pending):
                  r'|\b(?:not|don.t|never|avoid|without)\s*(?:[,;.!?]|$)',
                  action, re.I):
         return False
-    addition = _ADD_INDICATOR.search(action)
-    if addition and re.search(r"\b(?:not|never|avoid|don['’]t|instead of|rather than)\b[^,.;!?]*$",
-                              action[:addition.start()], re.I):
-        return False
-    if addition and (addition[1].lower() in ('add', 'insert', 'create', 'build', 'design', 'draw')
-                     or re.search(r'\b(?:a|an|new|another|separate|additional|second)\b', addition[2], re.I)):
-        return True
+    if _ADD_INDICATOR.search(action):
+        return bool(_explicit_indicator_addition(action))
     if prior_op != INDICATOR:
         return False
     checked = facts.get('reviewed_previous_preview', {}).get('status') == 'checked_preview'
     if pending in ('current_limit', 'supply_range'):
-        return True
+        return current_question
     revises_checked = re.search(r'\b(?:revise|tighten|reduce|increase|raise|lower|set|change|switch|use|limit|cap)\b',
                                 action, re.I)
     return bool(checked and revises_checked and (_CURRENT.search(action) or _VOLTAGE.search(action)))
@@ -1492,7 +1563,11 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         raise IntentError('Selected resistor inspection takes no arguments.')
     if op == HANDOFF and args:
         raise IntentError('The PCB transfer inspection takes no arguments.')
-    check_subject = resistor_offered or _PART_REFERENCE.search(indicator_action) or _EXISTING_PART.search(indicator_action)
+    counts = facts.get('object_counts', {})
+    check_subject = (counts.get('symbols') != 0 or counts.get('wires') != 0 or resistor_offered
+                     or _PART_REFERENCE.search(indicator_action) or _EXISTING_PART.search(indicator_action))
+    missing_addition = (indicator_turn and check_subject and not _has_indicator_scope(
+        indicator_action, facts, prior_op, prior_pending, current_question=context.get('current_indicator_question') is True))
     disputed_supply = (INDICATOR in facts['offered'] and (indicator_turn or prior_op == INDICATOR)
                        and _disputed_supply(text))
     if width_issue:
@@ -1528,12 +1603,12 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         status, pending, op, req = 'unsupported', 'operation', prior_op, dict(prior)
         summary = ('Move the symbol body and edit its wires in KiCad’s Schematic Editor. '
                    'Use Resistor details here to check its marked value and pin connections.')
-    elif indicator_turn and check_subject and not _has_indicator_scope(indicator_action, facts, prior_op, prior_pending):
+    elif missing_addition:
         op, req = prior_op, dict(prior)
         status, pending = 'clarification', 'intent'
         subject = f"{facts['selection']['name']} is selected. " if resistor_offered else ''
         summary = (subject + 'To change an existing part, open its Symbol Properties in KiCad. '
-                   'Select a resistor to inspect it here, or ask for a separate indicator with its own resistor.')
+                   'Select a resistor to inspect it here. To add a separate indicator, give its supply range and current ceiling.')
     elif ((resistor_question and op in (INDICATOR, SCH_MOVE))
             or (resistor_question and op == HANDOFF and not re.search(r'\b(?:candidate|preview|proposed)\b', text, re.I))
             or (op == RESISTOR_INFO and (not resistor_question or _REQUESTS_EDIT.search(text)
@@ -1804,6 +1879,11 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
     elif indicator_turn and _INDICATOR_INCOMPATIBLE.search(text):
         op, req, status, pending, params, command = INDICATOR, {}, 'clarification', 'indicator_scope', {}, None
         summary = 'This tool offers a red, constant positive-DC indicator with two reviewed resistor choices. Can those fixed features meet your requirement?'
+    elif indicator_turn and not missing_addition and (specified := _specified_resistors(text)):
+        confirmed = req if op == INDICATOR and status in ('proposed', 'unsupported') else {}
+        summary = _resistor_constraint_message(specified, confirmed,
+                                               facts.get('reviewed_previous_preview') if checked_indicator else None)
+        op, req, status, pending, params, command = INDICATOR, dict(prior), 'clarification', 'indicator_scope', {}, None
     if prior_pending in ('indicator_scope', 'electrical', 'verification',
                          'protection', 'conflicting_requirements') and status == 'proposed':
         pending = prior_pending

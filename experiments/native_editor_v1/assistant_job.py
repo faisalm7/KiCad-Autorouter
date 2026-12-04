@@ -145,7 +145,7 @@ def reviewed_resistor(session, link, previous, identity, files, document, captur
         raise native_action.SelectionRefusal(RESISTOR_MISMATCH) from None
 
 
-def previous_review(session, link, identity, pins, *, read_handoff=None):
+def previous_review(session, link, identity, pins, *, read_handoff=None, context=None):
     """Recover the real model turn and, when present, its checked engineering result."""
     if (type(link) is not dict or set(link) - {'reply_to_question'} not in
             ({'job','sha256'},{'job','sha256','engineering'}) or link.get('reply_to_question', True) is not True):
@@ -156,29 +156,42 @@ def previous_review(session, link, identity, pins, *, read_handoff=None):
     pins[turn_file] = (64*1024,turn_link['sha256'])
     decision = turn['decision']
     conversation = decision['conversation']
-    question = (decision['status'] == 'clarification'
-                and decision['operation'] == native_intent.INDICATOR and conversation['pending_reason'] == 'current_limit')
-    if 'engineering' not in link and not question:
+    indicator = decision['operation'] == native_intent.INDICATOR
+    proposal = indicator and decision['status'] == 'proposed'
+    pending = conversation['pending_reason']
+    question = indicator and decision['status'] == 'clarification' and pending in ('current_limit', 'supply_range')
+    if 'engineering' not in link and not (proposal or question):
         return conversation, None, False
 
     try:
         raw = pinned_bytes(turn_file.parent/'request.json',MAX_JOB,turn['request_sha256'],pins,PREVIEW_MISMATCH)
         original = json.loads(raw,object_pairs_hook=provenance._strict_object)
         earlier = original['identity']
-        if (original['schema'] != SCHEMA or original['phase'] != 'send'
-                or earlier['revision_sha256'] != turn['snapshot_sha256']):
-            raise ValueError(PREVIEW_MISMATCH)
-        if 'engineering' not in link:
-            if earlier != identity:
-                # The question's supply belonged to the sheet on which it was read.
-                # An explicitly worded new ceiling cannot confirm a stale rail either.
-                conversation = dict(conversation, requirements={}, pending_reason='supply_range')
-            return conversation, None, earlier == identity and link.get('reply_to_question') is True
-        if (earlier['operation'] != native_intent.INDICATOR or decision['operation'] != earlier['operation']
-                or decision['schema'] != native_intent.SCHEMA or decision['status'] != 'proposed'
-                or decision['requires_editor_approval'] is not True):
+        if (original['schema'] != SCHEMA or original['phase'] != 'send' or earlier['operation'] != native_intent.INDICATOR
+                or earlier['revision_sha256'] != turn['snapshot_sha256'] or decision['schema'] != native_intent.SCHEMA
+                or conversation['operation'] != native_intent.INDICATOR or decision['requires_editor_approval'] is not True
+                or question and decision['command'] is not None):
             raise ValueError(PREVIEW_MISMATCH)
         pinned_bytes(turn_file.parent/'snapshot.kicad_sch',512*1024,turn['snapshot_sha256'],pins,PREVIEW_MISMATCH)
+        if 'engineering' not in link:
+            if earlier != identity:
+                # Keep the spent turn, while retiring the unconfirmed or applied circuit's requirements.
+                if question:
+                    conversation = dict(conversation, requirements={}, pending_reason='supply_range')
+                else:
+                    conversation = dict(conversation, operation=None, requirements={}, pending_reason=None)
+                return conversation, None, False
+            adjacent = question and link.get('reply_to_question') is True
+            if adjacent and context is not None:
+                counts = context['object_counts']
+                if counts['symbols'] or counts['wires']:
+                    if ('indicator_source_sha256' not in earlier or not native_intent._has_indicator_scope(
+                            native_intent._KEEP_PART.sub(' ', original['message']), context, None, None)):
+                        return conversation, None, False
+                    context['current_indicator_question'] = True
+            return conversation, None, adjacent and pending == 'current_limit'
+        if not proposal:
+            raise ValueError(PREVIEW_MISMATCH)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
         raise native_action.SelectionRefusal(PREVIEW_MISMATCH) from None
     _, preview = checked_indicator_review(session,link['engineering'],earlier,pins,decision=decision,
@@ -618,7 +631,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
         previous = None
         if previous_link is not None:
             previous, preview, answering_limit = previous_review(session,previous_link,request['identity'],evidence_pins,
-                    read_handoff=read_handoff if inspect_handoff else None)
+                    read_handoff=read_handoff if inspect_handoff else None, context=context)
             if preview is not None:
                 context['reviewed_previous_preview'] = preview
             if answering_limit:

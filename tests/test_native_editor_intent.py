@@ -25,7 +25,7 @@ def editor(kind='schematic', op=None, selection=None):
 
 class NativeIntent(unittest.TestCase):
     def setUp(self):
-        self.ctx = editor()
+        self.ctx = dict(editor(), object_counts={'symbols':0, 'wires':0})
         self.text = 'Design a red DC indicator over 4750 to 5250 mV with a 2000 µA ceiling.'
         self.args = dict(supply='4750 to 5250 mV', current='2000 µA')
 
@@ -712,9 +712,48 @@ class NativeIntent(unittest.TestCase):
         partial = native.receive(ctx, 'Add a separate indicator, with the LED below 2 mA.', 'check_indicator',
                                  {'supply':None, 'current':'2 mA'})['conversation']
         self.assertEqual((partial['operation'], partial['pending_reason']), (native.INDICATOR,'supply_range'))
-        answer = native.receive(ctx, 'The rail is 4.75 to 5.25 V.', 'check_indicator',
+        self.assertIsNone(native.receive(ctx, 'The rail is 4.75 to 5.25 V.', 'check_indicator',
+                                         {'supply':'4.75 to 5.25 V','current':None}, partial)['command'])
+        answer = native.receive(dict(ctx, current_indicator_question=True), 'The rail is 4.75 to 5.25 V.', 'check_indicator',
                                 {'supply':'4.75 to 5.25 V','current':None},partial)
         self.assertEqual(answer['command'], 'Indicator 4750 5250 2000')
+
+    def test_an_occupied_sheet_needs_a_separate_addition_or_fresh_review(self):
+        prior = self.indicator()['conversation']
+        request = 'For the indicator already on the sheet, keep the supply from 4.75 to 5.25 V and cap the current at 1.8 mA.'
+        args = {'supply':'4.75 to 5.25 V', 'current':'1.8 mA'}
+        for counts in ({'symbols':3, 'wires':7}, {'symbols':1,'wires':0}, {'symbols':0,'wires':1}, {}):
+            ctx = dict(self.ctx, object_counts=counts)
+            for msg, fields, previous in [(request, args, None), ('Lower its ceiling to 1.8 mA.',
+                    dict(args,supply=None), prior), ('Build the indicator already on the sheet. '+request, args, None)]:
+                with self.subTest(counts=counts, msg=msg):
+                    held = native.receive(ctx,msg,'check_indicator',fields,previous)
+                    self.assertEqual((held['status'],held['command'],held['parameters']), ('clarification',None,{}))
+                    self.assertIn('Symbol Properties',held['summary'])
+            separate = native.receive(ctx,'Add a second red indicator from 4.75 to 5.25 V, at most 1.8 mA.',
+                                      'check_indicator',args,prior)
+            self.assertEqual(separate['command'],'Indicator 4750 5250 1800')
+            partial = native.receive(ctx,'Add another red indicator with a 1.8 mA ceiling.',
+                                     'check_indicator',dict(args,supply=None),prior)
+            self.assertEqual((partial['requirements'],partial['command']),({'max_ua':1800},None))
+
+    def test_required_resistor_cannot_be_silently_substituted(self):
+        request = 'Add a red DC indicator on a 4.75 to 5.25 V supply with a 1.8 mA ceiling. '
+        args = {'supply':'4.75 to 5.25 V','current':'1.8 mA'}
+        for part in ('2K7', '2K70', '2.7k', '2.70 kΩ', '2700-ohm', '2700 Ω', 'CRCW06032K70FKEA'):
+            with self.subTest(part=part):
+                held = self.indicator(request + 'Use a '+part+' series resistor.',args)
+                self.assertEqual((held['command'],held['parameters'],held['conversation']['pending_reason']),
+                                 (None,{},'indicator_scope'))
+                self.assertIn('1.965 mA',held['summary'])
+                self.assertIn('1.8 mA ceiling',held['summary'])
+        for part in ('4R7','47R','3k3','our BOM resistor','RC0603FR-074K7L resistor','2.7 MΩ'):
+            held = self.indicator(request + 'Use a '+part+'.',args)
+            self.assertIsNone(held['command'])
+            self.assertNotIn('1.965 mA',held['summary'])
+            self.assertIsNone(self.indicator('Set the maximum to 1.8 mA.',dict(args,supply=None),
+                                              held['conversation'])['command'])
+        self.assertEqual(self.indicator(request+'Please choose the series resistor.',args)['parameters']['resistance_ohms'],3300)
 
     def test_checked_addition_can_be_revised_without_retargeting_the_selected_part(self):
         ctx, _ = self.selected_resistor()
@@ -1854,6 +1893,67 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertEqual(assistant_job.digest(self.document.read_bytes()),self.hashes[self.document.name])
         self.assertFalse((self.root/'assistant-ledgers').exists())
         self.assertTrue(all(not (self.jobs/f'{n:032x}'/'checked-result.json').exists() for n in (4,5,6)))
+
+    def test_changed_sheet_does_not_retarget_an_indicator_proposal_after_apply(self):
+        from tests import test_native_schematic_indicator as sheets
+
+        prep, _ = self.step('prepare', self.first)
+        original, _ = self.step('send', self.first, prep=prep)
+        applied, _ = sheets.candidate(self.board)
+        message = 'Lower its ceiling to 1.8 mA.'
+        (self.root/'controlled-replies.json').write_text(json.dumps([
+            {}, dict(tool='check_indicator', arguments=dict(supply=None, current='1.8 mA'))]))
+        options = dict(previous=original, snapshot=applied)
+        follow, packet = self.step('prepare', message, **options)
+        disclosure = json.loads(packet['disclosure'])
+        self.assertEqual(disclosure['retained_user_requirements'], {})
+        self.assertIsNone(disclosure['previous_operation'])
+        _, response = self.step('send', message, prep=follow, **options)
+        self.assertEqual((response['decision']['conversation']['turn'], response['decision']['command']), (2, None))
+        for name in ('request.json', 'snapshot.kicad_sch'):
+            retained = self.jobs/original['job']/name
+            raw = retained.read_bytes()
+            retained.write_bytes(raw + b' ')
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'earlier engineering preview'):
+                self.step('prepare', message, **options)
+            retained.write_bytes(raw)
+
+    def test_occupied_sheet_number_answers_bind_an_actual_addition_question_privately(self):
+        from tests import test_native_schematic_indicator as sheets
+
+        occupied, _ = sheets.candidate(self.board)
+        options = dict(snapshot=occupied, indicator_source='a'*64)
+        for missing, start, first_args, reply, answer_args in (
+                ('current_limit', 'Add a separate indicator for 4.75 to 5.25 V.',
+                 dict(supply='4.75 to 5.25 V', current=None), 'Set the ceiling to 1.8 mA.', dict(supply=None, current='1.8 mA')),
+                ('supply_range', 'Add a separate indicator with a current ceiling of 1.8 mA.',
+                 dict(supply=None, current='1.8 mA'), 'Use a 4.75 to 5.25 V supply.', dict(supply='4.75 to 5.25 V', current=None))):
+            with self.subTest(missing=missing):
+                (self.root/'controlled-replies.json').write_text(json.dumps([
+                    dict(tool='check_indicator', arguments=first_args), dict(tool='check_indicator', arguments=answer_args)]))
+                prep, _ = self.step('prepare', start, **options)
+                previous, question = self.step('send', start, prep=prep, **options)
+                self.assertEqual(question['decision']['conversation']['pending_reason'], missing)
+                immediate = dict(previous, reply_to_question=True)
+                for prior, pin, valid in ((immediate, 'a'*64, True), (previous, 'a'*64, False), (immediate, 'b'*64, False)):
+                    with patch.object(native, 'prepare', wraps=native.prepare) as packet:
+                        follow, result = self.step('prepare', reply, snapshot=occupied, indicator_source=pin, previous=prior)
+                    self.assertEqual(packet.call_args.args[0].get('current_indicator_question', False), valid)
+                    self.assertNotIn('current_indicator_question', result['disclosure'])
+                    if valid:
+                        _, decision = self.step('send', reply, previous=prior, prep=follow, **options)
+                        self.assertEqual(decision['decision']['command'], 'Indicator 4750 5250 1800')
+
+        # Represent an older worker that asked for current without first verifying addition scope.
+        first = 'The supply is 4.75 to 5.25 V.'
+        (self.root/'controlled-replies.json').write_text(json.dumps([
+            dict(tool='check_indicator', arguments=dict(supply='4.75 to 5.25 V', current=None))]))
+        with patch.object(native, '_has_indicator_scope', return_value=True):
+            prep, _ = self.step('prepare', first, **options)
+            older, question = self.step('send', first, prep=prep, **options)
+        self.assertEqual(question['decision']['conversation']['pending_reason'], 'current_limit')
+        with self.assertRaisesRegex(ValueError, 'current-limit question changed'):
+            self.step('prepare', '1.8 mA', previous=dict(older, reply_to_question=True), current_question=True, **options)
 
     def checked_preview(self, *, cap=2000):
         """Real plan and synthetic native reports in the installed checker's result format."""
