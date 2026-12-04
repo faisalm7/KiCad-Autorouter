@@ -1,6 +1,8 @@
 # Reproduce the native editor decision comparison
 
-The original population and scoring rules are in commit `cdc501346`. This directory is an evaluation tool. Copperpath's installed editor and production hosted client are unchanged.
+The hosted comparison is **closed**. Its 19 responses cost **$0.0147488** at the verified rates. Both providers finished their eligible cases. The Sol revision depended on a first preview that failed locally, so it received no request. No credential entry remains for this study. The two-request installed pilot still needs separate approval. [Completed results and limits](../../evidence/native-model-comparison-completed-001.json)
+
+The original population and scoring rules are in commit `cdc501346`. This directory contains the evaluation tools.
 
 ## Verify the comparison without credentials
 
@@ -25,7 +27,7 @@ python -B -m experiments.native_model_comparison.study --help
 
 Pass `controlled` to check the application using the predeclared expected tool decisions. Pass `apple` to make local inference calls with an identified open editor. Both take `--scope`, `--editor`, `--resistor`, `--app`, `--adapter` and `--output`. The first three point to the local preparation receipt, current owned editor session receipt and unsaved resistor capture receipt. The controller preserves each observed raw decision and stops on resource or transport uncertainty. On the original host the private preparation is recorded in `.runs/native-model-comparison-001/continuation.json`. The original editor sessions closed after preserving the unsaved capture and verifying both originals.
 
-Run the entire comparison and every engineering check in the project’s Python 3.11. KiCad’s bundled wx Python 3.9 can display the masked form. It rejected the native check’s strict terminal zip in the first hosted attempt. The recorded Sol decision and cost were verified independently. Its interrupted first task and unattempted dependent revision stay in the original population. The remaining segment preserves those rows before grading the independent tasks. A subsequent offline check can verify the response without making another paid call.
+Use the project’s Python 3.11 for the engineering checks. In the first hosted attempt, KiCad’s wx Python 3.9 displayed the masked form and then failed on the native check’s strict terminal comparison. The corrected coordinator preserved the interrupted Sol task and its verified cost when grading the remaining cases. The offline replay reached a preview and is recorded separately from the live study. [Original interruption and replay](../../evidence/native-model-comparison-followup-001.json)
 
 For a completed profile report, run `python -m experiments.native_model_comparison.summary path/to/results.json`. You can pass several reports. The output keeps raw choices, application outcomes, unserved turns and checked previews separate. Each preview time includes the preceding measured turns for that task. Setup, gaps between runs and operator time require separate observations. API cost per completed task includes failed attempts and stays unknown when any bill is unresolved or no task succeeded. Use the private ledger to account for any interrupted segment before producing a final hosted profile.
 

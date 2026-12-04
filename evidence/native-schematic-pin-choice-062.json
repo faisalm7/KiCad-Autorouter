@@ -1,0 +1,74 @@
+{
+  "conversation": {
+    "checked_reply_sha256": "a04f4e8b68d69f713c38526e8a83e4071df1effcf22b4f5e39f79685bdc5bc18",
+    "click_to_location_seconds": 0.116,
+    "earlier_pin_chooser_retired": true,
+    "extra_stock_reads_for_the_followup": 0,
+    "focused_action": "Show on schematic",
+    "full_open_to_close_seconds": 11.621,
+    "method": "Separate session on the same installed build. One constructed tool choice.",
+    "named_target": "J1 pin 1",
+    "operator_design_corrections": 0,
+    "ordinary_read_seconds": 1.513,
+    "question": "Which end of this resistor is wired to J1?",
+    "question_including_local_consent_seconds": 3.075,
+    "reply": "R1 pin 1 and J1 pin 1 share /VIN+.",
+    "screenshot_sha256": "f53d4d3621e43ceac9fdac8099674452733708f6b2b9a5a8aa062dd7f6497ff3",
+    "selection_and_full_live_sheet_retained": true,
+    "stock_reads": 1
+  },
+  "date": "2026-12-03",
+  "input": "Previously studied owned, fully wired flat indicator sheet with R1, J1 and D1. KiCad 10.0.8 on Apple silicon. Both installed sessions ran at 1160 \u00d7 720 points.",
+  "installed_edition_sha256": "c0b676bd15ef69584a82179f536811fa1e08a631cdc7676311c63013eba82b57",
+  "installed_payload_files_checked": 42,
+  "limits": "No human timing, new board-family coverage or live model decision. The installed menu was exercised with two peers. Bounds, malformed markers and unavailable targets also have targeted offline checks. The live two-turn hosted indicator pilot still requires separate approval.",
+  "model_cost_usd": 0,
+  "ordinary": {
+    "action_sequence": [
+      "Open the saved sheet",
+      "Select R1",
+      "Choose Resistor details",
+      "Open the chooser and press Escape",
+      "Open the chooser and select D1 pin 2",
+      "Open it again and select J1 pin 1",
+      "Clear the selection",
+      "Close the editor"
+    ],
+    "automatic_destination": false,
+    "clearing_selection_retired_actions": true,
+    "editor_remained_clean": true,
+    "escaped_with_original_reading": true,
+    "extra_engineering_checks_for_navigation": 0,
+    "full_open_to_close_seconds": 11.39,
+    "method": "Finder-launched installed editor. Ask AI off and no controlled input file.",
+    "native_undo_redo_state": "Both disabled before and after both choices.",
+    "observed_menu": [
+      "R1 pin 1 \u2192 J1 pin 1",
+      "R1 pin 2 \u2192 D1 pin 2"
+    ],
+    "open_and_cancel_seconds": 0.801,
+    "open_choose_and_locate_seconds": {
+      "D1 pin 2": 0.605,
+      "J1 pin 1": 0.672
+    },
+    "operator_design_corrections": 0,
+    "reading_sha256": "b1e754b6fb998fa37a6f330033a26cabde8ea895f46f560721357ea3723d5278",
+    "screenshots_sha256": {
+      "connector": "3f2680ab1d76f2f39d2c8347819f1da3154200e3634d4493af6d93c3f55100a7",
+      "diode": "8bd96de39fd876f57cb7a439f35b45cea9bc3f54db14e850bf6cc6d8c0d04f2f"
+    },
+    "source_and_private_working_files_unchanged": true,
+    "source_selection": "R1 throughout both choices",
+    "stock_read_seconds": 1.457,
+    "stock_reads": 1
+  },
+  "original_study_or_pilot_attempts": 0,
+  "preserved_hosted_pilot_edition_sha256": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61",
+  "schema": "copperpath.native-schematic-pin-choice/1",
+  "signed_editor_modules_sha256": {
+    "eeschema": "0b9333b0a9f6840c8adefa0c93c5c5e7d5106c9a3360e39a1c96cea18e5dbf96",
+    "pcbnew": "0da121ffd71117157129bdfa2ba40ca7c637b2be851a34099309bbf746919867"
+  },
+  "source_commit": "0c9950d99ce10a9b8ff3144e7c71dd78ae138abe",
+  "support": "A single definite peer keeps Show on schematic. Two to eight fully resolved peers can be chosen in the ordinary reading. Incomplete or oversized lists retain the factual reading without a pin chooser."
+}
