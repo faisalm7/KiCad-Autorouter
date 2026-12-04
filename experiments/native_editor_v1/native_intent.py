@@ -2001,8 +2001,7 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
                            f'{req["max_mv"]/1000:g} V DC, limited to {req["max_ua"]/1000:g} mA.')
                 if checked_indicator and electrical_args['supply'] is None and prior['max_ua'] != req['max_ua']:
                     summary = (f'Change the current ceiling from {prior["max_ua"]/1000:g} to {req["max_ua"]/1000:g} mA. '
-                               f'Keep the checked {req["min_mv"]/1000:g}–{req["max_mv"]/1000:g} V supply. '
-                               f'The proposed resistor is {choice["resistance_ohms"]/1000:g} kΩ.')
+                               f'Keep the checked {req["min_mv"]/1000:g}–{req["max_mv"]/1000:g} V supply.')
     elif op == HANDOFF:
         if prior_op != INDICATOR or prior_pending is not None:
             raise IntentError('Review a checked schematic indicator before asking about PCB transfer.')

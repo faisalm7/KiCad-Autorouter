@@ -1,0 +1,207 @@
+{
+  "schema": 1,
+  "task": "Clarify the supply for the open sheet, revise the current ceiling, then apply and save in native KiCad.",
+  "edition": {
+    "type": "Signed development schematic module and two staged source files with the frozen qualification edition’s installed libraries, broker, Python and stock checker.",
+    "version": "KiCad 10.0.8, Apple silicon",
+    "source_commit": "6044903359f52ad78d1db71b86644bf8020cdd1a",
+    "source_files_sha256": {
+      "experiments/native_editor_v1/native_intent.py": "59a4a92354c823a49237d8e8282f6cb4e56921df970f9331a6e029141e177603",
+      "experiments/native_editor_v1/assistant_job.py": "fe59bc8ab2672113aa4a952e3d71a286af4171be50f674557a313e028fc0d4d7"
+    },
+    "base_host_sha256": "77645198811b96aa85c5b6f3377d7970e8937b43eab8557cce6ec38c3e5e95d5",
+    "base_edition_sha256": "ae756614e6ef85ea70f8b80707498a506fa0c2f7ba4dc34eb6925cc4063ff88a",
+    "mapped_schematic_module_sha256": "384ae13e6bdc217c460b6adeb99189ab190b9009670b476c0b7746aac5d1604f",
+    "sealed_stage_sha256": "cfd1199c54c4f4abbb0fe98632ff8ab0bd78e8a160887cda6adec8dea536f901"
+  },
+  "decisions": {
+    "initial": {
+      "request": "My other board uses a 4.8 to 5.2 V supply. Add a red DC indicator on this sheet with a 2 mA maximum.",
+      "source": "controlled test decision",
+      "question": "Controlled reply · Your message mentions another design. Which minimum and maximum positive DC supply voltages should this indicator use? Reply with both voltage limits, or a voltage and its tolerance, to check it locally.",
+      "requirements": {
+        "max_ua": 2000
+      },
+      "apply_available": false
+    },
+    "answer": {
+      "request": "5 V ±5%",
+      "source": "local answer in Copperpath",
+      "limits": {
+        "max_mv": 5250,
+        "max_ua": 2000,
+        "min_mv": 4750
+      },
+      "electrical": {
+        "resistance_ohms": 2700,
+        "resistor_mpn": "CRCW06032K70FKEA",
+        "worst_current_ua": 1965,
+        "worst_resistor_power_uw": 10312
+      },
+      "metrics": {
+        "cost_nano_usd": 0,
+        "request_count": 0,
+        "transport": "local"
+      }
+    },
+    "revision": {
+      "request": "Keep that supply and pinout. Lower the maximum current to 1.8 mA.",
+      "source": "controlled test decision",
+      "requirement_sources": {
+        "max_mv": {
+          "source": "checked_native_preview",
+          "source_sha256": "d911e2be3ff1e6d10234c695e108b889014271df4aed630891152e197273f841",
+          "value": 5250
+        },
+        "max_ua": {
+          "source": "current_request",
+          "source_sha256": "6ff0608e2f43bfa2cd78a14fc9a6244230471a87d92616705c3696802de42744",
+          "value": 1800
+        },
+        "min_mv": {
+          "source": "checked_native_preview",
+          "source_sha256": "d911e2be3ff1e6d10234c695e108b889014271df4aed630891152e197273f841",
+          "value": 4750
+        }
+      },
+      "electrical": {
+        "resistance_ohms": 3300,
+        "resistor_mpn": "CRCW06033K30FKEA",
+        "worst_current_ua": 1607,
+        "worst_resistor_power_uw": 8437
+      },
+      "metrics": {
+        "cost_nano_usd": 0,
+        "request_count": 0,
+        "transport": "controlled"
+      }
+    }
+  },
+  "delivery": {
+    "opening_sha256": "d6f89b915534d5444d88970d187af7beab789def70b933b9ffe69fd7bad60387",
+    "live_with_unrelated_title_sha256": "0490856d96eb9efd355a4904e4122e8b7c96cfcfb0a88e4244e52aa560f54e99",
+    "checked_candidate_sha256": "e8d1736c87170e406b4ec3132c4efde6a92c7369d28352edab3dcaa258cc6fe8",
+    "applied_sha256": "e8d1736c87170e406b4ec3132c4efde6a92c7369d28352edab3dcaa258cc6fe8",
+    "undo_sha256": "0490856d96eb9efd355a4904e4122e8b7c96cfcfb0a88e4244e52aa560f54e99",
+    "redo_sha256": "e8d1736c87170e406b4ec3132c4efde6a92c7369d28352edab3dcaa258cc6fe8",
+    "separately_saved_sheet_sha256": "e8d1736c87170e406b4ec3132c4efde6a92c7369d28352edab3dcaa258cc6fe8",
+    "readback_before_close_sha256": "e8d1736c87170e406b4ec3132c4efde6a92c7369d28352edab3dcaa258cc6fe8",
+    "source_project_pins_preserved": true,
+    "unrelated_edit": {
+      "kind": "title",
+      "live_before": "Retain this unsaved assembly note",
+      "only_user_change_since_open": "sheet title",
+      "opening_sheet_sha256": "d6f89b915534d5444d88970d187af7beab789def70b933b9ffe69fd7bad60387",
+      "original": null,
+      "saved": "Retain this unsaved assembly note"
+    },
+    "stock_reports_sha256": {
+      "erc": "2c96e8b86405f64bc11a814b2483fa6349b353403014643b3b236edbf89f0427",
+      "netlist": "593560d8145760a4c3dc901541942cf15f0e7b005db098770da8dd90c8cdf8a7"
+    },
+    "stock_tools_sha256": {
+      "_eeschema.kiface": "0bb15e8595a5e5730b051fb29e976d5617562db1c9ca2b8c964777b6eca7625f",
+      "kicad-cli": "91c839356ea59f531a61bcfeb21cec23afa3361cb6471ed42cebb2d85aa24c4d"
+    },
+    "net_pin_pairs": {
+      "/LED_A": [
+        [
+          "D1",
+          "2"
+        ],
+        [
+          "R1",
+          "2"
+        ]
+      ],
+      "/RETURN": [
+        [
+          "D1",
+          "1"
+        ],
+        [
+          "J1",
+          "2"
+        ]
+      ],
+      "/VIN+": [
+        [
+          "J1",
+          "1"
+        ],
+        [
+          "R1",
+          "1"
+        ]
+      ]
+    },
+    "findings": "3 nets · 6 terminals · 0 errors · 0 warnings · 0 exclusions · 4 ERC checks disabled in project",
+    "installed_worker_jobs": 7
+  },
+  "observed_use": {
+    "window_points": [
+      1160.0,
+      720.0
+    ],
+    "native_preview_image_sha256": "40731012ea98e308eddef93331eafc43cdb4b450cc7fc4f374397162f76060d2",
+    "task_interactions": {
+      "task_interactions": {
+        "enter_and_send_messages": 6,
+        "open_two_sharing_reviews_and_confirm_two_offline_decisions": 4,
+        "apply": 1,
+        "undo_redo": 2,
+        "publish_and_choose_prepared_directory": 5
+      },
+      "method": "Observed controls and field entries. The five delivery actions were Save project copy, Go to Folder, entering a prepared destination, confirming it and Open. The count groups a menu selection or shortcut as one interaction.",
+      "separate_test_setup": {
+        "unrelated_title_edit": 3,
+        "enable_offline_test_mode": 1
+      },
+      "test_only": "Independent snapshots, build verification, automation identity checks and editor shutdown are outside the 18 task interactions.",
+      "electrical_corrections": 0,
+      "clarification_answers": 1,
+      "intentional_constraint_revisions": 1,
+      "human_cleanup": "Not measured."
+    },
+    "open_to_independent_readback_seconds": 45.619,
+    "active_stage_seconds": {
+      "opening": 0.1957,
+      "title": 2.084,
+      "question": 2.4686,
+      "answer": 9.0903,
+      "revision": 9.8601,
+      "apply": 0.3791,
+      "undo": 0.578,
+      "redo": 0.9452,
+      "deliver": 5.1788,
+      "independent": 4.3248
+    },
+    "active_total_seconds": 35.1046,
+    "opening_admission_passed": true,
+    "usable": "The request, retained supply, changed current, checked circuit and Add indicator were visible beside the schematic. The supply answer led directly to the first checked preview.",
+    "friction": "At 1160 × 720 the revised calculation and board-transfer guidance formed a dense paragraph. The 3.3 kΩ resistor appeared twice in adjacent sentences. A separate-project export still required a folder picker."
+  },
+  "hosted_requests": 0,
+  "cost_usd": 0,
+  "limits": [
+    "This walkthrough used two controlled decisions, one local supply answer and actual native engineering. A live model has yet to complete both decisions in the approved installed pilot.",
+    "The subsequent existing-power-net safeguard was developed after this staged edition. Its source checks are recorded separately.",
+    "The output is a checked schematic on an owned example. A PCB outline, connector position and physical performance still require design decisions and validation."
+  ],
+  "subsequent_review_text": {
+    "source_pins": {
+      "assistant_job.py": "e6921f042feb44702dfac3ed608ed2c9ef0ac4a4ab97c90bf93c80cf6dd50f8c",
+      "native_intent.py": "fc243de5123a001b63b214bad63f504fd921e9167bf3311235255d43b15e0b2e",
+      "schematic_indicator.py": "67530ae1176aa5e707a6bff3e82e66e9c8b0897ac65413c5eeaf0b1569d8ccc7"
+    },
+    "checked_engineering_sha256": "e3b3c2d7a05c3d80d648949f95f9d4ed6d254bf684a76bd38bb990b4263b560d",
+    "previous_screen_sha256": "40731012ea98e308eddef93331eafc43cdb4b450cc7fc4f374397162f76060d2",
+    "intent": "Change the current ceiling from 2 to 1.8 mA. Keep the checked 4.75–5.25 V supply.",
+    "checked": "R1 in the preview is 3.3 kΩ ±1%. The calculated upper bound is 1.607 mA, at least 193 µA below your 1.8 mA limit.",
+    "connections": "New power connector J1 has pin 1 on /VIN+ (positive) and pin 2 on /RETURN (return).\n3 nets · 6 terminals · 0 errors · 0 warnings · 0 exclusions · 4 ERC checks disabled in project",
+    "value_mentions_before": 2,
+    "value_mentions_after": 1,
+    "stage": "Replayed the actual request, previous conversation, separate native preview and stock reports using the current source. Updated text awaits on-screen verification.",
+    "verification": "119 focused checks passed in 4.159 seconds. A replay reread the captured request, the preceding native preview, and the successful stock netlist and ERC reports for both source and candidate."
+  }
+}

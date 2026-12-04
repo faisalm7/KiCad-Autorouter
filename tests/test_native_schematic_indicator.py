@@ -653,6 +653,7 @@ assert len(parts) == 6 and len(nets) == 4 and len(pins) == 8 and not extra
                 self.assertIn(f'New power connector {j} has pin 1 on /{positive} (positive) '
                               f'and pin 2 on /{ground} (return).', findings['summary'])
                 self.assertEqual('separate from the original sheet nets' in findings['summary'], bool(existing))
+                self.assertTrue(findings['summary'].splitlines()[1].startswith(f'{len(after["graph"])} nets'))
                 self.assertIn('0 errors · 0 warnings · 0 exclusions', findings['summary'])
                 self.assertIn('No ERC findings.', findings['details'])
 

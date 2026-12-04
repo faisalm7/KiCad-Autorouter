@@ -981,7 +981,11 @@ class NativeIntent(unittest.TestCase):
         result = native.receive(ctx, question, native.REVISE_CURRENT, fields, first)
         self.assertEqual(result['command'], 'Indicator 4750 5250 1800')
         self.assertIn('from 2 to 1.8 mA', result['summary'])
-        self.assertIn('3.3 kΩ', result['summary'])
+        self.assertIn('4.75–5.25 V', result['summary'])
+        self.assertEqual(result['parameters']['resistance_ohms'], 3300)
+        checked = native.indicator_current_summary(result['requirements'], result['parameters'], reference='R1')
+        self.assertIn('3.3 kΩ', checked)
+        self.assertEqual((result['summary'] + '\n' + checked).count('3.3 kΩ'), 1)
         self.assertTrue(result['requires_editor_approval'])
         for args in [dict(fields,supply=None), {'current':None}, {'current':'0.8 mA'},
                      {'current':'Red Kingbright APT1608SURCK'}]:

@@ -867,7 +867,7 @@ def verify_native(before, after, plan):
     power = f'New power connector {j} has pin 1 on {p} (positive) and pin 2 on {g} (return).'
     if before['graph']:
         power += ' Both nets are separate from the original sheet nets.'
-    return {**findings, 'summary': f'{power} {findings["summary"]}'}
+    return {**findings, 'summary': f'{power}\n{findings["summary"]}'}
 
 
 def check_indicator(job, config, document, cli, lane, block_path):
@@ -946,7 +946,7 @@ def check_indicator(job, config, document, cli, lane, block_path):
                 for ref, part in handoff['parts'].items()) + '\n' + handoff['guidance']
         connector, resistor, led = plan['refs']
         calculation = native_intent.indicator_current_summary(plan, electrical, reference=resistor)
-        summary = f'{calculation} {findings["summary"]}.\n'
+        summary = f'{calculation}\n{findings["summary"]}.\n'
         details = (f'The verified path runs from {connector} pin 1 through {resistor} to {led} anode pin 2. '
                    f'{led} cathode pin 1 returns to {connector} pin 2. '
                    'KiCad verified the six terminal assignments.\n'
