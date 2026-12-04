@@ -1,5 +1,7 @@
 # Current state
 
+**Indicator requests on an existing design.** In the installed editor, a request to change the circuit already on the sheet now directs the operator to Symbol Properties. A request specifying a 2K7 part and a 1.8 mA limit reports the reviewed part’s 1.965 mA upper bound at 5.25 V. Both controlled conversations preserved the entire sheet and native history. The positive control for adding a second circuit while explicitly protecting the first exposed a separate refusal. [Installed checks](evidence/native-indicator-scope-063.json)
+
 **Find a connected pin on the open schematic.** Select a standard resistor, choose **Resistor details**, then **Choose a connected pin…**. On the fully wired example, one 1.46-second stock reading supported both D1 pin 2 and J1 pin 1. Switching targets kept R1 selected. Escape dismissed the menu. The full installed walkthrough took 11.39 seconds with AI off. A controlled question naming J1 replaced the chooser with **Show on schematic** for that pin. [Installed choices and conversation](evidence/native-schematic-pin-choice-062.json)
 
 On the partly wired example, the single-peer shortcut pointed to D1 pin 2 while preserving an unrelated unsaved page title and its native Undo entry. [Canvas and history check](evidence/native-schematic-pin-locate-060.json) · [Checked pin question](evidence/native-resistor-peer-followup-059.json)
