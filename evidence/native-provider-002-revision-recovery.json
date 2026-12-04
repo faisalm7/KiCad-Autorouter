@@ -1,0 +1,63 @@
+{
+  "study": "native-provider-evaluation-002",
+  "role": "installed controlled responses and ordinary recovery",
+  "edition": "4c17514c97954a83166c21a992f123fe1711b6ec3e0cfb04b3a1dedffea557fe",
+  "opening_was_owned": true,
+  "first_preview": {
+    "min_mv": 4750,
+    "max_mv": 5250,
+    "max_ua": 2000,
+    "resistance_ohms": 2700,
+    "upper_ua": 1965,
+    "checked_job_sha256": "c30a7518af5d63b68af5a871b301d005635fb8c4d7e4a7af74510ae08bc3ebe6"
+  },
+  "controlled_revision": {
+    "prompt": "Same rail and pinout. Tighten the ceiling to 1.8 mA, please.",
+    "original_tool": "revise_indicator_current",
+    "model_inference": false,
+    "outcome": "redundant supply clarification",
+    "design_edit": false,
+    "checked_result_sha256": "2a3d90a05adcc9b366ed9dd9dc58d00ef64a2f05a22142e4fa348c03e1c21307"
+  },
+  "recovery": {
+    "input_via": "ordinary Indicator dialog",
+    "operator_requirement_corrections": 1,
+    "manual_symbol_or_wire_edits": 0,
+    "human_effort": "unmeasured",
+    "native_preview_seconds": 4.509021,
+    "resistance_ohms": 3300,
+    "current_limit_ua": 1800,
+    "upper_ua": 1607
+  },
+  "ordinary_cancel_preserved_whole_sheet": true,
+  "explicit_apply": true,
+  "whole_sheet_undo": true,
+  "whole_sheet_redo": true,
+  "unrelated_unsaved_title_survived": true,
+  "saved_source_unchanged": true,
+  "fresh_stock_kicad": true,
+  "saved_sha256": "e8d1736c87170e406b4ec3132c4efde6a92c7369d28352edab3dcaa258cc6fe8",
+  "added_items": 16,
+  "nets": 3,
+  "terminal_count": 6,
+  "erc_errors": 0,
+  "erc_warnings": 0,
+  "erc_ignored": [
+    "footprint_filter",
+    "four_way_junction",
+    "single_global_label",
+    "simulation_model_issue"
+  ],
+  "setup_through_independent_readback_seconds": 256.133,
+  "timing_note": "Includes operator investigation after the refusal. Automated inputs are reported separately from human effort.",
+  "recorded_ui_events_before_readback": 25,
+  "screen_sizes": [
+    [
+      1160,
+      720
+    ]
+  ],
+  "provider_attempts": 0,
+  "model_cost_usd": 0,
+  "independent_readback_sha256": "6104950745f395777e4f9a60b10ec9dc8bba91815f54b5e7bce02477be1cf4c6"
+}

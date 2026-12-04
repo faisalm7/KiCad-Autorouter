@@ -11,6 +11,23 @@ from experiments.native_editor_v1 import native_examples as examples
 
 
 class NativeExampleEntry(unittest.TestCase):
+    def test_recording_sheet_state_requires_an_isolated_saved_schematic(self):
+        from experiments.native_editor_v1 import installed_entry as entry
+        with tempfile.TemporaryDirectory() as temp, patch.object(entry, 'verify_startup') as startup:
+            sheet = Path(temp).resolve() / 'Trial.kicad_sch'
+            cases = ((sheet, ()), (None, (sheet.parent,)), (sheet.with_suffix('.kicad_pcb'), (sheet.parent,)))
+            for selection, denied in cases:
+                with self.subTest(selection=selection, denied=denied), patch.object(entry, 'qualification_roots', return_value=denied):
+                    with self.assertRaisesRegex(ValueError, 'isolated qualification run on a saved schematic'):
+                        entry.start(selection, trial_readback=True)
+            startup.assert_not_called()
+        with patch.object(entry, 'start') as start, patch.object(sys, 'argv', ['entry', str(sheet)]):
+            self.assertEqual(entry.main(), 0)
+            start.assert_called_once_with(sheet, blank=False, controlled_replies=None, trial_readback=False)
+        with patch.object(entry, 'start') as start, patch.object(sys, 'argv', ['entry', '--record-trial-states', str(sheet)]):
+            self.assertEqual(entry.main(), 0)
+            start.assert_called_once_with(sheet, blank=False, controlled_replies=None, trial_readback=True)
+
     def test_schematic_only_project_dispatch_and_competing_board_entries(self):
         from experiments.native_editor_v1 import installed_entry as entry
         with tempfile.TemporaryDirectory() as temp:

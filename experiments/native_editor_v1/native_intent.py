@@ -464,9 +464,10 @@ def prepare(context, text, previous=None, *, model=hosted_profiles.SOL):
     checked_current = _has_checked_indicator(facts, prior_op, req, pending)
     # A request can carry user-stated limits across revisions. A reference to an
     # earlier verification needs a current result before we offer paid consent.
-    if (INDICATOR in facts['offered'] and not checked_current and _refers_to_checked_supply(text)
-            and not _VOLTAGE.search(text)
-            and any(role == 'upper' for _, role in _current_bounds(text, revising=True))):
+    if (INDICATOR in facts['offered'] and not checked_current
+            and ((_CURRENT.search(text) and _holds_checked_design(text))
+                 or (_refers_to_checked_supply(text) and not _VOLTAGE.search(text)
+                     and any(role == 'upper' for _, role in _current_bounds(text, revising=True))))):
         raise ContextChanged(_SUPPLY_RECHECK)
     if INDICATOR in facts['offered'] and _has_indicator_scope(_indicator_target_request(text), facts, prior_op, pending,
                                                              current_question=context.get('current_indicator_question') is True):
@@ -536,6 +537,21 @@ _PRESERVE_SUPPLY = re.compile(
     + _SUPPLY + r'|(?:leave|keep) ' + _SUPPLY + r' (?:alone|unchanged|untouched|as (?:it )?is|the same|fixed)'
     + r'|(?:keep|retain|preserve) ' + _SUPPLY + r'(?: (?:limits|bounds))?(?: (?:we (?:checked|reviewed)|as before))?)'
     r'(?=\s*[,;.!?\n]|\s*$|\s+and\s+(?:(?:' + _REVISION_VERBS + r')\b|(?:never|do not|don[’\']t) exceed))', re.I)
+_PINOUT = r'(?:connector\s+)?(?:pin[- ]?out|pin\s+(?:assignments|mapping))'
+_INDICATOR_PROPERTY = rf'(?:{_SUPPLY}|(?:(?:the|its|same|existing|original|checked|previous)\s+)*{_PINOUT})'
+_INDICATOR_PROPERTIES = rf'{_INDICATOR_PROPERTY}(?:\s+and\s+{_INDICATOR_PROPERTY})?'
+_UNCHANGED = r'(?:unchanged|untouched|as before|as (?:it is|they are)|the same|fixed)'
+# Match whole preservation clauses. An exception, a new pin assignment or an extra
+# instruction must stay in the request for the current-only check to refuse.
+_CHECKED_RETENTION = re.compile(
+    r'(?:^|(?<=[,;.!?\n])|\b(?:and|but)\s+)\s*(?:please\s+)?(?:'
+    rf'(?P<same>same)\s+{_INDICATOR_PROPERTIES}|'
+    rf'(?:keep|retain|preserve)\s+{_INDICATOR_PROPERTIES}(?:\s+{_UNCHANGED})?|'
+    rf'leave\s+{_INDICATOR_PROPERTIES}\s+{_UNCHANGED}|'
+    rf"(?:do not|don['’]t|never)\s+(?:change|alter)\s+{_INDICATOR_PROPERTY}"
+    rf'(?:\s+(?:and|or)\s+{_INDICATOR_PROPERTY})?)'
+    rf'(?=\s*(?:$|[,;.!\n])|\s+and\s+(?:{_REVISION_VERBS})\b)', re.I)
+_TRAILING_COURTESY = re.compile(r'(?:,\s*|\s+)(?:please|thanks|thank you)(?=\s*[.!?]?\s*$)', re.I)
 _REQUEST_REVISION = re.compile(
     r"^[\s,]*(?:please\s+)?(?:and\s+)?(?:for (?:this|that|the) (?:checked |current )?(?:proposal|preview),\s*)?"
     r"(?:(?:can|could|would) you\s+)?(?:please\s+|just\s+)?(?:(?:" + _REVISION_VERBS + r")\b|"
@@ -662,7 +678,7 @@ def _disputed_supply(text):
     """A quoted rating or withdrawn rail cannot establish the present operating range."""
     # Keep the endpoints together when a range uses "and". Evaluate denials about
     # current in their own clause, and leave explicit instructions to keep the rail intact.
-    stated = _PRESERVE_SUPPLY.sub(' ', text)
+    stated = _PRESERVE_SUPPLY.sub(' ', _CHECKED_RETENTION.sub(' ', text))
     stated = re.sub(r"\b(?:do not|don['’]t|never) (?:change|alter|adjust) (?=" + _SUPPLY + r"\b)",
                     'keep ', stated, flags=re.I)
     stated = re.sub(_EXPLICIT_UPPER.pattern + _CURRENT_WORDS + _CURRENT.pattern,
@@ -800,7 +816,13 @@ def _indicator_evidence(field, value, text, *, checked_supply=None):
 
 
 def _protected_supply(text, prior):
-    return 'min_mv' in prior and 'max_mv' in prior and bool(_PRESERVE_SUPPLY.search(text))
+    return ('min_mv' in prior and 'max_mv' in prior and
+            (_PRESERVE_SUPPLY.search(text) is not None
+             or any(_SUPPLY_TOPIC.search(hold[0]) for hold in _CHECKED_RETENTION.finditer(text))))
+
+
+def _holds_checked_design(text):
+    return any(hold['same'] or re.search(_PINOUT, hold[0], re.I) for hold in _CHECKED_RETENTION.finditer(text))
 
 
 _SUPPLY_RECHECK = ('The earlier check is unavailable for this sheet. In Indicator, confirm the supply range and '
@@ -820,7 +842,10 @@ def _current_revision_clause(text, supply, prior, checked):
     # include surrounding words, so never erase it wholesale from the original request.
     if not checked and supply is None and _refers_to_checked_supply(text):
         raise _RequirementQuestion('intent', _SUPPLY_RECHECK)
-    remainder = _PRESERVE_SUPPLY.sub(' ', text)
+    remainder = _TRAILING_COURTESY.sub('', text)
+    if checked:
+        remainder = _CHECKED_RETENTION.sub(' ', remainder)
+    remainder = _PRESERVE_SUPPLY.sub(' ', remainder)
     if supply is not None:
         remainder = _RANGE.sub('\0', _TOLERANCE.sub('\0', remainder))
     clauses = [s.strip(' ,\t') for s in re.split(r'[;!?\n]|\.(?=\s|$)|\s+\band\b\s+', remainder, flags=re.I)
@@ -838,6 +863,10 @@ def _current_revision_clause(text, supply, prior, checked):
                 raise _RequirementQuestion('conflicting_requirements',
                         f'The checked ceiling was {prior["max_ua"]/1000:g} mA. Which new maximum should I use?')
             return clauses[0]
+    if re.search(r'\b(?:pin[- ]?out|pins?|polarity|terminals?)\b', remainder, re.I):
+        raise _RequirementQuestion('intent', 'This preview can revise the current ceiling while keeping the checked pin '
+                                   'assignments. To change the pinout or polarity, review the wiring in KiCad. '
+                                   'Should I keep the original connections and change only the ceiling?')
     raise _RequirementQuestion('intent', f'The previous supply range was {prior["min_mv"]/1000:g}–{prior["max_mv"]/1000:g} V. '
                                'Should I keep it and change only the current ceiling? If you need both changed, '
                                'state the new supply range and current ceiling separately.')
@@ -1777,6 +1806,8 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         revising_current = (prior_op == INDICATOR and set(prior) == NUMERIC and not prior_pending
                             and electrical_args['current'] is not None)
         try:
+            if not checked_indicator and _holds_checked_design(text):
+                raise _RequirementQuestion('intent', _SUPPLY_RECHECK)
             checked_supply = ((prior['min_mv'], prior['max_mv']) if checked_indicator and revising_current
                               and _protected_supply(text, prior) and not disputed_supply else None)
             electrical_args = {field: _indicator_evidence(field, value, text, checked_supply=checked_supply)

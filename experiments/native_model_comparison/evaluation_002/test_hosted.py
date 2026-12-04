@@ -1,10 +1,11 @@
 """Offline billing and private-entry controls for the approved native comparison."""
 import io
+import hashlib
 import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from autorouter import hosted_profiles as profiles
 from . import hosted, private_entry
@@ -17,6 +18,35 @@ class ClosedPipe(io.BytesIO):
 
 
 class ScreenControls(unittest.TestCase):
+    def test_corrected_runtime_keeps_the_existing_scope_and_account(self):
+        with tempfile.TemporaryDirectory() as temp:
+            study = Path(temp).resolve()
+            scope = dict(scope='native-provider-evaluation-002', approved=True, total_cap_nano_usd=hosted.TOTAL_LIMIT,
+                         maximum_attempts=29, screen_attempts=27, retries=0, owned_synthetic_only=True)
+            hosted.write(study/'owner-decision.json', scope)
+            hosted.write(study/'common-runtime.json', {'edition': 'original'})
+            fixed = study/'corrected-revision-protocol'
+            fixed.mkdir()
+            (study/'corrected-revision-install').mkdir()
+            hosted.write(study/'corrected-revision-install/readback.json', {'verified': True})
+            hosted.write(fixed/'common-runtime.json', {'edition': 'corrected'})
+            hosted.write(fixed/'native-revision-check.json', {'checked': True})
+            with patch.object(hosted, 'STUDY', study):
+                self.assertEqual(hosted.freeze_directory(), study)
+                hosted.write(study/'before-share-hold.json', {'attempts': 0})
+                with self.assertRaises(FileNotFoundError):
+                    hosted.freeze_directory()
+                files = dict(prior_freeze=study/'common-runtime.json', approved_scope=study/'owner-decision.json',
+                             installed_readback=study/'corrected-revision-install/readback.json',
+                             corrected_freeze=fixed/'common-runtime.json', native_revision_check=fixed/'native-revision-check.json')
+                pins = {k: hashlib.sha256(p.read_bytes()).hexdigest() for k,p in files.items()}
+                hosted.write(study/'replacement-installed-clearance.json', pins)
+                hosted.write(fixed/'owner-approval.json', dict(scope, freeze_sha256=pins['corrected_freeze']))
+                self.assertEqual(hosted.permission(), pins['corrected_freeze'])
+                (fixed/'native-revision-check.json').write_text('{}')
+                with self.assertRaisesRegex(ValueError, 'authorization'):
+                    hosted.permission()
+
     def test_declared_full_population_and_pilot_fit_the_combined_ceiling(self):
         cases = json.loads((hosted.HERE/'cases.json').read_bytes())
         names = {t['id'] for case in cases for t in case['turns']}

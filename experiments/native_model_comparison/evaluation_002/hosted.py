@@ -59,8 +59,27 @@ def write(path, data):
         raise ValueError('Could not read back the comparison record.')
 
 
+def freeze_directory():
+    if not os.path.lexists(STUDY/'before-share-hold.json'):
+        return STUDY
+    # A corrected installation can replace an unsent comparison. Keep the original
+    # files, decisions and the one shared attempt ledger at their existing paths.
+    replacement = STUDY/'corrected-revision-protocol'
+    record = read(STUDY/'replacement-installed-clearance.json')
+    for key, path in (
+        ('prior_freeze', STUDY/'common-runtime.json'),
+        ('approved_scope', STUDY/'owner-decision.json'),
+        ('installed_readback', STUDY/'corrected-revision-install/readback.json'),
+        ('corrected_freeze', replacement/'common-runtime.json'),
+        ('native_revision_check', replacement/'native-revision-check.json'),
+    ):
+        if hashlib.sha256(path.read_bytes()).hexdigest() != record.get(key):
+            raise ValueError('The corrected comparison does not match its installation and authorization.')
+    return replacement
+
+
 def check_freeze():
-    freeze = read(STUDY/'common-runtime.json')
+    freeze = read(freeze_directory()/'common-runtime.json')
     runtime = load_runtime()
     run = runtime.bind(Path(freeze['app']), freeze['edition_sha256'])
     for name in ('runtime.py','evaluation.py','hosted.py','private_entry.py','protocol.md','cases.json','oracle.json'):
@@ -108,9 +127,11 @@ def single_session(folder):
 
 
 def permission():
-    approval = read(STUDY/'owner-approval.json')
-    freeze_sha = hashlib.sha256((STUDY/'common-runtime.json').read_bytes()).hexdigest()
-    if (approval.get('scope') != 'native-provider-evaluation-002' or approval.get('freeze_sha256') != freeze_sha
+    directory = freeze_directory()
+    approval = read(directory/'owner-approval.json')
+    freeze_sha = hashlib.sha256((directory/'common-runtime.json').read_bytes()).hexdigest()
+    if ({k: v for k,v in approval.items() if k != 'freeze_sha256'} != read(STUDY/'owner-decision.json')
+            or approval.get('scope') != 'native-provider-evaluation-002' or approval.get('freeze_sha256') != freeze_sha
             or approval.get('approved') is not True or approval.get('total_cap_nano_usd') != TOTAL_LIMIT
             or approval.get('maximum_attempts') != 29 or approval.get('screen_attempts') != 27
             or approval.get('retries') != 0 or approval.get('owned_synthetic_only') is not True):
@@ -148,7 +169,7 @@ def run_screen(runtime, packets, keys, cancel, *, progress):
         access = {}
         def ready():
             if (cancel.is_set() or time.monotonic()-start >= 600
-                    or hashlib.sha256((STUDY/'common-runtime.json').read_bytes()).hexdigest() != freeze_sha):
+                    or hashlib.sha256((freeze_directory()/'common-runtime.json').read_bytes()).hexdigest() != freeze_sha):
                 raise ValueError('The session was cancelled, expired or changed.')
         for model in (*FULL,STRONG):
             ready()

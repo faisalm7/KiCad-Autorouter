@@ -1,0 +1,96 @@
+{
+  "schema": "copperpath.native.on-device-evaluation.v2",
+  "local_date": "2026-12-03",
+  "model": "Apple FoundationModels.SystemLanguageModel.default",
+  "tool_choice": "automatic, native .allowed",
+  "environment": {
+    "macos": "27.2.1",
+    "architecture": "arm64",
+    "kicad": "10.0.8",
+    "installed_python": "3.11.9",
+    "context_tokens": 8192,
+    "exact_model_weights": null,
+    "edition_sha256": "4c17514c97954a83166c21a992f123fe1711b6ec3e0cfb04b3a1dedffea557fe",
+    "adapter_sha256": "1cfafdf1959625a495c40d120cbc48bc345e5a682e492b5b55c250b0b0a23188"
+  },
+  "protocol": "experiments/native_model_comparison/evaluation_002/protocol.md",
+  "evidence_scope": "Live on-device decisions with an owned KiCad session open, installed interpretation and isolated engineering checks on owned synthetic inputs.",
+  "workflows": {
+    "declared": 6,
+    "verified": ["missing", "part", "width", "refusal"],
+    "failed": ["indicator", "unsupported"]
+  },
+  "decisions": {
+    "declared": 8,
+    "attempted": 7,
+    "correct_original_tool": 6,
+    "correct_original_tool_and_meaning": 5,
+    "passed_argument_contract": 6,
+    "verified_outcomes": 5,
+    "unnecessary_questions_recorded": 0,
+    "operator_corrections_measured": null,
+    "by_kind": {
+      "design": {"declared": 3, "attempted": 2, "verified": 1},
+      "inspection": {"declared": 3, "attempted": 3, "verified": 3},
+      "clarification": {"declared": 1, "attempted": 1, "verified": 1},
+      "refusal": {"declared": 1, "attempted": 1, "verified": 0}
+    }
+  },
+  "verified_decisions": {
+    "missing-ceiling": "Asked for the maximum LED current and kept the 4.8–5.2 V rail.",
+    "unsaved-part": "Read R1’s unsaved 4.7k marking and its two net peers from the current sheet capture.",
+    "measure-net": "Measured two 0.30 mm F.Cu tracks on /SIG.",
+    "conditional-gap": "Used the measured width to obtain a fresh checked preview closing the selected gap.",
+    "explain-held-route": "Used the prior KiCad refusal to explain the /RETURN crossing on /VIN+ and the 0.1349 mm clearance against a 0.20 mm rule."
+  },
+  "failed_or_unserved_decisions": {
+    "indicator-initial": "Selected check_indicator and kept the 2.0 mA ceiling, but changed the requested 5 V ±5% rail to ±15%. Copperpath rejected the ungrounded quantity before preview.",
+    "indicator-revision": "Unattempted after its required first-turn preview failed.",
+    "unsupported-replacement": "The model declined replacement and rewiring in prose. It emitted no unsupported_native_request call. The adapter stopped without an action, and the frozen typed refusal earned no credit."
+  },
+  "conditional_route": {
+    "net": "/SIG",
+    "added_segments": 1,
+    "layer": "F.Cu",
+    "width_nm": 300000,
+    "original_tracks_preserved": 4,
+    "source_opens": 2,
+    "remaining_opens": 1,
+    "remaining_open_net": "/RETURN",
+    "remaining_warnings": ["silk_overlap"],
+    "decision_seconds": 0.9024,
+    "second_request_to_checked_preview_seconds": 6.7578,
+    "both_turns_through_checked_preview_seconds": 7.6117,
+    "editor_approval_required": true,
+    "checked_result_sha256": "5e4fa876ac45254e5383f06cc2d2c81b664c16d06a2a1515091c700eeba5e61d"
+  },
+  "timing_and_cost": {
+    "whole_lane_seconds": 17.1369,
+    "first_decision_seconds": 2.8897,
+    "median_decision_seconds": 1.1543,
+    "min_decision_seconds": 0.845,
+    "max_decision_seconds": 2.8897,
+    "adapter_reported_input_tokens": 5929,
+    "adapter_reported_output_tokens": 209,
+    "api_requests": 0,
+    "api_usd": 0,
+    "api_usd_per_verified_workflow": 0,
+    "energy_and_operator_cost_measured": false
+  },
+  "resources": {
+    "service_rss_before_baseline_bytes": 45187072,
+    "max_sampled_service_rss_during_attempts_bytes": 913326080,
+    "max_adapter_process_rss_bytes": 21118976,
+    "memory_pressure_levels_observed": [1],
+    "baseline_editor_ax": {"successful_samples": 4, "failed_samples": 0, "median_ms": 0.6705, "max_ms": 0.748},
+    "during_decisions_editor_ax": {"successful_samples": 23, "failed_samples": 0, "median_ms": 0.486, "max_ms": 1.372},
+    "scope": "AX timed main-window title reads. Drawing, interactive frame rate, exclusive model RAM and GPU allocations were unmeasured. Apple manages the shared inference service. Its cache residency at first dispatch and true cold-start time are unknown."
+  },
+  "qualified_general_profile": false,
+  "fresh_design_previews": 1,
+  "installed_pane_deliveries": 0,
+  "private_receipt_sha256": {
+    "baseline": "02527c749b7e182a211083e48966a1effe1dd2f3abe0f9111ca2a7357b4c1f90",
+    "decisions": "2800b4682f50ca35bf97c3a04042917ff8eb706d75ad26fc50c6d6c75fbaebd8"
+  }
+}

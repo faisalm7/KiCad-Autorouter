@@ -2205,6 +2205,24 @@ class ControlledAssistantJob(unittest.TestCase):
                 self.step('send',self.revised,previous=link,prep=current,snapshot=capture)
         self.assertFalse((self.root/'assistant-ledgers').exists())
 
+    def test_retaining_pinout_binds_the_revision_to_the_same_checked_sheet(self):
+        message = 'Same rail and pinout. Tighten the ceiling to 1.8 mA, please.'
+        previous = self.prior_with_preview()
+        fixture = self.root/'controlled-replies.json'
+        replies = json.loads(fixture.read_bytes())
+        replies[1] = dict(tool=native.REVISE_CURRENT, arguments={'current':'1.8 mA'})
+        fixture.write_text(json.dumps(replies))
+        consent, _ = self.step('prepare', message, previous=previous)
+        _, reply = self.step('send', message, previous=previous, prep=consent)
+        self.assertEqual(reply['decision']['command'], 'Indicator 4750 5250 1800')
+        self.assertTrue(reply['decision']['requires_editor_approval'])
+        for change in (dict(snapshot=self.board.replace(b'MARKER',b'EDITED')), dict(target='new-selection')):
+            with self.subTest(change=tuple(change)), self.assertRaisesRegex(ValueError,'earlier check is unavailable'):
+                self.step('prepare', message, previous=previous, **change)
+            with self.assertRaises(ValueError):
+                self.step('send', message, previous=previous, prep=consent, **change)
+        self.assertFalse((self.root/'assistant-ledgers').exists())
+
     def test_valid_earlier_preview_is_withdrawn_on_edits_and_refuses_old_consent(self):
         prior=self.prior_with_preview()
         consent,_=self.step('prepare',self.revised,previous=prior)

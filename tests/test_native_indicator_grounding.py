@@ -46,6 +46,44 @@ class IndicatorGrounding(unittest.TestCase):
                 with self.assertRaises(intent.IntentError):
                     intent.receive(sheet, message, 'check_indicator', dict(fields, supply=supply), self.previous)
 
+    def test_checked_pin_assignments_and_courtesy_do_not_request_new_requirements(self):
+        for request in ('Tighten the ceiling to 1.8 mA, please.',
+                        'Same rail and pinout. Tighten the ceiling to 1.8 mA.',
+                        'Same rail and pinout. Tighten the ceiling to 1.8 mA, please.',
+                        'Leave the connector pin assignments and rail as they are and cap the current at 1.8 mA.',
+                        'Lower the limit to 1.8 mA but retain the pin mapping, thank you.',
+                        'Do not change the rail or pinout. Set the current limit to 1.8 mA.'):
+            for tool, args in ((intent.REVISE_CURRENT, {'current':'1.8 mA'}),
+                               ('check_indicator', {'supply':None, 'current':'1800 µA'})):
+                with self.subTest(request=request, tool=tool):
+                    result = intent.receive(self.checked, request, tool, args, self.previous)
+                    self.assertEqual(result['requirements'], dict(min_mv=4750, max_mv=5250, max_ua=1800))
+                    self.assertEqual((result['status'], result['command'], result['parameters']['resistance_ohms']),
+                                     ('proposed', 'Indicator 4750 5250 1800', 3300))
+                    self.assertTrue(result['requires_editor_approval'])
+        self.assertEqual(self.previous['requirements']['max_ua'], 2000)
+
+    def test_unchanged_pinout_cannot_hide_another_instruction(self):
+        for request in ('Same rail and pinout. Do not lower the ceiling to 1.8 mA, please.',
+                        'Same rail and pinout? Tighten the ceiling to 1.8 mA.',
+                        'Keep the original pinout except for the connector. Lower the maximum to 1.8 mA.',
+                        'Keep the pinout and ceiling unchanged. Lower the ceiling to 1.8 mA.',
+                        'Keep the pinout if the diode is reversed. Lower the ceiling to 1.8 mA.',
+                        'Same rail and pinout. Tighten the ceiling to 1.8 mA, please reverse the LED polarity.',
+                        'Lower the ceiling to 1.8 mA. Swap connector pins, please.',
+                        'Lower the ceiling to 1.8 mA and keep pin 1 on ground.',
+                        'Change the rail to 4.8 to 5.2 V. Same rail and pinout. Tighten the ceiling to 1.8 mA.'):
+            for tool, args in ((intent.REVISE_CURRENT, {'current':'1.8 mA'}),
+                               ('check_indicator', dict(supply='4.8 to 5.2 V' if '4.8' in request else None,
+                                                        current='1.8 mA'))):
+                with self.subTest(request=request, tool=tool):
+                    result = intent.receive(self.checked, request, tool, args, self.previous)
+                    self.assertIsNone(result['command'])
+                    self.assertEqual(result['requirements'], self.previous['requirements'])
+        pin_change = intent.receive(self.checked, 'Lower the ceiling to 1.8 mA and swap the pins.',
+                                    intent.REVISE_CURRENT, {'current':'1.8 mA'}, self.previous)
+        self.assertIn('review the wiring in KiCad', pin_change['summary'])
+
     def test_quantity_equality_cannot_authorize_a_target_negated_change_or_component_rating(self):
         args = dict(supply='4750 to 5250 mV', current='2000 µA')
         for requirement in ('The LED forward voltage is 4.75 to 5.25 V.',

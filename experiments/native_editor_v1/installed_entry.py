@@ -261,11 +261,14 @@ def project_document(path):
     return board
 
 
-def start(selection=None, *, blank=False, controlled_replies=None):
+def start(selection=None, *, blank=False, controlled_replies=None, trial_readback=False):
     picked = provenance.canonical(Path(selection)) if selection is not None else None
     original = project_document(picked) if picked is not None else None
     role='eeschema' if original is None or original.suffix=='.kicad_sch' else 'pcbnew'
     project_sheet = role == 'eeschema' and picked is not None and picked.suffix == '.kicad_pro'
+    denied=qualification_roots()
+    if trial_readback and (not denied or original is None or role != 'eeschema'):
+        raise ValueError('Recording trial states requires an isolated qualification run on a saved schematic.')
     verify_startup(role)
     state=state_root()
     session=state/'sessions'/uuid.uuid4().hex
@@ -290,7 +293,6 @@ def start(selection=None, *, blank=False, controlled_replies=None):
             document=session/'inspection'/'IndicatorPractice.kicad_sch'
             source=blank_project(document, source[Path(SHEET).with_suffix('.kicad_pro').name])
     session.mkdir(mode=0o700)
-    denied=qualification_roots()
     with resources.review_lane(session,state/'engineering.lock',lambda:resources.measure(state)):
         if role=='eeschema':
             document.parent.mkdir(mode=0o700)
@@ -324,7 +326,7 @@ def start(selection=None, *, blank=False, controlled_replies=None):
                COPPERPATH_NATIVE_PYTHON=str(PYTHON),COPPERPATH_NATIVE_RUNTIME=str(ROOT),
                COPPERPATH_NATIVE_CHECKER=str(Path(channel.__file__)),COPPERPATH_NATIVE_SESSION=str(session))
     env['COPPERPATH_NATIVE_ASSISTANT_PROFILE']='controlled' if controlled_replies is not None else 'hosted'
-    if controlled_replies is not None:
+    if controlled_replies is not None or trial_readback:
         env['COPPERPATH_NATIVE_PROOF_READBACK']='1'
     env['COPPERPATH_NATIVE_INDICATOR_BLOCK']=str(ROOT/worker.BLOCK_MEMBER)
     if role=='pcbnew':
@@ -349,8 +351,11 @@ def start(selection=None, *, blank=False, controlled_replies=None):
         with (session/'editor.log').open('xb') as log:
             proc=subprocess.Popen(command,cwd=document.parent,env=env,stdin=subprocess.DEVNULL,
                                   stdout=subprocess.DEVNULL,stderr=log)
-            write_record(session/'opening.json',dict(editor=role,document=str(document),pid=proc.pid,
-                         development_roots_denied=[str(p) for p in denied]))
+            opening=dict(editor=role,document=str(document),pid=proc.pid,
+                         development_roots_denied=[str(p) for p in denied])
+            if trial_readback:
+                opening['explicit_trial_readback']=True
+            write_record(session/'opening.json',opening)
             status=link.serve(proc)
             if role == 'pcbnew':
                 preserved = worker.source_files(document) == source
@@ -364,7 +369,7 @@ def start(selection=None, *, blank=False, controlled_replies=None):
             layout_saved = False
             if status == 0 and preserved is not False:
                 try:
-                    layout_saved = remember_layout(session, role, controlled=controlled_replies is not None)
+                    layout_saved = remember_layout(session, role, controlled=controlled_replies is not None or trial_readback)
                 except (OSError, ValueError):
                     pass  # The private native profile remains in this session for recovery.
             write_record(session/'closed.json',dict(editor_exit=status,source_files_preserved=preserved,
@@ -378,12 +383,14 @@ def main():
     parser.add_argument('--schematic-example',action='store_true')
     parser.add_argument('--new-sheet',action='store_true')
     parser.add_argument('--controlled-replies',type=Path,help=argparse.SUPPRESS)
+    parser.add_argument('--record-trial-states',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('project',nargs='?',type=Path)
     args=parser.parse_args()
     if sum((args.schematic_example,args.new_sheet,args.project is not None)) != 1:
         parser.error('Choose a saved project, a new sheet, or the bundled schematic example.')
     try:
-        start(args.project,blank=args.new_sheet,controlled_replies=args.controlled_replies)
+        start(args.project,blank=args.new_sheet,controlled_replies=args.controlled_replies,
+              trial_readback=args.record_trial_states)
     except (ValueError, OSError, LookupError, TypeError, subprocess.SubprocessError) as error:
         # This stream goes to the local Finder entry; it is never sent to a model.
         print(str(error)[:320],file=sys.stderr,flush=True)
