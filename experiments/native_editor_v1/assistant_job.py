@@ -322,6 +322,15 @@ def context_for(identity, captured, config, document, message='', *, tree=None):
                   revision_sha256=identity['revision_sha256'],offered=offered,selection=selection,object_counts=counts)
     if op == native_intent.GAP:
         offered.append(native_intent.NET_INFO)
+    if role == 'schematic' and native_intent.INDICATOR in offered and message:
+        # A label identifies wording about existing wiring. Connectivity still comes from KiCad.
+        words = message.casefold()
+        labels = {sexpr.unquote(item[1]) for kind in ('label', 'global_label', 'hierarchical_label')
+                  for item in sexpr.children(tree, kind)
+                  if len(item) > 1 and isinstance(item[1], str) and item[1].startswith('"')}
+        mentioned = sorted(label for label in labels if label and label.casefold() in words)
+        if mentioned:
+            result['local_net_mentions'] = mentioned
     if native_intent.NET_INFO in offered and message:
         # KiCad 10 writes names directly on pads and copper. Older boards declare them in a table.
         # These names stay local and only help disambiguate text the operator already entered.

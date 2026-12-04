@@ -855,7 +855,7 @@ def pcb_handoff(support, plan, native, netlist, original, document, board):
 
 
 def verify_native(before, after, plan):
-    """Preserve every original terminal, net and ERC finding. Verify forward LED polarity."""
+    """Check terminal assignments and ERC, then describe the verified input connection."""
     p, a, g = ('/'+net for net in plan['nets'])
     j, r, d = plan['refs']
     added = {p: sorted([(j,'1'),(r,'1')]), a: sorted([(r,'2'),(d,'2')]), g: sorted([(j,'2'),(d,'1')])}
@@ -863,7 +863,11 @@ def verify_native(before, after, plan):
             and after['terminals'] == before['terminals']+6,
             'KiCad did not reproduce every original net and the six required indicator pin connections. Check LED polarity and net labels.')
     require(before['erc'] == after['erc'], 'The indicator changes the electrical-rule findings. The complete reports are retained.')
-    worker._findings(after)  # Existing active errors block insertion; inherited warnings stay visible.
+    findings = worker._findings(after)  # Active errors block insertion; inherited warnings stay visible.
+    power = f'New power connector {j} has pin 1 on {p} (positive) and pin 2 on {g} (return).'
+    if before['graph']:
+        power += ' Both nets are separate from the original sheet nets.'
+    return {**findings, 'summary': f'{power} {findings["summary"]}'}
 
 
 def check_indicator(job, config, document, cli, lane, block_path):
@@ -905,10 +909,11 @@ def check_indicator(job, config, document, cli, lane, block_path):
     with resources.review_lane(job, lane, lambda: resources.measure(job.parents[1])):
         current()
         tools = worker.signed_tools(cli)
+        findings = {}
+        def checked_findings(old, new):
+            findings.update(verify_native(old, new, plan))
         native = worker._native(job/'native', files, before, candidate, current, cli=cli, installed_profile=True,
-                                sheet_name=document.name, observe=native_observation,
-                                verify_pair=lambda old, new: verify_native(old, new, plan))
-        findings = worker._findings(native['candidate']['observation'])
+                                sheet_name=document.name, observe=native_observation, verify_pair=checked_findings)
         try:
             if board_issue:
                 raise native_action.SelectionRefusal(board_issue)
@@ -942,7 +947,7 @@ def check_indicator(job, config, document, cli, lane, block_path):
         connector, resistor, led = plan['refs']
         calculation = native_intent.indicator_current_summary(plan, electrical, reference=resistor)
         summary = f'{calculation} {findings["summary"]}.\n'
-        details = (f'{connector} pin 1 supplies {resistor} and {led} anode pin 2. '
+        details = (f'The verified path runs from {connector} pin 1 through {resistor} to {led} anode pin 2. '
                    f'{led} cathode pin 1 returns to {connector} pin 2. '
                    'KiCad verified the six terminal assignments.\n'
                    f'{calculation}\n'

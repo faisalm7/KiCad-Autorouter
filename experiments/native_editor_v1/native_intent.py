@@ -29,7 +29,7 @@ TOOLS = {INDICATOR: 'check_indicator', GAP: 'check_selected_gap', PCB_MOVE: 'che
          ROUTE_FINDINGS: 'inspect_route_refusal', RESISTOR_INFO: 'inspect_selected_resistor'}
 RESISTORS = ((2700, 'CRCW06032K70FKEA'), (3300, 'CRCW06033K30FKEA'))
 SCHEMA = 'copperpath.native-intent/1'
-EDITOR_CONTRACT_VERSION = 6
+EDITOR_CONTRACT_VERSION = 7
 REVISE_CURRENT = 'revise_indicator_current'
 READ_INDICATOR = 'inspect_checked_indicator'
 TRACE_RESISTOR_PEER = 'trace_resistor_peer'
@@ -149,9 +149,9 @@ def _snapshot(context, *, local_net_read=False):
         # The local names and measurements are never part of the provider's facts.
     if 'local_net_mentions' in context:
         names = context['local_net_mentions']
-        if (not {GAP, NET_INFO}.intersection(offered) or type(names) is not list or len(names) > 256 or
+        if (not {GAP, NET_INFO, INDICATOR}.intersection(offered) or type(names) is not list or len(names) > 256 or
                 any(type(n) is not str or not n.isprintable() or not 0 < len(n) <= 1024 for n in names)):
-            raise IntentError('The named nets could not be identified. Select the intended net and choose Finish gaps.')
+            raise IntentError('Inspect the current design again to identify the named wiring.')
     if 'capture_sha256' in context and (type(context['capture_sha256']) is not str
             or not re.fullmatch('[a-f0-9]{64}', context['capture_sha256'])):
         raise IntentError('Inspect the open editor again before continuing.')
@@ -393,8 +393,11 @@ def contract(offered, *, version=1, checked_current=False, reviewed_resistor=Fal
                       'Use revise_indicator_current when offered for a change to the ceiling alone.'
                       if version >= 6 else 'Quote the complete supply range and current limit with units exactly as '
                       'typed, or null if omitted.')
+        connection_scope = (' The addition has its own two-pin power connector and three new nets. '
+                            'It cannot draw power from existing wires, labels or connector pins.'
+                            if version >= 7 else '')
         tools.append(_tool('check_indicator', 'Review an indicator or revise its requirements. ' + quantities +
-                           ' No component choice.', dict(supply=quote, current=quote)))
+                           ' No component choice.' + connection_scope, dict(supply=quote, current=quote)))
     if HANDOFF in offered:
         tools.append(_tool(TOOLS[HANDOFF], 'Answer a question about taking the last checked indicator to a PCB. '
                            'Read the local pin, footprint and project findings. This tool cannot create or edit a board.', {}))
@@ -466,6 +469,12 @@ def prepare(context, text, previous=None, *, model=hosted_profiles.SOL):
     from autorouter import hosted_intent as hosted
     facts, _, turn, prior_op, req, pending = _turn(context, text, previous)
     checked_current = _has_checked_indicator(facts, prior_op, req, pending)
+    editing_indicator = (_explicit_indicator_addition(_indicator_target_request(text))
+                         or checked_current and (_REQUEST_REVISION.match(text) or _ATTACH_TO_WIRING.match(text)))
+    if INDICATOR in facts['offered'] and editing_indicator:
+        limit = _indicator_connection_limit(text, context.get('local_net_mentions', ()), checked_current)
+        if limit:
+            raise LocalIndicatorLimit(limit)
     # A request can carry user-stated limits across revisions. A reference to an
     # earlier verification needs a current result before we offer paid consent.
     if (INDICATOR in facts['offered'] and not checked_current
@@ -1430,7 +1439,7 @@ _PRIOR_SCHEMATIC_EDIT = re.compile(
     r'[^.!?;]*\.\s+(?=(?:what|which|where)\b)', re.I)
 def _preservation_clauses(subject):
     return re.compile(r'\b(?:keep(?:ing)?|leav(?:e|ing))\s+' + subject +
-                      r'\s+(?:unchanged|untouched|alone|in place|as is)\b'
+                      r'\s+(?:unchanged|untouched|alone|intact|in place|as is|as it is|as they are)\b'
                       r'|\b(?:preserv(?:e|ing)|protect(?:ing)?|(?:without|avoid)\s+(?:changing|editing|moving|replacing|altering)'
                       r'|(?:do not|don.t|never)\s+(?:change|modify|edit|move|replace|alter))\s+' + subject, re.I)
 
@@ -1485,6 +1494,54 @@ def _indicator_target_request(text):
                  r'shorten|move|change|modify|edit|alter)\b', remaining, re.I):
         return action
     return remaining
+
+
+_SHEET_PIN = r"(?<![\w/])[A-Za-z]+[1-9]\d*(?:['’]s)?(?:\s+(?:pin|terminal)\s*#?|\s*[:.])\d+\b"
+_SHEET_WIRING = (r"\b(?:(?:existing|on[- ]board|shared|(?:board|sheet|circuit)['’]s(?: own)?)\s+"
+                 r'(?:(?:power|supply|ground|return)\s+)?(?:rails?|nets?|wiring|supply|connector)|'
+                 r'(?:no|without)\s+(?:a |an )?(?:new |second |extra )?connector)\b')
+_ATTACH_TO_WIRING = re.compile(
+    r'\b(?:connect|wire|tie|tap|attach|hook)\w*\b[^.;!?\n]{0,48}?\b(?:to|into|onto|across)\b|'
+    r'\b(?:between|across)\s+(?:(?:the|nets?|rails?)\s+)*[A-Z_+/][\w/+.-]*\s+and\s+[A-Z_+/][\w/+.-]*|'
+    r'\b(?:across|between|from)\b[^.;!?\n]{0,40}\b(?:rails?|pins?|terminals?|nets?)\b'
+    r'[^.;!?\n]{0,40}\b(?:board|sheet|circuit)\b', re.I)
+
+
+def _indicator_connection_limit(text, mentioned, checked_preview):
+    """The reviewed block has its own connector. Bind requests for other connections locally."""
+    # The snapshot supplies only names already present in the message. Protect whole
+    # identifiers (including a trailing +) and never interpret a label as instructions.
+    terms = [re.escape(n) for n in sorted(mentioned, key=len, reverse=True)]
+    label = r'(?<![\w/+.-])/?(?:' + '|'.join(terms) + r')(?![\w/+-]|\.\w)' if terms else r'(?!)'
+    targets = re.compile(r'(?:' + _SHEET_PIN + '|' + label + '|' + _SHEET_WIRING + ')', re.I)
+    protected_list = (r'(?:(?:the|existing)\s+)*(?:(?:nets?|labels?)\s+)?' + targets.pattern
+                      + r'(?:(?:\s*,\s*|\s+and\s+)' + targets.pattern + r')*')
+    protection = _preservation_clauses(protected_list)
+    protected = []
+    other = []
+    message = _CHECKED_RETENTION.sub(' ', text) if checked_preview else text
+    for clause in re.split(r'[;!?\n]|\.(?=\s|$)', message):
+        clause = clause.strip()
+        if (protection.fullmatch(clause) or
+                re.fullmatch(r"(?:do not|never|don['’]t) connect (?:it |the indicator )?to " + protected_list, clause, re.I)):
+            protected.append(clause)
+        else:
+            other.append(clause)
+    action = ' '.join(other)
+    # A later instruction can refer back to a named preserved object.
+    if protected and re.search(r'\b(?:across|into|from|between|to)\s+(?:it|them|those|these|there)\b', action, re.I):
+        action += ' ' + ' '.join(protected)
+    # Strip the stated operating range before interpreting "between" or "across".
+    # A request to attach to a named endpoint still matters if the label is absent.
+    attachment = _ATTACH_TO_WIRING.search(_RANGE.sub(' ', _TOLERANCE.sub(' ', action)))
+    pins = re.findall(_SHEET_PIN, action, re.I)
+    names = [m[0] for m in re.finditer(label, action, re.I) if m[0].lstrip('/') in mentioned or attachment]
+    if not (pins or names or attachment or re.search(_SHEET_WIRING, action, re.I)):
+        return None
+    identifiers = ' and '.join(dict.fromkeys(pins or names))
+    target = identifiers if re.fullmatch(r'[A-Za-z0-9_# ./+:-]{1,32}', identifiers) else 'the requested wiring'
+    return (f'This tool adds its own power connector. To use {target}, wire the LED and resistor in KiCad, '
+            'then run ERC. Choose Indicator for a separate circuit.')
 
 
 def _has_indicator_scope(action, facts, prior_op, pending, *, current_question=False):
@@ -1781,6 +1838,8 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
     indicator_turn = (op == INDICATOR or name == 'clarify_native_request'
                       and args.get('reason') in ('current_limit', 'supply_range') and INDICATOR in facts['offered'])
     indicator_action = _indicator_target_request(text) if indicator_turn else text
+    connection_limit = (_indicator_connection_limit(text, context.get('local_net_mentions', ()), checked_indicator)
+                        if indicator_turn else None)
     resistor_question = facts['editor'] == 'schematic' and _asks_about_resistor(indicator_action, resistor_offered)
     if name == TRACE_RESISTOR_PEER and _PEER_RELATION.search(text):
         resistor_question = resistor_question or bool(re.search(
@@ -1841,7 +1900,7 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         status, pending, op, req = 'unsupported', 'operation', prior_op, dict(prior)
         summary = ('Move the symbol body and edit its wires in KiCad’s Schematic Editor. '
                    'Use Resistor details here to check its marked value and pin connections.')
-    elif missing_addition:
+    elif missing_addition or connection_limit:
         op, req = prior_op, dict(prior)
         status, pending = 'clarification', 'intent'
         subject = f"{facts['selection']['name']} is selected. " if resistor_offered else ''
@@ -1938,8 +1997,8 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
                 status = 'proposed'
                 params = dict(req, **choice)
                 command = f'Indicator {req["min_mv"]} {req["max_mv"]} {req["max_ua"]}'
-                summary = (f'Keep the red indicator within {req["max_ua"]/1000:g} mA '
-                           f'on a {req["min_mv"]/1000:g}–{req["max_mv"]/1000:g} V DC supply.')
+                summary = (f'Add a red indicator with its own connector for {req["min_mv"]/1000:g}–'
+                           f'{req["max_mv"]/1000:g} V DC, limited to {req["max_ua"]/1000:g} mA.')
                 if checked_indicator and electrical_args['supply'] is None and prior['max_ua'] != req['max_ua']:
                     summary = (f'Change the current ceiling from {prior["max_ua"]/1000:g} to {req["max_ua"]/1000:g} mA. '
                                f'Keep the checked {req["min_mv"]/1000:g}–{req["max_mv"]/1000:g} V supply. '
@@ -2122,6 +2181,9 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         op, req, status, pending, params, command = prior_op, dict(prior), 'clarification', 'protection', {}, None
         summary = ('You asked for inspection only. What would you like to check? '
                    'Select a resistor and choose Resistor details to see its marked value and connections.')
+    elif connection_limit:
+        op, req, status, pending, params, command = INDICATOR, dict(prior), 'unsupported', 'indicator_scope', {}, None
+        summary = connection_limit
     elif (disputed_supply or missing_here) and not (op == CHECKED_INDICATOR and status == 'answered'):
         pending = 'supply_range' if disputed_supply else missing_here
         op, status, params, command = INDICATOR, 'clarification', {}, None

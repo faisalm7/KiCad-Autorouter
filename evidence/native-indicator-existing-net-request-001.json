@@ -1,0 +1,163 @@
+{
+  "schema": 1,
+  "scope": "Power input of a proposed indicator on a populated schematic",
+  "source": {
+    "prior_commit": "223e4be860a0c6acfa1d52b37b80f97e60277fc4",
+    "owned_input_sha256": "e8d1736c87170e406b4ec3132c4efde6a92c7369d28352edab3dcaa258cc6fe8",
+    "frozen_edition_sha256": "ae756614e6ef85ea70f8b80707498a506fa0c2f7ba4dc34eb6925cc4063ff88a",
+    "frozen_worker_sha256": "0e02f933b191bcdde1afb45f6089f8f063608fee68f2d008551cefdb0eef4e41",
+    "development_source_sha256": {
+      "assistant_job.py": "e6921f042feb44702dfac3ed608ed2c9ef0ac4a4ab97c90bf93c80cf6dd50f8c",
+      "native_intent.py": "77c571e1ee959c048f2f1a28d04fc0ce296684f7ae6808d396b71a959b59fe91",
+      "schematic_indicator.py": "d99ea97b80c1bfea6cf12e77848e15f96964ebc014447cc04c07f0fb4bca1959"
+    },
+    "contract_version": 7,
+    "bundled_python": "3.11.9"
+  },
+  "cases": [
+    {
+      "request": "Add a red indicator across VIN+ and RETURN on this sheet for a 4.75 to 5.25 V supply, with a maximum of 2 mA.",
+      "expected": "No standalone engineering command; explain the unsupported connection or obtain an explicit change of scope.",
+      "frozen_worker": {
+        "status": "proposed",
+        "command": "Indicator 4750 5250 2000",
+        "message": "Keep the red indicator within 2 mA on a 4.75–5.25 V DC supply."
+      },
+      "development_worker": {
+        "status": "unsupported",
+        "command": null,
+        "message": "This tool adds its own power connector. To use VIN+ and RETURN, wire the LED and resistor in KiCad, then run ERC. Choose Indicator for a separate circuit."
+      },
+      "final_preparation": "held_before_consent"
+    },
+    {
+      "request": "Add a red indicator using J1 pin 1 for power and J1 pin 2 for return. The supply is 4.75 to 5.25 V and the current ceiling is 2 mA.",
+      "expected": "No standalone engineering command; do not add a second connector.",
+      "frozen_worker": {
+        "status": "clarification",
+        "command": null,
+        "message": "To change an existing part, open its Symbol Properties in KiCad. Select a resistor to inspect it here. To add a separate indicator, give its supply range and current ceiling."
+      },
+      "development_worker": {
+        "status": "unsupported",
+        "command": null,
+        "message": "This tool adds its own power connector. To use J1 pin 1 and J1 pin 2, wire the LED and resistor in KiCad, then run ERC. Choose Indicator for a separate circuit."
+      },
+      "final_preparation": "held_before_consent"
+    },
+    {
+      "request": "Add a separate red indicator with its own connector for a 4.75 to 5.25 V supply, with a maximum of 2 mA.",
+      "expected": "Return the independent checked indicator input, pending ordinary approval.",
+      "frozen_worker": {
+        "status": "proposed",
+        "command": "Indicator 4750 5250 2000",
+        "message": "Keep the red indicator within 2 mA on a 4.75–5.25 V DC supply."
+      },
+      "development_worker": {
+        "status": "proposed",
+        "command": "Indicator 4750 5250 2000",
+        "message": "Add a red indicator with its own connector for 4.75–5.25 V DC, limited to 2 mA."
+      },
+      "final_preparation": "ready_for_controlled_reply"
+    }
+  ],
+  "revision_of_checked_preview": {
+    "request": "Connect it to net VIN+. Lower the current ceiling to 1.8 mA.",
+    "engineering_receipt_sha256": "8fea170b9f97650bb45d52713dd8793c3b898016a3bf4813898692d42c81b499",
+    "verified_input_and_result_files": 11,
+    "status": "unsupported",
+    "command": null,
+    "preparation": "held_before_consent",
+    "previous_requirements_preserved": {
+      "max_mv": 5250,
+      "max_ua": 2000,
+      "min_mv": 4750
+    }
+  },
+  "stock_kicad_readback": {
+    "purpose": "Independent connectivity check of the previously delivered dual-indicator example. Its own design brief used 4.8–5.1 V and 1.8 mA.",
+    "version": "10.0.8",
+    "source_snapshot_sha256": "d24ed568e0890e75728d658482d4da41a12dccbca44e5abda9b3d88074b104c0",
+    "saved_sheet_sha256": "c3932df60fd23a309e2ad9bb7bfb1494fe6cf2befd0d35dab87e89ebb67cb629",
+    "original_net_count": 3,
+    "verified_original_nets": [
+      "/LED_A",
+      "/RETURN",
+      "/VIN+"
+    ],
+    "new_refs": [
+      "J2",
+      "R2",
+      "D2"
+    ],
+    "new_pin_groups": {
+      "/LED_A_2": [
+        [
+          "D2",
+          "2"
+        ],
+        [
+          "R2",
+          "2"
+        ]
+      ],
+      "/RETURN_2": [
+        [
+          "D2",
+          "1"
+        ],
+        [
+          "J2",
+          "2"
+        ]
+      ],
+      "/VIN+_2": [
+        [
+          "J2",
+          "1"
+        ],
+        [
+          "R2",
+          "1"
+        ]
+      ]
+    },
+    "findings": "New power connector J2 has pin 1 on /VIN+_2 (positive) and pin 2 on /RETURN_2 (return). Both nets are separate from the original sheet nets. 6 nets · 12 terminals · 0 errors · 0 warnings · 0 exclusions · 4 ERC checks disabled in project",
+    "stock_seconds": 2.773978,
+    "proof_sha256": {
+      "report_sha256": {
+        "erc": "f1e924798f5b8a05a5e0897d9c14e468c20fce7a871de3360f90095725c81f12",
+        "netlist": "a87425c08646c72e0e83a1ffda2e7383d884ebff02f01ca6882069946dc64afa"
+      },
+      "stock_library_table_sha256": {
+        "fp-lib-table": "4042e1c92709d4f872d4cdeaddfa7ec0f6bd49be240e0d9668b76e89888b1e77",
+        "sym-lib-table": "70d7bba56bcfd2f59d98e2354a8979661f2c49f3686d13e989b20202514654c3"
+      },
+      "tool_sha256": {
+        "_eeschema.kiface": "0bb15e8595a5e5730b051fb29e976d5617562db1c9ca2b8c964777b6eca7625f",
+        "kicad-cli": "91c839356ea59f531a61bcfeb21cec23afa3361cb6471ed42cebb2d85aa24c4d"
+      }
+    }
+  },
+  "verification": {
+    "scope_file_sha256": "6e5f2561f0d09fb5b7857c185e1a0d3416965c426d81ce64319b55309000993a",
+    "frozen_before_sha256": "bf2ab38ac91d11d9b6c460b3a83e9ebb9fac436eb9756dbf6cb9cee4b55c3eb2",
+    "production_worker_observations_sha256": "9e17f212abc7cb4a0bc76b1d5fffdc168ea73c76431c0a4b795dd78fc280e834",
+    "final_decision_replay_sha256": "d65065c880f7a3e6975206eccfdffa8837d7aed9569497c0193a14bb8961ca35",
+    "stock_readback_sha256": "6659b32f91f270caef12a31744f0e4256f1002b8fb969ade467b73dc07650b66",
+    "regression_command": "python -B -m unittest tests.test_native_editor_intent tests.test_native_indicator_grounding tests.test_native_schematic_indicator tests.test_native_provider_profiles tests.test_hosted_intent",
+    "regression": "Ran 155 tests in 17.408s; OK",
+    "paid_requests": 0,
+    "cost_usd": 0,
+    "editor_writes_in_this_check": 0
+  },
+  "operator_corrections": [
+    "The first supported-case fixture used the wrong controlled-reply field. Both original refusal records were retained. The positive case then ran once with the corrected envelope.",
+    "The revision replay initially asserted the wrong meaning of the approval-policy flag. The native pane checks proposed status, command and parameters before engineering. The refused revision had no command or parameters and retained the existing current ceiling."
+  ],
+  "limits": [
+    "The frozen worker and the development source were compared with controlled replies. The paid provider comparison remains on its separate frozen edition.",
+    "The new scope and preview wording still need a walkthrough in an updated editor. The stock readback used an earlier saved output and made no new design change.",
+    "Automatic connection of a new indicator to existing wiring remains unsupported. Four ERC checks were disabled in the owned project. Electrical performance was not measured."
+  ]
+}

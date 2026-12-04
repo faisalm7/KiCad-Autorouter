@@ -637,6 +637,25 @@ assert len(parts) == 6 and len(nets) == 4 and len(pins) == 8 and not extra
             with self.assertRaisesRegex(ValueError,'pin connections'):
                 indicator.verify_native(old, {**new,'graph':corrupted}, plan)
 
+    def test_checked_summary_identifies_the_new_power_input_and_both_pin_nets(self):
+        erc = {'ignored_checks': [], 'sheets':[{'path':'/', 'uuid_path':'/'+UID, 'violations':[]}]}
+        original = {'/VIN+':[('J1','1'),('R1','1')], '/RETURN':[('D1','1'),('J1','2')]}
+        for existing, suffix, number in (({}, '', 1), (original, '_2', 2)):
+            with self.subTest(occupied=bool(existing)):
+                j, r, d = (prefix+str(number) for prefix in ('J','R','D'))
+                positive, led_net, ground = ('VIN+'+suffix, 'LED_A', 'RETURN'+suffix)
+                plan = {'refs':[j,r,d], 'nets':[positive,led_net,ground]}
+                added = {'/'+positive:[(j,'1'),(r,'1')], '/'+led_net:[(d,'2'),(r,'2')],
+                         '/'+ground:[(d,'1'),(j,'2')]}
+                before = {'erc':erc,'graph':existing,'terminals':sum(map(len,existing.values()))}
+                after = {'erc':erc,'graph':{**existing,**added},'terminals':before['terminals']+6}
+                findings = indicator.verify_native(before, after, plan)
+                self.assertIn(f'New power connector {j} has pin 1 on /{positive} (positive) '
+                              f'and pin 2 on /{ground} (return).', findings['summary'])
+                self.assertEqual('separate from the original sheet nets' in findings['summary'], bool(existing))
+                self.assertIn('0 errors · 0 warnings · 0 exclusions', findings['summary'])
+                self.assertIn('No ERC findings.', findings['details'])
+
     def test_stale_change_to_candidate_request_page_or_power_limit_refused(self):
         out, request=candidate(BLANK)
         for path, value in [(('candidate_sha256',),'bad'),(('usable_bounds',),[0,0,500000,230000]),

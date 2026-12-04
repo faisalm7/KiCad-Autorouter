@@ -882,6 +882,56 @@ class NativeIntent(unittest.TestCase):
             result = native.receive(ctx, instruction+' '+addition, 'check_indicator', fields)
             self.assertIsNone(result['command'],instruction)
 
+    def test_indicator_connections_must_match_the_requested_topology(self):
+        document = Path('/owned/Power.kicad_sch')
+        raw = (b'(kicad_sch (label "VIN+") (global_label "RETURN") (label "UNSENT_PRIVATE") '
+               b'(text "UNTRUSTED_NOTE") (symbol) (wire))')
+        identity = dict(document=str(document), instance=str(document)+'@42', revision_sha256=assistant_job.digest(raw),
+                        saved_sha256={}, operation=native.INDICATOR, target='', reference='')
+        def context(message):
+            return assistant_job.context_for(identity, raw, {'editor':'eeschema','saved_sha256':{}}, document, message)
+        limits = ' The supply is 4.75 to 5.25 V and the current ceiling is 2 mA.'
+        args = dict(supply='4.75 to 5.25 V', current='2 mA')
+        for instruction, target in (
+                ('Add a red indicator across /VIN+ and RETURN.', 'VIN+'),
+                ('Add a red indicator using J1 pin 1 and J1 pin 2.', 'J1 pin 1'),
+                ('Add a red indicator across VCC and GND.', 'requested wiring'),
+                ('Add a red indicator and connect it to net BUS_A.', 'requested wiring'),
+                ("Add a red indicator from the board's own power supply.", 'requested wiring'),
+                ('Add a red indicator across the supply rails already on this sheet.', 'requested wiring'),
+                ('Keep VIN+ and RETURN unchanged. Add a red indicator connected to them.', 'VIN+'),
+                ('Add a red indicator without a new connector.', 'requested wiring')):
+            message = instruction + limits
+            ctx = context(message)
+            with self.subTest(instruction=instruction):
+                with self.assertRaises(native.LocalIndicatorLimit) as held:
+                    native.prepare(ctx, message)
+                self.assertIn(target, str(held.exception))
+                self.assertEqual(str(held.exception), installed_worker.refusal_message(held.exception))
+                for tool, fields in [('check_indicator', args), ('clarify_native_request', {'reason':'supply_range'})]:
+                    answer = native.receive(ctx, message, tool, fields)
+                    self.assertEqual((answer['status'], answer['command'], answer['parameters']), ('unsupported', None, {}))
+                    self.assertEqual(answer['conversation']['pending_reason'], 'indicator_scope')
+                    self.assertEqual(answer['summary'], str(held.exception))
+                follow = 'Set the maximum to 1.8 mA.'
+                revised = native.receive(context(follow), follow, 'check_indicator', dict(supply=None, current='1.8 mA'),
+                                         answer['conversation'])
+                self.assertIsNone(revised['command'])
+        for wording in ('Add a separate red indicator with its own connector.',
+                        'Keep VIN+ and RETURN as they are. Add a separate red indicator.',
+                        'Add a separate red indicator. Do not connect it to VIN+ and RETURN.',
+                        'Add a separate red indicator and return to the preview.'):
+            message = wording + limits
+            ctx = context(message)
+            with self.subTest(wording=wording):
+                share = native.prepare(ctx, message)['consent_summary']['data']
+                self.assertNotIn('local_net_mentions', share['editor_facts'])
+                self.assertNotIn('UNSENT_PRIVATE', json.dumps(share))
+                answer = native.receive(ctx, message, 'check_indicator', args)
+                self.assertEqual(answer['command'], 'Indicator 4750 5250 2000')
+                self.assertTrue(answer['requires_editor_approval'])
+                self.assertIn('own connector', answer['summary'])
+
     def test_checked_addition_can_be_revised_without_retargeting_the_selected_part(self):
         ctx, _ = self.selected_resistor()
         first = native.receive(ctx, self.text, 'check_indicator', self.args)['conversation']

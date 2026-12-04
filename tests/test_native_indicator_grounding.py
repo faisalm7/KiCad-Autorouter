@@ -123,3 +123,14 @@ class IndicatorGrounding(unittest.TestCase):
             return next(t['function']['description'] for t in tools if t['function']['name'] == 'check_indicator')
         self.assertIn('exactly as typed', description(5))
         self.assertIn('Exact unit equivalents', description(intent.EDITOR_CONTRACT_VERSION))
+        self.assertNotIn('two-pin power connector', description(6))
+        self.assertIn('two-pin power connector', description(intent.EDITOR_CONTRACT_VERSION))
+
+    def test_revision_cannot_repurpose_the_checked_circuits_power_input(self):
+        sheet = dict(self.checked, local_net_mentions=['VIN+'])
+        message = 'Connect it to net VIN+. Lower the current ceiling to 1.8 mA.'
+        with self.assertRaisesRegex(intent.LocalIndicatorLimit, 'own power connector'):
+            intent.prepare(sheet, message, self.previous)
+        held = intent.receive(sheet, message, intent.REVISE_CURRENT, {'current':'1.8 mA'}, self.previous)
+        self.assertEqual((held['status'], held['command'], held['parameters']), ('unsupported', None, {}))
+        self.assertEqual(held['requirements'], self.previous['requirements'])
