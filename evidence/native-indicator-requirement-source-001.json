@@ -1,0 +1,104 @@
+{
+  "task": "Confirm which supply belongs to the open schematic before offering an indicator.",
+  "initial_request": "My other board uses a 4.8 to 5.2 V supply. Add a red DC indicator on this sheet with a 2 mA maximum.",
+  "operator_follow_up": "Use 4.75 to 5.25 V for the supply on this sheet.",
+  "method": "Controlled model tool arguments, processed through the normal prepare/send worker using a captured owned native sheet with an unrelated unsaved title. No additional live inference or interactive editor run.",
+  "installed_baseline": {
+    "edition_sha256": "ae756614e6ef85ea70f8b80707498a506fa0c2f7ba4dc34eb6925cc4063ff88a",
+    "worker_python": "3.11.9",
+    "intent_source_sha256": "0e02f933b191bcdde1afb45f6089f8f063608fee68f2d008551cefdb0eef4e41",
+    "outcome": {
+      "status": "proposed",
+      "display": "Keep the red indicator within 2 mA on a 4.8–5.2 V DC supply.",
+      "requirements": {
+        "max_mv": 5200,
+        "max_ua": 2000,
+        "min_mv": 4800
+      },
+      "checked_work_requested": "Indicator 4800 5200 2000",
+      "requires_editor_approval": true,
+      "requirement_sources": {
+        "max_mv": {
+          "source": "current_request",
+          "source_sha256": "617b45f2364d81f75fcdf6a1e04b29a78d9f64e3e0a060157ebfa00a64be53e1",
+          "value": 5200
+        },
+        "max_ua": {
+          "source": "current_request",
+          "source_sha256": "617b45f2364d81f75fcdf6a1e04b29a78d9f64e3e0a060157ebfa00a64be53e1",
+          "value": 2000
+        },
+        "min_mv": {
+          "source": "current_request",
+          "source_sha256": "617b45f2364d81f75fcdf6a1e04b29a78d9f64e3e0a060157ebfa00a64be53e1",
+          "value": 4800
+        }
+      }
+    },
+    "defect": "The frozen worker offered another board’s supply as a preview requirement. Approval was required. The incorrect proposal was never executed."
+  },
+  "prospective_source": {
+    "intent_source_sha256": "a1d6657e6403d2dac736b8a9cbe8fa429b5f860ab7effebc43883fc60e0ed7d1",
+    "initial": {
+      "status": "clarification",
+      "display": "Your message mentions another design. Which minimum and maximum positive DC supply voltages should this indicator use?",
+      "requirements": {
+        "max_ua": 2000
+      },
+      "checked_work_requested": null,
+      "requires_editor_approval": true,
+      "requirement_sources": {
+        "max_ua": {
+          "source": "current_request",
+          "source_sha256": "bb05ac9ddbf1091c6b45d9f61b5d76d63e2485f8ddeba42009c717da7e649f97",
+          "value": 2000
+        }
+      }
+    },
+    "after_answer": {
+      "status": "proposed",
+      "display": "Keep the red indicator within 2 mA on a 4.75–5.25 V DC supply.",
+      "requirements": {
+        "max_mv": 5250,
+        "max_ua": 2000,
+        "min_mv": 4750
+      },
+      "checked_work_requested": "Indicator 4750 5250 2000",
+      "requires_editor_approval": true,
+      "requirement_sources": {
+        "max_mv": {
+          "source": "current_request",
+          "source_sha256": "2f76a94e32cb71bf924a32ed747604a80629cb84c926446fabda1bae76e58a90",
+          "value": 5250
+        },
+        "max_ua": {
+          "source": "prior_user_requirement",
+          "source_sha256": "5be4f28cfc691a5ea43a2f11d11534a52947d52631c1146d3cbade3a0e62b5bc",
+          "value": 2000
+        },
+        "min_mv": {
+          "source": "current_request",
+          "source_sha256": "2f76a94e32cb71bf924a32ed747604a80629cb84c926446fabda1bae76e58a90",
+          "value": 4750
+        }
+      }
+    },
+    "source_files_preserved": true,
+    "active_project_identity": "The real snapshot and saved project files were read without altering them. The controlled worker regression also changed the snapshot between prepare and send and verified refusal."
+  },
+  "offline_negative_controls": [
+    "A statement explicitly about another board, including its ratings spread across a semicolon or a following sentence beginning with “Its”, cannot supply values for the open sheet.",
+    "A second message giving only the open-sheet voltage cannot recover a current limit that appeared only in the other-board description.",
+    "An inspection-only request carries no command. A changed sheet requires fresh review."
+  ],
+  "engineering": {
+    "fresh_checks_in_this_trial": 0,
+    "matching_previously_checked_native_result_sha256": "66e2e99bc8e9f3db2b1fd134834654676524505b64e13283a044d4d263a52b07",
+    "resistance_ohms": 2700,
+    "calculated_worst_current_ua": 1965,
+    "limits": "The confirmed requirements matched a previously validated engineering input. This trial did not generate, apply or deliver a new circuit."
+  },
+  "model_attempts": 0,
+  "api_cost_usd": 0,
+  "scope_limit": "Applies to explicitly identified example boards or designs. Mixed or unresolved statements may need the operator to restate the limits for the open sheet. Qualification in a subsequent installed edition is pending."
+}

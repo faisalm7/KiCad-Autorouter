@@ -273,6 +273,68 @@ class NativeIntent(unittest.TestCase):
             self.assertEqual(r['status'], 'clarification')
             self.assertIsNone(r['command'])
 
+    def test_example_design_values_are_separate_from_the_open_design(self):
+        rail = '4.75 to 5.25 V'
+        request = (f'My other board uses a {rail} supply. Add a red DC indicator to this board. '
+                   'Keep its LED current under 2 mA.')
+        for tool, args in (('check_indicator', dict(supply=rail, current='2 mA')),
+                           ('clarify_native_request', dict(reason='current_limit'))):
+            with self.subTest(tool=tool):
+                answer = native.receive(self.ctx, request, tool, args)
+                self.assertEqual((answer['status'], answer['command'], answer['parameters']),
+                                 ('clarification', None, {}))
+                self.assertEqual(answer['requirements'], {'max_ua':2000})
+                self.assertEqual(answer['conversation']['pending_reason'], 'supply_range')
+                self.assertIn('another design', answer['summary'])
+                self.assertEqual(answer['summary'].count('?'), 1)
+                follow = self.indicator('For this sheet use a 4.8 to 5.2 V supply.',
+                                        dict(supply='4.8 to 5.2 V', current=None), answer['conversation'])
+                self.assertEqual(follow['command'], 'Indicator 4800 5200 2000')
+                self.assertTrue(follow['requires_editor_approval'])
+
+        outside = self.indicator(f'Add a red indicator. Another project uses a {rail} rail at most 1 mA.',
+                                 dict(supply=rail, current='1 mA'))
+        self.assertEqual((outside['command'], outside['requirements']), (None, {}))
+        current = self.indicator(f'Add a red indicator. The rail is {rail}. A different design uses at most 1.8 mA.',
+                                 dict(supply=rail, current='1.8 mA'))
+        self.assertEqual(current['conversation']['pending_reason'], 'current_limit')
+        self.assertEqual(current['requirements'], dict(min_mv=4750, max_mv=5250))
+
+    def test_other_design_owns_its_list_and_following_pronouns_until_the_target_is_named(self):
+        rail = '4.75 to 5.25 V'
+        external = (f'My other board has these two ratings: a {rail} rail; a steady current ceiling of 1.8 mA. '
+                    'Add a red indicator on this project.')
+        first = self.indicator(external, dict(supply=rail, current='1.8 mA'))
+        self.assertEqual((first['requirements'], first['command']), ({}, None))
+        follow = self.indicator('For this project use 4.8 to 5.2 V.', dict(supply='4.8 to 5.2 V', current=None),
+                                first['conversation'])
+        self.assertEqual((follow['requirements'], follow['command']), (dict(min_mv=4800, max_mv=5200), None))
+        self.assertEqual(follow['conversation']['pending_reason'], 'current_limit')
+        for aside in ('', 'Is that also true for this project? ', 'That is not the current board. '):
+            with self.subTest(aside=aside):
+                pronoun = ('My other board is just an example. ' + aside + f'Its supply is {rail}. '
+                           'Add a red indicator on this project with a steady current ceiling of 2 mA.')
+                question = self.indicator(pronoun, dict(supply=rail, current='2 mA'))
+                self.assertEqual((question['requirements'], question['command']), ({'max_ua':2000}, None))
+
+    def test_other_board_comparison_keeps_separately_stated_local_values_and_protection(self):
+        text = ('My other PCB uses 4.8 to 5.2 V at most 1.8 mA. '
+                'Add a red indicator on this board with a 4.75 to 5.25 V supply and a 2 mA maximum.')
+        right = dict(supply='4.75 to 5.25 V', current='2 mA')
+        self.assertEqual(self.indicator(text, right)['command'], 'Indicator 4750 5250 2000')
+        capped = text.replace('and a 2 mA maximum', 'and do not exceed 2 mA')
+        self.assertEqual(self.indicator(capped, right)['command'], 'Indicator 4750 5250 2000')
+        for wrong in (dict(right, supply='4.8 to 5.2 V'), dict(right, current='1.8 mA'),
+                      dict(right, supply='invented')):
+            with self.subTest(args=wrong), self.assertRaises(native.IntentError):
+                self.indicator(text, wrong)
+        refused = self.indicator('Inspect only. ' + text, right)
+        self.assertIsNone(refused['command'])
+        self.assertEqual(refused['conversation']['pending_reason'], 'protection')
+        mixed = self.indicator('Another board uses 5 V ±5%, while this board needs a 2 mA ceiling.',
+                               dict(supply='5 V ±5%', current='2 mA'))
+        self.assertEqual((mixed['command'], mixed['requirements']), (None, {}))
+
     def test_rejected_and_example_supplies_do_not_become_design_requirements(self):
         rail = '4.75 to 5.25 V'
         for wording in (
@@ -1761,6 +1823,29 @@ class ControlledAssistantJob(unittest.TestCase):
                          native.indicator_input_guidance(request, (4250, 5750)))
         self.assertEqual(self.document.read_bytes(), self.board)
         self.assertFalse((self.jobs / f'{self.job_number:032x}' / 'checked-result.json').exists())
+        self.assertFalse((self.root / 'assistant-ledgers').exists())
+
+    def test_confirming_this_boards_supply_retains_only_its_grounded_current(self):
+        first = ('Our other design uses a 4.75 to 5.25 V rail. Add a red indicator on this sheet '
+                 'with a 2 mA maximum.')
+        reply = 'Use a 4.8 to 5.2 V supply on this sheet.'
+        (self.root / 'controlled-replies.json').write_text(json.dumps([
+            dict(tool='check_indicator', arguments=dict(supply='4.75 to 5.25 V', current='2 mA')),
+            dict(tool='check_indicator', arguments=dict(supply='4.8 to 5.2 V', current=None))]))
+        prep, _ = self.step('prepare', first)
+        receipt, stopped = self.step('send', first, prep=prep)
+        decision = stopped['decision']
+        self.assertIsNone(decision['command'])
+        self.assertEqual(decision['requirements'], {'max_ua':2000})
+        previous = dict(receipt, reply_to_question=True)
+        prep, _ = self.step('prepare', reply, previous=previous)
+        _, answered = self.step('send', reply, previous=previous, prep=prep)
+        self.assertEqual(answered['decision']['command'], 'Indicator 4800 5200 2000')
+        self.assertTrue(answered['decision']['requires_editor_approval'])
+        self.assertEqual(self.document.read_bytes(), self.board)
+        changed = self.board.replace(b'MARKER', b'EDITED')
+        with self.assertRaisesRegex(native_action.SelectionRefusal, 'changed'):
+            self.step('send', reply, previous=previous, prep=prep, snapshot=changed)
         self.assertFalse((self.root / 'assistant-ledgers').exists())
 
     def test_changed_sheet_withholds_quantity_recovery(self):

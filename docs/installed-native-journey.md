@@ -10,6 +10,8 @@ The same revision reached the canvas from the conversation pane with controlled 
 
 If the pane says it could not match a value to your request, choose **Indicator…** below the conversation and review all three fields. For example, a 5 V supply with ±5% tolerance runs from 4.75 to 5.25 V. Choose **Preview circuit** to check those bounds. You can inspect the result and choose **Discard** to keep your drawing as it was. [Observed recovery from a misread supply tolerance](../evidence/native-provider-002-rejected-range-recovery.json)
 
+When comparing two boards in the current preview edition, enter the open sheet’s limits in **Indicator…**. The installed conversation worker can use a voltage quoted for the other board. [Observed limitation and correction awaiting installation](../evidence/native-indicator-requirement-source-001.json)
+
 ## Repair a gap on the open board
 
 1. Open the closed, saved project with **Copperpath Editors**. Select a pad or a straight track on the unfinished net. The pane shows the selected net.

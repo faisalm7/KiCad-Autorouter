@@ -562,6 +562,11 @@ _REQUEST_REVISION = re.compile(
     r"(?:(?:do|must|should)(?: not|n['’]t)|never) exceed\b|(?:my |our |the )?new (?:maximum|limit|ceiling|cap)\b)", re.I)
 
 _SUPPLY_TOPIC = re.compile(r'\b(?:supply|supplies|voltage|rails?)\b', re.I)
+_DESIGN_NOUN = r'(?:board|PCB|project|design|schematic|sheet|prototype|circuit)'
+_OTHER_DESIGN = re.compile(r'\b(?:other|another|different|previous|earlier|prior|reference)\s+'
+                           + _DESIGN_NOUN + r's?\b', re.I)
+_THIS_DESIGN = re.compile(r'\b(?:this|(?:the|our|my|this) (?:current|open|active|target))\s+'
+                          + _DESIGN_NOUN + r'\b', re.I)
 _SUPPLY_IN_DOUBT = re.compile(
     r"\b(?:not|never|without|avoid|ignore|reject(?:ed)?|disregard|exclude[ds]?|withdrawn?|"
     r"[a-z]+n['’]t|no longer|unknown|undecided|unspecified|unconfirmed|undetermined|tbd|unsure|if|unless|"
@@ -693,6 +698,29 @@ def _disputed_supply(text):
     stated = re.sub(r'\b(for example|for instance|hypothetically|suppose)\s*,\s*', r'\1 ', stated, flags=re.I)
     clauses = re.split(r'[,;!?\n]|\.(?=\s|$)|\b(?:and|but)\b', stated, flags=re.I)
     return any(_SUPPLY_TOPIC.search(clause) and _SUPPLY_IN_DOUBT.search(clause) for clause in clauses)
+
+
+def _active_design_quantities(text):
+    """Mask numbers explicitly attributed to a different design. Keep safety instructions and the original binding."""
+    if not _OTHER_DESIGN.search(text):
+        return text
+    parts = re.split(r'([;!?\n]|\.(?=\s|$))', text)
+    outside = False
+    for index in range(0, len(parts), 2):
+        statement = parts[index]
+        delimiter = parts[index + 1] if index + 1 < len(parts) else ''
+        if _OTHER_DESIGN.search(statement):
+            outside = True
+        elif (_THIS_DESIGN.search(statement) and delimiter != '?'
+              and not _SUPPLY_IN_DOUBT.search(_EXPLICIT_UPPER.sub('', statement))):
+            outside = False
+        # Lists and pronouns can continue the same example across punctuation.
+        # Require an explicit return to this design before admitting later quantities.
+        if outside:
+            for quantity in (_TOLERANCE, _RANGE, _VOLTAGE, _CURRENT):
+                statement = quantity.sub(' ', statement)
+            parts[index] = statement
+    return ''.join(parts)
 
 
 def _current_bounds(text, *, revising=False):
@@ -1413,6 +1441,7 @@ _EXISTING_PART = re.compile(r'(?:\b(?:existing|selected|original|fitted|this|tha
                             r'(?:we|I|you)\s+(?:(?:just|already|previously)\s+)?(?:added|placed|applied|inserted))\b', re.I)
 _INSPECTION_ONLY = re.compile(
     _preservation_clauses(r'(?:(?:the|this|my|our|whole|entire|existing|current|original)\s+)*(?:sheet|schematic|design)\b').pattern + r'|'
+    r'(?:^|[;.!?])\s*(?:please\s+)?(?:inspect|read) only(?=\s*[;.!?]|\s*$)|'
     r'\bread[- ]only(?=\s*[,;:.!?]|\s*$|\s+(?:please|inspection|mode|request)\b)|'
     r'\b(?:inspection only|(?:just|only) (?:read|inspect) (?:it|this|the (?:sheet|design))|'
     r'(?:leave|keep) everything unchanged|'
@@ -1476,6 +1505,7 @@ def _has_indicator_scope(action, facts, prior_op, pending, *, current_question=F
 
 def _affirmative_user_rail(text):
     """Read one operating rail from the user's words, including its qualifiers."""
+    text = _active_design_quantities(text)
     rail = _partial(text, {}, 'current_limit')
     if not rail or not 4750 <= rail['min_mv'] <= rail['max_mv'] <= 5250:
         return None
@@ -1763,6 +1793,13 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         indicator_action, facts, prior_op, prior_pending, current_question=context.get('current_indicator_question') is True))
     disputed_supply = (INDICATOR in facts['offered'] and (indicator_turn or prior_op == INDICATOR)
                        and _disputed_supply(text))
+    electrical_text = _active_design_quantities(text) if indicator_turn else text
+    missing_here = None
+    if electrical_text != text:
+        if _VOLTAGE.search(text) and not _VOLTAGE.search(electrical_text):
+            missing_here = 'supply_range'
+        elif _CURRENT.search(text) and not _CURRENT.search(electrical_text):
+            missing_here = 'current_limit'
     if width_issue:
         status, pending, summary = 'clarification', width_issue.reason, str(width_issue)
     elif op == CHECKED_INDICATOR:
@@ -1848,11 +1885,16 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
                               and _protected_supply(text, prior) and not disputed_supply else None)
             electrical_args = {field: _indicator_evidence(field, value, text, checked_supply=checked_supply)
                                for field, value in electrical_args.items()}
+            if missing_here:
+                raise _RequirementQuestion(missing_here, QUESTIONS[missing_here])
+            if electrical_text != text:
+                electrical_args = {field: _indicator_evidence(field, value, electrical_text, checked_supply=checked_supply)
+                                   for field, value in electrical_args.items()}
             answering_limit = bool(prior_pending == 'current_limit'
                                    and context.get('answering_current_limit'))
-            clause = (_current_revision_clause(text, electrical_args['supply'], prior, checked_indicator)
+            clause = (_current_revision_clause(electrical_text, electrical_args['supply'], prior, checked_indicator)
                       if revising_current and not disputed_supply else None)
-            req = _electrical(text, electrical_args, req, answering_limit=answering_limit,
+            req = _electrical(electrical_text, electrical_args, req, answering_limit=answering_limit,
                               current_clause=clause, disputed_supply=disputed_supply)
         except IndicatorQuantityError:
             retained = (_user_rail_after_bad_quote(text, electrical_args, facts)
@@ -1866,7 +1908,7 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
                     + QUESTIONS['current_limit'])
         except _RequirementQuestion as error:
             if not revising_current:
-                req = _partial(text, req, error.reason)
+                req = _partial(electrical_text, req, error.reason)
             question = error
         display.extend(INDICATOR_FACTS)
         unknowns = list(INDICATOR_UNKNOWNS)
@@ -2057,7 +2099,7 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         op = prior_op
         if args['reason'] in ('supply_range', 'current_limit') and INDICATOR in facts['offered']:
             op = INDICATOR
-            req = _partial(text, prior, args['reason'])
+            req = _partial(electrical_text, prior, args['reason'])
         elif (status == 'clarification' and GAP in facts['offered']
               and (prior_op == GAP or re.search(r'\b' + _GAP_VERBS + r'\b', text, re.I))):
             op = GAP
@@ -2072,11 +2114,16 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         op, req, status, pending, params, command = prior_op, dict(prior), 'clarification', 'protection', {}, None
         summary = ('You asked for inspection only. What would you like to check? '
                    'Select a resistor and choose Resistor details to see its marked value and connections.')
-    elif disputed_supply and not (op == CHECKED_INDICATOR and status == 'answered'):
-        op, status, pending, params, command = INDICATOR, 'clarification', 'supply_range', {}, None
-        remaining = {k: v for k, v in prior.items() if k == 'max_ua'}
-        req = _partial(text, remaining, pending)
-        summary = 'Which minimum and maximum positive DC supply voltages should this indicator use?'
+    elif (disputed_supply or missing_here) and not (op == CHECKED_INDICATOR and status == 'answered'):
+        pending = 'supply_range' if disputed_supply else missing_here
+        op, status, params, command = INDICATOR, 'clarification', {}, None
+        retained_fields = {'max_ua'} if pending == 'supply_range' else {'min_mv', 'max_mv'}
+        remaining = {k: v for k, v in prior.items() if k in retained_fields}
+        req = _partial(electrical_text, remaining, pending)
+        summary = ('Which minimum and maximum positive DC supply voltages should this indicator use?'
+                   if pending == 'supply_range' else QUESTIONS['current_limit'])
+        if missing_here:
+            summary = 'Your message mentions another design. ' + summary
     elif indicator_turn and _INDICATOR_INCOMPATIBLE.search(text):
         op, req, status, pending, params, command = INDICATOR, {}, 'clarification', 'indicator_scope', {}, None
         summary = 'This tool offers a red, constant positive-DC indicator with two reviewed resistor choices. Can those fixed features meet your requirement?'
