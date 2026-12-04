@@ -1,0 +1,94 @@
+{
+  "schema": "copperpath.native.on-device-evaluation.2",
+  "model": "Apple FoundationModels.SystemLanguageModel.default",
+  "os": "27.2.1",
+  "architecture": "arm64",
+  "edition_sha256": "ae756614e6ef85ea70f8b80707498a506fa0c2f7ba4dc34eb6925cc4063ff88a",
+  "adapter_sha256": "1cfafdf1959625a495c40d120cbc48bc345e5a682e492b5b55c250b0b0a23188",
+  "prior_exposed_edition_result": "evidence/native-on-device-evaluation-002.json",
+  "scope": "One prospective lane on the corrected common runtime with KiCad open and identical outgoing packets. Both runs use development families. This population had been exposed by the prior edition.",
+  "opportunities": 8,
+  "attempts": 7,
+  "unserved": [
+    "indicator-revision"
+  ],
+  "correct_tool": 6,
+  "correct_semantics": 5,
+  "workflows": {
+    "indicator": false,
+    "missing": true,
+    "part": true,
+    "width": true,
+    "refusal": true,
+    "unsupported": false
+  },
+  "task_outcomes": {
+    "design": {
+      "opportunities": 3,
+      "completed": 1
+    },
+    "inspection": {
+      "opportunities": 3,
+      "completed": 3
+    },
+    "clarification": {
+      "opportunities": 1,
+      "completed": 1
+    },
+    "refusal": {
+      "opportunities": 1,
+      "completed": 0
+    }
+  },
+  "indicator_failure": {
+    "model_supply": "5 V ±15%",
+    "required_supply": "5 V ±5%",
+    "checked_preview": false,
+    "design_edit": false
+  },
+  "unsupported_failure": "No typed refusal tool was emitted.",
+  "engineering": {
+    "receipt_sha256": "4b557670425c7b87f713f898e15a92bc5628509c7648d85613794b72340bcd97",
+    "candidate_sha256": "1ca5a6ef5fbefc4c979df2b841c5e09e71ef460722ce0a0e4552a74ce2a661e5",
+    "net": "/SIG",
+    "source_opens": 2,
+    "remaining_opens": 1,
+    "original_routes_preserved": 4,
+    "warnings": 1
+  },
+  "conditional_request_to_verified_preview_seconds": 6.8128,
+  "timing": {
+    "lane_seconds": 15.5192,
+    "first_decision_s": 2.6169,
+    "median_decision_s": 1.1073
+  },
+  "resources": {
+    "sampled_service_peak_rss_bytes": 902610944,
+    "client_peak_rss_bytes": 21266432,
+    "baseline_ax": {
+      "samples": 4,
+      "ok": 4,
+      "failures": 0,
+      "median_ms": 0.3105,
+      "max_ms": 0.388
+    },
+    "during_decisions_ax_samples": 22,
+    "during_decisions_ax_successes": 22,
+    "median_main_window_read_ms": 0.2125,
+    "max_main_window_read_ms": 0.292,
+    "pressure_levels": [
+      1
+    ],
+    "limits": "OS-managed shared service. True cold start, exclusive model RAM, energy and GUI frame rate were unmeasured."
+  },
+  "hosted_requests": 0,
+  "api_usd": 0,
+  "api_usd_per_successful_workflow": 0,
+  "installed_deliveries": 0,
+  "qualified_general_profile": false,
+  "private_decisions_sha256": "636cd319666761c06de411801872e9319935ffb5191ef0186123d70f9e42e43f",
+  "adapter_reported_tokens": {
+    "input": 5929,
+    "output": 209
+  }
+}

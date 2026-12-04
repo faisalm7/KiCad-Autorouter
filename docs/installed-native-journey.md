@@ -1,5 +1,13 @@
 # Repeated changes in the native editor
 
+## Revise an indicator before adding it
+
+In the qualified Apple silicon edition, open the owned blank indicator sheet in the Schematic Editor. Choose **Indicator…** in the right pane, enter the minimum and maximum DC supply and the allowed current, then choose **Preview circuit**. The proposed connector, resistor and LED appear on the sheet.
+
+For the 4.75–5.25 V example, a 2 mA ceiling gives a 2.7 kΩ resistor. Open **Indicator…** again and change only the current to 1.8 mA. The revised preview shows 3.3 kΩ and a calculated upper bound of 1.607 mA. **Show findings** exposes the connectivity and configured electrical checks. Choose **Add indicator** to apply this preview. KiCad’s **Edit → Undo** and **Redo** act on that change. **Save project copy…** writes the result separately.
+
+The same revision reached the canvas from the conversation pane with controlled replies. Its first tool decision supplied the voltage range and current. Its follow-up retained the checked rail and replaced only the current. Hosted interpretation on this edition has a separate selection and live-delivery gate. [Installed walkthrough, timing and readback](../evidence/native-provider-002-installed-revision.json)
+
 ## Repair a gap on the open board
 
 1. Open the closed, saved project with **Copperpath Editors**. Select a pad or a straight track on the unfinished net. The pane shows the selected net.

@@ -1,6 +1,6 @@
 # Which model should Copperpath use?
 
-**Keep ordinary engineering controls as the default and offer one optional conversational profile, Sol 6.1 at medium.** Sol interpreted all nine requests it received correctly and completed five of seven workflows. Haiku and Apple each completed three. All three correctly inspected an unsaved part and explained a verified routing refusal. Those reads also work directly in Copperpath. None met the predeclared release bar. There is no measured benefit here for an automatic model switch. [Final comparison](../evidence/native-model-comparison-completed-001.json)
+**Use ordinary engineering controls by default.** Sol/medium remains a conversational baseline. In the original seven-workflow comparison it interpreted all nine requests it received correctly and completed five workflows. Haiku and Apple each completed three. On the corrected common runtime, Apple completed four of six workflows, including a measured selected-net repair. Its incorrect indicator tolerance prevented a preview. The hosted profiles have a separate frozen qualification and cost limit. No measured result supports automatic model switching. [Original comparison](../evidence/native-model-comparison-completed-001.json) · [Corrected local run](../evidence/native-on-device-evaluation-002-corrected.json) · [Hosted protocol](native-provider-evaluation-002.md)
 
 ## What the earlier paid results establish
 

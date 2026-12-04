@@ -2,7 +2,7 @@
 
 ## Provider independence in the native pane
 
-Model selection must bind the actual endpoint, credential destination, effort, per-attempt ceiling and one permitted tool decision to the operator’s consent. A transcript cannot authorize a paid call or a KiCad transaction. Native readback and Undo remain mandatory for delivery. The frozen comparison and the two-turn installed journey require separate outcome records. [Acceptance and budget](docs/native-provider-evaluation-002.md)
+Model selection must bind the actual endpoint, credential destination, effort, per-attempt ceiling and one permitted tool decision to the operator’s consent. The corrected pane derived the new current limit from the user’s revision and both rail limits from the preceding checked preview. The ordinary and controlled deliveries each proved whole-sheet Undo/Redo and fresh saved-project readback. A live hosted request and follow-up on this edition require a passing full profile and two observed editor turns. [Installed evidence](evidence/native-provider-002-installed-revision.json) · [Selection and budget](docs/native-provider-evaluation-002.md)
 
 **Explain a decisive limit before requesting model access.** On an unselected schematic, the installed pane handled an explicit existing-indicator edit and a known fixed-resistor conflict locally. Revising the request recovered its normal consent step. Both native sessions preserved the sheet and Undo/Redo state. [Installed limits and recovery](evidence/native-local-indicator-guidance-064.json)
 

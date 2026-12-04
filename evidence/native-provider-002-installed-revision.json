@@ -1,0 +1,147 @@
+{
+  "schema": "copperpath.native.installed-journey.1",
+  "source_commit": "113f0b2fb0d71f6a213e1c3631ff6577bb324c00",
+  "edition_sha256": "ae756614e6ef85ea70f8b80707498a506fa0c2f7ba4dc34eb6925cc4063ff88a",
+  "host_manifest_sha256": "77645198811b96aa85c5b6f3377d7970e8937b43eab8557cce6ec38c3e5e95d5",
+  "runtime_files": 43,
+  "installed_worker": "CPython 3.11.9",
+  "validation": "stock KiCad 10.0.8",
+  "task": "Add a red indicator on an owned blank sheet with an unrelated unsaved title, retain 4.75–5.25 V DC and connector polarity, revise the ceiling from 2 mA to 1.8 mA, inspect and apply the revision, use native Undo and Redo, export and check the copy.",
+  "provisional_design": {
+    "max_current_ua": [
+      2000,
+      1800
+    ],
+    "resistance_ohms": [
+      2700,
+      3300
+    ],
+    "final_pins": {
+      "/LED_A": [
+        [
+          "D1",
+          "2"
+        ],
+        [
+          "R1",
+          "2"
+        ]
+      ],
+      "/RETURN": [
+        [
+          "D1",
+          "1"
+        ],
+        [
+          "J1",
+          "2"
+        ]
+      ],
+      "/VIN+": [
+        [
+          "J1",
+          "1"
+        ],
+        [
+          "R1",
+          "1"
+        ]
+      ]
+    }
+  },
+  "lanes": {
+    "controlled": {
+      "edition": "ae756614e6ef85ea70f8b80707498a506fa0c2f7ba4dc34eb6925cc4063ff88a",
+      "independent_result_sha256": "463c5a6c3984255b9727ea53fea865d7e583988d705f96c0857f8910f9d1cc01",
+      "saved_sheet_sha256": "e8d1736c87170e406b4ec3132c4efde6a92c7369d28352edab3dcaa258cc6fe8",
+      "initial_check_sha256": "8fea170b9f97650bb45d52713dd8793c3b898016a3bf4813898692d42c81b499",
+      "revision_check_sha256": "7e453703960d69f1912a329eb829f44bb4c0d9a7255fe255cd8e011e4e8bb991",
+      "verified_electrical_current_ua": [
+        1965,
+        1607
+      ],
+      "full_native_undo_and_redo": true,
+      "unrelated_sheet_title_preserved": true,
+      "original_inputs_match": true,
+      "separate_saved_copy": true,
+      "native_erc_findings": "3 nets · 6 terminals · 0 errors · 0 warnings · 0 exclusions · 4 ERC checks disabled in project",
+      "project_disabled_erc_checks": [
+        "footprint_filter",
+        "four_way_junction",
+        "single_global_label",
+        "simulation_model_issue"
+      ],
+      "observed_limit_entry_to_checked_receipt_seconds": [
+        6.096,
+        5.554
+      ],
+      "launch_to_independent_receipt_seconds": 44.165,
+      "observed_control_events_through_readback": 19,
+      "recorded_trial_state_actions": 5,
+      "model_requests": 0,
+      "api_usd": 0,
+      "manual_drawing_corrections": 0,
+      "request_sources": {
+        "max_mv": {
+          "source": "checked_native_preview",
+          "source_sha256": "8fea170b9f97650bb45d52713dd8793c3b898016a3bf4813898692d42c81b499",
+          "value": 5250
+        },
+        "max_ua": {
+          "source": "current_request",
+          "source_sha256": "024e1555e68da8b7575d25e69fff4b177f52fdfbdf44631dd13cbdb312a78c51",
+          "value": 1800
+        },
+        "min_mv": {
+          "source": "checked_native_preview",
+          "source_sha256": "8fea170b9f97650bb45d52713dd8793c3b898016a3bf4813898692d42c81b499",
+          "value": 4750
+        }
+      },
+      "visual_review": {
+        "window_points": [
+          1160,
+          720
+        ],
+        "initial_capture_sha256": "2e646f7db5c51f59c304ac343c3dcb705cdb00e671c48abc80f434707fb20c5c",
+        "revised_capture_sha256": "078fdcc3f7f1e2ef8726b3beea6d0fb9cc7dee86f79b1567b3e3eea1741fd1e5"
+      }
+    },
+    "ordinary": {
+      "edition": "ae756614e6ef85ea70f8b80707498a506fa0c2f7ba4dc34eb6925cc4063ff88a",
+      "independent_result_sha256": "9ad3e52d1abcb7235f287c567d1d47690e060a8fa03b9729e9cf3e32cf7e8469",
+      "saved_sheet_sha256": "e8d1736c87170e406b4ec3132c4efde6a92c7369d28352edab3dcaa258cc6fe8",
+      "initial_check_sha256": "26871d780503f1fbbf89c71e5b449e2adf58ca00754d119f9787841ea3b1fa80",
+      "revision_check_sha256": "8f13e90c248259257314654c5c8c207faa2934d0ab2c111aa5da148939537b37",
+      "verified_electrical_current_ua": [
+        1965,
+        1607
+      ],
+      "full_native_undo_and_redo": true,
+      "unrelated_sheet_title_preserved": true,
+      "original_inputs_match": true,
+      "separate_saved_copy": true,
+      "native_erc_findings": "3 nets · 6 terminals · 0 errors · 0 warnings · 0 exclusions · 4 ERC checks disabled in project",
+      "project_disabled_erc_checks": [
+        "footprint_filter",
+        "four_way_junction",
+        "single_global_label",
+        "simulation_model_issue"
+      ],
+      "observed_limit_entry_to_checked_receipt_seconds": [
+        4.241,
+        4.4
+      ],
+      "launch_to_independent_receipt_seconds": 359.782,
+      "observed_control_events_through_readback": 17,
+      "recorded_trial_state_actions": 5,
+      "model_requests": 0,
+      "api_usd": 0,
+      "manual_drawing_corrections": 0,
+      "automation_friction": "The exact-window helper briefly saw an untitled 260 × 34 window. A timed-out accessibility press had already opened the ordinary settings. The operator helper used that same dialog. No extra preview was requested."
+    }
+  },
+  "qualification_scope": "Real installed pane, canvas and independent verification with ordinary settings or controlled tool replies. Study trials and installed hosted delivery are recorded separately.",
+  "timing_scope": "Wall time includes test setup, operator automation waits and inspections. Form waits start at Preview circuit, conversation waits at Send and both end at a checked receipt. Event counts reflect instrumented controls and include test observations. Human effort and physical performance were unmeasured.",
+  "prior_failure": "evidence/native-provider-002-revision-recovery.json"
+}
