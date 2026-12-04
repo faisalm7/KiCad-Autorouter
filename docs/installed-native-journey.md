@@ -2,11 +2,13 @@
 
 ## Revise an indicator before adding it
 
-In the qualified Apple silicon edition, open the owned blank indicator sheet in the Schematic Editor. Choose **Indicator…** in the right pane, enter the minimum and maximum DC supply and the allowed current, then choose **Preview circuit**. The proposed connector, resistor and LED appear on the sheet.
+On the qualification Mac, open **Copperpath Preview** from your Applications folder in Finder. Choose **New schematic** to start on an empty sheet. In the right pane, choose **Indicator…**, enter the minimum and maximum DC supply and the maximum steady LED current, then choose **Preview circuit**. The proposed connector, resistor and LED appear on the sheet. This path works with **Ask AI** off.
 
 For the 4.75–5.25 V example, a 2 mA ceiling gives a 2.7 kΩ resistor. Open **Indicator…** again and change only the current to 1.8 mA. The revised preview shows 3.3 kΩ and a calculated upper bound of 1.607 mA. **Show findings** exposes the connectivity and configured electrical checks. Choose **Add indicator** to apply this preview. KiCad’s **Edit → Undo** and **Redo** act on that change. **Save project copy…** writes the result separately.
 
 The same revision reached the canvas from the conversation pane with controlled replies. Its first tool decision supplied the voltage range and current. Its follow-up retained the checked rail and replaced only the current. Hosted interpretation on this edition has a separate selection and live-delivery gate. [Installed walkthrough, timing and readback](../evidence/native-provider-002-installed-revision.json)
+
+If the pane says it could not match a value to your request, choose **Indicator…** below the conversation and review all three fields. For example, a 5 V supply with ±5% tolerance runs from 4.75 to 5.25 V. Choose **Preview circuit** to check those bounds. You can inspect the result and choose **Discard** to keep your drawing as it was. [Observed recovery from a misread supply tolerance](../evidence/native-provider-002-rejected-range-recovery.json)
 
 ## Repair a gap on the open board
 
@@ -19,7 +21,7 @@ On the licensed DS18B20 example, the open count went from one to zero and ten in
 
 ## Use the native workspace
 
-Open **Copperpath Editors** from Finder. Choose a saved PCB project with its matching board and schematic, or choose **Try the schematic** to open a disposable copy of the bundled example. The selected design opens in KiCad’s editor. Copperpath stays beside its canvas.
+Open the qualification edition from Finder. Choose **Choose a design…** for a saved KiCad project or **Try the example** for a disposable copy of the bundled schematic. A project with a PCB opens its board. A schematic-only project opens its root sheet. Copperpath stays beside the KiCad canvas.
 
 Select a visible front reference label or its footprint on a supported PCB. For example, enter “Move R2 Reference left by 0.25 mm” or open **Move controls…**, choose the direction and distance, then select **Preview move** to start the local check. If your edition shows **Use move**, choose that button and then **Send**. When typing a move, **Send** starts the check. Read the new position and the findings, then inspect the amber outline on the canvas. Editing the request withdraws the previous approval. **Discard** leaves the editor untouched.
 

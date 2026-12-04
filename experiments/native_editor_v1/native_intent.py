@@ -53,6 +53,10 @@ class ContextChanged(IntentError):
 class IndicatorQuantityError(IntentError):
     """A model-supplied electrical quantity could not be grounded in the request."""
 
+    def __init__(self, message, *, suggested_supply_mv=None):
+        super().__init__(message)
+        self.suggested_supply_mv = suggested_supply_mv
+
 
 class LocalIndicatorLimit(IntentError):
     """An explicit request has a decisive local answer before model consent."""
@@ -794,6 +798,7 @@ def _indicator_evidence(field, value, text, *, checked_supply=None):
     if type(value) is not str or not 0 < len(value) <= 240:
         raise IndicatorQuantityError('Give the supply range and current ceiling as text with units, or omit the field.')
     literal = value.strip()
+    suggested_supply_mv = None
     if field == 'current':
         current = _CURRENT.fullmatch(literal)
         if current:
@@ -803,6 +808,7 @@ def _indicator_evidence(field, value, text, *, checked_supply=None):
                     return source.group()
     elif _RANGE.fullmatch(literal) or _TOLERANCE.fullmatch(literal):
         low, high = _ranges(literal)[0]
+        suggested_supply_mv = (low, high)
         if 4750 <= low <= high <= 5250:
             for form in (_RANGE, _TOLERANCE):
                 for source in form.finditer(text):
@@ -812,7 +818,8 @@ def _indicator_evidence(field, value, text, *, checked_supply=None):
             # let the current checked preview supply the unchanged requirement.
             if (low, high) == checked_supply and not (_VOLTAGE.search(text) or _RANGE.search(text)):
                 return None
-    raise IndicatorQuantityError('The supplied quantity does not match a supported electrical requirement in this request.')
+    raise IndicatorQuantityError('The supplied quantity does not match a supported electrical requirement in this request.',
+                                 suggested_supply_mv=suggested_supply_mv)
 
 
 def _protected_supply(text, prior):
@@ -1467,13 +1474,8 @@ def _has_indicator_scope(action, facts, prior_op, pending, *, current_question=F
     return bool(checked and revises_checked and (_CURRENT.search(action) or _VOLTAGE.search(action)))
 
 
-def _user_rail_after_bad_quote(text, args, facts):
-    """Read only an affirmative supply in the user's message. A failed quote can lead only to a question."""
-    field = args.get('supply')
-    if (set(args) != {'supply', 'current'} or args['current'] is not None or type(field) is not str
-            or not 0 < len(field) <= 240 or _CURRENT.search(text) or _INSPECTION_ONLY.search(text)
-            or not _has_indicator_scope(text, facts, None, None)):
-        return None
+def _affirmative_user_rail(text):
+    """Read one operating rail from the user's words, including its qualifiers."""
     rail = _partial(text, {}, 'current_limit')
     if not rail or not 4750 <= rail['min_mv'] <= rail['max_mv'] <= 5250:
         return None
@@ -1481,7 +1483,9 @@ def _user_rail_after_bad_quote(text, args, facts):
     # is not sufficient. Keep commas inside the sentence so qualifiers survive.
     marked = _RANGE.sub('\x00', _TOLERANCE.sub('\x00', text))
     sentences = [part.strip() for part in re.split(r'[;!?\n]|\.(?=\s|$)', marked)]
-    sentence, = (part for part in sentences if '\x00' in part)
+    marked_sentences = [part for part in sentences if '\x00' in part]
+    if len(marked_sentences) != 1:
+        return None
     for part in sentences:
         if re.fullmatch(r"(?:I|we) (?:have not|haven['’]t) (?:yet )?(?:picked|chosen|set|decided on) "
                         r'(?:the |a |our |my )?(?:steady[- ]state )?current (?:limit|ceiling)(?: yet)?', part, re.I):
@@ -1490,7 +1494,39 @@ def _user_rail_after_bad_quote(text, args, facts):
                 r'\b(?:might|could|perhaps|maybe|hypothetically|assum\w*|rated|rating|forward|old|uncertain)\b', part, re.I)):
             return None
     if not re.search(r'\x00\s+(?:supply|rail)\b|\b(?:supply|rail)(?: (?:range|voltage))?'
-                     r'(?: (?:is|of|from|spans|runs|between)){0,2}\s+\x00', sentence, re.I):
+                     r'(?: (?:is|of|from|spans|runs|between)){0,2}\s+\x00', marked_sentences[0], re.I):
+        return None
+    return rail
+
+
+def indicator_input_guidance(text, suggested_supply_mv):
+    """Display a numeric disagreement without adopting model values or quoting model text."""
+    if (type(suggested_supply_mv) not in (tuple, list) or len(suggested_supply_mv) != 2
+            or any(type(v) is not int for v in suggested_supply_mv) or _INSPECTION_ONLY.search(text)):
+        return INDICATOR_INPUT_GUIDANCE
+    low, high = suggested_supply_mv
+    if not 0 < low <= high <= 100_000:
+        return INDICATOR_INPUT_GUIDANCE
+    try:
+        rail = _affirmative_user_rail(text)
+    except IntentError:
+        return INDICATOR_INPUT_GUIDANCE
+    if not rail or (rail['min_mv'], rail['max_mv']) == (low, high):
+        return INDICATOR_INPUT_GUIDANCE
+    return (f"Your message mentions {rail['min_mv'] / 1000:g} to {rail['max_mv'] / 1000:g} V. "
+            f"The assistant suggested {low / 1000:g} to {high / 1000:g} V. "
+            "Open Indicator to review the supply and current, then choose Preview circuit.")
+
+
+def _user_rail_after_bad_quote(text, args, facts):
+    """A failed quote can recover an affirmative operating rail only for a clarification."""
+    field = args.get('supply')
+    if (set(args) != {'supply', 'current'} or args['current'] is not None or type(field) is not str
+            or not 0 < len(field) <= 240 or _CURRENT.search(text) or _INSPECTION_ONLY.search(text)
+            or not _has_indicator_scope(text, facts, None, None)):
+        return None
+    rail = _affirmative_user_rail(text)
+    if not rail:
         return None
     # Equality can disqualify a mismatched model field. It never supplies values
     # to the next turn, even when the provider returned a stringified object.
@@ -2105,6 +2141,7 @@ def ask(context, text, previous=None, *, read_context, credential, consent, ledg
             metrics = dict(error.metrics)
             if isinstance(refused[0], IndicatorQuantityError):
                 metrics['editor_recovery'] = 'indicator_settings'
+                metrics['editor_recovery_supply_mv'] = refused[0].suggested_supply_mv
             raise hosted.HostedError(str(refused[0]), metrics) from None
         raise
     return dict(turn=answer['proposal'] or answer['clarification'], metrics=answer['metrics'])

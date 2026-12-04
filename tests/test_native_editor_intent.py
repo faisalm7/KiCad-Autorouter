@@ -33,6 +33,30 @@ class NativeIntent(unittest.TestCase):
     def indicator(self, text=None, args=None, previous=None):
         return native.receive(self.ctx, text or self.text, 'check_indicator', self.args if args is None else args, previous)
 
+    def test_only_verified_distinct_voltage_ranges_reach_the_refusal_message(self):
+        request = 'Add a red indicator. Our supply spans 4800 through 5200 mV. Keep its current under 1.8 mA.'
+        args = dict(supply='4.7 to 5.3 V', current='1.8 mA')
+        with self.assertRaises(native.IndicatorQuantityError) as refused:
+            self.indicator(request, args)
+        suggested = refused.exception.suggested_supply_mv
+        self.assertEqual(suggested, (4700, 5300))
+        message = native.indicator_input_guidance(request, suggested)
+        self.assertIn('4.8 to 5.2 V', message)
+        self.assertIn('4.7 to 5.3 V', message)
+        self.assertEqual(installed_worker.refusal_message(ValueError(message)), message)
+
+        for ambiguous in ('The old rail was 5 V ±5%. The actual rail is undecided.',
+                          'The rail is 5 V ±5%. Do not use that range.',
+                          'Our rail could be 4.8 to 5.2 V or 4.9 to 5.1 V.',
+                          'Its datasheet rating is 4.8 to 5.2 V.',
+                          'The supply is 4.8 to 5.2 V. Is that the rated voltage?'):
+            with self.subTest(request=ambiguous):
+                self.assertEqual(native.indicator_input_guidance(ambiguous, suggested), native.INDICATOR_INPUT_GUIDANCE)
+        for unusable in (None, (), (4800, 5200), [True, 5250], (6000, 4000), (0, 5250),
+                         (1, 100_001), {'min':4750}, 'untrusted text with 4.8 V'):
+            with self.subTest(suggested=unusable):
+                self.assertEqual(native.indicator_input_guidance(request, unusable), native.INDICATOR_INPUT_GUIDANCE)
+
     def test_rejected_voltage_quote_can_only_recover_an_independent_user_question(self):
         formatted = dict(supply='{"min": "4.75 V", "max": "5.25 V"}', current=None)
         for request in ("I'd like a red indicator on my 4.75 to 5.25 V supply. I haven't picked the current ceiling.",
@@ -1715,6 +1739,29 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertEqual(message, native.INDICATOR_INPUT_GUIDANCE)
         self.assertNotIn('Kingbright', message)
         self.assertEqual(diagnostics['refusal_stage'], 'semantic_validation')
+
+    def test_accounted_range_mismatch_explains_both_ranges_without_editing(self):
+        message, diagnostics = self.refused_hosted_reply(
+            'I need a red DC indicator. The rail is 5 V ±5%. Keep the steady LED current under 2.0 mA.',
+            'check_indicator', {'supply':'5 V ±15%', 'current':'2.0 mA'})
+        self.assertIn('Your message mentions 4.75 to 5.25 V.', message)
+        self.assertIn('The assistant suggested 4.25 to 5.75 V.', message)
+        self.assertIn('Open Indicator', message)
+        self.assertEqual(diagnostics['refusal_stage'], 'semantic_validation')
+        self.assertNotIn('editor_recovery_supply_mv', diagnostics)
+
+    def test_controlled_wrong_tolerance_is_refused_before_engineering(self):
+        request = 'I need a red DC indicator. The rail is 5 V ±5%. Keep the steady LED current under 2.0 mA.'
+        reply = dict(tool='check_indicator', arguments=dict(supply='5 V ±15%', current='2.0 mA'))
+        (self.root / 'controlled-replies.json').write_text(json.dumps([reply]))
+        prep, _ = self.step('prepare', request)
+        with self.assertRaises(assistant_job.native_action.SelectionRefusal) as error:
+            self.step('send', request, prep=prep)
+        self.assertEqual(installed_worker.refusal_message(error.exception),
+                         native.indicator_input_guidance(request, (4250, 5750)))
+        self.assertEqual(self.document.read_bytes(), self.board)
+        self.assertFalse((self.jobs / f'{self.job_number:032x}' / 'checked-result.json').exists())
+        self.assertFalse((self.root / 'assistant-ledgers').exists())
 
     def test_changed_sheet_withholds_quantity_recovery(self):
         message, diagnostics = self.refused_hosted_reply(self.first, 'check_indicator',

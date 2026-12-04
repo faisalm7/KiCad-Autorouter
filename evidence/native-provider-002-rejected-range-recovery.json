@@ -1,0 +1,124 @@
+{
+  "edition_sha256": "ae756614e6ef85ea70f8b80707498a506fa0c2f7ba4dc34eb6925cc4063ff88a",
+  "frozen_production_source": "113f0b2fb0d71f6a213e1c3631ff6577bb324c00",
+  "trial": "Software-operated recovery in the installed KiCad Schematic Editor on an owned blank sheet, using one previously recorded Apple tool decision.",
+  "model_attempts": 0,
+  "api_cost_usd": 0,
+  "original_model_measurement_sha256": "a8a0191d5b4cc7989f94036f173dd780d2ad826929e162dcf966fb0f5eedaa4d",
+  "request": "I need a red DC indicator. The rail is 5 V ±5%. Keep the steady LED current under 2.0 mA.",
+  "recorded_tool": {
+    "arguments": {
+      "current": "2.0 mA",
+      "supply": "5 V ±15%"
+    },
+    "tool": "check_indicator"
+  },
+  "time_budget_seconds": 110,
+  "observed": {
+    "refusal": [
+      "Request needs attention",
+      "The assistant supplied a value that could not be matched to your request. Open Indicator to review the supply range and maximum current, then choose Preview circuit."
+    ],
+    "refused_before_engineering": true,
+    "apply_available_on_refusal": false,
+    "ordinary_indicator_available": true,
+    "original_drawing_sha256": "d6f89b915534d5444d88970d187af7beab789def70b933b9ffe69fd7bad60387",
+    "unrelated_unsaved_title_drawing_sha256": "0490856d96eb9efd355a4904e4122e8b7c96cfcfb0a88e4244e52aa560f54e99",
+    "after_refusal_and_after_discard_drawing_sha256": "0490856d96eb9efd355a4904e4122e8b7c96cfcfb0a88e4244e52aa560f54e99",
+    "recovery_actions": [
+      "Open Indicator",
+      "Review both voltage bounds and the current ceiling",
+      "Choose Preview circuit",
+      "Read the checked result",
+      "Discard the preview"
+    ],
+    "operator": "Automated interaction with the ordinary controls. Human effort was not measured.",
+    "settings": {
+      "supply_volts": [
+        "4.75",
+        "5.25"
+      ],
+      "current_mA": "2.00"
+    },
+    "checked_result_sha256": "66e2e99bc8e9f3db2b1fd134834654676524505b64e13283a044d4d263a52b07",
+    "resistance_ohms": 2700,
+    "calculated_worst_current_uA": 1965,
+    "net_terminals": {
+      "/LED_A": [
+        [
+          "D1",
+          "2"
+        ],
+        [
+          "R1",
+          "2"
+        ]
+      ],
+      "/RETURN": [
+        [
+          "D1",
+          "1"
+        ],
+        [
+          "J1",
+          "2"
+        ]
+      ],
+      "/VIN+": [
+        [
+          "J1",
+          "1"
+        ],
+        [
+          "R1",
+          "1"
+        ]
+      ]
+    },
+    "validation": {
+      "source": {
+        "kicad_version": "10.0.8",
+        "errors": 0,
+        "warnings": 0,
+        "exclusions": 0,
+        "disabled_checks": 4,
+        "erc_sha256": "cf1a965bc2bc498428e3cc3700ecbdc309bc3b083cb88c062fdfdeff05284ce0",
+        "netlist_sha256": "c84080e49a7e5a69a99c11e086c28b31263dddbab1f5ed5534da7e3f0b6fcc77"
+      },
+      "candidate": {
+        "kicad_version": "10.0.8",
+        "errors": 0,
+        "warnings": 0,
+        "exclusions": 0,
+        "disabled_checks": 4,
+        "erc_sha256": "9c1089aee44ea3f9feb3663c38bbdaa133deebda4fd720fb3cd6439290336b29",
+        "netlist_sha256": "a97f3fd260c11f506cb59c228fe447e95d4726eb6c3a385975e91a42bbd6049e"
+      }
+    },
+    "ordinary_preview_seconds": 4.486651,
+    "launch_to_verified_discard_seconds": 30.090327,
+    "discarded": true,
+    "original_files_preserved": true,
+    "editor_exit": 0
+  },
+  "visual_evidence": {
+    "refusal_window_size": [
+      1160.0,
+      720.0
+    ],
+    "refusal_capture_sha256": "bd3ee776603078b918cc35fc7f62cc59996a365dbb6f235e1d188f9dae7a6151",
+    "limitation": "The native controls, result and independent drawing readback verified the ordinary recovery. The private-window guard withheld the optional second screenshot when another window appeared."
+  },
+  "usability": {
+    "installed": "The pane identified a mismatch and pointed to Indicator. It did not name the differing ranges.",
+    "prospective_source": "Your message mentions 4.75 to 5.25 V. The assistant suggested 4.25 to 5.75 V. Open Indicator to review the supply and current, then choose Preview circuit.",
+    "source_check": "The selected edition’s CPython ran the new source on the exact original editor requests and captured sheet. It reproduced the original preparation hash and refused before creating any engineering result.",
+    "preparation_sha256": "41ce6313117ed6be907b7dd0d2732fd3183f729ab705f7918e8ad48ce297d001",
+    "source_module_sha256": {
+      "assistant_job.py": "82097cc039bd91c67c9c2953412128549604bfd52fb96729a9120c346315935b",
+      "native_intent.py": "316af2b8acc4007f2770ed919fd9475987344eede2d0ef6f535442ebf8444ae4"
+    },
+    "qualification": "The new wording is verified in the source worker. The frozen installation still displays the earlier wording."
+  },
+  "limits": "The preview was discarded. This trial measured recovery, not installation of the revised wording, human review, live inference or hardware performance."
+}

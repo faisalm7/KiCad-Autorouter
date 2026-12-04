@@ -742,9 +742,10 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     except native_intent.LocalIndicatorLimit as error:
         current()
         raise native_action.SelectionRefusal(str(error)) from None
-    except native_intent.IndicatorQuantityError:
+    except native_intent.IndicatorQuantityError as error:
         current()
-        raise native_action.SelectionRefusal(native_intent.INDICATOR_INPUT_GUIDANCE) from None
+        message = native_intent.indicator_input_guidance(request['message'], error.suggested_supply_mv)
+        raise native_action.SelectionRefusal(message) from None
     except native_intent.IntentError as error:
         raise native_action.SelectionRefusal(str(error)) from None
     except hosted_intent.HostedError as error:
@@ -757,7 +758,9 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
         if (stage == 'semantic_validation' and not error.metrics.get('ledger_update_failed')
                 and error.metrics.get('editor_recovery') == 'indicator_settings'):
             current()
-            raise native_action.SelectionRefusal(native_intent.INDICATOR_INPUT_GUIDANCE) from None
+            message = native_intent.indicator_input_guidance(
+                request['message'], error.metrics.get('editor_recovery_supply_mv'))
+            raise native_action.SelectionRefusal(message) from None
         if (not error.metrics.get('ledger_update_failed')
                 and (stage, code) in {('response_contract', 'tool_not_offered'), ('semantic_validation', 'tool_option_not_offered')}):
             current()
