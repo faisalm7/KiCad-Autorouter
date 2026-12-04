@@ -53,6 +53,7 @@ private struct Packet {
     let prompt: String
     let tools: [DecisionTool]
     let tokenLimit: Int
+    let toolMode: GenerationOptions.ToolCallingMode
 
     init() throws {
         let limit = 64 * 1024
@@ -70,6 +71,7 @@ private struct Packet {
         self.instructions = instructions
         self.prompt = prompt
         self.tokenLimit = tokenLimit
+        self.toolMode = policy == "required" ? .required : .allowed
         self.tools = try definitions.map { tool in
             guard Set(tool.keys) == ["type", "name", "description", "strict", "parameters"],
                   tool["type"] as? String == "function", tool["strict"] as? Bool == true,
@@ -122,7 +124,7 @@ private func decide(_ packet: Packet, model: SystemLanguageModel) async -> Objec
     var result: Object
     do {
         let options = GenerationOptions(samplingMode: .greedy, maximumResponseTokens: packet.tokenLimit,
-                                        toolCallingMode: .required)
+                                        toolCallingMode: packet.toolMode)
         let answer = try await session.respond(to: packet.prompt, options: options)
         result = ["status": "error", "reason": "no_tool_decision", "original_reply": answer.content]
     } catch {

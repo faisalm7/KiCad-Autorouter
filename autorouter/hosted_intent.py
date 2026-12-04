@@ -892,7 +892,7 @@ def _send_proposal(prepared, source, check_context, evaluate, tools, *,
         if clarification is None:
             ledger.value['outcome'] = 'intent_proposed'
         else:
-            outcomes = {'unsupported': 'request_unsupported', 'answered': 'inspection_answered'}
+            outcomes = {'unsupported': 'request_unsupported', 'answered': 'inspection_answered', 'selected': 'tool_selected'}
             ledger.value['outcome'] = outcomes.get(clarification.get('status'), 'clarification_received')
         ledger.save()
         # Receipt publication cannot revive stale or cancelled context.
@@ -914,7 +914,7 @@ def _send_proposal(prepared, source, check_context, evaluate, tools, *,
             metrics.update(cost_nano_usd=0, cost_usd=0.0, cost_status='No transport dispatched.')
         elif ledger.value['outcome'] == 'reserved':
             ledger.value['outcome'] = 'transport_unknown'
-        elif ledger.value['outcome'] in ('intent_proposed', 'clarification_received', 'request_unsupported', 'inspection_answered'):
+        elif ledger.value['outcome'] in ('intent_proposed', 'clarification_received', 'request_unsupported', 'inspection_answered', 'tool_selected'):
             ledger.value['outcome'] = 'response_rejected'
         metrics['wall_seconds'] = runner.elapsed_time() - started
         ledger.value['diagnostics'] = _saved_diagnostics(metrics)
