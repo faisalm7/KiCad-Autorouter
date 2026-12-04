@@ -1805,8 +1805,20 @@ class ControlledAssistantJob(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, 'document changed|design changed'):
             self.step('send', message, prep=prep, snapshot=capture, stock_cli=self.document)
 
+    def assert_form_refusal(self, error, limits, suggested):
+        from experiments.native_editor_v1 import native_job_channel as channel
+        self.assertIsInstance(error, assistant_job.IndicatorFormRefusal)
+        line = (error.worker_record + '\n').encode('ascii')
+        self.assertEqual(channel.record(os.EX_DATAERR, line), (os.EX_DATAERR, line))
+        job = self.jobs / f'{self.job_number:032x}'
+        report = json.loads(error.worker_record.removeprefix('refused indicator-form/1 '))
+        self.assertEqual(report, dict(request=assistant_job.digest((job/'request.json').read_bytes()),
+                                      limits=limits, suggested_mv=suggested))
+        self.assertFalse((job/'checked-result.json').exists())
+        self.assertFalse((job/'native').exists())
+
     def refused_hosted_reply(self, message, name, arguments, *, change_source=False, malformed=False,
-                            slot_message='turn was used'):
+                            slot_message='turn was used', expected_form=None):
         from tests.test_hosted_intent import response, tagged
 
         (self.root / 'controlled-replies.json').unlink()  # This fixture's transport alone supplies the reply.
@@ -1831,6 +1843,10 @@ class ControlledAssistantJob(unittest.TestCase):
                 self.assertRaises(assistant_job.native_action.SelectionRefusal) as refused:
             self.step('send', message, prep=prep)
         transport.assert_called_once()
+        if expected_form is None:
+            self.assertNotIsInstance(refused.exception, assistant_job.IndicatorFormRefusal)
+        else:
+            self.assert_form_refusal(refused.exception, *expected_form)
         self.assertEqual(self.document.read_bytes(), before + (b'\n' if change_source else b''))
         self.assertFalse((self.jobs / f'{self.job_number:032x}' / 'checked-result.json').exists())
         row = json.loads((self.root / 'assistant-ledgers/turn-1.json').read_bytes())
@@ -1861,7 +1877,8 @@ class ControlledAssistantJob(unittest.TestCase):
     def test_accounted_range_mismatch_explains_both_ranges_without_editing(self):
         message, diagnostics = self.refused_hosted_reply(
             'I need a red DC indicator. The rail is 5 V ±5%. Keep the steady LED current under 2.0 mA.',
-            'check_indicator', {'supply':'5 V ±15%', 'current':'2.0 mA'})
+            'check_indicator', {'supply':'5 V ±15%', 'current':'2.0 mA'},
+            expected_form=(dict(min_mv=4750, max_mv=5250, max_ua=2000), [4250, 5750]))
         self.assertIn('Your message mentions 4.75 to 5.25 V.', message)
         self.assertIn('The assistant suggested 4.25 to 5.75 V.', message)
         self.assertIn('Open Indicator', message)
@@ -1875,6 +1892,7 @@ class ControlledAssistantJob(unittest.TestCase):
         prep, _ = self.step('prepare', request)
         with self.assertRaises(assistant_job.native_action.SelectionRefusal) as error:
             self.step('send', request, prep=prep)
+        self.assert_form_refusal(error.exception, dict(min_mv=4750, max_mv=5250, max_ua=2000), [4250, 5750])
         self.assertEqual(installed_worker.refusal_message(error.exception),
                          native.indicator_input_guidance(request, (4250, 5750)))
         self.assertEqual(self.document.read_bytes(), self.board)

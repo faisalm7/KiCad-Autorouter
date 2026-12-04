@@ -516,6 +516,11 @@ public:
     void Invalidate( const wxString& reason = wxS( "The selection or view changed. Check the selection before previewing again." ),
                      bool restoreDraft = true )
     {
+        if( m_formLimits )
+        {
+            m_formLimits.reset();
+            m_thread->RemoveAction( m_turn, CONVERSATION_VIEW::REVIEW_LIMITS );
+        }
         if( restoreDraft )
         {
             RetireResistorReading();
@@ -836,6 +841,8 @@ private:
             else if( ( action == CONVERSATION_VIEW::LOCATE_PIN || action == CONVERSATION_VIEW::CHOOSE_PIN )
                      && id == m_resistorReadTurn )
                 ShowPeerPin( id, action );
+            else if( action == CONVERSATION_VIEW::REVIEW_LIMITS && m_formLimits )
+                OpenIndicatorForm();
             else if( action == CONVERSATION_VIEW::RECHECK_INDICATOR && !m_recheckSheet.empty()
                      && m_request->IsEmpty() )
                 Begin( {}, &m_indicatorInputs, m_recheckSheet );
@@ -1260,11 +1267,34 @@ private:
         if( !m_enabled || m_pid || !IsEnabled() ) return;
         const auto turn = m_turn;
         const auto context = m_context;
+        const auto recovery = m_formLimits;
+        if( recovery )
+        {
+            try
+            {
+                auto now = m_capture( InspectionCommand() );
+                if( !m_request->IsEmpty() || !now || !now->refusal.empty()
+                    || IndicatorSourceHash( *now ) != recovery->sheet )
+                    throw std::runtime_error( "expired indicator settings" );
+            }
+            catch( const std::exception& )
+            {
+                m_formLimits.reset();
+                RefuseTurn( wxS( "The design or message changed. Open Indicator… to enter limits for the current sheet." ) );
+                return;
+            }
+        }
         wxWeakRef<PCB_MOVE_REVIEW> alive( this );
-        const auto choice = ChooseIndicator( *this, m_indicatorInputs );
+        const auto choice = ChooseIndicator( *this, recovery ? recovery->inputs : m_indicatorInputs,
+                                             recovery.has_value() );
         if( !alive || !choice || IsBeingDeleted() || m_turn != turn || m_context != context )
             return;
-        Begin( {}, &*choice );
+        if( recovery && !m_formLimits )
+        {
+            RefuseTurn( wxS( "The design or message changed. Review the current sheet before checking this circuit." ) );
+            return;
+        }
+        Begin( {}, &*choice, recovery ? recovery->sheet : std::string() );
     }
 
     void Begin( wxString typed = {}, const INDICATOR_INPUTS* form = nullptr, std::string expectedSheet = {} )
@@ -1506,6 +1536,42 @@ private:
         return m_save && wxGetEnv( wxS( "COPPERPATH_NATIVE_INSPECT_SOURCE" ), nullptr ) && CurrentRefusedRoute();
     }
 
+    wxString ReviewRefusedIndicator( const std::string& payload )
+    {
+        // This reply has the refusal exit code. It can populate an editable form only.
+        m_formLimits.reset();
+        try
+        {
+            const auto report = nlohmann::json::parse( payload );
+            const auto sent = nlohmann::json::parse( m_jobRequest );
+            if( !IsSchematic() || m_phase != "send" || !m_request->IsEmpty()
+                || report.size() != 3 || report.at( "request" ) != Sha256Hex( m_jobRequest )
+                || sent.at( "previous" ) != nullptr || sent.contains( "indicator_preview" ) )
+                throw std::runtime_error( "different indicator request" );
+            auto fresh = m_capture( InspectionCommand() );
+            if( !fresh || !fresh->refusal.empty() || fresh->schematicInspectionOnly || !fresh->selectedResistor.empty()
+                || !m_gate.IsCurrent( m_ticket, fresh->revision ) || m_assistantSheet != IndicatorSourceHash( *fresh )
+                || AssistantRecord( *fresh ).at( "identity" ) != sent.at( "identity" ) )
+                throw std::runtime_error( "different sheet or selection" );
+            const auto limits = CheckedIndicatorInputs( report.at( "limits" ) );
+            const auto& suggested = report.at( "suggested_mv" );
+            if( !suggested.is_array() || suggested.size() != 2
+                || !suggested[0].is_number_integer() || !suggested[1].is_number_integer()
+                || suggested[0] <= 0 || suggested[0] > suggested[1] || suggested[1] > 100000
+                || ( suggested[0] == limits.minimumMv && suggested[1] == limits.maximumMv ) )
+                throw std::runtime_error( "invalid voltage disagreement" );
+            m_formLimits = FORM_LIMITS{ limits, m_assistantSheet };
+            return wxString::Format( wxS( "Your supply is %s–%s V. The assistant suggested %s–%s V. "
+                                           "Review your stated limits to check the circuit locally." ),
+                    INDICATOR_INPUTS::Decimal( limits.minimumMv ), INDICATOR_INPUTS::Decimal( limits.maximumMv ),
+                    INDICATOR_INPUTS::Decimal( suggested[0].get<int>() ), INDICATOR_INPUTS::Decimal( suggested[1].get<int>() ) );
+        }
+        catch( const std::exception& )
+        {
+            return wxS( "The suggested range could not be verified for this sheet. Open Indicator… to review your limits." );
+        }
+    }
+
     void Finished( wxProcessEvent& aEvent )
     {
         if( aEvent.GetPid() != m_pid || !m_process )
@@ -1566,6 +1632,9 @@ private:
                     // Missing guidance cannot create a proposal.
                 }
             }
+            const std::string formPrefix = "refused indicator-form/1 ";
+            if( !expired && code == REVIEW_CLARIFY_EXIT && m_phase == "send" && worker.starts_with( formPrefix ) )
+                status = ReviewRefusedIndicator( worker.substr( formPrefix.size() ) );
             const bool heldCircuit = !expired && HasResourceHold( code, worker ) && CanRecheckHeldCircuit();
             if( !heldCircuit )
                 m_recheckSheet.clear();
@@ -1621,6 +1690,7 @@ private:
                     : IsIndicatorRequest( m_command ) ? wxS( "Circuit check stopped" ) : wxS( "Move refused" ),
                     heldCircuit ? WithIntent( status ) : status, details,
                     CONVERSATION_VIEW::REVISE | ( offerCopy ? CONVERSATION_VIEW::WORKING_COPY : 0 )
+                                              | ( m_formLimits ? CONVERSATION_VIEW::REVIEW_LIMITS : 0 )
                                               | ( heldCircuit ? CONVERSATION_VIEW::RETRY_CIRCUIT : 0 ) );
             return;
         }
@@ -2525,6 +2595,12 @@ private:
     wxChoice*           m_model = nullptr;
     wxButton*           m_indicator = nullptr;
     INDICATOR_INPUTS    m_indicatorInputs;
+    struct FORM_LIMITS
+    {
+        INDICATOR_INPUTS inputs;
+        std::string sheet;
+    };
+    std::optional<FORM_LIMITS> m_formLimits;
     struct INDICATOR_QUESTION
     {
         nlohmann::json confirmed;

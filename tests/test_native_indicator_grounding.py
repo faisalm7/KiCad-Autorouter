@@ -134,3 +134,57 @@ class IndicatorGrounding(unittest.TestCase):
         held = intent.receive(sheet, message, intent.REVISE_CURRENT, {'current':'1.8 mA'}, self.previous)
         self.assertEqual((held['status'], held['command'], held['parameters']), ('unsupported', None, {}))
         self.assertEqual(held['requirements'], self.previous['requirements'])
+
+    def test_a_current_bound_for_another_load_never_becomes_the_indicators_limit(self):
+        start = 'Add a red DC indicator. The rail is 5 V ±5%. '
+        for requirement in ('The sensor draws up to 1.8 mA.', 'The motor can consume at most 1.8 mA.',
+                            "The controller’s maximum current is under 1.8 mA.",
+                            'Keep the fan current under 1.8 mA.', 'The sensor is limited to 1.8 mA.',
+                            'The supply limit is 1.8 mA maximum.', 'Allow a 1.8 mA maximum for the radio.'):
+            with self.subTest(requirement=requirement):
+                message = start + requirement
+                args = dict(supply='5 V ±5%', current='1.8 mA')
+                result = intent.receive(self.sheet, message, 'check_indicator', args)
+                self.assertEqual((result['status'], result['command'], result['requirements']),
+                                 ('clarification', None, {'min_mv':4750, 'max_mv':5250}))
+                self.assertIn('indicator itself', result['summary'])
+                self.assertIsNone(intent.indicator_form_limits(self.sheet, message, [4250, 5750]))
+
+    def test_asking_whether_the_indicator_is_needed_carries_no_insertion_authority(self):
+        for question in ('Do I need a red indicator?', 'Should we add an indicator to this sheet?',
+                         'Is an indicator necessary here?', 'I am wondering whether we need a red indicator.'):
+            with self.subTest(question=question):
+                message = question + ' The rail is 5 V ±5%. Keep the steady LED current under 2.0 mA.'
+                result = intent.receive(self.sheet, message, 'check_indicator', self.fields)
+                self.assertEqual((result['status'], result['command'], result['requirements']),
+                                 ('clarification', None, {}))
+                self.assertIn('what', result['summary'].lower())
+                self.assertIsNone(intent.indicator_form_limits(self.sheet, message, [4250, 5750]))
+        # The model cannot convert a request for advice into a local question that
+        # would let a later numeric answer start a circuit check.
+        message = 'Do I need a red indicator? The old supply was 5 V ±5%. Keep the steady LED current under 1.8 mA.'
+        result = intent.receive(self.sheet, message, 'clarify_native_request', {'reason':'supply_range'})
+        self.assertEqual((result['operation'], result['requirements'], result['conversation']['pending_reason']),
+                         (None, {}, 'intent'))
+
+    def test_rejected_voltage_can_offer_only_the_users_own_complete_supported_form_fields(self):
+        message = ('Add a red DC indicator on this sheet. The supply is 4.8 to 5.2 V. '
+                   'Keep the steady LED current under 1.8 mA.')
+        expected = {'min_mv':4800, 'max_mv':5200, 'max_ua':1800}
+        for wrong in [(4700, 5300), [4750, 5250], [4250, 5750]]:
+            with self.subTest(wrong=wrong):
+                self.assertEqual(intent.indicator_form_limits(self.sheet, message, wrong), expected)
+        for wrong in [(4800, 5200), '4.7 to 5.3 V', (True, 5300), (5300, 4700), None]:
+            self.assertIsNone(intent.indicator_form_limits(self.sheet, message, wrong))
+        for change in ('Use a 2K7 series resistor.', 'Connect it to net VIN+.', 'Make it flash.',
+                       'Do not add anything.', 'Assume the same voltage on this other board.'):
+            with self.subTest(change=change):
+                self.assertIsNone(intent.indicator_form_limits(self.sheet, message + ' ' + change, [4700, 5300]))
+        for text in (message.replace('under', 'at least'), message.replace('1.8 mA', '1.0 mA'),
+                     message.replace('The supply is', 'The LED forward voltage is'),
+                     message.replace('The supply is', 'The other board uses'),
+                     message.replace('Add a red DC indicator', 'Do not add a red indicator')):
+            with self.subTest(text=text):
+                self.assertIsNone(intent.indicator_form_limits(self.sheet, text, [4700, 5300]))
+        self.assertIsNone(intent.indicator_form_limits(self.checked, message, [4700, 5300]))
+        self.assertIsNone(intent.indicator_form_limits(editor('pcb'), message, [4700, 5300]))

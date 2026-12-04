@@ -22,6 +22,15 @@ PREVIEW_MISMATCH = 'The earlier engineering preview does not match its request o
 RESISTOR_MISMATCH = 'The earlier resistor reading no longer matches this sheet or its findings. Select the resistor and choose Resistor details again.'
 
 
+class IndicatorFormRefusal(native_action.SelectionRefusal):
+    """A rejected interpretation with user-sourced inputs for the ordinary settings dialog."""
+
+    def __init__(self, message, request_sha256, limits, suggested_mv):
+        super().__init__(message)
+        self.worker_record = 'refused indicator-form/1 ' + json.dumps(
+            dict(request=request_sha256, limits=limits, suggested_mv=suggested_mv), separators=(',', ':'))
+
+
 def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
@@ -595,6 +604,15 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
             with resources.review_lane(job,lane,lambda:resources.measure(job)):
                 return inspect_resistor()
 
+        def quantity_refusal(suggested_mv):
+            current()
+            message = native_intent.indicator_input_guidance(request['message'], suggested_mv)
+            if phase == 'send' and previous_link is None and not ordinary:
+                limits = native_intent.indicator_form_limits(context, request['message'], suggested_mv)
+                if limits is not None:
+                    return IndicatorFormRefusal(message, digest(raw), limits, suggested_mv)
+            return native_action.SelectionRefusal(message)
+
         def publish(result):
             for kind, name in (('netlist', 'source-netlist.net'), ('erc', 'source-erc.json')):
                 report = job/'native'/name
@@ -769,9 +787,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
         current()
         raise native_action.SelectionRefusal(str(error)) from None
     except native_intent.IndicatorQuantityError as error:
-        current()
-        message = native_intent.indicator_input_guidance(request['message'], error.suggested_supply_mv)
-        raise native_action.SelectionRefusal(message) from None
+        raise quantity_refusal(error.suggested_supply_mv) from None
     except native_intent.IntentError as error:
         raise native_action.SelectionRefusal(str(error)) from None
     except hosted_intent.HostedError as error:
@@ -783,10 +799,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
             raise native_action.SelectionRefusal('The design or selection changed during this turn. Review the current design with the local controls.') from None
         if (stage == 'semantic_validation' and not error.metrics.get('ledger_update_failed')
                 and error.metrics.get('editor_recovery') == 'indicator_settings'):
-            current()
-            message = native_intent.indicator_input_guidance(
-                request['message'], error.metrics.get('editor_recovery_supply_mv'))
-            raise native_action.SelectionRefusal(message) from None
+            raise quantity_refusal(error.metrics.get('editor_recovery_supply_mv')) from None
         if (not error.metrics.get('ledger_update_failed')
                 and (stage, code) in {('response_contract', 'tool_not_offered'), ('semantic_validation', 'tool_option_not_offered')}):
             current()

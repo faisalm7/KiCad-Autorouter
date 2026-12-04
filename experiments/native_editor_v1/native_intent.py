@@ -536,6 +536,16 @@ _BOUND_AFTER = re.compile(r'^\s+(?:(?:as (?:a|the)|at (?:a|the))\s+)?'
                           r'(?:(?P<other>minimum|min|nominal|typical|target|exactly|or (?:higher|more|greater))'
                           r'|(?P<upper>maximum|max|ceiling|cap|limit|or (?:lower|less)))\b', re.I)
 _TRANSIENT_CURRENT = re.compile(r'\b(?:inrush|pulsed?|peak|rms|transient)\b', re.I)
+# An upper bound can belong to another electrical load on the very same board.
+# Match the owner of a draw or of a current field without maintaining a parts list.
+_LOAD_DRAW = re.compile(r"\b([\w-]+)\s+(?:(?:can|must|should|will|may|typically|normally)\s+)?"
+                        r"(?:draws?|consumes?|sinks?|sources?|uses)\b", re.I)
+_LOAD_CURRENT = re.compile(r"\b([\w-]+)['’]s\s+(?:(?:steady(?:[- ]state)?|supply|rated|maximum|max)\s+)*"
+                           r"(?:current|draw|consumption|load|ceiling|limit|maximum|max)\b|"
+                           r"\b(?:the|this|our|my|an?)\s+([\w-]+)\s+(?:(?:steady(?:[- ]state)?\s+)?"
+                           r"(?:current|draw|limit|ceiling)|(?:is|must be|should be)\s+(?:limited|capped|restricted))\b", re.I)
+_CURRENT_FOR = re.compile(r"^\s*(?:(?:max(?:imum)?|ceiling|limit|is)\s+)*(?:through|for)\s+"
+                          r"(?:(?:the|this|our|my|a|an|new|red)\s+)*([\w-]+)", re.I)
 _NEGATED_CHANGE = re.compile(
     r"\b(?:not|never|without|avoid|[a-z]+n['’]t)\b|\bno\s+(?:changes?|edits?|increase|decrease)\b|"
     r"\b(?:keep|leave)\s+(?:it|everything|(?:the |its |that )?(?:current )?(?:ceiling|cap|limit|maximum|current|proposal))"
@@ -583,6 +593,9 @@ _SUPPLY_IN_DOUBT = re.compile(
     r"forward voltage|rating|rated|"
     r"used to|was|were|ran at)\b", re.I)
 _INDICATOR_INCOMPATIBLE = re.compile(r'\b(?:AC|mains|bicolou?r|RGB|blue|green|yellow|white|infrared|candelas?|lumens?)\b', re.I)
+_MODULATED_INDICATOR = re.compile(
+    r'\b(?:make|have)\s+(?:it|(?:the|this)\s+(?:LED|indicator))\s+(?:blink|flash|pulse)\b|'
+    r'\b(?:blinking|flashing|pulsing)\s+(?:(?:red|DC|power)\s+)*(?:LED|indicator)\b', re.I)
 _RESISTANCE_MARKING = re.compile(
     r'(?<![\w.,])(?P<number>\d+(?:\.\d+)?)\s*(?:[-‐‑]\s*)?'
     r'(?:(?P<unit>(?:[km]|kil|kilo|meg|mega|milli)?(?:ohms?|Ω))|(?P<scale>[rkm])(?P<places>\d*))(?!\w)', re.I)
@@ -630,6 +643,12 @@ def _resistor_constraint_message(specified, requirements, checked):
     return message + ' To keep a specified part, review it in KiCad. To allow automatic selection, start a new indicator request.'
 
 
+_INDICATOR_FIELD_WORDS = frozenset("""
+    a the its my our on for with and of from at to over dc supply rail voltage range steady steady-state
+    current draw ceiling maximum max cap limit set keep reduce lower tighten most
+""".split())
+
+
 def _check_first_indicator_limit(text, counts):
     """Answer only a standalone, explicit limitation. Other requests keep their normal interpretation."""
     message = re.sub(r'^please\s+', '', text.strip().rstrip('.'), flags=re.I)
@@ -670,11 +689,7 @@ def _check_first_indicator_limit(text, counts):
     if len(rails) != 1 or len(currents) != 1:
         return
     rest = _CURRENT.sub(' ', _RANGE.sub(' ', _TOLERANCE.sub(' ', details))).lower().replace(',', ' ')
-    if not set(re.sub(r'\bno more than\b', 'at most', rest).split()) <= {
-            'a', 'the', 'its', 'my', 'our', 'on', 'for', 'with', 'and', 'of', 'from', 'at', 'to', 'over',
-            'dc', 'supply', 'rail', 'voltage', 'range', 'steady', 'steady-state', 'current', 'draw',
-            'ceiling', 'maximum', 'max', 'cap', 'limit', 'set', 'keep', 'reduce', 'lower', 'tighten',
-            'most'}:
+    if not set(re.sub(r'\bno more than\b', 'at most', rest).split()) <= _INDICATOR_FIELD_WORDS:
         return
     try:
         limits = _electrical(details, {'supply': rails[0][0], 'current': currents[0][0]}, {})
@@ -752,8 +767,23 @@ def _current_bounds(text, *, revising=False):
             if withheld or (revising and role == 'upper' and
                             (not action or not re.fullmatch(_CURRENT_WORDS, clause[action.end():end], re.I))):
                 role = 'withheld'
+            elif role == 'upper' and _other_current_load(clause, match):
+                role = 'other_load'
             bounds.append((_scaled(*match.groups()), role))
     return bounds
+
+
+def _other_current_load(clause, quantity):
+    prefix = clause[:quantity.start()]
+    owners = [m[1] for m in _LOAD_DRAW.finditer(prefix)]
+    owners += [m[1] or m[2] for m in _LOAD_CURRENT.finditer(prefix)]
+    suffix = _CURRENT_FOR.match(clause[quantity.end():])
+    if suffix:
+        owners.append(suffix[1])
+    # "its steady current" and "the maximum draw" do not introduce a second load.
+    return any(owner.casefold() not in {'led', 'indicator', 'diode', 'light', 'it', 'its', 'steady',
+                                        'steady-state', 'state', 'current', 'max', 'maximum', 'new'}
+               for owner in owners)
 
 _MILLIVOLTS = {'V': 1000, 'mV': 1, 'volt': 1000, 'millivolt': 1}
 _MICROAMPS = {'A': 1_000_000, 'mA': 1000, 'uA': 1, 'µA': 1, 'μA': 1,
@@ -968,6 +998,9 @@ def _electrical(text, args, prior, *, answering_limit=False, current_clause=None
         if len(listed) != 1 or not listed <= currents:
             raise IntentError('Identify one maximum steady-state current with its units.')
         value = listed.pop()
+        if any(role == 'other_load' for _, role in bounds):
+            raise _RequirementQuestion('current_limit', 'What maximum steady-state current should the indicator itself draw? '
+                                                       'A limit for another load cannot set its ceiling.')
         if any(role == 'withheld' for _, role in bounds):
             raise _RequirementQuestion('intent' if prior else 'electrical',
                     'The wording discusses or rules out a change to the current. '
@@ -1468,6 +1501,13 @@ _INSPECTION_ONLY = re.compile(
     r'(?:^|[;.!?])\s*(?:please\s+)?no (?:new |additional |extra )?'
     r'(?:circuits?|indicators?|additions?|parts?|components?|changes|edits)(?=\s*[,;.!?]|\s*$)', re.I)
 
+_INDICATOR_ADVICE = re.compile(
+    r"\b(?:(?:do|would|should|will|could|might|may|must)\s+(?:I|we)\b|"
+    r"(?:do you (?:think|recommend)|whether|(?:not sure|wonder(?:ing)?) if)\b)"
+    r"[^;.!?]{0,100}\b(?:indicator|(?:power|status|pilot)[- ]light)\b|"
+    r"\b(?:is|would)\s+(?:an?\s+)?(?:red\s+)?indicator\b[^;.!?]{0,40}"
+    r"\b(?:necessary|useful|helpful|needed|worthwhile|help)\b", re.I)
+
 
 def _explicit_indicator_addition(action):
     addition = _ADD_INDICATOR.search(action)
@@ -1594,23 +1634,71 @@ def _affirmative_user_rail(text):
     return rail
 
 
-def indicator_input_guidance(text, suggested_supply_mv):
-    """Display a numeric disagreement without adopting model values or quoting model text."""
+def _mismatched_user_rail(text, suggested_supply_mv):
     if (type(suggested_supply_mv) not in (tuple, list) or len(suggested_supply_mv) != 2
             or any(type(v) is not int for v in suggested_supply_mv) or _INSPECTION_ONLY.search(text)):
-        return INDICATOR_INPUT_GUIDANCE
+        return None
     low, high = suggested_supply_mv
     if not 0 < low <= high <= 100_000:
-        return INDICATOR_INPUT_GUIDANCE
+        return None
     try:
         rail = _affirmative_user_rail(text)
     except IntentError:
+        return None
+    return rail if rail and (rail['min_mv'], rail['max_mv']) != (low, high) else None
+
+
+def indicator_input_guidance(text, suggested_supply_mv):
+    """Display a numeric disagreement without adopting model values or quoting model text."""
+    rail = _mismatched_user_rail(text, suggested_supply_mv)
+    if not rail:
         return INDICATOR_INPUT_GUIDANCE
-    if not rail or (rail['min_mv'], rail['max_mv']) == (low, high):
-        return INDICATOR_INPUT_GUIDANCE
+    low, high = suggested_supply_mv
     return (f"Your message mentions {rail['min_mv'] / 1000:g} to {rail['max_mv'] / 1000:g} V. "
             f"The assistant suggested {low / 1000:g} to {high / 1000:g} V. "
             "Open Indicator to review the supply and current, then choose Preview circuit.")
+
+
+def indicator_form_limits(context, text, suggested_supply_mv):
+    """Offer editable, user-sourced fields after an initial rejected voltage suggestion."""
+    try:
+        facts, _, _, prior_op, _, _ = _turn(context, text, None)
+        if (prior_op is not None or facts['offered'] != [INDICATOR] or facts['selection'] is not None
+                or '?' in text or _INDICATOR_ADVICE.search(text) or _OTHER_DESIGN.search(text)
+                or _NEGATED_CHANGE.search(_EXPLICIT_UPPER.sub(' ', text))
+                or not _has_indicator_scope(_indicator_target_request(text), facts, None, None)):
+            return None
+        rail = _mismatched_user_rail(text, suggested_supply_mv)
+        if not rail:
+            return None
+        ceiling = _partial(text, {}, 'supply_range').get('max_ua')
+        if ceiling is None:
+            return None
+        for clause in re.split(r'[;!?\n]|\.(?=\s|$)', text):
+            if _CURRENT.search(clause) and not re.search(
+                    r'\b(?:indicator|LED|diode|(?:its|the) (?:steady(?:[- ]state)? )?(?:current|draw))\b', clause, re.I):
+                return None
+        # An ordinary three-field form cannot represent additional instructions
+        # or an unnamed second load. Unexplained words leave the regular form alone.
+        rest = _CURRENT.sub(' ', _RANGE.sub(' ', _TOLERANCE.sub(' ', text)))
+        rest = re.sub(_CEILING, ' ', rest, flags=re.I).casefold()
+        form_words = _INDICATOR_FIELD_WORDS | {
+            'i', 'we', 'need', 'want', 'please', 'add', 'insert', 'create', 'design', 'build', 'red', 'indicator',
+            'led', 'diode', 'new', 'separate', 'this', 'sheet', 'is', 'spans', 'runs', 'between', 'it', 'should',
+            'must', 'be', 'limited', 'no', 'more', 'than', 'not', 'exceed'}
+        if not set(re.findall(r"[\w-]+|[^\w\s.,;:!]", rest)) <= form_words:
+            return None
+        values = dict(rail, max_ua=ceiling)
+        # A rejected quotation may occur before the checker reaches the requested
+        # wiring, fixed parts or operating mode. Run its complete policy against
+        # the user's quantities. Never return this decision or its command.
+        checked = receive(context, text, TOOLS[INDICATOR], {
+            'supply': f"{rail['min_mv']} to {rail['max_mv']} mV", 'current': f'{ceiling} µA'})
+        if checked['status'] == 'proposed' and checked['operation'] == INDICATOR and checked['requirements'] == values:
+            return values
+    except IntentError:
+        pass
+    return None
 
 
 def _user_rail_after_bad_quote(text, args, facts):
@@ -2180,6 +2268,9 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         op, req, status, pending, params, command = prior_op, dict(prior), 'clarification', 'protection', {}, None
         summary = ('You asked for inspection only. What would you like to check? '
                    'Select a resistor and choose Resistor details to see its marked value and connections.')
+    elif indicator_turn and _INDICATOR_ADVICE.search(indicator_action):
+        op, req, status, pending, params, command = prior_op, dict(prior), 'clarification', 'intent', {}, None
+        summary = 'What should someone be able to tell from the light? That determines whether an indicator would help.'
     elif connection_limit:
         op, req, status, pending, params, command = INDICATOR, dict(prior), 'unsupported', 'indicator_scope', {}, None
         summary = connection_limit
@@ -2193,7 +2284,8 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
                    if pending == 'supply_range' else QUESTIONS['current_limit'])
         if missing_here:
             summary = 'Your message mentions another design. ' + summary
-    elif indicator_turn and _INDICATOR_INCOMPATIBLE.search(text):
+    elif indicator_turn and (_INDICATOR_INCOMPATIBLE.search(text)
+                             or status == 'proposed' and _MODULATED_INDICATOR.search(text)):
         op, req, status, pending, params, command = INDICATOR, {}, 'clarification', 'indicator_scope', {}, None
         summary = 'This tool offers a red, constant positive-DC indicator with two reviewed resistor choices. Can those fixed features meet your requirement?'
     elif indicator_turn and not missing_addition and (specified := _specified_resistors(text)):

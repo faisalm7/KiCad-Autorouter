@@ -144,12 +144,16 @@ struct INDICATOR_INPUTS
     }
 };
 
-inline std::optional<INDICATOR_INPUTS> ChooseIndicator( wxWindow& owner, const INDICATOR_INPUTS& initial )
+inline std::optional<INDICATOR_INPUTS> ChooseIndicator( wxWindow& owner, const INDICATOR_INPUTS& initial,
+                                                        bool fromRequest = false )
 {
     wxDialog dialog( &owner, wxID_ANY, wxS( "DC power indicator" ) );
     const int pad = dialog.FromDIP( 10 );
     auto* layout = new wxBoxSizer( wxVERTICAL );
-    auto* intro = new wxStaticText( &dialog, wxID_ANY, wxS( "Red LED with a series resistor. Connector pin 1 is positive and pin 2 is the return." ) );
+    wxString description = wxS( "Red LED with a series resistor. Connector pin 1 is positive and pin 2 is the return." );
+    if( fromRequest )
+        description.Prepend( wxS( "These limits come from your message. You can edit them before checking the circuit.\n\n" ) );
+    auto* intro = new wxStaticText( &dialog, wxID_ANY, description );
     intro->Wrap( dialog.FromDIP( 330 ) );
     layout->Add( intro, 0, wxEXPAND | wxALL, pad );
     auto* grid = new wxFlexGridSizer( 2, pad, pad );
