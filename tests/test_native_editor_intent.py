@@ -755,6 +755,23 @@ class NativeIntent(unittest.TestCase):
                                               held['conversation'])['command'])
         self.assertEqual(self.indicator(request+'Please choose the series resistor.',args)['parameters']['resistance_ohms'],3300)
 
+    def test_a_separate_indicator_can_protect_but_never_rework_the_first_circuit(self):
+        ctx = dict(self.ctx, object_counts={'symbols':3, 'wires':7})
+        addition = 'Add a second red DC indicator with a 4.8 to 5.1 V supply and a steady current ceiling of 1.8 mA.'
+        fields = {'supply':'4.8 to 5.1 V', 'current':'1.8 mA'}
+        for request in (addition+' Keep the existing circuit unchanged.',
+                        'Preserve the original wiring. '+addition, addition+' Do not alter the first indicator.'):
+            result = native.receive(ctx, request, 'check_indicator', fields)
+            self.assertEqual(result['command'], 'Indicator 4800 5100 1800')
+            self.assertEqual(result['parameters']['resistance_ohms'], 3300)
+            self.assertTrue(result['requires_editor_approval'])
+        for instruction in ('Keep the existing circuit unchanged except for its LED.',
+                            'Never keep the existing circuit unchanged.', 'Instead of preserving the original wiring,',
+                            'Preserve the first indicator but shorten one wire.',
+                            'Rewire the original circuit.', 'Leave the existing sheet unchanged.'):
+            result = native.receive(ctx, instruction+' '+addition, 'check_indicator', fields)
+            self.assertIsNone(result['command'],instruction)
+
     def test_checked_addition_can_be_revised_without_retargeting_the_selected_part(self):
         ctx, _ = self.selected_resistor()
         first = native.receive(ctx, self.text, 'check_indicator', self.args)['conversation']

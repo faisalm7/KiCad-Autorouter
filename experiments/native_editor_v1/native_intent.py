@@ -287,7 +287,7 @@ def _turn(context, text, previous, *, local_net_read=False):
         raise ContextChanged('A checked preview must belong to the preceding indicator turn.')
     # A separate addition has its own design brief. Conversation history still counts
     # against the same turn allowance, including after the preceding circuit was applied.
-    addition = _explicit_indicator_addition(_KEEP_PART.sub(' ', text)) if operation == INDICATOR and not pending else None
+    addition = _explicit_indicator_addition(_indicator_target_request(text)) if operation == INDICATOR and not pending else None
     if (addition
             and (facts.get('reviewed_previous_preview', {}).get('status') != 'checked_preview'
                  or re.search(r'\b(?:another|new|second|separate|additional)\b', addition[2], re.I))):
@@ -457,7 +457,7 @@ def prepare(context, text, previous=None):
             and not _VOLTAGE.search(text)
             and any(role == 'upper' for _, role in _current_bounds(text, revising=True))):
         raise ContextChanged(_SUPPLY_RECHECK)
-    if INDICATOR in facts['offered'] and _has_indicator_scope(_KEEP_PART.sub(' ', text), facts, prior_op, pending,
+    if INDICATOR in facts['offered'] and _has_indicator_scope(_indicator_target_request(text), facts, prior_op, pending,
                                                              current_question=context.get('current_indicator_question') is True):
         _check_indicator_units(text)
     material = dict(editor_facts=facts, retained_user_requirements=req, previous_operation=prior_op, request=text)
@@ -1251,10 +1251,16 @@ _PHYSICAL_EDIT = re.compile(
 _PRIOR_SCHEMATIC_EDIT = re.compile(
     r'^\s*(?:I|we)\s+(?:(?:just|already|have)\s+)*(?:used|moved|changed|edited|rewired)\b'
     r'[^.!?;]*\.\s+(?=(?:what|which|where)\b)', re.I)
-_KEEP_PART = re.compile(r'\b(?:keep(?:ing)?|leav(?:e|ing))\s+' + _PART_SUBJECT +
-                        r'\s+(?:unchanged|untouched|alone|in place|as is)\b'
-                        r'|\b(?:preserv(?:e|ing)|protect(?:ing)?|(?:without|avoid)\s+(?:changing|editing|moving|replacing|altering)'
-                        r'|(?:do not|don.t|never)\s+(?:change|modify|edit|move|replace|alter))\s+' + _PART_SUBJECT, re.I)
+def _preservation_clauses(subject):
+    return re.compile(r'\b(?:keep(?:ing)?|leav(?:e|ing))\s+' + subject +
+                      r'\s+(?:unchanged|untouched|alone|in place|as is)\b'
+                      r'|\b(?:preserv(?:e|ing)|protect(?:ing)?|(?:without|avoid)\s+(?:changing|editing|moving|replacing|altering)'
+                      r'|(?:do not|don.t|never)\s+(?:change|modify|edit|move|replace|alter))\s+' + subject, re.I)
+
+
+_KEEP_PART = _preservation_clauses(_PART_SUBJECT)
+_KEEP_EXISTING_CIRCUIT = _preservation_clauses(
+    r'(?:(?:the|my|our)\s+)?(?:existing|original|installed|first)\s+(?:circuits?|indicators?|wiring)\b')
 _ADD_INDICATOR = re.compile(r"\b(add|insert|create|build|design|draw|give|make|need|want|I(?:['’]d| would) like)\b"
                             r'((?:(?!\b(?:to|into|for|with|using|and|or|but|instead)\b)[^;!?]){0,64}?)'
                             r'\b(?:indicator|(?:power[- ](?:present|on)|status|pilot)\s+light)\b', re.I)
@@ -1265,9 +1271,10 @@ _EXISTING_PART = re.compile(r'(?:\b(?:existing|selected|original|fitted|this|tha
                             r'(?:(?:that|which|is|already|currently)\s+)*(?:on (?:the |this )?(?:sheet|schematic)|'
                             r'(?:we|I|you)\s+(?:(?:just|already|previously)\s+)?(?:added|placed|applied|inserted))\b', re.I)
 _INSPECTION_ONLY = re.compile(
+    _preservation_clauses(r'(?:(?:the|this|my|our|whole|entire|existing|current|original)\s+)*(?:sheet|schematic|design)\b').pattern + r'|'
     r'\bread[- ]only(?=\s*[,;:.!?]|\s*$|\s+(?:please|inspection|mode|request)\b)|'
     r'\b(?:inspection only|(?:just|only) (?:read|inspect) (?:it|this|the (?:sheet|design))|'
-    r'leave (?:everything|the (?:(?:entire|whole) )?(?:sheet|design)) unchanged|'
+    r'(?:leave|keep) everything unchanged|'
     r"(?:do not|don['’]t|never) (?:insert|add|edit|change) anything)\b|"
     r'\b(?:not|don.t|never|avoid|without|instead of|rather than)\b[^\d,.;!?]{0,36}'
     r'\b(?:add(?:ing)?|insert(?:ing)?|creat(?:e|ing)|build(?:ing)?|design(?:ing)?|new indicator)\b|'
@@ -1286,9 +1293,25 @@ def _explicit_indicator_addition(action):
     return None
 
 
+def _indicator_target_request(text):
+    """Identify the addition separately from an affirmative requirement to preserve earlier circuitry."""
+    action = _KEEP_PART.sub(' ', text)
+    keep = list(_KEEP_EXISTING_CIRCUIT.finditer(action))
+    if not keep or not _explicit_indicator_addition(action):
+        return action
+    if any(re.search(r'\b(?:not|never|avoid|without|instead of|rather than|no need to)\s*$', action[:m.start()], re.I)
+           for m in keep):
+        return action
+    remaining = _KEEP_EXISTING_CIRCUIT.sub(' ', action)
+    if re.search(r'\b(?:except|apart from|other than|unless|rewire|disconnect|swap|replace|remove|delete|'
+                 r'shorten|move|change|modify|edit|alter)\b', remaining, re.I):
+        return action
+    return remaining
+
+
 def _has_indicator_scope(action, facts, prior_op, pending, *, current_question=False):
     """An insertion on an occupied sheet needs an independent addition or its current review."""
-    if (_PART_REFERENCE.search(action) or _EXISTING_PART.search(action) or re.search(
+    if (_PART_REFERENCE.search(action) or _EXISTING_PART.search(action) or _KEEP_EXISTING_CIRCUIT.search(action) or re.search(
             r'\b(?:change|replace|modify|swap|rewire|remove|reuse)'
             r'\s+(?:it|this|that|(?:\w+\s+){0,3}(?:part|component|resistor))\b|\bits (?:resistance|value)\b',
             action, re.I)):
@@ -1549,7 +1572,7 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
     preview_subject = _indicator_read_subject(text, resistor_offered) if checked_indicator else None
     indicator_turn = (op == INDICATOR or name == 'clarify_native_request'
                       and args.get('reason') in ('current_limit', 'supply_range') and INDICATOR in facts['offered'])
-    indicator_action = _KEEP_PART.sub(' ', text) if indicator_turn else text
+    indicator_action = _indicator_target_request(text) if indicator_turn else text
     resistor_question = facts['editor'] == 'schematic' and _asks_about_resistor(indicator_action, resistor_offered)
     if name == TRACE_RESISTOR_PEER and _PEER_RELATION.search(text):
         resistor_question = resistor_question or bool(re.search(

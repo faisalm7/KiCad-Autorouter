@@ -186,7 +186,7 @@ def previous_review(session, link, identity, pins, *, read_handoff=None, context
                 counts = context['object_counts']
                 if counts['symbols'] or counts['wires']:
                     if ('indicator_source_sha256' not in earlier or not native_intent._has_indicator_scope(
-                            native_intent._KEEP_PART.sub(' ', original['message']), context, None, None)):
+                            native_intent._indicator_target_request(original['message']), context, None, None)):
                         return conversation, None, False
                     context['current_indicator_question'] = True
             return conversation, None, adjacent and pending == 'current_limit'
