@@ -203,5 +203,118 @@
     "value_mentions_after": 1,
     "stage": "Replayed the actual request, previous conversation, separate native preview and stock reports using the current source. Updated text awaits on-screen verification.",
     "verification": "119 focused checks passed in 4.159 seconds. A replay reread the captured request, the preceding native preview, and the successful stock netlist and ERC reports for both source and candidate."
+  },
+  "populated_sheet_native_followup": {
+    "scope": "Fresh protected working copy of the first saved output. The signed 038 editor and broker ran the three hash-pinned development worker modules. Both installed editions stayed frozen.",
+    "source_commit": "6d9a7040def8ecc4acde979b43437a9a87200fa9",
+    "module_source_sha256": {
+      "assistant_job": "e6921f042feb44702dfac3ed608ed2c9ef0ac4a4ab97c90bf93c80cf6dd50f8c",
+      "native_intent": "fc243de5123a001b63b214bad63f504fd921e9167bf3311235255d43b15e0b2e",
+      "schematic_indicator": "67530ae1176aa5e707a6bff3e82e66e9c8b0897ac65413c5eeaf0b1569d8ccc7"
+    },
+    "edition_manifest_sha256": "ae756614e6ef85ea70f8b80707498a506fa0c2f7ba4dc34eb6925cc4063ff88a",
+    "scope_sha256": "58da97538e417e49d8c95962aeea0ef5d76aa40d71d8fbb40fc921c20fa4ffc1",
+    "new_installation_copies": 0,
+    "original_sheet_sha256": "e8d1736c87170e406b4ec3132c4efde6a92c7369d28352edab3dcaa258cc6fe8",
+    "unsupported_request": "Add a red indicator across VIN+ and RETURN on this sheet for a 4.75 to 5.25 V supply, with a maximum of 2 mA.",
+    "visible_refusal": "Request needs attention This tool adds its own power connector. To use VIN+ and RETURN, wire the LED and resistor in KiCad, then run ERC. Choose Indicator for a separate circuit.",
+    "engineering_jobs_for_refused_request": 0,
+    "admitted_previews": {
+      "ordinary": {
+        "checked_report_sha256": "79571731e2b23cbfb2b96231ae8b8808b9a5ffb2e25e44309c1fe968e8651b8d",
+        "candidate_sha256": "653be46e26dc457097580f29b5540c4e985184cd7c701638f454b330c0df3f2f",
+        "supply_mv": [
+          4750,
+          5250
+        ],
+        "current_ceiling_ua": 2000,
+        "resistance_ohms": 2700,
+        "worst_current_ua": 1965,
+        "verified_power_nets": {
+          "/VIN+_2": [
+            [
+              "J2",
+              "1"
+            ],
+            [
+              "R2",
+              "1"
+            ]
+          ],
+          "/RETURN_2": [
+            [
+              "D2",
+              "1"
+            ],
+            [
+              "J2",
+              "2"
+            ]
+          ]
+        },
+        "original_graph_preserved": true,
+        "stock_reports": {
+          "netlist": "358a5746b481a4dbd3e772de8666edac8d9d22de9ca5ff581c06829a3d59787c",
+          "erc": "7ee7d160e8f95b28dee00175a5c220ea1b364fbaba81a63b27c0545b0ad73601"
+        }
+      },
+      "revised": {
+        "checked_report_sha256": "2ac78ec0f0da5ec3ba39b386044ec89e30a66de3b4e79b059d21ece16f79150b",
+        "candidate_sha256": "7365404641df685e375f57000880730d898da0ba85d045822ba535eb3c5b1bce",
+        "supply_mv": [
+          4750,
+          5250
+        ],
+        "current_ceiling_ua": 1800,
+        "resistance_ohms": 3300,
+        "worst_current_ua": 1607,
+        "verified_power_nets": {
+          "/VIN+_2": [
+            [
+              "J2",
+              "1"
+            ],
+            [
+              "R2",
+              "1"
+            ]
+          ],
+          "/RETURN_2": [
+            [
+              "D2",
+              "1"
+            ],
+            [
+              "J2",
+              "2"
+            ]
+          ]
+        },
+        "original_graph_preserved": true,
+        "stock_reports": {
+          "netlist": "06f0787997e44e3a9c8e72343c00dd3f45b44ac53095e41d889a793d60be7d14",
+          "erc": "4d7feaf2822c6f5846c4dd71a937bd49edd8aaea2dbb64a821f13f37132d5493"
+        }
+      }
+    },
+    "controlled_revision_count": 1,
+    "hosted_requests": 0,
+    "cost_usd": 0,
+    "visible_checked_description": "Preview on the sheet Controlled reply · Change the current ceiling from 2 to 1.8 mA. Keep the checked 4.75–5.25 V supply. R2 in the preview is 3.3 kΩ ±1%. The calculated upper bound is 1.607 mA, at least 193 µA below your 1.8 mA limit. New power connector J2 has pin 1 on /VIN+_2 (positive) and pin 2 on /RETURN_2 (return). Both nets are separate from the original sheet nets. 6 nets · 12 terminals · 0 errors · 0 warnings · 0 exclusions · 4 ERC checks disabled in project. All six pins match footprint pads. This project has no PCB yet. Choose the board outline and connector position before placement.",
+    "resistor_value_occurrences_in_revised_description": 1,
+    "window_points": [
+      1160.0,
+      720.0
+    ],
+    "png_sha256": "3ab67fe468ba2664d512a3b13f477154a07f66490fa98d3c3d319df01f8c05b6",
+    "outcome": "Both separate-circuit proposals were checked locally. Discard withdrew Apply and the complete live sheet matched its opening snapshot. No new candidate was applied or exported in this follow-up.",
+    "source_files_preserved": true,
+    "operator_actions": 9,
+    "operator_setup_actions": 1,
+    "operator_measurement": "Two typed messages and two Sends, the Indicator control and Preview circuit, the sharing review and controlled confirmation, and Discard. Enabling controlled replies is counted separately. Test-only readbacks and shutdown are excluded.",
+    "electrical_corrections": 0,
+    "elapsed_open_to_discard_readback_seconds": 25.888,
+    "active_automation_seconds": 20.625,
+    "remaining": "The next product edition must include the verified worker sources. The approved hosted study and its original scores use their frozen edition. Human usability and electrical performance are unmeasured."
   }
 }
