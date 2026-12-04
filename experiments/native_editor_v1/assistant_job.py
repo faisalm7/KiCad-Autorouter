@@ -706,6 +706,9 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                                         'worker_CPU_seconds','sampled_worker_RSS_bytes','model','reasoning')}
             result.update(decision=decision,metrics=metrics,decision_seconds=runner.elapsed_time()-start)
         return publish(result)
+    except native_intent.LocalIndicatorLimit as error:
+        current()
+        raise native_action.SelectionRefusal(str(error)) from None
     except native_intent.IndicatorQuantityError:
         current()
         raise native_action.SelectionRefusal(native_intent.INDICATOR_INPUT_GUIDANCE) from None

@@ -54,6 +54,10 @@ class IndicatorQuantityError(IntentError):
     """A model-supplied electrical quantity could not be grounded in the request."""
 
 
+class LocalIndicatorLimit(IntentError):
+    """An explicit request has a decisive local answer before model consent."""
+
+
 INDICATOR_INPUT_GUIDANCE = ('The assistant supplied a value that could not be matched to your request. '
                             'Open Indicator to review the supply range and maximum current, then choose Preview circuit.')
 
@@ -460,6 +464,9 @@ def prepare(context, text, previous=None):
     if INDICATOR in facts['offered'] and _has_indicator_scope(_indicator_target_request(text), facts, prior_op, pending,
                                                              current_question=context.get('current_indicator_question') is True):
         _check_indicator_units(text)
+    if (previous is None and facts['offered'] == [INDICATOR] and facts['selection'] is None
+            and 'reviewed_previous_preview' not in facts):
+        _check_first_indicator_limit(text, facts.get('object_counts', {}))
     material = dict(editor_facts=facts, retained_user_requirements=req, previous_operation=prior_op, request=text)
     if 'ordinary_indicator_requirements' in context:
         material['requirement_source'] = 'Indicator controls in the checked schematic preview'
@@ -578,6 +585,68 @@ def _resistor_constraint_message(specified, requirements, checked):
             message = (f'The checked {ohms/1000:g} kΩ ±1% part has a calculated upper bound of '
                        f'{checked["worst_current_ua"]/1000:g} mA on the previous supply range.')
     return message + ' To keep a specified part, review it in KiCad. To allow automatic selection, start a new indicator request.'
+
+
+def _check_first_indicator_limit(text, counts):
+    """Answer only a standalone, explicit limitation. Other requests keep their normal interpretation."""
+    message = re.sub(r'^please\s+', '', text.strip().rstrip('.'), flags=re.I)
+    clauses = re.split(r'\s*(?:;|\.(?=\s))\s*', message)
+    addition = _explicit_indicator_addition(clauses[0])
+    resistor = None
+    if len(clauses) == 2 and addition and addition.start() == 0:
+        if not set(addition[2].lower().split()) <= {'a', 'an', 'new', 'second', 'separate', 'red', 'dc', 'power'}:
+            return
+        use = re.fullmatch(r'(?:please\s+)?(?:use|fit|require)\s+(?:(?:a|an|the)\s+)?(.+)', clauses[1], re.I)
+        if not use:
+            return
+        part = re.sub(r'\s+(?:series\s+)?resistor$', '', use[1], flags=re.I)
+        if not (_RESISTANCE_MARKING.fullmatch(part) or part.upper() in {mpn for _, mpn in RESISTORS}):
+            return
+        specified = _specified_resistors(part)
+        if len(specified) != 1 or None in specified:
+            return
+        resistor, = specified
+        details = clauses[0][addition.end():]
+    elif len(clauses) == 1 and counts.get('symbols', 0) > 0:
+        prefix = re.match(r'(?:for|change|revise|update)\s+', message, re.I)
+        target = _EXISTING_PART.match(message, prefix.end()) if prefix else None
+        if not target or not re.search(r'\bindicator\b', target[0], re.I):
+            return
+        details = message[target.end():].lstrip(' ,')
+        if not (_REQUEST_REVISION.match(details) and re.search(
+                r'(?:^|\band\s+|,\s*)(?:cap|limit|set|reduce|lower|tighten)\s+(?:the\s+|its\s+)?'
+                r'(?:(?:steady[- ]state|current)\s+)*(?:current|ceiling|limit|maximum)\b', details, re.I)):
+            return
+    else:
+        return
+
+    # Consume the two fully stated quantities. Unfamiliar words, qualifications,
+    # another requested action, questions and quoted instructions keep the model path.
+    rails = [m for pattern in (_RANGE, _TOLERANCE) for m in pattern.finditer(details)]
+    currents = list(_CURRENT.finditer(details))
+    if len(rails) != 1 or len(currents) != 1:
+        return
+    rest = _CURRENT.sub(' ', _RANGE.sub(' ', _TOLERANCE.sub(' ', details))).lower().replace(',', ' ')
+    if not set(re.sub(r'\bno more than\b', 'at most', rest).split()) <= {
+            'a', 'the', 'its', 'my', 'our', 'on', 'for', 'with', 'and', 'of', 'from', 'at', 'to', 'over',
+            'dc', 'supply', 'rail', 'voltage', 'range', 'steady', 'steady-state', 'current', 'draw',
+            'ceiling', 'maximum', 'max', 'cap', 'limit', 'set', 'keep', 'reduce', 'lower', 'tighten',
+            'most'}:
+        return
+    try:
+        limits = _electrical(details, {'supply': rails[0][0], 'current': currents[0][0]}, {})
+    except IntentError:
+        return
+    if not 4750 <= limits['min_mv'] <= limits['max_mv'] <= 5250 or not 0 < limits['max_ua'] <= 100_000:
+        return
+    if resistor is None:
+        raise LocalIndicatorLimit('For an existing indicator, edit the part in KiCad Symbol Properties. '
+                                  'Copperpath can inspect a selected resistor or add a separate indicator.')
+    bound, _ = _resistor_bounds(limits['max_mv'], resistor)
+    if bound > limits['max_ua']:
+        raise LocalIndicatorLimit(
+            f"At {limits['max_mv']/1000:g} V the reviewed {resistor/1000:g} kOhm (+/-1%) has a {bound/1000:g} mA upper bound. "
+            f"This check cannot guarantee {limits['max_ua']/1000:g} mA. Review the part in KiCad or allow automatic selection.")
 
 
 def _disputed_supply(text):

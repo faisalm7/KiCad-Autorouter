@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import patch
 
 from autorouter import hosted_intent as hosted
+from autorouter import native_action
 from experiments.native_editor_v1 import assistant_job, installed_worker
 from experiments.native_editor_v1 import native_intent as native
 
@@ -755,6 +756,29 @@ class NativeIntent(unittest.TestCase):
                                               held['conversation'])['command'])
         self.assertEqual(self.indicator(request+'Please choose the series resistor.',args)['parameters']['resistance_ohms'],3300)
 
+    def test_only_an_explicit_first_turn_limit_can_bypass_indicator_consent(self):
+        existing = 'For the indicator already on the sheet, keep the supply from 4.75 to 5.25 V and cap the current at 1.8 mA.'
+        occupied = dict(self.ctx, object_counts={'symbols':3,'wires':7})
+        addition = 'Please add a second red DC indicator on a 4.8 to 5.1 V rail with a 1.7 mA maximum.'
+        fixed = addition + ' Fit a CRCW06032K70FKEA series resistor.'
+        for ctx, text, expected in ((occupied, existing, 'Symbol Properties'),
+                                    (self.ctx, fixed, '1.908 mA'), (occupied, fixed, '1.908 mA')):
+            with self.subTest(text=text), self.assertRaisesRegex(native.LocalIndicatorLimit, expected) as held:
+                native.prepare(ctx, text)
+            self.assertEqual(installed_worker.refusal_message(held.exception), str(held.exception))
+        for text in (addition, addition+' Keep the existing circuit unchanged.',
+                     addition+' Do not use a 2K7 resistor.', addition+' Could I use a 2K7 resistor?',
+                     addition+' Use 2K7 if it works.', fixed+' Then explain its connections.',
+                     'If I '+fixed.removeprefix('Please '), fixed.replace('1.7 mA maximum','1.7 mA target'),
+                     fixed.replace('1.7 mA','2.0 mA'), fixed.replace('4.8 to 5.1 V','nominal 5 V'),
+                     existing.replace('cap the current at','keep the current at'), 'Which pin of my existing indicator reaches D1?'):
+            with self.subTest(text=text):
+                self.assertTrue(native.prepare(occupied, text)['request_sha256'])
+        self.assertTrue(native.prepare(self.ctx, existing)['request_sha256'])
+        self.assertTrue(native.prepare(occupied, fixed, self.indicator()['conversation'])['request_sha256'])
+        selected = dict(occupied, selection={'kind':'reference', 'name':'R1'}, offered=[native.INDICATOR, native.RESISTOR_INFO])
+        self.assertTrue(native.prepare(selected, fixed)['request_sha256'])
+
     def test_a_separate_indicator_can_protect_but_never_rework_the_first_circuit(self):
         ctx = dict(self.ctx, object_counts={'symbols':3, 'wires':7})
         addition = 'Add a second red DC indicator with a 4.8 to 5.1 V supply and a steady current ceiling of 1.8 mA.'
@@ -1386,6 +1410,29 @@ class ControlledAssistantJob(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'cannot authorize'):
                 self.step('send', 'Move the label left by 0.25 mm.', prep=link)
         self.assertFalse((self.root/'assistant-ledgers').exists())
+
+    def test_indicator_limit_finishes_before_disclosure_and_rechecks_cancellation(self):
+        (self.root/'controlled-replies.json').unlink()
+        message = 'Add a red DC indicator on a 4.75 to 5.25 V supply with a 1.8 mA ceiling. Use a 2K7 series resistor.'
+        with patch.object(hosted, '_request_packet', side_effect=self.fail), \
+                patch.object(assistant_job, 'available_slot', side_effect=self.fail):
+            with self.assertRaisesRegex(native_action.SelectionRefusal, '1.965 mA'):
+                self.step('prepare', message)
+            check = native._check_first_indicator_limit
+
+            def cancel_then_check(text, counts):
+                (self.jobs / f'{self.job_number:032x}' / 'cancel').touch()
+                return check(text, counts)
+
+            with patch.object(native, '_check_first_indicator_limit', side_effect=cancel_then_check), \
+                    self.assertRaisesRegex(native_action.SelectionRefusal, 'turn stopped'):
+                self.step('prepare', message)
+        self.assertFalse(any(self.jobs.glob('*/checked-result.json')))
+        self.assertFalse((self.root/'assistant-ledgers').exists())
+        self.assertEqual(self.document.read_bytes(), self.board)
+        reviewed = self.step('prepare', message.partition(' Use a')[0])[1]
+        self.assertEqual(reviewed['provider'], 'hosted')
+        self.assertIn('disclosure', reviewed)
 
     def test_declining_a_label_move_requires_current_native_owner_and_single_selection(self):
         field = self.select_owned_reference()
