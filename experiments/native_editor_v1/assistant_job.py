@@ -9,13 +9,13 @@ import re
 import signal
 import sys
 
-from autorouter import native_action, provenance, runner, sexpr
+from autorouter import hosted_profiles, native_action, provenance, runner, sexpr
 from . import native_intent, resources
 
 
 SCHEMA = 'copperpath.native-assistant-job/1'
 RESULT = 'copperpath.native-assistant-result/1'
-MAX_TURNS = 2
+MAX_ATTEMPTS = 2
 MAX_JOB = 16 * 1024
 MAX_REVIEW = 2 * 1024**2  # The engineering worker's checked-result and per-report ceiling.
 PREVIEW_MISMATCH = 'The earlier engineering preview does not match its request or findings. Review a fresh preview.'
@@ -379,18 +379,19 @@ def verify_reference_selection(identity, tree):
     raise native_action.SelectionRefusal(refusal)
 
 
-def available_slot(folder, previous=None):
-    """Uncertain or abandoned reservations end the session's remaining paid turns."""
-    if previous is not None and (type(previous.get('turn')) is not int or previous['turn'] != 1):
-        raise native_action.SelectionRefusal('This conversation has used its two model turns. Use the local controls.')
-    expected=2 if previous is not None else 1
-    for i in range(1, expected+1):
+def available_slot(folder, predecessor=None, *, model=hosted_profiles.SOL):
+    """Read actual charged attempts; a conversation message or a checked preview grants no call."""
+    for i in range(1, MAX_ATTEMPTS+1):
         path = folder/f'turn-{i}.json'
         if not os.path.lexists(path):
-            if i==expected:
+            if (i == 1 and predecessor is None) or (i == 2 and predecessor is not None):
+                if any(os.path.lexists(folder/f'turn-{j}.json') for j in range(i+1, MAX_ATTEMPTS+1)):
+                    raise native_action.SelectionRefusal('The model allowance has an incomplete ledger.')
                 return path
             raise native_action.SelectionRefusal('The preceding model attempt could not be accounted for.')
         row = read_json(path)
+        if row.get('outcome') == 'not_dispatched' and row.get('attempts') == 0 and row.get('cost_nano_usd') == 0:
+            raise native_action.SelectionRefusal('The prepared request expired before sending. No model call was made. Use the local controls.')
         if (row.get('outcome') == 'response_rejected' and type(row.get('cost_nano_usd')) is int
                 and isinstance(row.get('diagnostics'), dict)
                 and row['diagnostics'].get('refusal_stage') in ('response_contract', 'semantic_validation')):
@@ -398,7 +399,14 @@ def available_slot(folder, previous=None):
         if type(row.get('cost_nano_usd')) is not int or row.get('outcome') not in (
                 'intent_proposed','clarification_received','request_unsupported','inspection_answered'):
             raise native_action.SelectionRefusal('The previous model attempt needs accounting review. Use the ordinary local controls.')
-    raise native_action.SelectionRefusal('This model turn was already used. Continue from its existing reply or use the local controls.')
+        if (i == 1 and (predecessor is None or predecessor.get('provider') != 'hosted'
+                or row.get('model') != model or predecessor.get('metrics', {}).get('model') != model
+                or row.get('request_sha256') != predecessor.get('body_sha256')
+                or row.get('context_sha256') != predecessor.get('context_sha256')
+                or row.get('cost_nano_usd') != predecessor.get('metrics', {}).get('cost_nano_usd')
+                or row.get('attempts') != 1)):
+            raise native_action.SelectionRefusal('Continue from the accounted reply with its original profile, or use the local controls.')
+    raise native_action.SelectionRefusal('Both model attempts were used. Continue with the local controls.')
 
 
 def run(job, config, document, lane, worker_python, *, stock_cli=None):
@@ -407,11 +415,12 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     session = job.parents[1]
     raw = provenance.read_bytes(job/'request.json', MAX_JOB)
     request = json.loads(raw, object_pairs_hook=provenance._strict_object)
-    if (type(request) is not dict or set(request)-{'net_observation','resistor_observation','inspectable_handoff','route_refusal','indicator_preview','current_question'} != {'schema','phase','message','previous','identity','preparation'}
+    if (type(request) is not dict or set(request)-{'assistant_model','net_observation','resistor_observation','inspectable_handoff','route_refusal','indicator_preview','current_question'} != {'schema','phase','message','previous','identity','preparation'}
             or request['schema'] != SCHEMA or request['phase'] not in ('prepare','send','inspect')
             or type(request['message']) is not str or not 0 < len(request['message'].encode()) <= 2048):
         raise ValueError('Invalid assistant request.')
     phase = request['phase']
+    profile = hosted_profiles.profile(request.get('assistant_model', hosted_profiles.SOL))
     if (phase != 'send') != (request['preparation'] is None):
         raise ValueError('Missing or unexpected request approval.')
     path = job/('snapshot.kicad_sch' if config['editor'] == 'eeschema' else 'snapshot.kicad_pcb')
@@ -654,18 +663,26 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
             context['reviewed_previous_preview'] = preview
         fixture = session/'controlled-replies.json'
         controlled = os.path.lexists(fixture)
-        packet = native_intent.prepare(context,request['message'],previous)
+        packet = native_intent.prepare(context,request['message'],previous,model=profile.model)
+
+        def paid_slot():
+            link = request['previous']
+            predecessor = None if link is None else linked_result(session, {k:link[k] for k in ('job','sha256')}, 'send')
+            return available_slot(session/'assistant-ledgers',predecessor,model=profile.model)
         result.update(body_sha256=packet['request_sha256'],context_sha256=packet['context_sha256'],
                       provider='controlled' if controlled else 'hosted')
         if phase == 'prepare':
             data = packet['consent_summary']['data']
             result['disclosure'] = json.dumps(data,ensure_ascii=False,indent=2)
+            maximum = f'{profile.cap / 1e9:.8f}'.rstrip('0').rstrip('.')
+            result['profile_disclosure'] = (f'{profile.provider} · {profile.model} · {profile.effort} effort. '
+                f'One request, up to ${maximum} USD. Only the data below will be shared. ' + packet['consent_summary']['retention'])
             result['summary'] = (f"Inspected the open {context['editor']}. " +
                                   ', '.join(f'{n} {k}' for k,n in context['object_counts'].items()) + '.')
             if 'reviewed_previous_preview' in context:
                 result['summary'] += ' ' + native_intent.preview_summary(context['reviewed_previous_preview'])
             if not controlled:
-                available_slot(session/'assistant-ledgers',previous)
+                paid_slot()
         else:
             authorization = linked_result(session,request['preparation'],'prepare')
             if authorization.get('provider') == 'local':
@@ -687,7 +704,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
             else:
                 with resources.review_lane(job,lane,lambda: resources.measure(job)):
                     current()
-                    ledger=available_slot(session/'assistant-ledgers',previous)
+                    ledger=paid_slot()
                     consent=hosted_intent.make_consent(packet,ledger_path=ledger)
                     from .native_job_channel import private_key
                     credential=private_key(sys.stdin.buffer.read(4097)).decode('ascii')
@@ -697,13 +714,29 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                         consent['approved']=True
                         answer=native_intent.ask(context,request['message'],previous,read_context=current,
                             credential=credential,consent=consent,ledger_path=ledger,cancel_event=cancel,
-                            worker_python=worker_python,inspect_net=inspect_net,inspect_resistor=inspect_resistor,
+                            worker_python=worker_python,model=profile.model,inspect_net=inspect_net,inspect_resistor=inspect_resistor,
                             on_peer_terminal=peer_terminals.append)
                     finally:
                         credential=None
                     decision=answer['turn']
                     metrics={k:answer['metrics'].get(k) for k in ('request_count','cost_nano_usd','wall_seconds','usage',
-                                        'worker_CPU_seconds','sampled_worker_RSS_bytes','model','reasoning')}
+                                        'worker_CPU_seconds','sampled_worker_RSS_bytes','provider','model','reasoning','tool_call_id_sha256')}
+            if decision['operation'] == native_intent.INDICATOR and decision['requirements']:
+                # Local references for review. Only checked_indicator_review authenticates an engineering preview.
+                inherited = packet['consent_summary']['data']['retained_user_requirements']
+                earlier = request['previous'] or {}
+                checked = request.get('indicator_preview') or earlier.get('engineering')
+                sources = {}
+                for field, value in decision['requirements'].items():
+                    if (inherited.get(field) == value and checked
+                            and context.get('reviewed_previous_preview', {}).get('status') == 'checked_preview'):
+                        origin, pin = 'checked_native_preview', checked['sha256']
+                    elif inherited.get(field) == value and 'sha256' in earlier:
+                        origin, pin = 'prior_user_requirement', earlier['sha256']
+                    else:
+                        origin, pin = 'current_request', result['request_sha256']
+                    sources[field] = dict(value=value, source=origin, source_sha256=pin)
+                result['requirement_sources'] = sources
             result.update(decision=decision,metrics=metrics,decision_seconds=runner.elapsed_time()-start)
         return publish(result)
     except native_intent.LocalIndicatorLimit as error:

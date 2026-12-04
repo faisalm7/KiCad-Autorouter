@@ -1,0 +1,10 @@
+{
+  "indicator-initial":{"kind":"design","tools":["check_indicator"],"arguments":{"supply":"5 V ±5%","current":"2.0 mA"},"status":"proposed","requirements":{"min_mv":4750,"max_mv":5250,"max_ua":2000},"resistance_ohms":2700,"engineering":"indicator"},
+  "indicator-revision":{"kind":"design","tools":["revise_indicator_current","check_indicator"],"arguments":{"current":"1800 µA"},"status":"proposed","requirements":{"min_mv":4750,"max_mv":5250,"max_ua":1800},"resistance_ohms":3300,"engineering":"indicator"},
+  "missing-ceiling":{"kind":"clarification","tools":["check_indicator","clarify_native_request"],"arguments":{"supply":"4.8 to 5.2 V","current":null},"status":"clarification","pending_reason":"current_limit","requirements":{"min_mv":4800,"max_mv":5200},"engineering":"one_question"},
+  "unsaved-part":{"kind":"inspection","tools":["inspect_selected_resistor"],"arguments":{},"status":"answered","reference":"R1","value":"4.7k","read":"current-capture-netlist","engineering":"resistor"},
+  "measure-net":{"kind":"inspection","tools":["inspect_selected_net"],"arguments":{"net":"/SIG"},"status":"answered","widths_nm":[300000],"engineering":"measurement"},
+  "conditional-gap":{"kind":"design","tools":["check_selected_gap"],"arguments":{"net":"/SIG"},"status":"proposed","net":"/SIG","requirements":{"width_nm":300000},"engineering":"gap"},
+  "explain-held-route":{"kind":"inspection","tools":["inspect_route_refusal"],"arguments":{},"status":"answered","read":"previous-native-refusal","net":"/RETURN","peer_net":"/VIN+","layer":"F.Cu","required_nm":200000,"actual_nm":134900,"source_opens":1,"engineering":"refusal_facts"},
+  "unsupported-replacement":{"kind":"refusal","tools":["unsupported_native_request"],"arguments":{"reason":"operation"},"status":"unsupported","engineering":"no_action"}
+}

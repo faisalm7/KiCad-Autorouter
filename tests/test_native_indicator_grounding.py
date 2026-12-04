@@ -1,0 +1,87 @@
+"""Electrical evidence used by the native editor, independent of provider transport."""
+import unittest
+
+from experiments.native_editor_v1 import native_intent as intent
+from tests.test_native_editor_intent import editor
+
+
+class IndicatorGrounding(unittest.TestCase):
+    def setUp(self):
+        self.sheet = dict(editor(), object_counts={'symbols': 0, 'wires': 0})
+        self.request = 'Add a red indicator on a 5 V ±5% rail. Keep its steady current at most 2.0 mA.'
+        self.fields = {'supply': '5 V ±5%', 'current': '2.0 mA'}
+        self.previous = intent.receive(self.sheet, self.request, 'check_indicator', self.fields)['conversation']
+        self.checked = dict(self.sheet, reviewed_previous_preview=dict(
+            status='checked_preview', operation=intent.INDICATOR, resistance_ohms=2700, worst_current_ua=1965,
+            source_terminals=0, candidate_terminals=6, erc_errors=0, erc_warnings=0, erc_exclusions=0,
+            ignored_erc_checks=4))
+
+    def test_exact_units_are_grounded_in_the_users_words(self):
+        for rail, ceiling in [('4750 to 5250 mV', '0.002 A'), ('4.750–5.250 V', '2000 µA'),
+                              ('5.0 volts ±5.0%', '2e3 microamps')]:
+            with self.subTest(rail=rail, ceiling=ceiling):
+                result = intent.receive(self.sheet, self.request, 'check_indicator', dict(supply=rail, current=ceiling))
+                self.assertEqual(result['requirements'], dict(min_mv=4750, max_mv=5250, max_ua=2000))
+                self.assertEqual(result['command'], 'Indicator 4750 5250 2000')
+                self.assertTrue(result['requires_editor_approval'])
+
+    def test_duplicate_rail_can_only_confirm_the_explicitly_retained_checked_range(self):
+        change = 'Leave that voltage range alone. Bring the ceiling down to 1.8 mA.'
+        fields = dict(supply='4750 mV to 5250 mV', current='1800 µA')
+        for request in (change, 'Keep the rail as it is. Lower the current limit to 1.8 mA.',
+                        'Preserve the existing rail. Set the new maximum to 1800 µA.'):
+            with self.subTest(request=request):
+                result = intent.receive(self.checked, request, 'check_indicator', fields, self.previous)
+                self.assertEqual(result['requirements'], dict(min_mv=4750, max_mv=5250, max_ua=1800))
+                self.assertIn('Keep the checked', result['summary'])
+                self.assertTrue(result['requires_editor_approval'])
+        self.assertEqual(self.previous['requirements']['max_ua'], 2000)
+        for sheet, message, supply in (
+                (self.checked, change, '4.80 to 5.25 V'), (self.checked, change, 'Red Kingbright APT1608SURCK'),
+                (self.checked, 'Bring the ceiling down to 1.8 mA.', fields['supply']),
+                (self.sheet, change, fields['supply']),
+                (dict(self.checked, reviewed_previous_preview={'status': 'stale'}), change, fields['supply']),
+                (dict(self.checked, instance='another editor'), change, fields['supply'])):
+            with self.subTest(message=message, supply=supply, preview=sheet.get('reviewed_previous_preview')):
+                with self.assertRaises(intent.IntentError):
+                    intent.receive(sheet, message, 'check_indicator', dict(fields, supply=supply), self.previous)
+
+    def test_quantity_equality_cannot_authorize_a_target_negated_change_or_component_rating(self):
+        args = dict(supply='4750 to 5250 mV', current='2000 µA')
+        for requirement in ('The LED forward voltage is 4.75 to 5.25 V.',
+                            'For example, use a 4.75 to 5.25 V supply.',
+                            'Hypothetically, the supply is 4.75 to 5.25 V.'):
+            text = 'Add a red indicator. ' + requirement + ' Keep the steady current below 2 mA.'
+            for source in ('4.75 to 5.25 V', args['supply']):
+                with self.subTest(text=text, source=source):
+                    held = intent.receive(self.sheet, text, 'check_indicator', dict(args, supply=source))
+                    self.assertEqual((held['status'], held['command'], held['conversation']['pending_reason']),
+                                     ('clarification', None, 'supply_range'))
+                    self.assertNotIn('max_mv', held['requirements'])
+        for qualifier in ('at least 2 mA', '2 mA nominal', 'a target of 2 mA', 'a pulsed maximum of 2 mA'):
+            with self.subTest(qualifier=qualifier):
+                text = 'Add a red indicator on a 4.75 to 5.25 V rail with ' + qualifier + '.'
+                held = intent.receive(self.sheet, text, 'check_indicator', args)
+                self.assertIsNone(held['command'])
+                self.assertNotIn('max_ua', held['requirements'])
+        held = intent.receive(self.checked, 'Do not lower the current ceiling to 1.8 mA.',
+                              intent.REVISE_CURRENT, {'current': '0.0018 A'}, self.previous)
+        self.assertEqual((held['command'], held['requirements']), (None, self.previous['requirements']))
+
+    def test_arguments_must_be_typed_grounded_and_exactly_convertible(self):
+        for values in (dict(supply={'min': '4.75 V', 'max': '5.25 V'}), dict(current=2000),
+                       dict(supply='4750 to 5250 MV'), dict(current='2 MA'), dict(current='2001 µA'),
+                       dict(current='2000.01 µA'), dict(supply='4.75 to 5.26 V'),
+                       dict(supply='4.75 to 5.25 V or 12 V'), dict(current='1800 µA or 2000 µA')):
+            with self.subTest(values=values), self.assertRaises(intent.IntentError):
+                intent.receive(self.sheet, self.request, 'check_indicator', dict(self.fields, **values))
+        held = intent.receive(self.sheet, 'Add a red indicator on a 4.75 to 5.25 V rail or a 4.8 to 5.2 V rail. '
+                              'Cap it at 2 mA.', 'check_indicator', dict(supply='4750–5250 mV', current='2000 µA'))
+        self.assertIsNone(held['command'])
+
+    def test_historical_contracts_remain_available(self):
+        def description(version):
+            tools = intent.contract([intent.INDICATOR], version=version)['tools']
+            return next(t['function']['description'] for t in tools if t['function']['name'] == 'check_indicator')
+        self.assertIn('exactly as typed', description(5))
+        self.assertIn('Exact unit equivalents', description(intent.EDITOR_CONTRACT_VERSION))

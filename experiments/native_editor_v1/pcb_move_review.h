@@ -316,6 +316,22 @@ public:
             m_useAssistant = new wxCheckBox( this, wxID_ANY, m_provider == wxS( "controlled" )
                     ? wxS( "Use controlled replies · offline test" ) : wxS( "Ask AI · review data before sending" ) );
             compose->Add( m_useAssistant, 0, wxTOP, FromDIP( 4 ) );
+            if( m_provider == wxS( "hosted" ) )
+            {
+                m_model = new wxChoice( this, wxID_ANY );
+                for( const auto* id : { "gpt-6.1-sol", "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5" } )
+                    m_model->Append( wxString::FromUTF8( id ) );
+                m_model->SetSelection( 0 );
+                m_model->SetName( wxS( "Assistant model" ) );
+                m_model->SetToolTip( wxS( "Choose once for this conversation. Review the provider, data and cost before each request." ) );
+                compose->Add( m_model, 0, wxEXPAND | wxTOP, FromDIP( 3 ) );
+                m_model->Hide();
+                m_model->Bind( wxEVT_CHOICE, [this]( wxCommandEvent& ){
+                    ForgetKey( m_privateKey );
+                    Invalidate( wxS( "Assistant model changed. Review the request again." ), false );
+                    UpdateComposer();
+                } );
+            }
             m_useAssistant->Bind( wxEVT_CHECKBOX, [this]( wxCommandEvent& ){
                 if( !m_useAssistant->GetValue() || m_pid || !HasOrdinaryIndicatorReview() )
                 {
@@ -704,6 +720,11 @@ private:
         m_options->Enable( m_enabled && !m_pid && !( ( m_hasRouteSelection || m_hasResistor ) && m_planVisible ) );
         if( m_indicator ) m_indicator->Enable( m_enabled && !m_pid );
         if( m_useAssistant ) m_useAssistant->Enable( m_enabled && !m_pid );
+        if( m_model )
+        {
+            m_model->Show( m_useAssistant->GetValue() );
+            m_model->Enable( m_enabled && !m_pid && m_prepared.is_null() && m_previous.is_null() );
+        }
         if( m_finish )
             m_finish->Enable( m_hasRouteSelection && m_enabled && !m_pid );
         m_send->Show( !m_pid );
@@ -1909,6 +1930,8 @@ private:
                  { "identity", identity }, { "message", m_displayRequest.ToStdString( wxConvUTF8 ) },
                  { "previous", m_phase == "inspect" ? nlohmann::json( nullptr ) : m_previous },
                  { "preparation", m_phase == "send" ? m_prepared : nlohmann::json( nullptr ) } };
+        if( m_model && m_phase != "inspect" )
+            record["assistant_model"] = m_model->GetStringSelection().ToStdString();
         if( ( m_phase == "prepare" || m_phase == "send" ) && m_currentLimitQuestion
             && m_previous.contains( "reply_to_question" ) )
         {
@@ -2065,7 +2088,7 @@ private:
             const auto preparation = m_prepared;
             bool retain = false;
             const bool reuse = !m_privateKey.empty();
-            if( !ConfirmAssistantData( *this, controlled, m_disclosure, m_privateKey, retain ) )
+            if( !ConfirmAssistantData( *this, controlled, m_profileDisclosure, m_disclosure, m_privateKey, retain ) )
             {
                 ForgetKey( m_privateKey );
                 Retire( wxS( "Request cancelled" ), wxS( "No request was sent. Your design is unchanged." ), true );
@@ -2199,6 +2222,7 @@ private:
         {
             m_prepared = link;
             m_disclosure = wxString::FromUTF8( value.at( "disclosure" ).get<std::string>() );
+            m_profileDisclosure = wxString::FromUTF8( value.at( "profile_disclosure" ).get<std::string>() );
             m_planVisible = true;
             const auto facts = wxString::FromUTF8( value.at( "summary" ).get<std::string>() );
             m_thread->Reply( m_turn, m_provider == wxS( "controlled" ) ? wxS( "Controlled reply ready" ) : wxS( "Ready to ask AI" ),
@@ -2482,6 +2506,7 @@ private:
     CIRCUIT_SAVE        m_circuitSave;
     FOCUS_PIN           m_focusPin;
     wxCheckBox*         m_useAssistant = nullptr;
+    wxChoice*           m_model = nullptr;
     wxButton*           m_indicator = nullptr;
     INDICATOR_INPUTS    m_indicatorInputs;
     struct CURRENT_LIMIT_QUESTION
@@ -2513,7 +2538,7 @@ private:
     bool m_turnOrdinaryIndicator = false;
     nlohmann::json m_ordinaryIndicator = nullptr;
     std::string m_checkedIndicatorSheet;
-    wxString            m_provider, m_understood, m_intentDetails, m_disclosure;
+    wxString            m_provider, m_understood, m_intentDetails, m_disclosure, m_profileDisclosure;
     std::string         m_privateKey, m_jobRequest, m_phase, m_previousNet;
     std::chrono::steady_clock::time_point m_keyExpires{};
     nlohmann::json      m_previous = nullptr, m_prepared = nullptr;

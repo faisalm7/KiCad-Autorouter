@@ -1,5 +1,9 @@
 # Requirements and release gates
 
+## Provider independence in the native pane
+
+Model selection must bind the actual endpoint, credential destination, effort, per-attempt ceiling and one permitted tool decision to the operator’s consent. A transcript cannot authorize a paid call or a KiCad transaction. Native readback and Undo remain mandatory for delivery. The frozen comparison and the two-turn installed journey require separate outcome records. [Acceptance and budget](docs/native-provider-evaluation-002.md)
+
 **Explain a decisive limit before requesting model access.** On an unselected schematic, the installed pane handled an explicit existing-indicator edit and a known fixed-resistor conflict locally. Revising the request recovered its normal consent step. Both native sessions preserved the sheet and Undo/Redo state. [Installed limits and recovery](evidence/native-local-indicator-guidance-064.json)
 
 **Honor the target and required parts of a schematic request.** The installed controls withheld insertion for an existing circuit and withheld substitution of an explicitly specified series resistor. A separate affirmative addition with its own limits and an instruction to preserve the existing circuit reached saved delivery. All 16 original items and their terminal assignments survived. Independent stock KiCad checks and native Undo/Redo verified the result. These tasks used controlled model decisions. [Refusals and authenticated replay](evidence/native-indicator-scope-063.json) · [Positive delivery](evidence/native-independent-indicator-063.json)

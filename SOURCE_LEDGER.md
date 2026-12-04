@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+**Native provider integration, December 3.** New primary-source checks cover Messages automatic tool selection, adaptive thinking, cache and region pricing, restricted model access, native alternatives, specialist licenses, and published artifacts. No model weights or third-party designs were acquired. The controlled comparison uses owned synthetic requests. [Model and specialist sources](experiments/native_model_comparison/provider-landscape-002.md)
+
 **Application model research, December 3.** The [provider catalog](experiments/native_model_comparison/provider-sources.md) records checked primary sources for tool interfaces, tariffs, retention, weights and hardware. The [decision](docs/native-copilot-model-decision.md) links the checked SchGen, pcbGPT, PCBSchemaGen, PCB-QA, HWE-Bench, PCB-Bench and FunctionGemma sources. No external model weights, datasets or example boards were acquired. The new cases are owned synthetic requests and the measured local provider was Apple's already installed system model.
 
 Prepared October 9, 2026. The master prompt's mechanisms, thresholds, and workflow choices are proposed engineering requirements, not findings established by these sources. Recheck mutable documentation, versions, permissions, and APIs when executing.

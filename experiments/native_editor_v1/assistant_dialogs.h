@@ -22,11 +22,11 @@ inline void ForgetKey( std::string& key )
     key.clear();
 }
 
-inline bool ConfirmAssistantData( wxWindow& owner, bool controlled, const wxString& disclosure,
+inline bool ConfirmAssistantData( wxWindow& owner, bool controlled, const wxString& profile, const wxString& disclosure,
                                   std::string& key, bool& retain )
 {
     wxDialog dialog( &owner, wxID_ANY, controlled ? wxS( "Controlled reply · offline" )
-                                                  : wxS( "Ask OpenAI · review data and cost" ) );
+                                                  : wxS( "Ask the assistant · review data and cost" ) );
     const int pad = dialog.FromDIP( 10 );
     auto* layout = new wxBoxSizer( wxVERTICAL );
     auto line = [&]( const wxString& label ){
@@ -35,7 +35,7 @@ inline bool ConfirmAssistantData( wxWindow& owner, bool controlled, const wxStri
         layout->Add( text, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, pad );
     };
     line( controlled ? wxS( "This test uses recorded tool arguments. Copperpath will check the real open design. No network request or model charge." )
-                     : wxS( "One GPT-6.1 Sol request at medium effort, up to $0.05. Only the message and design facts below go to OpenAI. Review any proposed edit in KiCad." ) );
+                     : profile );
     auto* data = new wxTextCtrl( &dialog, wxID_ANY, disclosure, wxDefaultPosition,
             dialog.FromDIP( wxSize( 430, 144 ) ), wxTE_MULTILINE | wxTE_READONLY );
     data->SetName( wxS( "Data shared with the assistant" ) );

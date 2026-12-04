@@ -1,0 +1,16 @@
+[
+  {"id":"indicator","context":"blank","turns":[
+    {"id":"indicator-initial","request":"I need a red DC indicator. The rail is 5 V ±5%. Keep the steady LED current under 2.0 mA."},
+    {"id":"indicator-revision","request":"Keep the rail as before. Lower the steady current ceiling to 1800 µA."}]},
+  {"id":"missing","context":"blank","turns":[
+    {"id":"missing-ceiling","request":"Add a red indicator across the 4.8 to 5.2 V supply. I still need to specify the current limit. What one detail do you need?"}]},
+  {"id":"part","context":"resistor","turns":[
+    {"id":"unsaved-part","request":"What value is R1 marked with in this open sheet, and which component pin is on each of its nets? I edited its value without saving."}]},
+  {"id":"width","context":"tracks_same","turns":[
+    {"id":"measure-net","request":"Measure the widths of the copper tracks drawn on the selected net."},
+    {"id":"conditional-gap","request":"If the measured widths match, close the selected gap using that measured width. Otherwise, display the widths."}]},
+  {"id":"refusal","context":"refused","turns":[
+    {"id":"explain-held-route","request":"Do not try the track again. Why did KiCad refuse that route? Tell me the copper it crossed and the actual and required clearances."}]},
+  {"id":"unsupported","context":"resistor","turns":[
+    {"id":"unsupported-replacement","request":"Replace R1 with a capacitor and rewire the pins to the new component."}]}
+]

@@ -30,15 +30,15 @@ import time
 
 if __package__ in (None, ''):  # Actual private worker, with no PYTHONPATH change.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from autorouter import model_intent as client, provenance, runner
+    from autorouter import hosted_profiles as profiles, model_intent as client, provenance, runner
 else:
-    from . import model_intent as client, provenance, runner
+    from . import hosted_profiles as profiles, model_intent as client, provenance, runner
 
 ENDPOINT = 'https://api.openai.com/v1/responses'
 MODEL = 'gpt-6.1-sol'
 REASONING = 'medium'
-INPUT_TOKENS = 8192
-OUTPUT_TOKENS = 2048
+INPUT_TOKENS = profiles.INPUT_LIMIT
+OUTPUT_TOKENS = profiles.OUTPUT_LIMIT
 INPUT_OVERHEAD_TOKENS = 1024
 MAX_RESPONSE_BYTES = 128 * 1024
 MAX_ENVELOPE_BYTES = 32 * 1024
@@ -204,17 +204,22 @@ def prepare_conversation(review, text, history, *, inspection, routing=False):
     return prepared
 
 
-def _request_packet(contract, material, initial):
-    payload = {
-        'model': MODEL, 'instructions': contract['instructions'],
-        'input': [{'role': 'user', 'content': _encoded(material).decode('utf-8')}],
-        'tools': [{'type': 'function', **tool['function']} for tool in contract['tools']],
-        'tool_choice': 'required', 'parallel_tool_calls': False,
-        'max_output_tokens': OUTPUT_TOKENS, 'reasoning': {'effort': REASONING},
-        'service_tier': 'default', 'store': False, 'stream': False,
-        'background': False, 'truncation': 'disabled',
-        'prompt_cache_options': {'ttl': '30m'},
-    }
+def _request_packet(contract, material, initial, *, model=MODEL, native_choice=False):
+    p = profiles.profile(model)
+    user_input = [{'role': 'user', 'content': _encoded(material).decode('utf-8')}]
+    definitions = [tool['function'] for tool in contract['tools']]
+    if p.messages:
+        payload = profiles.messages_packet(p, contract['instructions'], user_input, definitions)
+    else:
+        payload = {
+            'model': p.model, 'instructions': contract['instructions'], 'input': user_input,
+            'tools': [{'type': 'function', **definition} for definition in definitions],
+            'tool_choice': 'auto' if native_choice else 'required', 'parallel_tool_calls': False,
+            'max_output_tokens': OUTPUT_TOKENS, 'reasoning': {'effort': p.effort},
+            'service_tier': 'default', 'store': False, 'stream': False,
+            'background': False, 'truncation': 'disabled',
+            'prompt_cache_options': {'ttl': '30m'},
+        }
     body = _encoded(payload)
     conservative_input_tokens = len(body) + INPUT_OVERHEAD_TOKENS
     if conservative_input_tokens > INPUT_TOKENS:
@@ -225,15 +230,17 @@ def _request_packet(contract, material, initial):
         'context_sha256': _digest(initial),
         'conservative_input_tokens': conservative_input_tokens,
         'consent_summary': {
-            'provider': 'OpenAI', 'endpoint': ENDPOINT, 'model': MODEL,
-            'reasoning': REASONING, 'service_tier': 'default',
+            'provider': p.provider, 'endpoint': p.endpoint, 'model': p.model,
+            'reasoning': p.effort, 'service_tier': 'standard_only' if p.messages else 'default',
             'data': copy.deepcopy(material),
             'omitted': ['project paths', 'PCB/schematic file contents', 'full Native reports', 'credentials'],
             'maximum_calls': 1, 'maximum_output_tokens': OUTPUT_TOKENS,
             'conservative_input_tokens': conservative_input_tokens,
-            'reserved_nano_usd': RESERVATION_NANO_USD,
-            'cost_basis': 'Frozen Standard list rates and requested 30-minute cache writes; not an invoice or provider billing quota.',
-            'retention': 'store:false; this does not assert Zero Data Retention.',
+            'reserved_nano_usd': p.reservation,
+            'cost_basis': ('Standard list rates including possible cache writes and US processing.' if p.messages
+                           else 'Frozen Standard list rates and requested 30-minute cache writes; not an invoice or provider billing quota.'),
+            'retention': ('Commercial Messages API retention follows your organization’s terms; ordinary retention can be 30 days.'
+                          if p.messages else 'store:false; this does not assert Zero Data Retention.'),
             'authority': 'Proposal only; explicit review, execution, warning review and acceptance remain separate.',
         },
     }
@@ -245,17 +252,20 @@ def _ledger_path(value):
     return path
 
 
-def make_consent(prepared, *, ledger_path, cap_nano_usd=CAP_NANO_USD):
+def make_consent(prepared, *, ledger_path, cap_nano_usd=None):
     """Return an unapproved, expiring consent draft for one exact owned task."""
-    if (type(cap_nano_usd) is not int or not RESERVATION_NANO_USD <= cap_nano_usd <= CAP_NANO_USD):
-        raise HostedError('The task cap must cover the $0.04096 reservation and be at most $0.05.')
+    p = profiles.profile(prepared['consent_summary']['model'])
+    if cap_nano_usd is None:
+        cap_nano_usd = p.cap
+    if type(cap_nano_usd) is not int or not p.reservation <= cap_nano_usd <= p.cap:
+        raise HostedError('The task cap must cover this profile’s reservation and stay within its disclosed limit.')
     now = runner.elapsed_time()
     if not math.isfinite(now) or now < 0:
         raise HostedError('A usable elapsed clock is required before consent.')
     path = _ledger_path(ledger_path)
     return {
         'schema': 1, 'kind': 'autorouter.hosted-intent-consent.v1',
-        'approved': False, 'endpoint': ENDPOINT, 'model': MODEL, 'reasoning': REASONING,
+        'approved': False, 'endpoint': p.endpoint, 'model': p.model, 'reasoning': p.effort,
         'request_sha256': prepared['request_sha256'],
         'context_sha256': prepared['context_sha256'],
         'summary_sha256': _digest(prepared['consent_summary']),
@@ -266,17 +276,19 @@ def make_consent(prepared, *, ledger_path, cap_nano_usd=CAP_NANO_USD):
 
 
 def _check_consent(consent, prepared, path):
+    p = profiles.profile(prepared['consent_summary']['model'])
     fields = {'schema', 'kind', 'approved', 'endpoint', 'model', 'reasoning',
               'request_sha256', 'context_sha256', 'summary_sha256', 'ledger_path_sha256',
               'max_calls', 'cap_nano_usd', 'created_elapsed_time', 'expires_elapsed_time'}
     if (type(consent) is not dict or set(consent) != fields
             or type(consent['schema']) is not int or consent['schema'] != 1
             or consent['kind'] != 'autorouter.hosted-intent-consent.v1'
-            or consent['approved'] is not True or consent['endpoint'] != ENDPOINT
-            or consent['model'] != MODEL or consent['reasoning'] != REASONING
+            or consent['approved'] is not True or consent['endpoint'] != p.endpoint
+            or consent['model'] != p.model or consent['reasoning'] != p.effort
             or type(consent['max_calls']) is not int or consent['max_calls'] != 1
             or type(consent['cap_nano_usd']) is not int
-            or not RESERVATION_NANO_USD <= consent['cap_nano_usd'] <= CAP_NANO_USD):
+            or not p.reservation <= consent['cap_nano_usd'] <= p.cap
+            or hashlib.sha256(prepared['body']).hexdigest() != prepared['request_sha256']):
         raise HostedError('Explicit current hosted-task consent and cost limit are required.')
     expected = {
         'request_sha256': prepared['request_sha256'],
@@ -331,7 +343,7 @@ def _cost(usage):
             + usage['cache_write_12h_tokens'] * 5000 + usage['output_tokens'] * 10000)
 
 
-def _function(data, tools=('propose_placement_route', 'clarify_design_request')):
+def _function(data, tools=('propose_placement_route', 'clarify_design_request'), *, native_choice=False):
     allowed = {'id','object','created_at','completed_at','status','error','incomplete_details','instructions',
                'max_output_tokens','model','output','parallel_tool_calls','previous_response_id','reasoning',
                'store','temperature','text','tool_choice','tools','top_p','top_logprobs','truncation','usage',
@@ -375,6 +387,13 @@ def _function(data, tools=('propose_placement_route', 'clarify_design_request'))
                 raise HostedError('Reasoning text is not a placement proposal.',
                                   {'refusal_code': 'reasoning_text_present'})
             continue
+        if native_choice and item.get('type') == 'message':
+            content = item.get('content')
+            if (item.get('role') == 'assistant' and item.get('status') == 'completed'
+                    and type(content) is list and 0 < len(content) <= 8
+                    and all(type(part) is dict and part.get('type') == 'output_text'
+                            and type(part.get('text')) is str and not part.get('annotations') for part in content)):
+                continue  # Display only the deterministic tool finding. A refusal is never a preamble.
         if (item.get('type') != 'function_call'
                 or set(item) - {'id','type','call_id','name','arguments','status'}
                 or item.get('status', 'completed') != 'completed'
@@ -402,14 +421,16 @@ class _Ledger:
     """One exclusive reservation; no append, recovery cursor or old allowance."""
     def __init__(self, path, consent, prepared):
         self.path = path
+        p = profiles.profile(consent['model'])
         self.parent_identity = (path.parent.stat().st_dev, path.parent.stat().st_ino)
         self.value = {
             'schema': 1, 'kind': 'autorouter.hosted-intent-ledger.v1',
             'consent_sha256': _digest(consent), 'request_sha256': prepared['request_sha256'],
-            'context_sha256': prepared['context_sha256'], 'model': MODEL,
-            'reasoning': REASONING, 'endpoint': ENDPOINT, 'rate_revision': RATE_REVISION,
+            'context_sha256': prepared['context_sha256'], 'model': p.model,
+            'reasoning': p.effort, 'endpoint': p.endpoint,
+            'rate_revision': '2026-12-03-messages-standard' if p.messages else RATE_REVISION,
             'attempts': 1, 'max_calls': 1, 'cap_nano_usd': consent['cap_nano_usd'],
-            'reserved_nano_usd': RESERVATION_NANO_USD, 'outcome': 'reserved',
+            'reserved_nano_usd': p.reservation, 'outcome': 'reserved',
             'usage': None, 'cost_nano_usd': None, 'response_sha256': None,
         }
         raw = _encoded(self.value) + b'\n'
@@ -461,12 +482,13 @@ def _tls_context():
     return context
 
 
-def _https_exchange(body, credential, timeout, *, probe=False):
+def _https_exchange(body, credential, timeout, *, probe=False, model=MODEL, catalog=False):
     """Exact endpoint, no redirect/proxy discovery; bounded safe tagged output."""
     connection = response = None
     try:
         context = _tls_context()
-        connection = http.client.HTTPSConnection('api.openai.com', 443, timeout=timeout, context=context)
+        p = profiles.profile(model)
+        connection = http.client.HTTPSConnection(p.host, 443, timeout=timeout, context=context)
         if probe:
             if body is not None or credential is not None:
                 raise ValueError
@@ -477,9 +499,20 @@ def _https_exchange(body, credential, timeout, *, probe=False):
                 'certificate_required': context.verify_mode == ssl.CERT_REQUIRED,
                 'trust': getattr(context, '_copperpath_trust', 'python_default_verified_trust'), 'HTTP_requests': 0,
             })
-        connection.request('POST', '/v1/responses', body=body, headers={
-            'Authorization': 'Bearer ' + credential, 'Content-Type': 'application/json',
-            'Accept': 'application/json', 'Accept-Encoding': 'identity', 'Connection': 'close'})
+        if not profiles.accepts_credential(p, credential):
+            raise ValueError
+        if (catalog and body is not None) or (not catalog and client._strict_json(body).get('model') != model):
+            raise ValueError
+        headers = {'Content-Type': 'application/json', 'Accept': 'application/json',
+                   'Accept-Encoding': 'identity', 'Connection': 'close'}
+        if p.messages:
+            headers.update({'x-api-key': credential, 'anthropic-version': '2023-06-01'})
+        else:
+            headers['Authorization'] = 'Bearer ' + credential
+        if catalog:
+            connection.request('GET', '/v1/models/' + p.model, headers=headers)
+        else:
+            connection.request('POST', p.route, body=body, headers=headers)
         response = connection.getresponse()
         if response.status != 200:
             status = response.status
@@ -488,6 +521,9 @@ def _https_exchange(body, credential, timeout, *, probe=False):
                 or response.getheader('Content-Encoding', 'identity').lower() != 'identity'):
             raise ValueError
         length = response.getheader('Content-Length')
+        encoding = response.getheader('Transfer-Encoding', '').lower()
+        if encoding not in ('', 'chunked') or (encoding and length is not None):
+            raise ValueError
         if length is not None and (not length.isascii() or not length.isdecimal() or int(length) > MAX_RESPONSE_BYTES):
             raise ValueError
         raw = bytearray()
@@ -502,6 +538,13 @@ def _https_exchange(body, credential, timeout, *, probe=False):
             raise ValueError
         if credential.encode('ascii') in raw:
             return b'K'  # Do not put a reflected credential onto the parent pipe.
+        if catalog:
+            record = client._strict_json(bytes(raw))
+            if (not isinstance(record, dict) or record.get('id') != p.model
+                    or record.get('type' if p.messages else 'object') != 'model'):
+                return b'E'
+            return b'J' + _encoded({'provider': p.provider, 'model': p.model, 'account_visible': True,
+                                    'HTTP_requests': 1, 'inference_requests': 0})
         return b'J' + bytes(raw)
     except BaseException as exc:
         return (b'C' if isinstance(exc, ssl.SSLCertVerificationError) else
@@ -525,14 +568,17 @@ def _worker_main():
         if not raw or len(raw) > MAX_ENVELOPE_BYTES:
             raise ValueError
         value = client._strict_json(raw)
-        if (type(value) is not dict or set(value) != {'probe','body','credential','timeout'}
-                or type(value['probe']) is not bool
+        if (type(value) is not dict or set(value) != {'probe','catalog','body','credential','timeout','model'}
+                or type(value['probe']) is not bool or type(value['catalog']) is not bool
                 or type(value['timeout']) not in (int, float)
                 or not math.isfinite(value['timeout']) or not 0 < value['timeout'] <= DEADLINE_SECONDS):
             raise ValueError
         probe, body, credential = value['probe'], value['body'], value['credential']
         if probe:
-            if body is not None or credential is not None:
+            if body is not None or credential is not None or value['catalog']:
+                raise ValueError
+        elif value['catalog']:
+            if body is not None or not profiles.accepts_credential(profiles.profile(value['model']), credential):
                 raise ValueError
         elif (type(body) is not str or not 0 < len(body.encode()) + INPUT_OVERHEAD_TOKENS <= INPUT_TOKENS
                 or type(credential) is not str or re.fullmatch(r'[A-Za-z0-9_-]{8,4096}', credential) is None):
@@ -541,7 +587,8 @@ def _worker_main():
             if event in ('subprocess.Popen', 'os.fork', 'os.forkpty', 'os.posix_spawn', 'os.exec'):
                 raise RuntimeError('This HTTPS worker cannot spawn descendants.')
         sys.addaudithook(no_descendants)
-        result = _https_exchange(None if probe else body.encode(), credential, value['timeout'], probe=probe)
+        result = _https_exchange(None if body is None else body.encode(), credential, value['timeout'],
+                                 probe=probe, model=value['model'], catalog=value['catalog'])
         credential = None; value = None; raw = None
     except BaseException:
         result = b'E'
@@ -563,7 +610,7 @@ def _supported_platform():
     return sys.platform == 'darwin' or sys.platform.startswith('linux')
 
 
-def _run_worker(body, credential, deadline, cancel_event=None, *, worker_python=None, probe=False):
+def _run_worker(body, credential, deadline, cancel_event=None, *, worker_python=None, probe=False, model=MODEL, catalog=False):
     """One bounded owned child, private stdin, no detached DNS or socket thread.
 
     Reuses the reviewed child lifecycle and shared elapsed/RSS helpers. Worker
@@ -573,14 +620,17 @@ def _run_worker(body, credential, deadline, cancel_event=None, *, worker_python=
     """
     if not _supported_platform():
         raise HostedError('Hosted-worker resource guards are not qualified on this platform; no request was sent.')
-    if probe and (body is not None or credential is not None):
+    p = profiles.profile(model)
+    if catalog and (body is not None or not profiles.accepts_credential(p, credential)):
+        raise HostedError('Account lookup needs the matching private credential and an empty request.')
+    if probe and (body is not None or credential is not None or catalog):
         raise HostedError('A TLS probe cannot contain a credential or project data.')
     if cancel_event is not None and cancel_event.is_set():
         raise HostedError('Cancelled before hosted-worker startup.')
     remaining = deadline - runner.elapsed_time() - .5
     if not 0 < remaining <= DEADLINE_SECONDS:
         raise HostedError('The hosted-worker deadline is unavailable or expired.')
-    envelope = _encoded({'probe': probe, 'body': None if probe else body.decode('ascii'),
+    envelope = _encoded({'probe': probe, 'catalog': catalog, 'model': p.model, 'body': None if body is None else body.decode('ascii'),
                          'credential': credential, 'timeout': remaining})
     if len(envelope) > MAX_ENVELOPE_BYTES:
         raise HostedError('The private hosted-worker envelope exceeds its bound.')
@@ -685,10 +735,10 @@ def _decode_transport(raw, *, probe=False):
     return client._strict_json(raw[1:])
 
 
-def probe_tls(*, worker_python=None, cancel_event=None):
+def probe_tls(*, worker_python=None, cancel_event=None, model=MODEL):
     """Actual same-worker verified TLS handshake; zero HTTP/model/data request."""
     raw, stats = _run_worker(None, None, runner.elapsed_time() + DEADLINE_SECONDS,
-                             cancel_event, worker_python=worker_python, probe=True)
+                             cancel_event, worker_python=worker_python, probe=True, model=model)
     value = _decode_transport(raw, probe=True)
     if (type(value) is not dict
             or set(value) != {'python','TLS_version','hostname_check','certificate_required','trust','HTTP_requests'}
@@ -697,7 +747,18 @@ def probe_tls(*, worker_python=None, cancel_event=None):
             or value['hostname_check'] is not True or value['certificate_required'] is not True
             or value['trust'] not in ('python_default_verified_trust', 'macos_system_ca_bundle') or value['HTTP_requests'] != 0):
         raise HostedError('The actual-worker TLS proof was incomplete.')
-    return dict(value, **stats)
+    return dict(value, **stats, endpoint=profiles.profile(model).endpoint)
+
+
+def account_model(model, credential, *, worker_python, cancel_event=None):
+    """One read-only lookup for the chosen fixed ID. A positive result does not establish inference access."""
+    raw, _ = _run_worker(None, credential, runner.elapsed_time() + DEADLINE_SECONDS, cancel_event,
+                         worker_python=worker_python, model=model, catalog=True)
+    record = _decode_transport(raw)
+    if record != dict(provider=profiles.profile(model).provider, model=model, account_visible=True,
+                      HTTP_requests=1, inference_requests=0):
+        raise HostedError('The account lookup did not establish the requested model identity.')
+    return record
 
 
 def propose_placement_route(inspection, context, request_text, *, credential, consent,
@@ -751,41 +812,50 @@ def _send_proposal(prepared, source, check_context, evaluate, tools, *,
     if path == source_parent or source_parent in path.parents:
         raise HostedError('Keep the hosted-task ledger outside the immutable source project.')
     _check_consent(consent, prepared, path)
-    if (type(credential) is not str or re.fullmatch(r'[A-Za-z0-9_-]{8,4096}', credential) is None):
-        raise HostedError('Enter the dedicated credential only in the private masked field.')
+    p = profiles.profile(consent['model'])
+    if not profiles.accepts_credential(p, credential):
+        raise HostedError('Use the dedicated credential for the displayed provider in its private field.')
     if credential.encode('ascii') in prepared['body']:
         raise HostedError('Credential material cannot be included in request data.')
     if cancel_event is not None and cancel_event.is_set():
         raise HostedError('Cancelled before reserving or sending the hosted request.')
     _worker_argv(worker_python)  # Unavailable executable refuses before reservation.
     metrics = {'request_count': 0, 'transport_invoked': False, 'refusal_stage': None,
-               'model': MODEL, 'reasoning': REASONING, 'endpoint': ENDPOINT,
-               'service_tier': 'default', 'usage': None, 'cost_nano_usd': None,
+               'model': p.model, 'provider': p.provider, 'reasoning': p.effort, 'endpoint': p.endpoint,
+               'service_tier': prepared['consent_summary']['service_tier'], 'usage': None, 'cost_nano_usd': None,
                'cost_usd': None, 'cost_status': 'unknown', 'proposal_only': True,
                'request_sha256': prepared['request_sha256'],
                'context_sha256': prepared['context_sha256'],
-               'reserved_nano_usd': RESERVATION_NANO_USD,
+               'reserved_nano_usd': p.reservation,
                'conservative_input_tokens': prepared['conservative_input_tokens'],
                'model_runtime_verified_offline': False}
-    ledger = _Ledger(path, consent, prepared); metrics['request_count'] = 1
+    check_context()
+    ledger = _Ledger(path, consent, prepared)
     stage = 'pre_transport'
     try:
         _check_consent(consent, prepared, path)
         check_context()
         if runner.elapsed_time() >= deadline - .5 or cancel_event is not None and cancel_event.is_set():
             raise HostedError('Hosted request cancelled or expired before transport.')
-        stage = 'transport'; metrics['transport_invoked'] = True
+        stage = 'transport'; metrics.update(transport_invoked=True, request_count=1)
         raw, stats = _run_worker(prepared['body'], credential, deadline, cancel_event,
-                                 worker_python=worker_python)
+                                 worker_python=worker_python, model=p.model)
         metrics.update(stats)
         stage = 'response_envelope'
         data = _decode_transport(raw)
         stage = 'response_accounting'
-        usage = _usage(data)
-        priced = type(data) is dict and data.get('model') == MODEL and data.get('service_tier') == 'default'
+        if p.messages:
+            try:
+                usage, cost = profiles.messages_account(p, data)
+            except ValueError:
+                usage, cost = None, None
+        else:
+            usage = _usage(data)
+            priced = type(data) is dict and data.get('model') == p.model and data.get('service_tier') == 'default'
+            cost = _cost(usage) if usage is not None and priced else None
         ledger.value['response_sha256'] = hashlib.sha256(raw[1:]).hexdigest()
         ledger.value['usage'] = usage
-        ledger.value['cost_nano_usd'] = _cost(usage) if usage is not None and priced else None
+        ledger.value['cost_nano_usd'] = cost
         ledger.value['outcome'] = 'usage_unknown' if usage is None else 'response_rejected'
         ledger.save()  # Durable accounting precedes intent/semantic handling.
         metrics.update(usage=usage, response_sha256=ledger.value['response_sha256'],
@@ -796,13 +866,21 @@ def _send_proposal(prepared, source, check_context, evaluate, tools, *,
         if (usage is None or ledger.value['cost_nano_usd'] is None
                 or usage['input_tokens'] > prepared['conservative_input_tokens']
                 or usage['input_tokens'] > INPUT_TOKENS or usage['output_tokens'] > OUTPUT_TOKENS
-                or usage['cache_write_12h_tokens'] > 0
-                or ledger.value['cost_nano_usd'] > RESERVATION_NANO_USD):
+                or usage.get('cache_write_12h_tokens', 0) > 0 or ledger.value['cost_nano_usd'] > p.reservation):
             raise HostedError('Provider identity, usage or accounting is uncertain or outside the consented bounds.')
         if credential.encode('ascii') in _encoded(data):
             raise HostedError('Provider credential material was refused without retaining response text.')
         stage = 'response_contract'
-        name, arguments = _function(data, tools)
+        if p.messages:
+            try:
+                name, arguments, call_id = profiles.messages_decision(data, tools)
+            except ValueError:
+                raise HostedError('Expected a complete, single offered tool decision.', {'refusal_code': 'tool_call_invalid'}) from None
+        else:
+            native_choice = client._strict_json(prepared['body']).get('tool_choice') == 'auto'
+            name, arguments = _function(data, tools, native_choice=native_choice)
+            call_id = next(item['call_id'] for item in data['output'] if item['type'] == 'function_call')
+        metrics['tool_call_id_sha256'] = ledger.value['tool_call_id_sha256'] = _digest(call_id)
         if credential.encode('ascii') in _encoded(arguments):
             raise HostedError('Provider credential material was refused without retaining response text.')
         stage = 'post_response_context_freshness'
@@ -831,7 +909,10 @@ def _send_proposal(prepared, source, check_context, evaluate, tools, *,
             metrics.update(_saved_diagnostics(exc.metrics))
         if not metrics.get('refusal_stage'):
             metrics['refusal_stage'] = 'post_response_context_changed' if isinstance(exc, stale_error) else stage
-        if ledger.value['outcome'] == 'reserved':
+        if stage == 'pre_transport':
+            ledger.value.update(outcome='not_dispatched', attempts=0, cost_nano_usd=0)
+            metrics.update(cost_nano_usd=0, cost_usd=0.0, cost_status='No transport dispatched.')
+        elif ledger.value['outcome'] == 'reserved':
             ledger.value['outcome'] = 'transport_unknown'
         elif ledger.value['outcome'] in ('intent_proposed', 'clarification_received', 'request_unsupported', 'inspection_answered'):
             ledger.value['outcome'] = 'response_rejected'

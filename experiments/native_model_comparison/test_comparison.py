@@ -55,8 +55,10 @@ class ComparisonTest(unittest.TestCase):
         self.assertTrue(original(expected['tool'], expected['args'], expected, case['turns'][0])['arguments_correct'])
         polluted = dict(expected['args'], current=case['turns'][0])
         self.assertFalse(original(expected['tool'], polluted, expected, case['turns'][0])['arguments_correct'])
-        checker = Checks({}, {}, None)
-        packet = intent.prepare(checker.context(case), case['turns'][0])
+        row = read(HERE / 'wire-fixtures.json')['turns'][0]
+        facts = row['material']
+        packet = hosted.hosted_intent._request_packet(intent.contract(facts['editor_facts']['offered']), facts, {})
+        self.assertEqual(packet['request_sha256'], row['request_sha256'])
         translated = hosted.messages_packet(packet['body'])
         self.assertEqual(translated['model'], 'claude-haiku-5-5')
         self.assertEqual(translated['messages'][0]['content'].count(case['turns'][0]), 1)

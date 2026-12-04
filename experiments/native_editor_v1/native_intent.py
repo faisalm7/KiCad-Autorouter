@@ -9,7 +9,7 @@ import json
 from pathlib import PurePath
 import re
 
-from autorouter import native_action, sexpr
+from autorouter import hosted_profiles, native_action, sexpr
 
 
 INDICATOR = 'schematic.indicator.insert'
@@ -29,7 +29,7 @@ TOOLS = {INDICATOR: 'check_indicator', GAP: 'check_selected_gap', PCB_MOVE: 'che
          ROUTE_FINDINGS: 'inspect_route_refusal', RESISTOR_INFO: 'inspect_selected_resistor'}
 RESISTORS = ((2700, 'CRCW06032K70FKEA'), (3300, 'CRCW06033K30FKEA'))
 SCHEMA = 'copperpath.native-intent/1'
-EDITOR_CONTRACT_VERSION = 5
+EDITOR_CONTRACT_VERSION = 6
 REVISE_CURRENT = 'revise_indicator_current'
 READ_INDICATOR = 'inspect_checked_indicator'
 TRACE_RESISTOR_PEER = 'trace_resistor_peer'
@@ -345,7 +345,7 @@ def _has_checked_indicator(facts, operation, requirements, pending):
 
 def contract(offered, *, version=1, checked_current=False, reviewed_resistor=False):
     """Keep earlier provider packets reproducible and bind derived tools to a checked preview."""
-    if (type(version) is not int or version not in (1, 2, 3, 4, EDITOR_CONTRACT_VERSION)
+    if (type(version) is not int or not 1 <= version <= EDITOR_CONTRACT_VERSION
             or checked_current and (version < 3 or INDICATOR not in offered)
             or reviewed_resistor and (version < 4 or RESISTOR_INFO not in offered)):
         raise IntentError('This editor tool contract version is unavailable.')
@@ -377,13 +377,20 @@ def contract(offered, *, version=1, checked_current=False, reviewed_resistor=Fal
                                    'margin to the user’s ceiling from the last checked indicator preview. Use for '
                                    'questions about the proposal. The existing sheet and measured hardware current '
                                    'are separate subjects. This is a read with no arguments or edits.', {}))
+            current_evidence = ('Give the new limit with units from this request. ' if version >= 6 else
+                                'Quote the new current and unit from the request. ')
             tools.append(_tool(REVISE_CURRENT, 'Change only the maximum steady-state current of the checked indicator. '
-                               'Quote the new current and unit from the request. The local check retains the verified '
+                               + current_evidence + 'The local check retains the verified '
                                'supply range. Use check_indicator when the supply also changes.',
                                dict(current=dict(type='string'))))
-        tools.append(_tool('check_indicator', 'Review an indicator or revise its requirements. Quote the complete supply '
-                           'range and current limit with units exactly as typed, or null if omitted. No component choice.',
-                           dict(supply=quote, current=quote)))
+        quantities = ('Give the requested supply range and current ceiling as plain text quantities with units. '
+                      'Use the values in this message, preferably in the original units. Exact unit equivalents are '
+                      'accepted. Leave omitted fields null, including a supply the user asks to keep. '
+                      'Use revise_indicator_current when offered for a change to the ceiling alone.'
+                      if version >= 6 else 'Quote the complete supply range and current limit with units exactly as '
+                      'typed, or null if omitted.')
+        tools.append(_tool('check_indicator', 'Review an indicator or revise its requirements. ' + quantities +
+                           ' No component choice.', dict(supply=quote, current=quote)))
     if HANDOFF in offered:
         tools.append(_tool(TOOLS[HANDOFF], 'Answer a question about taking the last checked indicator to a PCB. '
                            'Read the local pin, footprint and project findings. This tool cannot create or edit a board.', {}))
@@ -450,7 +457,7 @@ def preview_summary(preview):
             f'The project ignores {preview["ignored_erc_checks"]} ERC checks. A revision needs a new preview.')
 
 
-def prepare(context, text, previous=None):
+def prepare(context, text, previous=None, *, model=hosted_profiles.SOL):
     """Prepare the bounded exact consent preview. Local document and revision stay off the wire."""
     from autorouter import hosted_intent as hosted
     facts, _, turn, prior_op, req, pending = _turn(context, text, previous)
@@ -477,7 +484,8 @@ def prepare(context, text, previous=None):
     choices = contract(facts['offered'], version=EDITOR_CONTRACT_VERSION, checked_current=checked_current,
                        reviewed_resistor=facts.get('reviewed_resistor_available', False))
     prepared = hosted._request_packet(choices, material,
-                                      dict(editor_context=copy.deepcopy(context), turn=turn, previous=copy.deepcopy(previous)))
+                                      dict(editor_context=copy.deepcopy(context), turn=turn, previous=copy.deepcopy(previous)),
+                                      model=model, native_choice=True)
     prepared['consent_summary']['omitted'] = ['No project path, object UUID, CAD file or annotation text is added. '
                                                'Your displayed request and the compact displayed facts are sent.']
     return prepared
@@ -525,7 +533,7 @@ _REVISION_VERBS = r'bring|put|cap|limit|set|use|keep|raise|lower|reduce|increase
 _SUPPLY = r'(?:(?:the|this|that|my|our|original|existing|previous|checked|reviewed|same)\s+)*(?:supply(?: voltage)?|voltage|rail)(?: range)?'
 _PRESERVE_SUPPLY = re.compile(
     r"(?:\band\s+)?\b(?:(?:(?:without|avoid) (?:changing|altering|adjusting)|(?:do not|don['’]t|never) (?:change|alter|adjust)) "
-    + _SUPPLY + r'|(?:leave|keep) ' + _SUPPLY + r' (?:alone|unchanged|untouched|as is|fixed)'
+    + _SUPPLY + r'|(?:leave|keep) ' + _SUPPLY + r' (?:alone|unchanged|untouched|as (?:it )?is|the same|fixed)'
     + r'|(?:keep|retain|preserve) ' + _SUPPLY + r'(?: (?:limits|bounds))?(?: (?:we (?:checked|reviewed)|as before))?)'
     r'(?=\s*[,;.!?\n]|\s*$|\s+and\s+(?:(?:' + _REVISION_VERBS + r')\b|(?:never|do not|don[’\']t) exceed))', re.I)
 _REQUEST_REVISION = re.compile(
@@ -537,7 +545,8 @@ _SUPPLY_TOPIC = re.compile(r'\b(?:supply|supplies|voltage|rails?)\b', re.I)
 _SUPPLY_IN_DOUBT = re.compile(
     r"\b(?:not|never|without|avoid|ignore|reject(?:ed)?|disregard|exclude[ds]?|withdrawn?|"
     r"[a-z]+n['’]t|no longer|unknown|undecided|unspecified|unconfirmed|undetermined|tbd|unsure|if|unless|"
-    r"hypothetical|suppose|example|fixture|jig|bench|simulation|datasheet|previously|formerly|"
+    r"hypothetical(?:ly)?|suppose|example|for instance|fixture|jig|bench|simulation|datasheet|previously|formerly|"
+    r"forward voltage|rating|rated|"
     r"used to|was|were|ran at)\b", re.I)
 _INDICATOR_INCOMPATIBLE = re.compile(r'\b(?:AC|mains|bicolou?r|RGB|blue|green|yellow|white|infrared|candelas?|lumens?)\b', re.I)
 _RESISTANCE_MARKING = re.compile(
@@ -660,6 +669,8 @@ def _disputed_supply(text):
                     ' current limit ', stated, flags=re.I)
     stated = _RANGE.sub(' voltage ', _TOLERANCE.sub(' voltage ', stated))
     stated = _VOLTAGE.sub(' voltage ', stated)
+    # A leading qualification applies to the voltage after its comma.
+    stated = re.sub(r'\b(for example|for instance|hypothetically|suppose)\s*,\s*', r'\1 ', stated, flags=re.I)
     clauses = re.split(r'[,;!?\n]|\.(?=\s|$)|\b(?:and|but)\b', stated, flags=re.I)
     return any(_SUPPLY_TOPIC.search(clause) and _SUPPLY_IN_DOUBT.search(clause) for clause in clauses)
 
@@ -760,6 +771,34 @@ def _quoted(value, text, *, indicator=False):
     return value
 
 
+def _indicator_evidence(field, value, text, *, checked_supply=None):
+    """Return the user's corresponding span. A model's converted value never becomes an input."""
+    if value is None or type(value) is str and value in text:
+        return _quoted(value, text, indicator=True)
+    if type(value) is not str or not 0 < len(value) <= 240:
+        raise IndicatorQuantityError('Give the supply range and current ceiling as text with units, or omit the field.')
+    literal = value.strip()
+    if field == 'current':
+        current = _CURRENT.fullmatch(literal)
+        if current:
+            amount = _scaled(*current.groups())
+            for source in _CURRENT.finditer(text):
+                if _scaled(*source.groups()) == amount:
+                    return source.group()
+    elif _RANGE.fullmatch(literal) or _TOLERANCE.fullmatch(literal):
+        low, high = _ranges(literal)[0]
+        if 4750 <= low <= high <= 5250:
+            for form in (_RANGE, _TOLERANCE):
+                for source in form.finditer(text):
+                    if _ranges(source.group()) == [(low, high)]:
+                        return source.group()
+            # The user explicitly retained this rail. Discard the model's duplicate and
+            # let the current checked preview supply the unchanged requirement.
+            if (low, high) == checked_supply and not (_VOLTAGE.search(text) or _RANGE.search(text)):
+                return None
+    raise IndicatorQuantityError('The supplied quantity does not match a supported electrical requirement in this request.')
+
+
 def _protected_supply(text, prior):
     return 'min_mv' in prior and 'max_mv' in prior and bool(_PRESERVE_SUPPLY.search(text))
 
@@ -783,7 +822,6 @@ def _current_revision_clause(text, supply, prior, checked):
         raise _RequirementQuestion('intent', _SUPPLY_RECHECK)
     remainder = _PRESERVE_SUPPLY.sub(' ', text)
     if supply is not None:
-        _quoted(supply, text, indicator=True)
         remainder = _RANGE.sub('\0', _TOLERANCE.sub('\0', remainder))
     clauses = [s.strip(' ,\t') for s in re.split(r'[;!?\n]|\.(?=\s|$)|\s+\band\b\s+', remainder, flags=re.I)
                if s.strip(' ,\t') and not _SUPPLY_SETTING.fullmatch(s.strip(' ,\t'))]
@@ -814,9 +852,7 @@ def _supply_pairs(text):
 
 
 def _electrical(text, args, prior, *, answering_limit=False, current_clause=None, disputed_supply=False):
-    if set(args) != {'supply', 'current'}:
-        raise IntentError('Only the quoted supply range and maximum steady-state current can be considered.')
-    s, c = (_quoted(args[key], text, indicator=True) for key in ('supply', 'current'))
+    s, c = args['supply'], args['current']
     if disputed_supply:
         raise _RequirementQuestion('supply_range', QUESTIONS['supply_range'])
     ranges = _ranges(text)
@@ -1736,9 +1772,15 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
     elif op == INDICATOR:
         question = None
         _check_indicator_units(text)
+        if set(electrical_args) != {'supply', 'current'}:
+            raise IntentError('Give only the supply range and maximum steady-state current.')
         revising_current = (prior_op == INDICATOR and set(prior) == NUMERIC and not prior_pending
-                            and set(electrical_args) == {'supply', 'current'} and electrical_args['current'] is not None)
+                            and electrical_args['current'] is not None)
         try:
+            checked_supply = ((prior['min_mv'], prior['max_mv']) if checked_indicator and revising_current
+                              and _protected_supply(text, prior) and not disputed_supply else None)
+            electrical_args = {field: _indicator_evidence(field, value, text, checked_supply=checked_supply)
+                               for field, value in electrical_args.items()}
             answering_limit = bool(prior_pending == 'current_limit'
                                    and context.get('answering_current_limit'))
             clause = (_current_revision_clause(text, electrical_args['supply'], prior, checked_indicator)
@@ -1996,11 +2038,12 @@ def make_consent(prepared, **limits):
 
 
 def ask(context, text, previous=None, *, read_context, credential, consent, ledger_path,
-        cancel_event=None, worker_python=None, inspect_net=None, inspect_resistor=None, on_peer_terminal=None):
+        cancel_event=None, worker_python=None, inspect_net=None, inspect_resistor=None, on_peer_terminal=None,
+        model=hosted_profiles.SOL):
     """One charged attempt at most. Caller owns the session’s frozen allowance and exact ledger per turn."""
     from autorouter import hosted_intent as hosted
     original, prior = copy.deepcopy(context), copy.deepcopy(previous)
-    prepared = prepare(original, text, prior)
+    prepared = prepare(original, text, prior, model=model)
     tools = tuple(tool['name'] for tool in json.loads(prepared['body'])['tools'])
     identity = _digest(original)
     refused = []

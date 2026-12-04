@@ -63,7 +63,8 @@ private struct Packet {
               let messages = body["input"] as? [Object], messages.count == 1,
               messages[0]["role"] as? String == "user", let prompt = messages[0]["content"] as? String,
               !prompt.isEmpty, let definitions = body["tools"] as? [Object], (1...12).contains(definitions.count),
-              body["tool_choice"] as? String == "required", body["parallel_tool_calls"] as? Bool == false,
+              let policy = body["tool_choice"] as? String, ["auto", "required"].contains(policy),
+              body["parallel_tool_calls"] as? Bool == false,
               let tokenLimit = body["max_output_tokens"] as? Int, (1...2048).contains(tokenLimit)
         else { throw InputError.packet }
         self.instructions = instructions
