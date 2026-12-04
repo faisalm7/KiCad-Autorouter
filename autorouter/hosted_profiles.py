@@ -90,13 +90,23 @@ def messages_packet(p, instructions, user_input, definitions):
                 tool_choice={'type': 'auto', 'disable_parallel_tool_use': True})
 
 
+class MessagesDecisionError(ValueError):
+    """A complete Messages reply selected no usable client action."""
+
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
 def messages_decision(data, offered):
-    if data.get('stop_reason') != 'tool_use' or data.get('stop_sequence') is not None:
+    stop = data.get('stop_reason')
+    if stop not in ('tool_use', 'end_turn') or data.get('stop_sequence') is not None:
         raise ValueError('No complete Messages tool decision.')
     blocks = data.get('content')
     if not isinstance(blocks, list) or not 1 <= len(blocks) <= 8:
         raise ValueError('Invalid Messages content.')
     call = None
+    has_text = False
     for block in blocks:
         if not isinstance(block, dict):
             raise ValueError('Invalid Messages block.')
@@ -107,15 +117,21 @@ def messages_decision(data, offered):
             continue
         if kind == 'text' and set(block) <= {'type', 'text', 'citations'} and isinstance(block.get('text'), str):
             # Never show provider prose or interpret it as an engineering instruction.
+            has_text = has_text or bool(block['text'].strip())
             continue
         if (kind != 'tool_use' or call is not None or set(block) - {'type', 'id', 'name', 'input', 'caller'}
                 or block.get('caller') not in (None, {'type': 'direct'})
                 or not isinstance(block.get('id'), str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', block['id'])
-                or block.get('name') not in offered or not isinstance(block.get('input'), dict)):
+                or not isinstance(block.get('name'), str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', block['name'])
+                or not isinstance(block.get('input'), dict)):
             raise ValueError('Expected exactly one offered client tool.')
         call = block
-    if call is None:
-        raise ValueError('Missing client tool.')
+    if stop == 'end_turn' and call is None and has_text:
+        raise MessagesDecisionError('tool_call_missing', 'The reply ended without a client tool.')
+    if call is None or stop != 'tool_use':
+        raise ValueError('The response and its tool stop do not agree.')
+    if call['name'] not in offered:
+        raise MessagesDecisionError('tool_not_offered', 'The requested action is unavailable for this selection.')
     return call['name'], call['input'], call['id']
 
 

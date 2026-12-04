@@ -1134,6 +1134,15 @@ class NativeIntent(unittest.TestCase):
                                               clearance=True, required_nm=200000, actual_nm=134901, source_opens=2)
         return current
 
+    def test_unusable_decision_points_to_findings_only_for_the_checked_route(self):
+        ctx = self.refused_route()
+        question = 'Why was the path refused?'
+        self.assertIn('Show findings', native.local_action_after_unusable_reply(ctx, question))
+        self.assertIn('Net details', native.local_action_after_unusable_reply(ctx, 'How wide is this track?'))
+        del ctx['local_route_refusal']
+        self.assertNotIn('Show findings', native.local_action_after_unusable_reply(ctx, question))
+        self.assertIn('Choose Indicator', native.local_action_after_unusable_reply(self.ctx, self.text))
+
     def test_route_refusal_explanation_uses_local_measurements_and_no_edit_authority(self):
         ctx = self.refused_route()
         earlier = native.receive(ctx, 'Finish the selected gap using a 0.30 mm trace on F.Cu.',
@@ -1436,11 +1445,12 @@ class NativeIntent(unittest.TestCase):
                 self.assertNotIn(fixture_key,saved.read_text())
 
     def test_calculator_and_transport_do_not_import_the_saved_project_engine(self):
+        from tests.test_hosted_intent import fixture_python
         script = ('import sys;from experiments.native_editor_v1.native_intent import indicator_values;'
                   'indicator_values(4750,5250,1800);assert "autorouter.hosted_intent" not in sys.modules;'
                   'from autorouter import hosted_intent;assert not any(k in sys.modules for k in '
                   '("autorouter.pipeline","autorouter.gui","autorouter.placement_clearance","autorouter.design_intent"))')
-        subprocess.run([sys.executable,'-B','-c',script],check=True)
+        subprocess.run(fixture_python(script), check=True)
 
     @unittest.skipUnless(sys.platform == 'darwin', 'Apple system CA store')
     def test_relocated_worker_uses_system_cas_only_without_an_explicit_override(self):
@@ -1487,7 +1497,7 @@ class ControlledAssistantJob(unittest.TestCase):
 
     def step(self, phase, message, *, previous=None, prep=None, snapshot=None, instance=100, target=None, observation=None,
              reference_selection=None, stock_cli=None, indicator_preview=None, current_question=None, supply_question=None, indicator_source=None,
-             resistor_observation=None, resistor_source=None):
+             resistor_observation=None, resistor_source=None, model=None):
         snapshot = self.board if snapshot is None else snapshot
         self.job_number += 1
         job = self.jobs / f'{self.job_number:032x}'
@@ -1503,6 +1513,8 @@ class ControlledAssistantJob(unittest.TestCase):
             identity['resistor_source_sha256'] = resistor_source
         request = dict(schema=assistant_job.SCHEMA,phase=phase,message=message,identity=identity,
                        previous=previous,preparation=prep)
+        if model is not None:
+            request['assistant_model'] = model
         if observation is not None:
             request['net_observation'] = observation
         if resistor_observation is not None:
@@ -1818,30 +1830,34 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertFalse((job/'native').exists())
 
     def refused_hosted_reply(self, message, name, arguments, *, change_source=False, malformed=False,
-                            slot_message='turn was used', expected_form=None):
+                            slot_message='turn was used', expected_form=None, reply=None, cancel_job=False):
         from tests.test_hosted_intent import response, tagged
 
         (self.root / 'controlled-replies.json').unlink()  # This fixture's transport alone supplies the reply.
         (self.root / 'assistant-ledgers').mkdir(mode=0o700)
         (self.root / 'unused-engineering-lane').touch(mode=0o600)
-        prep, result = self.step('prepare', message)
+        reply = response(arguments, name=name) if reply is None else reply
+        model = reply['model']
+        prep, result = self.step('prepare', message, model=model)
         self.assertEqual(result['provider'], 'hosted')
         before = self.document.read_bytes()
 
         def offline_reply(*args, **kwargs):
             if change_source:
                 self.document.write_bytes(before + b'\n')
-            reply = response(arguments, name=name)
+            if cancel_job:
+                (self.jobs / f'{self.job_number:032x}' / 'cancel').touch(exist_ok=False)
             if malformed:
                 reply['output'][0]['arguments'] = 'invalid JSON'
             return tagged(reply), {}
 
-        with io.TextIOWrapper(io.BytesIO(b'owned_synthetic_fixture')) as private_input, \
+        fixture = b'owned_synthetic_fixture' if model == hosted.MODEL else b'sk-' + b'ant-offline-fixture'
+        with io.TextIOWrapper(io.BytesIO(fixture)) as private_input, \
                 patch.object(sys, 'stdin', private_input), \
                 patch.object(assistant_job.resources, 'measure', return_value={'passed': True}), \
                 patch.object(hosted, '_run_worker', side_effect=offline_reply) as transport, \
                 self.assertRaises(assistant_job.native_action.SelectionRefusal) as refused:
-            self.step('send', message, prep=prep)
+            self.step('send', message, prep=prep, model=model)
         transport.assert_called_once()
         if expected_form is None:
             self.assertNotIsInstance(refused.exception, assistant_job.IndicatorFormRefusal)
@@ -1850,9 +1866,14 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertEqual(self.document.read_bytes(), before + (b'\n' if change_source else b''))
         self.assertFalse((self.jobs / f'{self.job_number:032x}' / 'checked-result.json').exists())
         row = json.loads((self.root / 'assistant-ledgers/turn-1.json').read_bytes())
-        self.assertEqual((row['outcome'], row['attempts'], row['cost_nano_usd']), ('response_rejected', 1, 2_410_000))
+        expected_cost = 2_410_000 if model == hosted.MODEL else 2_188_340  # Synthetic Sol/Sonnet usage.
+        if reply.get('usage') is None:
+            expected_cost = None
+            self.assertEqual(row['reserved_nano_usd'], assistant_job.hosted_profiles.profile(model).reservation)
+        self.assertEqual((row['model'], row['outcome'], row['attempts'], row['cost_nano_usd']),
+                         (model, 'usage_unknown' if expected_cost is None else 'response_rejected', 1, expected_cost))
         with self.assertRaisesRegex(assistant_job.native_action.SelectionRefusal, slot_message):
-            assistant_job.available_slot(self.root / 'assistant-ledgers')
+            assistant_job.available_slot(self.root / 'assistant-ledgers', model=model)
         return installed_worker.refusal_message(refused.exception), row['diagnostics']
 
     def refused_hosted_resistor_reply(self, name, arguments, **changes):
@@ -1865,6 +1886,66 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertIn('Resistor details', message)
         self.assertNotIn('R1', message)
         self.assertEqual(diagnostics['refusal_code'], 'tool_not_offered')
+
+    def assert_reply_without_action(self, reply):
+        from experiments.native_editor_v1 import native_job_channel as channel
+        message, diagnostics = self.refused_hosted_resistor_reply(None, None, reply=reply)
+        self.assertEqual(diagnostics['refusal_code'], 'tool_call_missing')
+        self.assertIn('did not choose an action', message)
+        self.assertIn('Resistor details', message)
+        self.assertIn('Use KiCad to change symbols or wiring', message)
+        expected_estimate = '0.00241' if reply['model'] == hosted.MODEL else '0.00218834'
+        self.assertIn(f'Estimated cost ${expected_estimate}.', message)
+        line = ('refused ' + message + '\n').encode('ascii')
+        self.assertEqual(channel.record(os.EX_DATAERR, line), (os.EX_DATAERR, line))
+        self.assertNotIn('unverified answer', message)
+        self.assertNotIn('unverified answer', (self.root / 'assistant-ledgers/turn-1.json').read_text())
+
+    def test_responses_prose_only_keeps_the_local_resistor_action(self):
+        from tests.test_hosted_intent import response
+        text = dict(type='output_text', text='unverified answer')
+        self.assert_reply_without_action(response({}, output=[
+            dict(type='message', role='assistant', status='completed', content=[text])]))
+
+    def test_messages_prose_only_keeps_the_local_resistor_action(self):
+        from tests.test_native_provider_profiles import message, profiles
+        self.assert_reply_without_action(message(profiles.SONNET, {}, stop_reason='end_turn',
+            content=[dict(type='text', text='unverified answer')]))
+
+    def test_messages_unoffered_tool_points_back_to_current_pcb_selection(self):
+        from tests.test_native_provider_profiles import message, profiles
+        self.select_test_net()
+        detail, diagnostics = self.refused_hosted_reply('How wide is the track here?', None, None,
+                                                       reply=message(profiles.SONNET, {}))
+        self.assertEqual(diagnostics['refusal_code'], 'tool_not_offered')
+        self.assertIn('chose an unavailable action', detail)
+        self.assertIn('Net details', detail)
+        self.assertNotIn('/signal', detail)
+
+    def test_changed_selection_context_withholds_guidance_after_messages_prose(self):
+        from tests.test_native_provider_profiles import message, profiles
+        reply = message(profiles.SONNET, {}, stop_reason='end_turn', content=[dict(type='text', text='unverified answer')])
+        detail, diagnostics = self.refused_hosted_resistor_reply(None, None, reply=reply, change_source=True)
+        self.assertEqual(diagnostics['refusal_code'], 'tool_call_missing')
+        self.assertIn('changed', detail)
+        self.assertNotIn('Resistor details', detail)
+
+    def test_cancel_during_a_prose_only_response_withholds_selection_guidance(self):
+        from tests.test_hosted_intent import response
+        reply = response({}, output=[dict(type='message', role='assistant', status='completed',
+                                         content=[dict(type='output_text', text='unverified answer')])])
+        detail, _ = self.refused_hosted_resistor_reply(None, None, reply=reply, cancel_job=True)
+        self.assertIn('stopped', detail)
+        self.assertNotIn('Resistor details', detail)
+
+    def test_unpriced_messages_reply_reports_the_reservation_without_a_decision(self):
+        from tests.test_native_provider_profiles import message, profiles
+        reply = message(profiles.SONNET, {}, usage=None, stop_reason='end_turn', content=[dict(type='text', text='unverified answer')])
+        detail, diagnostics = self.refused_hosted_resistor_reply(None, None, reply=reply, slot_message='accounting review')
+        self.assertIn('cost of this model turn is unknown', detail)
+        self.assertIn('reservation is still held', detail)
+        self.assertNotIn('refusal_code', diagnostics)
+        self.assertNotIn('Resistor details', detail)
 
     def test_ungrounded_circuit_quantity_offers_the_ordinary_controls(self):
         message, diagnostics = self.refused_hosted_reply(

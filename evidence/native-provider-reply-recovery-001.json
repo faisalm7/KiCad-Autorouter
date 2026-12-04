@@ -1,0 +1,62 @@
+{
+  "subject": "Grounded local recovery after a hosted reply supplies no usable action",
+  "base": "dca2a18502fa82793b56e84d500a4b2752be9b77",
+  "mode": "Controlled provider responses through the production native worker. The isolated interpreter came from signed edition 038. The updated Python modules came from the development checkout.",
+  "earlier_observation": {
+    "responses_complete_prose": "tool_call_count",
+    "messages_complete_prose": "tool_call_invalid",
+    "messages_single_unoffered_tool": "tool_call_invalid"
+  },
+  "result": {
+    "complete_prose": "Both adapters record tool_call_missing. The pane message names the ordinary action and gives an estimate from accounted usage.",
+    "single_unoffered_tool": "Both adapters record tool_not_offered after checking call structure and arguments.",
+    "selected_resistor": "Resistor details can read the value and pins. Symbol and wiring edits remain available in KiCad.",
+    "checked_route": "A question about a linked, verified routing refusal refers to Show findings on the earlier check. A width question refers to Net details.",
+    "estimated_costs_from_fixture_usage_only": {
+      "Responses_USD": "0.00241",
+      "Messages_USD": "0.00218834"
+    },
+    "unknown_charge": "Missing provider usage keeps the reservation and reports that the cost is unknown.",
+    "blocked_controls": [
+      "stale source",
+      "cancelled turn",
+      "multiple tools",
+      "truncation",
+      "explicit provider refusal",
+      "malformed arguments",
+      "unverified usage"
+    ],
+    "editor_effect": "The worker published no checked design result on the rejection paths. The snapshots and unrelated original content were preserved. The native status channel accepted both actionable reply lines."
+  },
+  "runtime": {
+    "python": "3.11.9",
+    "production_file_sha256": {
+      "autorouter/hosted_intent.py": "5975073c961be4b5940dfddb27cc310e9d7ef18b7f22cd668a02f77217e8164a",
+      "autorouter/hosted_profiles.py": "d41a2bdb3dc600d85f02e5dc697ca87bde2cbd079d69fbcebc35d57566a425ff",
+      "experiments/native_editor_v1/assistant_job.py": "1656a402df8c3db1b558c2a954ed45d7e22b634059d89607f81be239a6b610f6",
+      "experiments/native_editor_v1/native_intent.py": "7c0eda57a879548a31118cde36cd3190992b191c4ae69a0f78ebaaf934d3ebb7"
+    },
+    "consented_comparison_edition_sha256": "ae756614e6ef85ea70f8b80707498a506fa0c2f7ba4dc34eb6925cc4063ff88a",
+    "frozen_installed_file_count": 43,
+    "frozen_packet_count": 27
+  },
+  "verification": {
+    "initial_regressions_failed_as_expected": 3,
+    "whole_module_run": {
+      "tests": 135,
+      "passed": 131,
+      "failed": 4,
+      "cause": "Four test children assumed the working directory was on the bundled Python path."
+    },
+    "fixture_correction": "Use the production worker entry for invalid private inputs and explicitly bind the tested package in controlled children. The interpreter and application protections stay in force.",
+    "affected_child_checks_after_correction": 5,
+    "affected_child_checks_passed": 5,
+    "reproduce": "python3.11 -B -m unittest tests.test_hosted_intent tests.test_native_provider_profiles tests.test_native_editor_intent"
+  },
+  "no_external_http_requests": true,
+  "actual_new_model_spend_usd": 0,
+  "limits": [
+    "This checks the production worker and its native message channel. On-screen verification in a normal signed edition remains open.",
+    "The frozen comparison retains its original implementations, scores, consent and spending records. Neither profile earned a new live result here."
+  ]
+}

@@ -794,23 +794,27 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
         # The internal transport records costs before interpreting a reply. Show no provider text.
         stage = error.metrics.get('refusal_stage')
         code = error.metrics.get('refusal_code')
-        if stage in ('post_response_context_freshness', 'post_response_context_changed') and not error.metrics.get('ledger_update_failed'):
+        if error.metrics.get('ledger_update_failed'):
+            raise native_action.SelectionRefusal('The model request record could not be saved. Use the local controls while its cost is checked.') from None
+        if stage in ('post_response_context_freshness', 'post_response_context_changed'):
             current()
             raise native_action.SelectionRefusal('The design or selection changed during this turn. Review the current design with the local controls.') from None
-        if (stage == 'semantic_validation' and not error.metrics.get('ledger_update_failed')
-                and error.metrics.get('editor_recovery') == 'indicator_settings'):
+        if stage == 'semantic_validation' and error.metrics.get('editor_recovery') == 'indicator_settings':
             raise quantity_refusal(error.metrics.get('editor_recovery_supply_mv')) from None
-        if (not error.metrics.get('ledger_update_failed')
-                and (stage, code) in {('response_contract', 'tool_not_offered'), ('semantic_validation', 'tool_option_not_offered')}):
+        if (stage, code) in {('response_contract', 'tool_call_missing'), ('response_contract', 'tool_not_offered'),
+                             ('semantic_validation', 'tool_option_not_offered')}:
             current()
-            # The editor may have another selection by the time it displays this refusal.
-            if context['offered'] == [native_intent.RESISTOR_INFO]:
-                recovery = 'Select the resistor and choose Resistor details to read its value and pin connections.'
-            elif native_intent.NET_INFO in context['offered']:
-                recovery = 'Select a pad or track and choose Net details to inspect its copper.'
-            else:
-                recovery = 'Review the selection and choose an available action in the Copperpath pane.'
-            raise native_action.SelectionRefusal('The assistant chose an unavailable action. ' + recovery) from None
+            recovery = native_intent.local_action_after_unusable_reply(context, request['message'])
+            reason = ('The assistant did not choose an action.' if code == 'tool_call_missing'
+                      else 'The assistant chose an unavailable action.')
+            cost = error.metrics.get('cost_nano_usd')
+            estimate = ''
+            if type(cost) is int and 0 <= cost <= profile.reservation:
+                amount = f'{cost / 1e9:.9f}'.rstrip('0').rstrip('.')
+                estimate = f' Estimated cost ${amount}.'
+            raise native_action.SelectionRefusal(f'{reason} {recovery}{estimate}') from None
+        if stage == 'response_accounting' and error.metrics.get('cost_nano_usd') is None:
+            raise native_action.SelectionRefusal('The cost of this model turn is unknown. Its spending reservation is still held. Continue with the local controls.') from None
         detail={'http_status':'The provider refused this request. Check model access and key permissions.',
                 'tls_certificate':'The provider certificate could not be verified.','transport_timeout':'The provider timed out. Review the existing attempt before trying again.'}
         raise native_action.SelectionRefusal(detail.get(stage,'The assistant could not verify a provider response. No engineering change was authorized.')) from None

@@ -1413,6 +1413,20 @@ def _asks_about_refusal(text):
     return bool(question and topic)
 
 
+def local_action_after_unusable_reply(context, text):
+    """Point back to an ordinary pane control after the worker rechecks this context."""
+    offered = context['offered']
+    if ROUTE_FINDINGS in offered and 'local_route_refusal' in context and _asks_about_refusal(text):
+        return 'Choose Show findings on the earlier route check in this conversation.'
+    if offered == [RESISTOR_INFO]:
+        return 'Choose Resistor details for its value and pins. Use KiCad to change symbols or wiring.'
+    if NET_INFO in offered:
+        return 'Select a pad or track and choose Net details to inspect its copper.'
+    if offered == [INDICATOR]:
+        return 'Choose Indicator to review the supply range and current limit.'
+    return 'Review the selection and choose an available action in the Copperpath pane.'
+
+
 _REQUESTS_EDIT = re.compile(r"(?:^|[;,.!?]|\b(?:and|then|also|please)\b|\b(?:can|could|would|will) you\b|"
                             r"\bI(?:'d like| want| need) to\b)"
                             r'\s*(?:please\s+|now\s+|also\s+)*(?:' + _GAP_VERBS

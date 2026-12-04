@@ -71,7 +71,8 @@ def _saved_diagnostics(metrics):
     if type(code) is str and code in {
             'response_envelope_unsupported', 'response_metadata_unsupported',
             'reasoning_profile_mismatch', 'output_missing', 'output_item_invalid',
-            'reasoning_text_present', 'tool_call_invalid', 'tool_call_count', 'tool_not_offered', 'tool_option_not_offered',
+            'reasoning_text_present', 'tool_call_invalid', 'tool_call_count', 'tool_call_missing',
+            'tool_not_offered', 'tool_option_not_offered',
             'tool_arguments_malformed', 'tool_arguments_not_object'}:
         result['refusal_code'] = code
     for name in ('wall_seconds', 'worker_CPU_seconds', 'monitor_CPU_seconds'):
@@ -378,6 +379,7 @@ def _function(data, tools=('propose_placement_route', 'clarify_design_request'),
     if type(output) is not list or not 1 <= len(output) <= 8:
         raise HostedError('The provider output is missing or malformed.', {'refusal_code': 'output_missing'})
     calls = []
+    has_text = False
     for item in output:
         if type(item) is not dict:
             raise HostedError('The provider output item is malformed.', {'refusal_code': 'output_item_invalid'})
@@ -393,6 +395,7 @@ def _function(data, tools=('propose_placement_route', 'clarify_design_request'),
                     and type(content) is list and 0 < len(content) <= 8
                     and all(type(part) is dict and part.get('type') == 'output_text'
                             and type(part.get('text')) is str and not part.get('annotations') for part in content)):
+                has_text = has_text or any(part['text'].strip() for part in content)
                 continue  # Display only the deterministic tool finding. A refusal is never a preamble.
         if (item.get('type') != 'function_call'
                 or set(item) - {'id','type','call_id','name','arguments','status'}
@@ -403,6 +406,8 @@ def _function(data, tools=('propose_placement_route', 'clarify_design_request'),
             raise HostedError('Only one bounded placement proposal or clarification is supported.',
                               {'refusal_code': 'tool_call_invalid'})
         calls.append(item)
+    if not calls and has_text:
+        raise HostedError('The reply ended without a client tool.', {'refusal_code': 'tool_call_missing'})
     if len(calls) != 1:
         raise HostedError('Exactly one proposal or clarification is required.', {'refusal_code': 'tool_call_count'})
     try:
@@ -874,6 +879,8 @@ def _send_proposal(prepared, source, check_context, evaluate, tools, *,
         if p.messages:
             try:
                 name, arguments, call_id = profiles.messages_decision(data, tools)
+            except profiles.MessagesDecisionError as error:
+                raise HostedError('No usable client action.', {'refusal_code': error.code}) from None
             except ValueError:
                 raise HostedError('Expected a complete, single offered tool decision.', {'refusal_code': 'tool_call_invalid'}) from None
         else:

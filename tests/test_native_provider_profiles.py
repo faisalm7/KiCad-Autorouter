@@ -163,6 +163,33 @@ class NativeProfiles(unittest.TestCase):
         with self.assertRaises(hosted.HostedError):
             hosted._function(first,['check_indicator'],native_choice=True)
 
+    def test_messages_invalid_combinations_never_report_a_missing_or_unoffered_action(self):
+        envelope = message(self.model, self.args)
+        tool = envelope['content'][1]
+        unknown = dict(tool, name='unavailable')
+        text = dict(type='text', text='unverified answer')
+        cases = [('max_tokens', [text]), ('refusal', [text]), ('tool_use', [text]), ('end_turn', [tool]),
+                 ('end_turn', [dict(text, text=' ')]), ('end_turn', [text, {'type':'server_tool_use'}]),
+                 ('tool_use', [unknown, tool]), ('tool_use', [unknown, {'type':'server_tool_use'}]),
+                 ('tool_use', [dict(unknown, input=[])]), ('tool_use', [dict(unknown, id='bad id')])]
+        for stop, blocks in cases:
+            with self.subTest(stop=stop, blocks=blocks), self.assertRaises(ValueError) as refused:
+                profiles.messages_decision(dict(envelope, stop_reason=stop, content=blocks), ['check_indicator'])
+            self.assertNotIsInstance(refused.exception, profiles.MessagesDecisionError)
+
+    def test_responses_incomplete_or_ambiguous_output_never_reports_missing_action(self):
+        tool = response({}, name='unavailable')['output'][0]
+        note = dict(type='message', role='assistant', status='completed', content=[dict(type='output_text', text='text')])
+        cases = [(response({}, output=[note], status='incomplete'), 'response_envelope_unsupported'),
+                 (response({}, output=[note, tool, tool]), 'tool_call_count'),
+                 (response({}, output=[dict(note, content=[dict(type='refusal', refusal='declined')])]), 'tool_call_invalid'),
+                 (response({}, output=[note, dict(tool, arguments='[')]), 'tool_arguments_malformed'),
+                 (response({}, output=[dict(type='reasoning', summary=[])]), 'tool_call_count')]
+        for envelope, expected_code in cases:
+            with self.subTest(expected_code=expected_code), self.assertRaises(hosted.HostedError) as refused:
+                hosted._function(envelope, ['check_indicator'], native_choice=True)
+            self.assertEqual(refused.exception.metrics['refusal_code'], expected_code)
+
     def test_stale_or_cancelled_input_spends_no_call(self):
         event = threading.Event(); event.set()
         with self.assertRaises(hosted.HostedError):

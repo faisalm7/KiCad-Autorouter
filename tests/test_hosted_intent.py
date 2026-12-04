@@ -39,6 +39,13 @@ def tagged(value):
     return b'J' + json.dumps(value).encode()
 
 
+def fixture_python(code):
+    # The bundled interpreter omits the working directory, even in a fresh child.
+    root = str(Path(hosted.__file__).resolve().parents[1])
+    bootstrap = 'import sys\nsys.path.insert(0, sys.argv.pop(1))\n'
+    return [sys.executable, '-I', '-S', '-B', '-c', bootstrap + code, root]
+
+
 def expanded_context(compact):
     """Independent inverse for an exact semantic roundtrip assertion."""
     result = copy.deepcopy(compact)
@@ -384,14 +391,10 @@ class HostedIntent(unittest.TestCase):
 class HostedWorker(unittest.TestCase):
     # Patches are explicit synthetic dependencies in a real private Python3.11
     # child. No test-only transport mode or endpoint is exposed in product code.
-    def controlled_argv(self, code):
-        return [sys.executable, '-B', '-c', code]
-
     def test_actual_worker_rejects_secret_probe_and_malformed_input_without_tls_or_output_echo(self):
-        code = 'from autorouter import hosted_intent as h; h._worker_main()'
         for body in (b'bad-json', json.dumps({'probe': True, 'credential': KEY,
                      'body': None, 'timeout': 1}).encode()):
-            process = subprocess.run(self.controlled_argv(code), input=body, capture_output=True, timeout=3)
+            process = subprocess.run(hosted._worker_argv(sys.executable), input=body, capture_output=True, timeout=3)
             self.assertEqual(process.stdout, b'E'); self.assertNotIn(KEY.encode(), process.stderr)
 
     def test_actual_private_worker_mocked_tls_probe_has_no_http_or_credentials(self):
@@ -408,7 +411,7 @@ class HTTPS:
 h.http.client.HTTPSConnection=HTTPS
 h._worker_main()
 '''
-        with patch.object(hosted, '_worker_argv', return_value=self.controlled_argv(code)):
+        with patch.object(hosted, '_worker_argv', return_value=fixture_python(code)):
             result = hosted.probe_tls()
         self.assertEqual(result['HTTP_requests'], 0)
         self.assertEqual(result['TLS_version'], 'TLSv1.3')
@@ -425,7 +428,7 @@ h._worker_main()
             if event is not None:
                 timer = threading.Timer(.15, event.set); timer.start()
             try:
-                with patch.object(hosted, '_worker_argv', return_value=self.controlled_argv(code)), \
+                with patch.object(hosted, '_worker_argv', return_value=fixture_python(code)), \
                         patch.object(hosted.subprocess, 'Popen', side_effect=track), self.assertRaises(hosted.HostedError):
                     hosted._run_worker(b'{}', KEY, runner.elapsed_time() + .8, event)
             finally:
@@ -440,12 +443,12 @@ def fail(): raise h.ssl.SSLCertVerificationError('synthetic private detail')
 h._tls_context=fail
 h._worker_main()
 '''
-        with patch.object(hosted, '_worker_argv', return_value=self.controlled_argv(code)):
+        with patch.object(hosted, '_worker_argv', return_value=fixture_python(code)):
             with self.assertRaises(hosted.HostedError) as caught: hosted.probe_tls()
         self.assertEqual(caught.exception.metrics['refusal_stage'], 'tls_certificate')
         self.assertNotIn('synthetic private detail', str(caught.exception))
         code = 'import sys; sys.stdin.buffer.read(); sys.stdout.buffer.write(b"x"*140000); sys.stdout.buffer.flush()'
-        with patch.object(hosted, '_worker_argv', return_value=self.controlled_argv(code)), self.assertRaises(hosted.HostedError):
+        with patch.object(hosted, '_worker_argv', return_value=fixture_python(code)), self.assertRaises(hosted.HostedError):
             hosted._run_worker(b'{}', KEY, runner.elapsed_time() + 2)
 
 
