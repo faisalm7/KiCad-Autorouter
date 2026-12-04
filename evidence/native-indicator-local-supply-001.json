@@ -104,5 +104,25 @@
     "checks": 125,
     "passed": true
   },
-  "limits": "The initial tool call was controlled. The current worker used a retained native capture containing an unrelated unsaved title. The engineering checker freshly ran stock netlist and ERC on the matching source and editor-generated candidate. This trial made no live edit. Rendering, Apply, history and saved delivery for the new pane still need the next installed edition. Both frozen installations and the paid comparison are separate."
+  "limits": "The initial tool call was controlled. The current worker used a retained native capture containing an unrelated unsaved title. The engineering checker freshly ran stock netlist and ERC on the matching source and editor-generated candidate. This trial made no live edit. Rendering, Apply, history and saved delivery for the new pane still need the next installed edition. Both frozen installations and the paid comparison are separate.",
+  "current_only_followup": {
+    "request": "Keep that supply and pinout. Lower the maximum current to 1.8 mA.",
+    "retained_from_checked_preview": {
+      "max_mv": 5250,
+      "min_mv": 4750
+    },
+    "revised_from_current_request": {
+      "max_ua": 1800
+    },
+    "proposed_resistor_ohms": 3300,
+    "calculated_current_upper_bound_ua": 1607,
+    "requires_editor_approval": true,
+    "stale_inputs_refused": [
+      "changed_sheet",
+      "changed_preview_receipt"
+    ],
+    "interpretation": "Controlled second decision following the local voltage answer. Uses the authenticated native preview on the captured sheet. No new model inference, application or saved delivery.",
+    "billed_requests": 0,
+    "api_cost_usd": 0
+  }
 }
