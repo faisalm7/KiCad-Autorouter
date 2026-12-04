@@ -2,8 +2,8 @@
 
 ## Current native provider milestone
 
-1. Qualify the common request path, numerical grounding, cost and stale-state controls on one edition. Keep 037 and the completed original comparison frozen.
-2. Verify the installed 3.11 interpreter, perform local controls, and run the [predeclared comparison and native journey](docs/native-provider-evaluation-002.md) when resource and spending admission permits. Keep interpreted intent, actual checked engineering, and saved delivery separate.
+1. Both editors, all 43 installed payload files, the bundled Python 3.11.9 interpreter and the common provider preflight passed. Keep 037 and the completed original comparison frozen.
+2. Complete the [predeclared comparison and native journey](docs/native-provider-evaluation-002.md) on this edition. The owner approved the combined $1.30 maximum. The comparison uses private credential entry and its own attempt ledger. Choose a full profile for the two installed requests only if its decisions, timings and engineering checks meet the frozen bar.
 3. Verify the initial request and revision beside the real canvas, including the unrelated edit, recovery, explicit Apply, Undo/Redo, and stock readback. The complete brief-to-schematic-to-PCB goal stays active afterwards.
 
 **Next native AI acceptance.** The occupied-sheet addition, local guidance before model consent and the bounded comparison are complete. The next acceptance requires the two actual Sol/medium decisions on the reserved installation. Its separate $0.10 approval is pending. After authorization, use the prepared blank sheet, revise the 2 mA requirement to 1.8 mA and check the model’s actual decisions, preview, application, native history and saved project. The original PCB outline and connector position, six custom part assignments and independent engineering review remain separate gates. [Local guidance and editable recovery](evidence/native-local-indicator-guidance-064.json) · [Model decision and live limits](docs/native-copilot-model-decision.md)
