@@ -1,5 +1,7 @@
 # Current state
 
+**Get an indicator limit before sharing a request.** In the installed Schematic Editor, a request to change an existing indicator opened guidance for KiCad Symbol Properties in 0.66 s. On a blank sheet, specifying 2.7 kΩ with a 1.8 mA ceiling produced the 1.965 mA upper bound at 5.25 V in 0.67 s. **Edit request** restored the draft. Allowing automatic resistor selection restored the ordinary review step. Both sheets and their Undo histories were preserved, with zero provider calls. [Installed walkthrough and limits](evidence/native-local-indicator-guidance-064.json)
+
 **Add an indicator beside the original.** Asking to add a second indicator while keeping the first unchanged now produces a checked canvas preview. On the owned design, explicit approval added J2, R2 and D2. Native Undo restored the entire original sheet. Redo and the separately saved project matched the checked candidate. The complete controlled walkthrough took 82.8 seconds and required no manual circuit corrections. The earlier worker refusal is recorded. [Installed delivery and stock KiCad readback](evidence/native-independent-indicator-063.json)
 
 A request to change the circuit already on the sheet directs the operator to Symbol Properties. A request specifying a 2K7 part and a 1.8 mA limit reports the reviewed part’s 1.965 mA upper bound at 5.25 V. Both controlled conversations preserved the sheet and native history. The final installed worker reproduced both complete responses. [Installed refusal checks](evidence/native-indicator-scope-063.json)

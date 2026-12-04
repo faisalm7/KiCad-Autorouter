@@ -42,6 +42,8 @@ A separate installed build then ran both indicator turns through its conversatio
 
 ## Scope of the model decision
 
+Two indicator requests now get an answer before provider consent. The installed pane explained the existing-part editing limit in 0.66 s and a specified resistor’s current bound in 0.67 s. Revising the latter request to allow automatic selection brought back data review in 0.65 s. All three actions used local engineering code. The original comparison still uses its frozen scoring. [Installed decisions and timing boundaries](../evidence/native-local-indicator-guidance-064.json)
+
 An explicit request to leave the selected label in place took 37 ms through Copperpath’s local worker and used zero provider calls. A controlled affirmative request exposed a different source of failure. The assistant could name a schematic move that the editor could never check. Using the ordinary editor’s supported command produced a native preview in 7.25 s with every inherited warning visible. These measurements belong to the development application and carry no credit in either model study. [Reference request and preview](../evidence/native-reference-conversation-039.json)
 
 | User work | Initial design |

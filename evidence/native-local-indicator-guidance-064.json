@@ -1,0 +1,68 @@
+{
+  "controls": [
+    {
+      "action": "Edit request",
+      "answer": "For an existing indicator, edit the part in KiCad Symbol Properties. Copperpath can inspect a selected resistor or add a separate indicator.",
+      "heading": "Request needs attention",
+      "local_request_sha256": "4faef7e11c2d2f917f79558dd51c9aac4d44f54b74cc15087b64e6a7acbe1d7e",
+      "operator_actions_after_setup": [
+        "Enter request or refine setting",
+        "Send"
+      ],
+      "previous_controlled_sequence_seconds": 3.729,
+      "request": "For the indicator already on the sheet, keep the supply from 4.75 to 5.25 V and cap the current at 1.8 mA.",
+      "screenshot_sha256": "985bc51ea921c7003df516e6e4d3fa4946242334618073c6fc39158735600770",
+      "seconds_open_to_close_receipt": 47.265,
+      "seconds_send_to_visible": 0.656,
+      "sheet": "existing",
+      "source_and_native_history_preserved": true,
+      "source_sheet_sha256": "d24ed568e0890e75728d658482d4da41a12dccbca44e5abda9b3d88074b104c0"
+    },
+    {
+      "action": "Edit request",
+      "answer": "At 5.25 V the reviewed 2.7 kOhm (+/-1%) has a 1.965 mA upper bound. This check cannot guarantee 1.8 mA. Review the part in KiCad or allow automatic selection.",
+      "heading": "Request needs attention",
+      "local_request_sha256": "f1688ead1721d08e870855f0ed58fe5b80d6eadf1eb24c06bd2b202e7efe6902",
+      "operator_actions_after_setup": [
+        "Enter request or refine setting",
+        "Send",
+        "Edit request",
+        "Enter request or refine setting",
+        "Send",
+        "Discard"
+      ],
+      "previous_controlled_sequence_seconds": 3.334,
+      "request": "Add a red DC indicator on a 4.75 to 5.25 V supply with a 1.8 mA ceiling. Use a 2K7 series resistor.",
+      "revision": {
+        "checked_preparation_sha256": "a4878892c497dfa033cbe6907f00b94939ef9597f7d09fc62de88a51a0f6d20b",
+        "outcome": "Edit request recovered the original draft. Removing the fixed part exposed the ordinary data review. Discard withdrew it before consent.",
+        "request": "Add a red DC indicator on a 4.75 to 5.25 V supply with a 1.8 mA ceiling.",
+        "seconds_to_review": 0.647
+      },
+      "screenshot_sha256": "98734ac65aad858193c44a9aa1b2e540e782168983748875e43187d738439144",
+      "seconds_open_to_close_receipt": 26.884,
+      "seconds_send_to_visible": 0.667,
+      "sheet": "blank",
+      "source_and_native_history_preserved": true,
+      "source_sheet_sha256": "d6f89b915534d5444d88970d187af7beab789def70b933b9ffe69fd7bad60387"
+    }
+  ],
+  "edition_sha256": "f9eba026031661ee25f6e7415858c865493dfa97ce07c9ff239076f876f16437",
+  "installed_payload_files_verified": 42,
+  "limits": [
+    "These are local engineering explanations. There is no new model decision, checked candidate, physical-current measurement or human usability observation.",
+    "Only affirmative single-purpose requests on an unselected schematic receive this shortcut. Mixed intent, questions and supported revisions retain their ordinary review. The two-request native hosted pilot still requires separate authorization."
+  ],
+  "local_date": "2026-12-03",
+  "measurement": "Send to visible response is measured at the native controls. The earlier controlled sequences included consent. Open to close includes test setup, evidence capture and operator waits.",
+  "new_api_cost_usd": "0",
+  "new_provider_requests": 0,
+  "qualification": "Installed Copperpath Schematic Editor on macOS arm64 with an owned occupied sheet and blank sheet. Both native editor modules retained their previous signed bytes.",
+  "reserved_pilot_edition_sha256": "b10a94f5bd7c8424371f81ca37016a176f46c674b69c6f80faf7df2ebd144f61",
+  "schema": 1,
+  "source_commit": "1c1b821e5e9007d3b9ab6c37bcb8d1ff44e653f9",
+  "viewport_points": [
+    1160,
+    720
+  ]
+}
