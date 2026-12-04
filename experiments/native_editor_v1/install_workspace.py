@@ -15,7 +15,7 @@ import stat
 import subprocess
 import tempfile
 
-from . import installed_host as host
+from . import indicator_block, installed_host as host
 from autorouter import provenance
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,8 +39,7 @@ def files():
     for suffix in ('.kicad_pcb','.kicad_sch','.kicad_pro'):
         modules.append(Path('examples/owned-placement-routing/source','owned-placement-ordinary'+suffix))
     examples=Path('examples/indicator-design-block')
-    modules.extend([examples/'KiCad-library-notice.md',examples/'README.md',
-                    examples/'Copperpath.kicad_blocks/DC_Indicator.kicad_block/DC_Indicator.kicad_sch'])
+    modules.extend([examples/'KiCad-library-notice.md',examples/'README.md',indicator_block.TEMPLATE_MEMBER])
     return [*modules,Path('LICENSE')]
 
 

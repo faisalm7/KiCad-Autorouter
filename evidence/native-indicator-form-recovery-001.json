@@ -146,6 +146,32 @@
     },
     "related_on_device_result": "evidence/native-provider-002-rejected-range-recovery.json"
   },
+  "relocated_runtime": {
+    "bytes": 938421,
+    "existing_checked_result_sha256": "6aed224c2416ab4119b06b9cd3bc3facf078d7d8a5db077f8d8c0f3f96c51672",
+    "files_including_licences": 43,
+    "inference_attempts": 0,
+    "installation_guidance": "Copperpath could not verify its installed indicator circuit. Reopen your project with a complete Copperpath Editors installation.",
+    "kind": "Normal curated Python payload read back from real files in a different directory by the bundled CPython 3.11.9. No module filename overrides. This was a package and evidence replay; it did not install or launch another complete editor.",
+    "new_native_jobs": 0,
+    "physical_module_sha256": {
+      "assistant_job.py": "ceed9fc644cb968287268dfce2b91201442531c4e8c4f794a34ef9936f8ee096",
+      "indicator_block.py": "06a00984b257e50dc5678e470bd9cce8b009913aaf5e0f0167214377f8cf1aef",
+      "installed_worker.py": "449d7f506440e1e04abae23520143a5d857a958943669ca22b6ccd14716a0bf4",
+      "native_intent.py": "b319b907277b2ab4f6223c845ed343959f87e4aff721b68347f886a95e04fe31",
+      "schematic_indicator.py": "1ec2586345ef318d016ee93d67d2d2ecd83cbf2f1d9b467da05bb8e548f15374"
+    },
+    "refused": [
+      "altered_bytes",
+      "identical_outside_reviewed_path",
+      "missing",
+      "symlink_to_identical_bytes"
+    ],
+    "replayed_maximum_uA": 1592,
+    "replayed_resistance_ohms": 3300,
+    "reviewed_block_sha256": "d7293b6b8043686b508d5eb3cfe03bd1b51dd30f0ee3a88491fc57a61f1454f6",
+    "wrong_sheet_guidance": "Reopen the intended schematic in Copperpath Editors before checking an indicator."
+  },
   "retained_failures": [
     "First native walkthrough passed editable prefill, cancellation and draft expiry. Its ordinary preview stopped before engineering because the staged checker and entry point resolved the reviewed block from different package roots. The live sheet and original remained intact.",
     "Corrected launch was held once at load 10.19 against the limit of 8. No editor or engineering job was started by that check. The successful launch met the unchanged admission rule."

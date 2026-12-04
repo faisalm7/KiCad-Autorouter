@@ -80,6 +80,34 @@ def owned_power_sheet(raw):
 
 
 class IndicatorTests(unittest.TestCase):
+    def test_block_refusal_distinguishes_a_different_sheet_from_installation_damage(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        job = root/'native-jobs'/('a'*32)
+        job.parent.mkdir(mode=0o700)
+        job.mkdir(mode=0o700)
+        doc = root/'inspection'/'Practice.kicad_sch'
+        for member in indicator.INPUTS:
+            (job/member).touch()
+        other = root/'elsewhere.kicad_sch'
+        other.write_bytes(BLOCK)
+        resource = root/indicator.indicator_block.TEMPLATE_MEMBER
+        resource.parent.mkdir(parents=True)
+        with patch.object(indicator, '__file__', str(root/'experiments/native_editor_v1/schematic_indicator.py')):
+            with self.assertRaisesRegex(indicator.native_action.SelectionRefusal, 'Reopen the intended schematic'):
+                indicator.check_indicator(job, {}, other, None, None, resource)
+            for path in (resource, other):
+                with self.subTest(path=path.name):
+                    with self.assertRaisesRegex(indicator.native_action.SelectionRefusal, 'complete Copperpath Editors'):
+                        indicator.check_indicator(job, {}, doc, None, None, path)
+            resource.symlink_to(other)
+            with self.assertRaisesRegex(indicator.native_action.SelectionRefusal, 'complete Copperpath Editors'):
+                indicator.check_indicator(job, {}, doc, None, None, resource)
+            resource.unlink()
+            resource.write_bytes(BLOCK)
+            self.assertEqual(indicator._read_installed_block(resource), BLOCK)
+            with self.assertRaisesRegex(indicator.native_action.SelectionRefusal, 'complete Copperpath Editors'):
+                indicator.verify_candidate(b'', b'', {}, BLOCK + b' ', doc)
+
     def test_peer_location_requires_one_pin_on_the_captured_instance(self):
         raw, _ = candidate(BLANK)
         tree = sexpr.parse(raw.decode())

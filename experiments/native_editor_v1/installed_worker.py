@@ -16,12 +16,12 @@ if not __package__:
     sys.path.insert(0, str(ROOT))
 
 from autorouter import native_action, provenance, sexpr
-from experiments.native_editor_v1 import pcb_label_action, pcb_label_validation, pcb_route_worker, resources
+from experiments.native_editor_v1 import indicator_block, pcb_label_action, pcb_label_validation, pcb_route_worker, resources
 
 
 MAX_INPUT = pcb_label_action.MAX_BOARD
 SESSION = 'copperpath.editor-session/1'
-BLOCK_MEMBER = Path('examples/indicator-design-block/Copperpath.kicad_blocks/DC_Indicator.kicad_block/DC_Indicator.kicad_sch')
+BLOCK_MEMBER = indicator_block.TEMPLATE_MEMBER
 
 
 def digest(raw):

@@ -22,6 +22,7 @@ PARTS = {
 
 TEMPLATE_PROJECT = 'DC_Indicator'
 TEMPLATE_ROOT = '08012c75-1d5b-5ff7-8c84-fe06c3113e2d'
+TEMPLATE_MEMBER = Path('examples/indicator-design-block/Copperpath.kicad_blocks/DC_Indicator.kicad_block/DC_Indicator.kicad_sch')
 REVIEWED_TEMPLATE = 'd7293b6b8043686b508d5eb3cfe03bd1b51dd30f0ee3a88491fc57a61f1454f6'
 
 

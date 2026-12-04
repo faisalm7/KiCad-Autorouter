@@ -19,6 +19,8 @@ ITEMS = {'symbol', 'wire', 'text', 'label', 'global_label'}
 METADATA = {'version', 'generator', 'generator_version', 'uuid', 'paper', 'title_block',
             'lib_symbols', 'sheet_instances', 'embedded_fonts'}
 INPUTS = {'snapshot.kicad_sch', 'request.json', 'proposed.kicad_sch'}
+BLOCK_RECOVERY = ('Copperpath could not verify its installed indicator circuit. '
+                  'Reopen your project with a complete Copperpath Editors installation.')
 UNIT = 10000  # pinned eeschema internal units per millimetre
 PLAN_KEYS = {'schema', 'operation', 'state', 'status', 'requires_editor_approval', 'selection',
              'min_mv', 'max_mv', 'max_ua', 'resistance_ohm', 'refs', 'nets', 'item_ids', 'ink_bounds'}
@@ -214,7 +216,7 @@ def _normalized(row):
 
 def verify_candidate(before, after, request, block, document):
     """Prove source preservation and exact three-part delta before launching any native worker."""
-    require(sha(block) == indicator_block.REVIEWED_TEMPLATE, 'The installed indicator block changed.')
+    require(sha(block) == indicator_block.REVIEWED_TEMPLATE, BLOCK_RECOVERY)
     require(isinstance(request, dict) and set(request) == {'schema', 'request', 'context'}
             and request['schema'] == 'copperpath.editor-request/1', 'The indicator request is incomplete.')
     context = request['context']
@@ -870,17 +872,26 @@ def verify_native(before, after, plan):
     return {**findings, 'summary': f'{power}\n{findings["summary"]}'}
 
 
+def _read_installed_block(path):
+    path = Path(path)
+    require(path == Path(__file__).resolve().parents[2]/indicator_block.TEMPLATE_MEMBER, BLOCK_RECOVERY)
+    try:
+        return provenance.read_bytes(path, 32*1024)
+    except (OSError, ValueError) as error:
+        raise native_action.SelectionRefusal(BLOCK_RECOVERY) from error
+
+
 def check_indicator(job, config, document, cli, lane, block_path):
     from experiments.native_editor_v1.installed_worker import schematic_files
 
-    job, document, block_path = map(provenance.canonical, (job, document, block_path))
+    job, document = map(provenance.canonical, (job, document))
     for path in (job, job.parent, job.parents[1]):
         worker.private_dir(path)
     require(job.parent.name == 'native-jobs' and re.fullmatch(r'[a-f0-9]{32}', job.name)
-            and document.parent == job.parents[1]/'inspection'
-            and block_path == Path(__file__).resolve().parents[2]/'examples/indicator-design-block/Copperpath.kicad_blocks/DC_Indicator.kicad_block/DC_Indicator.kicad_sch',
-            'Open this protected schematic and its installed reviewed block.')
+            and document.parent == job.parents[1]/'inspection',
+            'Reopen the intended schematic in Copperpath Editors before checking an indicator.')
     require(set(os.listdir(job)) == INPUTS, 'A new indicator check requires exactly one captured sheet, proposal and request.')
+    block = _read_installed_block(block_path)
     def source_files():
         files = schematic_files(document)
         prl = document.with_suffix('.kicad_prl').name
@@ -896,16 +907,15 @@ def check_indicator(job, config, document, cli, lane, block_path):
     request = json.loads(request_raw, object_pairs_hook=provenance._strict_object)
     before = provenance.read_bytes(job/'snapshot.kicad_sch', worker.SHEET_LIMIT)
     candidate = provenance.read_bytes(job/'proposed.kicad_sch', worker.SHEET_LIMIT)
-    block = provenance.read_bytes(block_path, 32*1024)
     plan, electrical = verify_candidate(before, candidate, request, block, document)
     require(request['context']['saved_sha256'] == pins, 'The checked project sidecars have changed.')
     def current():
         require(not os.path.lexists(job/'cancel'), 'The indicator check was cancelled.')
         require(source_files() == files and provenance.read_bytes(job/'snapshot.kicad_sch', worker.SHEET_LIMIT) == before
                 and provenance.read_bytes(job/'proposed.kicad_sch', worker.SHEET_LIMIT) == candidate
-                and provenance.read_bytes(job/'request.json', 32*1024) == request_raw
-                and provenance.read_bytes(block_path, 32*1024) == block,
-                'The current project, intent, proposed geometry or installed block changed.')
+                and provenance.read_bytes(job/'request.json', 32*1024) == request_raw,
+                'The current project, intent or proposed geometry changed.')
+        require(_read_installed_block(block_path) == block, BLOCK_RECOVERY)
     with resources.review_lane(job, lane, lambda: resources.measure(job.parents[1])):
         current()
         tools = worker.signed_tools(cli)
