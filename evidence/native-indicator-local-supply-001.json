@@ -104,7 +104,24 @@
     "checks": 125,
     "passed": true
   },
-  "limits": "The initial tool call was controlled. The current worker used a retained native capture containing an unrelated unsaved title. The engineering checker freshly ran stock netlist and ERC on the matching source and editor-generated candidate. This trial made no live edit. Rendering, Apply, history and saved delivery for the new pane still need the next installed edition. Both frozen installations and the paid comparison are separate.",
+  "development_editor_load": {
+    "source_commit": "6044903359f52ad78d1db71b86644bf8020cdd1a",
+    "qualification_edition_sha256": "ae756614e6ef85ea70f8b80707498a506fa0c2f7ba4dc34eb6925cc4063ff88a",
+    "original_editor_executable_sha256": "8743eb346c75104b95cdc7f9bd7f9ced1855acad5b4448e0df75e485debeff78",
+    "relocated_schematic_module_sha256": "384ae13e6bdc217c460b6adeb99189ab190b9009670b476c0b7746aac5d1604f",
+    "equal_to_installed_module_load_commands": true,
+    "macos_signature_verified": true,
+    "loader": "arm64 bundled Python 3.11.9, RTLD_NOW, checkout and Homebrew reads denied",
+    "kiway_entry_point": "KIFACE_1",
+    "host_images_loaded": 128,
+    "unrecognized_images_loaded": 0,
+    "wall_seconds": 0.882252,
+    "process_peak_rss_bytes": 64307200,
+    "model_requests": 0,
+    "whole_install_copies": 0,
+    "scope": "Development module using the existing edition's libraries. This verifies loading and symbol resolution. The on-screen interaction has its own pending walkthrough."
+  },
+  "limits": "The initial tool call was controlled. The worker used a retained native capture containing an unrelated unsaved title. The engineering checker freshly ran stock netlist and ERC on the matching source and editor-generated candidate. Rendering, Apply, history and saved delivery for the updated pane require an actual editor session. Both frozen installations and the paid comparison retain their own results.",
   "current_only_followup": {
     "request": "Keep that supply and pinout. Lower the maximum current to 1.8 mA.",
     "retained_from_checked_preview": {
