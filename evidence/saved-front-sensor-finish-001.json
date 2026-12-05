@@ -1,0 +1,98 @@
+{
+  "task": "Previously studied MIT DS18B20, separately approved larger-outline exercise. One prospective saved-project front-only Finish gaps attempt on the ten-track native delivery.",
+  "status": "refused; no accepted candidate or separate export",
+  "source_commit": "35a1ff841e4d31510b4077f91d95bc274f9888e4",
+  "kiCad": "10.0.7 installed saved workspace. Independent native source readback used 10.0.8.",
+  "engine": "Freerouting 2.5.0",
+  "settings": {
+    "mode": "Finish gaps",
+    "requested_nets": [
+      "/SIG",
+      "GND",
+      "VDD"
+    ],
+    "layers": [
+      "F.Cu"
+    ],
+    "seconds": 90,
+    "engine_argument": "--router.layers.routable=true,false",
+    "new_vias_allowed": false
+  },
+  "source": {
+    "pcb_sha256": "9bcbbc2f2c6b67f15cbaa93cfc60ab7855a3edabfed77217dfd60f8c19bdde3e",
+    "protected_tracks": 10,
+    "opens": 5,
+    "pins": 10,
+    "inherited_erc": {
+      "error": 2,
+      "exclusion": 0,
+      "warning": 0
+    },
+    "ignored_erc": [
+      "footprint_filter",
+      "four_way_junction",
+      "single_global_label",
+      "simulation_model_issue"
+    ]
+  },
+  "candidate": {
+    "sha256": "05de295b21c5f1b4af6816c723e53642363fc54a7c8760886186d320a0337506",
+    "opens": 1,
+    "other_blocking": 0,
+    "original_tracks_verified": 10,
+    "new_front_segments": 15,
+    "vias": 0,
+    "remaining_connection": [
+      "Track [VDD] on F.Cu, length 1.1681 mm",
+      "PTH pad 1 [VDD] of J1"
+    ],
+    "warnings": {
+      "lib_footprint_issues": 4,
+      "silk_edge_clearance": 1
+    },
+    "warning_sets_identical_to_same_tool_source": true,
+    "disabled_drc": [
+      "missing_courtyard",
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries",
+      "footprint_filters_mismatch",
+      "pth_inside_courtyard",
+      "npth_inside_courtyard",
+      "footprint_type_mismatch"
+    ],
+    "exclusions": 0
+  },
+  "result": "The candidate closed four of the five reported connections. VDD remained open between an added front track and J1 pad 1. The final independent export gate was never reached. Source and required design files remained byte-identical.",
+  "timing_seconds": {
+    "installation": 2.501,
+    "launcher_to_visible_refusal": 252.95,
+    "preview_check_wait": 1.91,
+    "routing_command_wall": 7.16,
+    "engine_inside_routing": 3.107,
+    "routing_cpu": 6.168
+  },
+  "operator": {
+    "actor": "software test of the installed normal controls",
+    "recorded_actions_lower_bound": 10,
+    "actions": [
+      "Continue an existing design…",
+      "Navigate to saved project",
+      "Open",
+      "Route saved board…",
+      "Tap disclosure",
+      "Choose allowed layers",
+      "Select Front only",
+      "This saved project is closed",
+      "Preview routing",
+      "Start routing"
+    ],
+    "manual_pcb_corrections": 0,
+    "notes": "Wall time includes operator and automation waits. The file chooser reported an Accessibility error despite opening; Advanced needed a visible click and the layer menu updated asynchronously."
+  },
+  "source_unchanged": true,
+  "review_accept_export": false,
+  "solver_attempts": 1,
+  "model_calls": 0,
+  "new_spending_usd": 0,
+  "scope_limit": "A single refusal does not establish physical infeasibility or a comparative routing rate."
+}

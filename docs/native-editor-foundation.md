@@ -1,7 +1,7 @@
 # Copperpath inside KiCad
 
-The current goal is a pane inside the actual PCB and schematic editors.
-The existing saved-project workflow remains the separate-delivery fallback.
+Copperpath.app opens a right-hand conversation pane inside its KiCad 10.0.8 PCB and schematic editors on the development Mac. The installed indicator walkthrough carries a reviewed schematic through constrained placement to a separately saved, routed board. The saved-project Freerouting workflow remains available for a different range of boards. [Using the installed editors](native-editor-installation.md) · [Checked indicator](../evidence/native-reviewed-indicator-001.json)
+
 The previous companion qualified an owned single PCB move and exact Undo
 with a separate pane window. That provides a checked engineering operation
 to reuse. [Saved workflow](direct-conversation-journey.md) ·
@@ -20,7 +20,7 @@ On the development Mac, both private KiCad 10.0.8 editors open with Copperpath d
 
 Both final editor runs independently matched the entire pre-move and approved document after Undo and Redo, respectively. The original source files kept their hashes on exit. The schematic preserved all four project-ignored checks and the pane displayed the authenticated finding text literally. Separate native controls exercised stale selection, a same-selection board edit, an identical project switch, active Stop and an intentional pre-commit rollback. The rollback preserved the PCB and both native history stacks. These are software-operated trials on one arm64 Mac. [Exact builds, resource measurements and earlier failures](../evidence/native-editor-two-editor-foundation-001.json)
 
-The engineering checks run locally. PCB uses the existing isolated 10.0.7 checker. Schematic uses the signed 10.0.8 command-line tools for the full netlist and ERC. The recorded operations use deterministic requests. Native routing, broader schematic editing and a general-purpose installer remain open.
+The original field-move trials used the isolated 10.0.7 PCB checker and the signed 10.0.8 schematic tools. The later native footprint and copper workflows use KiCad 10.0.8 checks. The native routing action covers a selected gap, while the separate saved-project workflow uses Freerouting. Broader schematic editing and independent installation remain open. [Footprint, copper and delivery evidence](../evidence/native-reviewed-indicator-001.json)
 
 The Finder entries on the prepared Mac use PCB build 013 and schematic build 009. In the latter, the 0.25 mm Reference preview appeared in 1.52 seconds. Approval changed only J1’s text position. Native Undo and Redo kept the separate unsaved J2 font edit and reproduced both full-sheet hashes. Four nets, eight terminals, twelve inherited warnings and four project-ignored checks stayed unchanged. [Current build identities and readback](../evidence/native-pcb-protected-inspection-001.json)
 

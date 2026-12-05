@@ -1,0 +1,167 @@
+{
+  "case": "Previously studied MIT DS18B20 sheet. Separate larger-outline development task. No reference placement or routes were used to generate this layout.",
+  "source_commit": "35a1ff841e4d31510b4077f91d95bc274f9888e4",
+  "normal_edition": "8425ebfc875c6d325bd9d730cbe8af4a767c8e59b9c641a6e85e2ab44f14284e",
+  "qualified_app_untouched": true,
+  "original_task": "The declared 32 × 23 mm fixed-interface problem did not fit. The separately declared 32 × 36 mm exercise was saved with seven opens and no tracks. Four previous routing refusals remain recorded.",
+  "earlier_trials": {
+    "old_commit": "J1.2 validated in stock KiCad but the earlier editor insisted that the entire net must become complete. No copper was applied.",
+    "raw_report_comparison": "Three subsequent candidates each reduced seven open connections to six. The original comparison refused all three because a surviving airwire could name an added trace at the original pad. These outcomes stand.",
+    "reproduced_native_counterexample": "At R1.2 the physical endpoint was 27.755,31.175 mm. Pinned KiCad used either the pad UUID or the connected terminal trace UUID for that same anchor. Its JSON finding used the trace start at 32.070,31.175 mm."
+  },
+  "correction": "Only for a new trace terminating at a unique reviewed pad center. Stock findings are retained. The pane separately checks the complete original and candidate native ratsnest positions, terminal identities and multiplicities before displaying a substituted report. Application rechecks the live board and reads the result back. Other nets remain strictly protected.",
+  "installed_steps": [
+    {
+      "ref": "J1",
+      "net": "/SIG",
+      "outcome": "applied",
+      "seconds": 6.73,
+      "reply": [
+        "Applied in this editor",
+        "Added the checked copper to /SIG. Save a project copy to keep your changes."
+      ]
+    },
+    {
+      "ref": "U1",
+      "net": "VDD",
+      "outcome": "applied",
+      "seconds": 6.05,
+      "reply": [
+        "Applied in this editor",
+        "Added the checked copper to VDD. Save a project copy to keep your changes."
+      ]
+    },
+    {
+      "ref": "U1",
+      "net": "GND",
+      "outcome": "refused",
+      "seconds": 5.451,
+      "reply": [
+        "Routing refused",
+        "The route did not close exactly the selected gap while preserving all other missing connections."
+      ]
+    }
+  ],
+  "readback": {
+    "files": {
+      "D18BS20.kicad_pcb": "9bcbbc2f2c6b67f15cbaa93cfc60ab7855a3edabfed77217dfd60f8c19bdde3e",
+      "D18BS20.kicad_pro": "e6343efeaf6ee42a2d6f6a78b06780d6d1855271be9b4eaed0121bdc70a53924",
+      "D18BS20.kicad_sch": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a",
+      "D18BS20.kicad_prl": "4c5470c0b19738593564947670c111aca22badbc28229ba0e38ceb5262fb8dbe"
+    },
+    "root_uuid": "3f9c386a-f8ab-4b02-bd59-0d61b77be8ce",
+    "tracks": 10,
+    "opens": 5,
+    "warnings": 1,
+    "blocking": 0,
+    "exclusions": 0,
+    "ignored": [
+      {
+        "description": "Footprint component type doesn't match footprint pads",
+        "key": "footprint_type_mismatch"
+      },
+      {
+        "description": "Footprint doesn't match symbol's footprint filters",
+        "key": "footprint_filters_mismatch"
+      },
+      {
+        "description": "Footprint has no courtyard defined",
+        "key": "missing_courtyard"
+      },
+      {
+        "description": "NPTH inside courtyard",
+        "key": "npth_inside_courtyard"
+      },
+      {
+        "description": "PTH inside courtyard",
+        "key": "pth_inside_courtyard"
+      },
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "pins": 10,
+    "approved_steps": [
+      {
+        "net": "/SIG",
+        "added": 5,
+        "opens": 6
+      },
+      {
+        "net": "VDD",
+        "added": 5,
+        "opens": 5
+      }
+    ],
+    "inherited_erc": {
+      "error": 2,
+      "warning": 0,
+      "exclusion": 0
+    },
+    "ignored_erc": [
+      "footprint_filter",
+      "four_way_junction",
+      "single_global_label",
+      "simulation_model_issue"
+    ],
+    "tool": {
+      "kicad-cli": "91c839356ea59f531a61bcfeb21cec23afa3361cb6471ed42cebb2d85aa24c4d",
+      "_pcbnew.kiface": "e9cd07142efbba9f2022437c8d360a4b0fa3db5bc7a1c79fcb2a78c868fe2d62",
+      "_eeschema.kiface": "0bb15e8595a5e5730b051fb29e976d5617562db1c9ca2b8c964777b6eca7625f"
+    }
+  },
+  "preservation": "Four original component poses, two fixed interfaces, all ten terminal assignments, board outline, approved region, project settings, schematic and licence notice verified against the saved placement. All ten approved traces are 0.2 mm F.Cu. No other copper was delivered.",
+  "recovery": {
+    "native_history": [
+      {
+        "action": "Native Undo",
+        "seconds": 0.451,
+        "result": "Original copper restored"
+      },
+      {
+        "action": "Native Redo",
+        "seconds": 1.194,
+        "result": "Applied in this editor"
+      }
+    ],
+    "ground_refusal": "The candidate also changed the raw surviving airwire representatives on /SIG and VDD. These other nets were outside this operation. GND copper was not applied.",
+    "save_method": "File > Save a Copy in the ordinary PCB Editor. The right pane showed Edit request after the final refusal. Previously approved copper was preserved."
+  },
+  "timing": {
+    "seconds_from_open_to_editor": 3.944,
+    "seconds_from_open_through_save": 80.925,
+    "seconds_from_open_through_independent_readback": 142.18,
+    "route_checks_seconds": [
+      5.724,
+      4.914,
+      4.554
+    ],
+    "counted_action_lower_bound": 15,
+    "counting": "Opened app, framed board, switched to F.Cu, selected three pads, requested three checks, approved two previews, used native Undo/Redo, and selected and confirmed a separate copy. File-picker keystrokes, two qualification resizes and F6 are outside this minimum. Wall time includes test coordination, resolving the Save action and correcting the independent reader to include font diagnostics from the KiCad log.",
+    "manual_track_or_component_edits": 0,
+    "automated_operator": true
+  },
+  "usability": {
+    "laptop_sizes": [
+      [
+        1000,
+        650
+      ],
+      [
+        1160,
+        720
+      ]
+    ],
+    "keyboard": "F6 moved focus into the conversation composer. Earlier replies were marked. The current Edit request and composer stayed visible at both sizes.",
+    "clean_profile": "On the same account with a new application state and layout, the initial typed explicit inspection was misclassified as a move. Net details recovered. The corrected normal installation answered a fresh local paraphrase with 2 pads (D1.1 and J1.2), 2 drawn 0.30 mm F.Cu segments and no vias on /RETURN. Both the original and corrected clean profiles preserved the delivered design on close.",
+    "clean_inspection_seconds": 1.058
+  },
+  "model_requests": 0,
+  "model_cost_usd": 0,
+  "physical_validation": false
+}

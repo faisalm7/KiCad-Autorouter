@@ -34,7 +34,7 @@ CONTEXT_KEYS = {'operation', 'document', 'instance', 'sheet', 'revision_sha256',
 
 
 class RejectedPath(native_action.SelectionRefusal):
-    """Native KiCad rejected new copper on a board that passed source admission."""
+    """Stock checks ruled out the proposed path after the source passed admission."""
 
     proof = None
     receipt_sha256 = None
@@ -742,7 +742,8 @@ def _check_result(source, candidate, witness, segments, objects):
     remaining.remove(witness)
     changed_anchor = candidate['unconnected_items'] != remaining
     if changed_anchor and not _same_remaining_airwires(remaining, candidate['unconnected_items'], witness, segments, objects):
-        raise REFUSE('The route did not close exactly the selected gap while preserving all other missing connections.')
+        raise RejectedPath('Copperpath could not verify that exactly the selected gap closed. '
+                           'KiCad reported different remaining endpoints. You can save the copper already on your board.')
     ends = {item['uuid'] for item in witness['items']}
     old = Counter(validation._canonical(row) for row in source['violations'])
     new = Counter(validation._canonical(row) for row in candidate['violations'])

@@ -196,8 +196,10 @@ class NativeRoutePolicy(unittest.TestCase):
         for changed in (self.gap, pair(23, 27, (5,4), (10,4)), different_position, different_description):
             with self.subTest(changed=changed):
                 self.after['unconnected_items'] = [changed, self.unrelated]
-                with self.assertRaisesRegex(route.REFUSE, 'exactly the selected gap'):
+                with self.assertRaisesRegex(route.RejectedPath, 'exactly the selected gap') as held:
                     self.run_check()
+                self.assertIsNone(held.exception.proof)
+                self.assertIn('save the copper', installed_worker.refusal_message(held.exception))
 
     def test_added_artwork_findings_or_unclosed_route_in_the_second_check_refuse(self):
         self.source['font_diagnostics'] = []
@@ -251,8 +253,9 @@ class NativeRoutePolicy(unittest.TestCase):
         with self.assertRaisesRegex(route.REFUSE, 'excluded findings'):
             self.run_check()
         self.source.update(blocking=1, violations=[crossing])
-        with self.assertRaisesRegex(route.REFUSE, 'board error or a mismatch'):
+        with self.assertRaisesRegex(route.REFUSE, 'board error or a mismatch') as invalid_source:
             self.run_check()
+        self.assertNotIsInstance(invalid_source.exception, route.RejectedPath)
 
     def pad_gap_with_barrier(self, *, spans_board):
         self.footprint = (f'(footprint "Test:R" (layer "F.Cu") (uuid "{uid(1)}") (at 1 4) '
