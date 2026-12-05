@@ -1,0 +1,240 @@
+{
+  "scope": "Normal user-installed Copperpath.app with private KiCad 10.0.8 PCB and schematic editors on Apple silicon. The restored indicator and the MIT DS18B20 task are previously exposed exercises.",
+  "source": "0217a10de2dcdcf52812941e4081597023b4d9e5",
+  "edition": "e473b970b2a637b89c249a9992abbfb015c65671f7b808b38b2662eb74faa65e",
+  "unchanged_native_modules": {
+    "eeschema": "5cec1bb6cb71da35309264a01bfaba617007b43f1ec24583b678f2cbe2b2cdc3",
+    "pcbnew": "bbe3adadf1ee5d6e2465508b416ebba3f513c7a8dc5989e1b9e196c2ea95dea5"
+  },
+  "prior_edition": "784f217387736670c20f4cfb208c8aa29451e517b66b441b65a59e37bfa8caaf",
+  "qualification_edition_untouched": true,
+  "sensor": {
+    "interpretation": "Explicitly controlled offline tool selection in the installed application. Use the native window to review disclosed facts. The second turn uses the authenticated observation and local engineering only.",
+    "request": "Help me finish this board",
+    "first_reply": "KiCad sees 5 missing pad connection(s) across the named nets. The populated PCB keeps its current footprint positions. Final routing findings require a checked copper preview. Next, choose Auto-route to review front-layer additions. Every existing track and footprint is protected. You can also reply “preview that step”.",
+    "followup": "Preview that step",
+    "route_reply": "This preview would close every requested gap. The board would go from 5 open connections to 0. 30 new front-layer segments on /SIG, GND, VDD. 10 existing tracks stay in place. 1 inherited PCB warning. Saved schematic: 2 errors · 0 warnings · 0 exclusions · 4 ERC checks disabled in project.",
+    "scope": "all missing, F.Cu, original tracks protected, no new vias",
+    "first_turn_caused_edit": false,
+    "applied_only_after_review": true,
+    "model_metrics": {
+      "cost_nano_usd": 0,
+      "request_count": 0,
+      "transport": "controlled"
+    },
+    "original_tracks": 10,
+    "front_segments": 30,
+    "new_by_net": {
+      "GND": 10,
+      "VDD": 11,
+      "/SIG": 9
+    },
+    "opens": [
+      5,
+      0
+    ],
+    "saved": {
+      "D18BS20.kicad_pcb": "030995d50c47cb164f29a7cc6fc0b409c10ccba397964d5a7a512f646b9e4ffe",
+      "D18BS20.kicad_pro": "e6343efeaf6ee42a2d6f6a78b06780d6d1855271be9b4eaed0121bdc70a53924",
+      "D18BS20.kicad_sch": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a",
+      "D18BS20.kicad_prl": "4c5470c0b19738593564947670c111aca22badbc28229ba0e38ceb5262fb8dbe"
+    },
+    "native_undo_and_redo": true,
+    "stock_refill_and_parity": true,
+    "pcb_warnings": 1,
+    "erc": {
+      "error": 2,
+      "warning": 0,
+      "exclusion": 0
+    },
+    "disabled_pcb": 7,
+    "disabled_erc": 4,
+    "operator_tasks": [
+      "Open board",
+      "Enable the offline interpreter for this run",
+      "Type the question and send by keyboard",
+      "Review the disclosed facts and confirm the offline reply",
+      "Type the follow-up and send by keyboard",
+      "Review the copper and choose Apply copper",
+      "Undo and Redo the route",
+      "Choose the separate copy and destination",
+      "Dismiss the saved-copy message"
+    ],
+    "seconds": {
+      "open_to_saved": 73.05,
+      "open_to_independent_readback": 80.19,
+      "local_followup_to_preview": 9.5,
+      "independent_validation": 6.984,
+      "question_to_answer_with_operator_wait": 30.498
+    },
+    "manual_routing_corrections": 0
+  },
+  "indicator": {
+    "interpretation": "Ordinary Auto-place, followed by locally parsed region revision and conditional next routing step. No external interpreter.",
+    "request": "Set the movement region to 29,22 to 42,34 mm then route the remaining connections",
+    "missing_input": [
+      "Enter Board Origin X (mm) with up to six decimal places."
+    ],
+    "ordinary_alternatives": 3,
+    "original_region_mm": [
+      28,
+      22,
+      42,
+      34
+    ],
+    "reviewed_region_mm": [
+      29,
+      22,
+      42,
+      34
+    ],
+    "fixed": {
+      "J1": {
+        "at_nm": [
+          24000000,
+          24000000
+        ],
+        "pad": "1",
+        "rotation_deg": 0
+      }
+    },
+    "movable": {
+      "D1": [
+        0,
+        90
+      ],
+      "R1": [
+        0,
+        90
+      ]
+    },
+    "clearance_nm": 250000,
+    "positions": {
+      "D1": {
+        "at_nm": [
+          30505000,
+          26000000
+        ],
+        "rotation_deg": 0
+      },
+      "J1": {
+        "at_nm": [
+          24000000,
+          24000000
+        ],
+        "rotation_deg": 0
+      },
+      "R1": {
+        "at_nm": [
+          30505000,
+          24000000
+        ],
+        "rotation_deg": 0
+      }
+    },
+    "pins": 6,
+    "opens": [
+      3,
+      0
+    ],
+    "new_front_segments": 7,
+    "new_vias": 0,
+    "pcb_findings": [
+      "silk_overlap",
+      "silk_over_copper",
+      "silk_over_copper"
+    ],
+    "erc": {
+      "error": 0,
+      "warning": 0,
+      "exclusion": 0
+    },
+    "disabled_pcb": 2,
+    "disabled_erc": 4,
+    "saved": {
+      "IndicatorPractice.kicad_pcb": "78fbfe455876e26953ff5db648e6ae23e9654473331d4b91dae379eba8ac511b",
+      "IndicatorPractice.kicad_pro": "2bac22ac6983c3037d41c23686882bd5f13a906f5a58bc088a7ba044f543b4dc",
+      "IndicatorPractice.kicad_sch": "db457c610a89bdeb9e1db40da5a2437d4b39d6700552c6b25d97365ea742336d"
+    },
+    "stock_refill_and_parity": true,
+    "pcb_warning_scope": "All three findings were present at the routing source, after footprint placement.",
+    "operator_tasks": [
+      "Open the reviewed project",
+      "Open Auto-place and try preview without specifying mechanics",
+      "Enter the supplied board size, region, clearance, fixed anchor, orientations and movable parts",
+      "Review the first of three layouts and discard it for the revision",
+      "Enter the revised region and request routing afterward",
+      "Review prefilled ordinary controls and preview placement",
+      "Approve the shown footprint layout",
+      "Choose Preview remaining routes",
+      "Approve the separate route preview",
+      "Undo and Redo routing",
+      "Save to a separate folder"
+    ],
+    "new_component_edits": 0,
+    "manual_routing_corrections": 0,
+    "seconds": {
+      "placement_job_file_interval": 7.7,
+      "revision_to_preview": 8.515,
+      "route_preview": 7.532,
+      "launch_to_actual_saved_file": 140.48,
+      "launch_to_completed_independent_check": 242.97,
+      "independent_validation": 6.435
+    }
+  },
+  "laptop": [
+    {
+      "points": [
+        1000,
+        650
+      ],
+      "composer": [
+        639,
+        490,
+        314,
+        44
+      ],
+      "send": [
+        897,
+        560,
+        59,
+        26
+      ],
+      "history_positions": [
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "points": [
+        1160,
+        720
+      ],
+      "composer": [
+        799,
+        560,
+        314,
+        44
+      ],
+      "send": [
+        1057,
+        630,
+        59,
+        26
+      ],
+      "history_positions": [
+        0.0,
+        1.0
+      ]
+    }
+  ],
+  "total_model_calls": 0,
+  "total_model_cost_usd": 0,
+  "limitations": [
+    "Timing includes software-operated controls, coordination and instrumentation. No independent human timing or physical validation.",
+    "One test launcher lost its owner after opening. Its process, empty job list and original source were recorded; the supervised continuation ran the actual installed editor.",
+    "The hosted model was not called for either PCB workflow. Earlier live Haiku schematic results retain their original scope.",
+    "The indicator on a blank board initially appears very small at page zoom; Show layout frames it manually.",
+    "Ordinary fixed-placement, simple rectangular front-only scoped routing and protected existing copper. This does not qualify general arbitrary layouts or certification."
+  ]
+}
