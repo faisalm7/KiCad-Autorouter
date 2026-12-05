@@ -1,0 +1,71 @@
+{
+  "active_erc_errors": 0,
+  "active_erc_exclusions": 0,
+  "active_erc_warnings": 0,
+  "actual_native_screen_sha256": "828252cc89865fad1d6f8064a143da97af977c19f22d186dd3a4aa0e965f4812",
+  "cost_nano_usd": 363900,
+  "disposition": "intent_proposed",
+  "edition_sha256": "ae756614e6ef85ea70f8b80707498a506fa0c2f7ba4dc34eb6925cc4063ff88a",
+  "effort": "medium",
+  "frozen_screen_attempts": 8,
+  "initial_proposal_applied": false,
+  "live_engineering_plan": {
+    "max_mv": 5250,
+    "max_ua": 2000,
+    "min_mv": 4750,
+    "requires_editor_approval": true,
+    "resistance_ohms": 2700,
+    "worst_current_ua": 1965
+  },
+  "model": "claude-haiku-5-5",
+  "model_wall_seconds": 3.2369031659909524,
+  "native_attempts_for_this_turn": 1,
+  "protection": "One known billed native request. Source and the prior study remain intact.",
+  "recovery": "The first entry expired without an HTTP request. Fresh local preparation bound to identical source, context and model request. The owner then opened the review and sent the first request.",
+  "reported_original_disabled_checks": 4,
+  "scope": "First actual hosted request in the two-turn installed native trial. Approval, application, undo and separate delivery are tracked separately.",
+  "source_contains_unrelated_unsaved_edit": true,
+  "usage": {
+    "cache_creation_1h_input_tokens": 0,
+    "cache_creation_5m_input_tokens": 0,
+    "cached_tokens": 0,
+    "inference_geo": "global",
+    "input_tokens": 1444,
+    "ordinary_input_tokens": 1444,
+    "output_tokens": 439,
+    "reasoning_tokens": 347,
+    "total_tokens": 1883
+  },
+  "verified_terminal_graph": {
+    "/LED_A": [
+      [
+        "D1",
+        "2"
+      ],
+      [
+        "R1",
+        "2"
+      ]
+    ],
+    "/RETURN": [
+      [
+        "D1",
+        "1"
+      ],
+      [
+        "J1",
+        "2"
+      ]
+    ],
+    "/VIN+": [
+      [
+        "J1",
+        "1"
+      ],
+      [
+        "R1",
+        "1"
+      ]
+    ]
+  }
+}
