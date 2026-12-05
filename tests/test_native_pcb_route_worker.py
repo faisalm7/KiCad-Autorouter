@@ -113,16 +113,21 @@ class NativeRoutePolicy(unittest.TestCase):
         self.context.update(target_kind='track', target_id=uid(5), parent_id=uid(10), from_iu=point(5,1))
         self.assertEqual(seg, self.run_check('Finish gaps on the selected net')['action']['segments'][0])
 
-    def multiple_pad_gaps(self):
+    def multiple_pad_gaps(self, *, extra_pads='', extra_copper='', outline=False):
         # Pads 25 and 27 already share track 28. The two source airwires share
         # pad 23. Pad 27 is elsewhere on the same net.
         self.footprint = ' '.join(
             f'(footprint "Test:R" (layer "F.Cu") (uuid "{uid(n-1)}") (at {x} 4) '
             f'(pad "1" smd rect (at 0 0) (size .5 .6) (layers "F.Cu") '
             f'(net "/signal") (uuid "{uid(n)}")))'
-            for n, x in ((21, 1), (23, 5), (25, 9), (27, 10)))
+            for n, x in ((21, 1), (23, 5), (25, 9), (27, 10))) + ' ' + extra_pads
         self.copper = ' '.join([line(28, (9,4), (10,4)),
-                                line(6, (9,1), (9,2), '"other"'), line(7, (11,1), (11,2), '"other"')])
+                                line(6, (9,1), (9,2), '"other"'), line(7, (11,1), (11,2), '"other"'),
+                                extra_copper])
+        if outline:
+            self.copper += ' (gr_rect (start 0 0) (end 12 8) (layer "Edge.Cuts"))'
+            self.project['board']['design_settings']['rules'].update(min_copper_edge_clearance=0.3,
+                                                                     min_hole_clearance=0.25)
         self.gap = pair(21, 23, (1,4), (5,4))
         self.other_gap = pair(23, 25, (5,4), (9,4))
         self.source.update(unconnected_items=[self.gap, self.other_gap, self.unrelated], opens=3,
@@ -284,6 +289,83 @@ class NativeRoutePolicy(unittest.TestCase):
                 result = self.run_check()
                 self.assertNotIn('direct_path_obstruction', result['plan'])
                 self.assertEqual(len(result['action']['segments']), 1)
+
+    def test_multigap_detour_respects_rotated_pad_and_its_clearance_override(self):
+        # KiCad stores the pad angle in board coordinates. The footprint
+        # rotates the local center (-1, 0) to board (3, 5).
+        foreign = (f'(footprint "Test:R" (layer "F.Cu") (uuid "{uid(30)}") (at 3 4 90) '
+                   f'(clearance .35) (pad "1" smd rect (at -1 0 90) (size 2 .4) '
+                   f'(layers "F.Cu") (net "power") (uuid "{uid(31)}")))')
+        self.multiple_pad_gaps(extra_pads=foreign, outline=True)
+        result = self.run_check()
+        obstruction = result['plan']['direct_path_obstruction']
+        self.assertEqual(obstruction['obstructing_pad_ids'], [uid(31)])
+        self.assertEqual(obstruction['crossed_track_ids'], [])
+        self.assertIn('around another pad', result['findings']['details'])
+        self.assertEqual(result['plan']['witness_ids'], [uid(21), uid(23)])
+        self.assertEqual(result['plan']['remaining_net_opens'], 1)
+        path = result['action']['segments']
+        self.assertLessEqual(len(path), 5)
+        self.assertEqual((path[0]['start'], path[-1]['end']), (point(1,4), point(5,4)))
+        box = (2_350_000, 3_550_000, 3_650_000, 6_450_000)
+        self.assertTrue(any(route._touches_box(s['start'], s['end'], box) for s in obstruction['direct_segments']))
+        self.assertFalse(any(route._touches_box(s['start'], s['end'], box) for s in path))
+        self.assertEqual(path, self.run_check()['action']['segments'])
+
+    def test_detour_avoids_other_same_net_objects_when_a_foreign_track_is_close(self):
+        # The foreign track parallels the direct path. Its centerline never crosses it.
+        # Also keep clear of a locked same-net pad and track on the shorter side.
+        other_pad = (f'(footprint "Test:R" (layer "F.Cu") (uuid "{uid(30)}") (at 3 3.3) '
+                     f'(pad "1" smd rect (at 0 0) (size .6 .6) (layers "F.Cu") '
+                     f'(locked yes) (net "/signal") (uuid "{uid(31)}")))')
+        traces = ' '.join((line(32, (2,4.3), (4,4.3), '"other"'),
+                           line(33, (0.8,3), (4.7,3))))
+        self.multiple_pad_gaps(extra_pads=other_pad, extra_copper=traces, outline=True)
+        result = self.run_check()
+        obstruction = result['plan']['direct_path_obstruction']
+        self.assertEqual(obstruction['near_track_ids'], [uid(32)])
+        self.assertEqual(obstruction['crossed_track_ids'], [])
+        self.assertIn('around an existing track', result['findings']['details'])
+        protected = ((2_400_000, 2_700_000, 3_600_000, 3_900_000),
+                     (350_000, 2_550_000, 5_150_000, 3_450_000),
+                     (1_550_000, 3_850_000, 4_450_000, 4_750_000))
+        path = result['action']['segments']
+        self.assertTrue(any(s['end'][1] > 4_750_000 for s in path))
+        self.assertFalse(any(route._touches_box(s['start'], s['end'], box) for s in path for box in protected))
+        self.assertEqual(sexpr.parse(result['before'].decode()), sexpr.parse(result['candidate'].decode())[:-len(path)])
+
+    def test_same_net_barrier_cannot_be_used_as_a_shortcut_or_direct_fallback(self):
+        barrier = line(30, (3,0.4), (3,7.6))
+        for outline in (True, False):
+            with self.subTest(outline=outline):
+                self.multiple_pad_gaps(extra_copper=barrier, outline=outline)
+                with self.assertRaisesRegex(route.REFUSE, 'other copper on this net'):
+                    self.run_check()
+        # Contact with an intended pad's track at that center is a legal departure.
+        self.multiple_pad_gaps(extra_copper=line(30, (1,4), (1,3.1), width='.2'), outline=True)
+        self.assertNotIn('direct_path_obstruction', self.run_check()['plan'])
+
+    def test_drill_clearance_and_unsupported_unrelated_pad(self):
+        drilled = (f'(footprint "Test:R" (layer "F.Cu") (uuid "{uid(30)}") (at 3 5) '
+                   f'(pad "1" thru_hole circle (at 0 0) (size 1 1) (drill .8) '
+                   f'(layers "*.Cu") (net "other") (uuid "{uid(31)}")))')
+        unknown = (f'(footprint "Test:R" (layer "F.Cu") (uuid "{uid(32)}") (at 8 7) '
+                   f'(pad "1" smd custom (at 0 0) (size 1 1) (layers "F.Cu") (net "other") (uuid "{uid(33)}")))')
+        for extra in ('', unknown):
+            with self.subTest(unknown=bool(extra)):
+                self.multiple_pad_gaps(extra_pads=drilled + ' ' + extra, outline=True)
+                self.project['board']['design_settings']['rules']['min_hole_clearance'] = 0.6
+                self.prepare()
+                self.context.update(target_id=uid(21), parent_id=uid(20), from_iu=point(1,4))
+                result = self.run_check()
+                if extra:
+                    self.assertNotIn('direct_path_obstruction', result['plan'])
+                    self.assertEqual(len(result['action']['segments']), 1)
+                else:
+                    self.assertEqual(result['plan']['direct_path_obstruction']['obstructing_pad_ids'], [uid(31)])
+                    box = (1_900_000, 3_900_000, 4_100_000, 6_100_000)
+                    self.assertFalse(any(route._touches_box(s['start'], s['end'], box)
+                                         for s in result['action']['segments']))
 
     def refusal_job(self, *, change_report=None, previous_edition=False):
         """Exercise the installed publisher with controlled report bytes, without running a CLI."""

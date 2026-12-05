@@ -55,7 +55,7 @@ public:
         Bind( wxEVT_SIZE, [this]( wxSizeEvent& event ){
             event.Skip();
             if( !m_layingOut )
-                Reflow( Remember() );
+                Reflow( Remember( nullptr, m_layoutHeight ) );
         } );
         Bind( wxEVT_SYS_COLOUR_CHANGED, [this]( wxSysColourChangedEvent& event ){
             for( auto& turn : m_turns )
@@ -75,7 +75,11 @@ public:
     ID Append( const wxString& aRequest, const wxString& aContext )
     {
         if( !m_turns.empty() )
-            ShowActions( m_turns.back(), 0 );
+        {
+            TURN& previous = m_turns.back();
+            previous.speaker->SetLabelText( wxS( "Copperpath · earlier reply" ) );
+            ShowActions( previous, 0 );
+        }
 
         m_intro->Hide();
         const ID id = m_turns.size() + 1;
@@ -101,9 +105,9 @@ public:
         StyleQuestion( turn );
         column->Add( turn.question, 0, wxEXPAND | wxLEFT, FromDIP( 19 ) );
 
-        auto* speaker = new wxStaticText( turn.box, wxID_ANY, wxS( "Copperpath" ) );
-        speaker->SetFont( GetFont().Smaller().Bold() );
-        column->Add( speaker, 0, wxTOP, FromDIP( 10 ) );
+        turn.speaker = new wxStaticText( turn.box, wxID_ANY, wxS( "Copperpath" ) );
+        turn.speaker->SetFont( GetFont().Smaller().Bold() );
+        column->Add( turn.speaker, 0, wxTOP, FromDIP( 10 ) );
         turn.heading = new TEXT( turn.box );
         turn.heading->SetFont( GetFont().Bold() );
         column->Add( turn.heading, 0, wxEXPAND | wxTOP, FromDIP( 2 ) );
@@ -402,6 +406,7 @@ private:
         wxPanel*                 question = nullptr;
         TEXT*                    user = nullptr;
         TEXT*                    request = nullptr;
+        wxStaticText*            speaker = nullptr;
         TEXT*                    heading = nullptr;
         TEXT*                    body = nullptr;
         TEXT*                    detail = nullptr;
@@ -539,12 +544,14 @@ private:
         }
     }
 
-    BOOKMARK Remember( wxWindow* aAnchor = nullptr ) const
+    BOOKMARK Remember( wxWindow* aAnchor = nullptr, int aPriorHeight = 0 ) const
     {
         BOOKMARK saved;
         saved.scroll = GetViewStart().y;
         const int unit = FromDIP( 8 );
-        saved.follow = !aAnchor && saved.scroll * unit + GetClientSize().y + unit >= GetVirtualSize().y;
+        // A smaller viewport can make a reader at the end appear to have scrolled up.
+        const int height = aPriorHeight > 0 ? aPriorHeight : GetClientSize().y;
+        saved.follow = !aAnchor && saved.scroll * unit + height + unit >= GetVirtualSize().y;
         saved.anchor = aAnchor;
         if( !aAnchor && !saved.follow )
             for( const auto& turn : m_turns )
@@ -602,6 +609,7 @@ private:
         else if( aPosition.anchor )
             target = GetViewStart().y + ( Offset( aPosition.anchor ) - aPosition.clientY ) / unit;
         Scroll( -1, std::clamp( target, 0, last ) );
+        m_layoutHeight = GetClientSize().y;
         m_layingOut = false;
     }
 
@@ -612,5 +620,6 @@ private:
     TEXT*             m_introBody = nullptr;
     std::vector<TURN> m_turns;
     bool              m_layingOut = false;
+    int               m_layoutHeight = 0;
 };
 }

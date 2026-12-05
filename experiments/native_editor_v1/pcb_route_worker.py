@@ -502,30 +502,46 @@ def _dogleg(a, b, boxes, bounds, width):
     return None if best is None else best[-1]
 
 
-def _detour(before, project, ctx, objects, witness, direct):
-    """Try an alternate only for a proven centerline crossing on one pad-to-pad gap."""
-    target_pads = {item['uuid'] for item in witness['items']}
-    if (len(objects) > 64 or any(objects[uid].kind != 'pad' for uid in target_pads)
-            or any(obj.net == ctx['net'] and uid not in target_pads for uid, obj in objects.items())):
-        return None
-    tree = pcb._tree(before)
-    width = direct[0]['width']
-    half = (width + 1) // 2
-    clearance = max(ctx['clearance_iu'], ctx['min_clearance_iu'])
-    boxes, crossing = [], []
-    for track in sexpr.children(tree, 'segment'):
-        if pcb._value(track, 'layer') == ctx['layer']:
-            p, q = _xy(sexpr.one(track, 'start')), _xy(sexpr.one(track, 'end'))
-            old_width = _nm(pcb._value(track, 'width'))
-            if old_width <= 0:
+def _leaves_track_end(start, end, p, q, anchors):
+    """An existing same-net track may terminate at the intended pad center."""
+    if start not in anchors or start not in (p, q):
+        return False
+    old_end = q if start == p else p
+    return sum((end[i] - start[i]) * (old_end[i] - start[i]) for i in (0, 1)) <= 0
+
+
+def _pad_obstacle(fp, pad, half, clearance, hole):
+    try:
+        x, y = _pad_position(fp, pad)
+        size = _xy(sexpr.one(pad, 'size'))
+        at = sexpr.one(pad, 'at')
+        rotation = _nm(at[3]) % 360_000_000 if len(at) == 4 else 0
+        if rotation % 90_000_000 or min(size) <= 0:
+            return None
+        gap = clearance
+        for owner in (fp, pad):
+            override = sexpr.one(owner, 'clearance')
+            if override is not None:
+                if len(override) != 2:
+                    return None
+                gap = max(gap, _nm(override[1]))
+        hx, hy = ((n + 1) // 2 + gap for n in size)
+        drill = sexpr.one(pad, 'drill')
+        if drill is not None:
+            if hole is None or len(drill) != 2 or _nm(drill[1]) <= 0:
                 return None
-            boxes.append(_box(p, q, half + clearance + (old_width + 1) // 2))
-            if any(intersects(tuple(s['start']), tuple(s['end']), p, q) for s in direct):
-                crossing.append(pcb._value(track, 'uuid'))
-    if not crossing:
+            radius = (_nm(drill[1]) + 1) // 2 + hole
+            hx, hy = max(hx, radius), max(hy, radius)
+        if rotation % 180_000_000:
+            hx, hy = hy, hx
+        return (x - hx - half, y - hy - half, x + hx + half, y + hy + half)
+    except (ValueError, TypeError, IndexError):
         return None
-    # Native validation processes the complete board. The optional planner
-    # only reasons about straight tracks and centered pads in one rectangle.
+
+
+def _corridor_bounds(tree, layer, rules, half):
+    if 'min_copper_edge_clearance' not in rules or 'min_hole_clearance' not in rules:
+        return None
     outline = []
     for node in _walk(tree):
         layers = sexpr.children(node, 'layer')
@@ -534,50 +550,85 @@ def _detour(before, project, ctx, objects, witness, direct):
                 return None
             outline.append(node)
         if (node[0] in ('via', 'arc')
-                or ['layer', '"' + ctx['layer'] + '"'] in layers and node[0] not in ('footprint', 'segment')):
+                or ['layer', '"' + layer + '"'] in layers and node[0] not in ('footprint', 'segment')):
             return None
     if len(outline) != 1 or outline[0] not in tree:
         return None
-    rules = project['board']['design_settings']['rules']
-    if 'min_copper_edge_clearance' not in rules or 'min_hole_clearance' not in rules:
-        return None
     edge = netclass._millimetres_to_nm(rules['min_copper_edge_clearance'], allow_zero=True)
-    hole = netclass._millimetres_to_nm(rules['min_hole_clearance'], allow_zero=True)
-    bounds = _box(_xy(sexpr.one(outline[0], 'start')), _xy(sexpr.one(outline[0], 'end')), -(edge + half))
+    return _box(_xy(sexpr.one(outline[0], 'start')), _xy(sexpr.one(outline[0], 'end')), -(edge + half))
+
+
+def _detour(before, project, ctx, objects, witness, direct):
+    """Search one corridor between two witnessed pads around existing copper and holes."""
+    target_pads = {item['uuid'] for item in witness['items']}
+    if len(objects) > 64 or any(objects[uid].kind != 'pad' for uid in target_pads):
+        return None
+    tree = pcb._tree(before)
+    width = direct[0]['width']
+    half = (width + 1) // 2
+    clearance = max(ctx['clearance_iu'], ctx['min_clearance_iu'])
+    rules = project['board']['design_settings']['rules']
+    hole = (netclass._millimetres_to_nm(rules['min_hole_clearance'], allow_zero=True)
+            if 'min_hole_clearance' in rules else None)
+    legs = [(tuple(s['start']), tuple(s['end'])) for s in direct]
+    anchors = (legs[0][0], legs[-1][1])
+    boxes, crossing, near_tracks, near_pads = [], [], [], []
+    other_same_net = False
+    complete = True
+    for track in sexpr.children(tree, 'segment'):
+        if pcb._value(track, 'layer') == ctx['layer']:
+            uid = pcb._value(track, 'uuid')
+            p, q = _xy(sexpr.one(track, 'start')), _xy(sexpr.one(track, 'end'))
+            old_width = _nm(pcb._value(track, 'width'))
+            if old_width <= 0 or p == q:
+                complete = False
+                continue
+            box = _box(p, q, half + clearance + (old_width + 1) // 2)
+            boxes.append(box)
+            same_net = objects[uid].net == ctx['net']
+            hits = [(u, v) for u, v in legs if _touches_box(u, v, box)
+                    and not (same_net and (_leaves_track_end(u, v, p, q, anchors)
+                                           or _leaves_track_end(v, u, p, q, anchors)))]
+            if hits:
+                other_same_net |= same_net
+                if any(intersects(u, v, p, q) for u, v in hits):
+                    crossing.append(uid)
+                else:
+                    near_tracks.append(uid)
     for fp in sexpr.children(tree, 'footprint'):
         for pad in sexpr.children(fp, 'pad'):
-            if pcb._value(pad, 'uuid') in target_pads:
+            uid = pcb._value(pad, 'uuid')
+            if uid in target_pads:
                 continue
             layers = {sexpr.unquote(x) for x in sexpr.one(pad, 'layers', [])[1:]}
-            if pad[2] == 'smd' and not layers.intersection({ctx['layer'], '*.Cu'}):
+            if pad[2] == 'smd' and not layers.intersection({ctx['layer'], '*.Cu', 'F&B.Cu'}):
                 continue
-            try:
-                x, y = _pad_position(fp, pad)
-            except REFUSE:
-                return None
-            size = _xy(sexpr.one(pad, 'size'))
-            at = sexpr.one(pad, 'at')
-            rotation = _nm(at[3]) % 360_000_000 if len(at) == 4 else 0
-            if rotation % 90_000_000 or min(size) <= 0:
-                return None
-            gap = clearance
-            for owner in (fp, pad):
-                override = sexpr.one(owner, 'clearance')
-                if override is not None:
-                    gap = max(gap, _nm(override[1]))
-            hx, hy = ((n + 1) // 2 + gap for n in size)
-            drill = sexpr.one(pad, 'drill')
-            if drill is not None:
-                if len(drill) != 2:
-                    return None
-                radius = (_nm(drill[1]) + 1) // 2 + hole
-                hx, hy = max(hx, radius), max(hy, radius)
-            if rotation % 180_000_000:
-                hx, hy = hy, hx
-            boxes.append((x - hx - half, y - hy - half, x + hx + half, y + hy + half))
-    path = _dogleg(tuple(direct[0]['start']), tuple(direct[-1]['end']), boxes, bounds, width)
+            box = _pad_obstacle(fp, pad, half, clearance, hole)
+            if box is None:
+                # No new path may use an incompletely modeled board. A
+                # same-net pad admits no fallback through its unknown shape.
+                if objects[uid].net == ctx['net']:
+                    raise REFUSE('Another pad on this net has unsupported clearance or hole geometry. Review this gap in KiCad.')
+                complete = False
+                continue
+            boxes.append(box)
+            if any(_touches_box(u, v, box) for u, v in legs):
+                near_pads.append(uid)
+                other_same_net |= objects[uid].net == ctx['net']
+    if not (crossing or near_tracks or near_pads):
+        return None
+    bounds = _corridor_bounds(tree, ctx['layer'], rules, half) if complete else None
+    path = _dogleg(*anchors, boxes, bounds, width) if bounds else None
     if path:
-        return path, dict(direct_segments=direct, crossed_track_ids=sorted(crossing))
+        obstruction = dict(direct_segments=direct, crossed_track_ids=sorted(crossing))
+        if near_pads:
+            obstruction['obstructing_pad_ids'] = sorted(near_pads)
+        if near_tracks:
+            obstruction['near_track_ids'] = sorted(near_tracks)
+        return path, obstruction
+    if other_same_net:
+        raise REFUSE('The direct path enters the protected area around other copper on this net, and no clear corridor was found. '
+                     'Review this gap in KiCad.')
     return None
 
 
@@ -635,8 +686,19 @@ def _rejected_path(source, result, segments, objects, net):
             peer = name
         which = f'copper on {peer}' if peer else 'existing copper'
         reasons.append(f'crosses {which}')
+    shorts = [row for row in findings if row['type'] == 'shorting_items']
+    if shorts:
+        other_nets = {objects[item['uuid']].net for row in shorts for item in row['items']
+                      if item['uuid'] in objects and objects[item['uuid']].net != net}
+        other = next(iter(other_nets)) if len(other_nets) == 1 else None
+        if other and re.fullmatch(r'/?[A-Za-z0-9_.+~-]{1,24}', other):
+            reasons.append(f'would short this net to {other}')
+        else:
+            reasons.append('would short existing copper')
     if clearance:
         reasons.append('violates the required clearance')
+    if any(row['type'] == 'hole_clearance' for row in findings):
+        reasons.append('runs too close to a drilled hole')
     detail = ' It ' + ' and '.join(reasons) + '.' if reasons else ''
     layer = segments[0]['layer']
     summary = f"KiCad rejected the proposed {layer} path.{detail} The original gap remains open."
@@ -820,9 +882,15 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                 witness_ids=[x['uuid'] for x in proposal['witness']['items']], segments=segments,
                 width_source=proposal['width_source'])
     if proposal['obstruction']:
-        plan['direct_path_obstruction'] = proposal['obstruction']
-        findings['details'] = ('The direct path crosses an existing track on this layer. '
-                               'The checked path goes around the existing copper.\n\n' + findings['details'])
+        obstruction = proposal['obstruction']
+        plan['direct_path_obstruction'] = obstruction
+        if obstruction['crossed_track_ids']:
+            reason = 'The direct path crosses an existing track on this layer.'
+        elif obstruction.get('obstructing_pad_ids'):
+            reason = 'The direct path enters the clearance area reserved around another pad.'
+        else:
+            reason = 'The direct path enters the clearance area reserved around an existing track.'
+        findings['details'] = reason + ' The checked path goes around the existing copper.\n\n' + findings['details']
     if ctx.get('required_copper'):
         plan['required_copper'] = dict(ctx['required_copper'])
     return dict(before=before, candidate=proposal['candidate'], action=action, plan=plan, findings=findings, native=native)

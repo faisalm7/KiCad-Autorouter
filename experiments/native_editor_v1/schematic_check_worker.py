@@ -287,18 +287,18 @@ def _complete_erc(erc):
                 raise ValueError('Malformed ERC affected item or position.')
 
 
-def _findings(observation):
-    """Format the equal, validated observations. Keep duplicate findings and their individual items."""
+def _count(number, noun):
+    return f'{number} {noun}' + ('' if number == 1 else 's')
+
+
+def describe_erc(erc):
+    """Display a verified ERC report, including exclusions and repeated findings."""
     def text(value):
         # Native descriptions can contain project text. Keep control characters visible on one line.
         return ''.join(c if c.isprintable() else ascii(c)[1:-1] for c in value)
 
-    def count(number, noun):
-        return f'{number} {noun}' + ('' if number == 1 else 's')
-
     counts = dict(error=0, warning=0, exclusion=0)
     lines = []
-    erc = observation['erc']
     for sheet in erc['sheets']:
         lines.append(f'Sheet {text(sheet["path"])} ({text(sheet["uuid_path"])})')
         if not sheet['violations']:
@@ -315,19 +315,25 @@ def _findings(observation):
             if finding.get('comment'):
                 lines.append(f'  Comment · {text(finding["comment"])}')
 
-    if counts['error']:
-        raise ActiveErcErrors(counts['error'])
-
     if erc['ignored_checks']:
         lines.extend(('', 'Project-ignored ERC checks'))
         lines.extend(f'{text(row["key"])} · {text(row["description"])}' for row in erc['ignored_checks'])
     else:
         lines.extend(('', 'No project-ignored ERC checks.'))
-    summary = ' · '.join([count(len(observation['graph']), 'net'), count(observation['terminals'], 'terminal'),
-                          *(count(number, kind) for kind, number in counts.items())])
+    summary = ' · '.join(_count(number, kind) for kind, number in counts.items())
     if erc['ignored_checks']:
-        summary += ' · ' + count(len(erc['ignored_checks']), 'ERC check') + ' disabled in project'
-    return dict(summary=summary, details='\n'.join(lines))
+        summary += ' · ' + _count(len(erc['ignored_checks']), 'ERC check') + ' disabled in project'
+    return counts, dict(summary=summary, details='\n'.join(lines))
+
+
+def _findings(observation):
+    """An editable schematic proposal still requires equal observations and clean active ERC."""
+    counts, findings = describe_erc(observation['erc'])
+    if counts['error']:
+        raise ActiveErcErrors(counts['error'])
+    findings['summary'] = ' · '.join((_count(len(observation['graph']), 'net'),
+                                      _count(observation['terminals'], 'terminal'), findings['summary']))
+    return findings
 
 
 def _native(work, files, before, after, current, *, cli=CLI, installed_profile=False,

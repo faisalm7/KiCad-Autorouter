@@ -79,7 +79,7 @@ def observations(netlist, staged_sheet, parts, instances):
     return result
 
 
-def read_parts(folder, project_files, board_name, cli, current):
+def read_parts(folder, project_files, board_name, cli, current, *, source_erc=None):
     from experiments.native_editor_v1 import schematic_check_worker as sch, schematic_indicator as indicator
     sheet = Path(board_name).with_suffix('.kicad_sch')
     raw = project_files[sheet.name]
@@ -91,11 +91,17 @@ def read_parts(folder, project_files, board_name, cli, current):
         if current() is False or any(provenance.file_digest(p, limit)[0] != pin for p, (limit,pin) in library_pins.items()):
             raise ValueError('The source project or its power symbols changed during footprint review.')
 
-    def read(path, report):
-        return observations(report, path, parts, instances)
+    def read(path, report, read_erc=None):
+        result = observations(report, path, parts, instances)
+        if read_erc is not None:
+            root_id = single(sx.parse(raw.decode()), 'uuid')
+            erc = sch.field.read_erc(path, read_erc(), '/' + root_id)
+            sch._complete_erc(erc)
+            source_erc.update(erc)
+        return result
 
     result = sch._native(folder, project_files, raw, None, check, cli=cli, installed_profile=True,
-                         sheet_name=sheet.name, read_source_netlist=read)
+                         sheet_name=sheet.name, read_source_netlist=read, allow_source_erc=source_erc is not None)
     if sch.tool_identity(cli) != tools:
         raise ValueError('The stock schematic checker changed.')
     check()
@@ -267,12 +273,14 @@ def stock_instances(folder, cli, parts, poses, libraries, current):
 
 def prepare(job, files, name, captured, request, cli, current):
     from experiments.native_editor_v1 import footprint_placement, pcb_route_worker as route
+    from experiments.native_editor_v1 import schematic_check_worker as schematic
     from autorouter import schematic_hierarchy
     import uuid
     context=request['context']
     board = route._standard_board(captured)
     before=(sx.dump(board)+'\n').encode()
-    parts=read_parts(job/'schematic',files,name,cli,current)
+    source_erc = {}
+    parts=read_parts(job/'schematic',files,name,cli,current,source_erc=source_erc)
     rows,existing=census(board,parts)
     admissible(rows,existing)
     after=association_candidate(board,rows)
@@ -347,12 +355,19 @@ def prepare(job, files, name, captured, request, cli, current):
     delta['candidate_sha256']=validation._digest(candidate)
     count=len(delta['additions'])
     if count:
-        title = f'Proposed layout adds {count} footprints and the board outline.'
+        title = f'Proposed layout adds {count} footprint{"s" if count != 1 else ""} and the board outline.'
     else:
         refs = ', '.join(a['reference'] for a in delta['associations'])
         title = f'Proposed symbol-link repair for {refs}. All copper and component positions stay in place.'
     report = validation.review_findings(native)
-    title += f' {report["opens"]} connections to route. {report["warnings"]} warnings to review.' if report["warnings"] else f' {report["opens"]} connections to route.'
+    opens, warnings = report['opens'], report['warnings']
+    title += f' {opens} connection{"s" if opens != 1 else ""} to route.' if opens else ' KiCad reports no open connections.'
+    if warnings:
+        title += f' {warnings} warning{"s" if warnings != 1 else ""} to review.'
+    counts, sheet_findings = schematic.describe_erc(source_erc)
+    if counts['error']:
+        count = counts['error']
+        title += f' The saved schematic has {count} ERC error{"s" if count != 1 else ""}.'
     details=summary(rows)
     if placement and checked_rows['retained_labels']:
         details += '\nRetained stock footprint metadata\n  ' + '\n  '.join(checked_rows['retained_labels'])
@@ -370,9 +385,10 @@ def prepare(job, files, name, captured, request, cli, current):
             else:
                 details += f'\n{ref} proposed origin {point(pose["at_nm"])}'
             details += f' · {pose["rotation_deg"]}° front'
-        for constraint in mechanics['distances']:
+        for constraint, squared in zip(mechanics['distances'], placement['distances_squared_nm2'], strict=True):
             a, b = ('.'.join(constraint[key]) for key in ('a', 'b'))
-            details += f'\n{a} to {b} at most {mm(constraint["max_nm"])} mm'
+            measured_mm = squared ** 0.5 / 1_000_000
+            details += f'\n{a} to {b} · {measured_mm:.3f} mm apart (limit {mm(constraint["max_nm"])} mm)'
     for label, role in [('Stock KiCad', native)] + ([('Stored artwork outlines', native['protected_artwork'])]
                                                   if 'protected_artwork' in native else []):
         source, proposed = (role[key]['normalized'] for key in ('source', 'candidate'))
@@ -386,6 +402,8 @@ def prepare(job, files, name, captured, request, cli, current):
                                         ('Resolved by this proposal', old - new)]]
         details += f'\n\n{label} · {proposed["opens"]} connections remaining · {proposed["exclusions"]} exclusions\n'
         details += validation._details(proposed, groups=groups)
+    details += ('\n\nElectrical checks on the original saved schematic\n' + sheet_findings['summary']
+                + '\n' + sheet_findings['details'])
     return dict(before=before,candidate=candidate,plan=delta,native=native,
                 findings=dict(summary=title,details=details),change_categories=rows,placement=placement,placement_count=len(choices),placement_index=pick)
 

@@ -147,5 +147,30 @@
   "inherited_warns_from_empty_board": 0,
   "new_placement_finding": "silk_edge_clearance",
   "verified": "Original file hashes, ten pin/pad mappings, supply-pad distance, board and four poses, native Undo/Redo and independent stock KiCad 10.0.8 readback on this Mac.",
-  "cost_usd": 0
+  "cost_usd": 0,
+  "independently_checked_original_schematic": {
+    "erc_errors": [
+      [
+        "error",
+        "power_pin_not_driven"
+      ],
+      [
+        "error",
+        "power_pin_not_driven"
+      ]
+    ],
+    "excluded_findings": 0,
+    "ignored_checks": [
+      "footprint_filter",
+      "four_way_junction",
+      "single_global_label",
+      "simulation_model_issue"
+    ],
+    "report_sha256": "35d4140e122bf081e6e6f718a1145005ffdfcdc518421f77c50394473ecb3283",
+    "affected_power_symbols": [
+      "#PWR01",
+      "#PWR02"
+    ],
+    "classification": "Two pre-existing undriven-power-input errors on the original sheet. This does not establish how the board will receive power. The first placement pane reported PCB findings only."
+  }
 }

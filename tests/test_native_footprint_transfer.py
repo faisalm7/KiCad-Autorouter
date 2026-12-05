@@ -9,6 +9,7 @@ import unittest
 from autorouter import sexpr
 from experiments.native_editor_v1 import footprint_transfer as transfer
 from experiments.native_editor_v1 import installed_entry, pcb_label_validation as validation
+from experiments.native_editor_v1 import schematic_check_worker as schematic
 
 
 PART={'value':'10k','library':'Resistor_SMD:R_0603_1608Metric','path':'/aa','fields':{'Datasheet':'abc'},
@@ -20,6 +21,18 @@ BOARD='''(kicad_pcb (footprint "Resistor_SMD:R_0603_1608Metric" (uuid "11")
 
 
 class Transfer(unittest.TestCase):
+    def test_reporting_inherited_erc_keeps_every_finding_and_cannot_approve_a_sheet_edit(self):
+        finding = dict(severity='error', type='power_pin_not_driven', description='Undriven supply', items=[])
+        report = dict(sheets=[dict(path='/', uuid_path='/root', violations=[finding, dict(finding, excluded=True)])],
+                      ignored_checks=[dict(key='footprint_filter', description='Footprint filter')])
+        counts, display = schematic.describe_erc(report)
+        self.assertEqual(counts, dict(error=1, warning=0, exclusion=1))
+        self.assertIn('1 ERC check disabled', display['summary'])
+        self.assertIn('Excluded error', display['details'])
+        self.assertEqual(display['details'].count('Undriven supply'), 2)
+        with self.assertRaises(schematic.ActiveErcErrors):
+            schematic._findings(dict(erc=report, graph={}, terminals=0))
+
     def test_relink_preserves_other_work_and_reports_every_category(self):
         tree=sexpr.parse(BOARD);original=deepcopy(tree)
         rows,old=transfer.census(tree,{'R1':PART})
