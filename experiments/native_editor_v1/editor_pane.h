@@ -254,6 +254,20 @@ public:
                         ClearHighlight();
                         m_highlightView = view;
                         m_footprintBounds = bounds;
+                        if( m_firstPlacementView && captured.boardFootprints == 0 )
+                        {
+                            const BOX2D ink( VECTOR2D( bounds.GetOrigin() ), VECTOR2D( bounds.GetSize() ) );
+                            const BOX2D visible = view->GetViewport();
+                            if( visible.GetWidth() > 0 && visible.GetHeight() > 0 && ink.GetWidth() > 0 && ink.GetHeight() > 0 )
+                            {
+                                // A new PCB often opens fitted to its drawing sheet. Frame its first
+                                // small layout once, leaving subsequent pan and zoom to the operator.
+                                if( !visible.Contains( ink ) || ( ink.GetWidth() < 0.25 * visible.GetWidth()
+                                                                 && ink.GetHeight() < 0.25 * visible.GetHeight() ) )
+                                    FrameLayout( *view, ink );
+                                m_firstPlacementView = false;
+                            }
+                        }
                         m_locate->SetLabel( wxS( "Show layout" ) );
                         m_locate->SetToolTip( wxS( "Frame the checked footprint preview on the active canvas" ) );
                         m_locate->Show();
@@ -325,6 +339,7 @@ public:
 
     void DocumentChanging()
     {
+        m_firstPlacementView = true;
         if( m_move )
             m_move->DocumentChanging();
         ClearHighlight();
@@ -474,14 +489,19 @@ private:
         Layout();
     }
 
+    static void FrameLayout( KIGFX::VIEW& aView, BOX2D aBounds )
+    {
+        aBounds.Inflate( std::max( 2000000.0, 0.12 * std::max( aBounds.GetWidth(), aBounds.GetHeight() ) ) );
+        aView.SetViewport( aBounds );
+    }
+
     void Locate()
     {
         ReadSelection();
         if( m_footprintBounds && m_proposal && m_view() == m_highlightView )
         {
-            BOX2D bounds( VECTOR2D( m_footprintBounds->GetOrigin() ), VECTOR2D( m_footprintBounds->GetSize() ) );
-            bounds.Inflate( std::max( 2000000.0, 0.12 * std::max( bounds.GetWidth(), bounds.GetHeight() ) ) );
-            m_highlightView->SetViewport( bounds );
+            FrameLayout( *m_highlightView, BOX2D( VECTOR2D( m_footprintBounds->GetOrigin() ),
+                                                  VECTOR2D( m_footprintBounds->GetSize() ) ) );
             m_canvas.Refresh();
             return;
         }
@@ -583,6 +603,7 @@ private:
     std::shared_ptr<KIGFX::VIEW_OVERLAY> m_overlay;
     std::shared_ptr<KIGFX::VIEW_OVERLAY> m_proposal;
     std::optional<BOX2I>           m_footprintBounds;
+    bool                           m_firstPlacementView = true;
     KIGFX::VIEW*                   m_highlightView = nullptr;
 };
 
