@@ -147,9 +147,54 @@ def unused_session(folder):
         raise ValueError('Resource admission is holding the comparison.')
 
 
-def run_screen(runtime, packets, keys, cancel, *, progress):
+def paid_decisions(model, pins, *, folder, slots, credential, ready, cancel, spending_limit, attempt_limit):
+    """Create a dispatch callback for an explicitly bounded, frozen set of decision packets."""
     from autorouter import hosted_intent as transport, hosted_profiles
     from experiments.native_editor_v1 import resources
+    p = hosted_profiles.profile(model)
+    ledgers = folder / 'ledgers'
+    def decide(packet, case_id, turn, directory):
+        ready()
+        pin = pins.get(case_id)
+        if (pin is None or packet['request_sha256'] != pin or hashlib.sha256(packet['body']).hexdigest() != pin
+                or not resources.measure(folder)['passed']):
+            raise ValueError('Request failed the packet or resource check before dispatch.')
+        attempts,total = account(ledgers,slots)
+        if total+p.reservation > spending_limit or attempts >= attempt_limit:
+            raise ValueError('The comparison allowance has been consumed.')
+        path = ledgers/f'{model}--{case_id}.json'
+        if os.path.lexists(path):
+            raise ValueError('This case already has a reservation.')
+        consent = transport.make_consent(packet,ledger_path=path,cap_nano_usd=p.reservation)
+        consent['approved'] = True
+        began = time.monotonic()
+        decision = {}
+        def selected(name, arguments):
+            decision.update(name=name, arguments=arguments)
+            return None, {'status':'selected'}
+        try:
+            metrics=transport._send_proposal(packet, '/owned-synthetic/board.kicad_pro', ready, selected,
+                tuple(t['name'] for t in json.loads(packet['body'])['tools']), credential=credential,
+                consent=consent,ledger_path=path,cancel_event=cancel,worker_python=sys.executable)['metrics']
+            stop,reason = False,None
+        except transport.HostedError as error:
+            metrics=error.metrics
+            reason=metrics.get('refusal_code') or metrics.get('refusal_stage','local_check')
+            stop=(metrics.get('cost_nano_usd') is None or metrics.get('refusal_stage') != 'response_contract')
+        if not path.exists():
+            raise ValueError('Held before dispatch. Inspect the recorded allowance.')
+        row=read(path)
+        report=dict(attempted=bool(row['attempts']),billing='unknown' if row['cost_nano_usd'] is None else 'known',
+            cost_nano_usd=row['cost_nano_usd'],usage=row['usage'],model=model,
+            elapsed_seconds=round(time.monotonic()-began,4),reason=reason,stop=stop,**decision)
+        if stop:
+            cancel.set()
+        return report
+    return decide
+
+
+def run_screen(runtime, packets, keys, cancel, *, progress):
+    from autorouter import hosted_intent as transport, hosted_profiles
     if Path(transport.__file__).resolve() != runtime.root/'autorouter/hosted_intent.py':
         raise ValueError('Use the verified installed transport.')
     freeze_sha = permission()
@@ -186,43 +231,9 @@ def run_screen(runtime, packets, keys, cancel, *, progress):
             if not access[model].get('account_visible'):
                 continue
             p = hosted_profiles.profile(model)
-            def decide(packet, case_id, turn, directory):
-                ready()
-                pin = packets[model].get(case_id)
-                if (pin is None or packet['request_sha256'] != pin or hashlib.sha256(packet['body']).hexdigest() != pin
-                        or not resources.measure(folder)['passed']):
-                    raise ValueError('Request failed the packet or resource check before dispatch.')
-                attempts,total = account(ledgers,slots)
-                if total+p.reservation > SCREEN_LIMIT or attempts>=27:
-                    raise ValueError('The comparison allowance has been consumed.')
-                path = ledgers/f'{model}--{case_id}.json'
-                if os.path.lexists(path):
-                    raise ValueError('This case already has a reservation.')
-                consent = transport.make_consent(packet,ledger_path=path,cap_nano_usd=p.reservation)
-                consent['approved'] = True
-                began = time.monotonic()
-                decision = {}
-                def selected(name, arguments):
-                    decision.update(name=name, arguments=arguments)
-                    return None, {'status':'selected'}
-                try:
-                    metrics=transport._send_proposal(packet, '/owned-synthetic/board.kicad_pro', ready, selected,
-                        tuple(t['name'] for t in json.loads(packet['body'])['tools']), credential=keys[p.provider],
-                        consent=consent,ledger_path=path,cancel_event=cancel,worker_python=sys.executable)['metrics']
-                    stop,reason = False,None
-                except transport.HostedError as error:
-                    metrics=error.metrics
-                    reason=metrics.get('refusal_code') or metrics.get('refusal_stage','local_check')
-                    stop=(metrics.get('cost_nano_usd') is None or metrics.get('refusal_stage') != 'response_contract')
-                if not path.exists():
-                    raise ValueError('Held before dispatch. Inspect the recorded allowance.')
-                row=read(path)
-                report=dict(attempted=bool(row['attempts']),billing='unknown' if row['cost_nano_usd'] is None else 'known',
-                    cost_nano_usd=row['cost_nano_usd'],usage=row['usage'],model=model,
-                    elapsed_seconds=round(time.monotonic()-began,4),reason=reason,stop=stop,**decision)
-                if stop:
-                    cancel.set()
-                return report
+            decide = paid_decisions(model, packets[model], folder=folder, slots=slots,
+                                    credential=keys[p.provider], ready=ready, cancel=cancel,
+                                    spending_limit=SCREEN_LIMIT, attempt_limit=27)
             ready()
             progress(model)
             report = runtime.evaluation.run_lane(runtime,model,folder/model,decide=decide,fresh=True,
