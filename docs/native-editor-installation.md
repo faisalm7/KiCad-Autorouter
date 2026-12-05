@@ -12,7 +12,7 @@ On a PCB, select the visible front-silkscreen reference on an unlocked, unrotate
 
 Copperpath keeps one editor per Finder session. If you open a second project, the app tells you to return to the first editor, save the work you want and close its window. A checked proposal remains bound to its original document. [Installed handoff](../evidence/installed-native-finder-handoff-001.json)
 
-#A routed PCB can also recover a missing symbol link. For a stock-library footprint with matching reference, value, pads and nets, choose **Footprints…** to see the proposed link and any other differences. An existing link to a different symbol, a footprint substitution or a changed pad net requires explicit correction in KiCad. The verified sensor retained all 27 tracks, four component positions, five stored lettering outlines and the separate title edit. [Installed link repair and wrong-pad refusal](../evidence/native-footprint-relink-001.json)
+A routed PCB can also recover a missing symbol link. For a stock-library footprint with matching reference, value, pads and nets, choose **Footprints…** to see the proposed link and any other differences. An existing link to a different symbol, a footprint substitution or a changed pad net requires explicit correction in KiCad. The verified sensor retained all 27 tracks, four component positions, five stored lettering outlines and the separate title edit. [Installed link repair and wrong-pad refusal](../evidence/native-footprint-relink-001.json)
 
 ## Make a first PCB from the reviewed indicator
 

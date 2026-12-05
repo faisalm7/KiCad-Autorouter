@@ -1,0 +1,151 @@
+{
+  "source": "Published MIT ampnics/DS18B20 c5420f5, previously studied sheet. Board geometry is a separate exercise. The reference PCB was excluded from the placement inputs.",
+  "edition": "8f96734fc9c580899973373b645e7c2af000a3a9da253a823b5f78ba4b7e0e74",
+  "original_outline_mm": [
+    20,
+    20,
+    52,
+    43
+  ],
+  "original_refusal": "The requested fixed placement cannot fit. J1 bottom envelope edge 48.565 mm (permitted 42.75 mm). U1 top envelope edge 14.835 mm (permitted 20.25 mm).",
+  "recovery_outline_mm": [
+    20,
+    14,
+    52,
+    50
+  ],
+  "movable_region_mm": [
+    27,
+    26,
+    46,
+    35
+  ],
+  "envelope_clearance_mm": 0.25,
+  "fixed_pad_1_mm": {
+    "J1": [
+      36,
+      38,
+      -90
+    ],
+    "U1": [
+      25,
+      24,
+      0
+    ]
+  },
+  "first_of_three_placements_mm_degrees": {
+    "R1": [
+      27.755,
+      32.0,
+      90
+    ],
+    "J1": [
+      36.0,
+      38.0,
+      -90
+    ],
+    "C1": [
+      27.755,
+      28.0,
+      90
+    ],
+    "U1": [
+      25.0,
+      24.0,
+      0
+    ]
+  },
+  "verified_supply_pad_distance_mm": 4.779838,
+  "maximum_supply_pad_distance_mm": 9,
+  "actions": {
+    "recorded_through_readback": 53,
+    "definition": "One recorded pane/menu action, changed field, selection, layer choice, Undo or Redo. Lower bound excludes individual file picker navigation, focus clicks and external readback.",
+    "first_form_entries": 27,
+    "recovery_form_entries": 2,
+    "manual_copper_edits": 0,
+    "human_cleanup": "unmeasured"
+  },
+  "times_s": {
+    "entry_through_partial_save": 379.353,
+    "entry_through_independent_readback": 385.108,
+    "original_placement": 1.761,
+    "recovery_placement": 6.654,
+    "admitted_copper_checks": [
+      5.277,
+      4.797,
+      4.639,
+      4.746
+    ],
+    "automation_wait_after_immediate_non_copper_layer_refusal": 58.037
+  },
+  "reviewed_copper_attempts": [
+    {
+      "reference": "J1",
+      "net": "/SIG",
+      "outcome": "Clearance violation and short to VDD at R1.1"
+    },
+    {
+      "reference": "U1",
+      "net": "/SIG",
+      "outcome": "The selected gap closed in the candidate, but KiCad changed another reported open witness"
+    },
+    {
+      "reference": "U1",
+      "net": "VDD",
+      "outcome": "The proposed path shorted C1.2"
+    },
+    {
+      "reference": "U1",
+      "net": "GND",
+      "outcome": "The proposed path shorted U1.2 and failed drilled-hole clearance"
+    }
+  ],
+  "separate_saved_placement": {
+    "files": {
+      "D18BS20.kicad_pcb": "e938bcadfdbb616348af8ca0e20d9ddadb4e7ae250e6350856f32ed03cd5bc74",
+      "D18BS20.kicad_pro": "e6343efeaf6ee42a2d6f6a78b06780d6d1855271be9b4eaed0121bdc70a53924",
+      "D18BS20.kicad_sch": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a",
+      "D18BS20.kicad_prl": "4c5470c0b19738593564947670c111aca22badbc28229ba0e38ceb5262fb8dbe"
+    },
+    "pins": 10,
+    "tracks": 0,
+    "opens": 7,
+    "warnings": 1,
+    "blocking": 0,
+    "exclusions": 0,
+    "ignored": [
+      {
+        "description": "Footprint component type doesn't match footprint pads",
+        "key": "footprint_type_mismatch"
+      },
+      {
+        "description": "Footprint doesn't match symbol's footprint filters",
+        "key": "footprint_filters_mismatch"
+      },
+      {
+        "description": "Footprint has no courtyard defined",
+        "key": "missing_courtyard"
+      },
+      {
+        "description": "NPTH inside courtyard",
+        "key": "npth_inside_courtyard"
+      },
+      {
+        "description": "PTH inside courtyard",
+        "key": "pth_inside_courtyard"
+      },
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ]
+  },
+  "inherited_warns_from_empty_board": 0,
+  "new_placement_finding": "silk_edge_clearance",
+  "verified": "Original file hashes, ten pin/pad mappings, supply-pad distance, board and four poses, native Undo/Redo and independent stock KiCad 10.0.8 readback on this Mac.",
+  "cost_usd": 0
+}
