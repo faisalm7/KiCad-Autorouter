@@ -1,0 +1,164 @@
+{
+  "after_opens": 0,
+  "approved_result_sha256": "be3a78c6fcf80ef8f6df6ab3f4ab8b9e4884873458e71ee5ff0edfdd32d5ea8f",
+  "before_opens": 5,
+  "checks": {
+    "board_warnings": [
+      "silk_edge_clearance"
+    ],
+    "disabled_board_checks": [
+      {
+        "description": "Footprint component type doesn't match footprint pads",
+        "key": "footprint_type_mismatch"
+      },
+      {
+        "description": "Footprint doesn't match symbol's footprint filters",
+        "key": "footprint_filters_mismatch"
+      },
+      {
+        "description": "Footprint has no courtyard defined",
+        "key": "missing_courtyard"
+      },
+      {
+        "description": "NPTH inside courtyard",
+        "key": "npth_inside_courtyard"
+      },
+      {
+        "description": "PTH inside courtyard",
+        "key": "pth_inside_courtyard"
+      },
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "disabled_erc_checks": [
+      {
+        "description": "Assigned footprint doesn't match footprint filters",
+        "key": "footprint_filter"
+      },
+      {
+        "description": "Four connection points are joined together",
+        "key": "four_way_junction"
+      },
+      {
+        "description": "Global label only appears once in the schematic",
+        "key": "single_global_label"
+      },
+      {
+        "description": "SPICE model issue",
+        "key": "simulation_model_issue"
+      }
+    ],
+    "human_or_physical_validation": false,
+    "inherited_erc": {
+      "error": 2,
+      "exclusion": 0,
+      "warning": 0
+    },
+    "physical_pad_groups": {
+      "/SIG": [
+        [
+          "2378dd5b-4477-4dd5-852a-0a6218fed044",
+          "9f357989-60d5-49f0-8a78-bebb8bb3d822",
+          "e43f5061-1376-48f7-8a73-2c6f7b142834"
+        ]
+      ],
+      "GND": [
+        [
+          "25aeac09-79bd-4250-bc36-7f67425d0e60",
+          "26897b05-b616-4378-93b9-2be9e99a5eeb",
+          "65e7127e-57a0-4be5-989d-cbde43838b69"
+        ]
+      ],
+      "VDD": [
+        [
+          "3182ad67-23d2-4dc2-8561-4bd61cd11cea",
+          "72e3402c-300d-4d3f-be61-752c1ba81810",
+          "c5fdd6de-6f0c-49ee-817d-5bf2cf8198f3",
+          "f37a67cc-1f73-45b0-88b8-26f960fc348d"
+        ]
+      ]
+    },
+    "preserved_originals": "Exact original footprint and copper records; original schematic, rule data, licence and deliberate unrelated unsaved drawing-title edit checked separately.",
+    "refill_and_schematic_parity": true
+  },
+  "decisions": [
+    "Open PCB",
+    "Choose Auto-route and confirm all remaining connections",
+    "Discard first preview",
+    "Enter equivalent request and send",
+    "Apply copper",
+    "Native Undo and verify",
+    "Native Redo and verify",
+    "Save a separate copy and choose its folder",
+    "Dismiss saved-copy message"
+  ],
+  "edition": "784f217387736670c20f4cfb208c8aa29451e517b66b441b65a59e37bfa8caaf",
+  "interface": {
+    "active_stop": "Stopped",
+    "button_and_message_same_verified_candidate": true,
+    "candidate_sha256": "a78f6b3ade34b22d51c72ea10f46bcc89f1aab478eb3b0085829e56a9a243d3d",
+    "changed_drawing_refused": [
+      "Needs a fresh check",
+      "The open design changed. Use Edit request to review it again."
+    ],
+    "discarded_first": true,
+    "one_transaction": true,
+    "protected_source_originals": true,
+    "real_canvas": true,
+    "redo": "Redo Copperpath Auto-route",
+    "reviewed_button_result": "68f150bcabe7fabf421b20e0630712abd6573139cbac4c768b9e3c55382a68f9",
+    "undo": "Undo Copperpath Auto-route"
+  },
+  "limitations": [
+    "Not an untouched board family or a human ease-of-use study.",
+    "Front-only bounded routing. No new vias or replacement of existing copper.",
+    "The inherited schematic ERC errors, silkscreen warning, excluded tests and physical behavior require separate review."
+  ],
+  "manual_routing_corrections": 0,
+  "model_calls": 0,
+  "model_cost_usd": 0,
+  "new_segments_per_net": {
+    "/SIG": 9,
+    "GND": 10,
+    "VDD": 11
+  },
+  "new_vias": 0,
+  "original_footprints": 4,
+  "original_sha256": {
+    "D18BS20.kicad_pcb": "9bcbbc2f2c6b67f15cbaa93cfc60ab7855a3edabfed77217dfd60f8c19bdde3e",
+    "D18BS20.kicad_prl": "4c5470c0b19738593564947670c111aca22badbc28229ba0e38ceb5262fb8dbe",
+    "D18BS20.kicad_pro": "e6343efeaf6ee42a2d6f6a78b06780d6d1855271be9b4eaed0121bdc70a53924",
+    "D18BS20.kicad_sch": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a"
+  },
+  "original_tracks": 10,
+  "retained_failure": {
+    "applied": false,
+    "first_installed_edition": "7f0cc9d865071482d8b37affe3438ea1fcb0426eae5861bed99153082a1a1efb",
+    "preview_available": false,
+    "reason": "Old draw adapter required an individual selected object for a board-wide task; the exact retained payload separately passed native connected-group and additive replay.",
+    "worker_stock_closed_all_five": true
+  },
+  "saved_sha256": {
+    "D18BS20.kicad_pcb": "b1e263b9296b1f593d48e98f88e1b5274193628183334a8fa398de1765cfa7e1",
+    "D18BS20.kicad_prl": "4c5470c0b19738593564947670c111aca22badbc28229ba0e38ceb5262fb8dbe",
+    "D18BS20.kicad_pro": "e6343efeaf6ee42a2d6f6a78b06780d6d1855271be9b4eaed0121bdc70a53924",
+    "D18BS20.kicad_sch": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a"
+  },
+  "scope": "Apple silicon, normal Copperpath.app, KiCad 10.0.8. Previously exposed four-part MIT DS18B20 exercise. Fixed placement; no model or manual board repair.",
+  "timings_seconds": {
+    "button_to_preview": 9.129,
+    "independent_readback": 7.649,
+    "launch_to_independent_readback": 69.751,
+    "launch_to_saved_copy": 54.806,
+    "scope": "Software-operated walkthrough; includes automation waits and the deliberate comparison, Undo and Redo. Independent reader is separate.",
+    "source_open": 4.387,
+    "typed_to_preview": 9.705
+  },
+  "unnecessary_clarification_questions": 0
+}

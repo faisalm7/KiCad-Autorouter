@@ -202,16 +202,30 @@ public:
         layout->Add( new wxStaticLine( this ), 0, wxEXPAND | wxTOP, FromDIP( 8 ) );
         if( aCapture )
         {
+            const auto recapture = aCapture;
             m_move = new PCB_MOVE_REVIEW( *this, std::move( aCapture ),
                     [this]( const MOVE* aMove ){ return ShowMove( aMove ); }, std::move( aApply ),
                     aFieldCommand, std::move( aSaveCopy ), std::move( aRouteApply ),
-                    [this, draw = std::move( aRouteDraw )]( const ROUTE& route, const CHECKED_PCB* contactCheck ){
+                    [this, recapture, draw = std::move( aRouteDraw )]( const ROUTE& route, const CHECKED_PCB* contactCheck ){
                         wxString document;
                         const auto selection = m_read( document );
                         auto* view = m_view();
-                        if( !draw || !view || !selection || !m_current || document != m_document
-                            || !selection->SameTarget( *m_current ) || selection->document != m_document
-                            || selection->identity.ToStdString() != route.selection )
+                        if( !draw || !view || document != m_document )
+                            return false;
+                        if( route.combined )
+                        {
+                            if( !contactCheck ) return false;
+                            const auto request = nlohmann::json::parse( contactCheck->request );
+                            const auto command = request.at( "request" ).get<std::string>();
+                            if( !IsPcbAutoRouteRequest( command ) ) return false;
+                            const auto current = recapture( command );
+                            if( !current || !current->refusal.empty() || current->structuredRequest != contactCheck->request
+                                || current->revision.selection != route.selection
+                                || !DigestMatches( current->revision.live, request.at( "context" ).at( "revision_sha256" ).get<std::string>() ) )
+                                return false;
+                        }
+                        else if( !selection || !m_current || !selection->SameTarget( *m_current )
+                                 || selection->document != m_document || selection->identity.ToStdString() != route.selection )
                             return false;
                         m_proposal = draw( *view, route, contactCheck );
                         m_highlightView = view;

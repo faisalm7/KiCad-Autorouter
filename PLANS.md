@@ -8,6 +8,8 @@ The December 5 continuation starts at `79c632e0a`. Qualify one combined copper p
 2. Check the full combined geometry and pad connectivity on isolated boards before showing it on the PCB. Perform one native transaction only after a fresh review, verify Undo/Redo and independently check the separate saved result. Preserve unrelated unsaved edits and all retained findings. Test cancellation and stale state.
 3. Exercise the real installed panes at laptop size, including a result-informed bounded conversation with controlled replies. Record operator actions, waiting, unnecessary clarifications, corrections and costs. Measure the licensed sensor separately from the indicator. External inference requires an applicable approval.
 
+The installed sensor delivery, cancellation and intervening-edit refusal have passed. The button and direct typed request produced the same whole-board candidate. The current queue is to verify laptop interaction, then qualify a board question followed by an explicit request to preview the suggested operation. Keep offline interpretation and live-provider performance separately attributed. [Installed result](evidence/native-auto-route-sensor-001.json)
+
 ## Native footprint transfer and constrained placement
 
 The December 5 objective starts from installed edition `bc1fa41031a0` at checkpoint `09ede6690`. Carry one task through the real schematic and PCB panes. Keep the earlier routed practice project, the live Haiku study and the refused cases intact. Use the following development exercises, fixed before implementation. Dimensions are in millimetres and apply only to the exercises.
