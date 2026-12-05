@@ -48,8 +48,11 @@ inline std::optional<wxString> WithheldMessageDraft( const wxString& text )
     return kept;
 }
 
-inline bool ConfirmAssistantData( wxWindow& owner, bool controlled, const wxString& profile, const wxString& disclosure,
-                                  std::string& key, bool& retain )
+enum class ASSISTANT_CONSENT { SEND, CANCELLED, EXPIRED };
+
+inline ASSISTANT_CONSENT ConfirmAssistantData( wxWindow& owner, bool controlled,
+                                               const wxString& profile, const wxString& disclosure,
+                                               std::string& key, bool& retain )
 {
     wxDialog dialog( &owner, wxID_ANY, controlled ? wxS( "Controlled reply · offline" )
                                                   : wxS( "Ask the assistant · review data and cost" ) );
@@ -72,7 +75,7 @@ inline bool ConfirmAssistantData( wxWindow& owner, bool controlled, const wxStri
     {
         if( key.empty() )
         {
-            line( wxS( "Dedicated project API key" ) );
+            line( wxS( "Dedicated project API key · private entry closes after 90 seconds" ) );
             field = new wxTextCtrl( &dialog, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxTE_PASSWORD );
             field->SetName( wxS( "Private API credential" ) );
             layout->Add( field, 0, wxEXPAND | wxLEFT | wxRIGHT, pad );
@@ -93,9 +96,12 @@ inline bool ConfirmAssistantData( wxWindow& owner, bool controlled, const wxStri
     }
     dialog.SetSizerAndFit( layout );
     wxTimer expiry( &dialog );
-    dialog.Bind( wxEVT_TIMER, [&dialog]( wxTimerEvent& ){ if( dialog.IsModal() ) dialog.EndModal( wxID_CANCEL ); }, expiry.GetId() );
+    dialog.Bind( wxEVT_TIMER, [&dialog]( wxTimerEvent& ){
+        if( dialog.IsModal() ) dialog.EndModal( wxID_ABORT );
+    }, expiry.GetId() );
     expiry.StartOnce( 90000 );
-    const bool confirmed = dialog.ShowModal() == wxID_OK;
+    const int result = dialog.ShowModal();
+    const bool confirmed = result == wxID_OK;
     expiry.Stop();
     retain = confirmed && keep && keep->GetValue();
     if( field )
@@ -104,7 +110,10 @@ inline bool ConfirmAssistantData( wxWindow& owner, bool controlled, const wxStri
             key = field->GetValue().ToStdString( wxConvUTF8 );
         field->ChangeValue( wxEmptyString );
     }
-    return confirmed && ( controlled || ( key.size() >= 8 && key.size() <= 4096 ) );
+    if( result == wxID_ABORT ) return ASSISTANT_CONSENT::EXPIRED;
+    if( confirmed && ( controlled || ( key.size() >= 8 && key.size() <= 4096 ) ) )
+        return ASSISTANT_CONSENT::SEND;
+    return ASSISTANT_CONSENT::CANCELLED;
 }
 
 struct INDICATOR_INPUTS

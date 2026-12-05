@@ -1,0 +1,16 @@
+{
+  "change": "Keep the existing timer, consent and draft restoration. On timeout, distinguish expiry and show how to prepare a fresh review from the retained draft.",
+  "created_jobs": 0,
+  "decisions": [
+    "explicit Cancel",
+    "timed expiry",
+    "empty private confirmation",
+    "controlled affirmative confirmation"
+  ],
+  "observed": "The installed private entry closed after its 90-second timer. Its cancellation label made an expiry look like an explicit Cancel. No send job or ledger was created.",
+  "paid_requests": 0,
+  "stored_new_credentials": 0,
+  "tested": "Native wx widget on the prepared Mac with network denied and modal answers intercepted in a separate process. Actual installed expiry observed on edition 038; revised guidance is source/widget evidence and has not been observed in a new installed pane.",
+  "unmodified_reference_edition": "ae756614e6ef85ea70f8b80707498a506fa0c2f7ba4dc34eb6925cc4063ff88a",
+  "widget_seconds": 1.673
+}

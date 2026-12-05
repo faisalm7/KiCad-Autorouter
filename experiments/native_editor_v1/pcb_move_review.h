@@ -2189,10 +2189,16 @@ private:
             const auto preparation = m_prepared;
             bool retain = false;
             const bool reuse = !m_privateKey.empty();
-            if( !ConfirmAssistantData( *this, controlled, m_profileDisclosure, m_disclosure, m_privateKey, retain ) )
+            const auto consent = ConfirmAssistantData( *this, controlled, m_profileDisclosure, m_disclosure,
+                                                       m_privateKey, retain );
+            if( consent != ASSISTANT_CONSENT::SEND )
             {
                 ForgetKey( m_privateKey );
-                Retire( wxS( "Request cancelled" ), wxS( "No request was sent. Your design is unchanged." ), true );
+                if( consent == ASSISTANT_CONSENT::EXPIRED )
+                    Retire( wxS( "Review timed out" ),
+                            wxS( "Your draft is back in the message box. Choose Send to prepare a fresh review when you’re ready." ), true );
+                else
+                    Retire( wxS( "Request cancelled" ), wxS( "No request was sent. Your design is unchanged." ), true );
                 return;
             }
             auto fresh = m_capture( m_command );

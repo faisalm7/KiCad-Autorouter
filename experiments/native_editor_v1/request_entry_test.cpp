@@ -3,6 +3,7 @@
 
 #include <cassert>
 #include <wx/frame.h>
+#include <wx/modalhook.h>
 
 using namespace COPPERPATH_NATIVE;
 
@@ -12,6 +13,13 @@ public:
     bool OnInit() override { return true; }
 };
 wxIMPLEMENT_APP_NO_MAIN( ENTRY_TEST_APP );
+
+class CONSENT_REPLY : public wxModalDialogHook
+{
+public:
+    int result = wxID_CANCEL;
+    int Enter( wxDialog* ) override { return result; }
+};
 
 static void Press( wxWindow& control, wxEventType event )
 {
@@ -35,6 +43,23 @@ int main( int argc, char** argv )
 
     {
         wxFrame frame( nullptr, wxID_ANY, "Private synthetic entry test" );
+        {
+            // Exercise the real consent dialog's return handling without opening a private entry window.
+            CONSENT_REPLY reply;
+            reply.Register();
+            std::string key;
+            bool keep = true;
+            auto response = [&]( bool controlled ){
+                return ConfirmAssistantData( frame, controlled, "Example profile", "Owned example",
+                                              key, keep );
+            };
+            assert( response( false ) == ASSISTANT_CONSENT::CANCELLED && !keep && key.empty() );
+            reply.result = wxID_ABORT;
+            assert( response( false ) == ASSISTANT_CONSENT::EXPIRED && !keep && key.empty() );
+            reply.result = wxID_OK;
+            assert( response( false ) == ASSISTANT_CONSENT::CANCELLED && !keep && key.empty() );
+            assert( response( true ) == ASSISTANT_CONSENT::SEND && !keep && key.empty() );
+        }
         std::vector<std::string> captures;
         PCB_MOVE_REVIEW pane( frame, [&]( const std::string& command ) -> std::optional<PCB_CAPTURE> {
             captures.push_back( command );
