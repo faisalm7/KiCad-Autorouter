@@ -1,0 +1,77 @@
+{
+  "cases": {
+    "missing_native_netlist": "source regression refused",
+    "mixed_unnamed_and_foreign_project": "source regression refused",
+    "wrong_root_uuid": "source regression refused"
+  },
+  "changed_workers": [
+    "experiments/native_editor_v1/installed_entry.py",
+    "experiments/native_editor_v1/schematic_indicator.py"
+  ],
+  "correction": "Reuse the qualified read-only project-instance and stock-power checks when a KiCad 9 root sheet has an unnamed instance. Verify all root UUID paths, exact references and units, footprint and pad identities, and the full net-to-pin mapping from the stock 10.0.8 exporter. Mixed project names, wrong root paths and unsupported or changed power definitions are refused.",
+  "current_practice_project": {
+    "reopened_verified": true,
+    "saved_board_sha256": "fd00cc8ec90c359220a03af563335f8e5f02941520c41770ad12bd18f70106c3",
+    "scope": "Original hosted schematic with its separately routed fixed practice PCB. The route worker and native editor binaries match the full native delivery, Undo/Redo, cancellation and stale-selection controls. The final normal app switched to that PCB and read the saved return net.",
+    "source_intact": true,
+    "stock_netlist_seconds": 0.613,
+    "visible_net_reading": "/RETURN has 2 pads, 5 straight segments, 0 arcs and 0 vias. Drawn track width is 0.30 mm on F.Cu."
+  },
+  "final_edition": "bc1fa41031a0d471036ebdcdfbd8450bdb2de1f13ea9a678e26d990a040e1806",
+  "frozen_haiku_edition_unchanged": true,
+  "installed": {
+    "actions": "Open saved schematic, Open PCB, zoom to board objects, select front copper, select J1 signal pad, Net details. Time includes test coordination. No physical engineer measured.",
+    "credentials": 0,
+    "engineering_route_attempts": 0,
+    "legacy_3d_reminder": "The PCB pane reported four preserved legacy 3D model references. Review before 3D export.",
+    "manual_design_corrections": 0,
+    "model_cost_usd": 0,
+    "native_schematic_export_sha256": "cfb0350d7a93722a0207918248ee31f2d1f73f11704f383275234ce749784ee8",
+    "net_details_seconds": 0.922,
+    "nets": 3,
+    "observed_actions": 6,
+    "outcome": "verified installed saved handoff and selected signal pad inspection",
+    "pad_nets_checked": 10,
+    "paid_requests": 0,
+    "pane_reading": "/SIG has 3 pads, 9 straight segments, 0 arcs and 0 vias. Drawn track width is 0.30 mm on F.Cu.",
+    "physical_footprints": 4,
+    "qualified_scope_sha256": "59b6fae201201cf49d8849a90d621c33e75e96c526662cbeae0a11e406556ad8",
+    "seconds_from_open_to_reading": 32.796,
+    "seconds_to_sheet_pane": 5.127,
+    "selected": "J1 pad on /SIG",
+    "source_intact": true,
+    "stock_netlist_seconds": 0.69,
+    "verified_global_power": [
+      "power:GND",
+      "power:VDD"
+    ]
+  },
+  "original_native_pcb_and_schematic_modules": {
+    "eeschema": "981ef467e6383f6347f942b0c17c869379772de5b75f8a457e19ead9e666d584",
+    "pcbnew": "e40156bf863db5a1212f86043a73d8f1d69b61e853900ff06b63628cd4475be4"
+  },
+  "previous": {
+    "edition": "fee1d324904d331d0d28229e293f9a72e9996adcb14ee18e1f51db7d4f2bc00b",
+    "message": "Copperpath could not verify this board against the saved symbol instances and pads. Use Update PCB from Schematic in KiCad\u2019s project manager and review the assignments.",
+    "outcome": "installed handoff refused",
+    "reason": "Every symbol declares the same unnamed legacy project block. The original named-project join refused before netlist export. Two stock global power symbols also need verified inspection semantics.",
+    "route_attempts": 0,
+    "seconds_to_observed_refusal": 6.735,
+    "source_intact": true
+  },
+  "reproduction": "Open the saved D18BS20.kicad_sch from the pinned licensed revision in the normal Mac app. Choose Open PCB. Fit the board, select F.Cu and J1 pad 2, then Net details. Compare the saved input hashes before and after. Keep the practice project and its original rules separate.",
+  "scope": "Read-only installed handoff and selected J1 signal pad on an unchanged, previously studied DS18B20 board. This is additional handoff coverage. No new routing, placement or human usability result.",
+  "source": {
+    "commit": "c5420f538a77e0af03974031a5ee1c36a5b5e0a1",
+    "creator_notice_sha256": "c50d1cad5fe162059fd15a455b39712460ad04977de4962d37cc269257ac7a5e",
+    "license": "MIT as declared in creator README; no CAD redistribution",
+    "repository": "ampnics/DS18B20",
+    "sha256": {
+      "D18BS20.kicad_pcb": "2ce74b0cfa4863e15ff282ed6e77d628bd3f13756886fdd133cd20c5e7404f13",
+      "D18BS20.kicad_prl": "4c5470c0b19738593564947670c111aca22badbc28229ba0e38ceb5262fb8dbe",
+      "D18BS20.kicad_pro": "e6343efeaf6ee42a2d6f6a78b06780d6d1855271be9b4eaed0121bdc70a53924",
+      "D18BS20.kicad_sch": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a"
+    }
+  },
+  "source_checkpoint": "0c68c12141897d47d61ad201774a489320d988ce"
+}

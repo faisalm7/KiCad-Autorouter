@@ -18,6 +18,8 @@ Open the saved root schematic. In the Copperpath pane, **Open PCB** switches to 
 
 If the part names match but their schematic instances differ, review the update on a separate project copy. In the indicator exercise, KiCad's **Re-link footprints to schematic symbols based on their reference designators** preview named exactly J1, R1 and D1. Replacing footprints or updating their fields was unnecessary. Stock KiCad preserved the physical layout and also wrote 37 default settings to the project file. The checked example retained the original project settings when taking forward the reviewed PCB. [What changed during relinking](../evidence/native-practice-delivery-001.json)
 
+For a KiCad 9 flat sheet with one unnamed project entry on every symbol, Copperpath can verify the root UUID and the pin connections directly. The tested DS18B20 project contains stock GND and VDD symbols. Open its root sheet, choose **Open PCB**, select J1 pad 2 on front copper, then choose **Net details** to inspect the existing signal. [Verified Mac edition and example](../evidence/native-legacy-schematic-handoff-001.json)
+
 In the PCB Editor, select a pad on the net you intend to finish. **Finish gaps** checks the open board and draws the proposed copper. **Show findings** explains what KiCad checked and any warnings it kept. **Apply copper** adds the reviewed tracks as one native Undo step. Save a separate project copy to keep the original. A short detour around existing tracks is available for a single outer-layer pad-to-pad gap on a rectangular board, subject to the actual board rules and clearance checks. This action keeps the footprints fixed.
 
 ## Use the conversation
