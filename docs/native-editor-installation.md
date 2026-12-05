@@ -12,11 +12,17 @@ On a PCB, select the visible front-silkscreen reference on an unlocked, unrotate
 
 Copperpath keeps one editor per Finder session. If you open a second project, the app tells you to return to the first editor, save the work you want and close its window. A checked proposal remains bound to its original document. [Installed handoff](../evidence/installed-native-finder-handoff-001.json)
 
+### From a reviewed sheet to its PCB
+
+Open the saved root schematic. In the Copperpath pane, **Open PCB** switches to the board in the same project after checking its saved footprint assignments, symbol instances and pad numbers. If you have an unsent message, an open preview or unsaved sheet changes, the pane keeps the sheet open and explains what to finish. For a new or changed circuit that still needs footprints transferred, open the project in KiCad’s project manager, use **Update PCB from Schematic** and review the proposed assignments.
+
+In the PCB Editor, select a pad on the net you intend to finish. **Finish gaps** checks the open board and draws the proposed copper. **Show findings** explains what KiCad checked and any warnings it kept. **Apply copper** adds the reviewed tracks as one native Undo step. Save a separate project copy to keep the original. A short detour around existing tracks is available for a single outer-layer pad-to-pad gap on a rectangular board, subject to the actual board rules and clearance checks. This action keeps the footprints fixed.
+
 ## Use the conversation
 
 A saved schematic opens with its drawing fitted beside the conversation. Use **View → Zoom to Fit** to see the full page, or **View → Zoom to All Objects** to return to the circuit.
 
-For a hosted request, enable **Ask AI**, choose your provider's model, type the request and choose **Send**. Copperpath prepares a local data review. When you have your key ready, choose **Review request…** in the right pane. The dialog shows the data, model and maximum cost. Enter your key there and choose **Send one request** to contact the provider. Private entry closes after 90 seconds. If it closes before you send, your draft returns to the editor. Choose **Send** to prepare it again. Each follow-up has its own review, including when you choose to keep the key in memory.
+For a hosted request, enable **Ask AI**, choose a model, type the request and choose **Send**. Open **Review request…** in the right pane to see the data, model and maximum cost. You can read this disclosure with the key field empty. Once you begin entering your key, choose **Send one request** within 90 seconds. Each follow-up has its own review. If you cancel or time out, your draft returns to the editor. Choose **Send** to prepare a fresh review when ready. Earlier study editions start the timer as soon as the dialog opens. [Private entry and optional follow-up memory](native-credential-session.md)
 
 In the Schematic Editor, select the body of a standard two-pin resistor and choose **Resistor details**. The reply gives the marking on the open sheet, including an unsaved change, and identifies the component pins connected to each end. On a partly wired sheet, Copperpath can identify an unwired pin when the stock netlist and KiCad’s electrical rules agree on that exact pin. **Show findings** gives the supporting details. Changing the selection or editing the sheet marks the previous reading as earlier. [Installed unfinished-sheet example](../evidence/native-partial-resistor-057.json)
 

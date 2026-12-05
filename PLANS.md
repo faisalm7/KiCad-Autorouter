@@ -1,6 +1,15 @@
 # Current product plan
 
-## Current native provider milestone
+## Ordinary Mac schematic-to-PCB delivery
+
+1. Keep ordinary controls available with AI off. Haiku is the provisional opt-in interpreter for the verified indicator tasks. Its completed native delivery stands. The older Sol pilot is archived with its original edition, results and spending records. This board workflow requires zero model requests.
+2. Reconcile the normal app, qualification app, validators, libraries and workers. On the fixed three-part practice project, verify all symbol instances, footprint assignments and six pad connections before switching from the reviewed schematic to its saved PCB. Leave unsaved work and drafts intact.
+3. Use the actual native PCB pane and canvas to close the three selected gaps. Check the obstacle detour, cancellation, stale preview, explicit application, Undo/Redo and separate saved output. Record the inherited findings, waiting, operator actions and corrections. The specified rectangle and connector position belong only to the exercise.
+4. Improve the ordinary private request review while retaining explicit data, cost and editing choices. Keep persistent Keychain storage a separate owner decision. Once this journey passes, advance native board handoff on an ordinary licensed design and constrained placement where physical requirements are known. Windows, independent installation and human electrical review retain their own gates.
+
+## Historical model studies and pilot instructions
+
+The following entries retain the order, decisions and budgets at the time of each study. Earlier pending model pilots and mechanical-input holds do not govern the current fixed-board exercise.
 
 1. Edition `ae756614e6ef` has two installed deliveries for the same circuit. Ordinary controls and a controlled two-turn conversation each reached a checked preview, explicit Apply, native Undo/Redo and independent saved-project readback. The model study uses the same verified 43-file edition, bundled Python 3.11.9 and signed native editors. [Installed journeys](evidence/native-provider-002-installed-revision.json)
 2. The hosted comparison closed after 16 attempts at $0.0472949. Haiku and Sonnet each verified four of six workflows. Sol's model lookup returned HTTP 403, and Opus ran only the difficult subset. The frozen selector admitted no profile to the editor demonstration. The on-device run verified four of six workflows. [Hosted outcome](evidence/native-provider-002-hosted-outcome.json) · [On-device outcome](evidence/native-on-device-evaluation-002-corrected.json)
@@ -32,7 +41,7 @@ The first installed trial exposed an unnecessary question about a preserved rail
 
 The installed ordinary form retained the 4.75–5.25 V supply after a bad controlled quote. One operator edit set the 1.80 mA ceiling. Stock readback verified all seven nets and fourteen terminals in the separate project. [Recovery result](evidence/native-checked-current-revision-040.json)
 
-## Native assistant and indicator acceptance
+## Historical native assistant and indicator acceptance
 
 **Current order.** The installed schematic conversation can return directly from a PCB question to a fresh circuit preview. The owned example passed native application and Undo. A changed source stopped the action, and a conflicting PCB lock withheld first-board guidance while the schematic remained usable. The remaining native AI milestone requires the pending decision on the frozen two-turn indicator pilot. On consent, verify the blank sheet and first packet in the installed pane, observe both actual model choices, and check the revised calculation, approval, native history and saved output. The original physical board still needs an outline and connector position. On the occupied fixture, J1–J6 reference two custom symbol libraries and two footprint identifiers without a library name. Their unresolved assignments still hold PCB transfer. [Native acceptance evidence](evidence/native-assistant-circuit-001.json)
 

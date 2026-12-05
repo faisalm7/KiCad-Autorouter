@@ -2,6 +2,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <set>
@@ -97,19 +98,25 @@ struct ROUTE_SEGMENT
 
 struct ROUTE
 {
+    static constexpr std::size_t MAX_SEGMENTS = 5;
     std::string selection, net;
     std::vector<ROUTE_SEGMENT> segments;
 
     bool IsAdditiveCopper() const
     {
-        if( selection.empty() || net.empty() || segments.empty() || segments.size() > 2 )
+        if( selection.empty() || net.empty() || segments.empty() || segments.size() > MAX_SEGMENTS )
             return false;
         std::set<std::string> ids;
+        std::set<std::array<int, 2>> vertices{ segments.front().start };
+        auto previous = segments.front().start;
         for( const auto& s : segments )
         {
             if( s.uuid.size() != 36 || s.uuid == selection || !ids.insert( s.uuid ).second
-                || ( s.layer != "F.Cu" && s.layer != "B.Cu" ) || s.width <= 0 || s.start == s.end )
+                || ( s.layer != "F.Cu" && s.layer != "B.Cu" ) || s.layer != segments.front().layer
+                || s.width <= 0 || s.width != segments.front().width || s.start != previous
+                || !vertices.insert( s.end ).second )
                 return false;
+            previous = s.end;
         }
         return true;
     }

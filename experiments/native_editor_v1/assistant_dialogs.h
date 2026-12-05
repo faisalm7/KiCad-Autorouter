@@ -2,6 +2,7 @@
 #pragma once
 
 #include <algorithm>
+#include <chrono>
 #include <optional>
 #include <regex>
 #include <string>
@@ -50,10 +51,35 @@ inline std::optional<wxString> WithheldMessageDraft( const wxString& text )
 
 enum class ASSISTANT_CONSENT { SEND, CANCELLED, EXPIRED };
 
+struct PRIVATE_ENTRY_LIMIT
+{
+    using CLOCK = std::chrono::steady_clock;
+    std::optional<CLOCK::time_point> deadline;
+
+    bool Begin( bool hasInput, CLOCK::time_point now, CLOCK::time_point retainedUntil )
+    {
+        if( !hasInput || deadline ) return false;
+        deadline = std::min( now + std::chrono::seconds( 90 ), retainedUntil );
+        return true;
+    }
+
+    bool Expired( CLOCK::time_point now ) const { return deadline && now >= *deadline; }
+};
+
 inline ASSISTANT_CONSENT ConfirmAssistantData( wxWindow& owner, bool controlled,
                                                const wxString& profile, const wxString& disclosure,
-                                               std::string& key, bool& retain )
+                                               std::string& key, bool& retain,
+                                               PRIVATE_ENTRY_LIMIT::CLOCK::time_point retainedUntil )
 {
+    using CLOCK = PRIVATE_ENTRY_LIMIT::CLOCK;
+    retain = false;
+    const bool usingRetainedKey = !controlled && !key.empty();
+    auto expire = [&]{
+        ForgetKey( key );
+        return ASSISTANT_CONSENT::EXPIRED;
+    };
+    if( usingRetainedKey && CLOCK::now() >= retainedUntil )
+        return expire();
     wxDialog dialog( &owner, wxID_ANY, controlled ? wxS( "Controlled reply · offline" )
                                                   : wxS( "Ask the assistant · review data and cost" ) );
     const int pad = dialog.FromDIP( 10 );
@@ -75,7 +101,7 @@ inline ASSISTANT_CONSENT ConfirmAssistantData( wxWindow& owner, bool controlled,
     {
         if( key.empty() )
         {
-            line( wxS( "Dedicated project API key · private entry closes after 90 seconds" ) );
+            line( wxS( "Project API key · the 90-second timer starts when you begin entering your key." ) );
             field = new wxTextCtrl( &dialog, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxTE_PASSWORD );
             field->SetName( wxS( "Private API credential" ) );
             layout->Add( field, 0, wxEXPAND | wxLEFT | wxRIGHT, pad );
@@ -83,36 +109,57 @@ inline ASSISTANT_CONSENT ConfirmAssistantData( wxWindow& owner, bool controlled,
             layout->Add( keep, 0, wxALL, pad );
         }
         else
-            line( wxS( "Using the key you kept for this follow-up." ) );
+            line( wxS( "Using the key you kept for this follow-up. Review the data and cost before sending." ) );
     }
     auto* buttons = dialog.CreateSeparatedButtonSizer( wxOK | wxCANCEL );
     layout->Add( buttons, 0, wxEXPAND | wxALL, pad );
     auto* send = static_cast<wxButton*>( dialog.FindWindow( wxID_OK ) );
     send->SetLabel( controlled ? wxS( "Use controlled reply" ) : wxS( "Send one request" ) );
-    if( field )
-    {
-        send->Disable();
-        field->Bind( wxEVT_TEXT, [field,send]( wxCommandEvent& ){ send->Enable( field->GetLineLength( 0 ) >= 8 ); } );
-    }
     dialog.SetSizerAndFit( layout );
+    PRIVATE_ENTRY_LIMIT limit;
     wxTimer expiry( &dialog );
     dialog.Bind( wxEVT_TIMER, [&dialog]( wxTimerEvent& ){
         if( dialog.IsModal() ) dialog.EndModal( wxID_ABORT );
     }, expiry.GetId() );
-    expiry.StartOnce( 90000 );
+    auto arm = [&]( bool hasInput ){
+        const auto now = CLOCK::now();
+        if( !limit.Begin( hasInput, now, usingRetainedKey ? retainedUntil : CLOCK::time_point::max() ) )
+            return true;
+        const auto delay = std::chrono::ceil<std::chrono::milliseconds>( *limit.deadline - now );
+        return delay.count() > 0 && expiry.StartOnce( static_cast<int>( delay.count() ) );
+    };
+    if( field )
+    {
+        send->Disable();
+        field->Bind( wxEVT_TEXT, [&]( wxCommandEvent& ){
+            const long length = field->GetLineLength( 0 );
+            if( !arm( length > 0 ) )
+            {
+                dialog.EndModal( wxID_ABORT );
+                return;
+            }
+            send->Enable( length >= 8 && length <= 4096 );
+        } );
+    }
+    else if( !arm( true ) ) return expire();
     const int result = dialog.ShowModal();
-    const bool confirmed = result == wxID_OK;
     expiry.Stop();
-    retain = confirmed && keep && keep->GetValue();
+    const bool expired = result == wxID_ABORT
+            || ( result == wxID_OK && ( limit.Expired( CLOCK::now() ) || ( usingRetainedKey && key.empty() ) ) );
+    const bool confirmed = result == wxID_OK && !expired;
     if( field )
     {
         if( confirmed )
             key = field->GetValue().ToStdString( wxConvUTF8 );
         field->ChangeValue( wxEmptyString );
     }
-    if( result == wxID_ABORT ) return ASSISTANT_CONSENT::EXPIRED;
+    if( expired ) return expire();
     if( confirmed && ( controlled || ( key.size() >= 8 && key.size() <= 4096 ) ) )
+    {
+        retain = keep && keep->GetValue();
         return ASSISTANT_CONSENT::SEND;
+    }
+    ForgetKey( key );
     return ASSISTANT_CONSENT::CANCELLED;
 }
 

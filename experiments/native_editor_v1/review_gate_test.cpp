@@ -102,4 +102,34 @@ int main()
     duplicate.segments.push_back( copper.segments.front() );
     ticket = review.Begin( net );
     assert( !review.Receive( ticket, net, duplicate ) && !review.ApproveEdit( net ) );
+
+    auto detour = copper;
+    for( int i = 1; i < 5; ++i )
+    {
+        auto next = detour.segments.back();
+        next.uuid.back() = char( '0' + i );
+        next.start = next.end;
+        next.end[i % 2] += 1000000;
+        detour.segments.push_back( next );
+    }
+    ticket = review.Begin( net );
+    assert( review.Receive( ticket, net, detour ) && review.ApproveEdit( net ) );
+    auto broken = detour;
+    ++broken.segments[2].start[0];
+    assert( !broken.IsAdditiveCopper() );
+    broken = detour;
+    broken.segments[2].layer = "B.Cu";
+    assert( !broken.IsAdditiveCopper() );
+    broken = detour;
+    ++broken.segments[1].width;
+    assert( !broken.IsAdditiveCopper() );
+    broken = detour;
+    broken.segments.back().end = broken.segments.front().start;
+    assert( !broken.IsAdditiveCopper() );
+    auto extra = detour.segments.back();
+    extra.start = extra.end;
+    extra.end[0] += 500000;
+    extra.uuid.back() = '5';
+    detour.segments.push_back( extra );
+    assert( !detour.IsAdditiveCopper() );
 }

@@ -2,6 +2,7 @@
 #include "pcb_move_review.h"
 
 #include <cassert>
+#include <functional>
 #include <wx/frame.h>
 #include <wx/modalhook.h>
 
@@ -18,7 +19,12 @@ class CONSENT_REPLY : public wxModalDialogHook
 {
 public:
     int result = wxID_CANCEL;
-    int Enter( wxDialog* ) override { return result; }
+    std::function<void()> duringReview;
+    int Enter( wxDialog* ) override
+    {
+        if( duringReview ) duringReview();
+        return result;
+    }
 };
 
 static void Press( wxWindow& control, wxEventType event )
@@ -45,13 +51,25 @@ int main( int argc, char** argv )
         wxFrame frame( nullptr, wxID_ANY, "Private synthetic entry test" );
         {
             // Exercise the real consent dialog's return handling without opening a private entry window.
+            using CLOCK = PRIVATE_ENTRY_LIMIT::CLOCK;
+            const auto start = CLOCK::now();
+            const auto later = start + std::chrono::minutes( 10 );
+            const auto entryExpires = later + std::chrono::seconds( 90 );
+            PRIVATE_ENTRY_LIMIT entry;
+            assert( !entry.Begin( false, start, CLOCK::time_point::max() ) && !entry.Expired( later ) );
+            assert( entry.Begin( true, later, CLOCK::time_point::max() ) && entry.deadline == entryExpires );
+            assert( !entry.Begin( false, later, CLOCK::time_point::max() ) );
+            assert( !entry.Begin( true, entryExpires, CLOCK::time_point::max() ) && entry.Expired( entryExpires ) );
+            PRIVATE_ENTRY_LIMIT followup;
+            const auto earlierExpiry = start + std::chrono::seconds( 2 );
+            assert( followup.Begin( true, start, earlierExpiry ) && followup.deadline == earlierExpiry );
             CONSENT_REPLY reply;
             reply.Register();
             std::string key;
             bool keep = true;
-            auto response = [&]( bool controlled ){
+            auto response = [&]( bool controlled, CLOCK::time_point retainedUntil = CLOCK::time_point{} ){
                 return ConfirmAssistantData( frame, controlled, "Example profile", "Owned example",
-                                              key, keep );
+                                              key, keep, retainedUntil );
             };
             assert( response( false ) == ASSISTANT_CONSENT::CANCELLED && !keep && key.empty() );
             reply.result = wxID_ABORT;
@@ -59,6 +77,12 @@ int main( int argc, char** argv )
             reply.result = wxID_OK;
             assert( response( false ) == ASSISTANT_CONSENT::CANCELLED && !keep && key.empty() );
             assert( response( true ) == ASSISTANT_CONSENT::SEND && !keep && key.empty() );
+            key.assign( 12, 'x' ); // Owned synthetic bytes, never sent to a worker.
+            assert( response( false, start ) == ASSISTANT_CONSENT::EXPIRED && !keep && key.empty() );
+            key.assign( 12, 'x' );
+            assert( response( false, later ) == ASSISTANT_CONSENT::SEND && !keep );
+            reply.duringReview = [&]{ ForgetKey( key ); };
+            assert( response( false, later ) == ASSISTANT_CONSENT::EXPIRED && !keep && key.empty() );
         }
         std::vector<std::string> captures;
         PCB_MOVE_REVIEW pane( frame, [&]( const std::string& command ) -> std::optional<PCB_CAPTURE> {

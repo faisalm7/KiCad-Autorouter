@@ -326,7 +326,7 @@ public:
                 m_model = new wxChoice( this, wxID_ANY );
                 for( const auto* id : { "gpt-6.1-sol", "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5" } )
                     m_model->Append( wxString::FromUTF8( id ) );
-                m_model->SetSelection( 0 );
+                m_model->SetStringSelection( wxS( "claude-haiku-5-5" ) );
                 m_model->SetName( wxS( "Assistant model" ) );
                 m_model->SetToolTip( wxS( "Choose once for this conversation. Review the provider, data and cost before each request." ) );
                 compose->Add( m_model, 0, wxEXPAND | wxTOP, FromDIP( 3 ) );
@@ -484,6 +484,11 @@ public:
     }
 
     ~PCB_MOVE_REVIEW() override { Stop(); }
+
+    bool HasPendingWork() const
+    {
+        return m_pid || m_planVisible || !m_request->GetValue().empty();
+    }
 
     void SetContext( const wxString& project, const wxString& selected, const wxString& routeNet = {},
                      bool resistor = false, bool movableSchematicReference = false )
@@ -2188,9 +2193,11 @@ private:
             const auto ticket = m_ticket;
             const auto preparation = m_prepared;
             bool retain = false;
+            if( !m_privateKey.empty() && std::chrono::steady_clock::now() >= m_keyExpires )
+                ForgetKey( m_privateKey );
             const bool reuse = !m_privateKey.empty();
             const auto consent = ConfirmAssistantData( *this, controlled, m_profileDisclosure, m_disclosure,
-                                                       m_privateKey, retain );
+                                                       m_privateKey, retain, m_keyExpires );
             if( consent != ASSISTANT_CONSENT::SEND )
             {
                 ForgetKey( m_privateKey );
@@ -2206,8 +2213,6 @@ private:
                 || !m_gate.IsCurrent( ticket, fresh->revision ) )
                 throw std::runtime_error( "expired during review" );
             m_phase = "send";
-            m_planVisible = false;
-            m_thread->SetActions( m_turn, 0 );
             const auto request = AssistantRecord( *fresh );
             if( IsSchematic() && ( request.at( "identity" ) != reviewedIdentity
                 || request.value( "resistor_observation", nlohmann::json( nullptr ) )
@@ -2215,6 +2220,15 @@ private:
                 || ( !reviewedIdentity.contains( "indicator_source_sha256" ) && !fresh->selectedResistor.empty()
                      && m_assistantSheet != IndicatorSourceHash( *fresh ) ) ) )
                 throw std::runtime_error( "the schematic changed during consent" );
+            if( !controlled && ( m_privateKey.empty() || ( reuse && std::chrono::steady_clock::now() >= m_keyExpires ) ) )
+            {
+                ForgetKey( m_privateKey );
+                Retire( wxS( "Private entry expired" ),
+                        wxS( "Your draft is back in the message box. Choose Send for a fresh review." ), true );
+                return;
+            }
+            m_planVisible = false;
+            m_thread->SetActions( m_turn, 0 );
             Dispatch( *fresh, request.dump(), controlled ? nullptr : &m_privateKey );
             m_prepared = nullptr;
             if( retain && !reuse && m_pid ) m_keyExpires = std::chrono::steady_clock::now() + std::chrono::minutes( 5 );
@@ -2588,7 +2602,7 @@ private:
         if( context.value( "required_copper", nlohmann::json::object() ) != m_requiredCopper )
             throw std::runtime_error( "the requested copper dimensions changed" );
         const auto& segments = action.at( "segments" );
-        if( !segments.is_array() || segments.empty() || segments.size() > 2 )
+        if( !segments.is_array() || segments.empty() || segments.size() > ROUTE::MAX_SEGMENTS )
             throw std::runtime_error( "no bounded additive route" );
         for( const auto& segment : segments )
         {

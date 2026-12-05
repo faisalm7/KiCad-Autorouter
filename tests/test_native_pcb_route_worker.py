@@ -168,8 +168,70 @@ class NativeRoutePolicy(unittest.TestCase):
         with self.assertRaisesRegex(route.REFUSE, 'board error or a mismatch'):
             self.run_check()
 
-    def refusal_job(self, *, change_report=None):
+    def pad_gap_with_barrier(self, *, spans_board):
+        self.footprint = (f'(footprint "Test:R" (layer "F.Cu") (uuid "{uid(1)}") (at 1 4) '
+                          f'(pad "1" smd rect (at 0 0) (size 0.5 0.6) (layers "F.Cu") '
+                          f'(net "/signal") (uuid "{uid(2)}"))) '
+                          f'(footprint "Test:R" (layer "F.Cu") (uuid "{uid(8)}") (at 7 4) '
+                          f'(pad "1" smd rect (at 0 0) (size 0.5 0.6) (layers "F.Cu") '
+                          f'(net "/signal") (uuid "{uid(9)}")))')
+        y1, y2 = (0.55, 7.45) if spans_board else (2, 6)
+        self.copper = ' '.join((line(6, (4, y1), (4, y2), '"other"'),
+                                line(7, (10, 1), (10, 2), '"other"'),
+                                '(gr_rect (start 0 0) (end 12 8) (layer "Edge.Cuts"))'))
+        self.project['board']['design_settings']['rules'].update(min_copper_edge_clearance=0.3,
+                                                                 min_hole_clearance=0.25)
+        self.gap = pair(2, 9, (1, 4), (7, 4))
+        self.unrelated = pair(6, 7, (4, y1), (10, 1))
+        self.source.update(unconnected_items=[self.gap, self.unrelated], violations=[self.old], warnings=1)
+        self.after.update(unconnected_items=[self.unrelated], violations=[self.old], warnings=1)
+        self.prepare()
+        self.context['from_iu'] = point(1, 4)
+
+    def test_foreign_copper_crossing_gets_one_bounded_detour(self):
+        self.pad_gap_with_barrier(spans_board=False)
+        self.copper += ' (setup (stackup (layer "F.Cu" (type "copper")) (layer "B.Cu" (type "copper"))))'
+        self.prepare()
+        self.context['from_iu'] = point(1, 4)
+        self.context['required_copper'] = {'width_nm': 200_000, 'layer': 'F.Cu'}
+        result = self.run_check()
+        path = result['action']['segments']
+        self.assertEqual(len(path), 5)
+        self.assertEqual((path[0]['start'], path[-1]['end']), (point(1, 4), point(7, 4)))
+        self.assertTrue(all(a['end'] == b['start'] for a, b in zip(path, path[1:])))
+        self.assertTrue(all((s['width'], s['layer']) == (200_000, 'F.Cu') for s in path))
+        self.assertEqual(result['plan']['direct_path_obstruction']['crossed_track_ids'], [uid(6)])
+        legacy, = result['plan']['direct_path_obstruction']['direct_segments']
+        self.assertEqual((legacy['start'], legacy['end']), (point(1, 4), point(7, 4)))
+        self.assertIn('direct path crosses', result['findings']['details'])
+        before = sexpr.parse(result['before'].decode())
+        after = sexpr.parse(result['candidate'].decode())
+        self.assertEqual(before, after[:-len(path)])
+
+        # Declaring another width does not grant the detour a different width.
+        self.context['required_copper']['width_nm'] = 100_000
+        with self.assertRaisesRegex(route.REFUSE, 'You requested 0.1 mm'):
+            self.run_check()
+
+    def test_no_corridor_cutout_or_other_layer_never_manufactures_a_detour(self):
+        for label in ('full barrier', 'edge cutout', 'opposite copper', 'uncaptured copper shape'):
+            with self.subTest(case=label):
+                self.pad_gap_with_barrier(spans_board=label == 'full barrier')
+                if label == 'edge cutout':
+                    self.copper += ' (gr_circle (center 4 1) (end 5 1) (layer "Edge.Cuts"))'
+                elif label == 'opposite copper':
+                    self.copper = self.copper.replace('"F.Cu"', '"B.Cu"')
+                elif label == 'uncaptured copper shape':
+                    self.copper += ' (gr_text "art" (at 6 6) (layer "F.Cu"))'
+                self.prepare()
+                self.context['from_iu'] = point(1, 4)
+                result = self.run_check()
+                self.assertNotIn('direct_path_obstruction', result['plan'])
+                self.assertEqual(len(result['action']['segments']), 1)
+
+    def refusal_job(self, *, change_report=None, previous_edition=False):
         """Exercise the installed publisher with controlled report bytes, without running a CLI."""
+        self.pad_gap_with_barrier(spans_board=not previous_edition)
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         document = root/'Test.kicad_pcb'
         for name, data in {**self.files, document.name: self.saved}.items():
@@ -184,7 +246,11 @@ class NativeRoutePolicy(unittest.TestCase):
         def observe(job, files, name, before, build, *, cli, current):
             stock = {Path(k).name: v for k, v in route.validation.TOOL_PINS.items()}
             observation = dict(tool_sha256=stock)
-            candidate = build(self.source)
+            if previous_edition:
+                with patch.object(route, '_detour', return_value=None):
+                    candidate = build(self.source)
+            else:
+                candidate = build(self.source)
             last = sexpr.parse(candidate.decode())[-1]
             added = sexpr.unquote(sexpr.one(last, 'uuid')[1])
             crossing = dict(pair(5, 6), type='tracks_crossing')
@@ -215,6 +281,12 @@ class NativeRoutePolicy(unittest.TestCase):
         identity = {k: self.context[k] for k in ('document', 'instance', 'revision_sha256', 'saved_sha256', 'operation')}
         identity.update(target=self.context['target_id'], reference=self.context['net'])
         return job, output.getvalue(), identity
+
+    def test_an_old_direct_refusal_remains_inspectable_after_new_planner_can_detour(self):
+        job, status, identity = self.refusal_job(previous_edition=True)
+        facts = route.read_refused_route(job, status.removeprefix('blocked ').strip(), identity, {})
+        self.assertEqual((facts['crossing'], facts['peer_net']), (True, 'other'))
+        self.assertIn('direct_path_obstruction', self.run_check()['plan'])
 
     def test_stock_refusal_receipt_status_and_reconstructed_local_evidence(self):
         job, status, identity = self.refusal_job()

@@ -261,7 +261,34 @@ def project_document(path):
     return board
 
 
-def start(selection=None, *, blank=False, controlled_replies=None, trial_readback=False):
+def pcb_handoff(sheet, source):
+    """Offer the saved board only when its footprint instances and library pads match this root sheet."""
+    from experiments.native_editor_v1 import schematic_indicator as indicator
+    board = sheet.with_suffix('.kicad_pcb')
+    if board.name not in source:
+        return None
+    try:
+        _, _, symbols = indicator._sheet_components(source[sheet.name], sheet)
+        sheet_tree = indicator.fields._tree(source[sheet.name], 'saved schematic', 'kicad_sch')
+        values = {indicator.object_id(part): indicator.fields._properties(part).get('Value')
+                  for part in indicator.sexpr.children(sheet_tree, 'symbol')}
+        tree = indicator.fields._tree(source[board.name], 'saved PCB', 'kicad_pcb')
+        _, _, extra_pads = indicator.hierarchy._board(tree, symbols)
+        if extra_pads:
+            return 'This PCB contains additional pads. Review their assignments in KiCad before switching.'
+        for fp in indicator.sexpr.children(tree, 'footprint'):
+            props = indicator.fields._properties(fp)
+            symbol = symbols[props['Reference']]
+            if (indicator.sexpr.unquote(fp[1]) != symbol['footprint'] or not props.get('Value')
+                    or any(values[unit['uuid']] != props['Value'] for unit in symbol['units'].values())):
+                return f"Review {props['Reference']} in KiCad. Its footprint or value differs between the sheet and PCB."
+    except (ValueError, KeyError, TypeError, IndexError):
+        return ('Copperpath could not verify this board against the saved symbol instances and pads. '
+                'Use Update PCB from Schematic in KiCad’s project manager and review the assignments.')
+    return 'available'
+
+
+def start(selection=None, *, blank=False, controlled_replies=None, trial_readback=False, expected_source=None):
     picked = provenance.canonical(Path(selection)) if selection is not None else None
     original = project_document(picked) if picked is not None else None
     role='eeschema' if original is None or original.suffix=='.kicad_sch' else 'pcbnew'
@@ -278,6 +305,8 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
                 or original.is_relative_to(state/'sessions') or original.is_relative_to(state/'layouts')):
             raise ValueError('Choose a project outside the application and its private editor state.')
         source=worker.schematic_files(original, project_sheet=project_sheet) if role=='eeschema' else worker.source_files(original)
+        if expected_source is not None and source != expected_source:
+            raise ValueError('The saved project changed during the switch. Reopen its schematic and review the current PCB.')
         if any(os.path.lexists(original.with_name('~'+f+'.lck')) for f in source):
             raise ValueError('This project is open in another KiCad editor. Close it there before opening this copy.')
         source_folder=original.parent if role=='eeschema' else None
@@ -293,6 +322,7 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
             document=session/'inspection'/'IndicatorPractice.kicad_sch'
             source=blank_project(document, source[Path(SHEET).with_suffix('.kicad_pro').name])
     session.mkdir(mode=0o700)
+    handoff = None
     with resources.review_lane(session,state/'engineering.lock',lambda:resources.measure(state)):
         if role=='eeschema':
             document.parent.mkdir(mode=0o700)
@@ -300,6 +330,8 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
                 fresh(document.parent/name,data)
             if source_folder and worker.schematic_files(original, project_sheet=project_sheet)!=source:
                 raise ValueError('The original project changed while its working copy was opening.')
+            if source_folder and controlled_replies is None and not trial_readback:
+                handoff = pcb_handoff(original, source)
         support=profile(session,role)
         record=dict(schema=worker.SESSION,editor=role,document=str(document),session=session.name,
                     saved_sha256={k:worker.digest(v) for k,v in source.items()})
@@ -337,6 +369,8 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
             # Keep the original identity with the native publisher. Model context
             # and the engineering worker only receive the private working document.
             env['COPPERPATH_NATIVE_SCHEMATIC_ORIGINAL'] = str(original)
+        if handoff is not None:
+            env['COPPERPATH_NATIVE_PCB_HANDOFF'] = handoff
         # Fit the initial view to the drawing on the exact working sheet.
         # KiCad uses the page for an empty sheet and owns subsequent zoom commands.
         if not blank:
@@ -376,6 +410,14 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
                          layout_saved=layout_saved))
             if status:
                 raise ValueError('The editor stopped unexpectedly. Its session and checked work have been kept.')
+    ticket = session/'open-saved-pcb'
+    if os.path.lexists(ticket):
+        if (handoff != 'available' or not preserved or provenance.read_bytes(ticket, 32) != b'open saved PCB'
+                or provenance.read_bytes(document, worker.MAX_INPUT) != source[document.name]):
+            raise ValueError('The reviewed sheet or saved project changed. Reopen the intended saved project in Copperpath.')
+        # No path, credentials or engineering approval travels from the editor. The
+        # normal PCB entry has its own locks, resource check, checker and session.
+        start(original.with_suffix('.kicad_pcb'), expected_source=source)
 
 
 def main():

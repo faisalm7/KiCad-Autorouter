@@ -199,15 +199,13 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
 
 inline std::shared_ptr<KIGFX::VIEW_OVERLAY> DrawPcbRoute( KIGFX::VIEW& view, const ROUTE& route )
 {
-    if( route.segments.empty() || route.segments.size() > 2 )
+    if( !route.IsAdditiveCopper() )
         return {};
     auto overlay = view.MakeOverlay();
     overlay->SetIsFill( false );
     overlay->SetIsStroke( true );
     for( const auto& segment : route.segments )
     {
-        if( segment.start == segment.end || segment.width <= 0 || ( segment.layer != "F.Cu" && segment.layer != "B.Cu" ) )
-            return {};
         overlay->SetStrokeColor( segment.layer == "F.Cu" ? KIGFX::COLOR4D( 1.0, 0.66, 0.18, 1.0 )
                                                           : KIGFX::COLOR4D( 0.20, 0.84, 1.0, 1.0 ) );
         overlay->Segment( VECTOR2D( segment.start[0], segment.start[1] ),
@@ -246,7 +244,7 @@ inline APPLY_RESULT ApplyPcbRoute( PCB_EDIT_FRAME& frame, const ROUTE& route,
         if( !live || !fresh || !fresh->refusal.empty() || !( fresh->revision == captured.revision )
             || fresh->structuredRequest != captured.structuredRequest || fresh->from != captured.from
             || route.selection != captured.revision.selection || route.net.empty() || route.net != fresh->reference
-            || route.segments.empty() || route.segments.size() > 2 || !Indexed( *live ) )
+            || !route.IsAdditiveCopper() || !Indexed( *live ) )
             return APPLY_RESULT::REFUSED;
 
         net = live->FindNet( wxString::FromUTF8( route.net ) );

@@ -9,6 +9,8 @@
 #include "copperpath_pcb_move_review.h"
 #include "copperpath_dock_layout.h"
 
+#include <eda_base_frame.h>
+#include <wx/msgdlg.h>
 #include <view/view.h>
 #include <view/view_overlay.h>
 #include <wx/aui/aui.h>
@@ -23,6 +25,37 @@
 
 namespace COPPERPATH_NATIVE
 {
+inline bool SavedProjectStillMatches( const wxString& session, const wxString& working )
+{
+    namespace fs = std::filesystem;
+    try
+    {
+        wxString source;
+        if( !wxGetEnv( wxS( "COPPERPATH_NATIVE_SCHEMATIC_ORIGINAL" ), &source ) )
+            return false;
+        fs::path sheet( source.ToStdString() ), inspection( working.ToStdString() );
+        auto record = nlohmann::json::parse( ReadResult( session + wxS( "/session.json" ), 8192 ) );
+        const auto& pins = record.at( "saved_sha256" );
+        if( record.at( "document" ) != inspection.string() || !pins.contains( sheet.filename().string() ) )
+            return false;
+        for( const auto& [name, pin] : pins.items() )
+        {
+            const fs::path member( name );
+            if( member != member.filename() || member.stem() != sheet.stem() )
+                return false;
+            auto matches = [&]( const fs::path& path ){
+                return fs::is_regular_file( fs::symlink_status( path ) ) && fs::canonical( path ) == path
+                    && DigestMatches( ReadResult( wxString::FromUTF8( path.string() ), 512 * 1024 ), pin.get<std::string>() );
+            };
+            if( !matches( sheet.parent_path() / member ) ||
+                ( member.extension() != ".kicad_prl" && !matches( inspection.parent_path() / member ) ) )
+                return false;
+        }
+        return true;
+    }
+    catch( const std::exception& ) { return false; }
+}
+
 struct SELECTION_FACTS
 {
     wxString document;
@@ -82,6 +115,41 @@ public:
         auto* role = new wxStaticText( this, wxID_ANY, sheet ? wxS( "Schematic" ) : wxS( "PCB" ) );
         role->SetFont( role->GetFont().Smaller() );
         header->Add( role, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, pad );
+        wxString handoff;
+        if( sheet && wxGetEnv( wxS( "COPPERPATH_NATIVE_PCB_HANDOFF" ), &handoff ) )
+        {
+            auto* board = new wxButton( this, wxID_ANY, wxS( "Open PCB" ), wxDefaultPosition,
+                                        wxDefaultSize, wxBU_EXACTFIT );
+            board->SetToolTip( wxS( "Continue in the saved PCB linked to this schematic" ) );
+            header->Add( board, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 6 ) );
+            board->Bind( wxEVT_BUTTON, [this, handoff]( wxCommandEvent& ){
+                wxString problem, session;
+                auto* frame = dynamic_cast<EDA_BASE_FRAME*>( GetParent() );
+                if( handoff != wxS( "available" ) )
+                    problem = handoff;
+                else if( !frame || frame->GetCurrentFileName() != m_document || frame->IsContentModified() )
+                    problem = wxS( "Save your schematic changes as a project copy and review its PCB before switching." );
+                else if( m_move && m_move->HasPendingWork() )
+                    problem = wxS( "Finish or discard the current preview and send or clear your draft before switching." );
+                else if( !wxGetEnv( wxS( "COPPERPATH_NATIVE_SESSION" ), &session ) )
+                    problem = wxS( "Reopen the saved project in Copperpath to continue." );
+                else if( !SavedProjectStillMatches( session, m_document ) )
+                    problem = wxS( "The saved project or working copy changed. Keep this sheet open and review the changed files before switching." );
+                if( !problem.empty() )
+                {
+                    wxMessageBox( problem, wxS( "Stay on this schematic" ), wxOK, this );
+                    return;
+                }
+                // KiCad can veto a close. Only a successful clean close requests the next editor.
+                const wxString ticket = session + wxS( "/open-saved-pcb" );
+                if( frame->Close() )
+                {
+                    wxFile file( ticket, wxFile::write_excl );
+                    if( !file.IsOpened() || !file.Write( wxS( "open saved PCB" ) ) || !file.Close() )
+                        wxLogError( wxS( "Could not switch editors. Open the saved PCB in Copperpath." ) );
+                }
+            } );
+        }
         layout->Add( header, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, pad );
 
         if( aInspectOtherBoards )

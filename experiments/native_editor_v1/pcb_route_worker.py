@@ -1,7 +1,7 @@
 """Propose one additive outer-layer connection on the selected net of a live PCB.
 
-The pinned KiCad source report identifies the gap. One direct or one-bend path
-is checked on a detached, complete editor capture with its actual project rules.
+The pinned KiCad source report identifies the gap. A short path or a bounded
+obstacle detour is checked on a detached editor capture with its actual rules.
 The editor independently verifies the delta and owns Apply and Undo.
 """
 from __future__ import annotations
@@ -16,6 +16,7 @@ import re
 import uuid
 
 from autorouter import native_action, netclass, provenance, sexpr
+from autorouter.thermal_geometry import intersects
 from experiments.native_editor_v1 import pcb_label_action as pcb
 from experiments.native_editor_v1 import pcb_label_validation as validation
 
@@ -392,6 +393,10 @@ def _route(source, objects, ids, ctx):
         path.append((a[0] + (run if dx > 0 else -run), a[1] + (run if dy > 0 else -run)))
     path.append(b)
     width, width_source = _route_width(pair, objects, ctx)
+    return gap, _segments(path, width, objects, ids, ctx), width_source
+
+
+def _segments(path, width, objects, ids, ctx):
     segments = []
     for start, end in zip(path, path[1:]):
         for item in objects.values():
@@ -409,7 +414,161 @@ def _route(source, objects, ids, ctx):
         if identity in ids:
             raise REFUSE('A proposed track identity already exists on the board.')
         segments.append(dict(uuid=identity, start=list(start), end=list(end), layer=ctx['layer'], width=width))
-    return gap, segments, width_source
+    return segments
+
+
+def _box(a, b, margin):
+    return (min(a[0], b[0]) - margin, min(a[1], b[1]) - margin,
+            max(a[0], b[0]) + margin, max(a[1], b[1]) + margin)
+
+
+def _touches_box(a, b, box):
+    left, top, right, bottom = box
+    if (max(a[0], b[0]) < left or min(a[0], b[0]) > right
+            or max(a[1], b[1]) < top or min(a[1], b[1]) > bottom):
+        return False
+    if a[0] == b[0] or a[1] == b[1] or left <= a[0] <= right and top <= a[1] <= bottom:
+        return True
+    corners = [(left, top), (right, top), (right, bottom), (left, bottom)]
+    return any(intersects(a, b, c, d) for c, d in zip(corners, corners[1:] + corners[:1]))
+
+
+def _bend_path(path, width, boxes):
+    """Clip right-angle dogleg corners to 45 degrees, within the same five-segment cap."""
+    answer = [path[0]]
+    for a, b, c in zip(path, path[1:], path[2:]):
+        first = (a[0] - b[0], a[1] - b[1])
+        last = (c[0] - b[0], c[1] - b[1])
+        incoming, outgoing = sum(map(abs, first)), sum(map(abs, last))
+        maximum = min(width, incoming // 2, outgoing // 2)
+        corner = [b]
+        for cut in (maximum, maximum // 2):
+            if not cut:
+                break
+            p = (b[0] + first[0] * cut // incoming, b[1] + first[1] * cut // incoming)
+            q = (b[0] + last[0] * cut // outgoing, b[1] + last[1] * cut // outgoing)
+            if not any(_touches_box(p, q, box) for box in boxes):
+                corner = [p, q]
+                break
+        for point in corner:
+            if point != answer[-1]:
+                answer.append(point)
+    return answer + [path[-1]]
+
+
+def _dogleg(a, b, boxes, bounds, width):
+    """Search one straight corridor; final KiCad checks still use the full board."""
+    best = None
+    for axis in (0, 1):
+        low, high = bounds[axis], bounds[axis + 2]
+        cuts = sorted({low, high} | {edge for box in boxes for edge in (box[axis], box[axis + 2])
+                                      if low < edge < high})
+        lanes = {a[axis], b[axis]}
+        for first, last in zip(cuts, cuts[1:]):
+            # Stay well inside a feasible corridor, including a narrow one
+            # between two pads. A one-nanometre clearance tie is a poor target.
+            inset = min(width, (last - first) // 2)
+            lanes.update((first + inset, last - inset))
+        for lane in sorted(lanes):
+            if axis == 0:
+                p, q = (lane, a[1]), (lane, b[1])
+            else:
+                p, q = (a[0], lane), (b[0], lane)
+            path = [a]
+            for point in (p, q, b):
+                if point != path[-1]:
+                    path.append(point)
+            for candidate in (_bend_path(path, width, boxes), path):
+                legs = list(zip(candidate, candidate[1:]))
+                if (len(set(candidate)) != len(candidate)
+                        or any(not (bounds[0] <= x <= bounds[2] and bounds[1] <= y <= bounds[3])
+                               for x, y in candidate)):
+                    continue
+                length = sum(isqrt((v[0] - u[0])**2 + (v[1] - u[1])**2) for u, v in legs)
+                rank = (length, len(legs), candidate)
+                if (best is None or rank < best) and not any(
+                        _touches_box(u, v, box) for u, v in legs for box in boxes):
+                    best = rank
+    return None if best is None else best[-1]
+
+
+def _detour(before, project, ctx, objects, witness, direct):
+    """Try an alternate only for a proven centerline crossing on one pad-to-pad gap."""
+    target_pads = {item['uuid'] for item in witness['items']}
+    if (len(objects) > 64 or any(objects[uid].kind != 'pad' for uid in target_pads)
+            or any(obj.net == ctx['net'] and uid not in target_pads for uid, obj in objects.items())):
+        return None
+    tree = pcb._tree(before)
+    width = direct[0]['width']
+    half = (width + 1) // 2
+    clearance = max(ctx['clearance_iu'], ctx['min_clearance_iu'])
+    boxes, crossing = [], []
+    for track in sexpr.children(tree, 'segment'):
+        if pcb._value(track, 'layer') == ctx['layer']:
+            p, q = _xy(sexpr.one(track, 'start')), _xy(sexpr.one(track, 'end'))
+            old_width = _nm(pcb._value(track, 'width'))
+            if old_width <= 0:
+                return None
+            boxes.append(_box(p, q, half + clearance + (old_width + 1) // 2))
+            if any(intersects(tuple(s['start']), tuple(s['end']), p, q) for s in direct):
+                crossing.append(pcb._value(track, 'uuid'))
+    if not crossing:
+        return None
+    # Native validation processes the complete board. The optional planner
+    # only reasons about straight tracks and centered pads in one rectangle.
+    outline = []
+    for node in _walk(tree):
+        layers = sexpr.children(node, 'layer')
+        if ['layer', '"Edge.Cuts"'] in layers:
+            if node[0] != 'gr_rect':
+                return None
+            outline.append(node)
+        if (node[0] in ('via', 'arc')
+                or ['layer', '"' + ctx['layer'] + '"'] in layers and node[0] not in ('footprint', 'segment')):
+            return None
+    if len(outline) != 1 or outline[0] not in tree:
+        return None
+    rules = project['board']['design_settings']['rules']
+    if 'min_copper_edge_clearance' not in rules or 'min_hole_clearance' not in rules:
+        return None
+    edge = netclass._millimetres_to_nm(rules['min_copper_edge_clearance'], allow_zero=True)
+    hole = netclass._millimetres_to_nm(rules['min_hole_clearance'], allow_zero=True)
+    bounds = _box(_xy(sexpr.one(outline[0], 'start')), _xy(sexpr.one(outline[0], 'end')), -(edge + half))
+    for fp in sexpr.children(tree, 'footprint'):
+        for pad in sexpr.children(fp, 'pad'):
+            if pcb._value(pad, 'uuid') in target_pads:
+                continue
+            layers = {sexpr.unquote(x) for x in sexpr.one(pad, 'layers', [])[1:]}
+            if pad[2] == 'smd' and not layers.intersection({ctx['layer'], '*.Cu'}):
+                continue
+            try:
+                x, y = _pad_position(fp, pad)
+            except REFUSE:
+                return None
+            size = _xy(sexpr.one(pad, 'size'))
+            at = sexpr.one(pad, 'at')
+            rotation = _nm(at[3]) % 360_000_000 if len(at) == 4 else 0
+            if rotation % 90_000_000 or min(size) <= 0:
+                return None
+            gap = clearance
+            for owner in (fp, pad):
+                override = sexpr.one(owner, 'clearance')
+                if override is not None:
+                    gap = max(gap, _nm(override[1]))
+            hx, hy = ((n + 1) // 2 + gap for n in size)
+            drill = sexpr.one(pad, 'drill')
+            if drill is not None:
+                if len(drill) != 2:
+                    return None
+                radius = (_nm(drill[1]) + 1) // 2 + hole
+                hx, hy = max(hx, radius), max(hy, radius)
+            if rotation % 180_000_000:
+                hx, hy = hy, hx
+            boxes.append((x - hx - half, y - hy - half, x + hx + half, y + hy + half))
+    path = _dogleg(tuple(direct[0]['start']), tuple(direct[-1]['end']), boxes, bounds, width)
+    if path:
+        return path, dict(direct_segments=direct, crossed_track_ids=sorted(crossing))
+    return None
 
 
 def _mm(nm):
@@ -522,7 +681,7 @@ def _route_inputs(project_files, board_name, captured, saved_pcb, request):
     return ctx, project, before, objects, ids
 
 
-def _proposal(source, project, ctx, before, objects, ids):
+def _proposal(source, project, ctx, before, objects, ids, *, allow_detour=True):
     validation._check_policy(source, project)
     witness, segments, width_source = _route(source, objects, ids, ctx)
     required = ctx.get('required_copper', {})
@@ -535,7 +694,13 @@ def _proposal(source, project, ctx, before, objects, ids):
                          f'Check the width in KiCad, or say "Use a {actual} mm trace instead."')
         if 'layer' in required and required['layer'] != segment['layer']:
             raise REFUSE('The proposed copper is on a different layer from the request. Check the active layer.')
-    return dict(witness=witness, segments=segments, width_source=width_source,
+    obstruction = None
+    if allow_detour:
+        alternate = _detour(before, project, ctx, objects, witness, segments)
+        if alternate:
+            path, obstruction = alternate
+            segments = _segments(path, segments[0]['width'], objects, ids, ctx)
+    return dict(witness=witness, segments=segments, width_source=width_source, obstruction=obstruction,
                 candidate=_candidate(before, ctx, objects, segments))
 
 
@@ -573,7 +738,11 @@ def read_refused_route(job, expected_sha256, identity, evidence_pins):
             raw = pinned(f'native/{phase}/drc.json', validation.REPORT_LIMIT, receipt[f'{phase}_report_sha256'])
             reports[phase] = validation._normalized(raw, document.name)
         source, candidate = reports['source'], reports['candidate']
-        proposal = _proposal(source, project, ctx, before, objects, ids)
+        # Earlier editions recorded the direct route. Authenticate its full
+        # candidate before trying the currently supported alternate geometry.
+        proposal = _proposal(source, project, ctx, before, objects, ids, allow_detour=False)
+        if receipt['candidate_board_sha256'] != validation._digest(proposal['candidate']):
+            proposal = _proposal(source, project, ctx, before, objects, ids)
         if (receipt['source_board_sha256'] != validation._digest(before)
                 or receipt['candidate_board_sha256'] != validation._digest(proposal['candidate'])):
             raise ValueError(REFUSAL_CHANGED)
@@ -604,8 +773,9 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
         witness = proposal['witness']
         if role is not native:
             validation._check_policy(source, project)
-            witness, derived, width_source = _route(source, objects, ids, ctx)
-            if derived != segments or width_source != proposal['width_source']:
+            independent = _proposal(source, project, ctx, before, objects, ids)
+            witness = independent['witness']
+            if any(independent[key] != proposal[key] for key in ('segments', 'width_source', 'obstruction')):
                 raise REFUSE('The two KiCad checks disagree on how to close this gap. No routing was applied.')
         if candidate['blocking'] and not candidate['exclusions']:
             summary, facts = _rejected_path(source, candidate, segments, objects, ctx['net'])
@@ -631,6 +801,10 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     plan = dict(net=ctx['net'], source_opens=n, remaining_opens=m,
                 witness_ids=[x['uuid'] for x in proposal['witness']['items']], segments=segments,
                 width_source=proposal['width_source'])
+    if proposal['obstruction']:
+        plan['direct_path_obstruction'] = proposal['obstruction']
+        findings['details'] = ('The direct path crosses an existing track on this layer. '
+                               'The checked path goes around the existing copper.\n\n' + findings['details'])
     if ctx.get('required_copper'):
         plan['required_copper'] = dict(ctx['required_copper'])
     return dict(before=before, candidate=proposal['candidate'], action=action, plan=plan, findings=findings, native=native)

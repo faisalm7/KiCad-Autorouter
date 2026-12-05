@@ -11,6 +11,30 @@ from experiments.native_editor_v1 import native_examples as examples
 
 
 class NativeExampleEntry(unittest.TestCase):
+    def test_saved_pcb_handoff_checks_instance_library_value_and_pad_mapping(self):
+        from autorouter import sexpr
+        from experiments.native_editor_v1 import installed_entry as entry
+        sheet = (Path(__file__).resolve().parents[1] / 'examples/owned-placement-routing/source'
+                 / 'owned-placement-ordinary.kicad_sch')
+        files = entry.worker.schematic_files(sheet)
+        board = sheet.with_suffix('.kicad_pcb').name
+        self.assertEqual(entry.pcb_handoff(sheet, files), 'available')
+        self.assertIsNone(entry.pcb_handoff(sheet, {k: v for k, v in files.items() if k != board}))
+        for mismatch in ('symbol instance', 'footprint identifier', 'value', 'pad'):
+            with self.subTest(mismatch=mismatch):
+                tree = sexpr.parse(files[board].decode())
+                fp = sexpr.children(tree, 'footprint')[0]
+                if mismatch == 'symbol instance':
+                    sexpr.one(fp, 'path')[1] = '"/00000000-0000-0000-0000-000000000001"'
+                elif mismatch == 'footprint identifier':
+                    fp[1] = '"Other:SamePads"'
+                elif mismatch == 'value':
+                    next(p for p in sexpr.children(fp, 'property') if p[1] == '"Value"')[2] = '"wrong"'
+                else:
+                    sexpr.children(fp, 'pad')[0][1] = '"999"'
+                changed = dict(files, **{board: sexpr.dump(tree).encode()})
+                self.assertNotIn(entry.pcb_handoff(sheet, changed), (None, 'available'))
+
     def test_recording_sheet_state_requires_an_isolated_saved_schematic(self):
         from experiments.native_editor_v1 import installed_entry as entry
         with tempfile.TemporaryDirectory() as temp, patch.object(entry, 'verify_startup') as startup:
