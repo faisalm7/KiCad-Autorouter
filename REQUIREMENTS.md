@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Carry a reviewed schematic into a routed native PCB.** The normal Mac app passed for one already transferred, three-footprint, six-pad exercise with a supplied rectangular outline and fixed connector. It verified saved symbol associations, opened the associated board, preserved existing copper, and added only approved copper on each selected net. A cancelled job and a stale preview had no authority to apply. Fresh stock PCB and schematic checks, an unrelated title and native Undo/Redo all passed. Native transfer from an arbitrary new circuit, automatic placement in these editors, multi-layer obstacle routing, Windows and independent engineer review have separate gates. [Scope, controls and saved results](evidence/native-practice-delivery-001.json)
+
 ## Provider independence in the native pane
 
 **A live request and revision must reach separate saved delivery.** On the prepared Apple silicon Mac, both actual Haiku editor turns passed under the operator’s selected profile. The second turn changed the current limit and inherited only the checked supply range. The revised proposal needed explicit Apply. Native Undo/Redo, the unrelated title, the separate saved files and independent stock ERC/netlist readback all passed. The delivered project also reopened in the normal app for a local selected-part inspection. General circuit design, other providers’ native delivery and independent-machine installation remain separate qualification gates. [End-to-end result](evidence/native-haiku-editor-delivery-001.json)

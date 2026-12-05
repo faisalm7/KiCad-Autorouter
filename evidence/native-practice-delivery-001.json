@@ -1,0 +1,375 @@
+{
+  "controls": {
+    "actual_native_redo": [
+      "Applied in this editor",
+      "Added the checked copper to /RETURN. Save a project copy to keep your changes."
+    ],
+    "actual_native_undo": [
+      "Original copper restored",
+      "Verified the complete design from before approval, including edits that were already present."
+    ],
+    "cancelled_while_native_active": [
+      "Stopped",
+      "The check stopped. Your design is unchanged."
+    ],
+    "draft_survived_editor_switch_refusal": true,
+    "fresh_obstacle_preview": true,
+    "stale_withdrawn": [
+      "Needs a fresh check",
+      "The selection or view changed. Check the selection before previewing again."
+    ],
+    "zero_design_file_changes_in_originals": true
+  },
+  "exercise": {
+    "connector_pin_1_offset_mm": [
+      4,
+      4
+    ],
+    "fixed_positions_mm": {
+      "D1": [
+        "6.135",
+        "0.795"
+      ],
+      "J1": [
+        "1.795",
+        "1.795"
+      ],
+      "R1": [
+        "6.095",
+        "3.345"
+      ]
+    },
+    "inputs_apply_only_to_this_owned_exercise": true,
+    "outline_mm": [
+      "24",
+      "16"
+    ]
+  },
+  "implementation": "82764a6fecb0a4afadfcde6a9c24f19e3193ff88",
+  "interaction": {
+    "credentials_entered_during_board_journey": 0,
+    "friction": [
+      "The automation initially checked for each new window before its title appeared. The protected PCB title includes a read-only marker.",
+      "An Accessibility press returned an error after opening a real modal, and the test operator opened a duplicate draft warning.",
+      "The helper could not type a Unicode dash in the test title. The final ASCII title was preserved.",
+      "After routing the second net, clicking the pad center selected its overlying trace. This genuinely changed the selected net and withdrew approval."
+    ],
+    "independent_human_actions_or_cleanup": "unmeasured",
+    "manual_track_or_footprint_corrections": 0,
+    "model_attempts": 0,
+    "model_cost_usd": 0,
+    "observed_by": "Software operator using the installed native controls on the owned practice project",
+    "open_project_file_one_additional_action": true,
+    "ordinary_step_definition": "These actions were observed within the longer run. Extra actions for deliberate failures, native history, the unrelated title, and test-window control are counted separately. No uninterrupted first-time human run was measured.",
+    "ordinary_step_detail": {
+      "expand_and_collapse_final_findings": 2,
+      "open_the_saved_sheet": 1,
+      "save_to_a_separate_project": 3,
+      "select_and_read_R1": 2,
+      "select_review_and_apply_each_of_three_nets": 9,
+      "switch_to_its_PCB": 1,
+      "zoom_to_board": 1
+    },
+    "ordinary_steps_represented": 19,
+    "route_decisions": 3,
+    "through_save_recorded_operator_action_events": 34
+  },
+  "limitations": [
+    "Flat saved source with verified footprint instances and pads. Handoff opens an already transferred PCB.",
+    "Native detour covers a bounded outer-layer pad-to-pad gap with a definite centerline crossing, at most five new segments and no vias.",
+    "No new physical design requirements, placement, general circuit synthesis, other operating systems, new model validation, or human electrical sign-off were established."
+  ],
+  "normal_edition": "4735743dbfc44cb6cf1c67111bad75eb735b405fb67f4f8f1e9ab69730a6d195",
+  "private_review": {
+    "AI_initially_off": true,
+    "cancel_empty_seconds": 95.929,
+    "draft_after_cancel": true,
+    "expiry": {
+      "keychain_design": "Documented opt-in design only. No persistent storage or new hosted attempt.",
+      "qualification": "The real widget passed first-entry, no-extension, expiry and limited-reuse controls. The installed empty form was held for 95.9 seconds and cancellation restored its draft. The separate keyboard-only test could not establish private-field focus, and stopped before field inspection.",
+      "status": "native timing widget passed, installed timeout not observed"
+    },
+    "externally_sent": 0,
+    "keychain_accessed": false,
+    "local_unfamiliar_wording": "Which other pins connect to the resistor I just selected?",
+    "measurements": "Only synthetic local preparation, empty review, a noncredential control, and draft recovery; no additional model response.",
+    "profile": "claude-haiku-5-5"
+  },
+  "qualified_edition": "ae756614e6ef85ea70f8b80707498a506fa0c2f7ba4dc34eb6925cc4063ff88a",
+  "reconciliation": {
+    "before_normal_edition": "17f9ce6a7b98a2d92f732c7ccee54504dd26c3f440df90b45d9a64091fcb1523",
+    "byte_identical_repository_members_before": 30,
+    "changed_common_files": [
+      "autorouter/hosted_intent.py",
+      "autorouter/hosted_profiles.py",
+      "experiments/native_editor_v1/assistant_job.py",
+      "experiments/native_editor_v1/indicator_block.py",
+      "experiments/native_editor_v1/installed_worker.py",
+      "experiments/native_editor_v1/native_intent.py",
+      "experiments/native_editor_v1/schematic_indicator.py"
+    ],
+    "identical_python": true,
+    "normal_uses_current_native_modules": {
+      "eeschema": "981ef467e6383f6347f942b0c17c869379772de5b75f8a457e19ead9e666d584",
+      "pcbnew": "e40156bf863db5a1212f86043a73d8f1d69b61e853900ff06b63628cd4475be4"
+    },
+    "qualification_edition_unchanged": true,
+    "stock_validator": "91c839356ea59f531a61bcfeb21cec23afa3361cb6471ed42cebb2d85aa24c4d",
+    "verified_repository_files": 38
+  },
+  "routes": [
+    {
+      "around_existing_copper": false,
+      "checked_sha256": "35c568d19b12d0dc9a230d13e39debbbcd76ce9fab90bc3aaf34b29dcfd3bcc3",
+      "drc_wall_seconds": 3.842,
+      "layer": "F.Cu",
+      "net": "/VIN+",
+      "opens_after": 2,
+      "opens_before": 3,
+      "preview_wait_seconds": 5.481,
+      "previous_tracks": {},
+      "segments": 2,
+      "width_mm": 0.3
+    },
+    {
+      "around_existing_copper": false,
+      "checked_sha256": "6c91d72e9c1639d714485d1d7c6ced449ba9a5e9679506734bac279c16e51c1d",
+      "drc_wall_seconds": 3.378,
+      "layer": "F.Cu",
+      "net": "/LED_A",
+      "opens_after": 1,
+      "opens_before": 2,
+      "preview_wait_seconds": 4.994,
+      "previous_tracks": {
+        "4094c7dd-2f54-54f1-8121-c618ad8145a9": {
+          "end": [
+            1795000,
+            1795000
+          ],
+          "layer": "F.Cu",
+          "net": "/VIN+",
+          "start": [
+            3720000,
+            1795000
+          ],
+          "uuid": "4094c7dd-2f54-54f1-8121-c618ad8145a9",
+          "width": 300000
+        },
+        "d6186ebe-7843-5b7f-96ff-17b58a53a494": {
+          "end": [
+            3720000,
+            1795000
+          ],
+          "layer": "F.Cu",
+          "net": "/VIN+",
+          "start": [
+            5270000,
+            3345000
+          ],
+          "uuid": "d6186ebe-7843-5b7f-96ff-17b58a53a494",
+          "width": 300000
+        }
+      },
+      "segments": 2,
+      "width_mm": 0.3
+    },
+    {
+      "around_existing_copper": true,
+      "checked_sha256": "bad6a2a0cd05bc8d6dd72778492f30d10fbc487977544452cf994d545f0f8bfc",
+      "drc_wall_seconds": 4.044,
+      "layer": "F.Cu",
+      "net": "/RETURN",
+      "opens_after": 0,
+      "opens_before": 1,
+      "preview_wait_seconds": 5.688,
+      "previous_tracks": {
+        "4094c7dd-2f54-54f1-8121-c618ad8145a9": {
+          "end": [
+            1795000,
+            1795000
+          ],
+          "layer": "F.Cu",
+          "net": "/VIN+",
+          "start": [
+            3720000,
+            1795000
+          ],
+          "uuid": "4094c7dd-2f54-54f1-8121-c618ad8145a9",
+          "width": 300000
+        },
+        "d6186ebe-7843-5b7f-96ff-17b58a53a494": {
+          "end": [
+            3720000,
+            1795000
+          ],
+          "layer": "F.Cu",
+          "net": "/VIN+",
+          "start": [
+            5270000,
+            3345000
+          ],
+          "uuid": "d6186ebe-7843-5b7f-96ff-17b58a53a494",
+          "width": 300000
+        },
+        "e585f034-df7f-5e61-88f0-2dc5ca23c1d1": {
+          "end": [
+            6920000,
+            797500
+          ],
+          "layer": "F.Cu",
+          "net": "/LED_A",
+          "start": [
+            6922500,
+            795000
+          ],
+          "uuid": "e585f034-df7f-5e61-88f0-2dc5ca23c1d1",
+          "width": 300000
+        },
+        "f7b82ea9-f467-5b1e-99dc-5b5511963e4e": {
+          "end": [
+            6920000,
+            3345000
+          ],
+          "layer": "F.Cu",
+          "net": "/LED_A",
+          "start": [
+            6920000,
+            797500
+          ],
+          "uuid": "f7b82ea9-f467-5b1e-99dc-5b5511963e4e",
+          "width": 300000
+        }
+      },
+      "segments": 5,
+      "width_mm": 0.3
+    }
+  ],
+  "saved_result": {
+    "blocking": 0,
+    "board_findings": [
+      {
+        "description": "Silkscreen clearance",
+        "items": [
+          {
+            "description": "Reference field of R1",
+            "pos": {
+              "x": 6.095,
+              "y": 1.915
+            },
+            "uuid": "a3a5be59-e394-4a21-b74b-a70a79f4aa74"
+          },
+          {
+            "description": "Segment of D1 on F.Silkscreen",
+            "pos": {
+              "x": 4.65,
+              "y": 1.53
+            },
+            "uuid": "dff22c4a-37a9-4676-9df0-1e1af87f1cb6"
+          }
+        ],
+        "severity": "warning",
+        "type": "silk_overlap"
+      }
+    ],
+    "exclusions": 0,
+    "final_drc_report": "0aed61bd97cf15988011c8dbfe0f7c62c85edd10d67c542859e27739afb8893f",
+    "ignored_drc": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "ignored_erc": [
+      {
+        "description": "Assigned footprint doesn't match footprint filters",
+        "key": "footprint_filter"
+      },
+      {
+        "description": "Four connection points are joined together",
+        "key": "four_way_junction"
+      },
+      {
+        "description": "Global label only appears once in the schematic",
+        "key": "single_global_label"
+      },
+      {
+        "description": "SPICE model issue",
+        "key": "simulation_model_issue"
+      }
+    ],
+    "native_schematic_reports": {
+      "erc": "79f790a838cc39b1144b771d5e5359a5df94647456148283d0484f08c418ea9b",
+      "netlist": "395423a032cdf9feaea87ef87a9efee694386b887819c26b0e901d8f272ee755"
+    },
+    "open_connections": 0,
+    "parity_findings": 0,
+    "retained_preceding_tracks": 4,
+    "schematic_findings": "3 nets · 6 terminals · 0 errors · 0 warnings · 0 exclusions · 4 ERC checks disabled in project",
+    "tracks": 9,
+    "unrelated_title": "Copperpath fixed-layout exercise - retained title",
+    "vias": 0
+  },
+  "scope": "Reviewed single-root saved schematic to routed PCB in the ordinary installed macOS app. One owned fixed-placement exercise. No paid inference or manual copper editing.",
+  "time_seconds": {
+    "active_stop_check": 1.337,
+    "elapsed_includes_automation_diagnostics_and_deliberate_failure_controls": true,
+    "engineering_wait_previews": 16.163,
+    "engineering_wait_schematic_reading": 1.588,
+    "hosted_model": 0,
+    "independent_saved_readback": 7.182,
+    "open_through_independent_readback": 212.978,
+    "open_to_saved_project": 205.616,
+    "stock_drc_peak_sampled_process_group_bytes": 1635287040,
+    "stock_drc_process_cpu_approved_previews": 29.756,
+    "stock_drc_wall_approved_previews": 11.264,
+    "superseded_preview_for_selection_change": 5.053
+  },
+  "transition": {
+    "connected_pads": 6,
+    "mismatched_pair": "Copperpath could not verify this board against the saved symbol instances and pads. Use Update PCB from Schematic in KiCad’s project manager and review the assignments.",
+    "net_to_pins": {
+      "/LED_A": [
+        [
+          "D1",
+          "2"
+        ],
+        [
+          "R1",
+          "2"
+        ]
+      ],
+      "/RETURN": [
+        [
+          "D1",
+          "1"
+        ],
+        [
+          "J1",
+          "2"
+        ]
+      ],
+      "/VIN+": [
+        [
+          "J1",
+          "1"
+        ],
+        [
+          "R1",
+          "1"
+        ]
+      ]
+    },
+    "same_hosted_net_graph": true,
+    "same_hosted_symbol_instances": false,
+    "saved_board_sha256": "c15cd968681a69f3c6490cb92f211f26003cc7d3b0b2c9af8328ea507836e12f",
+    "selected_reading": "On the open sheet, R1 is marked “3.3k”. This marking matches the saved sheet. Pin 1 shares /VIN+ with J1 pin 1. Pin 2 shares /LED_A with D1 pin 2.",
+    "source_pins_preserved": true,
+    "source_sheet_sha256": "5599f4fc5d5c0010e9d5467f4cc7459f5dc25e4d47874cee1210ac4324f1f4c0",
+    "specimen": "Practice schematic, previously transferred by KiCad. The hosted schematic is a separate saved set of symbol identities.",
+    "three_native_footprint_instances": 3
+  }
+}

@@ -8,6 +8,8 @@ In the revised dialog, you can read the disclosure with the API key field empty.
 
 The completed editor pilot incurred one empty-dialog timeout before either hosted request. From each ready review to its send job, 379.5 s and 296.2 s elapsed, including test coordination and waiting for the operator. The provider took 3.24 s and 2.71 s to respond. Those intervals do not reveal whether the operator chose memory retention or how many times they typed a key. [Installed journey](../evidence/native-haiku-editor-delivery-001.json)
 
+In the updated normal app, the optional profile initially showed Haiku. The prepared private form stayed open empty for 95.9 seconds. Cancel restored the unfamiliar selected-resistor question with zero external attempts. Native widget checks covered expiry after typing and the original retention deadline. A separate installed keyboard-only trial could not establish focus in the masked field. The test stopped at the private-window boundary. [Ordinary app evidence](../evidence/native-practice-delivery-001.json)
+
 ## Saving a credential across launches
 
 The current choice is session memory. A future **Save on this Mac** option would need a separate owner decision covering implementation and testing of persistent storage. Each user would opt in for a named provider account and have a **Forget saved key** control. Per-request sharing, spending and design approval would remain explicit.
