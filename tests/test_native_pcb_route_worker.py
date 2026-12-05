@@ -113,6 +113,62 @@ class NativeRoutePolicy(unittest.TestCase):
         self.context.update(target_kind='track', target_id=uid(5), parent_id=uid(10), from_iu=point(5,1))
         self.assertEqual(seg, self.run_check('Finish gaps on the selected net')['action']['segments'][0])
 
+    def multiple_pad_gaps(self):
+        # Pads 25 and 27 already share track 28. The two source airwires share
+        # pad 23. Pad 27 is elsewhere on the same net.
+        self.footprint = ' '.join(
+            f'(footprint "Test:R" (layer "F.Cu") (uuid "{uid(n-1)}") (at {x} 4) '
+            f'(pad "1" smd rect (at 0 0) (size .5 .6) (layers "F.Cu") '
+            f'(net "/signal") (uuid "{uid(n)}")))'
+            for n, x in ((21, 1), (23, 5), (25, 9), (27, 10)))
+        self.copper = ' '.join([line(28, (9,4), (10,4)),
+                                line(6, (9,1), (9,2), '"other"'), line(7, (11,1), (11,2), '"other"')])
+        self.gap = pair(21, 23, (1,4), (5,4))
+        self.other_gap = pair(23, 25, (5,4), (9,4))
+        self.source.update(unconnected_items=[self.gap, self.other_gap, self.unrelated], opens=3,
+                           violations=[self.old], warnings=1)
+        self.after.update(unconnected_items=[self.other_gap, self.unrelated], opens=2)
+        self.prepare()
+        self.context.update(target_kind='pad', target_id=uid(21), parent_id=uid(20), from_iu=point(1,4))
+
+    def test_multiply_open_net_uses_exact_incident_pad_and_reports_remaining_net_gaps(self):
+        self.multiple_pad_gaps()
+        result = self.run_check()
+        self.assertEqual(result['plan']['witness_ids'], [uid(21), uid(23)])
+        self.assertEqual((result['plan']['source_net_opens'], result['plan']['remaining_net_opens']), (2, 1))
+        self.assertIn('1 gap remains on this net. Board opens go from 3 to 2', result['findings']['summary'])
+        segment, = result['action']['segments']
+        self.assertEqual((segment['start'], segment['end']), (point(1,4), point(5,4)))
+        self.assertTrue(result['action']['requires_editor_approval'])
+        # Selecting the other leaf repairs the *other* exact pair, even when
+        # both the order of the findings and their shared endpoint's role change.
+        self.source['unconnected_items'].reverse()
+        self.after['unconnected_items'] = [self.unrelated, self.gap]
+        self.context.update(target_id=uid(25), parent_id=uid(24), from_iu=point(9,4))
+        self.assertEqual(self.run_check()['plan']['witness_ids'], [uid(23), uid(25)])
+
+    def test_shared_absent_or_track_selection_on_multiply_open_net_is_refused(self):
+        self.multiple_pad_gaps()
+        for kind, target, parent, x, reason in (
+                ('pad', 23, 22, 5, 'endpoint of 2'), ('pad', 27, 26, 10, 'endpoint of 0'),
+                ('track', 28, 10, 9, 'track selection')):
+            with self.subTest(target=target):
+                self.context.update(target_kind=kind, target_id=uid(target), parent_id=uid(parent), from_iu=point(x,4))
+                with self.assertRaisesRegex(route.REFUSE, reason):
+                    self.run_check()
+                self.assertIsNone(self.derived)
+
+    def test_other_same_net_gap_must_match_full_stock_finding_even_if_counts_match(self):
+        self.multiple_pad_gaps()
+        different_position = copy.deepcopy(self.other_gap)
+        different_position['items'][1]['pos']['x'] += .001
+        different_description = dict(self.other_gap, description='Another native finding')
+        for changed in (self.gap, pair(23, 27, (5,4), (10,4)), different_position, different_description):
+            with self.subTest(changed=changed):
+                self.after['unconnected_items'] = [changed, self.unrelated]
+                with self.assertRaisesRegex(route.REFUSE, 'exactly the selected gap'):
+                    self.run_check()
+
     def test_added_artwork_findings_or_unclosed_route_in_the_second_check_refuse(self):
         self.source['font_diagnostics'] = []
         self.after['font_diagnostics'] = []

@@ -296,6 +296,8 @@ def _gap(source, objects, ctx):
         items = row['items']
         if len(items) != 2 or any(x['uuid'] not in objects for x in items):
             raise REFUSE('KiCad reported an open connection whose two objects could not be identified.')
+        if items[0]['uuid'] == items[1]['uuid']:
+            raise REFUSE('The open connection needs two distinct native objects.')
         names = {objects[x['uuid']].net for x in items}
         if len(names) != 1 or not next(iter(names)):
             raise REFUSE('KiCad reported an open connection without a single verified net.')
@@ -303,12 +305,20 @@ def _gap(source, objects, ctx):
             matches.append(row)
     if not matches:
         raise REFUSE('KiCad found no missing connection on the selected net. Select another unfinished net.')
-    if len(matches) != 1:
-        raise REFUSE('This net has multiple missing connections. Use the saved-project routing workflow.')
-    witness = matches[0]
-    if len({x['uuid'] for x in witness['items']}) != 2:
-        raise REFUSE('The open connection needs two distinct native objects.')
-    return witness
+    if len(matches) == 1:
+        return matches[0]
+    # A selection elsewhere on a singly open net still identifies its only gap.
+    # For several gaps, require the selected pad itself in exactly one KiCad
+    # witness. Distances, report order and shared net names cannot choose a pair.
+    if ctx['target_kind'] == 'pad':
+        incident = [row for row in matches if any(item['uuid'] == ctx['target_id'] for item in row['items'])]
+        if len(incident) == 1:
+            return incident[0]
+        reason = f'The selected pad is an endpoint of {len(incident)} of them.'
+    else:
+        reason = 'A track selection does not identify which gap to close.'
+    raise REFUSE(f'This net has multiple missing connections. {reason} Select a pad at exactly one reported gap, '
+                 'or use the saved-project routing workflow.')
 
 
 def _anchor(uid, objects, witness, source, ctx):
@@ -775,7 +785,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             validation._check_policy(source, project)
             independent = _proposal(source, project, ctx, before, objects, ids)
             witness = independent['witness']
-            if any(independent[key] != proposal[key] for key in ('segments', 'width_source', 'obstruction')):
+            if any(independent[key] != proposal[key] for key in ('witness', 'segments', 'width_source', 'obstruction')):
                 raise REFUSE('The two KiCad checks disagree on how to close this gap. No routing was applied.')
         if candidate['blocking'] and not candidate['exclusions']:
             summary, facts = _rejected_path(source, candidate, segments, objects, ctx['net'])
@@ -791,14 +801,22 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
         _check_result(source, candidate, witness)
     findings = validation.review_findings(native)
     n, m, warnings = native['source']['normalized']['opens'], findings['opens'], findings['warnings']
+    remaining_net = sum(objects[row['items'][0]['uuid']].net == ctx['net']
+                        for row in native['candidate']['normalized']['unconnected_items'])
+    if remaining_net:
+        status = (f'the selected gap on {ctx["net"]} is closed. '
+                  f'{remaining_net} {"gap remains" if remaining_net == 1 else "gaps remain"} on this net. Board opens')
+    else:
+        status = f'{ctx["net"]} is connected and board opens'
     count = len(segments)
     findings['summary'] = (f'{count} proposed {"segment" if count == 1 else "segments"} on {ctx["layer"]}, '
                            f'{_mm(segments[0]["width"])} mm wide ({proposal["width_source"]}). In the checked copy, '
-                           f'{ctx["net"]} is connected and board opens go from {n} to {m}. '
+                           f'{status} go from {n} to {m}. '
                            f'{warnings} {"warning remains" if warnings == 1 else "warnings remain"}.')
     action = dict(schema=ROUTE_SCHEMA, **ctx, state='proposed', status='proposed', segments=segments,
                   requires_editor_approval=True)
     plan = dict(net=ctx['net'], source_opens=n, remaining_opens=m,
+                source_net_opens=remaining_net + 1, remaining_net_opens=remaining_net,
                 witness_ids=[x['uuid'] for x in proposal['witness']['items']], segments=segments,
                 width_source=proposal['width_source'])
     if proposal['obstruction']:

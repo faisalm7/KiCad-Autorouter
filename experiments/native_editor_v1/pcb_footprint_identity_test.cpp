@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Run in the pinned PCB test runtime, which owns the KiCad settings and wx context.
-#include "copperpath_pcb_footprint_transaction.h"
+#include <widgets/copperpath_pcb_footprint_transaction.h>
 
 #include <boost/test/unit_test.hpp>
 
@@ -29,8 +29,15 @@ BOOST_AUTO_TEST_CASE( AnOutlineCannotShareAnIdentityWithANewFootprintPad )
         // cached pad has displaced the outline from the item-by-UUID map.
         BOOST_REQUIRE_EQUAL( candidate.Drawings().size(), 1U );
         BOOST_REQUIRE_EQUAL( candidate.Footprints().size(), 1U );
-        BOOST_CHECK( candidate.GetCachedItemById( edgeId )->Type() == ( collide ? PCB_PAD_T : PCB_SHAPE_T ) );
-        BOOST_CHECK( PCB_ROUTE_DETAIL::Indexed( candidate ) );
-        BOOST_CHECK_EQUAL( PCB_FOOTPRINT_DETAIL::AllObjectsIndexed( candidate ), !collide );
+        auto* cached = candidate.GetCachedItemById( edgeId );
+        BOOST_REQUIRE( cached );
+        const bool oldIndex = PCB_ROUTE_DETAIL::Indexed( candidate );
+        const bool allOwners = PCB_FOOTPRINT_DETAIL::AllObjectsIndexed( candidate );
+        BOOST_TEST_MESSAGE( ( collide ? "colliding outline and pad" : "distinct outline and pad" )
+                            << ", cache owner=" << ( cached->Type() == PCB_PAD_T ? "pad" : "drawing" )
+                            << ", previous index=" << oldIndex << ", transfer index=" << allOwners );
+        BOOST_CHECK( cached->Type() == ( collide ? PCB_PAD_T : PCB_SHAPE_T ) );
+        BOOST_CHECK( oldIndex );
+        BOOST_CHECK_EQUAL( allOwners, !collide );
     }
 }

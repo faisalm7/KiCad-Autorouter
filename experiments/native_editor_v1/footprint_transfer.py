@@ -190,6 +190,13 @@ def _named_pad_tree(tree, part):
     return tree
 
 
+def library_part(part, template):
+    """Preserve additional fields supplied by this exact, verified footprint."""
+    library_fields = {key: value for key, value in fields._properties(template).items()
+                      if key not in ('Reference', 'Value', 'ki_fp_filters')}
+    return dict(part, fields={**library_fields, **part['fields']})
+
+
 def association_candidate(board, rows):
     after = sx.clone(board)
     _, objects = _board_by_ref(after)
@@ -250,7 +257,9 @@ def stock_instances(folder, cli, parts, poses, libraries, current):
             or any(provenance.file_digest(p,128*1024**2)[0]!=h for p,h in pins.items())):
         raise ValueError('The stock footprint reader could not finish safely. The PCB has not changed.')
     tree = sx.parse(provenance.read_bytes(folder/'instances.kicad_pcb',512*1024).decode())
-    differences, objects = census(tree,parts)
+    expected = {ref: library_part(part, sx.parse(libraries[part['library']].decode()))
+                for ref, part in parts.items()}
+    differences, objects = census(tree,expected)
     if any(differences[k] for k in CATEGORIES) or differences['retained_labels'] or len(objects)!=len(parts):
         raise ValueError('The stock footprint instances do not match every reviewed schematic field, pin and net.')
     return objects
@@ -340,6 +349,8 @@ def prepare(job, files, name, captured, request, cli, current):
     title=(f'{count} footprints placed on the proposed outline.' if count else
            f"{len(delta['associations'])} symbol link repaired. All copper and component positions are preserved.")
     details=summary(rows)
+    if placement and checked_rows['retained_labels']:
+        details += '\nRetained stock footprint metadata\n  ' + '\n  '.join(checked_rows['retained_labels'])
     if placement:
         details+='\n\nReviewed mechanics (millimetres)\n'+'\n'.join(
             f"{ref} · ({mm(p['at_nm'][0])}, {mm(p['at_nm'][1])}) · {p['rotation_deg']}°" for ref,p in placement['poses'].items())

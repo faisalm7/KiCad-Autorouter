@@ -52,6 +52,22 @@ class Transfer(unittest.TestCase):
                       dict(clean,requirements={'cost_limit':1}),dict(clean,requirements=dict(min_mv=5250,max_mv=4750,max_ua=1800))]:
             with self.assertRaises(ValueError):transfer.checked_context(wrong)
 
+    def test_new_instances_retain_exact_fields_from_their_own_stock_template(self):
+        template = sexpr.parse('(footprint "lib" (property "KiLib_Generator" "maker") (property "Value" "library"))')
+        expected = transfer.library_part(PART, template)
+        self.assertEqual(expected['value'], '10k')
+        self.assertEqual(expected['fields'], {'Datasheet': 'abc', 'KiLib_Generator': 'maker'})
+        board = sexpr.parse(BOARD)
+        footprint = sexpr.one(board, 'footprint')
+        footprint.append(['property','"KiLib_Generator"','"maker"'])
+        rows, _ = transfer.census(board, {'R1': expected})
+        self.assertFalse(rows['properties'] or rows['retained_labels'])
+        footprint[-1][-1] = '"another"'
+        rows, _ = transfer.census(board, {'R1': expected})
+        self.assertTrue(rows['properties'])
+        footprint.append(['property','"unreviewed"','"other"'])
+        self.assertTrue(transfer.census(board, {'R1': expected})[0]['retained_labels'])
+
     def test_first_board_preserves_notices_and_refuses_an_uncovered_dependency(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();sheet=root/'T.kicad_sch';source=installed_entry.blank_project(sheet,b'{"meta":{},"schematic":{}}')
