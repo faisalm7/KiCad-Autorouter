@@ -346,14 +346,33 @@ def prepare(job, files, name, captured, request, cli, current):
         raise ValueError('The project or a footprint library changed before the preview was ready.')
     delta['candidate_sha256']=validation._digest(candidate)
     count=len(delta['additions'])
-    title=(f'{count} footprints placed on the proposed outline.' if count else
-           f"{len(delta['associations'])} symbol link repaired. All copper and component positions are preserved.")
+    if count:
+        title = f'Proposed layout adds {count} footprints and the board outline.'
+    else:
+        refs = ', '.join(a['reference'] for a in delta['associations'])
+        title = f'Proposed symbol-link repair for {refs}. All copper and component positions stay in place.'
+    report = validation.review_findings(native)
+    title += f' {report["opens"]} connections to route. {report["warnings"]} warnings to review.' if report["warnings"] else f' {report["opens"]} connections to route.'
     details=summary(rows)
     if placement and checked_rows['retained_labels']:
         details += '\nRetained stock footprint metadata\n  ' + '\n  '.join(checked_rows['retained_labels'])
     if placement:
-        details+='\n\nReviewed mechanics (millimetres)\n'+'\n'.join(
-            f"{ref} · ({mm(p['at_nm'][0])}, {mm(p['at_nm'][1])}) · {p['rotation_deg']}°" for ref,p in placement['poses'].items())
+        def point(coords):
+            return f'({mm(coords[0])}, {mm(coords[1])})'
+        region = mechanics['region_nm']
+        details += (f'\n\nReviewed mechanics (millimetres)\nBoard {point(corners[:2])} to {point(corners[2:])}'
+                    f'\nMovable parts stay inside {point(region[:2])} to {point(region[2:])}'
+                    f'\nMinimum placement clearance {mm(mechanics["clearance_nm"])} mm')
+        for ref, pose in placement['poses'].items():
+            fixed = mechanics['fixed'].get(ref)
+            if fixed:
+                details += f'\n{ref} fixed · pad {fixed["pad"]} at {point(fixed["at_nm"])}'
+            else:
+                details += f'\n{ref} proposed origin {point(pose["at_nm"])}'
+            details += f' · {pose["rotation_deg"]}° front'
+        for constraint in mechanics['distances']:
+            a, b = ('.'.join(constraint[key]) for key in ('a', 'b'))
+            details += f'\n{a} to {b} at most {mm(constraint["max_nm"])} mm'
     for label, role in [('Stock KiCad', native)] + ([('Stored artwork outlines', native['protected_artwork'])]
                                                   if 'protected_artwork' in native else []):
         source, proposed = (role[key]['normalized'] for key in ('source', 'candidate'))

@@ -12,7 +12,18 @@ On a PCB, select the visible front-silkscreen reference on an unlocked, unrotate
 
 Copperpath keeps one editor per Finder session. If you open a second project, the app tells you to return to the first editor, save the work you want and close its window. A checked proposal remains bound to its original document. [Installed handoff](../evidence/installed-native-finder-handoff-001.json)
 
-### From a reviewed sheet to its PCB
+#A routed PCB can also recover a missing symbol link. For a stock-library footprint with matching reference, value, pads and nets, choose **Footprints…** to see the proposed link and any other differences. An existing link to a different symbol, a footprint substitution or a changed pad net requires explicit correction in KiCad. The verified sensor retained all 27 tracks, four component positions, five stored lettering outlines and the separate title edit. [Installed link repair and wrong-pad refusal](../evidence/native-footprint-relink-001.json)
+
+## Make a first PCB from the reviewed indicator
+
+1. Choose **Save project copy…** on the applied indicator. Pick a folder. **Continue to PCB** opens a private working board and brings the schematic conversation, electrical limits and draft into its right pane. The separate schematic remains available.
+2. In PCB Editor choose **Footprints…**. Supply the outline, fixed pad anchors, movement region, permitted rotations and clearance. **Preview placement** checks the stock footprints, pad assignments and geometry. **Show layout** frames the provisional outlines on the canvas. **Show findings** explains each change and lists open connections, warnings and ignored checks.
+3. Choose **Apply footprints** for the layout you want. **Next layout** reviews another eligible alternative. KiCad’s **Edit → Undo** and **Redo** operate on the footprint transaction.
+4. Select a pad and choose **Finish gaps**. Inspect the proposed copper, then choose **Apply copper**. Repeat for the remaining connections. Choose **Save project copy…** to deliver the checked project separately.
+
+The demonstrated indicator used a supplied rectangular board and a fixed connector. Its output had five tracks and three silkscreen warnings. Physical board dimensions, connector locations and electrical requirements come from the user for each design. [Installed walkthrough and remaining checks](../evidence/native-reviewed-indicator-001.json)
+
+## From a reviewed sheet to its PCB
 
 Open the saved root schematic. In the Copperpath pane, **Open PCB** switches to its associated board. Copperpath checks footprint assignments, symbol identities and the net at every pad against a fresh KiCad schematic netlist. If the same pin is wired differently on the PCB, the pane names the pin and both nets. An unsent message, an open preview or unsaved sheet changes keep the sheet open with guidance on what to finish. For a new or changed circuit that still needs footprints transferred, open the project in KiCad’s project manager, use **Update PCB from Schematic** and review the proposed assignments. The checked handoff supports flat sheets with default net classes and ordinary connected pads.
 

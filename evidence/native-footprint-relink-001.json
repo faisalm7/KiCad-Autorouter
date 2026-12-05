@@ -1,0 +1,46 @@
+{
+  "scope": "Previously studied MIT ampNICS/DS18B20 at c5420f5, an isolated copy of its existing routed PCB with only the R1 schematic link removed. Different exercise from placing the four parts on a new board.",
+  "source": "5900c579acf5b92743a87f77838eb33999831a4c",
+  "edition": "dff8093c56dc313d6bbe938359eb851d8fd4528737a39f2a61d44d21ae7bfb89",
+  "operation": "Open the saved root sheet, Open PCB, Footprints…, show the checked link on the canvas, explicitly apply, Undo, Redo, Save project copy…",
+  "checks": {
+    "original_27_tracks_exact": true,
+    "stored_label_outlines": 5,
+    "symbols_relinked": [
+      "R1"
+    ],
+    "component_uuids_and_positions_exact": 4,
+    "unrelated_title_preserved": true,
+    "stock_warnings": 8,
+    "artwork_warnings": 10,
+    "unchanged_footprint_models": [
+      "R1",
+      "J1",
+      "C1",
+      "U1"
+    ]
+  },
+  "stale": "Changing the unrelated PCB page title withdrew Apply. A fresh review and completed native Undo/Redo preserved the unsaved title.",
+  "negative": "The unchanged wrong-assignment control stayed in the Schematic Editor. R1 pin 1 was on /SIG instead of VDD and R1 pin 2 was on VDD instead of /SIG. Copperpath offered no transfer.",
+  "saved_files": {
+    "D18BS20.kicad_pcb": "4236ab0200542fc412e0298bad3e64372ad41732f3aede7c9c48dd9f124a7c31",
+    "D18BS20.kicad_pro": "e6343efeaf6ee42a2d6f6a78b06780d6d1855271be9b4eaed0121bdc70a53924",
+    "D18BS20.kicad_sch": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a",
+    "D18BS20.kicad_prl": "4c5470c0b19738593564947670c111aca22badbc28229ba0e38ceb5262fb8dbe"
+  },
+  "opens": 0,
+  "pads": 10,
+  "blocking": 0,
+  "exclusions": 0,
+  "ignored_drc": [
+    "footprint_type_mismatch",
+    "footprint_filters_mismatch",
+    "missing_courtyard",
+    "npth_inside_courtyard",
+    "pth_inside_courtyard",
+    "track_not_centered_on_via",
+    "tuning_profile_track_geometries"
+  ],
+  "qualification": "Stock final readback and verified artwork companion on the same development Mac. First readback invocation supplied only stock validation for stored artwork and refused. Second invocation explicitly identified the signed companion and passed.",
+  "cost_usd": 0
+}

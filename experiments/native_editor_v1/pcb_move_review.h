@@ -459,8 +459,29 @@ public:
         SetSizer( layout );
         m_thread->SetIntroduction( wxS( "Move a reference label" ),
                 m_enabled ? SelectionGuidance() : wxS( "Reopen a complete Copperpath installation to check a move." ) );
-        if( m_pcbLabel && m_routeApply && m_enabled )
-            m_thread->SetIntroduction( wxS( "Work on the open board" ), SelectionGuidance() );
+        wxString firstBoardGuidance;
+        if( m_pcbLabel && ( m_routeApply || m_transferApply ) && m_enabled )
+        {
+            auto guidance = SelectionGuidance();
+            const auto file = m_session + wxS( "/footprint-input.json" );
+            if( m_transferApply && m_transferPreview && wxFileExists( file ) )
+            {
+                try
+                {
+                    if( FootprintInput( ReadResult( file, 32 * 1024 ) ).at( "mode" ) == "prepare" )
+                    {
+                        firstBoardGuidance = wxS( "Choose Footprints… to set the board outline and fixed part positions, then preview the layout." );
+                        guidance = firstBoardGuidance;
+                        m_request->SetHint( wxS( "Review footprints" ) );
+                    }
+                }
+                catch( const std::exception& )
+                {
+                    guidance = wxS( "Reopen the saved project to read its schematic footprint assignments." );
+                }
+            }
+            m_thread->SetIntroduction( wxS( "Work on the open board" ), guidance );
+        }
         if( !m_pcbLabel && !IsSchematic() && m_enabled )
             m_thread->SetIntroduction( wxS( "Move a selected component" ), SelectionGuidance() );
         if( IsSchematic() && m_circuitApply && m_enabled )
@@ -500,13 +521,17 @@ public:
                 m_thread->RestoreHistory( context.at( "history" ) );
                 m_request->ChangeValue( draft );
                 m_request->SetInsertionPointEnd();
+                // Restored conversation rows hide the introduction. Keep the first PCB action visible beside them.
+                wxString notice = context.at( "history" ).empty() ? wxString() : firstBoardGuidance;
                 if( !limits.empty() )
                 {
                     const auto inputs = CheckedIndicatorInputs( limits );
-                    ShowEntryNotice( wxString::Format( wxS( "The saved indicator uses %s–%s V and a %s mA ceiling." ),
+                    if( !notice.empty() ) notice += '\n';
+                    notice += wxString::Format( wxS( "The saved indicator uses %s–%s V and a %s mA ceiling." ),
                             INDICATOR_INPUTS::Decimal( inputs.minimumMv ), INDICATOR_INPUTS::Decimal( inputs.maximumMv ),
-                            INDICATOR_INPUTS::Decimal( inputs.maximumUa ) ) );
+                            INDICATOR_INPUTS::Decimal( inputs.maximumUa ) );
                 }
+                if( !notice.empty() ) ShowEntryNotice( notice );
             }
             catch( const std::exception& )
             {
@@ -566,12 +591,9 @@ public:
                 throw CAPTURE_REFUSAL( before ? before->refusal : "Reopen the PCB to review footprints." );
             const auto file = m_session + wxS( "/footprint-input.json" );
             const auto bytes = ReadResult( file, 32 * 1024 );
-            const auto input = nlohmann::json::parse( bytes );
-            const auto mode = input.at( "mode" ).get<std::string>();
-            if( input.size() != 2 || !input.at( "pins" ).is_object() || ( mode != "prepare" && mode != "repair" && mode != "available" ) )
-                throw CAPTURE_REFUSAL( "Reopen the saved project to refresh its schematic footprint assignments." );
+            const auto input = FootprintInput( bytes );
             nlohmann::json mechanics = nullptr;
-            if( mode == "prepare" )
+            if( input.at( "mode" ) == "prepare" )
             {
                 wxWeakRef<PCB_MOVE_REVIEW> alive( this );
                 const auto choice = PromptFootprintPlacement( *this, input.at( "pins" ), m_transferMechanics );
@@ -821,6 +843,16 @@ private:
 #endif
 
     bool IsSchematic() const { return !m_fieldCommand.IsEmpty(); }
+
+    static nlohmann::json FootprintInput( const std::string& bytes )
+    {
+        const auto input = nlohmann::json::parse( bytes );
+        const auto& mode = input.at( "mode" );
+        if( input.size() != 2 || !input.at( "pins" ).is_object()
+            || ( mode != "prepare" && mode != "repair" && mode != "available" ) )
+            throw CAPTURE_REFUSAL( "Reopen the saved project to refresh its schematic footprint assignments." );
+        return input;
+    }
 
     wxString SelectionGuidance() const
     {
@@ -1143,15 +1175,19 @@ private:
             const wxString file = m_session + wxString::Format( wxS( "/readback-%02u" ), m_readbackCount + 1 )
                                   + ( IsSchematic() ? wxS( ".kicad_sch" ) : wxS( ".kicad_pcb" ) );
 
-            if( !capture )
+            if( !capture || !capture->refusal.empty() || capture->revision.live.empty() )
             {
-                aButton.SetLabel( IsSchematic() ? wxS( "Readback unavailable" ) : wxS( "Select one trial part" ) );
+                aButton.SetLabel( !capture && !IsSchematic() && !m_transferApply
+                        ? wxS( "Select one trial part" ) : wxS( "Readback unavailable" ) );
+                aButton.SetToolTip( capture && !capture->refusal.empty() ? wxString::FromUTF8( capture->refusal )
+                        : wxS( "KiCad could not capture a complete drawing in the current editor state." ) );
                 return;
             }
 
             if( Persist( file, capture->revision.live ) )
             {
                 ++m_readbackCount;
+                aButton.UnsetToolTip();
                 aButton.SetLabel( wxString::Format( wxS( "Trial state %u recorded" ), m_readbackCount ) );
                 return;
             }

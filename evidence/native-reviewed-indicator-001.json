@@ -1,0 +1,132 @@
+{
+  "scope": "Owned, newly created single-sheet indicator. Automated operator walkthrough in the normal Copperpath.app on Apple silicon macOS and KiCad 10.0.8.",
+  "initial_edition": "c106438e490e49563cdb6dfb2faae47755006b724d7ac4929968f1db7e223f7a",
+  "corrected_edition": "dff8093c56dc313d6bbe938359eb851d8fd4528737a39f2a61d44d21ae7bfb89",
+  "source": "5900c579acf5b92743a87f77838eb33999831a4c",
+  "mechanics": {
+    "outline_mm": [
+      20,
+      20,
+      44,
+      36
+    ],
+    "fixed": "J1 pad 1 at 24,24 mm, front, 0 degrees",
+    "movement_region_mm": [
+      28,
+      22,
+      42,
+      34
+    ],
+    "movable": [
+      "D1",
+      "R1"
+    ],
+    "min_clearance_mm": 0.25,
+    "requirements_origin": "Practice inputs only"
+  },
+  "original_allowance": "No inference requested or consumed",
+  "model_calls": 0,
+  "model_cost_usd": 0,
+  "editor": {
+    "schematic": "New blank project, local indicator at 4.75–5.25 V DC, 1.80 mA maximum. Approved the checked circuit and saved a separate schematic-only project. Continue to PCB carried the reviewed requirements, inert history and draft.",
+    "placement": "Three stock footprints and an outline previewed on the PCB canvas, approved in one native transaction; native Undo showed Original PCB restored, and Redo restored the complete applied state.",
+    "cancel": "Operator stopped the first placement check before application. No authority remained.",
+    "recovery": "Original installed placement stopped on copied stock-library generator fields. Corrected worker matched those fields against the exact footprint library, then operator reopened the same saved schematic. No circuit or copper was manually repaired."
+  },
+  "source_file_hashes": {
+    "IndicatorPractice.kicad_pro": "2bac22ac6983c3037d41c23686882bd5f13a906f5a58bc088a7ba044f543b4dc",
+    "IndicatorPractice.kicad_sch": "db457c610a89bdeb9e1db40da5a2437d4b39d6700552c6b25d97365ea742336d"
+  },
+  "saved_pcb_sha256": "e79fb27078916a783dd28f30accce2f733fd96a28e53a7fcbb499ed19b7f17e0",
+  "readback": {
+    "pads": 6,
+    "net_count": 3,
+    "segments": 5,
+    "opens": 0,
+    "blocking": 0,
+    "warnings": 3,
+    "warning_types": {
+      "silk_overlap": 1,
+      "silk_over_copper": 2
+    },
+    "exclusions": 0,
+    "disabled_drc": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "erc": "3 nets · 6 terminals · 0 errors · 0 warnings · 0 exclusions · 4 ERC checks disabled in project",
+    "disabled_erc": [
+      "footprint_filter",
+      "four_way_junction",
+      "single_global_label",
+      "simulation_model_issue"
+    ],
+    "delivered_matches_final_approved_full_board": true,
+    "routes": [
+      {
+        "net": "/VIN+",
+        "added": 1,
+        "opens": 2
+      },
+      {
+        "net": "/LED_A",
+        "added": 2,
+        "opens": 1
+      },
+      {
+        "net": "/RETURN",
+        "added": 2,
+        "opens": 0
+      }
+    ]
+  },
+  "timing": {
+    "first_launch_to_independent_readback_seconds": 569.26,
+    "corrected_reopening_to_independent_readback_seconds": 195.988,
+    "observed": [
+      {
+        "operation": "Circuit preview ready",
+        "seconds": 4.516
+      },
+      {
+        "operation": "Cancel active placement",
+        "seconds": 0.304
+      },
+      {
+        "operation": "Placement result",
+        "seconds": 2.428
+      },
+      {
+        "operation": "Placement result",
+        "seconds": 7.54
+      },
+      {
+        "operation": "Native Undo",
+        "seconds": 0.743
+      },
+      {
+        "operation": "Native Redo",
+        "seconds": 0.808
+      },
+      {
+        "operation": "Copper preview outcome",
+        "seconds": 5.493
+      },
+      {
+        "operation": "Copper preview outcome",
+        "seconds": 5.618
+      },
+      {
+        "operation": "Copper preview outcome",
+        "seconds": 5.145
+      }
+    ],
+    "operator_decisions_and_fields_including_cancel_recovery": 71,
+    "corrected_session_decisions_and_fields": 39,
+    "counting": "Counts instrumented pane actions, canvas selections, changed form fields and native Undo/Redo. Focusing windows, file picker navigation and test instrumentation are additional. The wall interval includes development, operator and readback time. This is an assisted development walkthrough, not a clean first-attempt timing."
+  },
+  "limits": [
+    "Footprint & net mapping, geometry and native checks only; no physical, thermal or independent human verification.",
+    "The current selected-gap operation is not a general autorouter. Independent-machine installation and Windows are open."
+  ]
+}
