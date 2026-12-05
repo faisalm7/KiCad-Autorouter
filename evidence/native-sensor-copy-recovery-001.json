@@ -1,0 +1,74 @@
+{
+  "case": "Recovery after an unresolved native copper proposal on the already studied licensed DS18B20. The original 32 × 23 mm outline refusal and the five-open saved native result stand.",
+  "source_commit": "219dd01c3fe5f072bae8c856eb28b13cb017a730",
+  "normal_app_edition": "2a0e66c368e6604df2624b2fce33f2d6e822735447335ed90b82153a520512f0",
+  "prior_normal_edition": "8425ebfc875c6d325bd9d730cbe8af4a767c8e59b9c641a6e85e2ab44f14284e",
+  "changed_payload": [
+    "experiments/native_editor_v1/pcb_route_worker.py"
+  ],
+  "signed_files": 42,
+  "pcb_and_schematic_modules_unchanged": true,
+  "installed_scope": "Normal Mac Copperpath.app with KiCad 10.0.8. Existing saved front-copper sensor. No inferences or new copper authorized for this recovery.",
+  "observed": {
+    "selected": "U1 pad 1, GND",
+    "refusal": "Copperpath could not verify that exactly the selected gap closed. KiCad reported different remaining endpoints. You can save the copper already on your board.",
+    "offered": "Save working copy…",
+    "apply_offered": false,
+    "disabled_drc": [
+      "footprint_type_mismatch",
+      "footprint_filters_mismatch",
+      "missing_courtyard",
+      "npth_inside_courtyard",
+      "pth_inside_courtyard",
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "saved_original_files_identical": {
+      "D18BS20.kicad_pcb": true,
+      "D18BS20.kicad_pro": true,
+      "D18BS20.kicad_sch": true,
+      "D18BS20.kicad_prl": true
+    },
+    "license_notice_identical": true,
+    "protected_tracks": 10,
+    "component_positions": 4,
+    "pins": 10,
+    "open_connections": 5,
+    "blocking_other_drc": 0,
+    "drc_warnings": 1,
+    "schematic_parity_count": 0,
+    "drc_exclusions": 0,
+    "inherited_erc_from_identical_schematic": {
+      "error": 2,
+      "warning": 0,
+      "exclusion": 0
+    },
+    "native_editor_exit": 0
+  },
+  "earlier_friction": "The earlier refusal showed Edit request. Preserving prior approved work required File → Save a Copy. This new check exercised recovery from the current pane.",
+  "timing_seconds": {
+    "from_open_to_refusal": 20.064,
+    "route_check": 5.554,
+    "from_open_through_separate_save": 30.072,
+    "from_open_through_independent_stock_readback": 44.104
+  },
+  "operator": {
+    "actor": "automation representing an operator",
+    "actions_lower_bound": 8,
+    "actions": [
+      "Open existing saved board in Copperpath",
+      "Frame the board",
+      "Select the front copper layer",
+      "Select the U1 ground pad",
+      "Choose Finish gaps",
+      "Choose Save working copy",
+      "Choose a new destination",
+      "Confirm that folder"
+    ],
+    "manual_pcb_changes": 0,
+    "test_intervention": "The first automation import stopped before launching an editor. Corrected the helper import, then measured the one actual walkthrough."
+  },
+  "new_requests": 0,
+  "new_spending_usd": 0,
+  "limitations": "Saved working copy still contains five opens. Physical and independent-machine qualification remain open."
+}
