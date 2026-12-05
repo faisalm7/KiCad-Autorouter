@@ -54,6 +54,30 @@ class NativeExampleEntry(unittest.TestCase):
         read_nets.side_effect = ValueError('Native netlist unavailable')
         self.assertIn('could not verify all connections', entry.pcb_handoff(sheet, files, work))
 
+    @patch('experiments.native_editor_v1.installed_entry._saved_pad_nets')
+    def test_unnamed_legacy_root_needs_uniform_instances_exact_uuid_and_native_nets(self, read_nets):
+        from autorouter import sexpr
+        from experiments.native_editor_v1 import installed_entry as entry
+        sheet = (Path(__file__).resolve().parents[1] / 'examples/owned-placement-routing/source'
+                 / 'owned-placement-ordinary.kicad_sch')
+        files = entry.worker.schematic_files(sheet)
+        tree = sexpr.parse(files[sheet.name].decode())
+        projects = [sexpr.one(sexpr.one(symbol, 'instances'), 'project') for symbol in sexpr.children(tree, 'symbol')]
+        for project in projects:
+            project[1] = '""'
+        read_nets.side_effect = ValueError('Fresh stock netlist is required')
+        def check():
+            return entry.pcb_handoff(sheet, {**files, sheet.name: sexpr.dump(tree).encode()}, Path('unused-handoff'))
+        self.assertIn('could not verify all connections', check())
+        read_nets.assert_called_once()
+        read_nets.reset_mock()
+        projects[0][1] = '"OtherProject"'
+        self.assertIn('could not verify this board', check())
+        projects[0][1] = '""'
+        sexpr.one(projects[0], 'path')[1] = '"/00000000-0000-0000-0000-000000000001"'
+        self.assertIn('could not verify this board', check())
+        read_nets.assert_not_called()
+
     def test_recording_sheet_state_requires_an_isolated_saved_schematic(self):
         from experiments.native_editor_v1 import installed_entry as entry
         with tempfile.TemporaryDirectory() as temp, patch.object(entry, 'verify_startup') as startup:

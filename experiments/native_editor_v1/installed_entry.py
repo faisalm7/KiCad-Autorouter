@@ -261,15 +261,19 @@ def project_document(path):
     return board
 
 
-def _saved_pad_nets(sheet, source, work, instances, symbols):
+def _saved_pad_nets(sheet, source, work, instances, symbols, power):
     from experiments.native_editor_v1 import schematic_check_worker as checker, schematic_indicator as indicator
 
     cli = CONTENTS / 'Resources/Validation/KiCad.app/Contents/MacOS/kicad-cli'
     tools = checker.signed_tools(cli)
+    power_files = indicator._inspection_power_pins(cli, power)
 
     def current():
         if worker.schematic_files(sheet) != source:
             raise ValueError('The saved sheet or project changed during the connection check.')
+        if any(provenance.file_digest(path, limit)[0] != expected
+               for path, (limit, expected) in power_files.items()):
+            raise ValueError('The stock power-symbol library changed during the connection check.')
 
     def read_netlist(staged_sheet, report):
         tree = indicator.fields._tree(report, 'saved schematic netlist', 'export')
@@ -290,10 +294,23 @@ def pcb_handoff(sheet, source, work):
     if board.name not in source:
         return None
     try:
-        _, instances, symbols = indicator._sheet_components(source[sheet.name], sheet)
         sheet_tree = indicator.fields._tree(source[sheet.name], 'saved schematic', 'kicad_sch')
+        placed = indicator.sexpr.children(sheet_tree, 'symbol')
+        # KiCad 9 can save a single unnamed project on a root sheet. The shared
+        # flat inspection verifies every placed reference, unit and root UUID.
+        legacy_root = indicator.sexpr.one(sheet_tree, 'version') == ['version', '20250114'] and any(
+            project[1:2] == ['""'] for part in placed for block in indicator.sexpr.children(part, 'instances')
+            for project in indicator.sexpr.children(block, 'project'))
+        if legacy_root:
+            closure = indicator.hierarchy._closure({sheet.name: source[sheet.name]}, sheet.name)
+            items, libraries, _ = indicator.members(sheet_tree, inspect_junctions=True)
+            symbols, power = indicator._flat_inspection_parts(closure, items, libraries, sheet)
+            instances = closure[1]
+        else:
+            _, instances, symbols = indicator._sheet_components(source[sheet.name], sheet)
+            power = set()
         values = {indicator.object_id(part): indicator.fields._properties(part).get('Value')
-                  for part in indicator.sexpr.children(sheet_tree, 'symbol')}
+                  for part in placed}
         tree = indicator.fields._tree(source[board.name], 'saved PCB', 'kicad_pcb')
         board_nets, board_pins, extra_pads = indicator.hierarchy._board(tree, symbols)
         if extra_pads:
@@ -308,7 +325,7 @@ def pcb_handoff(sheet, source, work):
         return ('Copperpath could not verify this board against the saved symbol instances and pads. '
                 'Use Update PCB from Schematic in KiCad’s project manager and review the assignments.')
     try:
-        sheet_nets, sheet_pins = _saved_pad_nets(sheet, source, work, instances, symbols)
+        sheet_nets, sheet_pins = _saved_pad_nets(sheet, source, work, instances, symbols, power)
     except (ValueError, OSError, KeyError, TypeError, IndexError, subprocess.SubprocessError) as error:
         if isinstance(error, subprocess.TimeoutExpired) or str(error) in (
                 'The schematic check exceeded its wall-time budget.',

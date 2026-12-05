@@ -377,7 +377,7 @@ def _global_power_definitions(libraries):
     return approved
 
 
-def _resistor_parts(closure, items, libraries, document):
+def _flat_inspection_parts(closure, items, libraries, document):
     root = closure[3]
     power = _global_power_definitions(libraries)
     project_names = set()
@@ -416,7 +416,7 @@ def _resistor_context(sheet, document, target, reference):
             require(len(sheets) == 2 and path and len(path) == 3 and fields._atom(path[1],'sheet') == '/'
                     and re.fullmatch('[1-9][0-9]{0,3}', fields._single(path,'page')), RESISTOR_SELECTION)
         items, libraries, _ = members(tree, inspect_junctions=True)
-        parts, power = _resistor_parts(closure, items, libraries, document)
+        parts, power = _flat_inspection_parts(closure, items, libraries, document)
         part = parts.get(reference)
         require(part and part['lib_id'] == 'Device:R' and not part['alias']
                 and set(part['units']) == {1} and part['definition']['units'] == {1: {'1', '2'}}, RESISTOR_SELECTION)
@@ -567,7 +567,7 @@ def _resistor_readback(netlist, source, reference, value, parts, instances, *, p
 READING_CHANGED = 'The proof for the earlier resistor reading is missing or changed. Choose Resistor details to read the selected part again.'
 
 
-def _resistor_power_pins(cli, power):
+def _inspection_power_pins(cli, power):
     if not power:
         return {}
     _, sources = pcb_label_validation.shipped_library_files(cli.parents[1]/'SharedSupport', 'sym-lib-table', power)
@@ -644,7 +644,7 @@ def inspect_resistor(job, files, document, captured, target, reference, *, cli, 
     job, document, cli = map(provenance.canonical, (job, document, cli))
     worker.private_dir(job)
     value, parts, instances, power, pin_ids = _resistor_context(captured, document, target, reference)
-    stock_pins = _resistor_power_pins(cli, power)
+    stock_pins = _inspection_power_pins(cli, power)
 
     def fresh():
         _check_resistor_source(job, files, document, captured, current, stock_pins)
@@ -692,7 +692,7 @@ def replay_resistor(job, files, document, captured, target, reference, *, cli, c
         job, document, cli = map(provenance.canonical, (job, document, cli))
         worker.private_dir(job)
         value, parts, instances, power, pin_ids = _resistor_context(captured, document, target, reference)
-        stock = _resistor_power_pins(cli, power)
+        stock = _inspection_power_pins(cli, power)
         _check_resistor_source(job, files, document, captured, current, stock)
         pins = _resistor_proof_pins(reuse_proof, job, files, document, captured, target, reference, cli, stock)
         work = job/'native'
