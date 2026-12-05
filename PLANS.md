@@ -1,5 +1,20 @@
 # Current product plan
 
+## Native footprint transfer and constrained placement
+
+The December 5 objective starts from installed edition `bc1fa41031a0` at checkpoint `09ede6690`. Carry one task through the real schematic and PCB panes. Keep the earlier routed practice project, the live Haiku study and the refused cases intact. Use the following development exercises, fixed before implementation. Dimensions are in millimetres and apply only to the exercises.
+
+| Case | Inputs and requirements | Installed acceptance |
+| --- | --- | --- |
+| New sheet | Start a new indicator schematic in Copperpath, review the 4.75–5.25 V design at a 1.8 mA ceiling and save it with no PCB. Supply a 24 × 16 rectangular outline at (20,20), J1 pin 1 at (24,24) with its library orientation, and a front-side region from (28,22) to (42,34) for R1 and D1. | Review footprint additions, anchor and placement on the PCB canvas. Approve separately, route the three connections, independently read back both saved documents and original settings. No manual file assembly. |
+| Four-component layout | Use the published, MIT-licensed DS18B20 sheet at `c5420f5` to make a fresh board without reading its reference layout into the solver. Supply a 32 × 23 rectangle at (20,20), J1 pad 1 at (36,38) at −90°, U1 pad 1 at (25,24) at 0°, and a front-side movement region from (27,26) to (46,35) for R1 and C1. Keep both fixed interfaces. Require C1's supply pad within 9 mm of U1's supply pad. Allow 0° and 90° for the two movable parts. | Review an alternative that respects the supplied boundary, physical envelopes, clearances, orientation and pad-distance requirement. Approve on canvas, route, and read back the authorized final state. Count all interventions. |
+| Existing layout | Keep the original licensed DS18B20 PCB and all 27 tracks. On a separate copy detach one footprint's symbol link while leaving its reference, library, value, geometry, real pad IDs and nets intact. Include an unrelated unsaved board title. A second copy swaps two actual nets. | Show association, additions, substitutions, properties, net changes and removals before applying. Recover the defensible link only. Refuse the swapped nets. Check Cancel, intervening edits, native Undo/Redo, all protected copper and saved-file readback. |
+
+1. Use pinned KiCad source and the previously recorded stock update to select the transfer path and classify project defaults. Prefer native footprint/library and transaction facilities. A change outside the reviewed operation stays visible.
+2. Share the explicitly supplied constraints, deterministic placement search and validation between the pane and conversation. Review separate geometric validity, pin connectivity, native DRC/ERC, explicit electrical requirements and unverified physical performance.
+3. Carry the project, relevant requirements, conversation and draft across the editor switch without forwarding editing or spending authority. Keep true tool progress, current proposal, optional canvas focus and the next action visible. Verify the installed laptop layout, keyboard use, cancellation, stale recovery and one clean user profile.
+4. Measure each complete ordinary task, failed or successful, from entry through readback. Record original findings, disabled checks, operator actions, engineering waits, manual corrections and any development intervention. Keep the short native single-gap action distinct from the saved-project Freerouting engine. No hosted requests are required.
+
 ## Ordinary Mac schematic-to-PCB delivery
 
 1. Keep ordinary controls available with AI off. Haiku is the provisional opt-in interpreter for the verified indicator tasks. Its completed native delivery stands. The older Sol pilot is archived with its original edition, results and spending records. This board workflow requires zero model requests.
