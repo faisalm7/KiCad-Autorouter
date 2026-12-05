@@ -1,0 +1,614 @@
+"""Read-only placement proposals for front footprints on a rectangular KiCad PCB.
+
+All coordinates, distances and calculations are in integer nanometres. A pose
+uses KiCad's footprint origin. The physical envelope encloses the entire closed,
+stroked front courtyard and the pad copper. For nonrectangular courtyards this
+bounding rectangle is conservative. The search ranks a finite set of poses by
+the total half-perimeter of the named pad nets. This is a placement estimate.
+The editor worker is responsible for source identity, native checks and Apply.
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass
+from itertools import combinations, product
+
+from autorouter import sexpr, thermal_geometry as geometry
+from experiments.native_editor_v1 import pcb_label_action as pcb, pcb_route_worker as route
+
+
+NM = 1_000_000
+COORD_LIMIT = 2_000_000_000
+MAX_BOARD_PARTS = 32
+MAX_COPPER = 256
+MAX_AXIS_STEPS = 9
+PASSIVE_LAYERS = {
+    'F.SilkS', 'B.SilkS', 'F.Fab', 'B.Fab', 'Dwgs.User', 'Cmts.User',
+    'User.Drawings', 'User.Comments', 'Eco1.User', 'Eco2.User',
+    *(f'User.{n}' for n in range(1, 10)),
+}
+
+
+def _require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def _identifier(value):
+    return isinstance(value, str) and 0 < len(value) <= 128 and value.isprintable()
+
+
+def _integers(values, count, what):
+    _require(isinstance(values, (list, tuple)) and len(values) == count
+             and all(type(n) is int and abs(n) <= COORD_LIMIT for n in values),
+             f'{what} requires {count} integer coordinates in nanometres.')
+    return tuple(values)
+
+
+def _rectangle(row, label):
+    box = _integers(row, 4, label)
+    _require(box[0] < box[2] and box[1] < box[3], f'{label} must have positive width and height.')
+    return box
+
+
+def _point(node, name, *, angle=False):
+    field = sexpr.one(node, name)
+    _require(field and len(field) in ((3, 4) if angle else (3,)), f'A complete {name} position is required.')
+    x, y = (sexpr.coordinate_units(n, NM) for n in field[1:3])
+    if not angle:
+        return x, y
+    degrees = sexpr.coordinate_units(field[3], 1) if len(field) == 4 else 0
+    _require(degrees % 90 == 0 and abs(degrees) <= 360, 'Only cardinal KiCad footprint and pad angles are supported.')
+    return x, y, degrees
+
+
+def _rotate(point, degrees):
+    # Board Y increases downward. KiCad +90 takes local +X to board -Y.
+    x, y = point
+    return ((x, y), (y, -x), (-x, -y), (-y, x))[(degrees % 360) // 90]
+
+
+def _translated(point, pose):
+    dx, dy = _rotate(point, pose[2])
+    return pose[0] + dx, pose[1] + dy
+
+
+def _box_at(box, pose):
+    # At cardinal angles the two opposite corners still give all four extrema.
+    return route._box(_translated(box[:2], pose), _translated(box[2:], pose), 0)
+
+
+def _corners(box):
+    l, t, r, b = box
+    return ((l, t), (r, t), (r, b), (l, b))
+
+
+def _contains(outer, inner, gap=0):
+    return (outer[0] + gap <= inner[0] and outer[1] + gap <= inner[1]
+            and inner[2] <= outer[2] - gap and inner[3] <= outer[3] - gap)
+
+
+def _separated(a, b, gap):
+    # Signed axis distances distinguish overlap from boundary contact at gap 0.
+    dx = max(a[0] - b[2], b[0] - a[2])
+    dy = max(a[1] - b[3], b[1] - a[3])
+    return (dx >= 0 or dy >= 0) and max(dx, 0)**2 + max(dy, 0)**2 >= gap**2
+
+
+def _locked(node):
+    lock = sexpr.one(node, 'locked')
+    _require(lock in (None, ['locked'], ['locked', 'yes'], ['locked', 'no']), 'Unrecognized KiCad lock value.')
+    return pcb._locked(node)
+
+
+def _simple_contour(edges):
+    """Prove one closed non-self-intersecting ring of straight courtyard edges."""
+    _require(3 <= len(edges) <= 32, 'A bounded closed front courtyard is required.')
+    neighbors = defaultdict(list)
+    for a, b in edges:
+        _require(a != b and b not in neighbors[a], 'The courtyard has a zero or repeated edge.')
+        neighbors[a].append(b)
+        neighbors[b].append(a)
+    _require(all(len(adjacent) == 2 for adjacent in neighbors.values()), 'The front courtyard is open or branched.')
+    first = min(neighbors)
+    ring = [first]
+    previous, current = None, first
+    while True:
+        following = next(n for n in neighbors[current] if n != previous)
+        if following == first:
+            break
+        _require(following not in ring, 'The courtyard repeats a vertex.')
+        ring.append(following)
+        previous, current = current, following
+    _require(len(ring) == len(edges), 'Multiple front courtyard contours are unsupported.')
+    area2 = sum(a[0]*b[1] - a[1]*b[0] for a, b in geometry.edges(ring))
+    _require(area2 != 0, 'The front courtyard encloses no area.')
+    ordered = list(geometry.edges(ring))
+    for i, (a, b) in enumerate(ordered):
+        c = ring[(i + 2) % len(ring)]
+        _require(not geometry.on_segment(c, a, b) and not geometry.on_segment(a, b, c),
+                 'The front courtyard doubles back along an edge.')
+        for j in range(i + 2, len(ordered)):
+            if i == 0 and j == len(ordered) - 1:
+                continue
+            _require(not geometry.intersects(a, b, *ordered[j]), 'The front courtyard crosses itself.')
+    return ring
+
+
+def _courtyard(rows):
+    _require(1 <= len(rows) <= 32, 'An explicit bounded front courtyard is required.')
+    lines = []
+    radius = 0
+    for row in rows:
+        _require(row[0] in ('fp_rect', 'fp_line'), 'Only straight, closed front courtyards are supported.')
+        stroke = sexpr.one(row, 'stroke', [])
+        _require(pcb._value(stroke, 'type') in ('solid', 'default'), 'The front courtyard requires a solid outline.')
+        width = sexpr.coordinate_units(pcb._value(stroke, 'width'), NM)
+        _require(0 < width <= NM and sexpr.one(row, 'fill') in (None, ['fill', 'no'], ['fill', 'none']),
+                 'The front courtyard needs a positive stroke and an unfilled interior.')
+        radius = max(radius, (width + 1) // 2)
+        a, b = _point(row, 'start'), _point(row, 'end')
+        if row[0] == 'fp_rect':
+            _require(len(rows) == 1 and a[0] != b[0] and a[1] != b[1],
+                     'The front courtyard rectangle must enclose one positive area.')
+            return route._box(a, b, radius)
+        lines.append((a, b))
+    ring = _simple_contour(lines)
+    return _bounds(ring, radius)
+
+
+def _bounds(points, radius=0):
+    return (min(x for x, _ in points) - radius, min(y for _, y in points) - radius,
+            max(x for x, _ in points) + radius, max(y for _, y in points) + radius)
+
+
+def _fields(node, start, allowed, what):
+    for child in node[start:]:
+        if child == 'locked':
+            continue
+        _require(isinstance(child, list) and child and child[0] in allowed,
+                 f'Unsupported {what} field {str(child[0] if isinstance(child, list) and child else child)[:64]}.')
+
+
+def _pad(pad, source_angle):
+    _require(len(pad) > 4 and isinstance(pad[1], str), 'A KiCad pad number is required.')
+    name = sexpr.unquote(pad[1])
+    _require(_identifier(name), 'Each supported pad needs a nonempty pad number.')
+    kind, shape = pad[2:4]
+    _require(kind in ('smd', 'thru_hole') and shape in ('rect', 'roundrect', 'oval', 'circle'),
+             f'Pad {name} needs a centered standard copper shape.')
+    _fields(pad, 4, {'at', 'size', 'drill', 'layers', 'net', 'pinfunction', 'pintype', 'uuid', 'locked',
+                     'roundrect_rratio', 'remove_unused_layers', 'keep_end_layers'}, f'pad {name}')
+    x, y, stored_angle = _point(pad, 'at', angle=True)
+    w, h = _point(pad, 'size')
+    _require(min(w, h) > 0 and (shape != 'circle' or w == h), f'Invalid copper dimensions on pad {name}.')
+    layers = sexpr.one(pad, 'layers', [])
+    _require(all(isinstance(v, str) for v in layers[1:]), f'Invalid layers on pad {name}.')
+    sides = {sexpr.unquote(v) for v in layers[1:]}
+    if kind == 'thru_hole':
+        _require('*.Cu' in sides and sides <= {'*.Cu', '*.Mask'}, f'Pad {name} needs a front-to-back through hole.')
+        drill = sexpr.one(pad, 'drill')
+        _require(drill and len(drill) == 2 and 0 < sexpr.coordinate_units(drill[1], NM) <= min(w, h),
+                 f'Pad {name} needs a centered round drill within its copper.')
+    else:
+        _require('F.Cu' in sides and sides <= {'F.Cu', 'F.Mask', 'F.Paste'} and sexpr.one(pad, 'drill') is None,
+                 f'Pad {name} needs front-side surface copper.')
+    if shape == 'roundrect':
+        ratio = sexpr.coordinate_units(pcb._value(pad, 'roundrect_rratio'), NM)
+        _require(0 <= ratio <= NM // 2, f'Invalid rounded corner on pad {name}.')
+    # KiCad saves pad XY relative to the footprint, but the pad angle is the
+    # absolute board angle (PCB_IO_KICAD_SEXPR::formatPad). Recover local axes.
+    if (stored_angle - source_angle) % 180:
+        w, h = h, w
+    hw, hh = (w + 1) // 2, (h + 1) // 2
+    return name, (x, y), (x - hw, y - hh, x + hw, y + hh)
+
+
+@dataclass
+class _Shape:
+    box: tuple
+    pads: dict
+    source_pose: tuple | None
+    locked: bool
+
+
+def _read_shape(fp):
+    _require(isinstance(fp, list) and 2 <= len(fp) <= 2048 and fp[0] == 'footprint'
+             and pcb._value(fp, 'layer') == 'F.Cu', 'A bounded front-side KiCad footprint is required.')
+    source = _point(fp, 'at', angle=True) if sexpr.one(fp, 'at') is not None else None
+    courts = []
+    locked = _locked(fp)
+    metadata = {'version', 'generator', 'generator_version', 'descr', 'tags', 'at', 'layer', 'attr', 'locked',
+                'uuid', 'path', 'sheetname', 'sheetfile', 'model', 'embedded_fonts', 'duplicate_pad_numbers_are_jumpers',
+                'property', 'pad'}
+    for child in fp[2:]:
+        if not isinstance(child, list):
+            _require(child == 'locked', 'Unsupported footprint flag.')
+            continue
+        _require(child and isinstance(child[0], str), 'Malformed footprint entry.')
+        kind = child[0]
+        _require(kind in metadata or kind in {'fp_line', 'fp_rect', 'fp_circle', 'fp_poly', 'fp_arc', 'fp_text'},
+                 f'Footprint {kind} requires a separate placement check.')
+        if kind == 'pad' or kind == 'property' or kind.startswith('fp_'):
+            locked |= _locked(child)
+        if kind == 'layer' or sexpr.one(child, 'layer') is None:
+            _require(not kind.startswith('fp_'), 'A footprint drawing has no verifiable layer.')
+            continue
+        layer = pcb._value(child, 'layer')
+        if layer == 'F.CrtYd':
+            courts.append(child)
+        else:
+            _require(layer in PASSIVE_LAYERS, f'Unsupported footprint geometry on {layer}.')
+    box = _courtyard(courts)
+    rows = sexpr.children(fp, 'pad')
+    _require(1 <= len(rows) <= 32, 'Each footprint needs between one and 32 numbered pads.')
+    pads = {}
+    points = [box[:2], box[2:]]
+    for pad in rows:
+        name, center, copper = _pad(pad, source[2] if source else 0)
+        _require(name not in pads, f'Pad {name} is repeated on one footprint.')
+        pads[name] = center
+        points.extend((copper[:2], copper[2:]))
+    return _Shape(_bounds(points), pads, source, locked)
+
+
+def _placed(shape, pose):
+    box = _box_at(shape.box, pose)
+    _require(all(abs(v) <= COORD_LIMIT for v in box), 'The proposed envelope exceeds KiCad coordinate bounds.')
+    return _Placed(pose, box, {num: _translated(p, pose) for num, p in shape.pads.items()})
+
+
+@dataclass
+class _Placed:
+    pose: tuple
+    box: tuple
+    pads: dict
+
+
+def pose_geometry(footprint, *, at_nm, rotation_deg):
+    """Observe the envelope and every numbered pad at a KiCad footprint origin."""
+    x, y = _integers(at_nm, 2, 'Footprint origin')
+    _require(type(rotation_deg) is int and abs(rotation_deg) <= 360 and rotation_deg % 90 == 0,
+             'A cardinal footprint rotation in degrees is required.')
+    result = _placed(_read_shape(footprint), (x, y, rotation_deg))
+    return dict(at_nm=[x, y], rotation_deg=rotation_deg, envelope_nm=list(result.box),
+                pads_nm={n: list(p) for n, p in result.pads.items()})
+
+
+@dataclass(frozen=True)
+class _Copper:
+    start: tuple
+    end: tuple
+    radius: int
+    net: str
+
+    def clears(self, box, gap):
+        if route._touches_box(self.start, self.end, box):
+            return False
+        return all(geometry.farther_segments(self.start, self.end, a, b, self.radius + gap)
+                   for a, b in geometry.edges(_corners(box)))
+
+
+def _copper(row, codes):
+    net, _ = route._net_assignment(row, codes)
+    if row[0] == 'segment':
+        _fields(row, 1, {'start', 'end', 'width', 'layer', 'net', 'uuid', 'locked'}, 'protected track')
+        _require(pcb._value(row, 'layer') in ('F.Cu', 'B.Cu'), 'Only outer-layer protected tracks are supported.')
+        start, end = _point(row, 'start'), _point(row, 'end')
+        width = sexpr.coordinate_units(pcb._value(row, 'width'), NM)
+        _require(width > 0 and start != end, 'A protected track needs positive length and width.')
+    else:
+        _fields(row, 1, {'at', 'size', 'drill', 'layers', 'net', 'uuid', 'locked', 'free', 'tenting',
+                         'remove_unused_layers', 'keep_end_layers', 'zone_layer_connections'}, 'protected via')
+        layers = sexpr.one(row, 'layers', [])
+        _require(len(layers) == 3 and {sexpr.unquote(k) for k in layers[1:]} == {'F.Cu', 'B.Cu'},
+                 'Only front-to-back through vias are supported.')
+        start = end = _point(row, 'at')
+        width = sexpr.coordinate_units(pcb._value(row, 'size'), NM)
+        drill = sexpr.coordinate_units(pcb._value(row, 'drill'), NM)
+        _require(0 < drill < width, 'A protected via needs a positive drill and annulus.')
+    return _Copper(start, end, (width + 1) // 2, net)
+
+
+def _reference(fp):
+    refs = [row for row in sexpr.children(fp, 'property')
+            if len(row) > 2 and isinstance(row[1], str) and sexpr.unquote(row[1]) == 'Reference']
+    _require(len(refs) == 1 and isinstance(refs[0][2], str), 'A unique footprint Reference property is required.')
+    return sexpr.unquote(refs[0][2])
+
+
+def _keepout(row):
+    policy = sexpr.one(row, 'keepout')
+    _require(policy, 'A copper zone needs a native fill and connectivity check before this placement search.')
+    flags = ('tracks', 'vias', 'pads', 'copperpour', 'footprints')
+    _require(len(policy) == 6 and all(pcb._value(policy, v) in ('allowed', 'not_allowed') for v in flags),
+             'Unrecognized placement rule-area policy.')
+    _require(pcb._value(policy, 'footprints') == 'not_allowed' or pcb._value(policy, 'pads') == 'not_allowed',
+             'A rule area without an explicit pad or footprint keepout requires separate checking.')
+    polygons = sexpr.children(row, 'polygon')
+    _require(len(polygons) == 1, 'Only single-contour placement keepouts are supported.')
+    points = sexpr.one(polygons[0], 'pts', [])[1:]
+    _require(3 <= len(points) <= 32 and all(isinstance(p, list) and len(p) == 3 and p[0] == 'xy' for p in points),
+             'Only a bounded straight placement keepout is supported.')
+    vertices = [tuple(sexpr.coordinate_units(v, NM) for v in p[1:]) for p in points]
+    if vertices[0] == vertices[-1]:
+        vertices.pop()
+    return _bounds(_simple_contour(list(geometry.edges(vertices))))
+
+
+def _check_outline(edges, outline):
+    if not edges:
+        return  # The reviewed mechanics supplies the outline with a new board.
+    for row in edges:
+        _fields(row, 1, {'start', 'end', 'stroke', 'layer', 'fill', 'uuid', 'locked', 'tstamp'}, 'board outline')
+        _require(sexpr.one(row, 'fill') in (None, ['fill', 'no'], ['fill', 'none']),
+                 'An unfilled rectangular board outline is required.')
+    if len(edges) == 1 and edges[0][0] == 'gr_rect':
+        box = route._box(_point(edges[0], 'start'), _point(edges[0], 'end'), 0)
+        _require(box == outline, 'The existing board outline differs from the supplied rectangle.')
+        return
+    _require(len(edges) == 4 and all(row[0] == 'gr_line' for row in edges),
+             'Cutouts, curves or multiple board outlines require separate placement checks.')
+    actual = {frozenset((_point(row, 'start'), _point(row, 'end'))) for row in edges}
+    expected = {frozenset(edge) for edge in geometry.edges(_corners(outline))}
+    _require(actual == expected, 'The existing board edges differ from the supplied rectangle.')
+
+
+def _board_context(board, outline):
+    _require(isinstance(board, list) and 1 <= len(board) <= 4096 and board[0] == 'kicad_pcb',
+             'The parsed, bounded current KiCad board is required.')
+    metadata = {'version', 'generator', 'generator_version', 'general', 'paper', 'title_block', 'layers', 'setup',
+                'net', 'property', 'uuid', 'embedded_fonts'}
+    parts, copper, edges, keepouts = {}, [], [], []
+    codes = route._net_codes(board)
+    for row in board[1:]:
+        _require(isinstance(row, list) and row and isinstance(row[0], str), 'Unrecognized board entry.')
+        kind = row[0]
+        if kind in metadata:
+            continue
+        if kind == 'footprint':
+            ref = _reference(row)
+            _require(_identifier(ref) and ref not in parts and len(parts) < MAX_BOARD_PARTS,
+                     'Existing footprints need bounded, unique references.')
+            parts[ref] = row
+        elif kind in ('segment', 'via'):
+            _require(len(copper) < MAX_COPPER, 'Too many protected copper items for this placement search.')
+            copper.append(_copper(row, codes))
+        elif kind == 'zone':
+            _require(len(keepouts) < 32, 'Too many placement keepouts.')
+            keepouts.append(_keepout(row))
+        elif kind.startswith('gr_') and pcb._value(row, 'layer') == 'Edge.Cuts':
+            edges.append(row)
+        else:
+            _require(kind.startswith('gr_') and pcb._value(row, 'layer') in PASSIVE_LAYERS and not _locked(row),
+                     f'Board item {kind} requires a separate placement check.')
+    _check_outline(edges, outline)
+    return parts, copper, keepouts, codes
+
+
+def _mechanics(footprints, request, limit):
+    _require(isinstance(footprints, dict) and 1 <= len(footprints) <= 8 and all(_identifier(k) for k in footprints),
+             'One to eight uniquely referenced footprints are required.')
+    _require(type(limit) is int and 1 <= limit <= 8, 'Request one to eight placement alternatives.')
+    _require(isinstance(request, dict) and set(request) == {
+        'outline_nm', 'region_nm', 'clearance_nm', 'fixed', 'movable', 'distances'},
+        'The outline, region, clearance, fixed pad anchors, movable orientations and distances are required.')
+    outline = _rectangle(request['outline_nm'], 'Board outline')
+    region = _rectangle(request['region_nm'], 'Movement region')
+    _require(_contains(outline, region), 'The requested movement region must fit the board outline.')
+    gap = request['clearance_nm']
+    _require(type(gap) is int and 0 <= gap <= COORD_LIMIT, 'A nonnegative integer clearance is required.')
+    fixed, movable = request['fixed'], request['movable']
+    _require(isinstance(fixed, dict) and isinstance(movable, dict) and len(movable) <= 2
+             and not fixed.keys() & movable.keys() and fixed.keys() | movable.keys() == footprints.keys(),
+             'Each reviewed footprint must be fixed or one of at most two movable footprints.')
+    for ref, anchor in fixed.items():
+        _require(isinstance(anchor, dict) and set(anchor) == {'pad', 'at_nm', 'rotation_deg'}
+                 and _identifier(anchor['pad']), f'{ref} requires an explicit numbered pad anchor.')
+        _integers(anchor['at_nm'], 2, f'{ref} pad anchor')
+        d = anchor['rotation_deg']
+        _require(type(d) is int and abs(d) <= 360 and d % 90 == 0, f'{ref} requires a cardinal fixed orientation.')
+    for ref, directions in movable.items():
+        _require(isinstance(directions, list) and 1 <= len(directions) <= 2
+                 and all(type(d) is int and d in (0, 90) for d in directions)
+                 and len(set(directions)) == len(directions), f'{ref} needs distinct allowed orientations of 0 or 90 degrees.')
+    return outline, region, gap
+
+
+def _distances(rows, shapes):
+    _require(isinstance(rows, list) and len(rows) <= 16, 'At most 16 explicit pad distances are supported.')
+    constraints = []
+    for row in rows:
+        _require(isinstance(row, dict) and set(row) == {'a', 'b', 'max_nm'},
+                 'Each maximum distance must identify two pads.')
+        for p in (row['a'], row['b']):
+            _require(isinstance(p, (list, tuple)) and len(p) == 2 and all(_identifier(v) for v in p)
+                     and p[0] in shapes and p[1] in shapes[p[0]].pads,
+                     'A distance constraint refers to a missing footprint or numbered pad.')
+        a, b = tuple(row['a']), tuple(row['b'])
+        n = row['max_nm']
+        _require(a != b and type(n) is int and 0 <= n <= COORD_LIMIT, 'A nonnegative distance between distinct pads is required.')
+        constraints.append((a, b, n*n))
+    return constraints
+
+
+def _measure(placed, a, b):
+    return geometry.point_sq(placed[a[0]].pads[a[1]], placed[b[0]].pads[b[1]])
+
+
+def _distance_ok(placed, distances):
+    return all(_measure(placed, a, b) <= maximum for a, b, maximum in distances
+               if a[0] in placed and b[0] in placed)
+
+
+def _anchor(ref, shape, anchor):
+    pad, target, rotation = anchor['pad'], anchor['at_nm'], anchor['rotation_deg']
+    _require(pad in shape.pads, f'{ref} has no pad {pad} for the requested anchor.')
+    dx, dy = _rotate(shape.pads[pad], rotation)
+    origin = _integers([target[0] - dx, target[1] - dy], 2, f'{ref} origin')
+    return _placed(shape, (*origin, rotation))
+
+
+def _edge_issue(ref, box, outline, gap):
+    violations = []
+    for axis, name in enumerate(('left', 'top', 'right', 'bottom')):
+        lower = axis < 2
+        limit = outline[axis] + (gap if lower else -gap)
+        if (box[axis] < limit if lower else box[axis] > limit):
+            violations.append(f'{name} envelope edge {route._mm(box[axis])} mm '
+                              f'(permitted {route._mm(limit)} mm)')
+    return f'{ref} ' + ', '.join(violations) if violations else ''
+
+
+def _same_pose(a, b):
+    return a[:2] == b[:2] and (a[2] - b[2]) % 360 == 0
+
+
+def _axis(low, high, origin):
+    """Region-relative lattice plus exact extrema and midpoint, also for narrow regions."""
+    if low > high:
+        return ()
+    stride = max(NM, ((high - low) // (MAX_AXIS_STEPS * NM) + 1) * NM)
+    first = origin + ((low - origin + stride - 1) // stride) * stride
+    return sorted({low, high, (low + high) // 2, *range(first, high + 1, stride)})
+
+
+def _proposals(shape, rotations, region, outline, gap):
+    for rotation in sorted(rotations):
+        box = _box_at(shape.box, (0, 0, rotation))
+        axes = []
+        for i in range(2):
+            low = max(region[i], outline[i] + gap) - box[i]
+            high = min(region[i + 2], outline[i + 2] - gap) - box[i + 2]
+            axes.append(_axis(low, high, region[i]))
+        for x, y in product(*axes):
+            if abs(x) <= COORD_LIMIT and abs(y) <= COORD_LIMIT:
+                yield _placed(shape, (x, y, rotation))
+
+
+def _hpwl(placed, nets):
+    total = 0
+    for members in nets:
+        points = [placed[ref].pads[pad] for ref, pad in members]
+        l, t, r, b = _bounds(points)
+        total += r - l + b - t
+    return total
+
+
+def solve_placement(footprints, mechanics, *, board, limit=3):
+    """Rank checked proposals for the reviewed parsed footprints and supplied mechanics.
+
+    See the module docstring for the physical envelope and ranking. Board tracks
+    and through vias stay protected on both sides. A routed/locked existing
+    footprint stays at its original pose. Unselected neighboring footprints act
+    as fixed obstacles. Explicit pad/footprint keepouts use conservative boxes.
+    A failed finite search does not prove there is no continuous solution.
+    """
+    outline, region, gap = _mechanics(footprints, mechanics, limit)
+    existing, copper, keepouts, codes = _board_context(board, outline)
+    for ref, fp in footprints.items():
+        _require(isinstance(fp, list) and fp and _reference(fp) in (ref, 'REF**'),
+                 f'The reviewed footprint reference does not match {ref}.')
+        _require(ref not in existing or fp == existing[ref],
+                 f'The reviewed {ref} differs from its existing board footprint.')
+    all_parts = {**existing, **footprints}
+    shapes = {ref: _read_shape(fp) for ref, fp in all_parts.items()}
+    distances = _distances(mechanics['distances'], shapes)
+    tracked_nets = {c.net for c in copper if c.net}
+    protected, static, net_pads = {}, {}, defaultdict(list)
+    for ref, fp in sorted(all_parts.items()):
+        shape = shapes[ref]
+        names = {}
+        for pad in sexpr.children(fp, 'pad'):
+            number = sexpr.unquote(pad[1])
+            net, _ = route._net_assignment(pad, codes)
+            if net:
+                names[number] = net
+                net_pads[net].append((ref, number))
+        if ref not in existing:
+            _require(not shape.locked, f'The new footprint {ref} contains a lock with no original board pose to preserve.')
+            continue
+        _require(shape.source_pose is not None, f'The original board pose of {ref} is missing.')
+        source = _placed(shape, shape.source_pose)
+        if ref not in footprints:
+            static[ref] = source
+        elif shape.locked:
+            protected[ref] = 'a locked item'
+        elif tracked_nets.intersection(names.values()) or any(not track.clears(source.box, 0) for track in copper):
+            protected[ref] = 'protected existing copper'
+
+    fixed = {}
+    failures = []
+    for ref, anchor in sorted(mechanics['fixed'].items()):
+        target = fixed[ref] = _anchor(ref, shapes[ref], anchor)
+        issue = _edge_issue(ref, target.box, outline, gap)
+        if issue:
+            failures.append(issue)
+        original = ref in existing and _same_pose(target.pose, shapes[ref].source_pose)
+        if ref in protected and not original:
+            failures.append(f'{ref} would displace {protected[ref]}')
+        if not original and any(not item.clears(target.box, gap) for item in copper):
+            failures.append(f'{ref} would enter protected copper clearance')
+        if any(not _separated(target.box, box, gap) for box in keepouts):
+            failures.append(f'{ref} would enter a placement keepout')
+    baseline = {**static, **fixed}
+    for ref, other in combinations(sorted(baseline), 2):
+        if ref in fixed or other in fixed:
+            if not _separated(baseline[ref].box, baseline[other].box, gap):
+                failures.append(f'{ref} and {other} lack the required envelope clearance')
+    if not _distance_ok(baseline, distances):
+        failures.append('a maximum pad distance is exceeded at the fixed poses')
+    if failures:
+        raise ValueError('The requested fixed placement cannot fit. ' + '. '.join(failures) + '.')
+
+    moving = sorted(mechanics['movable'])
+    options = []
+    for ref in moving:
+        _require(ref not in protected, f'{ref} must stay at its current pose to preserve {protected.get(ref, "")}.')
+        valid = []
+        for choice in _proposals(shapes[ref], mechanics['movable'][ref], region, outline, gap):
+            if (all(_separated(choice.box, item.box, gap) for item in baseline.values())
+                    and all(_separated(choice.box, box, gap) for box in keepouts)
+                    and all(track.clears(choice.box, gap) for track in copper)
+                    and _distance_ok({**baseline, ref: choice}, distances)):
+                valid.append(choice)
+        _require(valid, f'No sampled {ref} pose fits the movement region, pad-distance, keepout and protected clearance constraints.')
+        options.append(valid)
+
+    # Only nets touching a movable pad can contribute a varying cost. Keep the
+    # same fixed-net contribution in the reported full HPWL for every alternative.
+    active_nets, fixed_nets = [], []
+    for members in net_pads.values():
+        if len(members) >= 2:
+            (active_nets if any(ref in moving for ref, _ in members) else fixed_nets).append(members)
+    constant = _hpwl(baseline, fixed_nets)
+    count = 1
+    for choices in options:
+        count *= len(choices)
+    _require(count * (1 + len(distances) + sum(map(len, active_nets))) <= 4_000_000,
+             'The finite placement search exceeds its pad-evaluation budget.')
+    best = []
+    for selected in product(*options):
+        if len(selected) == 2 and not _separated(selected[0].box, selected[1].box, gap):
+            continue
+        placed = {**baseline, **dict(zip(moving, selected))}
+        if not _distance_ok(placed, distances):
+            continue
+        score = constant + _hpwl(placed, active_nets)
+        key = score, tuple(item.pose for item in selected)
+        if len(best) < limit or key < best[-1][0]:
+            best.append((key, placed))
+            best.sort(key=lambda item: item[0])
+            del best[limit:]
+    _require(best, 'No joint placement on the bounded grid satisfies both envelopes, clearance and pad distances.')
+    result = []
+    for (score, _), placed in best:
+        rows = {ref: placed[ref] for ref in sorted(footprints)}
+        result.append(dict(
+            poses={ref: dict(at_nm=list(item.pose[:2]), rotation_deg=item.pose[2]) for ref, item in rows.items()},
+            pads_nm={ref: {num: list(xy) for num, xy in item.pads.items()} for ref, item in rows.items()},
+            envelopes_nm={ref: list(item.box) for ref, item in rows.items()},
+            distances_squared_nm2=[_measure(placed, a, b) for a, b, _ in distances],
+            wirelength_nm=score,
+        ))
+    return result

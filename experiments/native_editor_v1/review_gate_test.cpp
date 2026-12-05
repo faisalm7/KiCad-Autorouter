@@ -103,6 +103,30 @@ int main()
     ticket = review.Begin( net );
     assert( !review.Receive( ticket, net, duplicate ) && !review.ApproveEdit( net ) );
 
+#if defined( __APPLE__ )
+    REVISION layout = captured;
+    layout.selection = "[]";
+    layout.request = "Review footprints";
+    const FOOTPRINT_TRANSFER transfer{ layout.selection, Sha256Hex( layout.live ), Sha256Hex( "checked board" ),
+                                       "native-proven receipt", Sha256Hex( "local worker report" ) };
+    ticket = review.Begin( layout );
+    assert( !review.Receive( ticket, layout, checked ) && !review.ApproveEdit( layout ) );
+    ticket = review.Begin( captured );
+    assert( !review.Receive( ticket, captured, transfer ) );
+    ticket = review.Begin( layout );
+    assert( review.Receive( ticket, layout, transfer ) );
+    auto newSelection = layout;
+    newSelection.selection = "a pad";
+    assert( !review.ApproveEdit( newSelection ) );
+    ticket = review.Begin( layout );
+    auto substituted = transfer;
+    substituted.sourceHash = Sha256Hex( "different board with same filename" );
+    assert( !review.Receive( ticket, layout, substituted ) );
+    ticket = review.Begin( layout );
+    assert( review.Receive( ticket, layout, transfer ) );
+    assert( std::holds_alternative<FOOTPRINT_TRANSFER>( *review.ApproveEdit( layout ) ) && !review.ApproveEdit( layout ) );
+#endif
+
     auto detour = copper;
     for( int i = 1; i < 5; ++i )
     {

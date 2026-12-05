@@ -306,7 +306,7 @@ def _resource_files(support, before, sheet, project):
     return tables, resources, pins
 
 
-def _normalized(raw, board_name):
+def _normalized(raw, board_name, *, missing_footprints=()):
     report = _json(raw)
     summary = drc_report.parse_report_data(report, board_name, VERSION)
     if (set(report) != {'$schema', 'source', 'date', 'kicad_version', 'coordinate_units',
@@ -319,10 +319,14 @@ def _normalized(raw, board_name):
             raise ValueError('A project-ignored DRC check is incomplete.')
     for section in SECTIONS:
         for row in report[section]:
+            # Stock DRC has no PCB object to identify for a footprint that does not yet exist.
+            absent = (section == 'schematic_parity' and row.get('type') == 'missing_footprint'
+                      and row.get('severity') in ('error','warning') and row.get('items') == []
+                      and row.get('description') in missing_footprints and not row.get('excluded'))
             if (not {'description', 'type', 'severity', 'items'} <= row.keys()
                     <= {'description', 'type', 'severity', 'items', 'excluded', 'comment'}
                     or not isinstance(row['description'], str) or not row['description']
-                    or 'comment' in row and type(row['comment']) is not str or not row['items']):
+                    or 'comment' in row and type(row['comment']) is not str or not row['items'] and not absent):
                 raise ValueError('A native finding or its affected objects are incomplete.')
             if (row['type'] == 'unconnected_items') != (section == 'unconnected_items'):
                 raise ValueError('A native finding is in the wrong connectivity section.')
@@ -524,7 +528,7 @@ def _finding_change(source, proposed, before, candidate):
 
 
 def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate, *, cli: Path, current,
-                        installed_stock_cli=None):
+                        installed_stock_cli=None, missing_source_footprints=()):
     """Check the captured board and one candidate under one lane and deadline.
 
     A callable may construct the candidate from the actual source observations.
@@ -636,7 +640,7 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
         if (receipt['argv'] != argv or receipt['cwd'] != str(root) or receipt['log'] != str(log)
                 or len(log_raw) != receipt['log_bytes']):
             raise ValueError('The DRC process does not bind this job, command and complete log.')
-        result = _normalized(report_raw, board_name)
+        result = _normalized(report_raw, board_name, missing_footprints=missing_source_footprints if phase=='source' else ())
         result['font_diagnostics'] = _font_diagnostics(log_raw)
         if role is not native and any(f['replacement'] is None and f['requested'] in outline_faces
                                       for f in result['font_diagnostics']):

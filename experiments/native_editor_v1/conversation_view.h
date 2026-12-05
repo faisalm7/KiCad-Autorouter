@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <nlohmann/json.hpp>
 #include <functional>
 #include <utility>
 #include <vector>
@@ -29,7 +30,7 @@ public:
     enum ACTION : unsigned { APPLY = 1, DISCARD = 2, VERIFY = 4, SAVE = 8, REVISE = 16, CONSENT = 32,
                              REVEAL = 64, SHOW_COPY = 128, WORKING_COPY = 256, READ_NET = 512,
                              RECHECK_INDICATOR = 1024, RETRY_CIRCUIT = 2048, LOCATE_PIN = 4096, CHOOSE_PIN = 8192,
-                             REVIEW_LIMITS = 16384 };
+                             REVIEW_LIMITS = 16384, CONTINUE_PCB = 32768, NEXT_LAYOUT = 65536 };
     using HANDLER = std::function<void( ID, ACTION )>;
 
     CONVERSATION_VIEW( wxWindow* aParent, HANDLER aHandler ) :
@@ -160,6 +161,36 @@ public:
         Reflow( position );
     }
 
+    // Only text displayed in ordinary conversation crosses to the next editor.
+    // Native actions, provider consent and approval tickets are owned by this session.
+    nlohmann::json History() const
+    {
+        auto history = nlohmann::json::array();
+        for( const auto& turn : m_turns )
+            history.push_back( { { "request", turn.request->Value() }, { "context", turn.user->Value() },
+                                 { "title", turn.heading->Value() }, { "body", turn.body->Value() },
+                                 { "details", turn.detail->Value() } } );
+        return history;
+    }
+
+    void RestoreHistory( const nlohmann::json& history )
+    {
+        if( !history.is_array() || history.size() > 64 || history.dump().size() > 180 * 1024 )
+            throw std::runtime_error( "The earlier conversation exceeds the editor handoff limit." );
+        for( const auto& row : history )
+            for( const char* key : { "request", "context", "title", "body", "details" } )
+                if( !row.at( key ).is_string() )
+                    throw std::runtime_error( "The earlier conversation is unreadable." );
+        for( const auto& row : history )
+        {
+            auto text = [&]( const char* key ){ return wxString::FromUTF8( row.at( key ).get<std::string>() ); };
+            const auto id = Append( text( "request" ), wxS( "Earlier schematic" ) );
+            m_turns.back().user->Text( text( "context" ) );
+            // Keep findings accessible. An earlier card never regains action buttons.
+            Reply( id, wxS( "Earlier · " ) + text( "title" ), text( "body" ), text( "details" ), 0 );
+        }
+    }
+
     void SetApplyLabel( ID aId, const wxString& aLabel )
     {
         if( aId && aId == m_turns.size() )
@@ -277,6 +308,8 @@ private:
                               wxST_NO_AUTORESIZE )
         {}
 
+        std::string Value() const { return m_value.ToStdString( wxConvUTF8 ); }
+
         bool Text( const wxString& aValue )
         {
             if( aValue == m_value )
@@ -356,12 +389,12 @@ private:
         int      m_width = -1;
     };
 
-    inline static constexpr std::array<ACTION, 15> ACTIONS{
-        APPLY, RETRY_CIRCUIT, REVIEW_LIMITS, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN };
+    inline static constexpr std::array<ACTION, 17> ACTIONS{
+        APPLY, RETRY_CIRCUIT, REVIEW_LIMITS, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN, CONTINUE_PCB, NEXT_LAYOUT };
     inline static constexpr std::array<const char*, ACTIONS.size()> LABELS{
         "Apply move", "Check circuit locally", "Review my limits…", "Edit request", "Save working copy…", "Discard", "Show in Finder", "Save project copy…",
         "Verify after Undo or Redo", "Review request…", "Show working folder", "Inspect selected net", "Preview circuit again",
-        "Show on schematic", "Choose a connected pin…" };
+        "Show on schematic", "Choose a connected pin…", "Continue to PCB", "Next layout" };
 
     struct TURN
     {

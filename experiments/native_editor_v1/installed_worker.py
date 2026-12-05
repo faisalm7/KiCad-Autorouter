@@ -24,6 +24,14 @@ SESSION = 'copperpath.editor-session/1'
 BLOCK_MEMBER = indicator_block.TEMPLATE_MEMBER
 
 
+class FootprintRefusal(native_action.SelectionRefusal):
+    """Send the native pane a digest of its own recorded footprint findings."""
+
+    def __init__(self, receipt_sha256):
+        super().__init__('Footprint review held')
+        self.receipt_sha256 = receipt_sha256
+
+
 def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
@@ -141,7 +149,7 @@ def session_for(job, root=ROOT):
         raise native_action.SelectionRefusal('Start a fresh check from the open editor.')
     config = json.loads(provenance.read_bytes(session / 'session.json', 8192),
                         object_pairs_hook=provenance._strict_object)
-    if (type(config) is not dict or set(config) != {'schema','editor','document','saved_sha256','session'}
+    if (type(config) is not dict or set(config)-{'origin_sha256'} != {'schema','editor','document','saved_sha256','session'}
             or config['schema'] != SESSION or config['session'] != session.name
             or config['editor'] not in ('pcbnew','eeschema')):
         raise native_action.SelectionRefusal('The active editor session could not be identified.')
@@ -165,7 +173,8 @@ def check_pcb(job, config, document, cli, lane):
             or type(request['request']) is not str or len(request['request'].encode()) > 128):
         raise native_action.SelectionRefusal('Enter a short request for the selected board item.')
     context = request['context']
-    operation = native_action.pcb_request_kind(request['request'])
+    from experiments.native_editor_v1 import footprint_transfer as transfer
+    operation = transfer.OPERATION if request['request'] == transfer.COMMAND else native_action.pcb_request_kind(request['request'])
     if (context.get('document') != str(document) or context.get('saved_sha256') != pins
             or context.get('operation') != operation
             or not re.fullmatch(re.escape(str(document)) + r'@[1-9][0-9]{0,19}', str(context.get('instance')))):
@@ -173,18 +182,37 @@ def check_pcb(job, config, document, cli, lane):
     snapshot_path = job / 'snapshot.kicad_pcb'
     captured = provenance.read_bytes(snapshot_path, MAX_INPUT)
 
+    anchor_current=lambda: True
     def current():
-        return (not os.path.lexists(job/'cancel') and source_files(document) == files
-                and provenance.read_bytes(request_path,8192) == raw
+        return (anchor_current() and not os.path.lexists(job/'cancel') and source_files(document) == files
+                and transfer.origin_current(job.parents[1],config.get('origin_sha256')) and provenance.read_bytes(request_path,8192) == raw
                 and provenance.read_bytes(snapshot_path,MAX_INPUT) == captured)
 
     with resources.review_lane(job, lane, lambda: resources.measure(job)):
         pcb_label_validation.check_captured_artwork(files[document.name], captured)
         support = {name: b for name, b in files.items() if name != document.name}
-        if operation == native_action.PCB_FINISH_GAPS:
+        if operation == transfer.OPERATION:
+            permitted = {'document','operation','instance','sheet','revision_sha256','saved_sha256','selection','mechanics','alternative'}
+            if (set(context) - permitted or context.get('sheet') is not None
+                    or context['revision_sha256'] != digest(captured) or not isinstance(context.get('selection'),list)):
+                raise native_action.SelectionRefusal('The footprint request belongs to another board state.')
             try:
+                result = transfer.prepare(job, support, document.name, captured, request, cli, current)
+            except ValueError as error:
+                if not current():
+                    raise native_action.SelectionRefusal('The project changed before the footprint check finished.') from error
+                info=str(error).partition('\n')
+                detail=dict(schema=1,operation=transfer.OPERATION,source_sha256=digest(captured),request_sha256=digest(raw),
+                            summary=info[0][:1500],details=(info[2] or info[0])[:12000])
+                detail_raw=(json.dumps(detail,ensure_ascii=False)+'\n').encode()
+                pcb_label_validation._new(job/'footprint-refusal.json',detail_raw)
+                raise FootprintRefusal(digest(detail_raw)) from error
+            before,candidate = result.pop('before'),result.pop('candidate')
+        elif operation == native_action.PCB_FINISH_GAPS:
+            try:
+                anchor,anchor_current=transfer.applied_route_anchor(job,config,request,files[document.name],captured)
                 result = pcb_route_worker.check_route(job, support, document.name, captured, files[document.name],
-                                                      request, cli=cli, current=current)
+                                                      request, cli=cli, current=current,applied_anchor=anchor)
             except pcb_route_worker.RejectedPath as error:
                 if error.proof is not None:
                     error.receipt_sha256 = _record_route_refusal(job, raw, captured, error.proof, current)
@@ -285,7 +313,7 @@ def main(argv=None):
         print('held '+str(error),flush=True)
         return 75
     except native_action.SelectionRefusal as error:
-        if isinstance(error, pcb_route_worker.RejectedPath):
+        if isinstance(error, (pcb_route_worker.RejectedPath, FootprintRefusal)):
             print('blocked '+(error.receipt_sha256 or refusal_message(error)),flush=True)
         else:
             print('refused '+refusal_message(error),flush=True)

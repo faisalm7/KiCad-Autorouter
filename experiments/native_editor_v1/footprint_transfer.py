@@ -1,0 +1,455 @@
+"""Review the physical meaning of a verified single-root stock KiCad netlist."""
+from __future__ import annotations
+
+from collections import Counter
+import json
+from pathlib import Path
+
+from autorouter import provenance, schematic_classes as fields, sexpr as sx
+from experiments.native_editor_v1 import pcb_label_validation as validation
+
+
+SCHEMA = 'copperpath.pcb-footprint-transfer/1'
+OPERATION = 'pcb.footprint.transfer'
+COMMAND = 'Review footprints'
+CATEGORIES = ('additions', 'associations', 'substitutions', 'properties', 'net_changes', 'removals')
+BLANK_MEMBER = Path('experiments/native_editor_v1/empty-board.kicad_pcb')
+READER_IMAGES = {
+    'python3.9': '6617e445c2156798c252e52a4ce965c0d7a2dfdce7106116bb4eddd2d63d9446',
+    '_pcbnew.so': 'af5c7b33009c431f52230e45741a5dd05e57a4a5a25f2f7cb6fa0e3a66d5b6a2',
+    'pcbnew.py': '6312906dd6c35ed19c60b263568542788ce81c8fd2810655b20f4ee9a19b13b1',
+}
+
+
+def single(node, name, default=''):
+    row = sx.one(node, name)
+    if row is None:
+        return default
+    if len(row) != 2 or not isinstance(row[1], str):
+        raise ValueError(f'KiCad reported an ambiguous {name}.')
+    return sx.unquote(row[1])
+
+
+def sheet_parts(raw, document):
+    from experiments.native_editor_v1 import schematic_indicator as indicator
+    tree = indicator.fields._tree(raw, 'saved schematic', 'kicad_sch')
+    symbols = sx.children(tree, 'symbol')
+    legacy = sx.one(tree, 'version') == ['version', '20250114'] and any(
+        project[1:2] == ['""'] for part in symbols for block in sx.children(part, 'instances')
+        for project in sx.children(block, 'project'))
+    if legacy:
+        closure = indicator.hierarchy._closure({document.name: raw}, document.name)
+        items, libraries, _ = indicator.members(tree, inspect_junctions=True)
+        parts, power = indicator._flat_inspection_parts(closure, items, libraries, document)
+        return closure[1], parts, power
+    _, instances, parts = indicator._sheet_components(raw, document)
+    return instances, parts, set()
+
+
+def observations(netlist, staged_sheet, parts, instances):
+    """Use the shared stock-source, UUID, unit, pin census and net membership checks first."""
+    from autorouter import schematic_hierarchy as hierarchy
+    tree = sx.parse(netlist.decode())
+    nets, pins = hierarchy._netlist(tree, parts, instances, str(staged_sheet), '10.0.8')
+    result = {}
+    for row in sx.children(sx.one(tree, 'components'), 'comp'):
+        ref = single(row, 'ref')
+        if len(parts[ref]['units']) != 1 or parts[ref]['ids']:
+            raise ValueError(f'{ref} needs multi-unit or hierarchical footprint transfer.')
+        props = {}
+        for entry in sx.children(sx.one(row, 'fields'), 'field'):
+            name = single(entry, 'name')
+            if not name or name in props or len(entry) > 3:
+                raise ValueError(f'{ref} has an ambiguous schematic field.')
+            props[name] = sx.unquote(entry[-1]) if isinstance(entry[-1], str) else ''
+        props.pop('Footprint', None)
+        properties = {single(x, 'name'): single(x, 'value') for x in sx.children(row, 'property')}
+        result[ref] = dict(library=single(row, 'footprint'), value=single(row, 'value'),
+                           path='/'+single(row, 'tstamps'), fields=props, pads={},
+                           filters=properties.get('ki_fp_filters', ''), sheet=staged_sheet.name)
+    for net in sx.children(sx.one(tree, 'nets'), 'net'):
+        name = single(net, 'name')
+        for node in sx.children(net, 'node'):
+            ref, pin = single(node, 'ref'), single(node, 'pin')
+            if (ref, pin) not in nets[name]:
+                raise ValueError('The verified netlist changed during the pin check.')
+            result[ref]['pads'][pin] = dict(net=name, function=single(node, 'pinfunction'), type=single(node, 'pintype'))
+    if sum(len(part['pads']) for part in result.values()) != len(pins):
+        raise ValueError('The schematic pin census changed during footprint review.')
+    return result
+
+
+def read_parts(folder, project_files, board_name, cli, current):
+    from experiments.native_editor_v1 import schematic_check_worker as sch, schematic_indicator as indicator
+    sheet = Path(board_name).with_suffix('.kicad_sch')
+    raw = project_files[sheet.name]
+    instances, parts, power = sheet_parts(raw, sheet)
+    tools = sch.signed_tools(cli)
+    library_pins = indicator._inspection_power_pins(cli, power)
+
+    def check():
+        if current() is False or any(provenance.file_digest(p, limit)[0] != pin for p, (limit,pin) in library_pins.items()):
+            raise ValueError('The source project or its power symbols changed during footprint review.')
+
+    def read(path, report):
+        return observations(report, path, parts, instances)
+
+    result = sch._native(folder, project_files, raw, None, check, cli=cli, installed_profile=True,
+                         sheet_name=sheet.name, read_source_netlist=read)
+    if sch.tool_identity(cli) != tools:
+        raise ValueError('The stock schematic checker changed.')
+    check()
+    return result['source']['observation']
+
+
+def census(board, parts):
+    rows = {kind: [] for kind in (*CATEGORIES, 'retained_labels')}
+    existing = {}
+    expected_paths = {part['path']: ref for ref, part in parts.items()}
+    for fp in sx.children(board, 'footprint'):
+        props = fields._properties(fp)
+        ref = props.get('Reference')
+        if not ref or ref in existing:
+            raise ValueError('Two PCB footprints have the same reference or a reference is missing.')
+        existing[ref] = fp
+        if ref not in parts:
+            rows['removals'].append(ref)
+            continue
+        p = parts[ref]
+        if sx.unquote(fp[1]) != p['library']:
+            rows['substitutions'].append(f"{ref}: {sx.unquote(fp[1])} → {p['library']}")
+        for key, val in {'Value': p['value'], **p['fields']}.items():
+            old = props.get(key)
+            if old != val:
+                rows['properties'].append(f"{ref} {key}: {old!r} → {val!r}")
+        for key in sorted(props.keys()-p['fields'].keys()-{'Reference','Value','ki_fp_filters'}):
+            rows['retained_labels'].append(f"{ref} PCB-only field {key}: {props[key]!r}")
+        # A link repair leaves board-only information intact. Explicitly disclose
+        # legacy display labels. The electrical type, pad number and net must agree.
+        ids = set()
+        for pad in sx.children(fp, 'pad'):
+            pin = sx.unquote(pad[1])
+            if pin in ids:
+                raise ValueError(f'{ref} has multiple pads numbered {pin}. Review those terminals in KiCad.')
+            ids.add(pin)
+            assignment = sx.one(pad, 'net')
+            net = sx.unquote(assignment[-1]) if assignment else ''
+            want = p['pads'].get(pin, {}).get('net')
+            if want is not None:
+                native=p['pads'][pin]
+                if single(pad,'pintype')!=native['type']:
+                    rows['properties'].append(f"{ref} pad {pin} electrical type: {single(pad,'pintype')} → {native['type']}")
+                if single(pad,'pinfunction')!=native['function']:
+                    rows['retained_labels'].append(f"{ref} pad {pin} label {single(pad,'pinfunction')!r}; current exporter {native['function']!r}")
+            if net != want:
+                rows['net_changes'].append(f'{ref} pin {pin}: PCB {net or "(unassigned)"} → schematic {want or "(absent)"}')
+        for pin in sorted(p['pads'].keys()-ids):
+            rows['net_changes'].append(f'{ref} pin {pin}: PCB pad missing')
+        path = single(fp, 'path')
+        if path != p['path']:
+            if path in expected_paths:
+                rows['properties'].append(f'{ref}: existing link belongs to {expected_paths[path]}')
+            rows['associations'].append(dict(reference=ref, uuid=single(fp,'uuid'), before=path, path=p['path']))
+    rows['additions'] = sorted(parts.keys()-existing.keys())
+    return rows, existing
+
+
+def summary(rows):
+    titles = ('Add footprints', 'Repair symbol links', 'Substitute footprints', 'Change properties', 'Change pad nets', 'Remove footprints')
+    lines = []
+    for kind, title in zip(CATEGORIES,titles):
+        values = [f"{x['reference']}: {x['before'] or '(missing)'} → {x['path']}" if isinstance(x,dict) else x for x in rows[kind]]
+        lines.append(f"{title} ({len(values)})" + ('\n  ' + '\n  '.join(values) if values else ''))
+    if rows.get('retained_labels'):
+        lines.append('Retained board fields and pad labels\n  '+'\n  '.join(rows['retained_labels']))
+    return '\n'.join(lines)
+
+
+def admissible(rows, existing):
+    if any(rows[k] for k in ('substitutions','properties','net_changes','removals')):
+        raise ValueError('Review the differences between the schematic and board in KiCad before transferring.\n'+summary(rows))
+    old=[a['reference'] for a in rows['associations'] if a['before']]
+    if old:
+        raise ValueError('A footprint already names a different schematic symbol: '+', '.join(old)+'. Review that link explicitly in KiCad.\n'+summary(rows))
+    if rows['additions'] and existing:
+        raise ValueError('Adding footprints to a partly populated PCB still needs placement around existing work.\n'+summary(rows))
+    if not rows['additions'] and not rows['associations']:
+        raise ValueError('The footprints, pad connections and symbol links already agree. Select a pad to review its routing.')
+
+
+def _named_pad_tree(tree, part):
+    tree = sx.clone(tree)
+    pads = sx.children(tree,'pad')
+    numbers = [sx.unquote(pad[1]) for pad in pads]
+    if Counter(numbers) != Counter(list(part['pads'])) or any(len(p)<4 or p[2] not in ('smd','thru_hole') for p in pads):
+        raise ValueError('The assigned stock footprint does not have exactly one ordinary copper pad for every schematic pin.')
+    for pad, number in zip(pads,numbers):
+        if sx.one(pad, 'net') is not None:
+            raise ValueError('A library pad unexpectedly has a net assignment.')
+        pad.append(['net', json.dumps(part['pads'][number]['net'], ensure_ascii=False)])
+    return tree
+
+
+def association_candidate(board, rows):
+    after = sx.clone(board)
+    _, objects = _board_by_ref(after)
+    for entry in rows['associations']:
+        fp = objects[entry['reference']]
+        path = sx.one(fp, 'path')
+        replacement = ['path', json.dumps(entry['path'])]
+        if path is None:
+            fp.append(replacement)
+        else:
+            path[:] = replacement
+    return after
+
+
+def _board_by_ref(board):
+    objects = sx.children(board,'footprint')
+    return objects, {fields._properties(fp)['Reference']:fp for fp in objects}
+
+
+def stock_instances(folder, cli, parts, poses, libraries, current):
+    """Load private copies of the verified .kicad_mod payloads using the stock offline reader."""
+    from autorouter import runner
+    from experiments.native_editor_v1.validation_sandbox import with_read_denials
+    folder.mkdir(mode=0o700)
+    inputs, config = folder/'inputs',folder/'config'
+    inputs.mkdir(mode=0o700)
+    config.mkdir(mode=0o700)
+    (config/'10.0').mkdir(mode=0o700)
+    python = cli.parents[1]/'Frameworks/Python.framework/Versions/3.9/bin/python3.9'
+    # The validator is the signed, unmodified copy in the installed edition.
+    swig = python.parents[1]/'lib/python3.9/site-packages'
+    pins = {p:provenance.file_digest(p,128*1024**2)[0] for p in (python,swig/'_pcbnew.so',swig/'pcbnew.py')}
+    if {p.name:h for p,h in pins.items()} != READER_IMAGES:
+        raise ValueError(validation.TOOL_CHANGED)
+    packets = {}
+    for ref,part in parts.items():
+        lib, name = part['library'].split(':')
+        target = inputs/(lib+'.pretty')/(name+'.kicad_mod')
+        if not target.parent.exists():
+            target.parent.mkdir(mode=0o700)
+        raw = libraries[part['library']]
+        if target.exists():
+            if provenance.read_bytes(target,validation.LIBRARY_LIMIT) != raw:
+                raise ValueError('Two parts resolve to inconsistent footprint libraries.')
+        else:
+            validation._new(target,raw)
+        packets[ref] = dict(**part,pose=poses[ref])
+    validation._new(inputs/'instances.json', json.dumps(packets,allow_nan=False).encode())
+    options, policy = with_read_denials(validation.SANDBOX)
+    argv = ['/usr/bin/sandbox-exec','-D','PHASE='+str(folder),'-D','INPUT='+str(inputs),
+            '-D','CONFIG='+str(config),*options,'-p',policy,str(python),'-I','-B',str(Path(__file__).with_name('library_instances.py'))]
+    env = dict(HOME=str(folder),TMPDIR=str(folder),PATH='/usr/bin:/bin',LC_ALL='C',KICAD_CONFIG_HOME=str(config),
+               KICAD_CACHE_HOME=str(folder/'cache'),KICAD_DOCUMENTS_HOME=str(folder/'documents'))
+    receipt = runner.run(argv,cwd=folder,log=folder/'library.log',timeout=12,env=env,
+                         max_log_bytes=64*1024,max_group_rss_bytes=768*1024**2,max_workdir_bytes=16*1024**2)
+    validation._new(folder/'reader.json',json.dumps(dict(process=receipt,images={p.name:h for p,h in pins.items()})).encode())
+    if (receipt['status'] != 'success' or not receipt['cleanup_complete'] or current() is False
+            or any(provenance.file_digest(p,128*1024**2)[0]!=h for p,h in pins.items())):
+        raise ValueError('The stock footprint reader could not finish safely. The PCB has not changed.')
+    tree = sx.parse(provenance.read_bytes(folder/'instances.kicad_pcb',512*1024).decode())
+    differences, objects = census(tree,parts)
+    if any(differences[k] for k in CATEGORIES) or differences['retained_labels'] or len(objects)!=len(parts):
+        raise ValueError('The stock footprint instances do not match every reviewed schematic field, pin and net.')
+    return objects
+
+
+def prepare(job, files, name, captured, request, cli, current):
+    from experiments.native_editor_v1 import footprint_placement, pcb_route_worker as route
+    from autorouter import schematic_hierarchy
+    import uuid
+    context=request['context']
+    board = route._standard_board(captured)
+    before=(sx.dump(board)+'\n').encode()
+    parts=read_parts(job/'schematic',files,name,cli,current)
+    rows,existing=census(board,parts)
+    admissible(rows,existing)
+    after=association_candidate(board,rows)
+    delta=dict(schema=SCHEMA,source_sha256=validation._digest(captured),additions=[],
+               associations=[{k:v for k,v in a.items() if k!='before'} for a in rows['associations']],
+               placements=[],outline=None,nets=[])
+    placement=None
+    choices=[]
+    pick=0
+    library_pins={}
+    mechanics=context.get('mechanics')
+    if rows['additions']:
+        if not isinstance(mechanics,dict):
+            raise ValueError('Set the board outline, fixed interfaces and movement region before placing footprints.')
+        if any(sx.children(board,key) for key in ('segment','arc','via','zone','group','generated','gr_line','gr_rect','gr_arc','gr_poly','gr_circle','gr_curve')):
+            raise ValueError('This new-board layout needs an empty board. Existing geometry needs its own placement review.')
+        support=cli.parents[1]/'SharedSupport'
+        _,resolve=validation.shipped_library_resolver(support,'fp-lib-table')
+        libraries,templates={},{}
+        for ref,part in parts.items():
+            rel,path=resolve(part['library'])
+            raw=provenance.read_bytes(path,validation.LIBRARY_LIMIT)
+            library_pins[path]=validation._digest(raw)
+            libraries[part['library']]=raw
+            templates[ref]=_named_pad_tree(sx.parse(raw.decode()),part)
+        choices=footprint_placement.solve_placement(templates,mechanics,board=board,limit=3)
+        pick=context.get('alternative',0)
+        if type(pick) is not int or not 0 <= pick < len(choices):
+            raise ValueError('The requested placement alternative is unavailable. Review the first layout.')
+        placement=choices[pick]
+        footprints=stock_instances(job/'footprints',cli,parts,placement['poses'],libraries,current)
+        for ref,fp in sorted(footprints.items()):
+            pose=placement['poses'][ref]
+            point=sx.one(fp,'at')
+            if [sx.coordinate_units(p,1_000_000) for p in point[1:3]]!=pose['at_nm'] or (float(point[3]) if len(point)==4 else 0)%360!=pose['rotation_deg']%360:
+                raise ValueError(f'The stock footprint transform differs at {ref}.')
+            actual={sx.unquote(p[1]):list(route._pad_position(fp,p)) for p in sx.children(fp,'pad')}
+            if actual!=placement['pads_nm'][ref]:
+                raise ValueError(f'The stock pad locations for {ref} differ from the placement calculation.')
+            after.append(fp)
+            delta['additions'].append(dict(reference=ref,uuid=single(fp,'uuid'),library=parts[ref]['library'],
+                                          path=parts[ref]['path'],at_iu=pose['at_nm'],angle_deg=pose['rotation_deg']))
+        corners=mechanics['outline_nm']
+        mm=lambda n: route._mm(n)
+        after.append(['gr_rect',['start',mm(corners[0]),mm(corners[1])],['end',mm(corners[2]),mm(corners[3])],
+                      ['stroke',['width','0.05'],['type','solid']],['fill','no'],['layer','"Edge.Cuts"'],
+                      ['uuid','"'+str(uuid.uuid4())+'"']])
+        delta['outline']=dict(min_iu=corners[:2],max_iu=corners[2:])
+        delta['nets']=sorted({p['net'] for part in parts.values() for p in part['pads'].values()})
+    elif mechanics:
+        raise ValueError('Symbol-link repair leaves existing parts in place. Remove the placement request first.')
+    candidate=(sx.dump(after)+'\n').encode()
+    checked_rows,_=census(after,parts)
+    if any(checked_rows[k] for k in CATEGORIES):
+        raise ValueError('The proposed board still differs from the schematic.\n'+summary(checked_rows))
+    _,symbols,_=sheet_parts(files[Path(name).with_suffix('.kicad_sch').name],Path(name).with_suffix('.kicad_sch'))
+    nets,pins,extra=schematic_hierarchy._board(after,symbols)
+    want={(ref,pin):p['net'] for ref,s in parts.items() for pin,p in s['pads'].items()}
+    if extra or pins!=set(want) or {pin:net for net,group in nets.items() for pin in group}!=want:
+        raise ValueError('The completed footprint geometry does not reproduce all schematic pin assignments.')
+    missing=tuple(f"Missing footprint {ref} ({parts[ref]['value']})" for ref in rows['additions'])
+    native=validation.observe_pcb_reports(job,files,name,before,candidate,cli=cli,current=current,
+                                          missing_source_footprints=missing)
+    project=validation._json(files[Path(name).with_suffix('.kicad_pro').name])
+    for role in validation.report_roles(native):
+        result=role['candidate']['normalized']
+        validation._check_policy(result,project)
+        if result['schematic_parity'] or any(row['severity']=='error' for row in result['violations']):
+            raise ValueError('KiCad refused the proposed placement.\n'+validation._details(result))
+    if any(provenance.file_digest(p,validation.LIBRARY_LIMIT)[0]!=h for p,h in library_pins.items()) or current() is False:
+        raise ValueError('The project or a footprint library changed before the preview was ready.')
+    delta['candidate_sha256']=validation._digest(candidate)
+    count=len(delta['additions'])
+    title=(f'{count} footprints placed on the proposed outline.' if count else
+           f"{len(delta['associations'])} symbol link repaired. All copper and component positions are preserved.")
+    details=summary(rows)
+    if placement:
+        details+='\n\nReviewed mechanics (millimetres)\n'+'\n'.join(
+            f"{ref} · ({mm(p['at_nm'][0])}, {mm(p['at_nm'][1])}) · {p['rotation_deg']}°" for ref,p in placement['poses'].items())
+    for label, role in [('Stock KiCad', native)] + ([('Stored artwork outlines', native['protected_artwork'])]
+                                                  if 'protected_artwork' in native else []):
+        source, proposed = (role[key]['normalized'] for key in ('source', 'candidate'))
+        def findings(report):
+            return Counter((section, validation._canonical(row)) for section in validation.SECTIONS
+                           for row in report[section])
+        old, new = findings(source), findings(proposed)
+        groups = [(title, [(section, json.loads(raw)) for section, raw in counts.elements()])
+                  for title, counts in [('Inherited from the source', old & new),
+                                        ('Introduced by this proposal', new - old),
+                                        ('Resolved by this proposal', old - new)]]
+        details += f'\n\n{label} · {proposed["opens"]} connections remaining · {proposed["exclusions"]} exclusions\n'
+        details += validation._details(proposed, groups=groups)
+    return dict(before=before,candidate=candidate,plan=delta,native=native,
+                findings=dict(summary=title,details=details),change_categories=rows,placement=placement,placement_count=len(choices),placement_index=pick)
+
+
+def checked_context(data):
+    """A handoff carries inert conversation only, with no worker command or credential slot."""
+    if (type(data) is not dict or set(data) != {'history','draft','requirements'}
+            or type(data['draft']) is not str or len(data['draft'].encode())>8192
+            or type(data['requirements']) is not dict or type(data['history']) is not list
+            or len(data['history'])>64 or len(json.dumps(data,ensure_ascii=False).encode())>192*1024):
+        raise ValueError('The earlier conversation cannot be carried safely. The schematic is preserved.')
+    for row in data['history']:
+        if (type(row) is not dict or set(row)!={'request','context','title','body','details'}
+                or not all(type(v) is str for v in row.values())):
+            raise ValueError('The saved conversation contains an unsupported entry.')
+    limits=data['requirements']
+    if limits and (set(limits)!={'min_mv','max_mv','max_ua'}
+                   or any(type(v) is not int or not 0<v<=10_000_000 for v in limits.values())
+                   or limits['min_mv']>limits['max_mv']):
+        raise ValueError('The previous electrical requirements could not be identified.')
+    return data
+
+
+def original_notices(sheet, source):
+    """Keep notices beside a first board. Refuse unknown project dependencies."""
+    import os
+    allowed={'LICENSE','LICENSE.md','LICENSE.txt','README','README.md','README.txt'}
+    notices={}
+    with os.scandir(sheet.parent) as entries:
+        for entry in entries:
+            if entry.name in source or entry.name=='.DS_Store':
+                continue
+            if entry.name not in allowed or not entry.is_file(follow_symlinks=False):
+                raise ValueError(f'This project includes {entry.name[:90]}. Review its dependencies in KiCad before creating the PCB.')
+            notices[entry.name]=provenance.read_bytes(Path(entry.path),512*1024)
+    return notices
+
+
+def origin_current(session, expected=None):
+    """A first-board review stays tied to the exact saved sheet whose footprints it transfers."""
+    import os
+    origin=session/'footprint-origin.json'
+    if not os.path.lexists(origin):
+        return expected is None
+    if expected is not None and provenance.file_digest(origin,8192)[0] != expected:
+        return False
+    from experiments.native_editor_v1 import installed_worker as worker
+    stored=json.loads(provenance.read_bytes(origin,8192),object_pairs_hook=provenance._strict_object)
+    sheet=provenance.canonical(Path(stored['sheet']))
+    data=worker.schematic_files(sheet)
+    return (sheet.suffix=='.kicad_sch' and {n:validation._digest(b) for n,b in data.items()}==stored['files']
+            and {n:validation._digest(b) for n,b in original_notices(sheet,data).items()}==stored['notices'])
+
+
+def applied_route_anchor(job, config, request, saved, captured):
+    """Recover the newly installed pad identities after a verified native first-board commit."""
+    import os
+    import re
+    from experiments.native_editor_v1 import pcb_route_worker as route
+    session=job.parents[1]
+    marker=session/'applied-footprints.json'
+    if not config.get('origin_sha256') or not os.path.lexists(marker):
+        return None, lambda: True
+    from experiments.native_editor_v1.installed_worker import private_dir
+    raw=provenance.read_bytes(marker,8192)
+    receipt=json.loads(raw,object_pairs_hook=provenance._strict_object)
+    ctx=request['context']
+    if (set(receipt)!={'schema','job','result_sha256','snapshot_sha256','saved_sha256','instance'}
+            or receipt['schema']!=1 or not re.fullmatch(r'[0-9a-f]{32}',receipt['job'])
+            or receipt['saved_sha256']!=config['saved_sha256'] or receipt['instance']!=ctx['instance']
+            or saved!=provenance.read_bytes(Path(__file__).resolve().parents[2]/BLANK_MEMBER,32*1024)):
+        raise ValueError('The placed pad identities no longer match this first-board session.')
+    folder=job.parent/receipt['job']
+    private_dir(folder)
+    original=provenance.read_bytes(folder/'applied.kicad_pcb',512*1024)
+    checked=provenance.read_bytes(folder/'checked-result.json',2*1024**2)
+    result=json.loads(checked,object_pairs_hook=provenance._strict_object)
+    plan=result['plan']
+    if (validation._digest(original)!=receipt['snapshot_sha256'] or validation._digest(checked)!=receipt['result_sha256']
+            or result['request']['context']['operation']!=OPERATION or plan['schema']!=SCHEMA
+            or result['status']!='checked' or not plan['additions'] or plan['placements'] or plan['associations']
+            or result['request']['context']['instance']!=ctx['instance']
+            or result['request']['context']['saved_sha256']!=config['saved_sha256']):
+        raise ValueError('The first-board placement proof changed. Reopen a separately saved checked project.')
+    basis=route._standard_board(original)
+    live=route._standard_board(captured)
+    # These are native serializations from the same live editor. Preserve every non-track
+    # byte of parsed content. Only subsequent straight copper is admitted as an addition.
+    def without_segments(tree):
+        return [item for item in tree if not isinstance(item,list) or item[0]!='segment']
+    if without_segments(basis)!=without_segments(live) or sx.children(basis,'segment'):
+        raise ValueError('The placed parts or board changed. Save the working project separately and reopen it before routing.')
+    def current():
+        return (provenance.read_bytes(marker,8192)==raw
+                and provenance.file_digest(folder/'applied.kicad_pcb',512*1024)[0]==receipt['snapshot_sha256']
+                and provenance.file_digest(folder/'checked-result.json',2*1024**2)[0]==receipt['result_sha256'])
+    return (sx.dump(basis)+'\n').encode(),current

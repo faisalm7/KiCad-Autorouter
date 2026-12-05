@@ -4,6 +4,7 @@
 #include "copperpath_review_gate.h"
 #include "copperpath_conversation_view.h"
 #include "copperpath_assistant_dialogs.h"
+#include "copperpath_placement_form.h"
 
 #include <array>
 #include <chrono>
@@ -236,12 +237,15 @@ public:
     using CIRCUIT_PREVIEW = std::function<bool( const INDICATOR&, const CHECKED_PCB& )>;
     using CIRCUIT_SAVE = std::function<wxString( const PCB_CAPTURE&, const std::string&, const std::function<bool()>& )>;
     using FOCUS_PIN = std::function<bool( const SCHEMATIC_PEER_PIN& )>;
+    using TRANSFER_APPLY = std::function<APPLY_RESULT( const PCB_CAPTURE&, const CHECKED_PCB&, const nlohmann::json&, std::string& )>;
+    using TRANSFER_PREVIEW = std::function<bool( const PCB_CAPTURE&, const CHECKED_PCB&, const nlohmann::json& )>;
 
     PCB_MOVE_REVIEW( wxWindow& aParent, CAPTURE aCapture, PREVIEW aPreview, APPLY aApply,
                      const wxString& aFieldCommand = wxEmptyString,
                      std::function<void()> aSaveCopy = {}, ROUTE_APPLY aRouteApply = {},
                      ROUTE_PREVIEW aRoutePreview = {}, CIRCUIT_APPLY aCircuitApply = {},
-                     CIRCUIT_PREVIEW aCircuitPreview = {}, CIRCUIT_SAVE aCircuitSave = {}, FOCUS_PIN aFocusPin = {} ) :
+                     CIRCUIT_PREVIEW aCircuitPreview = {}, CIRCUIT_SAVE aCircuitSave = {}, FOCUS_PIN aFocusPin = {},
+                     TRANSFER_APPLY aTransferApply = {}, TRANSFER_PREVIEW aTransferPreview = {} ) :
             wxPanel( &aParent ),
             m_capture( std::move( aCapture ) ),
             m_preview( std::move( aPreview ) ),
@@ -252,6 +256,8 @@ public:
             m_circuitPreview( std::move( aCircuitPreview ) ),
             m_circuitSave( std::move( aCircuitSave ) ),
             m_focusPin( std::move( aFocusPin ) ),
+            m_transferApply( std::move( aTransferApply ) ),
+            m_transferPreview( std::move( aTransferPreview ) ),
             m_fieldCommand( aFieldCommand )
     {
         wxGetEnv( wxS( "COPPERPATH_NATIVE_PYTHON" ), &m_python );
@@ -480,6 +486,33 @@ public:
                 Retire( wxS( "Stopped" ), wxS( "The check stopped. Your design is unchanged." ), false );
         } );
         Bind( wxEVT_END_PROCESS, &PCB_MOVE_REVIEW::Finished, this );
+        if( m_pcbLabel && wxFileExists( m_session + wxS( "/continued-context.json" ) ) )
+        {
+            try
+            {
+                const auto context = nlohmann::json::parse( ReadResult( m_session + wxS( "/continued-context.json" ), 192 * 1024 ) );
+                const auto draft = wxString::FromUTF8( context.at( "draft" ).get<std::string>() );
+                const auto& limits = context.at( "requirements" );
+                if( context.size() != 3 || draft.utf8_str().length() > 8192 || WithheldMessageDraft( draft ).has_value()
+                    || !limits.is_object() || ( !limits.empty() && ( limits.size() != 3 || !SupportedIndicatorSupply( limits )
+                         || !SupportedIndicatorCurrent( limits ) ) ) )
+                    throw std::runtime_error( "invalid schematic handoff" );
+                m_thread->RestoreHistory( context.at( "history" ) );
+                m_request->ChangeValue( draft );
+                m_request->SetInsertionPointEnd();
+                if( !limits.empty() )
+                {
+                    const auto inputs = CheckedIndicatorInputs( limits );
+                    ShowEntryNotice( wxString::Format( wxS( "The saved indicator uses %s–%s V and a %s mA ceiling." ),
+                            INDICATOR_INPUTS::Decimal( inputs.minimumMv ), INDICATOR_INPUTS::Decimal( inputs.maximumMv ),
+                            INDICATOR_INPUTS::Decimal( inputs.maximumUa ) ) );
+                }
+            }
+            catch( const std::exception& )
+            {
+                ShowEntryNotice( wxS( "The earlier conversation could not be restored. This PCB is open for a fresh review." ) );
+            }
+        }
         UpdateComposer();
     }
 
@@ -487,7 +520,74 @@ public:
 
     bool HasPendingWork() const
     {
-        return m_pid || m_planVisible || !m_request->GetValue().empty();
+        return m_pid || m_planVisible;
+    }
+
+    nlohmann::json HandoffContext()
+    {
+        const wxString draft = m_request->GetValue();
+        if( HasPendingWork() || draft.utf8_str().length() > 8192 || WithheldMessageDraft( draft ).has_value() )
+            throw CAPTURE_REFUSAL( "Finish the current check and keep any private key out of the message before switching editors." );
+        nlohmann::json limits = nlohmann::json::object();
+        if( m_beforeApply && IsIndicatorRequest( m_beforeApply->revision.request ) && !m_afterApply.empty() )
+        {
+            const auto now = m_capture( "Inspect indicator context" );
+            if( now && now->refusal.empty() && now->revision.document == m_beforeApply->revision.document
+                && now->revision.saved == m_beforeApply->revision.saved && now->revision.live == m_afterApply )
+            {
+                const auto bound = nlohmann::json::parse( m_beforeApply->structuredRequest ).at( "context" ).at( "approved" );
+                for( const char* key : { "min_mv", "max_mv", "max_ua" } ) limits[key] = bound.at( key );
+                CheckedIndicatorInputs( limits );
+            }
+        }
+        nlohmann::json context{ { "history", m_thread->History() }, { "draft", draft.ToStdString( wxConvUTF8 ) },
+                                { "requirements", std::move( limits ) } };
+        if( context.at( "history" ).size() > 64 || context.at( "history" ).dump().size() > 180 * 1024
+            || context.dump().size() > 192 * 1024 )
+            throw CAPTURE_REFUSAL( "The conversation exceeds the size this editor can carry to the PCB." );
+        return context;
+    }
+
+    static bool WriteHandoff( const wxString& name, const nlohmann::json& record )
+    {
+        const auto bytes = record.dump();
+        wxTempFile file;
+        return bytes.size() <= 192 * 1024 && file.Open( name ) && file.Write( bytes.data(), bytes.size() ) && file.Commit();
+    }
+
+    void ReviewFootprints( bool fromMessage = false )
+    {
+        if( !m_enabled || !IsEnabled() || m_pid || !m_transferApply || !m_transferPreview ) return;
+        try
+        {
+            const auto command = fromMessage ? m_request->GetValue() : wxString( wxS( "Review footprints" ) );
+            const auto before = m_capture( command.ToStdString( wxConvUTF8 ) );
+            if( !before || !before->refusal.empty() )
+                throw CAPTURE_REFUSAL( before ? before->refusal : "Reopen the PCB to review footprints." );
+            const auto file = m_session + wxS( "/footprint-input.json" );
+            const auto bytes = ReadResult( file, 32 * 1024 );
+            const auto input = nlohmann::json::parse( bytes );
+            const auto mode = input.at( "mode" ).get<std::string>();
+            if( input.size() != 2 || !input.at( "pins" ).is_object() || ( mode != "prepare" && mode != "repair" && mode != "available" ) )
+                throw CAPTURE_REFUSAL( "Reopen the saved project to refresh its schematic footprint assignments." );
+            nlohmann::json mechanics = nullptr;
+            if( mode == "prepare" )
+            {
+                wxWeakRef<PCB_MOVE_REVIEW> alive( this );
+                const auto choice = PromptFootprintPlacement( *this, input.at( "pins" ), m_transferMechanics );
+                if( !alive || IsBeingDeleted() || !choice ) return;
+                mechanics = *choice;
+            }
+            const auto now = m_capture( command.ToStdString( wxConvUTF8 ) );
+            if( !now || !( now->revision == before->revision ) || !now->refusal.empty()
+                || bytes != ReadResult( file, 32 * 1024 ) )
+                throw CAPTURE_REFUSAL( "The PCB, selection or saved project changed while its placement requirements were open." );
+            m_transferMechanics = std::move( mechanics );
+            m_transferIndex = 0;
+            Begin( fromMessage ? wxString() : command );
+        }
+        catch( const CAPTURE_REFUSAL& why ) { ShowEntryNotice( wxString::FromUTF8( why.what() ) ); }
+        catch( const std::exception& ) { ShowEntryNotice( wxS( "Open this project from its saved schematic to prepare a footprint review." ) ); }
     }
 
     void SetContext( const wxString& project, const wxString& selected, const wxString& routeNet = {},
@@ -607,6 +707,13 @@ public:
                     stage = wxS( "KiCad is checking the proposed board." );
                 else if( wxFileExists( m_job + wxS( "/native/source/drc.log" ) ) )
                     stage = wxS( "KiCad is checking the current board." );
+                else if( IsFootprintTransferRequest( m_command ) )
+                {
+                    if( wxFileExists( m_job + wxS( "/footprints/library.log" ) ) )
+                        stage = wxS( "Reading the reviewed footprint instances from KiCad’s libraries." );
+                    else if( wxDirExists( m_job + wxS( "/schematic" ) ) )
+                        stage = wxS( "KiCad is reading this schematic’s symbols, footprint assignments and pins." );
+                }
             }
             else if( IsSchematic() )
             {
@@ -828,6 +935,8 @@ private:
                 ReadbackReply( wxS( "Working folder unavailable" ),
                     wxS( "Use File → Save As… in this editor to choose a location for your sheet." ), false );
         }
+        else if( action == CONVERSATION_VIEW::CONTINUE_PCB && id == m_appliedTurn && IsSchematic() )
+            ContinueSavedProject();
         else if( action == CONVERSATION_VIEW::SHOW_COPY && id == m_appliedTurn && m_beforeApply
                  && !m_savedFolderIdentity.empty() )
         {
@@ -883,6 +992,20 @@ private:
                 SendConsented();
             else if( action == CONVERSATION_VIEW::APPLY )
                 Apply();
+            else if( action == CONVERSATION_VIEW::NEXT_LAYOUT && m_transferCount > 1 && m_checked
+                     && m_planVisible && IsFootprintTransferRequest( m_command ) )
+            {
+                try
+                {
+                    const auto now = m_capture( m_command );
+                    if( !now || !now->refusal.empty() || !m_gate.IsCurrent( m_ticket, now->revision )
+                        || RequestRecord( *now ) != m_checked->request )
+                        throw std::runtime_error( "stale layout" );
+                    m_transferIndex = ( m_transferIndex + 1 ) % m_transferCount;
+                    Begin( wxS( "Review footprints" ) );
+                }
+                catch( const std::exception& ) { Invalidate( wxS( "The PCB changed. Review the footprints and requirements again." ) ); }
+            }
             else if( action == CONVERSATION_VIEW::DISCARD && m_planVisible )
             {
                 m_checkedIndicatorTurn = 0;
@@ -890,6 +1013,11 @@ private:
             }
             else if( action == CONVERSATION_VIEW::REVISE )
             {
+                if( IsFootprintTransferRequest( m_command ) && m_transferApply )
+                {
+                    ReviewFootprints();
+                    return;
+                }
                 if( id == m_indicatorTurn )
                 {
                     OpenIndicatorForm();
@@ -978,6 +1106,13 @@ private:
     {
         if( !aState.structuredRequest.empty() )
         {
+            if( IsFootprintTransferRequest( aState.revision.request ) )
+            {
+                auto request = nlohmann::json::parse( aState.structuredRequest );
+                request.at( "context" )["mechanics"] = m_transferMechanics;
+                request.at( "context" )["alternative"] = m_transferIndex;
+                return request.dump();
+            }
             if( !m_requiredCopper.empty() && IsPcbRouteRequest( aState.revision.request ) )
             {
                 auto request = nlohmann::json::parse( aState.structuredRequest );
@@ -1003,7 +1138,8 @@ private:
 
         try
         {
-            auto capture = m_capture( IsSchematic() && m_circuitApply ? "Inspect indicator context" : "" );
+            auto capture = m_capture( IsSchematic() && m_circuitApply ? "Inspect indicator context" :
+                                      m_transferApply ? "Review footprints" : "" );
             const wxString file = m_session + wxString::Format( wxS( "/readback-%02u" ), m_readbackCount + 1 )
                                   + ( IsSchematic() ? wxS( ".kicad_sch" ) : wxS( ".kicad_pcb" ) );
 
@@ -1043,6 +1179,7 @@ private:
         m_afterApply.clear();
         m_savedProject.clear();
         m_savedFolderIdentity.clear();
+        m_savedHandoffRequested = false;
         m_appliedDetails.clear();
         m_readbackPending = false;
     }
@@ -1062,6 +1199,7 @@ private:
         m_thread->Reply( m_appliedTurn, heading, body, details,
                 CONVERSATION_VIEW::VERIFY | ( canSave && hasCopy ? CONVERSATION_VIEW::SAVE : 0 )
                 | ( canSave && !m_savedFolderIdentity.empty() ? CONVERSATION_VIEW::SHOW_COPY : 0 )
+                | ( canSave && circuit && !m_savedFolderIdentity.empty() && !m_savedHandoffRequested ? CONVERSATION_VIEW::CONTINUE_PCB : 0 )
                 | ( !hasCopy && IsSchematic() ? CONVERSATION_VIEW::REVEAL : 0 ) );
     }
 
@@ -1124,6 +1262,7 @@ private:
                 return;
             m_savedProject = std::filesystem::path( path.ToStdString( wxConvUTF8 ) );
             m_savedFolderIdentity = SavedFolderIdentity( m_savedProject, applied );
+            m_savedHandoffRequested = false;
             const auto location = m_savedProject.parent_path().parent_path();
             const auto shortLocation = location.has_filename() ? location.filename() : location.root_path();
             const auto stem = m_savedProject.stem().string();
@@ -1145,6 +1284,48 @@ private:
         }
     }
 
+    void ContinueSavedProject()
+    {
+        if( !m_beforeApply || m_savedProject.empty() || m_savedHandoffRequested || !VerifyCurrentBoard() ) return;
+        try
+        {
+            if( m_savedFolderIdentity.empty() || SavedFolderIdentity( m_savedProject, *m_beforeApply ) != m_savedFolderIdentity )
+                throw CAPTURE_REFUSAL( "The saved output changed. Verify it and save a fresh project copy." );
+            auto context = HandoffContext();
+            auto files = nlohmann::json::object();
+            const auto pins = nlohmann::json::parse( m_beforeApply->revision.saved );
+            for( const char* ext : { ".kicad_pro", ".kicad_sch", ".kicad_pcb", ".kicad_prl", ".kicad_dru" } )
+            {
+                auto member = m_savedProject;
+                member.replace_extension( ext );
+                const auto name = member.filename().string();
+                if( !pins.contains( name ) )
+                {
+                    if( std::filesystem::symlink_status( member ).type() != std::filesystem::file_type::not_found )
+                        throw CAPTURE_REFUSAL( "A companion appeared after saving. Review the saved project again." );
+                    continue;
+                }
+                const auto expected = member.extension() == ".kicad_sch" ? Sha256Hex( m_afterApply ) : pins.at( name ).get<std::string>();
+                if( !std::filesystem::is_regular_file( std::filesystem::symlink_status( member ) )
+                    || !DigestMatches( ReadResult( wxString::FromUTF8( member.string() ), 512 * 1024 ), expected ) )
+                    throw CAPTURE_REFUSAL( "A saved design file differs from the verified output. Save a fresh project copy." );
+                files[name] = expected;
+            }
+            context["project"] = m_savedProject.string();
+            context["files"] = std::move( files );
+            if( !VerifyCurrentBoard() || wxFileExists( m_session + wxS( "/saved-board-handoff.ready" ) )
+                || !WriteHandoff( m_session + wxS( "/saved-board-handoff.json" ), context )
+                || !Persist( m_session + wxS( "/saved-board-handoff.ready" ), "open saved PCB" ) )
+                throw CAPTURE_REFUSAL( "The saved project could not be handed to the PCB editor. This schematic remains open." );
+            m_savedHandoffRequested = true;
+            ReadbackReply( wxS( "Opening saved project in PCB Editor" ), m_appliedMessage, true );
+        }
+        catch( const std::exception& reason )
+        {
+            ReadbackReply( wxS( "PCB handoff needs attention" ), wxString::FromUTF8( reason.what() ), true );
+        }
+    }
+
     bool VerifyCurrentBoard()
     {
         if( !m_appliedTurn || !m_beforeApply )
@@ -1153,7 +1334,8 @@ private:
         try
         {
             const auto& command = m_beforeApply->revision.request;
-            observed = m_capture( IsIndicatorRequest( command ) ? "Inspect indicator context" : IsPcbRouteRequest( command ) ? command : "" );
+            observed = m_capture( IsIndicatorRequest( command ) ? "Inspect indicator context" :
+                                  ( IsPcbRouteRequest( command ) || IsFootprintTransferRequest( command ) ) ? command : "" );
         }
         catch( const CAPTURE_REFUSAL& reason )
         {
@@ -1175,10 +1357,12 @@ private:
                              wxS( "The project or its saved files changed. Inspect the current design before continuing." ), m_appliedDetails );
             ClearAppliedReadback();
         }
-        else if( observed->revision.selection != m_beforeApply->revision.selection )
+        else if( observed->revision.selection != m_beforeApply->revision.selection
+                 && !IsFootprintTransferRequest( m_beforeApply->revision.request ) )
             ReadbackReply( wxS( "Check current position" ), wxS( "Select the original item to verify the open design." ), false );
         else if( observed->revision.live == m_beforeApply->revision.live )
-            ReadbackReply( IsIndicatorRequest( m_beforeApply->revision.request ) ? wxS( "Original sheet restored" ) : IsPcbRouteRequest( m_beforeApply->revision.request ) ? wxS( "Original copper restored" )
+            ReadbackReply( IsFootprintTransferRequest( m_beforeApply->revision.request ) ? wxS( "Original PCB restored" ) :
+                           IsIndicatorRequest( m_beforeApply->revision.request ) ? wxS( "Original sheet restored" ) : IsPcbRouteRequest( m_beforeApply->revision.request ) ? wxS( "Original copper restored" )
                                                                               : wxS( "Original position restored" ),
                     wxS( "Verified the complete design from before approval, including edits that were already present." ), false );
         else if( !m_afterApply.empty() && observed->revision.live == m_afterApply )
@@ -1217,12 +1401,16 @@ private:
         const auto* move = std::get_if<MOVE>( &*edit );
         const auto* route = std::get_if<ROUTE>( &*edit );
         const auto* circuit = std::get_if<INDICATOR>( &*edit );
+        const auto* transfer = std::get_if<FOOTPRINT_TRANSFER>( &*edit );
+        std::string verifiedBoard;
         const APPLY_RESULT result = move && m_apply ? m_apply( *move, *now, checked )
                 : route && m_routeApply ? m_routeApply( *route, *now, checked )
+                : transfer && m_transferApply ? m_transferApply( *now, checked, nlohmann::json::parse( transfer->receipt ), verifiedBoard )
                 : circuit && m_circuitApply ? m_circuitApply( *circuit, *now, checked ) : APPLY_RESULT::REFUSED;
         if( result == APPLY_RESULT::REFUSED )
         {
-            m_thread->Reply( m_turn, circuit ? wxS( "Circuit addition refused" ) : route ? wxS( "Copper addition refused" ) : wxS( "Move refused" ),
+            m_thread->Reply( m_turn, transfer ? wxS( "Footprint change refused" ) :
+                             circuit ? wxS( "Circuit addition refused" ) : route ? wxS( "Copper addition refused" ) : wxS( "Move refused" ),
                     wxS( "KiCad declined the change before commit. Inspect the selection and revise your request." ),
                     m_details, CONVERSATION_VIEW::REVISE );
             return;
@@ -1241,22 +1429,34 @@ private:
         }
         try
         {
-            auto after = m_capture( circuit ? "Inspect indicator context" : route ? m_beforeApply->revision.request : "" );
+            auto after = m_capture( circuit ? "Inspect indicator context" : ( route || transfer ) ? m_beforeApply->revision.request : "" );
             if( after && after->refusal.empty() && after->revision.document == m_beforeApply->revision.document
                 && after->revision.selection == m_beforeApply->revision.selection
                 && after->revision.saved == m_beforeApply->revision.saved
                 && after->sourceNotices == m_beforeApply->sourceNotices
-                && ( circuit ? after->revision.live == checked.after : route ? after->revision.live != m_beforeApply->revision.live : after->from == move->to ) )
+                && ( transfer ? after->revision.live == verifiedBoard : circuit ? after->revision.live == checked.after :
+                     route ? after->revision.live != m_beforeApply->revision.live : move && after->from == move->to ) )
                 m_afterApply = std::move( after->revision.live );
         }
         catch( const std::exception& ) {}
         const double scale = IsSchematic() ? 10000.0 : 1e6;
-        m_appliedMessage = ( circuit ? wxS( "The checked indicator is on this sheet. " ) : route ? wxString::Format( wxS( "Added the checked copper to %s. " ), m_target )
+        m_appliedMessage = ( transfer ? wxString( wxS( "The checked footprint changes are on this PCB. " ) ) :
+                circuit ? wxS( "The checked indicator is on this sheet. " ) : route ? wxString::Format( wxS( "Added the checked copper to %s. " ), m_target )
                 : wxString::Format( wxS( "%s moved to X %s, Y %s mm. " ), m_target,
                 Millimetres( move->to[0], scale ), Millimetres( move->to[1], scale ) ) )
                 + ( circuit && m_circuitSave ? wxS( "Save a project copy to keep this checked sheet with its original project settings." )
                     : m_save ? wxS( "Save a project copy to keep your changes." )
                            : wxS( "Use KiCad’s Save to keep this working sheet. Show working folder opens its project in Finder." ) );
+        if( transfer && !m_afterApply.empty() )
+        {
+            const nlohmann::json receipt{ { "schema", 1 }, { "job", wxFileName( m_job ).GetFullName().ToStdString() },
+                    { "result_sha256", transfer->resultHash }, { "snapshot_sha256", Sha256Hex( m_afterApply ) },
+                    { "saved_sha256", nlohmann::json::parse( m_beforeApply->revision.saved ) },
+                    { "instance", m_beforeApply->revision.document } };
+            if( !Persist( m_job + wxS( "/applied.kicad_pcb" ), m_afterApply )
+                || !WriteHandoff( m_session + wxS( "/applied-footprints.json" ), receipt ) )
+                m_appliedMessage += wxS( " The route checker could not retain this footprint readback." );
+        }
         if( m_afterApply.empty() )
             ReadbackReply( wxS( "Check the editor" ),
                     wxS( "KiCad committed the change, but its final state could not be read back. Inspect the design before continuing." ), false );
@@ -1295,7 +1495,9 @@ private:
             UpdateComposer();
             return;
         }
-        if( m_useAssistant && m_useAssistant->GetValue() ) StartAssistant();
+        if( m_transferApply && IsFootprintTransferRequest( text.ToStdString( wxConvUTF8 ) ) )
+            ReviewFootprints( true );
+        else if( m_useAssistant && m_useAssistant->GetValue() ) StartAssistant();
         else Begin();
     }
 
@@ -1380,6 +1582,8 @@ private:
                 m_command += ' ';
             m_command += words.GetNextToken().ToStdString( wxConvUTF8 );
         }
+        if( IsFootprintTransferRequest( m_command ) )
+            m_command = "Review footprints";
         if( fromMessage )
             m_request->ChangeValue( wxEmptyString );
         if( m_moveControls->IsShown() )
@@ -1636,6 +1840,7 @@ private:
             const bool blockedPath = !expired && code == REVIEW_CLARIFY_EXIT && m_pcbLabel && m_phase.empty()
                                      && IsPcbRouteRequest( m_command ) && worker.starts_with( "blocked " )
                                      && worker.size() > 8;
+            const bool footprintCheck = m_pcbLabel && m_phase.empty() && IsFootprintTransferRequest( m_command );
             wxString status = wxS( "KiCad could not verify this move. Inspect the selected item before sending again." );
             if( expired )
                 status = TimeoutGuidance();
@@ -1678,6 +1883,29 @@ private:
                 m_recheckSheet.clear();
             m_gate.Invalidate();
             wxString details;
+            if( footprintCheck && !expired && code == REVIEW_CLARIFY_EXIT )
+            {
+                status = wxS( "The footprint findings could not be verified for this PCB. Review the footprints again." );
+                try
+                {
+                    auto now = m_capture( m_command );
+                    const auto bytes = ReadResult( m_job + wxS( "/footprint-refusal.json" ), 32 * 1024 );
+                    if( !now || !now->refusal.empty() || RequestRecord( *now ) != m_jobRequest
+                        || !worker.starts_with( "blocked " ) || !DigestMatches( bytes, worker.substr( 8 ) ) )
+                        throw std::runtime_error( "stale footprint refusal" );
+                    const auto report = nlohmann::json::parse( bytes );
+                    const auto summary = report.at( "summary" ).get<std::string>(), detail = report.at( "details" ).get<std::string>();
+                    if( report.at( "schema" ) == 1 && report.at( "operation" ) == "pcb.footprint.transfer"
+                        && report.at( "source_sha256" ) == Sha256Hex( now->revision.live )
+                        && report.at( "request_sha256" ) == Sha256Hex( m_jobRequest )
+                        && !summary.empty() && summary.size() <= 2048 && !detail.empty() && detail.size() <= 16384 )
+                    {
+                        status = wxString::FromUTF8( summary );
+                        details = wxString::FromUTF8( detail );
+                    }
+                }
+                catch( const std::exception& ) {}
+            }
             bool currentPath = blockedPath && CurrentRefusedRoute();
             if( blockedPath && worker.size() == 72 && worker.find_first_not_of( "0123456789abcdef", 8 ) == std::string::npos )
             {
@@ -1724,6 +1952,7 @@ private:
                     : code == REVIEW_HELD_EXIT ? wxS( "Check paused" )
                     : m_phase == "inspect" ? wxS( "Inspection unavailable" )
                     : !m_phase.empty() ? wxS( "Request needs attention" )
+                    : footprintCheck ? wxS( "Footprint review stopped" )
                     : IsPcbRouteRequest( m_command ) ? wxS( "Routing refused" )
                     : IsIndicatorRequest( m_command ) ? wxS( "Circuit check stopped" ) : wxS( "Move refused" ),
                     heldCircuit ? WithIntent( status ) : status, details,
@@ -1774,6 +2003,33 @@ private:
             if( !sheet && IsPcbRouteRequest( m_command ) )
             {
                 ShowCheckedRoute( *fresh, value, std::move( checked ), details );
+                return;
+            }
+            if( !sheet && IsFootprintTransferRequest( m_command ) )
+            {
+                const auto& context = value.at( "request" ).at( "context" );
+                const auto summary = wxString::FromUTF8( findings.at( "summary" ).get<std::string>() );
+                const auto count = value.at( "placement_count" );
+                const auto index = value.at( "placement_index" );
+                FOOTPRINT_TRANSFER transfer{ fresh->revision.selection, plan.at( "source_sha256" ).get<std::string>(),
+                        plan.at( "candidate_sha256" ).get<std::string>(), plan.dump(), worker.substr( 8 ) };
+                if( !m_transferApply || !m_transferPreview || summary.empty() || context.at( "operation" ) != "pcb.footprint.transfer"
+                    || context.at( "mechanics" ) != m_transferMechanics || context.at( "alternative" ) != m_transferIndex
+                    || !count.is_number_integer() || count < 0 || count > 3 || !index.is_number_integer() || index != m_transferIndex
+                    || ( m_transferMechanics.is_null() ? count != 0 : count <= index )
+                    || !DigestMatches( checked.after, transfer.candidateHash )
+                    || !m_gate.Receive( m_ticket, fresh->revision, transfer ) || !m_transferPreview( *fresh, checked, plan ) )
+                    throw std::runtime_error( "footprint preview differs from the native PCB" );
+                m_checked = std::move( checked );
+                m_planVisible = true;
+                m_transferCount = count.get<int>();
+                m_details = details;
+                m_thread->SetApplyLabel( m_turn, wxS( "Apply footprints" ) );
+                m_thread->Reply( m_turn, m_transferCount > 1 ? wxString::Format( wxS( "Footprint layout %d of %d" ),
+                        m_transferIndex + 1, m_transferCount ) : wxString( wxS( "Footprints on the PCB canvas" ) ),
+                        summary, details, CONVERSATION_VIEW::APPLY | CONVERSATION_VIEW::DISCARD | CONVERSATION_VIEW::REVISE
+                        | ( m_transferCount > 1 ? CONVERSATION_VIEW::NEXT_LAYOUT : 0 ) );
+                UpdateComposer();
                 return;
             }
             MOVE move{ plan.at( sheet ? "symbol_uuid" : "uid" ).get<std::string>(),
@@ -2517,7 +2773,8 @@ private:
             !( ( IsSchematic() && op == "schematic.indicator.insert" && IsIndicatorRequest( m_command ) )
                || ( !IsSchematic() && op == "pcb.route.finish_gaps" && IsPcbRouteRequest( m_command ) )
                || ( op == ( IsSchematic() ? "schematic.reference.translate" : "pcb.reference.translate" )
-                    && !IsIndicatorRequest( m_command ) && !IsPcbRouteRequest( m_command ) ) ) )
+                    && !IsIndicatorRequest( m_command ) && !IsPcbRouteRequest( m_command )
+                    && !IsFootprintTransferRequest( m_command ) ) ) )
             throw std::runtime_error( "unavailable engineering operation" );
         if( op == "schematic.indicator.insert" )
         {
@@ -2637,6 +2894,10 @@ private:
     CIRCUIT_PREVIEW     m_circuitPreview;
     CIRCUIT_SAVE        m_circuitSave;
     FOCUS_PIN           m_focusPin;
+    TRANSFER_APPLY      m_transferApply;
+    TRANSFER_PREVIEW    m_transferPreview;
+    nlohmann::json      m_transferMechanics = nullptr;
+    int                 m_transferIndex = 0, m_transferCount = 0;
     wxCheckBox*         m_useAssistant = nullptr;
     wxChoice*           m_model = nullptr;
     wxButton*           m_indicator = nullptr;
@@ -2698,6 +2959,7 @@ private:
     wxString            m_appliedDetails, m_appliedMessage, m_retireTitle, m_retireMessage;
     std::filesystem::path m_savedProject;
     std::string          m_savedFolderIdentity;
+    bool                 m_savedHandoffRequested = false;
     wxTextCtrl*         m_request;
     wxStaticText*       m_notice;
     wxButton*           m_options;

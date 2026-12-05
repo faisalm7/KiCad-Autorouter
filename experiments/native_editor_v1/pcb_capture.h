@@ -283,6 +283,39 @@ inline nlohmann::json PcbProjectDigests( const wxString& aDocument )
             throw CAPTURE_REFUSAL( "The saved project changed while Copperpath was reading it." );
         hashes[file.GetFullName().ToStdString( wxConvUTF8 )] = Sha256Hex( data );
     }
+    wxString session;
+    if( wxGetEnv( wxS( "COPPERPATH_NATIVE_SESSION" ), &session ) )
+    {
+        const wxString origin = session + wxS( "/footprint-origin.json" );
+        const auto type = std::filesystem::symlink_status( origin.ToStdString() ).type();
+        wxString expectedOrigin;
+        if( wxGetEnv( wxS( "COPPERPATH_NATIVE_ORIGIN_SHA256" ), &expectedOrigin ) || type != std::filesystem::file_type::not_found )
+        {
+            const auto changed = "The original source project changed after opening this PCB. Review the current schematic before applying.";
+            if( type != std::filesystem::file_type::regular )
+                throw CAPTURE_REFUSAL( changed );
+            const auto bytes = ReadResult( origin, 8192 );
+            if( !DigestMatches( bytes, expectedOrigin.ToStdString() ) ) throw CAPTURE_REFUSAL( changed );
+            const auto record = nlohmann::json::parse( bytes );
+            const auto sheet = std::filesystem::path( record.at( "sheet" ).get<std::string>() );
+            const auto& pins = record.at( "files" );
+            if( !pins.is_object() || !sheet.is_absolute() || sheet.extension() != ".kicad_sch"
+                || std::filesystem::canonical( sheet ) != sheet || !pins.contains( sheet.filename().string() ) )
+                throw CAPTURE_REFUSAL( changed );
+            for( const char* ext : { ".kicad_sch", ".kicad_pro", ".kicad_pcb", ".kicad_prl", ".kicad_dru", ".brd" } )
+            {
+                const auto path = std::filesystem::path( sheet ).replace_extension( ext );
+                const auto name = path.filename().string();
+                const auto entry = std::filesystem::symlink_status( path ).type();
+                if( entry == std::filesystem::file_type::not_found && !pins.contains( name ) )
+                    continue;
+                if( entry != std::filesystem::file_type::regular || !pins.contains( name )
+                    || !hashes.contains( name ) || hashes.at( name ) != pins.at( name )
+                    || !DigestMatches( ReadResult( wxString::FromUTF8( path.string() ), 512 * 1024 ), pins.at( name ).get<std::string>() ) )
+                    throw CAPTURE_REFUSAL( changed );
+            }
+        }
+    }
     return hashes;
 }
 

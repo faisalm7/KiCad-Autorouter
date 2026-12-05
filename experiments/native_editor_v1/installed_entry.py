@@ -17,7 +17,7 @@ if not __package__:
     sys.path.insert(0, str(ROOT))
 
 from autorouter import provenance
-from experiments.native_editor_v1 import installed_worker as worker, native_job_channel as channel, resources
+from experiments.native_editor_v1 import footprint_transfer as transfer, installed_worker as worker, native_job_channel as channel, resources
 
 APP = ROOT.parents[2]
 CONTENTS = APP / 'Contents'
@@ -292,23 +292,13 @@ def pcb_handoff(sheet, source, work):
     from experiments.native_editor_v1 import schematic_indicator as indicator
     board = sheet.with_suffix('.kicad_pcb')
     if board.name not in source:
-        return None
+        if indicator.first_board_issue(sheet,source):
+            return 'Inspect the original PCB or its editor lock before preparing this project.'
+        return 'prepare'
     try:
         sheet_tree = indicator.fields._tree(source[sheet.name], 'saved schematic', 'kicad_sch')
-        placed = indicator.sexpr.children(sheet_tree, 'symbol')
-        # KiCad 9 can save a single unnamed project on a root sheet. The shared
-        # flat inspection verifies every placed reference, unit and root UUID.
-        legacy_root = indicator.sexpr.one(sheet_tree, 'version') == ['version', '20250114'] and any(
-            project[1:2] == ['""'] for part in placed for block in indicator.sexpr.children(part, 'instances')
-            for project in indicator.sexpr.children(block, 'project'))
-        if legacy_root:
-            closure = indicator.hierarchy._closure({sheet.name: source[sheet.name]}, sheet.name)
-            items, libraries, _ = indicator.members(sheet_tree, inspect_junctions=True)
-            symbols, power = indicator._flat_inspection_parts(closure, items, libraries, sheet)
-            instances = closure[1]
-        else:
-            _, instances, symbols = indicator._sheet_components(source[sheet.name], sheet)
-            power = set()
+        placed = indicator.sexpr.children(sheet_tree,'symbol')
+        instances, symbols, power = transfer.sheet_parts(source[sheet.name],sheet)
         values = {indicator.object_id(part): indicator.fields._properties(part).get('Value')
                   for part in placed}
         tree = indicator.fields._tree(source[board.name], 'saved PCB', 'kicad_pcb')
@@ -322,8 +312,18 @@ def pcb_handoff(sheet, source, work):
                     or any(values[unit['uuid']] != props['Value'] for unit in symbol['units'].values())):
                 return f"Review {props['Reference']} in KiCad. Its footprint or value differs between the sheet and PCB."
     except (ValueError, KeyError, TypeError, IndexError):
-        return ('Copperpath could not verify this board against the saved symbol instances and pads. '
-                'Use Update PCB from Schematic in KiCad’s project manager and review the assignments.')
+        try:
+            cli=CONTENTS/'Resources/Validation/KiCad.app/Contents/MacOS/kicad-cli'
+            parts=transfer.read_parts(work,source,board.name,cli,lambda:worker.schematic_files(sheet)==source)
+            changes, existing=transfer.census(indicator.sexpr.parse(source[board.name].decode()),parts)
+            transfer.admissible(changes,existing)
+            if changes['associations'] and not changes['additions']:
+                return 'repair'
+        except (ValueError,KeyError,TypeError,IndexError,OSError,subprocess.SubprocessError) as error:
+            if 'symbol instance closure' in str(error):
+                return 'A symbol belongs to a different sheet instance. Check its reference and root sheet in KiCad.'
+            return 'Inspect the footprint differences before switching. '+str(error)[:2500]
+        return 'Inspect the footprint assignments in Update PCB from Schematic.'
     try:
         sheet_nets, sheet_pins = _saved_pad_nets(sheet, source, work, instances, symbols, power)
     except (ValueError, OSError, KeyError, TypeError, IndexError, subprocess.SubprocessError) as error:
@@ -347,7 +347,55 @@ def pcb_handoff(sheet, source, work):
     return 'available'
 
 
-def start(selection=None, *, blank=False, controlled_replies=None, trial_readback=False, expected_source=None):
+def open_reviewed_board(sheet, source, context):
+    """Open the board or stage a first, empty PCB privately beside exact project files."""
+    sheet=provenance.canonical(sheet)
+    context=transfer.checked_context(context)
+    if worker.schematic_files(sheet)!=source:
+        raise ValueError('The source project changed before the PCB opened. Review the current schematic again.')
+    board=sheet.with_suffix('.kicad_pcb')
+    if board.name in source:
+        return start(board, expected_source=source, continued=context)
+    from experiments.native_editor_v1.schematic_indicator import first_board_issue
+    issue=first_board_issue(sheet,source)
+    if issue:
+        raise ValueError(issue)
+    notices=transfer.original_notices(sheet,source)
+    store=state_root()/'working-projects'
+    store.mkdir(mode=0o700,exist_ok=True)
+    worker.private_dir(store)
+    folder=store/uuid.uuid4().hex
+    folder.mkdir(mode=0o700)
+    # First-board creation has no effect on the saved schematic, settings or directory.
+    prepared={**source,board.name:provenance.read_bytes(ROOT/transfer.BLANK_MEMBER,32*1024)}
+    for name,raw in {**prepared,**notices}.items():
+        fresh(folder/name,raw)
+    origin=dict(sheet=str(sheet),files={n:worker.digest(b) for n,b in source.items()},
+                notices={n:worker.digest(b) for n,b in notices.items()})
+    return start(folder/board.name,expected_source=prepared,continued=context,origin=origin)
+
+
+def continue_saved_copy(ticket):
+    session=ticket.parent
+    worker.private_dir(session)
+    if (session.parent!=state_root()/'sessions' or not re.fullmatch(r'[a-f0-9]{32}',session.name)
+            or ticket.name!='saved-board-handoff.json' or not (session/'saved-board-handoff.ready').is_file()):
+        raise ValueError('The saved PCB handoff is unavailable.')
+    data=json.loads(provenance.read_bytes(ticket,224*1024),object_pairs_hook=provenance._strict_object)
+    if set(data)!={'project','files','history','draft','requirements'}:
+        raise ValueError('The saved project handoff is incomplete.')
+    project=provenance.canonical(Path(data.pop('project')))
+    pins=data.pop('files')
+    if project.suffix!='.kicad_pro' or project.is_relative_to(state_root()/'sessions'):
+        raise ValueError('Choose the separate checked project saved from this sheet.')
+    sheet=project.with_suffix('.kicad_sch')
+    source=worker.schematic_files(sheet)
+    if {n:worker.digest(b) for n,b in source.items()}!=pins:
+        raise ValueError('The saved output changed. Inspect its current schematic before opening the PCB.')
+    open_reviewed_board(sheet,source,data)
+
+
+def start(selection=None, *, blank=False, controlled_replies=None, trial_readback=False, expected_source=None, continued=None, origin=None):
     picked = provenance.canonical(Path(selection)) if selection is not None else None
     original = project_document(picked) if picked is not None else None
     role='eeschema' if original is None or original.suffix=='.kicad_sch' else 'pcbnew'
@@ -391,9 +439,27 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
                 raise ValueError('The original project changed while its working copy was opening.')
             if source_folder and controlled_replies is None and not trial_readback:
                 handoff = pcb_handoff(original, source, session/'handoff-netlist')
+        if role=='pcbnew':
+            if continued is not None:
+                write_record(session/'continued-context.json',transfer.checked_context(continued))
+            if origin is not None:
+                write_record(session/'footprint-origin.json',origin)
+                if not transfer.origin_current(session):
+                    raise ValueError('The saved source changed before its new PCB opened.')
+            sheet=document.with_suffix('.kicad_sch')
+            try:
+                _,parts,_=transfer.sheet_parts(source[sheet.name],sheet)
+                refs={ref:sorted(part['definition']['pins']) for ref,part in parts.items()}
+                if refs and len(refs)<=32:
+                    board_tree=transfer.sx.parse(source[document.name].decode())
+                    write_record(session/'footprint-input.json',dict(mode='available' if transfer.sx.children(board_tree,'footprint') else 'prepare',pins=refs))
+            except (ValueError,KeyError,TypeError,IndexError):
+                pass  # Existing operations stay available if physical transfer is unsupported.
         support=profile(session,role)
         record=dict(schema=worker.SESSION,editor=role,document=str(document),session=session.name,
                     saved_sha256={k:worker.digest(v) for k,v in source.items()})
+        if origin is not None:
+            record['origin_sha256']=provenance.file_digest(session/'footprint-origin.json',8192)[0]
         write_record(session/'session.json',record)
         if controlled_replies is not None:
             if not denied:
@@ -420,6 +486,8 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
     if controlled_replies is not None or trial_readback:
         env['COPPERPATH_NATIVE_PROOF_READBACK']='1'
     env['COPPERPATH_NATIVE_INDICATOR_BLOCK']=str(ROOT/worker.BLOCK_MEMBER)
+    if origin is not None:
+        env['COPPERPATH_NATIVE_ORIGIN_SHA256']=record['origin_sha256']
     if role=='pcbnew':
         env.update(COPPERPATH_NATIVE_OPEN_BOARD=str(document),COPPERPATH_NATIVE_INSPECT_SOURCE=str(document),
                    COPPERPATH_NATIVE_OPERATION='pcb.reference.translate')
@@ -440,7 +508,7 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
         clean_env['COPPERPATH_TEST_DENIED_ROOTS']=json.dumps([str(path) for path in denied])
     with channel.NativeJobChannel(session,python=PYTHON,worker=Path(worker.__file__),
                      runtime=ROOT if role=='pcbnew' else None,env=clean_env,timeout=48 if role=='pcbnew' else 95) as link:
-        command=sandbox_command(document,role,link.socket_path,denied,source_folder)
+        command=sandbox_command(document,role,link.socket_path,denied,Path(origin['sheet']).parent if origin else source_folder)
         with (session/'editor.log').open('xb') as log:
             proc=subprocess.Popen(command,cwd=document.parent,env=env,stdin=subprocess.DEVNULL,
                                   stdout=subprocess.DEVNULL,stderr=log)
@@ -449,7 +517,22 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
             if trial_readback:
                 opening['explicit_trial_readback']=True
             write_record(session/'opening.json',opening)
-            status=link.serve(proc)
+            launched=False
+            def saved_handoff():
+                nonlocal launched
+                marker=session/'saved-board-handoff.ready'
+                if launched or not marker.exists():
+                    return
+                launched=True
+                # The user pressed Continue on the checked saved copy. Keep this
+                # edited sheet open. The PCB has its own process and resource lane.
+                with (session/'pcb-handoff.log').open('xb') as next_log:
+                    child=subprocess.Popen([str(PYTHON),'-I','-B',str(Path(__file__)),
+                                            '--saved-board-handoff',str(session/'saved-board-handoff.json')],
+                                           stdin=subprocess.DEVNULL,stdout=next_log,stderr=next_log,
+                                           cwd=session,env=clean_env)
+                write_record(session/'pcb-handoff-launch.json',dict(pid=child.pid))
+            status=link.serve(proc,on_idle=saved_handoff if role=='eeschema' else None)
             if role == 'pcbnew':
                 preserved = worker.source_files(document) == source
             elif source_folder:
@@ -471,25 +554,30 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
                 raise ValueError('The editor stopped unexpectedly. Its session and checked work have been kept.')
     ticket = session/'open-saved-pcb'
     if os.path.lexists(ticket):
-        if (handoff != 'available' or not preserved or provenance.read_bytes(ticket, 32) != b'open saved PCB'
+        if (handoff not in ('available','prepare','repair') or not preserved or provenance.read_bytes(ticket, 32) != b'open saved PCB'
                 or provenance.read_bytes(document, worker.MAX_INPUT) != source[document.name]):
             raise ValueError('The reviewed sheet or saved project changed. Reopen the intended saved project in Copperpath.')
         # No path, credentials or engineering approval travels from the editor. The
         # normal PCB entry has its own locks, resource check, checker and session.
-        start(original.with_suffix('.kicad_pcb'), expected_source=source)
+        data=json.loads(provenance.read_bytes(session/'board-context.json',192*1024),object_pairs_hook=provenance._strict_object)
+        open_reviewed_board(original,source,data)
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--schematic-example',action='store_true')
     parser.add_argument('--new-sheet',action='store_true')
+    parser.add_argument('--saved-board-handoff',type=Path,help=argparse.SUPPRESS)
     parser.add_argument('--controlled-replies',type=Path,help=argparse.SUPPRESS)
     parser.add_argument('--record-trial-states',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('project',nargs='?',type=Path)
     args=parser.parse_args()
-    if sum((args.schematic_example,args.new_sheet,args.project is not None)) != 1:
+    if sum((args.schematic_example,args.new_sheet,args.project is not None,args.saved_board_handoff is not None)) != 1:
         parser.error('Choose a saved project, a new sheet, or the bundled schematic example.')
     try:
+        if args.saved_board_handoff is not None:
+            continue_saved_copy(args.saved_board_handoff)
+            return 0
         start(args.project,blank=args.new_sheet,controlled_replies=args.controlled_replies,
               trial_readback=args.record_trial_states)
     except (ValueError, OSError, LookupError, TypeError, subprocess.SubprocessError) as error:

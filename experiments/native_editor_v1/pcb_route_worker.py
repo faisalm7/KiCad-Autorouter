@@ -665,7 +665,7 @@ def _refusal_details(facts):
     return details + ' Inspect the area in KiCad to choose a different path.'
 
 
-def _route_inputs(project_files, board_name, captured, saved_pcb, request):
+def _route_inputs(project_files, board_name, captured, saved_pcb, request, *, applied_anchor=None):
     ctx = _context(project_files, board_name, captured, saved_pcb, request)
     layer = ctx.get('required_copper', {}).get('layer')
     if layer is not None and layer != ctx['layer']:
@@ -675,7 +675,7 @@ def _route_inputs(project_files, board_name, captured, saved_pcb, request):
     before = (sexpr.dump(live) + '\n').encode()
     project = validation._json(project_files[Path(board_name).with_suffix('.kicad_pro').name])
     _rules(project, ctx)
-    _selection(_contacts(pcb._tree(saved_pcb), ctx)[0], ctx, live=False)
+    _selection(_contacts(pcb._tree(saved_pcb if applied_anchor is None else applied_anchor), ctx)[0], ctx, live=False)
     objects, ids = _contacts(live, ctx)
     _selection(objects, ctx, live=True)
     return ctx, project, before, objects, ids
@@ -757,9 +757,9 @@ def read_refused_route(job, expected_sha256, identity, evidence_pins):
         raise REFUSE(REFUSAL_CHANGED) from None
 
 
-def check_route(job, project_files, board_name, captured, saved_pcb, request, *, cli, current):
+def check_route(job, project_files, board_name, captured, saved_pcb, request, *, cli, current, applied_anchor=None):
     """Return a checked proposal, two complete boards and bound native reports; never Apply."""
-    ctx, project, before, objects, ids = _route_inputs(project_files, board_name, captured, saved_pcb, request)
+    ctx, project, before, objects, ids = _route_inputs(project_files, board_name, captured, saved_pcb, request, applied_anchor=applied_anchor)
     proposal = {}
 
     def build(source):

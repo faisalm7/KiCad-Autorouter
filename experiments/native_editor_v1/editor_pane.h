@@ -88,13 +88,16 @@ public:
     using VIEW = std::function<KIGFX::VIEW*()>;
     using ROUTE_DRAW = std::function<std::shared_ptr<KIGFX::VIEW_OVERLAY>( KIGFX::VIEW&, const ROUTE& )>;
     using CIRCUIT_DRAW = std::function<std::shared_ptr<KIGFX::VIEW_OVERLAY>( KIGFX::VIEW&, const INDICATOR&, const CHECKED_PCB& )>;
+    using TRANSFER_DRAW = std::function<std::shared_ptr<KIGFX::VIEW_OVERLAY>( KIGFX::VIEW&, const PCB_CAPTURE&,
+                                              const CHECKED_PCB&, const nlohmann::json&, BOX2I* )>;
 
     EDITOR_PANE( wxWindow& aParent, wxWindow& aCanvas, wxString aDocument, READ aRead, VIEW aView,
                  PCB_MOVE_REVIEW::CAPTURE aCapture, PCB_MOVE_REVIEW::APPLY aApply,
                  const wxString& aFieldCommand, bool aInspectOtherBoards,
                  std::function<void()> aSaveCopy, PCB_MOVE_REVIEW::ROUTE_APPLY aRouteApply, ROUTE_DRAW aRouteDraw,
                  PCB_MOVE_REVIEW::CIRCUIT_APPLY aCircuitApply, CIRCUIT_DRAW aCircuitDraw,
-                 PCB_MOVE_REVIEW::CIRCUIT_SAVE aCircuitSave, PCB_MOVE_REVIEW::FOCUS_PIN aFocusPin ) :
+                 PCB_MOVE_REVIEW::CIRCUIT_SAVE aCircuitSave, PCB_MOVE_REVIEW::FOCUS_PIN aFocusPin,
+                 PCB_MOVE_REVIEW::TRANSFER_APPLY aTransferApply, TRANSFER_DRAW aTransferDraw ) :
             wxPanel( &aParent, wxID_ANY ),
             m_canvas( aCanvas ),
             m_document( std::move( aDocument ) ),
@@ -115,6 +118,13 @@ public:
         auto* role = new wxStaticText( this, wxID_ANY, sheet ? wxS( "Schematic" ) : wxS( "PCB" ) );
         role->SetFont( role->GetFont().Smaller() );
         header->Add( role, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, pad );
+        if( !sheet && aTransferApply )
+        {
+            auto* footprints = new wxButton( this, wxID_ANY, wxS( "Footprints…" ), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
+            footprints->SetToolTip( wxS( "Review footprint assignments from the saved schematic and set placement requirements" ) );
+            header->Add( footprints, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 6 ) );
+            footprints->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ if( m_move ) m_move->ReviewFootprints(); } );
+        }
         wxString handoff;
         if( sheet && wxGetEnv( wxS( "COPPERPATH_NATIVE_PCB_HANDOFF" ), &handoff ) )
         {
@@ -125,16 +135,25 @@ public:
             board->Bind( wxEVT_BUTTON, [this, handoff]( wxCommandEvent& ){
                 wxString problem, session;
                 auto* frame = dynamic_cast<EDA_BASE_FRAME*>( GetParent() );
-                if( handoff != wxS( "available" ) )
+                if( handoff != wxS( "available" ) && handoff != wxS( "prepare" ) && handoff != wxS( "repair" ) )
                     problem = handoff;
                 else if( !frame || frame->GetCurrentFileName() != m_document || frame->IsContentModified() )
                     problem = wxS( "Save your schematic changes as a project copy and review its PCB before switching." );
-                else if( m_move && m_move->HasPendingWork() )
-                    problem = wxS( "Finish or discard the current preview and send or clear your draft before switching." );
+                else if( !m_move || m_move->HasPendingWork() )
+                    problem = wxS( "Finish or discard the current preview before switching. Your draft can travel with the project." );
                 else if( !wxGetEnv( wxS( "COPPERPATH_NATIVE_SESSION" ), &session ) )
                     problem = wxS( "Reopen the saved project in Copperpath to continue." );
                 else if( !SavedProjectStillMatches( session, m_document ) )
                     problem = wxS( "The saved project or working copy changed. Keep this sheet open and review the changed files before switching." );
+                else
+                {
+                    try
+                    {
+                        if( !PCB_MOVE_REVIEW::WriteHandoff( session + wxS( "/board-context.json" ), m_move->HandoffContext() ) )
+                            problem = wxS( "The checked project context could not be saved for the PCB editor." );
+                    }
+                    catch( const std::exception& reason ) { problem = wxString::FromUTF8( reason.what() ); }
+                }
                 if( !problem.empty() )
                 {
                     wxMessageBox( problem, wxS( "Stay on this schematic" ), wxOK, this );
@@ -208,7 +227,26 @@ public:
                         m_highlightView = view;
                         m_canvas.Refresh();
                         return bool( m_proposal );
-                    }, std::move( aCircuitSave ), std::move( aFocusPin ) );
+                    }, std::move( aCircuitSave ), std::move( aFocusPin ), std::move( aTransferApply ),
+                    [this, draw = std::move( aTransferDraw )]( const PCB_CAPTURE& captured, const CHECKED_PCB& checked,
+                                                               const nlohmann::json& plan ){
+                        wxString document;
+                        m_read( document );
+                        auto* view = m_view();
+                        if( !draw || !view || document != m_document ) return false;
+                        BOX2I bounds;
+                        m_proposal = draw( *view, captured, checked, plan, &bounds );
+                        if( !m_proposal ) return false;
+                        ClearHighlight();
+                        m_highlightView = view;
+                        m_footprintBounds = bounds;
+                        m_locate->SetLabel( wxS( "Show layout" ) );
+                        m_locate->SetToolTip( wxS( "Frame the checked footprint preview on the active canvas" ) );
+                        m_locate->Show();
+                        Layout();
+                        m_canvas.Refresh();
+                        return true;
+                    } );
             layout->Add( m_move, 1, wxEXPAND );
         }
         else
@@ -425,6 +463,14 @@ private:
     void Locate()
     {
         ReadSelection();
+        if( m_footprintBounds && m_proposal && m_view() == m_highlightView )
+        {
+            BOX2D bounds( VECTOR2D( m_footprintBounds->GetOrigin() ), VECTOR2D( m_footprintBounds->GetSize() ) );
+            bounds.Inflate( std::max( 2000000.0, 0.12 * std::max( bounds.GetWidth(), bounds.GetHeight() ) ) );
+            m_highlightView->SetViewport( bounds );
+            m_canvas.Refresh();
+            return;
+        }
 
         if( m_overlay )
         {
@@ -470,6 +516,14 @@ private:
 
     bool ShowMove( const MOVE* aMove )
     {
+        if( m_footprintBounds )
+        {
+            m_footprintBounds.reset();
+            m_locate->SetLabel( wxS( "Highlight" ) );
+            m_locate->SetToolTip( wxS( "Highlight the selected item on the KiCad canvas" ) );
+            m_locate->Show( m_current.has_value() );
+            Layout();
+        }
         if( m_proposal )
         {
             m_proposal.reset();
@@ -514,6 +568,7 @@ private:
     std::optional<SELECTION_FACTS> m_current;
     std::shared_ptr<KIGFX::VIEW_OVERLAY> m_overlay;
     std::shared_ptr<KIGFX::VIEW_OVERLAY> m_proposal;
+    std::optional<BOX2I>           m_footprintBounds;
     KIGFX::VIEW*                   m_highlightView = nullptr;
 };
 
@@ -531,7 +586,8 @@ inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas
                     std::function<void()> aSaveCopy = {}, PCB_MOVE_REVIEW::ROUTE_APPLY aRouteApply = {},
                     EDITOR_PANE::ROUTE_DRAW aRouteDraw = {}, PCB_MOVE_REVIEW::CIRCUIT_APPLY aCircuitApply = {},
                     EDITOR_PANE::CIRCUIT_DRAW aCircuitDraw = {}, PCB_MOVE_REVIEW::CIRCUIT_SAVE aCircuitSave = {},
-                    PCB_MOVE_REVIEW::FOCUS_PIN aFocusPin = {} )
+                    PCB_MOVE_REVIEW::FOCUS_PIN aFocusPin = {}, PCB_MOVE_REVIEW::TRANSFER_APPLY aTransferApply = {},
+                    EDITOR_PANE::TRANSFER_DRAW aTransferDraw = {} )
 {
     wxString document;
 
@@ -543,7 +599,8 @@ inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas
                                   std::move( aCapture ), std::move( aApply ), aFieldCommand,
                                   aInspectOtherBoards, std::move( aSaveCopy ), std::move( aRouteApply ),
                                   std::move( aRouteDraw ), std::move( aCircuitApply ), std::move( aCircuitDraw ),
-                                  std::move( aCircuitSave ), std::move( aFocusPin ) );
+                                  std::move( aCircuitSave ), std::move( aFocusPin ),
+                                  std::move( aTransferApply ), std::move( aTransferDraw ) );
     wxAuiPaneInfo info;
     info.Name( PANE_NAME ).Caption( wxS( "Copperpath" ) ).Right().Layer( 1 )
         .MinSize( aParent.FromDIP( wxSize( 268, 140 ) ) )

@@ -78,15 +78,25 @@ struct MOVE
 
 inline constexpr char PCB_NET_INSPECTION[] = "Inspect the selected net";
 
-inline bool IsPcbRouteRequest( std::string aRequest )
+inline std::string PcbCommandName( std::string aRequest )
 {
     for( char& c : aRequest )
         if( c >= 'A' && c <= 'Z' )
             c += 'a' - 'A';
     if( !aRequest.empty() && aRequest.back() == '.' )
         aRequest.pop_back();
-    return aRequest == "finish gaps" || aRequest == "finish gaps on selected net"
-           || aRequest == "finish gaps on the selected net";
+    return aRequest;
+}
+
+inline bool IsPcbRouteRequest( const std::string& request )
+{
+    const auto name = PcbCommandName( request );
+    return name == "finish gaps" || name == "finish gaps on selected net" || name == "finish gaps on the selected net";
+}
+
+inline bool IsFootprintTransferRequest( const std::string& request )
+{
+    return PcbCommandName( request ) == "review footprints";
 }
 
 struct ROUTE_SEGMENT
@@ -146,7 +156,14 @@ struct INDICATOR
     }
 };
 
-using EDIT = std::variant<MOVE, ROUTE, INDICATOR>;
+// The PCB adapter proves this complete receipt against a native replay on
+// preview and again on approval. No model response can construct an edit here.
+struct FOOTPRINT_TRANSFER
+{
+    std::string selection, sourceHash, candidateHash, receipt, resultHash;
+};
+
+using EDIT = std::variant<MOVE, ROUTE, INDICATOR, FOOTPRINT_TRANSFER>;
 
 // All transitions run on the editor thread. A detached worker has only its
 // ticket and can return findings. The UI supplies the current revision again
@@ -177,12 +194,18 @@ public:
         const auto* move = std::get_if<MOVE>( &aChecked );
         const auto* route = std::get_if<ROUTE>( &aChecked );
         const auto* circuit = std::get_if<INDICATOR>( &aChecked );
+        const auto* transfer = std::get_if<FOOTPRINT_TRANSFER>( &aChecked );
         const bool indicatorRequest = IsIndicatorRequest( aNow.request );
-        const bool eligible = ( move && !routeRequest && !indicatorRequest && aNow.request != PCB_NET_INSPECTION
+        const bool footprintRequest = IsFootprintTransferRequest( aNow.request );
+        const bool eligible = ( move && !routeRequest && !indicatorRequest && !footprintRequest && aNow.request != PCB_NET_INSPECTION
                                 && move->selection == aNow.selection && move->IsSmallTranslation() )
                               || ( route && routeRequest && route->selection == aNow.selection && route->IsAdditiveCopper() )
                               || ( circuit && indicatorRequest && circuit->selection == aNow.selection
-                                   && circuit->IsCheckedCircuit() );
+                                   && circuit->IsCheckedCircuit() )
+                              || ( transfer && footprintRequest && transfer->selection == aNow.selection
+                                   && DigestMatches( aNow.live, transfer->sourceHash ) && transfer->candidateHash.size() == 64
+                                   && transfer->resultHash.size() == 64 && !transfer->receipt.empty()
+                                   && transfer->receipt.size() <= 64 * 1024 );
         if( !IsCurrent( aTicket, aNow ) || !eligible )
         {
             Invalidate();

@@ -27,7 +27,14 @@ class NativeExampleEntry(unittest.TestCase):
         self.assertEqual(entry.pcb_handoff(sheet, files, work), 'available')
         read_nets.assert_called_once()
         read_nets.reset_mock()
-        self.assertIsNone(entry.pcb_handoff(sheet, {k: v for k, v in files.items() if k != board}, work))
+        without_board={k:v for k,v in files.items() if k!=board}
+        # A board physically present at the source is a race, even if a caller omits its bytes.
+        self.assertIn('Inspect the original PCB',entry.pcb_handoff(sheet,without_board,work))
+        with tempfile.TemporaryDirectory() as directory:
+            new_sheet=Path(directory)/sheet.name
+            for name,data in without_board.items():
+                (new_sheet.parent/name).write_bytes(data)
+            self.assertEqual(entry.pcb_handoff(new_sheet,without_board,work), 'prepare')
         for mismatch in ('symbol instance', 'footprint identifier', 'value', 'pad'):
             with self.subTest(mismatch=mismatch):
                 tree = sexpr.parse(files[board].decode())
@@ -72,10 +79,10 @@ class NativeExampleEntry(unittest.TestCase):
         read_nets.assert_called_once()
         read_nets.reset_mock()
         projects[0][1] = '"OtherProject"'
-        self.assertIn('could not verify this board', check())
+        self.assertIn('same saved project and root sheet', check())
         projects[0][1] = '""'
         sexpr.one(projects[0], 'path')[1] = '"/00000000-0000-0000-0000-000000000001"'
-        self.assertIn('could not verify this board', check())
+        self.assertIn('different sheet instance', check())
         read_nets.assert_not_called()
 
     def test_recording_sheet_state_requires_an_isolated_saved_schematic(self):

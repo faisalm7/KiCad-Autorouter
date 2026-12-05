@@ -297,6 +297,12 @@ class NativeJobChannel:
                     refused_report = checked == os.EX_DATAERR and re.fullmatch(rb'blocked [0-9a-f]{64}\n', status)
                     if checked == 0 or refused_report:
                         name, limit = ('route-refusal.json', 16 * 1024) if refused_report else ('checked-result.json', 2 * 1024**2)
+                        if refused_report and os.path.lexists(job/'footprint-refusal.json'):
+                            packet=json.loads(owned_bytes('request.json',16*1024,dir_fd=directory_fd))
+                            if ((packet.get('context') or {}).get('operation')!='pcb.footprint.transfer'
+                                    or os.path.lexists(job/'route-refusal.json')):
+                                return 1, FAILED
+                            name,limit='footprint-refusal.json',64*1024
                         raw = owned_bytes(name, limit, dir_fd=directory_fd)
                         if hashlib.sha256(raw).hexdigest().encode() != status[8:-1]:
                             return 1, FAILED
@@ -315,13 +321,15 @@ class NativeJobChannel:
             stop(process)
             process.stdout.close()
 
-    def serve(self, editor):
+    def serve(self, editor, on_idle=None):
         """Serve this launcher's direct editor child until it exits; return its status."""
         if self.listener is None:
             raise ValueError('Open this session channel before launching the editor.')
         if editor.poll() is None and process_info(editor.pid)[0] != os.getpid():
             raise ValueError('The launcher must own the actual editor process.')
         while editor.poll() is None:
+            if on_idle is not None:
+                on_idle()
             try:
                 conn, _ = self.listener.accept()
             except TimeoutError:

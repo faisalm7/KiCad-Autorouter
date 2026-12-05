@@ -10,6 +10,7 @@ UPSTREAM_REVISION = 'e432beac2668303194ba2040274f9e5efe773fc0'
 UPSTREAM = {'https://gitlab.com/kicad/code/kicad.git',
             'https://github.com/KiCad/kicad-source-mirror.git'}
 HEADERS = dict(editor_pane='native_pane', pcb_move_review='pcb_move_review',
+               pcb_footprint_transaction='pcb_footprint_transaction', placement_form='placement_form',
                dock_layout='dock_layout', pcb_policy='pcb_policy',
                conversation_view='conversation_view', assistant_dialogs='assistant_dialogs', schematic_indicator='schematic_indicator',
                review_gate='review_gate', pcb_capture='pcb_capture', pcb_route='pcb_route', pcb_project_copy='pcb_project_copy',
