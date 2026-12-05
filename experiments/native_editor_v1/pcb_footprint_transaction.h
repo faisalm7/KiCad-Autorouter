@@ -49,8 +49,10 @@ inline std::optional<PCB_CAPTURE> CapturePcbFootprintTransfer( PCB_EDIT_FRAME& f
             { "selection", ids }
         };
         const nlohmann::json record{ { "schema", "copperpath.editor-request/1" }, { "context", context }, { "request", request } };
-        return PCB_CAPTURE{ { instance, context.at( "selection" ).dump(), live, saved.dump(), request },
+        PCB_CAPTURE capture{ { instance, context.at( "selection" ).dump(), live, saved.dump(), request },
                             "PCB layout", { 0, 0 }, record.dump() };
+        capture.boardFootprints = board->Footprints().size();
+        return capture;
     }
     catch( const CAPTURE_REFUSAL& e )
     {

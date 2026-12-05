@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -78,6 +81,8 @@ struct MOVE
 };
 
 inline constexpr char PCB_NET_INSPECTION[] = "Inspect the selected net";
+inline constexpr char PCB_AUTO_ROUTE[] = "Auto-route remaining connections";
+inline constexpr char PCB_AUTO_ROUTE_SELECTED[] = "Auto-route selected net";
 
 inline std::string PcbCommandName( std::string aRequest )
 {
@@ -89,10 +94,16 @@ inline std::string PcbCommandName( std::string aRequest )
     return aRequest;
 }
 
+inline bool IsPcbAutoRouteRequest( const std::string& request )
+{
+    return request == PCB_AUTO_ROUTE || request == PCB_AUTO_ROUTE_SELECTED;
+}
+
 inline bool IsPcbRouteRequest( const std::string& request )
 {
     const auto name = PcbCommandName( request );
-    return name == "finish gaps" || name == "finish gaps on selected net" || name == "finish gaps on the selected net";
+    return IsPcbAutoRouteRequest( request ) || name == "finish gaps" || name == "finish gaps on selected net"
+           || name == "finish gaps on the selected net";
 }
 
 inline bool IsPcbNetInspectionRequest( const std::string& request )
@@ -140,16 +151,53 @@ struct ROUTE_SEGMENT
     std::string uuid, layer;
     std::array<int, 2> start, end;
     int width;
+    std::string net{};
 };
+
+using PAD_GROUPS = std::map<std::string, std::vector<std::vector<std::string>>>;
 
 struct ROUTE
 {
     static constexpr std::size_t MAX_SEGMENTS = 5;
+    static constexpr std::size_t MAX_COMBINED_SEGMENTS = 96;
     std::string selection, net;
     std::vector<ROUTE_SEGMENT> segments;
+    bool combined = false;
+    int sourceOpens = 0, remainingOpens = 0;
+    std::vector<std::string> affectedNets{};
+    PAD_GROUPS padGroups{};
+
+    bool WidthAllowed( int width, int effectiveDefault, bool inherit ) const
+    {
+        return effectiveDefault > 0 && ( width == effectiveDefault || ( !combined && inherit && width > effectiveDefault ) );
+    }
+
+    bool IsCombinedCopper() const
+    {
+        if( !combined || selection.empty() || !net.empty() || segments.empty()
+            || segments.size() > MAX_COMBINED_SEGMENTS || affectedNets.empty() || padGroups.empty()
+            || remainingOpens < 0 || sourceOpens <= remainingOpens
+            || !std::is_sorted( affectedNets.begin(), affectedNets.end() )
+            || std::adjacent_find( affectedNets.begin(), affectedNets.end() ) != affectedNets.end() )
+            return false;
+        std::set<std::string> ids, routed;
+        for( const auto& s : segments )
+        {
+            const auto dx = std::abs( std::int64_t( s.end[0] ) - s.start[0] );
+            const auto dy = std::abs( std::int64_t( s.end[1] ) - s.start[1] );
+            if( s.net.empty() || !padGroups.contains( s.net ) || s.uuid.size() != 36
+                || !ids.insert( s.uuid ).second || s.layer != "F.Cu" || s.width <= 0
+                || s.start == s.end || ( dx && dy && dx != dy ) )
+                return false;
+            routed.insert( s.net );
+        }
+        return std::equal( routed.begin(), routed.end(), affectedNets.begin(), affectedNets.end() );
+    }
 
     bool IsAdditiveCopper() const
     {
+        if( combined )
+            return IsCombinedCopper();
         if( selection.empty() || net.empty() || segments.empty() || segments.size() > MAX_SEGMENTS )
             return false;
         std::set<std::string> ids;
@@ -235,7 +283,8 @@ public:
         const bool footprintRequest = IsFootprintTransferRequest( aNow.request );
         const bool eligible = ( move && !routeRequest && !indicatorRequest && !footprintRequest && aNow.request != PCB_NET_INSPECTION
                                 && move->selection == aNow.selection && move->IsSmallTranslation() )
-                              || ( route && routeRequest && route->selection == aNow.selection && route->IsAdditiveCopper() )
+                              || ( route && routeRequest && route->combined == IsPcbAutoRouteRequest( aNow.request )
+                                   && route->selection == aNow.selection && route->IsAdditiveCopper() )
                               || ( circuit && indicatorRequest && circuit->selection == aNow.selection
                                    && circuit->IsCheckedCircuit() )
                               || ( transfer && footprintRequest && transfer->selection == aNow.selection

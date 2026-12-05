@@ -10,6 +10,81 @@ VERSION = 'copperpath.editor-action/1'
 PCB_LABEL = 'pcb.reference.translate'
 SCHEMATIC_LABEL = 'schematic.reference.translate'
 PCB_FINISH_GAPS = 'pcb.route.finish_gaps'
+PCB_AUTO_ROUTE = 'pcb.route.auto'
+AUTO_ROUTE_COMMANDS = {'all_missing': 'Auto-route remaining connections', 'selected_net': 'Auto-route selected net'}
+FOOTPRINT_TRANSFER = 'pcb.footprint.transfer'
+BOARD_INSPECT = 'pcb.work.inspect'
+_ROUTE_SUBJECT = re.compile(
+    r'(?:auto[- ]?route|route|connect|finish|close|wire up)\s+'
+    r'(?:(?:the|all|any)\s+)*(?:(?:remaining|missing|open|unrouted)\s+)?'
+    r'(?:connections|gaps|nets|board)(?:\s+(?:on|across|in)\s+(?:this|the)\s+(?:board|pcb))?')
+_SELECTED_ROUTE = re.compile(
+    r'(?:auto[- ]?route|route|finish|connect)\s+(?:(?:the|all|remaining|missing|open|connections|gaps|on)\s+)*'
+    r'(?:the\s+)?(?:selected|current|this)\s+net')
+_PROTECTED = re.compile(
+    r'(?:(?:keep|preserve|retain|leave)\s+(?:all\s+|the\s+|my\s+|existing\s+|original\s+|current\s+)*'
+    r'(?:copper|tracks|traces|routing|footprints|placements|parts|components)(?:\s+(?:unchanged|intact|fixed|in place|alone))?'
+    r'|(?:on |use |using )?(?:the )?(?:front(?: copper)?(?: layer)?|f\.cu)(?: only)?'
+    r'|(?:no|without(?: any)?) (?:new )?vias)')
+_MM = r'(-?(?:0|[1-9]\d{0,3})(?:\.\d{1,6})?)'
+_REGION = re.compile(r'(?:set|change|revise|use)\s+(?:the\s+)?(?:movement|placement)\s+region\s+(?:to\s+)?'
+                     + _MM + r'\s*,\s*' + _MM + r'\s+(?:to|through)\s+' + _MM + r'\s*,\s*' + _MM + r'\s*mm')
+
+
+def board_task(text):
+    """Resolve complete local requests. A partial match can never dispatch engineering."""
+    if type(text) is not str or not 0 < len(text.encode()) <= 1024:
+        return None
+    words = ' '.join(text.casefold().split()).rstrip('.!?')
+    words = re.sub(r'^(?:(?:can|could|would) you )?(?:please )?', '', words)
+    if words in ('finish gaps', 'finish gaps on selected net', 'finish gaps on the selected net'):
+        return {'operation': PCB_FINISH_GAPS}
+    conditional = re.fullmatch(r'(?:check (?:the|this) board (?:and|then) |)if (?:there are|you find) '
+                               r'(?:any )?(?:open|missing|unrouted) connections[, ]+'
+                               r'(?:then )?(?:route|connect|finish) them(?: all)?', words)
+    if conditional:
+        return {'operation': PCB_AUTO_ROUTE, 'scope': 'all_missing', 'if_open': True}
+    if ' then ' in words:
+        first, second = words.split(' then ', 1)
+        first = first.rstrip(',').removesuffix(' and')
+        if ' then ' in second:
+            return None
+        place, route = board_task(first), board_task(second)
+        if (place and place.get('operation') == FOOTPRINT_TRANSFER and route and
+                route.get('operation') == PCB_AUTO_ROUTE and route['scope'] == 'all_missing'):
+            return dict(place, after_scope=route['scope'])
+        return None
+    if words in ('inspect the board', 'check board readiness', 'what work remains on this board',
+                 'what still needs routing', 'show remaining connections'):
+        return {'operation': BOARD_INSPECT}
+    if words in ('auto-place', 'auto place', 'review footprints', 'place the footprints',
+                 'place the schematic footprints', 'transfer the footprints from the schematic',
+                 'review the footprint assignments'):
+        return {'operation': FOOTPRINT_TRANSFER}
+    if match := _REGION.fullmatch(words):
+        region = [int(Decimal(n) * 1_000_000) for n in match.groups()]
+        if not (region[0] < region[2] and region[1] < region[3]) or any(abs(n) > 2_000_000_000 for n in region):
+            return {'question': 'Enter opposite corners in millimetres with left < right and top < bottom.'}
+        return {'operation': FOOTPRINT_TRANSFER, 'region_nm': region}
+    parts = re.split(r'\s*(?:[,;]|\s+and\s+|\s+while\s+)\s*', words)
+    legacy = {'finish gaps', 'finish gaps on selected net', 'finish gaps on the selected net'}
+    if any(part in legacy for part in parts):
+        others = [part for part in parts if part not in legacy]
+        if (len(others) == len(parts)-1 and all(_PROTECTED.fullmatch(part) and
+                part.startswith(('keep ', 'preserve ', 'retain ', 'leave ')) for part in others)):
+            return {'operation': PCB_FINISH_GAPS}
+        return {'question': 'One-gap repair uses the selected net and active layer. Choose Auto-route for a front-only, no-via review of more connections. Which scope do you want?'}
+    scopes = []
+    for part in parts:
+        if _ROUTE_SUBJECT.fullmatch(part):
+            scopes.append('all_missing')
+        elif _SELECTED_ROUTE.fullmatch(part):
+            scopes.append('selected_net')
+        elif not _PROTECTED.fullmatch(part):
+            return None
+    if len(scopes) != 1:
+        return None
+    return {'operation': PCB_AUTO_ROUTE, 'scope': scopes[0]}
 _LIMITS = {PCB_LABEL: (1_000_000, 1_000_000), SCHEMATIC_LABEL: (10_000, 5_000)}
 _DIRECTIONS = {'left': (-1, 0), 'right': (1, 0), 'up': (0, -1), 'down': (0, 1)}
 _DISTANCE = re.compile(r'(?:0|1)(?:\.\d{1,6})?', re.ASCII)
@@ -34,6 +109,8 @@ def pcb_request_kind(text):
     if type(text) is not str or len(text.encode()) > 128:
         raise SelectionRefusal('Enter one request for the current selection.')
     normalized = ' '.join(text.lower().split()).removesuffix('.')
+    if text in AUTO_ROUTE_COMMANDS.values():
+        return PCB_AUTO_ROUTE
     if normalized in ('finish gaps', 'finish gaps on selected net', 'finish gaps on the selected net'):
         return PCB_FINISH_GAPS
     return PCB_LABEL

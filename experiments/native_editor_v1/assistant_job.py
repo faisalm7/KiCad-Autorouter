@@ -281,7 +281,7 @@ def checked_indicator_review(session, link, identity, pins, *, decision=None, re
 
 
 def context_for(identity, captured, config, document, message='', *, tree=None):
-    if (type(identity) is not dict or set(identity) - {'reference_selection_id','indicator_source_sha256','resistor_source_sha256'} != {'instance', 'document', 'revision_sha256',
+    if (type(identity) is not dict or set(identity) - {'reference_selection_id','indicator_source_sha256','resistor_source_sha256','board_work'} != {'instance', 'document', 'revision_sha256',
             'saved_sha256', 'operation', 'target', 'reference'} or identity['document'] != str(document)
             or not re.fullmatch(re.escape(str(document)) + r'@[1-9][0-9]{0,19}', str(identity['instance']))
             or identity['revision_sha256'] != digest(captured) or identity['saved_sha256'] != config['saved_sha256']):
@@ -324,13 +324,28 @@ def context_for(identity, captured, config, document, message='', *, tree=None):
     else:
         counts = {'footprints':len(sexpr.children(tree,'footprint')),
                   'tracks':sum(len(sexpr.children(tree,t)) for t in ('segment','arc','via'))}
-        if op not in (native_intent.GAP,native_intent.PCB_MOVE,native_intent.NET_INFO) or not identity['target'] or not name:
+        if op == native_intent.BOARD_WORK and 'board_work' in identity:
+            offered, selection = [op], None
+        elif op not in (native_intent.GAP,native_intent.PCB_MOVE,native_intent.NET_INFO) or not identity['target'] or not name:
             raise native_action.SelectionRefusal('Select an eligible pad, track or front reference in the PCB Editor.')
-        offered, selection = [op], {'kind':'reference' if op == native_intent.PCB_MOVE else 'net', 'name':name}
+        else:
+            offered, selection = [op], {'kind':'reference' if op == native_intent.PCB_MOVE else 'net', 'name':name}
     result = dict(editor=role,instance=identity['instance'],document=str(document),
                   revision_sha256=identity['revision_sha256'],offered=offered,selection=selection,object_counts=counts)
     if op == native_intent.GAP:
         offered.append(native_intent.NET_INFO)
+    if 'board_work' in identity:
+        if role != 'pcb':
+            raise ValueError('Board tools require an open PCB.')
+        work = identity['board_work']
+        if native_intent.BOARD_WORK not in offered:
+            offered.append(native_intent.BOARD_WORK)
+        if work['open_pad_connections'] is not None:
+            offered.append(native_intent.AUTO_ROUTE)
+        if work['footprint_mode'] != 'unavailable':
+            offered.append(native_intent.PLACEMENT)
+        result['board_work'] = work
+        native_intent._snapshot(result)
     if role == 'schematic' and native_intent.INDICATOR in offered and message:
         # A label identifies wording about existing wiring. Connectivity still comes from KiCad.
         words = message.casefold()
@@ -433,7 +448,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     session = job.parents[1]
     raw = provenance.read_bytes(job/'request.json', MAX_JOB)
     request = json.loads(raw, object_pairs_hook=provenance._strict_object)
-    if (type(request) is not dict or set(request)-{'assistant_model','net_observation','resistor_observation','inspectable_handoff','route_refusal','indicator_preview','current_question','supply_question'} != {'schema','phase','message','previous','identity','preparation'}
+    if (type(request) is not dict or set(request)-{'assistant_model','net_observation','resistor_observation','inspectable_handoff','route_refusal','indicator_preview','current_question','supply_question','allow_interpretation'} != {'schema','phase','message','previous','identity','preparation'}
             or request['schema'] != SCHEMA or request['phase'] not in ('prepare','send','inspect')
             or type(request['message']) is not str or not 0 < len(request['message'].encode()) <= 2048):
         raise ValueError('Invalid assistant request.')
@@ -446,6 +461,9 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     tree = sexpr.parse(captured.decode('utf-8'))
     context = context_for(request['identity'],captured,config,document,
                           '' if phase == 'inspect' else request['message'],tree=tree)
+    if ('allow_interpretation' in request and
+            (type(request['allow_interpretation']) is not bool or 'board_work' not in context or phase == 'inspect')):
+        raise ValueError('The interpretation choice must belong to this PCB session.')
     # Local only. A different editor target or proof cannot reuse consent even if its public numbers coincide.
     bindings = [request['identity'],request['previous']]
     evidence_pins = {}
@@ -647,6 +665,38 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
             context['reviewed_resistor_available'] = True
         result = dict(schema=RESULT,phase=phase,request_sha256=digest(raw),snapshot_sha256=digest(captured))
         selected = context['selection'] or {}
+        if 'allow_interpretation' in request:
+            message = request['message']
+            task = native_action.board_task(message)
+            if task is not None:
+                step = native_intent.board_step(context, task)
+            elif native_intent.PCB_MOVE in context['offered']:
+                try:
+                    native_action.local_intent(message, selected['name'])
+                except native_action.SelectionRefusal:
+                    step = None
+                else:
+                    step = dict(status='proposed', summary='Check the requested reference move in this PCB.',
+                                parameters={}, command=message)
+            else:
+                step = None
+            if step is None and not request['allow_interpretation']:
+                step = dict(status='clarification', summary='Choose Auto-place or Auto-route, or describe one supported task. '
+                            'For routing, try “connect the remaining gaps and preserve existing tracks”. '
+                            'To interpret an open-ended request, enable AI and review the data first.', parameters={}, command=None)
+            if step is not None:
+                if phase != 'prepare':
+                    raise native_action.SelectionRefusal('This request is handled on the Mac and cannot use a model allowance.')
+                if request['previous'] is not None and step['status'] == 'proposed':
+                    previous, _, _ = previous_review(session, request['previous'], request['identity'], evidence_pins, context=context)
+                    native_intent._turn(context, message, previous)
+                    prior = previous['requirements']
+                    if previous['pending_reason'] or prior and prior != step['parameters']:
+                        step = dict(status='clarification', summary='The earlier conversation has limits that this command does not carry. '
+                                    'Review those limits in Auto-place or Auto-route before starting a different task.',
+                                    parameters={}, command=None)
+                return publish(dict(result, provider='local', board_step=step,
+                                    metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
         hold = None if phase == 'inspect' else native_intent.requested_reference_hold(
             request['message'], selected.get('name') if selected.get('kind') == 'reference' else None)
         if hold is not None:

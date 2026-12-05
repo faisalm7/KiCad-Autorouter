@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CORE = ('__init__','native_action','provenance','drc_report','runner','sexpr','schematic_classes','schematic_fields',
         'schematic_hierarchy','layer_policy','netclass','preferences','hosted_intent','hosted_profiles','model_intent',
         'thermal_geometry')
-NATIVE = ('resources','pcb_label_action','pcb_label_validation','pcb_route_worker','installed_worker','installed_entry','native_job_channel',
+NATIVE = ('resources','pcb_label_action','pcb_label_validation','pcb_route_worker','pcb_multi_route','installed_worker','installed_entry','native_job_channel',
           'footprint_transfer','library_instances','footprint_placement','schematic_check_worker','schematic_field_review','prepare_pcb_probe','validation_sandbox',
           'native_intent','assistant_job','indicator_block','schematic_indicator')
 ENTRY = {'launcher': Path('Contents/MacOS'), 'info': Path('Contents/Info.plist'),

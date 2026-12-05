@@ -30,7 +30,8 @@ public:
     enum ACTION : unsigned { APPLY = 1, DISCARD = 2, VERIFY = 4, SAVE = 8, REVISE = 16, CONSENT = 32,
                              REVEAL = 64, SHOW_COPY = 128, WORKING_COPY = 256, READ_NET = 512,
                              RECHECK_INDICATOR = 1024, RETRY_CIRCUIT = 2048, LOCATE_PIN = 4096, CHOOSE_PIN = 8192,
-                             REVIEW_LIMITS = 16384, CONTINUE_PCB = 32768, NEXT_LAYOUT = 65536 };
+                             REVIEW_LIMITS = 16384, CONTINUE_PCB = 32768, NEXT_LAYOUT = 65536,
+                             ROUTE_PLACED = 131072 };
     using HANDLER = std::function<void( ID, ACTION )>;
 
     CONVERSATION_VIEW( wxWindow* aParent, HANDLER aHandler ) :
@@ -393,12 +394,12 @@ private:
         int      m_width = -1;
     };
 
-    inline static constexpr std::array<ACTION, 17> ACTIONS{
-        APPLY, RETRY_CIRCUIT, REVIEW_LIMITS, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN, CONTINUE_PCB, NEXT_LAYOUT };
+    inline static constexpr std::array<ACTION, 18> ACTIONS{
+        APPLY, RETRY_CIRCUIT, REVIEW_LIMITS, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN, CONTINUE_PCB, NEXT_LAYOUT, ROUTE_PLACED };
     inline static constexpr std::array<const char*, ACTIONS.size()> LABELS{
         "Apply move", "Check circuit locally", "Review my limits…", "Edit request", "Save working copy…", "Discard", "Show in Finder", "Save project copy…",
         "Verify after Undo or Redo", "Review request…", "Show working folder", "Inspect selected net", "Preview circuit again",
-        "Show on schematic", "Choose a connected pin…", "Continue to PCB", "Next layout" };
+        "Show on schematic", "Choose a connected pin…", "Continue to PCB", "Next layout", "Preview remaining routes" };
 
     struct TURN
     {

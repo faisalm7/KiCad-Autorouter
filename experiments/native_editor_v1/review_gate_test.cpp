@@ -110,6 +110,48 @@ int main()
     ticket = review.Begin( net );
     assert( !review.Receive( ticket, net, duplicate ) && !review.ApproveEdit( net ) );
 
+    auto automatic = net;
+    automatic.request = PCB_AUTO_ROUTE;
+    automatic.selection = "[]";
+    ROUTE combined{ automatic.selection, "", copper.segments };
+    combined.combined = true;
+    combined.segments.front().net = "/SIG";
+    combined.affectedNets = { "/SIG" };
+    combined.padGroups = { { "/SIG", { { "pad-a", "pad-b" } } } };
+    combined.sourceOpens = 1;
+    assert( combined.WidthAllowed( 200000, 200000, true ) && !combined.WidthAllowed( 300000, 200000, true ) );
+    assert( copper.WidthAllowed( 300000, 200000, true ) && !copper.WidthAllowed( 300000, 200000, false ) );
+    ticket = review.Begin( automatic );
+    assert( review.Receive( ticket, automatic, combined ) && review.ApproveEdit( automatic ) );
+    for( auto wrong : { "Finish gaps", "Auto-route remaining connections except GND" } )
+    {
+        auto other = automatic;
+        other.request = wrong;
+        ticket = review.Begin( other );
+        assert( !review.Receive( ticket, other, combined ) );
+    }
+    for( int i = 0; i < 5; ++i )
+    {
+        auto bad = combined;
+        if( i == 0 ) bad.segments.front().layer = "B.Cu";
+        if( i == 1 ) bad.segments.front().net = "unapproved net";
+        if( i == 2 ) bad.remainingOpens = 1;
+        if( i == 3 ) bad.segments.push_back( bad.segments.front() );
+        if( i == 4 ) bad.segments.front().end[0] += 100;
+        ticket = review.Begin( automatic );
+        assert( !review.Receive( ticket, automatic, bad ) );
+    }
+    ticket = review.Begin( automatic );
+    assert( review.Receive( ticket, automatic, combined ) );
+    auto staleAutomatic = automatic;
+    staleAutomatic.live += "changed protected trace";
+    assert( !review.ApproveEdit( staleAutomatic ) );
+    automatic.request = PCB_AUTO_ROUTE_SELECTED;
+    ticket = review.Begin( automatic );
+    assert( review.Receive( ticket, automatic, combined ) );
+    review.Invalidate();
+    assert( !review.ApproveEdit( automatic ) );
+
 #if defined( __APPLE__ )
     REVISION layout = captured;
     layout.selection = "[]";

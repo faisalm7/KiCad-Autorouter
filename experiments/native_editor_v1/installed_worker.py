@@ -208,11 +208,16 @@ def check_pcb(job, config, document, cli, lane):
                 pcb_label_validation._new(job/'footprint-refusal.json',detail_raw)
                 raise FootprintRefusal(digest(detail_raw)) from error
             before,candidate = result.pop('before'),result.pop('candidate')
-        elif operation == native_action.PCB_FINISH_GAPS:
+        elif operation in (native_action.PCB_FINISH_GAPS, native_action.PCB_AUTO_ROUTE):
             try:
-                anchor,anchor_current=transfer.applied_route_anchor(job,config,request,files[document.name],captured)
-                result = pcb_route_worker.check_route(job, support, document.name, captured, files[document.name],
-                                                      request, cli=cli, current=current,applied_anchor=anchor)
+                if operation == native_action.PCB_AUTO_ROUTE:
+                    from experiments.native_editor_v1 import pcb_multi_route
+                    result = pcb_multi_route.check_route(job, support, document.name, captured, files[document.name],
+                                                         request, cli=cli, current=current)
+                else:
+                    anchor,anchor_current=transfer.applied_route_anchor(job,config,request,files[document.name],captured)
+                    result = pcb_route_worker.check_route(job, support, document.name, captured, files[document.name],
+                                                          request, cli=cli, current=current,applied_anchor=anchor)
             except pcb_route_worker.RejectedPath as error:
                 if error.proof is not None:
                     error.receipt_sha256 = _record_route_refusal(job, raw, captured, error.proof, current)

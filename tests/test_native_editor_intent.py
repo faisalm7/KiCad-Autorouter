@@ -25,6 +25,53 @@ def editor(kind='schematic', op=None, selection=None):
 
 
 class NativeIntent(unittest.TestCase):
+    def test_board_plans_use_the_same_caps_and_fail_closed_on_extra_clauses(self):
+        from autorouter import native_action
+        board = dict(editor='pcb', document='/example/Owned.kicad_pcb', instance='test-board',
+                     revision_sha256='a' * 64, offered=[native.BOARD_WORK,native.AUTO_ROUTE,native.PLACEMENT],
+                     selection=None, board_work=dict(open_pad_connections=5, footprint_mode='available'))
+        facts, _ = native._snapshot(board)
+        submit = lambda s, scope: native.receive(board, s, native.TOOLS[native.AUTO_ROUTE], {'scope':scope})
+        ordinary = native.board_step(facts, native_action.board_task('Auto-route remaining connections'))
+        before = 'Could you connect the remaining gaps and preserve existing tracks?'
+        for instruction in (before, 'Route the board, front copper only, no new vias',
+                            'If there are missing connections, connect them all'):
+            proposed = submit(instruction, 'all_missing')
+            self.assertEqual(proposed['status'], 'proposed')
+            self.assertEqual(proposed['parameters'], ordinary['parameters'])
+            self.assertEqual(proposed['command'], ordinary['command'])
+            self.assertIs(proposed['requires_editor_approval'], True)
+        for instruction in ('Route the board and move U1', 'Route the board but use bottom copper',
+                            'Do not route the board', 'Route the board except GND'):
+            self.assertIsNone(native_action.board_task(instruction))
+            self.assertIsNone(submit(instruction, 'all_missing')['command'])
+        self.assertIsNone(submit(before, 'selected_net')['command'])
+        for wording in ('Finish gaps', 'Please finish gaps', 'Could you finish gaps on the selected net?',
+                        'Finish gaps and keep existing copper'):
+            self.assertEqual(native_action.board_task(wording), {'operation': native.GAP})
+        self.assertIn('question', native_action.board_task('Finish gaps and use front copper only'))
+        self.assertEqual(submit('Auto-route selected net', 'selected_net')['status'], 'clarification')
+        closed = dict(facts, board_work=dict(facts['board_work'], open_pad_connections=0))
+        self.assertIsNone(native.board_step(closed, native_action.board_task(before))['command'])
+
+    def test_planner_offers_a_step_from_current_facts_and_carries_a_region_to_the_form(self):
+        from autorouter import native_action
+        board = dict(editor='pcb', document='/example/Owned.kicad_pcb', instance='test-board',
+                     revision_sha256='b' * 64, offered=[native.BOARD_WORK,native.PLACEMENT,native.AUTO_ROUTE],
+                     selection=None, board_work=dict(open_pad_connections=0, footprint_mode='prepare'))
+        msg = 'Set the movement region to 1,2 to 30,25 mm then route the remaining connections'
+        plan = native.receive(board, msg, native.TOOLS[native.PLACEMENT], {})
+        self.assertEqual(plan['parameters'], dict(region_nm=[1000000,2000000,30000000,25000000],after_scope='all_missing'))
+        self.assertEqual(plan['command'], 'Review footprints')
+        self.assertIsNone(native_action.board_task(msg + ' then replace the original copper'))
+        read = lambda b: native.receive(b, 'Help me finish this board', native.TOOLS[native.BOARD_WORK], {'purpose':'suggest_next'})
+        self.assertIn('Next, choose Auto-place', read(board)['summary'])
+        populated = dict(board, board_work=dict(open_pad_connections=5, footprint_mode='available'))
+        self.assertIn('Next, choose Auto-route', read(populated)['summary'])
+        self.assertIsNone(read(populated)['command'])
+        self.assertEqual(native.receive(populated, msg, native.TOOLS[native.PLACEMENT], {})['status'], 'unsupported')
+        self.assertNotIn('check_remaining_routes', str(native.contract([native.GAP],version=7)))
+
     def setUp(self):
         self.ctx = dict(editor(), object_counts={'symbols':0, 'wires':0})
         self.text = 'Design a red DC indicator over 4750 to 5250 mV with a 2000 µA ceiling.'

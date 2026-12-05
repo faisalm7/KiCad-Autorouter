@@ -19,17 +19,22 @@ RESISTOR_INFO = 'schematic.resistor.inspect'
 RESISTOR_FINDING_LIMIT = 4
 RESISTOR_PEER_CHOICE_LIMIT = 8
 GAP = native_action.PCB_FINISH_GAPS
+AUTO_ROUTE = native_action.PCB_AUTO_ROUTE
+PLACEMENT = native_action.FOOTPRINT_TRANSFER
+BOARD_WORK = native_action.BOARD_INSPECT
 NET_INFO = 'pcb.net.inspect'
 ROUTE_FINDINGS = 'pcb.route.inspect_refusal'
 PCB_MOVE = native_action.PCB_LABEL
 SCH_MOVE = native_action.SCHEMATIC_LABEL
-OPERATIONS = {'schematic': {INDICATOR, HANDOFF, SCH_MOVE, RESISTOR_INFO}, 'pcb': {GAP, NET_INFO, ROUTE_FINDINGS, PCB_MOVE}}
+OPERATIONS = {'schematic': {INDICATOR, HANDOFF, SCH_MOVE, RESISTOR_INFO},
+              'pcb': {GAP, NET_INFO, ROUTE_FINDINGS, PCB_MOVE, AUTO_ROUTE, PLACEMENT, BOARD_WORK}}
 TOOLS = {INDICATOR: 'check_indicator', GAP: 'check_selected_gap', PCB_MOVE: 'check_reference_move',
          SCH_MOVE: 'check_reference_move', NET_INFO: 'inspect_selected_net', HANDOFF: 'inspect_indicator_handoff',
-         ROUTE_FINDINGS: 'inspect_route_refusal', RESISTOR_INFO: 'inspect_selected_resistor'}
+         ROUTE_FINDINGS: 'inspect_route_refusal', RESISTOR_INFO: 'inspect_selected_resistor',
+         AUTO_ROUTE: 'check_remaining_routes', PLACEMENT: 'review_footprint_placement', BOARD_WORK: 'inspect_board_work'}
 RESISTORS = ((2700, 'CRCW06032K70FKEA'), (3300, 'CRCW06033K30FKEA'))
 SCHEMA = 'copperpath.native-intent/1'
-EDITOR_CONTRACT_VERSION = 7
+EDITOR_CONTRACT_VERSION = 8
 REVISE_CURRENT = 'revise_indicator_current'
 READ_INDICATOR = 'inspect_checked_indicator'
 TRACE_RESISTOR_PEER = 'trace_resistor_peer'
@@ -117,7 +122,7 @@ def _snapshot(context, *, local_net_read=False):
     optional = {'page', 'object_counts', 'layer', 'rules_verified', 'libraries_verified',
                 'capture_sha256', 'reviewed_previous_preview', 'reviewed_net_observation', 'reviewed_resistor_available',
                 'answering_current_limit', 'current_indicator_question', 'ordinary_indicator_requirements',
-                'local_net_mentions', 'local_board_handoff', 'local_route_refusal'}
+                'local_net_mentions', 'local_board_handoff', 'local_route_refusal', 'board_work'}
     if type(context) is not dict or not keys <= context.keys() <= keys | optional:
         raise IntentError('Read the current editor and its available operations again.')
     editor, doc, instance = (context[k] for k in ('editor', 'document', 'instance'))
@@ -138,7 +143,7 @@ def _snapshot(context, *, local_net_read=False):
                 or not _selection_name(selection['name'], selection['kind'], local_net_read)):
             raise IntentError('This selection cannot be summarized privately. Choose a named net or reference.')
     for op in offered:
-        if op not in (INDICATOR, HANDOFF) and (selection is None or selection['kind'] != ('net' if op in (GAP, NET_INFO, ROUTE_FINDINGS) else 'reference')):
+        if op not in (INDICATOR, HANDOFF, AUTO_ROUTE, PLACEMENT, BOARD_WORK) and (selection is None or selection['kind'] != ('net' if op in (GAP, NET_INFO, ROUTE_FINDINGS) else 'reference')):
             raise IntentError('The selected item does not match an offered operation.')
     if RESISTOR_INFO in offered and not re.fullmatch(r'R[1-9][0-9]{0,5}', selection['name']):
         raise IntentError('Select one supported two-pin resistor on the open sheet.')
@@ -158,6 +163,17 @@ def _snapshot(context, *, local_net_read=False):
     if 'answering_current_limit' in context and context['answering_current_limit'] is not True:
         raise IntentError('Review the current question before answering it.')
     facts = dict(editor=editor, offered=sorted(offered), selection=copy.deepcopy(selection))
+    if {AUTO_ROUTE, PLACEMENT, BOARD_WORK}.intersection(offered) or 'board_work' in context:
+        work = context.get('board_work')
+        if (editor != 'pcb' or BOARD_WORK not in offered or type(work) is not dict
+                or set(work) != {'open_pad_connections', 'footprint_mode'}
+                or work['open_pad_connections'] is not None and
+                   (type(work['open_pad_connections']) is not int or not 0 <= work['open_pad_connections'] <= 4096)
+                or (AUTO_ROUTE in offered) != (work['open_pad_connections'] is not None)
+                or work['footprint_mode'] not in ('unavailable', 'prepare', 'available', 'repair')
+                or (PLACEMENT in offered) != (work['footprint_mode'] != 'unavailable')):
+            raise IntentError('Read the current PCB and its available tools again.')
+        facts['board_work'] = dict(work)
     if 'reviewed_resistor_available' in context:
         if RESISTOR_INFO not in offered or context['reviewed_resistor_available'] is not True:
             raise ContextChanged('Select the resistor and choose Resistor details to check its connections again.')
@@ -265,6 +281,9 @@ def _prior(previous, session, facts, *, ordinary_indicator=False):
     if previous['operation'] == GAP:
         if not native_action.valid_gap_geometry(req):
             raise IntentError('The previous routing dimensions could not be verified. Review a fresh request.')
+    elif previous['operation'] == AUTO_ROUTE:
+        if req != {} and req not in [route_requirements(scope) for scope in native_action.AUTO_ROUTE_COMMANDS]:
+            raise IntentError('The earlier routing scope changed. Review the board again.')
     elif (type(req) is not dict or not req.keys() <= NUMERIC or bool('min_mv' in req) != bool('max_mv' in req)
             or bool(req) and previous['operation'] != INDICATOR
             or any(type(x) is not int or not 0 < x <= 100_000 for x in req.values())
@@ -367,6 +386,24 @@ def contract(offered, *, version=1, checked_current=False, reviewed_resistor=Fal
                         'pin connections. Ask about ambiguous references. Changes and operating-performance claims '
                         'are outside the available operations.')
     tools = []
+    if BOARD_WORK in offered:
+        if version < 8:
+            raise IntentError('This board needs the current editor tool contract.')
+        instructions += (' Inspect current board work when the next tool depends on remaining connections or '
+                         'footprint transfer readiness. Never treat a pad-group count as final DRC, or '
+                         'invent mechanical decisions. Preserve every clause of a compound request.')
+        tools.append(_tool(TOOLS[BOARD_WORK], 'Read current native pad connectivity and footprint-transfer readiness. '
+                           'For a general request to help finish the board, choose suggest_next. The local planner '
+                           'uses this reading to offer the applicable ordinary control. Other constraints need clarification.',
+                           dict(purpose=dict(type='string', enum=['inspect', 'suggest_next']))))
+    if PLACEMENT in offered:
+        tools.append(_tool(TOOLS[PLACEMENT], 'Open the ordinary mechanical review. A bare board can receive reviewed '
+                           'schematic footprints. On a populated PCB only check or repair associations. '
+                           'Review fixed anchors, movable parts, region, orientations and explicit pad distances before searching.', {}))
+    if AUTO_ROUTE in offered:
+        tools.append(_tool(TOOLS[AUTO_ROUTE], 'Request an additive front-copper preview for current open connections. '
+                           'All original copper, placements and rules are protected. No new vias, rip-up or implicit changes.',
+                           dict(scope=dict(type='string', enum=list(native_action.AUTO_ROUTE_COMMANDS)))))
     if INDICATOR in offered:
         quote = dict(type=['string', 'null'])
         if version >= 5:
@@ -1181,6 +1218,10 @@ def _selected_command(op, args, selection, text, board_mentions=()):
                      r'|\b(?:remove|delete|rip up|replace)\s+(?:all |the |my )?(?:existing |protected )?(?:copper|tracks?|routes?)\b',
                      action, re.I):
             raise IntentError('Finish gaps checks one selected net and preserves all existing copper. The wider request needs another workflow.')
+        if not _single_gap_request(action, selection['name']):
+            raise _RequirementQuestion('verification', 'This tool can repair one selected gap. I could not account '
+                                       'for the full request. Choose Auto-route for all remaining connections, '
+                                       'or specify one gap and its routing requirements.')
         return 'Finish gaps on the selected net', dict(net=selection['name'])
     if (set(args) != {'reference', 'direction', 'distance'} or args['reference'] != selection['name']
             or type(args['direction']) is not str or args['direction'] not in ('left', 'right', 'up', 'down')):
@@ -1241,6 +1282,79 @@ _WIDTH_BRANCHES = re.compile(
     r'(?:with (?:mixed|different|multiple) (?:measured |drawn )?widths,|'
     r'if (?:the )?(?:measured |drawn )?widths (?:differ|are mixed),|otherwise,?)\s*'
     r'(?P<read>(?:show(?: me)?|list|read|display) the (?:track |trace )?(?:measurements|widths)(?: again)?)\.?', re.I)
+
+
+def _single_gap_request(action, selected):
+    """Admit one repair and only qualifiers the geometry checker can actually enforce.
+
+    _gap_scope has already resolved named nets and protected-copper clauses.
+    A model choosing the single-gap tool must not discard a trailing instruction
+    or narrow a request for multiple connections.
+    """
+    target = (r'(?:(?:(?:the|a|one|this|that) )?(?:(?:selected|same|remaining|open|missing|unrouted) )?'
+              r'(?:gap|connection|break)(?: (?:on|in|for) (?:the )?(?:selected net|current net|{net}))?'
+              r'|(?:the )?(?:selected net|current net|{net}))').format(net=re.escape(selected))
+    opening = re.match(r'(?:(?:can|could|would) you )?(?:please )?' + _GAP_VERBS + ' ' + target + r'(?= |$)',
+                       action, re.I)
+    if not opening:
+        return action.casefold() in ('finish gaps', 'finish gaps on selected net', 'finish gaps on the selected net')
+    tail = action[opening.end():].strip()
+    if not tail:
+        return True
+    # Keep the existing measurement/units parser authoritative. Here only check
+    # that nothing besides those recognized dimensions and ordinary modifiers remains.
+    if '\x00' in tail:
+        return False
+    marker = '\x00'
+    tail = _DISTANCE.sub(marker, tail)
+    tail = _ROUTE_LAYER.sub(marker, tail)
+    tail = _DRAWN_WIDTH.sub(marker, tail)
+
+    def mark_measured(match):
+        phrase = match[0]
+        if re.search(r'\b(?:inspection|reading|measurement)$', phrase, re.I):
+            # The evidence finder also accepts longer references. Only a direct
+            # reference can count as one whole modifier in an executable request.
+            if not re.fullmatch(r'width (?:from|in|shown in|reported in) (?:the |your )?(?:last|previous|earlier) '
+                                r'(?:inspection|reading|measurement)', phrase, re.I):
+                return phrase
+        return marker
+
+    tail = _SHOWN_WIDTH.sub(mark_measured, tail)
+    modifier = (r'(?:(?:and|then) )?(?:(?:with|on|at|using|use|match|matching|set|to) )*'
+                r'(?:(?:a|an|the|that|same|trace|track|width|of|exactly) )*'
+                + marker + r'(?:[- ](?:wide|width))?(?: (?:traces?|tracks?))?(?: instead)?')
+    return re.fullmatch(modifier + '(?: ' + modifier + ')*', tail, re.I) is not None
+
+
+def _net_read_request(text, selected):
+    """A net measurement answers questions about drawn copper only."""
+    normalized = re.sub(r'(?<![\w/+.-])' + re.escape(selected) + r'(?![\w/+-]|\.\w)', ' the selected net ', text, flags=re.I)
+    if _REQUESTS_EDIT.search(normalized):
+        return False
+    normalized = re.sub(r'\bon this route\b', 'on this net', normalized, flags=re.I)
+    words = re.sub(r"[.,?!;:’']", ' ', normalized.casefold()).split()
+    if not words:
+        return False
+    if 'if' in words or 'whether' in words:
+        # Asking whether measured widths differ is an inspection. A condition
+        # on doing something else needs that other operation to be verified.
+        return re.fullmatch(r'(?:(?:can|could|would) you )?(?:please )?(?:tell me|show me|check) (?:if|whether) '
+                            r'(?:the |these |drawn |measured |track |trace )*widths '
+                            r'(?:differ|match|are (?:different|uniform|equal|the same))'
+                            r'(?: on (?:this|the selected) net)?', ' '.join(words)) is not None
+    beginnings = {'what', 'which', 'how', 'show', 'read', 'inspect', 'describe', 'display', 'list',
+                  'tell', 'measure', 'compare', 'does', 'do', 'is', 'are', 'give', 'can', 'could', 'would', 'please'}
+    reads = {'net', 'nets', 'pad', 'pads', 'track', 'tracks', 'trace', 'traces', 'segment', 'segments', 'copper',
+             'via', 'vias', 'arc', 'arcs', 'width', 'widths', 'wide', 'thick', 'layer', 'layers',
+             'measurements', 'measurement'}
+    qualifiers = {'can', 'could', 'would', 'you', 'please', 'the', 'a', 'an', 'all', 'any', 'each', 'of', 'for',
+                  'on', 'in', 'at', 'to', 'about', 'it', 'its', 'one', 'me', 'my', 'this', 'these', 'those',
+                  'here', 'there', 'and', 'or', 's', 'is', 'are', 'be', 'has', 'have', 'many', 'much', 'number',
+                  'count', 'details', 'selected', 'current', 'drawn', 'existing', 'shown', 'again',
+                  'differ', 'different', 'uniform', 'same', 'match', 'as', 'used', 'using'}
+    return (words[0] in beginnings and bool(reads.intersection(words))
+            and set(words) <= beginnings | reads | qualifiers)
 
 
 def width_observation(data):
@@ -1876,6 +1990,70 @@ def _indicator_read_subject(text, selected_resistor):
     return 'preview'
 
 
+def route_requirements(scope):
+    return dict(scope=scope, layer='F.Cu', allow_vias=False, preserve_existing=True)
+
+
+def board_guidance(text, facts):
+    """Inspect this capture, then choose at most one ordinary tool. Never start editing."""
+    observation = board_step(facts, {'operation': BOARD_WORK})['summary']
+    words = ' '.join(text.lower().split()).rstrip('.?!')
+    # A broad goal can receive an advisory next step. A condition, instruction or
+    # quantitative requirement remains visible for clarification instead.
+    broad = re.fullmatch(r'(?:(?:please|can you|could you|how (?:do|should|can) (?:i|we))\s+)*'
+                         r'(?:(?:help(?: me| us)?|work with me to|show me (?:how|what) to)\s+)?'
+                         r'(?:finish|complete|start|prepare|continue|make progress (?:on|with))\s+'
+                         r'(?:my|this|the|our)\s+(?:pcb|board|layout|board design)', words)
+    if not broad:
+        return observation + ' Which requirement should guide the next step? Your complete request remains in this conversation.'
+    work = facts['board_work']
+    if work['footprint_mode'] == 'prepare':
+        return observation + ' Next, choose Auto-place to identify fixed anchors and a movement region for the reviewed footprints.'
+    if work['open_pad_connections']:
+        return observation + ' Next, choose Auto-route to review front-layer additions. Every existing track and footprint is protected.'
+    return observation + ' Review the board findings and any outstanding engineering requirements before delivery.'
+
+
+def board_step(facts, task):
+    """Resolve one reviewed next step against current capabilities. It never applies a change."""
+    work = facts['board_work']
+    def reply(status, summary, *, params=None, command=None):
+        return dict(status=status, summary=summary, parameters=params or {}, command=command)
+
+    if 'question' in task:
+        return reply('clarification', task['question'])
+    op = task['operation']
+    if op == BOARD_WORK:
+        count = work['open_pad_connections']
+        copper = ('Board-wide pad connectivity is unavailable for this design.' if count is None else
+                  f'KiCad sees {count} missing pad connection(s) across the named nets.')
+        placement = {'prepare': 'Auto-place can review the schematic footprints for this empty PCB.',
+                     'repair': 'The schematic links need a footprint review.',
+                     'available': 'The populated PCB keeps its current footprint positions.',
+                     'unavailable': 'No verified schematic footprint transfer is available.'}[work['footprint_mode']]
+        return reply('answered', copper + ' ' + placement + ' Final routing findings require a checked copper preview.')
+    if op not in facts['offered']:
+        return reply('unsupported', 'This operation is unavailable on this board. Inspect board readiness for the supported choices.')
+    if op == GAP:
+        return reply('proposed', 'Check one missing connection on the selected net. Existing tracks stay in place.',
+                     command='Finish gaps on the selected net')
+    if op == PLACEMENT:
+        if ('region_nm' in task or 'after_scope' in task) and work['footprint_mode'] != 'prepare':
+            return reply('unsupported', 'Auto-place adds newly reviewed footprints on an empty PCB. This populated board keeps its placements.')
+        return reply('proposed', 'Review the footprint targets and mechanical requirements before checking alternatives.',
+                     params={k: v for k, v in task.items() if k in ('region_nm', 'after_scope')}, command='Review footprints')
+    if op != AUTO_ROUTE or task.get('scope') not in native_action.AUTO_ROUTE_COMMANDS:
+        raise IntentError('This board task has no supported routing scope.')
+    scope = task['scope']
+    if scope == 'selected_net' and (facts['selection'] or {}).get('kind') != 'net':
+        return reply('clarification', 'Select one pad or track on the intended net, or choose the whole board in Auto-route.')
+    if not work['open_pad_connections']:
+        return reply('answered', 'All named pads are already connected in the current KiCad capture. No copper was requested from the router. Whole-board DRC is a separate check.')
+    return reply('proposed', 'Check remaining connections on ' + ('the board' if scope == 'all_missing' else 'the selected net')
+                 + '. Keep all existing copper and placements, use front copper only and add no vias.',
+                 params=route_requirements(scope), command=native_action.AUTO_ROUTE_COMMANDS[scope])
+
+
 def receive(context, text, name, args, previous=None, *, inspect_net=None, local_net_read=False,
             inspect_resistor=None, local_resistor_read=False, on_peer_terminal=None):
     """Validate a single tool call against current native facts. Returns JSON data with no execution authority."""
@@ -1969,7 +2147,28 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
             missing_here = 'supply_range'
         elif _CURRENT.search(text) and not _CURRENT.search(electrical_text):
             missing_here = 'current_limit'
-    if width_issue:
+    if op in (AUTO_ROUTE, PLACEMENT, BOARD_WORK):
+        if (op == AUTO_ROUTE and (set(args) != {'scope'} or type(args['scope']) is not str or args['scope'] not in native_action.AUTO_ROUTE_COMMANDS)
+                or op == BOARD_WORK and (set(args) != {'purpose'} or args['purpose'] not in ('inspect','suggest_next'))
+                or op == PLACEMENT and args):
+            raise IntentError('The proposed board tool or scope does not match its contract.')
+        task = native_action.board_task(text)
+        if op == BOARD_WORK:
+            # Inspection grants no editing authority, including when the user asked for several steps.
+            task = {'operation': BOARD_WORK}
+        if not task or task.get('operation') != op or op == AUTO_ROUTE and args['scope'] != task.get('scope'):
+            status, pending, summary = 'clarification', 'intent', (
+                'I could not assign every instruction to this tool. Which part should we review first? '
+                'Auto-route preserves existing copper. Auto-place opens the mechanical constraints.')
+        else:
+            step = board_step(facts, task)
+            status, params, command, summary = (step[k] for k in ('status', 'parameters', 'command', 'summary'))
+            if op == BOARD_WORK and args.get('purpose') == 'suggest_next':
+                summary = board_guidance(text, facts)
+            pending = 'selection' if status == 'clarification' else 'operation' if status == 'unsupported' else None
+            if op == AUTO_ROUTE and status == 'proposed':
+                req = route_requirements(task['scope'])
+    elif width_issue:
         status, pending, summary = 'clarification', width_issue.reason, str(width_issue)
     elif op == CHECKED_INDICATOR:
         req = dict(prior)
@@ -2204,6 +2403,10 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         if other:
             status, pending = 'clarification', 'selection'
             summary = f'{net} is selected. Select a pad or track on {other} to inspect that net.'
+        elif not local_net_read and not _net_read_request(net_request, net):
+            status, pending = 'clarification', 'intent'
+            summary = ('Net details reads the selected pads, tracks, layers and widths. Which measurement do you want? '
+                       'Routing or placement needs its own reviewed proposal.')
         else:
             params = inspect_net()
             if params['net'] != net:
@@ -2217,6 +2420,11 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         try:
             action = net_request
             if op == GAP:
+                if BOARD_WORK in facts['offered']:
+                    requested = native_action.board_task(net_request)
+                    if requested and requested.get('operation') == AUTO_ROUTE:
+                        raise _RequirementQuestion('selection', 'The request is for the Auto-route scope. Choose Auto-route '
+                                                   'to check its remaining connections, or identify one gap.')
                 req = _gap_geometry(net_request, facts['selection']['name'], req, inspect_net=inspect_net,
                                     earlier=facts.get('reviewed_net_observation'))
                 if (prior_op == GAP and re.match(r'^\s*(?:use|set|switch|make)\b',text,re.I)
@@ -2307,6 +2515,9 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         summary = _resistor_constraint_message(specified, confirmed,
                                                facts.get('reviewed_previous_preview') if checked_indicator else None)
         op, req, status, pending, params, command = INDICATOR, dict(prior), 'clarification', 'indicator_scope', {}, None
+    if prior_op in (GAP, AUTO_ROUTE) and op in (GAP, AUTO_ROUTE) and prior_op != op and prior and status == 'proposed':
+        op, req, status, pending, params, command = prior_op, dict(prior), 'clarification', 'conflicting_requirements', {}, None
+        summary = 'The earlier routing task has different limits. Review its scope, width and layer in the ordinary controls before changing tools.'
     if prior_pending in ('indicator_scope', 'electrical', 'verification',
                          'protection', 'conflicting_requirements') and status == 'proposed':
         pending = prior_pending

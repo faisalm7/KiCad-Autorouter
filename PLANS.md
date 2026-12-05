@@ -1,5 +1,13 @@
 # Current product plan
 
+## Native Auto-place, Auto-route and conversation
+
+The December 5 continuation starts at `79c632e0a`. Qualify one combined copper proposal on the existing ten-track, five-open MIT sensor. Keep F.Cu only, forbid new vias and protect all existing copper, its four positions, the declared mechanical and electrical requirements and original checks. Aim to complete all five connections within the existing 90-second upper bound and stricter native deadlines. A partial improvement must close at least two independently verified connections, identify every remaining open, and receive explicit approval as an unfinished working copy. Preserve the earlier failures.
+
+1. Map the visible PCB and schematic controls, interpreter tools, constraints and approval paths. Give Auto-place and Auto-route and equivalent requests the same typed operations. Exercise paraphrases, compound clauses, revisions, missing inputs and held requirements. Model permission and design approval remain separate.
+2. Check the full combined geometry and pad connectivity on isolated boards before showing it on the PCB. Perform one native transaction only after a fresh review, verify Undo/Redo and independently check the separate saved result. Preserve unrelated unsaved edits and all retained findings. Test cancellation and stale state.
+3. Exercise the real installed panes at laptop size, including a result-informed bounded conversation with controlled replies. Record operator actions, waiting, unnecessary clarifications, corrections and costs. Measure the licensed sensor separately from the indicator. External inference requires an applicable approval.
+
 ## Native footprint transfer and constrained placement
 
 The December 5 objective starts from installed edition `bc1fa41031a0` at checkpoint `09ede6690`. Carry one task through the real schematic and PCB panes. Keep the earlier routed practice project, the live Haiku study and the refused cases intact. Use the following development exercises, fixed before implementation. Dimensions are in millimetres and apply only to the exercises.

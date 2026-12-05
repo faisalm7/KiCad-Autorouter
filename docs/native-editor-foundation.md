@@ -7,6 +7,19 @@ with a separate pane window. That provides a checked engineering operation
 to reuse. [Saved workflow](direct-conversation-journey.md) ·
 [Pinned companion move](../evidence/live-editor-1008-direct-002.json)
 
+## How a request reaches the editor
+
+| Task | What Copperpath reads or computes | Where the user decides |
+| --- | --- | --- |
+| Inspect a net, resistor or board | The local reader captures KiCad's current selection, pad connectivity or schematic evidence. | The pane identifies the source. A subsequent edit gets a fresh capture. |
+| Review schematic footprints or choose Auto-place | The same placement form supplies the board boundary, fixed pad anchors, movement region, orientations, clearance and optional pad-distance limit. Local search uses the reviewed libraries. | The form keeps existing entries when a requested region changes. An existing populated board can undergo an association check. |
+| Auto-route | The user chooses all missing connections, a selected net, or the earlier single-gap operation. Board-wide search preserves existing copper, uses front copper and adds no vias. KiCad checks the entire combined candidate and compares physical pad groups and protected objects. | A canvas preview precedes an explicit application. A partial route has a separate working-copy action. Native Undo and Redo operate on one transaction. |
+| Describe a goal | Complete supported commands resolve locally. The optional interpreter receives consented facts and can choose an inspection or propose the same local tool. An unrecognized additional requirement needs clarification. | The original message stays beside the result. Reviewing a model request and applying copper are separate decisions. |
+
+Model interpretation starts off. The checkbox selects a policy for the current editor session. The proposed project preference would remember local-only or ask-before-sharing for that project. A preference would store neither credentials nor authority to spend, approve a design change, or transfer a board. The installed provider budget and the operator's consent still govern each external request.
+
+We used Flux's explanation of routing scope and Cursor's Plan/Ask distinction to keep the current task and its next decision visible beside the canvas. Their published documentation describes user interaction. [Flux routing](https://docs.flux.ai/reference/route-with-flux) · [Cursor Plan and Ask](https://cursor.com/changelog/cli-jan-16-2026)
+
 ## What works in the native editors
 
 On the development Mac, both private KiCad 10.0.8 editors open with Copperpath docked beside the real canvas. Select J1, check the proposed 0.5 mm move, inspect the amber overlay and findings, and explicitly apply. The PCB operation translates the footprint. The schematic operation moves only the Reference label on the owned root sheet. Use KiCad’s Edit menu for Undo or Redo and **Verify after Undo or Redo** in the pane to identify the resulting document.

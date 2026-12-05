@@ -152,7 +152,8 @@ inline constexpr std::array<int, 4> FIXED_ANGLES{ 0, 90, -90, 180 };
 // The caller binds the inspected pin map and the returned mechanics to the current
 // document. Nothing in this dialog changes the board or approves a transaction.
 inline std::optional<nlohmann::json> PromptFootprintPlacement(
-        wxWindow& owner, const nlohmann::json& pinsByReference, const nlohmann::json& previous = nullptr )
+        wxWindow& owner, const nlohmann::json& pinsByReference, const nlohmann::json& previous = nullptr,
+        const nlohmann::json& proposedRegion = nullptr )
 {
     using namespace PLACEMENT_FORM;
     Require( pinsByReference.is_object() && !pinsByReference.empty() && pinsByReference.size() <= 8 );
@@ -228,6 +229,12 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
             region[i]->SetValue( Millimetres( Stored( area[i] ) ) );
         }
         clearance->SetValue( Millimetres( Stored( previous.at( "clearance_nm" ) ) ) );
+    }
+    if( !proposedRegion.is_null() )
+    {
+        Require( proposedRegion.is_array() && proposedRegion.size() == region.size() );
+        for( size_t i = 0; i < region.size(); ++i )
+            region[i]->SetValue( Millimetres( Stored( proposedRegion[i] ) ) );
     }
 
     auto* grid = new wxFlexGridSizer( 6, pad / 2, pad );
