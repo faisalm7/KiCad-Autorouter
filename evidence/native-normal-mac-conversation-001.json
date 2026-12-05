@@ -1,0 +1,172 @@
+{
+  "controlled_recovery": {
+    "actual_signed_pane": true,
+    "changed_files": 0,
+    "created_engineering_jobs": 0,
+    "draft_edit_cancelled_mA": "1.70",
+    "elapsed_seconds": 2.896,
+    "grounded_ordinary_form": [
+      "4.80",
+      "5.20",
+      "1.80"
+    ],
+    "provider": "controlled offline reply",
+    "requested_V": [
+      4.8,
+      5.2
+    ],
+    "suggested_V": [
+      4.7,
+      5.3
+    ]
+  },
+  "edition_sha256": "17f9ce6a7b98a2d92f732c7ccee54504dd26c3f440df90b45d9a64091fcb1523",
+  "host_sha256": "afb24a1388fe6edac0632bdbe60940ef0df3d18b0940c1ab8b68d7d8d41d7fcb",
+  "new_inference_attempts": 0,
+  "new_model_cost_usd": 0,
+  "normal_pcb": {
+    "automatic_action_after_unselected_request": "The editor asked the operator to select a pad or track on the intended net. Edit request was available.",
+    "created_engineering_jobs": 0,
+    "operator_actions": [
+      "Open saved board",
+      "Enter Finish gaps on the selected net with nothing selected",
+      "Send",
+      "Close the owned editor"
+    ],
+    "saved_board_opened_read_only": true,
+    "source_preserved": true,
+    "visible_controls": [
+      "Ask AI \u00b7 review data before sending",
+      "Move controls\u2026",
+      "Finish gaps",
+      "Send"
+    ],
+    "window_size_points": [
+      1160,
+      720
+    ]
+  },
+  "normal_schematic": {
+    "approval_available_before_discard": true,
+    "calculated_upper_current_uA": 1607,
+    "checked_reports_sha256": {
+      "candidate": {
+        "erc": "53aeac09364897b108acfe4080da3ff009367c72ac5826a6c9515bee7ddd349a",
+        "netlist": "9893e5f2d833d0c5077e157b5aca5396d711b71555e31b7139aa255195f7b972"
+      },
+      "source": {
+        "erc": "2b9d444c95d344d7d48888d83f718a5b119c8798994e8d138192e62a9a55444e",
+        "netlist": "a5cf9fffebe3536da4ba5538a556c570b4973a92b4e24f6123fde50f3caedc8d"
+      }
+    },
+    "erc": {
+      "errors": 0,
+      "exclusions": 0,
+      "original_ignored_checks": 4,
+      "warnings": 0
+    },
+    "hyphenated_draft_retained": true,
+    "input_volts": [
+      4.75,
+      5.25
+    ],
+    "launch_to_observed_discard_and_closed_seconds": 84.627,
+    "max_current_mA": 1.8,
+    "new_jobs_from_blocked_message": 0,
+    "opening_receipt_seconds_from_launch": 0.78,
+    "operator_actions": [
+      "Open saved schematic",
+      "Choose Indicator\u2026",
+      "Set the ceiling to 1.80 mA",
+      "Choose Preview circuit",
+      "Choose Discard",
+      "Enter the hyphenated draft",
+      "Send the draft",
+      "Close the owned editor"
+    ],
+    "original_preserved": true,
+    "seconds_from_opening_indicator_form_to_checked_readback": 5.067,
+    "terminal_graph": {
+      "/LED_A": [
+        [
+          "D1",
+          "2"
+        ],
+        [
+          "R1",
+          "2"
+        ]
+      ],
+      "/RETURN": [
+        [
+          "D1",
+          "1"
+        ],
+        [
+          "J1",
+          "2"
+        ]
+      ],
+      "/VIN+": [
+        [
+          "J1",
+          "1"
+        ],
+        [
+          "R1",
+          "1"
+        ]
+      ]
+    },
+    "timing_scope": "Full wall time includes operator automation preparation and observation. Screen review and script preparation are outside the measured form-to-preview interval. Independent human timing is unknown.",
+    "value_ohms": 3300,
+    "window_size_points": [
+      1160,
+      720
+    ]
+  },
+  "observed_limits": [
+    "The first PCB automation binding expected the shorter editable title and an accessibility description for the native composer. The installed PCB was correctly marked Read Only and its single composer lacked that description. Only target identification changed. The board task was sent once.",
+    "A hyphenated engineering term containing the protected token marker is retained for rewording.",
+    "The signed pane demonstrated recovery from a controlled incorrect voltage. Prose-only provider responses have installed worker evidence, without an observed prose-only provider event in this GUI trial.",
+    "The live hosted initial request and revision in one installed editor session remain unverified. Independent-machine installation and public binary distribution remain open."
+  ],
+  "platform": "Prepared local Apple silicon Mac, KiCad 10.0.8, bundled CPython 3.11.9, local ad hoc signature",
+  "product_source": "f70bc3a9a822d7c083361b9f6212ea4e4329e21a",
+  "provider_worker": {
+    "after_lazy_fixture_imports": {
+      "passed": 10,
+      "still_errored": 1
+    },
+    "initial_errors": 10,
+    "isolated_profile_suite_after_using_actual_worker_interpreter": {
+      "actual_installed_subjects": true,
+      "errors": 0,
+      "external_calls": 0,
+      "failures": 0,
+      "network": "denied",
+      "passed": true,
+      "tests": 11
+    },
+    "mode": "Controlled network-denied tests on the installed production modules. The separate saved-project cancellation test used its own checkout runtime.",
+    "saved_project_cancel": true
+  },
+  "schema": "copperpath.native.mac-install.1",
+  "screenshot_sha256": {
+    "installed-preview.png": "cdc2d406c800e48eeebc226823afaf0c64f45898e25e2154ad773d27604885e2",
+    "rejected-range.png": "01328755da132b3789e722989cc2129cd9f52cc80ffb87c84a96d54cbc351842",
+    "retained-draft.png": "69fd4697579dcf3f67bbf68d9ffbccea4b88a5bf0be285ce5a9f512d9a0e8935"
+  },
+  "user_entry": "Finder \u2192 home Applications \u2192 Copperpath.app. Open a saved project or start a new schematic. The two frozen study editions remain available.",
+  "verified_installation": {
+    "curated_runtime_files": 37,
+    "development_paths_denied": true,
+    "fixed_disk_reserve_bytes": 3221225472,
+    "new_normal_installation_slots": 1,
+    "peak_space_forecast_bytes": 5501760528,
+    "reserved_editions_unchanged": true,
+    "vendor_validator_cdhash": "cb20750b7222d01190316cf871dded2b8b4092b4701f4f53f0ed05588bf9bf38",
+    "verified_host_files": 811,
+    "verified_private_images": 119
+  }
+}

@@ -1,6 +1,7 @@
 """Provider boundary controls, with synthetic responses and no model or network use."""
 import json
 from pathlib import Path
+import sys
 import tempfile
 import threading
 import unittest
@@ -42,7 +43,8 @@ class NativeProfiles(unittest.TestCase):
         with patch.object(hosted, '_run_worker', return_value=(tagged(reply), {})) as worker:
             try:
                 return native.ask(self.ctx, self.text, model=self.model, read_context=context or (lambda: self.ctx),
-                                  credential=key or self.key, consent=consent, ledger_path=self.ledger, cancel_event=event)
+                                  credential=key or self.key, consent=consent, ledger_path=self.ledger, cancel_event=event,
+                                  worker_python=sys.executable)
             finally:
                 self.worker_calls = worker.call_count
 

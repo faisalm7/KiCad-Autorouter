@@ -11,8 +11,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from autorouter import hosted_intent as hosted, design_intent as design, gui, runner
-from tests import test_placement_route_intent as fixtures
+from autorouter import hosted_intent as hosted, runner
 
 KEY = 'owned_synthetic_credential_12345'
 
@@ -76,6 +75,8 @@ def expanded_context(compact):
 
 class HostedIntent(unittest.TestCase):
     def setUp(self):
+        from tests import test_placement_route_intent as fixtures
+
         self.fixture = fixtures.PlacementRouteIntent(
             methodName='test_ordinary_controls_and_model_share_exact_settings_and_never_execute')
         self.fixture.setUp(); self.addCleanup(self.fixture.doCleanups)
@@ -99,6 +100,8 @@ class HostedIntent(unittest.TestCase):
         return result
 
     def test_preparation_uses_shared_contract_and_only_allowlisted_data_without_authority(self):
+        from autorouter import design_intent as design
+
         with patch('subprocess.Popen', side_effect=AssertionError('no worker in preparation')):
             prepared = hosted.prepare_request(self.inspection, self.context, self.text)
         sent = json.loads(prepared['body']); contract = design.placement_model_contract()
@@ -116,6 +119,8 @@ class HostedIntent(unittest.TestCase):
         self.assertIs(draft['approved'], False)
 
     def test_compact_wire_roundtrips_all_shared_component_policy_net_and_unknown_facts(self):
+        from autorouter import design_intent as design
+
         before = design.validate_placement_route_proposal(self.inspection, self.context, self.request)
         expected = hosted.client._placement_summary(self.inspection, before)
         sent = json.loads(self.prepared['body'])
@@ -176,6 +181,8 @@ class HostedIntent(unittest.TestCase):
         worker.assert_not_called(); self.assertFalse(self.path.exists())
 
     def test_proposal_and_actual_cost_use_shared_validators_with_no_source_changes(self):
+        from autorouter import gui
+
         original = gui.source_inventory(self.board)
         result = self.call()
         self.assertEqual(result['proposal']['intent'], self.request)
@@ -196,6 +203,8 @@ class HostedIntent(unittest.TestCase):
         self.assertEqual(gui.source_inventory(self.board), original)
 
     def test_useful_clarification_is_not_a_proposal_or_execution(self):
+        from autorouter import design_intent as design
+
         args = {'reason': 'ambiguous_request', 'questions': ['Which selected component should be nearest the edge?']}
         result = self.call(tagged(response(args, name='clarify_design_request')))
         self.assertIsNone(result['proposal'])
