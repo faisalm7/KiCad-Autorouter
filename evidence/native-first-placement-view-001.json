@@ -1,0 +1,63 @@
+{
+  "scope": "First checked footprint proposal on the empty owned indicator exercise. Normal installed Apple silicon Copperpath.app and its private KiCad 10.0.8 PCB Editor.",
+  "source": "fe1fb387218784f8b3d7fea165c58c43d5f04d15",
+  "edition": "431fc27da7e508d4ce58a63c5a3e83f17c74b0c5a945c8c3cfb3d8e173049e4d",
+  "previous_edition": "e473b970b2a637b89c249a9992abbfb015c65671f7b808b38b2662eb74faa65e",
+  "installed_worker_files": 43,
+  "frozen_qualification_edition_preserved": true,
+  "route_and_placement_worker_change": false,
+  "window_points": [
+    1160,
+    720
+  ],
+  "steps": [
+    {
+      "action": "Open the reviewed indicator on its empty PCB and frame the page with the native View menu",
+      "zoom": 0.63
+    },
+    {
+      "action": "Enter the supplied mechanical limits, fixed connector and movable parts in Auto-place. Preview the first alternative.",
+      "zoom": 6.98,
+      "visible": [
+        "Footprint layout 1 of 3",
+        "Proposed layout adds 3 footprints and the board outline. 3 connections to route. 3 warnings to review."
+      ],
+      "elapsed_seconds": 17.968
+    },
+    {
+      "action": "Use the native Zoom Out control",
+      "zoom": 5.0
+    },
+    {
+      "action": "Choose Next layout and inspect the second alternative",
+      "zoom": 5.0,
+      "visible": [
+        "Footprint layout 2 of 3",
+        "Proposed layout adds 3 footprints and the board outline. 3 connections to route. 2 warnings to review."
+      ],
+      "elapsed_seconds": 8.252
+    },
+    {
+      "action": "Discard and close the owned editor",
+      "applied": false,
+      "original_and_working_files_preserved": true
+    }
+  ],
+  "screenshots_sha256": {
+    "empty-board.png": "877fba3c3d6b7f50cd662b6845329f5607c05d64e39a667b046f1861a1a97c0d",
+    "first-placement.png": "2509a322e2143fae7c6bac4912e9c27450fb05bceb4957589c4231561f31848a",
+    "second-placement.png": "f1e31ac3e610bb6746fa07b5f23c842deb3603bd39aeca0f0d27c589e389844e"
+  },
+  "model_calls": 0,
+  "model_cost_usd": 0,
+  "interpretation": "Software-operated native controls. The first duration includes the form entries and capture. The second includes the new checked layout and capture. No participant usability measurement.",
+  "limits": [
+    "The installed check covers the tiny first preview on an empty board and a subsequent manual zoom. Off-screen and already sufficiently large initial views were not separately exercised in this walkthrough.",
+    "The prior edition performed the full protected routing and independent saved-file checks. This correction affected the shared native viewport. The existing placement and routing workers were retained.",
+    "Physical review, general live AI board planning and other operating systems remain separate."
+  ],
+  "related": [
+    "native-board-conversation-delivery-001.json",
+    "native-auto-route-sensor-001.json"
+  ]
+}
