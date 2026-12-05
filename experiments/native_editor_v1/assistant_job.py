@@ -154,6 +154,22 @@ def reviewed_resistor(session, link, previous, identity, files, document, captur
         raise native_action.SelectionRefusal(RESISTOR_MISMATCH) from None
 
 
+def current_board_turn(session, link, identity, captured, pins):
+    """A local continuation uses a verified observation and consumes no provider slot."""
+    turn_link = {k: link[k] for k in ('job', 'sha256')}
+    location = linked_file(session, turn_link)
+    answer = linked_result(session, turn_link, 'send')
+    pins[location] = (64 * 1024, turn_link['sha256'])
+    earlier = json.loads(pinned_bytes(location.parent/'request.json', MAX_JOB, answer['request_sha256'],
+                                      pins, PREVIEW_MISMATCH), object_pairs_hook=provenance._strict_object)
+    if (earlier.get('schema') != SCHEMA or earlier.get('phase') != 'send'
+            or answer.get('provider') not in ('controlled', 'hosted')
+            or answer['snapshot_sha256'] != digest(captured) or earlier['identity'] != identity or
+            os.path.lexists(location.parent/'cancel')):
+        raise native_action.SelectionRefusal('The board or selection changed since that suggestion. Inspect the current board for a fresh next step.')
+    return answer, earlier
+
+
 def previous_review(session, link, identity, pins, *, read_handoff=None, context=None):
     """Recover the model turn, checked engineering result and any bound adjacent question."""
     if (type(link) is not dict or set(link) - {'reply_to_question'} not in
@@ -668,6 +684,19 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
         if 'allow_interpretation' in request:
             message = request['message']
             task = native_action.board_task(message)
+            preceding_answer = None
+            assent = ' '.join(message.casefold().split()).rstrip('.!')
+            if task is None and assent in ('preview that step', 'preview the suggested step', 'show the suggested preview'):
+                link = request['previous']
+                if link is not None:
+                    preceding_answer, earlier = current_board_turn(session, link, request['identity'], captured, evidence_pins)
+                    decision = preceding_answer.get('decision', {})
+                    suggestion = decision.get('parameters', {}).get('suggested_task')
+                    if (decision.get('operation') == native_intent.BOARD_WORK and decision.get('status') == 'answered'
+                            and suggestion is not None and suggestion == native_intent.next_board_task(earlier['message'], context)):
+                        task = suggestion
+                if task is None:
+                    task = {'question':'That suggestion no longer matches this board and selection. Inspect the current board for a fresh next step.'}
             if task is not None:
                 step = native_intent.board_step(context, task)
             elif native_intent.PCB_MOVE in context['offered']:
@@ -688,8 +717,9 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                 if phase != 'prepare':
                     raise native_action.SelectionRefusal('This request is handled on the Mac and cannot use a model allowance.')
                 if request['previous'] is not None and step['status'] == 'proposed':
-                    previous, _, _ = previous_review(session, request['previous'], request['identity'], evidence_pins, context=context)
-                    native_intent._turn(context, message, previous)
+                    if preceding_answer is None:
+                        preceding_answer, _ = current_board_turn(session, request['previous'], request['identity'], captured, evidence_pins)
+                    previous = preceding_answer['decision']['conversation']
                     prior = previous['requirements']
                     if previous['pending_reason'] or prior and prior != step['parameters']:
                         step = dict(status='clarification', summary='The earlier conversation has limits that this command does not carry. '

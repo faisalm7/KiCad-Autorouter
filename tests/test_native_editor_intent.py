@@ -68,6 +68,16 @@ class NativeIntent(unittest.TestCase):
         self.assertIn('Next, choose Auto-place', read(board)['summary'])
         populated = dict(board, board_work=dict(open_pad_connections=5, footprint_mode='available'))
         self.assertIn('Next, choose Auto-route', read(populated)['summary'])
+        self.assertEqual(read(populated)['parameters']['suggested_task'], dict(operation=native.AUTO_ROUTE, scope='all_missing'))
+        for wording in ('Help me finish this board', 'How should we complete our layout?'):
+            choice = native.receive(populated, wording, native.TOOLS[native.AUTO_ROUTE], {'scope':'all_missing'})
+            self.assertEqual(choice['command'], 'Auto-route remaining connections')
+            self.assertTrue(choice['requires_editor_approval'])
+            self.assertEqual(native.receive(board, wording, native.TOOLS[native.PLACEMENT], {})['command'], 'Review footprints')
+            self.assertIsNone(native.receive(populated, wording, native.TOOLS[native.PLACEMENT], {})['command'])
+        constrained = 'Help me finish this board without connecting the sensor supply'
+        self.assertIsNone(native.receive(populated, constrained, native.TOOLS[native.AUTO_ROUTE], {'scope':'all_missing'})['command'])
+        self.assertNotIn('suggested_task', native.receive(populated, constrained, native.TOOLS[native.BOARD_WORK], {'purpose':'suggest_next'})['parameters'])
         self.assertIsNone(read(populated)['command'])
         self.assertEqual(native.receive(populated, msg, native.TOOLS[native.PLACEMENT], {})['status'], 'unsupported')
         self.assertNotIn('check_remaining_routes', str(native.contract([native.GAP],version=7)))
@@ -1514,6 +1524,32 @@ class NativeIntent(unittest.TestCase):
 
 
 class ControlledAssistantJob(unittest.TestCase):
+    def test_next_board_step_is_bound_to_the_answer_selection_and_live_revision(self):
+        job = self.jobs / ('b' * 32)
+        job.mkdir(mode=0o700)
+        capture = b'owned board observation'
+        identity = dict(instance='owned editor', target='pad A', revision_sha256=assistant_job.digest(capture))
+        request = dict(schema=assistant_job.SCHEMA, phase='send', identity=identity, message='Help me finish this board')
+        raw = json.dumps(request).encode()
+        (job/'request.json').write_bytes(raw)
+        answer = dict(schema=assistant_job.RESULT, phase='send', provider='controlled',
+                      request_sha256=assistant_job.digest(raw), snapshot_sha256=identity['revision_sha256'])
+        result = json.dumps(answer).encode()
+        (job/'checked-result.json').write_bytes(result)
+        link = dict(job=job.name, sha256=assistant_job.digest(result))
+        def verify(selected, board):
+            return assistant_job.current_board_turn(self.root, link, selected, board, {})
+
+        self.assertEqual(verify(identity, capture), (answer, request))
+        for change, value in [('target', 'pad B'), ('instance', 'other editor')]:
+            with self.subTest(change=change), self.assertRaisesRegex(native_action.SelectionRefusal, 'changed'):
+                verify(dict(identity, **{change:value}), capture)
+        with self.assertRaisesRegex(native_action.SelectionRefusal, 'changed'):
+            verify(identity, capture + b' unsaved edit')
+        (job/'cancel').touch()
+        with self.assertRaisesRegex(native_action.SelectionRefusal, 'changed'):
+            verify(identity, capture)
+
     def setUp(self):
         from tests import test_native_schematic_indicator as sheets
 

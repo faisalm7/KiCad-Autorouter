@@ -123,8 +123,8 @@ class FirstBoardHandoff(unittest.TestCase):
         self.assertEqual(answer['metrics']['request_count'], 0)
         prepare = native_intent.prepare
 
-        def replace_footprint(*args):
-            result = prepare(*args)
+        def replace_footprint(*args, **kwargs):
+            result = prepare(*args, **kwargs)
             module.write_bytes(module.read_bytes() + b'\n')
             return result
 
@@ -165,9 +165,14 @@ class FirstBoardHandoff(unittest.TestCase):
         board = doc.with_suffix('.kicad_pcb')
         lock = board.with_name('~' + board.name + '.lck')
 
-        def controlled_native(work, *args, **kwargs):
+        def controlled_native(work, *args, verify_pair, **kwargs):
             work.mkdir()
             (work/'candidate-netlist.net').write_bytes(netlist)
+            # The live netlist reader supplies terminal tuples; JSON records them as lists.
+            def observation(phase):
+                saved = recorded['native'][phase]['observation']
+                return dict(saved, graph={net: list(map(tuple, pads)) for net, pads in saved['graph'].items()})
+            verify_pair(observation('source'), observation('candidate'))
             return recorded['native']
 
         for case in ('clean', 'declared', 'late_lock', 'changed_library', 'changed_project'):

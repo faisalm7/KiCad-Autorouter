@@ -413,12 +413,13 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     protected = sum(o.kind=='track' for o in objects.values())
     selected = ctx['nets'] or list(groups)
     scope_complete = not any(len(groups[n]) > 1 for n in selected)
-    status = 'All requested connections are complete.' if scope_complete else 'Partial route for a separate working copy.'
+    status = 'This preview would close every requested gap.' if scope_complete else 'Partial preview for a separate working copy.'
     findings = validation.review_findings(native)
     finished = sorted({n for n, _, _ in joins})
     warning_word = 'warning' if findings['warnings'] == 1 else 'warnings'
-    findings['summary'] = (f'{status} {start} → {remaining} open connections on the board. '
-                           f'{len(segments)} new front-layer segments. All {protected} original tracks are preserved. '
+    findings['summary'] = (f'{status} The board would go from {start} open connections to {remaining}. '
+                           f'{len(segments)} new front-layer segments on {", ".join(finished)}. '
+                           f'{protected} existing tracks stay in place. '
                            f'{findings["warnings"]} inherited PCB {warning_word}. Saved schematic: {sheet["summary"]}.')
     findings['details'] = ('Requested routing: '+(', '.join(ctx['nets']) or 'all missing connections')
                            +'\nChanged nets: '+', '.join(finished)

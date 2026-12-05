@@ -1994,9 +1994,8 @@ def route_requirements(scope):
     return dict(scope=scope, layer='F.Cu', allow_vias=False, preserve_existing=True)
 
 
-def board_guidance(text, facts):
-    """Inspect this capture, then choose at most one ordinary tool. Never start editing."""
-    observation = board_step(facts, {'operation': BOARD_WORK})['summary']
+def next_board_task(text, facts):
+    """Choose one applicable preview after a fresh board read for an unqualified general goal."""
     words = ' '.join(text.lower().split()).rstrip('.?!')
     # A broad goal can receive an advisory next step. A condition, instruction or
     # quantitative requirement remains visible for clarification instead.
@@ -2005,13 +2004,24 @@ def board_guidance(text, facts):
                          r'(?:finish|complete|start|prepare|continue|make progress (?:on|with))\s+'
                          r'(?:my|this|the|our)\s+(?:pcb|board|layout|board design)', words)
     if not broad:
-        return observation + ' Which requirement should guide the next step? Your complete request remains in this conversation.'
+        return None
     work = facts['board_work']
     if work['footprint_mode'] == 'prepare':
-        return observation + ' Next, choose Auto-place to identify fixed anchors and a movement region for the reviewed footprints.'
+        return {'operation': PLACEMENT}
     if work['open_pad_connections']:
+        return {'operation': AUTO_ROUTE, 'scope': 'all_missing'}
+    return {'operation': BOARD_WORK}
+
+
+def board_guidance(facts, suggestion):
+    observation = board_step(facts, {'operation': BOARD_WORK})['summary']
+    if suggestion is None:
+        return observation + ' Which requirement should guide the next step? Your complete request remains in this conversation.'
+    if suggestion['operation'] == PLACEMENT:
+        return observation + ' Next, choose Auto-place to identify fixed anchors and a movement region for the reviewed footprints.'
+    if suggestion['operation'] == AUTO_ROUTE:
         return observation + ' Next, choose Auto-route to review front-layer additions. Every existing track and footprint is protected.'
-    return observation + ' Review the board findings and any outstanding engineering requirements before delivery.'
+    return observation + ' Review board findings and outstanding engineering requirements before delivery.'
 
 
 def board_step(facts, task):
@@ -2153,6 +2163,9 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
                 or op == PLACEMENT and args):
             raise IntentError('The proposed board tool or scope does not match its contract.')
         task = native_action.board_task(text)
+        next_task = next_board_task(text, facts) if task is None else None
+        if task is None and next_task is not None:
+            task = next_task
         if op == BOARD_WORK:
             # Inspection grants no editing authority, including when the user asked for several steps.
             task = {'operation': BOARD_WORK}
@@ -2164,7 +2177,10 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
             step = board_step(facts, task)
             status, params, command, summary = (step[k] for k in ('status', 'parameters', 'command', 'summary'))
             if op == BOARD_WORK and args.get('purpose') == 'suggest_next':
-                summary = board_guidance(text, facts)
+                summary = board_guidance(facts, next_task)
+                if next_task and next_task['operation'] in (PLACEMENT, AUTO_ROUTE):
+                    params = {'suggested_task': next_task}
+                    summary += ' You can also reply “preview that step”.'
             pending = 'selection' if status == 'clarification' else 'operation' if status == 'unsupported' else None
             if op == AUTO_ROUTE and status == 'proposed':
                 req = route_requirements(task['scope'])
