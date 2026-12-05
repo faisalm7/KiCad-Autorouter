@@ -1,0 +1,249 @@
+{
+  "accounting": {
+    "authorization_cap_nano_usd": 30000000,
+    "combined_cost_nano_usd": 2923500,
+    "combined_input_tokens": 15640,
+    "combined_output_tokens_including_reasoning": 2719,
+    "combined_reasoning_tokens_included": 2128,
+    "native_attempts": 2,
+    "native_cost_nano_usd": 688400,
+    "retry_attempts": 0,
+    "screen_attempts": 8,
+    "screen_cost_nano_usd": 2235100,
+    "total_attempts": 10,
+    "unresolved_charges_in_this_confirmation": 0
+  },
+  "apply_actor": "Authorized software-test operator using the actual editor control",
+  "controlled_responses_used": false,
+  "design": {
+    "items_added": 16,
+    "original_files_sha256": {
+      "IndicatorPractice.kicad_pro": "76db9def7d2c20ede49fffb35b6e3f9645e1783be3772fe15108311b068fe216",
+      "IndicatorPractice.kicad_sch": "21820ddc392a0561212c07a54138d95f48296f9d096e1212d87070355251b469"
+    },
+    "redo_restored_checked_sheet": true,
+    "revised_preview_only_applied": true,
+    "separate_saved_sha256": "e8d1736c87170e406b4ec3132c4efde6a92c7369d28352edab3dcaa258cc6fe8",
+    "source_files_preserved": true,
+    "undo_restored_whole_sheet": true,
+    "unrelated_title_preserved": true,
+    "working_sheet_before_sha256": "0490856d96eb9efd355a4904e4122e8b7c96cfcfb0a88e4244e52aa560f54e99"
+  },
+  "edition_sha256": "ae756614e6ef85ea70f8b80707498a506fa0c2f7ba4dc34eb6925cc4063ff88a",
+  "editor": "Copperpath Schematic Editor based on KiCad 10.0.8 on macOS arm64",
+  "elapsed": {
+    "model_response_wall_seconds": 5.945554,
+    "opening_to_independent_saved_readback_seconds": 1068.220723,
+    "timing_scope": "Wall time includes owner availability, entry, test operation and local checking. Ready-to-send-job intervals include operator and coordination time. Checked intervals start at the native send-job file and end at the separate engineering receipt."
+  },
+  "human_engineer_review_observed": false,
+  "independent_readback": {
+    "active_erc_errors": 0,
+    "active_erc_warnings": 0,
+    "calculated_worst_current_uA": 1607,
+    "erc_exclusions": 0,
+    "margin_to_requested_current_ceiling_uA": 193,
+    "originally_disabled_erc_checks": [
+      "footprint_filter",
+      "four_way_junction",
+      "single_global_label",
+      "simulation_model_issue"
+    ],
+    "pin_pairs": {
+      "/LED_A": [
+        [
+          "D1",
+          "2"
+        ],
+        [
+          "R1",
+          "2"
+        ]
+      ],
+      "/RETURN": [
+        [
+          "D1",
+          "1"
+        ],
+        [
+          "J1",
+          "2"
+        ]
+      ],
+      "/VIN+": [
+        [
+          "J1",
+          "1"
+        ],
+        [
+          "R1",
+          "1"
+        ]
+      ]
+    },
+    "report_sha256": {
+      "erc": "b28e48b170f833c1f238f361ed410430440e026da9992e1a75cd1235a69fa31c",
+      "netlist": "740b4a39e566850799b76ff17bf9a1532a9c382d14eed88395bfeeb631faeaec"
+    },
+    "summary": "3 nets \u00b7 6 terminals \u00b7 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+    "validator": "Stock KiCad 10.0.8"
+  },
+  "limits": [
+    "One previously exposed synthetic circuit on the prepared Mac. Independent physical, human engineer and cross-platform performance remain unmeasured.",
+    "The model proposed supported actions. The electrical bounds are Copperpath calculations for reviewed components and assumptions. ERC and pin membership were checked separately.",
+    "The normal Finder app and the reserved live qualification edition have distinct hashes. Only the qualification edition ran this paid two-turn sequence."
+  ],
+  "model_profile": "Anthropic claude-haiku-5-5, adaptive medium",
+  "normal_app_reopen": {
+    "changed_files": 0,
+    "edition_sha256": "17f9ce6a7b98a2d92f732c7ccee54504dd26c3f440df90b45d9a64091fcb1523",
+    "launch_to_local_checked_readback_seconds": 56.8476,
+    "observed_manual_corrections": 0,
+    "paid_calls": 0,
+    "pin_connections": [
+      {
+        "net": "/VIN+",
+        "number": "1",
+        "peers": [
+          {
+            "pin": "1",
+            "reference": "J1"
+          }
+        ]
+      },
+      {
+        "net": "/LED_A",
+        "number": "2",
+        "peers": [
+          {
+            "pin": "2",
+            "reference": "D1"
+          }
+        ]
+      }
+    ],
+    "selected": "R1",
+    "selection_to_local_checked_readback_seconds": 3.1443,
+    "size_points": [
+      1160.0,
+      720.0
+    ],
+    "steps": [
+      "Open separately saved project in Copperpath.app",
+      "Select R1",
+      "Choose Resistor details"
+    ],
+    "value": "3.3k",
+    "visible_pane_sha256": "1e5a54e8e4c2ebbfd274d5244c6573e35284d4889653c5f15eed35c8975c95e0"
+  },
+  "operator_actions": [
+    "Create an unrelated unsaved title. Start and stop an ordinary preview.",
+    "Choose the hosted profile and submit the initial request for local data review. After expiry prepare fresh review. Privately send the initial request.",
+    "Review the first checked canvas without applying. Enter the new current ceiling and privately consent to the second request.",
+    "Review the revised drawing and findings. Choose Add indicator. Inspect the applied sheet. Use native Undo and native Redo.",
+    "Choose Save project copy and select a new destination. Independently check the saved output."
+  ],
+  "operator_design_corrections": 0,
+  "privately_entered_consent_by_owner": true,
+  "recovery": {
+    "initial_private_expiry": {
+      "charged_nano_usd_for_this_opening": 0,
+      "current_editor_bound": true,
+      "native_dialog_closed": true,
+      "native_ledgers": 0,
+      "original_private_open_record": "private-dialog-1.json",
+      "send_jobs": 0
+    },
+    "stopped_check_restored_original_with_unrelated_edit": true,
+    "subsequent_fresh_consent": true
+  },
+  "scope": "One owned flat indicator schematic. Two actual, separately consented native editor turns. The earlier frozen comparison keeps its original scores.",
+  "turns": [
+    {
+      "checked_electrical": {
+        "resistance_ohms": 2700,
+        "resistor_mpn": "CRCW06032K70FKEA",
+        "worst_current_ua": 1965,
+        "worst_resistor_power_uw": 10312
+      },
+      "checked_report_sha256": "f9869e6e49c07c44e3a6f92dad8b554f316f66cbea8b074d9084d333ef2f03a8",
+      "cost_nano_usd": 363900,
+      "current_ceiling_uA": 2000,
+      "from_ready_for_private_review_to_send_job_seconds": 379.535,
+      "from_send_job_to_checked_engineering_receipt_seconds": 12.885,
+      "model": "claude-haiku-5-5",
+      "model_wall_seconds": 3.236903,
+      "preview_approved_by_model": false,
+      "provider": "Anthropic",
+      "provider_disposition": "intent_proposed",
+      "reasoning_effort": "medium",
+      "received_decision_sha256": "4c8360b4dd1154bc878f05cd81a3de724bac5eb235e824c8545ae87be54f9b77",
+      "requirement_sources": {
+        "max_mv": "current_request",
+        "max_ua": "current_request",
+        "min_mv": "current_request"
+      },
+      "supply_mv": [
+        4750,
+        5250
+      ],
+      "turn": "initial",
+      "usage": {
+        "cache_creation_1h_input_tokens": 0,
+        "cache_creation_5m_input_tokens": 0,
+        "cached_tokens": 0,
+        "inference_geo": "global",
+        "input_tokens": 1444,
+        "ordinary_input_tokens": 1444,
+        "output_tokens": 439,
+        "reasoning_tokens": 347,
+        "total_tokens": 1883
+      },
+      "worker_rss_bytes_sampled": 40976384
+    },
+    {
+      "checked_electrical": {
+        "resistance_ohms": 3300,
+        "resistor_mpn": "CRCW06033K30FKEA",
+        "worst_current_ua": 1607,
+        "worst_resistor_power_uw": 8437
+      },
+      "checked_report_sha256": "f0d49ea583724cc1088ddd54d2a785f6d64cb8eded6edddb7a7e171614248771",
+      "cost_nano_usd": 324500,
+      "current_ceiling_uA": 1800,
+      "from_ready_for_private_review_to_send_job_seconds": 296.173,
+      "from_send_job_to_checked_engineering_receipt_seconds": 13.336,
+      "model": "claude-haiku-5-5",
+      "model_wall_seconds": 2.708651,
+      "preview_approved_by_model": false,
+      "provider": "Anthropic",
+      "provider_disposition": "intent_proposed",
+      "reasoning_effort": "medium",
+      "received_decision_sha256": "15a2cc2ab91ae7b8873e42626e187f6c0a619b5a2e83c447ff91644fd952ee47",
+      "requirement_sources": {
+        "max_mv": "checked_native_preview",
+        "max_ua": "current_request",
+        "min_mv": "checked_native_preview"
+      },
+      "supply_mv": [
+        4750,
+        5250
+      ],
+      "turn": "revised",
+      "usage": {
+        "cache_creation_1h_input_tokens": 0,
+        "cache_creation_5m_input_tokens": 0,
+        "cached_tokens": 0,
+        "inference_geo": "global",
+        "input_tokens": 1855,
+        "ordinary_input_tokens": 1855,
+        "output_tokens": 278,
+        "reasoning_tokens": 222,
+        "total_tokens": 2133
+      },
+      "worker_rss_bytes_sampled": 41189376
+    }
+  ],
+  "visible_revised_preview_sha256": "b7c90885849c81074d6e5327d2562389b630bcd3714463c58ab9f145ea196fdb",
+  "worker_python": "3.11.9"
+}
