@@ -45,6 +45,45 @@
       "16"
     ]
   },
+  "final_installed_handoff": {
+    "changed_members": [
+      "experiments/native_editor_v1/installed_entry.py"
+    ],
+    "earlier_physical_delivery_edition": "4735743dbfc44cb6cf1c67111bad75eb735b405fb67f4f8f1e9ab69730a6d195",
+    "edition": "fee1d324904d331d0d28229e293f9a72e9996adcb14ee18e1f51db7d4f2bc00b",
+    "genuine": {
+      "independent_final_board_sha256": "fd00cc8ec90c359220a03af563335f8e5f02941520c41770ad12bd18f70106c3",
+      "native_netlist_seconds": 0.522,
+      "native_netlist_sha256": "e09599d33e9cf23d2def0f01022384ecf1dfe4d32dc6e30c10fa03222cbc2985",
+      "net_details": "/RETURN has 2 pads, 5 straight segments, 0 arcs and 0 vias. Drawn track width is 0.30 mm on F.Cu.",
+      "net_details_seconds": 0.654,
+      "open_to_pane_seconds": 2.787,
+      "saved_board_sha256": "fd00cc8ec90c359220a03af563335f8e5f02941520c41770ad12bd18f70106c3",
+      "sheet_and_project_sha256": {
+        "IndicatorPractice.kicad_pro": "76db9def7d2c20ede49fffb35b6e3f9645e1783be3772fe15108311b068fe216",
+        "IndicatorPractice.kicad_sch": "e8d1736c87170e406b4ec3132c4efde6a92c7369d28352edab3dcaa258cc6fe8"
+      },
+      "six_pads_nine_segments_three_nets_zero_unrouted_visible": true
+    },
+    "implementation": "04256896d342a981ec66b25671f7a3bfd84820f0",
+    "new_spending_usd": 0,
+    "original_observed_defect": "Before the correction, the structural handoff offered the board after two pad net assignments on R1 were swapped. This probe did not attempt routing.",
+    "paid_attempts": 0,
+    "qualification_edition_preserved": true,
+    "refused": {
+      "mutations": 0,
+      "native_netlist_seconds": 0.902,
+      "native_netlist_sha256": "83985f83b43a0e4911b29497a41d13677cfd80f4af9af8fdc2c02ef6cb793975",
+      "open_to_pane_seconds": 3.856,
+      "root_schematic_kept_open": true,
+      "route_attempts": 0,
+      "user_message": "R1 pin 2 is on /LED_A in the saved schematic. Its PCB pad is on /VIN+. Review the assignments in Update PCB from Schematic."
+    },
+    "same_pcb_and_schematic_native_modules": true,
+    "same_routing_worker": true,
+    "scope": "Normal app checks the complete saved schematic pin-to-net graph at this editor switch. Single flat root, supported stock libraries, ordinary connected pads and Default net classes. Both installed checks used the real stock netlist. Independent delivered-file validation and native PCB operations are retained from the identical routing and editor implementations.",
+    "verified_installed_files": 38
+  },
   "hosted_source_engineering_continuation": {
     "action_scope": "One Finder launch plus recorded desktop-operator actions through Save, including an unrelated title edit, findings expansion/collapse and separate destination choice. Accessibility reported an error after the real Save dialog opened; the same action is counted once. Wall times include coordination and waiting between stages. The stock transfer actions are separate.",
     "approved_nets": 3,
