@@ -97,7 +97,8 @@ def preview(board,settings=None,overrides=None,*,purpose='route',placement_origi
             inspected = project_inspection.inspect(source, gap_inspection_output)
             if inspected['status'] != 'inspection_ready' or inspected['source_hashes'] != before:
                 raise p.Rejected(inspected.get('reason', 'Finish gaps saved source inspection changed.'))
-            gaps.update(gap_plan=finish_gaps.plan(original, before, inspected['native']), native=inspected['native'])
+            gaps.update(gap_plan=finish_gaps.plan(original, before, inspected['native'], layers=effective['layers']),
+                        native=inspected['native'])
     pref.check_fresh(captured)
     if origin is not None and placement.bind_routing(placement_origin,source,effective,method=purpose)!=origin:
         raise p.Rejected('placement origin changed during preview')

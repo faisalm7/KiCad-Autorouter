@@ -666,8 +666,10 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                                                  {},inspect_resistor=local_resistor_read,local_resistor_read=True,
                                                  on_peer_terminal=peer_terminals.append)
             elif request['message'] == 'Inspect the selected net' and native_intent.NET_INFO in context['offered']:
+                from .pcb_route_worker import local_net_pad_findings
                 decision = native_intent.receive(context,request['message'],native_intent.TOOLS[native_intent.NET_INFO],
                                                  {'net':context['selection']['name']},inspect_net=inspect_net,local_net_read=True)
+                decision['facts'].extend(local_net_pad_findings(tree, decision['parameters']))
             else:
                 raise ValueError('Select a supported pad or track on the PCB, or one resistor on the schematic.')
             return publish(dict(result, provider='local', decision=decision,

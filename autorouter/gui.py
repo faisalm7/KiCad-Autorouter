@@ -187,6 +187,8 @@ def human_summary(stage, record, *, receipt_path=None, findings_receipt_path=Non
         if isinstance(layers, list): layers = ', '.join(layers)
         if gaps is not None:
             lines += ['Routing budget · ' + str(settings.get('seconds', 'not reported')) + ' s. Finish gaps keeps surrounding copper and skips extra optimization.']
+            if gaps.get('allowed_new_route_layers') == ['F.Cu']:
+                lines.append('New tracks use front copper only. Existing tracks and vias stay in place. No new vias are allowed.')
         else:
             lines += ['Settings: profile ' + str(settings.get('profile', 'not reported'))
                   + '; corrections ' + str(settings.get('adapter', 'not reported'))
@@ -691,9 +693,11 @@ class Workflow:
             if self.uses_gap_preview():
                 from . import finish_gaps, project_inspection, sexpr
                 inspected = project_inspection.check(self.workspace / 'gap-inspection/inspection.json')
+                settings = json.loads(self.settings_bytes)
                 if (inspected['source'] != str(self.board) or inspected['source_hashes'] != json.loads(self.files_json)
-                        or record.get('effective_preferences') != json.loads(self.settings_bytes)
-                        or record.get('gap_plan') != finish_gaps.plan(sexpr.read(self.board), inspected['source_hashes'], inspected['native'])
+                        or record.get('effective_preferences') != settings
+                        or record.get('gap_plan') != finish_gaps.plan(sexpr.read(self.board), inspected['source_hashes'],
+                                                                    inspected['native'], layers=settings['layers'])
                         or record.get('native') != inspected['native']):
                     raise ValueError('Finish gaps preview differs from the verified source and current controls.')
         elif stage == 'route':
@@ -1027,6 +1031,8 @@ def failed_route_detail(path, *, board=None, source_hashes=None):
                 lines.extend(reason for item in reasons[:3] if (reason := short_failure_reason(item)))
             if opens and record.get('scope') == 'selected_nets':
                 lines.append('Check the remaining nets before starting again. Include them in the selection or choose Finish gaps if you want to protect the saved routing.')
+            if opens and record.get('finish_gaps', {}).get('plan', {}).get('allowed_new_route_layers') == ['F.Cu']:
+                lines.append('Front-only routing left connections open. Inspect the listed endpoints and existing front paths in KiCad. No back tracks or new vias were authorized.')
             text = '\n'.join(lines)
         if text is None: return None
         return 'Routing refused: ' + text + '\nNo candidate accepted. Full failure receipt: ' + str(path)
@@ -2276,7 +2282,7 @@ def create_window(board='', *, source_guard=None, on_closed=None, source_note=''
                     protected = gaps['protected_routes']
                 else:
                     title = next(label for label, value in self.values['scope'] if value == settings['scope'])
-                    nets = settings['nets']
+                    nets = settings.get('nets', [])
                     protected = preview.get('protected_route_items')
                 if nets:
                     names = ', '.join(nets)
@@ -2284,6 +2290,8 @@ def create_window(board='', *, source_guard=None, on_closed=None, source_note=''
                 details += f"{settings['seconds']} s routing limit"
                 if protected is not None:
                     details += f' · {protected} existing routes protected'
+                if gaps is not None and gaps.get('allowed_new_route_layers') == ['F.Cu']:
+                    details += '\nNew tracks on front copper only · No new vias'
             self.stage_heading.SetLabel(title)
             self.stage_details.SetLabel(details)
             self.stage_heading.Show(bool(title))

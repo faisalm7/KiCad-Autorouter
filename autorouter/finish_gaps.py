@@ -64,7 +64,7 @@ def source_delivery_lines(delivery):
     return lines
 
 
-def plan(original, source_hashes, native):
+def plan(original, source_hashes, native, *, layers='source_all'):
     """Use a previously verified source check, across the entire board."""
     delivery = source_delivery(native)
     names = []
@@ -82,6 +82,10 @@ def plan(original, source_hashes, native):
             delivery['reasons'] = [str(exc)]
     result = {'policy': POLICY, 'status': status, 'nets': names, 'opens': native['opens'],
               'protected_routes': len(p.routes(original)), 'source_delivery': delivery}
+    if layers != 'source_all':
+        if layers != ['F.Cu']:
+            raise p.Rejected('Finish gaps supports all source copper or front-only new tracks.')
+        result['allowed_new_route_layers'] = ['F.Cu']
     result['binding_sha256'] = hashlib.sha256(canonical({'source': source_hashes, 'plan': result}).encode()).hexdigest()
     return result
 
@@ -92,7 +96,7 @@ def require_ready(report, expected=None):
     if report['status'] != 'ready':
         raise p.Rejected('\n'.join(source_delivery_lines(report['source_delivery'])))
     if expected is not None and report['binding_sha256'] != expected:
-        raise p.Rejected('Finish gaps preview no longer matches the saved source and missing connections. Preview again.')
+        raise p.Rejected('Finish gaps preview no longer matches the saved source, missing connections or allowed layers. Preview again.')
 
 
 def partition(directory, task, names, *, default_targets=False):
@@ -140,7 +144,8 @@ def check(directory, data, original, candidate):
                             schematic_parity=True, sandboxed=False)
     if native != data.get('source_drc'):
         raise p.Rejected('Finish gaps source finding summary differs from verified KiCad report')
-    expected = plan(original, data['source_hashes'], native)
+    layers = data.get('routing_preferences', {}).get('effective', {}).get('layers', 'source_all')
+    expected = plan(original, data['source_hashes'], native, layers=layers)
     require_ready(expected)
     task = p.routing_task(original, 'partial_completion')
     emitted, binding = partition(directory, task, expected['nets'], default_targets='default_target_transport' in data)

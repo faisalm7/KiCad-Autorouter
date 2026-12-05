@@ -2044,6 +2044,35 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertNotIn('/signal', message)
         self.assertEqual(diagnostics['refusal_code'], 'tool_not_offered')
 
+    def test_local_net_details_name_only_pads_on_the_live_selection(self):
+        from tests.test_native_pcb_route_worker import uid
+        self.select_test_net()
+        self.operation = native.NET_INFO
+        def footprint(ref, number, identity, net='/signal'):
+            return (f'(footprint "F" (property "Reference" "{ref}") '
+                    f'(pad "{number}" smd rect (uuid "{uid(identity)}") (net "{net}")))')
+
+        terminals = [footprint('J1', '2', 10), footprint('D1', '1', 11), footprint('Z9', '8', 12, '/other')]
+        def inspect(parts):
+            snapshot = self.board[:-1] + ' '.join(parts).encode() + b')'
+            _, result = self.step('inspect', 'Inspect the selected net', snapshot=snapshot)
+            self.assertEqual(result['metrics'], dict(request_count=0, cost_nano_usd=0, transport='local'))
+            self.assertIsNone(result['decision']['command'])
+            self.assertFalse(result['decision']['requires_editor_approval'])
+            self.assertEqual(set(result['decision']['parameters']), {'net','pads','segments','arcs','vias','widths'})
+            return result['decision']
+
+        observed = inspect(terminals)
+        self.assertIn('Pad labels · D1.1, J1.2', observed['facts'])
+        self.assertEqual(observed['parameters']['pads'], 2)
+        self.assertNotIn('Z9', json.dumps(observed))
+        more = [footprint('U1', str(i), 20+i) for i in range(1, 9)]
+        bounded = inspect(terminals + more + [footprint('U?', '', 31)])
+        self.assertIn('Pad labels · D1.1, J1.2, U1.1, U1.2, U1.3, U1.4, U1.5, U1.6 (+2 more)', bounded['facts'])
+        self.assertIn('1 pad has no unambiguous short label to show.', bounded['facts'])
+        self.assertEqual(bounded['parameters']['pads'], 11)
+        self.assertEqual(self.document.read_bytes(), self.board)
+
     def test_conditional_width_uses_the_same_inspected_net_and_entire_request(self):
         self.select_test_net()
         message = ('If the measured widths are uniform, repair the selected gap at the width you just measured; '

@@ -93,6 +93,22 @@ def _read(path):
         raise PreferenceError('cannot read bounded regular preferences file: ' + str(exc)) from exc
 
 
+def front_only_finish(scope, guidance, layers, profile, adapter, scoring):
+    """Recognize a settings choice. The saved router owns toolchain admission."""
+    return (scope == 'partial_completion' and guidance == 'native' and layers == ['F.Cu']
+            and profile == 'standard' and adapter == 'both' and scoring is None)
+
+
+def layer_arguments(settings):
+    """Use the profile that actually runs when binding a physical layer mask."""
+    profile = settings['profile']
+    if front_only_finish(settings['scope'], settings['guidance'], settings['layers'],
+                         profile, settings['adapter'], settings['scoring_preference']):
+        profile = 'completion-only'
+    return dict(allowed_names=settings['layers'], scope=settings['scope'],
+                engine_profile=profile, guidance_policy=settings['guidance'])
+
+
 def validate(config):
     """Validate a complete preset; selected scope additionally requires nets."""
     if type(config) is not dict or not REQUIRED <= set(config) or set(config) - (set(DEFAULTS) | {'nets'}):
@@ -128,8 +144,7 @@ def validate(config):
     if result['layers'] != 'source_all':
         from .layer_policy import validate_request
         try:
-            result['layers'] = validate_request(result['layers'], scope=result['scope'],
-                engine_profile=result['profile'], guidance_policy=result['guidance'])
+            result['layers'] = validate_request(**layer_arguments(result))
         except ValueError as exc:
             raise PreferenceError(str(exc)) from exc
     return result

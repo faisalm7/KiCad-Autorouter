@@ -146,6 +146,43 @@ int main( int argc, char** argv )
         Press( *preview, wxEVT_BUTTON );
         assert( notice->IsShown() && notice->GetLabel().Contains( "changed settings" ) && captures.size() == 3 );
         assert( std::filesystem::is_empty( session ) );
+
+        wxSetEnv( "COPPERPATH_NATIVE_OPERATION", "pcb.reference.translate" );
+        PCB_MOVE_REVIEW board( frame, [&]( const std::string& command ) -> std::optional<PCB_CAPTURE> {
+            captures.push_back( command );
+            return std::nullopt;  // A lost selection must leave the submitted wording recoverable.
+        }, []( const MOVE* ) { return true; }, {}, {}, {},
+           []( const ROUTE&, const PCB_CAPTURE&, const CHECKED_PCB& ) { return APPLY_RESULT::REFUSED; } );
+        draft = dynamic_cast<wxTextCtrl*>( wxWindow::FindWindowByName( "Message to Copperpath", &board ) );
+        send = wxWindow::FindWindowByLabel( "Send", &board );
+        ai = dynamic_cast<wxCheckBox*>( wxWindow::FindWindowByLabel( wxS( "Use controlled replies · offline test" ), &board ) );
+        assert( draft && send && ai );
+        const wxString reading = "Could you please show this net?";
+        draft->SetValue( reading );
+        Press( *send, wxEVT_BUTTON );
+        assert( draft->GetValue() == reading && captures.size() == 3 );
+        board.SetContext( "Indicator", "J1 pad 2", "/RETURN" );
+        for( bool enabled : { false, true } )
+        {
+            ai->SetValue( enabled );
+            Press( *ai, wxEVT_CHECKBOX );
+            const auto beforeRead = captures.size();
+            Press( *send, wxEVT_BUTTON );
+            assert( captures.size() == beforeRead + 1 && captures.back() == PCB_NET_INSPECTION );
+            assert( draft->GetValue() == reading );
+        }
+        ai->SetValue( false );
+        Press( *ai, wxEVT_CHECKBOX );
+        const wxString compound = "Inspect the selected net and finish gaps";
+        draft->SetValue( compound );
+        Press( *send, wxEVT_BUTTON );
+        assert( captures.back() == compound.ToStdString() );
+        draft->SetValue( "Keep this unsent draft." );
+        auto* details = wxWindow::FindWindowByLabel( "Net details", &board );
+        assert( details );
+        Press( *details, wxEVT_BUTTON );
+        assert( captures.back() == PCB_NET_INSPECTION && draft->GetValue() == "Keep this unsent draft." );
+        assert( std::filesystem::is_empty( session ) );
     }
 
     wxTheApp->OnExit();

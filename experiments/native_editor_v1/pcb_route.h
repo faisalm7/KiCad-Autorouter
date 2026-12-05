@@ -290,9 +290,30 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
     }
 }
 
-inline std::shared_ptr<KIGFX::VIEW_OVERLAY> DrawPcbRoute( KIGFX::VIEW& view, const ROUTE& route )
+inline bool VerifyRouteContacts( const CHECKED_PCB& checked, const ROUTE& route )
 {
-    if( !route.IsAdditiveCopper() )
+    using namespace PCB_ROUTE_DETAIL;
+    // The stock checker has already validated layout, rules and all unrelated findings.
+    // Only small multi-pad tasks need this extra readback of KiCad's actual airwire anchors.
+    auto before = ReadBoard( checked.before );
+    auto after = ReadBoard( checked.after );
+    auto bounded = []( const BOARD& board, size_t max ){
+        return board.Zones().empty() && board.Footprints().size() <= max
+               && board.Tracks().size() + board.GetPads().size() <= max;
+    };
+    if( !bounded( *before, 64 ) || !bounded( *after, 64 + route.segments.size() )
+        || !before->BuildConnectivity() || !after->BuildConnectivity() )
+        return false;
+    auto* oldNet = before->FindNet( wxString::FromUTF8( route.net ) );
+    auto* newNet = after->FindNet( wxString::FromUTF8( route.net ) );
+    const auto other = oldNet ? RemainingPairs( *before, *oldNet, route ) : std::nullopt;
+    return other && !other->empty() && newNet && OpenPairs( *after, *newNet, &route ) == other;
+}
+
+inline std::shared_ptr<KIGFX::VIEW_OVERLAY> DrawPcbRoute( KIGFX::VIEW& view, const ROUTE& route,
+                                                         const CHECKED_PCB* contactCheck )
+{
+    if( !route.IsAdditiveCopper() || ( contactCheck && !VerifyRouteContacts( *contactCheck, route ) ) )
         return {};
     auto overlay = view.MakeOverlay();
     overlay->SetIsFill( false );

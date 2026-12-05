@@ -117,6 +117,11 @@ def require_native_scope(*, purpose='route', scope='whole_board_unlocked_routing
     Existing 1000 advanced contracts stay intact.
     This is a capability guard, never a fallback or a validation pass.
     """
+    from .preferences import front_only_finish
+    if front_only_finish(scope, guidance, layers, profile, adapter, scoring):
+        if purpose == 'route' and c.NATIVE_VERSION == '10.0.7':
+            return  # Native gap plan, exact original copper and the front-layer mask are checked together.
+        raise Rejected('unsupported: front-only Finish gaps requires saved-project Route on KiCad 10.0.7.')
     if c.NATIVE_VERSION == '10.0.0':return
     if purpose=='improve':
         if (c.NATIVE_VERSION=='10.0.7' and scope=='whole_board_unlocked_routing'
@@ -137,6 +142,8 @@ def require_native_scope(*, purpose='route', scope='whole_board_unlocked_routing
     if (c.NATIVE_VERSION != '10.0.7' or scope not in scopes
             or guidance != 'native' or layers != 'source_all' or profile != 'standard'
             or adapter != 'both' or not score_supported):
+        if purpose == 'route' and c.NATIVE_VERSION == '10.0.7' and scope == 'partial_completion' and layers != 'source_all':
+            raise Rejected('unsupported: selected Native Finish gaps supports new front tracks with Standard, Both corrections and default via preference. Back-only routing is unavailable.')
         raise Rejected('unsupported: selected Native version permits corrected-standard whole/partial Route with default or high via cost, or fixed default-cost whole-board thermal recovery on all source layers; other combinations require separate qualification')
 
 
@@ -591,7 +598,11 @@ def preflight(board,*,task_scope=None,class_context=None,fixed_tie_nets=None):
             from . import board_floor as g
             try:g.qualify_scope(p,g.task_from_source(t))
             except (ValueError,TypeError,KeyError) as exc:reasons.append('legacy 20240108 task scope: '+str(exc))
-        try: netclass_policy(board)
+        try:
+            classes = netclass_policy(board)
+            if (classes is not None and c.NATIVE_VERSION == '10.0.7'
+                    and task_scope == ('partial_completion', 'native', ['F.Cu'])):
+                reasons.append('front-only Finish gaps currently requires the Default net class')
         except Rejected as exc: reasons.append(str(exc).removeprefix('unsupported: '))
         exclusions = settings.get('drc_exclusions')
         if exclusions:
@@ -2400,12 +2411,11 @@ def layer_contract(directory, source, effective, binding=None):
     from . import layer_policy as lp
     from .placement_clearance import read_bytes
     from .floor_route import canonical
-    arguments={'allowed_names':effective['layers'],'scope':effective['scope'],
-        'engine_profile':effective['profile'],'guidance_policy':effective['guidance']}
+    from .preferences import layer_arguments
     raw=(read_bytes(Path(source),lp.MAX_BOARD_BYTES),
          read_bytes(Path(directory)/'native.dsn',lp.MAX_DSN_BYTES),
          read_bytes(Path(directory)/'task.dsn',lp.MAX_DSN_BYTES))
-    derived=lp.bind(*raw,**arguments)
+    derived=lp.bind(*raw,**layer_arguments(effective))
     if binding is not None and canonical(binding)!=canonical(derived):
         raise Rejected('layer binding differs from captured choices and source exports')
     return {'source':Path(source),'directory':Path(directory),'effective':copy.deepcopy(effective),'binding':derived}
@@ -2414,12 +2424,12 @@ def layer_contract(directory, source, effective, binding=None):
 def audit_layer_contract(candidate, contract):
     from . import layer_policy as lp
     from .placement_clearance import read_bytes
+    from .preferences import layer_arguments
     effective=contract['effective'];directory=contract['directory']
     return lp.audit_candidate(read_bytes(contract['source'],lp.MAX_BOARD_BYTES),
         read_bytes(candidate,lp.MAX_BOARD_BYTES),read_bytes(directory/'native.dsn',lp.MAX_DSN_BYTES),
         read_bytes(directory/'task.dsn',lp.MAX_DSN_BYTES),contract['binding'],
-        allowed_names=effective['layers'],scope=effective['scope'],
-        engine_profile=effective['profile'],guidance_policy=effective['guidance'])
+        **layer_arguments(effective))
 
 
 def layer_markers(directory, data):
@@ -2602,6 +2612,10 @@ def check_preferences_record(directory, data, *, gap_partition=None):
         strict_class_targets=effective['guidance']!='native' or data.get('netclass_policy') is not None or effective['scope']=='selected_nets' or width_guard is not None or 'default_target_transport' in data or gap_partition is not None,scoring_variant=scoring)
     settings.update(outer_task_wall_budget_seconds=effective['seconds'],outer_task_cpu_budget_seconds=effective['seconds'])
     if effective['layers']!='source_all':
+        if (pref.front_only_finish(effective['scope'], effective['guidance'], effective['layers'],
+                                   effective['profile'], effective['adapter'], effective['scoring_preference'])
+                and (c.NATIVE_VERSION != '10.0.7' or gap_partition is None or 'default_target_transport' not in data)):
+            raise Rejected('Front-only Finish gaps requires the verified missing-net partition and original Default rule targets.')
         if type(data.get('layer_binding')) is not dict or type(data.get('layer_audit')) is not dict:
             raise Rejected('missing final layer binding or audit')
         contract=layer_contract(directory,data['source'],effective,data['layer_binding'])
@@ -2759,6 +2773,8 @@ def _route(source, output, seconds=120, keep_existing=False, adapter='none', eng
         raise Rejected('A verified Finish gaps preview identifier is required for this routing scope.')
     if finish and engine_profile != 'standard':
         raise Rejected('Finish gaps uses protected completion. Choose the Standard setting for this workflow.')
+    if finish and _preferences and _preferences['effective']['layers'] != 'source_all' and expected_gap_plan is None:
+        raise Rejected('Preview the missing connections and front-only routing restriction before starting Finish gaps.')
     if guidance_policy in {'board-floors-v1','placement-clearance-v1'}:
         from .floor_route import route as floor_route
         return floor_route(source,output,seconds,keep_existing,adapter,engine_profile,scoring_variant,guidance_policy=guidance_policy,preferences=_preferences)
@@ -2887,7 +2903,7 @@ def _route(source, output, seconds=120, keep_existing=False, adapter='none', eng
         report['source_drc'] = (job.drc('source-drc', snapshot, schematic_parity=True)
                                 if finish or check_fields else job.drc('source-drc', snapshot))
         if finish:
-            planned = finish_gaps.plan(original, before, report['source_drc'])
+            planned = finish_gaps.plan(original, before, report['source_drc'], layers=layers)
             report['finish_gaps'] = {'plan': planned}
             finish_gaps.require_ready(planned, expected_gap_plan)
             report['baseline'] = 'native_scoped_finish_gaps'

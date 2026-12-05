@@ -82,7 +82,8 @@ class GuiSummaryTests(unittest.TestCase):
                                    choice=None, fresh=Mock(), check_request=Mock())
             window = SimpleNamespace(**displayed_inputs(request), job=job, busy=True, flow=flow,
                 in_workspace=True, inspected=Mock(), status=Mock(), log=Mock(), findings_header=Mock(),
-                workspace_tabs=Mock(), refresh=Mock(), closing=False)
+                workspace_tabs=Mock(), refresh=Mock(), buttons={'route': Mock()}, closing=False)
+            window.buttons['route'].IsEnabled.return_value = False
             window_method('finished')(window, job, flow, 'preview', record, None)
             text = window.status.SetLabel.call_args.args[0]
             self.assertIn('KiCad found no missing connections.', text)
@@ -324,14 +325,15 @@ class GuiSummaryTests(unittest.TestCase):
 
     def test_workspace_review_collapses_settings_without_changing_approval(self):
         ready = {'preview', 'route', 'review'}
-        flow = SimpleNamespace(ready=ready, choice=None)
+        flow = SimpleNamespace(ready=ready, choice=None, records={'route': self.record()})
         window = SimpleNamespace(flow=flow, busy=False, in_workspace=True,
             private_placement_source=True, board=Mock(), output=Mock(), ack=Mock(), inspected=Mock(),
             edit_controls=[], buttons={'accept': Mock(), 'reject': Mock()}, review_settings=Mock(),
-            panel=Mock(), workspace_transcript=Mock(), workspace_progress=Mock(), FromDIP=lambda size: size,
+            panel=Mock(), stage_heading=Mock(), stage_details=Mock(), workspace_progress=Mock(),
             choices={'scope': Mock(), 'profile': Mock()}, values={'profile': [('Standard', 'standard')]},
             nets=Mock(), nets_label=Mock(), net_picker=None, workspace_render=None, findings_header=Mock(),
             layout_panel=Mock())
+        window.show_stage_summary = window_method('show_stage_summary').__get__(window)
         window.inspected.GetValue.return_value = False
         window.review_settings.GetValue.return_value = False
         window.choices['profile'].GetSelection.return_value = 0
@@ -339,7 +341,8 @@ class GuiSummaryTests(unittest.TestCase):
         refresh(window)
         window.panel.Show.assert_called_with(False)
         window.review_settings.Show.assert_called_with(True)
-        window.workspace_transcript.SetMinSize.assert_called_with((-1, 148))
+        window.stage_heading.SetLabel.assert_called_with('Review before saving')
+        self.assertIn('Read Findings before deciding.', window.stage_details.SetLabel.call_args.args[0])
         window.buttons['accept'].Enable.assert_called_with(False)
         window.review_settings.GetValue.return_value = True
         refresh(window)

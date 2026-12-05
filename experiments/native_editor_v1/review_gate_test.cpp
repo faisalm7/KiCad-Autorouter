@@ -7,6 +7,13 @@ using namespace COPPERPATH_NATIVE;
 
 int main()
 {
+    for( const char* phrase : { PCB_NET_INSPECTION, "  Inspect\tselected  net.\n", "NET DETAILS",
+                                "Could you please show this net?", "Which pads are on the selected net?" } )
+        assert( IsPcbNetInspectionRequest( phrase ) );
+    for( const char* phrase : { "", "Do not inspect the selected net.", "Inspect the selected net and finish gaps",
+                                "Inspect this net; move R1.", "Inspect this net?\nRoute it.", "Inspect /RETURN",
+                                "Show this net unless it is GND", "Move selected right by 0.25 mm" } )
+        assert( !IsPcbNetInspectionRequest( phrase ) );
 #if defined( __APPLE__ )
     const std::string sample = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
     assert( DigestMatches( "abc", sample ) );

@@ -212,6 +212,38 @@ def inspect_net(tree, selected_id, net):
                         for (layer, width), count in sorted(widths.items())])
 
 
+def local_net_pad_findings(tree, reading):
+    """Display the captured pad labels locally, without adding fields to the shared geometry result."""
+    codes = _net_codes(tree)
+    labels = set()
+    count = unnamed = 0
+    for fp in sexpr.children(tree, 'footprint'):
+        refs = [sexpr.unquote(row[2]) for row in sexpr.children(fp, 'property')
+                if len(row) >= 3 and isinstance(row[1], str) and sexpr.unquote(row[1]) == 'Reference'
+                and isinstance(row[2], str)]
+        ref = refs[0] if len(refs) == 1 else ''
+        for pad in sexpr.children(fp, 'pad'):
+            if _net_assignment(pad, codes)[0] != reading['net']:
+                continue
+            count += 1
+            number = sexpr.unquote(pad[1]) if len(pad) >= 2 and isinstance(pad[1], str) else ''
+            if re.fullmatch(r'[\w+#/-]{1,32}', ref) and re.fullmatch(r'[\w+#/-]{1,32}', number):
+                labels.add((ref, number))
+            else:
+                unnamed += 1
+    if count != reading['pads']:
+        raise REFUSE('The drawn pad count changed during local inspection. Select the net again.')
+    findings = []
+    if labels:
+        shown = sorted(labels)[:8]
+        others = len(labels) - len(shown)
+        findings.append('Pad labels · ' + ', '.join(f'{ref}.{number}' for ref, number in shown)
+                        + (f' (+{others} more)' if others else ''))
+    if unnamed:
+        findings.append(f'{unnamed} {"pad has" if unnamed == 1 else "pads have"} no unambiguous short label to show.')
+    return findings
+
+
 def _contacts(tree, ctx):
     ids = set()
     for row in _walk(tree):
@@ -653,12 +685,63 @@ def _candidate(before, ctx, objects, segments):
     return raw
 
 
-def _check_result(source, candidate, witness):
+def _same_remaining_airwires(remaining, reported, witness, segments, objects):
+    """Recognize a KiCad report that names the new trace at an original pad contact.
+
+    The editor separately compares the actual ratsnest anchor coordinates and
+    identities before preview and again at commit. The JSON position for a trace
+    is its start, which need not be the coordinate of its ratsnest anchor.
+    """
+    if len(remaining) != len(reported) or len(objects) > 64 or len(segments) < 2:
+        return False
+    terminals = {item['uuid']: item for item in witness['items']}
+    pads = [objects[uid] for uid in terminals]
+    if (len(pads) != 2 or pads[0].net != pads[1].net
+            or any(p.kind != 'pad' or len(p.points) != 1 for p in pads)):
+        return False
+    aliases = {}
+    for segment, end in ((segments[0], 'start'), (segments[-1], 'end')):
+        position = tuple(segment[end])
+        matches = [uid for uid, obj in objects.items() if obj.kind == 'pad' and obj.net == pads[0].net
+                   and segment['layer'] in obj.layers and obj.points == (position,)]
+        if len(matches) != 1 or matches[0] not in terminals:
+            return False
+        aliases[segment['uuid']] = segment, terminals[matches[0]]
+    originals = Counter(validation._canonical(row) for row in remaining)
+    for row in reported:
+        key = validation._canonical(row)
+        if originals[key]:
+            originals[key] -= 1
+            continue
+        items = list(row['items'])
+        changed = [i for i, item in enumerate(items) if item['uuid'] in aliases]
+        if len(items) != 2 or len(changed) != 1:
+            return False
+        i = changed[0]
+        segment, pad = aliases[items[i]['uuid']]
+        track = items[i]
+        if (not track['description'].startswith(f"Track [{pads[0].net}] on {segment['layer']}, length ")
+                or [_nm(str(track['pos'][axis])) for axis in ('x', 'y')] != segment['start']):
+            return False
+        items[i] = pad
+        # Only this reidentified, undirected pair may have its reported item order reversed.
+        for order in (items, items[::-1]):
+            key = validation._canonical(dict(row, items=order))
+            if originals[key]:
+                originals[key] -= 1
+                break
+        else:
+            return False
+    return not any(originals.values())
+
+
+def _check_result(source, candidate, witness, segments, objects):
     if any(source[k] != candidate[k] for k in ('included_severities', 'ignored_checks', 'schematic_parity')):
         raise REFUSE('KiCad found a change to the checks, project rules or schematic parity. No routing was applied.')
     remaining = list(source['unconnected_items'])
     remaining.remove(witness)
-    if candidate['unconnected_items'] != remaining:
+    changed_anchor = candidate['unconnected_items'] != remaining
+    if changed_anchor and not _same_remaining_airwires(remaining, candidate['unconnected_items'], witness, segments, objects):
         raise REFUSE('The route did not close exactly the selected gap while preserving all other missing connections.')
     ends = {item['uuid'] for item in witness['items']}
     old = Counter(validation._canonical(row) for row in source['violations'])
@@ -668,6 +751,7 @@ def _check_result(source, candidate, witness):
                               and len(row['items']) == 1 and row['items'][0]['uuid'] in ends)
     if new - old or old - new != allowed_removed:
         raise REFUSE('The route introduced or changed a finding outside the repaired track ends. Review this gap in KiCad.')
+    return changed_anchor
 
 
 def _rejected_path(source, result, segments, objects, net):
@@ -840,6 +924,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
 
     native = validation.observe_pcb_reports(job, project_files, board_name, before, build, cli=cli, current=current)
     segments = proposal['segments']
+    changed_anchor = False
     for role in validation.report_roles(native):
         source, candidate = (role[phase]['normalized'] for phase in ('source', 'candidate'))
         witness = proposal['witness']
@@ -860,11 +945,11 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                     error.proof = dict(summary=summary, details=_refusal_details(facts), **pins)
             raise error
         validation._check_policy(candidate, project)
-        _check_result(source, candidate, witness)
+        changed_anchor |= _check_result(source, candidate, witness, segments, objects)
     findings = validation.review_findings(native)
     n, m, warnings = native['source']['normalized']['opens'], findings['opens'], findings['warnings']
     remaining_net = sum(objects[row['items'][0]['uuid']].net == ctx['net']
-                        for row in native['candidate']['normalized']['unconnected_items'])
+                        for row in native['source']['normalized']['unconnected_items']) - 1
     if remaining_net:
         status = (f'the selected gap on {ctx["net"]} is closed. '
                   f'{remaining_net} {"gap remains" if remaining_net == 1 else "gaps remain"} on this net. Board opens')
@@ -893,4 +978,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
         findings['details'] = reason + ' The checked path goes around the existing copper.\n\n' + findings['details']
     if ctx.get('required_copper'):
         plan['required_copper'] = dict(ctx['required_copper'])
+    if changed_anchor:
+        plan['verify_contact_anchors'] = True
+        findings['details'] += ('\n\nKiCad listed the end of a new track in place of the pad it touches. '
+                                'The editor checks every remaining airwire on this net at its original contact and position.')
     return dict(before=before, candidate=proposal['candidate'], action=action, plan=plan, findings=findings, native=native)

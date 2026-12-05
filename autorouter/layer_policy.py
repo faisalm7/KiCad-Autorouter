@@ -171,7 +171,9 @@ def _route_grammar(route):
             continue
         if (type(field) is not list or not field or type(field[0]) is not str
                 or field[0] in fields or field[0] not in set(required) | {'locked'}):
-            raise ValueError('unknown, duplicate or malformed route field')
+            key = field[0] if isinstance(field, list) and field else field
+            label = key[:48] if isinstance(key, str) else 'unrecognized field'
+            raise ValueError(f'unknown, duplicate or malformed {route[0]} field: {label}')
         key = field[0]
         if key == 'locked':
             if bare_lock or field not in (['locked'], ['locked', 'yes']):

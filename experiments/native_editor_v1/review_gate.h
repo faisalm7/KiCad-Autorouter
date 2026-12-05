@@ -7,6 +7,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -92,6 +93,41 @@ inline bool IsPcbRouteRequest( const std::string& request )
 {
     const auto name = PcbCommandName( request );
     return name == "finish gaps" || name == "finish gaps on selected net" || name == "finish gaps on the selected net";
+}
+
+inline bool IsPcbNetInspectionRequest( const std::string& request )
+{
+    if( request.size() > 128 ) return false;
+    std::string words;
+    for( char c : request )
+    {
+        if( c == ' ' || c == '\t' || c == '\n' || c == '\r' )
+        {
+            if( !words.empty() && words.back() != ' ' ) words.push_back( ' ' );
+        }
+        else
+            words.push_back( c >= 'A' && c <= 'Z' ? char( c + 'a' - 'A' ) : c );
+    }
+    if( !words.empty() && words.back() == ' ' ) words.pop_back();
+    std::string_view phrase( words );
+    if( !phrase.empty() && ( phrase.back() == '.' || phrase.back() == '?' || phrase.back() == '!' ) )
+        phrase.remove_suffix( 1 );
+    if( phrase.starts_with( "can you " ) ) phrase.remove_prefix( 8 );
+    else if( phrase.starts_with( "could you " ) ) phrase.remove_prefix( 10 );
+    if( phrase.starts_with( "please " ) ) phrase.remove_prefix( 7 );
+    // Match the whole request. Additional clauses, named nets and edits need their own review.
+    for( std::string_view fixed : { "net details", "selected net details", "show net details",
+                                    "show selected net details", "show details for the selected net", "show details for this net",
+                                    "what is on the selected net", "what is on this net", "what's on this net",
+                                    "which pads are on the selected net", "which pads are on this net" } )
+        if( phrase == fixed ) return true;
+    for( std::string_view verb : { "inspect ", "describe ", "show " } )
+        if( phrase.starts_with( verb ) )
+        {
+            const auto target = phrase.substr( verb.size() );
+            return target == "selected net" || target == "the selected net" || target == "this net";
+        }
+    return false;
 }
 
 inline bool IsFootprintTransferRequest( const std::string& request )

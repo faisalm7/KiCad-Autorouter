@@ -232,7 +232,7 @@ public:
     using PREVIEW = std::function<bool( const MOVE* )>;
     using APPLY = std::function<APPLY_RESULT( const MOVE&, const PCB_CAPTURE&, const CHECKED_PCB& )>;
     using ROUTE_APPLY = std::function<APPLY_RESULT( const ROUTE&, const PCB_CAPTURE&, const CHECKED_PCB& )>;
-    using ROUTE_PREVIEW = std::function<bool( const ROUTE& )>;
+    using ROUTE_PREVIEW = std::function<bool( const ROUTE&, const CHECKED_PCB* )>;
     using CIRCUIT_APPLY = std::function<APPLY_RESULT( const INDICATOR&, const PCB_CAPTURE&, const CHECKED_PCB& )>;
     using CIRCUIT_PREVIEW = std::function<bool( const INDICATOR&, const CHECKED_PCB& )>;
     using CIRCUIT_SAVE = std::function<wxString( const PCB_CAPTURE&, const std::string&, const std::function<bool()>& )>;
@@ -1531,7 +1531,17 @@ private:
             UpdateComposer();
             return;
         }
-        if( m_transferApply && IsFootprintTransferRequest( text.ToStdString( wxConvUTF8 ) ) )
+        const auto request = text.ToStdString( wxConvUTF8 );
+        if( !IsSchematic() && IsPcbNetInspectionRequest( request ) )
+        {
+            if( !m_hasRouteSelection )
+                ShowEntryNotice( wxS( "Select one pad or straight track on a named net, then send your message again." ) );
+            else if( m_planVisible )
+                ShowEntryNotice( wxS( "Finish or cancel the current review, then send your message again." ) );
+            else
+                StartAssistant( true, nullptr, text );
+        }
+        else if( m_transferApply && IsFootprintTransferRequest( request ) )
             ReviewFootprints( true );
         else if( m_useAssistant && m_useAssistant->GetValue() ) StartAssistant();
         else Begin();
@@ -2332,7 +2342,8 @@ private:
             identity["resistor_source_sha256"] = IndicatorSourceHash( captured );
         if( !referenceSelection.empty() ) identity["reference_selection_id"] = referenceSelection;
         nlohmann::json record = { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
-                 { "identity", identity }, { "message", m_displayRequest.ToStdString( wxConvUTF8 ) },
+                 { "identity", identity }, { "message", m_phase == "inspect" && !IsSchematic()
+                                                        ? PCB_NET_INSPECTION : m_displayRequest.ToStdString( wxConvUTF8 ) },
                  { "previous", m_phase == "inspect" ? nlohmann::json( nullptr ) : m_previous },
                  { "preparation", m_phase == "send" ? m_prepared : nlohmann::json( nullptr ) } };
         if( m_model && m_phase != "inspect" )
@@ -2366,11 +2377,17 @@ private:
         return record;
     }
 
-    void StartAssistant( bool localRead = false, nlohmann::json expectedSelection = nullptr )
+    void StartAssistant( bool localRead = false, nlohmann::json expectedSelection = nullptr,
+                         const wxString& submitted = {} )
     {
         if( !m_enabled || m_pid || !IsEnabled() || ( localRead && ( ( !m_hasRouteSelection && !m_hasResistor ) || m_planVisible ) ) ) return;
-        const wxString text = localRead ? ( IsSchematic() ? wxS( "Inspect the selected resistor" )
-                                                          : wxString::FromUTF8( PCB_NET_INSPECTION ) ) : m_request->GetValue();
+        wxString text = submitted;
+        if( text.empty() )
+        {
+            text = m_request->GetValue();
+            if( localRead )
+                text = IsSchematic() ? wxS( "Inspect the selected resistor" ) : wxString::FromUTF8( PCB_NET_INSPECTION );
+        }
         if( text.find_first_not_of( wxS( " \t\n\r" ) ) == wxString::npos ) return;
         m_notice->Hide();
         m_turnOrdinaryIndicator = !localRead && HasOrdinaryIndicatorReview();
@@ -2462,6 +2479,8 @@ private:
                 return;
             }
             Dispatch( *captured, record.dump() );
+            if( m_pid && !submitted.empty() && m_request->GetValue() == submitted )
+                m_request->ChangeValue( {} );
         }
         catch( const CAPTURE_REFUSAL& e ) { RefuseTurn( wxString::FromUTF8( e.what() ) ); }
         catch( const std::exception& ) { RefuseTurn( wxS( "The current editor facts could not be captured. Check the design and try again." ) ); }
@@ -2909,7 +2928,9 @@ private:
                     Position( segment.at( "end" ) ), width.get<int>() } );
         }
         const auto summary = wxString::FromUTF8( aResult.at( "findings" ).at( "summary" ).get<std::string>() );
-        if( summary.empty() || !m_gate.Receive( m_ticket, aFresh.revision, route ) || !m_routePreview( route ) )
+        const bool checkContacts = aResult.at( "plan" ).value( "verify_contact_anchors", false );
+        if( summary.empty() || !m_gate.Receive( m_ticket, aFresh.revision, route )
+            || !m_routePreview( route, checkContacts ? &aChecked : nullptr ) )
             throw std::runtime_error( "route preview no longer matches this canvas" );
         m_checked = std::move( aChecked );
         m_planVisible = true;

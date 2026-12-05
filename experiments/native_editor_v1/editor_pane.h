@@ -86,7 +86,7 @@ public:
     // The open document remains identifiable when the canvas selection is empty.
     using READ = std::function<std::optional<SELECTION_FACTS>( wxString& )>;
     using VIEW = std::function<KIGFX::VIEW*()>;
-    using ROUTE_DRAW = std::function<std::shared_ptr<KIGFX::VIEW_OVERLAY>( KIGFX::VIEW&, const ROUTE& )>;
+    using ROUTE_DRAW = std::function<std::shared_ptr<KIGFX::VIEW_OVERLAY>( KIGFX::VIEW&, const ROUTE&, const CHECKED_PCB* )>;
     using CIRCUIT_DRAW = std::function<std::shared_ptr<KIGFX::VIEW_OVERLAY>( KIGFX::VIEW&, const INDICATOR&, const CHECKED_PCB& )>;
     using TRANSFER_DRAW = std::function<std::shared_ptr<KIGFX::VIEW_OVERLAY>( KIGFX::VIEW&, const PCB_CAPTURE&,
                                               const CHECKED_PCB&, const nlohmann::json&, BOX2I* )>;
@@ -205,7 +205,7 @@ public:
             m_move = new PCB_MOVE_REVIEW( *this, std::move( aCapture ),
                     [this]( const MOVE* aMove ){ return ShowMove( aMove ); }, std::move( aApply ),
                     aFieldCommand, std::move( aSaveCopy ), std::move( aRouteApply ),
-                    [this, draw = std::move( aRouteDraw )]( const ROUTE& route ){
+                    [this, draw = std::move( aRouteDraw )]( const ROUTE& route, const CHECKED_PCB* contactCheck ){
                         wxString document;
                         const auto selection = m_read( document );
                         auto* view = m_view();
@@ -213,7 +213,7 @@ public:
                             || !selection->SameTarget( *m_current ) || selection->document != m_document
                             || selection->identity.ToStdString() != route.selection )
                             return false;
-                        m_proposal = draw( *view, route );
+                        m_proposal = draw( *view, route, contactCheck );
                         m_highlightView = view;
                         m_canvas.Refresh();
                         return bool( m_proposal );

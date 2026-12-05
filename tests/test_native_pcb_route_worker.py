@@ -33,6 +33,31 @@ def pair(n, m, a=(1, 1), b=(4, 1)):
         dict(uuid=uid(m), description='Copper item', pos=dict(x=b[0], y=b[1]))])
 
 
+class TerminalReportTest(unittest.TestCase):
+    def test_only_the_reviewed_track_contact_can_stand_for_the_same_pad(self):
+        witness = pair(1, 2)
+        unchanged = pair(2, 3, (4, 1), (6, 2))
+        objects = {uid(i): route.Contact('pad', '/signal', uid(20+i), frozenset({'F.Cu'}),
+                                         (tuple(point(*xy)),), None, None, None)
+                   for i, xy in ((1, (1, 1)), (2, (4, 1)), (3, (6, 2)))}
+        segments = [dict(uuid=uid(9), layer='F.Cu', start=point(1, 1), end=point(3, 2)),
+                    dict(uuid=uid(10), layer='F.Cu', start=point(3, 2), end=point(4, 1))]
+        track = dict(uuid=uid(10), description='Track [/signal] on F.Cu, length 1.4142 mm',
+                     pos=dict(x=3, y=2))
+        reported = dict(unchanged, items=[unchanged['items'][1], track])
+
+        def matches(row):
+            return route._same_remaining_airwires([unchanged], [row], witness, segments, objects)
+
+        self.assertTrue(matches(reported))
+        self.assertFalse(matches(dict(reported, severity='warning')))
+        self.assertFalse(matches(dict(reported, items=[witness['items'][0], track])))
+        self.assertFalse(matches(dict(reported, items=[unchanged['items'][1], dict(track, uuid=uid(30))])))
+        self.assertFalse(matches(dict(reported, items=[unchanged['items'][1], dict(track, pos=dict(x=4, y=1))])))
+        objects[uid(4)] = objects[uid(2)]
+        self.assertFalse(matches(reported))
+
+
 def finding(n, kind='track_dangling', a=(1, 1)):
     return dict(type=kind, description='Native warning', severity='warning', items=[
         dict(uuid=uid(n), description='Item', pos=dict(x=a[0], y=a[1]))])
