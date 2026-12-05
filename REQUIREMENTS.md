@@ -2,6 +2,8 @@
 
 ## Provider independence in the native pane
 
+**Select a model by verified workflow completion.** The closed synthetic screen accounted for 16 live attempts and admitted no profile to a hosted editor demonstration. For an indicator request, a verified preview must use the reviewed resource inside the active installation. For missing requirements, the retained evidence must show the actual focused question, grounded known values and absence of a command. Stored decisions now support these checks. Live revision, explicit native application, Undo/Redo and independent saved readback together remain an open hosted requirement. [Frozen selection](evidence/native-provider-002-hosted-outcome.json) · [Local corrections](evidence/native-provider-002-poststudy-readback.json)
+
 **Private credentials.** Keep recognizable provider keys out of ordinary and AI conversation history, geometry commands and jobs. Native widget checks cover both send modes, move distance, editable draft recovery and the reopen instruction after rules change. The next normal signed installation still needs a visual check. [Evidence](evidence/native-request-entry-001.json)
 
 **Recover from an unusable paid reply.** Keep the attempted turn and its accounting. Offer a relevant local control only while its design context is current. The Responses and Messages workers have reached the same safe recovery with controlled replies, including a missing tool and a valid tool outside the current selection. The next signed installation still needs an on-screen check. [Worker and native message checks](evidence/native-provider-reply-recovery-001.json)

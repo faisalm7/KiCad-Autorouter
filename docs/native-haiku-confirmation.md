@@ -1,0 +1,15 @@
+# Native provider comparison outcome and proposed confirmation
+
+## Closed study
+
+The 16 attempted decisions cost $0.0472949 in total and finished in 65.15 seconds. Both full Claude profiles verified four of six workflows against the original selector. Haiku was the least expensive full profile served, and Sonnet returned its checked gap preview sooner. Opus verified one of two difficult workflows. The OpenAI catalog lookup returned HTTP 403, so there is no Sol quality measurement from this comparison. None qualified for the two editor requests. The signed edition can already deliver the same circuit with ordinary controls or a controlled reply. [Original outcomes and timings](../evidence/native-provider-002-hosted-outcome.json) · [Installed engineering evidence](../evidence/native-provider-002-installed-revision.json)
+
+A post-study check found that the fixture adapter supplied the checkout copy of the reviewed circuit block. The independent scorer also needed the pending clarification reason that the compact recorder omitted. The repaired path verified a real saved initial decision and a controlled revision. Both original clarification decisions reproduced the focused question. The original selector still yields the same result. [Local diagnosis](../evidence/native-provider-002-poststudy-readback.json)
+
+## Proposed Haiku confirmation
+
+Only Anthropic `claude-haiku-5-5` with adaptive thinking and medium effort is proposed for a separately authorized confirmation. It was the least expensive served full profile and every original Haiku tool decision matched the requested intent. Its live response to the current revision remains unknown. This tests recovery on exposed fixtures, with the same editor edition, six workflows, eight decision packets, oracle and time limits. Original study scores remain published.
+
+All eight decisions, all six workflows and all three fresh design previews must pass the existing semantic, engineering, approval and latency requirements. No unnecessary question or unauthorized change is allowed. Only a full pass permits the two live turns in the installed schematic pane described above. Record the actual model, checked preview, separate user approval, native Undo/Redo, unrelated edit, separate saved output, independent stock readback and total task time. Stop on an access refusal, ambiguous billing or loss of required resources. No retries, substitute model or transfer of another allowance.
+
+The provider would receive the owned synthetic requests, tool definitions and compact fixture facts. One read-only lookup may confirm access to the exact model. The proposal allows up to ten new inference attempts, each capped at 8,192 input and 2,048 output tokens including thinking. At the recorded conservative cap of $0.00292864 per attempt, the maximum for all ten is $0.02928640. The requested ceiling is **$0.03 total new spending**. Dispatch requires the separate owner decision, matching frozen source and packets, current compatible rates, existing resource checks and private entry through the masked control.

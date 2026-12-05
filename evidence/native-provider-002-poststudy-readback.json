@@ -1,0 +1,96 @@
+{
+  "clarification_failure": "Both live full profiles invoked the indicator tool with the supply and no invented current. The compact record omitted the actual pending reason. The independent selector could not validate either clarification.",
+  "clarification_replay": {
+    "actual_recorded_profiles": [
+      "claude-haiku-5-5",
+      "claude-sonnet-5-5"
+    ],
+    "created_design_work": false,
+    "unchanged_context": true,
+    "witness": {
+      "command": null,
+      "conversation": {
+        "pending_reason": "current_limit"
+      },
+      "operation": "schematic.indicator.insert",
+      "parameters": {},
+      "requirements": {
+        "max_mv": 5200,
+        "min_mv": 4800
+      },
+      "requires_editor_approval": true,
+      "status": "clarification",
+      "summary": "What is the maximum steady-state LED current?"
+    }
+  },
+  "edition_sha256": "ae756614e6ef85ea70f8b80707498a506fa0c2f7ba4dc34eb6925cc4063ff88a",
+  "evidence_limits": "Only the initial tool choices and previous clarification decisions were live. The revised current came from a controlled input. Both fresh preview checks ran on the signed edition. No editor change, new human observation, external request or new hosted delivery took place during this readback.",
+  "frozen_result": {
+    "attempts": 16,
+    "eligible": [],
+    "identical": true,
+    "known_cost_nano_usd": 47294900,
+    "new_calls": 0,
+    "original_result_sha256": "d96b7e6931f23fe927df29b2d3da900e6ad9642d19032590d4aec4ccf5979b90"
+  },
+  "initial_replay": {
+    "actual_recorded_profiles": [
+      "claude-haiku-5-5",
+      "claude-sonnet-5-5",
+      "claude-opus-5-5"
+    ],
+    "distinct_native_initial_previews": 1,
+    "matching_frozen_revision_packet_count": 3,
+    "normalized": {
+      "max_mv": 5250,
+      "max_ua": 2000,
+      "min_mv": 4750
+    }
+  },
+  "kind": "post-study local diagnosis",
+  "poststudy_model_cost_nano_usd": 0,
+  "poststudy_provider_attempts": 0,
+  "preview_failure": "The comparison adapter passed the checkout copy of the reviewed schematic block. Its bytes matched the installed block. The installed checker correctly required its own package path. The adapter now uses that path and checks its identity before dispatch.",
+  "previews": {
+    "controlled-revision": {
+      "candidate_sha256": "10f73e4352894b08c54b1e08e684ed1001f3fab7c57de57752ae97eb3e110b70",
+      "candidate_terminals": 6,
+      "erc_errors": 0,
+      "erc_exclusions": 0,
+      "erc_warnings": 0,
+      "ignored_erc_checks": 4,
+      "native_report_sha256": "57451625304484541a5c8756c648fcf74f450d7479feb55032fac71baeea6df5",
+      "operation": "schematic.indicator.insert",
+      "requires_editor_approval": true,
+      "resistance_ohms": 3300,
+      "seconds": 3.1147,
+      "source_terminals": 0,
+      "status": "checked_preview",
+      "worst_current_ua": 1607
+    },
+    "received-initial": {
+      "candidate_sha256": "d24ed568e0890e75728d658482d4da41a12dccbca44e5abda9b3d88074b104c0",
+      "candidate_terminals": 6,
+      "erc_errors": 0,
+      "erc_exclusions": 0,
+      "erc_warnings": 0,
+      "ignored_erc_checks": 4,
+      "native_report_sha256": "481b730c2fec0f14241a44d5ff88015cf19bd71c332db21435e0a74fb580a83b",
+      "operation": "schematic.indicator.insert",
+      "requires_editor_approval": true,
+      "resistance_ohms": 2700,
+      "seconds": 4.0294,
+      "source_terminals": 0,
+      "status": "checked_preview",
+      "worst_current_ua": 1965
+    }
+  },
+  "private_receipt_sha256": {
+    "clarification-readback.json": "9ddd4b8364c9b0770979bb3d53afd1b853b3678f41a440b34bf4322450a4ad59",
+    "frozen-selector-readback.json": "354b8d43ede0f09ffd4b96bf0c9c887174e3b4aad29bb1ee171c82ff50c52dbd",
+    "preview-readback.json": "7b2713aaee08ad63b4aaf302bb799e253a90abd830235d4a6a67c54aed93826a",
+    "scope.json": "99b17360a7b78784af622975aec571ce2dce15eb7c2477aeed799ae811db4d71"
+  },
+  "source_and_permissions": "The source hashes matched before and after both native checks. Each preview kept explicit editor approval. A byte-identical block at the wrong location refused before dispatch.",
+  "study": "native-provider-evaluation-002"
+}

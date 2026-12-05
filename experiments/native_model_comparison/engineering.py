@@ -9,6 +9,8 @@ from experiments.native_editor_v1 import schematic_indicator as indicator
 
 ROOT = Path(__file__).resolve().parents[2]
 BLOCK = ROOT / 'examples/indicator-design-block/Copperpath.kicad_blocks/DC_Indicator.kicad_block/DC_Indicator.kicad_sch'
+# The reference fixture and the resource owned by the loaded checker can live in different installations.
+INSTALLED_BLOCK = installed_worker.ROOT / installed_worker.BLOCK_MEMBER
 LANE = ROOT / '.runs/quality-experiment.lock'
 
 
@@ -109,7 +111,7 @@ class Checks:
         write(job / 'request.json', request)
         for name in ('snapshot.kicad_sch', 'proposed.kicad_sch'):
             (job / name).write_bytes((source / name).read_bytes())
-        pin = indicator.check_indicator(job, {'saved_sha256': ctx['saved_sha256']}, document, self.cli, LANE, BLOCK)
+        pin = indicator.check_indicator(job, {'saved_sha256': ctx['saved_sha256']}, document, self.cli, LANE, INSTALLED_BLOCK)
         if digest((job / 'checked-result.json').read_bytes()) != pin:
             raise ValueError('The fresh preview changed.')
         result = read(job / 'checked-result.json')

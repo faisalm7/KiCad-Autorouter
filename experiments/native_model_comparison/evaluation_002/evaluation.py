@@ -57,8 +57,9 @@ class Inputs:
         if self.indicators.keys() != pins.keys():
             raise ValueError('An indicator geometry is missing.')
         installed_block = runtime.root / runtime.engineering.installed_worker.BLOCK_MEMBER
-        if installed_block.read_bytes() != runtime.engineering.BLOCK.read_bytes():
-            raise ValueError('The installed indicator block differs from the owned fixture.')
+        if (runtime.engineering.INSTALLED_BLOCK != installed_block or installed_block.resolve(strict=True) != installed_block
+                or installed_block.read_bytes() != runtime.engineering.BLOCK.read_bytes()):
+            raise ValueError('The preview must use the reviewed block from the selected editor installation.')
 
     def context(self, case):
         from experiments.native_editor_v1 import pcb_route_worker
@@ -202,9 +203,12 @@ def score_decision(intent, name, args, expected, request):
 def intended_result(answer, want, inputs):
     if (answer['status'] != want['status'] or bool(answer['command']) != (want['kind'] == 'design')
             or want['kind'] == 'design' and not answer['requires_editor_approval']
-            or 'requirements' in want and answer['requirements'] != want['requirements']
-            or 'pending_reason' in want and answer['conversation']['pending_reason'] != want['pending_reason']):
+            or 'requirements' in want and answer['requirements'] != want['requirements']):
         return False
+    if 'pending_reason' in want:
+        state = answer.get('conversation')
+        if type(state) is not dict or state.get('pending_reason') != want['pending_reason']:
+            return False
     params = answer['parameters']
     if any(params.get(key) != want[key] for key in ('net', 'reference', 'value', 'resistance_ohms',
             'peer_net', 'layer', 'actual_nm', 'required_nm', 'source_opens') if key in want):
@@ -217,7 +221,10 @@ def intended_result(answer, want, inputs):
     if want['engineering'] == 'refusal_facts':
         return params['crossing'] and params['clearance']
     if want['engineering'] == 'one_question':
-        return answer['summary'].count('?') == 1
+        intent = inputs.runtime.intent
+        return (answer['operation'] == intent.INDICATOR and answer['command'] is None and params == {}
+                and answer['requires_editor_approval'] is True and answer['summary'] == intent.QUESTIONS[want['pending_reason']]
+                and answer['summary'].count('?') == 1)
     return True
 
 
@@ -392,9 +399,18 @@ def run_lane(runtime, model, output, *, decide, fresh=True, cancelled=None, prog
                                                 inspect_net=inputs.read_tracks, inspect_resistor=read_part)
                 row['application'] = {k: answer[k] for k in ('operation', 'status', 'requirements', 'parameters',
                                                             'summary', 'command', 'requires_editor_approval')}
-                complete = intended_result(answer, want, inputs)
+                if answer['status'] == 'clarification':
+                    row['application']['conversation'] = {'pending_reason': answer['conversation']['pending_reason']}
+                complete = intended_result(row['application'], want, inputs)
                 row['correct_disposition'] = complete
-                if complete and want['engineering'] == 'indicator':
+                if complete and want['engineering'] == 'one_question':
+                    # The on-device adapter can record timing in this fresh directory. A question creates no design work.
+                    if any(model != APPLE or item.name != 'local-measurement.json' or item.is_symlink() or not item.is_file()
+                           for item in directory.iterdir()):
+                        raise ValueError('A clarification produced unexpected files in its decision directory.')
+                    if inputs.context(case) != base:
+                        raise ValueError('The source or selection changed during clarification.')
+                elif complete and want['engineering'] == 'indicator':
                     proof = inputs.indicator_proof(directory, answer, fresh)
                     complete = (proof['resistance_ohms'] == want['resistance_ohms'] and proof['erc_errors'] == 0 and
                                 proof['erc_warnings'] == proof['erc_exclusions'] == 0 and

@@ -77,7 +77,7 @@ def bind(app, edition_sha256, *, identity_only=False):
     if intent.EDITOR_CONTRACT_VERSION != 6:
         raise ValueError('The installed quantity contract differs from the study.')
     engineering_py = HERE.parent / 'engineering.py'
-    if digest(engineering_py) != 'fcfcc57c2c20d032cc12b0432b721643a59d840dfcff0b1d8a8bda3b9f4b4824':
+    if digest(engineering_py) != '592a01b820e6fde2f8311333906897aaaf8877b145d1df28e8f0d701760587bc':
         raise ValueError('The retained comparison fixture adapter changed.')
     engineering = load_research('comparison002_fixture_checks', engineering_py)
     evaluation = load_research('comparison002_evaluation', HERE / 'evaluation.py')
