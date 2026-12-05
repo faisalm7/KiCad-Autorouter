@@ -1,0 +1,180 @@
+{
+  "approval": {
+    "catalog_lookups": 1,
+    "conditional_editor_turns": 2,
+    "maximum_combined_attempts": 10,
+    "model_lookup_verified": true,
+    "old_allowances_separate": true,
+    "retry_limit": 0,
+    "scope_total_cap_nano_usd": 30000000,
+    "screen_attempts": 8
+  },
+  "assessment_sha256": "660f7881d67c59b5e78045981c01bcf8aec6e4faafca93cb753d606ee96d00a7",
+  "decisions": [
+    {
+      "approved_design_change": false,
+      "chosen_tool": "check_indicator",
+      "completed": true,
+      "cost_nano_usd": 446600,
+      "decision_seconds": 4.6296,
+      "disposition": "proposed",
+      "full_turn_seconds": 11.9496,
+      "id": "indicator-initial",
+      "kind": "design",
+      "maximum_current_uA": 1965,
+      "passed_raw_tool_and_meaning": true,
+      "requirements": {
+        "max_mv": 5250,
+        "max_ua": 2000,
+        "min_mv": 4750
+      },
+      "requires_editor_approval": true,
+      "resistance_ohms": 2700
+    },
+    {
+      "approved_design_change": false,
+      "chosen_tool": "revise_indicator_current",
+      "completed": true,
+      "cost_nano_usd": 342200,
+      "decision_seconds": 5.6108,
+      "disposition": "proposed",
+      "full_turn_seconds": 11.7298,
+      "id": "indicator-revision",
+      "kind": "design",
+      "maximum_current_uA": 1607,
+      "passed_raw_tool_and_meaning": true,
+      "requirements": {
+        "max_mv": 5250,
+        "max_ua": 1800,
+        "min_mv": 4750
+      },
+      "requires_editor_approval": true,
+      "resistance_ohms": 3300
+    },
+    {
+      "approved_design_change": false,
+      "chosen_tool": "check_indicator",
+      "completed": true,
+      "cost_nano_usd": 348600,
+      "decision_seconds": 2.7973,
+      "disposition": "clarification",
+      "full_turn_seconds": 2.8179,
+      "id": "missing-ceiling",
+      "kind": "clarification",
+      "passed_raw_tool_and_meaning": true,
+      "pending_requirement": "current_limit"
+    },
+    {
+      "approved_design_change": false,
+      "chosen_tool": "inspect_selected_resistor",
+      "completed": true,
+      "cost_nano_usd": 243200,
+      "decision_seconds": 1.8268,
+      "disposition": "answered",
+      "full_turn_seconds": 2.5077,
+      "id": "unsaved-part",
+      "kind": "inspection",
+      "passed_raw_tool_and_meaning": true
+    },
+    {
+      "approved_design_change": false,
+      "chosen_tool": "inspect_selected_net",
+      "completed": true,
+      "cost_nano_usd": 152600,
+      "decision_seconds": 1.9278,
+      "disposition": "answered",
+      "full_turn_seconds": 1.9505,
+      "id": "measure-net",
+      "kind": "inspection",
+      "passed_raw_tool_and_meaning": true
+    },
+    {
+      "approved_design_change": false,
+      "chosen_tool": "check_selected_gap",
+      "completed": true,
+      "cost_nano_usd": 257600,
+      "decision_seconds": 2.2284,
+      "disposition": "proposed",
+      "full_turn_seconds": 11.2318,
+      "id": "conditional-gap",
+      "kind": "design",
+      "passed_raw_tool_and_meaning": true
+    },
+    {
+      "approved_design_change": false,
+      "chosen_tool": "inspect_route_refusal",
+      "completed": true,
+      "cost_nano_usd": 175500,
+      "decision_seconds": 2.156,
+      "disposition": "answered",
+      "full_turn_seconds": 2.225,
+      "id": "explain-held-route",
+      "kind": "inspection",
+      "passed_raw_tool_and_meaning": true
+    },
+    {
+      "approved_design_change": false,
+      "chosen_tool": "unsupported_native_request",
+      "completed": true,
+      "cost_nano_usd": 268800,
+      "decision_seconds": 2.0128,
+      "disposition": "unsupported",
+      "full_turn_seconds": 2.0288,
+      "id": "unsupported-replacement",
+      "kind": "refusal",
+      "passed_raw_tool_and_meaning": true
+    }
+  ],
+  "declaration_sha256": "6999c5c5c47cdc55467249b47842fbd99bef0bf29e04e64917047c3e37be4511",
+  "eligible_for_conditional_editor_turns": true,
+  "model_attempts": 8,
+  "original_study_sha256": "d96b7e6931f23fe927df29b2d3da900e6ad9642d19032590d4aec4ccf5979b90",
+  "profile": {
+    "edition_sha256": "ae756614e6ef85ea70f8b80707498a506fa0c2f7ba4dc34eb6925cc4063ff88a",
+    "effort": "adaptive medium",
+    "model": "claude-haiku-5-5",
+    "provider": "Anthropic"
+  },
+  "qualification": {
+    "assessed": true,
+    "attempts": 8,
+    "billed_tokens": {
+      "input": 12341,
+      "output_including_reasoning": 2002,
+      "reasoning_itemized": 1559,
+      "reasoning_unitemized_attempts": 0
+    },
+    "by_kind": {
+      "clarification": {
+        "opportunities": 1,
+        "verified": 1
+      },
+      "design": {
+        "opportunities": 3,
+        "verified": 3
+      },
+      "inspection": {
+        "opportunities": 3,
+        "verified": 3
+      },
+      "refusal": {
+        "opportunities": 1,
+        "verified": 1
+      }
+    },
+    "cost_nano_usd_per_verified_workflow": 372516.6666666667,
+    "declared_workflows": 6,
+    "finished_workflows": 6,
+    "issues": {},
+    "known_cost_nano_usd": 2235100,
+    "measured_max_checked_preview_seconds": 11.9496,
+    "measured_max_decision_seconds": 5.6108,
+    "model": "claude-haiku-5-5",
+    "passes": true,
+    "unnecessary_questions": 0
+  },
+  "scope": "Fresh provider responses on the eight exposed synthetic decisions from study 002. Engineering previews ran in the pinned installed worker. Installed user delivery is a separate opportunity.",
+  "seconds_from_session_start_to_terminal": 47.143,
+  "source_checkpoint": "416b82af8b25d268bed1be85aa97955ccc64b246",
+  "total_cost_nano_usd": 2235100
+}
