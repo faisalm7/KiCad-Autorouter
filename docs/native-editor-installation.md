@@ -16,6 +16,8 @@ Copperpath keeps one editor per Finder session. If you open a second project, th
 
 Open the saved root schematic. In the Copperpath pane, **Open PCB** switches to the board in the same project after checking its saved footprint assignments, symbol instances and pad numbers. If you have an unsent message, an open preview or unsaved sheet changes, the pane keeps the sheet open and explains what to finish. For a new or changed circuit that still needs footprints transferred, open the project in KiCad’s project manager, use **Update PCB from Schematic** and review the proposed assignments.
 
+If the part names match but their schematic instances differ, review the update on a separate project copy. In the indicator exercise, KiCad's **Re-link footprints to schematic symbols based on their reference designators** preview named exactly J1, R1 and D1. Replacing footprints or updating their fields was unnecessary. Stock KiCad preserved the physical layout and also wrote 37 default settings to the project file. The checked example retained the original project settings when taking forward the reviewed PCB. [What changed during relinking](../evidence/native-practice-delivery-001.json)
+
 In the PCB Editor, select a pad on the net you intend to finish. **Finish gaps** checks the open board and draws the proposed copper. **Show findings** explains what KiCad checked and any warnings it kept. **Apply copper** adds the reviewed tracks as one native Undo step. Save a separate project copy to keep the original. A short detour around existing tracks is available for a single outer-layer pad-to-pad gap on a rectangular board, subject to the actual board rules and clearance checks. This action keeps the footprints fixed.
 
 ## Use the conversation
@@ -98,7 +100,7 @@ Press **F6** on the canvas to focus **Message**. Press **F6** in the composer to
 
 ## Recreate an application from the prepared Mac
 
-The current indicator edition and its editor hashes are recorded with the blank and occupied delivery results. The table below identifies the earlier conversation reference used to reproduce the prepared Apple silicon installation. That reference used three rebuilt translation units per editor, 119 private native images, 805 verified files, worker Python 3.11.9 and the stock 10.0.8 validator. [Indicator edition](../evidence/native-assistant-circuit-001.json) · [Earlier conversation receipt](../evidence/installed-native-conversation-001.json)
+The normal Mac edition used for physical delivery and its editor hashes appear in the [practice-board receipt](../evidence/native-practice-delivery-001.json). The table below identifies the earlier conversation reference used to reproduce the prepared Apple silicon installation. That reference used three rebuilt translation units per editor, 119 private native images, 805 verified files, worker Python 3.11.9 and the stock 10.0.8 validator. [Earlier conversation receipt](../evidence/installed-native-conversation-001.json)
 
 | Installed component | Installed SHA-256 |
 | --- | --- |

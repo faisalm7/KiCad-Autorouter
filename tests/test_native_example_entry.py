@@ -11,15 +11,23 @@ from experiments.native_editor_v1 import native_examples as examples
 
 
 class NativeExampleEntry(unittest.TestCase):
-    def test_saved_pcb_handoff_checks_instance_library_value_and_pad_mapping(self):
+    @patch('experiments.native_editor_v1.installed_entry._saved_pad_nets')
+    def test_saved_pcb_handoff_checks_instance_library_value_and_pad_mapping(self, read_nets):
         from autorouter import sexpr
         from experiments.native_editor_v1 import installed_entry as entry
         sheet = (Path(__file__).resolve().parents[1] / 'examples/owned-placement-routing/source'
                  / 'owned-placement-ordinary.kicad_sch')
         files = entry.worker.schematic_files(sheet)
         board = sheet.with_suffix('.kicad_pcb').name
-        self.assertEqual(entry.pcb_handoff(sheet, files), 'available')
-        self.assertIsNone(entry.pcb_handoff(sheet, {k: v for k, v in files.items() if k != board}))
+        work = Path('unused-handoff-work')
+        native_nets = {'ROUTE_A': {('J1', '1'), ('J2', '1')}, 'ROUTE_B': {('J1', '2'), ('J2', '2')},
+                       'KEEP': {('J3', '1'), ('J4', '1')}, 'GND': {('J5', '1'), ('J6', '1')}}
+        terminals = set.union(*native_nets.values())
+        read_nets.return_value = native_nets, terminals
+        self.assertEqual(entry.pcb_handoff(sheet, files, work), 'available')
+        read_nets.assert_called_once()
+        read_nets.reset_mock()
+        self.assertIsNone(entry.pcb_handoff(sheet, {k: v for k, v in files.items() if k != board}, work))
         for mismatch in ('symbol instance', 'footprint identifier', 'value', 'pad'):
             with self.subTest(mismatch=mismatch):
                 tree = sexpr.parse(files[board].decode())
@@ -33,7 +41,18 @@ class NativeExampleEntry(unittest.TestCase):
                 else:
                     sexpr.children(fp, 'pad')[0][1] = '"999"'
                 changed = dict(files, **{board: sexpr.dump(tree).encode()})
-                self.assertNotIn(entry.pcb_handoff(sheet, changed), (None, 'available'))
+                self.assertNotIn(entry.pcb_handoff(sheet, changed, work), (None, 'available'))
+        read_nets.assert_not_called()
+        tree = sexpr.parse(files[board].decode())
+        connector = next(fp for fp in sexpr.children(tree, 'footprint')
+                         if any(p[1:3] == ['"Reference"', '"J1"'] for p in sexpr.children(fp, 'property')))
+        first, second = [sexpr.one(p, 'net') for p in sexpr.children(connector, 'pad')]
+        first[1:], second[1:] = second[1:], first[1:]
+        changed = dict(files, **{board: sexpr.dump(tree).encode()})
+        self.assertIn('J1 pin 1 is on ROUTE_A in the saved schematic. Its PCB pad is on ROUTE_B.',
+                      entry.pcb_handoff(sheet, changed, work))
+        read_nets.side_effect = ValueError('Native netlist unavailable')
+        self.assertIn('could not verify all connections', entry.pcb_handoff(sheet, files, work))
 
     def test_recording_sheet_state_requires_an_isolated_saved_schematic(self):
         from experiments.native_editor_v1 import installed_entry as entry

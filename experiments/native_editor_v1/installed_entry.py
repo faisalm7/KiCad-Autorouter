@@ -261,19 +261,41 @@ def project_document(path):
     return board
 
 
-def pcb_handoff(sheet, source):
-    """Offer the saved board only when its footprint instances and library pads match this root sheet."""
+def _saved_pad_nets(sheet, source, work, instances, symbols):
+    from experiments.native_editor_v1 import schematic_check_worker as checker, schematic_indicator as indicator
+
+    cli = CONTENTS / 'Resources/Validation/KiCad.app/Contents/MacOS/kicad-cli'
+    tools = checker.signed_tools(cli)
+
+    def current():
+        if worker.schematic_files(sheet) != source:
+            raise ValueError('The saved sheet or project changed during the connection check.')
+
+    def read_netlist(staged_sheet, report):
+        tree = indicator.fields._tree(report, 'saved schematic netlist', 'export')
+        return indicator.hierarchy._netlist(tree, symbols, instances, str(staged_sheet), '10.0.8')
+
+    checked = checker._native(work, source, source[sheet.name], None, current, cli=cli,
+                              installed_profile=True, sheet_name=sheet.name, read_source_netlist=read_netlist)
+    if checker.tool_identity(cli) != tools:
+        raise ValueError('The stock KiCad checker changed during the connection check.')
+    current()
+    return checked['source']['observation']
+
+
+def pcb_handoff(sheet, source, work):
+    """Check saved symbol instances, footprint and pad identities, and the actual schematic connections."""
     from experiments.native_editor_v1 import schematic_indicator as indicator
     board = sheet.with_suffix('.kicad_pcb')
     if board.name not in source:
         return None
     try:
-        _, _, symbols = indicator._sheet_components(source[sheet.name], sheet)
+        _, instances, symbols = indicator._sheet_components(source[sheet.name], sheet)
         sheet_tree = indicator.fields._tree(source[sheet.name], 'saved schematic', 'kicad_sch')
         values = {indicator.object_id(part): indicator.fields._properties(part).get('Value')
                   for part in indicator.sexpr.children(sheet_tree, 'symbol')}
         tree = indicator.fields._tree(source[board.name], 'saved PCB', 'kicad_pcb')
-        _, _, extra_pads = indicator.hierarchy._board(tree, symbols)
+        board_nets, board_pins, extra_pads = indicator.hierarchy._board(tree, symbols)
         if extra_pads:
             return 'This PCB contains additional pads. Review their assignments in KiCad before switching.'
         for fp in indicator.sexpr.children(tree, 'footprint'):
@@ -285,6 +307,26 @@ def pcb_handoff(sheet, source):
     except (ValueError, KeyError, TypeError, IndexError):
         return ('Copperpath could not verify this board against the saved symbol instances and pads. '
                 'Use Update PCB from Schematic in KiCad’s project manager and review the assignments.')
+    try:
+        sheet_nets, sheet_pins = _saved_pad_nets(sheet, source, work, instances, symbols)
+    except (ValueError, OSError, KeyError, TypeError, IndexError, subprocess.SubprocessError) as error:
+        if isinstance(error, subprocess.TimeoutExpired) or str(error) in (
+                'The schematic check exceeded its wall-time budget.',
+                'source-netlist did not complete within its validation limits (timeout).'):
+            return 'The saved connection check timed out. Keep the sheet open or reopen it to try the check again.'
+        return ('KiCad could not verify all connections on this saved sheet within the supported checks. '
+                'Inspect the saved sheet and reopen it to check again.')
+    if sheet_pins != board_pins:
+        return 'The PCB pad numbers differ from the schematic pins. Review the assignments in Update PCB from Schematic.'
+    if sheet_nets != board_nets:
+        pcb_by_pin = {pin: net for net, pins in board_nets.items() for pin in pins}
+        for net, pins in sorted(sheet_nets.items()):
+            for ref, pin in sorted(pins):
+                pcb_net = pcb_by_pin.get((ref, pin))
+                if pcb_net is not None and pcb_net != net:
+                    return (f'{ref} pin {pin} is on {net} in the saved schematic. Its PCB pad is on {pcb_net}. '
+                            'Review the assignments in Update PCB from Schematic.')
+        return 'The PCB and saved schematic have different connections. Review them in Update PCB from Schematic.'
     return 'available'
 
 
@@ -331,7 +373,7 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
             if source_folder and worker.schematic_files(original, project_sheet=project_sheet)!=source:
                 raise ValueError('The original project changed while its working copy was opening.')
             if source_folder and controlled_replies is None and not trial_readback:
-                handoff = pcb_handoff(original, source)
+                handoff = pcb_handoff(original, source, session/'handoff-netlist')
         support=profile(session,role)
         record=dict(schema=worker.SESSION,editor=role,document=str(document),session=session.name,
                     saved_sha256={k:worker.digest(v) for k,v in source.items()})

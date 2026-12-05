@@ -45,6 +45,160 @@
       "16"
     ]
   },
+  "hosted_source_engineering_continuation": {
+    "action_scope": "One Finder launch plus recorded desktop-operator actions through Save, including an unrelated title edit, findings expansion/collapse and separate destination choice. Accessibility reported an error after the real Save dialog opened; the same action is counted once. Wall times include coordination and waiting between stages. The stock transfer actions are separate.",
+    "approved_nets": 3,
+    "blocking": 0,
+    "board_findings": [
+      {
+        "description": "Silkscreen clearance",
+        "severity": "warning",
+        "type": "silk_overlap"
+      }
+    ],
+    "credentials": 0,
+    "delivery": {
+      "IndicatorPractice.kicad_pcb": "fd00cc8ec90c359220a03af563335f8e5f02941520c41770ad12bd18f70106c3",
+      "IndicatorPractice.kicad_pro": "76db9def7d2c20ede49fffb35b6e3f9645e1783be3772fe15108311b068fe216",
+      "IndicatorPractice.kicad_sch": "e8d1736c87170e406b4ec3132c4efde6a92c7369d28352edab3dcaa258cc6fe8"
+    },
+    "edition": "4735743dbfc44cb6cf1c67111bad75eb735b405fb67f4f8f1e9ab69730a6d195",
+    "exclusions": 0,
+    "final_drc_sha256": "26827dd5fc714ef5b0ba7d7e9cfcd4a2b070404947a58172a7c4d49178dcb96e",
+    "human_usability": "Not measured. The original licensed engineer and physical validation gates remain open.",
+    "ignored_drc": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "ignored_erc": [
+      {
+        "description": "Assigned footprint doesn't match footprint filters",
+        "key": "footprint_filter"
+      },
+      {
+        "description": "Four connection points are joined together",
+        "key": "four_way_junction"
+      },
+      {
+        "description": "Global label only appears once in the schematic",
+        "key": "single_global_label"
+      },
+      {
+        "description": "SPICE model issue",
+        "key": "simulation_model_issue"
+      }
+    ],
+    "independent_readback_sha256": "9134f90058f4411712fe8de29521bbd1f79ab57366c28a4e32948238c8f86f26",
+    "manual_copper_or_placement_corrections": 0,
+    "measured_seconds": {
+      "independent_saved_checks": 6.595,
+      "open_through_independent_readback": 215.863,
+      "open_to_save": 78.33,
+      "saved_to_start_of_independent_reader_approximate": 130.938,
+      "schematic_read": 1.442,
+      "stock_manager_start_through_final_readback": 441.62,
+      "three_checked_previews": 16.155
+    },
+    "model_attempts": 0,
+    "model_cost_usd": 0,
+    "model_seconds": 0,
+    "net_to_pins": {
+      "/LED_A": [
+        [
+          "D1",
+          "2"
+        ],
+        [
+          "R1",
+          "2"
+        ]
+      ],
+      "/RETURN": [
+        [
+          "D1",
+          "1"
+        ],
+        [
+          "J1",
+          "2"
+        ]
+      ],
+      "/VIN+": [
+        [
+          "J1",
+          "1"
+        ],
+        [
+          "R1",
+          "1"
+        ]
+      ]
+    },
+    "open_connections": 0,
+    "operator_actions_to_save": 23,
+    "ordinary_commands": [
+      "Finish gaps button",
+      "Finish gaps button",
+      "Finish gaps. (local message, Ask AI off)"
+    ],
+    "original_hosted_delivery_readback_sha256": "a0182ccc16b9139f077af4990573c9d913b014aca327cfd70dbca1c6ce3d3dfd",
+    "parity_findings": 0,
+    "preparation": "This is the original hosted schematic and its original project settings after separate stock reassociation and staging of the fixed exercise layout. The completed Haiku study and its spend remain separate.",
+    "preserved_footprint_associations": 3,
+    "preserved_pad_identities": 6,
+    "protocol_sha256": "90af87c5aaeb5d936c5ac35797959648d884241334326f04af8091ef7594a52e",
+    "retained_all_prior_tracks": true,
+    "schematic_findings": "3 nets · 6 terminals · 0 errors · 0 warnings · 0 exclusions · 4 ERC checks disabled in project",
+    "schematic_report_sha256": {
+      "erc": "3a26eea1da25e62ae15967f1f3a50df18532500e55832e618909457833a5495b",
+      "netlist": "820de3d7df232559f3fbfcc35da366f415519fa948901eb0e72547c166afec85"
+    },
+    "segments": 9,
+    "source": {
+      "IndicatorPractice.kicad_pcb": "22457ce2b5e232162d01b3648da043ca159f19a3d8181fe8408f41aeaf18fa59",
+      "IndicatorPractice.kicad_pro": "76db9def7d2c20ede49fffb35b6e3f9645e1783be3772fe15108311b068fe216",
+      "IndicatorPractice.kicad_sch": "e8d1736c87170e406b4ec3132c4efde6a92c7369d28352edab3dcaa258cc6fe8"
+    },
+    "stages": [
+      {
+        "added_segments": 2,
+        "after": 2,
+        "before": 3,
+        "checked_receipt_sha256": "1d109358ca35edeb743263f351a411cc6f54a35268b9efb3ebd1c265aff95b05",
+        "net": "/VIN+",
+        "pane_wait_seconds": 5.615,
+        "stock_drc_wall_seconds": 3.85
+      },
+      {
+        "added_segments": 2,
+        "after": 1,
+        "before": 2,
+        "checked_receipt_sha256": "d2d971130a49a3ee53bbd3002fc405475914b23624f640a526918b2fb1e113ec",
+        "net": "/LED_A",
+        "pane_wait_seconds": 4.977,
+        "stock_drc_wall_seconds": 3.384
+      },
+      {
+        "added_segments": 5,
+        "after": 0,
+        "before": 1,
+        "checked_receipt_sha256": "8c52d0c05047f3ff03476f182e9516c4f675fddce9f0b5e20d3a263a5a06cf60",
+        "net": "/RETURN",
+        "pane_wait_seconds": 5.563,
+        "stock_drc_wall_seconds": 3.455
+      }
+    ],
+    "stock_kicad": "10.0.8",
+    "unchanged_poses": true,
+    "unrelated_title": "Haiku indicator - fixed practice layout",
+    "vias": 0
+  },
   "implementation": "82764a6fecb0a4afadfcde6a9c24f19e3193ff88",
   "interaction": {
     "credentials_entered_during_board_journey": 0,
@@ -314,6 +468,40 @@
     "vias": 0
   },
   "scope": "Reviewed single-root saved schematic to routed PCB in the ordinary installed macOS app. One owned fixed-placement exercise. No paid inference or manual copper editing.",
+  "stock_association_recovery": {
+    "approved_references": [
+      "D1",
+      "J1",
+      "R1"
+    ],
+    "manager_launch_additional": 1,
+    "old_and_new_symbol_paths": {
+      "D1": [
+        "/b65b1df9-ef61-8f86-a19d-f6df58ca4b69",
+        "/736df583-e83b-8786-965a-35aedf77ffe7"
+      ],
+      "J1": [
+        "/7922b5e6-09dc-88cc-821c-2cac8b1bfd52",
+        "/890ec175-b24b-8181-8e34-0165e8258dfc"
+      ],
+      "R1": [
+        "/5a62c568-d394-8c79-9a71-9b3fcb6e5f18",
+        "/8290e32b-ef54-8e85-87a2-a320c9993ece"
+      ]
+    },
+    "original_project_sha256": "76db9def7d2c20ede49fffb35b6e3f9645e1783be3772fe15108311b068fe216",
+    "other_board_records_unchanged": true,
+    "recorded_actions": 16,
+    "recovery": "Kept both results. Engineering preparation paired the stock-authored PCB with the original unmodified project and hosted schematic. The standalone KiCad update alone did not preserve project-file bytes.",
+    "scope": "Stock KiCad 10.0.8 Update PCB from Schematic on a disposable copy of the mismatched pair. The review explicitly enabled relinking by reference, with replacement and field updates disabled.",
+    "seconds_manager_launch_through_exit": 127.523,
+    "stock_added_default_setting_paths": 37,
+    "stock_preview_sha256": "e780a8eee333ebfec1b12a9c96a3eca9330122442e67b15c295b0c8939a57367",
+    "stock_rewritten_project_sha256": "afdcc96b61fac127cdf61865b7cea17a206b1cf58fd1f586a9c8438d362f0489",
+    "stock_saved_pcb_sha256": "22457ce2b5e232162d01b3648da043ca159f19a3d8181fe8408f41aeaf18fa59",
+    "stock_saved_project_byte_identical": false,
+    "stock_saved_sheet_unchanged": true
+  },
   "time_seconds": {
     "active_stop_check": 1.337,
     "elapsed_includes_automation_diagnostics_and_deliberate_failure_controls": true,

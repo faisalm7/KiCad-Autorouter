@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Retain the actual reviewed schematic and its project settings.** The physical continuation preserved the delivered Haiku schematic and original project byte for byte. Stock KiCad supplied the three corrected symbol associations for the previously fixed practice layout. The normal editor then closed all three connections and independent KiCad read back their pad mapping, nine tracks, unchanged earlier copper and inherited findings. Staging the stock PCB with the original project settings was a separate engineering operation. [Paired inputs and checked delivery](evidence/native-practice-delivery-001.json)
+
 **Carry a reviewed schematic into a routed native PCB.** The normal Mac app passed for one already transferred, three-footprint, six-pad exercise with a supplied rectangular outline and fixed connector. It verified saved symbol associations, opened the associated board, preserved existing copper, and added only approved copper on each selected net. A cancelled job and a stale preview had no authority to apply. Fresh stock PCB and schematic checks, an unrelated title and native Undo/Redo all passed. Native transfer from an arbitrary new circuit, automatic placement in these editors, multi-layer obstacle routing, Windows and independent engineer review have separate gates. [Scope, controls and saved results](evidence/native-practice-delivery-001.json)
 
 ## Provider independence in the native pane
