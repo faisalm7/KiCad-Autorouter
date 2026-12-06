@@ -169,11 +169,16 @@ static void CheckPadComparison()
             { "pcb", board }, { "schematic", sheet }, { "errors", 0 }, { "warnings", 1 }, { "exclusions", 1 },
             { "disabled_erc", json::array( { "pin_to_pin" } ) }, { "erc_details", "Warning · finding\nExcluded error · another finding" } };
     const auto text = CheckedPadComparison( live, reading );
+    assert( text.onlyValueDiffers && text.details.Contains( wxS( "R1’s Footprint Properties" ) ) );
+    auto matching = reading;
+    matching["schematic"]["value"] = board.at( "value" );
+    assert( !CheckedPadComparison( live, matching ).onlyValueDiffers );
     assert( text.heading == wxS( "R1 pad 1 · saved schematic" ) && text.body.Contains( wxS( "net VDD · passive" ) )
             && text.body.Contains( wxS( "PCB 5K1 · schematic 4K7" ) ) && text.details.Contains( wxS( "another finding" ) )
             && text.details.Contains( wxS( "pin_to_pin" ) ) && text.details.Contains( wxS( "(unrecorded)" ) ) );
     auto changedNet = reading;
     changedNet["schematic"]["net"] = "/SIG";
+    assert( !CheckedPadComparison( live, changedNet ).onlyValueDiffers );
     assert( CheckedPadComparison( live, changedNet ).body.Contains( wxS( "Saved schematic · net /SIG" ) ) );
     const auto rejected = []( const PCB_CAPTURE& capture, const json& value ){
         try { CheckedPadComparison( capture, value ); }

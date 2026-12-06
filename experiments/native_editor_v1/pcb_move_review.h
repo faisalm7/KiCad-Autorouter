@@ -362,6 +362,7 @@ inline bool CanonicalPcbId( const std::string& id )
 struct PAD_COMPARISON_TEXT
 {
     wxString heading, body, details;
+    bool onlyValueDiffers = false;
 };
 
 inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, const nlohmann::json& result )
@@ -432,6 +433,12 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
     if( pcb.at( "net" ) != sch.at( "net" ) ) out.body += wxS( "\nNet assignments differ." );
     if( pcb.at( "electrical_type" ) != sch.at( "electrical_type" ) ) out.body += wxS( "\nElectrical types differ." );
     if( pcb.at( "pin_name" ) != sch.at( "pin_name" ) ) out.body += wxS( "\nPin names differ." );
+    out.onlyValueDiffers = pcb.at( "value" ) != sch.at( "value" )
+            && pcb.at( "net" ) == sch.at( "net" ) && pcb.at( "footprint" ) == sch.at( "footprint" )
+            && pcb.at( "pin_name" ) == sch.at( "pin_name" ) && pcb.at( "electrical_type" ) == sch.at( "electrical_type" );
+    if( out.onlyValueDiffers )
+        out.details += wxS( "\n\nCheck which value your design requires. To change the PCB, edit Value in " )
+                       + ref + wxS( "’s Footprint Properties. Compare the pad again after editing." );
 
     const auto count = [&]( const char* key ){
         const auto& n = result.at( key );
@@ -549,6 +556,7 @@ public:
     using SELECT_FINDING_REFERENCE = std::function<bool( const std::string& fieldUuid, const std::string& parentUuid )>;
     using SCHEMATIC_PCB_GUIDANCE = std::function<wxString( bool requested )>;
     using FIND_GAP_START = std::function<std::optional<size_t>( const REPORTED_PAD_PAIR&, std::optional<size_t> )>;
+    using PAD_PROPERTIES = std::function<bool( const std::string& padId, const std::string& footprintId, bool open )>;
 
     static std::optional<size_t> CheckedGapStart( const FABRICATION_LOCATION& location, const FIND_GAP_START& find,
                                                    std::optional<size_t> requested )
@@ -573,7 +581,7 @@ public:
                      TRANSFER_APPLY aTransferApply = {}, TRANSFER_PREVIEW aTransferPreview = {},
                      FOCUS_FINDING aFocusFinding = {}, bool aProjectFootprints = false,
                      SELECT_FINDING_REFERENCE aSelectFindingReference = {}, SCHEMATIC_PCB_GUIDANCE aSchematicPcbGuidance = {},
-                     FIND_GAP_START aFindGapStart = {} ) :
+                     FIND_GAP_START aFindGapStart = {}, PAD_PROPERTIES aPadProperties = {} ) :
             wxPanel( &aParent ),
             m_capture( std::move( aCapture ) ),
             m_preview( std::move( aPreview ) ),
@@ -590,6 +598,7 @@ public:
             m_selectFindingReference( std::move( aSelectFindingReference ) ),
             m_schematicPcbGuidance( std::move( aSchematicPcbGuidance ) ),
             m_findGapStart( std::move( aFindGapStart ) ),
+            m_padProperties( std::move( aPadProperties ) ),
             m_fieldCommand( aFieldCommand ),
             m_projectFootprints( aProjectFootprints )
     {
@@ -1171,7 +1180,7 @@ public:
 
     void CheckDeadline()
     {
-        if( m_padReading && !m_pid && !m_padReading->text.heading.empty() && IsShownOnScreen()
+        if( m_padReading && !m_pid && !m_inPadProperties && !m_padReading->text.heading.empty() && IsShownOnScreen()
             && std::chrono::steady_clock::now() >= m_nextPadCheck )
         {
             // External edits to a saved companion do not fire the editor's OnModify.
@@ -1516,6 +1525,8 @@ private:
                 StartAssistant( true, m_padReading->identity, {}, true );
             else if( action == CONVERSATION_VIEW::OPEN_PAD_SHEET && !m_planVisible && !m_padHandoffTurn )
                 OpenPadSheet( id );
+            else if( action == CONVERSATION_VIEW::PAD_PROPERTIES && !m_planVisible && !m_inPadProperties )
+                ReviewPadValue( id );
             else if( ( action == CONVERSATION_VIEW::LOCATE_PIN || action == CONVERSATION_VIEW::CHOOSE_PIN )
                      && id == m_resistorReadTurn )
                 ShowPeerPin( id, action );
@@ -3218,6 +3229,102 @@ private:
                && AssistantIdentity( current->revision, "pcb.net.inspect", current->reference ) == m_padReading->identity;
     }
 
+    unsigned PadReadingActions() const
+    {
+        if( !m_padReading || m_padReading->turn != m_turn || m_padReading->job.empty() ) return 0;
+        unsigned actions = m_padHandoffTurn ? 0u : CONVERSATION_VIEW::OPEN_PAD_SHEET;
+        if( m_padReading->text.onlyValueDiffers && m_padProperties
+            && m_padProperties( m_padReading->identity.at( "target" ).get<std::string>(), m_padReading->footprint, false ) )
+            actions |= CONVERSATION_VIEW::PAD_PROPERTIES;
+        return actions;
+    }
+
+    nlohmann::json CurrentPadReceipt()
+    {
+        namespace fs = std::filesystem;
+        const auto& job = m_padReading->job;
+        const auto receipt = job / "checked-result.json";
+        if( !PadReadingCurrent() || fs::canonical( receipt ) != receipt
+            || !fs::is_regular_file( fs::symlink_status( receipt ) )
+            || fs::symlink_status( job / "cancel" ).type() != fs::file_type::not_found )
+            throw CAPTURE_REFUSAL( "The selected pad, saved sheet or reading changed. Compare the current pad again." );
+        const auto raw = ReadResult( wxString::FromUTF8( receipt.string() ), 64 * 1024 );
+        if( !DigestMatches( raw, m_padReading->hash ) )
+            throw CAPTURE_REFUSAL( "The checked reading changed. Compare the current pad again." );
+        return nlohmann::json::parse( raw );
+    }
+
+    static void VerifyPadReports( const std::filesystem::path& reports, const nlohmann::json& result )
+    {
+        for( const auto& [pin, name] : { std::pair{ "inspected_netlist_sha256", "source-netlist.net" },
+                                          std::pair{ "inspected_erc_sha256", "source-erc.json" } } )
+        {
+            const auto file = reports / name;
+            if( std::filesystem::canonical( file ) != file
+                || !std::filesystem::is_regular_file( std::filesystem::symlink_status( file ) )
+                || !DigestMatches( ReadResult( wxString::FromUTF8( file.string() ), 2 * 1024 * 1024 ),
+                                   result.at( pin ).get<std::string>() ) )
+                throw CAPTURE_REFUSAL( "The saved schematic reports changed. Compare the current pad again." );
+        }
+    }
+
+    void ReviewPadValue( CONVERSATION_VIEW::ID id )
+    {
+        if( !m_padReading || m_padReading->turn != id || !m_padReading->text.onlyValueDiffers || !m_padProperties ) return;
+        wxWeakRef<PCB_MOVE_REVIEW> alive( this );
+        try
+        {
+            const auto result = CurrentPadReceipt();
+            VerifyPadReports( m_padReading->job / "native", result );
+            const auto before = m_padReading->identity;
+            const auto pad = before.at( "target" ).get<std::string>();
+            const auto footprint = m_padReading->footprint;
+            // KiCad owns the modal edit and its Undo record. Hold only the periodic reading check
+            // while the dialog is open; an actual modification still retires this reading.
+            m_inPadProperties = true;
+            const auto open = m_padProperties;
+            const bool opened = open( pad, footprint, true );
+            if( !alive ) return;
+            m_inPadProperties = false;
+            if( !opened )
+            {
+                RetirePadReading();
+                ShowEntryNotice( wxS( "KiCad could not open these properties. Finish the active tool, check the footprint’s locks and selection filters, then compare the pad again." ) );
+                return;
+            }
+            if( id != m_turn || m_pid ) return;
+            const auto current = m_capture( PCB_NET_INSPECTION );
+            if( !current || !current->refusal.empty() || !current->selectedPad
+                || current->selectedPad->footprintId != footprint || current->revision.selection != pad )
+            {
+                RetirePadReading();
+                ShowEntryNotice( wxS( "Select the pad again to compare its current PCB value with the saved schematic." ) );
+                return;
+            }
+            const auto now = AssistantIdentity( current->revision, "pcb.net.inspect", current->reference );
+            if( m_padReading && now == before ) return; // Cancel with the same reading.
+            RetirePadReading();
+            if( now.at( "instance" ) != before.at( "instance" ) || now.at( "saved_sha256" ) != before.at( "saved_sha256" ) )
+            {
+                ShowEntryNotice( wxS( "The project changed. Inspect the current design before comparing its pins." ) );
+                return;
+            }
+            m_turn = m_thread->Append( wxS( "Review PCB value" ), m_context );
+            // This offers a new read on the live selection. The former reading grants no edit authority.
+            m_padReading = PAD_READING{ m_turn, now, {} };
+            m_thread->Reply( m_turn, wxS( "Check the current value" ),
+                    wxS( "Compare this pad again to see what the PCB and saved schematic record." ), {},
+                    CONVERSATION_VIEW::COMPARE_PAD );
+        }
+        catch( const std::exception& )
+        {
+            if( !alive ) return;
+            m_inPadProperties = false;
+            RetirePadReading();
+            ShowEntryNotice( wxS( "The selected pad or its checked schematic evidence is no longer current. Compare the pad again." ) );
+        }
+    }
+
     void OpenPadSheet( CONVERSATION_VIEW::ID id )
     {
         namespace fs = std::filesystem;
@@ -3226,11 +3333,7 @@ private:
         {
             const fs::path session( m_session.ToStdString( wxConvUTF8 ) );
             const auto& job = m_padReading->job;
-            const auto receipt = job / "checked-result.json";
-            if( !PadReadingCurrent() || fs::canonical( receipt ) != receipt
-                || !fs::is_regular_file( fs::symlink_status( receipt ) )
-                || !DigestMatches( ReadResult( wxString::FromUTF8( receipt.string() ), 64 * 1024 ), m_padReading->hash ) )
-                throw CAPTURE_REFUSAL( "The selected pad, saved sheet or its reading changed. Compare the current pad again." );
+            CurrentPadReceipt();
             const nlohmann::json ticket{ { "job", job.filename().string() }, { "receipt_sha256", m_padReading->hash } };
             for( const auto* output : { "pad-sheet-handoff.json", "pad-sheet-handoff.ready", "pad-sheet-handoff-status.json" } )
                 if( fs::symlink_status( session / output ).type() != fs::file_type::not_found )
@@ -3274,7 +3377,7 @@ private:
         {
             const auto& t = m_padReading->text;
             if( message.empty() ) message = wxS( "Opening could not be confirmed. Your PCB is still open. Use Choose a design to inspect a saved schematic." );
-            m_thread->Reply( m_turn, t.heading, t.body + wxS( "\n\n" ) + message, t.details );
+            m_thread->Reply( m_turn, t.heading, t.body + wxS( "\n\n" ) + message, t.details, PadReadingActions() );
         }
     }
 
@@ -3699,24 +3802,14 @@ private:
                 || AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) != dispatched.at( "identity" ) )
                 throw std::runtime_error( "the comparison no longer matches the live selected pad" );
             const auto reports = std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ) / "native";
-            for( const auto& [pin, name] : { std::pair{ "inspected_netlist_sha256", "source-netlist.net" },
-                                              std::pair{ "inspected_erc_sha256", "source-erc.json" } } )
-            {
-                const auto file = reports / name;
-                if( std::filesystem::canonical( file ) != file
-                    || !std::filesystem::is_regular_file( std::filesystem::symlink_status( file ) )
-                    || !DigestMatches( ReadResult( wxString::FromUTF8( file.string() ), 2 * 1024 * 1024 ),
-                                       value.at( pin ).get<std::string>() ) )
-                    throw std::runtime_error( "the saved schematic reports changed before display" );
-            }
+            VerifyPadReports( reports, value );
             const auto reading = CheckedPadComparison( fresh, value.at( "pad_comparison" ) );
             m_gate.Invalidate();
             m_phase.clear();
             m_padReading = PAD_READING{ m_turn, dispatched.at( "identity" ), reading,
-                                        std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), hash };
+                                        std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), hash, fresh.selectedPad->footprintId };
             m_nextPadCheck = std::chrono::steady_clock::now() + std::chrono::seconds( 3 );
-            m_thread->Reply( m_turn, reading.heading, reading.body, reading.details,
-                             m_padHandoffTurn ? 0 : CONVERSATION_VIEW::OPEN_PAD_SHEET );
+            m_thread->Reply( m_turn, reading.heading, reading.body, reading.details, PadReadingActions() );
             UpdateComposer();
             return;
         }
@@ -4148,6 +4241,7 @@ private:
     SELECT_FINDING_REFERENCE m_selectFindingReference;
     SCHEMATIC_PCB_GUIDANCE m_schematicPcbGuidance;
     FIND_GAP_START      m_findGapStart;
+    PAD_PROPERTIES      m_padProperties;
     nlohmann::json      m_transferMechanics = nullptr;
     nlohmann::json      m_lastMechanics = nullptr;
     int                 m_transferIndex = 0, m_transferCount = 0, m_routeChoice = 0;
@@ -4181,8 +4275,10 @@ private:
         PAD_COMPARISON_TEXT text;
         std::filesystem::path job{};
         std::string hash{};
+        std::string footprint{};
     };
     std::optional<PAD_READING> m_padReading;
+    bool m_inPadProperties = false;
     std::chrono::steady_clock::time_point m_nextPadCheck{};
     CONVERSATION_VIEW::ID m_padHandoffTurn = 0;
     std::chrono::steady_clock::time_point m_padHandoffDeadline{};

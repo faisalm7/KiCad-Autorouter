@@ -7,6 +7,8 @@
 #include <drc/drc_engine.h>
 #include <ratsnest/ratsnest_data.h>
 #include <teardrop/teardrop_parameters.h>
+#include <tool/actions.h>
+#include <wx/weakref.h>
 #include <cstdint>
 #include <cstdlib>
 #include <iterator>
@@ -492,6 +494,54 @@ inline std::optional<GAPS> RemainingPairs( BOARD& board, NETINFO_ITEM& net, cons
     remaining->erase( chosen );
     return remaining;
 }
+}
+
+inline FOOTPRINT* IndexedPadPropertiesOwner( const BOARD& board, PAD& pad,
+                                            const std::string& padId, const std::string& footprintId )
+{
+    auto* owner = dynamic_cast<FOOTPRINT*>( pad.GetParent() );
+    if( !owner || padId != pad.m_Uuid.AsStdString() || footprintId != owner->m_Uuid.AsStdString()
+        || pad.IsLocked() || owner->IsLocked() || pad.GetParentGroup() || owner->GetParentGroup()
+        || pad.GetEditFlags() || owner->GetEditFlags() || pad.GetNumber().empty() || owner->GetReference().empty() )
+        return nullptr;
+    const auto& index = board.GetItemByIdCache();
+    const auto entry = index.find( pad.m_Uuid );
+    // A displaced Undo entry may support a read. Never use it to open an edit dialog.
+    if( entry == index.end() || entry->second != &pad || !ReadablePcbPad( board, pad, true )
+        || !FootprintIndexMatches( board, *owner ) )
+        return nullptr;
+    return owner;
+}
+
+inline bool SelectedPadFootprintProperties( PCB_EDIT_FRAME& frame, const wxString& document,
+                                           const std::string& padId, const std::string& footprintId, bool open )
+{
+    if( !wxIsMainThread() || frame.IsBeingDeleted() || document.empty() )
+        return false;
+    auto* board = frame.GetBoard();
+    auto* tools = frame.GetToolManager();
+    auto* selector = tools ? tools->GetTool<PCB_SELECTION_TOOL>() : nullptr;
+    if( !board || !selector || tools->GetModel() != board || !frame.GetCanvas() || !frame.GetCanvas()->GetView()
+        || frame.Prj().AbsolutePath( board->GetFileName() ) != document || !frame.CanAcceptApiCommands()
+        || selector->GetEnteredGroup() || !selector->GetFilter().pads || !selector->GetFilter().footprints
+        || !board->IsElementVisible( LAYER_PADS ) )
+        return false;
+    const auto& selection = selector->GetSelection();
+    if( selection.Size() != 1 || selection.IsHover() )
+        return false;
+    auto* pad = dynamic_cast<PAD*>( selection.Front() );
+    FOOTPRINT* owner = pad ? IndexedPadPropertiesOwner( *board, *pad, padId, footprintId ) : nullptr;
+    if( !owner || !selector->Selectable( pad ) || !selector->Selectable( owner ) )
+        return false;
+    if( open )
+    {
+        wxWeakRef<PCB_EDIT_FRAME> alive( &frame );
+        frame.ShowFootprintPropertiesDialog( owner );
+        // Match KiCad's Properties tool notification, without reusing either item after the modal.
+        if( alive && !alive->IsBeingDeleted() && alive->GetBoard() == board && alive->GetToolManager() == tools )
+            tools->ProcessEvent( EVENTS::SelectedItemsModified );
+    }
+    return true;
 }
 
 inline std::optional<size_t> FindReportedGapStart( PCB_EDIT_FRAME& frame, const wxString& document,

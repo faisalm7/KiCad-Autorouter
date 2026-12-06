@@ -121,8 +121,10 @@ BOOST_AUTO_TEST_CASE( ReadOnlyPadSelectionFollowsAttachedOwnerAfterFootprintUndo
     auto* image = dynamic_cast<FOOTPRINT*>( undo.get() );
     BOOST_REQUIRE( image && image != owner && image->m_Uuid == owner->m_Uuid );
     BOOST_REQUIRE_EQUAL( image->Pads().size(), 1U );
-    const PAD& detached = *image->Pads().front();
+    PAD& detached = *image->Pads().front();
     BOOST_REQUIRE( &detached != &pad && detached.m_Uuid == pad.m_Uuid && detached.GetBoard() == &board );
+    // Reproduce the legacy index state even in an editor with the corrected Undo image.
+    board.CacheItemById( &detached );
     BOOST_REQUIRE( board.GetCachedItemById( pad.m_Uuid ) == &detached );
     owner->SetValue( wxS( "5K1" ) );
     BOOST_REQUIRE( owner->GetValue() == wxS( "5K1" ) && image->GetValue() == wxS( "4K7" ) );
@@ -136,6 +138,9 @@ BOOST_AUTO_TEST_CASE( ReadOnlyPadSelectionFollowsAttachedOwnerAfterFootprintUndo
     BOOST_CHECK( board.GetItemByIdCache() == index );
     BOOST_CHECK_EQUAL( board.GetTimeStamp(), timestamp );
     BOOST_CHECK( !FootprintIndexMatches( board, *owner ) );
+    BOOST_CHECK( !IndexedPadPropertiesOwner( board, pad, pad.m_Uuid.AsStdString(), owner->m_Uuid.AsStdString() ) );
+    BOOST_CHECK( !IndexedPadPropertiesOwner( board, detached, pad.m_Uuid.AsStdString(), owner->m_Uuid.AsStdString() ) );
+    BOOST_CHECK( board.GetItemByIdCache() == index );
 
     undo.reset(); // Destruction also leaves a valid live pad without an index entry.
     BOOST_REQUIRE( !board.GetItemByIdCache().contains( pad.m_Uuid ) );
@@ -171,4 +176,31 @@ BOOST_AUTO_TEST_CASE( ReadOnlyPadSelectionRejectsAmbiguousLiveIdentity )
     board.Add( outline.release(), ADD_MODE::BULK_APPEND, true );
     BOOST_CHECK( !ReadablePcbPad( board, first, false ) );
     BOOST_CHECK( !ReadablePcbPad( board, first, true ) );
+}
+
+BOOST_AUTO_TEST_CASE( PadPropertiesRequiresTheExactSelectedPadAndCompleteFootprintIndex )
+{
+    using namespace COPPERPATH_NATIVE;
+    BOARD board;
+    PAD& pad = AddReadbackPad( board, wxS( "R1" ) );
+    FOOTPRINT* owner = pad.GetParentFootprint();
+    PAD& other = AddReadbackPad( board, wxS( "R2" ) );
+    const auto padId = pad.m_Uuid.AsStdString(), ownerId = owner->m_Uuid.AsStdString();
+    const auto check = [&]{ return IndexedPadPropertiesOwner( board, pad, padId, ownerId ); };
+    BOOST_REQUIRE( check() == owner );
+    BOOST_CHECK( !IndexedPadPropertiesOwner( board, other, padId, ownerId ) );
+    BOOST_CHECK( !IndexedPadPropertiesOwner( board, pad, padId, other.GetParentFootprint()->m_Uuid.AsStdString() ) );
+    pad.SetLocked( true );
+    BOOST_CHECK( !check() );
+    pad.SetLocked( false );
+    owner->SetLocked( true );
+    BOOST_CHECK( !check() );
+    owner->SetLocked( false );
+    BOOST_REQUIRE( check() == owner );
+
+    board.UncacheItemById( owner->Value().m_Uuid );
+    const auto index = board.GetItemByIdCache();
+    BOOST_REQUIRE( ReadablePcbPad( board, pad, true ) );
+    BOOST_CHECK( !check() );
+    BOOST_CHECK( board.GetItemByIdCache() == index );
 }

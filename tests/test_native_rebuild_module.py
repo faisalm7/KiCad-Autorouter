@@ -1,4 +1,5 @@
 """The schematic pane must be compiled consistently across all CMake consumers."""
+import os
 from pathlib import Path
 import shlex
 import subprocess
@@ -9,6 +10,20 @@ from experiments.native_editor_v1 import rebuild_module as rebuild
 
 
 class NativeDependencies(unittest.TestCase):
+    def test_link_map_accepts_literal_bytes_and_requires_one_live_symbol_in_our_object(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary).resolve()
+            image, archive, link_map = folder/'board', folder/'board.a', folder/'link.map'
+            head = b'# Path: ' + os.fsencode(image) + b'\n# Object files:\n[52] ' + os.fsencode(archive)
+            head += b'[7](board_commit.cpp.o)\n# Symbols:\n0xC 0x8 [11] literal\x80\n'
+            live = b'0xA0 0x20 [52] ' + rebuild.UNDO_SYMBOL.encode() + b'\n'
+            link_map.write_bytes(head + live)
+            rebuild.verify_undo_link(link_map, image, archive)
+            for rows in (live.replace(b'[52]', b'[51]'), b'# Dead Stripped Symbols:\n' + live, live + live):
+                link_map.write_bytes(head + rows)
+                with self.assertRaisesRegex(ValueError, 'resolve footprint Undo'):
+                    rebuild.verify_undo_link(link_map, image, archive)
+
     @unittest.skipUnless(Path(rebuild.AR).is_file(), 'Requires the pinned native archiver.')
     def test_only_the_board_reader_can_change_in_the_relinked_archive(self):
         with tempfile.TemporaryDirectory() as temporary:
