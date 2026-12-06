@@ -2,6 +2,8 @@
 
 The primary workspace is the right pane in Copperpath’s native KiCad schematic and PCB editors. The working edition on this Apple silicon Mac uses KiCad 10.0.8. The separate-project workflow remains available. This map distinguishes what an operator has done in an installed editor from engineering work that still needs qualification.
 
+On the corrected DS18B20 exercise the native PCB editor completed three remaining connections on F.Cu with 24 existing tracks protected. Its manufacturing review still held both undriven power inputs. [Normal installed result and original partial comparison](../evidence/native-sensor-path-choice-001.json)
+
 | User task | What has been demonstrated | Next capability and its dependency |
 | --- | --- | --- |
 | Install, open or start | The normal app opens a saved flat project or creates an empty schematic. Choosing a complete project offers its PCB and schematic by name. [Installed choices](../evidence/native-project-editor-choice-001.json) Its packaged editors and validators have been used with access to the checkout denied. A fresh profile was tested on this Mac. [Installation and first use](native-editor-installation.md) | Independent Mac installation needs a clean machine and an installer walkthrough. The native Windows editor journey needs a Windows build, process isolation, cancellation and saved-file checks. |

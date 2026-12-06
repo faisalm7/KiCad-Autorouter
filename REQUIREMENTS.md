@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Complete obstacle-constrained routing in the normal editor.** On the same saved sensor, the normal editor closed all three outstanding GND/VDD connections with 23 front-layer segments while preserving the 24 existing tracks. The updated search spends unused budget on a different corridor when a first route blocks another net. Native Undo and Redo, independent saved-board connectivity and the fabrication hold for both original power errors were observed. [Installed delivery and comparison](evidence/native-sensor-path-choice-001.json)
+
 **Multi-unit project context.** Read-only comparison now covers a unique physical pin owned by the exact saved gate linked to the selected footprint. Shared pins, sibling gate navigation, assembly mapping and manufacturing eligibility remain separate. [Installed positive and refusals](evidence/native-multiunit-pin-reading-001.json)
 
 **Preserve the reviewed copper pour in the manufacturing drawings.** The installed four-layer exercise passed exact connected-region, net, pad, via and hole readback on separately delivered files. Native Undo restored the empty zone and Redo restored the fill. General zone topology and manufacturer review remain open. [Capture, delivery and limitations](evidence/native-reviewed-zone-delivery-001.json)
