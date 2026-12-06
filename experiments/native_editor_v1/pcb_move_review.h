@@ -1422,6 +1422,8 @@ public:
             }
             catch( const std::exception& ) { RetirePadReading(); }
         }
+        if( !pendingSavedPcbRequest.second.empty() && pendingSavedPcbRequest.first == m_session.ToStdString( wxConvUTF8 ) )
+            ReadSavedPcbOpenStatus();
         if( m_padHandoffDeadline != std::chrono::steady_clock::time_point{} )
             ReadPadSheetStatus();
         if( !m_privateKey.empty() && std::chrono::steady_clock::now() >= m_keyExpires )
@@ -3922,6 +3924,50 @@ private:
         }
     }
 
+    void ReadSavedPcbOpenStatus()
+    {
+        const auto now = std::chrono::steady_clock::now();
+        if( now < m_nextSavedCopyCheck ) return;
+        m_nextSavedCopyCheck = now + std::chrono::seconds( 1 );
+        if( m_savedCopyDeadline == std::chrono::steady_clock::time_point{} )
+        {
+            m_savedCopyDeadline = now + std::chrono::seconds( 48 );
+            ShowEntryNotice( wxS( "Opening the saved PCB in a separate editor…" ) );
+        }
+        wxString message;
+        try
+        {
+            namespace fs = std::filesystem;
+            const auto file = fs::path( m_session.ToStdString( wxConvUTF8 ) ) / "open-saved-copy-status.json";
+            const auto type = fs::symlink_status( file ).type();
+            if( type == fs::file_type::not_found && now < m_savedCopyDeadline ) return;
+            if( type == fs::file_type::regular )
+            {
+                const auto data = nlohmann::json::parse( ReadResult( wxString::FromUTF8( file.string() ), 2048 ) );
+                if( data.size() == 3 && data.at( "id" ) == pendingSavedPcbRequest.second )
+                {
+                    if( data.at( "status" ) == "opened" )
+                    {
+                        const auto child = data.at( "session" ).get<std::string>();
+                        if( child.size() == 32 && child.find_first_not_of( "0123456789abcdef" ) == std::string::npos
+                            && child != file.parent_path().filename().string() )
+                            message = wxS( "The saved PCB is open in its own editor. Your draft and Undo history are still here." );
+                    }
+                    else if( data.at( "status" ) == "refused" )
+                    {
+                        const auto reason = data.at( "message" ).get<std::string>();
+                        if( !reason.empty() && reason.size() <= 512 && reason.find_first_of( "\r\n" ) == std::string::npos )
+                            message = wxString::FromUTF8( reason );
+                    }
+                }
+            }
+        }
+        catch( const std::exception& ) {}
+        pendingSavedPcbRequest = {};
+        if( message.empty() ) message = wxS( "Opening the saved copy could not be confirmed. Your current PCB is still open." );
+        ShowEntryNotice( message );
+    }
+
     void ReadPadSheetStatus()
     {
         namespace fs = std::filesystem;
@@ -4977,6 +5023,7 @@ private:
     std::chrono::steady_clock::time_point m_nextPadCheck{};
     std::unique_ptr<PROJECT_COPY::FD> m_padHandoffJob;
     CONVERSATION_VIEW::ID m_padHandoffTurn = 0;
+    std::chrono::steady_clock::time_point m_savedCopyDeadline{}, m_nextSavedCopyCheck{};
     std::chrono::steady_clock::time_point m_padHandoffDeadline{};
     CONVERSATION_VIEW::ID m_refusalTurn = 0;
     CONVERSATION_VIEW::ID m_resistorReadTurn = 0;

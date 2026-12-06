@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from typing import Callable, NamedTuple
 import uuid
 
@@ -690,23 +691,94 @@ def _pad_sheet_focus(session, board, source, checked, *, integrity_only=False, e
                 reference=ref, value=comparison['schematic']['value'], lib_id=part['lib_id'])
 
 
-def _pcb_sheet_listener(session, board, source, proc, link, opening):
-    """Listen in the owning PCB supervisor, and start at most one separately supervised window."""
+class _SavedPcb(NamedTuple):
+    parent_session: Path
+    parent_folder: Path
+    recheck: Callable[[bool], None]
+    opened: Callable[[str], None]
+
+
+def _copy_members(folder):
+    with os.scandir(folder) as entries:
+        names = {entry.name for entry in islice(entries, 65)}
+    if len(names) > 64:
+        raise ValueError('The saved project has too many members.')
+    return names
+
+
+def _saved_copy_target(ticket, session, board, source, *, opened=False):
+    """Admit the flat project just published by pcb_project_copy.h, including notices."""
+    if (type(ticket) is not dict or set(ticket) != {'schema','id','session','source','target','folder','members'}
+            or type(ticket['schema']) is not int or ticket['schema'] != 1 or ticket['session'] != session.name
+            or ticket['source'] != str(board) or type(ticket['id']) is not str
+            or not re.fullmatch('[a-f0-9]{32}', ticket['id']) or type(ticket['target']) is not str):
+        raise ValueError('The saved-copy request does not match this PCB session.')
+    target = provenance.canonical(Path(ticket['target']))
+    folder = target.parent
+    if (str(target) != ticket['target'] or target.name != board.name or folder.name != board.stem
+            or folder.is_relative_to(board.parent) or board.parent.is_relative_to(folder)
+            or folder.is_relative_to(state_root()) or folder.is_relative_to(APP)):
+        raise ValueError('Choose the separate PCB just saved outside the original project.')
+    design = {board.with_suffix(ext).name for ext in ('.kicad_pcb','.kicad_pro','.kicad_sch','.kicad_dru','.kicad_prl')}
+    notices = {'README','README.md','README.txt','LICENSE','LICENSE.md','LICENSE.txt'}
+    locks = {'~' + board.with_suffix(ext).name + '.lck' for ext in ('.kicad_pcb','.kicad_pro')}
+    originals = _copy_members(board.parent) - locks - {'.DS_Store'}
+    members = ticket['members']
+    if (not set(source) <= design or originals - notices != set(source) or type(members) is not dict
+            or set(members) != originals or _copy_members(folder) != (originals | locks if opened else originals)):
+        raise ValueError('The separate project has unexpected files, missing members or editor locks.')
+    worker.private_dir(folder)
+    def check_folder():
+        d = provenance.canonical(folder).stat()
+        pin = ticket['folder']
+        if type(pin) is not list or any(type(x) is not int for x in pin) or pin != [d.st_dev, d.st_ino]:
+            raise ValueError('The published project folder was replaced.')
+    check_folder()
+    design_bytes = {}
+    for name, pin in members.items():
+        path = folder/name
+        before = provenance.canonical(path).lstat()
+        raw = provenance.read_bytes(path, worker.MAX_INPUT)
+        stat_pin = [before.st_dev, before.st_ino, before.st_mode, before.st_nlink, before.st_size,
+                    *divmod(before.st_mtime_ns,10**9), *divmod(before.st_ctime_ns,10**9)]
+        if (before.st_uid != os.getuid() or type(pin) is not dict or set(pin) != {'stat','sha256'}
+                or type(pin['stat']) is not list or any(type(v) is not int for v in pin['stat'])
+                or pin['stat'] != stat_pin or pin['sha256'] != worker.digest(raw)
+                or provenance._identity(path.lstat()) != provenance._identity(before)):
+            raise ValueError('A saved project member was edited or replaced.')
+        original = provenance.read_bytes(board.parent/name, worker.MAX_INPUT)
+        if (name in source and original != source[name]) or (name != board.name and raw != original):
+            raise ValueError('The saved PCB or its supporting project files changed.')
+        if name in source:
+            design_bytes[name] = raw
+    check_folder()
+    if _copy_members(folder) != (originals | locks if opened else originals):
+        raise ValueError('The saved project membership changed while opening.')
+    return target, design_bytes
+
+
+def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_copy=False):
+    """Consume each native handoff once in the owning PCB supervisor."""
     if proc.poll() is not None:
         return None
     owner = channel.process_info(proc.pid)
     directory = session.stat()
     locks = None
-    requested = False
+    requested = copy_requested = False
+    source_dir = board.parent.stat()
+    marker = session/'open-saved-copy.json'
 
-    def current(checked, ticket, *, integrity_only=False):
+    def parent_current():
         if (proc.poll() is not None or owner[0] != os.getpid() or channel.process_info(proc.pid) != owner
                 or not os.path.samestat(directory, session.stat()) or session.parent != state_root()/'sessions'
                 or not re.fullmatch('[0-9a-f]{32}', session.name) or os.path.lexists(session/'closed.json')
                 or _private_record(session/'opening.json', 4096)[1] != opening):
             raise ValueError('The original PCB editor session is no longer open.')
-        if locks is None or _pcb_locks(board) != locks:
+        if locks is None or _pcb_locks(board) != locks or not os.path.samestat(source_dir, board.parent.stat()):
             raise ValueError('The original PCB editor locks changed.')
+
+    def current(checked, ticket, *, integrity_only=False):
+        parent_current()
         if link.checked != checked:
             raise ValueError('The PCB editor has a newer check.')
         focus = _pad_sheet_focus(session, board, source, checked, integrity_only=integrity_only, expected_ticket=ticket)
@@ -741,23 +813,69 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening):
                 cause = ' '.join(message.split())[:258]
                 status(dict(status='refused', message=cause + ' Reopen the saved PCB and run the check again.'))
 
+    def receive_copy():
+        request_id = ''
+        opened = False
+
+        def reply(**fields):
+            out = session/'open-saved-copy-status.json'
+            pending = session/'open-saved-copy-status.pending'
+            write_record(pending, dict(id=request_id, **fields))
+            if os.path.lexists(out):
+                raise ValueError('This saved-copy request already has a reply.')
+            os.replace(pending, out)
+
+        try:
+            worker.private_dir(session.parent)
+            worker.private_dir(session)
+            raw, ticket = _private_record(marker, 16384)
+            marker_id = provenance._identity(marker.lstat())
+            if isinstance(ticket, dict) and isinstance(ticket.get('id'),str) and re.fullmatch('[a-f0-9]{32}',ticket['id']):
+                request_id = ticket['id']
+            record_raw, record = _private_record(session/'session.json',8192)
+            if not isinstance(record, dict) or any(record.get(k) != v for k,v in dict(schema=worker.SESSION,editor='pcbnew',document=str(board),
+                    session=session.name,saved_sha256=worker.source_pins(source)).items()):
+                raise ValueError('The original protected PCB session changed.')
+            def current_copy(has_locks):
+                parent_current()
+                if (_owned_bytes(marker,16384) != raw or provenance._identity(marker.lstat()) != marker_id
+                        or _owned_bytes(session/'session.json',8192) != record_raw):
+                    raise ValueError('The original saved-copy request changed.')
+                result = _saved_copy_target(ticket, session, board, source, opened=has_locks)
+                parent_current()
+                return result
+            def started(recipient):
+                nonlocal opened
+                reply(status='opened', session=recipient)
+                opened = True
+
+            target, expected = current_copy(False)
+            start(target, expected_source=expected, _saved_pcb=_SavedPcb(session,board.parent,current_copy,started))
+        except (OSError, ValueError, LookupError, TypeError, RuntimeError, subprocess.SubprocessError) as error:
+            if not opened:
+                reason = str(error) if isinstance(error, ValueError) else 'The protected saved copy could not be opened.'
+                reply(status='refused', message=' '.join(reason.split())[:256])
+
     def idle():
-        nonlocal locks, requested
-        if requested:
+        nonlocal locks, requested, copy_requested
+        if requested and (not saved_copy or copy_requested):
             return
         if locks is None:
             try:
                 locks = _pcb_locks(board)
             except (ValueError, OSError):
                 pass  # The child creates both locks during startup.
-        if os.path.lexists(session/'pad-sheet-handoff.ready'):
+        if saved_copy and not copy_requested and os.path.lexists(marker):
+            copy_requested = True
+            threading.Thread(target=receive_copy, name='protected-saved-pcb', daemon=False).start()
+        if not requested and os.path.lexists(session/'pad-sheet-handoff.ready'):
             requested = True
             threading.Thread(target=receive, name='checked-saved-sheet', daemon=False).start()
     return idle
 
 
 def start(selection=None, *, blank=False, controlled_replies=None, trial_readback=False, expected_source=None,
-          continued=None, origin=None, _pad_sheet=None):
+          continued=None, origin=None, _pad_sheet=None, _saved_pcb=None):
     picked = provenance.canonical(Path(selection)) if selection is not None else None
     original = project_document(picked) if picked is not None else None
     role='eeschema' if original is None or original.suffix=='.kicad_sch' else 'pcbnew'
@@ -771,6 +889,9 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
     denied=qualification_roots()
     if trial_readback and (not denied or original is None or role != 'eeschema'):
         raise ValueError('Recording trial states requires an isolated qualification run on a saved schematic.')
+    if _saved_pcb and (role != 'pcbnew' or original != picked or _pad_sheet or origin or continued or blank
+                       or expected_source is None or controlled_replies is not None or trial_readback):
+        raise ValueError('The saved-copy handoff requires a fresh protected PCB session.')
     verify_startup(role)
     state=state_root()
     session=state/'sessions'/uuid.uuid4().hex
@@ -891,7 +1012,10 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
     env['COPPERPATH_NATIVE_INDICATOR_BLOCK']=str(ROOT/worker.BLOCK_MEMBER)
     if origin is not None:
         env['COPPERPATH_NATIVE_ORIGIN_SHA256']=record['origin_sha256']
+    saved_copy_enabled = role == 'pcbnew' and _saved_pcb is None and origin is None
     if role=='pcbnew':
+        if saved_copy_enabled:
+            env['COPPERPATH_NATIVE_SAVED_COPY_HANDOFF'] = '1'
         env.update(COPPERPATH_NATIVE_OPEN_BOARD=str(document),COPPERPATH_NATIVE_INSPECT_SOURCE=str(document),
                    COPPERPATH_NATIVE_OPERATION='pcb.reference.translate')
     else:
@@ -923,8 +1047,8 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
                      runtime=ROOT if role=='pcbnew' else None,env=clean_env,timeout=48 if role=='pcbnew' else 95)
     with server as link:
         command=sandbox_command(document,role,link.socket_path if link else None,denied,
-                                Path(origin['sheet']).parent if origin else source_folder,
-                                parent_session=_pad_sheet.parent if _pad_sheet else None, gate_view=gate_view)
+                                _saved_pcb.parent_folder if _saved_pcb else Path(origin['sheet']).parent if origin else source_folder,
+                                parent_session=_saved_pcb.parent_session if _saved_pcb else _pad_sheet.parent if _pad_sheet else None, gate_view=gate_view)
         with (session/'editor.log').open('xb') as log:
             if _pad_sheet:
                 if gate_view:
@@ -935,6 +1059,8 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
                 if not staged_ok or worker.digest(_owned_bytes(focus_file,2048)) != focus_sha:
                     raise ValueError('The checked sheet or symbol changed before its working copy opened.')
                 _pad_sheet.recheck()
+            if _saved_pcb:
+                _saved_pcb.recheck(False)
             proc=subprocess.Popen(command,cwd=document.parent,env=env,stdin=subprocess.DEVNULL,
                                   stdout=subprocess.DEVNULL,stderr=log)
             opening=dict(editor=role,document=str(document),pid=proc.pid,
@@ -942,6 +1068,29 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
             if trial_readback:
                 opening['explicit_trial_readback']=True
             write_record(session/'opening.json',opening)
+            if _saved_pcb:
+                try:
+                    child = channel.process_info(proc.pid)
+                    if child[0] != os.getpid():
+                        raise ValueError('The protected PCB launcher lost its child.')
+                    deadline = time.monotonic() + 20
+                    while proc.poll() is None and time.monotonic() < deadline:
+                        try:
+                            new_locks = _pcb_locks(document)
+                            break
+                        except FileNotFoundError:
+                            time.sleep(.1)
+                    else:
+                        raise ValueError('The new PCB editor did not acquire its project locks.')
+                    _saved_pcb.recheck(True)
+                    if proc.poll() is not None or channel.process_info(proc.pid) != child or _pcb_locks(document) != new_locks:
+                        raise ValueError('The new PCB editor or its locks changed while opening.')
+                    _saved_pcb.opened(session.name)
+                except (OSError, ValueError, TypeError, LookupError):
+                    if proc.poll() is None:
+                        proc.terminate()
+                    proc.wait(timeout=10)
+                    raise
             if _pad_sheet:
                 _pad_sheet.started(session.name)
             launched=False
@@ -961,7 +1110,7 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
                 write_record(session/'pcb-handoff-launch.json',dict(pid=child.pid))
             idle = saved_handoff if role == 'eeschema' else None
             if role == 'pcbnew':
-                idle = _pcb_sheet_listener(session, document, source, proc, link, opening)
+                idle = _pcb_sheet_listener(session, document, source, proc, link, opening, saved_copy=saved_copy_enabled)
             status=proc.wait() if gate_view else link.serve(proc,on_idle=idle)
             if role == 'pcbnew':
                 try:

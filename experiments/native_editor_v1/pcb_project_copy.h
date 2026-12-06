@@ -316,6 +316,71 @@ inline void Publish( const fs::path& aDestination, const FILES& aFiles, VERIFY a
 
 #endif // COPPERPATH_PROJECT_FILES_INCLUDED
 
+#if ( !defined( COPPERPATH_PROJECT_COPY_FILES_ONLY ) || defined( COPPERPATH_TEST_SAVED_PCB_REQUEST ) ) && !defined( COPPERPATH_SAVED_PCB_REQUEST_INCLUDED )
+#define COPPERPATH_SAVED_PCB_REQUEST_INCLUDED
+#include "copperpath_review_gate.h"
+#include <nlohmann/json.hpp>
+
+namespace COPPERPATH_NATIVE::PROJECT_COPY
+{
+inline constexpr char OPEN_SAVED_PCB[] = "open-saved-copy.json";
+
+inline bool HasSavedPcbRequest( int session )
+{
+    struct stat info{};
+    if( fstatat( session, OPEN_SAVED_PCB, &info, AT_SYMLINK_NOFOLLOW ) == 0 )
+        return true;
+    Require( errno == ENOENT, "Could not check whether this PCB window has already requested a saved copy." );
+    return false;
+}
+
+inline void RequestSavedPcb( int directory, const fs::path& session, const fs::path& source,
+                             const SAVED_PROJECT& copy, const FILES& captured, const std::string& id )
+{
+    const auto hex = []( const std::string& s ){ return s.size() == 32 && s.find_first_not_of( "0123456789abcdef" ) == s.npos; };
+    const auto parent = session.filename().string();
+    struct stat opened{}, named{};
+    auto currentSession = [&]{
+        return fs::canonical( session ) == session && lstat( session.c_str(), &named ) == 0
+               && fstat( directory, &opened ) == 0 && S_ISDIR( opened.st_mode ) && opened.st_uid == getuid()
+               && !( opened.st_mode & 077 ) && opened.st_dev == named.st_dev && opened.st_ino == named.st_ino;
+    };
+    Require( currentSession() && session.parent_path().filename() == "sessions" && hex( parent ) && hex( id ),
+             "Could not verify this PCB window's private session." );
+    Require( !HasSavedPcbRequest( directory ), "This PCB window already requested a saved copy." );
+    const auto original = Read( directory, "session.json", 8192 );
+    const auto record = nlohmann::json::parse( original );
+    const auto target = copy.project.parent_path() / source.filename();
+    Require( source.is_absolute() && fs::canonical( source ) == source && source.extension() == ".kicad_pcb"
+             && source.stem() == copy.project.stem() && captured.contains( source.filename().string() )
+             && !Within( target, source.parent_path() ) && !Within( target, session.parent_path().parent_path() )
+             && record.at( "schema" ) == "copperpath.editor-session/1" && record.at( "editor" ) == "pcbnew"
+             && record.at( "document" ) == source.string() && record.at( "session" ) == parent,
+             "The saved copy does not belong to this PCB window." );
+    nlohmann::json members = nlohmann::json::object();
+    for( const auto& [name, bytes] : captured )
+    {
+        const auto& s = copy.members.at( name );
+        members[name] = { { "sha256", Sha256Hex( bytes ) }, { "stat", { s.st_dev, s.st_ino, s.st_mode, s.st_nlink,
+                s.st_size, s.st_mtimespec.tv_sec, s.st_mtimespec.tv_nsec, s.st_ctimespec.tv_sec, s.st_ctimespec.tv_nsec } } };
+    }
+    const nlohmann::json ticket{ { "schema", 1 }, { "id", id }, { "session", parent }, { "source", source.string() },
+            { "target", target.string() }, { "folder", { copy.folder.st_dev, copy.folder.st_ino } }, { "members", members } };
+    const auto bytes = ticket.dump();
+    Require( bytes.size() <= 16 * 1024, "The saved copy exceeds the editor handoff size limit." );
+    const auto pending = ".open-saved-copy-" + id;
+    VerifySavedProject( copy, captured );
+    Write( directory, pending, bytes );
+    VerifySavedProject( copy, captured );
+    Require( currentSession() && Read( directory, "session.json", 8192 ) == original
+             && Read( directory, pending, 16 * 1024 ) == bytes,
+             "The project or private request changed before opening." );
+    Require( renameatx_np( directory, pending.c_str(), directory, OPEN_SAVED_PCB, RENAME_EXCL ) == 0,
+             "Could not publish the opening request. The saved copy is still available." );
+}
+}
+#endif
+
 #if !defined( COPPERPATH_PROJECT_COPY_FILES_ONLY ) && !defined( COPPERPATH_PCB_PROJECT_COPY_INCLUDED )
 #define COPPERPATH_PCB_PROJECT_COPY_INCLUDED
 #include "copperpath_pcb_capture.h"
@@ -609,14 +674,44 @@ inline bool RevealInFinder( const fs::path& target )
 }
 
 inline void ShowSavedPcbCopy( PCB_EDIT_FRAME& frame, const SAVED_PROJECT& copy, const FILES& captured,
-                              const fs::path& session )
+                              const fs::path& session, int sessionDir, const fs::path& source )
 {
     const wxString address = wxString::FromUTF8( copy.project.string() );
     const auto workspace = InstalledRoutingWorkspace();
+    wxString capability;
+    const bool supervised = wxGetEnv( wxS( "COPPERPATH_NATIVE_SAVED_COPY_HANDOFF" ), &capability ) && capability == wxS( "1" )
+                            && session.parent_path() == fs::path( wxGetHomeDir().ToStdString( wxConvUTF8 ) )
+                                                        / "Library/Application Support/Copperpath Editors/sessions";
+    bool canOpen = false;
     wxDialog saved( &frame, wxID_ANY, wxS( "Saved PCB project" ) );
     auto* layout = new wxBoxSizer( wxVERTICAL );
     auto* note = new wxStaticText( &saved, wxID_ANY, wxEmptyString );
     wxString message = wxS( "Your editable project copy is ready." );
+    if( supervised )
+    {
+        try
+        {
+            canOpen = !HasSavedPcbRequest( sessionDir );
+            if( canOpen )
+                message += wxS( " Open it in a new PCB Editor with its own Undo history and fresh checks. This window and its Undo history stay open." );
+            else
+            {
+                wxString prior = wxS( " This window has already requested a saved PCB." );
+                struct stat status{};
+                if( fstatat( sessionDir, "open-saved-copy-status.json", &status, AT_SYMLINK_NOFOLLOW ) == 0 )
+                {
+                    const auto request = nlohmann::json::parse( Read( sessionDir, OPEN_SAVED_PCB, 16 * 1024 ) );
+                    const auto reply = nlohmann::json::parse( Read( sessionDir, "open-saved-copy-status.json", 2048 ) );
+                    if( request.at( "id" ) == reply.at( "id" ) && reply.at( "status" ) == "opened" )
+                        prior = wxS( " This window has already opened a saved PCB." );
+                    else if( request.at( "id" ) == reply.at( "id" ) && reply.at( "status" ) == "refused" )
+                        prior = wxS( " The earlier request to open a saved PCB was declined." );
+                }
+                message += prior;
+            }
+        }
+        catch( const std::exception& ) { message += wxS( " The direct opening action is unavailable in this window." ); }
+    }
     if( !workspace.empty() )
         message += wxS( " To use Freerouting, offer this copy to the routing workspace, then open the app shown in Finder." );
     note->SetLabelText( message + wxS( "\n\n" ) + address );
@@ -626,10 +721,14 @@ inline void ShowSavedPcbCopy( PCB_EDIT_FRAME& frame, const SAVED_PROJECT& copy, 
     auto* buttons = new wxBoxSizer( wxHORIZONTAL );
     if( !workspace.empty() )
         buttons->Add( new wxButton( &saved, wxID_NO, wxS( "Use in routing workspace" ) ), 0, wxRIGHT, pad );
-    buttons->Add( new wxButton( &saved, wxID_YES, wxS( "Show saved project in Finder" ) ), 0, wxRIGHT, pad );
-    auto* done = new wxButton( &saved, wxID_CANCEL, wxS( "Done" ) );
-    buttons->Add( done );
+    buttons->Add( new wxButton( &saved, wxID_YES, wxS( "Show saved project in Finder" ) ) );
     layout->Add( buttons, 0, wxALIGN_RIGHT | wxLEFT | wxRIGHT | wxBOTTOM, pad );
+    auto* primary = new wxBoxSizer( wxHORIZONTAL );
+    if( canOpen )
+        primary->Add( new wxButton( &saved, wxID_OPEN, wxS( "Open saved PCB in Copperpath" ) ), 0, wxRIGHT, pad );
+    auto* done = new wxButton( &saved, wxID_CANCEL, wxS( "Done" ) );
+    primary->Add( done );
+    layout->Add( primary, 0, wxALIGN_RIGHT | wxLEFT | wxRIGHT | wxBOTTOM, pad );
     saved.SetSizerAndFit( layout );
     saved.SetAffirmativeId( wxID_CANCEL );
     saved.SetEscapeId( wxID_CANCEL );
@@ -637,11 +736,17 @@ inline void ShowSavedPcbCopy( PCB_EDIT_FRAME& frame, const SAVED_PROJECT& copy, 
     done->SetFocus();
     saved.Bind( wxEVT_BUTTON, [&saved]( wxCommandEvent& event ){ saved.EndModal( event.GetId() ); } );
     const int choice = saved.ShowModal();
-    if( choice != wxID_YES && ( workspace.empty() || choice != wxID_NO ) )
+    if( choice != wxID_YES && ( workspace.empty() || choice != wxID_NO ) && ( !canOpen || choice != wxID_OPEN ) )
         return;
     try
     {
-        if( choice == wxID_YES )
+        if( choice == wxID_OPEN )
+        {
+            const auto id = Sha256Hex( KIID().AsString().ToStdString() ).substr( 0, 32 );
+            RequestSavedPcb( sessionDir, session, source, copy, captured, id );
+            pendingSavedPcbRequest = { session.string(), id };
+        }
+        else if( choice == wxID_YES )
         {
             VerifySavedProject( copy, captured );
             if( !RevealInFinder( copy.project ) )
@@ -724,7 +829,7 @@ inline bool SavePcbReferenceProjectCopy( PCB_EDIT_FRAME& aFrame, const wxString&
                 copy = PinSavedProject( destination / ( stem + ".kicad_pro" ), staged, files );
         } );
         if( !aHeadless )
-            ShowSavedPcbCopy( aFrame, copy, files, session );
+            ShowSavedPcbCopy( aFrame, copy, files, session, sessionDir.fd, source );
         return true;
     }
     catch( const std::exception& error )

@@ -21,6 +21,9 @@
 
 namespace COPPERPATH_NATIVE
 {
+// User-visible launch status for this native process. This record grants no editor action.
+inline std::pair<std::string, std::string> pendingSavedPcbRequest;
+
 inline std::string Sha256Hex( const std::string& aBytes )
 {
 #if defined( __APPLE__ )

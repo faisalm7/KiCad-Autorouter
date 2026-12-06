@@ -14,6 +14,9 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 HARNESS = r"""
 #define COPPERPATH_PROJECT_COPY_FILES_ONLY
+#ifdef TEST_SCHEMATIC_COPY
+#define COPPERPATH_TEST_SAVED_PCB_REQUEST
+#endif
 #include "pcb_project_copy.h"
 #ifdef TEST_SCHEMATIC_COPY
 #define COPPERPATH_SCHEMATIC_COPY_FILES_ONLY
@@ -103,9 +106,21 @@ int main(int argc, char** argv)
             }
             if (mode == "bad-readback") throw std::runtime_error("native readback failed");
             Require(SourceFiles(input.fd, source.stem()) == originals, "stale source");
-            if (mode.starts_with("reveal-"))
+            if (mode.starts_with("reveal-") || mode.starts_with("open-"))
                 saved = PinSavedProject(dest / (source.stem().string() + ".kicad_pro"), staged, files);
         });
+#ifdef TEST_SCHEMATIC_COPY
+        if (mode.starts_with("open-")) {
+            const auto session = capture.parent_path() / "state" / "sessions" / std::string(32, 'a');
+            FD dir(open(session.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW));
+            if (mode == "open-changed") {
+                fs::copy_file(capture, dest / "README.md", fs::copy_options::overwrite_existing);
+            }
+            RequestSavedPcb(dir.fd, session, source, saved, files, std::string(32, 'b'));
+            if (mode == "open-repeat")
+                RequestSavedPcb(dir.fd, session, source, saved, files, std::string(32, 'c'));
+        }
+#endif
         if (mode.starts_with("reveal-")) {
             const auto replacement = dest.parent_path() / "replacement";
             if (mode == "reveal-replaced") {
@@ -220,6 +235,41 @@ class CompleteProjectCopy(unittest.TestCase):
                 else:
                     self.assertEqual(result.returncode, 1, result.stderr)
                     self.assertEqual(result.stdout, '')
+                self.assertEqual(self.board.read_bytes(), b'saved board')
+
+    def test_open_request_pins_exact_saved_copy_and_cannot_be_replaced(self):
+        if not self.has_schematic_headers:
+            self.skipTest('The native request representation needs the pinned KiCad JSON headers.')
+        session = self.root / 'state' / 'sessions' / ('a' * 32)
+        session.mkdir(parents=True, mode=0o700)
+        record = dict(schema='copperpath.editor-session/1', editor='pcbnew', session=session.name,
+                      document=str(self.board))
+        (session / 'session.json').write_text(json.dumps(record))
+        marker = session / 'open-saved-copy.json'
+        for case in ('changed', 'wrong-session', 'repeat'):
+            with self.subTest(case=case):
+                parent = self.parent / case
+                parent.mkdir()
+                (session / 'session.json').write_text(json.dumps(dict(record, editor='eeschema') if case == 'wrong-session' else record))
+                result = self.call('open-' + case, parent / self.board.name)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                if case != 'repeat':
+                    self.assertFalse(marker.exists())
+                    self.assertTrue((parent / 'Board' / self.board.name).is_file())
+                    continue
+                self.assertIn('already requested', result.stderr)
+                saved = parent / 'Board'
+                members = {}
+                for file in saved.iterdir():
+                    s = file.stat()
+                    members[file.name] = dict(sha256=sha256(file.read_bytes()).hexdigest(),
+                                              stat=[s.st_dev, s.st_ino, s.st_mode, s.st_nlink, s.st_size,
+                                                    *divmod(s.st_mtime_ns, 10**9), *divmod(s.st_ctime_ns, 10**9)])
+                self.assertEqual(json.loads(marker.read_bytes()), dict(schema=1, id='b' * 32, session=session.name,
+                    source=str(self.board), target=str(saved / self.board.name), folder=[saved.stat().st_dev, saved.stat().st_ino],
+                    members=members))
+                self.assertEqual(marker.stat().st_nlink, 1)
+                self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
                 self.assertEqual(self.board.read_bytes(), b'saved board')
 
     def test_saved_fabrication_viewer_checks_both_folders_and_orders_the_plot_files(self):
