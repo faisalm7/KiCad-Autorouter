@@ -123,7 +123,46 @@ def checked_label(snapshot, disk_pcb, context, intent, *, clipboard=True):
     return action, before, candidate
 
 
-def marking_repair_candidate(snapshot, selected, source_report, *, ink_bounds=None):
+def _clear_footprint_legend(fp, field, ink, outline, inward, clearance):
+    """Place the measured ink outside the unrotated footprint's stroked line envelope."""
+    from .pcb_route_worker import _box
+
+    unsupported = 'This marking needs a footprint with straight front silkscreen lines. Use KiCad Properties.'
+    if type(clearance) is not int or clearance < 0:
+        raise native_action.SelectionRefusal('The project silkscreen clearance could not be measured.')
+    origin = [_units(v) for v in sexpr.one(fp, 'at')[1:3]]
+    boxes = []
+    for line in fp:
+        if not isinstance(line, list) or line is field or sexpr.one(line, 'layer') != ['layer', '"F.SilkS"']:
+            continue
+        if line[0] != 'fp_line':
+            raise native_action.SelectionRefusal(unsupported)
+        start, end = (sexpr.one(line, key, []) for key in ('start', 'end'))
+        stroke = sexpr.one(line, 'stroke', [])
+        width = sexpr.one(stroke, 'width', [])
+        if len(start) != 3 or len(end) != 3 or len(width) != 2 or _units(width[1]) <= 0:
+            raise native_action.SelectionRefusal(unsupported)
+        a, b = ([base + _units(v) for base, v in zip(origin, node[1:])] for node in (start, end))
+        # A small working margin also separates the boxes when the project allows zero clearance.
+        boxes.append(_box(a, b, (_units(width[1]) + 1) // 2 + max(clearance, 100_000)))
+    if not boxes:
+        return inward
+    bounds = (min(b[0] for b in boxes), min(b[1] for b in boxes),
+              max(b[2] for b in boxes), max(b[3] for b in boxes))
+    dx, dy = inward
+    box = (ink[0] + dx, ink[1] + dy, ink[2] + dx, ink[3] + dy)
+    if any(box[i+2] <= bounds[i] or bounds[i+2] <= box[i] for i in (0, 1)):
+        return inward
+    # Compare both tangent directions. Ties go toward the smaller coordinate.
+    axis = 0 if dy else 1
+    shifts = [bounds[axis] - box[axis+2], bounds[axis+2] - box[axis]]
+    for shift in sorted(shifts, key=lambda n: (abs(n), n)):
+        if outline[axis] < box[axis] + shift and box[axis+2] + shift < outline[axis+2]:
+            return (shift, dy) if dy else (dx, shift)
+    raise native_action.SelectionRefusal('The marking cannot clear this footprint on either side inside the outline.')
+
+
+def marking_repair_candidate(snapshot, selected, source_report, *, ink_bounds=None, silk_clearance_nm=0):
     """Try one local alternative for the selected reference; return bytes for isolated DRC only."""
     from . import pcb_route_worker as route
 
@@ -152,7 +191,8 @@ def marking_repair_candidate(snapshot, selected, source_report, *, ink_bounds=No
                          or row['severity'] != 'warning' or row.get('excluded') for row in issues):
         raise native_action.SelectionRefusal('Choose a visible reference with an active silkscreen clearance warning.')
     x, y = map(_units, at[1:3])
-    if any(row['type'] == 'silk_edge_clearance' for row in issues):
+    edge_conflict = any(row['type'] == 'silk_edge_clearance' for row in issues)
+    if edge_conflict:
         edge_id = _value(edge, 'uuid')
         if any(not any(i['uuid'] == edge_id for i in row['items'])
                for row in issues if row['type'] == 'silk_edge_clearance'):
@@ -168,17 +208,23 @@ def marking_repair_candidate(snapshot, selected, source_report, *, ink_bounds=No
     else:
         # Retain the library label's distance from its footprint origin on the opposite side.
         dx, dy = -2 * x, -2 * y
-    if (not (dx or dy) or dx * dx + dy * dy > (10 * IU_PER_MM) ** 2
-            or not (left < origin[0] + dx < right and top < origin[1] + dy < bottom)):
-        raise native_action.SelectionRefusal('The proposed marking position is outside the supported local area.')
     if ink_bounds is not None:
         if (not isinstance(ink_bounds, list) or len(ink_bounds) != 4
                 or any(type(n) is not int or abs(n) > 2_000_000_000 for n in ink_bounds)):
             raise native_action.SelectionRefusal('KiCad could not measure this reference on the canvas.')
         x1, y1, x2, y2 = ink_bounds
-        if (not (x1 < x2 and y1 < y2 and x1 <= origin[0] <= x2 and y1 <= origin[1] <= y2)
-                or not (left < x1 + dx and x2 + dx < right and top < y1 + dy and y2 + dy < bottom)):
+        if not (x1 < x2 and y1 < y2 and x1 <= origin[0] <= x2 and y1 <= origin[1] <= y2):
+            raise native_action.SelectionRefusal('KiCad could not measure this reference on the canvas.')
+        if edge_conflict and len(issues) == 1:
+            dx, dy = _clear_footprint_legend(fp, field, ink_bounds, (left, top, right, bottom),
+                                             (dx, dy), silk_clearance_nm)
+        if not (left < x1 + dx and x2 + dx < right and top < y1 + dy and y2 + dy < bottom):
             raise native_action.SelectionRefusal('The complete proposed marking must fit inside the board outline.')
+    elif edge_conflict:
+        raise native_action.SelectionRefusal('KiCad must measure the selected reference before moving it away from an edge.')
+    if (not (dx or dy) or dx * dx + dy * dy > (10 * IU_PER_MM) ** 2
+            or not (left < origin[0] + dx < right and top < origin[1] + dy < bottom)):
+        raise native_action.SelectionRefusal('The proposed marking position is outside the supported local area.')
     replacement = snapshot.decode('utf-8')
     for index, delta in ((1, dx), (2, dy)):
         if delta:
@@ -213,15 +259,23 @@ def check_marking_position(job, support, board_name, captured, saved, context, c
     selected = dict(field=context['target_id'], footprint=context['parent_id'], reference=context['reference'])
     old = tuple(map(_units, at[1:3]))
     candidate, end = None, None
+    project = validation._json(support[board_name[:-len('.kicad_pcb')] + '.kicad_pro'])
 
     def propose(source):
         nonlocal candidate, end
-        candidate, offset = marking_repair_candidate(before, selected, source, ink_bounds=context['ink_bounds_nm'])
+        clearance = 0
+        if any(row['type'] == 'silk_edge_clearance' and
+               any(i['uuid'] == selected['field'] for i in row['items']) for row in source['violations']):
+            rules = project['board']['design_settings'].get('rules', {})
+            if not isinstance(rules, dict) or type(rules.get('min_silk_clearance', 0)) not in (int, float):
+                raise native_action.SelectionRefusal('The project silkscreen clearance could not be measured.')
+            clearance = _units(str(rules.get('min_silk_clearance', 0)))
+        candidate, offset = marking_repair_candidate(before, selected, source, ink_bounds=context['ink_bounds_nm'],
+                                                      silk_clearance_nm=clearance)
         end = [start[i] + offset[i] - old[i] for i in range(2)]
         return candidate
 
     native = validation.observe_pcb_reports(job, support, board_name, before, propose, cli=cli, current=current)
-    project = validation._json(support[board_name[:-len('.kicad_pcb')] + '.kicad_pro'])
     cleared = validation.check_marking_repair(native, project, context['target_id'])
     findings = validation.review_findings(native)
     return dict(before=before, candidate=candidate, native=native, findings=findings, cleared_marking_warnings=cleared,

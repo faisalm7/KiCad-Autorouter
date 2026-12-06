@@ -815,9 +815,9 @@ private:
         Layout();
     }
 
-    static void FrameLayout( KIGFX::VIEW& aView, BOX2D aBounds )
+    static void FrameLayout( KIGFX::VIEW& aView, BOX2D aBounds, double unitsPerMm = 1e6 )
     {
-        aBounds.Inflate( std::max( 2000000.0, 0.12 * std::max( aBounds.GetWidth(), aBounds.GetHeight() ) ) );
+        aBounds.Inflate( std::max( 2.0 * unitsPerMm, 0.12 * std::max( aBounds.GetWidth(), aBounds.GetHeight() ) ) );
         aView.SetViewport( aBounds );
     }
 
@@ -904,6 +904,12 @@ private:
         {
             BOX2I moved = m_current->bounds;
             moved.Move( VECTOR2I( aMove->to[0] - aMove->from[0], aMove->to[1] - aMove->from[1] ) );
+            BOX2I extent = m_current->bounds;
+            extent.Merge( moved );
+            extent.Inflate( static_cast<int>( 0.4 * m_current->unitsPerMillimetre ) );
+            const BOX2D span( VECTOR2D( extent.GetOrigin() ), VECTOR2D( extent.GetSize() ) );
+            if( !view->GetViewport().Contains( span ) )
+                FrameLayout( *view, span, m_current->unitsPerMillimetre );
             m_proposal = DrawOutline( *view, moved, KIGFX::COLOR4D( 1.0, 0.66, 0.18, 1.0 ),
                                       m_current->unitsPerMillimetre, aMove );
             return true;

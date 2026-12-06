@@ -56,6 +56,30 @@ class ReferenceAction(unittest.TestCase):
             with self.assertRaises(ValueError):
                 label.marking_repair_candidate(board, selected, dict(violations=[bad]))
 
+    def test_edge_repair_chooses_shortest_feasible_side_of_stroked_legend(self):
+        selected = dict(footprint=self.parent, field=self.field, reference='R2')
+        issue = dict(type='silk_edge_clearance', severity='warning', items=[dict(uuid=self.field), dict(uuid='edge')])
+        report = dict(violations=[issue])
+        ink = [27_500_000, 37_600_000, 29_500_000, 38_400_000]
+
+        def repair(x1, x2, left=20, right=40, kind='fp_line', y=-1):
+            line = (f'({kind} (start {x1} {y}) (end {x2} {y}) (stroke (width 0.2) (type solid))'
+                    ' (layer "F.SilkS")) ').encode()
+            edge = f'(gr_rect (start {left} 37.8) (end {right} 50) (layer "Edge.Cuts") (uuid "edge")) '.encode()
+            raw = self.pcb.replace(b'(property', line + b'(property').replace(b'(segment', edge + b'(segment')
+            raw = raw.replace(b'(at 0 -2)', b'(at 0 -2) (effects (font (size 1 1)))')
+            return label.marking_repair_candidate(raw, selected, report, ink_bounds=ink, silk_clearance_nm=250_000)[1]
+
+        self.assertEqual(repair(-1, 2), (-2_350_000, -1_000_000))
+        self.assertEqual(repair(-2, 1), (2_350_000, -1_000_000))
+        self.assertEqual(repair(-2, 2), (-3_350_000, -1_000_000))
+        self.assertEqual(repair(-1, 2, left=27), (3_350_000, -1_000_000))
+        self.assertEqual(repair(-2, 2, y=4), (0, -1_000_000))
+        with self.assertRaisesRegex(ValueError, 'either side'):
+            repair(-2, 2, left=26, right=31)
+        with self.assertRaisesRegex(ValueError, 'straight front'):
+            repair(-2, 2, kind='fp_arc')
+
     def test_exact_pcb_readback_and_refusals(self):
         move,before,after=label.checked_label(self.pcb,self.pcb,self.context,self.intent,clipboard=False)
         tree=sexpr.parse(after.decode())
