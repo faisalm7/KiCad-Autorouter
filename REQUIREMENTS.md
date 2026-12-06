@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Deliver the exact repair shown on the canvas.** The current normal Mac editor closed the selected supply connection even though KiCad described two surviving endpoints with track positions. The worker and native editor checked both physical contacts. Independent saved-file readback verified the full graph, original assignments and all prior copper. The earlier refusal remains recorded below. [Installed route, Undo and saved result](evidence/native-two-contact-route-delivery-001.json)
+
 **Carry a finding into the ordinary routing controls.** The normal Mac editor selected the unique live pad on front copper. A board edit retired the earlier offer. The first VDD routing attempt stopped before preview when both endpoint descriptions changed in a remaining stock finding. Approval, Undo and delivered copper for this connection require a freshly checked candidate. [Installed selection and routing refusal](evidence/native-reported-pad-routing-001.json)
 
 **Explain an incomplete manufacturing review beside the PCB.** The installed editor framed one named VDD connection from the fresh stock report. All four open connections, track descriptions, the silkscreen warning and seven disabled checks were accessible. A live edit retired the old action before any publication. [Installed location, timing and limits](evidence/native-incomplete-board-gap-navigation-001.json)

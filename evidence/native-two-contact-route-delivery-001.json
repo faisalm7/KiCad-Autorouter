@@ -1,0 +1,170 @@
+{
+  "before_board_sha256": "3b83eb12041b5e994c51b2357c688b71967f8ad4b0623afd7090d1029ae8c673",
+  "delivered_board_sha256": "0c51b95f0f4010ee542b5aa6b85201a8c7f1b837c40a444e1bab3b72db406f52",
+  "inherited": {
+    "board": [
+      "silk_edge_clearance"
+    ],
+    "disabled_board_checks": [
+      "footprint_type_mismatch",
+      "footprint_filters_mismatch",
+      "missing_courtyard",
+      "npth_inside_courtyard",
+      "pth_inside_courtyard",
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "disabled_schematic_checks": [
+      "footprint_filter",
+      "four_way_junction",
+      "single_global_label",
+      "simulation_model_issue"
+    ],
+    "erc": {
+      "error": 2,
+      "exclusion": 0,
+      "warning": 0
+    }
+  },
+  "limitations": [
+    "Three connections remain. Manufacturing output requires a complete board and its other checks.",
+    "Only a unique pair with fully checked native physical contacts is admitted. The independent readback concerns the declared sensor task. Physical validation and independent use remain open."
+  ],
+  "normal_mac_edition": "eb81204c4440e01784fd0319653a41c5dd80ad2094dbcb9d8842f87b8c7c23a5",
+  "observed": {
+    "added_tracks": 5,
+    "all_new_and_old_copper_memberships": true,
+    "board_opens": [
+      4,
+      3
+    ],
+    "checked_pins": 10,
+    "exact_original_objects_except_declared_title": true,
+    "existing_parts": 4,
+    "final_groups": {
+      "/SIG": [
+        [
+          "J1.2",
+          "R1.2"
+        ],
+        [
+          "U1.2"
+        ]
+      ],
+      "GND": [
+        [
+          "C1.2",
+          "U1.1"
+        ],
+        [
+          "J1.3"
+        ]
+      ],
+      "VDD": [
+        [
+          "C1.1",
+          "U1.3"
+        ],
+        [
+          "J1.1",
+          "R1.1"
+        ]
+      ]
+    },
+    "independent_stock_readback": "d49f3d5a8d83728ebcebf9d9b1db24f789c50fdf3328c70b71090531892ebffa",
+    "installed_contact_proofs": {
+      "verify_contact_anchors": true,
+      "verify_retained_contacts": true
+    },
+    "layer": "F.Cu",
+    "redo": "Redo Copperpath Finish gaps",
+    "retained_tracks": 15,
+    "selected_net_opens": [
+      2,
+      1
+    ],
+    "source_groups": {
+      "/SIG": [
+        [
+          "J1.2",
+          "R1.2"
+        ],
+        [
+          "U1.2"
+        ]
+      ],
+      "GND": [
+        [
+          "C1.2",
+          "U1.1"
+        ],
+        [
+          "J1.3"
+        ]
+      ],
+      "VDD": [
+        [
+          "C1.1",
+          "U1.3"
+        ],
+        [
+          "J1.1"
+        ],
+        [
+          "R1.1"
+        ]
+      ]
+    },
+    "source_retained": true,
+    "task": "Join J1.1 and R1.1 on VDD with front copper.",
+    "undo": "Undo Copperpath Finish gaps",
+    "unsent_draft_kept": true,
+    "width_nm": 200000
+  },
+  "prior": "native-reported-pad-routing-001.json",
+  "regression": {
+    "falsified_endpoint_descriptions_refused": 4,
+    "held_case_native_assertions": 62,
+    "held_case_native_tests": 3,
+    "independent_held_case_sha256": "74aff00bb168f3180253c1f8c3eaa65ec81979c309e3eca1275d92f899d12003",
+    "native_result_sha256": "f18d89c74c289615b5e9ac68cff875c8480ef9682f358cc1d9252a42152458de",
+    "original_replay_sha256": "733216f5d63e3d7cb135563e2fe2a0fccac1f9fd8d3b236c3b7a4ddfbf280243",
+    "worker_sha256": "db3f99ea4f1567a8fa6c271efd03d4a81ec6d92da28c281bd2cede6581e1ccb1",
+    "worker_tests": 35
+  },
+  "scope": "Previously studied MIT DS18B20 sensor. One fresh native selected-net route from the fifteen-track working board under the original limits.",
+  "source": "f3ad301bc10b6a7ddb531799053eb84cd3954d69",
+  "stock_kicad": "10.0.8",
+  "time": {
+    "actions_from_visible_window_through_separate_save": [
+      "View \u2192 Zoom to All Objects",
+      "Enter request or refine setting",
+      "File \u2192 Page Settings...",
+      "Enter request or refine setting",
+      "OK",
+      "Outputs\u2026",
+      "Show VDD gap",
+      "Select J1 pad 1 on F.Cu",
+      "Auto-route\u2026",
+      "One gap on the selected net",
+      "OK",
+      "Apply copper",
+      "Edit \u2192 Undo Copperpath Finish gaps",
+      "Edit \u2192 Redo Copperpath Finish gaps",
+      "File \u2192 Save a Copy...",
+      "Choose separate destination",
+      "Save",
+      "Done"
+    ],
+    "independent_readback_seconds": 7.55,
+    "launch_to_separate_save_seconds": 38.14,
+    "model_calls": 0,
+    "model_cost_usd": 0,
+    "number_of_actions": 18,
+    "operator_manual_copper_corrections": 0,
+    "outputs_review_seconds": 3.74,
+    "route_preview_seconds": 5.45,
+    "save_seconds": 3.11,
+    "timing_scope": "Wall time includes the unrelated title edit, draft, Undo/Redo and test observation. An Accessibility error occurred opening the routing chooser, which was already visible. The operator verified its state and issued one routing request. Human user time is unmeasured."
+  }
+}

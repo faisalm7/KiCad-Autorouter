@@ -46,7 +46,9 @@ The incomplete sensor’s **Outputs…** review now names and frames verified pa
 
 The installed board now offers **Select J1 pad 1 on F.Cu** for its uniquely identified open connection. A changed board cancelled the action. The declared route stopped before preview because two stock descriptions changed in one remaining row. A separate working copy retained the unrelated title and all 15 existing tracks. [Installed selection and routing refusal](evidence/native-reported-pad-routing-001.json)
 
-**Current work.** Compare both endpoints of the retained VDD refusal against KiCad’s real physical contacts. Require a unique pair, unchanged geometry and exact connectivity for all nets. Once the held bytes pass the existing native proof, qualify one new normal-editor attempt under the same limits and independently read the saved result. Then connect selected PCB pads to checked saved-schematic facts in the conversation.
+The corrected installed editor delivered the named VDD repair in one attempt. Both contact checks ran, the operator exercised Undo and Redo, and independent stock KiCad confirmed the full physical graph. [Installed result and inherited findings](evidence/native-two-contact-route-delivery-001.json)
+
+**Current work.** Read a selected PCB pad alongside its matching saved schematic pin in the normal editor. Verify both the live and saved values after an unsaved PCB edit. Moving to another pad must retire the previous reading. Keep the unsent draft and original files intact. Then use the capability map to choose the next unresolved step in an ordinary design journey.
 
 ## Native Auto-place, Auto-route and conversation
 
