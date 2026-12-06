@@ -1,0 +1,45 @@
+{
+  "additional_replay": {
+    "accepted": 24,
+    "four_layer_indicator_packages": 5,
+    "two_layer_indicator_packages": 19
+  },
+  "corrected": {
+    "front_layer": "5bc6fa377e6691b11a4ff273a0875a058590a012d049e097396a6ed8b5be0f50",
+    "nonmutating": true,
+    "observations": {
+      "crossed_polygon": "F.Cu rounded copper flash for R1 pad 1 differs from the captured pad identity, net, position, radius or corners, or is duplicated.",
+      "original": "accepted",
+      "reduced_radius": "F.Cu rounded copper flash for R1 pad 1 differs from the captured pad identity, net, position, radius or corners, or is duplicated.",
+      "smaller_pad": "F.Cu rounded copper flash for R1 pad 1 differs from the captured pad identity, net, position, radius or corners, or is duplicated.",
+      "weaken_primitives": "F.Cu RoundRect copper macro differs from KiCad's rounded pad primitives."
+    },
+    "reader": "9517fef3ba3050d923ffa4383973a4dedd8da09df4a0161125b80875e9d51126"
+  },
+  "front_gerber_sha256": "5bc6fa377e6691b11a4ff273a0875a058590a012d049e097396a6ed8b5be0f50",
+  "installed": {
+    "front_layer": "5bc6fa377e6691b11a4ff273a0875a058590a012d049e097396a6ed8b5be0f50",
+    "nonmutating": true,
+    "observations": {
+      "crossed_polygon": "accepted",
+      "original": "accepted",
+      "reduced_radius": "accepted",
+      "smaller_pad": "accepted",
+      "weaken_primitives": "accepted"
+    },
+    "reader": "deada71e4bf9f283c1dc4c50dcaccae1b7bcf514796901b9c3234ead83663cfe"
+  },
+  "limits": "Only the pinned KiCad RoundRect macro received this geometry check. RotRect and HorizOval macro primitive verification and independent physical fabrication remain open. No native GUI acceptance or new manufacturing package is claimed.",
+  "new_paid_calls": 0,
+  "question": "Does the existing CAM checker detect material changes to the outline of a real rounded resistor land when its center, pin and net still match?",
+  "source_shape": {
+    "pad": "1",
+    "radius_mm": 0.2,
+    "ref": "R1",
+    "size_mm": [
+      0.8,
+      0.95
+    ]
+  },
+  "stage": "Development worker and independent offline replay under the shipped Python. The installed 032 worker still has the reproduced defect."
+}

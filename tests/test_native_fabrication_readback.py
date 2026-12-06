@@ -792,6 +792,69 @@ class ManufacturingReadback(unittest.TestCase):
         self.corrupt(self.plot("F.Cu"), smd, smd + "\n" + region, "region-based device pad")
         self.corrupt(self.plot("F.Cu"), "M02*", "%LPC*%\n" + region + "\nM02*", "clear copper")
 
+    def roundrect_pad(self, size, angle, ratio, parameters):
+        field = "" if ratio is None else f" (roundrect_rratio {ratio})"
+        original = 'smd rect (at 1 0) (size .9 .6)'
+        self.board.write_text(BOARD.replace(original, f'smd roundrect (at 1 0 {angle}) (size {size}){field}'))
+        # Nine geometric primitives from the stock 10.0.8 R1 copper macro.
+        macro = """%AMRoundRect*
+0 Four corner centers*
+4,1,4,$2,$3,$4,$5,$6,$7,$8,$9,$2,$3,0*
+1,1,$1+$1,$2,$3*
+1,1,$1+$1,$4,$5*
+1,1,$1+$1,$6,$7*
+1,1,$1+$1,$8,$9*
+20,1,$1+$1,$2,$3,$4,$5,0*
+20,1,$1+$1,$4,$5,$6,$7,0*
+20,1,$1+$1,$6,$7,$8,$9,0*
+20,1,$1+$1,$8,$9,$2,$3,0*%"""
+        front = self.plot("F.Cu")
+        plot = artwork("F.Cu", copper_payload("F.Cu")).replace("G04 APERTURE LIST*", "G04 APERTURE LIST*\n" + macro)
+        front.write_text(plot.replace("14R,0.900000X0.600000", "14RoundRect," + parameters))
+        return front
+
+    def test_roundrect_flash_requires_radius_ordered_centers_and_all_stock_primitives(self):
+        params = "0.200000X-0.200000X-0.275000X0.200000X-0.275000X0.200000X0.275000X-0.200000X0.275000X0"
+        front = self.roundrect_pad(".8 .95", 0, ".25", params)
+        self.verify()
+        values = params.split("X")
+        bow_tie = "X".join(values[i] for i in (0, 1, 2, 5, 6, 3, 4, 7, 8, 9))
+        for before, after, reason in [
+            (params, params.replace("0.200000X", "0.020000X", 1), "R1 pad 1.*radius or corners"),
+            (params, params.replace("0.275000", "0.027500"), "R1 pad 1.*radius or corners"),
+            (params, bow_tie, "R1 pad 1.*radius or corners"),
+            (params, params + "X0", "four corner centers and final zero"),
+            (params, params[:-1] + "45", "four corner centers and final zero"),
+            ("$1+$1", "$1/10", "differs from KiCad's rounded pad primitives"),
+            ("4,1,4,", "4,0,4,", "differs from KiCad's rounded pad primitives"),
+            ("1,1,$1+$1,$4,$5*\n", "", "differs from KiCad's rounded pad primitives"),
+            ("20,1,$1+$1,$8,$9,$2,$3,0*%", "0 Last stroke removed*%", "omits a rounded pad primitive"),
+            ("0 Four corner centers*", "0 Four corner centers*\n1,0,1,0,0*", "differs from KiCad's rounded pad primitives"),
+            ("0 Four corner centers*", "0 Four corner centers*1,0,1,0,0*", "compound or unterminated primitive"),
+        ]:
+            with self.subTest(change=after):
+                self.corrupt(front, before, after, reason)
+        self.corrupt(self.board, "(roundrect_rratio .25)", "(roundrect_rratio .125)", "R1 pad 1.*radius or corners")
+
+    def test_roundrect_stock_angles_integer_halves_and_ten_nm_minimum(self):
+        for size, angle, ratio, parameters in [
+            (".8 .95", 90, ".25",
+             "0.200000X0.275000X-0.200000X0.275000X0.200000X-0.275000X0.200000X-0.275000X-0.200000X0"),
+            (".8 .95", -45, None,
+             "0.200000X-0.335876X-0.053033X-0.053033X-0.335876X0.335876X0.053033X0.053033X0.335876X0"),
+            (".800001 .950003", 0, ".25",
+             "0.200000X-0.200000X-0.275001X0.200000X-0.275001X0.200000X0.275001X-0.200000X0.275001X0"),
+            (".800001 .800003", 0, ".5",
+             "0.400001X-0.000010X-0.000010X0.000010X-0.000010X0.000010X0.000010X-0.000010X0.000010X0"),
+        ]:
+            with self.subTest(size=size, angle=angle):
+                front = self.roundrect_pad(size, angle, ratio, parameters)
+                self.verify()
+                # Footprint rotation moves the pad origin; the stored pad angle already includes its orientation.
+                self.board.write_text(self.board.read_text().replace('(at 1 2) (attr smd', '(at 1 2 90) (attr smd'))
+                front.write_text(front.read_text().replace('X2000000Y-2000000D03*', 'X1000000Y-1000000D03*'))
+                self.verify()
+
     def test_conductors_match_source_net_endpoints_solid_width_and_exact_multiplicity(self):
         net = r"%TO.N,F\u002CG\u0025*%"
         self.board.write_text(BOARD.replace('(segment (start', '(segment (net "F,G%") (start'))

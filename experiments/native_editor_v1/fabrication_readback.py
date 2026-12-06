@@ -43,6 +43,14 @@ TECH_LAYERS = {
     "Edge.Cuts": ("Profile", "Profile,NP", "Positive"),
 }
 ADVANCED_DRILLS = {"backdrill", "tertiary_drill", "front_post_machining", "back_post_machining"}
+# KiCad 10.0.8 gbr_plotter_aperture_macros.h, APER_MACRO_ROUNDRECT_HEADER.
+# The filled center, four circles and four connecting strokes all use dark exposure.
+ROUNDRECT_PRIMITIVES = (
+    "4,1,4,$2,$3,$4,$5,$6,$7,$8,$9,$2,$3,0",
+    "1,1,$1+$1,$2,$3", "1,1,$1+$1,$4,$5", "1,1,$1+$1,$6,$7", "1,1,$1+$1,$8,$9",
+    "20,1,$1+$1,$2,$3,$4,$5,0", "20,1,$1+$1,$4,$5,$6,$7,0",
+    "20,1,$1+$1,$6,$7,$8,$9,0", "20,1,$1+$1,$8,$9,$2,$3,0",
+)
 
 
 def _require(condition, message):
@@ -175,15 +183,26 @@ def _position(item, name="at", angle=False):
     return x, y, degrees
 
 
+def _nearest_nm(value):
+    # KiROUND uses llround, including exact half-nm ties away from zero.
+    fraction, integer = math.modf(abs(value))
+    magnitude = int(integer) + (fraction >= 0.5)
+    return -magnitude if value < 0 else magnitude
+
+
 def _rotate(x, y, degrees):
     angle = degrees % 360
     if angle % 90 == 0:
         return ((x, y), (y, -x), (-x, -y), (-y, x))[int(angle // 90)]
-    rad = math.radians(angle)
-    c, s = math.cos(rad), math.sin(rad)
-    def nm_round(v):
-        return int(math.copysign(math.floor(abs(v) + 0.5), v))
-    return nm_round(y * s + x * c), nm_round(y * c - x * s)
+    if angle % 90 == 45:
+        # EDA_ANGLE uses the same sqrt(1/2) value for both diagonals.
+        diagonal = math.sqrt(0.5)
+        c = diagonal if angle in (45, 315) else -diagonal
+        s = diagonal if angle in (45, 135) else -diagonal
+    else:
+        rad = math.radians(angle)
+        c, s = math.cos(rad), math.sin(rad)
+    return _nearest_nm(y * s + x * c), _nearest_nm(y * c - x * s)
 
 
 def _world(point, pose):
@@ -314,16 +333,27 @@ def _unplated_drill_only(pad, size, offset):
     return False
 
 
-def _pad_aperture(shape, size, angle):
+def _pad_aperture(pad, shape, size, angle):
     if shape == "circle":
         _require(size[0] == size[1], "An unequal-diameter circular pad needs separate artwork review.")
         return ("C", size[0])
     if shape in ("rect", "oval") and angle % 90 == 0:
         dx, dy = size if angle % 180 == 0 else size[::-1]
         return ("R" if shape == "rect" else "O", dx, dy)
-    # The macro D03 origin, instance and role are checked. Macro primitive
-    # rendering and the final composite copper image remain outside this reader.
-    return ({"rect": "RotRect", "oval": "HorizOval", "roundrect": "RoundRect"}[shape],)
+    if shape == "roundrect":
+        raw = _field(pad, "roundrect_rratio") if sx.one(pad, "roundrect_rratio") else "0.25"
+        _require(len(raw) <= 128 and re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", raw),
+                 "Invalid rounded copper pad radius ratio.")
+        ratio = float(raw)
+        _require(0 <= ratio <= 0.5, "Rounded copper pad radius ratio falls outside KiCad's supported range.")
+        radius = _nearest_nm(min(size) * ratio)
+        # GERBER_PLOTTER::writeApertureList uses integer halves and keeps a 10 nm
+        # minimum offset for each corner. The macro coordinates are local Gerber XY.
+        hx, hy = (max(10, extent // 2 - radius) for extent in size)
+        corners = tuple(_rotate(x, y, -angle) for x, y in ((-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy)))
+        return ("RoundRect", radius, corners)
+    # For these rotated macros the D03 origin, aperture family and role are checked.
+    return ({"rect": "RotRect", "oval": "HorizOval"}[shape],)
 
 
 def _net_names(board):
@@ -369,7 +399,7 @@ def _source_pad_flashes(board, copper, net_names):
             x, y, angle = _position(pad, angle=True)
             origin = _world((x, y), pose)
             center = _world(offset, (*origin, angle))
-            aperture = _pad_aperture(shape, size, angle)
+            aperture = _pad_aperture(pad, shape, size, angle)
             for layer in layers:
                 external = layer in ("F.Cu", "B.Cu")
                 identity = (_x2_value(ref), _x2_value(number), function) if external else (_x2_value(ref),)
@@ -420,6 +450,10 @@ def _pad_flash(layer, expected, objects, role, aperture, pos, dark, vias):
              f"{layer} contains an unattributed or unsupported copper pad flash.")
     identity = (pin[0], pin[1], pin[2] if len(pin) == 3 else "") if external else tuple(component)
     key = (identity, net[0], pos, role, aperture)
+    if expected[key] <= 0 and aperture and aperture[0] == "RoundRect":
+        label = f"{identity[0]} pad {identity[1]}" if external else f"{identity[0]} pad"
+        raise ValueError(f"{layer} rounded copper flash for {label} differs from the captured pad identity, net, "
+                         "position, radius or corners, or is duplicated.")
     _require(expected[key] > 0, f"{layer} has an unexpected, duplicate or misregistered copper pad flash.")
     expected[key] -= 1
     if expected[key] == 0:
@@ -447,18 +481,33 @@ def _artwork(path, layer, attrs, project_attribute, profile, required_ink, track
     _require(lines.index("G04 APERTURE LIST*") < split and
              [line for line in lines[:split] if line.startswith("%LP")] == ["%LPD*%"], f"{layer} Gerber initial polarity differs.")
     definitions, roles, apertures, macros, role = {}, {}, {}, set(), None
-    in_macro = False
+    macro = None
+    primitive_index = 0
     for line in lines[:split]:
-        if pad_flashes is not None and not in_macro:
+        if pad_flashes is not None and macro is None:
             _require(line.count("*") == 1, f"{layer} copper aperture header contains a compound command.")
-        if in_macro:
-            in_macro = not line.endswith("*%")
-            _require("%" not in (line if in_macro else line[:-1]), f"{layer} Gerber macro contains an unexpected delimiter.")
+        if macro is not None:
+            end = line.endswith("*%")
+            command = line[:-1] if end else line
+            _require("%" not in command, f"{layer} Gerber macro contains an unexpected delimiter.")
+            if pad_flashes is not None and macro == "RoundRect":
+                _require(command.endswith("*") and command.count("*") == 1,
+                         f"{layer} RoundRect copper macro contains a compound or unterminated primitive.")
+                if not command.startswith("0 "):  # A single Gerber macro comment primitive.
+                    _require(primitive_index < len(ROUNDRECT_PRIMITIVES)
+                             and command[:-1] == ROUNDRECT_PRIMITIVES[primitive_index],
+                             f"{layer} RoundRect copper macro differs from KiCad's rounded pad primitives.")
+                    primitive_index += 1
+                if end:
+                    _require(primitive_index == len(ROUNDRECT_PRIMITIVES),
+                             f"{layer} RoundRect copper macro omits a rounded pad primitive.")
+            if end:
+                macro = None
         elif line.startswith("%AM") and line.endswith("*"):
             macro = line[3:-1]
             _require(macro not in macros and macro not in ("C", "O", "R", "P"), f"{layer} has an ambiguous Gerber aperture macro.")
             macros.add(macro)
-            in_macro = True
+            primitive_index = 0
         elif line.startswith("%TA.AperFunction,") and line.endswith("*%"):
             role = line[len("%TA.AperFunction,"):-2]
         elif line in ("%TD*%", "%TD.AperFunction*%"):
@@ -481,13 +530,20 @@ def _artwork(path, layer, attrs, project_attribute, profile, required_ink, track
                 else:
                     _require(name in {"RoundRect", "RotRect", "HorizOval"} and name in macros and match[3],
                              f"{layer} has an unsupported or undeclared pad aperture macro.")
-                    apertures[match[1]] = (name,)
+                    if name == "RoundRect":
+                        _require(len(params) == 10 and params[-1] == "0"
+                                 and all(re.fullmatch(r"-?[0-9]{1,4}\.[0-9]{6}", p) for p in params[:-1]),
+                                 f"{layer} RoundRect aperture needs the stock radius, four corner centers and final zero.")
+                        values = [sx.coordinate_units(p, NM) for p in params[:-1]]
+                        apertures[match[1]] = (name, values[0], tuple(zip(values[1::2], values[2::2])))
+                    else:
+                        apertures[match[1]] = (name,)
         elif pad_flashes is not None:
             _require(line in ("%FSLAX46Y46*%", "%MOMM*%", "%LPD*%", "G01*", "G75*")
                      or (line.startswith("%TF.") and line.endswith("*%") and "*" not in line[:-2])
                      or (line.startswith("G04 ") and line.endswith("*") and "*" not in line[:-1]),
                      f"{layer} contains an unsupported copper command before its aperture table ends.")
-    _require(not in_macro, f"{layer} Gerber aperture macro is unterminated.")
+    _require(macro is None, f"{layer} Gerber aperture macro is unterminated.")
     ink = Counter()
     endpoints, edges, curves = Counter(), Counter(), {}
     selected, last, region, interpolation = None, None, False, "G01*"

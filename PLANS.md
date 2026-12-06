@@ -2,6 +2,8 @@
 
 ## Current delivery milestone
 
+Finish the sensor’s pending power findings in its open window. Use the corrected rounded-pad checker for the indicator’s subsequent manufacturing acceptance. The current installation accepted altered R1 land geometry in a retained drawing. Keep the same saved board, scope, expected tracks, pad positions and drill holes. Verify the actual worker edition and read the final package independently. [Observed defect and development correction](evidence/native-rounded-pad-readback-001.json)
+
 The next installed check covers two uses of **Outputs…**. On the routed sensor, show which real pins belong to each undriven rail and retain the electrical hold. On the four-layer indicator, verify the approved back-layer repair in the published copper drawings. The earlier checker accepted a wrong net attribute and an extra conductor in controlled changes to a previously saved Gerber. Require the corrected checker to reject both, and compare the separately delivered package against the predeclared physical geometry. Keep the MIDI connector-library refusal in force during the separate check of stock zone drawing syntax.
 
 For boards with copper pours, verify the path from a reviewed KiCad refill to the plotted contours. The stock MIDI diagnostic emitted three contours that differ from the saved tessellation. This establishes a difference in representation. Its electrical effect remains unknown. A useful recovery must show the affected layer, retain the original, preserve every non-fill item, and plot the exact reviewed revision. A changed zone boundary, generated teardrop, rule or track requires its own review.
