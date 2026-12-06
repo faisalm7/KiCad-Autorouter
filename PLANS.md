@@ -2,7 +2,9 @@
 
 ## Current delivery milestone
 
-The installed saved-copy handoff is complete. Next, distinguish the saved PCB from its source in the pane and give useful opening guidance on a fully connected board. Verify the copy and original at laptop size. [Installed saved-copy handoff](evidence/native-saved-pcb-editor-001.json)
+The reopened board now identifies itself as **Saved PCB**, keeps the original conversation in its first window and directs users to **Outputs…** for a pre-fabrication check. Both native windows were checked at 1160 × 720. [Installed pane](evidence/native-saved-copy-guidance-001.json)
+
+The installed saved-copy handoff is complete. Next, extend the direct open to the first PCB created from a saved schematic. Verify the original sheet, the staged PCB and its session remain protected before and after the child opens. [Installed saved-copy handoff](evidence/native-saved-pcb-editor-001.json)
 
 On the same saved sensor, the normal editor closed all three outstanding GND/VDD connections with 23 front-layer segments while preserving the 24 existing tracks. The updated search spends unused budget on a different corridor when a first route blocks another net. Native Undo and Redo, independent saved-board connectivity and the fabrication hold for both original power errors were observed. [Installed delivery and comparison](evidence/native-sensor-path-choice-001.json)
 

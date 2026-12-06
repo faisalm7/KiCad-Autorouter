@@ -1,5 +1,7 @@
 # Current state
 
+The reopened board now identifies itself as **Saved PCB**, keeps the original conversation in its first window and directs users to **Outputs…** for a pre-fabrication check. Both native windows were checked at 1160 × 720. [Installed pane](evidence/native-saved-copy-guidance-001.json)
+
 **Continue in a saved PCB.** The ordinary save confirmation opened the verified project in a second Copperpath editor in 3.76 seconds. The original kept its draft and unrelated title change. Adding a file after save refused the handoff. [Installed saved-copy handoff](evidence/native-saved-pcb-editor-001.json)
 
 On the same saved sensor, the normal editor closed all three outstanding GND/VDD connections with 23 front-layer segments while preserving the 24 existing tracks. The updated search spends unused budget on a different corridor when a first route blocks another net. Native Undo and Redo, independent saved-board connectivity and the fabrication hold for both original power errors were observed. [Installed delivery and comparison](evidence/native-sensor-path-choice-001.json)

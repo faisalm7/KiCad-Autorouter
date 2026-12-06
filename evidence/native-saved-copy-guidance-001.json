@@ -1,0 +1,24 @@
+{
+  "source": "bba5b4d534da87456023f50e3058b2629cda2052",
+  "edition": "3828c6467422664461a7edde9e080a0b512d8d1c9fea43422ec685d5d6774be9",
+  "scope": "Normal installed Copperpath.app, routed sensor, 1160 by 720 window.",
+  "opening": {
+    "guidance": [
+      "Your original window keeps its conversation and Undo history. Select a pad or track to inspect its net. If KiCad shows unrouted connections, choose Auto-route\u2026 to preview copper. Choose Outputs\u2026 to check the PCB and its saved schematic before fabrication."
+    ],
+    "heading": "Continue in your saved copy",
+    "original": "Work on the open board",
+    "original_draft": true,
+    "window_dimensions": [
+      1160,
+      720
+    ],
+    "window_role": "Saved PCB"
+  },
+  "seconds_to_observed_saved_copy": 3.44,
+  "result": "Both editors used the expected project. The saved copy showed 47 tracks and zero unrouted; both closed with original files preserved. The draft remained in the original.",
+  "ux_limit": "At this width the pane shortens the project basename. The native window title shows the full name and the project tooltip exposes its path locally.",
+  "fresh_routing_attempts": 0,
+  "model_calls": 0,
+  "changed_copy_refusal_evidence": "native-saved-pcb-editor-001.json"
+}
