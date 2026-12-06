@@ -302,6 +302,23 @@ class NativeRoutePolicy(unittest.TestCase):
         with self.assertRaisesRegex(route.REFUSE, 'You requested 0.1 mm'):
             self.run_check()
 
+    def test_review_names_unique_terminals_from_the_board_with_the_selected_pad_first(self):
+        self.pad_gap_with_barrier(spans_board=False)
+        self.footprint = self.footprint.replace('(at 1 4)', '(at 1 4) (property "Reference" "U7")')
+        self.footprint = self.footprint.replace('(at 7 4)', '(at 7 4) (property "Reference" "J3")')
+        self.gap['items'].reverse()
+        self.prepare()
+        self.context['from_iu'] = point(1, 4)
+        checked = self.run_check()
+        self.assertTrue(checked['findings']['summary'].startswith('U7 pad 1 → J3 pad 1. '))
+        self.assertEqual(set(checked['plan']['witness_ids']), {uid(2), uid(9)})
+        self.footprint = self.footprint.replace('"J3"', '"U7"')
+        self.prepare()
+        self.context['from_iu'] = point(1, 4)
+        ambiguous = self.run_check()
+        self.assertNotIn('→', ambiguous['findings']['summary'])
+        self.assertEqual(ambiguous['plan']['witness_ids'], checked['plan']['witness_ids'])
+
     def retained_contact_case(self):
         self.pad_gap_with_barrier(spans_board=False)
         self.footprint += (f' (footprint "Test:R" (layer "F.Cu") (uuid "{uid(21)}") (at 10 2) '

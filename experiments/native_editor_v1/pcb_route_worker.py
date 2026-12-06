@@ -136,6 +136,7 @@ class Contact:
     width: int | None
     net_atom: str | None
     pad_radius: int | None
+    pad_label: str | None = None
 
 
 def _walk(tree):
@@ -244,6 +245,12 @@ def local_net_pad_findings(tree, reading):
     return findings
 
 
+def _footprint_reference(fp):
+    refs = [sexpr.unquote(p[2]) for p in sexpr.children(fp, 'property')
+            if len(p) >= 3 and p[1] == '"Reference"' and isinstance(p[2], str)]
+    return refs[0] if len(refs) == 1 else None
+
+
 def _contacts(tree, ctx):
     ids = set()
     for row in _walk(tree):
@@ -263,7 +270,7 @@ def _contacts(tree, ctx):
     codes = _net_codes(tree)
     objects = {}
 
-    def add(node, fp=None):
+    def add(node, fp=None, reference=None):
         uid = pcb._value(node, 'uuid')
         name, atom = _net_assignment(node, codes)
         kind = 'track' if node[0] == 'segment' else node[0]
@@ -291,7 +298,12 @@ def _contacts(tree, ctx):
                     pad_radius = (isqrt(w*w + h*h) + 2) // 2
             else:
                 raise REFUSE('This selected net includes a via, arc or custom copper object. Use the saved-project workflow.')
-        objects[uid] = Contact(kind, name, parent, layers, points, width, atom, pad_radius)
+        label = None
+        if reference and kind == 'pad' and len(node) > 1 and isinstance(node[1], str):
+            number = sexpr.unquote(node[1])
+            if re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_+.-]{0,15}', number):
+                label = f'{reference} pad {number}'
+        objects[uid] = Contact(kind, name, parent, layers, points, width, atom, pad_radius, label)
 
     for node in tree[1:]:
         if type(node) is not list or not node:
@@ -299,9 +311,12 @@ def _contacts(tree, ctx):
         if node[0] in ('segment', 'arc', 'via') or node[0] != 'net' and sexpr.one(node, 'net') is not None:
             add(node)
         elif node[0] == 'footprint':
+            reference = _footprint_reference(node)
+            if reference and not re.fullmatch(r'[A-Za-z][A-Za-z0-9_.-]{0,31}', reference):
+                reference = None
             for item in node[2:]:
                 if isinstance(item, list) and (item[0] == 'pad' or sexpr.one(item, 'net') is not None):
-                    add(item, node)
+                    add(item, node, reference)
     return objects, ids
 
 
@@ -695,8 +710,7 @@ def _retained_airwire_aliases(before, layer, residual_rows, objects):
     reported = {item['uuid']: item for row in residual_rows for item in row['items']}
     pads_at = defaultdict(list)
     for fp in sexpr.children(tree, 'footprint'):
-        refs = [sexpr.unquote(p[2]) for p in sexpr.children(fp, 'property')
-                if len(p) >= 3 and p[1] == '"Reference"' and isinstance(p[2], str)]
+        reference = _footprint_reference(fp)
         for pad in sexpr.children(fp, 'pad'):
             layers = {sexpr.unquote(x) for x in sexpr.one(pad, 'layers', [])[1:]}
             if not layers.intersection({layer, '*.Cu', 'F&B.Cu'}):
@@ -710,8 +724,8 @@ def _retained_airwire_aliases(before, layer, residual_rows, objects):
             item = reported.get(uid)
             label = None
             flashed = sexpr.one(pad, 'remove_unused_layers') in (None, ['remove_unused_layers', 'no'])
-            if flashed and len(refs) == 1 and item is not None and _reported_position(item) == center:
-                name = f'{sexpr.unquote(pad[1])} [{objects[uid].net}] of {refs[0]}'
+            if flashed and reference is not None and item is not None and _reported_position(item) == center:
+                name = f'{sexpr.unquote(pad[1])} [{objects[uid].net}] of {reference}'
                 description = 'PTH pad ' + name if pad[2] == 'thru_hole' else f'Pad {name} on {layer}'
                 if item['description'] == description:
                     label = item
@@ -1033,8 +1047,15 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                   f'{remaining_net} {"gap remains" if remaining_net == 1 else "gaps remain"} on this net. Board opens')
     else:
         status = f'{ctx["net"]} is connected and board opens'
+    terminals = [item['uuid'] for item in proposal['witness']['items']]
+    terminals.sort(key=lambda uid: uid != ctx['target_id'])
+    labels = [objects[uid].pad_label for uid in terminals]
+    counts = Counter(obj.pad_label for obj in objects.values())
+    connection = ''
+    if len(labels) == 2 and all(label and counts[label] == 1 for label in labels):
+        connection = f'{labels[0]} → {labels[1]}. '
     count = len(segments)
-    findings['summary'] = (f'{count} proposed {"segment" if count == 1 else "segments"} on {ctx["layer"]}, '
+    findings['summary'] = (f'{connection}{count} proposed {"segment" if count == 1 else "segments"} on {ctx["layer"]}, '
                            f'{_mm(segments[0]["width"])} mm wide ({proposal["width_source"]}). In the checked copy, '
                            f'{status} go from {n} to {m}. '
                            f'{warnings} {"warning remains" if warnings == 1 else "warnings remain"}.')
