@@ -423,6 +423,14 @@ public:
                     if( requested && index == requested ) ReadSelection();
                     return index;
                 };
+            PCB_MOVE_REVIEW::SELECT_FINDING_REFERENCE selectMarking;
+            if( aSelectFindingReference )
+                selectMarking = [this, select = std::move( aSelectFindingReference )](
+                                        const std::string& field, const std::string& parent ){
+                    if( !select( field, parent ) ) return false;
+                    ReadSelection();
+                    return true;
+                };
             m_move = new PCB_MOVE_REVIEW( *this, [this, capture = std::move( aCapture )]( const std::string& command ){
                         auto result = capture( command );
                         if( IsPcbSelectionInspection( command ) && result && result->refusal.empty() )
@@ -521,7 +529,7 @@ public:
                         FrameLayout( *view, BOX2D( VECTOR2D( box.GetOrigin() ), VECTOR2D( box.GetSize() ) ) );
                         m_canvas.Refresh();
                         return bool( m_proposal );
-                    }, projectFootprints, std::move( aSelectFindingReference ), std::move( pcbGuidance ),
+                    }, projectFootprints, std::move( selectMarking ), std::move( pcbGuidance ),
                     std::move( gapStart ), std::move( aPadProperties ), projectSymbols, std::move( aPadValue ), std::move( aShowValue ) );
             layout->Add( m_move, 1, wxEXPAND );
         }
