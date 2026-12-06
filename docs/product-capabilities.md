@@ -27,6 +27,8 @@ The corrected app delivered that repair in one newly checked attempt. Stock KiCa
 
 The PCB editor can hand a freshly saved project to the optional local Freerouting workspace through Finder. On the two-layer development example one approved net was completed with four new front-layer tracks. The original editor stayed open. The receiver needs its own pinned tools on this Mac. It delivers a separate editable project. [Installed handoff and independent readback](../evidence/native-saved-router-handoff-001.json)
 
+The installed PCB pane can compare the live selected pad and footprint Value to the checked saved schematic pin. It can open the matching symbol in a second native editor while preserving the original PCB session. A footprint-property Undo restored the value but regenerated four field IDs. Editing from this context still needs identity-safe Undo. [Installed walkthrough](../evidence/native-pad-schematic-navigation-001.json)
+
 ## Foundation decisions
 
 On a fabrication refusal, an engineer can navigate directly to a verified physical component and see its differing schematic and PCB assignments. The Sonde board exercised this with U1 and U2. Multi-unit package verification remains necessary before manufacturing approval. [Installed component navigation](../evidence/native-fabrication-component-locations-001.json)

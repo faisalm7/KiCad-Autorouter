@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Keep native property edits reversible.** The installed sensor passed live-pad inspection, stale-sheet rejection and saved-symbol navigation. Exact identity after ordinary KiCad Footprint Properties Undo remains a correctness gate. Four mandatory field IDs changed while all other saved board objects matched. Qualify any correction against ordinary Duplicate, Cancel, Undo, Redo and separate saved-file readback. [Installed findings](evidence/native-pad-schematic-navigation-001.json)
+
 **Follow an edited PCB pad into its schematic context.** Read the actual attached pad after a native footprint edit, report both values and retire readings when selection or evidence changes. Opening a saved schematic working copy must keep the live PCB, its draft and its Undo history available. [First installed refusal](evidence/native-edited-footprint-selection-hold-001.json)
 
 **Deliver the exact repair shown on the canvas.** The current normal Mac editor closed the selected supply connection even though KiCad described two surviving endpoints with track positions. The worker and native editor checked both physical contacts. Independent saved-file readback verified the full graph, original assignments and all prior copper. The earlier refusal remains recorded below. [Installed route, Undo and saved result](evidence/native-two-contact-route-delivery-001.json)

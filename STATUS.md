@@ -1,5 +1,7 @@
 # Current state
 
+**Read a PCB pad against its saved schematic.** The installed Mac editor followed both resistor pads on the licensed sensor, even after an unsaved Value edit. It distinguished PCB `5K1` from saved schematic `4K7`, exposed the original ERC findings and opened the matching symbol in a separate native sheet in 3.90 seconds. A changed sheet retired the action. The draft and PCB remained available. Native Footprint Properties Undo restored the value but changed four R1 field IDs. Exact recovery of that edit failed. [Installed readings and saved-board comparison](evidence/native-pad-schematic-navigation-001.json)
+
 **Pad inspection after a footprint edit.** KiCad recognized R1 pad 1 after its PCB value changed from 4K7 to 5K1. Copperpath lost the selection before it could show the schematic reading. The operator saved the edit separately with all 15 tracks intact. [Installed refusal](evidence/native-edited-footprint-selection-hold-001.json)
 
 **Repair a reported supply gap in the PCB editor.** The normal Mac app previewed J1 pad 1 to R1 pad 1 in 5.45 seconds. The operator applied the five front-layer segments, used Undo and Redo, and saved a separate project. Stock KiCad confirmed that all 15 prior tracks and all other connection groups were preserved. Three gaps, one silkscreen warning and two inherited schematic errors remain. [Installed repair and independent readback](evidence/native-two-contact-route-delivery-001.json)

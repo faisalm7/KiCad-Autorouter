@@ -1,0 +1,122 @@
+{
+  "actions": {
+    "additional_actions": [
+      "Ordinary PCB open",
+      "E for footprint Properties",
+      "Edit Value cell and confirm with Return",
+      "Make front copper active",
+      "Switch windows to return to PCB"
+    ],
+    "human_cleanup": "No independent human measurement. The one edit deliberately created the disagreement.",
+    "native_selection_friction": "The stock picker initially offered the track and footprint. Show More Choices exposed pad 2 underneath.",
+    "recorded_menu_canvas_text_and_dialog_actions": 26
+  },
+  "board_only_net_reads": 1,
+  "changed_sheet_refused": true,
+  "comparison_jobs": 3,
+  "draft_kept_on_original_board": true,
+  "edition": "669436fbde891a635450d9d21a83026ad2921aed1ac107690847dcf77c23e7ea",
+  "fresh_recovery_seconds": 4.22,
+  "frozen_haiku_edition_preserved": true,
+  "inherited_findings": {
+    "disabled_erc": [
+      "footprint_filter",
+      "four_way_junction",
+      "single_global_label",
+      "simulation_model_issue"
+    ],
+    "rule": "power_pin_not_driven",
+    "schematic_errors": 2
+  },
+  "local_record": "native-pad-sheet-navigation-024",
+  "model_cost_usd": 0,
+  "module_sha256": {
+    "eeschema": "a2aed81dee69b42c799b9068be49ac4df2b06c45ff08af25e3c028d7027ceccf",
+    "pcbnew": "e63f50502de742f5e76de144eaaf62ae441cb1829275615a3b4b318fa1fefcb5"
+  },
+  "native_footprint_properties_undo_identity": "failed",
+  "original_sources": {
+    "D18BS20.kicad_pcb": "3b83eb12041b5e994c51b2357c688b71967f8ad4b0623afd7090d1029ae8c673",
+    "D18BS20.kicad_prl": "4c5470c0b19738593564947670c111aca22badbc28229ba0e38ceb5262fb8dbe",
+    "D18BS20.kicad_pro": "e6343efeaf6ee42a2d6f6a78b06780d6d1855271be9b4eaed0121bdc70a53924",
+    "D18BS20.kicad_sch": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a",
+    "README.md": "c50d1cad5fe162059fd15a455b39712460ad04977de4962d37cc269257ac7a5e"
+  },
+  "paid_requests": 0,
+  "prior_hold": "native-edited-footprint-selection-hold-001.json",
+  "prior_result_retired_on_new_selection": true,
+  "read_only_workflow": "passed",
+  "readings": [
+    {
+      "live_pcb_value": "5K1",
+      "net": "VDD",
+      "pad": "1",
+      "receipt": "c38be69b372f9df1688aeba592b401f1e81e8a9e415795fe03e597039cb45e22",
+      "saved_schematic_value": "4K7",
+      "seconds": 4.47,
+      "verification": {
+        "erc": "4475eb82ff3d192477317c9d0bdf11bc59e98a0fb04fa20ec5f4927824a7dcd4",
+        "netlist": "7d41461b5099bb8f45046de503425da620885ce4df55861de3bbd792606cb5d1",
+        "pcb_snapshot": "db6cee3390e038f4a9c297280519266dc74d74ceb1198a17be3ed61d2118e092",
+        "saved_sheet": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a"
+      }
+    },
+    {
+      "live_pcb_value": "5K1",
+      "net": "/SIG",
+      "pad": "2",
+      "receipt": "ceca20f5d9e1348adfb5dfc69472d552a2c68fc0708fbc8911b3ac9de3312ba1",
+      "saved_schematic_value": "4K7",
+      "seconds": 4.5,
+      "verification": {
+        "erc": "cf45aef67532686cbb69e18c5d468a95317bd662a16f4e3264408f17f4b66e3f",
+        "netlist": "cecca88aff7a9ec5c6b844bb4f2f3c38907925422469da4860d9d0c2a30d22eb",
+        "pcb_snapshot": "db6cee3390e038f4a9c297280519266dc74d74ceb1198a17be3ed61d2118e092",
+        "saved_sheet": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a"
+      }
+    }
+  ],
+  "schematic_focus": {
+    "lib_id": "Device:R",
+    "opens_separate_working_copy": true,
+    "reference": "R1",
+    "saved_value": "4K7",
+    "seconds": 3.9,
+    "sheet": "D18BS20.kicad_sch",
+    "symbol": "168a4698-e7a3-4bbd-98e0-fe85f9333ac8"
+  },
+  "scope": "Normal Copperpath.app, Apple silicon Mac, modified KiCad 10.0.8, licensed DS18B20 sensor. Local pad-to-saved-symbol inspection on a supported flat project.",
+  "source_commit": "86fc6b8af3b3fe8147663848016144f3fc433706",
+  "unchanged_workers": 46,
+  "undo": {
+    "after_board_sha256": "1e9027cc2c71ceefb2a48c9cf9030171a020175ee17a140f60337e485fd91c5c",
+    "all_other_pcb_data": "identical to the saved input",
+    "changed_mandatory_field_ids": {
+      "Datasheet": [
+        "c41ac2d7-fd48-4c28-a219-fd6609f1a4c7",
+        "08894a1a-5fd5-45b7-b407-db439ee0069e"
+      ],
+      "Description": [
+        "ed1b1517-9e22-4ac9-8ece-4e26627a2a82",
+        "b0b26f56-dfe4-44f9-ac37-a728d66a1d8d"
+      ],
+      "Reference": [
+        "6cc8a0d0-bb7f-4a7c-a688-1cf294fcfd49",
+        "4a764175-1a3d-4a4a-a913-a523c2bf27eb"
+      ],
+      "Value": [
+        "a41297da-b57c-47f1-b4ea-f45da688d955",
+        "b71712d3-89be-436a-a080-feda26ac6e72"
+      ]
+    },
+    "footprints": 4,
+    "tracks": 15,
+    "value": "4K7"
+  },
+  "whole_elapsed_seconds": {
+    "launch_through_diagnosis_and_saved_undo_readback": 248.89,
+    "launch_to_return": 98.44
+  },
+  "windows_closed_with_input_files_preserved": true,
+  "workers": 47
+}

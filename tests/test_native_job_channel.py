@@ -148,7 +148,7 @@ class NativeJobChannel(unittest.TestCase):
             if outsider:
                 # Same UID, a sibling of the editor. Send valid bytes directly,
                 # without relying on the client's own peer-side check.
-                attacker = subprocess.Popen([str(PYTHON), '-I', '-c', '''
+                attacker = subprocess.Popen([str(PYTHON), '-I', '-B', '-c', '''
 import pathlib, socket, sys
 s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(b'a'*32+b'\\n')
 try: s.recv(512)
