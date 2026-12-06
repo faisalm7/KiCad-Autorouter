@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Repair a verified back-layer gap.** The installed Mac editor added one reviewed straight segment between existing through vias. It preserved both physical pad groups and all original copper and rules, restored the original live bytes on Undo, and delivered a separately checked PCB. Generated vias, general obstacles on back copper and the unchanged STM32 board remain outside this result. [Installed outcome](evidence/native-back-via-routing-001.json)
+
 **Carry a held electrical finding to its saved source.** The normal Mac editor matched the KiCad stock report, pin, placed symbol, sheet and active PCB before opening the selected VDD symbol. Source changes withdrew the action and no manufacturing files were produced. General hierarchy and electrical diagnosis remain open. [Installed schematic navigation](evidence/native-erc-schematic-navigation-001.json)
 
 **Make local checks reachable from the design.** The installed editor used one local worker to compare the selected pad and preserved the unsent note. A change of selection withdrew its actions. The fabrication hold names the verified symbol values and pins in the primary summary. All stock findings and disabled checks remain available. [Installed walkthrough](evidence/native-pad-and-erc-workspace-001.json)

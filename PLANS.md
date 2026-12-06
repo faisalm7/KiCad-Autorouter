@@ -56,9 +56,11 @@ The corrected installed editor delivered the named VDD repair in one attempt. Bo
 
 **Installed.** The selected VDD finding opens its verified saved symbol. Cancel and a changed sheet left the original PCB open. [Installed schematic navigation](evidence/native-erc-schematic-navigation-001.json)
 
-**Current work.** Repair one declared open net on B.Cu between two existing ordinary through vias. Require an explicit layer and net, visible preview, intact physical groups, native approval and Undo/Redo, and independent stock readback of a separately saved project. Use the owned four-layer indicator as a development exercise. Keep the unchanged licensed STM32 task withheld for its keepout and parity conflicts.
+**Back-layer repair completed.** One straight segment joined the two original vias in the owned four-layer indicator. The normal app showed the proposal, applied it once, supported native Undo and Redo, and saved a separate editable project. Independent stock KiCad read back zero opens. The licensed STM32 task retains its keepout and parity conflicts. [Installed outcome](evidence/native-back-via-routing-001.json)
 
-The first installed check refused before preview when KiCad named the existing tracks attached to the vias. Qualify one correction on the same design. Match each original report item to a specific via using its geometry, direct native contact and physical pad group. Keep the actual report identities, manufacturing findings and layer limits. [Original refusal](evidence/native-back-via-routing-refusal-001.json)
+The first installed check refused before preview when KiCad named the front tracks attached to the vias. The subsequent correction preserved the raw report identities and verified both direct contacts and their separate pad groups. [Original refusal](evidence/native-back-via-routing-refusal-001.json)
+
+**Current work.** In the routed sensor’s PCB findings, identify the physical pins on each undriven rail from the checked schematic netlist and board assignments. Keep the manufacturing hold, distinguish a passive connector from a declared driver, and show how to reach the saved schematic. Verify the normal installed disclosure. Then check the delivered back-layer repair through the existing manufacturing workflow, including artwork and drill readback.
 
 ## Native Auto-place, Auto-route and conversation
 

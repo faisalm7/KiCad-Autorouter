@@ -1,0 +1,124 @@
+{
+  "outcome": "Approved single back-layer repair applied in the normal Copperpath PCB editor, undone, redone, saved separately and independently checked with stock KiCad 10.0.8.",
+  "scope": "Previously studied, project-owned four-layer indicator development exercise. Original 029 gap fixture, net, vias, other copper, rules and time budget held fixed for this prospective correction.",
+  "source_revision": "51ab4b619ee69007290b6e9e85c0e11d10c0ad12",
+  "edition": "dabeacf1b00e46cf3eab424b39c6a529e96cd97cb60bf882c8924a5f830fc561",
+  "frozen_scope_sha256": "5a7a805442344a8ed15082b4267d8aa0ecfc25975b3ea4c6e2aecda149bce386",
+  "prior_installed_refusal": "native-back-via-routing-refusal-001.json",
+  "native_operator": "Software-operated installed Mac PCB Editor at 1160 × 720. Visual and timing observations are from this Mac.",
+  "normal_controls": [
+    "Open the project in PCB Editor",
+    "Select the existing /VIN+ via",
+    "Make back copper active",
+    "Choose Auto-route… and confirm the two-via scope",
+    "Review the proposed copper and three warnings on the canvas",
+    "Apply copper",
+    "Native Undo and Redo",
+    "File → Save a Copy… and confirm the separate destination"
+  ],
+  "qualification_only": "Two local Net details readings captured live editor state after Undo and Redo for the independent observer.",
+  "operator_design_corrections": 0,
+  "attempts": {
+    "routing": 1,
+    "read_only_post_history_inspections": 2,
+    "model": 0
+  },
+  "net": "/VIN+",
+  "geometry": {
+    "new_segment": {
+      "uuid": "6c892083-da5b-5190-a74f-ac4faf16b65a",
+      "start": [
+        26000000,
+        24000000
+      ],
+      "end": [
+        28000000,
+        24000000
+      ],
+      "layer": "B.Cu",
+      "width": 300000
+    },
+    "new_length_mm": 2.0,
+    "width_source": "existing track width",
+    "retained_tracks": 8,
+    "retained_holes_and_vias": 2,
+    "physical_terminals": 6,
+    "unchanged_footprints": 3,
+    "copper_layers": 4,
+    "added_vias": 0
+  },
+  "stock_contact_proof": {
+    "raw_report_ids": [
+      "5e8c88ca-979a-5f03-82be-c4f8e3ac7b0e",
+      "f03d8342-10f8-5881-8c8d-c1c2adad0197"
+    ],
+    "matched_via_ids": [
+      "aae46e0b-7e64-5d64-a98b-d2390fd53fd6",
+      "d0b79793-7116-5af4-9476-466ffc8db82f"
+    ],
+    "source_opens": 1,
+    "checked_opens": 0,
+    "saved_opens": 0,
+    "unchanged_net_groups": [
+      "/LED_A",
+      "/RETURN"
+    ],
+    "via_dangling_findings_removed": 2
+  },
+  "original_sha256": {
+    "IndicatorPractice.kicad_pcb": "ec481837c74a612e61834302f1c55aa0a915568b177d7081088d3d1098ff434a",
+    "IndicatorPractice.kicad_pro": "2bac22ac6983c3037d41c23686882bd5f13a906f5a58bc088a7ba044f543b4dc",
+    "IndicatorPractice.kicad_sch": "db457c610a89bdeb9e1db40da5a2437d4b39d6700552c6b25d97365ea742336d"
+  },
+  "saved_sha256": {
+    "IndicatorPractice.kicad_pcb": "3ac34241946dbaa939ea0bc888abda6101544c2c994291cdc6301e449cb18baf",
+    "IndicatorPractice.kicad_pro": "2bac22ac6983c3037d41c23686882bd5f13a906f5a58bc088a7ba044f543b4dc",
+    "IndicatorPractice.kicad_sch": "db457c610a89bdeb9e1db40da5a2437d4b39d6700552c6b25d97365ea742336d"
+  },
+  "native_evidence": {
+    "captured_live_source": "8a3432713b9047d4c0a6daf809330cc749e08f2b6f14711fa085e5efb9b52f0e",
+    "checked_candidate": "1b3e6b41a7faf4cfe3620d0e9327318eeb6ee631e9c995ad089dc7ec28f9bfe7",
+    "checked_receipt": "22249d693871870fa793b11d145a83a1d8e9544f484dcd9de1419896e625b616",
+    "undo": "8a3432713b9047d4c0a6daf809330cc749e08f2b6f14711fa085e5efb9b52f0e",
+    "redo": "d9a6e7f78fd8d475b8646182e0efd9de4489fef6aa2f44b3d0467e7e3d7f1a6a",
+    "saved_drc": "8d4cf27c5dc116d95b0708896515e725e4c585f9aa7d90628fe0da6b10ac1e75",
+    "saved_erc": "6b56ff299857569bf770cae344b318013b31579334cab13c7428a6294566193e",
+    "stock_tools": {
+      "kicad-cli": "91c839356ea59f531a61bcfeb21cec23afa3361cb6471ed42cebb2d85aa24c4d",
+      "_pcbnew.kiface": "e9cd07142efbba9f2022437c8d360a4b0fa3db5bc7a1c79fcb2a78c868fe2d62",
+      "_eeschema.kiface": "0bb15e8595a5e5730b051fb29e976d5617562db1c9ca2b8c964777b6eca7625f"
+    }
+  },
+  "retained_findings": {
+    "drc": [
+      "silk_overlap",
+      "silk_over_copper",
+      "silk_over_copper"
+    ],
+    "erc": [],
+    "schematic_parity": [],
+    "drc_disabled": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "erc_disabled": [
+      "single_global_label",
+      "four_way_junction",
+      "simulation_model_issue",
+      "footprint_filter"
+    ]
+  },
+  "elapsed_seconds": {
+    "open_to_separate_save": 47.384,
+    "scope_confirmation_to_checked_preview": 6.148,
+    "review_pause_before_apply": 17.508,
+    "separate_file_stock_readback": 6.143,
+    "open_to_independent_readback_including_observer_wait": 67.836
+  },
+  "resource_limits": {
+    "route_worker_seconds": 90,
+    "one_engineering_worker": true
+  },
+  "technical_limit": "One clear straight axial or 45-degree B.Cu segment between two original ordinary through vias on the selected net, both original pad-bearing islands verified. General via creation, plane routing, and the licensed STM32 task remain unqualified.",
+  "scope_of_readback": "Editable output, connectivity, pin/footprint matches, physical contact graph and original project rules. Manufacturing artwork and physical sign-off are separate."
+}

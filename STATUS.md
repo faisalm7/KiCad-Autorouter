@@ -1,5 +1,7 @@
 # Current state
 
+**Connect two existing vias on back copper.** In the normal Mac PCB editor the operator selected a through via, switched to B.Cu and reviewed the proposed 2 mm trace on the canvas. The preview arrived in 6.15 seconds. Native Undo restored the original board, Redo restored the repair, and stock KiCad found zero open connections in the separate saved project. All eight existing tracks, both original vias and three silkscreen warnings survived. This result is on the owned four-layer exercise. [Installed route and saved-file check](evidence/native-back-via-routing-001.json)
+
 **Back-layer via repair held at preview.** The installed PCB editor identified both original vias on `/VIN+` and offered the correct back-layer scope. Stock KiCad identified the open connection by its two front tracks in the editor capture. Copperpath refused and left the eight original tracks and both vias untouched. The same design independently produced a report naming the vias. Both reports are retained for the correction. [Installed refusal](evidence/native-back-via-routing-refusal-001.json)
 
 **Open the symbol holding fabrication.** From the PCB, **Show power symbol…** opened the sensor’s VDD symbol in a separate Schematic Editor in 4.86 seconds. Cancel and a saved-sheet edit each withheld the opening. The board and draft survived. Both power-input errors still hold export. [Installed schematic navigation](evidence/native-erc-schematic-navigation-001.json)
