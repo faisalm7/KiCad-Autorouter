@@ -42,7 +42,9 @@ The interactive Mac launcher now offers the matching PCB and schematic by name. 
 
 The native sensor editor closed the selected U1.1–C1.2 ground connection, named both pads before approval, and saved the board after native Undo and Redo. Independent physical readback preserved all ten old tracks and the two unrelated nets. Four gaps remain. [Selected connection](evidence/native-sensor-selected-ground-gap-001.json)
 
-**Current work.** Make an incomplete board’s **Outputs…** review identify the connections that still need routing. Use the separately saved sensor with four known gaps. Frame verified pad pairs on the native canvas, retain every stock finding and leave ambiguous track locations in the detailed report. Check that an intervening edit retires navigation and that an incomplete board cannot save manufacturing files. Then advance the next unblocked design-to-delivery requirement.
+The incomplete sensor’s **Outputs…** review now names and frames verified pad pairs. Its four open connections and the inherited warning remained visible. An intervening edit retired the old location. [Installed readback](evidence/native-incomplete-board-gap-navigation-001.json)
+
+**Current work.** Go from a displayed airwire to a useful engineering action. On the saved sensor the VDD finding frames J1 pad 1 and R1 pad 1, but the operator still has to activate front copper and pick the right pad. Qualify an explicit pad-selection action tied to that exact live connection. Use the ordinary single-gap route, native Undo/Redo and separate saved readback. Keep all fifteen existing tracks, unrelated nets and the original findings. If routing refuses, preserve the outcome. Then take the next unblocked item from the design-to-delivery capability map.
 
 ## Native Auto-place, Auto-route and conversation
 

@@ -1,5 +1,7 @@
 # Current state
 
+**Locate an unfinished connection before export.** On the separately saved sensor, **Outputs…** found four gaps. **Show VDD gap** framed J1 pad 1 and R1 pad 1 on the actual PCB. Two pad pairs had verified positions in this report. The other two rows named tracks and remained in **Show findings**, alongside the inherited silkscreen warning and seven disabled checks. Editing the board retired the location. Manufacturing files stayed unavailable. [Installed walkthrough](evidence/native-incomplete-board-gap-navigation-001.json)
+
 **Finish one named PCB connection.** In the normal Mac editor, selecting U1 pad 1 on the DS18B20 sensor produced a checked preview to C1 pad 2 in 6.09 seconds. Applying it joined just those two groups. Native Undo and Redo passed. Stock KiCad read back the separate project with its ten existing tracks, all ten pin assignments and the operator’s unrelated title intact. Four connections, one silkscreen warning and two source schematic errors remain. [Installed walkthrough and measurements](evidence/native-sensor-selected-ground-gap-001.json)
 
 **Ask for the board from the schematic.** On the installed Mac, “Show me the board” identified the saved PCB locally. Choosing **Open PCB** carried the conversation and an unsent draft into its native editor in 3.69 seconds. The pane distinguished a changed project, a saved sheet without a PCB, and a new unsaved sheet. [Installed walkthrough](evidence/native-schematic-board-navigation-001.json)

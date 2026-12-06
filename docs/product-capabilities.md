@@ -19,6 +19,8 @@ The ordinary Auto-route chooser shows which nets remain open before starting wor
 
 On a net with several gaps, selecting a pad can identify one connection unambiguously. The sensor preview named both pads, and native Undo reversed only that repair. Independent readback preserved the remaining physical groups on every net. [Selected ground connection](../evidence/native-sensor-selected-ground-gap-001.json)
 
+An incomplete fabrication review can frame the two actual pads of a reported open connection. Stock reports sometimes name a track at one end; those rows remain available in the findings. A design edit retires the old location. [Installed board navigation](../evidence/native-incomplete-board-gap-navigation-001.json)
+
 The PCB editor can hand a freshly saved project to the optional local Freerouting workspace through Finder. On the two-layer development example one approved net was completed with four new front-layer tracks. The original editor stayed open. The receiver needs its own pinned tools on this Mac. It delivers a separate editable project. [Installed handoff and independent readback](../evidence/native-saved-router-handoff-001.json)
 
 ## Foundation decisions

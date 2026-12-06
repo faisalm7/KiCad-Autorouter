@@ -1,0 +1,84 @@
+{
+  "installed_source": "fea8c1ca952f43ac79fdd24046b34c7ec8a61911",
+  "job_result_sha256": "a7b6a663873631e153ebcf431dbe8c71b9181a848c383f33c6564337c1c46c7c",
+  "kicad": "10.0.8",
+  "limits": [
+    "A canonical stock pad pair and the current capture must agree down to the nanometre. Front rectangular, round, oval or rounded-rectangle pads on cardinal front footprints and ordinary plated-through pads are eligible.",
+    "Track-ended or ambiguous findings retain their full text. No contact point is inferred. No manufacturing delivery is available on this unfinished board.",
+    "Schematic ERC did not run in this incomplete-board review. Prior independent readback on the same saved project retained two inherited schematic errors. This task neither changed nor requalified them.",
+    "Automation exercised the real controls. Engineer usability and manual repair effort still need independent human evaluation."
+  ],
+  "mac_edition": "5aa1e8121d241e3e8cbc3db07fe8f7b8dcd4b5bf20c7cd75f6ec4a0318be9676",
+  "measurements": {
+    "action_counting": "Recorded controls. Opening the app and individual keystrokes are excluded; timing includes launch.",
+    "actions": [
+      "View \u2192 Zoom to All Objects",
+      "Outputs\u2026",
+      "Show VDD gap",
+      "Show findings",
+      "Hide findings",
+      "File \u2192 Page Settings...",
+      "Enter request or refine setting",
+      "OK",
+      "Discard Changes"
+    ],
+    "actions_through_held_review": 8,
+    "actions_through_location": 3,
+    "additional_workers_for_navigation": 0,
+    "engineering_workers": 1,
+    "frame_seconds": 0.43,
+    "launch_through_intervening_edit_refusal_seconds": 12.53,
+    "launch_to_named_location_seconds": 9.91,
+    "manual_design_corrections": 0,
+    "model_calls": 0,
+    "model_cost_usd": 0,
+    "native_review_seconds": 3.65
+  },
+  "modules": {
+    "eeschema": "facbf1d981a1268f4bc058e7ec18a64034da6d507326ea34c81583a1fd704921",
+    "pcbnew": "2517710c9dcdba37df1431357de1b40170d873a1af4334a85af723c016656c1e"
+  },
+  "onscreen": {
+    "all_original_rows_visible": true,
+    "bounds_nm": [
+      27755000,
+      32825000,
+      36000000,
+      38000000
+    ],
+    "button": "Show VDD gap",
+    "disabled_pcb_checks": 7,
+    "erc_in_this_check": false,
+    "fresh_review_required": true,
+    "heading": "VDD gap \u00b7 PCB location 1 of 2",
+    "label": "VDD \u00b7 J1 pad 1 \u2194 R1 pad 1",
+    "manufacturing_files_saved": 0,
+    "native_selection_changed": false,
+    "other_positions_available": 1,
+    "stale_action_withdrawn": "Show /SIG gap",
+    "stale_heading": "Needs a fresh check",
+    "stock_opens": 4,
+    "stock_pad_pairs": 2,
+    "stock_rows_with_track_and_no_canvas_action": 2,
+    "warning": "silk_edge_clearance",
+    "window": [
+      1160,
+      720
+    ],
+    "zoom": [
+      "Zoom 3.90",
+      "Zoom 16.96"
+    ]
+  },
+  "prior": "native-sensor-selected-ground-gap-001.json",
+  "regressions": {
+    "native_controls_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "native_controls_pass": true,
+    "stock_readback_on_019_reports": "The original route validator had one pad pair; the independent saved-board report had three. Both had four opens and the same VDD pair. The current native output review checked two pad pairs directly and kept two track-ended rows in its detailed report."
+  },
+  "saved_pcb_sha256": "3b83eb12041b5e994c51b2357c688b71967f8ad4b0623afd7090d1029ae8c673",
+  "scope": "Installed Mac PCB editor. Read-only navigation on the MIT DS18B20 working board separately saved in the selected-gap walkthrough.",
+  "source_project_and_private_copies_unchanged": true,
+  "stock_drc_sha256": "b6a4610acea91cb4e0622382c212d4dbc52dfd5859ffc7885c3fb4a9f470e1ca",
+  "summary": "4 open connections. Inspect J1 pad 1 and R1 pad 1 on VDD before export."
+}
