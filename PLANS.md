@@ -2,6 +2,8 @@
 
 ## Current delivery milestone
 
+A first PCB was saved from the unchanged practice schematic. Its second editor was refused at CPU load 9.35 (limit 8). Keep the refused attempt, verify the corrected recovery message and open the copy under fresh admission. [Recorded hold](evidence/native-first-board-copy-held-001.json)
+
 The reopened board now identifies itself as **Saved PCB**, keeps the original conversation in its first window and directs users to **Outputs…** for a pre-fabrication check. Both native windows were checked at 1160 × 720. [Installed pane](evidence/native-saved-copy-guidance-001.json)
 
 The installed saved-copy handoff is complete. Next, extend the direct open to the first PCB created from a saved schematic. Verify the original sheet, the staged PCB and its session remain protected before and after the child opens. [Installed saved-copy handoff](evidence/native-saved-pcb-editor-001.json)

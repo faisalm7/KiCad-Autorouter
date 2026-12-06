@@ -143,6 +143,15 @@ class SavedPcbHandoff(unittest.TestCase):
         self.assertEqual(reply['status'],'refused')
         self.assertIn('no longer open',reply['message'])
 
+    def test_busy_child_offers_the_saved_board_without_resending_the_request(self):
+        def child(*args, **kwargs):
+            raise entry.resources.ReviewHeld(entry.resources.BUSY_CPU)
+        reply = self.listener(child)
+        self.assertEqual(reply['status'], 'refused')
+        self.assertIn('busy', reply['message'])
+        self.assertIn('select the saved .kicad_pcb', reply['message'])
+        self.assertEqual(self.target.read_bytes(), b'live edited pcb')
+
     def test_first_board_checks_original_project_at_both_stages(self):
         origin = self.origin()
         def child(target, *, expected_source, _saved_pcb):

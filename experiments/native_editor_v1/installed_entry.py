@@ -887,6 +887,9 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_co
         except (OSError, ValueError, LookupError, TypeError, RuntimeError, subprocess.SubprocessError) as error:
             if not opened:
                 reason = str(error) if isinstance(error, ValueError) else 'The protected saved copy could not be opened.'
+                if isinstance(error, resources.ReviewHeld):
+                    reason = (reason.split('. Keep this design open')[0].rstrip('.') + '. Your PCB copy is saved. '
+                              'When resources are available, open Copperpath, choose a design, and select the saved .kicad_pcb file.')
                 reply(status='refused', message=' '.join(reason.split())[:256])
 
     def idle():

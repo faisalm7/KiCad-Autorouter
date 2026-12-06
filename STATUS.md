@@ -1,5 +1,7 @@
 # Current state
 
+A first PCB was saved from the unchanged practice schematic. Its second editor was refused at CPU load 9.35 (limit 8). Keep the refused attempt, verify the corrected recovery message and open the copy under fresh admission. [Recorded hold](evidence/native-first-board-copy-held-001.json)
+
 The reopened board now identifies itself as **Saved PCB**, keeps the original conversation in its first window and directs users to **Outputs…** for a pre-fabrication check. Both native windows were checked at 1160 × 720. [Installed pane](evidence/native-saved-copy-guidance-001.json)
 
 **Continue in a saved PCB.** The ordinary save confirmation opened the verified project in a second Copperpath editor in 3.76 seconds. The original kept its draft and unrelated title change. Adding a file after save refused the handoff. [Installed saved-copy handoff](evidence/native-saved-pcb-editor-001.json)
