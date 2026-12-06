@@ -23,7 +23,7 @@ class SavedPcbHandoff(unittest.TestCase):
         self.session.mkdir(parents=True)
         self.board.parent.mkdir()
         self.target.parent.mkdir(parents=True, mode=0o700)
-        self.source = {self.board.name: b'original pcb','Panel.kicad_pro':b'project','Panel.kicad_sch':b'sheet'}
+        self.source = {self.board.name: b'original pcb','Panel.kicad_pro':b'{}','Panel.kicad_sch':b'(kicad_sch (version 20250114))'}
         for name, raw in {**self.source,'README.md':b'notice'}.items():
             (self.board.parent/name).write_bytes(raw)
             (self.target.parent/name).write_bytes(b'live edited pcb' if name == self.board.name else raw)
@@ -84,26 +84,40 @@ class SavedPcbHandoff(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.read()
 
-    def listener(self, callback):
+    def origin(self):
+        sheet = self.board.parent.parent/'schematic'/'Panel.kicad_sch'
+        sheet.parent.mkdir()
+        for name in ('Panel.kicad_sch','Panel.kicad_pro','README.md'):
+            (sheet.parent/name).write_bytes((self.board.parent/name).read_bytes())
+        entry.write_record(self.session/'footprint-origin.json', dict(
+            sheet=str(sheet), files=entry.worker.source_pins(entry.worker.schematic_files(sheet)),
+            notices={'README.md':entry.worker.digest((sheet.parent/'README.md').read_bytes())}))
+        return sheet, entry.worker.digest((self.session/'footprint-origin.json').read_bytes())
+
+    def listener(self, callback, *, first_board=None, expect_launch=True):
         self.session.chmod(0o700)
         self.session.parent.chmod(0o700)
         parent = Mock(pid=4321)
         parent.poll.return_value = None
         opening = dict(editor='pcbnew',document=str(self.board),pid=parent.pid,development_roots_denied=[])
         entry.write_record(self.session/'opening.json',opening)
-        entry.write_record(self.session/'session.json',dict(schema=entry.worker.SESSION,editor='pcbnew',
-                           document=str(self.board),session=self.session.name,saved_sha256=entry.worker.source_pins(self.source)))
+        record = dict(schema=entry.worker.SESSION,editor='pcbnew',document=str(self.board),
+                      session=self.session.name,saved_sha256=entry.worker.source_pins(self.source))
+        if first_board is not None:
+            record['origin_sha256'] = first_board[1]
+        entry.write_record(self.session/'session.json',record)
         entry.write_record(self.session/'open-saved-copy.json',self.ticket)
         with (patch.object(entry.channel,'process_info',return_value=(os.getpid(),(1,2))),
               patch.object(entry,'_pcb_locks',return_value=(1,2)), patch.object(entry,'start',side_effect=callback) as launch,
               patch.object(entry.threading,'Thread') as thread):
-            idle = entry._pcb_sheet_listener(self.session,self.board,self.source,parent,Mock(),opening,saved_copy=True)
+            idle = entry._pcb_sheet_listener(self.session,self.board,self.source,parent,Mock(),opening,
+                                             saved_copy=True,first_board=first_board)
             idle()
             idle()
             thread.assert_called_once()
             thread.call_args.kwargs['target']()
             idle()
-            launch.assert_called_once()
+            self.assertEqual(launch.call_count, int(expect_launch))
         reply = json.loads((self.session/'open-saved-copy-status.json').read_text())
         self.assertEqual(reply['id'],self.ticket['id'])
         return reply
@@ -113,6 +127,7 @@ class SavedPcbHandoff(unittest.TestCase):
             self.assertEqual(target,self.target)
             self.assertEqual(expected_source[target.name], b'live edited pcb')
             self.assertEqual((_saved_pcb.parent_session,_saved_pcb.parent_folder),(self.session,self.board.parent))
+            self.assertIsNone(_saved_pcb.original_sheet_folder)
             _saved_pcb.recheck(False)
             for suffix in ('.kicad_pcb','.kicad_pro'):
                 (target.parent/('~'+target.with_suffix(suffix).name+'.lck')).touch()
@@ -128,15 +143,55 @@ class SavedPcbHandoff(unittest.TestCase):
         self.assertEqual(reply['status'],'refused')
         self.assertIn('no longer open',reply['message'])
 
+    def test_first_board_checks_original_project_at_both_stages(self):
+        origin = self.origin()
+        def child(target, *, expected_source, _saved_pcb):
+            self.assertEqual(_saved_pcb.original_sheet_folder, origin[0].parent)
+            _saved_pcb.recheck(False)
+            for suffix in ('.kicad_pcb','.kicad_pro'):
+                (target.parent/('~'+target.with_suffix(suffix).name+'.lck')).touch()
+            _saved_pcb.recheck(True)
+            _saved_pcb.opened('b'*32)
+        self.assertEqual(self.listener(child,first_board=origin)['status'],'opened')
+
+    def test_first_board_changed_schematic_before_launch_is_refused(self):
+        origin = self.origin()
+        origin[0].write_bytes(origin[0].read_bytes() + b'\n')
+        self.assertEqual(self.listener(None,first_board=origin,expect_launch=False)['status'],'refused')
+
+    def test_first_board_replaced_origin_record_with_same_contents_at_other_source_is_refused(self):
+        origin = self.origin()
+        other = origin[0].parent.with_name('other')
+        other.mkdir()
+        for p in origin[0].parent.iterdir():
+            (other/p.name).write_bytes(p.read_bytes())
+        path = self.session/'footprint-origin.json'
+        record = json.loads(path.read_bytes())
+        record['sheet'] = str(other/origin[0].name)
+        path.write_text(json.dumps(record))
+        self.assertEqual(self.listener(None,first_board=origin,expect_launch=False)['status'],'refused')
+
+    def test_first_board_change_to_notice_during_startup_refuses_confirmation(self):
+        origin = self.origin()
+        def child(target, *, expected_source, _saved_pcb):
+            _saved_pcb.recheck(False)
+            for suffix in ('.kicad_pcb','.kicad_pro'):
+                (target.parent/('~'+target.with_suffix(suffix).name+'.lck')).touch()
+            (origin[0].parent/'README.md').write_text('changed notice')
+            _saved_pcb.recheck(True)
+            self.fail('Changed source notice reached opening confirmation')
+        self.assertEqual(self.listener(child,first_board=origin)['status'],'refused')
 
     @unittest.skipUnless(sys.platform == 'darwin', 'Requires the native macOS sandbox')
     def test_child_policy_denies_writes_to_parent_and_both_projects(self):
         receipt = self.session/'parent-receipt.json'
         receipt.write_text('preserved')
-        blocked = [self.board,self.target,self.target.with_suffix('.kicad_pro'),receipt,self.board.parent/'unexpected']
+        original_sheet, _ = self.origin()
+        blocked = [self.board,self.target,self.target.with_suffix('.kicad_pro'),receipt,self.board.parent/'unexpected',
+                   original_sheet,original_sheet.with_suffix('.kicad_pro'),original_sheet.parent/'new-file']
         locks = [self.target.parent/('~'+self.target.with_suffix(suffix).name+'.lck') for suffix in ('.kicad_pcb','.kicad_pro')]
         cmd = entry.sandbox_command(self.target,'pcbnew',self.session.parent/'socket',source_folder=self.board.parent,
-                                    parent_session=self.session)[:-2]
+                                    parent_session=self.session,protected_folders=(original_sheet.parent,))[:-2]
         script = """
 import errno,json,sys
 from pathlib import Path

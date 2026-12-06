@@ -15,7 +15,7 @@ import sys
 import tempfile
 import threading
 import time
-from typing import Callable, NamedTuple
+from typing import Callable, NamedTuple, Optional
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -208,7 +208,8 @@ def profile(session,role):
     return support
 
 
-def sandbox_command(document, role, socket, denied=(), source_folder=None, *, parent_session=None, gate_view=False):
+def sandbox_command(document, role, socket, denied=(), source_folder=None, *, parent_session=None,
+                    gate_view=False, protected_folders=()):
     argv=['/usr/bin/sandbox-exec', '-D', 'APP='+str(APP)]
     if gate_view:
         if (role != 'eeschema' or socket is not None or parent_session is None or source_folder is None
@@ -236,6 +237,10 @@ def sandbox_command(document, role, socket, denied=(), source_folder=None, *, pa
     if parent_session is not None:
         argv.extend(['-D', 'PCB_SESSION='+str(parent_session)])
         policy+='(deny file-write* (subpath (param "PCB_SESSION")))'
+    for i, folder in enumerate(protected_folders):
+        name = 'PROTECTED' + str(i)
+        argv.extend(['-D', name+'='+str(provenance.canonical(folder))])
+        policy += '(deny file-write* (subpath (param "'+name+'")))'
     for i,root in enumerate(denied):
         argv.extend(['-D','DEV'+str(i)+'='+str(root)])
         policy+='(deny file-read* (subpath (param "DEV'+str(i)+'")))'
@@ -696,6 +701,7 @@ class _SavedPcb(NamedTuple):
     parent_folder: Path
     recheck: Callable[[bool], None]
     opened: Callable[[str], None]
+    original_sheet_folder: Optional[Path] = None
 
 
 def _copy_members(folder):
@@ -757,7 +763,8 @@ def _saved_copy_target(ticket, session, board, source, *, opened=False):
     return target, design_bytes
 
 
-def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_copy=False):
+def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_copy=False,
+                        first_board=None, saved_first_board=False):
     """Consume each native handoff once in the owning PCB supervisor."""
     if proc.poll() is not None:
         return None
@@ -767,6 +774,14 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_co
     requested = copy_requested = False
     source_dir = board.parent.stat()
     marker = session/'open-saved-copy.json'
+    if first_board:
+        original_sheet, origin_sha = first_board
+        try:
+            original_dir = provenance.canonical(original_sheet).parent.stat()
+            original_file = original_sheet.stat()
+        except (OSError, ValueError):
+            # An external edit during startup must not abandon the running PCB.
+            original_dir = original_file = None
 
     def parent_current():
         if (proc.poll() is not None or owner[0] != os.getpid() or channel.process_info(proc.pid) != owner
@@ -802,6 +817,9 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_co
             status(dict(status='started' if 'unit' in focus else 'opened', session=recipient))
             opened = True
         try:
+            if saved_first_board:
+                raise ValueError("Open this saved project's schematic from Choose a design… in Copperpath. "
+                                 "Direct sheet opening from a saved first PCB has not been qualified.")
             checked = link.checked
             ticket = _owned_bytes(session/'pad-sheet-handoff.json', 256)
             focus = current(checked, ticket)
@@ -842,6 +860,20 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_co
                         or _owned_bytes(session/'session.json',8192) != record_raw):
                     raise ValueError('The original saved-copy request changed.')
                 result = _saved_copy_target(ticket, session, board, source, opened=has_locks)
+                if first_board:
+                    destination = result[0].parent
+                    try:
+                        current_origin = (original_dir is not None
+                                          and os.path.samestat(original_dir, original_sheet.parent.stat())
+                                          and os.path.samestat(original_file, original_sheet.stat())
+                                          and record.get('origin_sha256') == origin_sha
+                                          and transfer.origin_current(session, origin_sha))
+                    except (OSError, ValueError, KeyError, TypeError):
+                        current_origin = False
+                    if not current_origin:
+                        raise ValueError('The originating schematic project changed. Reopen the current sheet before continuing.')
+                    if destination.is_relative_to(original_sheet.parent) or original_sheet.parent.is_relative_to(destination):
+                        raise ValueError('Save the new PCB outside the originating schematic project.')
                 parent_current()
                 return result
             def started(recipient):
@@ -850,7 +882,8 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_co
                 opened = True
 
             target, expected = current_copy(False)
-            start(target, expected_source=expected, _saved_pcb=_SavedPcb(session,board.parent,current_copy,started))
+            start(target, expected_source=expected, _saved_pcb=_SavedPcb(
+                session, board.parent, current_copy, started, original_sheet.parent if first_board else None))
         except (OSError, ValueError, LookupError, TypeError, RuntimeError, subprocess.SubprocessError) as error:
             if not opened:
                 reason = str(error) if isinstance(error, ValueError) else 'The protected saved copy could not be opened.'
@@ -1012,7 +1045,7 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
     env['COPPERPATH_NATIVE_INDICATOR_BLOCK']=str(ROOT/worker.BLOCK_MEMBER)
     if origin is not None:
         env['COPPERPATH_NATIVE_ORIGIN_SHA256']=record['origin_sha256']
-    saved_copy_enabled = role == 'pcbnew' and _saved_pcb is None and origin is None
+    saved_copy_enabled = role == 'pcbnew' and _saved_pcb is None
     if role=='pcbnew':
         if saved_copy_enabled:
             env['COPPERPATH_NATIVE_SAVED_COPY_HANDOFF'] = '1'
@@ -1050,7 +1083,9 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
     with server as link:
         command=sandbox_command(document,role,link.socket_path if link else None,denied,
                                 _saved_pcb.parent_folder if _saved_pcb else Path(origin['sheet']).parent if origin else source_folder,
-                                parent_session=_saved_pcb.parent_session if _saved_pcb else _pad_sheet.parent if _pad_sheet else None, gate_view=gate_view)
+                                parent_session=_saved_pcb.parent_session if _saved_pcb else _pad_sheet.parent if _pad_sheet else None,
+                                gate_view=gate_view, protected_folders=(_saved_pcb.original_sheet_folder,)
+                                if _saved_pcb and _saved_pcb.original_sheet_folder is not None else ())
         with (session/'editor.log').open('xb') as log:
             if _pad_sheet:
                 if gate_view:
@@ -1112,7 +1147,9 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
                 write_record(session/'pcb-handoff-launch.json',dict(pid=child.pid))
             idle = saved_handoff if role == 'eeschema' else None
             if role == 'pcbnew':
-                idle = _pcb_sheet_listener(session, document, source, proc, link, opening, saved_copy=saved_copy_enabled)
+                idle = _pcb_sheet_listener(session, document, source, proc, link, opening, saved_copy=saved_copy_enabled,
+                                           first_board=(Path(origin['sheet']), record['origin_sha256']) if origin else None,
+                                           saved_first_board=bool(_saved_pcb and _saved_pcb.original_sheet_folder))
             status=proc.wait() if gate_view else link.serve(proc,on_idle=idle)
             if role == 'pcbnew':
                 try:
