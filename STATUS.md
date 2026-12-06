@@ -1,5 +1,7 @@
 # Current state
 
+**Checked indicator delivery.** One manual move of D1’s printed reference cleared the three remaining PCB warnings on the separately saved first PCB. All seven routed segments, six pads and the other printed strokes were preserved. The fresh 17-file package had zero reported PCB or schematic findings under the original settings. Two PCB and four ERC checks remain disabled. [Independent corrected delivery](evidence/native-first-board-marking-delivery-001.json)
+
 On the saved IndicatorPractice first PCB, the native editor placed three linked parts under the declared connector and region constraints and connected all six pads with seven front-layer segments. Separate approval, Undo, Redo, independent saved-board readback and 17 reviewed files were verified. Three silkscreen warnings remain. [Installed walkthrough and readback](evidence/native-first-board-region-delivery-001.json)
 
 **From a saved sheet to its own PCB window.** The separately saved first PCB opened in 3.39 seconds, and Auto-place listed D1, J1 and R1. A preview without a board origin prompted for the missing input. The originating sheet, draft and separate project were preserved. [Installed first-board handoff](evidence/native-first-board-open-001.json)

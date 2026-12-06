@@ -1,0 +1,48 @@
+{
+  "edition": "4eafa3249a8fea0ea7cc63e8ac3e26ff6786553cf6c749012ca82572479e00ed",
+  "source": "af51b4265147b784836a7d93ed1593a2b765b4ca",
+  "scope": "Manual cleanup of the routed IndicatorPractice first PCB on the same normal app. Same previously studied board geometry, distinct saved schematic and new footprint identities. The original routed output and all three warnings remain preserved.",
+  "input": "native-first-board-region-delivery-001.json",
+  "action": "Outputs → Show finding on board → Select reference text → KiCad Properties. Identify D1 on F.Silkscreen and adjust its X offset from 0 to 4 mm, keeping its Y offset and other text properties. Save a separate editable project. Obtain a fresh output review and save the reviewed files.",
+  "design_corrections": {
+    "manual_reference_position": 1,
+    "footprints_moved": 0,
+    "copper_edits": 0
+  },
+  "checks": {
+    "previous_warnings": 3,
+    "remaining_board_findings": 0,
+    "new_findings": 0,
+    "opens": 0,
+    "parity_issues": 0,
+    "erc_findings": 0,
+    "disabled_board_checks": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "disabled_erc_checks": [
+      "single_global_label",
+      "four_way_junction",
+      "simulation_model_issue",
+      "footprint_filter"
+    ],
+    "same_front_copper_segments": 7,
+    "same_pads": 6,
+    "preserved_native_objects": true,
+    "reference_strokes_moved": 17,
+    "other_front_legend_strokes_preserved": 37,
+    "plotted_copper_and_drill_preserved": true
+  },
+  "saved_pcb_sha256": "7dd51fbcb855cfb5fc3e896ca29ec29d527e17d8a94a0e00bce446470d86c8f4",
+  "manufacturing_file_count": 17,
+  "corrected_output_receipt": "2be795ed5c83eeb396358c2ee5e0fb750f862ff8b519b5b61cecac5cabfdef0b",
+  "timing_seconds": {
+    "reopen_to_corrected_output": 70.63,
+    "first_review": 7.01,
+    "corrected_review": 7.71
+  },
+  "readback_note": "Reopening the routed project permuted seven segment records and their plotted net groups. All other board records and the copper aperture, net, endpoints and width matched. For the correction within one editor, the copper plot commands matched in order after removing the plot timestamps. One save-dialog read required normalizing line wraps in the displayed path.",
+  "operator": "Software operated the installed native controls. Time includes observation and test-driver pauses. No independent human usability or physical evaluation.",
+  "model_calls": 0,
+  "new_spending_usd": 0
+}

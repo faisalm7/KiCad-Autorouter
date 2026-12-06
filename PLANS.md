@@ -2,15 +2,9 @@
 
 ## Current delivery milestone
 
-The ordinary practice journey from saved first PCB through constrained placement, routing and checked output is verified. The outline shortcut filled only an empty region, which the operator then narrowed before preview. Next, use an existing reference-text correction when a placed board needs lettering cleanup. Keep new board-family and independent installation checks separate from this exercise. [Installed walkthrough and readback](evidence/native-first-board-region-delivery-001.json)
+The normal native indicator journey now runs from its saved schematic through an editable first PCB, reviewed placement, seven routed segments and checked manufacturing files. The operator moved one silkscreen reference to clear the last three warnings. Keep the originally routed output, the resource-held opening and the corrected deliverable distinct. [First-board handoff](evidence/native-first-board-open-001.json) · [Placement and routing](evidence/native-first-board-region-delivery-001.json) · [Final artwork readback](evidence/native-first-board-marking-delivery-001.json)
 
-The first-board save and direct open are verified in the normal app. Keep the earlier load refusal. Next, make the first-use mechanical guidance easier to act on without guessing dimensions or fixed positions. [Installed first-board handoff](evidence/native-first-board-open-001.json)
-
-A first PCB was saved from the unchanged practice schematic. Its second editor was refused at CPU load 9.35 (limit 8). Keep the refused attempt, verify the corrected recovery message and open the copy under fresh admission. [Recorded hold](evidence/native-first-board-copy-held-001.json)
-
-The reopened board now identifies itself as **Saved PCB**, keeps the original conversation in its first window and directs users to **Outputs…** for a pre-fabrication check. Both native windows were checked at 1160 × 720. [Installed pane](evidence/native-saved-copy-guidance-001.json)
-
-The installed saved-copy handoff is complete. Next, extend the direct open to the first PCB created from a saved schematic. Verify the original sheet, the staged PCB and its session remain protected before and after the child opens. [Installed saved-copy handoff](evidence/native-saved-pcb-editor-001.json)
+For broader use, prioritize helping the operator resolve lettering findings without guessing a displacement. The existing verified manual path remains available. A proposed automatic move would need a visible layout, explicit approval, preserved copper and board geometry, and independently checked lettering after Undo and Redo. Keep independent installation, Windows, human review and physical testing as separate requirements.
 
 On the same saved sensor, the normal editor closed all three outstanding GND/VDD connections with 23 front-layer segments while preserving the 24 existing tracks. The updated search spends unused budget on a different corridor when a first route blocks another net. Native Undo and Redo, independent saved-board connectivity and the fabrication hold for both original power errors were observed. [Installed delivery and comparison](evidence/native-sensor-path-choice-001.json)
 
