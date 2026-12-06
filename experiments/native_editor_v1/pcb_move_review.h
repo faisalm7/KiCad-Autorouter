@@ -1069,6 +1069,8 @@ public:
             Begin( wxString::FromUTF8( PCB_FABRICATION ) );
     }
 
+    static wxString HeldFabricationHeading() { return wxS( "Last PCB check · export held" ); }
+
     void ReviewFootprints( bool fromMessage = false, bool currentTurn = false, const nlohmann::json& region = nullptr )
     {
         if( !m_enabled || !IsEnabled() || m_pid || !m_transferApply || !m_transferPreview ) return;
@@ -1504,7 +1506,8 @@ private:
             return;
         RetireResistorReading();
         m_recheckSheet.clear();
-        if( restoreDraft )
+        const bool heldOutputs = !m_pid && m_turn && m_turn == m_heldFabricationTurn;
+        if( restoreDraft && !heldOutputs )
             RestoreDraft();
         ReleaseProposal();
         if( m_pid )
@@ -1516,6 +1519,8 @@ private:
             SignalStop();
             m_thread->Reply( m_jobTurn, wxS( "Stopping" ), wxS( "Waiting for the local checker to close." ) );
         }
+        else if( heldOutputs )
+            m_thread->SetActions( m_turn, CONVERSATION_VIEW::CHECK_CURRENT_PCB, HeldFabricationHeading() );
         else
             m_thread->Reply( m_turn, title, reason, m_details, CONVERSATION_VIEW::REVISE );
         UpdateComposer();
@@ -1525,7 +1530,10 @@ private:
     {
         if( !m_thread->HasAction( id, action ) )
             return;
-        if( action == CONVERSATION_VIEW::SAVE_OUTPUTS && id == m_turn && m_planVisible && !m_pid )
+        if( action == CONVERSATION_VIEW::CHECK_CURRENT_PCB && id == m_turn && m_phase.empty()
+            && m_command == PCB_FABRICATION )
+            ReviewFabrication();
+        else if( action == CONVERSATION_VIEW::SAVE_OUTPUTS && id == m_turn && m_planVisible && !m_pid )
             SaveFabrication( id );
         else if( action == CONVERSATION_VIEW::OPEN_GERBVIEW && id == m_savedFabricationTurn && id == m_turn
                  && m_savedFabrication && !m_pid )
@@ -2164,9 +2172,10 @@ private:
                 if( m_selectFindingReference && finding.contains( "reference_text" ) )
                     actions |= CONVERSATION_VIEW::SELECT_FINDING_REFERENCE;
             }
-            else if( CanSelectGapPad() )
+            else
             {
-                m_displayedGapStart = CheckedGapStart( location, m_findGapStart, std::nullopt );
+                actions |= CONVERSATION_VIEW::CHECK_CURRENT_PCB;
+                if( CanSelectGapPad() ) m_displayedGapStart = CheckedGapStart( location, m_findGapStart, std::nullopt );
                 if( m_displayedGapStart ) actions |= CONVERSATION_VIEW::SELECT_GAP_PAD;
             }
             const auto heading = ready ? wxString::Format( wxS( "PCB finding %zu of %zu" ), index + 1, list.size() ) :
@@ -2188,7 +2197,8 @@ private:
         catch( const std::exception& error )
         {
             ReleaseProposal();
-            m_thread->Reply( turn, wxS( "Review the current board" ), wxString::FromUTF8( error.what() ), m_details );
+            m_thread->Reply( turn, wxS( "Review the current board" ), wxString::FromUTF8( error.what() ), m_details,
+                             turn == m_heldFabricationTurn ? CONVERSATION_VIEW::CHECK_CURRENT_PCB : 0u );
             UpdateComposer();
         }
     }
@@ -2220,7 +2230,8 @@ private:
         catch( const std::exception& error )
         {
             ReleaseProposal();
-            m_thread->Reply( turn, wxS( "Review the current board" ), wxString::FromUTF8( error.what() ), m_details );
+            m_thread->Reply( turn, wxS( "Review the current board" ), wxString::FromUTF8( error.what() ), m_details,
+                             CONVERSATION_VIEW::CHECK_CURRENT_PCB );
         }
         UpdateComposer();
     }
@@ -2995,15 +3006,16 @@ private:
                 const auto openSheet = !powerPins.empty() && !m_projectFootprints && !m_padHandoffTurn
                                        ? CONVERSATION_VIEW::OPEN_POWER_SYMBOL : 0u;
                 const unsigned navigation = locate | openSheet;
+                m_heldFabricationTurn = ready ? 0 : m_turn;
                 m_fabricationHash = ready || navigation ? worker.substr( 8 ) : std::string();
                 m_findingIndex = 0;
                 m_displayedFinding.reset();
                 m_displayedGapStart.reset();
                 m_planVisible = ready || navigation;
-                m_thread->Reply( m_turn, ready ? wxS( "Fabrication files for review" ) : wxS( "Resolve before export" ),
+                m_thread->Reply( m_turn, ready ? wxS( "Fabrication files for review" ) : HeldFabricationHeading(),
                         wxString::FromUTF8( value.at( "summary" ).get<std::string>() ), m_details,
                         ready ? CONVERSATION_VIEW::SAVE_OUTPUTS | CONVERSATION_VIEW::DISCARD | locate
-                              : ( navigation ? navigation : CONVERSATION_VIEW::REVISE ) );
+                              : navigation | CONVERSATION_VIEW::CHECK_CURRENT_PCB );
                 if( !ready && locate )
                     m_thread->SetFindingTarget( m_turn, ReadFabricationLocation( locations.front(), false ).target );
                 UpdateComposer();
@@ -3444,8 +3456,8 @@ private:
             const auto& choice = choices.at( picked );
             RequestSavedSheet( turn, { { "job", job.filename().string() }, { "receipt_sha256", hash },
                                        { "power_pin", choice.pinId } } );
-            m_thread->Reply( turn, wxS( "Resolve before export" ), wxS( "Opening " ) + choice.label
-                    + wxS( " on the saved schematic. Your PCB stays open." ), m_details );
+            m_thread->Reply( turn, HeldFabricationHeading(), wxS( "Opening " ) + choice.label
+                    + wxS( " on the saved schematic. Your PCB stays open." ), m_details, CONVERSATION_VIEW::CHECK_CURRENT_PCB );
         }
         catch( const std::exception& )
         {
@@ -3503,8 +3515,9 @@ private:
             try
             {
                 const auto current = CurrentFabrication( m_turn, m_fabricationHash, m_ticket );
-                m_thread->Reply( m_turn, wxS( "Resolve before export" ),
-                        wxString::FromUTF8( current.at( "summary" ).get<std::string>() ) + wxS( "\n\n" ) + message, m_details );
+                m_thread->Reply( m_turn, HeldFabricationHeading(),
+                        wxString::FromUTF8( current.at( "summary" ).get<std::string>() ) + wxS( "\n\n" ) + message,
+                        m_details, CONVERSATION_VIEW::CHECK_CURRENT_PCB );
             }
             catch( const std::exception& ) { Invalidate( wxS( "Choose Outputs to check the current board and schematic again." ), false ); }
         }
@@ -4455,6 +4468,7 @@ private:
     wxString            m_provider, m_understood, m_intentDetails, m_disclosure, m_profileDisclosure;
     std::string         m_privateKey, m_jobRequest, m_phase, m_previousNet;
     std::string         m_fabricationHash;
+    CONVERSATION_VIEW::ID m_heldFabricationTurn = 0;
     std::optional<FABRICATION_VIEWER::PACKAGE> m_savedFabrication;
     CONVERSATION_VIEW::ID m_savedFabricationTurn = 0, m_viewerTurn = 0;
     wxProcess*          m_viewerProcess = nullptr;
