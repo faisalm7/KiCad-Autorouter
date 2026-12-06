@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Use the library assigned by the project.** For supported fabrication reviews, KiCad reads the project footprint table and relevant files from an isolated copy. A project nickname shadows the shipped library. The installed missing-member and mismatched-drill controls both withheld manufacturing output. Placement and routing edits with local library tables require additional preservation evidence. [Installed local-library cases](evidence/native-fabrication-project-footprints-001.json)
+
 **Inspect the delivered manufacturing package.** The native PCB pane opened the verified drawings in bundled GerbView, showed all four copper layers and both drill files, and withdrew the action after one saved file changed. Board-shop acceptance and physical testing remain open. [Installed Gerber Viewer walkthrough](evidence/native-fabrication-gerbview-001.json)
 
 **Manufacturing file registration.** The installed checker verifies standard outer-layer device pads by component, pin, net and location, inner-layer pads by component, net and location, and each ordinary through-via land by net, center and diameter. The two- and four-layer practice outputs were independently checked. Filled pours, complete macro rendering, coatings, advanced drilling and production tolerance review remain open. [Installed evidence](evidence/native-fabrication-pad-registration-003.json)

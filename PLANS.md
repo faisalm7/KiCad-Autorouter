@@ -16,7 +16,9 @@ The corrected normal app now frames the reported warning directly on the PCB. Th
 
 **Visual fabrication review completed.** The saved four-layer board opened from its PCB pane in one action. The viewer displayed all 13 plots and drills, and a changed file was held. [Installed Gerber Viewer walkthrough](evidence/native-fabrication-gerbview-001.json)
 
-**Current task.** Carry project-supplied native footprint libraries through Outputs for supported flat projects. Check the exact project mapping and member before native validation and Save. Exercise an owned project and a missing connector that shadows a stock nickname. Preserve the MIDI board’s original missing-library result.
+**Project footprint intake completed.** The normal app delivered the owned local-connector design. Both an absent local part with a stock nickname and a readable but mismatched part prevented output. The standalone MIDI trial still lacks its authentic footprint. [Installed local-library cases](evidence/native-fabrication-project-footprints-001.json)
+
+**Current task.** Make the supported action obvious on a project-library board, put the missing part and path in findings, and direct a stale approval to the correct recovery. Verify these messages, ordinary controls and the saved output in the normal app at laptop size. Then use the bounded existing-board intake to select the next practical design task.
 
 ## Native Auto-place, Auto-route and conversation
 

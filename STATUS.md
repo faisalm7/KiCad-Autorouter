@@ -1,5 +1,7 @@
 # Current state
 
+**Use a footprint supplied with a saved PCB.** The normal PCB editor resolved the practice board’s connector from its project library and saved 17 checked files in 17.90 seconds. All seven tracks, three previous warnings and disabled checks were preserved. A missing connector, a mismatched drill and a changed library member each prevented the affected delivery. [Installed local-library cases](evidence/native-fabrication-project-footprints-001.json)
+
 **Open the saved manufacturing drawings from the PCB editor.** One click loaded 11 Gerbers and both drill files in stock GerbView on this Mac. The PCB stayed open. An edited inner-layer file triggered a named refusal. The four-layer practice board retained three silkscreen warnings. [Installed Gerber Viewer walkthrough](evidence/native-fabrication-gerbview-001.json)
 
 **Two- and four-layer manufacturing files checked in the normal PCB editor.** The four-layer exercise saved 19 files in 17.15 seconds. Independent readback located its one inner-layer track, both via lands on every copper layer and all four plated holes. The two-layer indicator saved 17 files in 77.67 seconds, including a 60.67-second dispatch hold. Both had zero opens and retained three silkscreen warnings. The installed checker now refuses missing or displaced device-pad flashes and missing or undersized through-via lands. The next interaction is opening the saved artwork directly for visual inspection. [Installed deliveries and preserved failures](evidence/native-fabrication-pad-registration-003.json)

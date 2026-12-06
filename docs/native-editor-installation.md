@@ -43,6 +43,8 @@ When the review is ready, **Save reviewed files…** lets you choose a parent fo
 
 After saving, choose **View Gerbers and drills** in the PCB pane. The bundled KiCad Gerber Viewer opens the reviewed layers and holes together. Close the viewer to return to the board. If a saved member changes, Copperpath identifies it and asks for a fresh Outputs review.
 
+For a flat saved project, **Outputs…** can also read footprints provided in native KiCad libraries inside its project folder. Keep the project's `fp-lib-table` and the referenced `.pretty` directory together. If KiCad reports a footprint mismatch, inspect the board footprint and its library definition before exporting. Reopen Copperpath after changing a library. Project symbol tables and PCB edits with project-local footprints need separate qualification. [Installed local-library checks](../evidence/native-fabrication-project-footprints-001.json)
+
 For standard copper pads and through vias, **Show findings** includes the locations checked across the board stack. Outside-layer component lands also carry pin identity. KiCad exports inner-layer lands with their component and net. Inspect complete pad shapes, filled copper, solder mask, paste and markings in a CAM viewer before manufacturing. [Two- and four-layer checks](../evidence/native-fabrication-pad-registration-003.json)
 
 This operation reads a flat project with the supported libraries, through-hole drill types and original design rules. The BOM lists populated component references, values and footprint assignments. Supplier part selection, manufacturer process limits and physical performance need separate review.

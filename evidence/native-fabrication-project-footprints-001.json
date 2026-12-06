@@ -1,0 +1,141 @@
+{
+  "schema": "copperpath.native-fabrication-project-footprints/1",
+  "product_source": "9ad017c0b9d6cd1930829e129a0e7176b6cfac18",
+  "normal_edition_sha256": "d1c3f0eb7c2e6943589c0a21e44d4df58f57901cf44dfeda0ecb6c9732ac2279",
+  "environment": "KiCad 10.0.8 · Apple silicon macOS · ordinary Copperpath.app",
+  "previous_qualification_edition_preserved": true,
+  "scope": "Source-only manufacturing review on a flat saved project with native project-relative footprint libraries. PCB edit authority remains separate.",
+  "exercise": "Separate owned indicator with J1 assigned to its real local KiCad footprint. All other component, routing, mechanical and electrical records match the baseline. New support exercise on a familiar design.",
+  "fixture_ownership": "Owned project; genuine connector library file from KiCad under CC BY-SA 4.0 with its library exception. File and notices retained locally.",
+  "frozen_predeclaration": "bc9f69aa704be48b050c8cdfeb0225b053cf34862ac1ea50670cb7bfc8a93326",
+  "source": {
+    "IndicatorPractice.kicad_pcb": "1510faf6d3913c26207e5691145b8af46cd2fa8ef2d0c684ba713f65420c927e",
+    "IndicatorPractice.kicad_pro": "2bac22ac6983c3037d41c23686882bd5f13a906f5a58bc088a7ba044f543b4dc",
+    "IndicatorPractice.kicad_sch": "963bef5e3b1ec7c71e5bf7fc77747499010af505e15d3c604d1d711dcaa2f42e",
+    "fp-lib-table": "0d3005d94aabbfca9ee9cb702899d9cd7154e65378049cd12359ef898a72d4ff",
+    "IndicatorHeaders.pretty/PinHeader_1x02_P2.54mm_Vertical.kicad_mod": "5301303268f72ba9cc94b7fdbac355951933e6854272ce8d300b679b86b5d45d"
+  },
+  "project_library": {
+    "assignments": {
+      "Connector_CopperpathIndicator:PinHeader_1x02_P2.54mm_Vertical": "IndicatorHeaders.pretty/PinHeader_1x02_P2.54mm_Vertical.kicad_mod"
+    },
+    "sha256": {
+      "IndicatorHeaders.pretty/PinHeader_1x02_P2.54mm_Vertical.kicad_mod": "5301303268f72ba9cc94b7fdbac355951933e6854272ce8d300b679b86b5d45d",
+      "fp-lib-table": "0d3005d94aabbfca9ee9cb702899d9cd7154e65378049cd12359ef898a72d4ff"
+    }
+  },
+  "positive": {
+    "output_files": 17,
+    "links_to_plot_proof": "positive-independent-readback.json",
+    "receipt": "d87d8ce09355701342476a60c8330122446f857b939056805fd37f38c1c5dca3",
+    "verify_member": "b9cbc931cdbde904833889f6ad8a19e8fb48502e8e03a879ad40d4854b9abd57",
+    "bom_references": [
+      "D1",
+      "J1",
+      "R1"
+    ],
+    "route": "two layers; all seven tracks, six/two pad flashes and two plated connector holes",
+    "opens": 0,
+    "schematic_parity": 0,
+    "erc_findings": 0,
+    "pcb_findings": [
+      {
+        "items": [
+          "af5e4d4a-841c-4727-ac7a-2e86212062b5",
+          "be97f7ec-62c7-40b5-9763-7e0ce93000be"
+        ],
+        "severity": "warning",
+        "type": "silk_overlap"
+      },
+      {
+        "items": [
+          "520802a9-eab2-4e68-84bc-608cdc32f580",
+          "af5e4d4a-841c-4727-ac7a-2e86212062b5"
+        ],
+        "severity": "warning",
+        "type": "silk_over_copper"
+      },
+      {
+        "items": [
+          "af5e4d4a-841c-4727-ac7a-2e86212062b5",
+          "d3995ed7-7494-4834-950d-e6ce8cc42e7c"
+        ],
+        "severity": "warning",
+        "type": "silk_over_copper"
+      }
+    ],
+    "disabled_pcb": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "disabled_erc": [
+      "footprint_filter",
+      "four_way_junction",
+      "simulation_model_issue",
+      "single_global_label"
+    ],
+    "source_stage_and_drawing_checks": true,
+    "all_six_stock_processes_denied_original_project": true
+  },
+  "operator": {
+    "mode": "Exact window operated through the installed UI on this Mac",
+    "actions": [
+      "Open project in normal app",
+      "Fit board (optional)",
+      "Outputs…",
+      "Save reviewed files…",
+      "Select separate output folder",
+      "Confirm"
+    ],
+    "count": 6,
+    "review_seconds": 7.069,
+    "launch_through_saved_seconds": 17.895,
+    "manual_copper_or_library_corrections": 0,
+    "model_requests": 0,
+    "usd": 0
+  },
+  "missing_project_member": {
+    "message": "J1 needs Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical. Missing project file IndicatorHeaders.pretty/PinHeader_1x02_P2.54mm_Vertical.kicad_mod.",
+    "receipt": "1e481353056b890cc121bda6f91d4f2e7b8628faba695e7f5a9298d7e1d852ee",
+    "seconds_to_review": 0.695,
+    "seconds_from_launch": 5.187,
+    "created_output": false,
+    "original_preserved": true
+  },
+  "readable_but_wrong_geometry": {
+    "message": "KiCad could not match every board footprint to its assigned library. Footprint J1. Review the footprint differences in the PCB Editor.",
+    "receipt": "52c00a4bd1715782685fe20c83a39ec7b2b74907b9fc03e408a573aa5a6f1555",
+    "seconds_to_review": 3.476,
+    "seconds_from_launch": 7.654,
+    "created_output": false,
+    "original_preserved": true
+  },
+  "stale_local_member": {
+    "changed": "IndicatorHeaders.pretty/PinHeader_1x02_P2.54mm_Vertical.kicad_mod",
+    "seconds": 0.049,
+    "folder_chooser_was_open": false,
+    "review_withdrawn": true,
+    "warning": [
+      "Check the output folder",
+      "The board, saved project or selection changed. Choose Outputs to review it again."
+    ],
+    "original_and_previous_delivery_preserved": true
+  },
+  "limitations": [
+    "Single flat root schematic and supported existing rules. Project symbol and remote/plugin libraries, placement or routing edits with local footprints and external 3D models remain outside the qualified scope.",
+    "An unchanged missing Eurocad footprint still prevents the MIDI_IN board from exporting. No original MIDI data was changed.",
+    "The first local-library UI showed editing controls which cannot operate in this mode; its stale-input message could send users back to the expired session.",
+    "Independent-machine setup, Windows native delivery, human engineering review and physical validation remain open."
+  ],
+  "raw_local": {
+    "installed-readback.json": "0f70657e798280161bb8b399103c2ea4084574277cc2acfb850cdfcfedc8cab7",
+    "predeclaration.json": "bc9f69aa704be48b050c8cdfeb0225b053cf34862ac1ea50670cb7bfc8a93326",
+    "static-readback.json": "5f4ddd03c52669153dfa5fd0620f9476ead1dcb9f4b5069a8afa6cbee626dd5b",
+    "positive-independent-readback.json": "28579b347232c71f452457c5b00fe47fd3b79917e2e9909a1432c7796ca049f5",
+    "positive-review.png": "2658a887b61c83d49c757c630068e8b478818e555b7d7745adf3132751d3ec40",
+    "negative-stock-shadow-review.png": "59c1be89a6897fbdf78eebdb5f3f357303da58ec9ff71158061a17dad1ec9948",
+    "negative-library-mismatch-review.png": "6f6bd45d786329da69cffe9e6d9e122c07cbf2690916999185abe94d0c23ca8a",
+    "stale-library-held.json": "375b5844148ac3e5b93d896abc1080577183a71d8d38f3b1fd0076a913a73499",
+    "identity-regression/result.json": "d774fb81d84bd06d4cee1766b35cfd88b49aaef4a465d15ab4b5883903ce573c"
+  }
+}
