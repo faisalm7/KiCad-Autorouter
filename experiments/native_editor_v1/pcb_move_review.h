@@ -333,6 +333,87 @@ inline bool RetainedIndicatorReply( const std::filesystem::path& held, const nlo
     catch( const std::exception& ) { return false; }
 }
 
+struct FABRICATION_LOCATION
+{
+    std::array<int, 4> bounds{};
+    wxString label, target;
+};
+
+inline FABRICATION_LOCATION ReadFabricationLocation( const nlohmann::json& finding, bool ready )
+{
+    FABRICATION_LOCATION location;
+    const auto& coordinates = finding.at( "bounds_nm" );
+    if( !coordinates.is_array() || coordinates.size() != location.bounds.size() )
+        throw std::runtime_error( "The reported position is unavailable." );
+    for( size_t i = 0; i < location.bounds.size(); ++i )
+    {
+        const auto& value = coordinates.at( i );
+        // Reject even UINT64_MAX before the JSON library's mixed signed/unsigned comparisons.
+        if( !value.is_number_integer() || value > 900000000u || value < -900000000 )
+            throw std::runtime_error( "The reported position is outside the supported canvas area." );
+        location.bounds[i] = value.get<int>();
+    }
+    const auto& [left, top, right, bottom] = location.bounds;
+    if( left > right || top > bottom )
+        throw std::runtime_error( "The reported PCB bounds are inverted." );
+    const auto label = finding.at( "label" ).get<std::string>();
+    location.label = wxString::FromUTF8( label );
+    if( ready ) return location;
+
+    if( !finding.is_object() || finding.size() != 3 || location.label.empty() || location.label.size() > 384
+        || std::any_of( location.label.begin(), location.label.end(), []( wxUniChar c ){
+                const auto n = c.GetValue();
+                return ( n < 32 && n != '\n' ) || ( n >= 0x7f && n <= 0x9f );
+            } ) )
+        throw std::runtime_error( "The refused finding has no verified canvas label." );
+    const auto identifier = []( const std::string& name, size_t limit ){
+        return !name.empty() && name.size() <= limit
+               && name.find_first_not_of( "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.+-" ) == name.npos;
+    };
+    const auto uuid = []( const std::string& id ){
+        return id.size() == 36 && id != "00000000-0000-0000-0000-000000000000"
+               && id[8] == '-' && id[13] == '-' && id[18] == '-' && id[23] == '-'
+               && std::count( id.begin(), id.end(), '-' ) == 4 && id.find_first_not_of( "0123456789abcdef-" ) == id.npos;
+    };
+    if( finding.contains( "component" ) )
+    {
+        const auto& component = finding.at( "component" );
+        const auto ref = component.at( "reference" ).get<std::string>();
+        if( !component.is_object() || component.size() != 2 || !identifier( ref, 64 )
+            || !uuid( component.at( "footprint" ).get<std::string>() ) )
+            throw std::runtime_error( "The review could not identify a unique physical component on this board." );
+        location.target = wxString::FromUTF8( ref ) + wxS( " on board" );
+        return location;
+    }
+
+    const auto& pair = finding.at( "pad_pair" );
+    const auto net = pair.at( "net" ).get<std::string>();
+    const auto& pads = pair.at( "pads" );
+    if( !pair.is_object() || pair.size() != 2 || net.empty() || net.size() > 96
+        || net.find_first_not_of( "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./+()~-" ) != net.npos
+        || !pads.is_array() || pads.size() != 2 || ( left == right && top == bottom ) )
+        throw std::runtime_error( "The review could not identify a pad-to-pad open connection." );
+    std::array<std::string, 2> ids, ends;
+    for( size_t i = 0; i < pads.size(); ++i )
+    {
+        const auto& pad = pads.at( i );
+        const auto ref = pad.at( "reference" ).get<std::string>();
+        const auto number = pad.at( "number" ).get<std::string>();
+        ids[i] = pad.at( "uuid" ).get<std::string>();
+        if( !pad.is_object() || pad.size() != 3 || !uuid( ids[i] ) || !identifier( ref, 64 )
+            || ref.find_first_of( "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz" ) != 0
+            || ref.back() < '0' || ref.back() > '9' || !identifier( number, 32 ) || number.find_first_of( "_.+-" ) == 0 )
+            throw std::runtime_error( "The open connection has an unidentified PCB pad." );
+        ends[i] = ref + " pad " + number;
+    }
+    if( ids[0] == ids[1] || wxString::FromUTF8( ends[0] ).CmpNoCase( wxString::FromUTF8( ends[1] ) ) == 0
+        || label != net + " · " + ends[0] + " ↔ " + ends[1] )
+        throw std::runtime_error( "The open connection label differs from its two distinct PCB pads." );
+    const auto shortNet = net.size() <= 18 ? net : net.substr( 0, 9 ) + "…" + net.substr( net.size() - 6 );
+    location.target = wxString::FromUTF8( shortNet ) + wxS( " gap" );
+    return location;
+}
+
 // Each worker receives an owned byte snapshot and a typed request. Only a
 // current successful result can draw a proposal. The editor owns approval.
 class PCB_MOVE_REVIEW : public wxPanel
@@ -1820,34 +1901,26 @@ private:
                 throw std::runtime_error( "This review has no PCB positions to show." );
             const size_t index = m_findingIndex % list.size();
             const auto& finding = list.at( index );
-            const auto reference = ready ? wxString() : RefusedComponent( finding );
-            const auto& coordinates = finding.at( "bounds_nm" );
-            if( !coordinates.is_array() || coordinates.size() != 4 )
-                throw std::runtime_error( "The reported position is unavailable." );
-            std::array<int, 4> bounds{};
-            for( size_t i = 0; i < bounds.size(); ++i )
-            {
-                const auto& value = coordinates.at( i );
-                if( !value.is_number_integer() || value < -900000000 || value > 900000000 )
-                    throw std::runtime_error( "The reported position is outside the supported canvas area." );
-                bounds[i] = value.get<int>();
-            }
-            if( bounds[0] > bounds[2] || bounds[1] > bounds[3] || !m_focusFinding( bounds ) )
+            const auto location = ReadFabricationLocation( finding, ready );
+            if( !m_focusFinding( location.bounds ) )
                 throw std::runtime_error( "Copperpath could not frame this finding on the current board." );
             m_findingIndex = ( index + 1 ) % list.size();
-            m_displayedFinding = index;
             unsigned actions = CONVERSATION_VIEW::LOCATE_FINDING;
             if( ready )
+            {
+                m_displayedFinding = index;
                 actions |= CONVERSATION_VIEW::SAVE_OUTPUTS | CONVERSATION_VIEW::DISCARD;
-            if( ready && m_selectFindingReference && finding.contains( "reference_text" ) )
-                actions |= CONVERSATION_VIEW::SELECT_FINDING_REFERENCE;
+                if( m_selectFindingReference && finding.contains( "reference_text" ) )
+                    actions |= CONVERSATION_VIEW::SELECT_FINDING_REFERENCE;
+            }
             const auto heading = ready ? wxString::Format( wxS( "PCB finding %zu of %zu" ), index + 1, list.size() ) :
-                    reference + wxString::Format( wxS( " on board · %zu of %zu" ), index + 1, list.size() );
-            m_thread->Reply( turn, heading, wxString::FromUTF8( finding.at( "label" ).get<std::string>() ), m_details, actions );
+                    location.target + wxString::Format( finding.contains( "pad_pair" ) ? wxS( " · PCB location %zu of %zu" )
+                            : wxS( " · %zu of %zu" ), index + 1, list.size() );
+            m_thread->Reply( turn, heading, location.label, m_details, actions );
             if( ready )
                 m_thread->SetActionTip( turn, CONVERSATION_VIEW::LOCATE_FINDING, wxS( "Frame the next recorded PCB finding" ) );
             else
-                m_thread->SetFindingTarget( turn, RefusedComponent( list.at( m_findingIndex ) ) );
+                m_thread->SetFindingTarget( turn, ReadFabricationLocation( list.at( m_findingIndex ), false ).target );
             if( actions & CONVERSATION_VIEW::SELECT_FINDING_REFERENCE )
                 m_thread->SetActionTip( turn, CONVERSATION_VIEW::SELECT_FINDING_REFERENCE,
                         wxS( "Select this marking on the canvas to inspect its KiCad properties" ) );
@@ -1885,19 +1958,6 @@ private:
             m_thread->Reply( turn, wxS( "Review the current board" ), wxString::FromUTF8( error.what() ), m_details );
         }
         UpdateComposer();
-    }
-
-    static wxString RefusedComponent( const nlohmann::json& finding )
-    {
-        const auto& component = finding.at( "component" );
-        const auto ref = component.at( "reference" ).get<std::string>();
-        const auto uuid = component.at( "footprint" ).get<std::string>();
-        if( finding.size() != 3 || !finding.contains( "bounds_nm" ) || !finding.at( "label" ).is_string()
-            || !component.is_object() || component.size() != 2 || ref.empty() || ref.size() > 64
-            || ref.find_first_not_of( "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.+-" ) != ref.npos
-            || uuid.size() != 36 || !KIID::SniffTest( wxString::FromUTF8( uuid ) ) || uuid == niluuid.AsStdString() )
-            throw std::runtime_error( "The review could not identify a unique physical component on this board." );
-        return wxString::FromUTF8( ref );
     }
 
     void SaveFabrication( CONVERSATION_VIEW::ID turn )
@@ -2620,7 +2680,7 @@ private:
                 const auto& locations = value.at( "locations" );
                 if( !locations.is_array() ) throw std::runtime_error( "Invalid finding locations." );
                 if( !ready )
-                    for( const auto& location : locations ) RefusedComponent( location );
+                    for( const auto& location : locations ) ReadFabricationLocation( location, false );
                 const auto locate = m_focusFinding && !locations.empty() ? CONVERSATION_VIEW::LOCATE_FINDING : 0u;
                 m_fabricationHash = ready || locate ? worker.substr( 8 ) : std::string();
                 m_findingIndex = 0;
@@ -2631,7 +2691,7 @@ private:
                         ready ? CONVERSATION_VIEW::SAVE_OUTPUTS | CONVERSATION_VIEW::DISCARD | locate
                               : ( locate ? locate : CONVERSATION_VIEW::REVISE ) );
                 if( !ready && locate )
-                    m_thread->SetFindingTarget( m_turn, RefusedComponent( locations.front() ) );
+                    m_thread->SetFindingTarget( m_turn, ReadFabricationLocation( locations.front(), false ).target );
                 UpdateComposer();
                 return;
             }

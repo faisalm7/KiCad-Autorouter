@@ -1,6 +1,7 @@
 """Small serialized file controls. Installed KiCad export/DRC/ERC runs are separate."""
 from __future__ import annotations
 
+from decimal import Decimal
 import json
 from hashlib import sha256
 from pathlib import Path
@@ -186,6 +187,109 @@ class RefusedComponentLocations(unittest.TestCase):
                 self.assertEqual(receipt['summary'], error.summary)
                 self.assertEqual(receipt['locations'], self.locate(error) if bound else [])
                 self.assertFalse((job/'reviewed-files').exists())
+
+
+class OpenConnectionLocations(unittest.TestCase):
+    def setUp(self):
+        self.j, self.r, self.track = (str(UUID(int=i)) for i in (21,22,23))
+        self.board = f'''(kicad_pcb
+          (footprint "Lib:Header" (layer "F.Cu") (uuid "{UUID(int=11)}") (at 36 38 -90)
+            (property "Reference" "J1")
+            (pad "1" thru_hole circle (at 0 0) (layers "*.Cu" "*.Mask") (net "VDD") (uuid "{self.j}")))
+          (footprint "Lib:R" (layer "F.Cu") (uuid "{UUID(int=12)}") (at 27.755 32.05 90)
+            (property "Reference" "R1")
+            (pad "1" smd roundrect (at -.775 0) (layers "F.Cu" "F.Mask") (net "VDD") (uuid "{self.r}")))
+          (segment (start 36 38) (end 37 38) (layer "F.Cu") (net "VDD") (uuid "{self.track}")))'''.encode()
+        self.rpad = dict(uuid=self.r, description='Pad 1 [VDD] of R1 on F.Cu', pos=dict(x=27.755, y=32.825))
+        self.jpad = dict(uuid=self.j, description='PTH pad 1 [VDD] of J1', pos=dict(x=36.0, y=38.0))
+        self.row = dict(type='unconnected_items', severity='error', description='Missing connection between items',
+                        items=[self.rpad, self.jpad])
+        self.trow = dict(self.row, items=[self.rpad, dict(uuid=self.track, pos=dict(x=36.0,y=38.0),
+            description='Track [VDD] on F.Cu, length 1.0000 mm')])
+        self.location = dict(label='VDD · J1 pad 1 ↔ R1 pad 1', bounds_nm=[27755000,32825000,36000000,38000000],
+                             pad_pair=dict(net='VDD', pads=[dict(uuid=self.j,reference='J1',number='1'),
+                                                          dict(uuid=self.r,reference='R1',number='1')]))
+
+    def test_only_registered_pad_pairs_frame_even_when_a_track_ends_at_a_named_pad(self):
+        self.assertEqual(fabrication.open_connection_locations(self.board, [self.trow, self.row]), [self.location])
+        self.assertEqual(fabrication.open_connection_locations(self.board, [dict(self.row, items=self.row['items'][::-1])]),
+                         [self.location])
+        self.assertEqual(fabrication.open_connection_locations(self.board, [dict(self.row, severity='warning')]), [self.location])
+        self.assertEqual(fabrication.open_connection_locations(self.board, [self.trow]), [])
+
+    def test_ambiguous_wrong_or_rounded_witnesses_have_no_locations(self):
+        for item in (dict(self.rpad, uuid=self.track), dict(self.rpad, description='Pad 2 [VDD] of R1 on F.Cu'),
+                     dict(self.rpad, description='Pad 1 [GND] of R1 on F.Cu'),
+                     dict(self.rpad, pos=dict(x=27.755001, y=32.825)),
+                     dict(self.rpad, pos=dict(x=Decimal('27.75500000000000000001'), y=32.825))):
+            with self.subTest(item=item):
+                self.assertEqual(fabrication.open_connection_locations(self.board, [dict(self.row, items=[item,self.jpad])]), [])
+        for rows in ([self.row,dict(self.row, items=self.row['items'][::-1])], [dict(self.row,excluded=True)],
+                     [dict(self.row,severity='exclusion')], [dict(self.row,items=[self.rpad,self.rpad])]):
+            self.assertEqual(fabrication.open_connection_locations(self.board, rows), [])
+        for edited in (
+                self.board.replace(self.track.encode(), self.r.encode()), self.board.replace(b'"J1"',b'"r1"'),
+                self.board.replace(b'(at -.775 0)', b'(at -.775000001 0)'),
+                self.board.replace(b'(at 27.755 32.05 90)',b'(at 27.755001 32.05 90)'),
+                self.board.replace(b'(at 27.755 32.05 90)',b'(at 27.755 32.05 89)'),
+                self.board.replace(b'(layers "F.Cu" "F.Mask")',b'(layers "B.Cu" "B.Mask")'),
+                self.board.replace(b'(layers "F.Cu" "F.Mask") (net "VDD")',b'(layers "F.Cu" "F.Mask") (net "GND")'),
+                self.board.replace(b'(pad "1" smd roundrect',f'(pad "1" smd rect (at 2 2) (layers "F.Cu") '
+                                   f'(net "VDD") (uuid "{UUID(int=45)}")) (pad "1" smd roundrect'.encode())):
+            with self.subTest(edited=edited):
+                self.assertNotEqual(edited, self.board)
+                self.assertEqual(fabrication.open_connection_locations(edited, [self.row]), [])
+        at_j = self.board.replace(b'(at 27.755 32.05 90)',b'(at 36 37.225 90)')
+        both_at_j = dict(self.row, items=[dict(self.rpad, pos=self.jpad['pos']), self.jpad])
+        self.assertEqual(fabrication.open_connection_locations(at_j, [both_at_j]), [])
+
+    def test_refusal_keeps_every_native_finding_and_cannot_publish_or_frame_a_stale_report(self):
+        def digest(b):
+            return sha256(b).hexdigest()
+        name = 'Demo.kicad_pcb'
+        report = dict(source=name, date='2026-12-05T23:10:00', kicad_version='10.0.8', coordinate_units='mm',
+                      included_severities=['error','warning','exclusion'], schematic_parity=[],
+                      violations=[dict(type='silk_edge_clearance', severity='warning',
+                                       description='Original silkscreen clearance', items=[self.rpad])],
+                      ignored_checks=[dict(key='missing_courtyard', description='Footprint courtyard disabled')],
+                      unconnected_items=[self.trow, self.row])
+        report['$schema'] = 'https://schemas.kicad.org/drc.v1.json'
+        support = {'Demo.kicad_sch': b'(kicad_sch)', 'Demo.kicad_pro': b'{}'}
+        context = dict(operation=fabrication.native_action.PCB_FABRICATION_REVIEW, document=name,
+                       instance='one editor', sheet=None, revision_sha256=digest(self.board), selection=[],
+                       saved_sha256={n:digest(v) for n,v in {**support,name:self.board}.items()})
+        req = dict(request=fabrication.native_action.FABRICATION_REVIEW_COMMAND, context=context)
+        for case in ('mixed','track only','changed board pin','changed report pin','changed observation','hidden opens'):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as d:
+                job = Path(d).resolve()
+                location = job/'native/source/drc.json'
+                location.parent.mkdir(parents=True)
+                raw = json.dumps(dict(report, unconnected_items=[self.trow]) if case=='track only' else report).encode()
+                location.write_bytes(raw)
+                normalized = fabrication.pcb._normalized(raw, name)
+                if case == 'changed observation':
+                    normalized['unconnected_items'][0]['items'][0]['description'] = 'Different object'
+                if case == 'hidden opens':
+                    normalized.update(unconnected_items=[], opens=0)
+                native = dict(source=dict(normalized=normalized,
+                                board_sha256=digest(b'older board' if case=='changed board pin' else self.board),
+                                report_sha256=digest(b'older report' if case=='changed report pin' else raw)))
+                with (patch.object(fabrication.pcb,'observe_pcb_reports',return_value=native),
+                      patch.object(fabrication,'_export',side_effect=AssertionError('Started plotting a refused board')),
+                      patch.object(fabrication.footprint_transfer,'read_parts',side_effect=AssertionError('Unexpected ERC'))):
+                    fabrication.review(job,support,name,self.board,json.dumps(req).encode(),req,None,lambda:True)
+                receipt = json.loads((job/'checked-result.json').read_bytes())
+                self.assertFalse(receipt['can_save'])
+                self.assertEqual(receipt['members'], {})
+                self.assertFalse((job/'reviewed-files').exists())
+                self.assertEqual(receipt['locations'], [self.location] if case=='mixed' else [])
+                if case in ('mixed','track only'):
+                    self.assertIn('Inspect J1 pad 1 and R1 pad 1 on VDD' if case=='mixed' else 'Choose Show findings',
+                                  receipt['summary'])
+                    self.assertIn('Schematic electrical checks and manufacturing files are pending.', receipt['details'])
+                    for text in ('Track [VDD] on F.Cu, length 1.0000 mm','Original silkscreen clearance',
+                                 'missing_courtyard','Footprint courtyard disabled'):
+                        self.assertEqual(receipt['details'].count(text), 1)
 
 
 class ManufacturingReadback(unittest.TestCase):

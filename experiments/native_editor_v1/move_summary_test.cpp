@@ -85,6 +85,48 @@ static void CheckHeldCircuit()
     fs::remove( root );
 }
 
+static void CheckFabricationLocations()
+{
+    using json = nlohmann::json;
+    const std::string first = "b0000000-0000-4000-8000-000000000011", second = "b0000000-0000-4000-8000-000000000012";
+    const json pads = json::array( { { { "reference", "J1" }, { "number", "1" }, { "uuid", first } },
+                                     { { "reference", "R1" }, { "number", "1" }, { "uuid", second } } } );
+    const json gap{ { "label", "VDD · J1 pad 1 ↔ R1 pad 1" }, { "bounds_nm", { 27755000, -38000000, 27755000, -32825000 } },
+                    { "pad_pair", { { "net", "VDD" }, { "pads", pads } } } };
+    const auto target = ReadFabricationLocation( json::parse( gap.dump() ), false );
+    assert( target.target == wxS( "VDD gap" ) && target.label == wxS( "VDD · J1 pad 1 ↔ R1 pad 1" ) );
+    assert( ( target.bounds == std::array<int, 4>{ 27755000, -38000000, 27755000, -32825000 } ) );
+
+    const json component{ { "label", "PCB footprint A:S\nSchematic footprint B:S" }, { "bounds_nm", { 0, 0, 0, 0 } },
+                          { "component", { { "reference", "U1" }, { "footprint", first } } } };
+    assert( ReadFabricationLocation( component, false ).target == wxS( "U1 on board" ) );
+    auto ready = component;
+    ready.erase( "component" );
+    ready["reference_text"] = { { "field", first }, { "footprint", second }, { "reference", "U1" } };
+    assert( ReadFabricationLocation( ready, true ).label == wxS( "PCB footprint A:S\nSchematic footprint B:S" ) );
+
+    const auto rejected = []( const json& finding ){
+        try { ReadFabricationLocation( finding, false ); }
+        catch( const std::exception& ) { return true; }
+        return false;
+    };
+    for( const auto& [path, value] : std::vector<std::pair<std::string, json>>{
+            { "/pad_pair/pads/1/uuid", first }, { "/pad_pair/pads/1/uuid", "00000000-0000-0000-0000-000000000000" },
+            { "/pad_pair/pads/1/uuid", "b000000-00000-4000-8000-000000000012" }, { "/pad_pair/pads/0/type", "track" },
+            { "/label", "VDD · J1 pad 2 ↔ R1 pad 1" }, { "/reference_text", ready.at( "reference_text" ) },
+            { "/bounds_nm/0", std::numeric_limits<std::uint64_t>::max() }, { "/bounds_nm/1", -900000001 },
+            { "/bounds_nm/3", -38000000 }, { "/bounds_nm/0", 27755001 } } )
+    {
+        auto changed = gap;
+        changed[json::json_pointer( path )] = value;
+        assert( rejected( changed ) );
+    }
+    auto duplicate = gap;
+    duplicate["pad_pair"]["pads"][1]["reference"] = "j1";
+    duplicate["label"] = "VDD · J1 pad 1 ↔ j1 pad 1";
+    assert( rejected( duplicate ) );
+}
+
 int main( int argc, char** argv )
 {
     // Verify a captured hold against its actual earlier send without launching a window.
@@ -96,6 +138,7 @@ int main( int argc, char** argv )
                        nlohmann::json::parse( request ).at( "request" ).get<std::string>(), request ) ? 0 : 1;
     }
     assert( argc == 1 );
+    CheckFabricationLocations();
     PAD_GROUPS scopePads{ { "/DONE", { { "a", "b" } } } };
     const ROUTE_SCOPE_SUMMARY complete( scopePads );
     assert( complete.opens == 0 && complete.text.find( "0 open connections across 1 named net." ) != std::string::npos );

@@ -1,12 +1,16 @@
 """Review fabrication files for one captured PCB. Only the editor may save them."""
+from collections import Counter
+from decimal import Decimal
 import json
 import os
+import re
 import tempfile
 from pathlib import Path
 
 from autorouter import native_action, provenance, runner, schematic_classes as flat, schematic_hierarchy, sexpr, thermal_geometry
 from experiments.native_editor_v1 import fabrication_readback, footprint_transfer, project_footprints, project_symbols
 from experiments.native_editor_v1 import pcb_label_validation as pcb
+from experiments.native_editor_v1 import pcb_route_worker as route
 from experiments.native_editor_v1 import schematic_check_worker as schematic
 from experiments.native_editor_v1.validation_sandbox import with_read_denials
 
@@ -95,6 +99,97 @@ def _owned_uuid(item, counts):
     if uid == '00000000-0000-0000-0000-000000000000' or counts.get(uid) != 1:
         raise ValueError('Ambiguous component identity.')
     return uid
+
+
+def _open_pads(board, wanted):
+    owners = _uuid_counts(board)
+    codes = route._net_codes(board)
+    footprints = [(fp, flat._properties(fp).get('Reference', '')) for fp in sexpr.children(board, 'footprint')]
+    references = Counter(ref.casefold() for _, ref in footprints)
+    found = {}
+    for fp, ref in footprints:
+        if not project_symbols._REF.fullmatch(ref) or ref.startswith('#') or references[ref.casefold()] != 1:
+            continue
+        pads = sexpr.children(fp, 'pad')
+        numbers = Counter(sexpr.unquote(pad[1]).casefold() for pad in pads)
+        for pad in pads:
+            uid = flat._single(pad, 'uuid')
+            if uid not in wanted or uid != uid.lower() or owners.get(uid) != 1:
+                continue
+            number = sexpr.unquote(pad[1])
+            net, _ = route._net_assignment(pad, codes)
+            if (not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.+-]{0,31}', number) or numbers[number.casefold()] != 1
+                    or not re.fullmatch(r'[A-Za-z0-9_./+()~-]{1,96}', net)):
+                continue
+            layers = {sexpr.unquote(v) for v in sexpr.one(pad, 'layers', [])[1:]}
+            copper = {v for v in layers if v.endswith('.Cu')}
+            if pad[2] == 'smd' and copper == {'F.Cu'}:
+                description = f'Pad {number} [{net}] of {ref} on F.Cu'
+            elif pad[2] == 'thru_hole' and copper == {'*.Cu'}:
+                description = f'PTH pad {number} [{net}] of {ref}'
+            else:
+                continue
+            try:
+                _owned_uuid(fp, owners)
+                _owned_uuid(pad, owners)
+                center = route._pad_position(fp, pad)
+            except ValueError:
+                continue
+            if any(abs(v) > 900_000_000 for v in center):
+                continue
+            found[uid] = net, center, description, dict(uuid=uid, reference=ref, number=number)
+    return found
+
+
+def open_connection_locations(captured, rows):
+    """Frame only a distinct stock pair of identified pad centers in this same PCB capture."""
+    try:
+        board = sexpr.parse(captured.decode('utf-8'))
+        if board[0] != 'kicad_pcb':
+            return []
+        keys = [tuple(sorted(item['uuid'] for item in row['items'])) for row in rows]
+        counts = Counter(keys)
+        wanted = {uid for pair in keys if len(pair) == 2 for uid in pair}
+        pads = _open_pads(board, wanted)
+        locations = []
+        for row, key in zip(rows, keys):
+            if (row['type'] != 'unconnected_items' or row['severity'] not in ('error', 'warning') or row.get('excluded')
+                    or len(key) != 2 or key[0] == key[1] or counts[key] != 1 or any(uid not in pads for uid in key)):
+                continue
+            ends = [pads[item['uuid']] for item in row['items']]
+            net = ends[0][0]
+            if ends[1][0] != net or ends[0][1] == ends[1][1]:
+                continue
+            try:
+                positions = [route._reported_position(item) for item in row['items']]
+            except ValueError:
+                continue
+            if any(end[1] != pos or end[2] != item['description']
+                   for end, pos, item in zip(ends, positions, row['items'])):
+                continue
+            pins = sorted((end[3] for end in ends), key=lambda pin: (pin['reference'], pin['number'], pin['uuid']))
+            label = net + ' · ' + ' ↔ '.join(f"{p['reference']} pad {p['number']}" for p in pins)
+            xs, ys = zip(*positions)
+            locations.append(dict(label=label, bounds_nm=[min(xs), min(ys), max(xs), max(ys)],
+                                  pad_pair=dict(net=net, pads=pins)))
+        return locations
+    except (ValueError, TypeError, IndexError, KeyError, AttributeError, ArithmeticError, RecursionError):
+        # The full stock findings stay available even if the PCB cannot support precise framing.
+        return []
+
+
+class _OpenConnections(ValueError):
+    def __init__(self, count, locations):
+        self.locations = locations
+        summary = f"{count} open connection{'s' if count != 1 else ''}. "
+        if locations:
+            pair = locations[0]['pad_pair']
+            names = ' and '.join(f"{p['reference']} pad {p['number']}" for p in pair['pads'])
+            action = f"Inspect {names} on {pair['net']} before export."
+            summary += action if len(action) <= 152 else 'Use the gap button to inspect the named pads before export.'
+        else:
+            summary += 'Choose Show findings to inspect the endpoints before routing.'
+        super().__init__(summary)
 
 
 def _component_locations(captured, sheet_bytes, sheet_name, references, reason):
@@ -326,10 +421,17 @@ def review(job, support, board_name, captured, raw, request, cli, current):
                                          original_project=original_project)
         result = native['source']['normalized']
         project = pcb._json(support[Path(board_name).with_suffix('.kicad_pro').name])
+        report = job / 'native/source/drc.json'
+        drc = provenance.read_bytes(report, pcb.REPORT_LIMIT if result['unconnected_items'] else MEMBER_LIMIT)
+        if pcb._digest(drc) != native['source']['report_sha256'] or pcb._digest(captured) != native['source']['board_sha256']:
+            raise ValueError('The design-rule report or its PCB changed before file review.')
+        if any(result[key] != value for key, value in pcb._normalized(drc, board_name).items()):
+            raise ValueError('The design-rule findings differ from the stock report. Review the current PCB again.')
         observations.append('PCB design rules and schematic parity\n' + pcb._details(result))
         if result['unconnected_items']:
-            count = len(result['unconnected_items'])
-            raise ValueError(f'Finish the {count} open connection' + ('s' if count != 1 else '') + ' before exporting fabrication files.')
+            # Preserve the exact decimal positions written by KiCad when comparing to integer board coordinates.
+            rows = json.loads(drc, parse_float=Decimal)['unconnected_items']
+            raise _OpenConnections(len(rows), open_connection_locations(captured, rows))
         for role in pcb.report_roles(native):
             source_findings = role['source']['normalized']
             if 'project_footprints' in native:
@@ -337,10 +439,6 @@ def review(job, support, board_name, captured, raw, request, cli, current):
             pcb._check_policy(source_findings, project)
         if result['font_diagnostics'] or native.get('protected_artwork'):
             raise ValueError('This PCB needs verified plot support for its stored or substituted lettering.')
-        report = job / 'native/source/drc.json'
-        drc = provenance.read_bytes(report, MEMBER_LIMIT)
-        if pcb._digest(drc) != native['source']['report_sha256']:
-            raise ValueError('The design-rule report changed before file review.')
         erc = {}
         footprint_transfer.read_parts(job / 'schematic', support, board_name, cli, lambda: bool(check()), source_erc=erc,
                                       fabrication_footprints=(captured, footprint_files, original_project) if footprint_files else None)
@@ -410,7 +508,9 @@ def review(job, support, board_name, captured, raw, request, cli, current):
         locations = []
         sheet_name = Path(board_name).with_suffix('.kicad_sch').name
         sheet_bytes = support.get(sheet_name)
-        if (type(sheet_bytes) is bytes and type(context['saved_sha256']) is dict
+        if isinstance(error, _OpenConnections):
+            locations = error.locations
+        elif (type(sheet_bytes) is bytes and type(context['saved_sha256']) is dict
                 and context['saved_sha256'].get(sheet_name) == pcb._digest(sheet_bytes)):
             locations = refusal_locations(error, captured, sheet_bytes, sheet_name)
         if isinstance(error, project_footprints.MissingProjectFootprint):
@@ -429,6 +529,9 @@ def review(job, support, board_name, captured, raw, request, cli, current):
         elif isinstance(error, pcb.UnresolvedExternalSymbols):
             summary = str(error)
             details = [summary, error.details, *observations]
+        elif isinstance(error, _OpenConnections):
+            summary = str(error)
+            details = [summary, 'Schematic electrical checks and manufacturing files are pending.', *observations]
         else:
             summary = str(error) if isinstance(error, ValueError) else 'A required local file could not be read. Reopen the verified project.'
             details = [summary, *observations]

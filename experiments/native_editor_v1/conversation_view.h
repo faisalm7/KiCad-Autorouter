@@ -245,13 +245,13 @@ public:
         if( auto* button = ActionButton( aId, aAction ) ) button->SetToolTip( aTip );
     }
 
-    void SetFindingTarget( ID aId, const wxString& reference )
+    void SetFindingTarget( ID aId, const wxString& target )
     {
         if( auto* button = ActionButton( aId, LOCATE_FINDING ) )
         {
             const auto position = Remember();
-            button->SetLabel( wxS( "Show " ) + reference + wxS( " on board" ) );
-            button->SetToolTip( wxS( "Frame this component without moving or selecting it" ) );
+            button->SetLabelText( wxS( "Show " ) + target );
+            button->SetToolTip( wxS( "Frame this finding on the PCB and keep the current selection" ) );
             m_turns.back().actionWidth = -1;
             Reflow( position );
         }
