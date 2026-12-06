@@ -648,31 +648,45 @@ inline FABRICATION_LOCATION ReadFabricationLocation( const nlohmann::json& findi
         return location;
     }
 
-    const auto& pair = finding.at( "pad_pair" );
+    const bool trackGap = finding.contains( "track_gap" );
+    const auto& pair = finding.at( trackGap ? "track_gap" : "pad_pair" );
     const auto net = pair.at( "net" ).get<std::string>();
-    const auto& pads = pair.at( "pads" );
-    if( !pair.is_object() || pair.size() != 2 || net.empty() || net.size() > 96
+    if( !pair.is_object() || pair.size() != ( trackGap ? 3 : 2 ) || net.empty() || net.size() > 96
         || net.find_first_not_of( "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./+()~-" ) != net.npos
-        || !pads.is_array() || pads.size() != 2 || ( left == right && top == bottom ) )
-        throw std::runtime_error( "The review could not identify a pad-to-pad open connection." );
-    REPORTED_PAD_PAIR reported{ net, {}, location.bounds };
-    for( size_t i = 0; i < pads.size(); ++i )
-    {
-        const auto& pad = pads.at( i );
-        reported.pads[i] = { pad.at( "uuid" ).get<std::string>(), pad.at( "reference" ).get<std::string>(),
+        || ( left == right && top == bottom ) )
+        throw std::runtime_error( "The review could not identify this open connection." );
+    const auto readPad = [&]( const nlohmann::json& pad ){
+        REPORTED_PAD result{ pad.at( "uuid" ).get<std::string>(), pad.at( "reference" ).get<std::string>(),
                              pad.at( "number" ).get<std::string>() };
-        const auto& [id, ref, number] = reported.pads[i];
+        const auto& [id, ref, number] = result;
         if( !pad.is_object() || pad.size() != 3 || !CanonicalPcbId( id ) || !identifier( ref, 64 )
             || ref.find_first_of( "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz" ) != 0
             || ref.back() < '0' || ref.back() > '9' || !identifier( number, 32 ) || number.find_first_of( "_.+-" ) == 0 )
             throw std::runtime_error( "The open connection has an unidentified PCB pad." );
+        return result;
+    };
+    const auto shortNet = net.size() <= 18 ? net : net.substr( 0, 9 ) + "…" + net.substr( net.size() - 6 );
+    location.target = wxString::FromUTF8( shortNet ) + wxS( " gap" );
+    if( trackGap )
+    {
+        const auto pad = readPad( pair.at( "pad" ) );
+        const auto& track = pair.at( "track" );
+        const auto trackId = track.at( "uuid" ).get<std::string>();
+        if( !track.is_object() || track.size() != 2 || track.at( "layer" ) != "F.Cu"
+            || !CanonicalPcbId( trackId ) || trackId == pad.id
+            || label != net + " · " + ReportedPadName( pad ) + " and F.Cu track" )
+            throw std::runtime_error( "The reported track or pad does not match this view." );
+        // The reported track anchor locates a copper object, not permission to use it as a route endpoint.
+        return location;
     }
+    const auto& pads = pair.at( "pads" );
+    if( !pads.is_array() || pads.size() != 2 )
+        throw std::runtime_error( "The review could not identify both pads." );
+    REPORTED_PAD_PAIR reported{ net, { readPad( pads.at( 0 ) ), readPad( pads.at( 1 ) ) }, location.bounds };
     const auto first = ReportedPadName( reported.pads[0] ), second = ReportedPadName( reported.pads[1] );
     if( reported.pads[0].id == reported.pads[1].id || wxString::FromUTF8( first ).CmpNoCase( wxString::FromUTF8( second ) ) == 0
         || label != net + " · " + first + " ↔ " + second )
         throw std::runtime_error( "The open connection label differs from its two distinct PCB pads." );
-    const auto shortNet = net.size() <= 18 ? net : net.substr( 0, 9 ) + "…" + net.substr( net.size() - 6 );
-    location.target = wxString::FromUTF8( shortNet ) + wxS( " gap" );
     location.padPair = std::move( reported );
     return location;
 }
@@ -2296,13 +2310,14 @@ private:
                 if( m_displayedGapStart ) actions |= CONVERSATION_VIEW::SELECT_GAP_PAD;
             }
             const auto heading = ready ? wxString::Format( wxS( "PCB finding %zu of %zu" ), index + 1, list.size() ) :
-                    location.target + wxString::Format( finding.contains( "pad_pair" ) ? wxS( " · PCB location %zu of %zu" )
+                    location.target + wxString::Format( ( finding.contains( "pad_pair" ) || finding.contains( "track_gap" ) ) ? wxS( " · PCB location %zu of %zu" )
                             : wxS( " · %zu of %zu" ), index + 1, list.size() );
-            m_thread->Reply( turn, heading, location.label, m_details, actions );
+            m_thread->Reply( turn, heading, finding.contains( "track_gap" ) ? location.label + wxS( "\nThe view includes the whole reported track. Inspect where it should connect before routing." ) : location.label, m_details, actions );
             if( ready )
                 m_thread->SetActionTip( turn, CONVERSATION_VIEW::LOCATE_FINDING, wxS( "Frame the next recorded PCB finding" ) );
             else
-                m_thread->SetFindingTarget( turn, ReadFabricationLocation( list.at( m_findingIndex ), false ).target );
+                m_thread->SetFindingTarget( turn, ReadFabricationLocation( list.at( m_findingIndex ), false ).target,
+                                            CONVERSATION_VIEW::LOCATE_FINDING, list.size() > 1 );
             if( m_displayedGapStart )
                 m_thread->SetFindingTarget( turn, wxString::FromUTF8( ReportedPadName( location.padPair->pads.at( *m_displayedGapStart ) ) ),
                                             CONVERSATION_VIEW::SELECT_GAP_PAD );

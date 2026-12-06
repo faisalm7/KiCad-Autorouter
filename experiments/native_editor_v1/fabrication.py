@@ -10,6 +10,7 @@ from pathlib import Path
 from autorouter import native_action, provenance, runner, schematic_classes as flat, schematic_hierarchy, sexpr, thermal_geometry
 from experiments.native_editor_v1 import fabrication_readback, footprint_transfer, project_footprints, project_symbols
 from experiments.native_editor_v1 import pcb_label_validation as pcb
+from experiments.native_editor_v1 import pcb_multi_route
 from experiments.native_editor_v1 import pcb_route_worker as route
 from experiments.native_editor_v1 import schematic_check_worker as schematic
 from experiments.native_editor_v1 import schematic_indicator
@@ -106,12 +107,10 @@ def _owned_uuid(item, counts):
     return uid
 
 
-def _open_pads(board, wanted):
-    owners = _uuid_counts(board)
-    codes = route._net_codes(board)
+def _open_pads(board, wanted, owners, codes):
     footprints = [(fp, flat._properties(fp).get('Reference', '')) for fp in sexpr.children(board, 'footprint')]
     references = Counter(ref.casefold() for _, ref in footprints)
-    found = {}
+    found, front = {}, set()
     for fp, ref in footprints:
         if not project_symbols._REF.fullmatch(ref) or ref.startswith('#') or references[ref.casefold()] != 1:
             continue
@@ -143,11 +142,47 @@ def _open_pads(board, wanted):
             if any(abs(v) > 900_000_000 for v in center):
                 continue
             found[uid] = net, center, description, dict(uuid=uid, reference=ref, number=number)
+            if (sexpr.children(pad, 'remove_unused_layers') in ([], [['remove_unused_layers', 'no']])
+                    and not sexpr.children(pad, 'zone_layer_connections')):
+                front.add(uid)
+    return found, front
+
+
+def _open_tracks(board, wanted, owners, codes):
+    """KiCad reports the stored start of a straight track, independent of the airwire endpoint."""
+    found = {}
+    if not wanted:
+        return found
+    try:
+        layers = sexpr.one(board, 'layers', [])[1:]
+        if any(not isinstance(row, list) or len(row) not in (3, 4) for row in layers):
+            return found
+        declarations = [row for row in layers if row[0] == '0' or sexpr.unquote(row[1]).casefold() == 'f.cu']
+        if (len(declarations) != 1 or declarations[0][:2] != ['0', '"F.Cu"']
+                or declarations[0][2] not in ('signal', 'power', 'mixed', 'jumper')):
+            return found
+    except (ValueError, IndexError, TypeError, AttributeError):
+        return found
+    for trace in sexpr.children(board, 'segment'):
+        try:
+            uid = flat._single(trace, 'uuid')
+            if uid not in wanted or uid != uid.lower() or _owned_uuid(trace, owners) != uid:
+                continue
+            flat._only(trace, {'start','end','width','layer','net','uuid','locked'})
+            if sexpr.one(trace, 'locked') not in (None, ['locked','yes'], ['locked','no']):
+                continue
+            layer, start, end, _ = pcb_multi_route._straight_track(trace, {'F.Cu'})
+            net, _ = route._net_assignment(trace, codes)
+            if not net or any(abs(v) > 900_000_000 for v in (*start, *end)):
+                continue
+            found[uid] = net, start, route._track_description(net, layer, start, end), end
+        except (ValueError, IndexError, TypeError, AttributeError, ArithmeticError):
+            continue  # An unsupported track must not hide independently verified pad pairs.
     return found
 
 
 def open_connection_locations(captured, rows):
-    """Frame only a distinct stock pair of identified pad centers in this same PCB capture."""
+    """Frame distinct stock-reported objects. A track location always includes the entire segment."""
     try:
         board = sexpr.parse(captured.decode('utf-8'))
         if board[0] != 'kicad_pcb':
@@ -155,13 +190,16 @@ def open_connection_locations(captured, rows):
         keys = [tuple(sorted(item['uuid'] for item in row['items'])) for row in rows]
         counts = Counter(keys)
         wanted = {uid for pair in keys if len(pair) == 2 for uid in pair}
-        pads = _open_pads(board, wanted)
+        owners, codes = _uuid_counts(board), route._net_codes(board)
+        pads, front = _open_pads(board, wanted, owners, codes)
+        tracks = _open_tracks(board, wanted - pads.keys(), owners, codes)
+        objects = {**pads, **tracks}
         locations = []
         for row, key in zip(rows, keys):
             if (row['type'] != 'unconnected_items' or row['severity'] not in ('error', 'warning') or row.get('excluded')
-                    or len(key) != 2 or key[0] == key[1] or counts[key] != 1 or any(uid not in pads for uid in key)):
+                    or len(key) != 2 or key[0] == key[1] or counts[key] != 1 or any(uid not in objects for uid in key)):
                 continue
-            ends = [pads[item['uuid']] for item in row['items']]
+            ends = [objects[item['uuid']] for item in row['items']]
             net = ends[0][0]
             if ends[1][0] != net or ends[0][1] == ends[1][1]:
                 continue
@@ -172,11 +210,24 @@ def open_connection_locations(captured, rows):
             if any(end[1] != pos or end[2] != item['description']
                    for end, pos, item in zip(ends, positions, row['items'])):
                 continue
-            pins = sorted((end[3] for end in ends), key=lambda pin: (pin['reference'], pin['number'], pin['uuid']))
-            label = net + ' · ' + ' ↔ '.join(f"{p['reference']} pad {p['number']}" for p in pins)
+            if all(uid in pads for uid in key):
+                pins = sorted((end[3] for end in ends), key=lambda pin: (pin['reference'], pin['number'], pin['uuid']))
+                label = net + ' · ' + ' ↔ '.join(f"{p['reference']} pad {p['number']}" for p in pins)
+                subject = dict(pad_pair=dict(net=net, pads=pins))
+            else:
+                pad_id = next((uid for uid in key if uid in front), None)
+                if not pad_id or row.get('description') != 'Missing connection between items':
+                    continue
+                track_id = next(uid for uid in key if uid in tracks)
+                _, start, _, end = tracks[track_id]
+                if route._on_line(pads[pad_id][1], start, end):
+                    continue
+                pin = pads[pad_id][3]
+                label = f"{net} · {pin['reference']} pad {pin['number']} and F.Cu track"
+                subject = dict(track_gap=dict(net=net, pad=pin, track=dict(uuid=track_id, layer='F.Cu')))
+                positions.append(end)
             xs, ys = zip(*positions)
-            locations.append(dict(label=label, bounds_nm=[min(xs), min(ys), max(xs), max(ys)],
-                                  pad_pair=dict(net=net, pads=pins)))
+            locations.append(dict(label=label, bounds_nm=[min(xs), min(ys), max(xs), max(ys)], **subject))
         return locations
     except (ValueError, TypeError, IndexError, KeyError, AttributeError, ArithmeticError, RecursionError):
         # The full stock findings stay available even if the PCB cannot support precise framing.
@@ -187,11 +238,16 @@ class _OpenConnections(ValueError):
     def __init__(self, count, locations):
         self.locations = locations
         summary = f"{count} open connection{'s' if count != 1 else ''}. "
-        if locations:
+        if locations and 'pad_pair' in locations[0]:
             pair = locations[0]['pad_pair']
             names = ' and '.join(f"{p['reference']} pad {p['number']}" for p in pair['pads'])
             action = f"Inspect {names} on {pair['net']} before export."
             summary += action if len(action) <= 152 else 'Use the gap button to inspect the named pads before export.'
+        elif locations:
+            gap = locations[0]['track_gap']
+            pin = gap['pad']
+            action = f"Inspect {pin['reference']} pad {pin['number']} and the F.Cu track on {gap['net']} before export."
+            summary += action if len(action) <= 152 else 'Use the gap button to inspect the reported pad and track before export.'
         else:
             summary += 'Choose Show findings to inspect the endpoints before routing.'
         super().__init__(summary)

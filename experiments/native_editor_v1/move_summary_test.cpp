@@ -119,6 +119,12 @@ static void CheckFabricationLocations()
     assert( !PCB_MOVE_REVIEW::CheckedGapStart( ReadFabricationLocation( component, false ), find, std::nullopt ) );
     assert( !PCB_MOVE_REVIEW::CheckedGapStart( ReadFabricationLocation( gap, true ), find, std::nullopt ) );
     assert( !PCB_MOVE_REVIEW::CheckedGapStart( target, find, 2 ) && !queries && !picks );
+    json trackGap{ { "label", "VDD · J1 pad 1 and F.Cu track" }, { "bounds_nm", gap.at( "bounds_nm" ) },
+                   { "track_gap", { { "net", "VDD" }, { "pad", pads.at( 0 ) },
+                                    { "track", { { "uuid", second }, { "layer", "F.Cu" } } } } } };
+    const auto objects = ReadFabricationLocation( trackGap, false );
+    assert( objects.target == wxS( "VDD gap" ) && !objects.padPair
+            && !PCB_MOVE_REVIEW::CheckedGapStart( objects, find, 0 ) && !queries && !picks );
     const auto offered = PCB_MOVE_REVIEW::CheckedGapStart( target, find, std::nullopt );
     assert( offered == 0 && queries == 1 && !picks );
     liveIndex = 1;
@@ -142,6 +148,15 @@ static void CheckFabricationLocations()
             { "/bounds_nm/3", -38000000 }, { "/bounds_nm/0", 27755001 } } )
     {
         auto changed = gap;
+        changed[json::json_pointer( path )] = value;
+        assert( rejected( changed ) );
+    }
+    for( const auto& [path, value] : std::vector<std::pair<std::string, json>>{
+            { "/track_gap/track/uuid", first }, { "/track_gap/track/layer", "B.Cu" },
+            { "/track_gap/pad/number", "2" }, { "/label", "VDD · J1 pad 1 ↔ R1 pad 1" },
+            { "/track_gap/net", "GND" }, { "/pad_pair", gap.at( "pad_pair" ) } } )
+    {
+        auto changed = trackGap;
         changed[json::json_pointer( path )] = value;
         assert( rejected( changed ) );
     }

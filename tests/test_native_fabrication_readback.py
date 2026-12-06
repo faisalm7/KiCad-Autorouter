@@ -197,13 +197,14 @@ class OpenConnectionLocations(unittest.TestCase):
     def setUp(self):
         self.j, self.r, self.track = (str(UUID(int=i)) for i in (21,22,23))
         self.board = f'''(kicad_pcb
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
           (footprint "Lib:Header" (layer "F.Cu") (uuid "{UUID(int=11)}") (at 36 38 -90)
             (property "Reference" "J1")
             (pad "1" thru_hole circle (at 0 0) (layers "*.Cu" "*.Mask") (net "VDD") (uuid "{self.j}")))
           (footprint "Lib:R" (layer "F.Cu") (uuid "{UUID(int=12)}") (at 27.755 32.05 90)
             (property "Reference" "R1")
             (pad "1" smd roundrect (at -.775 0) (layers "F.Cu" "F.Mask") (net "VDD") (uuid "{self.r}")))
-          (segment (start 36 38) (end 37 38) (layer "F.Cu") (net "VDD") (uuid "{self.track}")))'''.encode()
+          (segment (start 36 38) (end 37 38) (width .2) (layer "F.Cu") (net "VDD") (uuid "{self.track}")))'''.encode()
         self.rpad = dict(uuid=self.r, description='Pad 1 [VDD] of R1 on F.Cu', pos=dict(x=27.755, y=32.825))
         self.jpad = dict(uuid=self.j, description='PTH pad 1 [VDD] of J1', pos=dict(x=36.0, y=38.0))
         self.row = dict(type='unconnected_items', severity='error', description='Missing connection between items',
@@ -213,13 +214,57 @@ class OpenConnectionLocations(unittest.TestCase):
         self.location = dict(label='VDD · J1 pad 1 ↔ R1 pad 1', bounds_nm=[27755000,32825000,36000000,38000000],
                              pad_pair=dict(net='VDD', pads=[dict(uuid=self.j,reference='J1',number='1'),
                                                           dict(uuid=self.r,reference='R1',number='1')]))
+        self.track_location = dict(label='VDD · R1 pad 1 and F.Cu track', bounds_nm=[27755000,32825000,37000000,38000000],
+                                   track_gap=dict(net='VDD', pad=dict(uuid=self.r,reference='R1',number='1'),
+                                                  track=dict(uuid=self.track,layer='F.Cu')))
 
-    def test_only_registered_pad_pairs_frame_even_when_a_track_ends_at_a_named_pad(self):
-        self.assertEqual(fabrication.open_connection_locations(self.board, [self.trow, self.row]), [self.location])
+    def test_whole_track_and_pad_frame_without_selecting_a_pad_at_the_reported_track_start(self):
+        self.assertEqual(fabrication.open_connection_locations(self.board, [self.trow, self.row]),
+                         [self.track_location, self.location])
+        self.assertEqual(fabrication.open_connection_locations(self.board, [dict(self.trow, items=self.trow['items'][::-1])]),
+                         [self.track_location])
         self.assertEqual(fabrication.open_connection_locations(self.board, [dict(self.row, items=self.row['items'][::-1])]),
                          [self.location])
         self.assertEqual(fabrication.open_connection_locations(self.board, [dict(self.row, severity='warning')]), [self.location])
-        self.assertEqual(fabrication.open_connection_locations(self.board, [self.trow]), [])
+        # Reversing the saved segment changes the stock position to the other end, but preserves the framed geometry.
+        reversed_board = self.board.replace(b'(start 36 38) (end 37 38)', b'(start 37 38) (end 36 38)')
+        other_start = dict(self.trow['items'][1], pos=dict(x=37, y=38))
+        self.assertEqual(fabrication.open_connection_locations(reversed_board, [dict(self.trow, items=[other_start,self.rpad])]),
+                         [self.track_location])
+        self.assertEqual(fabrication.open_connection_locations(reversed_board, [self.trow]), [])
+
+    def test_track_locations_require_both_exact_distinct_objects_and_original_stock_description(self):
+        track = self.trow['items'][1]
+        for item in (dict(track, uuid=self.j), dict(track, description='Track [VDD] on F.Cu, length 1.0001 mm'),
+                     dict(track, description='Track [GND] on F.Cu, length 1.0000 mm'),
+                     dict(track, description='Track [VDD] on B.Cu, length 1.0000 mm'),
+                     dict(track, pos=dict(x=Decimal('36.00000000000000001'),y=38)),
+                     dict(track, pos=dict(x=37,y=38))):
+            with self.subTest(item=item):
+                self.assertEqual(fabrication.open_connection_locations(self.board, [dict(self.trow, items=[self.rpad,item])]), [])
+        for bad in (dict(self.trow, description='Different violation'), dict(self.trow, excluded=True),
+                    dict(self.trow, items=[track,track]), dict(self.trow, items=[track,self.jpad]),
+                    dict(self.trow, items=[dict(self.rpad, pos=dict(x=27.755,y=32.824999)),track])):
+            with self.subTest(bad=bad):
+                self.assertEqual(fabrication.open_connection_locations(self.board, [bad]), [])
+        duplicate = dict(self.trow, items=self.trow['items'][::-1])
+        self.assertEqual(fabrication.open_connection_locations(self.board, [self.trow,duplicate,self.row]), [self.location])
+        self.assertIn('Choose Show findings', str(fabrication._OpenConnections(1, [])))
+
+    def test_stale_or_unsupported_track_geometry_withholds_just_that_location(self):
+        for before, after in ((b'(width .2)',b''), (b'(width .2)',b'(width 0)'),
+                              (b'(end 37 38)',b'(end 36 38)'), (b'(end 37 38)',b'(end 37 38) (end 38 38)'),
+                              (b'(start 36 38)',b'(start 36.000001 38)'), (b'(end 37 38)',b'(end 36.9 38)'),
+                              (b'(segment ', b'(arc '), (b'(width .2) (layer "F.Cu")',b'(width .2) (layer "B.Cu")'),
+                              (b'(width .2) (layer "F.Cu") (net "VDD")', b'(width .2) (layer "F.Cu") (net "VSS")'),
+                              (b'(0 "F.Cu" signal)',b'(0 "F.Cu" signal) (1 "F.Cu" signal)'),
+                              (b'(0 "F.Cu" signal)',b'(0 "Other" signal)'),
+                              (b'(segment ', f'(via (uuid "{self.track}")) (segment '.encode()),
+                              (b'(at -.775 0)',b'(remove_unused_layers yes) (at -.775 0)')):
+            with self.subTest(after=after):
+                edited = self.board.replace(before, after)
+                self.assertNotEqual(edited, self.board)
+                self.assertEqual(fabrication.open_connection_locations(edited, [self.trow,self.row]), [self.location])
 
     def test_ambiguous_wrong_or_rounded_witnesses_have_no_locations(self):
         for item in (dict(self.rpad, uuid=self.track), dict(self.rpad, description='Pad 2 [VDD] of R1 on F.Cu'),
@@ -256,7 +301,7 @@ class OpenConnectionLocations(unittest.TestCase):
                       violations=[dict(type='silk_edge_clearance', severity='warning',
                                        description='Original silkscreen clearance', items=[self.rpad])],
                       ignored_checks=[dict(key='missing_courtyard', description='Footprint courtyard disabled')],
-                      unconnected_items=[self.trow, self.row])
+                      unconnected_items=[self.row, self.trow])
         report['$schema'] = 'https://schemas.kicad.org/drc.v1.json'
         support = {'Demo.kicad_sch': b'(kicad_sch)', 'Demo.kicad_pro': b'{}'}
         context = dict(operation=fabrication.native_action.PCB_FABRICATION_REVIEW, document=name,
@@ -286,9 +331,10 @@ class OpenConnectionLocations(unittest.TestCase):
                 self.assertFalse(receipt['can_save'])
                 self.assertEqual(receipt['members'], {})
                 self.assertFalse((job/'reviewed-files').exists())
-                self.assertEqual(receipt['locations'], [self.location] if case=='mixed' else [])
+                expected = {'mixed': [self.location,self.track_location], 'track only': [self.track_location]}
+                self.assertEqual(receipt['locations'], expected.get(case, []))
                 if case in ('mixed','track only'):
-                    self.assertIn('Inspect J1 pad 1 and R1 pad 1 on VDD' if case=='mixed' else 'Choose Show findings',
+                    self.assertIn('Inspect J1 pad 1 and R1 pad 1 on VDD' if case=='mixed' else 'Inspect R1 pad 1 and the F.Cu track on VDD',
                                   receipt['summary'])
                     self.assertIn('Schematic electrical checks and manufacturing files are pending.', receipt['details'])
                     for text in ('Track [VDD] on F.Cu, length 1.0000 mm','Original silkscreen clearance',

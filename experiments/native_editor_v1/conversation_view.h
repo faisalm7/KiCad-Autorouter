@@ -265,7 +265,7 @@ public:
         if( auto* button = ActionButton( aId, aAction ) ) button->SetToolTip( aTip );
     }
 
-    void SetFindingTarget( ID aId, const wxString& target, ACTION action = LOCATE_FINDING )
+    void SetFindingTarget( ID aId, const wxString& target, ACTION action = LOCATE_FINDING, bool next = false )
     {
         if( action != LOCATE_FINDING && action != SELECT_GAP_PAD ) return;
         if( auto* button = ActionButton( aId, action ) )
@@ -278,7 +278,7 @@ public:
             }
             else
             {
-                button->SetLabelText( wxS( "Show " ) + target );
+                button->SetLabelText( ( next ? wxS( "Next · " ) : wxS( "Show " ) ) + target );
                 button->SetToolTip( wxS( "Frame this finding on the PCB and keep the current selection" ) );
             }
             m_turns.back().actionWidth = -1;
