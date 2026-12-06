@@ -55,6 +55,44 @@ class CombinedRouteTest(unittest.TestCase):
     def geometry(self, ctx=None):
         return batch._geometry(self.board, self.project, self.ctx if ctx is None else ctx)
 
+    def test_alternate_prefers_the_other_side_of_a_wall_without_crossing_it(self):
+        wall = (5_000_000, 3_000_000, 8_000_000, 7_000_000)
+        budget = batch.SearchBudget(lambda: True)
+        args = ((2_000_000, 5_000_000), (12_000_000, 5_000_000),
+                [batch.Obstacle(wall, 'wall', 'other net')], (0, 0, 15_000_000, 10_000_000),
+                'signal', set(), 200_000, budget)
+        interior = []
+        original = batch._grid_path(*args, interior=interior)
+        corridor = [batch.route._box(a, b, 2_000_000) for a, b in zip(interior, interior[1:])]
+        alternate = batch._grid_path(*args, avoid=corridor)
+        self.assertLess(min(y for _, y in original), wall[1])
+        self.assertGreater(max(y for _, y in alternate), wall[3])
+        self.assertEqual(budget.paths, 2)
+        for path in (original, alternate):
+            self.assertEqual((path[0], path[-1]), args[:2])
+            self.assertFalse(any(batch.route._touches_box(a, b, wall) for a, b in zip(path, path[1:])))
+
+    def test_optional_search_expiry_cannot_mask_cancellation(self):
+        b = batch.SearchBudget(lambda: False)
+        b.optional = True
+        b.start -= 20
+        with self.assertRaisesRegex(batch.REFUSE, 'changed or the route was cancelled'):
+            b.check()
+        b.current = lambda: True
+        with self.assertRaises(batch._EndAlternateSearch):
+            b.check()
+
+    def test_only_new_copper_findings_bind_to_a_rejected_alternate(self):
+        source = dict(self.source, font_diagnostics=[])
+        new = dict(type='tracks_crossing', severity='error', items=[dict(uuid=uid(8)), dict(uuid=uid(7))])
+        after = dict(source, violations=[new])
+        self.assertTrue(batch._alternate_copper_loss(source, after, {uid(8)}))
+        for changed in (dict(ignored_checks=['changed']), dict(schematic_parity=['changed']),
+                        dict(violations=[dict(new, type='courtyards_overlap')]),
+                        dict(violations=[dict(new, excluded=True)]), dict(violations=[])):
+            self.assertFalse(batch._alternate_copper_loss(source, {**after, **changed}, {uid(8)}))
+        self.assertFalse(batch._alternate_copper_loss(source, after, {uid(9)}))
+
     def test_checked_summary_counts_connections_segments_and_protected_copper(self):
         self.assertEqual(batch._copper_summary(1, 0, 1, ['/RETURN'], 1, 1),
                          'The board would go from 1 open connection to 0. The route would add 1 front-layer segment '

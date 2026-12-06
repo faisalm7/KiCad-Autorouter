@@ -643,7 +643,7 @@ def detached_environment(root, support):
 
 def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate, *, cli: Path, current,
                         installed_stock_cli=None, missing_source_footprints=(), source_only=False,
-                        footprint_files=None, original_project=None):
+                        footprint_files=None, original_project=None, wall_seconds=90):
     """Check the captured board and one candidate under one lane and deadline.
 
     A callable may construct the candidate from the actual source observations.
@@ -652,7 +652,9 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
     job = provenance.canonical(job)
     if not stat.S_ISDIR(job.stat().st_mode) or job.stat().st_uid != os.getuid() or job.stat().st_mode & 0o077:
         raise ValueError('The native PCB check needs a private, owned job directory.')
-    deadline = runner.elapsed_time() + 90
+    if type(wall_seconds) is not int or not 1 <= wall_seconds <= 90:
+        raise ValueError("The native PCB validation budget must be between 1 and 90 seconds.")
+    deadline = runner.elapsed_time() + wall_seconds
 
     def remaining():
         if current() is False:

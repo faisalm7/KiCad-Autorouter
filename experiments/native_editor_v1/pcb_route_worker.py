@@ -33,6 +33,10 @@ CONTEXT_KEYS = {'operation', 'document', 'instance', 'sheet', 'revision_sha256',
                 'min_width_iu', 'clearance_iu', 'min_clearance_iu', 'netclass', 'inherit_connected_width'}
 
 
+class RetracedCopper(native_action.SelectionRefusal):
+    """A proposed segment overlaps retained copper on the same net."""
+
+
 class RejectedPath(native_action.SelectionRefusal):
     """Stock checks ruled out the proposed path after the source passed admission."""
 
@@ -493,7 +497,7 @@ def _segments(path, width, objects, ids, ctx):
             if (end[0] - start[0]) * (q[1] - p[1]) == (end[1] - start[1]) * (q[0] - p[0]):
                 shared = {v for v in (p, q, start, end) if _on_line(v, p, q) and _on_line(v, start, end)}
                 if len(shared) >= 2:
-                    raise REFUSE('The proposed connection would retrace existing copper. Review this gap manually.')
+                    raise RetracedCopper('The proposed connection would retrace existing copper. Review this gap manually.')
         identity = str(uuid.uuid5(uuid.NAMESPACE_OID, validation._canonical(
             [OPERATION, ctx['revision_sha256'], ctx['net'], ctx['layer'], start, end, width])))
         if identity in ids:

@@ -233,17 +233,25 @@ def _geometry(board, project, ctx):
     return objects, ids, groups, obstacles, bounds, width, gap
 
 
+class _EndAlternateSearch(Exception):
+    """The reserved time for optional geometry expired."""
+
+
 class SearchBudget:
     def __init__(self, current):
         self.current = current
         self.start = time.monotonic()
         self.visits = 0
         self.paths = 0
+        self.optional = False
 
     def check(self):
         if self.current() is False:
             raise REFUSE('The board changed or the route was cancelled. No copper was applied.')
-        if time.monotonic() - self.start > 14:
+        elapsed = time.monotonic() - self.start
+        if self.optional and elapsed > 12:
+            raise _EndAlternateSearch
+        if elapsed > 14:
             raise REFUSE('The bounded path search ran out of time. Choose fewer nets or use the saved-project router.')
 
 
@@ -256,7 +264,7 @@ def _compress(points):
     return answer
 
 
-def _grid_path(source, target, obstacles, bounds, net, endpoints, width, budget):
+def _grid_path(source, target, obstacles, bounds, net, endpoints, width, budget, *, interior=None, avoid=()):
     """A* on neighboring free horizontal/vertical obstacle coordinates, with a bend cost."""
     if source == target:
         return None
@@ -325,6 +333,8 @@ def _grid_path(source, target, obstacles, bounds, net, endpoints, width, budget)
             while state in prev:
                 state = prev[state]
                 points.append((xs[state[0]], ys[state[1]]))
+            if interior is not None:
+                interior[:] = _compress(points[1:-1])
             path = _compress(reversed(points))
             return route._bend_path(path, width, [box for box, _ in walls])
         for nx, ny, side in ((x+1, y, 1), (x-1, y, 1), (x, y+1, 2), (x, y-1, 2)):
@@ -332,7 +342,9 @@ def _grid_path(source, target, obstacles, bounds, net, endpoints, width, budget)
                 continue
             neighbor = (nx, ny, side)
             bend = 2 * width if direction and side != direction else 0
-            next_cost = cost + abs(xs[nx] - xs[x]) + abs(ys[ny] - ys[y]) + bend
+            length = abs(xs[nx] - xs[x]) + abs(ys[ny] - ys[y])
+            near_previous = avoid and any(route._touches_box((xs[x], ys[y]), (xs[nx], ys[ny]), box) for box in avoid)
+            next_cost = cost + length * (21 if near_previous else 1) + bend
             if next_cost < dist.get(neighbor, 1 << 62):
                 prev[neighbor] = state
                 dist[neighbor] = next_cost
@@ -340,7 +352,7 @@ def _grid_path(source, target, obstacles, bounds, net, endpoints, width, budget)
     return None
 
 
-def _solve(geometry, ctx, current):
+def _solve(geometry, ctx, current, *, check_alternative=None):
     objects, ids, original, obstacles, bounds, width, gap = geometry
     requested = sorted(n for n in (ctx['nets'] or original) if len(original[n]) > 1)
     total = sum(len(original[n]) - 1 for n in requested)
@@ -360,8 +372,9 @@ def _solve(geometry, ctx, current):
     # Near pairs often need less copper. Trying long pairs first can preserve
     # access to distant pads. Every ordering starts from the same original
     # board and shares the same search budget.
-    best = None
-    for priority, distant in product([(), *islice(permutations(requested), 6)], (False, True)):
+    orderings = list(product([(), *islice(permutations(requested), 6)], (False, True)))
+
+    def attempt(priority, distant, first_corridor, record_first):
         groups = {net: [part.copy() for part in parts] for net, parts in original.items()}
         ranks = {net: index for index, net in enumerate(priority)}
         walls = list(obstacles)
@@ -376,11 +389,23 @@ def _solve(geometry, ctx, current):
                 break
             _, _, net, a, b = next_pair
             start, end = objects[a].points[0], objects[b].points[0]
-            path = _grid_path(start, end, walls, bounds, net, {a, b}, width, budget)
+            first = not joins
+            interior = [] if record_first and first else None
+            avoid = first_corridor.get((net, a, b), ()) if first else ()
+            path = _grid_path(start, end, walls, bounds, net, {a, b}, width, budget, interior=interior, avoid=avoid)
             if not path or len(tracks) + len(path) - 1 > MAX_SEGMENTS:
                 failed.add((net, a, b))
                 continue
-            new = route._segments(path, width, existing, ids | {s['uuid'] for s in tracks}, dict(ctx, net=net))
+            if interior:
+                # This is a search preference only. Pads, tracks and clearance remain hard obstacles.
+                first_corridor[(net, a, b)] = [route._box(u, v, 10 * width) for u, v in zip(interior, interior[1:])]
+            try:
+                new = route._segments(path, width, existing, ids | {s['uuid'] for s in tracks}, dict(ctx, net=net))
+            except route.RetracedCopper:
+                if not budget.optional:
+                    raise
+                failed.add((net, a, b))
+                continue
             for s in new:
                 s['net'] = net
                 uid = s['uuid']
@@ -391,11 +416,45 @@ def _solve(geometry, ctx, current):
             left, right = [next(g for g in groups[net] if uid in g) for uid in (a, b)]
             groups[net] = sorted([g for g in groups[net] if g not in (left, right)] + [sorted(left + right)])
             joins.append((net, a, b))
-        if best is None or len(joins) > len(best[1]):
-            best = tracks, joins, groups, existing
-        if len(joins) == total or budget.visits >= MAX_VISITS or budget.paths >= MAX_PATHS:
+        return tracks, joins, groups, existing
+
+    def exhausted():
+        return budget.visits >= MAX_VISITS or budget.paths >= MAX_PATHS
+
+    best = None
+    corridors = []
+    for priority, distant in orderings:
+        corridor = {}
+        result = attempt(priority, distant, corridor, check_alternative is not None and len(requested) > 1)
+        if best is None or len(result[1]) > len(best[1]):
+            best = result
+        if len(best[1]) == total or exhausted():
             break
+        if any(corridor.values()):
+            corridors.append((priority, distant, corridor))
     budget.check()
+    improved = best
+    if len(best[1]) < total and check_alternative is not None:
+        # Spend only the unused part of the original search allowance. Retain
+        # the ordinary result on ties, exhaustion, or a checked geometric loss.
+        budget.optional = True
+        try:
+            for priority, distant, corridor in corridors:
+                if exhausted():
+                    break
+                budget.check()
+                result = attempt(priority, distant, corridor, False)
+                if len(result[1]) > len(improved[1]):
+                    improved = result
+                if len(improved[1]) == total:
+                    break
+        except _EndAlternateSearch:
+            pass
+    if current() is False:
+        raise REFUSE('The board changed or the route was cancelled. No copper was applied.')
+    if improved is not best and (len(improved[1]) == total or len(improved[1]) >= 2):
+        if len(best[1]) < 2 or check_alternative(improved):
+            best = improved
     tracks, joins, groups, existing = best
     if not joins or len(joins) < total and len(joins) < 2:
         raise REFUSE('The bounded search could not complete the requested task or connect two missing pairs. All copper is preserved.')
@@ -460,6 +519,24 @@ def _verify_reports(source, after, project, original, groups, objects, including
     return remaining
 
 
+def _alternate_copper_loss(source, after, added):
+    """True only for new, authenticated copper findings on an alternate segment."""
+    unchanged = ('schematic_parity', 'exclusions', 'ignored_checks', 'included_severities', 'font_diagnostics')
+    if any(source[k] != after[k] for k in unchanged):
+        return False
+    prior = list(source['violations'])
+    extra = []
+    for row in after['violations']:
+        if row in prior:
+            prior.remove(row)
+        else:
+            extra.append(row)
+    return not prior and bool(extra) and all(
+        row['type'] in ('clearance', 'tracks_crossing', 'shorting_items', 'track_dangling')
+        and row['severity'] in ('error', 'warning') and not row.get('excluded')
+        and any(item['uuid'] in added for item in row['items']) for row in extra)
+
+
 def _copper_summary(start, remaining, added, nets, tracks, vias):
     def quantity(number, noun):
         return f'{number} {noun}' + ('' if number == 1 else 's')
@@ -474,6 +551,7 @@ def _copper_summary(start, remaining, added, nets, tracks, vias):
 
 def check_route(job, project_files, board_name, captured, saved_pcb, request, *, cli, current):
     from experiments.native_editor_v1 import footprint_transfer as transfer, schematic_check_worker as sch
+    started = time.monotonic()
     ctx = _context(project_files, board_name, captured, saved_pcb, request)
     _check_saved_routes(saved_pcb)
     board = route._standard_board(captured)
@@ -500,10 +578,42 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
         raise REFUSE('Resolve the PCB and schematic differences before routing.\n'+transfer.summary(rows))
     proposal = {}
 
+    alternative_note = ''
+
     def build(source):
         validation._check_policy(source, project)
         _report(source, original, objects)
-        segments, joins, groups, including_new, stats = _solve(geometry, ctx, fresh)
+
+        def check_alternative(result):
+            nonlocal alternative_note
+            # The editor allows 50 seconds in total. Start this optional proof
+            # only early in the job, and reserve time for the final canonical check.
+            if time.monotonic() - started > 12:
+                return False
+            tracks, _, groups, including_new = result
+            trial = job / 'alternate-path'
+            trial.mkdir(mode=0o700)
+            native = validation.observe_pcb_reports(
+                trial, project_files, board_name, before, _candidate(before, objects, tracks),
+                cli=cli, current=fresh, wall_seconds=12)
+            added = {s['uuid'] for s in tracks}
+            rejected = False
+            for role in validation.report_roles(native):
+                left, right = (role[k]['normalized'] for k in ('source', 'candidate'))
+                validation._check_policy(left, project)
+                _report(left, original, objects)
+                if any(left[k] != source[k] for k in ('violations', 'schematic_parity', 'ignored_checks',
+                                                       'included_severities', 'font_diagnostics')):
+                    raise REFUSE('The source findings changed while checking the alternate route.')
+                if _alternate_copper_loss(left, right, added):
+                    rejected = True
+                else:
+                    _verify_reports(left, right, project, original, groups, objects, including_new)
+            if rejected:
+                alternative_note = 'KiCad found a copper violation on another path. The displayed route was checked separately.'
+            return not rejected
+
+        segments, joins, groups, including_new, stats = _solve(geometry, ctx, fresh, check_alternative=check_alternative)
         candidate = _candidate(before, objects, segments)
         proposal.update(segments=segments, joins=joins, groups=groups, objects=including_new, candidate=candidate, stats=stats)
         return candidate
@@ -530,6 +640,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     warning_word = 'warning' if findings['warnings'] == 1 else 'warnings'
     findings['summary'] = (f'{status} {_copper_summary(start, remaining, len(segments), finished, tracks, vias)} '
                            f'{findings["warnings"]} inherited PCB {warning_word}. Saved schematic: {sheet["summary"]}.')
+    if alternative_note:
+        findings['summary'] += ' ' + alternative_note
     findings['details'] = ('Requested routing: '+(', '.join(ctx['nets']) or 'all missing connections')
                            +'\nChanged nets: '+', '.join(finished)
                            +'\nNo new vias. Existing copper, footprint positions and design rules are preserved.'
