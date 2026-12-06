@@ -661,7 +661,8 @@ def _pad_sheet_focus(session, board, source, checked, *, integrity_only=False, e
     sheet_raw = source[sheet.name]
     instances, parts, _ = transfer.sheet_parts(sheet_raw, sheet)
     observations = transfer.observations(netlist, staged/sheet.name, parts, instances)
-    comparison = transfer.compare_selected_pad(transfer.sx.parse(snapshot.decode()), observations,
+    live_board = transfer.sx.parse(snapshot.decode())
+    comparison = transfer.compare_selected_pad(live_board, observations,
                                                identity['target'], identity['reference'])
     sheet_tree = transfer.sx.parse(sheet_raw.decode())
     root = transfer.single(sheet_tree, 'uuid')
@@ -671,6 +672,8 @@ def _pad_sheet_focus(session, board, source, checked, *, integrity_only=False, e
     comparison.update(schema='copperpath.pad-schematic/1', errors=counts['error'], warnings=counts['warning'],
                       exclusions=counts['exclusion'], disabled_erc=[r['key'] for r in erc['ignored_checks']],
                       erc_details=findings['details'])
+    if type(result['pad_comparison']) is dict and result['pad_comparison'].get('schema') == 'copperpath.pad-schematic/2':
+        transfer.qualify_resistor_value(comparison, live_board, observations, source, board.name, sheet_model=parts)
     ref = comparison['reference']
     part = parts[ref]
     symbol = comparison['symbol_path'][1:]

@@ -576,6 +576,147 @@ inline bool SelectedPadFootprintProperties( PCB_EDIT_FRAME& frame, const wxStrin
     return true;
 }
 
+// Locate the mandatory Value by both its indexed UUID and its role on this exact
+// live footprint. The const role lookup cannot create a missing mandatory field.
+inline PCB_FIELD* ResistorValueField( BOARD& board, const PCB_VALUE_CHANGE& change, const std::string& literal )
+{
+    auto* field = dynamic_cast<PCB_FIELD*>( board.GetCachedItemById( KIID( change.fieldId ) ) );
+    auto* owner = field ? field->GetParentFootprint() : nullptr;
+    if( !owner || owner->GetParent() != &board || owner->m_Uuid.AsStdString() != change.footprintId
+        || !FootprintIndexMatches( board, *owner ) || field->m_Uuid.AsStdString() != change.fieldId
+        || static_cast<const FOOTPRINT&>( *owner ).GetField( FIELD_T::VALUE ) != field
+        || !field->IsValue() || !field->IsMandatory() || !field->IsVisible() || field->GetLayer() != F_Fab
+        || field->GetParentGroup() || field->IsLocked() || field->GetEditFlags()
+        || field->GetText() != wxString::FromUTF8( literal ) || owner->GetValue() != field->GetText()
+        || owner->GetReference() != wxString::FromUTF8( change.reference )
+        || owner->GetFPIDAsString() != wxString::FromUTF8( change.footprint )
+        || owner->GetPath().AsString() != wxString::FromUTF8( change.symbolPath ) || owner->GetLayer() != F_Cu
+        || owner->GetAttributes() != FP_SMD || owner->IsNetTie() || owner->GetPrivateLayers().any()
+        || owner->IsLocked() || owner->GetParentGroup() || owner->GetEditFlags() || !owner->GetVariants().empty()
+        || !board.GetCurrentVariant().empty() || !board.GetVariantNames().empty() || owner->Pads().size() != 2 )
+        return nullptr;
+    std::set<std::string> contacts;
+    for( const PAD* pad : owner->Pads() )
+    {
+        if( !pad || pad->GetParent() != owner || pad->GetParentGroup() || pad->IsLocked() || pad->GetEditFlags()
+            || pad->GetAttribute() != PAD_ATTRIB::SMD || !pad->IsOnLayer( F_Cu ) || pad->Padstack().Mode() != PADSTACK::MODE::NORMAL
+            || pad->GetPinType() != wxS( "passive" ) || !pad->GetPinFunction().empty()
+            || !pad->GetNet() || pad->GetNetCode() <= 0 || board.FindNet( pad->GetNetCode() ) != pad->GetNet()
+            || !ReadablePcbPad( board, *pad, true ) )
+            return nullptr;
+        const auto number = pad->GetNumber().ToStdString( wxConvUTF8 );
+        if( ( number != "1" && number != "2" ) || !contacts.insert( number ).second ) return nullptr;
+        const auto& expected = change.pins[number == "1" ? 0 : 1];
+        if( expected.number != number || pad->m_Uuid.AsStdString() != expected.id
+            || pad->GetNetname() != wxString::FromUTF8( expected.net ) )
+            return nullptr;
+    }
+    size_t fields = 0;
+    const auto countId = [&]( const BOARD_ITEM* item ){ if( item && item->m_Uuid == field->m_Uuid ) ++fields; };
+    countId( &board );
+    for( const auto* net : board.GetNetInfo() ) countId( net );
+    board.RunOnChildren( countId, RECURSE_MODE::RECURSE );
+    return fields == 1 ? field : nullptr;
+}
+
+inline APPLY_RESULT CheckedResistorValue( PCB_EDIT_FRAME& frame, const wxString& document, const PCB_VALUE_CHANGE& change,
+                                         const CHECKED_PCB* checked, bool apply, const std::function<bool()>& proofCurrent )
+{
+    using namespace PCB_ROUTE_DETAIL;
+    if( !wxIsMainThread() || frame.IsBeingDeleted() || !frame.GetBoard() ) return APPLY_RESULT::REFUSED;
+    auto* board = frame.GetBoard();
+    const auto sameFrame = [&]{
+        return !frame.IsBeingDeleted() && frame.GetBoard() == board
+               && document.ToStdString( wxConvUTF8 ) + "@" + std::to_string( reinterpret_cast<std::uintptr_t>( board ) ) == change.instance
+               && frame.Prj().AbsolutePath( board->GetFileName() ) == document;
+    };
+    const auto selected = [&]( const std::string& literal ) -> PCB_FIELD* {
+        if( !sameFrame() || !SelectedPadFootprintProperties( frame, document, change.padId, change.footprintId, false )
+            || !LoadedPcbRoutePolicyMatches( frame ) ) return nullptr;
+        auto* field = ResistorValueField( *board, change, literal );
+        auto* selector = frame.GetToolManager()->GetTool<PCB_SELECTION_TOOL>();
+        return field && selector->GetFilter().text && board->IsLayerVisible( F_Fab )
+               && selector->Selectable( field, true ) ? field : nullptr;
+    };
+    // Plain comparison only tests UI eligibility. A checked preview must additionally
+    // reproduce the entire independent candidate by making this one change on a detached board.
+    std::string expected;
+    PCB_FIELD* field = nullptr;
+    try
+    {
+        field = selected( change.oldValue );
+        if( !field ) return APPLY_RESULT::REFUSED;
+        if( !checked ) return apply ? APPLY_RESULT::REFUSED : APPLY_RESULT::VERIFIED;
+        if( PcbProjectDigests( document ).dump() != change.saved || !DigestMatches( checked->before, change.sourceHash )
+            || SerializePcb( *board ) != checked->before ) return APPLY_RESULT::REFUSED;
+        auto before = ReadBoard( checked->before ), after = ReadBoard( checked->after );
+        auto* detached = ResistorValueField( *before, change, change.oldValue );
+        if( !detached || !ResistorValueField( *after, change, change.newValue )
+            || !SameDetachedPcb( SerializePcb( *before ), checked->before ) ) return APPLY_RESULT::REFUSED;
+        detached->SetText( wxString::FromUTF8( change.newValue ) );
+        expected = SerializePcb( *before );
+        if( SameDetachedPcb( expected, checked->before ) || !SameDetachedPcb( expected, checked->after )
+            || !SameDetachedPcb( expected, SerializePcb( *after ) )
+            || !before->BuildConnectivity() || !SameDetachedPcb( expected, SerializePcb( *before ) ) )
+            return APPLY_RESULT::REFUSED;
+        if( !apply ) return APPLY_RESULT::VERIFIED;
+        if( !proofCurrent || !proofCurrent() || selected( change.oldValue ) != field
+            || PcbProjectDigests( document ).dump() != change.saved || SerializePcb( *board ) != checked->before )
+            return APPLY_RESULT::REFUSED;
+    }
+    catch( ... ) { return APPLY_RESULT::REFUSED; }
+
+    auto* owner = field->GetParentFootprint();
+    auto* selector = frame.GetToolManager()->GetTool<PCB_SELECTION_TOOL>();
+    auto& selection = selector->GetSelection();
+    const auto point = selection.HasReferencePoint() ? std::optional( selection.GetReferencePoint() ) : std::nullopt;
+    const int undo = frame.GetUndoCommandCount(), redo = frame.GetRedoCommandCount();
+    const auto undoName = frame.GetUndoActionDescription(), redoName = frame.GetRedoActionDescription();
+    const bool dirty = frame.IsContentModified();
+    const wxString label = wxS( "Copperpath PCB resistor value" );
+    BOARD_COMMIT transaction( &frame );
+    bool publishing = false;
+    try
+    {
+        auto image = ExactPcbUndoImage( *board, *owner );
+        if( !image ) return APPLY_RESULT::REFUSED;
+        transaction.Modified( owner, image.get() );
+        image.release();
+        field->SetText( wxString::FromUTF8( change.newValue ) );
+        if( selected( change.newValue ) == field && SameDetachedPcb( SerializePcb( *board ), expected )
+            && PcbProjectDigests( document ).dump() == change.saved && proofCurrent() )
+        {
+            publishing = true;
+            transaction.Push( label );
+            const int cap = frame.GetMaxUndoItems();
+            return sameFrame() && ResistorValueField( *board, change, change.newValue ) == field
+                    && SameDetachedPcb( SerializePcb( *board ), expected )
+                    && frame.GetUndoCommandCount() == ( cap > 0 && undo >= cap ? cap : undo + 1 )
+                    && frame.GetRedoCommandCount() == 0 && frame.GetUndoActionDescription() == label
+                    ? APPLY_RESULT::VERIFIED : APPLY_RESULT::UNCERTAIN;
+        }
+    }
+    catch( ... ) { if( publishing ) return APPLY_RESULT::UNCERTAIN; }
+    try
+    {
+        // Revert swaps the owner's children. Release the old selected pad before the
+        // image can be reclaimed, then reselect only the exact restored attachment.
+        selector->ClearSelection( true );
+        transaction.Revert();
+        if( !sameFrame() || SerializePcb( *board ) != checked->before || !ResistorValueField( *board, change, change.oldValue ) )
+            return APPLY_RESULT::UNCERTAIN;
+        auto* restored = dynamic_cast<PAD*>( board->GetCachedItemById( KIID( change.padId ) ) );
+        if( restored && selection.Empty() && IndexedPadPropertiesOwner( *board, *restored, change.padId, change.footprintId )
+            && selector->Selectable( restored ) ) selector->AddItemToSel( restored );
+        if( point && selection.Size() == 1 && selection.Front() == restored ) selection.SetReferencePoint( *point );
+        return selected( change.oldValue ) && frame.IsContentModified() == dirty
+                && frame.GetUndoCommandCount() == undo && frame.GetRedoCommandCount() == redo
+                && frame.GetUndoActionDescription() == undoName && frame.GetRedoActionDescription() == redoName
+                ? APPLY_RESULT::REFUSED : APPLY_RESULT::UNCERTAIN;
+    }
+    catch( ... ) { return APPLY_RESULT::UNCERTAIN; }
+}
+
 inline std::optional<size_t> FindReportedGapStart( PCB_EDIT_FRAME& frame, const wxString& document,
         const REPORTED_PAD_PAIR& pair, std::optional<size_t> requested )
 {

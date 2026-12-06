@@ -159,3 +159,97 @@ class Transfer(unittest.TestCase):
         with self.assertRaises(ValueError):validation._normalized(raw,'B.kicad_pcb',missing_footprints=('Missing footprint R2 (10k)',))
         checked=validation._normalized(raw,'B.kicad_pcb',missing_footprints=('Missing footprint R1 (10k)',))
         self.assertEqual(checked['schematic_parity'],report['schematic_parity'])
+
+
+class SavedResistorValue(unittest.TestCase):
+    """The comparison stays readable when the appearance or either terminal is uncertain."""
+
+    def setUp(self):
+        from tests.test_native_schematic_indicator import BLANK, DOC, candidate
+        from tests.test_native_pcb_route_worker import uid
+        self.sheet = DOC
+        sheet = sexpr.parse(candidate(BLANK)[0].decode())
+        symbol, = (fp for fp in sexpr.children(sheet, 'symbol') if transfer.single(fp, 'lib_id') == 'Device:R')
+        next(row for row in sexpr.children(symbol, 'property') if row[1] == '"Value"')[2] = '"4K7"'
+        self.raw_sheet = sexpr.dump(sheet).encode()
+        self.first, self.second, self.field, self.fp = map(uid, (20,21,22,23))
+        path = '/' + transfer.single(symbol, 'uuid')
+        self.assignment = transfer.fields._properties(symbol)['Footprint']
+        self.body = f'''(kicad_pcb (version 20260206) (layers (35 "F.Fab" user))
+          (footprint "{self.assignment}" (layer "F.Cu") (uuid "{self.fp}") (attr smd)
+            (path "{path}") (sheetfile "{self.sheet.name}") (sheetname "/")
+            (property "Reference" "R1")
+            (property "Value" "5K1" (at 0 1.43 90) (layer "F.Fab") (uuid "{self.field}")
+                (effects (font (size 1 1) (thickness 0.15))))
+            (pad "1" smd rect (at -1 0) (size 1 1) (layers "F.Cu") (uuid "{self.first}") (net "VDD") (pintype "passive"))
+            (pad "2" smd rect (at 1 0) (size 1 1) (layers "F.Cu") (uuid "{self.second}") (net "/SIG") (pintype "passive"))))'''
+        self.native = {'R1':dict(sheet=self.sheet.name,path=path,library=self.assignment,value='4K7',
+                        pads={'1':dict(net='VDD',type='passive',function=''),'2':dict(net='/SIG',type='passive',function='')})}
+
+    def read(self, *, selected='1', original=None, live=None, sheet=None, native=None, extra=None):
+        observations = self.native if native is None else native
+        board = sexpr.parse(self.body if live is None else live)
+        source_name = self.sheet.with_suffix('.kicad_pcb').name
+        source = {source_name: (self.body if original is None else original).encode(),
+                  self.sheet.name: self.raw_sheet if sheet is None else sheet, **(extra or {})}
+        pad, net = (self.first,'VDD') if selected == '1' else (self.second,'/SIG')
+        result = transfer.compare_selected_pad(board, observations, pad, net)
+        result.update(schema='copperpath.pad-schematic/1', errors=2, warnings=0, exclusions=0,
+                      disabled_erc=['simulation_model_issue'], erc_details='Observed stock findings')
+        ordinary = deepcopy(result)
+        transfer.qualify_resistor_value(result, board, observations, source, source_name)
+        return ordinary, result
+
+    def test_both_selected_pads_identify_one_visible_field_and_keep_the_original_reading(self):
+        expected = dict(library_id='Device:R', field_id=self.field,
+                        pads=[dict(number='1',id=self.first,net='VDD'),dict(number='2',id=self.second,net='/SIG')])
+        for selected in ('1','2'):
+            ordinary, result = self.read(selected=selected, live=self.body[:-1]+' (title_block (title "keep this draft")))')
+            self.assertEqual(result, dict(ordinary, schema='copperpath.pad-schematic/2', value_correction=expected))
+
+    def test_ambiguous_value_artwork_or_changed_second_terminal_preserve_an_ordinary_comparison(self):
+        for pattern, replacement in (
+                ('(net "/SIG")','(net "/OTHER")'), ('(at 1 0)','(at 1.01 0)'),
+                ('(pintype "passive"))))','(pintype "input"))))'), (self.second,self.field),
+                ('(attr smd)','(attr smd dnp)'), ('(attr smd)','(attr smd)(locked yes)'),
+                ('(attr smd)','(attr smd)(variant "assembly")'), ('(attr smd)','(attr smd)(fp_text value "5K1")'),
+                ('(at 0 1.43 90)','(at 0 1.43 90)(hide yes)'), ('(layer "F.Fab")','(layer "F.SilkS")'),
+                ('(font (size 1 1)', '(font (face "arbitrary") (size 1 1)'),
+                ('(attr smd)','(attr smd)(fp_text user "${VALUE}" (layer "F.SilkS"))'),
+                ('(attr smd)','(attr smd)(fp_text user "@{expression}" (layer "F.SilkS"))')):
+            with self.subTest(replacement=replacement):
+                self.assertIn(pattern, self.body)
+                self.assertEqual(*self.read(live=self.body.replace(pattern,replacement)))
+        for original in (self.body.replace(self.field,self.first), self.body.replace('5K1','3K3'),
+                         self.body.replace('"/SIG"','"OTHER"'), self.body.replace('"5K1"','"4K7"')):
+            with self.subTest(original=original[-100:]):
+                self.assertEqual(*self.read(original=original))
+
+    def test_indirect_printed_value_keeps_the_ordinary_read_for_saved_and_live_boards(self):
+        # KiCad retains the brace spelling on save, converts legacy %V when reading
+        # footprint text, and decodes numeric string escapes before resolving variables.
+        for text in ('{dollar}{VALUE}', '{dollar}{brace}VALUE}', 'part %V',
+                     r'\x24{VALUE}', r'\044{VALUE}', r'%\x56', r'@\1731+2}'):
+            item = f'(fp_text user "{text}" (layer "F.SilkS"))'
+            changed = self.body.replace('(attr smd)', '(attr smd)' + item)
+            for source in ('original','live'):
+                with self.subTest(text=text, source=source):
+                    self.assertEqual(*self.read(**{source:changed}))
+        literal = '(fp_text user "R1 5% {bar} V_{DD}" (layer "F.SilkS"))'
+        checked = self.body.replace('(attr smd)', '(attr smd)' + literal)
+        self.assertEqual(self.read(original=checked,live=checked)[1]['schema'], 'copperpath.pad-schematic/2')
+
+    def test_changed_or_unreadable_saved_symbol_is_still_a_read(self):
+        for pattern, replacement in ((b'(lib_id "Device:R")',b'(lib_id "Device:R")(lib_name "Device:R")'),
+                                     (b'"4K7"',b'"2K7"'), (b'(pin passive line',b'(pin input line')):
+            with self.subTest(replacement=replacement):
+                self.assertIn(pattern,self.raw_sheet)
+                self.assertEqual(*self.read(sheet=self.raw_sheet.replace(pattern,replacement)))
+        native = deepcopy(self.native)
+        native['R1']['pads']['2']['function'] = 'secondary'
+        self.assertEqual(*self.read(native=native))
+        for mark in ('5K1', '${VALUE}', '4K7 Ω', '400.00k'):
+            native = deepcopy(self.native)
+            native['R1']['value'] = mark
+            self.assertEqual(*self.read(native=native, sheet=self.raw_sheet.replace(b'"4K7"', json.dumps(mark).encode())))
+        self.assertEqual(*self.read(extra={'sym-lib-table':b'private project declaration'}))

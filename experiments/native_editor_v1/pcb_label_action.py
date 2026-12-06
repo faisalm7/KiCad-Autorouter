@@ -121,3 +121,39 @@ def checked_label(snapshot, disk_pcb, context, intent, *, clipboard=True):
     if readback != _tree(before):
         raise native_action.SelectionRefusal('A change outside the selected reference position was detected.')
     return action, before, candidate
+
+
+def resistor_value_candidate(snapshot, reading):
+    """Change the mandatory field from a checked stock-pad comparison. Preserve every other atom."""
+    from .footprint_transfer import single
+    proof = reading.get('value_correction') or {}
+    if (reading.get('schema') != 'copperpath.pad-schematic/2' or proof.get('library_id') != 'Device:R'
+            or not proof.get('field_id')):
+        raise native_action.SelectionRefusal('Select a mismatched stock resistor with two verified pads.')
+    old, new = reading['pcb']['value'], reading['schematic']['value']
+    if old == new or not all(isinstance(v, str) and v.isascii() and v.replace('.', '').isalnum() for v in (old, new)):
+        raise native_action.SelectionRefusal('The resistor needs two distinct, literal value markings.')
+
+    def selected_field(tree):
+        footprints = [fp for fp in sexpr.children(tree, 'footprint') if single(fp, 'uuid') == reading['footprint_id']]
+        if len(footprints) != 1:
+            raise native_action.SelectionRefusal('The selected resistor footprint changed.')
+        fields = [p for p in sexpr.children(footprints[0], 'property') if len(p) >= 3 and p[1] == '"Value"']
+        if len(fields) != 1 or single(fields[0], 'uuid') != proof['field_id']:
+            raise native_action.SelectionRefusal('The selected resistor value field changed.')
+        return fields[0]
+
+    tree = _tree(snapshot)
+    field = selected_field(tree)
+    if field[2] != '"' + old + '"':
+        raise native_action.SelectionRefusal('The PCB value changed. Compare the selected pad again.')
+    field[2] = '"' + new + '"'
+    candidate = (sexpr.dump(tree) + '\n').encode()
+    readback = _tree(candidate)
+    value = selected_field(readback)
+    if value[2] != field[2]:
+        raise native_action.SelectionRefusal('The checked board did not reproduce the requested marking.')
+    value[2] = '"' + old + '"'
+    if readback != _tree(snapshot):
+        raise native_action.SelectionRefusal('Another board field changed with the resistor marking.')
+    return candidate

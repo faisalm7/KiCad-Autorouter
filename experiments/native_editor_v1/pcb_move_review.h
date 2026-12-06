@@ -14,6 +14,7 @@
 #include <functional>
 #include <limits>
 #include <map>
+#include <regex>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -28,6 +29,7 @@
 #include <wx/combobox.h>
 #include <wx/file.h>
 #include <wx/filename.h>
+#include <wx/msgdlg.h>
 #include <wx/numformatter.h>
 #include <wx/panel.h>
 #include <wx/process.h>
@@ -401,10 +403,26 @@ inline std::vector<POWER_SYMBOL_CHOICE> PowerSymbolChoices( const nlohmann::json
     return choices;
 }
 
+inline constexpr char PCB_VALUE_REVIEW[] = "Review the selected PCB value against the saved schematic";
+
+struct PCB_VALUE_CHANGE
+{
+    struct PIN
+    {
+        std::string number, id, net;
+        bool operator==( const PIN& ) const = default;
+    };
+    std::string padId, footprintId, fieldId, reference, footprint, symbolPath, oldValue, newValue;
+    std::string instance, sourceHash, saved;
+    std::array<PIN, 2> pins;
+    bool operator==( const PCB_VALUE_CHANGE& ) const = default;
+};
+
 struct PAD_COMPARISON_TEXT
 {
     wxString heading, body, details;
     bool onlyValueDiffers = false;
+    std::optional<PCB_VALUE_CHANGE> valueChange;
 };
 
 inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, const nlohmann::json& result )
@@ -430,9 +448,10 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
            && result.is_object() );
     const auto& schema = result.at( "schema" );
     const bool sibling = project && schema == "copperpath.project-pad-schematic/2";
+    const bool resistor = !project && schema == "copperpath.pad-schematic/2";
     check( project ? ( ( sibling && result.size() == 12 )
                        || ( schema == "copperpath.project-pad-schematic/1" && result.size() == 11 ) )
-                   : schema == "copperpath.pad-schematic/1" && result.size() == 14 );
+                   : ( resistor && result.size() == 15 ) || ( schema == "copperpath.pad-schematic/1" && result.size() == 14 ) );
     const auto& pad = *captured.selectedPad;
     const auto& id = captured.revision.selection;
     const auto ref = text( result.at( "reference" ), 64 ), number = text( result.at( "number" ), 32 );
@@ -485,7 +504,47 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
     out.onlyValueDiffers = !project && pcb.at( "value" ) != sch.at( "value" )
             && pcb.at( "net" ) == sch.at( "net" ) && pcb.at( "footprint" ) == sch.at( "footprint" )
             && pcb.at( "pin_name" ) == sch.at( "pin_name" ) && pcb.at( "electrical_type" ) == sch.at( "electrical_type" );
-    if( out.onlyValueDiffers )
+    if( resistor )
+    {
+        const auto& correction = result.at( "value_correction" );
+        check( out.onlyValueDiffers && pad.electricalType == "passive" && !pad.footprint.empty()
+               && correction.is_object() && correction.size() == 3 && correction.at( "library_id" ) == "Device:R" );
+        const auto field = correction.at( "field_id" ).get<std::string>();
+        std::set<std::string> ids{ field, pad.footprintId, path.substr( 1 ) };
+        check( CanonicalPcbId( field ) && ids.size() == 3 );
+        static const std::regex marking( R"([0-9]{1,8}([RrKkM][0-9]{0,5}|\.[0-9]{1,5}[RrKkM]?)?)" );
+        static const std::regex resistorRef( R"(R[1-9][0-9]{0,5})" ), resistorFp( R"(Resistor_SMD:R_[A-Za-z0-9_]+)" );
+        check( std::regex_match( pad.reference, resistorRef ) && std::regex_match( pad.footprint, resistorFp ) );
+        const auto literal = [&]( const nlohmann::json& v ){
+            const auto s = text( v, 32 ).ToStdString( wxConvUTF8 );
+            check( std::regex_match( s, marking ) );
+            return s;
+        };
+        PCB_VALUE_CHANGE change{ id, pad.footprintId, field, pad.reference, pad.footprint, path,
+            literal( pcb.at( "value" ) ), literal( sch.at( "value" ) ), captured.revision.document,
+            Sha256Hex( captured.revision.live ), captured.revision.saved, {} };
+        const auto& pins = correction.at( "pads" );
+        check( pins.is_array() && pins.size() == 2 );
+        bool selected = false;
+        for( size_t i = 0; i < pins.size(); ++i )
+        {
+            const auto& pin = pins.at( i );
+            check( pin.is_object() && pin.size() == 3 && pin.at( "number" ) == std::to_string( i + 1 ) );
+            auto& checked = change.pins[i];
+            checked = { pin.at( "number" ).get<std::string>(), pin.at( "id" ).get<std::string>(),
+                        text( pin.at( "net" ), 256 ).ToStdString( wxConvUTF8 ) };
+            check( CanonicalPcbId( checked.id ) && ids.insert( checked.id ).second );
+            if( checked.id == id )
+            {
+                check( checked.number == pad.number && checked.net == captured.reference );
+                selected = true;
+            }
+        }
+        check( selected && change.pins[0].net != change.pins[1].net && change.newValue.size() <= change.oldValue.size() );
+        out.valueChange = std::move( change );
+        out.details += wxS( "\n\nReview PCB value checks the proposed change against the saved Device:R symbol and the current board." );
+    }
+    else if( out.onlyValueDiffers )
         out.details += wxS( "\n\nCheck which value your design requires. To change the PCB, edit Value in " )
                        + ref + wxS( "’s Footprint Properties. Compare the pad again after editing." );
 
@@ -638,6 +697,7 @@ public:
     using SCHEMATIC_PCB_GUIDANCE = std::function<wxString( bool requested )>;
     using FIND_GAP_START = std::function<std::optional<size_t>( const REPORTED_PAD_PAIR&, std::optional<size_t> )>;
     using PAD_PROPERTIES = std::function<bool( const std::string& padId, const std::string& footprintId, bool open )>;
+    using PAD_VALUE = std::function<APPLY_RESULT( const PCB_VALUE_CHANGE&, const CHECKED_PCB*, bool, const std::function<bool()>& )>;
 
     static std::optional<size_t> CheckedGapStart( const FABRICATION_LOCATION& location, const FIND_GAP_START& find,
                                                    std::optional<size_t> requested )
@@ -662,7 +722,8 @@ public:
                      TRANSFER_APPLY aTransferApply = {}, TRANSFER_PREVIEW aTransferPreview = {},
                      FOCUS_FINDING aFocusFinding = {}, bool aProjectFootprints = false,
                      SELECT_FINDING_REFERENCE aSelectFindingReference = {}, SCHEMATIC_PCB_GUIDANCE aSchematicPcbGuidance = {},
-                     FIND_GAP_START aFindGapStart = {}, PAD_PROPERTIES aPadProperties = {}, bool aProjectSymbols = false ) :
+                     FIND_GAP_START aFindGapStart = {}, PAD_PROPERTIES aPadProperties = {}, bool aProjectSymbols = false,
+                     PAD_VALUE aPadValue = {} ) :
             wxPanel( &aParent ),
             m_capture( std::move( aCapture ) ),
             m_preview( std::move( aPreview ) ),
@@ -680,6 +741,7 @@ public:
             m_schematicPcbGuidance( std::move( aSchematicPcbGuidance ) ),
             m_findGapStart( std::move( aFindGapStart ) ),
             m_padProperties( std::move( aPadProperties ) ),
+            m_padValue( std::move( aPadValue ) ),
             m_fieldCommand( aFieldCommand ),
             m_projectFootprints( aProjectFootprints ),
             m_projectSymbols( aProjectFootprints && aProjectSymbols )
@@ -1647,6 +1709,11 @@ private:
                 OpenPadSheet( id );
             else if( action == CONVERSATION_VIEW::PAD_PROPERTIES && !m_projectFootprints && !m_planVisible && !m_inPadProperties )
                 ReviewPadValue( id );
+            else if( action == CONVERSATION_VIEW::REVIEW_PCB_VALUE && !m_projectFootprints && !m_planVisible && !m_inPadProperties )
+                StartValueReview( id );
+            else if( ( action == CONVERSATION_VIEW::APPLY_PCB_VALUE || action == CONVERSATION_VIEW::CANCEL_PCB_VALUE )
+                     && id == m_valueReadyTurn && !m_projectFootprints && !m_planVisible && !m_inPadProperties )
+                DecideValueReview( id, action == CONVERSATION_VIEW::APPLY_PCB_VALUE );
             else if( ( action == CONVERSATION_VIEW::LOCATE_PIN || action == CONVERSATION_VIEW::CHOOSE_PIN )
                      && id == m_resistorReadTurn )
                 ShowPeerPin( id, action );
@@ -3382,22 +3449,29 @@ private:
         if( m_padReading->text.onlyValueDiffers && m_padProperties
             && m_padProperties( m_padReading->identity.at( "target" ).get<std::string>(), m_padReading->footprint, false ) )
             actions |= CONVERSATION_VIEW::PAD_PROPERTIES;
+        if( m_padValue && !m_padHandoffTurn && m_padReading->text.valueChange && m_valueReviewTurn != m_turn
+            && m_padValue( *m_padReading->text.valueChange, nullptr, false, {} ) == APPLY_RESULT::VERIFIED )
+            actions |= CONVERSATION_VIEW::REVIEW_PCB_VALUE;
         return actions;
     }
 
-    nlohmann::json ReadPadReceipt() const
+    static nlohmann::json PinnedPadReceipt( const std::filesystem::path& job, const std::string& hash, size_t limit )
     {
         namespace fs = std::filesystem;
-        const auto& job = m_padReading->job;
         const auto receipt = job / "checked-result.json";
         if( fs::canonical( receipt ) != receipt
             || !fs::is_regular_file( fs::symlink_status( receipt ) )
             || fs::symlink_status( job / "cancel" ).type() != fs::file_type::not_found )
             throw CAPTURE_REFUSAL( "The selected pad, saved sheet or reading changed. Compare the current pad again." );
-        const auto raw = ReadResult( wxString::FromUTF8( receipt.string() ), 64 * 1024 );
-        if( !DigestMatches( raw, m_padReading->hash ) )
+        const auto raw = ReadResult( wxString::FromUTF8( receipt.string() ), limit );
+        if( !DigestMatches( raw, hash ) )
             throw CAPTURE_REFUSAL( "The checked reading changed. Compare the current pad again." );
         return nlohmann::json::parse( raw );
+    }
+
+    nlohmann::json ReadPadReceipt() const
+    {
+        return PinnedPadReceipt( m_padReading->job, m_padReading->hash, m_valueReviewTurn == m_turn ? 128 * 1024 : 64 * 1024 );
     }
 
     nlohmann::json CurrentPadReceipt()
@@ -3424,6 +3498,168 @@ private:
                 || !DigestMatches( ReadResult( wxString::FromUTF8( file.string() ), 2 * 1024 * 1024 ),
                                    result.at( pin ).get<std::string>() ) )
                 throw CAPTURE_REFUSAL( "The saved schematic reports changed. Compare the current pad again." );
+        }
+    }
+
+    // Read fixed worker paths through an anchored descriptor. Also bind the directory name
+    // after the read so an exchanged staging directory cannot supply another proposal.
+    static std::string ValueFile( const std::filesystem::path& path, const std::string& hash, size_t limit )
+    {
+        using namespace PROJECT_COPY;
+        const auto parent = path.parent_path();
+        Require( std::filesystem::canonical( path ) == path, "The checked value files moved." );
+        FD directory( open( parent.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC ) );
+        const auto bytes = Read( directory.fd, path.filename().string(), limit );
+        struct stat opened{}, named{};
+        Require( fstat( directory.fd, &opened ) == 0 && lstat( parent.c_str(), &named ) == 0
+                 && SameEntry( opened, named ) && std::filesystem::canonical( path ) == path
+                 && DigestMatches( bytes, hash ), "The checked value files changed." );
+        return bytes;
+    }
+
+    static void ValueInputs( const std::filesystem::path& job, const nlohmann::json& result,
+                             const PCB_VALUE_CHANGE& change, const nlohmann::json& identity, const char* command )
+    {
+        const auto request = nlohmann::json::parse( ValueFile( job / "request.json",
+                        result.at( "request_sha256" ).get<std::string>(), 32 * 1024 ) );
+        if( request.at( "identity" ) != identity || request.at( "message" ) != command
+            || result.at( "snapshot_sha256" ) != change.sourceHash )
+            throw CAPTURE_REFUSAL( "The saved source or checked pad changed. Compare the pad again." );
+        ValueFile( job / "snapshot.kicad_pcb", change.sourceHash, 512 * 1024 );
+        VerifyPadReports( job / "native", result );
+        const auto saved = nlohmann::json::parse( change.saved );
+        for( const auto& [name, pin] : saved.items() )
+        {
+            const std::filesystem::path part( name );
+            if( part.empty() || part != part.filename() || name == "." || name == ".." )
+                throw CAPTURE_REFUSAL( "This value review needs a flat stock-library project." );
+            ValueFile( job / "native" / "source" / part, pin.get<std::string>(), 512 * 1024 );
+        }
+    }
+
+    CHECKED_PCB CurrentValuePreview( const PCB_VALUE_CHANGE& change ) const
+    {
+        if( !m_padReading || m_padReading->turn != m_turn || m_valueReviewTurn != m_turn
+            || m_expectedValue != change || m_padReading->text.valueChange != change
+            || m_valueSourceJob.empty() || m_valueSourceJob == m_padReading->job )
+            throw CAPTURE_REFUSAL( "Compare the selected resistor again to review its value." );
+        const auto& job = m_padReading->job;
+        const auto result = ReadPadReceipt();
+        const auto source = PinnedPadReceipt( m_valueSourceJob, m_valueSourceReceipt, 64 * 1024 );
+        ValueInputs( m_valueSourceJob, source, change, m_padReading->identity, PCB_PAD_COMPARISON );
+        ValueInputs( job, result, change, m_padReading->identity, PCB_VALUE_REVIEW );
+        const auto& proof = result.at( "value_preview" );
+        if( !proof.is_object() || proof.size() != 6 || proof.at( "schema" ) != "copperpath.pcb-value-preview/1"
+            || proof.at( "source_sha256" ) != change.sourceHash || proof.at( "candidate_sha256" ) == change.sourceHash )
+            throw CAPTURE_REFUSAL( "The checked PCB value preview is incomplete." );
+        const auto native = job / "value-review" / "native";
+        const auto board = std::filesystem::path( m_padReading->identity.at( "document" ).get<std::string>() ).filename();
+        const auto reports = [&]( const auto& base, const nlohmann::json& pins ){
+            for( const char* phase : { "source", "candidate" } )
+                ValueFile( base / phase / "drc.json", pins.at( std::string( phase ) + "_drc_sha256" ).get<std::string>(), 2 * 1024 * 1024 );
+        };
+        reports( native, proof );
+        const auto& protectedArt = proof.at( "protected_artwork" );
+        if( !protectedArt.is_null() )
+        {
+            if( !protectedArt.is_object() || protectedArt.size() != 2 )
+                throw CAPTURE_REFUSAL( "The protected artwork checks changed." );
+            reports( native / "protected-artwork", protectedArt );
+        }
+        else if( std::filesystem::symlink_status( native / "protected-artwork" ).type() != std::filesystem::file_type::not_found )
+            throw CAPTURE_REFUSAL( "The protected artwork evidence changed." );
+        return { ValueFile( native / "source" / "inputs" / board, change.sourceHash, 512 * 1024 ),
+                 ValueFile( native / "candidate" / "inputs" / board, proof.at( "candidate_sha256" ).get<std::string>(), 512 * 1024 ) };
+    }
+
+    void StartValueReview( CONVERSATION_VIEW::ID id )
+    {
+        if( !m_padReading || m_padReading->turn != id || !m_padReading->text.valueChange || !m_padValue || m_padHandoffTurn ) return;
+        try
+        {
+            const auto change = *m_padReading->text.valueChange;
+            const auto identity = m_padReading->identity;
+            const auto sourceJob = m_padReading->job;
+            const auto sourceReceipt = m_padReading->hash;
+            ValueInputs( sourceJob, CurrentPadReceipt(), change, identity, PCB_PAD_COMPARISON );
+            if( m_padValue( change, nullptr, false, {} ) != APPLY_RESULT::VERIFIED )
+                throw CAPTURE_REFUSAL( "The selected resistor is no longer editable." );
+            StartAssistant( true, identity, wxString::FromUTF8( PCB_VALUE_REVIEW ), true, change.padId, change );
+            if( m_turn != id && m_valueReviewTurn == m_turn )
+            {
+                m_valueSourceJob = sourceJob;
+                m_valueSourceReceipt = sourceReceipt;
+            }
+        }
+        catch( const std::exception& )
+        {
+            RetirePadReading();
+            ShowEntryNotice( wxS( "The selected resistor, its visibility, or its saved evidence changed. Compare the current pad again." ) );
+        }
+    }
+
+    static wxString ValueChangeText( const PCB_VALUE_CHANGE& c )
+    {
+        return wxString::FromUTF8( c.reference + " on the PCB: " + c.oldValue + " → " + c.newValue
+                + "\nSaved schematic symbol · Device:R\nFootprint · " + c.footprint
+                + "\nPad 1 · " + c.pins[0].net + "     Pad 2 · " + c.pins[1].net );
+    }
+
+    void DecideValueReview( CONVERSATION_VIEW::ID id, bool apply )
+    {
+        if( !m_padValue || !m_padReading || id != m_valueReadyTurn || !m_padReading->text.valueChange ) return;
+        wxWeakRef<PCB_MOVE_REVIEW> alive( this );
+        const auto change = *m_padReading->text.valueChange;
+        const auto details = m_padReading->text.details;
+        try
+        {
+            if( apply )
+            {
+                CurrentPadReceipt();
+                const auto checked = CurrentValuePreview( change );
+                if( m_padValue( change, &checked, false, {} ) != APPLY_RESULT::VERIFIED )
+                    throw CAPTURE_REFUSAL( "The selected resistor or PCB changed." );
+                m_inPadProperties = true;
+                {
+                    wxMessageDialog confirm( this, ValueChangeText( change ) + wxS( "\n\nUpdate this PCB Value field? KiCad Undo can restore it." ),
+                            wxS( "Apply PCB value" ), wxOK | wxCANCEL | wxCANCEL_DEFAULT | wxICON_QUESTION );
+                    confirm.SetOKCancelLabels( wxS( "Apply PCB value" ), wxS( "Cancel" ) );
+                    apply = confirm.ShowModal() == wxID_OK;
+                }
+                if( !alive ) return;
+                m_inPadProperties = false;
+                if( !m_padReading || id != m_turn || id != m_valueReadyTurn || m_pid || !IsEnabled() || m_planVisible )
+                    throw CAPTURE_REFUSAL( "The preview expired while the confirmation was open." );
+                if( apply )
+                {
+                    CurrentPadReceipt();
+                    const auto filesCurrent = [&]{
+                        if( !alive || id != m_turn || id != m_valueReadyTurn ) return false;
+                        const auto bytes = CurrentValuePreview( change );
+                        return bytes.before == checked.before && bytes.after == checked.after;
+                    };
+                    const auto handler = m_padValue;
+                    const auto outcome = handler( change, &checked, true, filesCurrent );
+                    if( !alive ) return;
+                    RetirePadReading();
+                    if( outcome == APPLY_RESULT::REFUSED ) throw CAPTURE_REFUSAL( "The value preview expired." );
+                    m_thread->Reply( id, outcome == APPLY_RESULT::VERIFIED ? wxS( "PCB value updated" ) : wxS( "Verify the PCB in KiCad" ),
+                            outcome == APPLY_RESULT::VERIFIED ? wxString::FromUTF8( change.reference + " is now " + change.newValue
+                                    + ". Use KiCad Undo to restore " + change.oldValue + "." )
+                                    : wxS( "KiCad could not verify the final transaction. Inspect the value and Undo history before continuing." ), details, 0 );
+                    return;
+                }
+            }
+            RetirePadReading();
+            m_thread->Reply( id, wxS( "Value change cancelled" ), wxS( "The checked proposal was discarded." ), details, 0 );
+        }
+        catch( const std::exception& )
+        {
+            if( !alive ) return;
+            m_inPadProperties = false;
+            RetirePadReading();
+            m_thread->Reply( id, wxS( "Check the current PCB value" ),
+                    wxS( "The selected resistor, saved evidence, or PCB preview changed. Compare the current pad again." ), details, 0 );
         }
     }
 
@@ -3614,6 +3850,7 @@ private:
 
     void RetirePadReading()
     {
+        m_valueReadyTurn = 0;
         if( !m_padReading ) return;
         if( m_padHandoffJob && m_padHandoffTurn == m_padReading->turn )
         {
@@ -3708,6 +3945,9 @@ private:
                 throw CAPTURE_REFUSAL( "Select a numbered pad on the open project PCB and choose Compare pin." );
             message = PCB_PROJECT_PAD_COMPARISON;
         }
+        else if( m_expectedValue && m_turn == m_valueReviewTurn && m_phase == "inspect"
+                 && !m_projectFootprints && !IsSchematic() && captured.selectedPad )
+            message = PCB_VALUE_REVIEW;
         else if( m_phase == "inspect" && !IsSchematic() )
             message = PadComparisonRequest( message ) == PAD_COMPARISON_REQUEST::COMPARE ? PCB_PAD_COMPARISON : PCB_NET_INSPECTION;
         nlohmann::json record = { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
@@ -3750,7 +3990,7 @@ private:
 
     void StartAssistant( bool localRead = false, nlohmann::json expectedSelection = nullptr,
                          const wxString& submitted = {}, bool comparePad = false,
-                         const std::string& displayedPad = {} )
+                         const std::string& displayedPad = {}, std::optional<PCB_VALUE_CHANGE> valueReview = {} )
     {
         const bool projectPad = localRead && comparePad && m_projectSymbols && CanonicalPcbId( displayedPad );
         if( !m_enabled || m_pid || !IsEnabled() || ( localRead && ( ( m_projectFootprints && !projectPad )
@@ -3797,6 +4037,8 @@ private:
         m_requiredCopper = nlohmann::json::object();
         m_displayRequest = text;
         m_turn = m_thread->Append( text.Left( 2048 ), m_context );
+        m_expectedValue = std::move( valueReview );
+        m_valueReviewTurn = m_expectedValue ? m_turn : 0;
         m_resistorFollowupTurn = followResistor ? m_turn : 0;
         m_prepared = nullptr;
         m_understood.clear();
@@ -4045,25 +4287,82 @@ private:
             || value.at( "snapshot_sha256" ) != Sha256Hex( fresh.revision.live ) )
             throw std::runtime_error( "expired assistant result" );
         const auto dispatched = nlohmann::json::parse( m_jobRequest );
-        const bool comparePad = localRead && dispatched.at( "message" ) == ( projectPad ? PCB_PROJECT_PAD_COMPARISON : PCB_PAD_COMPARISON );
+        const bool reviewValue = localRead && !projectPad && m_valueReviewTurn == m_turn && m_expectedValue
+                                 && dispatched.at( "message" ) == PCB_VALUE_REVIEW;
+        const bool comparePad = reviewValue || ( localRead
+                                 && dispatched.at( "message" ) == ( projectPad ? PCB_PROJECT_PAD_COMPARISON : PCB_PAD_COMPARISON ) );
         if( projectPad || comparePad || value.contains( "pad_comparison" ) )
         {
             const auto metrics = nlohmann::json{ { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
             if( !comparePad || IsSchematic() || m_projectFootprints != projectPad || !m_hasRouteSelection || !fresh.selectedPad
                 || m_command != ( projectPad ? PCB_PROJECT_PAD_COMPARISON : PCB_NET_INSPECTION )
                 || dispatched.size() != 6 || dispatched.at( "phase" ) != "inspect" || dispatched.at( "previous" ) != nullptr
-                || dispatched.at( "preparation" ) != nullptr || value.size() != ( projectPad ? 8u : 9u ) || value.at( "metrics" ) != metrics
+                || dispatched.at( "preparation" ) != nullptr || value.size() != ( projectPad ? 8u : reviewValue ? 11u : 9u )
+                || value.at( "metrics" ) != metrics
                 || AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) != dispatched.at( "identity" ) )
                 throw std::runtime_error( "the comparison no longer matches the live selected pad" );
             const auto reports = std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ) / "native";
             VerifyPadReports( reports, value, projectPad );
-            const auto reading = CheckedPadComparison( fresh, value.at( "pad_comparison" ) );
+            auto reading = CheckedPadComparison( fresh, value.at( "pad_comparison" ) );
+            if( reviewValue && ( !m_padValue || !reading.valueChange || reading.valueChange != m_expectedValue ) )
+                throw CAPTURE_REFUSAL( "The checked resistor or schematic value changed. Compare the pad again." );
             m_gate.Invalidate();
             m_phase.clear();
             m_padReading = PAD_READING{ m_turn, dispatched.at( "identity" ), reading,
                                         std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), hash, fresh.selectedPad->footprintId };
             m_nextPadCheck = std::chrono::steady_clock::now() + std::chrono::seconds( 3 );
-            m_thread->Reply( m_turn, reading.heading, reading.body, reading.details, PadReadingActions() );
+            if( reviewValue )
+            {
+                try
+                {
+                    const auto& findings = value.at( "value_findings" );
+                    const auto count = [&]( const char* name ){
+                        const auto& n = findings.at( name );
+                        if( !n.is_number_integer() || n < 0 || n > 1000000 )
+                            throw CAPTURE_REFUSAL( "The checked PCB findings are incomplete." );
+                        return n.get<int>();
+                    };
+                    if( !findings.is_object() || findings.size() != 3 ) throw CAPTURE_REFUSAL( "Incomplete PCB findings." );
+                    const auto raw = findings.at( "details" ).get<std::string>();
+                    const auto details = wxString::FromUTF8( raw.data(), raw.size() );
+                    if( raw.empty() || raw.size() > 24 * 1024 || details.ToStdString( wxConvUTF8 ) != raw )
+                        throw CAPTURE_REFUSAL( "The checked PCB findings exceed the display limit." );
+                    for( wxUniChar c : details )
+                    {
+                        const auto n = c.GetValue();
+                        if( ( n < 32 && n != '\n' ) || ( n >= 0x7f && n <= 0x9f ) || ( n >= 0x2028 && n <= 0x202e )
+                            || ( n >= 0x2066 && n <= 0x2069 ) ) throw CAPTURE_REFUSAL( "Invalid PCB findings." );
+                    }
+                    const auto checked = CurrentValuePreview( *m_expectedValue );
+                    if( m_padValue( *m_expectedValue, &checked, false, {} ) != APPLY_RESULT::VERIFIED )
+                        throw CAPTURE_REFUSAL( "KiCad could not reproduce the checked value on the current board." );
+                    const auto& comparison = value.at( "pad_comparison" );
+                    auto& text = m_padReading->text;
+                    text.heading = wxString::FromUTF8( m_expectedValue->reference + " PCB value change" );
+                    text.body = ValueChangeText( *m_expectedValue )
+                            + wxString::Format( wxS( "\nPCB checks · %d open connections, %d warnings. Saved schematic ERC · %d errors, %d warnings." ),
+                                    count( "opens" ), count( "warnings" ), comparison.at( "errors" ).get<int>(),
+                                    comparison.at( "warnings" ).get<int>() );
+                    text.details += wxS( "\n\nPCB checks for the proposed value\n" ) + details;
+                    m_valueReadyTurn = m_turn;
+                    m_thread->Reply( m_turn, text.heading, text.body, text.details,
+                            CONVERSATION_VIEW::APPLY_PCB_VALUE | CONVERSATION_VIEW::CANCEL_PCB_VALUE );
+                }
+                catch( ... )
+                {
+                    RetirePadReading();
+                    m_thread->Reply( m_turn, wxS( "PCB value change unavailable" ),
+                            wxS( "KiCad could not verify this selected footprint, its visible F.Fab Value, or the current checked files. Compare the pad again." ),
+                            reading.details, 0 );
+                }
+                UpdateComposer();
+                return;
+            }
+            const unsigned actions = PadReadingActions();
+            if( reading.valueChange && !( actions & CONVERSATION_VIEW::REVIEW_PCB_VALUE ) )
+                m_padReading->text.body += wxS( "\nTo review this value, show F.Fab and footprint values in Appearance, enable text selection, "
+                                                "and compare the pad again. You can also inspect Footprint Properties." );
+            m_thread->Reply( m_turn, reading.heading, m_padReading->text.body, reading.details, actions );
             UpdateComposer();
             return;
         }
@@ -4514,6 +4813,7 @@ private:
     SCHEMATIC_PCB_GUIDANCE m_schematicPcbGuidance;
     FIND_GAP_START      m_findGapStart;
     PAD_PROPERTIES      m_padProperties;
+    PAD_VALUE           m_padValue;
     nlohmann::json      m_transferMechanics = nullptr;
     nlohmann::json      m_lastMechanics = nullptr;
     int                 m_transferIndex = 0, m_transferCount = 0, m_routeChoice = 0;
@@ -4550,6 +4850,10 @@ private:
         std::string footprint{};
     };
     std::optional<PAD_READING> m_padReading;
+    std::optional<PCB_VALUE_CHANGE> m_expectedValue;
+    CONVERSATION_VIEW::ID m_valueReviewTurn = 0, m_valueReadyTurn = 0;
+    std::filesystem::path m_valueSourceJob;
+    std::string m_valueSourceReceipt;
     bool m_inPadProperties = false;
     std::chrono::steady_clock::time_point m_nextPadCheck{};
     std::unique_ptr<PROJECT_COPY::FD> m_padHandoffJob;

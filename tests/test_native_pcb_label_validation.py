@@ -187,6 +187,33 @@ class LabelReports(unittest.TestCase):
                 check._cached_artwork(altered)
         self.assertEqual(self.calls, [])
 
+    def test_value_review_may_remove_only_the_selected_footprints_parity_finding(self):
+        uid = '01000000-0000-0000-0000-000000000001'
+        reading = dict(footprint_id=uid, reference='R1', pcb=dict(value='5K1'))
+        project = json.loads(self.project['Board.kicad_pro'])
+        row = dict(type='footprint_symbol_mismatch', severity='warning',
+                   description="Value (R1) doesn't match symbol value (5K1)",
+                   items=[dict(uuid=uid, description='Footprint R1', pos=dict(x=10, y=2))])
+        def observation(source, candidate):
+            return {phase: dict(normalized=check._normalized(json.dumps(report).encode(), 'Board.kicad_pcb'))
+                    for phase, report in (('source', source), ('candidate', candidate))}
+        good = native_report()
+        before = dict(good, schematic_parity=[row])
+        check._check_resistor_value_reports(observation(before, good), reading, project)
+        for old, new in ((dict(before, schematic_parity=[dict(row, excluded=True)]), good),
+                         (dict(before, schematic_parity=[dict(row, items=[warning()['items'][0]])]), good),
+                         (dict(before, schematic_parity=[dict(row, description='Unrelated field mismatch')]), good),
+                         (dict(before, schematic_parity=[row, row]), good),
+                         (before, dict(good, violations=[])), (before, dict(good, unconnected_items=[])),
+                         (before, dict(good, ignored_checks=[])), (before, before)):
+            with self.subTest(old=old['schematic_parity'], new=new):
+                with self.assertRaises(native_action.SelectionRefusal):
+                    check._check_resistor_value_reports(observation(old, new), reading, project)
+        roles = observation(before, good)
+        roles['protected_artwork'] = observation(before, dict(good, violations=[]))
+        with self.assertRaises(native_action.SelectionRefusal):
+            check._check_resistor_value_reports(roles, reading, project)
+
     def test_equal_object_bound_findings_library_inputs_process_and_source_files(self):
         self.reports['candidate']['date'] = '2026-11-29T12:00:01'
         self.reports['candidate']['violations'].reverse()

@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import Counter
 import json
 from pathlib import Path
+import re
 
 from autorouter import provenance, schematic_classes as fields, sexpr as sx
 from experiments.native_editor_v1 import pcb_label_validation as validation
@@ -13,6 +14,7 @@ SCHEMA = 'copperpath.pcb-footprint-transfer/1'
 OPERATION = 'pcb.footprint.transfer'
 COMMAND = 'Review footprints'
 CATEGORIES = ('additions', 'associations', 'substitutions', 'properties', 'net_changes', 'removals')
+NIL_UUID = '00000000-0000-0000-0000-000000000000'
 BLANK_MEMBER = Path('experiments/native_editor_v1/empty-board.kicad_pcb')
 READER_IMAGES = {
     'python3.9': '6617e445c2156798c252e52a4ce965c0d7a2dfdce7106116bb4eddd2d63d9446',
@@ -173,6 +175,139 @@ def compare_selected_pad(board, parts, selected_id, net):
         raise ValueError('One of the selected pad or schematic fields cannot be shown faithfully. Inspect it in KiCad.')
     return dict(reference=reference, number=number, pad_id=selected_id, footprint_id=footprint_id,
                 symbol_path=path, sheet=symbol['sheet'], pcb=live, schematic=saved)
+
+
+def _resistor_board_witness(board, reading, observed):
+    """Recognize two real terminals and one literal, visible front fabrication field."""
+    from . import pcb_route_worker as route
+    fp, = (fp for fp in sx.children(board, 'footprint') if single(fp, 'uuid') == reading['footprint_id'])
+    props = fields._properties(fp)
+    if (sx.unquote(fp[1]) != observed['library'] or single(fp, 'path') != observed['path']
+            or single(fp, 'sheetfile') != observed['sheet'] or single(fp, 'sheetname') not in ('', '/')
+            or props.get('Reference') != reading['reference'] or props.get('Value') != reading['pcb']['value']
+            or single(fp, 'layer') != 'F.Cu' or sx.one(fp, 'attr') != ['attr', 'smd']
+            or sx.one(fp, 'locked') is not None or 'locked' in fp or sx.children(fp, 'variant')
+            or sx.children(fp, 'private_layers') or sx.children(fp, 'group') or sx.children(fp, 'net_tie_pad_groups')
+            or sx.children(board, 'variants')
+            or any(row[1] in ('value','reference') for row in sx.children(fp, 'fp_text'))):
+        return None
+    field, = (row for row in sx.children(fp, 'property') if sx.unquote(row[1]) == 'Value')
+    # Modern KiCad fields are visible by default. Admit the ordinary explicit size and stroke
+    # form with no hide, lock, knockout, cached outline, substitution or explicit font face.
+    if (single(board, 'version') != '20260206' or field[2] != '"' + props['Value'] + '"'
+            or sorted(row[0] for row in field[3:] if isinstance(row, list)) != ['at','effects','layer','uuid']
+            or len(field) != 7 or single(field, 'layer') != 'F.Fab'):
+        return None
+    at, effects = sx.one(field, 'at'), sx.one(field, 'effects')
+    font = sx.one(effects, 'font')
+    size, thickness = sx.one(font or [], 'size'), sx.one(font or [], 'thickness')
+    if (len(at) not in (3, 4) or len(effects) != 2 or not font or len(font) != 3
+            or not size or len(size) != 3 or not thickness or len(thickness) != 2
+            or not all(0 < sx.coordinate_units(v, 1000000) <= 5000000 for v in (*size[1:], thickness[1]))):
+        return None
+    for v in at[1:]:
+        sx.coordinate_units(v, 1000000)
+    layers = sx.one(board, 'layers')
+    if not layers or [x for x in layers[1:] if isinstance(x, list) and (x[0] == '35' or '"F.Fab"' in x)] != [['35','"F.Fab"','user']]:
+        return None
+    uuids = Counter()
+    for row in route._walk(board):
+        if row[0] == 'uuid' and len(row) == 2:
+            uuids[sx.unquote(row[1]).lower()] += 1
+        # A dependent text on another artwork layer could also change when the field changes.
+        # Ordinary references and model lookup paths have no dependency on the Value field.
+        for index, atom in enumerate(row[1:], 1):
+            if not isinstance(atom, str):
+                continue
+            # The native lexer decodes octal/hex bytes. Text unescaping can turn
+            # "{dollar}{VALUE}" into a variable, and the PCB text parser expands legacy %V.
+            if ('{dollar}' in atom or '{brace}' in atom
+                    or row[0] in ('gr_text', 'fp_text') and '%V' in atom
+                    or '\\' in atom and re.search(r'\\(?:x[0-9A-Fa-f]|[0-7])', atom)):
+                return None
+            if '${' not in atom and '@{' not in atom:
+                continue
+            if row[0] == 'fp_text' and index == 2 and row[1:3] == ['user','"${REFERENCE}"']:
+                continue
+            if row[0] == 'model' and index == 1 and re.fullmatch(r'"\$\{KICAD10_3DMODEL_DIR\}/[A-Za-z0-9_./+-]+"', atom):
+                continue
+            return None
+    codes = route._net_codes(board)
+    pads, geometry = {}, {}
+    for pad in sx.children(fp, 'pad'):
+        number = sx.unquote(pad[1])
+        net, _ = route._net_assignment(pad, codes)
+        if (number not in ('1','2') or number in pads or pad[2] != 'smd'
+                or pad[3] not in ('rect', 'roundrect', 'circle', 'oval')
+                or sx.children(pad, 'padstack') or sx.children(pad, 'primitives')
+                or sx.one(pad, 'layers') is None or '"F.Cu"' not in sx.one(pad, 'layers')[1:]
+                or observed['pads'].get(number) != dict(net=net, type='passive', function='')
+                or not net or len(net.encode()) > 96 or not net.isprintable()
+                or single(pad, 'pintype') != 'passive' or single(pad, 'pinfunction')):
+            return None
+        pads[number] = dict(number=number, id=single(pad, 'uuid'), net=net)
+        geometry[number] = [v for v in pad if not isinstance(v, list) or v[0] != 'net']
+    if set(pads) != {'1','2'} or pads['1']['net'] == pads['2']['net'] or pads[reading['number']]['id'] != reading['pad_id']:
+        return None
+    field_id = single(field, 'uuid')
+    ids = [reading['footprint_id'],field_id,pads['1']['id'],pads['2']['id']]
+    if (len(set(ids)) != 4 or any(not validation.UUID.fullmatch(uid) or uid != uid.lower()
+                                  or uid == NIL_UUID or uuids[uid] != 1 for uid in ids)
+            or any(sx.unquote(atom).lower() in ids for group in sx.children(board, 'group') + sx.children(fp, 'group')
+                   for members in sx.children(group, 'members') for atom in members[1:])):
+        return None
+    return dict(library_id='Device:R', field_id=field_id, pads=[pads['1'],pads['2']]), field[3:], geometry
+
+
+def qualify_resistor_value(reading, board, observations, source, board_name, *, sheet_model=None):
+    """Extend only a stock comparison with complete evidence. Uncertainty leaves its original reading."""
+    old, new = reading['pcb'], reading['schematic']
+    mark = r'[0-9]{1,8}(?:[RrKkM][0-9]{0,5}|\.[0-9]{1,5}[RrKkM]?)?'
+    if (reading.get('schema') != 'copperpath.pad-schematic/1' or old['value'] == new['value']
+            or not all(re.fullmatch(mark, value) for value in (old['value'],new['value']))
+            or len(new['value']) > len(old['value']) or not re.fullmatch(r'R[1-9][0-9]{0,5}', reading['reference'])
+            or {k:v for k,v in old.items() if k != 'value'} != {k:v for k,v in new.items() if k != 'value'}
+            or new['footprint'] != 'Resistor_SMD:R_0603_1608Metric'):
+        return
+    try:
+        sheet = Path(board_name).with_suffix('.kicad_sch')
+        if reading['sheet'] != sheet.name or 'sym-lib-table' in source or 'fp-lib-table' in source:
+            return
+        raw = source[sheet.name]
+        model = (sheet_model if sheet_model is not None else sheet_parts(raw, sheet)[1])[reading['reference']]
+        if (model['lib_id'] != 'Device:R' or model['alias'] or model['ids'] or set(model['units']) != {1}
+                or model['definition']['units'] != {1:{'1','2'}} or model['footprint'] != new['footprint']
+                or '/' + model['units'][1]['uuid'] != reading['symbol_path']):
+            return
+        from . import schematic_indicator as indicator
+        sheet_tree = sx.parse(raw.decode())
+        placed, definitions, _ = indicator.members(sheet_tree, inspect_junctions=True)
+        # The pinned native parser turns "~" into the empty pin name only before 20250318.
+        unnamed = ('""','"~"') if single(sheet_tree, 'version') == '20250114' else ('""',)
+        symbol = placed[model['units'][1]['uuid']]
+        props = fields._properties(symbol)
+        if (single(symbol, 'lib_id') != 'Device:R' or model['units'][1]['uuid'] == NIL_UUID or single(sheet_tree,'uuid') == NIL_UUID
+                or props.get('Value') != new['value'] or props.get('Reference') != reading['reference']
+                or props.get('Footprint') != new['footprint']
+                or any(single(pin, 'uuid') == NIL_UUID for pin in sx.children(symbol, 'pin'))
+                or not all(pin[1:3] == ['passive','line'] and sx.one(pin, 'name')[1] in unnamed
+                           and not sx.children(pin, 'alternate')
+                           for unit in sx.children(definitions['Device:R'], 'symbol') for pin in sx.children(unit, 'pin'))):
+            return
+        observed = observations[reading['reference']]
+        if set(observed['pads']) != {'1','2'}:
+            return
+        original = sx.parse(source[Path(board_name).name].decode())
+        # Independently rebind the original saved link; an unrelated title edit is allowed.
+        original_read = compare_selected_pad(original, observations, reading['pad_id'], old['net'])
+        if any(original_read[k] != reading[k] for k in original_read):
+            return
+        witness = _resistor_board_witness(board, reading, observed)
+        if witness is not None and witness == _resistor_board_witness(original, reading, observed):
+            reading.update(schema='copperpath.pad-schematic/2', value_correction=witness[0])
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        # This optional structural witness has no effect on a successfully authenticated pad reading.
+        return
 
 
 def census(board, parts):

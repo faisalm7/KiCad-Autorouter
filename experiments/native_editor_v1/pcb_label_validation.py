@@ -828,3 +828,59 @@ def check_label_reports(job, project_files, board_name, before: bytes, candidate
             raise native_action.SelectionRefusal(_finding_change(source, result, before, candidate))
         _check_policy(result, project)
     return dict(findings=review_findings(native), native=native)
+
+
+def _check_resistor_value_reports(native, reading, project):
+    """Allow only removal of KiCad 10.0.8's specific parity finding on this footprint."""
+    for role in report_roles(native):
+        source, candidate = (role[phase]['normalized'] for phase in ('source', 'candidate'))
+        # The pinned KiCad formatter actually reports reference and PCB value here. The
+        # target value is separately authenticated by the source sheet and stock netlist.
+        reference = reading['reference']
+        message = f"Value ({reference}) doesn't match symbol value ({reading['pcb']['value']})"
+        matches = [r for r in source['schematic_parity'] if r['type'] == 'footprint_symbol_mismatch'
+                   and r['severity'] in ('warning', 'error') and not r.get('excluded')
+                   and r['description'] == message and len(r['items']) == 1
+                   and r['items'][0]['uuid'] == reading['footprint_id']
+                   and r['items'][0]['description'] == f'Footprint {reference}']
+        if len(matches) != 1:
+            raise native_action.SelectionRefusal('KiCad did not identify one value mismatch on this resistor. Inspect its properties.')
+        match = matches[0]
+        expected = dict(source, schematic_parity=[row for row in source['schematic_parity'] if row is not match],
+                        warnings=source['warnings'] - (match['severity'] == 'warning'),
+                        blocking=source['blocking'] - (match['severity'] == 'error'))
+        if candidate != expected:
+            raise native_action.SelectionRefusal('The value change affected another KiCad finding. Review the board and schematic.')
+        _check_policy(candidate, project)
+
+
+def checked_resistor_value(job, files, document, captured, reading, cli, current, evidence_pins):
+    """Create a value-only PCB preview in the current editor job. The source project stays untouched."""
+    from .pcb_label_action import resistor_value_candidate
+    check_captured_artwork(files[document.name], captured)
+    candidate = resistor_value_candidate(captured, reading)
+    review = job/'value-review'
+    review.mkdir(mode=0o700)
+    native = observe_pcb_reports(review, {k:v for k,v in files.items() if k != document.name},
+                                 document.name, captured, candidate, cli=cli, current=current,
+                                 original_project=document.parent)
+    _check_resistor_value_reports(native, reading, _json(files[document.with_suffix('.kicad_pro').name]))
+    findings = review_findings(native)
+    if len(findings['details'].encode()) > 24 * 1024:
+        raise native_action.SelectionRefusal('The complete PCB findings exceed the pane limit. Review them in KiCad.')
+    root = review/'native'
+    candidate_pin = _digest(candidate)
+    evidence_pins[root/'candidate/inputs'/document.name] = (INPUT_LIMIT, candidate_pin)
+    def reports(role, folder):
+        pins = {}
+        for phase in ('source', 'candidate'):
+            pin = role[phase]['report_sha256']
+            evidence_pins[folder/phase/'drc.json'] = (REPORT_LIMIT, pin)
+            pins[phase+'_drc_sha256'] = pin
+        return pins
+    proof = dict(schema='copperpath.pcb-value-preview/1', source_sha256=_digest(captured),
+                 candidate_sha256=candidate_pin, **reports(native, root), protected_artwork=None)
+    if 'protected_artwork' in native:
+        proof['protected_artwork'] = reports(native['protected_artwork'], root/'protected-artwork')
+    current()
+    return dict(value_preview=proof, value_findings=findings)
