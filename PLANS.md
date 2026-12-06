@@ -14,7 +14,9 @@ On Sonde, the installed PCB pane identified U1 pad 6 as a tri-state output on un
 
 The ordinary editor now identifies the selected pad by component and number. When a click picks a track, it explains how to use KiCad’s item chooser. Choosing the overlapping Sonde pad and dismissing a second chooser preserved the unsent draft without any engineering job. [Recorded walkthrough](evidence/native-overlap-picker-001.json)
 
-Next, establish whether the checked gate can open safely in a separate Schematic Editor. Bind the receiver to the exact project library bytes, saved root and selected unit. Preserve the existing PCB session. Until its read-only receiver and stale-input refusal are verified, multi-unit inspection ends in the PCB pane.
+The current installed qualification follows a selected physical pad into the exact gate on its saved schematic. On the Sonde example, the receiver must highlight U1B, keep the PCB and its unsent message open, and refuse a stale project library. On macOS the proposed viewer’s actual file policy allowed its private preferences and native locks while denying writes to the drawing, original project, parent session and an outside destination. Installed gate navigation remains pending.
+
+The following were the original acceptance steps for the completed indicator and MIDI trials. Their outcomes are recorded below.
 
 1. Carry the existing routed indicator through **Outputs…** in the normal PCB editor. Require stock DRC, refill, parity and ERC, read the Gerber job, drawings, holes and BOM, then save a freshly checked output folder. Demonstrate cancellation, intervening edits and changed-output refusal. Measure actions, waits, warnings and corrections in the installed pane.
 2. Preserve the hFE intake limit. Exercise the unchanged CERN-OHL-P-2.0 TU Dortmund MIDI input board once under the declared policy. Its 28 tracks, two pours, footprint assignments, holes and original files must survive. Record the specific dependency if fabrication review stops.

@@ -1626,7 +1626,9 @@ private:
             else if( action == CONVERSATION_VIEW::COMPARE_PAD && m_padReading && m_padReading->turn == id
                      && m_padReading->text.heading.empty() && !m_projectFootprints && !m_planVisible )
                 StartAssistant( true, m_padReading->identity, {}, true );
-            else if( action == CONVERSATION_VIEW::OPEN_PAD_SHEET && !m_projectFootprints && !m_planVisible && !m_padHandoffTurn )
+            else if( ( ( action == CONVERSATION_VIEW::OPEN_PAD_SHEET && !m_projectFootprints )
+                       || ( action == CONVERSATION_VIEW::OPEN_PROJECT_SHEET && m_projectSymbols ) )
+                     && !m_planVisible && !m_padHandoffTurn )
                 OpenPadSheet( id );
             else if( action == CONVERSATION_VIEW::PAD_PROPERTIES && !m_projectFootprints && !m_planVisible && !m_inPadProperties )
                 ReviewPadValue( id );
@@ -3358,7 +3360,9 @@ private:
 
     unsigned PadReadingActions() const
     {
-        if( m_projectFootprints || !m_padReading || m_padReading->turn != m_turn || m_padReading->job.empty() ) return 0;
+        if( !m_padReading || m_padReading->turn != m_turn || m_padReading->job.empty() ) return 0;
+        if( m_projectFootprints )
+            return m_projectSymbols && !m_padHandoffTurn ? CONVERSATION_VIEW::OPEN_PROJECT_SHEET : 0u;
         unsigned actions = m_padHandoffTurn ? 0u : CONVERSATION_VIEW::OPEN_PAD_SHEET;
         if( m_padReading->text.onlyValueDiffers && m_padProperties
             && m_padProperties( m_padReading->identity.at( "target" ).get<std::string>(), m_padReading->footprint, false ) )
@@ -3529,8 +3533,18 @@ private:
         try
         {
             const auto& job = m_padReading->job;
+            std::unique_ptr<PROJECT_COPY::FD> cancelDir;
+            if( m_projectSymbols )
+            {
+                cancelDir = std::make_unique<PROJECT_COPY::FD>( open( job.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC ) );
+                struct stat opened{}, named{};
+                if( std::filesystem::canonical( job ) != job || fstat( cancelDir->fd, &opened ) != 0
+                    || opened.st_uid != getuid() || ( opened.st_mode & 077 ) || lstat( job.c_str(), &named ) != 0
+                    || !PROJECT_COPY::SameEntry( opened, named ) ) throw CAPTURE_REFUSAL( "Compare the current pad again before opening its sheet." );
+            }
             CurrentPadReceipt();
             RequestSavedSheet( id, { { "job", job.filename().string() }, { "receipt_sha256", m_padReading->hash } } );
+            m_padHandoffJob = std::move( cancelDir );
             const auto& t = m_padReading->text;
             m_thread->Reply( id, t.heading, t.body + wxS( "\n\nOpening the saved schematic in a separate editor…" ), t.details );
         }
@@ -3553,7 +3567,9 @@ private:
             if( type == fs::file_type::regular && fs::canonical( path ) == path )
             {
                 const auto outcome = nlohmann::json::parse( ReadResult( wxString::FromUTF8( path.string() ), 2048 ) );
-                if( outcome.at( "status" ) == "opened" )
+                if( m_projectSymbols && m_padReading && outcome.at( "status" ) == "started" )
+                    message = wxS( "Opening the gate in Schematic Editor. Confirm its highlighted unit there." );
+                else if( outcome.at( "status" ) == "opened" && !( m_projectSymbols && m_padReading ) )
                     message = wxS( "The saved working copy is open in Schematic Editor. You can continue on this PCB." );
                 else if( outcome.at( "status" ) == "refused" )
                     message = wxString::FromUTF8( outcome.at( "message" ).get<std::string>() ).Left( 320 );
@@ -3561,6 +3577,7 @@ private:
         }
         catch( const std::exception& ) {}
         m_padHandoffDeadline = {};
+        m_padHandoffJob.reset();
         if( message.empty() ) message = wxS( "Opening could not be confirmed. Your PCB is still open. Use Choose a design to inspect a saved schematic." );
         if( m_padReading && m_padReading->turn == m_padHandoffTurn && m_turn == m_padHandoffTurn )
         {
@@ -3583,6 +3600,12 @@ private:
     void RetirePadReading()
     {
         if( !m_padReading ) return;
+        if( m_padHandoffJob && m_padHandoffTurn == m_padReading->turn )
+        {
+            // The listener checks this existing cancellation marker before spawning the saved view.
+            PROJECT_COPY::FD marker( openat( m_padHandoffJob->fd, "cancel", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600 ) );
+            m_padHandoffJob.reset();
+        }
         if( m_padReading->text.heading.empty() )
             m_thread->RemoveAction( m_padReading->turn, CONVERSATION_VIEW::COMPARE_PAD );
         else
@@ -4514,6 +4537,7 @@ private:
     std::optional<PAD_READING> m_padReading;
     bool m_inPadProperties = false;
     std::chrono::steady_clock::time_point m_nextPadCheck{};
+    std::unique_ptr<PROJECT_COPY::FD> m_padHandoffJob;
     CONVERSATION_VIEW::ID m_padHandoffTurn = 0;
     std::chrono::steady_clock::time_point m_padHandoffDeadline{};
     CONVERSATION_VIEW::ID m_refusalTurn = 0;

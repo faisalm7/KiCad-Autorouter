@@ -736,21 +736,26 @@ inline wxString FocusSavedSchematicSymbol( SCH_EDIT_FRAME& frame )
     namespace fs = std::filesystem;
     const auto root = Root( frame );
     wxString session, expected;
+    const bool project = ProjectGateSourceView();
     if( !frame.GetCanvas() || frame.IsContentModified() || !Selection( frame ).empty()
         || !wxGetEnv( wxS( "COPPERPATH_NATIVE_SESSION" ), &session )
         || !wxGetEnv( wxS( "COPPERPATH_NATIVE_SAVED_SYMBOL_FOCUS_SHA256" ), &expected )
-        || !SavedProjectStillMatches( session, root.document ) ) return {};
+        || !( project ? ProjectSourceViewStillMatches( session, root.document )
+                      : SavedProjectStillMatches( session, root.document ) ) ) return {};
     const auto dossier = fs::path( session.ToStdString( wxConvUTF8 ) ) / "saved-symbol-focus.json";
     if( fs::canonical( dossier ) != dossier || !fs::is_regular_file( fs::symlink_status( dossier ) ) ) return {};
     const auto bytes = ReadResult( wxString::FromUTF8( dossier.string() ), 2048 );
     if( !DigestMatches( bytes, expected.ToStdString() ) ) return {};
     const auto target = json::parse( bytes );
     const fs::path sheet( root.document.ToStdString( wxConvUTF8 ) );
-    if( !target.is_object() || target.size() != 7 || target.at( "sheet" ) != sheet.filename().string()
+    if( !target.is_object() || target.size() != ( project ? 8u : 7u ) || target.at( "sheet" ) != sheet.filename().string()
         || target.at( "root_uuid" ) != root.sheet->m_Uuid.AsStdString()
         || !CanonicalPcbId( target.at( "symbol_uuid" ).get<std::string>() )
         || !DigestMatches( ReadResult( root.document, 512 * 1024 ), target.at( "sheet_sha256" ).get<std::string>() ) )
         return {};
+    if( project && ( !target.at( "unit" ).is_number_integer() || target.at( "unit" ) < 1 || target.at( "unit" ) > 26 ) )
+        return {};
+    const int unit = project ? target.at( "unit" ).get<int>() : 0;
     const auto& path = frame.GetCurrentSheet();
     const auto& ref = target.at( "reference" ).get_ref<const std::string&>();
     const auto& symbolId = target.at( "symbol_uuid" ).get_ref<const std::string&>();
@@ -763,6 +768,21 @@ inline wxString FocusSavedSchematicSymbol( SCH_EDIT_FRAME& frame )
         const bool sameRef = symbol->GetRef( &path, false ).ToStdString( wxConvUTF8 ) == ref;
         const bool sameId = symbol->m_Uuid.AsStdString() == symbolId;
         if( !sameRef && !sameId ) continue;
+        if( project )
+        {
+            const auto& instances = symbol->GetInstances();
+            if( !sameRef || symbol->GetParent() != root.screen || instances.size() != 1 ) return {};
+            const auto& occurrence = instances.front();
+            if( occurrence.m_Path != path.Path() || occurrence.m_ProjectName != frame.Schematic().Project().GetProjectName()
+                || occurrence.m_Reference.ToStdString( wxConvUTF8 ) != ref || !occurrence.m_Variants.empty()
+                || occurrence.m_Unit < 1 || occurrence.m_Unit > symbol->GetUnitCount()
+                || occurrence.m_Unit != symbol->GetUnitSelection( &path ) ) return {};
+            if( occurrence.m_Unit != unit )
+            {
+                if( sameId ) return {};
+                continue;
+            }
+        }
         if( found || !sameRef || !sameId
             || symbol->GetValue( false, &path, false ).ToStdString( wxConvUTF8 ) != value
             || symbol->GetLibId().Format().wx_str().ToStdString( wxConvUTF8 ) != library ) return {};
@@ -771,9 +791,12 @@ inline wxString FocusSavedSchematicSymbol( SCH_EDIT_FRAME& frame )
     if( !found ) return {};
     frame.FocusOnItem( found, true );
     frame.GetCanvas()->Refresh();
-    return found->IsBrightened() && frame.GetCurrentSheet().LastScreen() == root.screen
-           && !frame.IsContentModified() && Selection( frame ).empty()
-           ? found->GetRef( &path, false ) : wxString();
+    if( !found->IsBrightened() || frame.GetCurrentSheet().LastScreen() != root.screen
+        || frame.IsContentModified() || !Selection( frame ).empty()
+        || ( project && !ProjectSourceViewStillMatches( session, root.document ) ) ) return {};
+    auto reference = found->GetRef( &path, false );
+    if( project ) reference += wxString::Format( wxS( " unit %d" ), unit );
+    return reference;
 }
 
 inline wxString SaveSchematicIndicatorProjectCopy( SCH_EDIT_FRAME& frame, const PCB_CAPTURE& applied,

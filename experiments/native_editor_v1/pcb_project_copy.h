@@ -9,6 +9,7 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <filesystem>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <set>
@@ -21,6 +22,45 @@
 #ifdef __APPLE__
 #include <sys/stdio.h>
 #endif
+
+namespace COPPERPATH_NATIVE
+{
+inline std::string FoldPcbLibraryPath( std::string path )
+{
+    for( char& c : path )
+        if( c >= 'A' && c <= 'Z' ) c = static_cast<char>( c + ('a' - 'A') );
+    return path;
+}
+
+inline bool PcbLibraryName( const std::string& part )
+{
+    constexpr std::string_view first = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_";
+    return !part.empty() && first.find( part.front() ) != first.npos && part.back() != ' ' && part.back() != '.'
+           && std::all_of( part.begin(), part.end(), [=]( char c ){
+                  return first.find( c ) != first.npos || std::string_view( ".+()[] -" ).find( c ) != first.npos;
+              } );
+}
+
+// Match the portable project-relative member names accepted by project_footprints.py.
+inline bool PcbFootprintMemberPath( const std::string& name )
+{
+    namespace fs = std::filesystem;
+    const fs::path relative( name );
+    const auto parent = relative.parent_path();
+    const auto leaf = relative.filename();
+    if( name.size() > 152 || relative.is_absolute() || name.find( "//" ) != name.npos || relative.generic_string() != name
+        || parent.generic_string().size() > 128 || parent.extension() != ".pretty" || leaf.extension() != ".kicad_mod" )
+        return false;
+    const auto depth = std::distance( parent.begin(), parent.end() );
+    if( depth < 1 || depth > 4 ) return false;
+    for( auto it = parent.begin(); it != parent.end(); ++it )
+    {
+        if( !PcbLibraryName( it->string() ) ) return false;
+        if( std::next( it ) != parent.end() && FoldPcbLibraryPath( it->extension().string() ) == ".pretty" ) return false;
+    }
+    return PcbLibraryName( leaf.stem().string() );
+}
+}
 
 namespace COPPERPATH_NATIVE::PROJECT_COPY
 {

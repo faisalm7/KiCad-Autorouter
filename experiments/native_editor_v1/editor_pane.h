@@ -8,6 +8,9 @@
 
 #include "copperpath_pcb_move_review.h"
 #include "copperpath_dock_layout.h"
+#define COPPERPATH_PROJECT_COPY_FILES_ONLY
+#include "copperpath_pcb_project_copy.h"
+#undef COPPERPATH_PROJECT_COPY_FILES_ONLY
 
 #include <eda_base_frame.h>
 #include <wx/msgdlg.h>
@@ -25,6 +28,150 @@
 
 namespace COPPERPATH_NATIVE
 {
+inline bool ProjectGateSourceView()
+{
+    wxString mode, digest;
+    if( !wxGetEnv( wxS( "COPPERPATH_NATIVE_PROJECT_GATE_VIEW" ), &mode ) || mode != wxS( "1" )
+        || !wxGetEnv( wxS( "COPPERPATH_NATIVE_SAVED_SYMBOL_FOCUS_SHA256" ), &digest ) ) return false;
+    const auto pin = digest.ToStdString();
+    return pin.size() == 64 && pin.find_first_not_of( "0123456789abcdef" ) == pin.npos;
+}
+
+// The supervisor pins the complete source map before launching this isolated sheet.
+// Subsequent checks only stat the verified files and directories; a changed file needs a new reading.
+inline bool ProjectSourceViewStillMatches( const wxString& session, const wxString& working )
+{
+    using namespace PROJECT_COPY;
+    struct SAMPLE
+    {
+        std::map<fs::path, struct stat> entries;
+        std::set<fs::path> absent;
+        fs::path session, original, inspection;
+        std::string recordPin, focusPin;
+        bool Current() const
+        {
+            if( fs::canonical( session ) != session || fs::canonical( original ) != original
+                || fs::canonical( inspection ) != inspection ) return false;
+            for( const auto& [path, saved] : entries )
+            {
+                struct stat now{};
+                if( lstat( path.c_str(), &now ) != 0 ) return false;
+                // The supervisor and the parent PCB can create unrelated session records and locks.
+                if( path == session || path == original )
+                {
+                    if( now.st_dev != saved.st_dev || now.st_ino != saved.st_ino || now.st_mode != saved.st_mode
+                        || now.st_uid != saved.st_uid ) return false;
+                }
+                else if( !SameEntry( now, saved ) ) return false;
+            }
+            for( const auto& path : absent )
+                if( fs::symlink_status( path ).type() != fs::file_type::not_found ) return false;
+            return true;
+        }
+    };
+    try
+    {
+        wxString source, expected, focus;
+        if( !ProjectGateSourceView() || !wxGetEnv( wxS( "COPPERPATH_NATIVE_SCHEMATIC_ORIGINAL" ), &source )
+            || !wxGetEnv( wxS( "COPPERPATH_NATIVE_SOURCE_VIEW_SESSION_SHA256" ), &expected )
+            || !wxGetEnv( wxS( "COPPERPATH_NATIVE_SAVED_SYMBOL_FOCUS_SHA256" ), &focus ) ) return false;
+        const fs::path home( session.ToStdString( wxConvUTF8 ) ), sheet( working.ToStdString( wxConvUTF8 ) ),
+                       original( source.ToStdString( wxConvUTF8 ) );
+        if( !home.is_absolute() || !original.is_absolute() || original == sheet || original.filename() != sheet.filename()
+            || sheet.extension() != ".kicad_sch" || sheet.parent_path() != home / "inspection" ) return false;
+        static std::optional<SAMPLE> first;
+        if( first ) return first->session == home && first->original == original.parent_path()
+                           && first->recordPin == expected.ToStdString() && first->focusPin == focus.ToStdString()
+                           && first->entries.contains( original ) && first->entries.contains( sheet ) && first->Current();
+
+        SAMPLE sample{ {}, {}, home, original.parent_path(), sheet.parent_path(), expected.ToStdString(), focus.ToStdString() };
+        std::map<fs::path, std::unique_ptr<FD>> folders;
+        auto directory = [&]( const fs::path& path, bool privateDir ){
+            auto& dir = folders[path];
+            if( !dir )
+            {
+                if( fs::canonical( path ) != path ) throw std::runtime_error( "Linked source folder" );
+                const auto parent = folders.find( path.parent_path() );
+                const int flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC;
+                dir = std::make_unique<FD>( parent != folders.end() && parent->second
+                    ? openat( parent->second->fd, path.filename().c_str(), flags ) : open( path.c_str(), flags ) );
+                auto& info = sample.entries[path];
+                Require( fstat( dir->fd, &info ) == 0 && S_ISDIR( info.st_mode )
+                         && ( !privateDir || ( info.st_uid == getuid() && !( info.st_mode & 077 ) ) ), "Changed source folder" );
+            }
+            return dir->fd;
+        };
+        auto read = [&]( const fs::path& path, bool owned, size_t limit ){
+            auto& info = sample.entries[path];
+            const int dir = directory( path.parent_path(), owned );
+            Require( fstatat( dir, path.filename().c_str(), &info, AT_SYMLINK_NOFOLLOW ) == 0
+                     && S_ISREG( info.st_mode ) && info.st_nlink == 1 && ( !owned || info.st_uid == getuid() ),
+                     "Changed source file" );
+            return Read( dir, path.filename().string(), limit );
+        };
+        const auto raw = read( home / "session.json", true, 8192 );
+        if( !DigestMatches( raw, expected.ToStdString() )
+            || !DigestMatches( read( home / "saved-symbol-focus.json", true, 2048 ), focus.ToStdString() ) ) return false;
+        const auto record = nlohmann::json::parse( raw );
+        const auto& pins = record.at( "saved_sha256" );
+        const auto stem = sheet.stem().string();
+        if( record.size() != 5 || record.at( "schema" ) != "copperpath.editor-session/1" || record.at( "editor" ) != "eeschema"
+            || record.at( "session" ) != home.filename().string() || record.at( "document" ) != sheet.string()
+            || !pins.is_object() || pins.size() > 30 || !pins.contains( "sym-lib-table" ) || !pins.contains( sheet.filename().string() )
+            || !pins.contains( stem + ".kicad_pcb" ) || !pins.contains( stem + ".kicad_pro" ) ) return false;
+        const std::set<std::string> base{ sheet.filename().string(), stem + ".kicad_pcb", stem + ".kicad_pro",
+                                         stem + ".kicad_dru", stem + ".kicad_prl" };
+        size_t libraryBytes = 0, symbols = 0;
+        std::map<fs::path, std::set<std::string>> staged;
+        for( const auto& [name, hash] : pins.items() )
+        {
+            fs::path member( name );
+            const bool table = name == "sym-lib-table" || name == "fp-lib-table";
+            const bool symbol = member == member.filename() && name.size() <= 128 && member.extension() == ".kicad_sym"
+                                && PcbLibraryName( member.stem().string() );
+            if( !base.contains( name ) && !table && !symbol && !( pins.contains( "fp-lib-table" ) && PcbFootprintMemberPath( name ) ) )
+                return false;
+            if( symbol ) ++symbols;
+            for( bool copy : { false, true } )
+            {
+                auto path = copy ? sample.inspection : sample.original;
+                directory( path, copy );
+                for( const auto& part : member )
+                {
+                    if( copy ) staged[path].insert( part.string() );
+                    path /= part;
+                    if( path != ( copy ? sample.inspection : sample.original ) / member ) directory( path, copy );
+                }
+                const size_t limit = table ? 64 * 1024 : LIMIT;
+                auto data = read( path, copy, limit );
+                if( data.empty() || !DigestMatches( data, hash.get<std::string>() ) ) return false;
+                if( !copy && !base.contains( name ) && ( libraryBytes += data.size() ) > 2 * 1024 * 1024 ) return false;
+            }
+        }
+        if( symbols != 1 ) return false;
+        for( const auto& name : { std::string( "fp-lib-table" ), std::string( "design-block-lib-table" ),
+                                   stem + ".kicad_dru", stem + ".kicad_prl", stem + ".brd" } )
+            if( !pins.contains( name ) ) sample.absent.insert( sample.original / name );
+        for( const auto& [path, members] : staged )
+        {
+            auto present = Names( directory( path, true ) );
+            if( path == sample.inspection )
+                for( const auto& name : { "~" + sheet.filename().string() + ".lck", "~" + stem + ".kicad_pro.lck" } )
+                    if( present.erase( name ) )
+                    {
+                        struct stat lock{};
+                        if( fstatat( folders.at( path )->fd, name.c_str(), &lock, AT_SYMLINK_NOFOLLOW ) != 0
+                            || !S_ISREG( lock.st_mode ) || lock.st_nlink != 1 || lock.st_uid != getuid() ) return false;
+                    }
+            if( present != members ) return false;
+        }
+        if( !sample.Current() ) return false;
+        first = std::move( sample );
+        return true;
+    }
+    catch( const std::exception& ) { return false; }
+}
+
 inline bool SavedProjectStillMatches( const wxString& session, const wxString& working )
 {
     namespace fs = std::filesystem;
@@ -119,6 +266,7 @@ public:
         const int pad = FromDIP( 12 );
         const bool sheet = !aFieldCommand.IsEmpty();
         const bool savedSymbol = sheet && wxGetEnv( wxS( "COPPERPATH_NATIVE_SAVED_SYMBOL_FOCUS_SHA256" ), nullptr );
+        const bool projectView = sheet && ProjectGateSourceView();
         if( savedSymbol ) m_focusSavedSymbol = std::move( aFocusSavedSymbol );
         // The launch record selects the presentation. Capture and the worker verify its contents independently.
         const bool projectFootprints = !sheet && wxGetEnv( wxS( "COPPERPATH_NATIVE_FOOTPRINT_PACKAGE_SHA256" ), nullptr );
@@ -128,7 +276,7 @@ public:
                                       wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END );
         m_project->SetFont( m_project->GetFont().Bold() );
         header->Add( m_project, 1, wxALIGN_CENTER_VERTICAL );
-        auto* role = new wxStaticText( this, wxID_ANY, savedSymbol ? wxS( "Saved sheet copy" )
+        auto* role = new wxStaticText( this, wxID_ANY, projectView ? wxS( "Source view" ) : savedSymbol ? wxS( "Saved sheet copy" )
                                                 : sheet ? wxS( "Schematic" ) : wxS( "PCB" ) );
         role->SetFont( role->GetFont().Smaller() );
         header->Add( role, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, pad );
@@ -149,7 +297,7 @@ public:
         }
         PCB_MOVE_REVIEW::SCHEMATIC_PCB_GUIDANCE pcbGuidance;
         wxString handoff;
-        if( sheet && wxGetEnv( wxS( "COPPERPATH_NATIVE_PCB_HANDOFF" ), &handoff ) )
+        if( sheet && !projectView && wxGetEnv( wxS( "COPPERPATH_NATIVE_PCB_HANDOFF" ), &handoff ) )
         {
             auto* board = new wxButton( this, wxID_ANY, handoff == wxS( "prepare" ) ? wxS( "Start PCB" ) : wxS( "Open PCB" ), wxDefaultPosition,
                                         wxDefaultSize, wxBU_EXACTFIT );
@@ -257,7 +405,7 @@ public:
             m_assignments->Hide();
         }
         layout->Add( new wxStaticLine( this ), 0, wxEXPAND | wxTOP, FromDIP( 8 ) );
-        if( aCapture )
+        if( aCapture && !projectView )
         {
             const auto recapture = aCapture;
             PCB_MOVE_REVIEW::FIND_GAP_START gapStart;
@@ -371,6 +519,12 @@ public:
                     std::move( gapStart ), std::move( aPadProperties ), projectSymbols );
             layout->Add( m_move, 1, wxEXPAND );
         }
+        else if( projectView )
+        {
+            m_sourceStatus = new wxStaticText( this, wxID_ANY, wxS( "Locating the checked schematic unit…" ) );
+            m_sourceStatus->SetName( wxS( "Saved source location" ) );
+            layout->Add( m_sourceStatus, 0, wxEXPAND | wxALL, pad );
+        }
         else
         {
             layout->Add( new wxStaticText( this, wxID_ANY, wxS( "Native inspection · read only" ) ),
@@ -402,6 +556,7 @@ public:
 
     void DocumentEdited()
     {
+        if( m_sourceCurrent ) WithdrawSourceView();
         if( m_move )
             m_move->DocumentEdited();
         ClearHighlight();
@@ -433,6 +588,7 @@ public:
 
     void DocumentChanging()
     {
+        if( m_sourceStatus && m_sourceCurrent ) WithdrawSourceView();
         m_firstPlacementView = true;
         if( m_move )
             m_move->DocumentChanging();
@@ -461,6 +617,14 @@ public:
     }
 
 private:
+    void WithdrawSourceView()
+    {
+        m_focusSavedSymbol = {};
+        m_sourceCurrent = false;
+        m_sourceStatus->SetLabelText( wxS( "This source view changed.\nCompare the pin again on the PCB." ) );
+        Layout();
+    }
+
     wxString PcbSwitchIssue( const wxString& handoff, EDA_BASE_FRAME* frame, wxString& session ) const
     {
         if( handoff.empty() ) return wxS( "Reopen the saved project in Copperpath to check its PCB." );
@@ -552,7 +716,7 @@ private:
         if( outside && !inspect )
             return;
 
-        if( m_focusSavedSymbol && !outside && m_move && m_view() )
+        if( m_focusSavedSymbol && !outside && ( m_move || m_sourceStatus ) && m_view() )
         {
             // Run once, after the named drawing has opened. Subsequent navigation belongs to the user.
             auto focus = std::move( m_focusSavedSymbol );
@@ -560,7 +724,24 @@ private:
             wxString reference;
             try { reference = focus(); }
             catch( const std::exception& ) {}
-            m_move->OpenedSavedSchematic( reference );
+            if( m_move )
+                m_move->OpenedSavedSchematic( reference );
+            else
+            {
+                m_sourceCurrent = !reference.empty();
+                m_nextSourceCheck = std::chrono::steady_clock::now() + std::chrono::seconds( 3 );
+                m_sourceStatus->SetLabelText( m_sourceCurrent ? wxS( "Located " ) + reference + wxS( " on the saved root sheet." )
+                    : wxS( "Could not verify the saved unit.\nCompare the pin again on the PCB." ) );
+                Layout();
+            }
+        }
+        if( m_sourceCurrent && std::chrono::steady_clock::now() >= m_nextSourceCheck )
+        {
+            m_nextSourceCheck = std::chrono::steady_clock::now() + std::chrono::seconds( 3 );
+            wxString session;
+            const auto* frame = dynamic_cast<EDA_BASE_FRAME*>( GetParent() );
+            if( !frame || frame->IsContentModified() || !wxGetEnv( wxS( "COPPERPATH_NATIVE_SESSION" ), &session )
+                || !ProjectSourceViewStillMatches( session, m_document ) ) WithdrawSourceView();
         }
 
         if( ( m_overlay || m_proposal ) && m_view() != m_highlightView )
@@ -730,6 +911,9 @@ private:
     std::optional<wxString>        m_lastDocument;
     wxStaticText*                  m_inspection = nullptr;
     wxStaticText*                  m_libraryScope = nullptr;
+    wxStaticText*                  m_sourceStatus = nullptr;
+    bool                           m_sourceCurrent = false;
+    std::chrono::steady_clock::time_point m_nextSourceCheck{};
     wxTextCtrl*                    m_assignments = nullptr;
     std::optional<SELECTION_FACTS> m_current;
     std::shared_ptr<KIGFX::VIEW_OVERLAY> m_overlay;
@@ -762,6 +946,8 @@ inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas
 {
     wxString document;
 
+    if( wxGetEnv( wxS( "COPPERPATH_NATIVE_PROJECT_GATE_VIEW" ), nullptr )
+        && ( aFieldCommand.empty() || !ProjectGateSourceView() ) ) return;
     if( !wxGetEnv( wxS( "COPPERPATH_NATIVE_DOCUMENT" ), &document ) || document.IsEmpty()
         || aManager.GetManagedWindow() != &aParent || aManager.GetPane( PANE_NAME ).IsOk() )
         return;

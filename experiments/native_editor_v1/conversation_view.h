@@ -34,7 +34,7 @@ public:
                              ROUTE_PLACED = 131072, SAVE_OUTPUTS = 262144, LOCATE_FINDING = 524288,
                              OPEN_GERBVIEW = 1048576, SELECT_FINDING_REFERENCE = 2097152, SELECT_GAP_PAD = 4194304,
                              COMPARE_PAD = 8388608, OPEN_PAD_SHEET = 16777216, PAD_PROPERTIES = 33554432,
-                             OPEN_POWER_SYMBOL = 67108864, CHECK_CURRENT_PCB = 134217728 };
+                             OPEN_POWER_SYMBOL = 67108864, CHECK_CURRENT_PCB = 134217728, OPEN_PROJECT_SHEET = 268435456 };
     using HANDLER = std::function<void( ID, ACTION )>;
 
     CONVERSATION_VIEW( wxWindow* aParent, HANDLER aHandler ) :
@@ -220,7 +220,7 @@ public:
         const auto position = Remember();
         auto& turn = m_turns[aId - 1];
         turn.heading->Text( aHeading );
-        ShowActions( turn, turn.mask & ~( LOCATE_PIN | CHOOSE_PIN | COMPARE_PAD | OPEN_PAD_SHEET | PAD_PROPERTIES ) );
+        ShowActions( turn, turn.mask & ~( LOCATE_PIN | CHOOSE_PIN | COMPARE_PAD | OPEN_PAD_SHEET | OPEN_PROJECT_SHEET | PAD_PROPERTIES ) );
         turn.box->InvalidateBestSize();
         Reflow( position );
     }
@@ -435,12 +435,12 @@ private:
         int      m_width = -1;
     };
 
-    inline static constexpr std::array<ACTION, 28> ACTIONS{
-        APPLY, RETRY_CIRCUIT, REVIEW_LIMITS, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN, CONTINUE_PCB, NEXT_LAYOUT, ROUTE_PLACED, SAVE_OUTPUTS, LOCATE_FINDING, SELECT_FINDING_REFERENCE, SELECT_GAP_PAD, OPEN_GERBVIEW, COMPARE_PAD, OPEN_PAD_SHEET, PAD_PROPERTIES, OPEN_POWER_SYMBOL, CHECK_CURRENT_PCB };
+    inline static constexpr std::array<ACTION, 29> ACTIONS{
+        APPLY, RETRY_CIRCUIT, REVIEW_LIMITS, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN, CONTINUE_PCB, NEXT_LAYOUT, ROUTE_PLACED, SAVE_OUTPUTS, LOCATE_FINDING, SELECT_FINDING_REFERENCE, SELECT_GAP_PAD, OPEN_GERBVIEW, COMPARE_PAD, OPEN_PAD_SHEET, PAD_PROPERTIES, OPEN_POWER_SYMBOL, CHECK_CURRENT_PCB, OPEN_PROJECT_SHEET };
     inline static constexpr std::array<const char*, ACTIONS.size()> LABELS{
         "Apply move", "Check circuit locally", "Review my limits…", "Edit request", "Save working copy…", "Discard", "Show in Finder", "Save project copy…",
         "Verify after Undo or Redo", "Review request…", "Show working folder", "Inspect selected net", "Preview circuit again",
-        "Show on schematic", "Choose a connected pin…", "Continue to PCB", "Next layout", "Preview remaining routes", "Save reviewed files…", "Show finding on board", "Select reference text", "Select start pad on F.Cu", "View Gerbers and drills", "Compare with schematic", "Show on saved schematic", "Footprint Properties…", "Show power symbol…", "Check current PCB" };
+        "Show on schematic", "Choose a connected pin…", "Continue to PCB", "Next layout", "Preview remaining routes", "Save reviewed files…", "Show finding on board", "Select reference text", "Select start pad on F.Cu", "View Gerbers and drills", "Compare with schematic", "Show on saved schematic", "Footprint Properties…", "Show power symbol…", "Check current PCB", "Open saved schematic" };
 
     struct TURN
     {
