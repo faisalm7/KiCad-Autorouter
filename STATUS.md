@@ -1,5 +1,7 @@
 # Current state
 
+**Pad inspection after a footprint edit.** KiCad recognized R1 pad 1 after its PCB value changed from 4K7 to 5K1. Copperpath lost the selection before it could show the schematic reading. The operator saved the edit separately with all 15 tracks intact. [Installed refusal](evidence/native-edited-footprint-selection-hold-001.json)
+
 **Repair a reported supply gap in the PCB editor.** The normal Mac app previewed J1 pad 1 to R1 pad 1 in 5.45 seconds. The operator applied the five front-layer segments, used Undo and Redo, and saved a separate project. Stock KiCad confirmed that all 15 prior tracks and all other connection groups were preserved. Three gaps, one silkscreen warning and two inherited schematic errors remain. [Installed repair and independent readback](evidence/native-two-contact-route-delivery-001.json)
 
 **Select the pad for a reported gap.** The installed PCB editor framed the supply connection, selected J1 pad 1 on front copper and kept the unsent message. The route check then held the proposal because KiCad named both remaining endpoints differently. **Save working copy** preserved the 15 tracks and the unrelated title. Four connections remain. [Installed selection and routing refusal](evidence/native-reported-pad-routing-001.json)

@@ -1092,6 +1092,16 @@ public:
 
     void FocusComposer() { m_request->SetFocus(); }
 
+    void OpenedSavedSchematic( const wxString& reference )
+    {
+        const auto turn = m_thread->Append( wxS( "Show component on saved schematic" ), m_context );
+        m_thread->Reply( turn, reference.empty() ? wxS( "Component could not be located" )
+                                                : reference + wxS( " on the saved schematic" ),
+                         reference.empty() ? wxS( "Return to the PCB and check the selected pad against the current saved sheet." )
+                              : wxS( "The component is highlighted in this separate working copy. Your PCB and its unsaved changes are still open." ) );
+        m_turn = turn;
+    }
+
     bool FocusReplyFromComposer()
     {
         return wxWindow::FindFocus() == m_request && m_thread->FocusActions();
@@ -1161,7 +1171,7 @@ public:
 
     void CheckDeadline()
     {
-        if( m_padReading && !m_pid && !m_padReading->heading.empty() && IsShownOnScreen()
+        if( m_padReading && !m_pid && !m_padReading->text.heading.empty() && IsShownOnScreen()
             && std::chrono::steady_clock::now() >= m_nextPadCheck )
         {
             // External edits to a saved companion do not fire the editor's OnModify.
@@ -1169,13 +1179,12 @@ public:
             m_nextPadCheck = std::chrono::steady_clock::now() + std::chrono::seconds( 3 );
             try
             {
-                const auto current = m_capture( PCB_NET_INSPECTION );
-                if( m_padReading->turn != m_turn || !current || !current->refusal.empty() || !current->selectedPad
-                    || AssistantIdentity( current->revision, "pcb.net.inspect", current->reference ) != m_padReading->identity )
-                    RetirePadReading();
+                if( !PadReadingCurrent() ) RetirePadReading();
             }
             catch( const std::exception& ) { RetirePadReading(); }
         }
+        if( m_padHandoffDeadline != std::chrono::steady_clock::time_point{} )
+            ReadPadSheetStatus();
         if( !m_privateKey.empty() && std::chrono::steady_clock::now() >= m_keyExpires )
             ForgetKey( m_privateKey );
         if( m_readbackPending && !m_pid )
@@ -1503,8 +1512,10 @@ private:
             if( action == CONVERSATION_VIEW::READ_NET && !m_inspectSelection.is_null() )
                 StartAssistant( true, m_inspectSelection );
             else if( action == CONVERSATION_VIEW::COMPARE_PAD && m_padReading && m_padReading->turn == id
-                     && m_padReading->heading.empty() && !m_projectFootprints && !m_planVisible )
+                     && m_padReading->text.heading.empty() && !m_projectFootprints && !m_planVisible )
                 StartAssistant( true, m_padReading->identity, {}, true );
+            else if( action == CONVERSATION_VIEW::OPEN_PAD_SHEET && !m_planVisible && !m_padHandoffTurn )
+                OpenPadSheet( id );
             else if( ( action == CONVERSATION_VIEW::LOCATE_PIN || action == CONVERSATION_VIEW::CHOOSE_PIN )
                      && id == m_resistorReadTurn )
                 ShowPeerPin( id, action );
@@ -3199,13 +3210,81 @@ private:
                  { "operation", operation }, { "target", revision.selection }, { "reference", reference } };
     }
 
+    bool PadReadingCurrent()
+    {
+        if( !m_padReading || m_padReading->turn != m_turn ) return false;
+        const auto current = m_capture( PCB_NET_INSPECTION );
+        return current && current->refusal.empty() && current->selectedPad
+               && AssistantIdentity( current->revision, "pcb.net.inspect", current->reference ) == m_padReading->identity;
+    }
+
+    void OpenPadSheet( CONVERSATION_VIEW::ID id )
+    {
+        namespace fs = std::filesystem;
+        if( !m_padReading || id != m_padReading->turn || m_padReading->job.empty() ) return;
+        try
+        {
+            const fs::path session( m_session.ToStdString( wxConvUTF8 ) );
+            const auto& job = m_padReading->job;
+            const auto receipt = job / "checked-result.json";
+            if( !PadReadingCurrent() || fs::canonical( receipt ) != receipt
+                || !fs::is_regular_file( fs::symlink_status( receipt ) )
+                || !DigestMatches( ReadResult( wxString::FromUTF8( receipt.string() ), 64 * 1024 ), m_padReading->hash ) )
+                throw CAPTURE_REFUSAL( "The selected pad, saved sheet or its reading changed. Compare the current pad again." );
+            const nlohmann::json ticket{ { "job", job.filename().string() }, { "receipt_sha256", m_padReading->hash } };
+            for( const auto* output : { "pad-sheet-handoff.json", "pad-sheet-handoff.ready", "pad-sheet-handoff-status.json" } )
+                if( fs::symlink_status( session / output ).type() != fs::file_type::not_found )
+                    throw CAPTURE_REFUSAL( "This PCB session already requested a saved schematic. Look for its Schematic Editor window." );
+            if( !Persist( m_session + wxS( "/pad-sheet-handoff.json" ), ticket.dump() )
+                    || !Persist( m_session + wxS( "/pad-sheet-handoff.ready" ), "open checked saved schematic" ) )
+                throw CAPTURE_REFUSAL( "The saved schematic could not be opened. Your PCB and its draft are still here." );
+            m_padHandoffTurn = id;
+            m_padHandoffDeadline = std::chrono::steady_clock::now() + std::chrono::seconds( 48 );
+            const auto& t = m_padReading->text;
+            m_thread->Reply( id, t.heading, t.body + wxS( "\n\nOpening the saved schematic in a separate editor…" ), t.details );
+        }
+        catch( const std::exception& reason )
+        {
+            RetirePadReading();
+            ShowEntryNotice( wxString::FromUTF8( reason.what() ) );
+        }
+    }
+
+    void ReadPadSheetStatus()
+    {
+        namespace fs = std::filesystem;
+        wxString message;
+        const auto path = fs::path( m_session.ToStdString( wxConvUTF8 ) ) / "pad-sheet-handoff-status.json";
+        try
+        {
+            const auto type = fs::symlink_status( path ).type();
+            if( type == fs::file_type::not_found && std::chrono::steady_clock::now() < m_padHandoffDeadline ) return;
+            if( type == fs::file_type::regular && fs::canonical( path ) == path )
+            {
+                const auto outcome = nlohmann::json::parse( ReadResult( wxString::FromUTF8( path.string() ), 2048 ) );
+                if( outcome.at( "status" ) == "opened" )
+                    message = wxS( "The saved working copy is open in Schematic Editor. You can continue on this PCB." );
+                else if( outcome.at( "status" ) == "refused" )
+                    message = wxString::FromUTF8( outcome.at( "message" ).get<std::string>() ).Left( 320 );
+            }
+        }
+        catch( const std::exception& ) {}
+        m_padHandoffDeadline = {};
+        if( m_padReading && m_padReading->turn == m_padHandoffTurn && m_turn == m_padHandoffTurn )
+        {
+            const auto& t = m_padReading->text;
+            if( message.empty() ) message = wxS( "Opening could not be confirmed. Your PCB is still open. Use Choose a design to inspect a saved schematic." );
+            m_thread->Reply( m_turn, t.heading, t.body + wxS( "\n\n" ) + message, t.details );
+        }
+    }
+
     void RetirePadReading()
     {
         if( !m_padReading ) return;
-        if( m_padReading->heading.empty() )
+        if( m_padReading->text.heading.empty() )
             m_thread->RemoveAction( m_padReading->turn, CONVERSATION_VIEW::COMPARE_PAD );
         else
-            m_thread->MarkEarlierReading( m_padReading->turn, wxS( "Earlier · " ) + m_padReading->heading );
+            m_thread->MarkEarlierReading( m_padReading->turn, wxS( "Earlier · " ) + m_padReading->text.heading );
         m_padReading.reset();
     }
 
@@ -3633,9 +3712,11 @@ private:
             const auto reading = CheckedPadComparison( fresh, value.at( "pad_comparison" ) );
             m_gate.Invalidate();
             m_phase.clear();
-            m_padReading = PAD_READING{ m_turn, dispatched.at( "identity" ), reading.heading };
+            m_padReading = PAD_READING{ m_turn, dispatched.at( "identity" ), reading,
+                                        std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), hash };
             m_nextPadCheck = std::chrono::steady_clock::now() + std::chrono::seconds( 3 );
-            m_thread->Reply( m_turn, reading.heading, reading.body, reading.details );
+            m_thread->Reply( m_turn, reading.heading, reading.body, reading.details,
+                             m_padHandoffTurn ? 0 : CONVERSATION_VIEW::OPEN_PAD_SHEET );
             UpdateComposer();
             return;
         }
@@ -4097,10 +4178,14 @@ private:
     {
         CONVERSATION_VIEW::ID turn;
         nlohmann::json identity;
-        wxString heading;
+        PAD_COMPARISON_TEXT text;
+        std::filesystem::path job{};
+        std::string hash{};
     };
     std::optional<PAD_READING> m_padReading;
     std::chrono::steady_clock::time_point m_nextPadCheck{};
+    CONVERSATION_VIEW::ID m_padHandoffTurn = 0;
+    std::chrono::steady_clock::time_point m_padHandoffDeadline{};
     CONVERSATION_VIEW::ID m_refusalTurn = 0;
     CONVERSATION_VIEW::ID m_resistorReadTurn = 0;
     CONVERSATION_VIEW::ID m_resistorFollowupTurn = 0;

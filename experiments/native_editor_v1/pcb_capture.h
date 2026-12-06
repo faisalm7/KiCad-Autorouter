@@ -101,6 +101,71 @@ inline bool OrdinaryThroughVia( const PCB_VIA& via )
            && stack.BackPostMachining() == PADSTACK::POST_MACHINING_PROPS{};
 }
 
+// A footprint Properties commit can leave the pad UUID indexed to the Undo
+// image. Its parent chain also names this board. Read only the pad actually
+// held by a board-owned footprint; never resolve, repair or dereference the
+// displaced index entry. Routing and editing still require their native index.
+inline bool ReadablePcbPad( const BOARD& board, const PAD& pad, bool verifyIdentity )
+{
+    constexpr size_t limit = 8192;
+    const auto* owner = dynamic_cast<const FOOTPRINT*>( pad.GetParent() );
+    if( !owner || owner->GetParent() != &board || owner->m_Uuid == niluuid || pad.m_Uuid == niluuid
+        || owner->m_Uuid == pad.m_Uuid || owner->m_Uuid == board.m_Uuid || pad.m_Uuid == board.m_Uuid )
+        return false;
+    const auto& index = board.GetItemByIdCache();
+    const auto parent = index.find( owner->m_Uuid );
+    if( parent == index.end() || parent->second != owner )
+        return false;
+    const auto indexed = index.find( pad.m_Uuid );
+    const BOARD_ITEM* cached = indexed == index.end() ? nullptr : indexed->second;
+    const bool inspectOwners = verifyIdentity || cached != &pad;
+    if( inspectOwners && ( !board.Generators().empty() || board.Footprints().size() > limit
+                           || owner->Pads().size() > limit || board.GetNetCount() > limit ) )
+        return false;
+
+    const auto owns = []( const auto& members, const auto& selected ){
+        bool found = false;
+        for( const auto* member : members )
+        {
+            if( !member ) return false;
+            if( member->m_Uuid == selected.m_Uuid )
+            {
+                if( found || member != &selected ) return false;
+                found = true;
+            }
+        }
+        return found;
+    };
+    if( !owns( board.Footprints(), *owner ) || !owns( owner->Pads(), pad ) )
+        return false;
+    if( !inspectOwners )
+        return true; // Ordinary display refresh only reads the selected object's own fields.
+
+    // A cache mismatch or an explicit inspection must bind both UUIDs
+    // uniquely across live owners. RunOnChildren omits nets and generators.
+    size_t visited = 0;
+    struct UNVERIFIED {};
+    const auto check = [&]( const BOARD_ITEM* item ){
+        if( ++visited > limit || !item
+            || ( item->m_Uuid == pad.m_Uuid && item != &pad )
+            || ( item->m_Uuid == owner->m_Uuid && item != owner )
+            || ( cached != &pad && cached == item ) )
+            throw UNVERIFIED{};
+    };
+    try
+    {
+        check( &board );
+        for( const auto* net : board.GetNetInfo() )
+            check( net );
+        board.RunOnChildren( check, RECURSE_MODE::RECURSE );
+    }
+    catch( const UNVERIFIED& )
+    {
+        return false;
+    }
+    return true;
+}
+
 inline std::optional<SELECTION_FACTS> ReadPcbSelection( PCB_EDIT_FRAME& aFrame,
         const wxString& aPreparedDocument, wxString& aDocument )
 {
@@ -112,7 +177,11 @@ inline std::optional<SELECTION_FACTS> ReadPcbSelection( PCB_EDIT_FRAME& aFrame,
         return std::nullopt;
 
     auto* item = dynamic_cast<BOARD_ITEM*>( *selector->GetSelection().begin() );
-    if( !item || item->GetBoard() != board || board->GetCachedItemById( item->m_Uuid ) != item )
+    if( !item || item->GetBoard() != board )
+        return std::nullopt;
+    const auto* selectedPad = dynamic_cast<const PAD*>( item );
+    if( selectedPad ? !ReadablePcbPad( *board, *selectedPad, false )
+                    : board->GetCachedItemById( item->m_Uuid ) != item )
         return std::nullopt;
 
     const bool referenceTask = IsPcbReferenceTask() && aDocument == aPreparedDocument;

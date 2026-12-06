@@ -729,6 +729,53 @@ inline bool FocusSchematicPeerPin( SCH_EDIT_FRAME& frame, const SCHEMATIC_PEER_P
            && frame.IsContentModified() == modified && Selection( frame ) == selection;
 }
 
+// Only a fresh working copy opened from a checked PCB reading receives this dossier.
+inline wxString FocusSavedSchematicSymbol( SCH_EDIT_FRAME& frame )
+{
+    using namespace SCHEMATIC_INDICATOR_DETAIL;
+    namespace fs = std::filesystem;
+    const auto root = Root( frame );
+    wxString session, expected;
+    if( !frame.GetCanvas() || frame.IsContentModified() || !Selection( frame ).empty()
+        || !wxGetEnv( wxS( "COPPERPATH_NATIVE_SESSION" ), &session )
+        || !wxGetEnv( wxS( "COPPERPATH_NATIVE_SAVED_SYMBOL_FOCUS_SHA256" ), &expected )
+        || !SavedProjectStillMatches( session, root.document ) ) return {};
+    const auto dossier = fs::path( session.ToStdString( wxConvUTF8 ) ) / "saved-symbol-focus.json";
+    if( fs::canonical( dossier ) != dossier || !fs::is_regular_file( fs::symlink_status( dossier ) ) ) return {};
+    const auto bytes = ReadResult( wxString::FromUTF8( dossier.string() ), 2048 );
+    if( !DigestMatches( bytes, expected.ToStdString() ) ) return {};
+    const auto target = json::parse( bytes );
+    const fs::path sheet( root.document.ToStdString( wxConvUTF8 ) );
+    if( !target.is_object() || target.size() != 7 || target.at( "sheet" ) != sheet.filename().string()
+        || target.at( "root_uuid" ) != root.sheet->m_Uuid.AsStdString()
+        || !CanonicalPcbId( target.at( "symbol_uuid" ).get<std::string>() )
+        || !DigestMatches( ReadResult( root.document, 512 * 1024 ), target.at( "sheet_sha256" ).get<std::string>() ) )
+        return {};
+    const auto& path = frame.GetCurrentSheet();
+    const auto& ref = target.at( "reference" ).get_ref<const std::string&>();
+    const auto& symbolId = target.at( "symbol_uuid" ).get_ref<const std::string&>();
+    const auto& value = target.at( "value" ).get_ref<const std::string&>();
+    const auto& library = target.at( "lib_id" ).get_ref<const std::string&>();
+    SCH_SYMBOL* found = nullptr;
+    for( SCH_ITEM* item : root.screen->Items().OfType( SCH_SYMBOL_T ) )
+    {
+        auto* symbol = static_cast<SCH_SYMBOL*>( item );
+        const bool sameRef = symbol->GetRef( &path, false ).ToStdString( wxConvUTF8 ) == ref;
+        const bool sameId = symbol->m_Uuid.AsStdString() == symbolId;
+        if( !sameRef && !sameId ) continue;
+        if( found || !sameRef || !sameId
+            || symbol->GetValue( false, &path, false ).ToStdString( wxConvUTF8 ) != value
+            || symbol->GetLibId().Format().wx_str().ToStdString( wxConvUTF8 ) != library ) return {};
+        found = symbol;
+    }
+    if( !found ) return {};
+    frame.FocusOnItem( found, true );
+    frame.GetCanvas()->Refresh();
+    return found->IsBrightened() && frame.GetCurrentSheet().LastScreen() == root.screen
+           && !frame.IsContentModified() && Selection( frame ).empty()
+           ? found->GetRef( &path, false ) : wxString();
+}
+
 inline wxString SaveSchematicIndicatorProjectCopy( SCH_EDIT_FRAME& frame, const PCB_CAPTURE& applied,
         const std::string& after, const std::function<bool()>& stillCurrent )
 {

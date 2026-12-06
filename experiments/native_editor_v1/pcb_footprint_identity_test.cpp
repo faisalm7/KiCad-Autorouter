@@ -90,3 +90,85 @@ BOOST_AUTO_TEST_CASE( AnOutlineCannotShareAnIdentityWithANewFootprintPad )
         BOOST_CHECK_EQUAL( allOwners, !collide );
     }
 }
+
+namespace
+{
+PAD& AddReadbackPad( BOARD& board, const wxString& reference, const KIID* id = nullptr )
+{
+    auto footprint = std::make_unique<FOOTPRINT>( &board );
+    footprint->SetReference( reference );
+    footprint->SetValue( wxS( "4K7" ) );
+    auto pad = std::make_unique<PAD>( footprint.get() );
+    pad->SetNumber( wxS( "1" ) );
+    if( id ) pad->SetUuid( *id );
+    PAD& result = *pad;
+    footprint->Add( pad.release(), ADD_MODE::BULK_APPEND );
+    board.Add( footprint.release(), ADD_MODE::BULK_APPEND, true );
+    return result;
+}
+}
+
+BOOST_AUTO_TEST_CASE( ReadOnlyPadSelectionFollowsAttachedOwnerAfterFootprintUndoImage )
+{
+    using namespace COPPERPATH_NATIVE;
+    BOARD board;
+    PAD& pad = AddReadbackPad( board, wxS( "R1" ) );
+    FOOTPRINT* owner = pad.GetParentFootprint();
+    BOOST_REQUIRE( FootprintIndexMatches( board, *owner ) );
+    BOOST_REQUIRE( ReadablePcbPad( board, pad, false ) && ReadablePcbPad( board, pad, true ) );
+
+    std::unique_ptr<EDA_ITEM> undo( BOARD_COMMIT::MakeImage( owner ) );
+    auto* image = dynamic_cast<FOOTPRINT*>( undo.get() );
+    BOOST_REQUIRE( image && image != owner && image->m_Uuid == owner->m_Uuid );
+    BOOST_REQUIRE_EQUAL( image->Pads().size(), 1U );
+    const PAD& detached = *image->Pads().front();
+    BOOST_REQUIRE( &detached != &pad && detached.m_Uuid == pad.m_Uuid && detached.GetBoard() == &board );
+    BOOST_REQUIRE( board.GetCachedItemById( pad.m_Uuid ) == &detached );
+    owner->SetValue( wxS( "5K1" ) );
+    BOOST_REQUIRE( owner->GetValue() == wxS( "5K1" ) && image->GetValue() == wxS( "4K7" ) );
+    const auto index = board.GetItemByIdCache();
+    const int timestamp = board.GetTimeStamp();
+    for( bool verifyIdentity : { false, true } )
+    {
+        BOOST_CHECK( ReadablePcbPad( board, pad, verifyIdentity ) );
+        BOOST_CHECK( !ReadablePcbPad( board, detached, verifyIdentity ) );
+    }
+    BOOST_CHECK( board.GetItemByIdCache() == index );
+    BOOST_CHECK_EQUAL( board.GetTimeStamp(), timestamp );
+    BOOST_CHECK( !FootprintIndexMatches( board, *owner ) );
+
+    undo.reset(); // Destruction also leaves a valid live pad without an index entry.
+    BOOST_REQUIRE( !board.GetItemByIdCache().contains( pad.m_Uuid ) );
+    BOOST_CHECK( ReadablePcbPad( board, pad, true ) );
+    BOOST_CHECK( !board.GetItemByIdCache().contains( pad.m_Uuid ) );
+
+    std::unique_ptr<EDA_ITEM> padImage( BOARD_COMMIT::MakeImage( &pad ) );
+    auto* loose = dynamic_cast<PAD*>( padImage.get() );
+    BOOST_REQUIRE( loose && loose->GetParent() == owner && loose->m_Uuid == pad.m_Uuid );
+    board.CacheItemById( loose ); // Even an indexed clone naming the live footprint is still detached.
+    BOOST_CHECK( !ReadablePcbPad( board, *loose, false ) );
+    BOOST_CHECK( !ReadablePcbPad( board, *loose, true ) );
+    BOOST_CHECK( ReadablePcbPad( board, pad, true ) );
+    BOOST_CHECK( board.GetCachedItemById( pad.m_Uuid ) == loose );
+}
+
+BOOST_AUTO_TEST_CASE( ReadOnlyPadSelectionRejectsAmbiguousLiveIdentity )
+{
+    using namespace COPPERPATH_NATIVE;
+    BOARD board;
+    PAD& first = AddReadbackPad( board, wxS( "R1" ) );
+    PAD& second = AddReadbackPad( board, wxS( "R2" ), &first.m_Uuid );
+    BOOST_REQUIRE( board.GetCachedItemById( first.m_Uuid ) == &second );
+    BOOST_CHECK( !ReadablePcbPad( board, first, false ) );
+    BOOST_CHECK( !ReadablePcbPad( board, first, true ) );
+    BOOST_CHECK( !ReadablePcbPad( board, second, true ) );
+
+    second.SetUuid( KIID() );
+    BOOST_REQUIRE( ReadablePcbPad( board, first, true ) );
+    auto outline = std::make_unique<PCB_SHAPE>( &board, SHAPE_T::RECTANGLE );
+    outline->SetLayer( Edge_Cuts );
+    outline->SetUuid( first.GetParentFootprint()->m_Uuid );
+    board.Add( outline.release(), ADD_MODE::BULK_APPEND, true );
+    BOOST_CHECK( !ReadablePcbPad( board, first, false ) );
+    BOOST_CHECK( !ReadablePcbPad( board, first, true ) );
+}

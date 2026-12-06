@@ -100,6 +100,7 @@ public:
                  std::function<void()> aSaveCopy, PCB_MOVE_REVIEW::ROUTE_APPLY aRouteApply, ROUTE_DRAW aRouteDraw,
                  PCB_MOVE_REVIEW::CIRCUIT_APPLY aCircuitApply, CIRCUIT_DRAW aCircuitDraw,
                  PCB_MOVE_REVIEW::CIRCUIT_SAVE aCircuitSave, PCB_MOVE_REVIEW::FOCUS_PIN aFocusPin,
+                 std::function<wxString()> aFocusSavedSymbol,
                  PCB_MOVE_REVIEW::TRANSFER_APPLY aTransferApply, TRANSFER_DRAW aTransferDraw,
                  PCB_MOVE_REVIEW::SELECT_FINDING_REFERENCE aSelectFindingReference = {},
                  PCB_MOVE_REVIEW::FIND_GAP_START aFindGapStart = {} ) :
@@ -115,6 +116,8 @@ public:
         wxBoxSizer* layout = new wxBoxSizer( wxVERTICAL );
         const int pad = FromDIP( 12 );
         const bool sheet = !aFieldCommand.IsEmpty();
+        const bool savedSymbol = sheet && wxGetEnv( wxS( "COPPERPATH_NATIVE_SAVED_SYMBOL_FOCUS_SHA256" ), nullptr );
+        if( savedSymbol ) m_focusSavedSymbol = std::move( aFocusSavedSymbol );
         // The launch record selects the presentation. Capture and the worker verify its contents independently.
         const bool projectFootprints = !sheet && wxGetEnv( wxS( "COPPERPATH_NATIVE_FOOTPRINT_PACKAGE_SHA256" ), nullptr );
         auto* header = new wxBoxSizer( wxHORIZONTAL );
@@ -122,7 +125,8 @@ public:
                                       wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END );
         m_project->SetFont( m_project->GetFont().Bold() );
         header->Add( m_project, 1, wxALIGN_CENTER_VERTICAL );
-        auto* role = new wxStaticText( this, wxID_ANY, sheet ? wxS( "Schematic" ) : wxS( "PCB" ) );
+        auto* role = new wxStaticText( this, wxID_ANY, savedSymbol ? wxS( "Saved sheet copy" )
+                                                : sheet ? wxS( "Schematic" ) : wxS( "PCB" ) );
         role->SetFont( role->GetFont().Smaller() );
         header->Add( role, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, pad );
         if( !sheet && !projectFootprints && aTransferApply )
@@ -523,6 +527,17 @@ private:
         if( outside && !inspect )
             return;
 
+        if( m_focusSavedSymbol && !outside && m_move && m_view() )
+        {
+            // Run once, after the named drawing has opened. Subsequent navigation belongs to the user.
+            auto focus = std::move( m_focusSavedSymbol );
+            m_focusSavedSymbol = {};
+            wxString reference;
+            try { reference = focus(); }
+            catch( const std::exception& ) {}
+            m_move->OpenedSavedSchematic( reference );
+        }
+
         if( ( m_overlay || m_proposal ) && m_view() != m_highlightView )
             ViewChanging();
 
@@ -693,6 +708,7 @@ private:
     std::shared_ptr<KIGFX::VIEW_OVERLAY> m_proposal;
     std::optional<BOX2I>           m_footprintBounds;
     bool                           m_firstPlacementView = true;
+    std::function<wxString()>      m_focusSavedSymbol;
     KIGFX::VIEW*                   m_highlightView = nullptr;
 };
 
@@ -710,7 +726,8 @@ inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas
                     std::function<void()> aSaveCopy = {}, PCB_MOVE_REVIEW::ROUTE_APPLY aRouteApply = {},
                     EDITOR_PANE::ROUTE_DRAW aRouteDraw = {}, PCB_MOVE_REVIEW::CIRCUIT_APPLY aCircuitApply = {},
                     EDITOR_PANE::CIRCUIT_DRAW aCircuitDraw = {}, PCB_MOVE_REVIEW::CIRCUIT_SAVE aCircuitSave = {},
-                    PCB_MOVE_REVIEW::FOCUS_PIN aFocusPin = {}, PCB_MOVE_REVIEW::TRANSFER_APPLY aTransferApply = {},
+                    PCB_MOVE_REVIEW::FOCUS_PIN aFocusPin = {}, std::function<wxString()> aFocusSavedSymbol = {},
+                    PCB_MOVE_REVIEW::TRANSFER_APPLY aTransferApply = {},
                     EDITOR_PANE::TRANSFER_DRAW aTransferDraw = {},
                     PCB_MOVE_REVIEW::SELECT_FINDING_REFERENCE aSelectFindingReference = {},
                     PCB_MOVE_REVIEW::FIND_GAP_START aFindGapStart = {} )
@@ -725,7 +742,7 @@ inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas
                                   std::move( aCapture ), std::move( aApply ), aFieldCommand,
                                   aInspectOtherBoards, std::move( aSaveCopy ), std::move( aRouteApply ),
                                   std::move( aRouteDraw ), std::move( aCircuitApply ), std::move( aCircuitDraw ),
-                                  std::move( aCircuitSave ), std::move( aFocusPin ),
+                                  std::move( aCircuitSave ), std::move( aFocusPin ), std::move( aFocusSavedSymbol ),
                                   std::move( aTransferApply ), std::move( aTransferDraw ),
                                   std::move( aSelectFindingReference ), std::move( aFindGapStart ) );
     wxAuiPaneInfo info;

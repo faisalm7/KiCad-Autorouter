@@ -1,0 +1,19 @@
+{
+  "board": "3b83eb12041b5e994c51b2357c688b71967f8ad4b0623afd7090d1029ae8c673",
+  "installation": "d570e54f08840bb095133d20a1503aa94bf9327d7af9f3c05c131dbc053de852",
+  "model_calls": 0,
+  "native_comparison_requests": 0,
+  "native_pad": "R1 pad 1, VDD",
+  "observed": "Native Pad Properties opened for pad 1 with the pointer over blank board space. The adjacent Copperpath pane still requested a selection.",
+  "receipts": {
+    "explicit-selection-check.json": "0bf4af22c6da994a1e5519fbd563f9aa3678e3c65c915bf8d961362bef4dc33a",
+    "held-copy.json": "6d2e2a50548fb3819fa09985b1913f9a9562216d375b2da17b508c14f02fa505",
+    "installed-refusal.json": "52566a88c2c83f05c8b76d076b412de15b7527fef4d658c4e9a835af1937c3ba",
+    "sensor-closed.json": "28663c6e9a27982d37f6a55519b51f31afb32002a72cfdc4d9cb7fb6ddd86739"
+  },
+  "recovery": "File > Save a Copy retained the R1 value change from 4K7 to 5K1 with the original field UUID. All other board objects and the four companions matched the original.",
+  "separate_copy": "e7dccfd9ba2cb49f761717de119ca4bf1d2b6072b51c215e267b649fc00fdb61",
+  "source": "44b679c0d22e8733d007c56b8c49966d8328696e",
+  "status": "held before stock schematic comparison",
+  "unchanged_copper": 15
+}

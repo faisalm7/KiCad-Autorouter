@@ -133,7 +133,7 @@
 +        std::move( applyCopperpathRoute ), [this]( KIGFX::VIEW& view, const COPPERPATH_NATIVE::ROUTE& route,
 +                                                   const COPPERPATH_NATIVE::CHECKED_PCB* checked ){
 +            return COPPERPATH_NATIVE::DrawPcbRoute( view, route, checked, this );
-+        }, {}, {}, {}, {},
++        }, {}, {}, {}, {}, {},
 +        std::move( applyCopperpathFootprints ), COPPERPATH_NATIVE::DrawPcbFootprintTransfer,
 +        std::move( selectFindingReference ), std::move( findGapStart ) );
 +
@@ -319,7 +319,7 @@
 +        },
 +        [this]( const COPPERPATH_NATIVE::SCHEMATIC_PEER_PIN& pin ){
 +            return !m_schematicSetupDialog && COPPERPATH_NATIVE::FocusSchematicPeerPin( *this, pin );
-+        } );
++        }, [this]{ return m_schematicSetupDialog ? wxString() : COPPERPATH_NATIVE::FocusSavedSchematicSymbol( *this ); } );
 +
      RestoreAuiLayout();
 +    COPPERPATH_NATIVE::ShowNewConversation( m_auimgr, m_perspective );

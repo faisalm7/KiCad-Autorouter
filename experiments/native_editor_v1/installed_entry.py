@@ -6,10 +6,14 @@ from itertools import islice
 import json
 import os
 from pathlib import Path
+import pwd
 import re
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
+from typing import Callable, NamedTuple
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -202,7 +206,7 @@ def profile(session,role):
     return support
 
 
-def sandbox_command(document, role, socket, denied=(), source_folder=None):
+def sandbox_command(document, role, socket, denied=(), source_folder=None, *, parent_session=None):
     argv=['/usr/bin/sandbox-exec','-D','CHANNEL='+str(socket),'-D','APP='+str(APP)]
     policy='(version 1)(allow default)(deny network*)(deny file-write* (subpath (param "APP")))'+channel.SOCKET_RULE
     if role=='pcbnew':
@@ -212,6 +216,9 @@ def sandbox_command(document, role, socket, denied=(), source_folder=None):
     if source_folder:
         argv.extend(['-D', 'ORIGINAL='+str(source_folder)])
         policy+='(deny file-write* (subpath (param "ORIGINAL")))'
+    if parent_session is not None:
+        argv.extend(['-D', 'PCB_SESSION='+str(parent_session)])
+        policy+='(deny file-write* (subpath (param "PCB_SESSION")))'
     for i,root in enumerate(denied):
         argv.extend(['-D','DEV'+str(i)+'='+str(root)])
         policy+='(deny file-read* (subpath (param "DEV'+str(i)+'")))'
@@ -395,7 +402,229 @@ def continue_saved_copy(ticket):
     open_reviewed_board(sheet,source,data)
 
 
-def start(selection=None, *, blank=False, controlled_replies=None, trial_readback=False, expected_source=None, continued=None, origin=None):
+class _PcbChannel(channel.NativeJobChannel):
+    """Retain only the last result authenticated by this editor's live validation channel."""
+    checked = None
+
+    def _run(self, job, directory_fd, editor, conn, credential=None):
+        self.checked = None
+        code, status = super()._run(job, directory_fd, editor, conn, credential)
+        if code == 0 and re.fullmatch(rb'checked [0-9a-f]{64}\n', status):
+            info = os.fstat(directory_fd)
+            self.checked = (job.name, status[8:-1].decode('ascii'), (info.st_dev, info.st_ino))
+        return code, status
+
+
+def _pcb_locks(board):
+    """Only this supervised PCB's two initially absent lock files may be present."""
+    owner = pwd.getpwuid(os.getuid()).pw_name
+    host = socket.gethostname()
+    identities = []
+    for suffix in ('.kicad_pcb', '.kicad_pro', '.kicad_sch', '.brd', '.sch', '.pro', '.kicad_dru', '.kicad_prl'):
+        path = board.with_name('~' + board.with_suffix(suffix).name + '.lck')
+        if suffix not in ('.kicad_pcb', '.kicad_pro'):
+            if os.path.lexists(path):
+                raise ValueError('Another editor lock is present. Close the other editor first.')
+            continue
+        before = path.lstat()
+        raw = provenance.read_bytes(path, 1024)
+        data = json.loads(raw, object_pairs_hook=provenance._strict_object)
+        identity = provenance._identity(before)
+        if (identity != provenance._identity(path.lstat()) or before.st_uid != os.getuid()
+                or type(data) is not dict or set(data) != {'hostname','username'}
+                or data['username'] != owner or data['hostname'] not in (host, host.split('.')[0])):
+            raise ValueError('The saved PCB locks could not be matched to this editor.')
+        identities.append(identity)
+    return tuple(identities)
+
+
+def _private_record(path, limit):
+    raw = _owned_bytes(path, limit)
+    return raw, json.loads(raw, object_pairs_hook=provenance._strict_object)
+
+
+def _owned_bytes(path, limit):
+    provenance.canonical(path)
+    identity = provenance._identity(path.lstat())
+    raw = channel.owned_bytes(path, limit)
+    if provenance._identity(path.lstat()) != identity:
+        raise ValueError('A checked file changed while opening the saved schematic.')
+    return raw
+
+
+class _PadSheet(NamedTuple):
+    focus: dict
+    recheck: Callable[[], None]
+    started: Callable[[str], None]
+    parent: Path
+
+
+def _same_staged_project(directory, source):
+    channel.private(directory)
+    with os.scandir(directory) as entries:
+        names = {item.name for item in islice(entries, len(source) + 1)}
+    return names == source.keys() and all(_owned_bytes(directory/name, worker.MAX_INPUT) == raw
+                                          for name, raw in source.items())
+
+
+def _pad_sheet_focus(session, board, source, checked, *, integrity_only=False):
+    """Project one authenticated local comparison onto the original saved root and symbol."""
+    from experiments.native_editor_v1 import assistant_job as assistant, schematic_check_worker as schematic
+
+    for directory in (session.parent, session, session/'native-jobs', session/channel.DISPATCHES):
+        channel.private(directory)
+    if _owned_bytes(session/'pad-sheet-handoff.ready', 32) != b'open checked saved schematic':
+        raise ValueError('The saved schematic opening request is incomplete.')
+    _, ticket = _private_record(session/'pad-sheet-handoff.json', 256)
+    if (checked is None or type(ticket) is not dict or ticket != dict(job=checked[0], receipt_sha256=checked[1])
+            or not re.fullmatch('[0-9a-f]{32}', checked[0]) or not re.fullmatch('[0-9a-f]{64}', checked[1])):
+        raise ValueError('This comparison is no longer the current checked result.')
+    job = session/'native-jobs'/checked[0]
+    staged = job/'native/source'
+    for directory in (job, staged.parent, staged):
+        channel.private(directory)
+    info = job.stat()
+    if ((info.st_dev, info.st_ino) != checked[2] or os.path.lexists(job/'cancel')
+            or _owned_bytes(session/channel.DISPATCHES/job.name, 2) != b'1\n'):
+        raise ValueError('This comparison was cancelled or its checked job changed.')
+    _, record = _private_record(session/'session.json', 8192)
+    pins = worker.source_pins(source)
+    expected = dict(schema=worker.SESSION, editor='pcbnew', document=str(board), session=session.name, saved_sha256=pins)
+    if record != expected:
+        raise ValueError('The comparison needs its original saved PCB session.')
+    sheet = board.with_suffix('.kicad_sch')
+    if (worker.source_files(board) != source or os.path.lexists(board.with_suffix('.brd'))
+            or os.path.lexists(board.parent/'design-block-lib-table') or os.path.lexists(board.with_suffix('.kicad_dru'))):
+        raise ValueError('The saved project or its file set changed.')
+    if not _same_staged_project(staged, source):
+        raise ValueError('The saved project used by the electrical checks changed.')
+    result_raw, result = _private_record(job/'checked-result.json', 64*1024)
+    request_raw, request = _private_record(job/'request.json', assistant.MAX_JOB)
+    snapshot = _owned_bytes(job/'snapshot.kicad_pcb', worker.MAX_INPUT)
+    fields = {'schema','phase','provider','metrics','request_sha256','snapshot_sha256','pad_comparison',
+              'inspected_netlist_sha256','inspected_erc_sha256'}
+    if (worker.digest(result_raw) != checked[1] or type(result) is not dict or set(result) != fields
+            or result['schema'] != assistant.RESULT or result['phase'] != 'inspect' or result['provider'] != 'local'
+            or json.dumps(result['metrics'], sort_keys=True) != json.dumps(
+                dict(request_count=0, cost_nano_usd=0, transport='local'), sort_keys=True)
+            or result['request_sha256'] != worker.digest(request_raw) or result['snapshot_sha256'] != worker.digest(snapshot)):
+        raise ValueError('The comparison receipt, local request or captured PCB changed.')
+    if (type(request) is not dict or set(request) != {'schema','phase','previous','preparation','message','identity'}
+            or request['schema'] != assistant.SCHEMA or request['phase'] != 'inspect'
+            or request['message'] != 'Compare the selected pad with the saved schematic'
+            or request['previous'] is not None or request['preparation'] is not None):
+        raise ValueError('Only a checked, local comparison of the selected pad can open this sheet.')
+    identity = request['identity']
+    if (type(identity) is not dict or set(identity) != {'document','instance','revision_sha256','saved_sha256',
+                                                        'operation','target','reference'}
+            or identity['operation'] != 'pcb.net.inspect' or identity['document'] != str(board)
+            or type(identity['instance']) is not str or not re.fullmatch(re.escape(str(board)) + r'@[1-9][0-9]{0,19}', identity['instance'])
+            or identity['saved_sha256'] != pins or identity['revision_sha256'] != result['snapshot_sha256']):
+        raise ValueError('The selected pad comparison belongs to a different PCB or revision.')
+    netlist = _owned_bytes(job/'native/source-netlist.net', schematic.OUTPUT_LIMIT)
+    erc_raw = _owned_bytes(job/'native/source-erc.json', schematic.OUTPUT_LIMIT)
+    if (worker.digest(netlist) != result['inspected_netlist_sha256']
+            or worker.digest(erc_raw) != result['inspected_erc_sha256']):
+        raise ValueError('The checked netlist or electrical findings changed.')
+    if integrity_only:
+        # The projection below was derived once for this exact in-memory authenticated job/hash.
+        return
+    sheet_raw = source[sheet.name]
+    instances, parts, _ = transfer.sheet_parts(sheet_raw, sheet)
+    observations = transfer.observations(netlist, staged/sheet.name, parts, instances)
+    comparison = transfer.compare_selected_pad(transfer.sx.parse(snapshot.decode()), observations,
+                                               identity['target'], identity['reference'])
+    sheet_tree = transfer.sx.parse(sheet_raw.decode())
+    root = transfer.single(sheet_tree, 'uuid')
+    erc = schematic.field.read_erc(staged/sheet.name, erc_raw, '/' + root)
+    schematic._complete_erc(erc)
+    counts, findings = schematic.describe_erc(erc)
+    comparison.update(schema='copperpath.pad-schematic/1', errors=counts['error'], warnings=counts['warning'],
+                      exclusions=counts['exclusion'], disabled_erc=[r['key'] for r in erc['ignored_checks']],
+                      erc_details=findings['details'])
+    ref = comparison['reference']
+    part = parts[ref]
+    symbol = comparison['symbol_path'][1:]
+    placed = [s for s in transfer.sx.children(sheet_tree, 'symbol') if transfer.single(s, 'uuid') == symbol]
+    properties = transfer.fields._properties(placed[0]) if len(placed) == 1 else {}
+    if (json.dumps(comparison, sort_keys=True) != json.dumps(result['pad_comparison'], sort_keys=True)
+            or part['units'][1]['uuid'] != symbol or len(part['units']) != 1 or part['ids']
+            or properties.get('Reference') != ref or properties.get('Value') != comparison['schematic']['value']
+            or transfer.single(placed[0], 'lib_id') != part['lib_id']
+            or any(str(uuid.UUID(value)) != value or uuid.UUID(value).int == 0 for value in (root,symbol))
+            or root == symbol or comparison['sheet'] != sheet.name):
+        raise ValueError('The selected pad and saved schematic symbol no longer have the same checked identities.')
+    return dict(sheet=sheet.name, sheet_sha256=pins[sheet.name], root_uuid=root, symbol_uuid=symbol,
+                reference=ref, value=comparison['schematic']['value'], lib_id=part['lib_id'])
+
+
+def _pcb_sheet_listener(session, board, source, proc, link, opening):
+    """Listen in the owning PCB supervisor, and start at most one separately supervised window."""
+    if proc.poll() is not None:
+        return None
+    owner = channel.process_info(proc.pid)
+    directory = session.stat()
+    locks = None
+    requested = False
+
+    def current(checked, *, integrity_only=False):
+        if (proc.poll() is not None or owner[0] != os.getpid() or channel.process_info(proc.pid) != owner
+                or not os.path.samestat(directory, session.stat()) or session.parent != state_root()/'sessions'
+                or not re.fullmatch('[0-9a-f]{32}', session.name) or os.path.lexists(session/'closed.json')
+                or _private_record(session/'opening.json', 4096)[1] != opening):
+            raise ValueError('The original PCB editor session is no longer open.')
+        if locks is None or _pcb_locks(board) != locks:
+            raise ValueError('The original PCB editor locks changed.')
+        if link.checked != checked:
+            raise ValueError('The PCB editor has a newer check.')
+        focus = _pad_sheet_focus(session, board, source, checked, integrity_only=integrity_only)
+        if proc.poll() is not None or link.checked != checked or _pcb_locks(board) != locks:
+            raise ValueError('The PCB editor or its latest comparison changed before the sheet could open.')
+        return focus
+
+    def status(value):
+        # The parent has exactly one responder. Publish only a complete record.
+        destination = session/'pad-sheet-handoff-status.json'
+        if os.path.lexists(destination):
+            raise ValueError('The opening request already has a reply.')
+        pending = session/'pad-sheet-handoff-status.pending'
+        write_record(pending, value)
+        os.replace(pending, destination)
+
+    def receive():
+        opened = False
+        def started(recipient):
+            nonlocal opened
+            status(dict(status='opened', session=recipient))
+            opened = True
+        try:
+            checked = link.checked
+            focus = current(checked)
+            handoff = _PadSheet(focus, lambda: current(checked, integrity_only=True), started, session)
+            start(board.with_suffix('.kicad_sch'), expected_source=source, _pad_sheet=handoff)
+        except (OSError, ValueError, LookupError, TypeError, RuntimeError, subprocess.SubprocessError) as error:
+            if not opened:
+                message = str(error) if isinstance(error, ValueError) else 'The private schematic or its checked files could not be opened.'
+                cause = ' '.join(message.split())[:258]
+                status(dict(status='refused', message=cause + ' Reopen the saved PCB for a new comparison.'))
+
+    def idle():
+        nonlocal locks, requested
+        if requested:
+            return
+        if locks is None:
+            try:
+                locks = _pcb_locks(board)
+            except (ValueError, OSError):
+                pass  # The child creates both locks during startup.
+        if os.path.lexists(session/'pad-sheet-handoff.ready'):
+            requested = True
+            threading.Thread(target=receive, name='checked-saved-sheet', daemon=False).start()
+    return idle
+
+
+def start(selection=None, *, blank=False, controlled_replies=None, trial_readback=False, expected_source=None,
+          continued=None, origin=None, _pad_sheet=None):
     picked = provenance.canonical(Path(selection)) if selection is not None else None
     original = project_document(picked) if picked is not None else None
     role='eeschema' if original is None or original.suffix=='.kicad_sch' else 'pcbnew'
@@ -414,8 +643,12 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
         source=worker.schematic_files(original, project_sheet=project_sheet) if role=='eeschema' else worker.source_files(original, for_outputs=True)
         if expected_source is not None and source != expected_source:
             raise ValueError('The saved project changed during the switch. Reopen its schematic and review the current PCB.')
-        if any(os.path.lexists(original.with_name('~'+f+'.lck')) for f in source
-               if Path(f).name == f and f not in ('fp-lib-table', 'sym-lib-table')):
+        if _pad_sheet:
+            if (role != 'eeschema' or original != picked or blank or controlled_replies is not None or trial_readback
+                    or continued is not None or origin is not None or expected_source is None):
+                raise ValueError('The saved symbol requires its private schematic working copy.')
+        elif any(os.path.lexists(original.with_name('~'+f+'.lck')) for f in source
+                 if Path(f).name == f and f not in ('fp-lib-table', 'sym-lib-table')):
             raise ValueError('This project is open in another KiCad editor. Close it there before opening this copy.')
         source_folder=original.parent if role=='eeschema' else None
         document=session/'inspection'/original.name if role=='eeschema' else original
@@ -438,7 +671,14 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
                 fresh(document.parent/name,data)
             if source_folder and worker.schematic_files(original, project_sheet=project_sheet)!=source:
                 raise ValueError('The original project changed while its working copy was opening.')
-            if source_folder and controlled_replies is None and not trial_readback:
+            if _pad_sheet:
+                focus_file = session/'saved-symbol-focus.json'
+                focus_raw = (json.dumps(_pad_sheet.focus, ensure_ascii=False, allow_nan=False)+'\n').encode()
+                if len(focus_raw) > 2048:
+                    raise ValueError('The saved symbol identity exceeds the Schematic Editor reading limit.')
+                fresh(focus_file, focus_raw)
+                focus_sha = worker.digest(focus_raw)
+            elif source_folder and controlled_replies is None and not trial_readback:
                 handoff = pcb_handoff(original, source, session/'handoff-netlist')
         if role=='pcbnew':
             if continued is not None:
@@ -507,6 +747,8 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
         env.update(COPPERPATH_NATIVE_OPEN_BOARD=str(document),COPPERPATH_NATIVE_INSPECT_SOURCE=str(document),
                    COPPERPATH_NATIVE_OPERATION='pcb.reference.translate')
     else:
+        if _pad_sheet:
+            env['COPPERPATH_NATIVE_SAVED_SYMBOL_FOCUS_SHA256'] = focus_sha
         if source_folder:
             # Keep the original identity with the native publisher. Model context
             # and the engineering worker only receive the private working document.
@@ -521,10 +763,16 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
     clean_env={k:v for k,v in env.items() if k in ('USER','LANG','LC_ALL','HOME','PATH','TMPDIR')}
     if denied:
         clean_env['COPPERPATH_TEST_DENIED_ROOTS']=json.dumps([str(path) for path in denied])
-    with channel.NativeJobChannel(session,python=PYTHON,worker=Path(worker.__file__),
+    channel_type = _PcbChannel if role == 'pcbnew' else channel.NativeJobChannel
+    with channel_type(session,python=PYTHON,worker=Path(worker.__file__),
                      runtime=ROOT if role=='pcbnew' else None,env=clean_env,timeout=48 if role=='pcbnew' else 95) as link:
-        command=sandbox_command(document,role,link.socket_path,denied,Path(origin['sheet']).parent if origin else source_folder)
+        command=sandbox_command(document,role,link.socket_path,denied,Path(origin['sheet']).parent if origin else source_folder,
+                                parent_session=_pad_sheet.parent if _pad_sheet else None)
         with (session/'editor.log').open('xb') as log:
+            if _pad_sheet:
+                if not _same_staged_project(document.parent, source) or worker.digest(_owned_bytes(focus_file,2048)) != focus_sha:
+                    raise ValueError('The checked sheet or symbol changed before its working copy opened.')
+                _pad_sheet.recheck()
             proc=subprocess.Popen(command,cwd=document.parent,env=env,stdin=subprocess.DEVNULL,
                                   stdout=subprocess.DEVNULL,stderr=log)
             opening=dict(editor=role,document=str(document),pid=proc.pid,
@@ -532,6 +780,8 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
             if trial_readback:
                 opening['explicit_trial_readback']=True
             write_record(session/'opening.json',opening)
+            if _pad_sheet:
+                _pad_sheet.started(session.name)
             launched=False
             def saved_handoff():
                 nonlocal launched
@@ -547,7 +797,10 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
                                            stdin=subprocess.DEVNULL,stdout=next_log,stderr=next_log,
                                            cwd=session,env=clean_env)
                 write_record(session/'pcb-handoff-launch.json',dict(pid=child.pid))
-            status=link.serve(proc,on_idle=saved_handoff if role=='eeschema' else None)
+            idle = saved_handoff if role == 'eeschema' else None
+            if role == 'pcbnew':
+                idle = _pcb_sheet_listener(session, document, source, proc, link, opening)
+            status=link.serve(proc,on_idle=idle)
             if role == 'pcbnew':
                 try:
                     preserved = worker.source_files(document, for_outputs=True) == source

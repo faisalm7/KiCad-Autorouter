@@ -706,7 +706,11 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
                  "Finish or cancel the active PCB operation, then select the pad or track again." );
         auto* item = dynamic_cast<BOARD_CONNECTED_ITEM*>( *selector->GetSelection().begin() );
         if( !item || ( item->Type() != PCB_PAD_T && item->Type() != PCB_TRACE_T )
-            || item->GetBoard() != board || board->GetCachedItemById( item->m_Uuid ) != item )
+            || item->GetBoard() != board )
+            return std::nullopt;
+        const bool pad = item->Type() == PCB_PAD_T;
+        if( inspect && pad ? !ReadablePcbPad( *board, *static_cast<const PAD*>( item ), true )
+                           : board->GetCachedItemById( item->m_Uuid ) != item )
             return std::nullopt;
         NETINFO_ITEM* net = item->GetNet();
         Require( net && item->GetNetCode() > 0 && !net->GetNetname().empty() && board->FindNet( item->GetNetCode() ) == net,
@@ -714,7 +718,6 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
         const auto live = SerializePcb( *board );
         Require( !live.empty() && live.size() <= 512 * 1024, "This selection check supports PCB captures up to 512 KiB." );
         const auto saved = PcbProjectDigests( expected );
-        const bool pad = item->Type() == PCB_PAD_T;
         FOOTPRINT* owner = item->GetParentFootprint();
         Require( !pad || ( owner && board->GetCachedItemById( owner->m_Uuid ) == owner ),
                  "KiCad could not verify the selected pad's footprint." );

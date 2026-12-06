@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Follow an edited PCB pad into its schematic context.** Read the actual attached pad after a native footprint edit, report both values and retire readings when selection or evidence changes. Opening a saved schematic working copy must keep the live PCB, its draft and its Undo history available. [First installed refusal](evidence/native-edited-footprint-selection-hold-001.json)
+
 **Deliver the exact repair shown on the canvas.** The current normal Mac editor closed the selected supply connection even though KiCad described two surviving endpoints with track positions. The worker and native editor checked both physical contacts. Independent saved-file readback verified the full graph, original assignments and all prior copper. The earlier refusal remains recorded below. [Installed route, Undo and saved result](evidence/native-two-contact-route-delivery-001.json)
 
 **Carry a finding into the ordinary routing controls.** The normal Mac editor selected the unique live pad on front copper. A board edit retired the earlier offer. The first VDD routing attempt stopped before preview when both endpoint descriptions changed in a remaining stock finding. Approval, Undo and delivered copper for this connection require a freshly checked candidate. [Installed selection and routing refusal](evidence/native-reported-pad-routing-001.json)

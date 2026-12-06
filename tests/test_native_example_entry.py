@@ -1,11 +1,12 @@
 """Source protection and launch checks for the local Finder entries."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from experiments.native_editor_v1 import native_examples as examples
 
@@ -256,3 +257,225 @@ print(json.dumps([os.access(board.parent, os.W_OK), denied]))
             if name == 'pcbnew':
                 with self.assertRaisesRegex(ValueError, 'validation installation'):
                     examples.check_profile(name, {**prepared, 'runtime': {'manifest_sha256': 'changed'}})
+
+
+class CheckedPadSheet(unittest.TestCase):
+    """No editor or native exporter is launched. Exercise their saved wire formats."""
+    def setUp(self):
+        from autorouter import sexpr
+        from experiments.native_editor_v1 import assistant_job, installed_entry as entry, schematic_check_worker as sch
+        from tests.test_native_schematic_worker import export_erc, export_netlist
+        self.entry = entry
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.state = self.root/'state'
+        self.session = self.state/'sessions'/('1'*32)
+        self.job = self.session/'native-jobs'/('2'*32)
+        staged = self.job/'native/source'
+        for folder in (self.state, self.session.parent, self.session, self.job.parent, self.job,
+                       staged.parent, staged, self.session/entry.channel.DISPATCHES, self.root/'original'):
+            folder.mkdir(mode=0o700)
+        (self.state/'engineering.lock').touch(mode=0o600)
+        fixture = entry.ROOT/'examples/owned-placement-routing/source/owned-placement-ordinary.kicad_sch'
+        self.sheet = self.root/'original'/fixture.name
+        self.board = self.sheet.with_suffix('.kicad_pcb')
+        self.source = entry.worker.schematic_files(fixture)
+        for name, raw in self.source.items():
+            (self.sheet.parent/name).write_bytes(raw)
+            (staged/name).write_bytes(raw)
+        self.record = dict(schema=entry.worker.SESSION, editor='pcbnew', session=self.session.name, document=str(self.board),
+                           saved_sha256=entry.worker.source_pins(self.source))
+        entry.write_record(self.session/'session.json', self.record)
+        board = sexpr.parse(self.source[self.board.name].decode())
+        fp = sexpr.children(board, 'footprint')[0]
+        self.pad = entry.transfer.single(sexpr.children(fp, 'pad')[0], 'uuid')
+        next(row for row in sexpr.children(fp, 'property') if row[1] == '"Value"')[2] = '"unsaved PCB value"'
+        snapshot = sexpr.dump(board).encode()
+        (self.job/'snapshot.kicad_pcb').write_bytes(snapshot)
+        identity = dict(instance=str(self.board)+'@37', document=str(self.board), revision_sha256=entry.worker.digest(snapshot),
+                        saved_sha256=self.record['saved_sha256'], operation='pcb.net.inspect', target=self.pad, reference='ROUTE_A')
+        request = dict(schema=assistant_job.SCHEMA, phase='inspect', message='Compare the selected pad with the saved schematic',
+                       identity=identity, previous=None, preparation=None)
+        entry.write_record(self.job/'request.json', request)
+        sheet_tree = sexpr.parse(self.source[self.sheet.name].decode())
+        symbols = {entry.transfer.fields._properties(s)['Reference']: entry.transfer.fields._properties(s)
+                   for s in sexpr.children(sheet_tree, 'symbol')}
+        netlist = sexpr.parse(export_netlist(staged/self.sheet.name).decode())
+        for row in sexpr.children(sexpr.one(netlist,'components'), 'comp'):
+            row.extend([['value', json.dumps(symbols[entry.transfer.single(row,'ref')]['Value'])], ['fields']])
+        netlist_raw = sexpr.dump(netlist).encode()
+        erc_raw = json.dumps(export_erc()).encode()
+        (staged.parent/'source-netlist.net').write_bytes(netlist_raw)
+        (staged.parent/'source-erc.json').write_bytes(erc_raw)
+        instances, parts, _ = entry.transfer.sheet_parts(self.source[self.sheet.name], self.sheet)
+        observations = entry.transfer.observations(netlist_raw, staged/self.sheet.name, parts, instances)
+        comparison = entry.transfer.compare_selected_pad(board, observations, self.pad, 'ROUTE_A')
+        self.root_uuid = entry.transfer.single(sheet_tree, 'uuid')
+        erc = sch.field.read_erc(staged/self.sheet.name, erc_raw, '/'+self.root_uuid)
+        counts, findings = sch.describe_erc(erc)
+        comparison.update(schema='copperpath.pad-schematic/1',errors=counts['error'],warnings=counts['warning'],
+                          exclusions=counts['exclusion'],disabled_erc=[r['key'] for r in erc['ignored_checks']],
+                          erc_details=findings['details'])
+        self.result = dict(schema=assistant_job.RESULT, phase='inspect', provider='local', pad_comparison=comparison,
+                           request_sha256=entry.worker.digest((self.job/'request.json').read_bytes()),
+                           snapshot_sha256=entry.worker.digest(snapshot), inspected_netlist_sha256=entry.worker.digest(netlist_raw),
+                           inspected_erc_sha256=entry.worker.digest(erc_raw),
+                           metrics=dict(transport='local',request_count=0,cost_nano_usd=0))
+        entry.write_record(self.job/'checked-result.json', self.result)
+        self.receipt = entry.worker.digest((self.job/'checked-result.json').read_bytes())
+        info = self.job.stat()
+        self.checked = (self.job.name, self.receipt, (info.st_dev,info.st_ino))
+        self.ready = self.session/'pad-sheet-handoff.ready'
+        self.ready.write_bytes(b'open checked saved schematic')
+        entry.write_record(self.session/'pad-sheet-handoff.json', dict(job=self.job.name,receipt_sha256=self.receipt))
+        (self.session/entry.channel.DISPATCHES/self.job.name).write_bytes(b'1\n')
+        self.parent = Mock(pid=99)
+        self.parent.poll.return_value = None
+        self.opening = dict(editor='pcbnew',document=str(self.board),pid=self.parent.pid,development_roots_denied=[])
+        entry.write_record(self.session/'opening.json',self.opening)
+
+    def focus(self):
+        return self.entry._pad_sheet_focus(self.session, self.board, self.source, self.checked)
+
+    def test_rechecks_authenticated_job_files_and_all_saved_inputs(self):
+        self.assertEqual(self.result['pad_comparison']['pcb']['value'], 'unsaved PCB value')
+        self.assertEqual(self.focus(), dict(sheet=self.sheet.name, sheet_sha256=self.record['saved_sha256'][self.sheet.name],
+                         root_uuid=self.root_uuid, symbol_uuid=self.result['pad_comparison']['symbol_path'][1:],
+                         reference='J1', value='owned_placement_dual', lib_id='OwnedPlacement:Dual'))
+        for path in (self.job/'checked-result.json', self.job/'request.json', self.job/'snapshot.kicad_pcb',
+                     self.job/'native/source-netlist.net', self.job/'native/source-erc.json',
+                     self.job/'native/source'/self.sheet.name, self.sheet, self.board):
+            with self.subTest(path=path.relative_to(self.root)):
+                raw = path.read_bytes()
+                path.write_bytes(raw+b' ')
+                with self.assertRaises(ValueError):
+                    self.focus()
+                path.write_bytes(raw)
+        for extra in (self.board.with_suffix('.kicad_prl'), self.job/'native/source'/'unexpected', self.job/'cancel'):
+            with self.subTest(extra=extra.relative_to(self.root)):
+                extra.write_bytes(b'{}')
+                with self.assertRaises(ValueError):
+                    self.focus()
+                extra.unlink()
+        ticket = self.session/'pad-sheet-handoff.json'
+        raw = ticket.read_bytes()
+        for changed in (dict(job='../other',receipt_sha256=self.receipt), dict(job=self.job.name,receipt_sha256='0'*64),
+                        dict(job=self.job.name,receipt_sha256=self.receipt,sheet='/elsewhere'), {}):
+            ticket.write_text(json.dumps(changed))
+            with self.subTest(ticket=changed), self.assertRaisesRegex(ValueError,'current checked'):
+                self.focus()
+        ticket.write_bytes(raw)
+        with self.assertRaisesRegex(ValueError,'original saved PCB session'):
+            self.entry._pad_sheet_focus(self.session,self.board.with_name('other.kicad_pcb'),self.source,self.checked)
+
+    def test_comparison_semantics_still_match_the_authenticated_result(self):
+        # Simulate a worker that had returned an internally inconsistent receipt.
+        for mutate in (lambda r: r['pad_comparison']['schematic'].update(value='wrong'),
+                       lambda r: r['pad_comparison'].update(symbol_path='/'+self.root_uuid),
+                       lambda r: r.update(provider='hosted'), lambda r: r.update(decision={})):
+            changed = json.loads(json.dumps(self.result))
+            mutate(changed)
+            raw = json.dumps(changed).encode()
+            (self.job/'checked-result.json').write_bytes(raw)
+            self.checked = (self.job.name,self.entry.worker.digest(raw),self.checked[2])
+            (self.session/'pad-sheet-handoff.json').write_text(json.dumps(dict(job=self.job.name,receipt_sha256=self.checked[1])))
+            with self.assertRaises(ValueError):
+                self.focus()
+
+    def test_only_latest_authenticated_worker_receipt_can_be_used(self):
+        entry = self.entry
+        bound = entry._PcbChannel.__new__(entry._PcbChannel)
+        fd = os.open(self.job, os.O_RDONLY | os.O_DIRECTORY)
+        self.addCleanup(os.close,fd)
+        good = (0,b'checked '+self.receipt.encode()+b'\n')
+        stopped = (1,entry.channel.CANCELLED)
+        with patch.object(entry.channel.NativeJobChannel, '_run', side_effect=(good,stopped)):
+            self.assertEqual(bound._run(self.job,fd,self.parent,None),good)
+            self.assertEqual(bound.checked,self.checked)
+            self.assertEqual(bound._run(self.job,fd,self.parent,None),stopped)
+            self.assertIsNone(bound.checked)
+
+    def installed_listener(self):
+        entry = self.entry
+        record = dict(username=entry.pwd.getpwuid(os.getuid()).pw_name, hostname=entry.socket.gethostname().split('.')[0])
+        for doc in (self.board, self.board.with_suffix('.kicad_pro')):
+            entry.write_record(doc.with_name('~'+doc.name+'.lck'), record)
+        self.ready.unlink()
+        listener = entry._pcb_sheet_listener(self.session,self.board,self.source,self.parent,Mock(checked=self.checked),self.opening)
+        listener()
+        self.ready.write_bytes(b'open checked saved schematic')
+        return listener
+
+    def test_one_private_working_copy_preserves_pcb_and_direct_launch_locks(self):
+        entry = self.entry
+        with (patch.object(entry,'state_root',return_value=self.state), patch.object(entry,'verify_startup'),
+              patch.object(entry,'APP',self.root/'Bundle'), patch.object(entry.channel,'process_info',return_value=(os.getpid(),(1,2))),
+              patch.object(entry,'profile',return_value=self.root/'support'), patch.object(entry.resources,'measure',return_value={'passed':True}),
+              patch.object(entry.channel,'NativeJobChannel') as channel, patch.object(entry.subprocess,'Popen') as popen,
+              patch.object(entry,'pcb_handoff') as reverse,patch.object(entry,'remember_layout'),
+              patch.object(entry.transfer,'observations', wraps=entry.transfer.observations) as read_pins,
+              patch.object(entry.threading,'Thread') as thread):
+            listener = self.installed_listener()
+            with self.assertRaisesRegex(ValueError,'another KiCad editor'):
+                entry.start(self.sheet)
+            link = channel.return_value.__enter__.return_value
+            link.socket_path = self.root/'socket'
+            link.serve.return_value = 0
+            popen.return_value.pid = 77
+            listener()
+            listener()
+            thread.assert_called_once()
+            self.assertFalse(thread.call_args.kwargs['daemon'])
+            thread.call_args.kwargs['target']()
+            self.assertEqual(popen.call_count,1)
+            read_pins.assert_called_once()
+            reverse.assert_not_called()
+            self.assertTrue(callable(link.serve.call_args.kwargs['on_idle']))  # A separately saved project may still continue.
+            argv = popen.call_args.args[0]
+            env = popen.call_args.kwargs['env']
+            working = Path(env['COPPERPATH_NATIVE_DOCUMENT'])
+            recipient = working.parents[1]
+            self.assertEqual((working.parent.name,working.name,recipient.parent),('inspection',self.sheet.name,self.session.parent))
+            self.assertNotEqual(recipient,self.session)
+            self.assertEqual(argv[-2:], [str(entry.editor_program('eeschema')), str(working)])
+            self.assertIn('ORIGINAL='+str(self.sheet.parent),argv)
+            self.assertIn('PCB_SESSION='+str(self.session),argv)
+            self.assertIn('(deny network*)',argv[argv.index('-p')+1])
+            self.assertEqual(entry.worker.schematic_files(working),self.source)
+            self.assertEqual(entry.worker.source_files(self.board),self.source)
+            dossier = (recipient/'saved-symbol-focus.json').read_bytes()
+            self.assertEqual(env['COPPERPATH_NATIVE_SAVED_SYMBOL_FOCUS_SHA256'],entry.worker.digest(dossier))
+            self.assertEqual(json.loads(dossier),self.focus())
+            self.assertEqual(json.loads((self.session/'pad-sheet-handoff-status.json').read_bytes()),
+                             dict(status='opened',session=recipient.name))
+            self.assertNotIn('COPPERPATH_NATIVE_PCB_HANDOFF',env)
+
+    def test_additional_or_replaced_lock_and_dead_pcb_refuse_without_launch(self):
+        entry = self.entry
+        with (patch.object(entry,'state_root',return_value=self.state), patch.object(entry,'start') as launch,
+              patch.object(entry.channel,'process_info',return_value=(os.getpid(),(1,2))),
+              patch.object(entry.threading,'Thread') as thread):
+            for fault, reason in (('sheet','Another editor lock'), ('pcb','locks changed'), ('closed','no longer open')):
+                with self.subTest(fault=fault):
+                    self.parent.poll.return_value = None
+                    listener = self.installed_listener()
+                    if fault == 'sheet':
+                        self.sheet.with_name('~'+self.sheet.name+'.lck').symlink_to(self.root/'absent')
+                    if fault == 'pcb':
+                        path = self.board.with_name('~'+self.board.name+'.lck')
+                        replacement = self.root/'new-lock'
+                        replacement.write_bytes(path.read_bytes())
+                        os.replace(replacement,path)
+                    if fault == 'closed':
+                        self.parent.poll.return_value = 0
+                    listener()
+                    thread.call_args.kwargs['target']()
+                    response = self.session/'pad-sheet-handoff-status.json'
+                    answer = json.loads(response.read_bytes())
+                    self.assertEqual(answer['status'],'refused')
+                    self.assertIn(reason, answer['message'])
+                    response.unlink()
+                    for path in self.board.parent.glob('~*.lck'):
+                        path.unlink()
+            launch.assert_not_called()
