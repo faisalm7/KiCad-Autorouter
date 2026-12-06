@@ -52,7 +52,9 @@ The corrected installed editor delivered the named VDD repair in one attempt. Bo
 
 **Completed.** Correcting R1, Undo/Redo and the four-gap route passed in the ordinary Mac editor. The independently read working PCB retains all original tracks, assignments, fields and rules. Its two inherited schematic power-pin errors still prevent manufacturing export. [Installed correction, routing and independent readback](evidence/native-value-correction-to-route-001.json)
 
-**Current work.** Help the engineer act on those findings from the PCB. Name the actual reported power pins in the Outputs refusal and show where to inspect their supply connection. Keep the full report and the export hold. Make a fresh selected-pad comparison available beside the board after an edit or Undo without consuming an unsent message. Verify both controls on the separate saved sensor and retain a selection-change refusal. Then connect verified findings to their actual schematic location wherever the saved sheet and symbol identity can be established.
+**Installed.** One click on **Compare pin** checks the current pad while preserving the draft. The main manufacturing refusal identifies the two checked power pins. [Installed pad and ERC workflow](evidence/native-pad-and-erc-workspace-001.json)
+
+**Current work.** Carry a verified power-input finding from a held Outputs review to its actual symbol in the saved root schematic. Require explicit choice, recheck both native reports and all design identities, retain the original PCB and draft, and decline the handoff if the sheet changes in the chooser. The electrical source and the decision to change a design belong to its engineer.
 
 ## Native Auto-place, Auto-route and conversation
 

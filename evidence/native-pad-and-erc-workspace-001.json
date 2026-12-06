@@ -1,0 +1,70 @@
+{
+  "board": "270d0d700285048e048a7c765272a4243a867fa6494b0914a659634df9d922f5",
+  "installed": "877cd35ee6ba1bc0541171de0afd13b3e7f7c765cf6be60b3a0cd5cdd7617b46",
+  "operator": {
+    "actions": [
+      "Open the separately saved project and select R1 pad 1 in the native canvas.",
+      "Enter an unsent note. Choose Compare pin. Expand and collapse the detailed reading.",
+      "Clear the selection. Choose Outputs and expand the original findings. Close the working editor."
+    ],
+    "automation": "Copperpath presented no duplicate dialog. KiCad needed its overlapping-items menu at R1. The test driver first read the expanded menu before its pad row appeared, then selected the actual row. The total includes that intervention.",
+    "complete_open_check_findings_and_close_seconds": 81.517,
+    "cost_usd": 0,
+    "design_corrections": 0,
+    "model_requests": 0,
+    "software_test": true
+  },
+  "outcome": "The checked power symbols appear in the main refusal. Opening the corresponding saved sheet from that card remains the next interaction. The source and private working files retained their five original hashes.",
+  "outputs": {
+    "can_save": false,
+    "details_available": true,
+    "disabled_board": [
+      "footprint_type_mismatch",
+      "footprint_filters_mismatch",
+      "missing_courtyard",
+      "npth_inside_courtyard",
+      "pth_inside_courtyard",
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "disabled_schematic": [
+      "footprint_filter",
+      "four_way_junction",
+      "single_global_label",
+      "simulation_model_issue"
+    ],
+    "drawing_equal_across_jobs": true,
+    "inherited_pcb_warning": "silk_edge_clearance",
+    "manufacturing_members": 0,
+    "seconds": 5.802,
+    "stock_electrical_report": "724dca291c65116c7fa222eb2a59f44d376990cb4f19c767694866b1785aabb1",
+    "stock_rule_report": "17d84249a6d1407c3be60ec6079b3cd77078a2114b4037476ba5b934f2797a0a",
+    "summary": "KiCad reports undriven power inputs on D18BS20.kicad_sch. Inspect #PWR01 pin 1 (symbol value GND) and #PWR02 pin 1 (symbol value VDD) in Schematic Editor\u2019s Electrical Rules Checker.",
+    "verified_pins": {
+      "#PWR01": "9186558d-2f91-4b4b-adff-d23b61bfb004",
+      "#PWR02": "a8e1e7b2-341e-4c72-b7a6-9c371c1ca036"
+    }
+  },
+  "pad": {
+    "checked_erc": "86ac7f6d3cab39cf0136b5a52482f4cc5938e9e3e0524ede6f18ebdea1b7fd6f",
+    "checked_netlist": "9d8b3e3e0b34458508dbc865e51a0d4737bad15b9f647bf76f9e175f2ca151d8",
+    "control": "Compare pin",
+    "draft_preserved": true,
+    "intermediate_net_inspections": 0,
+    "local_jobs": 1,
+    "pcb_and_schematic_values": [
+      "4K7",
+      "4K7"
+    ],
+    "seconds": 4.129,
+    "selection": "R1 pad 1, VDD",
+    "selection_cleared": {
+      "further_jobs": 0,
+      "previous_sheet_action_withdrawn": true,
+      "visible_as_earlier": true
+    }
+  },
+  "previous": "native-value-correction-to-route-001.json",
+  "scope": "Normal Apple silicon Mac editors with the verified 40-track MIT sensor. Follow-up on an exposed development design. No routing, file editing or inference in this usability task.",
+  "source": "7140668256a1595a6ffa15aecfbd920b995387de"
+}
