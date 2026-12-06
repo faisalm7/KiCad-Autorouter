@@ -2158,6 +2158,52 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertEqual(local['board_step'], {key:decision[key] for key in local['board_step']})
         self.assertTrue(decision['requires_editor_approval'])
 
+    def test_project_library_turns_offer_only_local_outputs_with_live_source_pins(self):
+        from tests import test_native_project_footprints as fixtures
+
+        self.select_test_net()
+        self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
+        self.board = fixtures.board(('J1', 'Local:Header'))
+        self.document.write_bytes(self.board)
+        self.document.with_suffix('.kicad_sch').write_bytes(fixtures.sheet(('J1', 'Local:Header')))
+        root = self.document.parent
+        (root/'fp-lib-table').write_bytes(fixtures.table(fixtures.lib()))
+        header = root/fixtures.MEMBER
+        header.parent.mkdir(parents=True)
+        work = dict(open_pad_connections=None, footprint_mode='unavailable')
+        options = dict(board_work=work, allow_interpretation=False)
+        def local_pins():
+            return installed_worker.source_pins(installed_worker.source_files(self.document, for_outputs=True))
+        self.config['saved_sha256'] = self.hashes = local_pins()
+        self.assertEqual(self.hashes[fixtures.MEMBER], 'missing')
+        with patch.object(native, 'prepare', side_effect=self.fail), patch.object(assistant_job, 'available_slot', side_effect=self.fail):
+            for text in ('Review fabrication files', 'Could we see the files the board shop needs for this PCB?'):
+                _, value = self.step('prepare', text, **options)
+                self.assertEqual(value['board_step']['command'], native_action.FABRICATION_REVIEW_COMMAND)
+                self.assertEqual(value['board_step']['parameters'], {})
+                self.assertEqual(value['metrics'], dict(request_count=0, cost_nano_usd=0, transport='local'))
+            for text, status in [('Auto-place', 'unsupported'), ('Inspect the board', 'unsupported'),
+                                 ('Review fabrication files then send them out', 'clarification')]:
+                _, value = self.step('prepare', text, **options)
+                self.assertEqual((value['board_step']['status'], value['board_step']['command']), (status, None))
+            for phase, kwargs in [('send', dict(options, prep={'job':'forged'})),
+                                  ('prepare', dict(options, allow_interpretation=True)),
+                                  ('prepare', dict(options, previous={'job':'forged'})),
+                                  ('prepare', dict(options, board_work=dict(work, open_pad_connections=0))),
+                                  ('prepare', dict(options, observation={'job':'forged'}))]:
+                with self.subTest(phase=phase, kwargs=kwargs), self.assertRaisesRegex(ValueError, 'Outputs'):
+                    self.step(phase, 'Review fabrication files', **kwargs)
+            header.write_bytes(fixtures.HEADER)
+            with self.assertRaisesRegex(ValueError, 'document changed'):
+                self.step('prepare', 'Review fabrication files', **options)
+            self.config['saved_sha256'] = self.hashes = local_pins()
+            _, value = self.step('prepare', 'Review fabrication files', **options)
+            self.assertEqual(value['provider'], 'local')
+            header.write_bytes(fixtures.HEADER + b' ')
+            with self.assertRaisesRegex(ValueError, 'document changed'):
+                self.step('prepare', 'Review fabrication files', **options)
+        self.assertFalse((self.root/'assistant-ledgers').exists())
+
     def test_unoffered_hosted_pcb_action_offers_local_copper_inspection(self):
         self.select_test_net()
         message, diagnostics = self.refused_hosted_reply('How wide is the track here?', 'check_indicator', {})

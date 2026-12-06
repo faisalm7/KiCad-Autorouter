@@ -460,7 +460,8 @@ def available_slot(folder, predecessor=None, *, model=hosted_profiles.SOL):
 
 
 def run(job, config, document, lane, worker_python, *, stock_cli=None):
-    from .installed_worker import source_files, schematic_files
+    from .installed_worker import source_files, source_pins, schematic_files
+    from .project_footprints import TABLE
     from autorouter import hosted_intent
     session = job.parents[1]
     raw = provenance.read_bytes(job/'request.json', MAX_JOB)
@@ -481,6 +482,14 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     if ('allow_interpretation' in request and
             (type(request['allow_interpretation']) is not bool or 'board_work' not in context or phase == 'inspect')):
         raise ValueError('The interpretation choice must belong to this PCB session.')
+    project_outputs = config['editor'] == 'pcbnew' and TABLE in config['saved_sha256']
+    if project_outputs:
+        local_fields = {'schema','phase','message','identity','previous','preparation','allow_interpretation','assistant_model'}
+        if (phase != 'prepare' or request.get('allow_interpretation') is not False
+                or request['previous'] is not None or request.keys() - local_fields
+                or request['identity']['operation'] != native_intent.BOARD_WORK
+                or context.get('board_work') != {'open_pad_connections':None, 'footprint_mode':'unavailable'}):
+            raise native_action.SelectionRefusal('Choose Outputs to review this project’s manufacturing files locally.')
     # Local only. A different editor target or proof cannot reuse consent even if its public numbers coincide.
     bindings = [request['identity'],request['previous']]
     evidence_pins = {}
@@ -569,7 +578,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     context['capture_sha256'] = native_intent._digest(bindings)
     files = schematic_files if config['editor']=='eeschema' else source_files
     def saved_inputs():
-        inputs = files(document)
+        inputs = source_files(document, for_outputs=True) if project_outputs else files(document)
         if inspect_handoff and not has_saved_board:
             from .schematic_indicator import first_board_issue
             issue = first_board_issue(document, inputs)
@@ -590,7 +599,8 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     old = signal.signal(signal.SIGTERM, stopping)
     try:
         def current():
-            actual={k:digest(v) for k,v in saved_inputs().items()}
+            inputs = saved_inputs()
+            actual = source_pins(inputs) if project_outputs else {k:digest(v) for k,v in inputs.items()}
             if (cancel.is_set() or provenance.read_bytes(path,512*1024)!=captured
                     or provenance.read_bytes(job/'request.json',MAX_JOB)!=raw
                     or actual!=config['saved_sha256']):
@@ -702,7 +712,11 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                         task = suggestion
                 if task is None:
                     task = {'question':'That suggestion no longer matches this board and selection. Inspect the current board for a fresh next step.'}
-            if task is not None:
+            if project_outputs and (task is None or ('question' not in task and task != {'operation':native_intent.FABRICATION_REVIEW})):
+                step = dict(status='unsupported', summary='Copperpath can review manufacturing files for this board. '
+                            'Use KiCad’s PCB tools for placement and routing, or choose Outputs to review the files.',
+                            parameters={}, command=None)
+            elif task is not None:
                 step = native_intent.board_step(context, task)
             elif native_intent.PCB_MOVE in context['offered']:
                 try:

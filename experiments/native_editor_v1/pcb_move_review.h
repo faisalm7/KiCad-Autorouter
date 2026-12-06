@@ -251,7 +251,7 @@ public:
                      ROUTE_PREVIEW aRoutePreview = {}, CIRCUIT_APPLY aCircuitApply = {},
                      CIRCUIT_PREVIEW aCircuitPreview = {}, CIRCUIT_SAVE aCircuitSave = {}, FOCUS_PIN aFocusPin = {},
                      TRANSFER_APPLY aTransferApply = {}, TRANSFER_PREVIEW aTransferPreview = {},
-                     FOCUS_FINDING aFocusFinding = {} ) :
+                     FOCUS_FINDING aFocusFinding = {}, bool aProjectFootprints = false ) :
             wxPanel( &aParent ),
             m_capture( std::move( aCapture ) ),
             m_preview( std::move( aPreview ) ),
@@ -265,7 +265,8 @@ public:
             m_transferApply( std::move( aTransferApply ) ),
             m_transferPreview( std::move( aTransferPreview ) ),
             m_focusFinding( std::move( aFocusFinding ) ),
-            m_fieldCommand( aFieldCommand )
+            m_fieldCommand( aFieldCommand ),
+            m_projectFootprints( aProjectFootprints )
     {
         wxGetEnv( wxS( "COPPERPATH_NATIVE_PYTHON" ), &m_python );
         wxGetEnv( wxS( "COPPERPATH_NATIVE_RUNTIME" ), &m_runtime );
@@ -293,7 +294,8 @@ public:
         m_request = new wxTextCtrl( this, wxID_ANY, wxEmptyString, wxDefaultPosition,
                                     FromDIP( wxSize( -1, 48 ) ), wxTE_MULTILINE | wxTE_WORDWRAP );
         m_request->SetName( wxS( "Message to Copperpath" ) );
-        m_request->SetHint( m_pcbLabel ? wxS( "Ask about the board or describe a change…" )
+        m_request->SetHint( m_projectFootprints ? wxS( "Review fabrication files" )
+                           : m_pcbLabel ? wxS( "Ask about the board or describe a change…" )
                                        : wxS( "Describe a move…" ) );
         m_request->SetToolTip( wxS( "Enter adds a line. Command+Enter sends. F6 switches between the canvas, message and reply." ) );
 #ifdef __WXOSX__
@@ -329,7 +331,7 @@ public:
         } );
 #endif
         compose->Add( m_request, 0, wxEXPAND );
-        if( m_provider == wxS( "hosted" ) || m_provider == wxS( "controlled" ) )
+        if( !m_projectFootprints && ( m_provider == wxS( "hosted" ) || m_provider == wxS( "controlled" ) ) )
         {
             m_useAssistant = new wxCheckBox( this, wxID_ANY, m_provider == wxS( "controlled" )
                     ? wxS( "Interpret requests · offline test replies" ) : wxS( "Interpret open-ended requests with AI" ) );
@@ -374,7 +376,7 @@ public:
             tools->Add( m_indicator, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 4 ) );
             m_indicator->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ OpenIndicatorForm(); } );
         }
-        if( m_pcbLabel && m_routeApply )
+        if( m_pcbLabel && m_routeApply && !m_projectFootprints )
         {
             m_finish = new wxButton( this, wxID_ANY, wxS( "Auto-route…" ), wxDefaultPosition,
                                      wxDefaultSize, wxBU_EXACTFIT );
@@ -468,7 +470,12 @@ public:
         m_thread->SetIntroduction( wxS( "Move a reference label" ),
                 m_enabled ? SelectionGuidance() : wxS( "Reopen a complete Copperpath installation to check a move." ) );
         wxString firstBoardGuidance;
-        if( m_pcbLabel && ( m_routeApply || m_transferApply ) && m_enabled )
+        if( m_projectFootprints && m_enabled )
+        {
+            firstBoardGuidance = SelectionGuidance();
+            m_thread->SetIntroduction( wxS( "Review this board’s fabrication files" ), firstBoardGuidance );
+        }
+        else if( m_pcbLabel && ( m_routeApply || m_transferApply ) && m_enabled )
         {
             auto guidance = SelectionGuidance();
             const auto file = m_session + wxS( "/footprint-input.json" );
@@ -934,6 +941,9 @@ private:
 
     wxString SelectionGuidance() const
     {
+        if( m_projectFootprints )
+            return wxS( "Choose Outputs… to review Gerbers, drills and the bill of materials. For one flat schematic, Copperpath "
+                        "checks up to 24 referenced local footprint files and 2 MiB total, including the library table." );
         if( m_pcbLabel )
         {
             if( m_routeApply )
@@ -957,7 +967,7 @@ private:
     void UpdateComposer()
     {
         m_request->Enable( m_enabled );
-        m_options->Show( !IsSchematic() || m_movableSchematicReference || m_hasResistor );
+        m_options->Show( !m_projectFootprints && ( !IsSchematic() || m_movableSchematicReference || m_hasResistor ) );
         m_options->Enable( m_enabled && !m_pid && !( ( m_hasRouteSelection || m_hasResistor ) && m_planVisible ) );
         if( m_indicator ) m_indicator->Enable( m_enabled && !m_pid );
         if( m_useAssistant ) m_useAssistant->Enable( m_enabled && !m_pid );
@@ -1611,7 +1621,9 @@ private:
             || turn != m_turn || m_fabricationHash != hash || hash.size() != 64 )
             throw std::runtime_error( "The fabrication review expired. Choose Outputs again." );
         auto now = m_capture( PCB_FABRICATION );
-        if( !now || !now->refusal.empty() || !m_gate.IsCurrent( ticket, now->revision )
+        if( now && !now->refusal.empty() )
+            throw CAPTURE_REFUSAL( now->refusal );
+        if( !now || !m_gate.IsCurrent( ticket, now->revision )
             || RequestRecord( *now ) != m_jobRequest
             || std::filesystem::exists( std::filesystem::symlink_status(
                     std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ) / "cancel" ) ) )
@@ -1667,10 +1679,25 @@ private:
         const auto ticket = m_ticket;
         const auto job = fs::path( m_job.ToStdString( wxConvUTF8 ) );
         wxWeakRef<PCB_MOVE_REVIEW> alive( this );
+        wxString reviewFailure;
         const auto current = [&, this]{
-            if( !alive )
-                throw std::runtime_error( "The fabrication review expired. Choose Outputs again." );
-            return CurrentFabrication( turn, hash, ticket );
+            // Publish can add a retained staging path when it rethrows a verification failure.
+            // Preserve the source of that failure as well as the complete resulting message.
+            try
+            {
+                if( !alive ) throw std::runtime_error( "The fabrication review expired. Choose Outputs again." );
+                return CurrentFabrication( turn, hash, ticket );
+            }
+            catch( const CAPTURE_REFUSAL& )
+            {
+                reviewFailure = wxS( "Review the source project" );
+                throw;
+            }
+            catch( const std::exception& )
+            {
+                reviewFailure = wxS( "Refresh the fabrication review" );
+                throw;
+            }
         };
         try
         {
@@ -1737,8 +1764,9 @@ private:
         {
             if( !alive || IsBeingDeleted() ) return;
             ReleaseProposal();
-            m_thread->Reply( turn, wxS( "Check the output folder" ), wxString::FromUTF8( error.what() ),
-                             m_details, CONVERSATION_VIEW::REVISE );
+            m_thread->Reply( turn, reviewFailure.empty() ? wxS( "Check the output folder" ) : reviewFailure,
+                             wxString::FromUTF8( error.what() ), m_details,
+                             reviewFailure.empty() ? CONVERSATION_VIEW::REVISE : 0u );
             UpdateComposer();
         }
     }
@@ -1798,7 +1826,14 @@ private:
             return;
         }
         const auto request = text.ToStdString( wxConvUTF8 );
-        if( !IsSchematic() && IsPcbNetInspectionRequest( request ) )
+        if( m_projectFootprints )
+        {
+            if( PcbCommandName( request ) == PcbCommandName( PCB_FABRICATION ) )
+                Begin( {}, nullptr, {}, PCB_FABRICATION );
+            else
+                StartAssistant();
+        }
+        else if( !IsSchematic() && IsPcbNetInspectionRequest( request ) )
         {
             if( !m_hasRouteSelection )
                 ShowEntryNotice( wxS( "Select one pad or straight track on a named net, then send your message again." ) );
@@ -2617,7 +2652,7 @@ private:
         std::string operation = IsSchematic() ? ( ( m_phase == "inspect" || captured.schematicInspectionOnly )
                                                   ? "schematic.resistor.inspect" : "schematic.indicator.insert" )
                                 : m_command == PCB_NET_INSPECTION ? "pcb.net.inspect"
-                                : IsFootprintTransferRequest( m_command ) ? "pcb.work.inspect"
+                                : ( m_projectFootprints || IsFootprintTransferRequest( m_command ) ) ? "pcb.work.inspect"
                                 : m_hasRouteSelection ? "pcb.route.finish_gaps" : "pcb.reference.translate";
         std::string reference = IsSchematic() ? captured.selectedResistor : captured.reference;
         std::string referenceSelection;
@@ -2657,7 +2692,7 @@ private:
         if( !IsSchematic() && m_phase != "inspect" )
         {
             nlohmann::json open = nullptr;
-            if( m_routeApply )
+            if( !m_projectFootprints && m_routeApply )
             {
                 auto board = m_capture( PCB_AUTO_ROUTE );
                 if( board && board->refusal.empty() && board->revision.document == revision.document
@@ -2674,7 +2709,7 @@ private:
                 }
             }
             std::string mode = "unavailable";
-            if( m_transferApply )
+            if( !m_projectFootprints && m_transferApply )
                 try
                 {
                     const auto state = m_capture( "Review footprints" );
@@ -2691,7 +2726,7 @@ private:
         nlohmann::json record = { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
                  { "identity", identity }, { "message", m_phase == "inspect" && !IsSchematic()
                                                         ? PCB_NET_INSPECTION : m_displayRequest.ToStdString( wxConvUTF8 ) },
-                 { "previous", m_phase == "inspect" ? nlohmann::json( nullptr ) : m_previous },
+                 { "previous", m_phase == "inspect" || m_projectFootprints ? nlohmann::json( nullptr ) : m_previous },
                  { "preparation", m_phase == "send" ? m_prepared : nlohmann::json( nullptr ) } };
         if( m_model && m_phase != "inspect" )
             record["assistant_model"] = m_model->GetStringSelection().ToStdString();
@@ -2729,7 +2764,7 @@ private:
     void StartAssistant( bool localRead = false, nlohmann::json expectedSelection = nullptr,
                          const wxString& submitted = {} )
     {
-        if( !m_enabled || m_pid || !IsEnabled() || ( localRead && ( ( !m_hasRouteSelection && !m_hasResistor ) || m_planVisible ) ) ) return;
+        if( !m_enabled || m_pid || !IsEnabled() || ( localRead && ( m_projectFootprints || ( !m_hasRouteSelection && !m_hasResistor ) || m_planVisible ) ) ) return;
         wxString text = submitted;
         if( text.empty() )
         {
@@ -2780,18 +2815,19 @@ private:
             RefuseTurn( wxS( "Shorten this message to 2,048 bytes. Earlier confirmed requirements stay in the conversation." ) );
             return;
         }
-        m_command = localRead && !IsSchematic() ? PCB_NET_INSPECTION : InspectionCommand();
+        m_command = m_projectFootprints ? PCB_FABRICATION
+                    : localRead && !IsSchematic() ? PCB_NET_INSPECTION : InspectionCommand();
         m_phase = localRead ? "inspect" : "prepare";
         try
         {
             auto captured = m_capture( m_command );
-            if( !localRead && m_hasRouteSelection && ( !captured || !captured->refusal.empty() ) )
+            if( !m_projectFootprints && !localRead && m_hasRouteSelection && ( !captured || !captured->refusal.empty() ) )
             {
                 // A read-only selection can still be inspected when native routing is unavailable.
                 m_command = PCB_NET_INSPECTION;
                 captured = m_capture( m_command );
             }
-            if( !localRead && !IsSchematic() && !m_hasRouteSelection && ( !captured || !captured->refusal.empty() ) )
+            if( !m_projectFootprints && !localRead && !IsSchematic() && !m_hasRouteSelection && ( !captured || !captured->refusal.empty() ) )
             {
                 m_command = "Review footprints";
                 captured = m_capture( m_command );
@@ -2818,7 +2854,7 @@ private:
                 return;
             }
             if( !localRead ) m_request->ChangeValue( {} );
-            if( !localRead && m_hasRouteSelection && !m_previousNet.empty() && captured->reference != m_previousNet )
+            if( !m_projectFootprints && !localRead && m_hasRouteSelection && !m_previousNet.empty() && captured->reference != m_previousNet )
             {
                 m_gate.Invalidate();
                 m_phase.clear();
@@ -2954,6 +2990,8 @@ private:
         const auto command = step.at( "command" ).get<std::string>();
         if( !params.is_object() || command.empty() || command.size() > 128 )
             throw std::runtime_error( "invalid proposed PCB task" );
+        if( m_projectFootprints && ( command != PCB_FABRICATION || !params.empty() ) )
+            throw std::runtime_error( "this project supports fabrication review only" );
         m_thread->Reply( m_turn, wxS( "Reviewing your request" ), message, m_intentDetails );
         if( command == "Review footprints" && m_transferApply )
         {
@@ -2993,6 +3031,8 @@ private:
     {
         const bool localRead = m_phase == "inspect";
         const bool localPreparation = m_phase == "prepare" && value.at( "provider" ) == "local";
+        if( m_projectFootprints && ( !localPreparation || !value.contains( "board_step" ) ) )
+            throw std::runtime_error( "this project needs a local fabrication review decision" );
         const bool quantityReply = !localRead && m_indicatorQuestion && m_previous.contains( "reply_to_question" );
         if( !m_gate.IsCurrent( m_ticket, fresh.revision )
             || ( !localRead && TurnUsesCheckedIndicator() && m_checkedIndicatorSheet != IndicatorSourceHash( fresh ) )
@@ -3462,6 +3502,7 @@ private:
     nlohmann::json      m_refusalLink = nullptr, m_turnRefusal = nullptr;
     nlohmann::json      m_requiredCopper = nlohmann::json::object();
     const wxString      m_fieldCommand;
+    const bool          m_projectFootprints;
     REVIEW_GATE         m_gate;
     std::optional<CHECKED_PCB> m_checked;
     std::optional<PCB_CAPTURE> m_beforeApply;

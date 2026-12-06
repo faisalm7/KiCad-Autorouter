@@ -503,6 +503,50 @@ class LabelReports(unittest.TestCase):
                     self.assertEqual(message, generic)
                 self.assertEqual(self.calls, [])
 
+    def test_missing_external_symbol_libraries_report_placed_parts_and_cached_definitions(self):
+        root = '02000000-0000-0000-0000-000000000002'
+        def placed(lib, ref, project):
+            return (f'(symbol (lib_id "{lib}") (unit 1) (property "Reference" "{ref}") '
+                    f'(instances (project "{project}" (path "/{root}" (reference "{ref}") (unit 1)))))')
+
+        sensor = placed('mysymbol:PAW3395', 'U2', '')
+        regulator = placed('pmw3610_pcb:TLV74318PDBVR', 'U1', 'Board')
+        known = placed('Device:R', 'R1', 'Board')
+        embedded = '(lib_symbols (symbol "mysymbol:PAW3395") (symbol "pmw3610_pcb:TLV74318PDBVR"))'
+        def refusal(symbols, cache=embedded):
+            self.project['Board.kicad_sch'] = f'(kicad_sch (uuid "{root}") {cache} {symbols})'.encode()
+            with self.assertRaises(check.UnresolvedExternalSymbols) as caught:
+                self.run_check()
+            self.assertEqual(self.calls, [])
+            return caught.exception
+
+        error = refusal(sensor+regulator+known)
+        self.assertEqual(error.findings, (
+            {'identifier':'mysymbol:PAW3395', 'references':['U2'], 'embedded_definition':True},
+            {'identifier':'pmw3610_pcb:TLV74318PDBVR', 'references':['U1'], 'embedded_definition':True}))
+        self.assertEqual(installed_worker.refusal_message(error),
+                         'U1 and U2 need source symbol libraries. Check their assignments in KiCad.')
+        self.assertIn('mysymbol:PAW3395   U2', error.details)
+        self.assertIn('pmw3610_pcb:TLV74318PDBVR   U1', error.details)
+        self.assertIn('embedded definition', error.details)
+        self.assertIn('requires the original symbol library', error.details)
+        self.assertNotIn('Device:R', error.details)
+        for name, damaged in (('different project',sensor.replace('(project ""','(project "Other"')),
+                              ('different sheet',sensor.replace('/'+root,'/'+root[::-1])),
+                              ('different ref',sensor.replace('(reference "U2")','(reference "U9")')),
+                              ('different unit',sensor.replace('(unit 1)', '(unit 2)', 1)),
+                              ('repeated root', sensor + sensor)):
+            with self.subTest(name=name):
+                ambiguous = refusal(damaged+regulator)
+                self.assertTrue(all(not row['references'] for row in ambiguous.findings))
+                self.assertNotIn('U9', ambiguous.details)
+                self.assertIn('2 schematic symbol assignments', str(ambiguous))
+        multiple = refusal(sensor + sensor.replace('U2','U3') + regulator,
+                           '(lib_symbols (symbol "mysymbol:PAW3395") (symbol "mysymbol:PAW3395"))')
+        self.assertEqual(multiple.findings[0]['references'],['U2','U3'])
+        self.assertFalse(any(row['embedded_definition'] for row in multiple.findings))
+        self.assertIn('U2, U3', multiple.details)
+
     def test_expired_deadline_and_stale_callback_leave_no_accepted_result(self):
         with self.assertRaisesRegex(ValueError, 'inputs changed'):
             self.run_check(current=lambda: False)

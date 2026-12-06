@@ -110,6 +110,8 @@ public:
         wxBoxSizer* layout = new wxBoxSizer( wxVERTICAL );
         const int pad = FromDIP( 12 );
         const bool sheet = !aFieldCommand.IsEmpty();
+        // The launch record selects the presentation. Capture and the worker verify its contents independently.
+        const bool projectFootprints = !sheet && wxGetEnv( wxS( "COPPERPATH_NATIVE_FOOTPRINT_PACKAGE_SHA256" ), nullptr );
         auto* header = new wxBoxSizer( wxHORIZONTAL );
         m_project = new wxStaticText( this, wxID_ANY, wxFileName( m_document ).GetName(),
                                       wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END );
@@ -118,7 +120,7 @@ public:
         auto* role = new wxStaticText( this, wxID_ANY, sheet ? wxS( "Schematic" ) : wxS( "PCB" ) );
         role->SetFont( role->GetFont().Smaller() );
         header->Add( role, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, pad );
-        if( !sheet && aTransferApply )
+        if( !sheet && !projectFootprints && aTransferApply )
         {
             auto* footprints = new wxButton( this, wxID_ANY, wxS( "Auto-place…" ), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
             footprints->SetToolTip( wxS( "Place reviewed schematic footprints on an empty PCB, or check their links on an existing PCB" ) );
@@ -178,6 +180,12 @@ public:
             } );
         }
         layout->Add( header, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, pad );
+        if( projectFootprints )
+        {
+            m_libraryScope = new wxStaticText( this, wxID_ANY, wxS( "Project footprint library · Fabrication review only" ) );
+            m_libraryScope->SetFont( m_libraryScope->GetFont().Smaller() );
+            layout->Add( m_libraryScope, 0, wxLEFT | wxRIGHT, pad );
+        }
 
         if( aInspectOtherBoards )
         {
@@ -294,7 +302,7 @@ public:
                         FrameLayout( *view, BOX2D( VECTOR2D( box.GetOrigin() ), VECTOR2D( box.GetSize() ) ) );
                         m_canvas.Refresh();
                         return bool( m_proposal );
-                    } );
+                    }, projectFootprints );
             layout->Add( m_move, 1, wxEXPAND );
         }
         else
@@ -441,6 +449,8 @@ private:
             const wxString name = document.IsEmpty() ? wxS( "No open design" ) : wxFileName( document ).GetName();
             m_project->SetLabelText( name );
             m_project->SetToolTip( name );
+            if( m_libraryScope )
+                m_libraryScope->Show( !outside );
             if( m_move )
             {
                 m_move->SetContext( name, wxEmptyString );
@@ -619,6 +629,7 @@ private:
     PCB_MOVE_REVIEW*               m_move = nullptr;
     std::optional<wxString>        m_lastDocument;
     wxStaticText*                  m_inspection = nullptr;
+    wxStaticText*                  m_libraryScope = nullptr;
     wxTextCtrl*                    m_assignments = nullptr;
     std::optional<SELECTION_FACTS> m_current;
     std::shared_ptr<KIGFX::VIEW_OVERLAY> m_overlay;

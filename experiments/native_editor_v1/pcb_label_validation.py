@@ -195,6 +195,52 @@ class UnresolvedStockSymbol(native_action.SelectionRefusal):
         super().__init__(f'Cannot resolve {assignment}{guidance}')
 
 
+class _UnlistedSymbolLibrary(native_action.SelectionRefusal):
+    def __init__(self, identifier):
+        self.identifier = identifier
+        lib = identifier.split(':', 1)[0]
+        super().__init__(f'The project uses library "{lib}". This check requires the shipped KiCad tables. Inspect this board or open a supported project.')
+
+
+class UnresolvedExternalSymbols(native_action.SelectionRefusal):
+    """Verified placed references are optional. A saved definition can never fulfill a source-library lookup."""
+
+    def __init__(self, identifiers, schematic, project):
+        references = _source_symbol_reference_map(schematic, project)
+        groups = sexpr.children(schematic, 'lib_symbols')
+        declarations = sexpr.children(groups[0], 'symbol') if len(groups) == 1 else []
+        cached = Counter(sexpr.unquote(row[1]) for row in declarations if len(row) > 1 and isinstance(row[1], str))
+        self.findings = tuple(dict(identifier=key, references=references.get(key, []),
+                                   embedded_definition=cached.get(key) == 1) for key in sorted(identifiers))
+        summary = f'{len(self.findings)} schematic symbol assignments need source libraries. Check their assignments in KiCad.'
+        if all(row['references'] for row in self.findings):
+            parts = sorted({ref for row in self.findings for ref in row['references']})
+            if len(parts) == 1:
+                summary = f'{parts[0]} needs a source symbol library. Check its assignment in KiCad.'
+            elif len(parts) == 2:
+                summary = f'{parts[0]} and {parts[1]} need source symbol libraries. Check their assignments in KiCad.'
+            else:
+                summary = f'{parts[0]}, {parts[1]} and {len(parts)-2} more components need source symbol libraries. Check their assignments in KiCad.'
+        elif len(self.findings) == 1:
+            summary = f'Check the source symbol library for {self.findings[0]["identifier"]} in KiCad.'
+        # Leave room for the summary and surrounding receipt in the 16 KiB native findings pane.
+        self.details = 'Assigned symbols outside the verified KiCad libraries'
+        for index, row in enumerate(self.findings):
+            refs, key = row['references'], row['identifier']
+            where = ', '.join(refs) if refs else 'Placed reference could not be verified'
+            if len(where) > 4000:
+                where = ', '.join(refs[:100]) + f' and {len(refs) - 100} more components'
+            cache = ('The saved sheet contains an embedded definition under this ID.'
+                     if row['embedded_definition'] else 'No unique embedded definition was identified under this ID.')
+            line = f'{key}   {where}\n{cache}'
+            if len(self.details) + len(line) > 8000:
+                self.details += f'\n\n{len(self.findings) - index} additional symbol assignments.'
+                break
+            self.details += '\n\n' + line
+        self.details += '\n\nSource-library verification requires the original symbol library.'
+        super().__init__(summary)
+
+
 class UnresolvedStockFootprint(native_action.SelectionRefusal):
     def __init__(self, identifier, refs=()):
         self.identifier = identifier
@@ -204,27 +250,39 @@ class UnresolvedStockFootprint(native_action.SelectionRefusal):
         super().__init__(f'Cannot verify {visible}{location} with the shipped libraries. Review the assigned footprint with its source library in KiCad.')
 
 
-def _source_symbol_references(schematic, project, identifier):
-    """Name parts only when their displayed reference and active root-sheet instance agree."""
+def _source_symbol_reference_map(schematic, project):
+    """Bind display names to one selected or unnamed project block and its exact flat root instance."""
     try:
         path = '/' + schematic_classes._uuid(schematic_classes._single(schematic, 'uuid'))
-        parts = {}
+        parts, owners, references = set(), {}, {}
+        conflicting_refs = set()
         for symbol in sexpr.children(schematic, 'symbol'):
             library = schematic_classes._single(symbol, 'lib_id')
             ref = schematic_classes._properties(symbol).get('Reference')
             unit = schematic_classes._single(symbol, 'unit')
-            bindings = schematic_hierarchy._instance_paths(symbol, project, ('reference', 'unit'))
+            entry = sexpr.one(sexpr.one(symbol, 'instances', []), 'project', [])
+            if len(entry) < 3 or not isinstance(entry[1], str):
+                return {}
+            name = sexpr.unquote(entry[1])
+            if name not in ('', project):
+                return {}
+            bindings = schematic_hierarchy._instance_paths(symbol, name, ('reference', 'unit'))
             if (bindings != {path: {'reference': ref, 'unit': unit}} or not re.fullmatch(r'[1-9][0-9]*', unit)
                     or (ref, unit) in parts):
-                return []
-            parts[ref, unit] = library
-        refs = {ref for (ref, _), lib in parts.items() if lib == identifier}
-        if (any(not ref or not re.fullmatch(r'[A-Za-z]{1,8}[1-9][0-9]{0,6}', ref) for ref in refs)
-                or any(ref in refs and lib != identifier for (ref, _), lib in parts.items())):
-            return []
-        return sorted(refs)
+                return {}
+            parts.add((ref, unit))
+            if owners.setdefault(ref, library) != library:
+                conflicting_refs.add(ref)
+            references.setdefault(library, set()).add(ref)
+        return {key:sorted(refs) for key, refs in references.items()
+                if refs.isdisjoint(conflicting_refs)
+                and all(ref and re.fullmatch(r'[A-Za-z]{1,8}[1-9][0-9]{0,6}', ref) for ref in refs)}
     except ValueError:
-        return []
+        return {}
+
+
+def _source_symbol_references(schematic, project, identifier):
+    return _source_symbol_reference_map(schematic, project).get(identifier, [])
 
 
 def shipped_library_resolver(support, table, *, symbol_pins=None):
@@ -252,6 +310,8 @@ def shipped_library_resolver(support, table, *, symbol_pins=None):
         if entries.get(lib) != '${' + variable + '}/' + filename:
             if directory == 'footprints':
                 raise UnresolvedStockFootprint(identifier)
+            if lib not in entries and re.fullmatch(r'[A-Za-z0-9_.+-]{1,48}:[A-Za-z0-9_.+-]{1,64}', identifier):
+                raise _UnlistedSymbolLibrary(identifier)
             if re.fullmatch(r'[A-Za-z0-9_.+-]{1,48}', lib):
                 raise native_action.SelectionRefusal(
                     f'The project uses library "{lib}". This check requires the shipped KiCad tables. Inspect this board or open a supported project.')
@@ -291,6 +351,20 @@ def shipped_library_files(support, table, identifiers, *, symbol_pins=None):
     return raw, dict(resolve(key) for key in sorted(set(identifiers)))
 
 
+def _saved_symbol_files(support, identifiers, schematic, project, pins):
+    raw, resolve = shipped_library_resolver(support, 'sym-lib-table', symbol_pins=pins)
+    files, unlisted = {}, set()
+    for key in sorted(set(identifiers)):
+        try:
+            name, path = resolve(key)
+            files[name] = path
+        except _UnlistedSymbolLibrary as error:
+            unlisted.add(error.identifier)
+    if unlisted:
+        raise UnresolvedExternalSymbols(unlisted, schematic, project)
+    return raw, files
+
+
 def _resource_files(support, before, sheet, project, *, local_footprints=()):
     """Bind the shipped global tables and the resources referenced by the admitted flat project."""
     board = sexpr.parse(before.decode('utf-8'))
@@ -298,7 +372,7 @@ def _resource_files(support, before, sheet, project, *, local_footprints=()):
     if board[0] != 'kicad_pcb' or schematic[0] != 'kicad_sch' or sexpr.children(schematic, 'sheet'):
         raise ValueError('This check requires one PCB and a flat root schematic.')
     symbols = [sexpr.one(row, 'lib_id') for row in sexpr.children(schematic, 'symbol')]
-    if any(not node or len(node) != 2 for node in symbols):
+    if any(not node or len(node) != 2 or not isinstance(node[1], str) for node in symbols):
         raise ValueError('A schematic symbol has no identifiable KiCad library source.')
     tables, resources, pins = {}, {}, {}
     for table, identifiers in (('fp-lib-table', [row[1] for row in sexpr.children(board, 'footprint')]),
@@ -306,7 +380,10 @@ def _resource_files(support, before, sheet, project, *, local_footprints=()):
         if table == 'fp-lib-table' and local_footprints:
             identifiers = [key for key in identifiers if sexpr.unquote(key) not in local_footprints]
         try:
-            tables[table], resolved = shipped_library_files(support, table, identifiers, symbol_pins=pins)
+            if table == 'sym-lib-table':
+                tables[table], resolved = _saved_symbol_files(support, identifiers, schematic, project, pins)
+            else:
+                tables[table], resolved = shipped_library_files(support, table, identifiers, symbol_pins=pins)
         except UnresolvedStockFootprint as error:
             refs = set()
             for fp in sexpr.children(board, 'footprint'):

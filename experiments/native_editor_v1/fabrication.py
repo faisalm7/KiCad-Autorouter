@@ -46,8 +46,11 @@ def check_project_footprint_findings(result):
     for row in result['violations']:
         if row['type'] in checks:
             item = next((i['description'] for i in row['items'] if i.get('description')), '')
-            raise ValueError('KiCad could not match every board footprint to its assigned library. '
-                             + (item + '. ' if item else '') + 'Review the footprint differences in the PCB Editor.')
+            if row['type'] == 'lib_footprint_mismatch':
+                raise ValueError((item or 'A board footprint') + ' differs from its library footprint. '
+                                 'Compare the two in KiCad before exporting.')
+            raise ValueError('KiCad could not verify the library for ' + (item or 'a board footprint')
+                             + '. Check its assigned library in the PCB Editor.')
 
 
 def _export(job, cli, board_name, support, captured, check, footprint_files, original_project):
@@ -233,8 +236,22 @@ def review(job, support, board_name, captured, raw, request, cli, current):
     except (OSError, ValueError) as error:
         check()
         files = {}
-        summary = str(error) if isinstance(error, ValueError) else 'A required local file could not be read. Reopen the verified project.'
-        details = [summary, *observations]
+        if isinstance(error, project_footprints.MissingProjectFootprint):
+            parts = ', '.join(error.references)
+            who = 'The footprint for ' + error.references[0] if parts else 'An assigned footprint'
+            if len(error.references) > 1:
+                who += f' and {len(error.references)-1} more'
+            summary = who + ' is missing from the project library. Restore its file, then reopen this PCB.'
+            details = [summary, 'Assigned footprint\n' + error.identifier,
+                       'Required project file\n' + error.relative_path, *observations]
+            if len(error.references) > 1:
+                details.insert(1, 'Affected components\n' + parts)
+        elif isinstance(error, pcb.UnresolvedExternalSymbols):
+            summary = str(error)
+            details = [summary, error.details, *observations]
+        else:
+            summary = str(error) if isinstance(error, ValueError) else 'A required local file could not be read. Reopen the verified project.'
+            details = [summary, *observations]
     check()
     members = {}
     if files:
