@@ -1,0 +1,144 @@
+{
+  "applied_native_sha256": "f2b3f76b3d2e5508fa13054e93f4b8a80dce66214f0d03cbe83e072c0b1ed495",
+  "approved_route_receipt": "5ee31d34cb2305b3e559bb5fa8185e17343aee3a227ee4d17b5de3b6daf99824",
+  "editable_copy_sha256": {
+    "IndicatorPractice.kicad_pcb": "ecc915a658c27f8c37f6a41a0a8a10fb03d843c5f9f53bfc3e5f1d6e583b924f",
+    "IndicatorPractice.kicad_pro": "2bac22ac6983c3037d41c23686882bd5f13a906f5a58bc088a7ba044f543b4dc",
+    "IndicatorPractice.kicad_sch": "db457c610a89bdeb9e1db40da5a2437d4b39d6700552c6b25d97365ea742336d"
+  },
+  "engineering": {
+    "bom": [
+      "D1",
+      "J1",
+      "R1"
+    ],
+    "erc_findings": 0,
+    "erc_ignored_checks": [
+      "single_global_label",
+      "four_way_junction",
+      "simulation_model_issue",
+      "footprint_filter"
+    ],
+    "gerber_layers": 9,
+    "nonplated_holes": 0,
+    "open_connections_original_applied_undo_redo": [
+      3,
+      0,
+      3,
+      0
+    ],
+    "original_warnings_retained": 3,
+    "pcb_ignored_checks": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "plated_round_holes": 2,
+    "schematic_parity": 0,
+    "surface_pad_flashes": [
+      6,
+      2
+    ]
+  },
+  "installed_edition": "aae3c9da26c758bb6d4ecbda1e0893a52809de72e4c752bf4a46bdea05006a2b",
+  "limitations": [
+    "Three inherited D1 front-silkscreen findings remain.",
+    "The 24 \u00d7 16 mm outline and connector position are exercise inputs.",
+    "This native board-wide task added front-layer copper with no vias. Freerouting is available in the saved-project workflow.",
+    "Independent engineer review, Windows installation, board-shop acceptance and physical performance remain open."
+  ],
+  "manufacturing_members": {
+    "BOM.csv": "340a8bb74a255acccee6e83ebc3ee481b994096153995aafaee9a01a54f69215",
+    "DRC.json": "f7c729284a736b80399d52e79e6f3d81e5dce68f743aac5f40cd7b44ddfdab38",
+    "ERC.json": "de24340aee3db9a6fbe70d80b1463620cc9630332239ebaf98fa71390c8d97fd",
+    "IndicatorPractice-B_Cu.gbr": "d06a3f55488a97f022ea74f0fab114765e8acd2dcef1f84c81a8da56b184894f",
+    "IndicatorPractice-B_Mask.gbr": "64e99605557fa3a7825391118e5ec116bd45edb264169e734b9335f68b07405c",
+    "IndicatorPractice-B_Paste.gbr": "84c248d82235fded6f48c06e79292fe905b1e1d425e49215972e187291d89f58",
+    "IndicatorPractice-B_Silkscreen.gbr": "044a69c16090c984a986cbead3749fd0390e6968550bf3a69d932e9a495d2842",
+    "IndicatorPractice-Edge_Cuts.gbr": "cf09a723b5c40fd182b6313571c0e2b8f23fcb8a8428e66009724583cd372061",
+    "IndicatorPractice-F_Cu.gbr": "e13c84539d2462423f447aad6d16880910690a7b71b91a1bb1e4200853ce6e28",
+    "IndicatorPractice-F_Mask.gbr": "33db726c65ecf392ddba9cfe081b7f8591fed42b92d808716a400ee171995a3e",
+    "IndicatorPractice-F_Paste.gbr": "3fc674373b320edbab5df4eb5ac9ed2dfe982b9e4c7367c38ca6e53ff8f01d00",
+    "IndicatorPractice-F_Silkscreen.gbr": "02da9422aa3e9bbc46a93388242402fca0bd0f4ce2c5914cb3f9a552518ba7d1",
+    "IndicatorPractice-NPTH.drl": "0f166d1f9cb31c341c7fbf13504ee73548f3546f5f32bbfc7c8be4d63a008f7f",
+    "IndicatorPractice-PTH.drl": "226b7ab40c552e7ee77a07c162a37b5381c1ab369d50c3b3c103416f8a3437b6",
+    "IndicatorPractice-job.gbrjob": "096369c45b08892a6b7a345db4abb1195f6155934bafd76ccbe9b5ebcf81e74d",
+    "Review.txt": "343fad69dafa6aef9f3465d307676105513bfd55fe358fa1f1dc863f0e6c032f",
+    "Verification.json": "0c2b9768a0fe131bcb1fac11d989e3d36639afa4fc4aaa759acc2012689183a4"
+  },
+  "native_before_sha256": "41d4aa5fcaca40218b0c606fbac5b0717c665e7245c8a825027b9813bdd06513",
+  "native_same_document_instance": true,
+  "normal_and_frozen_editions_kept_separate": true,
+  "platform": "Normal Copperpath.app; Apple silicon macOS and KiCad 10.0.8.",
+  "practice_source": "This PCB belongs to the locally exercised three-part indicator. The earlier Haiku-reviewed schematic also has its own independent fixed-layout delivery record. These fixtures have different source identities.",
+  "predeclared": "31a8e9b92810e0a5ae95e7df3581649603ae45ac93b382ed50b1f9abe4e3f14a",
+  "published_review": "3126769f2dc3ff37d3cec4f5212b2fd2b7b8b9092c1c520f5fe40d137bf0f414",
+  "saved_source_sha256": {
+    "IndicatorPractice.kicad_pcb": "77ae33ebafebb6b872f102d0d574996f15832726a4ec1ce7a839737936a3c679",
+    "IndicatorPractice.kicad_pro": "2bac22ac6983c3037d41c23686882bd5f13a906f5a58bc088a7ba044f543b4dc",
+    "IndicatorPractice.kicad_sch": "db457c610a89bdeb9e1db40da5a2437d4b39d6700552c6b25d97365ea742336d"
+  },
+  "schema": "copperpath.native-route-to-fabrication/1",
+  "scope": "Previously studied, owned indicator with fixed footprints and three remaining pad connections. Same native PCB editor from opening through separate editable project and fabrication folder.",
+  "source": "aa564be4096e3d2524dbfd4def44dfe027f8d290",
+  "wired": {
+    "all_seven_segment_uuids_checked": true,
+    "footprints": [
+      "D1",
+      "J1",
+      "R1"
+    ],
+    "nets": [
+      "/LED_A",
+      "/RETURN",
+      "/VIN+"
+    ],
+    "new_front_tracks": 7,
+    "new_vias": 0,
+    "original_tracks": 0,
+    "pads": 6,
+    "protected_originals": true,
+    "unrelated_manual_title": "Copperpath live routing exercise"
+  },
+  "workflow": {
+    "additional_checks": [
+      "Zoom to all objects",
+      "Add an unrelated page title before routing",
+      "Undo approved copper with manufacturing review open",
+      "Observe earlier Save become unavailable",
+      "Outputs on restored open board",
+      "Redo Copperpath routing",
+      "Outputs on restored routed board"
+    ],
+    "automation": "Accessibility reported a control error on a folder-opening press. The existing dialog was verified before the walkthrough continued without repeating the press.",
+    "credential_interruptions": 0,
+    "file_reopens": 0,
+    "launch_to_editable_saved_seconds": 20.803,
+    "launch_to_final_manufacturing_saved_seconds_including_undo_redo": 44.535,
+    "manual_copper_or_placement_corrections": 0,
+    "manufacturing_review_seconds": [
+      6.775,
+      3.01,
+      6.266
+    ],
+    "model_calls": 0,
+    "model_cost_usd": 0,
+    "model_seconds": 0,
+    "normal_decisions": 10,
+    "operator": "Automated actions in the ordinary installed editors. No human usability measurements.",
+    "ordinary_actions": [
+      "Open saved PCB in Copperpath",
+      "Auto-route\u2026",
+      "Confirm remaining board connections",
+      "Apply copper",
+      "Save project copy\u2026",
+      "Choose editable-copy destination and save",
+      "Dismiss saved-project acknowledgment",
+      "Outputs\u2026",
+      "Save reviewed files\u2026",
+      "Choose manufacturing-output destination"
+    ],
+    "request_to_route_preview_seconds": 9.336,
+    "undo_to_stale_refusal_seconds": 0.08,
+    "unit": "User-level actions; choosing a destination includes its file-dialog navigation. The observed total also includes the extra qualification checks."
+  }
+}

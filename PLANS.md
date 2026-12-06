@@ -20,7 +20,9 @@ The corrected normal app now frames the reported warning directly on the PCB. Th
 
 **Project-library workspace completed.** The ordinary pane took a board-shop request through local review and saved all 17 checked files. A source edit directed the operator to reopen the PCB. On the unchanged PAW3395 design the pane identified both original symbol libraries needed for U1 and U2. The board and its supplied footprint were preserved. [Installed workspace and licensed refusal](evidence/native-project-library-workspace-001.json)
 
-**Current task.** Carry one applied board-wide route into manufacturing review in the *same* native PCB editor. The operator should be able to save an editable copy and review outputs without reopening it. Require a live-state match for the approved copper, independent readback of both outputs, preservation of an unrelated unsaved edit, and stale approval refusal after native Undo. The owned, fixed-footprint three-gap indicator supplies the connection exercise. Keep the latest working edition and the blocked licensed boards as separate evidence.
+**Same-editor handoff completed.** On the owned fixed-footprint practice board, seven approved tracks closed all three gaps. The same native PCB window saved both the editable project and the checked manufacturing files. Undo revoked export and restored three opens. Redo restored the routed board including the operator’s unrelated page title. [Installed workflow](evidence/native-route-to-fabrication-001.json)
+
+**Current placement question.** The routed indicator retains three silkscreen warnings involving D1’s reference and R1. Inspect the three existing alternatives under the previously declared mechanical constraints. Determine whether the placement search already offers an equally ranked layout with clearer markings. Preserve every prior result. A new default would need direct evidence from the shipped geometry and fresh KiCad checks. Ordinary project symbol libraries, broader routing and independent installation remain on the roadmap.
 
 ## Native Auto-place, Auto-route and conversation
 

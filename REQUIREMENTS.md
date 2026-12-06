@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Use the applied PCB for manufacturing review.** The installed fixed-footprint indicator held its unrelated page-title change through routing, Undo and Redo. Both the saved editable board and its separately approved manufacturing files matched the applied copper. The untouched source still had three opens. Undo revoked the earlier manufacturing approval before any destination chooser or publication. [Same-editor acceptance](evidence/native-route-to-fabrication-001.json)
+
 **Bind conversation and visible actions to the project’s supported operations.** The normal app handled a project-library manufacturing request locally, held an editing request and kept the schematic and stock-board controls available in their own contexts. A library change withdrew the old export and showed the recovery action. A real optical-sensor design named both affected symbols before plotting. The associated original symbol libraries are still required to qualify that design. [Installed scope and recovery](evidence/native-project-library-workspace-001.json)
 
 **Use the library assigned by the project.** For supported fabrication reviews, KiCad reads the project footprint table and relevant files from an isolated copy. A project nickname shadows the shipped library. The installed missing-member and mismatched-drill controls both withheld manufacturing output. Placement and routing edits with local library tables require additional preservation evidence. [Installed local-library cases](evidence/native-fabrication-project-footprints-001.json)
