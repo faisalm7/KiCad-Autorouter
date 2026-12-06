@@ -891,15 +891,21 @@ class ManufacturingReadback(unittest.TestCase):
                               *points[1:], points[0], "G37*", "%TD.AperFunction*%", "%TD*%"])
         front.write_text(front.read_text().replace("M02*", polygon + "\nM02*"))
         self.verify()
+        recovery = r".*separate project copy.*Fill All Zones.*Inspect F\.Cu.*save the reviewed copy.*Outputs from that copy"
+        extra = r"F\.Cu plot contains an additional copper fill contour" + recovery
+        missing = r"F\.Cu Gerber omits a captured copper fill contour" + recovery
         for before, after, reason in [
             ("%TO.N,GND*%", "%TO.N,OTHER*%", "copper region differs"),
-            (points[7] + "\n", "", "copper region differs"),
+            (points[7] + "\n", "", "F.Cu copper region differs" + recovery),
             (points[5], points[5].replace("D01", "D02"), "multiple-path"),
-            (polygon + "\n", "", "omits a captured copper fill"),
-            (polygon, polygon + "\n" + polygon, "unregistered copper region"),
+            (polygon + "\n", "", missing),
+            ("\n".join(copper_payload("F.Cu")) + "\n" + polygon + "\n", "", missing),
+            (polygon, polygon + "\n" + polygon, extra),
         ]:
             with self.subTest(change=after):
                 self.corrupt(front, before, after, reason)
+        # A real zone outline without a stored fill can acquire a contour during stock plotting.
+        self.corrupt(self.board, '(filled_polygon (layer "F.Cu")', '(polygon', extra)
         self.corrupt(self.board, "(pts (xy 1 1)", "(hole (pts (xy 2 2))) (pts (xy 1 1)", "boundary or hole")
         self.corrupt(self.board, "(xy 5 6)", "(arc (start 5 6) (mid 4 7) (end 3 6))", "straight-sided")
 

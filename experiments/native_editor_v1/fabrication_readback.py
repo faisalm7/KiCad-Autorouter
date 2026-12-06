@@ -550,6 +550,8 @@ def _artwork(path, layer, attrs, project_attribute, profile, required_ink, track
     dark, has_ink = True, False
     missing = tracks.copy()
     missing_regions = regions.copy()
+    refill_review = (f"On a separate project copy, choose Fill All Zones in PCB Editor. Inspect {layer}, "
+                     "save the reviewed copy, then run Outputs from that copy.")
     missing_pads = pad_flashes.copy() if pad_flashes is not None else None
     objects = {}
     remaining_vias = via_flashes.copy() if pad_flashes is not None else None
@@ -569,7 +571,7 @@ def _artwork(path, layer, attrs, project_attribute, profile, required_ink, track
                     _require("P" not in objects and "C" not in objects
                              and region_role not in ("ComponentPad", "SMDPad,CuDef", "ViaPad"),
                              f"{layer} has an unsupported region-based device pad or via land.")
-                    _require(missing_regions and region_role in ("Conductor", "NonConductor"),
+                    _require(region_role in ("Conductor", "NonConductor"),
                              f"{layer} has an unregistered copper region or aperture role.")
                     region_net = objects.get("N", [None])[0]
                     _require(bool(region_net) == (region_role == "Conductor") and (region_net or "N" not in objects),
@@ -578,9 +580,10 @@ def _artwork(path, layer, attrs, project_attribute, profile, required_ink, track
                 else:
                     _require(contour and contour[0] == contour[-1], f"{layer} copper region is open.")
                     key = (region_net, _contour(contour))
+                    _require(missing_regions, f"{layer} plot contains an additional copper fill contour compared with "
+                             f"the captured PCB. {refill_review}")
                     _require(missing_regions[key] > 0,
-                             f"{layer} copper region differs from the captured zone fill. Inspect and refill the zones in KiCad, "
-                             "save a reviewed separate project copy, then choose Outputs again.")
+                             f"{layer} copper region differs from the captured zone fill. {refill_review}")
                     missing_regions[key] -= 1
                     if not missing_regions[key]:
                         del missing_regions[key]
@@ -657,11 +660,10 @@ def _artwork(path, layer, attrs, project_attribute, profile, required_ink, track
             # third point on the same directed sweep, at that output precision.
             radii = [math.dist(center, pt) for pt in (*key[:2], arcs[key])]
             _require(max(radii) - min(radii) <= 2, "Gerber arc center or radius differs from the captured PCB contour.")
+    _require(not missing_regions, f"{layer} Gerber omits a captured copper fill contour. {refill_review}")
     if layer in required_ink:
         _require(has_ink, f"{layer} Gerber has no artwork for features on the captured board.")
     _require(not missing, f"{layer} Gerber omits a captured straight copper track, position or width.")
-    _require(not missing_regions, f"{layer} Gerber omits a captured copper fill contour. Inspect and refill the zones "
-             "in KiCad, save a reviewed separate project copy, then choose Outputs again.")
     _require(not missing_pads, f"{layer} Gerber omits a captured copper pad flash.")
     _require(not remaining_vias, f"{layer} Gerber omits a through-via copper land.")
     pad_count = sum(pad_flashes.values()) if pad_flashes is not None else 0
