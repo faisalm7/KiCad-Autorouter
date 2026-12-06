@@ -5,9 +5,7 @@
 #include "copperpath_conversation_view.h"
 #include "copperpath_assistant_dialogs.h"
 #include "copperpath_placement_form.h"
-#define COPPERPATH_PROJECT_COPY_FILES_ONLY
-#include "copperpath_pcb_project_copy.h"
-#undef COPPERPATH_PROJECT_COPY_FILES_ONLY
+#include "copperpath_fabrication_viewer.h"
 #include <wx/dirdlg.h>
 
 #include <array>
@@ -883,6 +881,13 @@ public:
         m_gate.Invalidate();
         m_checked.reset();
 
+        if( m_viewerProcess )
+        {
+            m_viewerProcess->Detach();
+            m_viewerProcess = nullptr;
+            m_viewerPid = 0;
+        }
+
         if( m_process )
         {
             if( !m_termSent )
@@ -1028,6 +1033,9 @@ private:
             return;
         if( action == CONVERSATION_VIEW::SAVE_OUTPUTS && id == m_turn && m_planVisible && !m_pid )
             SaveFabrication( id );
+        else if( action == CONVERSATION_VIEW::OPEN_GERBVIEW && id == m_savedFabricationTurn && id == m_turn
+                 && m_savedFabrication && !m_pid )
+            OpenFabrication( id );
         else if( action == CONVERSATION_VIEW::LOCATE_FINDING && id == m_turn && m_planVisible && !m_pid )
             LocateFinding( id );
         else if( action == CONVERSATION_VIEW::VERIFY && id == m_appliedTurn )
@@ -1709,11 +1717,20 @@ private:
             Require( dir.fd >= 0, "The reviewed file folder is unavailable." );
             checkFiles();
             const auto dest = parent / name;
-            Publish( dest, files, [&]( int ){ current(); checkFiles(); } );
+            FABRICATION_VIEWER::PACKAGE saved;
+            Publish( dest, files, [&]( int stage ){
+                current();
+                checkFiles();
+                saved = FABRICATION_VIEWER::Pin( dest, stage, folder, dir.fd, members, files );
+            } );
+            m_savedFabrication = std::move( saved );
+            m_savedFabricationTurn = turn;
             ReleaseProposal();
             m_thread->Reply( turn, wxS( "Fabrication files saved" ),
                     wxString::FromUTF8( "Saved " + std::to_string( files.size() ) + " checked files to " + dest.string() ),
-                    m_details );
+                    m_details, CONVERSATION_VIEW::OPEN_GERBVIEW );
+            m_thread->SetActionTip( turn, CONVERSATION_VIEW::OPEN_GERBVIEW,
+                    wxS( "Check the saved files and open their Gerbers and drills in the bundled viewer" ) );
             UpdateComposer();
         }
         catch( const std::exception& error )
@@ -1723,6 +1740,35 @@ private:
             m_thread->Reply( turn, wxS( "Check the output folder" ), wxString::FromUTF8( error.what() ),
                              m_details, CONVERSATION_VIEW::REVISE );
             UpdateComposer();
+        }
+    }
+
+    void OpenFabrication( CONVERSATION_VIEW::ID turn )
+    {
+        if( m_viewerProcess )
+        {
+            m_thread->Reply( turn, wxS( "GerbView is already open" ),
+                    wxS( "Close the current GerbView window to open this saved package." ), m_details,
+                    CONVERSATION_VIEW::OPEN_GERBVIEW );
+            return;
+        }
+        try
+        {
+            auto process = std::make_unique<wxProcess>( this );
+            size_t count = 0;
+            auto pid = FABRICATION_VIEWER::Open( *m_savedFabrication, m_runtime.ToStdString( wxConvUTF8 ),
+                                                process.get(), count );
+            PROJECT_COPY::Require( pid > 0, "GerbView could not start. Reopen the verified Copperpath installation." );
+            m_viewerPid = pid;
+            m_viewerTurn = turn;
+            m_viewerProcess = process.release();
+            m_thread->Reply( turn, wxS( "Opening saved fabrication files" ),
+                    wxString::Format( wxS( "KiCad’s Gerber Viewer is opening %zu layers and both drill files from your saved package. Later board edits need a fresh Outputs review." ),
+                                      count - 2 ), m_details );
+        }
+        catch( const std::exception& error )
+        {
+            m_thread->Reply( turn, wxS( "GerbView could not open this package" ), wxString::FromUTF8( error.what() ), m_details );
         }
     }
 
@@ -2089,6 +2135,22 @@ private:
 
     void Finished( wxProcessEvent& aEvent )
     {
+        if( m_viewerProcess && aEvent.GetPid() == m_viewerPid )
+        {
+            delete m_viewerProcess;
+            m_viewerProcess = nullptr;
+            m_viewerPid = 0;
+            if( m_viewerTurn == m_turn && m_savedFabricationTurn == m_turn && m_savedFabrication )
+            {
+                const bool closed = aEvent.GetExitCode() == 0;
+                const auto message = closed ? wxString::FromUTF8( "Saved package: " + m_savedFabrication->destination.string() )
+                        : wxString::Format( wxS( "GerbView stopped with exit status %d. Check the installed viewer before retrying." ),
+                                            aEvent.GetExitCode() );
+                m_thread->Reply( m_turn, closed ? wxS( "GerbView closed" ) : wxS( "GerbView stopped" ),
+                                 message, m_details, CONVERSATION_VIEW::OPEN_GERBVIEW );
+            }
+            return;
+        }
         if( aEvent.GetPid() != m_pid || !m_process )
             return;
 
@@ -3388,6 +3450,10 @@ private:
     wxString            m_provider, m_understood, m_intentDetails, m_disclosure, m_profileDisclosure;
     std::string         m_privateKey, m_jobRequest, m_phase, m_previousNet;
     std::string         m_fabricationHash;
+    std::optional<FABRICATION_VIEWER::PACKAGE> m_savedFabrication;
+    CONVERSATION_VIEW::ID m_savedFabricationTurn = 0, m_viewerTurn = 0;
+    wxProcess*          m_viewerProcess = nullptr;
+    long                m_viewerPid = 0;
     size_t              m_findingIndex = 0;
     std::chrono::steady_clock::time_point m_keyExpires{};
     nlohmann::json      m_previous = nullptr, m_prepared = nullptr;

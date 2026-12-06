@@ -1,18 +1,31 @@
 # Start or continue a KiCad design
 
-Open **Copperpath.app** in Finder. Use **Start a new design** to create a project in KiCad Manager, **Continue an existing design…** to inspect a saved project, or **Open example** to try the supplied board. [First setup on Mac](docs/install-existing.md#first-setup-with-existing-mac-tools) · [Owned example](examples/owned-placement-routing/README.md)
+On the prepared Apple silicon Mac, open **Copperpath.app** from your Applications folder. Its KiCad 10.0.8 editors put the conversation beside the drawing. The ordinary controls work offline. [Installation and first use](docs/native-editor-installation.md)
 
-For a blank design, create the project in KiCad Manager with **File → New
-Project → Default**. Complete the schematic, footprint and outline setup in
-KiCad, then open the complete saved project. [Design journeys](docs/design-lifecycle.md)
+## Start a design
+
+1. Choose **New schematic**. On the blank sheet, choose **Indicator…** and enter the DC supply range and the current ceiling for the practice circuit. **Preview circuit** shows the calculation and proposed drawing. Approve it with **Add indicator**.
+2. Choose **Save project copy…**, then **Continue to PCB**. The board opens with the reviewed requirements. In **Auto-place…**, enter the outline, fixed connector anchor, movement region and allowed rotations for this exercise. Use **Preview placement** and **Next layout** to inspect alternatives on the canvas, then choose **Apply footprints**.
+3. Choose **Auto-route… → Remaining connections on the board**. Review the proposed copper, protected tracks and reported opens. **Apply copper** adds the approved tracks as one native Undo step. **Save project copy…** saves a separate design.
+4. Choose **Outputs…** to generate local fabrication files. Read the findings and disabled checks. **Show finding on board** locates a reported item on the canvas. **Save reviewed files…** writes the checked Gerbers, drills, BOM and reports to a new folder.
+
+The installed exercise uses a small indicator with known components and explicitly supplied mechanical inputs. Provide your own dimensions, anchors and electrical limits for another design. The normal native editor has demonstrated this circuit, its protected routes and separate delivery. [Practice instructions](docs/native-editor-installation.md#make-a-first-pcb-from-the-reviewed-indicator) · [Manufacturing results](evidence/native-fabrication-pad-registration-003.json)
+
+## Continue an existing design
+
+Choose **Choose a design…** and select a saved KiCad project or its board. To begin on the schematic, choose its saved root sheet. Keep the matching PCB, schematic, project settings and rules together. Select an object in the editor to inspect it. **Show findings** gives the underlying checks. An unsaved edit can invalidate an earlier proposal. Review the current design again before applying changes. [Supported projects and actions](docs/product-capabilities.md)
+
+AI interpretation is optional. The provisional Haiku profile was tested on a two-request schematic task. Copperpath shows the project facts and maximum cost before sending a request. Reviewing or applying the resulting engineering change is a separate choice. [Provider and privacy controls](docs/native-credential-session.md)
+
+## Separate-project routing workspace
+
+The standalone workspace also supports protected Freerouting and its own placement and review controls. Its launcher shows **Start a new design** and **Continue an existing design…**. The following steps apply to that workspace. [Standalone setup](docs/install-existing.md#first-setup-with-existing-mac-tools)
 
 1. **Choose the saved project.** Select its `.kicad_pro` beside the matching PCB, schematic and rules. Copperpath inspects it and displays the board automatically. For a project open in KiCad, save and close the editors, use **File → Close Project** in KiCad Manager, and choose **Refresh inspection** in Copperpath.
 2. **Choose what to change.** Select movable parts and draw an allowed area, or open **Request** to preview an explicit local instruction. Conversation stays beside the board. Review the moves and protected copper before you approve placement. Choose **Route saved board** to keep the saved placement, or **Continue to routing** after validating a placement. [Workspace controls](docs/saved-project-workspace.md)
 3. **Preview, route and review.** **Finish gaps** uses KiCad to find the missing connections and preserves existing tracks. Preview checks your requested scope. After routing, **Review result** shows changed copper and findings. Choose **Accept result** or **Reject** after reviewing them. **Detailed report** offers full plots.
 4. **Export a checked copy.** Fresh export reruns KiCad checks and saves a separate project. **Open checked export** verifies the current result before opening. To edit the copy and continue, save and close it in KiCad, then start a fresh inspection with that copy as the source.
 
-**Cancel** requests cancellation of owned work, revokes positive state and retains evidence. Wait for cleanup before closing the assistant or starting another action. Changing the source, settings, target-region policy or reviewed pose also revokes earlier validation and handoff authority. A stale or cancelled result needs a fresh explicit workflow.
+**Cancel** stops the owned job and withdraws the candidate. Source, settings or selection changes require fresh checks. An older KiCad editor can update project settings on close, so keep an untouched project copy when exact original settings matter. [Observed EEPROM workflow](docs/eeprom-finish-gaps-gui127.md)
 
-Keep an untouched complete copy before opening an older project in newer KiCad. Closing the editor can update project settings even without a board edit. If the original settings must be preserved byte for byte, select the untouched saved copy in the assistant. [Observed EEPROM workflow](docs/eeprom-finish-gaps-gui127.md).
-
-Routing-scope acceptance, whole-project DRC cleanliness and electrical suitability are separate checks. Warnings and ignored checks remain visible. The optional checked move and native Undo use the supplied example on isolated KiCad 10.0.8. General live editing, Windows Native, independent installation and human PCB review remain open. [Checked move setup](docs/install-existing.md#try-the-checked-move-on-the-supplied-example) · [Requirements](REQUIREMENTS.md)
+Independent installation on another Mac, native Windows delivery and human and physical validation remain open. [Requirements](REQUIREMENTS.md)

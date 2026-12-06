@@ -3,6 +3,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -17,6 +18,9 @@ HARNESS = r"""
 #ifdef TEST_SCHEMATIC_COPY
 #define COPPERPATH_SCHEMATIC_COPY_FILES_ONLY
 #include "schematic_project_copy.h"
+#endif
+#ifdef TEST_FABRICATION_VIEWER
+#include "fabrication_viewer.h"
 #endif
 #include <iostream>
 using namespace COPPERPATH_NATIVE::PROJECT_COPY;
@@ -33,6 +37,30 @@ int main(int argc, char** argv)
             return 0;
         }
         const fs::path source = argv[2], choice = argv[3], capture = argv[4];
+#ifdef TEST_FABRICATION_VIEWER
+        if (mode.starts_with("artwork-")) {
+            namespace viewer = COPPERPATH_NATIVE::FABRICATION_VIEWER;
+            FD checked(open(source.c_str(), O_RDONLY | O_DIRECTORY));
+            FILES files;
+            nlohmann::json pins;
+            for (const auto& name : Names(checked.fd)) {
+                files[name] = Read(checked.fd, name);
+                pins[name] = COPPERPATH_NATIVE::Sha256Hex(files[name]);
+            }
+            viewer::PACKAGE package;
+            Publish(choice, files, [&](int stage) {
+                package = viewer::Pin(choice, stage, source, checked.fd, pins, files);
+            });
+            if (mode == "artwork-extra") fs::copy_file(choice / "BOM.csv", choice / "extra.csv");
+            if (mode == "artwork-replaced")
+                fs::rename(capture, choice / "BOM.csv"); // Identical bytes, different file identity.
+            if (mode == "artwork-missing") fs::remove(source / "Top.gbr");
+            viewer::VerifyFolder(package, true);
+            auto plots = viewer::PlotNames(package, viewer::VerifyFolder(package, false));
+            std::cout << nlohmann::json(plots);
+            return 0;
+        }
+#endif
 #ifdef TEST_SCHEMATIC_COPY
         if (mode == "sheet" || mode == "inspect-sheet") {
             namespace sheet = COPPERPATH_NATIVE::SCHEMATIC_PROJECT_COPY;
@@ -116,12 +144,20 @@ class CompleteProjectCopy(unittest.TestCase):
         json_headers = ROOT / '.tools/kicad-copperpath-10.0.8/thirdparty/nlohmann_json'
         cls.has_schematic_headers = (json_headers / 'nlohmann/json.hpp').is_file()
         flags = []
+        libs = []
+        cls.has_viewer_headers = False
         if cls.has_schematic_headers:
             for name in ('review_gate', 'pcb_project_copy'):
                 (build / ('copperpath_' + name + '.h')).symlink_to(headers / (name + '.h'))
             flags = ['-DTEST_SCHEMATIC_COPY', '-I', str(build), '-I', str(json_headers)]
+            wx_config = ROOT / '.tools/wx-ki-0bb586c9-dev/bin/wx-config'
+            if wx_config.is_file():
+                flags += ['-DTEST_FABRICATION_VIEWER', *shlex.split(subprocess.check_output(
+                    [wx_config, '--cxxflags'], text=True))]
+                libs = shlex.split(subprocess.check_output([wx_config, '--libs'], text=True))
+                cls.has_viewer_headers = True
         subprocess.run(['/usr/bin/clang++', '-std=c++20', '-Wall', '-Wextra', '-Werror', '-I',
-                        str(headers), *flags, str(source), '-o', str(cls.exe)],
+                        str(headers), *flags, str(source), *libs, '-o', str(cls.exe)],
                        check=True, timeout=30, capture_output=True)
 
     def setUp(self):
@@ -146,6 +182,31 @@ class CompleteProjectCopy(unittest.TestCase):
     def call(self, mode='normal', choice=None):
         return subprocess.run([self.exe, mode, self.board, choice or self.choice, self.manual],
                               capture_output=True, text=True, timeout=5)
+
+    def test_saved_fabrication_viewer_checks_both_folders_and_orders_the_plot_files(self):
+        if not self.has_viewer_headers:
+            self.skipTest('Requires the pinned native KiCad headers and wx development kit.')
+        gerbers = ['Top.gbr', 'Bottom.gbr', 'Outline.gbr']
+        drills = {kind: {'file': f'Board-{kind}.drl'} for kind in ('PTH', 'NPTH')}
+        plots = gerbers + [r['file'] for r in drills.values()]
+        inventory = {'outputs': {'gerbers': [{'file': n} for n in gerbers], 'drills': drills}}
+        for case, reason in [('open', ''), ('extra', 'gained or lost'), ('replaced', 'replaced'), ('missing', 'gained or lost')]:
+            with self.subTest(case=case):
+                folder = self.root / ('reviewed-' + case)
+                folder.mkdir(mode=0o700)
+                for name in [*plots, 'BOM.csv']:
+                    (folder / name).write_text(name)
+                (folder / 'Verification.json').write_text(json.dumps(inventory))
+                replacement = self.root / ('replacement-' + case)
+                replacement.write_text('BOM.csv')
+                result = subprocess.run([self.exe, 'artwork-' + case, folder, self.parent / case, replacement],
+                                        capture_output=True, text=True, timeout=5)
+                if reason:
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn(reason, result.stderr)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(json.loads(result.stdout), plots)
 
     def test_full_project_keeps_original_names_bytes_and_notices(self):
         before = {p.name: p.read_bytes() for p in self.board.parent.iterdir()}
