@@ -1,79 +1,56 @@
 diff --git a/pcbnew/board_commit.cpp b/pcbnew/board_commit.cpp
 --- a/pcbnew/board_commit.cpp
 +++ b/pcbnew/board_commit.cpp
-@@ -760,4 +760,75 @@
+@@ -47,6 +47,7 @@
+ #include <pcb_board_outline.h>
+
+ #include <functional>
++#include <memory>
+ #include <unordered_set>
+ #include <project/project_file.h>
+ using namespace std::placeholders;
+@@ -759,10 +760,26 @@
+
  EDA_ITEM* BOARD_COMMIT::MakeImage( EDA_ITEM* aItem )
  {
+-    EDA_ITEM* clone = aItem->Clone();
+-    clone->SetFlags( UR_TRANSIENT );
+-
+-    return clone;
++    std::unique_ptr<EDA_ITEM> image( aItem->Clone() );
++
 +    if( aItem->Type() == PCB_FOOTPRINT_T )
 +    {
-+        FOOTPRINT* footprint = static_cast<FOOTPRINT*>( aItem );
-+        BOARD* board = footprint->GetBoard();
++        const FOOTPRINT& original = static_cast<const FOOTPRINT&>( *aItem );
++        FOOTPRINT&       copy = static_cast<FOOTPRINT&>( *image );
 +
-+        // Clone() retains the board parent. Its Add() can therefore index copies of
-+        // pads, custom fields and other children. Preserve the exact cache slots it
-+        // can displace, including absent entries and snapshots of detached sources.
-+        std::vector<std::pair<KIID, BOARD_ITEM*>> previous;
-+
-+        if( board )
-+        {
-+            footprint->RunOnChildren(
-+                    [&]( BOARD_ITEM* child )
-+                    {
-+                        previous.emplace_back( child->m_Uuid, board->GetCachedItemById( child->m_Uuid ) );
-+                    },
-+                    RECURSE_MODE::RECURSE );
-+        }
-+
-+        auto restore = [&]()
-+        {
-+            for( const auto& [id, item] : previous )
-+            {
-+                if( item )
-+                    board->CacheItemById( item );
-+                else
-+                    board->UncacheItemById( id );
-+            }
-+        };
-+
-+        std::unique_ptr<FOOTPRINT> image;
-+
-+        try
-+        {
-+            image.reset( static_cast<FOOTPRINT*>( footprint->Clone() ) );
-+
-+            if( board )
-+            {
-+                image->RunOnChildren(
-+                        [&]( BOARD_ITEM* child )
-+                        {
-+                            if( child->IsIndexedInBoard() )
-+                                board->UncacheItemByPtr( child );
-+                        },
-+                        RECURSE_MODE::RECURSE );
-+            }
-+        }
-+        catch( ... )
-+        {
-+            restore();
-+            throw;
-+        }
-+
-+        restore();
-+
-+        // Mandatory fields in a normal footprint copy are constructed, then assigned.
-+        // Assignment keeps the target UUID. An Undo image represents the original field.
-+        const FOOTPRINT& original = *footprint;
-+
-+        for( PCB_FIELD* field : image->GetFields() )
++        // A normal copy constructs mandatory fields with fresh identities. Undo must
++        // restore those field identities and the original unit assignments.
++        for( PCB_FIELD* field : copy.GetFields() )
 +        {
 +            if( field->IsMandatory() )
 +                field->SetUuid( original.GetField( field->GetId() )->m_Uuid );
 +        }
 +
-+        image->SetUnitInfo( original.GetUnitInfo() );
-+        image->SetFlags( UR_TRANSIENT );
-+        return image.release();
++        copy.SetUnitInfo( original.GetUnitInfo() );
 +    }
 +
-     EDA_ITEM* clone = aItem->Clone();
-     clone->SetFlags( UR_TRANSIENT );
++    image->SetFlags( UR_TRANSIENT );
++    return image.release();
+ }
+
+
+diff --git a/pcbnew/footprint.cpp b/pcbnew/footprint.cpp
+--- a/pcbnew/footprint.cpp
++++ b/pcbnew/footprint.cpp
+@@ -1535,8 +1535,8 @@
+     aBoardItem->ClearEditFlags();
+     aBoardItem->SetParent( this );
+
+-    // If this footprint is on a board, update the board's item-by-id cache
+-    if( BOARD* board = GetBoard() )
++    // A preview or Undo copy can retain the live board parent without belonging to its index.
++    if( BOARD* board = GetBoard(); board && board->IsItemIndexedById( this ) )
+         board->CacheItemSubtreeById( aBoardItem );
+
+     InvalidateGeometryCaches();

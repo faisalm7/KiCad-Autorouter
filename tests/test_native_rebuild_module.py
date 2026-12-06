@@ -21,7 +21,7 @@ class NativeDependencies(unittest.TestCase):
             rebuild.verify_undo_link(link_map, image, archive)
             for rows in (live.replace(b'[52]', b'[51]'), b'# Dead Stripped Symbols:\n' + live, live + live):
                 link_map.write_bytes(head + rows)
-                with self.assertRaisesRegex(ValueError, 'resolve footprint Undo'):
+                with self.assertRaisesRegex(ValueError, 'resolve .* to the rebuilt board_commit'):
                     rebuild.verify_undo_link(link_map, image, archive)
 
     @unittest.skipUnless(Path(rebuild.AR).is_file(), 'Requires the pinned native archiver.')

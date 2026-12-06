@@ -121,3 +121,67 @@ BOOST_AUTO_TEST_CASE( DuplicateAndNewFootprintsRetainIndependentIdentities )
         BOOST_CHECK( !sourceIds.count( id ) && !ids.count( id ) );
     BOOST_CHECK( Identities( original ) == sourceIds );
 }
+
+BOOST_AUTO_TEST_CASE( FootprintChildrenEnterTheBoardIndexOnAttachment )
+{
+    BOARD board;
+    auto pending = std::make_unique<FOOTPRINT>( &board );
+    FOOTPRINT& footprint = *pending;
+    auto* firstPad = new PAD( &footprint );
+    firstPad->SetNumber( wxS( "1" ) );
+    const auto initialCache = board.GetItemByIdCache();
+    footprint.Add( firstPad );
+    BOOST_REQUIRE( footprint.GetBoard() == &board );
+    BOOST_CHECK( !board.IsItemIndexedById( &footprint ) );
+    BOOST_CHECK( !firstPad->IsIndexedInBoard() );
+    BOOST_CHECK( board.GetItemByIdCache() == initialCache );
+
+    board.Add( pending.release(), ADD_MODE::BULK_APPEND, true );
+    BOOST_REQUIRE( board.GetCachedItemById( footprint.m_Uuid ) == &footprint );
+    BOOST_REQUIRE( board.GetCachedItemById( firstPad->m_Uuid ) == firstPad );
+    auto* secondPad = new PAD( &footprint );
+    secondPad->SetNumber( wxS( "2" ) );
+    footprint.Add( secondPad );
+    BOOST_CHECK( board.GetCachedItemById( secondPad->m_Uuid ) == secondPad );
+    BOOST_CHECK( board.GetCachedItemById( firstPad->m_Uuid ) == firstPad );
+}
+
+BOOST_AUTO_TEST_CASE( FootprintPropertiesPreviewKeepsTheSelectedPadsLiveIndex )
+{
+    BOARD board;
+    auto* footprint = new FOOTPRINT( &board );
+    footprint->SetReference( wxS( "R1" ) );
+    footprint->SetValue( wxS( "4K7" ) );
+    auto* pad = new PAD( footprint );
+    pad->SetNumber( wxS( "1" ) );
+    footprint->Add( pad );
+    footprint->SetOrientation( ANGLE_90 );
+    board.Add( footprint, ADD_MODE::BULK_APPEND, true );
+    pad->SetSelected();
+    const std::string original = FootprintDrawing( board, *footprint );
+    const auto liveCache = board.GetItemByIdCache();
+
+    {
+        // PANEL_PREVIEW_3D_MODEL copies the footprint before adding it to a footprint holder.
+        BOARD holder;
+        holder.SetBoardUse( BOARD_USE::FPHOLDER );
+        auto preview = std::make_unique<FOOTPRINT>( *footprint );
+        FOOTPRINT& copy = *preview;
+        BOOST_CHECK( copy.GetBoard() == &board );
+        BOOST_CHECK( copy.m_Uuid == footprint->m_Uuid );
+        CheckOwners( board, *footprint, copy );
+        BOOST_CHECK( board.GetItemByIdCache() == liveCache );
+
+        copy.SetParentGroup( nullptr );
+        copy.SetOrientation( ANGLE_0 );
+        holder.Add( preview.release() );
+        BOOST_CHECK( copy.GetBoard() == &holder );
+        CheckOwners( board, *footprint, copy );
+        BOOST_CHECK( board.GetItemByIdCache() == liveCache );
+    }
+
+    BOOST_CHECK( board.GetItemByIdCache() == liveCache );
+    BOOST_CHECK( board.GetCachedItemById( pad->m_Uuid ) == pad );
+    BOOST_CHECK( pad->IsSelected() );
+    BOOST_CHECK_EQUAL( FootprintDrawing( board, *footprint ), original );
+}

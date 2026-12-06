@@ -25,10 +25,14 @@ PCB_READER_KEY = 'pcb-reader/' + PCB_READER
 PCB_READER_OBJECT = Path('common/CMakeFiles/pcbcommon.dir/__/pcbnew/pcb_io/kicad_sexpr', PCB_READER)
 PCB_UNDO = 'board_commit.cpp.o'
 PCB_UNDO_KEY = 'pcb-undo/' + PCB_UNDO
+PCB_FOOTPRINT = 'footprint.cpp.o'
+PCB_FOOTPRINT_KEY = 'pcb-footprint/' + PCB_FOOTPRINT
 PCB_ARCHIVE_OBJECTS = {PCB_READER_OBJECT: PCB_READER_KEY,
-                       Path('common/CMakeFiles/pcbcommon.dir/__/pcbnew', PCB_UNDO): PCB_UNDO_KEY}
+                       Path('common/CMakeFiles/pcbcommon.dir/__/pcbnew', PCB_UNDO): PCB_UNDO_KEY,
+                       Path('common/CMakeFiles/pcbcommon.dir/__/pcbnew', PCB_FOOTPRINT): PCB_FOOTPRINT_KEY}
 PCB_ARCHIVE_SHA256 = '8772f4ea17db67c05e7b3711a290e2315709f8a05588e50f3ca9f99a2539b71e'
 UNDO_SYMBOL = '__ZN12BOARD_COMMIT9MakeImageEP8EDA_ITEM'
+FOOTPRINT_ADD_SYMBOL = '__ZN9FOOTPRINT3AddEP10BOARD_ITEM8ADD_MODEb'
 
 
 def write(path, value):
@@ -194,14 +198,14 @@ def plan_objects(build, role, rows, link, watched, required):
                     'dependency_files_sha256':proof.hexdigest()}
 
 
-def verify_board_reader_archive(original, replacement, reader, *, undo=None):
+def verify_board_reader_archive(original, replacement, reader, *, undo=None, footprint=None):
     """Each replaced member must be its new object. Every other member must remain exact."""
     def members(path):
         names = subprocess.check_output([AR, '-t', path], text=True, timeout=10).splitlines()
         return [name for name in names if name not in ('__.SYMDEF', '__.SYMDEF SORTED')]
 
     expected = members(original)
-    changed = {name:path for name,path in ((PCB_READER,reader),(PCB_UNDO,undo)) if path is not None}
+    changed = {name:path for name,path in ((PCB_READER,reader),(PCB_UNDO,undo),(PCB_FOOTPRINT,footprint)) if path is not None}
     if (not changed or not changed.keys() <= set(expected) or members(replacement) != expected or len(set(expected)) != len(expected)
             or any(Path(name).name != name or not name.endswith('.o') for name in expected)):
         raise ValueError('Unexpected members or order in the replacement PCB archive.')
@@ -214,11 +218,11 @@ def verify_board_reader_archive(original, replacement, reader, *, undo=None):
     return len(expected)
 
 
-def verify_undo_link(link_map, image, archive):
-    """The live MakeImage symbol must come from the replacement member in this module's link."""
+def verify_linked_member(link_map, image, archive, object_name, symbol_name):
+    """Require the live symbol to come from this module's replacement archive member."""
     outputs, section, objects, symbols = [], b'', [], []
-    member = re.compile(re.escape(os.fsencode(archive)) + rb'(?:\[\d+\])?\(' + re.escape(PCB_UNDO.encode()) + rb'\)')
-    symbol = UNDO_SYMBOL.encode('ascii')
+    member = re.compile(re.escape(os.fsencode(archive)) + rb'(?:\[\d+\])?\(' + re.escape(object_name.encode()) + rb'\)')
+    symbol = symbol_name.encode('ascii')
     with provenance._regular(link_map, 128*1024**2) as (raw, _):
         for line in raw:
             # Darwin maps can contain arbitrary literal bytes in unrelated symbols.
@@ -236,7 +240,11 @@ def verify_undo_link(link_map, image, archive):
                 if row:
                     symbols.append(int(row[1]))
     if outputs != [os.fsencode(image)] or len(objects) != 1 or objects != symbols:
-        raise ValueError('The linked PCB module did not resolve footprint Undo to the rebuilt board commit object.')
+        raise ValueError(f'The linked PCB module did not resolve {symbol_name} to the rebuilt {object_name}.')
+
+
+def verify_undo_link(link_map, image, archive):
+    verify_linked_member(link_map, image, archive, PCB_UNDO, UNDO_SYMBOL)
 
 
 def rebuild(role, out, *, plan_only=False):
@@ -287,7 +295,8 @@ def rebuild(role, out, *, plan_only=False):
             if provenance.file_digest(archive, 32*1024**2)[0] != old_pin:
                 raise ValueError('The PCB archive changed before replacement.')
             run('archive-reader', [AR, 'rs', str(archive), *map(str, replaced.values())])
-            members = verify_board_reader_archive(original, archive, replaced.get(PCB_READER), undo=replaced.get(PCB_UNDO))
+            members = verify_board_reader_archive(original, archive, replaced.get(PCB_READER),
+                            undo=replaced.get(PCB_UNDO), footprint=replaced.get(PCB_FOOTPRINT))
             if provenance.file_digest(original, 32*1024**2)[0] != old_pin:
                 raise ValueError('The provisioned PCB archive changed during readback.')
             write(out/'archive-readback.json', dict(archive=original.name, original=old_pin,
@@ -297,19 +306,23 @@ def rebuild(role, out, *, plan_only=False):
         image = out/('_'+role+'.kiface')
         link = [files.get(arg,arg) for arg in link]
         link[link.index('-o')+1] = str(image)
-        if PCB_UNDO in replaced:
+        link_proofs = [(key, member, symbol) for key, member, symbol in
+                       [('footprint_undo_link', PCB_UNDO, UNDO_SYMBOL), ('footprint_add_link', PCB_FOOTPRINT, FOOTPRINT_ADD_SYMBOL)]
+                       if member in replaced]
+        if link_proofs:
             link.extend(['-Xlinker','-map','-Xlinker',str(out/'pcb-link.map')])
         run('link',link)
-        if PCB_UNDO in replaced:
-            verify_undo_link(out/'pcb-link.map', image, archive)
+        for _, member, symbol in link_proofs:
+            verify_linked_member(out/'pcb-link.map', image, archive, member, symbol)
         if _build_files(BUILD,role) != originals:
             raise ValueError('The provisioned editor changed while generating its detached replacement.')
         digest,size = provenance.file_digest(image,128*1024**2)
         result = dict(module=str(image),sha256=digest,bytes=size,plan_sha256=provenance.file_digest(out/'plan.json')[0],
                       objects={k:provenance.file_digest(Path(v),128*1024**2)[0] for k,v in files.items()})
-        if PCB_UNDO in replaced:
-            result['footprint_undo_link'] = dict(symbol=UNDO_SYMBOL, member=PCB_UNDO,
-                    link_map_sha256=provenance.file_digest(out/'pcb-link.map',128*1024**2)[0])
+        if link_proofs:
+            map_hash = provenance.file_digest(out/'pcb-link.map',128*1024**2)[0]
+            for key, member, symbol in link_proofs:
+                result[key] = dict(symbol=symbol, member=member, link_map_sha256=map_hash)
         write(out/'result.json',result)
         return result
 

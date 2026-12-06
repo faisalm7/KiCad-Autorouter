@@ -1,0 +1,29 @@
+{
+  "actual": {
+    "cancel_preserved_draft": true,
+    "changed_staged_reading_refused": true,
+    "first_compare_seconds": 4.53,
+    "fresh_compare_seconds": 4.22,
+    "independent_separate_board": "01b551d180ad9a82eb33efd454a1d8b8b188c9be89941b0f20585632902e0715",
+    "local_comparison_jobs": 3,
+    "local_net_read_jobs": 1,
+    "net": "VDD",
+    "offered_properties": true,
+    "ordinary_properties_opened": true,
+    "original_pcb": "e7dccfd9ba2cb49f761717de119ca4bf1d2b6072b51c215e267b649fc00fdb61",
+    "pad": "R1.1",
+    "paid_requests": 0,
+    "pcb": "5K1",
+    "saved_schematic": "4K7",
+    "second_open": "Refused. A fresh reading of the unchanged board also withheld the shortcut.",
+    "separate_copy": "Only the explicitly entered drawing title changed. R1 retained 5K1 and all 15 tracks were preserved.",
+    "unchanged_live_capture": "4997be439546e49e289d27735016b2b4cf1c432acc575c59055721c754dee85c",
+    "verified_native_regression": "b44a5c7301f5289f72257019617f8b969e2200137e47a23dab17e700fbac622a"
+  },
+  "installed": "7d6ddce8401fb52a107a42dc77d0589f9c8c014e8ad8be4fd0897bd6873a9ac9",
+  "limits": "The new shortcut did not complete an approved Value edit or an installed Undo/Redo in this edition. The linked native regression and the earlier installed field-ID failure are recorded separately.",
+  "prior": "native-pad-schematic-navigation-001.json",
+  "reason": "The ordinary 3D preview copied a footprint while its parent still pointed at the live PCB. Its pad copies displaced the live pads in the board lookup. The safe edit shortcut correctly refused.",
+  "scope": "Previously studied MIT DS18B20 sensor. Follow a checked Value mismatch to ordinary Footprint Properties in the normal Apple silicon Copperpath edition.",
+  "source": "79a63e56ad85ade9084ab31d8fcfbd5fcc266fd1"
+}
