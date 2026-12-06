@@ -33,6 +33,8 @@ For a held power-input finding on a saved root sheet, choose **Show power symbol
 
 For a checked project-library pin, PCB Editor can open the exact linked gate on a read-only native schematic. Saved-library changes expire the reading. On Sonde the operator returned to the same PCB and pending note. A complete package check now distinguishes the physical footprint’s anchor from the gate that owns the chosen pin. U1 pad 9 opened at U1C with readable local wiring. [Installed native view](../evidence/native-visible-gate-framing-001.json) [Installed source view](../evidence/native-project-gate-navigation-001.json)
 
+A selected stock resistor can now take the reviewed schematic Value through a checked native edit. The installed sensor trial preserved every PCB object, both terminals, the open connections, and an intervening title edit through Undo, Redo and separate save. The operator decides whether the schematic value is appropriate. [Installed marking correction](../evidence/native-checked-resistor-value-delivery-001.json)
+
 ## Foundation decisions
 
 On a fabrication refusal, an engineer can navigate directly to a verified physical component and see its differing schematic and PCB assignments. The Sonde board exercised this with U1 and U2. Multi-unit package verification remains necessary before manufacturing approval. [Installed component navigation](../evidence/native-fabrication-component-locations-001.json)

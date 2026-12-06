@@ -1,5 +1,7 @@
 # Current state
 
+**Correct a PCB resistor value from its checked schematic.** The ordinary Mac PCB Editor showed R1’s hidden marking on the canvas, reviewed 5K1 → 4K7, and saved the separately approved change. Cancel and an intervening edit retired approval. Native Undo and Redo preserved an unrelated title, the unsent note and all 15 traces. Four connections and two inherited schematic errors remain. [Installed delivery](evidence/native-checked-resistor-value-delivery-001.json)
+
 **Read a gate and its connections on the actual schematic.** In the installed Mac app, selecting Sonde U1 pad 9 and choosing **Open saved schematic** framed U1C. Its pin numbers and nearby wiring were readable at 1160 × 720. Zooming back out held the operator’s view, and the PCB kept the pending message. The previous edition opened the right gate but left it too small. [Installed result and timings](evidence/native-visible-gate-framing-001.json)
 
 **Follow a PCB pad into its saved schematic.** The normal Apple silicon app opened Sonde U1 pad 6 at U1B in a read-only Schematic Editor, preserved the board and unsent note, and withdrew the reading when the project library changed. Opening the board through returning from the sheet took 17 seconds with software-operated controls. The initial zoom leaves the gate small. Both footprint assignments remain visible, and the package still lacks manufacturing approval. [Installed result](evidence/native-project-gate-navigation-001.json)

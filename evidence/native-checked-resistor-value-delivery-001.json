@@ -1,0 +1,53 @@
+{
+  "actual_differences": [
+    "R1 Value 5K1 to 4K7",
+    "Copperpath corrected sensor (operator revision)"
+  ],
+  "cancelled": true,
+  "edition": "917dde36dcc145f1e270e18ab8dcf3e112aa3f3e1a91094feaef6715c349c7b9",
+  "entry": "Select R1 pad 1, Compare pin, Show value on board, Review PCB value, Apply PCB value, confirm, Save a Copy.",
+  "exercise": "DS18B20 sensor; previously studied case; match R1 on the PCB to the explicitly adopted saved schematic Value",
+  "gaps": 4,
+  "interaction": {
+    "automation_friction": "An untitled native confirmation and line wrapping in the save dialog required the test driver to recognize the actual controls. One already-open consent was confirmed; no duplicate transaction or save.",
+    "human_usability_study": false,
+    "manual_value_reentry": 0,
+    "recorded_control_attempts_through_save": 32,
+    "verification_includes": "Unrelated title and draft, Cancel, a stale approval, fresh reviews, native Undo/Redo, independent readback, and operator-tool waiting"
+  },
+  "intervening_unsaved_edit_expired_approval": true,
+  "model_calls": 0,
+  "new_cost_usd": 0,
+  "original_is_unchanged": true,
+  "output_sha256": "d9318e1df5b371bd43cfd38a05d3080543a21df49ff2f628f915719d21867e1c",
+  "pcb_checks_disabled": 7,
+  "pcb_warnings": 1,
+  "physical_partition_checked": true,
+  "product": "Ordinary Copperpath.app, KiCad 10.0.8, Apple silicon",
+  "qualification": "One installed local correction, not a new board family, electrical design verdict or completed sensor board. Source comparison, protected copper and all prior failed trials retained.",
+  "redo": "Redo Copperpath PCB resistor value",
+  "retained_unsent_note": true,
+  "reveal": {
+    "active_layer": "F.Cu",
+    "additional_workers": 0,
+    "same_comparison": true,
+    "seconds": 0.68
+  },
+  "schematic_checks_disabled": 4,
+  "schematic_errors": 2,
+  "scope": "Front 0603 Device:R. Two verified passive pads on VDD and /SIG. This input has no stored rendered-text cache; fallback remains manual Footprint Properties for unsupported cases.",
+  "screenshot_sha256": {
+    "approved": "3a7f2ab8ac15a4e6e28fd75aba465522928a3be4381ab28f6d667eb143da5f90",
+    "revealed": "8138f7285a2004479697b52d26614e940c1adf9571ae1d69227543128374e073",
+    "review": "fad5e46e488402a70c9024dddd46bc6f6d1eb56090cded40d3564b3e37c76dc7"
+  },
+  "source": "d0749dc8f29730750efa87cefe6f1cd454ebf9f6",
+  "stable_tracks": 15,
+  "timing": {
+    "all_9_checked_reads_and_previews_seconds": 46.53,
+    "compare_pin_seconds": 3.86,
+    "first_checked_preview_seconds": 8.26,
+    "open_through_independent_saved_readback_seconds": 105.86
+  },
+  "undo": "Undo Copperpath PCB resistor value"
+}

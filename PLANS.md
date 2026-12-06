@@ -24,6 +24,8 @@ The first installed R1 review stopped before approval. Stock KiCad named a track
 
 The next installed check passed the detached KiCad findings and held approval because the candidate writer reformatted the entire PCB. Preserve the original bytes outside the selected Value and keep the native equality check. Verify a view-only reveal of the marking with the same comparison, then test the approved field change, cancellation, intervening work, Undo/Redo and separate save. [Preserved refusal](evidence/native-value-preview-format-held-001.json)
 
+The ordinary editor completed the sensor value transaction, including cancellation, stale-state refusal, Undo, Redo and a separate editable copy. [Verified readback](evidence/native-checked-resistor-value-delivery-001.json) Next, help an operator understand what still blocks delivery when reviewing this corrected design. Use its retained source and the existing checks; keep manufacturing approval withdrawn while open connections remain.
+
 The following were the original acceptance steps for the completed indicator and MIDI trials. Their outcomes are recorded below.
 
 1. Carry the existing routed indicator through **Outputs…** in the normal PCB editor. Require stock DRC, refill, parity and ERC, read the Gerber job, drawings, holes and BOM, then save a freshly checked output folder. Demonstrate cancellation, intervening edits and changed-output refusal. Measure actions, waits, warnings and corrections in the installed pane.
