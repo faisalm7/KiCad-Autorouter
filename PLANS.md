@@ -14,7 +14,7 @@ On Sonde, the installed PCB pane identified U1 pad 6 as a tri-state output on un
 
 The ordinary editor now identifies the selected pad by component and number. When a click picks a track, it explains how to use KiCad’s item chooser. Choosing the overlapping Sonde pad and dismissing a second chooser preserved the unsent draft without any engineering job. [Recorded walkthrough](evidence/native-overlap-picker-001.json)
 
-The current installed qualification follows a selected physical pad into the exact gate on its saved schematic. On the Sonde example, the receiver must highlight U1B, keep the PCB and its unsent message open, and refuse a stale project library. On macOS the proposed viewer’s actual file policy allowed its private preferences and native locks while denying writes to the drawing, original project, parent session and an outside destination. Installed gate navigation remains pending.
+On the normal Mac app, **Open saved schematic** now follows the selected Sonde pad into U1B on a protected native sheet. A changed library withdrew the finding, both before and after opening. The installed laptop view fits the whole drawing, leaving the gate small. Next, frame the gate and its nearby wires. Extend this view to a pin owned by another gate only when the original footprint anchor, complete package pin mapping and distinct destination are all verified. Keep shared pads and uncertain packages held. [Installed cross-editor workflow](evidence/native-project-gate-navigation-001.json)
 
 The following were the original acceptance steps for the completed indicator and MIDI trials. Their outcomes are recorded below.
 

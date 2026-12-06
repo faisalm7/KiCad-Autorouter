@@ -1,5 +1,7 @@
 # Current state
 
+**Follow a PCB pad into its saved schematic.** The normal Apple silicon app opened Sonde U1 pad 6 at U1B in a read-only Schematic Editor, preserved the board and unsent note, and withdrew the reading when the project library changed. Opening the board through returning from the sheet took 17 seconds with software-operated controls. The initial zoom leaves the gate small. Both footprint assignments remain visible, and the package still lacks manufacturing approval. [Installed result](evidence/native-project-gate-navigation-001.json)
+
 **Pick a pad under a trace.** The normal editor now shows the selected component, pad number and net. On the fully routed Sonde board, pressing and holding the track offered the pad, footprint and track by name. Choosing U1 pad 6 took 9.27 seconds from launch, including draft entry. Escape dismissed a second chooser without editing or starting a worker. [Installed selection and cancellation](evidence/native-overlap-picker-001.json)
 
 **Read one linked multi-unit pin.** In the normal Mac PCB Editor, selecting Sonde U1 pad 6 and choosing **Compare pin** showed its unit 2 tri-state output, matching net and differing footprint assignments. The shared ground pin and a pin on a different unit each gave a specific refusal. The original board and unsent note survived. The three reads took 3.11, 2.46 and 2.43 seconds. The result grants no manufacturing or edit approval. [Installed readings and limits](evidence/native-multiunit-pin-reading-001.json)

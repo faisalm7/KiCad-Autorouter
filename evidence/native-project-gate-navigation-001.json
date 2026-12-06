@@ -1,0 +1,80 @@
+{
+  "board_edits": 0,
+  "controls": {
+    "changed_library_after_open": "viewer withdrew its reading and requested a fresh PCB comparison",
+    "changed_library_before_open": "retired previous card; no handoff and no new engineering job",
+    "child_and_parents_closed_normally": true,
+    "child_engineering_jobs": 0,
+    "close_readback_race": "Fresh independent read confirmed the second normal closure after the first automation read was early.",
+    "draft_preserved": true,
+    "original_all_declared_members_unchanged": 14,
+    "private_source_view": "actual system file policy permits private configuration/cache/temp and file locks; design, public destination and parent evidence remained protected"
+  },
+  "installation": {
+    "changed_workers": [
+      "experiments/native_editor_v1/installed_entry.py"
+    ],
+    "edition": "cca9f76ba8c8963569ed1c7e72c89d0ba715918c75d67cbc48d2b3e41ef753d5",
+    "entry_files": 47,
+    "frozen_suite_edition_unchanged": true,
+    "host": "273c649164f423c7c30ab2ec044255001c46837cd0df6ee68418af0c81a0ddee",
+    "modules": {
+      "eeschema": "62a2eca308830d5e1aa319fa79f5c11745c2f3a4188f01bee7ae4b63d18a0c47",
+      "pcbnew": "2bc0cf2a7bca0e7fff06546cc02ccee96488d99dc6d763ef8989bfd0f9fc6600"
+    },
+    "source": "1a0bc81b60c776bcc2b639509686c3c2f9f547c7",
+    "source_of_startup_picker": "571a042c49bd613e8a0d13414dc241b6aedbba6df18a93a50dc61d542b31d5c0",
+    "workers_unchanged": 46
+  },
+  "license": "CC-BY-SA-4.0; original demo attributed in data/sources.json",
+  "limits": [
+    "Full page shown at laptop size; the gate is difficult to read at the opening zoom.",
+    "Single flat root and uniquely owned visible pin on the footprint-linked gate.",
+    "Differing footprint assignments and manufacturing refusal remain. No ERC or physical testing in this reading.",
+    "Human usability, independently installed platforms and hierarchical cross-probing are unmeasured."
+  ],
+  "live_view": "Native Schematic Editor opened the private drawing read-only. Its focus action required the exact gate to brighten without changing the KiCad selection or editing the document.",
+  "manual_design_corrections": 0,
+  "model_requests": 0,
+  "new_spend_usd": 0,
+  "operator": "Software-operated ordinary GUI. Native resizing, activation and captures were walkthrough administration.",
+  "operator_actions": [
+    "Open copied PCB in Copperpath.app",
+    "Fit drawing, enter an unsent note",
+    "Press and hold overlapping pad and track, choose U1 pad 6",
+    "Compare pin",
+    "Open saved schematic",
+    "Return to PCB"
+  ],
+  "pcb_pad": {
+    "footprint": "sonde-xilinx:DIP-14_W7.62mm_LongPads",
+    "net": "Net-(U1B-O)",
+    "number": "6",
+    "reference": "U1",
+    "uuid": "af21886d-ddf3-4272-b9fa-bcf7a564067e"
+  },
+  "saved_focus": {
+    "lib_id": "sonde_xilinx:74LS125_6",
+    "reference": "U1",
+    "root_uuid": "5ade2176-b41a-41ec-91fe-ba9644669489",
+    "sheet": "sonde xilinx.kicad_sch",
+    "sheet_sha256": "5271d5d1472d4dab645870f97e62785be9eb95b793e1b8cf0d8ca607de95a985",
+    "symbol_uuid": "00000000-0000-0000-0000-00003ebf7dad",
+    "unit": 2,
+    "value": "74LS125"
+  },
+  "saved_footprint": "Package_DIP:DIP-14_W7.62mm_LongPads",
+  "screenshots": {
+    "native-unit-b.png": "c67a99a408eb8f00d456bb85d4f1931a9d98341fa34f645a4f3bc71e9d2ab5ca",
+    "return-to-pcb.png": "66b13b8b8be5a1e7b10533ebc5e1311cbdba0ec91b2d21fbc6829fefdce8c38e",
+    "source-view-expired.png": "a39023694066e79516b81369ee1bc111f557151d92ffe1227d8cc842bfc9f57a",
+    "stale-library.png": "e031af170acb5187a9dbfd500157624d6283213c2ffccb33e92c5781007ef1b1"
+  },
+  "task": "Trace the physical U1 pad 6 on a previously studied KiCad Sonde Xilinx board to its saved schematic gate.",
+  "times_seconds": {
+    "PCB_open_to_visible": 4.763,
+    "compare_through_checked_result": 2.574,
+    "open_PCB_through_confirmed_return_including_setup": 17.033,
+    "open_gate_through_confirmed_focus_two_captures_and_return": 5.291
+  }
+}

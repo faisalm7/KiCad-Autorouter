@@ -31,6 +31,8 @@ The installed PCB pane can compare the live selected pad and footprint Value to 
 
 For a held power-input finding on a saved root sheet, choose **Show power symbol…** in PCB Editor. The installed sensor example opened the selected VDD symbol and preserved the PCB and draft through Cancel and a stale-sheet refusal. [Installed result](../evidence/native-erc-schematic-navigation-001.json)
 
+For a checked project-library pin, PCB Editor can open the exact linked gate on a read-only native schematic. Saved-library changes expire the reading. On Sonde the operator returned to the same PCB and pending note. Cross-gate package navigation and legible initial framing remain open. [Installed source view](../evidence/native-project-gate-navigation-001.json)
+
 ## Foundation decisions
 
 On a fabrication refusal, an engineer can navigate directly to a verified physical component and see its differing schematic and PCB assignments. The Sonde board exercised this with U1 and U2. Multi-unit package verification remains necessary before manufacturing approval. [Installed component navigation](../evidence/native-fabrication-component-locations-001.json)
