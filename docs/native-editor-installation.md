@@ -40,6 +40,8 @@ For one connection, select its pad and choose the one-gap option in **Auto-route
 
 In the PCB Editor, choose **Outputs…**, or enter **Review fabrication files** in the conversation. Copperpath uses the board open on the canvas and the matching saved schematic and project. Review the layer, drill and part counts. When a saveable review has located PCB findings, **Show finding on board** frames one finding in cyan. Choose it again to see the next. **Show findings** gives the individual design-rule and electrical-rule results and the checks disabled in the project.
 
+If the displayed finding identifies one selectable front-silkscreen reference, choose **Select reference text**. The actual marking lights up on the board. Press **E** to open its KiCad Properties. Selection retires the old output review. After checking or editing the marking, choose **Outputs…** again. [Installed selection and recovery](../evidence/native-finding-reference-selection-001.json)
+
 When the review is ready, **Save reviewed files…** lets you choose a parent folder outside the project. Copperpath creates a new folder named after the board with a `-fabrication` suffix. It includes the Gerbers and job file, plated and non-plated drill files, BOM, KiCad reports and verification record. If a review expires after an edit, choose **Outputs…** again. If a connection remains open, finish it on the board and review again.
 
 After saving, choose **View Gerbers and drills** in the PCB pane. The bundled KiCad Gerber Viewer opens the reviewed layers and holes together. Close the viewer to return to the board. If a saved member changes, Copperpath identifies it and asks for a fresh Outputs review.

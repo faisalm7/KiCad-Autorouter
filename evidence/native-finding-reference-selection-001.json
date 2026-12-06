@@ -1,0 +1,48 @@
+{
+  "purpose": "Reach the exact printed reference associated with a checked manufacturing finding in the normal PCB Editor. No change to PCB approval or native Properties.",
+  "checkout": "9a25ceadda4ab06f7ccb3010b2574bd88e6199d9",
+  "installed_edition": "bfe36fa6b3f92a3fda2677e624bae8793b16667369e76a86a031754c9a1291be",
+  "licensed_scope": "Owned two-layer fixed-footprint indicator; separate previously corrected copy for the no-finding case.",
+  "screen_pixels": [
+    1160,
+    720
+  ],
+  "test_operator": "Software using the ordinary native pane and keyboard. No human evaluation or hosted requests.",
+  "first_review_seconds": 7.068,
+  "interaction": {
+    "authorized_action": "selection only",
+    "elapsed_seconds": 1.312775333004538,
+    "field": "af5e4d4a-841c-4727-ac7a-2e86212062b5",
+    "parent": "75b72aba-2a43-4ff3-9815-c350233ac7fc",
+    "property_dialog": "Footprint Reference Properties",
+    "reference": "D1",
+    "local_offset_mm": [
+      0,
+      -1.43
+    ],
+    "unchanged_document": true,
+    "save_revoked": true,
+    "new_engineering_jobs": 0
+  },
+  "interactions": [
+    "Show finding on board framed the current finding while keeping output available.",
+    "Select reference text focused the actual D1 Reference. The old Save action retired.",
+    "The E key opened D1 Footprint Reference Properties with the original offsets. Cancel returned to the same PCB. No follow-up engineering run was needed to select or inspect it."
+  ],
+  "stale_receipt": {
+    "selection_still_empty": true,
+    "source_readback_equal": true,
+    "source_receipt": "09d976dd54c6899de9a359da31a24582c957a2d6e807441d7074b2e6f6696d51",
+    "altered_receipt": "52acbfea0c9f58cfa981295e1bc553dd2d268eadbb7cfc0e06284cc7a0809427",
+    "publication_available": false
+  },
+  "zero_findings": {
+    "selection_offered": false,
+    "save_reviewed_files_available": true,
+    "original_preserved": true
+  },
+  "refused_paths": "Ambiguous identity, a non-reference, hidden or locked source field, back silkscreen, duplicate object UUID and duplicate owner UUID covered by serialized controls. Stale receipt refusal exercised in the installed app.",
+  "prior_manual_artwork_correction": "native-silkscreen-correction-001.json",
+  "readback": "Captured board identical before and after selection and native Properties cancellation.",
+  "additional_cost_usd": 0
+}

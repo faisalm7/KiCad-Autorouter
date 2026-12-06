@@ -24,7 +24,9 @@ The corrected normal app now frames the reported warning directly on the PCB. Th
 
 The three tested placement choices had distinct estimated wiring lengths. An equal-cost tie-break cannot improve the chosen layout. The operator instead moved D1’s printed reference in native KiCad Properties. All three warnings cleared while the seven tracks and all other markings stayed in place. [Marking correction and independent artwork readback](evidence/native-silkscreen-correction-001.json)
 
-**Current work.** Make a reported front-silkscreen reference directly selectable in the PCB pane. Require the current checked finding, a unique matching reference and its actual parent footprint. Keep framing a finding available independently. Qualify the normal selection, native Properties and stale-review refusal in the installed application. Then advance limited project symbol-library support for ordinary PCB intake. Broader routing and independent installation remain open.
+The installed PCB pane now selects a uniquely identified front reference from the displayed finding. KiCad Properties recognized the field and a changed review withheld selection and saving. [Installed interaction](evidence/native-finding-reference-selection-001.json)
+
+**Current work.** Review a flat board that supplies a native project symbol library. Pin its actual file, require agreement with the placed and embedded symbols, and run the usual detached stock checks before manufacturing output. Verify missing, changed and stale sources, then observe the unchanged Sonde design within these limits. Broader routing and independent installation remain open.
 
 ## Native Auto-place, Auto-route and conversation
 
