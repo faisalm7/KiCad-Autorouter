@@ -151,6 +151,33 @@ static void CheckFabricationLocations()
     assert( rejected( duplicate ) );
 }
 
+static void CheckPowerSymbolChoices()
+{
+    using json = nlohmann::json;
+    const json pin{ { "reference", "#PWR07" }, { "number", "1" }, { "value", "VCC" },
+                    { "symbol_uuid", "b0000000-0000-4000-8000-000000000031" },
+                    { "pin_uuid", "b0000000-0000-4000-8000-000000000032" } };
+    const json review{ { "can_save", false }, { "members", json::object() },
+                       { "power_inputs", { { "erc_sha256", std::string( 64, 'c' ) },
+                                           { "pins", json::array( { pin } ) } } } };
+    const auto chosen = PowerSymbolChoices( review );
+    assert( chosen.size() == 1 && chosen[0].pinId == pin.at( "pin_uuid" ).get<std::string>()
+            && chosen[0].label == wxS( "#PWR07 pin 1 · VCC" ) );
+    assert( PowerSymbolChoices( json::object() ).empty() );
+    for( const auto& [key, value] : std::vector<std::pair<std::string, json>>{
+            { "/can_save", true }, { "/members", { { "BOM.csv", "file" } } }, { "/power_inputs/erc_sha256", "wrong" },
+            { "/power_inputs/pins/0/pin_uuid", pin.at( "symbol_uuid" ) }, { "/power_inputs/pins/0/value", "bad\nlabel" },
+            { "/power_inputs/pins/1", pin } } )
+    {
+        auto changed = review;
+        changed[json::json_pointer( key )] = value;
+        bool refused = false;
+        try { PowerSymbolChoices( changed ); }
+        catch( const std::exception& ) { refused = true; }
+        assert( refused );
+    }
+}
+
 static void CheckPadComparison()
 {
     using json = nlohmann::json;
@@ -230,6 +257,7 @@ int main( int argc, char** argv )
     }
     assert( argc == 1 );
     CheckPadComparison();
+    CheckPowerSymbolChoices();
     CheckFabricationLocations();
     PAD_GROUPS scopePads{ { "/DONE", { { "a", "b" } } } };
     const ROUTE_SCOPE_SUMMARY complete( scopePads );

@@ -467,18 +467,74 @@ def _same_staged_project(directory, source):
                                           for name, raw in source.items())
 
 
-def _pad_sheet_focus(session, board, source, checked, *, integrity_only=False):
-    """Project one authenticated local comparison onto the original saved root and symbol."""
+def _power_sheet_focus(job, board, source, snapshot, request, result, power_pin, integrity_only):
+    """Use the Outputs job's live PCB stage and saved schematic stage to identify one reported symbol."""
+    from experiments.native_editor_v1 import fabrication
+
+    fields = {'schema','can_save','members','locations','summary','details','request_sha256','snapshot_sha256','power_inputs'}
+    if (set(result) != fields or result['schema'] != fabrication.SCHEMA or result['can_save'] is not False
+            or result['members'] != {} or result['locations'] != [] or type(result['details']) is not str
+            or any(os.path.lexists(job/name) for name in ('reviewed-files', 'fabrication'))):
+        raise ValueError('Only a held Outputs review with checked power pins can open this sheet.')
+    context = request.get('context')
+    if (set(request) != {'schema','request','context'} or request['schema'] != 'copperpath.editor-request/1'
+            or request['request'] != worker.native_action.FABRICATION_REVIEW_COMMAND or type(context) is not dict
+            or set(context) != {'document','instance','revision_sha256','saved_sha256','operation','selection','sheet'}
+            or context['operation'] != worker.native_action.PCB_FABRICATION_REVIEW or context['sheet'] is not None
+            or context['document'] != str(board) or type(context['instance']) is not str
+            or not re.fullmatch(re.escape(str(board)) + r'@[1-9][0-9]{0,19}', context['instance'])
+            or context['revision_sha256'] != result['snapshot_sha256'] or context['saved_sha256'] != worker.source_pins(source)
+            or type(context['selection']) is not list or len(context['selection']) > 64
+            or any(not _canonical_id(uid) for uid in context['selection'])
+            or context['selection'] != sorted(set(context['selection']))):
+        raise ValueError('The electrical findings belong to a different Outputs request or PCB.')
+    sheet = board.with_suffix('.kicad_sch')
+    circuit = job/'schematic'
+    channel.private(circuit)
+    if (not _same_staged_project(job/'native/source/inputs', {**source, board.name: snapshot})
+            or not _same_staged_project(circuit/'source', {k:v for k,v in source.items() if k != board.name})):
+        raise ValueError('The captured PCB or saved project used by the electrical checks changed.')
+    erc_raw = _owned_bytes(circuit/'source-erc.json', fabrication.MEMBER_LIMIT)
+    reported = result['power_inputs']
+    if type(reported) is not dict or reported.get('erc_sha256') != worker.digest(erc_raw):
+        raise ValueError('The checked electrical-rule report changed.')
+    if integrity_only:
+        return  # The same immutable request, receipt, ticket and source bytes were already projected.
+    root = transfer.single(transfer.sx.parse(source[sheet.name].decode()), 'uuid')
+    erc = fabrication.schematic.field.read_erc(sheet, erc_raw, '/' + root)
+    fabrication.schematic._complete_erc(erc)
+    counts, _ = fabrication.schematic.describe_erc(erc)
+    targets = fabrication._power_pin_targets(erc, counts, sheet.name, source[sheet.name])
+    selected = next((p for p in targets if p['pin_uuid'] == power_pin), None)
+    if (not selected or fabrication.power_inputs(targets, erc_raw) != reported
+            or result['summary'] != fabrication._electrical_refusal(counts, sheet.name, targets)):
+        raise ValueError('The selected pin no longer matches this electrical finding and saved symbol.')
+    return dict(sheet=sheet.name, sheet_sha256=context['saved_sha256'][sheet.name], root_uuid=root,
+                symbol_uuid=selected['symbol_uuid'], reference=selected['reference'],
+                value=selected['value'], lib_id=selected['lib_id'])
+
+
+def _canonical_id(value):
+    return (type(value) is str and re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', value)
+            and uuid.UUID(value).int != 0)
+
+
+def _pad_sheet_focus(session, board, source, checked, *, integrity_only=False, expected_ticket=None):
+    """Project one authenticated local finding onto the original saved root and symbol."""
     from experiments.native_editor_v1 import assistant_job as assistant, schematic_check_worker as schematic
 
     for directory in (session.parent, session, session/'native-jobs', session/channel.DISPATCHES):
         channel.private(directory)
     if _owned_bytes(session/'pad-sheet-handoff.ready', 32) != b'open checked saved schematic':
         raise ValueError('The saved schematic opening request is incomplete.')
-    _, ticket = _private_record(session/'pad-sheet-handoff.json', 256)
-    if (checked is None or type(ticket) is not dict or ticket != dict(job=checked[0], receipt_sha256=checked[1])
+    ticket_raw, ticket = _private_record(session/'pad-sheet-handoff.json', 256)
+    if (checked is None or type(ticket) is not dict or set(ticket) not in (
+            {'job','receipt_sha256'}, {'job','receipt_sha256','power_pin'})
+            or ticket['job'] != checked[0] or ticket['receipt_sha256'] != checked[1]
+            or ('power_pin' in ticket and not _canonical_id(ticket['power_pin']))
+            or ((integrity_only or expected_ticket is not None) and ticket_raw != expected_ticket)
             or not re.fullmatch('[0-9a-f]{32}', checked[0]) or not re.fullmatch('[0-9a-f]{64}', checked[1])):
-        raise ValueError('This comparison is no longer the current checked result.')
+        raise ValueError('This request is no longer the current checked result.')
     job = session/'native-jobs'/checked[0]
     staged = job/'native/source'
     for directory in (job, staged.parent, staged):
@@ -486,30 +542,35 @@ def _pad_sheet_focus(session, board, source, checked, *, integrity_only=False):
     info = job.stat()
     if ((info.st_dev, info.st_ino) != checked[2] or os.path.lexists(job/'cancel')
             or _owned_bytes(session/channel.DISPATCHES/job.name, 2) != b'1\n'):
-        raise ValueError('This comparison was cancelled or its checked job changed.')
+        raise ValueError('This check was cancelled or its checked job changed.')
     _, record = _private_record(session/'session.json', 8192)
     pins = worker.source_pins(source)
     expected = dict(schema=worker.SESSION, editor='pcbnew', document=str(board), session=session.name, saved_sha256=pins)
     if record != expected:
-        raise ValueError('The comparison needs its original saved PCB session.')
+        raise ValueError('This check needs its original saved PCB session.')
     sheet = board.with_suffix('.kicad_sch')
     if (worker.source_files(board) != source or os.path.lexists(board.with_suffix('.brd'))
             or os.path.lexists(board.parent/'design-block-lib-table') or os.path.lexists(board.with_suffix('.kicad_dru'))):
         raise ValueError('The saved project or its file set changed.')
+    power_pin = ticket.get('power_pin')
+    result_raw, result = _private_record(job/'checked-result.json', schematic.OUTPUT_LIMIT if power_pin else 64*1024)
+    request_raw, request = _private_record(job/'request.json', 8192 if power_pin else assistant.MAX_JOB)
+    snapshot = _owned_bytes(job/'snapshot.kicad_pcb', worker.MAX_INPUT)
+    if (worker.digest(result_raw) != checked[1] or type(result) is not dict or type(request) is not dict
+            or result.get('request_sha256') != worker.digest(request_raw) or result.get('snapshot_sha256') != worker.digest(snapshot)):
+        raise ValueError('The checked receipt, local request or captured PCB changed.')
+    if power_pin:
+        return _power_sheet_focus(job, board, source, snapshot, request, result, power_pin, integrity_only)
     if not _same_staged_project(staged, source):
         raise ValueError('The saved project used by the electrical checks changed.')
-    result_raw, result = _private_record(job/'checked-result.json', 64*1024)
-    request_raw, request = _private_record(job/'request.json', assistant.MAX_JOB)
-    snapshot = _owned_bytes(job/'snapshot.kicad_pcb', worker.MAX_INPUT)
     fields = {'schema','phase','provider','metrics','request_sha256','snapshot_sha256','pad_comparison',
               'inspected_netlist_sha256','inspected_erc_sha256'}
-    if (worker.digest(result_raw) != checked[1] or type(result) is not dict or set(result) != fields
+    if (set(result) != fields
             or result['schema'] != assistant.RESULT or result['phase'] != 'inspect' or result['provider'] != 'local'
             or json.dumps(result['metrics'], sort_keys=True) != json.dumps(
-                dict(request_count=0, cost_nano_usd=0, transport='local'), sort_keys=True)
-            or result['request_sha256'] != worker.digest(request_raw) or result['snapshot_sha256'] != worker.digest(snapshot)):
+                dict(request_count=0, cost_nano_usd=0, transport='local'), sort_keys=True)):
         raise ValueError('The comparison receipt, local request or captured PCB changed.')
-    if (type(request) is not dict or set(request) != {'schema','phase','previous','preparation','message','identity'}
+    if (set(request) != {'schema','phase','previous','preparation','message','identity'}
             or request['schema'] != assistant.SCHEMA or request['phase'] != 'inspect'
             or request['message'] != 'Compare the selected pad with the saved schematic'
             or request['previous'] is not None or request['preparation'] is not None):
@@ -567,7 +628,7 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening):
     locks = None
     requested = False
 
-    def current(checked, *, integrity_only=False):
+    def current(checked, ticket, *, integrity_only=False):
         if (proc.poll() is not None or owner[0] != os.getpid() or channel.process_info(proc.pid) != owner
                 or not os.path.samestat(directory, session.stat()) or session.parent != state_root()/'sessions'
                 or not re.fullmatch('[0-9a-f]{32}', session.name) or os.path.lexists(session/'closed.json')
@@ -577,9 +638,9 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening):
             raise ValueError('The original PCB editor locks changed.')
         if link.checked != checked:
             raise ValueError('The PCB editor has a newer check.')
-        focus = _pad_sheet_focus(session, board, source, checked, integrity_only=integrity_only)
+        focus = _pad_sheet_focus(session, board, source, checked, integrity_only=integrity_only, expected_ticket=ticket)
         if proc.poll() is not None or link.checked != checked or _pcb_locks(board) != locks:
-            raise ValueError('The PCB editor or its latest comparison changed before the sheet could open.')
+            raise ValueError('The PCB editor or its latest check changed before the sheet could open.')
         return focus
 
     def status(value):
@@ -599,14 +660,15 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening):
             opened = True
         try:
             checked = link.checked
-            focus = current(checked)
-            handoff = _PadSheet(focus, lambda: current(checked, integrity_only=True), started, session)
+            ticket = _owned_bytes(session/'pad-sheet-handoff.json', 256)
+            focus = current(checked, ticket)
+            handoff = _PadSheet(focus, lambda: current(checked, ticket, integrity_only=True), started, session)
             start(board.with_suffix('.kicad_sch'), expected_source=source, _pad_sheet=handoff)
         except (OSError, ValueError, LookupError, TypeError, RuntimeError, subprocess.SubprocessError) as error:
             if not opened:
                 message = str(error) if isinstance(error, ValueError) else 'The private schematic or its checked files could not be opened.'
                 cause = ' '.join(message.split())[:258]
-                status(dict(status='refused', message=cause + ' Reopen the saved PCB for a new comparison.'))
+                status(dict(status='refused', message=cause + ' Reopen the saved PCB and run the check again.'))
 
     def idle():
         nonlocal locks, requested

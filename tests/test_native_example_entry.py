@@ -338,6 +338,133 @@ class CheckedPadSheet(unittest.TestCase):
     def focus(self):
         return self.entry._pad_sheet_focus(self.session, self.board, self.source, self.checked)
 
+    def power_hold(self):
+        from experiments.native_editor_v1 import fabrication
+        from tests.test_native_fabrication_readback import power_sheet_report
+        sheet, report, self.power_pins = power_sheet_report(self.sheet.name)
+        self.source[self.sheet.name] = sheet
+        self.sheet.write_bytes(sheet)
+        self.record['saved_sha256'] = self.entry.worker.source_pins(self.source)
+        (self.session/'session.json').write_text(json.dumps(self.record))
+        snapshot = (self.job/'snapshot.kicad_pcb').read_bytes()
+        pcb_stage, sch_stage = self.job/'native/source/inputs', self.job/'schematic/source'
+        for directory in (pcb_stage, sch_stage.parent, sch_stage):
+            directory.mkdir(mode=0o700)
+        for name, raw in self.source.items():
+            (pcb_stage/name).write_bytes(snapshot if name == self.board.name else raw)
+            if name != self.board.name:
+                (sch_stage/name).write_bytes(raw)
+        self.erc_path = sch_stage.parent/'source-erc.json'
+        erc_raw = json.dumps(report).encode()
+        self.erc_path.write_bytes(erc_raw)
+        self.root_uuid = report['sheets'][0]['uuid_path'][1:]
+        counts, finding = fabrication.schematic.describe_erc(report)
+        targets = fabrication._power_pin_targets(report, counts, self.sheet.name, sheet)
+        context = dict(instance=str(self.board)+'@37', document=str(self.board), revision_sha256=self.entry.worker.digest(snapshot),
+                       saved_sha256=self.record['saved_sha256'], operation='pcb.fabrication.review', selection=[self.pad], sheet=None)
+        request = dict(schema='copperpath.editor-request/1', request='Review fabrication files', context=context)
+        request_raw = json.dumps(request).encode()
+        (self.job/'request.json').write_bytes(request_raw)
+        self.result = dict(schema=fabrication.SCHEMA, can_save=False, members={}, locations=[], details=finding['details'],
+                           summary=fabrication._electrical_refusal(counts, self.sheet.name, targets),
+                           request_sha256=self.entry.worker.digest(request_raw), snapshot_sha256=context['revision_sha256'],
+                           power_inputs=dict(erc_sha256=self.entry.worker.digest(erc_raw), pins=self.power_pins))
+        self.bind_power_pin(self.power_pins[0]['pin_uuid'])
+
+    def bind_power_pin(self, pin_uuid):
+        raw = json.dumps(self.result).encode()
+        (self.job/'checked-result.json').write_bytes(raw)
+        self.checked = self.job.name, self.entry.worker.digest(raw), self.checked[2]
+        (self.session/'pad-sheet-handoff.json').write_text(json.dumps(dict(job=self.job.name,
+                                      receipt_sha256=self.checked[1], power_pin=pin_uuid)))
+
+    def test_electrical_finding_opens_only_its_saved_symbol_and_rechecks_both_stages(self):
+        self.power_hold()
+        for pin in self.power_pins:
+            self.bind_power_pin(pin['pin_uuid'])
+            self.assertEqual(self.focus(), dict(sheet=self.sheet.name, sheet_sha256=self.record['saved_sha256'][self.sheet.name],
+                             root_uuid=self.root_uuid, symbol_uuid=pin['symbol_uuid'], reference=pin['reference'],
+                             value=pin['value'], lib_id='power:'+pin['value']))
+        pcb_stage, sch_stage = self.job/'native/source/inputs', self.job/'schematic/source'
+        project = self.board.with_suffix('.kicad_pro').name
+        self.assertNotEqual((pcb_stage/self.board.name).read_bytes(), self.board.read_bytes())
+        for path in (self.erc_path, self.sheet, self.board, self.sheet.parent/project, pcb_stage/self.board.name,
+                     pcb_stage/project, pcb_stage/self.sheet.name, sch_stage/project, sch_stage/self.sheet.name,
+                     self.job/'snapshot.kicad_pcb', self.job/'request.json'):
+            with self.subTest(changed=path.relative_to(self.root)):
+                raw = path.read_bytes()
+                path.write_bytes(raw + b' ')
+                with self.assertRaises(ValueError):
+                    self.focus()
+                path.write_bytes(raw)
+        # An identical report in the selected-pad comparison's directory cannot substitute for the Outputs report.
+        (self.job/'native/source-erc.json').write_bytes(self.erc_path.read_bytes())
+        self.erc_path.unlink()
+        with self.assertRaises((OSError, ValueError)):
+            self.focus()
+
+    def test_electrical_finding_refuses_output_authority_and_inconsistent_pin_even_if_resigned(self):
+        self.power_hold()
+        original = json.dumps(self.result)
+        for mutate in (lambda r:r.update(can_save=True), lambda r:r.update(members={'F_Cu.gbr':'a'*64}),
+                       lambda r:r.update(symbol='#PWR01'), lambda r:r.pop('power_inputs'),
+                       lambda r:r['power_inputs']['pins'][0].update(symbol_uuid=self.root_uuid),
+                       lambda r:r['power_inputs']['pins'][0].update(number='2'),
+                       lambda r:r['power_inputs']['pins'][0].update(value='OTHER')):
+            self.result = json.loads(original)
+            mutate(self.result)
+            self.bind_power_pin(self.power_pins[0]['pin_uuid'])
+            with self.assertRaises(ValueError):
+                self.focus()
+        self.result = json.loads(original)
+        self.bind_power_pin(self.root_uuid)
+        with self.assertRaisesRegex(ValueError, 'selected pin'):
+            self.focus()
+        self.bind_power_pin(self.power_pins[0]['pin_uuid'])
+        for name in ('reviewed-files', 'fabrication'):
+            (self.job/name).mkdir(mode=0o700)
+            with self.assertRaisesRegex(ValueError, 'held Outputs'):
+                self.focus()
+            (self.job/name).rmdir()
+        path = self.job/'request.json'
+        request_raw = path.read_bytes()
+        request = json.loads(request_raw)
+        request['context']['operation'] = 'pcb.net.inspect'
+        request['context']['reference'] = '#PWR01'
+        path.write_text(json.dumps(request))
+        self.result['request_sha256'] = self.entry.worker.digest(path.read_bytes())
+        self.bind_power_pin(self.power_pins[0]['pin_uuid'])
+        with self.assertRaisesRegex(ValueError, 'different Outputs request'):
+            self.focus()
+        path.write_bytes(request_raw)
+        self.result['request_sha256'] = self.entry.worker.digest(request_raw)
+        report = json.loads(self.erc_path.read_bytes())
+        report['sheets'][0]['violations'][0]['items'][0]['uuid'] = self.power_pins[1]['pin_uuid']
+        raw = json.dumps(report).encode()
+        self.erc_path.write_bytes(raw)
+        self.result['power_inputs']['erc_sha256'] = self.entry.worker.digest(raw)
+        self.bind_power_pin(self.power_pins[0]['pin_uuid'])
+        with self.assertRaisesRegex(ValueError,'selected pin'):
+            self.focus()
+
+    def test_changed_choice_between_projection_and_opening_refuses_the_handoff(self):
+        self.power_hold()
+        entry = self.entry
+        def changed_choice(sheet, *, expected_source, _pad_sheet):
+            self.assertEqual(_pad_sheet.focus['reference'], '#PWR01')
+            self.bind_power_pin(self.power_pins[1]['pin_uuid'])
+            _pad_sheet.recheck()
+            self.fail('A changed target authorized a schematic window')
+        with (patch.object(entry,'state_root',return_value=self.state), patch.object(entry,'start',side_effect=changed_choice),
+              patch.object(entry.channel,'process_info',return_value=(os.getpid(),(1,2))),
+              patch.object(entry.threading,'Thread') as thread):
+            listener = self.installed_listener()
+            listener()
+            thread.call_args.kwargs['target']()
+        answer = json.loads((self.session/'pad-sheet-handoff-status.json').read_bytes())
+        self.assertEqual(answer['status'], 'refused')
+        self.assertIn('current checked result', answer['message'])
+
     def test_rechecks_authenticated_job_files_and_all_saved_inputs(self):
         self.assertEqual(self.result['pad_comparison']['pcb']['value'], 'unsaved PCB value')
         self.assertEqual(self.focus(), dict(sheet=self.sheet.name, sheet_sha256=self.record['saved_sha256'][self.sheet.name],

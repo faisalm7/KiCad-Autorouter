@@ -359,6 +359,46 @@ inline bool CanonicalPcbId( const std::string& id )
            && std::count( id.begin(), id.end(), '-' ) == 4 && id.find_first_not_of( "0123456789abcdef-" ) == id.npos;
 }
 
+struct POWER_SYMBOL_CHOICE
+{
+    std::string pinId;
+    wxString label;
+};
+
+inline std::vector<POWER_SYMBOL_CHOICE> PowerSymbolChoices( const nlohmann::json& review )
+{
+    if( !review.contains( "power_inputs" ) ) return {};
+    const auto check = []( bool ok ){
+        if( !ok ) throw std::runtime_error( "The schematic power finding is incomplete. Choose Outputs again." );
+    };
+    const auto& power = review.at( "power_inputs" );
+    check( review.at( "can_save" ) == false && review.at( "members" ).is_object() && review.at( "members" ).empty()
+           && power.is_object() && power.size() == 2 );
+    const auto& sha = power.at( "erc_sha256" ).get_ref<const std::string&>();
+    check( sha.size() == 64 && sha.find_first_not_of( "0123456789abcdef" ) == sha.npos );
+    const auto& pins = power.at( "pins" );
+    check( pins.is_array() && !pins.empty() && pins.size() <= 2 );
+    std::vector<POWER_SYMBOL_CHOICE> choices;
+    for( const auto& pin : pins )
+    {
+        check( pin.is_object() && pin.size() == 5 );
+        const auto& id = pin.at( "pin_uuid" ).get_ref<const std::string&>();
+        const auto& symbol = pin.at( "symbol_uuid" ).get_ref<const std::string&>();
+        const auto& ref = pin.at( "reference" ).get_ref<const std::string&>();
+        const auto& number = pin.at( "number" ).get_ref<const std::string&>();
+        const auto& value = pin.at( "value" ).get_ref<const std::string&>();
+        const std::string nameChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.+-";
+        check( CanonicalPcbId( id ) && CanonicalPcbId( symbol ) && id != symbol
+               && !ref.empty() && ref.size() <= 33 && ref.find_first_not_of( nameChars + "#" ) == ref.npos
+               && !number.empty() && number.size() <= 16 && number.find_first_not_of( nameChars ) == number.npos
+               && !value.empty() && value.size() <= 24 && value.find_first_not_of( nameChars + "/" ) == value.npos );
+        const wxString label = wxString::FromUTF8( ref + " pin " + number + " · " + value );
+        for( const auto& earlier : choices ) check( earlier.pinId != id && earlier.label != label );
+        choices.push_back( { id, label } );
+    }
+    return choices;
+}
+
 struct PAD_COMPARISON_TEXT
 {
     wxString heading, body, details;
@@ -1484,6 +1524,9 @@ private:
             SelectFindingReference( id );
         else if( action == CONVERSATION_VIEW::SELECT_GAP_PAD && id == m_turn && m_planVisible && !m_pid )
             SelectGapPad( id );
+        else if( action == CONVERSATION_VIEW::OPEN_POWER_SYMBOL && id == m_turn && m_planVisible
+                 && !m_pid && !m_padHandoffTurn && IsEnabled() && m_enabled )
+            OpenPowerSymbol( id );
         else if( action == CONVERSATION_VIEW::VERIFY && id == m_appliedTurn )
             VerifyCurrentBoard();
         else if( action == CONVERSATION_VIEW::ROUTE_PLACED && id == m_appliedTurn
@@ -2936,15 +2979,19 @@ private:
                 if( !ready )
                     for( const auto& location : locations ) ReadFabricationLocation( location, false );
                 const auto locate = m_focusFinding && !locations.empty() ? CONVERSATION_VIEW::LOCATE_FINDING : 0u;
-                m_fabricationHash = ready || locate ? worker.substr( 8 ) : std::string();
+                const auto powerPins = PowerSymbolChoices( value );
+                const auto openSheet = !powerPins.empty() && !m_projectFootprints && !m_padHandoffTurn
+                                       ? CONVERSATION_VIEW::OPEN_POWER_SYMBOL : 0u;
+                const unsigned navigation = locate | openSheet;
+                m_fabricationHash = ready || navigation ? worker.substr( 8 ) : std::string();
                 m_findingIndex = 0;
                 m_displayedFinding.reset();
                 m_displayedGapStart.reset();
-                m_planVisible = ready || locate;
+                m_planVisible = ready || navigation;
                 m_thread->Reply( m_turn, ready ? wxS( "Fabrication files for review" ) : wxS( "Resolve before export" ),
                         wxString::FromUTF8( value.at( "summary" ).get<std::string>() ), m_details,
                         ready ? CONVERSATION_VIEW::SAVE_OUTPUTS | CONVERSATION_VIEW::DISCARD | locate
-                              : ( locate ? locate : CONVERSATION_VIEW::REVISE ) );
+                              : ( navigation ? navigation : CONVERSATION_VIEW::REVISE ) );
                 if( !ready && locate )
                     m_thread->SetFindingTarget( m_turn, ReadFabricationLocation( locations.front(), false ).target );
                 UpdateComposer();
@@ -3337,24 +3384,72 @@ private:
         }
     }
 
-    void OpenPadSheet( CONVERSATION_VIEW::ID id )
+    void RequestSavedSheet( CONVERSATION_VIEW::ID turn, const nlohmann::json& ticket )
     {
         namespace fs = std::filesystem;
+        const fs::path session( m_session.ToStdString( wxConvUTF8 ) );
+        for( const auto* output : { "pad-sheet-handoff.json", "pad-sheet-handoff.ready", "pad-sheet-handoff-status.json" } )
+            if( fs::symlink_status( session / output ).type() != fs::file_type::not_found )
+                throw CAPTURE_REFUSAL( "This PCB session already requested a saved schematic. Look for its Schematic Editor window." );
+        if( !Persist( m_session + wxS( "/pad-sheet-handoff.json" ), ticket.dump() )
+            || !Persist( m_session + wxS( "/pad-sheet-handoff.ready" ), "open checked saved schematic" ) )
+            throw CAPTURE_REFUSAL( "The saved schematic could not be opened. Your PCB and its draft are still here." );
+        m_padHandoffTurn = turn;
+        m_padHandoffDeadline = std::chrono::steady_clock::now() + std::chrono::seconds( 48 );
+    }
+
+    void OpenPowerSymbol( CONVERSATION_VIEW::ID turn )
+    {
+        namespace fs = std::filesystem;
+        if( IsSchematic() || m_projectFootprints || m_command != PCB_FABRICATION ) return;
+        const auto hash = m_fabricationHash;
+        const auto ticket = m_ticket;
+        const fs::path job( m_job.ToStdString( wxConvUTF8 ) );
+        wxWeakRef<PCB_MOVE_REVIEW> alive( this );
+        try
+        {
+            const auto review = CurrentFabrication( turn, hash, ticket );
+            const auto choices = PowerSymbolChoices( review );
+            if( choices.empty() ) return;
+            size_t picked = 0;
+            if( choices.size() > 1 )
+            {
+                wxArrayString labels;
+                for( const auto& choice : choices ) labels.Add( choice.label );
+                wxSingleChoiceDialog dialog( this,
+                        wxS( "Choose a reported symbol to highlight in a separate copy of the saved schematic. Your PCB stays open." ),
+                        wxS( "Power symbols on the saved schematic" ), labels );
+                if( dialog.ShowModal() != wxID_OK || !alive || IsBeingDeleted() ) return;
+                picked = static_cast<size_t>( dialog.GetSelection() );
+            }
+            // The chooser runs an event loop. Recheck the board, source and exact report after it closes.
+            const auto current = CurrentFabrication( turn, hash, ticket );
+            const auto path = job / "schematic" / "source-erc.json";
+            if( !fs::is_regular_file( fs::symlink_status( path ) ) || fs::canonical( path ) != path
+                || !DigestMatches( ReadResult( wxString::FromUTF8( path.string() ), 2 * 1024 * 1024 ),
+                                   current.at( "power_inputs" ).at( "erc_sha256" ).get<std::string>() ) )
+                throw CAPTURE_REFUSAL( "The electrical-rule report changed. Choose Outputs again before opening the schematic." );
+            const auto& choice = choices.at( picked );
+            RequestSavedSheet( turn, { { "job", job.filename().string() }, { "receipt_sha256", hash },
+                                       { "power_pin", choice.pinId } } );
+            m_thread->Reply( turn, wxS( "Resolve before export" ), wxS( "Opening " ) + choice.label
+                    + wxS( " on the saved schematic. Your PCB stays open." ), m_details );
+        }
+        catch( const std::exception& )
+        {
+            if( alive && m_turn == turn )
+                Invalidate( wxS( "The electrical finding or its project is no longer current. Choose Outputs again before opening the schematic." ), false );
+        }
+    }
+
+    void OpenPadSheet( CONVERSATION_VIEW::ID id )
+    {
         if( !m_padReading || id != m_padReading->turn || m_padReading->job.empty() ) return;
         try
         {
-            const fs::path session( m_session.ToStdString( wxConvUTF8 ) );
             const auto& job = m_padReading->job;
             CurrentPadReceipt();
-            const nlohmann::json ticket{ { "job", job.filename().string() }, { "receipt_sha256", m_padReading->hash } };
-            for( const auto* output : { "pad-sheet-handoff.json", "pad-sheet-handoff.ready", "pad-sheet-handoff-status.json" } )
-                if( fs::symlink_status( session / output ).type() != fs::file_type::not_found )
-                    throw CAPTURE_REFUSAL( "This PCB session already requested a saved schematic. Look for its Schematic Editor window." );
-            if( !Persist( m_session + wxS( "/pad-sheet-handoff.json" ), ticket.dump() )
-                    || !Persist( m_session + wxS( "/pad-sheet-handoff.ready" ), "open checked saved schematic" ) )
-                throw CAPTURE_REFUSAL( "The saved schematic could not be opened. Your PCB and its draft are still here." );
-            m_padHandoffTurn = id;
-            m_padHandoffDeadline = std::chrono::steady_clock::now() + std::chrono::seconds( 48 );
+            RequestSavedSheet( id, { { "job", job.filename().string() }, { "receipt_sha256", m_padReading->hash } } );
             const auto& t = m_padReading->text;
             m_thread->Reply( id, t.heading, t.body + wxS( "\n\nOpening the saved schematic in a separate editor…" ), t.details );
         }
@@ -3385,11 +3480,21 @@ private:
         }
         catch( const std::exception& ) {}
         m_padHandoffDeadline = {};
+        if( message.empty() ) message = wxS( "Opening could not be confirmed. Your PCB is still open. Use Choose a design to inspect a saved schematic." );
         if( m_padReading && m_padReading->turn == m_padHandoffTurn && m_turn == m_padHandoffTurn )
         {
             const auto& t = m_padReading->text;
-            if( message.empty() ) message = wxS( "Opening could not be confirmed. Your PCB is still open. Use Choose a design to inspect a saved schematic." );
             m_thread->Reply( m_turn, t.heading, t.body + wxS( "\n\n" ) + message, t.details, PadReadingActions() );
+        }
+        else if( m_turn == m_padHandoffTurn && m_command == PCB_FABRICATION && m_planVisible && !m_pid )
+        {
+            try
+            {
+                const auto current = CurrentFabrication( m_turn, m_fabricationHash, m_ticket );
+                m_thread->Reply( m_turn, wxS( "Resolve before export" ),
+                        wxString::FromUTF8( current.at( "summary" ).get<std::string>() ) + wxS( "\n\n" ) + message, m_details );
+            }
+            catch( const std::exception& ) { Invalidate( wxS( "Choose Outputs to check the current board and schematic again." ), false ); }
         }
     }
 
