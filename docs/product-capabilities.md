@@ -29,6 +29,8 @@ The PCB editor can hand a freshly saved project to the optional local Freeroutin
 
 The installed PCB pane can compare the live selected pad and footprint Value to the checked saved schematic pin. It can open the matching symbol in a second native editor while preserving the original PCB session. The first footprint-property Undo regenerated four field IDs. The corrected installed editor preserved them through Cancel, approval, Undo and Redo and delivered the fully routed sensor as a separate project. Manufacturing export identified two inherited electrical errors. [Installed correction and routing](../evidence/native-value-correction-to-route-001.json) [Installed walkthrough](../evidence/native-pad-schematic-navigation-001.json)
 
+For a held power-input finding on a saved root sheet, choose **Show power symbol…** in PCB Editor. The installed sensor example opened the selected VDD symbol and preserved the PCB and draft through Cancel and a stale-sheet refusal. [Installed result](../evidence/native-erc-schematic-navigation-001.json)
+
 ## Foundation decisions
 
 On a fabrication refusal, an engineer can navigate directly to a verified physical component and see its differing schematic and PCB assignments. The Sonde board exercised this with U1 and U2. Multi-unit package verification remains necessary before manufacturing approval. [Installed component navigation](../evidence/native-fabrication-component-locations-001.json)

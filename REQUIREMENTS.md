@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Carry a held electrical finding to its saved source.** The normal Mac editor matched the KiCad stock report, pin, placed symbol, sheet and active PCB before opening the selected VDD symbol. Source changes withdrew the action and no manufacturing files were produced. General hierarchy and electrical diagnosis remain open. [Installed schematic navigation](evidence/native-erc-schematic-navigation-001.json)
+
 **Make local checks reachable from the design.** The installed editor used one local worker to compare the selected pad and preserved the unsent note. A change of selection withdrew its actions. The fabrication hold names the verified symbol values and pins in the primary summary. All stock findings and disabled checks remain available. [Installed walkthrough](evidence/native-pad-and-erc-workspace-001.json)
 
 **Qualified on the Mac sensor.** Cancel and reopen Footprint Properties from a checked pad finding, approve one Value change, and use native Undo and Redo without losing field identities. The same editor routed all four remaining connections and saved a separate matching PCB with the original rules, 15 protected tracks and unrelated title intact. Stock KiCad retained one silkscreen warning and two schematic errors. Manufacturing remains held. [Installed correction, routing and independent readback](evidence/native-value-correction-to-route-001.json)

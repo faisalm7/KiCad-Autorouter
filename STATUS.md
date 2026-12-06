@@ -1,5 +1,7 @@
 # Current state
 
+**Open the symbol holding fabrication.** From the PCB, **Show power symbol…** opened the sensor’s VDD symbol in a separate Schematic Editor in 4.86 seconds. Cancel and a saved-sheet edit each withheld the opening. The board and draft survived. Both power-input errors still hold export. [Installed schematic navigation](evidence/native-erc-schematic-navigation-001.json)
+
 **Check a pad without losing a draft.** Select a numbered PCB pad and choose **Compare pin**. The installed sensor matched R1 pin 1 to VDD and 4K7 on the saved schematic in 4.13 seconds. Clearing the native selection retired the old reading. **Outputs…** named the undriven GND and VDD power inputs in the main conversation in 5.80 seconds and kept export on hold. [Installed review](evidence/native-pad-and-erc-workspace-001.json)
 
 **Correct a PCB value and finish the routing in the same window.** On the MIT sensor, the installed editor reopened R1 after Cancel. The operator changed its value from 5K1 to the 4K7 specified for the exercise. Native Undo and Redo kept all four field IDs. One front-layer routing proposal closed the four remaining gaps, retained all 15 old tracks and survived native Undo and Redo. A separate editable project reached disk in 104.08 seconds from launch, including the recovery checks. Stock KiCad verified all ten terminals and every track contact. Manufacturing export stopped at two inherited schematic power-pin errors. [Installed correction, routing and independent readback](evidence/native-value-correction-to-route-001.json)

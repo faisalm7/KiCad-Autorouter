@@ -54,7 +54,9 @@ The corrected installed editor delivered the named VDD repair in one attempt. Bo
 
 **Installed.** One click on **Compare pin** checks the current pad while preserving the draft. The main manufacturing refusal identifies the two checked power pins. [Installed pad and ERC workflow](evidence/native-pad-and-erc-workspace-001.json)
 
-**Current work.** Carry a verified power-input finding from a held Outputs review to its actual symbol in the saved root schematic. Require explicit choice, recheck both native reports and all design identities, retain the original PCB and draft, and decline the handoff if the sheet changes in the chooser. The electrical source and the decision to change a design belong to its engineer.
+**Installed.** The selected VDD finding opens its verified saved symbol. Cancel and a changed sheet left the original PCB open. [Installed schematic navigation](evidence/native-erc-schematic-navigation-001.json)
+
+**Current work.** Repair one declared open net on B.Cu between two existing ordinary through vias. Require an explicit layer and net, visible preview, intact physical groups, native approval and Undo/Redo, and independent stock readback of a separately saved project. Use the owned four-layer indicator as a development exercise. Keep the unchanged licensed STM32 task withheld for its keepout and parity conflicts.
 
 ## Native Auto-place, Auto-route and conversation
 

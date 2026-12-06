@@ -1,0 +1,75 @@
+{
+  "checks": {
+    "board_findings": [
+      "silk_edge_clearance"
+    ],
+    "cancelled_before_opening": true,
+    "database_unchanged_between_checks": true,
+    "draft_preserved": true,
+    "initial_held_receipt": "393cbd113dba45c292b3c6ae7dbd01a449b07d665369d27081b8d10113327c8e",
+    "manufacturing_files": 0,
+    "original_disabled_checks": {
+      "PCB": 7,
+      "schematic": 4
+    },
+    "original_source_and_copies_preserved": true,
+    "rechecked_receipt": "eafde1824723ba98c52ab1fbf7e74a68521e77c1307a3ac3abfd825504788cd4",
+    "reviewed_drc_sha256": "7e6e47f0574b125fe65181ebd4eedf3faebd15924d6cdf27ab90c5d478f0d501",
+    "reviewed_erc_sha256": "fdbc356c61363bf61ae13328f2f7eb58e62fa8d81fb771f7bf3c573b28eb947c",
+    "schematic_errors": [
+      "#PWR01 pin 1: power_pin_not_driven",
+      "#PWR02 pin 1: power_pin_not_driven"
+    ],
+    "stale_source_withheld_both_window_and_ticket": true,
+    "stock_open_connections": 0
+  },
+  "installed": "4ac7380a20e5352fbe7712cb158c58bdbff418d485e88f184fa106dc03a3ab3c",
+  "operator": {
+    "admitted_launch_to_close_seconds": 78.238,
+    "cost_usd": 0,
+    "first_outputs_seconds": 6.316,
+    "fresh_outputs_seconds": 5.991,
+    "host_hold": "The first launcher session stopped 65,536 bytes below the 3 GiB minimum, before an editor or job started. Both launches used the same project and existing guards.",
+    "launch_to_close_seconds_including_initial_refusal": 195.269,
+    "manual_design_corrections": 0,
+    "model_requests": 0,
+    "ordinary_actions": [
+      "Open PCB; type an unsent note; choose Outputs.",
+      "Choose Show power symbol, select VDD, then OK. Return to the original PCB."
+    ],
+    "qualification_actions": [
+      "Cancel the chooser without opening a second editor.",
+      "Change the disposable saved sheet while choosing GND. Observe refusal. Restore the original bytes and run Outputs again.",
+      "Select VDD and confirm the highlighted root symbol; close both unmodified working editors."
+    ],
+    "selected_choice_to_focus_seconds": 4.859,
+    "software_test_operator": true,
+    "test_driver": "The first screenshot helper only recognized main windows. A capture bound to the exact chooser title and PID observed the same open chooser. The wall times include this interruption and the operator controls."
+  },
+  "prior": "native-pad-and-erc-workspace-001.json",
+  "receiver": "Separate native Schematic Editor. The parent PCB keeps its working state.",
+  "remaining": "The source of power requires engineering judgment. The two errors continue to hold manufacturing export. This navigation is verified only on the saved root.",
+  "scope": "One or two uniquely matched, active undriven power-input errors on an eligible flat saved schematic. Normal Apple silicon Mac editor, KiCad 10.0.8, previously exposed MIT temperature sensor.",
+  "selection": {
+    "choices": [
+      "#PWR01 pin 1 \u00b7 GND",
+      "#PWR02 pin 1 \u00b7 VDD"
+    ],
+    "saved_symbol": {
+      "lib_id": "power:VDD",
+      "reference": "#PWR02",
+      "root_uuid": "3f9c386a-f8ab-4b02-bd59-0d61b77be8ce",
+      "sheet": "D18BS20.kicad_sch",
+      "sheet_sha256": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a",
+      "symbol_uuid": "0d2bdb6d-6e98-4e67-95d6-29a3ae1c0ac4",
+      "value": "VDD"
+    },
+    "source_board": "270d0d700285048e048a7c765272a4243a867fa6494b0914a659634df9d922f5",
+    "stock_pin_uuid": "a8e1e7b2-341e-4c72-b7a6-9c371c1ca036",
+    "visible": [
+      "#PWR02 on the saved schematic",
+      "The component is highlighted in this separate working copy. Your PCB and its unsaved changes are still open."
+    ]
+  },
+  "source": "e7860cdc56dcf2fd7f505f0da135e41ba7d7c779"
+}
