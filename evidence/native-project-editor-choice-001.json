@@ -1,0 +1,69 @@
+{
+  "escape": {
+    "child_sessions": 0,
+    "seconds": 4.855
+  },
+  "frozen_qualification_edition_preserved": true,
+  "interaction": {
+    "display": "Both native editor captures measured 1206 \u00d7 766 pixels, including window shadows.",
+    "logical_actions": [
+      "Open Copperpath",
+      "Choose a design",
+      "Select the complete project",
+      "Open project",
+      "Open schematic"
+    ],
+    "model_requests": 0,
+    "new_placement_or_routing_jobs": 0,
+    "observer": "The file selector lingered during first capture. The native chooser then appeared at modal window level 8. Accessibility exposes the schematic controls and a protected PCB\u2019s Read Only suffix. The successful captures used those actual controls in the same running windows.",
+    "operator_design_corrections": 0,
+    "pcb_keyboard": "Return opens PCB. Escape cancelled before any editor or session.",
+    "support_check": "Opening the saved sheet performed its existing stock schematic-to-PCB eligibility check."
+  },
+  "limits": [
+    "One installed Apple silicon Mac. No Windows or independent-machine claim.",
+    "Explicit file opens and Finder direct project dispatch use their established handlers.",
+    "The reviewed sheet still directs its initial message toward creating a new indicator. Its Open PCB control is visible."
+  ],
+  "normal_host": "678b5ee67acca3a4ff222f3cdb161eed66b419fc7344e285831e573cf56270a8",
+  "normal_launcher_sha256": "e551d5a1bf3b6c5d99b24a93bca896009662b66f635390120992b517fc16848a",
+  "pcb": {
+    "launch_to_child_seconds": 4.456,
+    "role": "pcbnew",
+    "source_protection_visible": true,
+    "title": "IndicatorPractice [Read Only] \u2014 PCB Editor",
+    "visible_controls": [
+      "Auto-place\u2026",
+      "Auto-route\u2026",
+      "Outputs\u2026",
+      "Message",
+      "Send"
+    ],
+    "wall_seconds_to_screen_including_observer": 96.415
+  },
+  "previous_launcher_sha256": "6caf4932e6877e53de9431902b01f64686e25d348416270fe98ef614424808e2",
+  "rendered_choices": [
+    "Open PCB",
+    "Open schematic",
+    "Cancel"
+  ],
+  "schema": 1,
+  "schematic": {
+    "choice_to_child_seconds": 1.477,
+    "original_files_preserved": true,
+    "role": "eeschema",
+    "visible_controls": [
+      "Message",
+      "Indicator\u2026",
+      "Send",
+      "Open PCB"
+    ],
+    "wall_seconds_to_screen_including_observer": 85.137,
+    "working_sheet_sha256": "5599f4fc5d5c0010e9d5467f4cc7459f5dc25e4d47874cee1210ac4324f1f4c0"
+  },
+  "scope": "Normal installed Mac app, interactive Choose a design, previously studied owned indicator with both matching documents. Tests used the ordinary Cocoa and KiCad controls via window-scoped Accessibility.",
+  "selected_document_disclosure": "Choose an editor for this project Open the PCB for \u201cIndicatorPractice.kicad_pro\u201d or a separate working copy of \u201cIndicatorPractice.kicad_sch\u201d.",
+  "source": "9060b98c5ac6a6e898e5db47249626d9ae1409ee",
+  "worker_edition": "6f6b924e25ce7c11f430cc25fe95d0090f0e5b0ad094db030ae6b8ff54112417",
+  "worker_edition_unchanged": true
+}

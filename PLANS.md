@@ -36,7 +36,9 @@ The installed Auto-route chooser now names the open nets and their connection co
 
 The optional Freerouting workspace received the named separate project from the PCB editor and delivered its single missing connection on the declared first attempt. Independent KiCad checks preserved the rules and source geometry. A changed copy stayed out of routing. The installed receiver still takes a trip through Finder and places its findings below the controls. [Installed handoff](evidence/native-saved-router-handoff-001.json) · [Prior cross-version check](evidence/native-saved-router-compatibility-001.json)
 
-**Current work.** Open a complete project through the normal Copperpath launcher and choose its schematic or PCB by name. Verify both visible editors, keyboard cancellation and original-file preservation. Use the resulting first-use screens to identify the next improvement to the native journey.
+The interactive Mac launcher now offers the matching PCB and schematic by name. Both native panes and keyboard cancellation passed. The first-use screen revealed that a sheet with a verified board still encourages creating another indicator. [Installed editor choices](evidence/native-project-editor-choice-001.json)
+
+**Current work.** Give an existing schematic a clear path to its associated PCB from the right-hand conversation. Reuse the same guarded switch as the header control. Check an unfamiliar navigation request, explicit opening, intervening work, a missing board and retained context. Keep the separate routing workspace available while improving board coverage.
 
 ## Native Auto-place, Auto-route and conversation
 

@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Open either editor from a complete saved project.** The installed Mac launcher showed both named choices. Keyboard Return opened the matching PCB and Escape cancelled before opening either document. Both ordinary editors preserved the three input files. [Installed checks](evidence/native-project-editor-choice-001.json)
+
 **Route a separately saved copy with Freerouting.** The normal PCB editor and optional receiver rechecked the same project members before handoff. On the owned two-layer exercise, the receiver delivered four new front tracks on the approved net, preserved all original copper and passed fresh export and independent stock KiCad checks. The changed-copy control refused before running a worker. Installation on another machine and usability with independent engineers remain open. [Installed evidence](evidence/native-saved-router-handoff-001.json)
 
 **Inspect the current physical routing demand.** Auto-route displays board-wide, selected-net and single-gap choices when eligible. The installed PCB pane also displayed the selected via’s net, span, land and drill. A zero-open board started no worker. Native Edit → Delete and Undo changed the next scope accordingly. Each checked proposal still needs explicit application. [Scope, cancellation and native edit evidence](evidence/native-route-scope-001.json)
