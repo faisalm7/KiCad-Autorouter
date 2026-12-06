@@ -1,0 +1,122 @@
+{
+  "checks": {
+    "disabled": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries",
+      "single_global_label",
+      "four_way_junction",
+      "simulation_model_issue",
+      "footprint_filter"
+    ],
+    "erc": 0,
+    "opens": 0,
+    "parity": 0,
+    "pcb": 0
+  },
+  "hosted_calls": 0,
+  "input_scope": "Owned corrected indicator. Same PCB, schematic and rules as the marking correction. Two original single-unit KiCad symbol definitions are carried in one root-level native library with a nickname also present in stock.",
+  "kicad": "10.0.8 Apple silicon",
+  "limits": [
+    "One native project symbol table and one self-contained source file in the root for fabrication review.",
+    "Flat, independently matched single-unit placed parts. Multi-unit assembly, derived or hidden-pin project parts and project-library board editing need separate checks.",
+    "Manufacturing tolerances, electrical function, outside-machine installation and physical assembly remain open."
+  ],
+  "local_request_and_review_seconds": 9.162,
+  "manual_engineering_corrections": 0,
+  "manufacturing_members": {
+    "BOM.csv": "340a8bb74a255acccee6e83ebc3ee481b994096153995aafaee9a01a54f69215",
+    "DRC.json": "0b0346075f78b7287081f48c97611ca0c3fd15d7fb03fd25c5068e6e30bdf14d",
+    "ERC.json": "e7de0ca1c8aa8e9ad2c07b8b84f0d73d44edb4fc3bc1ae4af788c1cdb27c26be",
+    "IndicatorPractice-B_Cu.gbr": "5fd994e50c5021bee545faa0efc5abe56d53db83d034b2010e90f2c77cbe0aa7",
+    "IndicatorPractice-B_Mask.gbr": "542ae72e79fadc474c8fca97d20cf592710f9d36b6165f5ce5181635754eba4f",
+    "IndicatorPractice-B_Paste.gbr": "3a5324f669610a09fb10f2359422ff2e522b914f73d7cf7ea1cfd5edba80ae14",
+    "IndicatorPractice-B_Silkscreen.gbr": "efc3ce7f77090de371237b7bc16a6203b026624a7f0dc7ef6900201ece8debea",
+    "IndicatorPractice-Edge_Cuts.gbr": "2f79d838539491566c7ee0e1aa0847a3d1f27128d0d856685d7e9a2c55a96db2",
+    "IndicatorPractice-F_Cu.gbr": "548dc3b22858fb2178e8f3320e9983d7d3359b05d983601d68be2f42c7e36338",
+    "IndicatorPractice-F_Mask.gbr": "991d803cf581b6fcc7c41262dc9106e79e12b1f2433893984c2d1067f03e32cd",
+    "IndicatorPractice-F_Paste.gbr": "6b3d44e22a5fef1a7e50bf09cec588b7422ee584eea3d43a5ad4b544bf6dcf5e",
+    "IndicatorPractice-F_Silkscreen.gbr": "74b960dd35ea91c79ba76c4c66eb296e53aa5e278bac729bd1200943819623cf",
+    "IndicatorPractice-NPTH.drl": "793d103b8dee18be0f6cfc7b766b91f0b05af6d63d52b363f7c6f8d17229c5f4",
+    "IndicatorPractice-PTH.drl": "6c6cf267259a887a6b1ba410fec5b4ed6a2bba182ea1f0425d57cba47cd742e3",
+    "IndicatorPractice-job.gbrjob": "f965e2fe7a55dd759195ff69d8927ac58fbd48a2407a200415a7e1c68d9f393e",
+    "Review.txt": "3b5cc5787ee03b1ae1e848fdc66bfa9891c212cf63be774a0c9d402ba2e5a778",
+    "Verification.json": "3694c492810fe7ca066b58b359ca3e144c757f8c832ab43e90cb89221c8d345e"
+  },
+  "member_count": 17,
+  "native_library_uris": {
+    "Connector_Generic": "${KICAD10_SYMBOL_DIR}/Connector_Generic.kicad_sym",
+    "Device": "${KIPRJMOD}/Practice.kicad_sym"
+  },
+  "new_spending_usd": 0,
+  "normal_mac_edition": "271b515e6ea5770e29f83e48b8f6a04f7197e5bb85531e257742802a7f1ef1d6",
+  "observed_actions": [
+    "Open the saved PCB in the ordinary application.",
+    "Enter a board-shop request and choose Send.",
+    "Show and hide the findings.",
+    "Choose Save reviewed files, select a separate output folder and confirm."
+  ],
+  "operator": "Exact-window software walkthrough at 1160 \u00d7 720. No human usability score. Resize and Zoom to All Objects were test setup.",
+  "positive_receipt": "c6912eb80803d6faac9cd82e6335b7fe0281ac8a20da3eb03dcbba68e65cb7d0",
+  "preserved": {
+    "BOM_rows": 3,
+    "D1_legend_strokes": 17,
+    "drill_files": 2,
+    "gerber_layers": 9,
+    "other_front_legend_strokes": 37,
+    "pads": 6,
+    "plated_hits": 2,
+    "tracks": 7
+  },
+  "project_assignments": {
+    "assignments": {
+      "Device:LED": "Practice.kicad_sym",
+      "Device:R": "Practice.kicad_sym"
+    },
+    "sha256": {
+      "Practice.kicad_sym": "0f191747b61f36bb13f8dd5529d56c0d255c4ff0cfbe06573063037eddefcd9d",
+      "sym-lib-table": "010ee13e55b06d50dc5430a52942ecca4f3d4c4dbd61d6074a1c469619383e85"
+    }
+  },
+  "refusals": {
+    "changed-pin": {
+      "receipt": "193604ba6d2849891fea30efa0bdc0c944b9e5c48ae4b2de4ff443496f7e1683",
+      "review_seconds": 0.693,
+      "summary": "D1 unit 1 (Device:LED) differs between Practice.kicad_sym and its embedded definition (Device:LED). Review the original assignment in KiCad."
+    },
+    "missing": {
+      "receipt": "c3b9e44375000d3bf08529031d89b84b2d6c870b85c4d7cf37413b966a33a4d0",
+      "review_seconds": 0.702,
+      "summary": "D1 unit 1 (Device:LED) needs the missing project symbol file Practice.kicad_sym. Restore it and reopen the PCB."
+    },
+    "sonde": {
+      "receipt": "27b75cc59da2e3722a806193c4442f1584bd64537fe8ad2cce96c92ef3e6a02f",
+      "review_seconds": 1.121,
+      "summary": "U1 and U2 need multi-unit assembly verification. The project symbol definitions match sonde_xilinx.kicad_sym."
+    }
+  },
+  "schema": 1,
+  "sonde": "Previously exposed CC BY-SA 4.0 KiCad Sonde project. 18 project symbol IDs across 48 placements matched. The 4 units of U1 and U2 and local power symbols remain outside qualified physical assembly. No files offered.",
+  "source": {
+    "IndicatorPractice.kicad_pcb": "d48f441ebf5160a29f87d7b4e5761922d06f114d3feb62abf72d899b53ddea08",
+    "IndicatorPractice.kicad_pro": "2bac22ac6983c3037d41c23686882bd5f13a906f5a58bc088a7ba044f543b4dc",
+    "IndicatorPractice.kicad_sch": "db457c610a89bdeb9e1db40da5a2437d4b39d6700552c6b25d97365ea742336d",
+    "Practice.kicad_sym": "0f191747b61f36bb13f8dd5529d56c0d255c4ff0cfbe06573063037eddefcd9d",
+    "sym-lib-table": "010ee13e55b06d50dc5430a52942ecca4f3d4c4dbd61d6074a1c469619383e85"
+  },
+  "source_commit": "8642c36edf53715bd6448f6a2b71d7a008264f78",
+  "source_project_denied_to_six_native_processes": true,
+  "source_to_saved_seconds": 25.826,
+  "stale_source": {
+    "before_folder_chooser": true,
+    "seconds": 0.147
+  },
+  "stock_erc_control": {
+    "change": "In a separate controlled source, D1 pin 1 changed from passive to output while its cached schematic stayed fixed.",
+    "evidence": "The actual positive native netlist records the project-relative original library for Device. ERC alone did not detect this pin-type disagreement. The complete external/embedded definition comparison remains mandatory.",
+    "native_report_sha256": "bcfded434dea573204dfd2f313043307805d4418705efe6e65e7e1edfbf959ab",
+    "observed_native_findings": 0,
+    "product_result": "Copperpath refused that same altered source before plotting.",
+    "stock_check_seconds": 2.318250708980486
+  },
+  "task": "Generate and independently read back manufacturing plots, holes and BOM for a routed flat PCB that supplies a native project symbol library."
+}

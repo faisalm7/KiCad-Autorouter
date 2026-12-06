@@ -26,7 +26,9 @@ The three tested placement choices had distinct estimated wiring lengths. An equ
 
 The installed PCB pane now selects a uniquely identified front reference from the displayed finding. KiCad Properties recognized the field and a changed review withheld selection and saving. [Installed interaction](evidence/native-finding-reference-selection-001.json)
 
-**Current work.** Review a flat board that supplies a native project symbol library. Pin its actual file, require agreement with the placed and embedded symbols, and run the usual detached stock checks before manufacturing output. Verify missing, changed and stale sources, then observe the unchanged Sonde design within these limits. Broader routing and independent installation remain open.
+The installed manufacturing review now uses a project’s original symbol library. The owned project delivered its checked files. A changed pin, missing file and stale source each withheld output. Sonde’s 18 symbol IDs matched their sources across 48 placements. Its multi-unit packages and local power remain outside fabrication support. [Native handoff and limits](evidence/native-fabrication-project-symbols-001.json)
+
+**Current work.** When a fabrication review stops on a component, help the engineer find that component and compare its PCB and schematic assignments. Keep the board visible and saving unavailable. Bind the location to the current review. Verify the native netlist’s declared source-library URI for admitted local symbols. Use the already inspected Sonde and owned source-fault controls. Wider project-library editing, native routing breadth and independent installation remain open.
 
 ## Native Auto-place, Auto-route and conversation
 
