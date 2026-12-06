@@ -1,0 +1,284 @@
+"""Small serialized controls for the PCB fabrication project's local footprint inputs."""
+from hashlib import sha256
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from experiments.native_editor_v1 import project_footprints as fp
+
+
+def lib(name='Local', uri='${KIPRJMOD}/lib/Headers.pretty', plugin='KiCad', options=''):
+    return f'(lib (name "{name}") (type "{plugin}") (uri "{uri}") (options "{options}") (descr ""))'
+
+
+def table(*entries):
+    return ('(fp_lib_table (version 7) ' + ' '.join(entries) + ')').encode()
+
+
+def board(*assignments):
+    rows = [f'(footprint "{part}" (property "Reference" "{ref}"))' for ref, part in assignments]
+    return ('(kicad_pcb ' + ' '.join(rows) + ')').encode()
+
+
+def sheet(*assignments):
+    rows = [f'(symbol (property "Reference" "{ref}") (property "Footprint" "{part}"))' for ref, part in assignments]
+    return ('(kicad_sch ' + ' '.join(rows) + ')').encode()
+
+
+BOARD = board(('J1','Local:Header'), ('R1','Stock:Resistor'))
+SHEET = sheet(('J1','Local:Header'), ('R1','Stock:Resistor'), ('J2','Local:Second'), ('#PWR01',''))
+MEMBER = 'lib/Headers.pretty/Header.kicad_mod'
+SECOND = 'lib/Headers.pretty/Second.kicad_mod'
+HEADER = b'(footprint "Header" (pad "1" thru_hole rect (at 0 0) (drill 1)))'
+OTHER = b'(footprint "Second")'
+
+
+class ProjectFootprints(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        self.source = self.root/'project'
+        self.inputs = self.root/'inputs'
+        self.inputs.mkdir(mode=0o700)
+        (self.source/MEMBER).parent.mkdir(parents=True)
+        self.inventory = {fp.TABLE:table(lib()), MEMBER:HEADER, SECOND:OTHER}
+        for name, data in self.inventory.items():
+            (self.source/name).write_bytes(data)
+
+    def capture(self, **kwargs):
+        return fp.capture(self.source, BOARD, SHEET, **kwargs)
+
+    def test_stock_only_needs_no_design_parse_and_preserves_exact_base_inventory(self):
+        (self.source/fp.TABLE).unlink()
+        self.assertEqual(fp.capture(self.source), {})
+        self.assertEqual(fp.validate(BOARD, SHEET, {}), {})
+        keep = 'Board.kicad_pro'
+        (self.inputs/keep).write_bytes(b'{}')
+        fp.stage(self.inputs, BOARD, SHEET, {}, base_names=[keep])
+        fp.check_staged(self.inputs, BOARD, SHEET, {}, base_names=[keep])
+        with self.assertRaisesRegex(ValueError, 'unexpected'):
+            fp.check_staged(self.inputs, BOARD, SHEET, {})
+        (self.inputs/keep).unlink()
+        with self.assertRaisesRegex(ValueError, 'missing'):
+            fp.check_staged(self.inputs, BOARD, SHEET, {}, base_names=[keep])
+
+    def test_copy_only_referenced_members_from_board_and_placed_sheet(self):
+        (self.source/'lib/Headers.pretty/Stale.kicad_mod').write_bytes(b'unreadable as a footprint')
+        (self.source/'lib/Headers.pretty/Link.kicad_mod').symlink_to(self.root/'absent')
+        self.assertEqual(self.capture(), self.inventory)
+        self.assertEqual(fp.validate(BOARD,SHEET,self.inventory), {'Local:Header':MEMBER,'Local:Second':SECOND})
+        self.assertEqual(fp.pins(self.inventory), {n:sha256(v).hexdigest() for n,v in self.inventory.items()})
+        designs = {'Board.kicad_pcb':BOARD,'Board.kicad_sch':SHEET,'Board.kicad_pro':b'{}','Board.kicad_dru':b''}
+        self.assertEqual(fp.split({**designs, **self.inventory}), (designs,self.inventory))
+        self.assertEqual(fp.split(designs), (designs,{}))
+        for bad in ('a/../escape','Outside.kicad_mod','sym-lib-table','../outside.kicad_pcb','unlisted'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                fp.split({**designs, **self.inventory, bad:b'other'})
+
+    def test_project_aliases_can_share_one_identical_member_and_unreferenced_tables_remain_pinned(self):
+        (self.source/fp.TABLE).write_bytes(table(lib(),lib('Another'),lib('Unused','${KIPRJMOD}/Missing.pretty')))
+        b = board(('J1','Local:Header'),('J2','Another:Header'))
+        detached = fp.capture(self.source,b,sheet())
+        self.assertEqual(set(detached),{fp.TABLE,MEMBER})
+        self.assertEqual(fp.validate(b,sheet(),detached),{'Local:Header':MEMBER,'Another:Header':MEMBER})
+
+    def test_project_precedence_missing_is_visible_to_open_then_refused_at_validation_and_stage(self):
+        # Same nickname and part as an available stock library; there is no lookup outside the registered project.
+        shadow_table = table(lib('Stock'))
+        (self.source/fp.TABLE).write_bytes(shadow_table)
+        pcb = board(('J1','Stock:Header'))
+        global_file = self.root/'stock/Stock.pretty/Header.kicad_mod'
+        global_file.parent.mkdir(parents=True)
+        global_file.write_bytes(HEADER)
+        (self.source/MEMBER).unlink()
+        missing = fp.capture(self.source,pcb,sheet(),allow_missing=True)
+        self.assertEqual(missing, {fp.TABLE:shadow_table,MEMBER:None})
+        self.assertEqual(fp.pins(missing)[MEMBER],fp.MISSING)
+        for check in (lambda:fp.capture(self.source,pcb,sheet()),
+                      lambda:fp.validate(pcb,sheet(),missing),
+                      lambda:fp.validate(pcb,sheet(),{fp.TABLE:shadow_table}),
+                      lambda:fp.stage(self.inputs,pcb,sheet(),missing),
+                      lambda:fp.check_staged(self.inputs,pcb,sheet(),missing)):
+            with self.assertRaises(fp.MissingProjectFootprint) as ctx:
+                check()
+            self.assertEqual((ctx.exception.identifier,ctx.exception.references,ctx.exception.relative_path),('Stock:Header',('J1',),MEMBER))
+            self.assertIn(MEMBER,str(ctx.exception))
+        self.assertEqual(list(self.inputs.iterdir()),[])
+        (self.source/MEMBER).write_bytes(HEADER)
+        complete = fp.capture(self.source,pcb,sheet(),allow_missing=True)
+        self.assertNotEqual(fp.pins(missing),fp.pins(complete))
+        self.assertEqual(fp.validate(pcb,sheet(),complete),{'Stock:Header':MEMBER})
+
+    def test_referenced_library_directory_itself_can_be_missing_only_during_open(self):
+        (self.source/'lib').rename(self.root/'elsewhere')
+        missing = self.capture(allow_missing=True)
+        self.assertIsNone(missing[MEMBER])
+        with self.assertRaisesRegex(fp.MissingProjectFootprint, 'J1.*Local:Header'):
+            self.capture()
+        self.assertEqual(fp.pins(missing).keys(),fp.pins(self.inventory).keys())
+
+    def test_unused_plugin_or_unsupported_uri_options_and_duplicate_entries_are_rejected(self):
+        for uri in ('https://outside/a.pretty','/outside/a.pretty','../a.pretty','./a.pretty','a.pretty',
+                    '${HOME}/a.pretty','${KIPRJMOD}//a.pretty','${KIPRJMOD}/lib/../a.pretty',
+                    '${KIPRJMOD}/./lib.pretty','${KIPRJMOD}/a.pretty/b.pretty','${KIPRJMOD}/bad\\a.pretty',
+                    '${KIPRJMOD}/${VAR}/A.pretty','${KIPRJMOD}/lib/a.kicad_sym',
+                    '${KIPRJMOD}/fp-lib-table/a.pretty','${KIPRJMOD}/Board.kicad_pcb/a.pretty'):
+            with self.subTest(uri=uri), self.assertRaises(ValueError):
+                fp.validate(BOARD,SHEET,{**self.inventory,fp.TABLE:table(lib(),lib('Unused',uri))})
+        entries = [lib('Unused',plugin='Legacy'),lib('Unused',options='parameter=1'),lib(),lib('LOCAL'),
+                   lib('Other','${KIPRJMOD}/Lib/Other.pretty'),lib('X/Y'),lib('Other')[:-1]+' (disabled))',
+                   lib('Other')[:-1]+' (options ""))']
+        for entry in entries:
+            with self.subTest(entry=entry), self.assertRaises(ValueError):
+                fp.validate(BOARD,SHEET,{**self.inventory,fp.TABLE:table(lib(),entry)})
+        for raw in (table(lib()).replace(b'version 7',b'version 6'),b'(global whatever)',table(lib())[:-1]+b' extra)'):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                fp.validate(BOARD,SHEET,{**self.inventory,fp.TABLE:raw})
+
+    def test_member_identity_aliases_flat_sheet_and_supplied_inventory_are_checked(self):
+        for raw in (b'(footprint "Wrong")',b'(module "Header")',b'(footprint ("Header"))',b'',b'\xff'):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                fp.validate(BOARD,SHEET,{**self.inventory,MEMBER:raw})
+        for part in ('Local:../Header','Local:A/Header','Local:Header:Else','local:Header'):
+            with self.subTest(part=part), self.assertRaises(ValueError):
+                fp.validate(board(('J1',part)), SHEET, self.inventory)
+        with self.assertRaisesRegex(ValueError,'spelling'):
+            fp.validate(board(('J1','Local:Header'),('J2','Local:header')), SHEET, self.inventory)
+        with self.assertRaisesRegex(ValueError,'flat root'):
+            fp.validate(BOARD,b'(kicad_sch (sheet))',self.inventory)
+        with self.assertRaisesRegex(ValueError,'unreferenced'):
+            fp.validate(BOARD,SHEET,{**self.inventory,'lib/Headers.pretty/Extra.kicad_mod':OTHER})
+        with self.assertRaises(ValueError):
+            fp.validate(BOARD,SHEET,{MEMBER:HEADER})
+        (self.source/MEMBER).write_bytes(b'(footprint "Wrong")')
+        with self.assertRaisesRegex(ValueError, 'name inside'):
+            self.capture(allow_missing=True)
+
+    def test_linked_devices_directories_and_unknown_paths_never_become_missing_or_staged(self):
+        target = self.source/MEMBER
+        outside = self.root/'elsewhere.kicad_mod'
+        target.rename(outside)
+        for make in (lambda:target.symlink_to(outside),lambda:target.symlink_to(self.root/'absent'),
+                     lambda:os.link(outside,target),lambda:os.mkfifo(target)):
+            make()
+            with self.assertRaises(ValueError):
+                self.capture(allow_missing=True)
+            target.unlink()
+        directory = target.parent
+        directory.rename(self.root/'library')
+        directory.symlink_to(self.root/'library',target_is_directory=True)
+        with self.assertRaises(ValueError):
+            self.capture(allow_missing=True)
+        directory.unlink()
+        table_file = self.source/fp.TABLE
+        table_file.unlink()
+        table_file.symlink_to(self.root/'absent')
+        with self.assertRaises(ValueError):
+            self.capture(allow_missing=True)
+
+    def test_concurrent_parent_replacement_cannot_redirect_capture_to_another_library(self):
+        original = fp._read
+        outside = self.root/'outside'
+        outside.mkdir()
+        (outside/'Header.kicad_mod').write_bytes(b'(footprint "Header" (different))')
+        def exchange(fd,name,limit):
+            if name=='Header.kicad_mod' and not (self.root/'old').exists():
+                (self.source/MEMBER).parent.rename(self.root/'old')
+                (self.source/MEMBER).parent.symlink_to(outside,target_is_directory=True)
+            return original(fd,name,limit)
+        with patch.object(fp,'_read',exchange), self.assertRaises(ValueError):
+            self.capture()
+        self.assertEqual((outside/'Header.kicad_mod').read_bytes(),b'(footprint "Header" (different))')
+
+    def test_earlier_member_change_and_previously_absent_member_appearance_invalidate_capture(self):
+        first = self.source/MEMBER
+        original = fp._read
+        def change_during_second(fd,name,limit):
+            if name=='Second.kicad_mod':
+                first.write_bytes(HEADER.replace(b'rect',b'oval'))
+            return original(fd,name,limit)
+        for initially_present in (True,False):
+            if not initially_present:
+                first.unlink()
+            with self.subTest(initially_present=initially_present), patch.object(fp,'_read',change_during_second):
+                with self.assertRaisesRegex(ValueError,'changed during capture'):
+                    self.capture(allow_missing=True)
+
+    def test_native_path_spelling_must_identify_the_exact_member(self):
+        original = self.source/MEMBER
+        original.rename(original.with_name('header.kicad_mod'))
+        if original.exists():  # Case-insensitive volume: system lookup finds an alias.
+            with self.assertRaisesRegex(ValueError, 'spelling'):
+                self.capture(allow_missing=True)
+        else:
+            self.assertIsNone(self.capture(allow_missing=True)[MEMBER])
+        with self.assertRaises(ValueError):
+            self.capture()
+
+    def test_stage_and_compare_nested_exact_members_separately_from_owned_design_bytes(self):
+        keep = 'Board.kicad_pcb'
+        (self.inputs/keep).write_bytes(BOARD)
+        fp.stage(self.inputs,BOARD,SHEET,self.inventory,base_names=[keep])
+        fp.check_staged(self.inputs,BOARD,SHEET,self.inventory,base_names=[keep])
+        self.assertEqual((self.inputs/MEMBER).stat().st_mode & 0o777,0o600)
+        self.assertEqual((self.inputs/MEMBER).parent.stat().st_mode & 0o777,0o700)
+        require = lambda: fp.check_staged(self.inputs,BOARD,SHEET,self.inventory,base_names=[keep])
+        extra = self.inputs/'lib/Headers.pretty/Extra.kicad_mod'
+        extra.write_bytes(HEADER)
+        with self.assertRaisesRegex(ValueError,'unexpected'):
+            require()
+        extra.unlink()
+        target = self.inputs/MEMBER
+        target.write_bytes(HEADER+b' ')
+        with self.assertRaisesRegex(ValueError,'changed'):
+            require()
+        target.unlink()
+        with self.assertRaisesRegex(ValueError,'missing'):
+            require()
+        target.symlink_to(self.source/MEMBER)
+        with self.assertRaisesRegex(ValueError,'linked'):
+            require()
+        target.unlink()
+        with self.assertRaisesRegex(ValueError,'unexpected'):
+            fp.stage(self.inputs,BOARD,SHEET,self.inventory,base_names=[keep])
+        self.assertEqual((self.inputs/keep).read_bytes(),BOARD)
+
+    def test_stage_rejects_unsafe_destination_before_writing_or_following_links(self):
+        (self.inputs/'lib').symlink_to(self.root,target_is_directory=True)
+        with self.assertRaisesRegex(ValueError,'unexpected'):
+            fp.stage(self.inputs,BOARD,SHEET,self.inventory)
+        self.assertFalse((self.root/'Headers.pretty').exists())
+        (self.inputs/'lib').unlink()
+        self.inputs.chmod(0o755)
+        with self.assertRaisesRegex(ValueError,'private'):
+            fp.stage(self.inputs,BOARD,SHEET,self.inventory)
+        self.inputs.chmod(0o700)
+        linked = self.root/'linked'
+        linked.symlink_to(self.inputs,target_is_directory=True)
+        with self.assertRaises(ValueError):
+            fp.stage(linked,BOARD,SHEET,self.inventory)
+        for bad in ('../Board.kicad_pcb','extra.log',fp.TABLE):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                fp.stage(self.inputs,BOARD,SHEET,self.inventory,base_names=[bad])
+        self.assertEqual(list(self.inputs.iterdir()),[])
+
+    def test_byte_count_and_receipt_limits_cover_supplied_and_open_missing_inventory(self):
+        for value in (None, b'x'*(fp.TABLE_LIMIT+1)):
+            with self.assertRaises(ValueError):
+                fp.pins({fp.TABLE:value})
+        with self.assertRaises(ValueError):
+            fp.validate(BOARD,SHEET,{**self.inventory,MEMBER:b'x'*(fp.FILE_LIMIT+1)})
+        with patch.object(fp,'TOTAL_LIMIT',len(self.inventory[fp.TABLE])+len(HEADER)):
+            with self.assertRaises(ValueError):
+                self.capture()
+            with self.assertRaisesRegex(ValueError,'combined'):
+                fp.validate(BOARD,SHEET,self.inventory)
+        many = {f'lib/Headers.pretty/Pin{i}.kicad_mod':None for i in range(fp.MEMBER_LIMIT+1)}
+        with self.assertRaisesRegex(ValueError,'member count'):
+            fp.pins({fp.TABLE:self.inventory[fp.TABLE],**many})
+        long = {f"lib/Headers.pretty/Pin{'x'*95}{i}.kicad_mod":None for i in range(20)}
+        with self.assertRaisesRegex(ValueError,'receipt size'):
+            fp.pins({fp.TABLE:self.inventory[fp.TABLE],**long})

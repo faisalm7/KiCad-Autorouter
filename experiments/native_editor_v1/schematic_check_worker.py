@@ -338,16 +338,19 @@ def _findings(observation):
 
 def _native(work, files, before, after, current, *, cli=CLI, installed_profile=False,
             sheet_name=SHEET, observe=None, verify_pair=None, read_source_netlist=None, allow_source_erc=False,
-            source_artifacts=None):
+            source_artifacts=None, fabrication_footprints=None):
     source_only = read_source_netlist is not None
     if (source_only != (after is None) or allow_source_erc and not source_only
             or source_only and (not installed_profile or observe or verify_pair)):
         raise ValueError('A source-only read cannot check or approve a candidate.')
     if source_artifacts is not None and (not source_only or type(source_artifacts) is not dict or source_artifacts):
         raise ValueError('A fresh source-only inspection is required to retain its proof.')
+    if fabrication_footprints and (not source_only or not allow_source_erc):
+        raise ValueError('Project footprint inputs require a source-only fabrication check with ERC.')
     observe = field.native_observation if observe is None else observe
     policy = SANDBOX + ('(deny file-write* (subpath (param "CONFIG")))' if source_only else '')
-    sandbox_options, sandbox_profile = with_read_denials(policy)
+    original_project = fabrication_footprints[2] if fabrication_footprints else None
+    sandbox_options, sandbox_profile = with_read_denials(policy, original_project=original_project)
     work.mkdir(mode=0o700)
     phases = [('source', before)] if source_only else [('source', before), ('candidate', after)]
     for name in ('config', 'cache', 'documents', 'third-party', 'home', 'tmp', *(p for p, _ in phases)):
@@ -380,6 +383,10 @@ def _native(work, files, before, after, current, *, cli=CLI, installed_profile=F
     for phase, contents in staged.items():
         for name, raw in contents.items():
             _write_new(work / phase / name, raw)
+        if fabrication_footprints:
+            from experiments.native_editor_v1 import project_footprints
+            board, library, _ = fabrication_footprints
+            project_footprints.stage(work/phase, board, before, library, base_names=contents)
 
     def inputs():
         current()
@@ -390,7 +397,9 @@ def _native(work, files, before, after, current, *, cli=CLI, installed_profile=F
             raise ValueError(REFUSALS['tools'])
         for phase, contents in staged.items():
             directory = work / phase
-            if (set(os.listdir(directory)) != set(contents)
+            if fabrication_footprints:
+                project_footprints.check_staged(directory, board, before, library, base_names=contents)
+            if ((not fabrication_footprints and set(os.listdir(directory)) != set(contents))
                     or any(provenance.read_bytes(directory / name, SHEET_LIMIT) != raw for name, raw in contents.items())):
                 raise ValueError('A detached schematic, project, rule input or directory entry changed.')
 

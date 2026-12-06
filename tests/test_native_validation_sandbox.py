@@ -80,7 +80,8 @@ class NativeValidationSandbox(unittest.TestCase):
             document = source / 'project'
             document.write_bytes(b'staged project')
             denied = [root / 'Checkout', root / 'Package manager']
-            for tree in denied:
+            original = root / 'Original project'
+            for tree in [*denied, original]:
                 (tree / 'nested').mkdir(parents=True)
                 (tree / 'nested/unique').write_bytes(b'unavailable')
             profiles = (
@@ -90,12 +91,12 @@ class NativeValidationSandbox(unittest.TestCase):
             with patch.dict(os.environ, {'COPPERPATH_TEST_DENIED_ROOTS': json.dumps([str(p) for p in denied])}):
                 for base, bindings in profiles:
                     with self.subTest(profile=base):
-                        options, profile = with_read_denials(base)
+                        options, profile = with_read_denials(base, original_project=original)
                         prefix = ['/usr/bin/sandbox-exec']
                         for name, path in bindings.items():
                             prefix.extend(('-D', f'{name}={path}'))
                         prefix.extend([*options, '-p', profile])
-                        for tree in denied:
+                        for tree in [*denied, original]:
                             proc = subprocess.run([*prefix, '/bin/cat', tree / 'nested/unique', document],
                                                   capture_output=True, timeout=5)
                             self.assertNotEqual(proc.returncode, 0)

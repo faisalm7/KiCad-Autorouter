@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <iterator>
 #include <memory>
 #include <string_view>
 #include <sys/stat.h>
@@ -28,6 +29,9 @@
 #include <tools/pcb_selection_tool.h>
 
 #include "copperpath_pcb_policy.h"
+#define COPPERPATH_PROJECT_COPY_FILES_ONLY
+#include "copperpath_pcb_project_copy.h"
+#undef COPPERPATH_PROJECT_COPY_FILES_ONLY
 
 namespace COPPERPATH_NATIVE
 {
@@ -258,14 +262,184 @@ inline bool FootprintIndexMatches( const BOARD& aBoard, const FOOTPRINT& aFootpr
     return exact;
 }
 
-inline nlohmann::json PcbProjectDigests( const wxString& aDocument )
+inline std::string FoldPcbLibraryPath( std::string path )
+{
+    for( char& c : path )
+        if( c >= 'A' && c <= 'Z' ) c = static_cast<char>( c + ('a' - 'A') );
+    return path;
+}
+
+// Match the portable project-relative member names accepted by project_footprints.py.
+inline bool PcbFootprintMemberPath( const std::string& name )
+{
+    namespace fs = std::filesystem;
+    const fs::path relative( name );
+    const auto parent = relative.parent_path();
+    const auto leaf = relative.filename();
+    if( name.size() > 152 || relative.is_absolute() || name.find( "//" ) != name.npos || relative.generic_string() != name
+        || parent.generic_string().size() > 128 || parent.extension() != ".pretty" || leaf.extension() != ".kicad_mod" )
+        return false;
+    const auto safe = []( const std::string& part ){
+        constexpr std::string_view first = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_";
+        return !part.empty() && first.find( part.front() ) != first.npos && part.back() != ' ' && part.back() != '.'
+               && std::all_of( part.begin(), part.end(), [=]( char c ){
+                      return first.find( c ) != first.npos || std::string_view( ".+()[] -" ).find( c ) != first.npos;
+                  } );
+    };
+    const auto depth = std::distance( parent.begin(), parent.end() );
+    if( depth < 1 || depth > 4 ) return false;
+    for( auto it = parent.begin(); it != parent.end(); ++it )
+    {
+        if( !safe( it->string() ) ) return false;
+        if( std::next( it ) != parent.end() && FoldPcbLibraryPath( it->extension().string() ) == ".pretty" ) return false;
+    }
+    return safe( leaf.stem().string() );
+}
+
+inline nlohmann::json PcbFootprintPackageDigests( const std::filesystem::path& document,
+                                                  const std::filesystem::path& session, const std::string& digest )
+{
+    using namespace PROJECT_COPY;
+    const auto stale = "The project footprint table or a referenced file changed. Reopen the original PCB to review its current libraries.";
+    const auto check = [=]( bool condition ){ if( !condition ) throw CAPTURE_REFUSAL( stale ); };
+    try
+    {
+        const auto root = document.parent_path();
+        FD project( open( root.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC ) );
+        FD work( open( session.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC ) );
+        struct stat projectID{}, sessionID{};
+        check( root.is_absolute() && session.is_absolute() && fs::canonical( root ) == root && fs::canonical( session ) == session
+               && fstat( project.fd, &projectID ) == 0 && fstat( work.fd, &sessionID ) == 0
+               && sessionID.st_uid == getuid() && !( sessionID.st_mode & 077 ) );
+        const std::string recordName = "project-footprints.json";
+        struct stat recordID{};
+        check( fstatat( work.fd, recordName.c_str(), &recordID, AT_SYMLINK_NOFOLLOW ) == 0
+               && S_ISREG( recordID.st_mode ) && recordID.st_nlink == 1 && recordID.st_uid == getuid() );
+        auto bytes = Read( work.fd, recordName, 8192 );
+        check( DigestMatches( bytes, digest ) );
+        auto record = nlohmann::json::parse( bytes );
+        check( record.is_object() && record.size() == 3 && record.at( "schema" ).is_number_integer()
+               && record.at( "schema" ) == 1 && record.at( "document" ) == document.string() );
+        const auto& pins = record.at( "members" );
+        check( pins.is_object() && pins.contains( "fp-lib-table" ) && pins.size() <= 25 );
+
+        struct ENTRY { int parent; std::string leaf; struct stat identity; bool missing; };
+        std::vector<ENTRY> files;
+        std::map<fs::path, std::unique_ptr<FD>> dirs;
+        std::map<std::string, std::string> spellings;
+        const auto checkSpelling = [&]( const fs::path& relative ){
+            const auto text = relative.generic_string();
+            check( spellings.emplace( FoldPcbLibraryPath( text ), text ).first->second == text );
+        };
+        // Capture runs on the editor thread. Use physical identity to detect later same-byte replacements.
+        using IDENTITIES = std::map<fs::path, std::pair<dev_t, ino_t>>;
+        IDENTITIES ids;
+        ids[root] = { projectID.st_dev, projectID.st_ino };
+        ids[session] = { sessionID.st_dev, sessionID.st_ino };
+        ids[session / recordName] = { recordID.st_dev, recordID.st_ino };
+        size_t total = 0;
+        size_t pinLength = pins.dump().size();
+        for( const auto& [name, pin] : pins.items() )
+        {
+            const bool table = name == "fp-lib-table";
+            check( ( table || PcbFootprintMemberPath( name ) ) && pin.is_string() );
+            const auto relative = fs::path( name );
+            const auto leaf = relative.filename().string();
+            checkSpelling( relative );
+            int parent = project.fd;
+            fs::path prefix;
+            for( const auto& component : relative.parent_path() )
+            {
+                prefix /= component;
+                checkSpelling( prefix );
+                auto& dir = dirs[prefix];
+                if( !dir )
+                {
+                    dir = std::make_unique<FD>( openat( parent, component.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC ) );
+                    struct stat info{};
+                    check( fstat( dir->fd, &info ) == 0 && S_ISDIR( info.st_mode ) );
+                    ids[prefix] = { info.st_dev, info.st_ino };
+                }
+                parent = dir->fd;
+            }
+            const auto& expected = pin.get_ref<const std::string&>();
+            ENTRY entry{ parent, leaf, {}, expected == "missing" };
+            const int status = fstatat( parent, leaf.c_str(), &entry.identity, AT_SYMLINK_NOFOLLOW );
+            if( entry.missing )
+            {
+                check( !table && status < 0 && errno == ENOENT );
+                pinLength += 64 - expected.size();
+            }
+            else
+            {
+                check( status == 0 && S_ISREG( entry.identity.st_mode ) && entry.identity.st_nlink == 1 );
+                auto data = Read( parent, leaf, std::min<size_t>( table ? 64 * 1024 : LIMIT, 2 * 1024 * 1024 - total ) );
+                check( !data.empty() && DigestMatches( data, expected ) );
+                total += data.size();
+                ids[relative] = { entry.identity.st_dev, entry.identity.st_ino };
+            }
+            files.push_back( std::move( entry ) );
+        }
+        check( pinLength <= 3072 );
+        for( const auto& entry : files )
+        {
+            struct stat now{};
+            const int result = fstatat( entry.parent, entry.leaf.c_str(), &now, AT_SYMLINK_NOFOLLOW );
+            check( entry.missing ? result < 0 && errno == ENOENT : result == 0 && SameEntry( now, entry.identity ) );
+        }
+        for( const auto& [path, dir] : dirs )
+        {
+            const auto parent = path.parent_path();
+            struct stat now{};
+            check( fstatat( parent.empty() ? project.fd : dirs.at( parent )->fd, path.filename().c_str(), &now,
+                            AT_SYMLINK_NOFOLLOW ) == 0 && S_ISDIR( now.st_mode ) && ids.at( path ) == std::pair{ now.st_dev, now.st_ino } );
+        }
+        struct stat live{};
+        check( fs::canonical( session ) == session && lstat( session.c_str(), &live ) == 0
+               && live.st_dev == sessionID.st_dev && live.st_ino == sessionID.st_ino
+               && Read( work.fd, recordName, 8192 ) == bytes
+               && fstatat( work.fd, recordName.c_str(), &live, AT_SYMLINK_NOFOLLOW ) == 0 && SameEntry( live, recordID )
+               && fs::canonical( root ) == root
+               && lstat( root.c_str(), &live ) == 0 && live.st_dev == projectID.st_dev && live.st_ino == projectID.st_ino );
+
+        struct SAMPLE { fs::path session, document; std::string pin; IDENTITIES ids; };
+        static std::optional<SAMPLE> first;
+        if( first && first->session == session )
+            check( first->document == document && first->pin == digest && first->ids == ids );
+        else
+            first = SAMPLE{ session, document, digest, std::move( ids ) };
+        return pins;
+    }
+    catch( const std::exception& )
+    {
+        throw CAPTURE_REFUSAL( stale );
+    }
+}
+
+inline nlohmann::json PcbProjectDigests( const wxString& aDocument, bool aFabrication = false )
 {
     wxFileName file( aDocument );
     nlohmann::json hashes = nlohmann::json::object();
     const std::filesystem::path folder( file.GetPath().ToStdString( wxConvUTF8 ) );
-    for( const auto* table : { "fp-lib-table", "sym-lib-table" } )
-        if( std::filesystem::symlink_status( folder / table ).type() != std::filesystem::file_type::not_found )
-            throw CAPTURE_REFUSAL( "This label check requires the shipped libraries. The project has a local library table." );
+    wxString session, packageDigest;
+    const bool haveSession = wxGetEnv( wxS( "COPPERPATH_NATIVE_SESSION" ), &session );
+    const bool havePin = wxGetEnv( wxS( "COPPERPATH_NATIVE_FOOTPRINT_PACKAGE_SHA256" ), &packageDigest );
+    const std::filesystem::path sessionPath( session.ToStdString( wxConvUTF8 ) );
+    const auto present = []( const std::filesystem::path& path ){
+        return std::filesystem::symlink_status( path ).type() != std::filesystem::file_type::not_found;
+    };
+    if( present( folder / "sym-lib-table" ) )
+        throw CAPTURE_REFUSAL( "This PCB check requires the shipped symbol libraries. The project has a local symbol table." );
+    const bool tablePresent = present( folder / "fp-lib-table" );
+    const bool haveRecord = haveSession && present( sessionPath / "project-footprints.json" );
+    if( havePin || haveRecord || tablePresent )
+    {
+        if( !aFabrication )
+            throw CAPTURE_REFUSAL( "The project footprint library is available for fabrication review only. Choose Outputs to review it." );
+        if( !tablePresent || !havePin || !haveRecord )
+            throw CAPTURE_REFUSAL( "The project footprint table differs from the installed session. Reopen the original PCB before reviewing outputs." );
+        hashes = PcbFootprintPackageDigests( aDocument.ToStdString( wxConvUTF8 ), sessionPath, packageDigest.ToStdString() );
+    }
     for( const auto* ext : { "kicad_pcb", "kicad_pro", "kicad_sch", "kicad_dru", "kicad_prl" } )
     {
         file.SetExt( wxString::FromUTF8( ext ) );
@@ -283,8 +457,7 @@ inline nlohmann::json PcbProjectDigests( const wxString& aDocument )
             throw CAPTURE_REFUSAL( "The saved project changed while Copperpath was reading it." );
         hashes[file.GetFullName().ToStdString( wxConvUTF8 )] = Sha256Hex( data );
     }
-    wxString session;
-    if( wxGetEnv( wxS( "COPPERPATH_NATIVE_SESSION" ), &session ) )
+    if( haveSession )
     {
         const wxString origin = session + wxS( "/footprint-origin.json" );
         const auto type = std::filesystem::symlink_status( origin.ToStdString() ).type();

@@ -79,7 +79,7 @@ def observations(netlist, staged_sheet, parts, instances):
     return result
 
 
-def read_parts(folder, project_files, board_name, cli, current, *, source_erc=None):
+def read_parts(folder, project_files, board_name, cli, current, *, source_erc=None, fabrication_footprints=None):
     from experiments.native_editor_v1 import schematic_check_worker as sch, schematic_indicator as indicator
     sheet = Path(board_name).with_suffix('.kicad_sch')
     raw = project_files[sheet.name]
@@ -101,7 +101,8 @@ def read_parts(folder, project_files, board_name, cli, current, *, source_erc=No
         return result
 
     result = sch._native(folder, project_files, raw, None, check, cli=cli, installed_profile=True,
-                         sheet_name=sheet.name, read_source_netlist=read, allow_source_erc=source_erc is not None)
+                         sheet_name=sheet.name, read_source_netlist=read, allow_source_erc=source_erc is not None,
+                         fabrication_footprints=fabrication_footprints)
     if sch.tool_identity(cli) != tools:
         raise ValueError('The stock schematic checker changed.')
     check()

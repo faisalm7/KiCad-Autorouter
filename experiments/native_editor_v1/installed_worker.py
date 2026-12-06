@@ -42,12 +42,15 @@ def private_dir(path):
         raise native_action.SelectionRefusal('The check needs its private editor session.')
 
 
-def source_files(board):
+def source_files(board, *, for_outputs=False):
     provenance.canonical(board)
     if board.suffix != '.kicad_pcb' or not board.stem or not board.name.isprintable():
         raise native_action.SelectionRefusal('Choose a saved KiCad PCB with its matching project and schematic.')
-    if any(os.path.lexists(board.parent / n) for n in ('fp-lib-table','sym-lib-table')):
-        raise native_action.SelectionRefusal('This board check requires the shipped KiCad libraries. Project library tables need separate validation.')
+    if os.path.lexists(board.parent / 'sym-lib-table'):
+        raise native_action.SelectionRefusal('Project symbol libraries need a separate verification step. Review this project in KiCad.')
+    has_footprints = os.path.lexists(board.parent / 'fp-lib-table')
+    if has_footprints and not for_outputs:
+        raise native_action.SelectionRefusal('Project footprint libraries are supported in Outputs. Board edits with these libraries need a separate check.')
     files = {}
     for suffix in ('.kicad_pcb', '.kicad_pro', '.kicad_sch', '.kicad_dru', '.kicad_prl'):
         path = board.with_suffix(suffix)
@@ -57,7 +60,18 @@ def source_files(board):
             files[path.name] = provenance.read_bytes(path, MAX_INPUT)
         except (OSError, ValueError) as error:
             raise native_action.SelectionRefusal('Choose a complete saved project with ordinary design files up to 512 KiB each.') from error
+    if has_footprints:
+        from experiments.native_editor_v1 import project_footprints
+        files.update(project_footprints.capture(board.parent, files[board.name],
+                     files[board.with_suffix('.kicad_sch').name], allow_missing=True))
     return files
+
+
+def source_pins(files):
+    # Only capture(..., allow_missing=True) may represent an absent project member.
+    from experiments.native_editor_v1 import project_footprints
+    design, library = project_footprints.split(files)
+    return {**{name: digest(raw) for name, raw in design.items()}, **project_footprints.pins(library)}
 
 
 def _match_project_root(sheet, tree, project_bytes):
@@ -161,10 +175,6 @@ def session_for(job, root=ROOT):
 
 
 def check_pcb(job, config, document, cli, lane):
-    files = source_files(document)
-    pins = {name: digest(raw) for name, raw in files.items()}
-    if pins != config['saved_sha256']:
-        raise native_action.SelectionRefusal('Saved project files changed. Reopen the current project before checking another move.')
     request_path = job / 'request.json'
     raw = provenance.read_bytes(request_path, 8192)
     request = json.loads(raw, object_pairs_hook=provenance._strict_object)
@@ -175,6 +185,11 @@ def check_pcb(job, config, document, cli, lane):
     context = request['context']
     from experiments.native_editor_v1 import footprint_transfer as transfer
     operation = transfer.OPERATION if request['request'] == transfer.COMMAND else native_action.pcb_request_kind(request['request'])
+    for_outputs = operation == native_action.PCB_FABRICATION_REVIEW
+    files = source_files(document, for_outputs=for_outputs)
+    pins = source_pins(files)
+    if pins != config['saved_sha256']:
+        raise native_action.SelectionRefusal('Saved project files changed. Reopen the current project before reviewing it again.')
     if (context.get('document') != str(document) or context.get('saved_sha256') != pins
             or context.get('operation') != operation
             or not re.fullmatch(re.escape(str(document)) + r'@[1-9][0-9]{0,19}', str(context.get('instance')))):
@@ -184,7 +199,7 @@ def check_pcb(job, config, document, cli, lane):
 
     anchor_current=lambda: True
     def current():
-        return (anchor_current() and not os.path.lexists(job/'cancel') and source_files(document) == files
+        return (anchor_current() and not os.path.lexists(job/'cancel') and source_files(document, for_outputs=for_outputs) == files
                 and transfer.origin_current(job.parents[1],config.get('origin_sha256')) and provenance.read_bytes(request_path,8192) == raw
                 and provenance.read_bytes(snapshot_path,MAX_INPUT) == captured)
 

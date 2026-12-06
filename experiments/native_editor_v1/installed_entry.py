@@ -411,10 +411,11 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
         if (original.is_relative_to(APP) or original.parent in (state, *state.parents)
                 or original.is_relative_to(state/'sessions') or original.is_relative_to(state/'layouts')):
             raise ValueError('Choose a project outside the application and its private editor state.')
-        source=worker.schematic_files(original, project_sheet=project_sheet) if role=='eeschema' else worker.source_files(original)
+        source=worker.schematic_files(original, project_sheet=project_sheet) if role=='eeschema' else worker.source_files(original, for_outputs=True)
         if expected_source is not None and source != expected_source:
             raise ValueError('The saved project changed during the switch. Reopen its schematic and review the current PCB.')
-        if any(os.path.lexists(original.with_name('~'+f+'.lck')) for f in source):
+        if any(os.path.lexists(original.with_name('~'+f+'.lck')) for f in source
+               if Path(f).name == f and f != 'fp-lib-table'):
             raise ValueError('This project is open in another KiCad editor. Close it there before opening this copy.')
         source_folder=original.parent if role=='eeschema' else None
         document=session/'inspection'/original.name if role=='eeschema' else original
@@ -457,10 +458,20 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
                 pass  # Existing operations stay available if physical transfer is unsupported.
         support=profile(session,role)
         record=dict(schema=worker.SESSION,editor=role,document=str(document),session=session.name,
-                    saved_sha256={k:worker.digest(v) for k,v in source.items()})
+                    saved_sha256=worker.source_pins(source))
+        footprint_package_sha256 = None
+        if role == 'pcbnew' and 'fp-lib-table' in source:
+            from experiments.native_editor_v1 import project_footprints
+            _, library = project_footprints.split(source)
+            package = dict(schema=1, document=str(document), members=project_footprints.pins(library))
+            package_file = session/'project-footprints.json'
+            write_record(package_file, package)
+            footprint_package_sha256 = provenance.file_digest(package_file, 8192)[0]
         if origin is not None:
             record['origin_sha256']=provenance.file_digest(session/'footprint-origin.json',8192)[0]
         write_record(session/'session.json',record)
+        if footprint_package_sha256 and (session/'session.json').stat().st_size > 8192:
+            raise ValueError('The project footprint identities exceed the editor session limit.')
         if controlled_replies is not None:
             if not denied:
                 raise ValueError('A controlled test provider requires isolated qualification entry.')
@@ -483,6 +494,8 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
                COPPERPATH_NATIVE_PYTHON=str(PYTHON),COPPERPATH_NATIVE_RUNTIME=str(ROOT),
                COPPERPATH_NATIVE_CHECKER=str(Path(channel.__file__)),COPPERPATH_NATIVE_SESSION=str(session))
     env['COPPERPATH_NATIVE_ASSISTANT_PROFILE']='controlled' if controlled_replies is not None else 'hosted'
+    if footprint_package_sha256:
+        env['COPPERPATH_NATIVE_FOOTPRINT_PACKAGE_SHA256']=footprint_package_sha256
     if controlled_replies is not None or trial_readback:
         env['COPPERPATH_NATIVE_PROOF_READBACK']='1'
     env['COPPERPATH_NATIVE_INDICATOR_BLOCK']=str(ROOT/worker.BLOCK_MEMBER)
@@ -534,7 +547,10 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
                 write_record(session/'pcb-handoff-launch.json',dict(pid=child.pid))
             status=link.serve(proc,on_idle=saved_handoff if role=='eeschema' else None)
             if role == 'pcbnew':
-                preserved = worker.source_files(document) == source
+                try:
+                    preserved = worker.source_files(document, for_outputs=True) == source
+                except (OSError, ValueError):
+                    preserved = False
             elif source_folder:
                 try:
                     preserved = worker.schematic_files(original, project_sheet=project_sheet) == source

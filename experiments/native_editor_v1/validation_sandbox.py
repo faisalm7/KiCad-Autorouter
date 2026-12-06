@@ -53,16 +53,21 @@ def artwork_tool(stock_cli):
         raise native_action.SelectionRefusal(message) from error
 
 
-def with_read_denials(profile):
+def with_read_denials(profile, *, original_project=None):
+    options = []
+    if original_project is not None:
+        # Native library lookup must succeed using only the detached copy.
+        project = provenance.canonical(original_project)
+        options.extend(('-D', 'ORIGINAL_PROJECT=' + str(project)))
+        profile += '(deny file-read* (literal (param "ORIGINAL_PROJECT")) (subpath (param "ORIGINAL_PROJECT")))'
     raw = os.environ.get('COPPERPATH_TEST_DENIED_ROOTS')
     if raw is None:
-        return [], profile
+        return options, profile
     if len(raw) > 8192:
         raise ValueError('The qualification root list exceeds its size limit.')
     roots = json.loads(raw)
     if not isinstance(roots, list) or len(roots) > 6:
         raise ValueError('Expected a list of qualification roots.')
-    options = []
     seen = set()
     for index, root in enumerate(roots):
         if (not isinstance(root, str) or not root.startswith('/') or not root.isprintable()

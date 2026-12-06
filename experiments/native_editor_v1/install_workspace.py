@@ -23,7 +23,7 @@ CORE = ('__init__','native_action','provenance','drc_report','runner','sexpr','s
         'schematic_hierarchy','layer_policy','netclass','preferences','hosted_intent','hosted_profiles','model_intent',
         'thermal_geometry')
 NATIVE = ('resources','pcb_label_action','pcb_label_validation','pcb_route_worker','pcb_multi_route','fabrication','fabrication_readback','installed_worker','installed_entry','native_job_channel',
-          'footprint_transfer','library_instances','footprint_placement','schematic_check_worker','schematic_field_review','prepare_pcb_probe','validation_sandbox',
+          'footprint_transfer','project_footprints','library_instances','footprint_placement','schematic_check_worker','schematic_field_review','prepare_pcb_probe','validation_sandbox',
           'native_intent','assistant_job','indicator_block','schematic_indicator')
 ENTRY = {'launcher': Path('Contents/MacOS'), 'info': Path('Contents/Info.plist'),
          'runtime': Path('Contents/Resources/Copperpath'), 'signature': Path('Contents/_CodeSignature')}

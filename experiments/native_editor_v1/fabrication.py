@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 
 from autorouter import native_action, provenance, runner
-from experiments.native_editor_v1 import fabrication_readback, footprint_transfer
+from experiments.native_editor_v1 import fabrication_readback, footprint_transfer, project_footprints
 from experiments.native_editor_v1 import pcb_label_validation as pcb
 from experiments.native_editor_v1 import schematic_check_worker as schematic
 from experiments.native_editor_v1.validation_sandbox import with_read_denials
@@ -37,7 +37,20 @@ def finding_locations(result):
     return locations
 
 
-def _export(job, cli, board_name, support, captured, check):
+def check_project_footprint_findings(result):
+    """A fabrication review that relies on project footprints needs KiCad's library comparison."""
+    checks = {'lib_footprint_issues', 'lib_footprint_mismatch'}
+    if any(row['key'] in checks for row in result['ignored_checks']):
+        raise ValueError('This project disables a footprint-library comparison needed for fabrication review. '
+                         'Review the library checks in KiCad Board Setup.')
+    for row in result['violations']:
+        if row['type'] in checks:
+            item = next((i['description'] for i in row['items'] if i.get('description')), '')
+            raise ValueError('KiCad could not match every board footprint to its assigned library. '
+                             + (item + '. ' if item else '') + 'Review the footprint differences in the PCB Editor.')
+
+
+def _export(job, cli, board_name, support, captured, check, footprint_files, original_project):
     stage = job / 'fabrication'
     stage.mkdir(mode=0o700)
     for name in ('gerbers', 'drill', 'home', 'tmp', 'cache', 'documents', 'third-party'):
@@ -58,7 +71,7 @@ def _export(job, cli, board_name, support, captured, check):
         ('bom', ['sch', 'export', 'bom', '--fields', 'Reference,Value,Footprint,QUANTITY',
                  '--labels', 'Reference,Value,Footprint,Quantity', '--exclude-dnp', '-o', str(bom), str(sheet)]),
     ]
-    options, profile = with_read_denials(pcb.SANDBOX)
+    options, profile = with_read_denials(pcb.SANDBOX, original_project=original_project)
     command = ['/usr/bin/sandbox-exec', '-D', 'PHASE=' + str(stage), '-D', 'INPUT=' + str(inputs),
                '-D', 'CONFIG=' + str(config), *options, '-p', profile, str(cli)]
     env = pcb.detached_environment(stage, cli.parents[1] / 'SharedSupport')
@@ -71,7 +84,9 @@ def _export(job, cli, board_name, support, captured, check):
         profile_files[shared / 'template' / name] = pin
 
     def fresh_inputs():
-        if (set(os.listdir(inputs)) != set(expected) or
+        if footprint_files:
+            project_footprints.check_staged(inputs, captured, support[sheet.name], footprint_files, base_names=expected)
+        if ((not footprint_files and set(os.listdir(inputs)) != set(expected)) or
                 any(provenance.read_bytes(inputs / name, pcb.INPUT_LIMIT) != data for name, data in expected.items())):
             raise ValueError('A detached project file changed during plotting. Review the current PCB again.')
         if any(provenance.file_digest(path, 128 * 1024)[0] != pin for path, pin in profile_files.items()):
@@ -137,8 +152,11 @@ def review(job, support, board_name, captured, raw, request, cli, current):
     files = {}
     locations = []
     try:
+        support, footprint_files = project_footprints.split(support)
+        original_project = Path(context['document']).parent if footprint_files else None
         native = pcb.observe_pcb_reports(job, support, board_name, captured, captured, cli=cli,
-                                         current=lambda: bool(check()), source_only=True)
+                                         current=lambda: bool(check()), source_only=True, footprint_files=footprint_files,
+                                         original_project=original_project)
         result = native['source']['normalized']
         project = pcb._json(support[Path(board_name).with_suffix('.kicad_pro').name])
         observations.append('PCB design rules and schematic parity\n' + pcb._details(result))
@@ -146,7 +164,10 @@ def review(job, support, board_name, captured, raw, request, cli, current):
             count = len(result['unconnected_items'])
             raise ValueError(f'Finish the {count} open connection' + ('s' if count != 1 else '') + ' before exporting fabrication files.')
         for role in pcb.report_roles(native):
-            pcb._check_policy(role['source']['normalized'], project)
+            source_findings = role['source']['normalized']
+            if footprint_files:
+                check_project_footprint_findings(source_findings)
+            pcb._check_policy(source_findings, project)
         if result['font_diagnostics'] or native.get('protected_artwork'):
             raise ValueError('This PCB needs verified plot support for its stored or substituted lettering.')
         report = job / 'native/source/drc.json'
@@ -154,7 +175,8 @@ def review(job, support, board_name, captured, raw, request, cli, current):
         if pcb._digest(drc) != native['source']['report_sha256']:
             raise ValueError('The design-rule report changed before file review.')
         erc = {}
-        footprint_transfer.read_parts(job / 'schematic', support, board_name, cli, lambda: bool(check()), source_erc=erc)
+        footprint_transfer.read_parts(job / 'schematic', support, board_name, cli, lambda: bool(check()), source_erc=erc,
+                                      fabrication_footprints=(captured, footprint_files, original_project) if footprint_files else None)
         counts, finding = schematic.describe_erc(erc)
         observations.append('Schematic electrical rules\n' + finding['details'])
         if counts['error'] or counts['exclusion']:
@@ -165,7 +187,7 @@ def review(job, support, board_name, captured, raw, request, cli, current):
         root_sheet = (job / 'schematic/source' / board_name).with_suffix('.kicad_sch')
         if schematic.field.read_erc(root_sheet, erc_bytes, erc['sheets'][0]['uuid_path']) != erc:
             raise ValueError('The electrical-rule report changed before file review.')
-        plotted, inventory = _export(job, cli, board_name, support, captured, check)
+        plotted, inventory = _export(job, cli, board_name, support, captured, check, footprint_files, original_project)
         pcb.verify_report_tools(cli, native)
         shared = cli.parents[1] / 'SharedSupport'
         if any(provenance.file_digest(shared / key, pcb.LIBRARY_LIMIT)[0] != pin
@@ -176,6 +198,8 @@ def review(job, support, board_name, captured, raw, request, cli, current):
         diagnostics = dict(outputs=inventory, board_sha256=pcb._digest(captured), saved_sha256=context['saved_sha256'],
                            tools=native['tool_sha256'], drc_sha256=pcb._digest(drc), erc_sha256=pcb._digest(erc_bytes),
                            output_sha256={k: pcb._digest(v) for k, v in plotted.items()})
+        if footprint_files:
+            diagnostics['project_footprints'] = native['project_footprints']
         holes = sum(row['hits'] for row in inventory['drills'].values())
         summary = (f"{len(inventory['gerbers'])} Gerber layers · {holes} drill hits · "
                    f"{inventory['bom']['quantity']} BOM parts. "
@@ -192,6 +216,9 @@ def review(job, support, board_name, captured, raw, request, cli, current):
                    'Review mask, paste, filled areas and pad outlines in a CAM viewer before manufacture.',
                    'Electrical performance, assembly sourcing and manufacturer-specific tolerances need engineering review.',
                    *observations]
+        if footprint_files:
+            details.append('The saved project footprint table and its referenced files were checked. '
+                           'Project footprints: ' + ', '.join(native['project_footprints']['assignments']) + '.')
         if len(inventory['copper_layers']) > 2:
             details.insert(3, f'{inner_pads} inner-layer pad locations matched by component, net and center. '
                            'KiCad omits individual pad numbers on these layers.')

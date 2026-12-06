@@ -14,6 +14,9 @@ inline std::optional<PCB_CAPTURE> CapturePcbFootprintTransfer( PCB_EDIT_FRAME& f
     using PCB_ROUTE_DETAIL::Require;
     try
     {
+        const bool fabrication = request == PCB_FABRICATION;
+        if( !fabrication && !IsFootprintTransferRequest( request ) )
+            return std::nullopt;
         BOARD* board = frame.GetBoard();
         auto* tools = frame.GetToolManager();
         auto* selector = tools ? tools->GetTool<PCB_SELECTION_TOOL>() : nullptr;
@@ -40,11 +43,11 @@ inline std::optional<PCB_CAPTURE> CapturePcbFootprintTransfer( PCB_EDIT_FRAME& f
         }
         const auto live = SerializePcb( *board );
         Require( !live.empty() && live.size() <= 512 * 1024, "This review supports PCB captures up to 512 KiB." );
-        const auto saved = PcbProjectDigests( document );
+        const auto saved = PcbProjectDigests( document, fabrication );
         const auto path = document.ToStdString( wxConvUTF8 );
         const auto instance = path + "@" + std::to_string( reinterpret_cast<std::uintptr_t>( board ) );
         const nlohmann::json context{
-            { "operation", request == PCB_FABRICATION ? "pcb.fabrication.review" : "pcb.footprint.transfer" }, { "document", path }, { "instance", instance },
+            { "operation", fabrication ? "pcb.fabrication.review" : "pcb.footprint.transfer" }, { "document", path }, { "instance", instance },
             { "sheet", nullptr }, { "revision_sha256", Sha256Hex( live ) }, { "saved_sha256", saved },
             { "selection", ids }
         };
@@ -461,6 +464,7 @@ struct PROOF { DELTA delta; std::string expected; };
 
 inline PROOF Prove( const PCB_CAPTURE& captured, const CHECKED_PCB& checked, const nlohmann::json& receipt )
 {
+    Require( IsFootprintTransferRequest( captured.revision.request ), "A fabrication review cannot authorize PCB footprint edits." );
     DELTA delta = Decode( captured, checked, receipt );
     auto original = ReadBoard( checked.before );
     auto candidate = ReadBoard( checked.after );

@@ -291,7 +291,7 @@ def shipped_library_files(support, table, identifiers, *, symbol_pins=None):
     return raw, dict(resolve(key) for key in sorted(set(identifiers)))
 
 
-def _resource_files(support, before, sheet, project):
+def _resource_files(support, before, sheet, project, *, local_footprints=()):
     """Bind the shipped global tables and the resources referenced by the admitted flat project."""
     board = sexpr.parse(before.decode('utf-8'))
     schematic = sexpr.parse(sheet.decode('utf-8'))
@@ -303,6 +303,8 @@ def _resource_files(support, before, sheet, project):
     tables, resources, pins = {}, {}, {}
     for table, identifiers in (('fp-lib-table', [row[1] for row in sexpr.children(board, 'footprint')]),
                                ('sym-lib-table', [node[1] for node in symbols])):
+        if table == 'fp-lib-table' and local_footprints:
+            identifiers = [key for key in identifiers if sexpr.unquote(key) not in local_footprints]
         try:
             tables[table], resolved = shipped_library_files(support, table, identifiers, symbol_pins=pins)
         except UnresolvedStockFootprint as error:
@@ -561,7 +563,8 @@ def detached_environment(root, support):
 
 
 def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate, *, cli: Path, current,
-                        installed_stock_cli=None, missing_source_footprints=(), source_only=False):
+                        installed_stock_cli=None, missing_source_footprints=(), source_only=False,
+                        footprint_files=None, original_project=None):
     """Check the captured board and one candidate under one lane and deadline.
 
     A callable may construct the candidate from the actual source observations.
@@ -584,11 +587,18 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
 
     remaining()
     tools = tool_identity(cli)
-    sandbox_options, sandbox_profile = with_read_denials(SANDBOX)
+    sandbox_options, sandbox_profile = with_read_denials(SANDBOX, original_project=original_project)
     files = _sources(project_files, board_name, before, before if callable(candidate) else candidate)
     stem = Path(board_name).stem
     support = provenance.canonical(cli).parents[1] / 'SharedSupport'
-    tables, resources, lib_pins = _resource_files(support, before, files[stem + '.kicad_sch'], stem)
+    sheet = files[stem + '.kicad_sch']
+    local_footprints = {}
+    if footprint_files:
+        from experiments.native_editor_v1 import project_footprints
+        if not source_only or before != candidate or original_project is None or job.is_relative_to(original_project):
+            raise ValueError('Project footprint inputs are supported only for a review of the current board.')
+        local_footprints = project_footprints.validate(before, sheet, footprint_files)
+    tables, resources, lib_pins = _resource_files(support, before, sheet, stem, local_footprints=local_footprints)
     common = dict(meta=dict(filename='kicad_common', version=5), api=dict(enable_server=False),
                   do_not_show_again=dict(data_collection_prompt=True, update_check_prompt=True),
                   system=dict(enable_sentry_reporting=False))
@@ -599,6 +609,8 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
                   fontconfig_sha256=_digest(FONT_CONFIG),
                   project_files_sha256={name: _digest(data) for name, data in files.items()},
                   shipped_tables_sha256=dict(TABLES), shipped_libraries_sha256=lib_pins)
+    if footprint_files:
+        native['project_footprints'] = dict(assignments=local_footprints, sha256=project_footprints.pins(footprint_files))
     outline_faces = set()
     source_caches = _cached_artwork(before, font_faces=outline_faces)
     if not callable(candidate) and source_caches != _cached_artwork(candidate):
@@ -643,6 +655,8 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
             for name, data in mapping.items():
                 _new(folder / name, data)
                 bindings[folder / name] = (_digest(data), INPUT_LIMIT)
+        if footprint_files:
+            project_footprints.stage(root/'inputs', raw, sheet, footprint_files, base_names=(*files, board_name))
         env = detached_environment(root, support)
         if role is not native:
             env['COPPERPATH_NATIVE_OPERATION'] = 'pcb.reference.translate'
@@ -653,7 +667,7 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
                 '--output', str(report), str(root / 'inputs' / board_name)]
         limit = min(40, remaining())
         if (os.path.lexists(report) or os.path.lexists(log) or provenance.read_bytes(fontconfig, INPUT_LIMIT) != FONT_CONFIG
-                or set(os.listdir(root / 'inputs')) != {*files, board_name}
+                or (not footprint_files and set(os.listdir(root / 'inputs')) != {*files, board_name})
                 or any(provenance.read_bytes(root / 'inputs' / name, INPUT_LIMIT) != data
                        for name, data in {**files, board_name: raw}.items())):
             raise ValueError('A detached DRC input or output changed before validation.')
@@ -692,7 +706,10 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
             role[phase]['stored_text_count'] = len(source_caches)
 
     for _, directory, _, phase in runs:
-        if set(os.listdir(directory / phase / 'inputs')) != {*files, board_name}:
+        if footprint_files:
+            project_footprints.check_staged(directory/phase/'inputs', before, sheet, footprint_files,
+                                           base_names=(*files, board_name))
+        elif set(os.listdir(directory / phase / 'inputs')) != {*files, board_name}:
             raise ValueError('A detached DRC project gained or lost files.')
     if any(provenance.file_digest(path, limit)[0] != pin for path, (pin, limit) in bindings.items()):
         raise ValueError('A DRC input, private profile or native result changed during validation.')

@@ -105,6 +105,17 @@ def artwork(layer, body):
 
 
 class ManufacturingReadback(unittest.TestCase):
+    def test_project_footprint_comparison_must_run_and_match(self):
+        report = dict(violations=[dict(type='silk_overlap', items=[])], ignored_checks=[])
+        fabrication.check_project_footprint_findings(report)
+        for name in ('lib_footprint_issues', 'lib_footprint_mismatch'):
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(ValueError, 'disables a footprint-library comparison'):
+                    fabrication.check_project_footprint_findings(dict(report, ignored_checks=[dict(key=name)]))
+                finding = dict(type=name, severity='warning', items=[dict(description='Footprint J1')])
+                with self.assertRaisesRegex(ValueError, 'Footprint J1'):
+                    fabrication.check_project_footprint_findings(dict(report, violations=[finding]))
+
     def test_finding_locator_uses_native_positions_and_only_maps_supported_points(self):
         items = [{'pos': {'x': 12.5, 'y': -2.25}, 'description': 'Reference field of D1'},
                  {'pos': {'x': 12.2, 'y': -2.0}, 'description': 'Pad 1 of R1'}]
