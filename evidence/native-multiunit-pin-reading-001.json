@@ -1,0 +1,90 @@
+{
+  "board": "Previously studied Sonde Xilinx, CC-BY-SA-4.0, source commit 69cafb907ebc09e7722a2a464b1d466fc2e3608d",
+  "findings": {
+    "physical_footprint": "sonde-xilinx:DIP-14_W7.62mm_LongPads",
+    "sheet_footprint": "Package_DIP:DIP-14_W7.62mm_LongPads",
+    "sheet_unit": 2,
+    "source_id": "sonde_xilinx:74LS125_6",
+    "source_member": "sonde_xilinx.kicad_sym",
+    "source_member_sha256": "67477c8ef19c1e2da41f760328c030dc04283805b2c76005d5ae48acd1fc365e"
+  },
+  "frozen_historical_edition_unchanged": true,
+  "installed_checks": {
+    "6": {
+      "accepted": true,
+      "capture": "9735630d6cb5153350a94c265bd83907b07c1c665e70d7d49bf383bbd9962dfc",
+      "local_receipt": "cd9793441f1f5ece68b627f56517a37aec4e317b9675a5eb1f6e83931b809c6c",
+      "pad": "af21886d-ddf3-4272-b9fa-bcf7a564067e",
+      "request": "9e44b74c64f10b9778efe7b73a77548e57968b15717c50bfa1daae02b6bdabf8",
+      "result": [
+        "U1 pad 6 \u00b7 schematic unit 2",
+        "PCB \u00b7 net Net-(U1B-O) \u00b7 tri_state Saved schematic \u00b7 net Net-(U1B-O) \u00b7 tri_state Value 74LS125 in both. Footprint assignments differ. Electrical rules were not run for this reading."
+      ],
+      "seconds": 3.108,
+      "stock_netlist": "1b6564a54fe29717541a2161568ec73f64f4c0b5c0a1fe6d02509fd2156ff07e"
+    },
+    "7": {
+      "accepted": false,
+      "capture": "9735630d6cb5153350a94c265bd83907b07c1c665e70d7d49bf383bbd9962dfc",
+      "local_receipt": null,
+      "pad": "e6be32e7-c8b1-4b4e-9651-33f6a1ef2c91",
+      "request": "929d9062e04ad7571bea42f9db2e756395a75506289c839511ffc0ef83185624",
+      "result": [
+        "Inspection unavailable",
+        "U1 pad 7 is shared by schematic units A, B, C, D. Select a pin owned by one unit."
+      ],
+      "seconds": 2.459,
+      "stock_netlist": "ef4f023f4e7e2a1c5f738e110bcefb79977333c180a411276d6386e6b970e074"
+    },
+    "9": {
+      "accepted": false,
+      "capture": "9735630d6cb5153350a94c265bd83907b07c1c665e70d7d49bf383bbd9962dfc",
+      "local_receipt": null,
+      "pad": "82733397-d2a6-4952-9bd8-79cc6eed498f",
+      "request": "00b3f8a52234eb1eea537ab7cc0e27ec2b75492e122c72fcc5933592a9e3f3a2",
+      "result": [
+        "Inspection unavailable",
+        "U1 pad 9 belongs to unit C. The PCB footprint links to unit B. Select a pin on that unit."
+      ],
+      "seconds": 2.428,
+      "stock_netlist": "71c8cfb6dbc7be3d2b10a057c2d524e4bb6286161ea7caff27d18b88797b2639"
+    }
+  },
+  "installed_edition": "29eed9a46cee16b10159348e143236bdde6397df9ac3634f56ab2f691fac6e41",
+  "limits": [
+    "Read-only, flat saved sheet, one directly linked multi-unit project-library pin.",
+    "No electrical rules check or fabrication approval in a pin reading. The prior multi-unit assembly refusal remains.",
+    "No new board family, independent human review or editing qualification."
+  ],
+  "operator": {
+    "actions": [
+      "Open board, fit design and type an unsent note",
+      "Select three pads and choose Compare pin once per pad",
+      "Expand and collapse findings on the positive reading"
+    ],
+    "cost_usd": 0,
+    "design_corrections": 0,
+    "design_files_preserved": 14,
+    "draft_preserved": true,
+    "from_open_to_all_three_results_seconds": 98.764,
+    "hosted_requests": 0,
+    "includes_operator_and_observation_waits": true,
+    "interaction_friction": "Two first clicks picked an overlaid copper track on the right net. A second click at the other side of each pad selected the pad. No mistaken selection was sent.",
+    "selection_corrections": 2,
+    "type": "Software-driven native PCB Editor at 1160 by 720 points"
+  },
+  "source_checkpoint": "5b514c5ee607341ab0c260ebb504af47a9f75f5f",
+  "source_sha256": "d0dee876715fcdd3f656dd6a77cc1141c39bec4d6f8492a3784d38edd6b9a998",
+  "stock_preliminary": {
+    "failed_readers": [
+      "Original reader treated styled KiCad pin fields as two-element fields.",
+      "A literal name comparison did not account for the stock exporter appending the physical number."
+    ],
+    "netlist": "def313e2395b2df07e1671f4c333d5c933ae3dc2a6a1667bd54cda50924fc9ff",
+    "raw_name": "O_6",
+    "repeated_preliminary_exports": 0,
+    "source_name": "O",
+    "wall_seconds": 1.0821273329784162
+  },
+  "task": "Read PCB pad U1.6 against its exact linked multi-unit project symbol on the unchanged KiCad Sonde demo."
+}

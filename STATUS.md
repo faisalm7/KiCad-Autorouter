@@ -1,5 +1,7 @@
 # Current state
 
+**Read one linked multi-unit pin.** In the normal Mac PCB Editor, selecting Sonde U1 pad 6 and choosing **Compare pin** showed its unit 2 tri-state output, matching net and differing footprint assignments. The shared ground pin and a pin on a different unit each gave a specific refusal. The original board and unsent note survived. The three reads took 3.11, 2.46 and 2.43 seconds. The result grants no manufacturing or edit approval. [Installed readings and limits](evidence/native-multiunit-pin-reading-001.json)
+
 **Recheck the open PCB.** After filling the return zone, the operator chose **Check current PCB** beside the same canvas. The new local check took 7.02 seconds, kept the draft and delivered the approved 19 files. The separate editable project contained the same copper. [Installed journey and independent readback](evidence/native-live-fill-recheck-001.json)
 
 **Review a copper pour before manufacturing.** On the four-layer practice board the normal editor held output while the front return zone was empty. Native Fill All Zones, Undo and Redo preserved all nine tracks, both vias and the original zone boundary. The separately saved 19-file package reproduced the reviewed 444-vertex contour. Three silkscreen warnings remain. [Installed recovery and independent check](evidence/native-reviewed-zone-delivery-001.json)

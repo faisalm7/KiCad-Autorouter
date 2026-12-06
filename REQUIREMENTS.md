@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Multi-unit project context.** Read-only comparison now covers a unique physical pin owned by the exact saved gate linked to the selected footprint. Shared pins, sibling gate navigation, assembly mapping and manufacturing eligibility remain separate. [Installed positive and refusals](evidence/native-multiunit-pin-reading-001.json)
+
 **Preserve the reviewed copper pour in the manufacturing drawings.** The installed four-layer exercise passed exact connected-region, net, pad, via and hole readback on separately delivered files. Native Undo restored the empty zone and Redo restored the fill. General zone topology and manufacturer review remain open. [Capture, delivery and limitations](evidence/native-reviewed-zone-delivery-001.json)
 
 **Manufacturing delivery for the approved back-layer connection passed.** The normal app delivered the reviewed four-layer package with its original pads, bores and track assignments. Two PCB checks and four ERC checks were disabled in the project and remain disclosed. Other pad types, general copper pours and physical manufacturing require their own evidence. [Independent output readback](evidence/native-back-via-manufacturing-delivery-001.json)
