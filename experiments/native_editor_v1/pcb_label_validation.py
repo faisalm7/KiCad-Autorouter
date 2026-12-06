@@ -365,7 +365,7 @@ def _saved_symbol_files(support, identifiers, schematic, project, pins):
     return raw, files
 
 
-def _resource_files(support, before, sheet, project, *, local_footprints=()):
+def _resource_files(support, before, sheet, project, *, local_footprints=(), local_symbols=()):
     """Bind the shipped global tables and the resources referenced by the admitted flat project."""
     board = sexpr.parse(before.decode('utf-8'))
     schematic = sexpr.parse(sheet.decode('utf-8'))
@@ -379,6 +379,8 @@ def _resource_files(support, before, sheet, project, *, local_footprints=()):
                                ('sym-lib-table', [node[1] for node in symbols])):
         if table == 'fp-lib-table' and local_footprints:
             identifiers = [key for key in identifiers if sexpr.unquote(key) not in local_footprints]
+        if table == 'sym-lib-table' and local_symbols:
+            identifiers = [key for key in identifiers if sexpr.unquote(key) not in local_symbols]
         try:
             if table == 'sym-lib-table':
                 tables[table], resolved = _saved_symbol_files(support, identifiers, schematic, project, pins)
@@ -670,12 +672,14 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
     support = provenance.canonical(cli).parents[1] / 'SharedSupport'
     sheet = files[stem + '.kicad_sch']
     local_footprints = {}
+    local_symbols = {}
     if footprint_files:
         from experiments.native_editor_v1 import project_footprints
         if not source_only or before != candidate or original_project is None or job.is_relative_to(original_project):
-            raise ValueError('Project footprint inputs are supported only for a review of the current board.')
-        local_footprints = project_footprints.validate(before, sheet, footprint_files)
-    tables, resources, lib_pins = _resource_files(support, before, sheet, stem, local_footprints=local_footprints)
+            raise ValueError('Project library inputs are supported only for a review of the current board.')
+        local_footprints, local_symbols = project_footprints.assignments(before, sheet, footprint_files)
+    tables, resources, lib_pins = _resource_files(support, before, sheet, stem,
+                                                  local_footprints=local_footprints, local_symbols=local_symbols)
     common = dict(meta=dict(filename='kicad_common', version=5), api=dict(enable_server=False),
                   do_not_show_again=dict(data_collection_prompt=True, update_check_prompt=True),
                   system=dict(enable_sentry_reporting=False))
@@ -687,7 +691,13 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
                   project_files_sha256={name: _digest(data) for name, data in files.items()},
                   shipped_tables_sha256=dict(TABLES), shipped_libraries_sha256=lib_pins)
     if footprint_files:
-        native['project_footprints'] = dict(assignments=local_footprints, sha256=project_footprints.pins(footprint_files))
+        pins = project_footprints.pins(footprint_files)
+        if 'fp-lib-table' in pins:
+            native['project_footprints'] = dict(assignments=local_footprints, sha256={
+                name: pin for name, pin in pins.items() if name == 'fp-lib-table' or name.endswith('.kicad_mod')})
+        if 'sym-lib-table' in pins:
+            native['project_symbols'] = dict(assignments=local_symbols, sha256={
+                name: pin for name, pin in pins.items() if name == 'sym-lib-table' or name.endswith('.kicad_sym')})
     outline_faces = set()
     source_caches = _cached_artwork(before, font_faces=outline_faces)
     if not callable(candidate) and source_caches != _cached_artwork(candidate):

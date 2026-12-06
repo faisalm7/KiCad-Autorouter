@@ -1,4 +1,4 @@
-"""Small serialized controls for the PCB fabrication project's local footprint inputs."""
+"""Small serialized controls for the PCB fabrication project's scoped library inputs."""
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from autorouter import sexpr
 from experiments.native_editor_v1 import project_footprints as fp
 
 
@@ -33,6 +34,20 @@ MEMBER = 'lib/Headers.pretty/Header.kicad_mod'
 SECOND = 'lib/Headers.pretty/Second.kicad_mod'
 HEADER = b'(footprint "Header" (pad "1" thru_hole rect (at 0 0) (drill 1)))'
 OTHER = b'(footprint "Second")'
+SYMBOL_TABLE = fp.project_symbols.TABLE
+SYMBOL_PATH = 'Connector.kicad_sym'
+SYMBOL_ID = 'Connector_Generic:Conn_01x02'
+
+
+def symbol_fixture():
+    directory = Path(__file__).resolve().parents[1]/'examples/indicator-design-block/Copperpath.kicad_blocks'
+    raw = (directory/'DC_Indicator.kicad_block/DC_Indicator.kicad_sch').read_bytes()
+    cached = sexpr.one(sexpr.parse(raw.decode()), 'lib_symbols')
+    connector = next(row for row in sexpr.children(cached, 'symbol') if sexpr.unquote(row[1]) == SYMBOL_ID)
+    definition = ['symbol', '"Conn_01x02"', *connector[2:]]
+    source = sexpr.dump(['kicad_symbol_lib', ['version', '20251024'], definition]).encode()
+    entry = lib('Connector_Generic', '${KIPRJMOD}/' + SYMBOL_PATH)
+    return raw, {SYMBOL_TABLE: f'(sym_lib_table (version 7) {entry})'.encode(), SYMBOL_PATH: source}
 
 
 class ProjectFootprints(unittest.TestCase):
@@ -70,6 +85,7 @@ class ProjectFootprints(unittest.TestCase):
         (self.source/'lib/Headers.pretty/Link.kicad_mod').symlink_to(self.root/'absent')
         self.assertEqual(self.capture(), self.inventory)
         self.assertEqual(fp.validate(BOARD,SHEET,self.inventory), {'Local:Header':MEMBER,'Local:Second':SECOND})
+        self.assertEqual(fp.assignments(BOARD, SHEET, self.inventory)[1], {})
         self.assertEqual(fp.pins(self.inventory), {n:sha256(v).hexdigest() for n,v in self.inventory.items()})
         designs = {'Board.kicad_pcb':BOARD,'Board.kicad_sch':SHEET,'Board.kicad_pro':b'{}','Board.kicad_dru':b''}
         self.assertEqual(fp.split({**designs, **self.inventory}), (designs,self.inventory))
@@ -282,3 +298,105 @@ class ProjectFootprints(unittest.TestCase):
         long = {f"lib/Headers.pretty/Pin{'x'*95}{i}.kicad_mod":None for i in range(20)}
         with self.assertRaisesRegex(ValueError,'receipt size'):
             fp.pins({fp.TABLE:self.inventory[fp.TABLE],**long})
+
+    def test_symbol_only_and_mixed_inventories_round_trip_exact_staged_files(self):
+        schematic, symbols = symbol_fixture()
+        for name, data in symbols.items():
+            (self.source/name).write_bytes(data)
+        base = {'Board.kicad_pcb': BOARD, 'Board.kicad_sch': schematic}
+        for with_footprints in (True, False):
+            with self.subTest(with_footprints=with_footprints):
+                if not with_footprints:
+                    (self.source/fp.TABLE).unlink()
+                files = fp.capture(self.source, BOARD, schematic)
+                expected = dict(symbols)
+                if with_footprints:
+                    expected.update({fp.TABLE: self.inventory[fp.TABLE], MEMBER: HEADER})
+                self.assertEqual(files, expected)
+                self.assertEqual(fp.split({**base, **files}), (base, files))
+                self.assertEqual(fp.pins(files), {n: sha256(v).hexdigest() for n, v in expected.items()})
+                self.assertEqual(fp.validate(BOARD, schematic, files), {'Local:Header': MEMBER} if with_footprints else {})
+                self.assertEqual(fp.assignments(BOARD, schematic, files)[1], {SYMBOL_ID: SYMBOL_PATH})
+                dest = self.inputs/str(with_footprints)
+                dest.mkdir(mode=0o700)
+                for name, data in base.items():
+                    (dest/name).write_bytes(data)
+                fp.stage(dest, BOARD, schematic, files, base_names=base)
+                fp.check_staged(dest, BOARD, schematic, files, base_names=base)
+                self.assertEqual((dest/SYMBOL_PATH).stat().st_mode & 0o777, 0o600)
+                (dest/'Extra.kicad_sym').write_bytes(symbols[SYMBOL_PATH])
+                with self.assertRaisesRegex(ValueError, 'unexpected'):
+                    fp.check_staged(dest, BOARD, schematic, files, base_names=base)
+                (dest/'Extra.kicad_sym').unlink()
+                (dest/SYMBOL_PATH).write_bytes(symbols[SYMBOL_PATH] + b' ')
+                with self.assertRaisesRegex(ValueError, 'changed'):
+                    fp.check_staged(dest, BOARD, schematic, files, base_names=base)
+                (dest/SYMBOL_PATH).unlink()
+                (dest/SYMBOL_PATH).symlink_to(self.source/SYMBOL_PATH)
+                with self.assertRaisesRegex(ValueError, 'linked'):
+                    fp.check_staged(dest, BOARD, schematic, files, base_names=base)
+
+    def test_missing_and_mismatched_symbol_shadows_reach_open_then_refuse_authority(self):
+        schematic, symbols = symbol_fixture()
+        (self.source/SYMBOL_TABLE).write_bytes(symbols[SYMBOL_TABLE])
+        target = self.source/SYMBOL_PATH
+        capture = lambda: fp.capture(self.source, BOARD, schematic)
+        changed = symbols[SYMBOL_PATH].replace(b'(offset 1.016)', b'(offset 2.032)', 1)
+        self.assertNotEqual(changed, symbols[SYMBOL_PATH])
+        for raw in (None, changed):
+            with self.subTest(missing=raw is None):
+                if raw is not None:
+                    target.write_bytes(raw)
+                files = fp.capture(self.source, BOARD, schematic, allow_missing=True)
+                self.assertEqual(files[SYMBOL_PATH], raw)
+                self.assertEqual(fp.pins(files)[SYMBOL_PATH], fp.MISSING if raw is None else sha256(raw).hexdigest())
+                for check in (capture, lambda: fp.validate(BOARD, schematic, files),
+                              lambda: fp.assignments(BOARD, schematic, files),
+                              lambda: fp.stage(self.inputs, BOARD, schematic, files)):
+                    with self.assertRaises(ValueError) as refused:
+                        check()
+                    for name in ('J1', SYMBOL_ID, SYMBOL_PATH):
+                        self.assertIn(name, str(refused.exception))
+                self.assertEqual(list(self.inputs.iterdir()), [])
+
+    def test_mixed_inventory_shares_bounds_and_rejects_cross_table_path_collisions(self):
+        schematic, symbols = symbol_fixture()
+        both = {**symbols, **self.inventory}
+        for limit, ceiling, message in (('MEMBER_LIMIT', 3, 'member count'),
+                                        ('TOTAL_LIMIT', sum(map(len, both.values())) - 1, 'combined'),
+                                        ('PINS_LIMIT', 180, 'receipt size')):
+            with self.subTest(limit=limit), patch.object(fp, limit, ceiling), self.assertRaisesRegex(ValueError, message):
+                fp.pins(both)
+        for inventory in ({**symbols, 'Other.kicad_sym': OTHER}, {**symbols, MEMBER: HEADER},
+                          {**symbols, SYMBOL_PATH: b'x' * (fp.FILE_LIMIT + 1)},
+                          {SYMBOL_TABLE: symbols[SYMBOL_TABLE]}, {SYMBOL_PATH: symbols[SYMBOL_PATH]}):
+            with self.assertRaises(ValueError):
+                fp.pins(inventory)
+        for root in (SYMBOL_PATH, SYMBOL_PATH.upper()):
+            collision = lib('Unused', '${KIPRJMOD}/' + root + '/Nested.pretty')
+            with self.subTest(root=root), self.assertRaisesRegex(ValueError, 'collides'):
+                fp.validate(BOARD, schematic, {**both, fp.TABLE: table(lib(), collision)})
+
+    def test_symbol_table_and_source_links_and_table_appearance_during_capture(self):
+        schematic, symbols = symbol_fixture()
+        for name, data in symbols.items():
+            (self.source/name).write_bytes(data)
+        capture = lambda: fp.capture(self.source, BOARD, schematic, allow_missing=True)
+        for name in (SYMBOL_TABLE, SYMBOL_PATH):
+            target, outside = self.source/name, self.root/name
+            target.rename(outside)
+            for link in (lambda: target.symlink_to(outside), lambda: os.link(outside, target),
+                         lambda: target.symlink_to(self.root/'absent')):
+                link()
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    capture()
+                target.unlink()
+            outside.rename(target)
+        (self.source/fp.TABLE).unlink()
+        original = fp._read
+        def add_table(fd, name, limit):
+            if name == SYMBOL_PATH and not (self.source/fp.TABLE).exists():
+                (self.source/fp.TABLE).write_bytes(self.inventory[fp.TABLE])
+            return original(fd, name, limit)
+        with patch.object(fp, '_read', add_table), self.assertRaisesRegex(ValueError, 'tables changed'):
+            capture()

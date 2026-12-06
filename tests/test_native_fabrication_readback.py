@@ -116,6 +116,17 @@ class ManufacturingReadback(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'Footprint J1'):
                     fabrication.check_project_footprint_findings(dict(report, violations=[finding]))
 
+    def test_local_symbol_export_requires_an_enabled_clean_library_check(self):
+        source = dict(ignored_checks=[{'key': 'simulation_model_issue'}], sheets=[dict(violations=[])])
+        fabrication.check_project_symbol_findings(source)
+        for key in ('lib_symbol_issues', 'lib_symbol_mismatch'):
+            with self.subTest(key=key):
+                with self.assertRaisesRegex(ValueError, 'disables a symbol-library comparison'):
+                    fabrication.check_project_symbol_findings(dict(source, ignored_checks=[{'key': key}]))
+                with self.assertRaisesRegex(ValueError, 'assigned symbol'):
+                    fabrication.check_project_symbol_findings(dict(source, sheets=[
+                        dict(violations=[dict(type=key, severity='warning', excluded=True)])]))
+
     def test_finding_locator_uses_native_positions_and_only_maps_supported_points(self):
         items = [{'pos': {'x': 12.5, 'y': -2.25}, 'description': 'Reference field of D1'},
                  {'pos': {'x': 12.2, 'y': -2.0}, 'description': 'Pad 1 of R1'}]

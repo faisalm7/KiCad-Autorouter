@@ -461,7 +461,6 @@ def available_slot(folder, predecessor=None, *, model=hosted_profiles.SOL):
 
 def run(job, config, document, lane, worker_python, *, stock_cli=None):
     from .installed_worker import source_files, source_pins, schematic_files
-    from .project_footprints import TABLE
     from autorouter import hosted_intent
     session = job.parents[1]
     raw = provenance.read_bytes(job/'request.json', MAX_JOB)
@@ -482,7 +481,8 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     if ('allow_interpretation' in request and
             (type(request['allow_interpretation']) is not bool or 'board_work' not in context or phase == 'inspect')):
         raise ValueError('The interpretation choice must belong to this PCB session.')
-    project_outputs = config['editor'] == 'pcbnew' and TABLE in config['saved_sha256']
+    project_outputs = config['editor'] == 'pcbnew' and any(
+        table in config['saved_sha256'] for table in ('fp-lib-table', 'sym-lib-table'))
     if project_outputs:
         local_fields = {'schema','phase','message','identity','previous','preparation','allow_interpretation','assistant_model'}
         if (phase != 'prepare' or request.get('allow_interpretation') is not False

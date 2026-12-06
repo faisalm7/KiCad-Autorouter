@@ -183,7 +183,8 @@ public:
         layout->Add( header, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, pad );
         if( projectFootprints )
         {
-            m_libraryScope = new wxStaticText( this, wxID_ANY, wxS( "Project footprint library · Fabrication review only" ) );
+            m_libraryScope = new wxStaticText( this, wxID_ANY, wxGetEnv( wxS( "COPPERPATH_NATIVE_PROJECT_SYMBOLS" ), nullptr )
+                    ? wxS( "Project libraries · Fabrication review only" ) : wxS( "Project footprint library · Fabrication review only" ) );
             m_libraryScope->SetFont( m_libraryScope->GetFont().Smaller() );
             layout->Add( m_libraryScope, 0, wxLEFT | wxRIGHT, pad );
         }

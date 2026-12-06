@@ -415,7 +415,7 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
         if expected_source is not None and source != expected_source:
             raise ValueError('The saved project changed during the switch. Reopen its schematic and review the current PCB.')
         if any(os.path.lexists(original.with_name('~'+f+'.lck')) for f in source
-               if Path(f).name == f and f != 'fp-lib-table'):
+               if Path(f).name == f and f not in ('fp-lib-table', 'sym-lib-table')):
             raise ValueError('This project is open in another KiCad editor. Close it there before opening this copy.')
         source_folder=original.parent if role=='eeschema' else None
         document=session/'inspection'/original.name if role=='eeschema' else original
@@ -460,7 +460,7 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
         record=dict(schema=worker.SESSION,editor=role,document=str(document),session=session.name,
                     saved_sha256=worker.source_pins(source))
         footprint_package_sha256 = None
-        if role == 'pcbnew' and 'fp-lib-table' in source:
+        if role == 'pcbnew' and ('fp-lib-table' in source or 'sym-lib-table' in source):
             from experiments.native_editor_v1 import project_footprints
             _, library = project_footprints.split(source)
             package = dict(schema=1, document=str(document), members=project_footprints.pins(library))
@@ -471,7 +471,7 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
             record['origin_sha256']=provenance.file_digest(session/'footprint-origin.json',8192)[0]
         write_record(session/'session.json',record)
         if footprint_package_sha256 and (session/'session.json').stat().st_size > 8192:
-            raise ValueError('The project footprint identities exceed the editor session limit.')
+            raise ValueError('The project library identities exceed the editor session limit.')
         if controlled_replies is not None:
             if not denied:
                 raise ValueError('A controlled test provider requires isolated qualification entry.')
@@ -496,6 +496,8 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
     env['COPPERPATH_NATIVE_ASSISTANT_PROFILE']='controlled' if controlled_replies is not None else 'hosted'
     if footprint_package_sha256:
         env['COPPERPATH_NATIVE_FOOTPRINT_PACKAGE_SHA256']=footprint_package_sha256
+        if 'sym-lib-table' in source:
+            env['COPPERPATH_NATIVE_PROJECT_SYMBOLS']='1'
     if controlled_replies is not None or trial_readback:
         env['COPPERPATH_NATIVE_PROOF_READBACK']='1'
     env['COPPERPATH_NATIVE_INDICATOR_BLOCK']=str(ROOT/worker.BLOCK_MEMBER)

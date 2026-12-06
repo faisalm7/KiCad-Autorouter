@@ -269,6 +269,15 @@ inline std::string FoldPcbLibraryPath( std::string path )
     return path;
 }
 
+inline bool PcbLibraryName( const std::string& part )
+{
+    constexpr std::string_view first = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_";
+    return !part.empty() && first.find( part.front() ) != first.npos && part.back() != ' ' && part.back() != '.'
+           && std::all_of( part.begin(), part.end(), [=]( char c ){
+                  return first.find( c ) != first.npos || std::string_view( ".+()[] -" ).find( c ) != first.npos;
+              } );
+}
+
 // Match the portable project-relative member names accepted by project_footprints.py.
 inline bool PcbFootprintMemberPath( const std::string& name )
 {
@@ -279,28 +288,23 @@ inline bool PcbFootprintMemberPath( const std::string& name )
     if( name.size() > 152 || relative.is_absolute() || name.find( "//" ) != name.npos || relative.generic_string() != name
         || parent.generic_string().size() > 128 || parent.extension() != ".pretty" || leaf.extension() != ".kicad_mod" )
         return false;
-    const auto safe = []( const std::string& part ){
-        constexpr std::string_view first = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_";
-        return !part.empty() && first.find( part.front() ) != first.npos && part.back() != ' ' && part.back() != '.'
-               && std::all_of( part.begin(), part.end(), [=]( char c ){
-                      return first.find( c ) != first.npos || std::string_view( ".+()[] -" ).find( c ) != first.npos;
-                  } );
-    };
     const auto depth = std::distance( parent.begin(), parent.end() );
     if( depth < 1 || depth > 4 ) return false;
     for( auto it = parent.begin(); it != parent.end(); ++it )
     {
-        if( !safe( it->string() ) ) return false;
+        if( !PcbLibraryName( it->string() ) ) return false;
         if( std::next( it ) != parent.end() && FoldPcbLibraryPath( it->extension().string() ) == ".pretty" ) return false;
     }
-    return safe( leaf.stem().string() );
+    return PcbLibraryName( leaf.stem().string() );
 }
 
 inline nlohmann::json PcbFootprintPackageDigests( const std::filesystem::path& document,
                                                   const std::filesystem::path& session, const std::string& digest )
 {
     using namespace PROJECT_COPY;
-    const auto stale = "The project footprint table or a referenced file changed. Reopen the original PCB to review its current libraries.";
+    const auto stale = wxGetEnv( wxS( "COPPERPATH_NATIVE_PROJECT_SYMBOLS" ), nullptr )
+            ? "The project symbol table or a library file changed. Reopen the original PCB to review its current libraries."
+            : "The project footprint table or a referenced file changed. Reopen the original PCB to review its current libraries.";
     const auto check = [=]( bool condition ){ if( !condition ) throw CAPTURE_REFUSAL( stale ); };
     try
     {
@@ -321,7 +325,17 @@ inline nlohmann::json PcbFootprintPackageDigests( const std::filesystem::path& d
         check( record.is_object() && record.size() == 3 && record.at( "schema" ).is_number_integer()
                && record.at( "schema" ) == 1 && record.at( "document" ) == document.string() );
         const auto& pins = record.at( "members" );
-        check( pins.is_object() && pins.contains( "fp-lib-table" ) && pins.size() <= 25 );
+        check( pins.is_object() && ( pins.contains( "fp-lib-table" ) || pins.contains( "sym-lib-table" ) )
+               && pins.size() <= 25 );
+        const auto checkTables = [&]{
+            for( const auto* name : { "fp-lib-table", "sym-lib-table" } )
+            {
+                struct stat tableID{};
+                const bool found = fstatat( project.fd, name, &tableID, AT_SYMLINK_NOFOLLOW ) == 0;
+                check( ( found || errno == ENOENT ) && found == pins.contains( name ) );
+            }
+        };
+        checkTables();
 
         struct ENTRY { int parent; std::string leaf; struct stat identity; bool missing; };
         std::vector<ENTRY> files;
@@ -339,11 +353,16 @@ inline nlohmann::json PcbFootprintPackageDigests( const std::filesystem::path& d
         ids[session / recordName] = { recordID.st_dev, recordID.st_ino };
         size_t total = 0;
         size_t pinLength = pins.dump().size();
+        size_t symbolFiles = 0;
         for( const auto& [name, pin] : pins.items() )
         {
-            const bool table = name == "fp-lib-table";
-            check( ( table || PcbFootprintMemberPath( name ) ) && pin.is_string() );
             const auto relative = fs::path( name );
+            const bool table = name == "fp-lib-table" || name == "sym-lib-table";
+            const bool symbol = !relative.has_parent_path() && name.size() <= 128 && relative.extension() == ".kicad_sym"
+                                && PcbLibraryName( relative.stem().string() );
+            if( symbol ) ++symbolFiles;
+            check( ( table || ( symbol && pins.contains( "sym-lib-table" ) )
+                           || ( pins.contains( "fp-lib-table" ) && PcbFootprintMemberPath( name ) ) ) && pin.is_string() );
             const auto leaf = relative.filename().string();
             checkSpelling( relative );
             int parent = project.fd;
@@ -380,7 +399,7 @@ inline nlohmann::json PcbFootprintPackageDigests( const std::filesystem::path& d
             }
             files.push_back( std::move( entry ) );
         }
-        check( pinLength <= 3072 );
+        check( pinLength <= 3072 && symbolFiles == ( pins.contains( "sym-lib-table" ) ? 1u : 0u ) );
         for( const auto& entry : files )
         {
             struct stat now{};
@@ -402,6 +421,7 @@ inline nlohmann::json PcbFootprintPackageDigests( const std::filesystem::path& d
                && fs::canonical( root ) == root
                && lstat( root.c_str(), &live ) == 0 && live.st_dev == projectID.st_dev && live.st_ino == projectID.st_ino );
 
+        checkTables();
         struct SAMPLE { fs::path session, document; std::string pin; IDENTITIES ids; };
         static std::optional<SAMPLE> first;
         if( first && first->session == session )
@@ -428,16 +448,14 @@ inline nlohmann::json PcbProjectDigests( const wxString& aDocument, bool aFabric
     const auto present = []( const std::filesystem::path& path ){
         return std::filesystem::symlink_status( path ).type() != std::filesystem::file_type::not_found;
     };
-    if( present( folder / "sym-lib-table" ) )
-        throw CAPTURE_REFUSAL( "This PCB check requires the shipped symbol libraries. The project has a local symbol table." );
-    const bool tablePresent = present( folder / "fp-lib-table" );
+    const bool tablePresent = present( folder / "fp-lib-table" ) || present( folder / "sym-lib-table" );
     const bool haveRecord = haveSession && present( sessionPath / "project-footprints.json" );
     if( havePin || haveRecord || tablePresent )
     {
         if( !aFabrication )
-            throw CAPTURE_REFUSAL( "The project footprint library is available for fabrication review only. Choose Outputs to review it." );
+            throw CAPTURE_REFUSAL( "Project libraries are available for fabrication review only. Choose Outputs to review this board." );
         if( !tablePresent || !havePin || !haveRecord )
-            throw CAPTURE_REFUSAL( "The project footprint table differs from the installed session. Reopen the original PCB before reviewing outputs." );
+            throw CAPTURE_REFUSAL( "The project library tables differ from the installed session. Reopen the original PCB before reviewing outputs." );
         hashes = PcbFootprintPackageDigests( aDocument.ToStdString( wxConvUTF8 ), sessionPath, packageDigest.ToStdString() );
     }
     for( const auto* ext : { "kicad_pcb", "kicad_pro", "kicad_sch", "kicad_dru", "kicad_prl" } )

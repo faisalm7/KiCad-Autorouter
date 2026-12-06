@@ -46,11 +46,12 @@ def source_files(board, *, for_outputs=False):
     provenance.canonical(board)
     if board.suffix != '.kicad_pcb' or not board.stem or not board.name.isprintable():
         raise native_action.SelectionRefusal('Choose a saved KiCad PCB with its matching project and schematic.')
-    if os.path.lexists(board.parent / 'sym-lib-table'):
-        raise native_action.SelectionRefusal('Project symbol libraries need a separate verification step. Review this project in KiCad.')
-    has_footprints = os.path.lexists(board.parent / 'fp-lib-table')
-    if has_footprints and not for_outputs:
-        raise native_action.SelectionRefusal('Project footprint libraries are supported in Outputs. Board edits with these libraries need a separate check.')
+    def current_tables():
+        return {table for table in ('fp-lib-table', 'sym-lib-table') if os.path.lexists(board.parent / table)}
+
+    tables = current_tables()
+    if tables and not for_outputs:
+        raise native_action.SelectionRefusal('Project libraries are supported in Outputs. Board edits with these libraries need a separate check.')
     files = {}
     for suffix in ('.kicad_pcb', '.kicad_pro', '.kicad_sch', '.kicad_dru', '.kicad_prl'):
         path = board.with_suffix(suffix)
@@ -60,10 +61,15 @@ def source_files(board, *, for_outputs=False):
             files[path.name] = provenance.read_bytes(path, MAX_INPUT)
         except (OSError, ValueError) as error:
             raise native_action.SelectionRefusal('Choose a complete saved project with ordinary design files up to 512 KiB each.') from error
-    if has_footprints:
+    if tables:
         from experiments.native_editor_v1 import project_footprints
-        files.update(project_footprints.capture(board.parent, files[board.name],
-                     files[board.with_suffix('.kicad_sch').name], allow_missing=True))
+        library = project_footprints.capture(board.parent, files[board.name],
+                  files[board.with_suffix('.kicad_sch').name], allow_missing=True)
+        if tables != library.keys() & {'fp-lib-table', 'sym-lib-table'}:
+            raise native_action.SelectionRefusal('The project library tables changed while opening. Reopen the saved PCB.')
+        files.update(library)
+    if tables != current_tables():
+        raise native_action.SelectionRefusal('The project library tables changed while opening. Reopen the saved PCB.')
     return files
 
 

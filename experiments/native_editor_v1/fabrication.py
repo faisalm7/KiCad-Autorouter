@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 
 from autorouter import native_action, provenance, runner, sexpr, thermal_geometry
-from experiments.native_editor_v1 import fabrication_readback, footprint_transfer, project_footprints
+from experiments.native_editor_v1 import fabrication_readback, footprint_transfer, project_footprints, project_symbols
 from experiments.native_editor_v1 import pcb_label_validation as pcb
 from experiments.native_editor_v1 import schematic_check_worker as schematic
 from experiments.native_editor_v1.validation_sandbox import with_read_denials
@@ -96,6 +96,18 @@ def check_project_footprint_findings(result):
                                  'Compare the two in KiCad before exporting.')
             raise ValueError('KiCad could not verify the library for ' + (item or 'a board footprint')
                              + '. Check its assigned library in the PCB Editor.')
+
+
+def check_project_symbol_findings(erc):
+    checks = {'lib_symbol_issues', 'lib_symbol_mismatch'}
+    if any(row['key'] in checks for row in erc['ignored_checks']):
+        raise ValueError('This project disables a symbol-library comparison needed for fabrication review. '
+                         'Review the library checks in KiCad Schematic Setup.')
+    for sheet in erc['sheets']:
+        for finding in sheet['violations']:
+            if finding['type'] in checks:
+                raise ValueError('KiCad could not verify the assigned symbol in its source library. '
+                                 'Review this finding in the schematic before exporting.')
 
 
 def _export(job, cli, board_name, support, captured, check, footprint_files, original_project):
@@ -213,7 +225,7 @@ def review(job, support, board_name, captured, raw, request, cli, current):
             raise ValueError(f'Finish the {count} open connection' + ('s' if count != 1 else '') + ' before exporting fabrication files.')
         for role in pcb.report_roles(native):
             source_findings = role['source']['normalized']
-            if footprint_files:
+            if 'project_footprints' in native:
                 check_project_footprint_findings(source_findings)
             pcb._check_policy(source_findings, project)
         if result['font_diagnostics'] or native.get('protected_artwork'):
@@ -227,6 +239,8 @@ def review(job, support, board_name, captured, raw, request, cli, current):
                                       fabrication_footprints=(captured, footprint_files, original_project) if footprint_files else None)
         counts, finding = schematic.describe_erc(erc)
         observations.append('Schematic electrical rules\n' + finding['details'])
+        if 'project_symbols' in native:
+            check_project_symbol_findings(erc)
         if counts['error'] or counts['exclusion']:
             raise ValueError('Resolve active or excluded electrical-rule errors in the schematic before exporting.')
         erc_path = job / 'schematic/source-erc.json'
@@ -246,8 +260,10 @@ def review(job, support, board_name, captured, raw, request, cli, current):
         diagnostics = dict(outputs=inventory, board_sha256=pcb._digest(captured), saved_sha256=context['saved_sha256'],
                            tools=native['tool_sha256'], drc_sha256=pcb._digest(drc), erc_sha256=pcb._digest(erc_bytes),
                            output_sha256={k: pcb._digest(v) for k, v in plotted.items()})
-        if footprint_files:
+        if 'project_footprints' in native:
             diagnostics['project_footprints'] = native['project_footprints']
+        if 'project_symbols' in native:
+            diagnostics['project_symbols'] = native['project_symbols']
         holes = sum(row['hits'] for row in inventory['drills'].values())
         summary = (f"{len(inventory['gerbers'])} Gerber layers · {holes} drill hits · "
                    f"{inventory['bom']['quantity']} BOM parts. "
@@ -264,9 +280,12 @@ def review(job, support, board_name, captured, raw, request, cli, current):
                    'Review mask, paste, filled areas and pad outlines in a CAM viewer before manufacture.',
                    'Electrical performance, assembly sourcing and manufacturer-specific tolerances need engineering review.',
                    *observations]
-        if footprint_files:
+        if 'project_footprints' in native:
             details.append('The saved project footprint table and its referenced files were checked. '
                            'Project footprints: ' + ', '.join(native['project_footprints']['assignments']) + '.')
+        if 'project_symbols' in native:
+            details.append('Placed symbol definitions matched their project library. KiCad also checked the schematic.\n'
+                           + ', '.join(native['project_symbols']['assignments']))
         if len(inventory['copper_layers']) > 2:
             details.insert(3, f'{inner_pads} inner-layer pad locations matched by component, net and center. '
                            'KiCad omits individual pad numbers on these layers.')
@@ -291,6 +310,9 @@ def review(job, support, board_name, captured, raw, request, cli, current):
                        'Required project file\n' + error.relative_path, *observations]
             if len(error.references) > 1:
                 details.insert(1, 'Affected components\n' + parts)
+        elif isinstance(error, project_symbols.ProjectSymbolRefusal):
+            summary = error.summary
+            details = [summary, error.details, *observations]
         elif isinstance(error, pcb.UnresolvedExternalSymbols):
             summary = str(error)
             details = [summary, error.details, *observations]
