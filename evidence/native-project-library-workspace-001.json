@@ -1,0 +1,134 @@
+{
+  "controls": {
+    "absent_j1": {
+      "finding_file_and_assignment_visible": true,
+      "stock_lookup_fallback": false,
+      "summary": "The footprint for J1 is missing from the project library. Restore its file, then reopen this PCB."
+    },
+    "schematic_window_observer": "The protected open sheet lived in its private inspection folder. Exact window and all working, original and staged files were matched before checking controls in the same session.",
+    "source_change": {
+      "opened_save_dialog": false,
+      "result": [
+        "Review the source project",
+        "The project footprint table or a referenced file changed. Reopen the original PCB to review its current libraries."
+      ],
+      "seconds": 0.054
+    },
+    "stock_pcb_edit_actions": {
+      "Auto-place\u2026": true,
+      "Auto-route\u2026": true,
+      "Move controls\u2026": true
+    },
+    "stock_schematic": [
+      "Indicator\u2026",
+      "Open PCB",
+      "Message"
+    ],
+    "unsupported_edit": {
+      "command": null,
+      "parameters": {},
+      "status": "unsupported",
+      "summary": "Copperpath can review manufacturing files for this board. Use KiCad\u2019s PCB tools for placement and routing, or choose Outputs to review the files."
+    }
+  },
+  "external_cost_usd": 0,
+  "hosted_calls": 0,
+  "licensed_case": {
+    "action_sequence": [
+      "Open the saved board",
+      "Zoom to the design (optional)",
+      "Outputs",
+      "Show findings"
+    ],
+    "board_sha256": "c2e8cebd0da804eb3912c6559ad6b3e725c1b29f744d616e1ebb22f1229f7740",
+    "dependencies": {
+      "U1": "pmw3610_pcb:TLV74318PDBVR",
+      "U2": "mysymbol:PAW3395"
+    },
+    "embedded_definitions_present": true,
+    "exposure": "Existing development project; first normal-app manufacturing dependency walkthrough on this build.",
+    "finish": "Held before native DRC or plotting. No engineering edits or manufacturing folder.",
+    "launch_to_refusal_seconds": 6.926,
+    "launch_to_revealed_details_seconds": 7.742,
+    "license": "CERN-OHL-P-2.0",
+    "manual_design_corrections": 0,
+    "original_footprint": "paw3395_pcb.pretty/PAW3395.kicad_mod",
+    "repository": "badjeff/paw3395-pcb",
+    "request_to_refusal_seconds": 1.709,
+    "revision": "b71e346fc04ef18c26e0e8638ce0333395d41a14",
+    "stock_3D_notices": 5,
+    "summary": "U1 and U2 need source symbol libraries. Check their assignments in KiCad."
+  },
+  "machine": "Apple silicon macOS, KiCad 10.0.8, normal Copperpath.app",
+  "normal_edition": "b0a14998390e72e4c3564d2ef7260b72d9c76032d618cb56cb58a3687bbe0f44",
+  "positive": {
+    "action_count_unit": "User-level decisions/gestures; folder navigation and window sizing recorded separately in the local walkthrough.",
+    "actions": [
+      "Open the saved PCB",
+      "Zoom to all objects (optional)",
+      "Enter the request",
+      "Send",
+      "Save reviewed files",
+      "Choose the destination folder"
+    ],
+    "bom_rows": 3,
+    "disabled_drc": 2,
+    "disabled_erc": 4,
+    "drill_hits": 2,
+    "enter_request_to_disk_seconds": 13.024,
+    "files": 17,
+    "gerber_layers": 9,
+    "interpretation": "local",
+    "launch_to_saved_seconds": 53.781,
+    "launch_to_visible_seconds": 5.133,
+    "manual_design_corrections": 0,
+    "operator_request": "Could we see the files the board shop needs for this PCB?",
+    "original_tracks": 7,
+    "output_pins": {
+      "BOM.csv": "a6033285c7e844015a831d17a00f5611d73c2b0c01ea96dc8fff5098d215a1bb",
+      "DRC.json": "db899d51b3df27cb2f1c43fc6023033c7cacc7cb05b64d1c5695b17d8138f64e",
+      "ERC.json": "4fc2ea0e64eac2c34d51c553d214e0330e5e8e495b1437a8431af86ebf84644c",
+      "IndicatorPractice-B_Cu.gbr": "b4f9d12c72ab2336c4743d332407cf9dcc450a3c2f6669fe7ca51f3031dacfc3",
+      "IndicatorPractice-B_Mask.gbr": "411e0abfcfb49bbd637d5fe449899304e2ef6037af005ca244aaf15088f87c72",
+      "IndicatorPractice-B_Paste.gbr": "6269b3557a700fd610502b7fa3156c3e381407526b8b1e352b4de6b445dd20dd",
+      "IndicatorPractice-B_Silkscreen.gbr": "c611a00bb4a7f67ff1043920dadd8b01c14bb632420fce4282265d74271cef91",
+      "IndicatorPractice-Edge_Cuts.gbr": "fc72eee6077df8b2cd93d1f80ec8778c598248f4f47edb697e1b28361ae77584",
+      "IndicatorPractice-F_Cu.gbr": "a8e1e867e7696dcd59141cd7970596704b2554809c4bd50fd805ea1519f66112",
+      "IndicatorPractice-F_Mask.gbr": "4eb9cf589269a94b60f48c2ed554d21e85e72ccf5a7f17287a45d4d00c70e8ed",
+      "IndicatorPractice-F_Paste.gbr": "717d4b803435e7dba5531e3ae5745e70e33b2e311210d2175b9a82e64d55ce20",
+      "IndicatorPractice-F_Silkscreen.gbr": "25dd1e15fe27d71913d5c6f2d310f3a3b42137d02b1a0d9a02f2979111abff89",
+      "IndicatorPractice-NPTH.drl": "aa5f29ede84b4a49489def5e19027ab3f901c928b778d99cc39ac9e1e9cd661d",
+      "IndicatorPractice-PTH.drl": "7826c6913f4c20c3e9e6df79b99ad190d60a8e992a4da722328a057b9cda7e4c",
+      "IndicatorPractice-job.gbrjob": "bcb23ffaaa1ba907ca54d45f80436a01d6bb3656bd914a8be04b031cf3373a76",
+      "Review.txt": "aed09c4935689afca8e73a0ee915fa7d68f4cb343bf03bbab716b50b4bf96a93",
+      "Verification.json": "0cbff0b4b7198d931dae5ef2c990891f01b4e22436aa26bd0767247ee76d2537"
+    },
+    "parity": 0,
+    "reason_for_hold": "The observer initially expected Highlight with no selected item. The pane correctly offers it after selection; the same window resumed.",
+    "request_parameters": {},
+    "request_review_seconds": 8.816,
+    "retained_silk_warnings": 3,
+    "size_check": [
+      1160,
+      720
+    ],
+    "source": "Previously exposed owned three-part indicator with project-local connector, fixed geometry.",
+    "source_and_copper_preserved": true,
+    "stock_subprocesses_bound_and_denied_original": 6,
+    "verified_opens": 0,
+    "visible_to_request_dispatch_hold_seconds": 34.887
+  },
+  "predeclared_scope": "561e006853f3d74f4f3f5c42c758eed5e1cc7d226da2137c12ecd5ab3b876aec",
+  "previous_006_engineering_preserved": true,
+  "product_source": "9b7b8a01c1c2f0b814f6dd7bc177f8d19ce9dade",
+  "schema": "copperpath.native-project-library-workspace/1",
+  "scope_limits": [
+    "Native manufacturing review in flat projects with bounded local footprints. Source symbol-table support is separate.",
+    "PAW3395 is a documented refusal. Its status-bar connectivity does not establish qualification.",
+    "Automated operator actions on this Mac; independent human usability, manufacturing and other platforms remain open."
+  ],
+  "window": [
+    1160,
+    720
+  ]
+}

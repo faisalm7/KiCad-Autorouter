@@ -1,5 +1,7 @@
 # Current state
 
+**The project-library pane now shows the work it can do.** In the normal Mac editor a local request for the board shop’s files produced a checked 17-file folder. From text entry to disk took 13.02 seconds. The complete observed run took 53.78 seconds, including a 34.89-second test-observer hold. On the unchanged PAW3395 board, the operator reached the source-symbol findings for U1 and U2 in 7.74 seconds from launch. This was a held delivery on a development board. [Installed results](evidence/native-project-library-workspace-001.json)
+
 **Use a footprint supplied with a saved PCB.** The normal PCB editor resolved the practice board’s connector from its project library and saved 17 checked files in 17.90 seconds. All seven tracks, three previous warnings and disabled checks were preserved. A missing connector, a mismatched drill and a changed library member each prevented the affected delivery. [Installed local-library cases](evidence/native-fabrication-project-footprints-001.json)
 
 **Open the saved manufacturing drawings from the PCB editor.** One click loaded 11 Gerbers and both drill files in stock GerbView on this Mac. The PCB stayed open. An edited inner-layer file triggered a named refusal. The four-layer practice board retained three silkscreen warnings. [Installed Gerber Viewer walkthrough](evidence/native-fabrication-gerbview-001.json)

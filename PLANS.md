@@ -18,7 +18,9 @@ The corrected normal app now frames the reported warning directly on the PCB. Th
 
 **Project footprint intake completed.** The normal app delivered the owned local-connector design. Both an absent local part with a stock nickname and a readable but mismatched part prevented output. The standalone MIDI trial still lacks its authentic footprint. [Installed local-library cases](evidence/native-fabrication-project-footprints-001.json)
 
-**Current task.** Make the supported action obvious on a project-library board, put the missing part and path in findings, and direct a stale approval to the correct recovery. Verify these messages, ordinary controls and the saved output in the normal app at laptop size. Then use the bounded existing-board intake to select the next practical design task.
+**Project-library workspace completed.** The ordinary pane took a board-shop request through local review and saved all 17 checked files. A source edit directed the operator to reopen the PCB. On the unchanged PAW3395 design the pane identified both original symbol libraries needed for U1 and U2. The board and its supplied footprint were preserved. [Installed workspace and licensed refusal](evidence/native-project-library-workspace-001.json)
+
+**Current task.** Carry one applied board-wide route into manufacturing review in the *same* native PCB editor. The operator should be able to save an editable copy and review outputs without reopening it. Require a live-state match for the approved copper, independent readback of both outputs, preservation of an unrelated unsaved edit, and stale approval refusal after native Undo. The owned, fixed-footprint three-gap indicator supplies the connection exercise. Keep the latest working edition and the blocked licensed boards as separate evidence.
 
 ## Native Auto-place, Auto-route and conversation
 
