@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from experiments.native_editor_v1 import fabrication_readback as readback
+from experiments.native_editor_v1 import fabrication, fabrication_readback as readback
 
 
 GUID = "72657669-6577-42e6-9b69-6361645f7063"
@@ -85,6 +85,17 @@ def artwork(layer, body):
 
 
 class ManufacturingReadback(unittest.TestCase):
+    def test_finding_locator_uses_native_positions_and_only_maps_supported_points(self):
+        items = [{'pos': {'x': 12.5, 'y': -2.25}, 'description': 'Reference field of D1'},
+                 {'pos': {'x': 12.2, 'y': -2.0}, 'description': 'Pad 1 of R1'}]
+        issue = {'description': 'Silkscreen clearance', 'items': items}
+        off_canvas = dict(issue, items=[dict(items[0], pos={'x': 905, 'y': 2})])
+        result = {'violations': [issue, dict(issue, excluded=True), off_canvas]}
+        self.assertEqual(fabrication.finding_locations(result), [
+            {'label': 'Silkscreen clearance · Reference field of D1 · Pad 1 of R1',
+             'bounds_nm': [12200000, -2250000, 12500000, -2000000]}])
+        self.assertEqual(len(result['violations']), 3)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

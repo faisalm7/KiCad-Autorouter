@@ -20,6 +20,23 @@ def _json(data):
     return (json.dumps(data, ensure_ascii=False, allow_nan=False, sort_keys=True, indent=2) + '\n').encode()
 
 
+def finding_locations(result):
+    """Board coordinates reported by stock DRC, used only to frame a read-only view."""
+    locations = []
+    for row in result['violations']:
+        items = row['items']
+        if not items or row.get('excluded'):
+            continue
+        points = [(round(i['pos']['x'] * 1_000_000), round(i['pos']['y'] * 1_000_000)) for i in items]
+        if any(abs(v) > 900_000_000 for p in points for v in p):
+            continue
+        xs, ys = zip(*points)
+        label = ' · '.join([row['description'], *dict.fromkeys(i['description'] for i in items)])
+        locations.append(dict(label=' '.join(label.split())[:384],
+                              bounds_nm=[min(xs), min(ys), max(xs), max(ys)]))
+    return locations
+
+
 def _export(job, cli, board_name, support, captured, check):
     stage = job / 'fabrication'
     stage.mkdir(mode=0o700)
@@ -118,6 +135,7 @@ def review(job, support, board_name, captured, raw, request, cli, current):
     check()
     observations = []
     files = {}
+    locations = []
     try:
         native = pcb.observe_pcb_reports(job, support, board_name, captured, captured, cli=cli,
                                          current=lambda: bool(check()), source_only=True)
@@ -163,6 +181,7 @@ def review(job, support, board_name, captured, raw, request, cli, current):
                    f"{inventory['bom']['quantity']} BOM parts. "
                    f"{len(result['violations'])} PCB findings, {len(result['ignored_checks'])} PCB checks disabled. "
                    f"Schematic: {finding['summary']}.")
+        locations = finding_locations(result)
         details = [f"Layers: {', '.join(row['layer'] for row in inventory['gerbers'])}.",
                    'BOM includes ' + ', '.join(inventory['bom']['references']) + '.',
                    'The Gerber job, plated and non-plated holes, component values and footprint assignments were checked.',
@@ -193,6 +212,7 @@ def review(job, support, board_name, captured, raw, request, cli, current):
         if set(os.listdir(reviewed)) != set(members):
             raise ValueError('An unexpected file appeared in the review.')
     receipt = dict(schema=SCHEMA, can_save=bool(members), members=members, summary=summary,
+                   locations=locations if members else [],
                    details='\n\n'.join(details), request_sha256=pcb._digest(raw), snapshot_sha256=pcb._digest(captured))
     encoded = _json(receipt)
     if len(encoded) > pcb.REPORT_LIMIT:

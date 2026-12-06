@@ -124,6 +124,9 @@ public:
             footprints->SetToolTip( wxS( "Place reviewed schematic footprints on an empty PCB, or check their links on an existing PCB" ) );
             header->Add( footprints, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 6 ) );
             footprints->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ if( m_move ) m_move->ReviewFootprints(); } );
+        }
+        if( !sheet && aCapture )
+        {
             auto* outputs = new wxButton( this, wxID_ANY, wxS( "Outputs…" ), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
             outputs->SetName( wxS( "Outputs…" ) );
             outputs->SetToolTip( wxS( "Review fabrication drawings, drill files and the assembly BOM from this board and its saved schematic" ) );
@@ -279,6 +282,18 @@ public:
                         Layout();
                         m_canvas.Refresh();
                         return true;
+                    }, [this]( const std::array<int, 4>& bounds ){
+                        wxString document;
+                        m_read( document );
+                        auto* view = m_view();
+                        if( !view || document != m_document ) return false;
+                        const BOX2I box( VECTOR2I( bounds[0], bounds[1] ),
+                                         VECTOR2I( bounds[2] - bounds[0], bounds[3] - bounds[1] ) );
+                        ClearHighlight();
+                        m_proposal = DrawOutline( *view, box, KIGFX::COLOR4D( 0.1, 0.8, 0.9, 1.0 ), 1000000.0 );
+                        FrameLayout( *view, BOX2D( VECTOR2D( box.GetOrigin() ), VECTOR2D( box.GetSize() ) ) );
+                        m_canvas.Refresh();
+                        return bool( m_proposal );
                     } );
             layout->Add( m_move, 1, wxEXPAND );
         }
@@ -522,15 +537,15 @@ private:
         if( !m_current || !view )
             return;
 
-        m_overlay = DrawOutline( *view, m_current->bounds, KIGFX::COLOR4D( 0.1, 0.7, 0.9, 1.0 ) );
+        m_overlay = DrawOutline( *view, m_current->bounds, KIGFX::COLOR4D( 0.1, 0.7, 0.9, 1.0 ),
+                                 m_current->unitsPerMillimetre );
         m_locate->SetLabel( wxS( "Clear highlight" ) );
     }
 
     std::shared_ptr<KIGFX::VIEW_OVERLAY> DrawOutline( KIGFX::VIEW& aView, BOX2I aBounds,
-                                                     const KIGFX::COLOR4D& aColour,
+                                                     const KIGFX::COLOR4D& aColour, double units,
                                                      const MOVE* aMove = nullptr )
     {
-        const double units = m_current->unitsPerMillimetre;
         BOX2I frame = aBounds;
         frame.Inflate( static_cast<int>( 0.25 * units ) );
         auto outline = aView.MakeOverlay();
@@ -583,7 +598,8 @@ private:
         {
             BOX2I moved = m_current->bounds;
             moved.Move( VECTOR2I( aMove->to[0] - aMove->from[0], aMove->to[1] - aMove->from[1] ) );
-            m_proposal = DrawOutline( *view, moved, KIGFX::COLOR4D( 1.0, 0.66, 0.18, 1.0 ), aMove );
+            m_proposal = DrawOutline( *view, moved, KIGFX::COLOR4D( 1.0, 0.66, 0.18, 1.0 ),
+                                      m_current->unitsPerMillimetre, aMove );
             return true;
         }
 

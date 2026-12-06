@@ -8,6 +8,8 @@
 
 The earlier Sol pilot and the provider comparisons below are historical. Their ledgers and spending reservations are preserved. The completed native Haiku delivery qualifies its stated schematic task. No hosted request is needed for this milestone.
 
+**Installed outcome and correction.** The indicator delivered 17 files through the normal PCB pane. Native Undo/Redo, cancellation, stale-state refusal and altered-output refusal passed. The incomplete sensor stopped before plotting. On the unchanged MIDI input board a local request reached the missing Eurocad footprint check. The button itself was incorrectly tied to placement availability. Decouple it, name the affected footprint and reference, and let the operator locate a verified PCB finding on the canvas. Qualify that interaction on the installed indicator and MIDI project. Keep the earlier failed opening in the record. [First installed result](evidence/native-fabrication-delivery-001.json)
+
 ## Native Auto-place, Auto-route and conversation
 
 The December 5 continuation starts at `79c632e0a`. Qualify one combined copper proposal on the existing ten-track, five-open MIT sensor. Keep F.Cu only, forbid new vias and protect all existing copper, its four positions, the declared mechanical and electrical requirements and original checks. Aim to complete all five connections within the existing 90-second upper bound and stricter native deadlines. A partial improvement must close at least two independently verified connections, identify every remaining open, and receive explicit approval as an unfinished working copy. Preserve the earlier failures.

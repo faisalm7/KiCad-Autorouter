@@ -195,6 +195,15 @@ class UnresolvedStockSymbol(native_action.SelectionRefusal):
         super().__init__(f'Cannot resolve {assignment}{guidance}')
 
 
+class UnresolvedStockFootprint(native_action.SelectionRefusal):
+    def __init__(self, identifier, refs=()):
+        self.identifier = identifier
+        visible = identifier if re.fullmatch(r'[A-Za-z0-9_.+:-]{1,72}', identifier) else 'the assigned footprint'
+        part = ', '.join(refs[:2]) + (' and others' if len(refs) > 2 else '')
+        location = f' on {part}' if part else ''
+        super().__init__(f'Cannot verify {visible}{location} with the shipped libraries. Review the assigned footprint with its source library in KiCad.')
+
+
 def _source_symbol_references(schematic, project, identifier):
     """Name parts only when their displayed reference and active root-sheet instance agree."""
     try:
@@ -241,6 +250,8 @@ def shipped_library_resolver(support, table, *, symbol_pins=None):
         lib, part = parts
         filename = lib + ('.pretty' if directory == 'footprints' else '.kicad_sym')
         if entries.get(lib) != '${' + variable + '}/' + filename:
+            if directory == 'footprints':
+                raise UnresolvedStockFootprint(identifier)
             if re.fullmatch(r'[A-Za-z0-9_.+-]{1,48}', lib):
                 raise native_action.SelectionRefusal(
                     f'The project uses library "{lib}". This check requires the shipped KiCad tables. Inspect this board or open a supported project.')
@@ -250,6 +261,8 @@ def shipped_library_resolver(support, table, *, symbol_pins=None):
             relative /= part + '.kicad_mod'
         path = support / relative
         if not path.is_file():
+            if directory == 'footprints':
+                raise UnresolvedStockFootprint(identifier)
             raise ValueError('A referenced symbol or footprint is missing from the installed KiCad libraries.')
         if directory == 'symbols':
             if relative not in symbol_names:
@@ -292,6 +305,18 @@ def _resource_files(support, before, sheet, project):
                                ('sym-lib-table', [node[1] for node in symbols])):
         try:
             tables[table], resolved = shipped_library_files(support, table, identifiers, symbol_pins=pins)
+        except UnresolvedStockFootprint as error:
+            refs = set()
+            for fp in sexpr.children(board, 'footprint'):
+                if sexpr.unquote(fp[1]) != error.identifier:
+                    continue
+                labels = [sexpr.unquote(row[2]) for row in sexpr.children(fp, 'property')
+                          if len(row) > 2 and sexpr.unquote(row[1]) == 'Reference' and isinstance(row[2], str)]
+                labels.extend(sexpr.unquote(row[2]) for row in sexpr.children(fp, 'fp_text')
+                              if len(row) > 2 and row[1] == 'reference' and isinstance(row[2], str))
+                if labels and len(set(labels)) == 1 and re.fullmatch(r'[A-Za-z]{1,8}[1-9][0-9]{0,6}', labels[0]):
+                    refs.add(labels[0])
+            raise UnresolvedStockFootprint(error.identifier, sorted(refs)) from error
         except UnresolvedStockSymbol as error:
             references = _source_symbol_references(schematic, project, error.identifier)
             if not references:

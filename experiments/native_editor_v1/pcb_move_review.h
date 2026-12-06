@@ -245,13 +245,15 @@ public:
     using FOCUS_PIN = std::function<bool( const SCHEMATIC_PEER_PIN& )>;
     using TRANSFER_APPLY = std::function<APPLY_RESULT( const PCB_CAPTURE&, const CHECKED_PCB&, const nlohmann::json&, std::string& )>;
     using TRANSFER_PREVIEW = std::function<bool( const PCB_CAPTURE&, const CHECKED_PCB&, const nlohmann::json& )>;
+    using FOCUS_FINDING = std::function<bool( const std::array<int, 4>& )>;
 
     PCB_MOVE_REVIEW( wxWindow& aParent, CAPTURE aCapture, PREVIEW aPreview, APPLY aApply,
                      const wxString& aFieldCommand = wxEmptyString,
                      std::function<void()> aSaveCopy = {}, ROUTE_APPLY aRouteApply = {},
                      ROUTE_PREVIEW aRoutePreview = {}, CIRCUIT_APPLY aCircuitApply = {},
                      CIRCUIT_PREVIEW aCircuitPreview = {}, CIRCUIT_SAVE aCircuitSave = {}, FOCUS_PIN aFocusPin = {},
-                     TRANSFER_APPLY aTransferApply = {}, TRANSFER_PREVIEW aTransferPreview = {} ) :
+                     TRANSFER_APPLY aTransferApply = {}, TRANSFER_PREVIEW aTransferPreview = {},
+                     FOCUS_FINDING aFocusFinding = {} ) :
             wxPanel( &aParent ),
             m_capture( std::move( aCapture ) ),
             m_preview( std::move( aPreview ) ),
@@ -264,6 +266,7 @@ public:
             m_focusPin( std::move( aFocusPin ) ),
             m_transferApply( std::move( aTransferApply ) ),
             m_transferPreview( std::move( aTransferPreview ) ),
+            m_focusFinding( std::move( aFocusFinding ) ),
             m_fieldCommand( aFieldCommand )
     {
         wxGetEnv( wxS( "COPPERPATH_NATIVE_PYTHON" ), &m_python );
@@ -988,6 +991,7 @@ private:
     void ReleaseProposal()
     {
         m_fabricationHash.clear();
+        m_findingIndex = 0;
         m_gate.Invalidate();
         m_checked.reset();
         m_prepared = nullptr;
@@ -1024,6 +1028,8 @@ private:
             return;
         if( action == CONVERSATION_VIEW::SAVE_OUTPUTS && id == m_turn && m_planVisible && !m_pid )
             SaveFabrication( id );
+        else if( action == CONVERSATION_VIEW::LOCATE_FINDING && id == m_turn && m_planVisible && !m_pid )
+            LocateFinding( id );
         else if( action == CONVERSATION_VIEW::VERIFY && id == m_appliedTurn )
             VerifyCurrentBoard();
         else if( action == CONVERSATION_VIEW::ROUTE_PLACED && id == m_appliedTurn
@@ -1591,6 +1597,61 @@ private:
         UpdateComposer();
     }
 
+    nlohmann::json CurrentFabrication( CONVERSATION_VIEW::ID turn, const std::string& hash, REVIEW_GATE::TICKET ticket )
+    {
+        if( IsBeingDeleted() || !m_planVisible || m_pid || m_command != PCB_FABRICATION
+            || turn != m_turn || m_fabricationHash != hash || hash.size() != 64 )
+            throw std::runtime_error( "The fabrication review expired. Choose Outputs again." );
+        auto now = m_capture( PCB_FABRICATION );
+        if( !now || !now->refusal.empty() || !m_gate.IsCurrent( ticket, now->revision )
+            || RequestRecord( *now ) != m_jobRequest
+            || std::filesystem::exists( std::filesystem::symlink_status(
+                    std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ) / "cancel" ) ) )
+            throw std::runtime_error( "The board, saved project or selection changed. Choose Outputs to review it again." );
+        auto raw = ReadResult( m_job + wxS( "/checked-result.json" ), 2 * 1024 * 1024 );
+        if( !DigestMatches( raw, hash ) )
+            throw std::runtime_error( "The file review changed. Choose Outputs to generate a fresh review." );
+        return nlohmann::json::parse( raw );
+    }
+
+    void LocateFinding( CONVERSATION_VIEW::ID turn )
+    {
+        try
+        {
+            const auto result = CurrentFabrication( turn, m_fabricationHash, m_ticket );
+            const auto& list = result.at( "locations" );
+            if( !m_focusFinding || !list.is_array() || list.empty() || !result.value( "can_save", false ) )
+                throw std::runtime_error( "This review has no PCB positions to show." );
+            const size_t index = m_findingIndex % list.size();
+            const auto& finding = list.at( index );
+            const auto& coordinates = finding.at( "bounds_nm" );
+            if( !coordinates.is_array() || coordinates.size() != 4 )
+                throw std::runtime_error( "The reported position is unavailable." );
+            std::array<int, 4> bounds{};
+            for( size_t i = 0; i < bounds.size(); ++i )
+            {
+                const auto& value = coordinates.at( i );
+                if( !value.is_number_integer() || value < -900000000 || value > 900000000 )
+                    throw std::runtime_error( "The reported position is outside the supported canvas area." );
+                bounds[i] = value.get<int>();
+            }
+            if( bounds[0] > bounds[2] || bounds[1] > bounds[3] || !m_focusFinding( bounds ) )
+                throw std::runtime_error( "Copperpath could not frame this finding on the current board." );
+            m_findingIndex = ( index + 1 ) % list.size();
+            wxString heading = wxString::Format( wxS( "PCB finding %zu of %zu" ), index + 1, list.size() );
+            m_thread->Reply( turn, heading, wxString::FromUTF8( finding.at( "label" ).get<std::string>() ),
+                             m_details, CONVERSATION_VIEW::SAVE_OUTPUTS | CONVERSATION_VIEW::DISCARD | CONVERSATION_VIEW::LOCATE_FINDING );
+            m_thread->SetActionTip( turn, CONVERSATION_VIEW::LOCATE_FINDING, wxS( "Frame the next recorded PCB finding" ) );
+            UpdateComposer();
+        }
+        catch( const std::exception& error )
+        {
+            ReleaseProposal();
+            m_thread->Reply( turn, wxS( "Review the current board" ), wxString::FromUTF8( error.what() ), m_details );
+            UpdateComposer();
+        }
+    }
+
     void SaveFabrication( CONVERSATION_VIEW::ID turn )
     {
         using namespace PROJECT_COPY;
@@ -1599,17 +1660,9 @@ private:
         const auto job = fs::path( m_job.ToStdString( wxConvUTF8 ) );
         wxWeakRef<PCB_MOVE_REVIEW> alive( this );
         const auto current = [&, this]{
-            if( !alive || IsBeingDeleted() || !m_planVisible || m_pid || m_command != PCB_FABRICATION
-                || turn != m_turn || m_fabricationHash != hash || hash.size() != 64 )
+            if( !alive )
                 throw std::runtime_error( "The fabrication review expired. Choose Outputs again." );
-            auto now = m_capture( PCB_FABRICATION );
-            if( !now || !now->refusal.empty() || !m_gate.IsCurrent( ticket, now->revision )
-                || RequestRecord( *now ) != m_jobRequest || fs::exists( fs::symlink_status( job / "cancel" ) ) )
-                throw std::runtime_error( "The board, saved project or selection changed. Choose Outputs to review it again." );
-            auto raw = ReadResult( m_job + wxS( "/checked-result.json" ), 2 * 1024 * 1024 );
-            if( !DigestMatches( raw, hash ) )
-                throw std::runtime_error( "The file review changed. Choose Outputs to generate a fresh review." );
-            return nlohmann::json::parse( raw );
+            return CurrentFabrication( turn, hash, ticket );
         };
         try
         {
@@ -2211,10 +2264,13 @@ private:
                 if( ready != !value.at( "members" ).empty() ) throw std::runtime_error( "Incomplete file review" );
                 m_details = wxString::FromUTF8( value.at( "details" ).get<std::string>() );
                 m_fabricationHash = ready ? worker.substr( 8 ) : std::string();
+                m_findingIndex = 0;
                 m_planVisible = ready;
+                const auto locate = ready && m_focusFinding && value.at( "locations" ).is_array()
+                                    && !value.at( "locations" ).empty() ? CONVERSATION_VIEW::LOCATE_FINDING : 0u;
                 m_thread->Reply( m_turn, ready ? wxS( "Fabrication files for review" ) : wxS( "Resolve before export" ),
                         wxString::FromUTF8( value.at( "summary" ).get<std::string>() ), m_details,
-                        ready ? CONVERSATION_VIEW::SAVE_OUTPUTS | CONVERSATION_VIEW::DISCARD : CONVERSATION_VIEW::REVISE );
+                        ready ? CONVERSATION_VIEW::SAVE_OUTPUTS | CONVERSATION_VIEW::DISCARD | locate : CONVERSATION_VIEW::REVISE );
                 UpdateComposer();
                 return;
             }
@@ -3285,6 +3341,7 @@ private:
     FOCUS_PIN           m_focusPin;
     TRANSFER_APPLY      m_transferApply;
     TRANSFER_PREVIEW    m_transferPreview;
+    FOCUS_FINDING       m_focusFinding;
     nlohmann::json      m_transferMechanics = nullptr;
     nlohmann::json      m_lastMechanics = nullptr;
     int                 m_transferIndex = 0, m_transferCount = 0, m_routeChoice = 0;
@@ -3331,6 +3388,7 @@ private:
     wxString            m_provider, m_understood, m_intentDetails, m_disclosure, m_profileDisclosure;
     std::string         m_privateKey, m_jobRequest, m_phase, m_previousNet;
     std::string         m_fabricationHash;
+    size_t              m_findingIndex = 0;
     std::chrono::steady_clock::time_point m_keyExpires{};
     nlohmann::json      m_previous = nullptr, m_prepared = nullptr;
     nlohmann::json      m_netRead = nullptr, m_turnNetRead = nullptr;

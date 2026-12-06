@@ -35,6 +35,14 @@ For board-wide work, **Auto-route… → Remaining connections on the board** ch
 
 For one connection, select its pad and choose the one-gap option in **Auto-route…**. This uses the active supported outer copper layer. **Show findings** explains what KiCad checked and any warnings it kept. **Apply copper** adds the reviewed tracks as one native Undo step. Save a separate project copy to keep the original. A short detour around existing tracks is available for a single outer-layer pad-to-pad gap on a rectangular board, subject to the actual board rules and clearance checks. This action keeps the footprints fixed. On a net with several opens, select a pad at exactly one missing connection. A check may decline a path if another reported connection changes. To keep earlier approved tracks after that happens, use **File → Save a Copy…** and choose a new destination. The saved project can still have open connections. [Four-part sensor walkthrough](../evidence/native-sensor-contact-routing-001.json)
 
+## Review files for fabrication
+
+In the PCB Editor, choose **Outputs…**, or enter **Review fabrication files** in the conversation. Copperpath uses the board open on the canvas and the matching saved schematic and project. Review the layer, drill and part counts. When a saveable review has located PCB findings, **Show finding on board** frames one finding in cyan. Choose it again to see the next. **Show findings** gives the individual design-rule and electrical-rule results and the checks disabled in the project.
+
+When the review is ready, **Save reviewed files…** lets you choose a parent folder outside the project. Copperpath creates a new folder named after the board with a `-fabrication` suffix. It includes the Gerbers and job file, plated and non-plated drill files, BOM, KiCad reports and verification record. If a review expires after an edit, choose **Outputs…** again. If a connection remains open, finish it on the board and review again.
+
+This operation reads a flat project with the supported libraries, through-hole drill types and original design rules. The BOM lists populated component references, values and footprint assignments. Supplier part selection, manufacturer process limits and physical performance need separate review.
+
 ## Use the conversation
 
 A saved schematic opens with its drawing fitted beside the conversation. Use **View → Zoom to Fit** to see the full page, or **View → Zoom to All Objects** to return to the circuit.

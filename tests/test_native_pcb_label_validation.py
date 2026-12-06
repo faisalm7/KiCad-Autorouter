@@ -113,6 +113,16 @@ class LabelReports(unittest.TestCase):
         self.outline_reports = copy.deepcopy(self.reports)
         return self.root / 'owned-artwork-cli', {name: '9' * 64 for name in check.tool_identity(self.cli)}
 
+    def test_missing_footprint_identifies_the_assigned_part_and_still_refuses(self):
+        for fields, ref in ((b'(property "Reference" "J1")', ' on J1'),
+                            (b'(fp_text reference "J1")', ' on J1'),
+                            (b'(property "Reference" "J1") (fp_text reference "R4")', '')):
+            with self.subTest(fields=fields):
+                board = b'(kicad_pcb (footprint "External:Connector" ' + fields + b'))'
+                with self.assertRaises(check.UnresolvedStockFootprint) as caught:
+                    check._resource_files(self.support, board, self.project['Board.kicad_sch'], 'Board')
+                self.assertIn('External:Connector' + ref + ' with the shipped libraries', str(caught.exception))
+
     def test_stored_outlines_and_stock_findings_are_separately_checked_and_grouped(self):
         companion, pins = self.use_stored_outline()
         other = warning('25000000-0000-0000-0000-000000000001')

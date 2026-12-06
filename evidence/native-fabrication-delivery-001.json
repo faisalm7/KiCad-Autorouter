@@ -1,0 +1,211 @@
+{
+  "schema": "copperpath.installed-fabrication/1",
+  "os": "Darwin arm64",
+  "kicad": "10.0.8",
+  "source": "d0c19a1d59574dab5b06edb8dd4181abc0a6ed00",
+  "normal_edition": "d48dce49783b05056967408617b5b72a008797503cebdfad2bef3d68e45b5cbb",
+  "normal_host": "60c15a34ceb3aef81091c40a1ae4ca681170200a1e84f73a2ad2c6bf149d2a3f",
+  "installed_files": 45,
+  "historical_qualification_edition_unchanged": true,
+  "method": "Exact-window automated operation of the ordinary native PCB pane. A live model and human operator were not involved. The worker used the installed stock validator and libraries with project development roots denied.",
+  "task": "Review fabrication files from the already routed, separately delivered three-part indicator and save to a new local folder.",
+  "outcome": "Delivered",
+  "checked_files": 17,
+  "approved_review_sha256": "9acdbfaae560363b654559eb58071aca1501f9268263e6a19fdd314bc13c9f8d",
+  "member_sha256": {
+    "BOM.csv": "340a8bb74a255acccee6e83ebc3ee481b994096153995aafaee9a01a54f69215",
+    "DRC.json": "b7f3352c63d2f492b2e06e68d7a593ad7ab3a10f3cd168fdae421a706d84d7b8",
+    "ERC.json": "6457637d949313b31a8b9769a44a6dc822b47c53f736bc1225634e6cb5746121",
+    "IndicatorPractice-B_Cu.gbr": "6ef8d2bc27b59c5b761bc9bb4e682cd8b98108506775f4298b1a49725df6b66d",
+    "IndicatorPractice-B_Mask.gbr": "7ec087a397b948b219c29365c26556fdf8552c67d573d784806fb5cd1003dde2",
+    "IndicatorPractice-B_Paste.gbr": "633025ce53adc2d92f711c9ee67f8219e9a9516816d0662c9268af53f79ffd14",
+    "IndicatorPractice-B_Silkscreen.gbr": "8936d04f79805262393ef231ccd389c019bd298f2f30b194da1dfe49a7ba71e4",
+    "IndicatorPractice-Edge_Cuts.gbr": "c5597ecbc52bc0bc1d3a79e3a2a652a5cd6cdecaaacd6e6e8e2a38b1470f4e0a",
+    "IndicatorPractice-F_Cu.gbr": "2896646e17db265012d60f5a422e0b61a4d58510080b37b7150e189b8218a164",
+    "IndicatorPractice-F_Mask.gbr": "0491d4cfc1877774ce7a4dcc6ea3bc94cd451d109269bfac0126ecfdd4e698bf",
+    "IndicatorPractice-F_Paste.gbr": "3a6f0272d99efbbc62da75a71afb2163a60b1914d7ef53c090ba4ca13274a085",
+    "IndicatorPractice-F_Silkscreen.gbr": "51f3c4976e37833a82da49483efa6abcbabb5636dac0e8e698a9780189431906",
+    "IndicatorPractice-NPTH.drl": "1dbde47acb84aa3418cc07eaf0f68338d82152b21b1c85f0ff4fd3d30dcfff01",
+    "IndicatorPractice-PTH.drl": "9402481502337dc908d7f0c8147506bda5625f24ff96f86ee1ac40a5cad3610e",
+    "IndicatorPractice-job.gbrjob": "e075d586e46d41ef34d6de48d25a2596b758f8266e56a02362d4d16185f1e995",
+    "Review.txt": "a92d19683950743d4889bd38c1470e6318ae6a2e54214bf2e0c0fea254b9cbc4",
+    "Verification.json": "38e492e60468db574bbbf0523fbc4e3fd15d62b01b05d46685c0760fd5456164"
+  },
+  "source_files_sha256": {
+    "IndicatorPractice.kicad_pcb": "78fbfe455876e26953ff5db648e6ae23e9654473331d4b91dae379eba8ac511b",
+    "IndicatorPractice.kicad_pro": "2bac22ac6983c3037d41c23686882bd5f13a906f5a58bc088a7ba044f543b4dc",
+    "IndicatorPractice.kicad_sch": "db457c610a89bdeb9e1db40da5a2437d4b39d6700552c6b25d97365ea742336d"
+  },
+  "independent": {
+    "fixture": "IndicatorPractice",
+    "passed": true,
+    "snapshot_sha256": "88dc5979f43a946b644802abd8863ecbb2bc5658a3179ec72e714683a60d3c71",
+    "compared_accepted_receipt": true,
+    "accepted_receipt_sha256": "9acdbfaae560363b654559eb58071aca1501f9268263e6a19fdd314bc13c9f8d",
+    "full_board_tokens_equal_except_title": false,
+    "title_changed": false,
+    "expected_live_title_checked": false,
+    "layers": 9,
+    "board_centerline_size_mm": [
+      24,
+      16
+    ],
+    "job_size_including_profile_stroke_mm": [
+      24.05,
+      16.05
+    ],
+    "plated_round_holes_plot_xy_diameter_mm": [
+      [
+        24,
+        -24,
+        1
+      ],
+      [
+        24,
+        -26.54,
+        1
+      ]
+    ],
+    "non_plated_holes": 0,
+    "BOM_parts": [
+      "D1",
+      "J1",
+      "R1"
+    ],
+    "copper_pad_flashes": [
+      6,
+      2
+    ],
+    "front_track_segments": 7,
+    "PCB_warnings": 3,
+    "PCB_ignored_checks": 2,
+    "opens": 0,
+    "schematic_parity_findings": 0,
+    "ERC_findings": 0,
+    "ERC_ignored_checks": 4
+  },
+  "capture_difference": "The live writer repeats the board version/generator headers in three footprints and changes the serialization order of seven tracks. An exact comparison of every other token and all seven full segment records including UUIDs passed. The initial independent comparison still records its literal token inequality.",
+  "originals_unchanged": true,
+  "operator": {
+    "interface_actions": [
+      "Open the project with normal Copperpath",
+      "Zoom to All Objects for review",
+      "Outputs",
+      "Show findings",
+      "Hide findings",
+      "Save reviewed files",
+      "Select and confirm a separate destination"
+    ],
+    "application_actions_count": 7,
+    "timing": "From initiating the normal app launch to observing the saved folder, including interface/test-driver waits. The focus, window-sizing and optional zoom actions are included in elapsed time. The folder chooser used a location shortcut.",
+    "launch_to_checked_export_s": 22.65,
+    "open_to_laptop_board_s": 5.481,
+    "button_to_checked_summary_s": 7.265,
+    "native_processes": {
+      "fabrication/bom-process.json": {
+        "wall_s": 0.462,
+        "cpu_s": 0.4558,
+        "peak_group_rss_bytes_sampled": 172376064
+      },
+      "fabrication/drill-process.json": {
+        "wall_s": 0.319,
+        "cpu_s": 0.3126,
+        "peak_group_rss_bytes_sampled": 56098816
+      },
+      "fabrication/gerbers-process.json": {
+        "wall_s": 0.3629,
+        "cpu_s": 0.3546,
+        "peak_group_rss_bytes_sampled": 55525376
+      },
+      "native/source/drc-process.json": {
+        "wall_s": 2.2348,
+        "cpu_s": 5.2976,
+        "peak_group_rss_bytes_sampled": 1250344960
+      },
+      "schematic/source-erc-process.json": {
+        "wall_s": 1.4152,
+        "cpu_s": 4.8075,
+        "peak_group_rss_bytes_sampled": 1144913920
+      },
+      "schematic/source-netlist-process.json": {
+        "wall_s": 0.4777,
+        "cpu_s": 0.4558,
+        "peak_group_rss_bytes_sampled": 172097536
+      }
+    },
+    "file_or_design_corrections": 0,
+    "human_cleanup": "Unmeasured",
+    "new_model_calls": 0,
+    "new_cost_usd": 0
+  },
+  "controls": {
+    "local_request": "Could we see the files the board shop needs for this PCB?",
+    "local_request_result_seconds": 8.247,
+    "cancellation_s": 0.134,
+    "cancelled_job_no_checked_result": true,
+    "intervening_title_revoked_save": true,
+    "changed_staged_BOM_refused": true,
+    "undo_redo": {
+      "primary": {
+        "footprints": 3,
+        "segments": 7,
+        "saved_title": "",
+        "captured_title": "",
+        "all_other_tokens_match": true
+      },
+      "prior_unsaved": {
+        "footprints": 3,
+        "segments": 7,
+        "saved_title": "",
+        "captured_title": "Copperpath kept this unrelated edit",
+        "all_other_tokens_match": true
+      },
+      "after_undo": {
+        "footprints": 3,
+        "segments": 7,
+        "saved_title": "",
+        "captured_title": "",
+        "all_other_tokens_match": true
+      },
+      "history_before": {
+        "Undo Page Settings": true,
+        "Redo": false
+      },
+      "history_after_undo": {
+        "Undo": false,
+        "Redo Page Settings": true
+      },
+      "history_after_redo": {
+        "Undo Page Settings": true,
+        "Redo": false
+      },
+      "visible_redone_title": "Copperpath retained native history",
+      "all_sources_unchanged": true,
+      "outputs_preserved_pending_redo": true,
+      "first_test": "gui-history.log: the test reopened Page Settings between Undo and Redo. Pinned KiCad board_editor_control.cpp records an undo entry before showing this dialog. The corrected test uses a nonediting PCB capture to read the undone title."
+    },
+    "open_board_refusal": {
+      "source": "Four-component licensed sensor, previously studied",
+      "summary": "Finish the 5 open connections before exporting fabrication files.",
+      "published": false,
+      "button_to_refusal_s": 3.028
+    }
+  },
+  "licensed_intake": {
+    "hfe": "2,356,258-byte board exceeds the 524,288-byte native intake limit. Static refusal retained. No GUI or plotting result claimed.",
+    "MIDI_IN": {
+      "license": "CERN-OHL-P-2.0 per upstream project README",
+      "source_commit": "b9dfe038f9741ef2019afd47008d8c9093785a86",
+      "opening_to_typed_result_s_approx": 52.66,
+      "board_opened": true,
+      "outputs_button_absent": true,
+      "workaround": "Use the ordinary local conversation instead. Input interpretation and the actual file-eligibility check ran.",
+      "refusal": "The project uses library \"Eurocad\". This check requires the shipped KiCad tables. Inspect this board or open a supported project.",
+      "typed_to_refusal_s": 2.031,
+      "published": false,
+      "originals_unchanged": true,
+      "manual_design_corrections": 0
+    }
+  },
+  "remaining": "Full copper-fill rendering, additional native layer/drill fixtures, independent-machine installation, engineer evaluation, manufacturing acceptance and measurements on physical boards remain open."
+}
