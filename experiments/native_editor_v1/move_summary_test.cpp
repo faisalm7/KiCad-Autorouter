@@ -96,6 +96,9 @@ static void CheckFabricationLocations()
     const auto target = ReadFabricationLocation( json::parse( gap.dump() ), false );
     assert( target.target == wxS( "VDD gap" ) && target.label == wxS( "VDD · J1 pad 1 ↔ R1 pad 1" ) );
     assert( ( target.bounds == std::array<int, 4>{ 27755000, -38000000, 27755000, -32825000 } ) );
+    assert( target.padPair && target.padPair->bounds == target.bounds && target.padPair->net == "VDD" );
+    assert( target.padPair->pads[0].id == first && ReportedPadName( target.padPair->pads[0] ) == "J1 pad 1"
+            && target.padPair->pads[1].id == second && ReportedPadName( target.padPair->pads[1] ) == "R1 pad 1" );
 
     const json component{ { "label", "PCB footprint A:S\nSchematic footprint B:S" }, { "bounds_nm", { 0, 0, 0, 0 } },
                           { "component", { { "reference", "U1" }, { "footprint", first } } } };
@@ -104,6 +107,27 @@ static void CheckFabricationLocations()
     ready.erase( "component" );
     ready["reference_text"] = { { "field", first }, { "footprint", second }, { "reference", "U1" } };
     assert( ReadFabricationLocation( ready, true ).label == wxS( "PCB footprint A:S\nSchematic footprint B:S" ) );
+
+    std::optional<size_t> liveIndex = 0;
+    size_t queries = 0, picks = 0;
+    PCB_MOVE_REVIEW::FIND_GAP_START find = [&]( const REPORTED_PAD_PAIR& pair, std::optional<size_t> requested ){
+        assert( pair.pads[0].id == first && pair.pads[1].id == second && pair.bounds == target.bounds );
+        if( requested ) ++picks;
+        else ++queries;
+        return liveIndex;
+    };
+    assert( !PCB_MOVE_REVIEW::CheckedGapStart( ReadFabricationLocation( component, false ), find, std::nullopt ) );
+    assert( !PCB_MOVE_REVIEW::CheckedGapStart( ReadFabricationLocation( gap, true ), find, std::nullopt ) );
+    assert( !PCB_MOVE_REVIEW::CheckedGapStart( target, find, 2 ) && !queries && !picks );
+    const auto offered = PCB_MOVE_REVIEW::CheckedGapStart( target, find, std::nullopt );
+    assert( offered == 0 && queries == 1 && !picks );
+    liveIndex = 1;
+    assert( !PCB_MOVE_REVIEW::CheckedGapStart( target, find, offered ) && picks == 1 );
+    assert( PCB_MOVE_REVIEW::CheckedGapStart( target, find, 1 ) == 1 );
+    liveIndex = 2;
+    assert( !PCB_MOVE_REVIEW::CheckedGapStart( target, find, std::nullopt ) );
+    liveIndex.reset();
+    assert( !PCB_MOVE_REVIEW::CheckedGapStart( target, find, std::nullopt ) );
 
     const auto rejected = []( const json& finding ){
         try { ReadFabricationLocation( finding, false ); }

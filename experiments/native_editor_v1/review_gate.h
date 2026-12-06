@@ -163,6 +163,18 @@ inline bool IsFootprintTransferRequest( const std::string& request )
     return PcbCommandName( request ) == "review footprints";
 }
 
+struct REPORTED_PAD
+{
+    std::string id, reference, number;
+};
+
+struct REPORTED_PAD_PAIR
+{
+    std::string net;
+    std::array<REPORTED_PAD, 2> pads;
+    std::array<int, 4> bounds;
+};
+
 struct ROUTE_SEGMENT
 {
     std::string uuid, layer;

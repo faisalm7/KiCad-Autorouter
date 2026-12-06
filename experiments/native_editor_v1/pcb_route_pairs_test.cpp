@@ -2,6 +2,79 @@
 #include <widgets/copperpath_pcb_route.h>
 #include <boost/test/unit_test.hpp>
 
+BOOST_AUTO_TEST_CASE( ReportedPadSelectionRequiresAUniqueLivePhysicalEndpoint )
+{
+    using namespace COPPERPATH_NATIVE;
+    using namespace PCB_ROUTE_DETAIL;
+    BOARD board;
+    auto* net = new NETINFO_ITEM( &board, wxS( "VDD" ), 1 );
+    board.Add( net );
+    const auto add = [&]( const wxString& ref, int x ){
+        auto fp = std::make_unique<FOOTPRINT>( &board );
+        fp->SetReference( ref );
+        auto* pad = new PAD( fp.get() );
+        pad->SetNumber( wxS( "1" ) );
+        pad->SetAttribute( PAD_ATTRIB::SMD );
+        pad->SetLayerSet( LSET( { F_Cu } ) );
+        pad->SetSize( PADSTACK::ALL_LAYERS, { 500000, 500000 } );
+        pad->SetPosition( { x * 1000000, 1000000 } );
+        pad->SetNet( net );
+        fp->Add( pad );
+        board.Add( fp.release() );
+        return pad;
+    };
+    auto* j = add( wxS( "J1" ), 1 );
+    auto* r = add( wxS( "R1" ), 4 );
+    REPORTED_PAD_PAIR pair{ "VDD", { REPORTED_PAD{ j->m_Uuid.AsStdString(), "J1", "1" },
+                                     REPORTED_PAD{ r->m_Uuid.AsStdString(), "R1", "1" } },
+                            { 1000000, 1000000, 4000000, 1000000 } };
+    BOOST_REQUIRE( board.BuildConnectivity() );
+    BOOST_CHECK( !ReportedGapStart( board, pair ) ); // Both are leaves. Neither is the unique start.
+    auto* c = add( wxS( "C1" ), 12 );
+    // The trace lands off-centre inside R1 and extends towards C1. The second airwire is at its
+    // far end. R1's pad ID occurs only once, but its physical group has two incident airwires.
+    auto trace = NewTrack( board, *net,
+            { KIID().AsStdString(), "F.Cu", { 4150000, 1000000 }, { 8000000, 1000000 }, 200000 }, F_Cu );
+    const auto traceId = trace->m_Uuid;
+    InsertTrack( board, trace );
+    BOOST_REQUIRE( board.BuildConnectivity() );
+    const auto wires = OpenPairs( board, *net );
+    BOOST_REQUIRE( wires && wires->size() == 2 );
+    BOOST_REQUIRE( std::any_of( wires->begin(), wires->end(), [&]( const GAP& wire ){
+        const GAP_END trackEnd{ traceId, 8000000, 1000000 };
+        return wire.first == trackEnd || wire.second == trackEnd;
+    } ) );
+    BOOST_REQUIRE( ReportedGapStart( board, pair ) == 0u );
+    auto changed = pair;
+    std::swap( changed.pads[0], changed.pads[1] );
+    BOOST_CHECK( ReportedGapStart( board, changed ) == 1u );
+    changed = pair; changed.bounds[0]++;
+    BOOST_CHECK( !ReportedGapStart( board, changed ) );
+    changed = pair; changed.pads[0].id = traceId.AsStdString();
+    BOOST_CHECK( !ReportedGapStart( board, changed ) );
+    changed = pair; changed.pads[0].reference = "j1";
+    BOOST_CHECK( !ReportedGapStart( board, changed ) );
+    changed = pair; changed.pads[0].number = "2";
+    BOOST_CHECK( !ReportedGapStart( board, changed ) );
+    changed = pair; changed.net = "GND";
+    BOOST_CHECK( !ReportedGapStart( board, changed ) );
+    changed = pair; changed.pads[1] = { c->m_Uuid.AsStdString(), "C1", "1" }; changed.bounds[2] = 12000000;
+    BOOST_CHECK( !ReportedGapStart( board, changed ) );  // Both real pads, different pair.
+    j->GetParentFootprint()->SetLocked( true );
+    BOOST_CHECK( !ReportedGapStart( board, pair ) );
+    j->GetParentFootprint()->SetLocked( false );
+    c->GetParentFootprint()->SetReference( wxS( "j1" ) );
+    BOOST_CHECK( !ReportedGapStart( board, pair ) );
+    c->GetParentFootprint()->SetReference( wxS( "C1" ) );
+    j->SetLayerSet( LSET( { B_Cu } ) );
+    BOOST_REQUIRE( board.BuildConnectivity() );
+    BOOST_CHECK( !ReportedGapStart( board, pair ) );
+    j->SetLayerSet( LSET( { F_Cu } ) );
+    add( wxS( "D1" ), -8 );
+    BOOST_REQUIRE( board.BuildConnectivity() );
+    BOOST_CHECK( !ReportedGapStart( board, pair ) ); // Both target groups now have a second airwire.
+}
+
 BOOST_AUTO_TEST_CASE( MultipleAirwiresRequireTheSelectedPadAndItsExactPair )
 {
     using namespace COPPERPATH_NATIVE;

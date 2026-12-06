@@ -337,7 +337,13 @@ struct FABRICATION_LOCATION
 {
     std::array<int, 4> bounds{};
     wxString label, target;
+    std::optional<REPORTED_PAD_PAIR> padPair;
 };
+
+inline std::string ReportedPadName( const REPORTED_PAD& pad )
+{
+    return pad.reference + " pad " + pad.number;
+}
 
 inline FABRICATION_LOCATION ReadFabricationLocation( const nlohmann::json& finding, bool ready )
 {
@@ -393,24 +399,25 @@ inline FABRICATION_LOCATION ReadFabricationLocation( const nlohmann::json& findi
         || net.find_first_not_of( "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./+()~-" ) != net.npos
         || !pads.is_array() || pads.size() != 2 || ( left == right && top == bottom ) )
         throw std::runtime_error( "The review could not identify a pad-to-pad open connection." );
-    std::array<std::string, 2> ids, ends;
+    REPORTED_PAD_PAIR reported{ net, {}, location.bounds };
     for( size_t i = 0; i < pads.size(); ++i )
     {
         const auto& pad = pads.at( i );
-        const auto ref = pad.at( "reference" ).get<std::string>();
-        const auto number = pad.at( "number" ).get<std::string>();
-        ids[i] = pad.at( "uuid" ).get<std::string>();
-        if( !pad.is_object() || pad.size() != 3 || !uuid( ids[i] ) || !identifier( ref, 64 )
+        reported.pads[i] = { pad.at( "uuid" ).get<std::string>(), pad.at( "reference" ).get<std::string>(),
+                             pad.at( "number" ).get<std::string>() };
+        const auto& [id, ref, number] = reported.pads[i];
+        if( !pad.is_object() || pad.size() != 3 || !uuid( id ) || !identifier( ref, 64 )
             || ref.find_first_of( "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz" ) != 0
             || ref.back() < '0' || ref.back() > '9' || !identifier( number, 32 ) || number.find_first_of( "_.+-" ) == 0 )
             throw std::runtime_error( "The open connection has an unidentified PCB pad." );
-        ends[i] = ref + " pad " + number;
     }
-    if( ids[0] == ids[1] || wxString::FromUTF8( ends[0] ).CmpNoCase( wxString::FromUTF8( ends[1] ) ) == 0
-        || label != net + " · " + ends[0] + " ↔ " + ends[1] )
+    const auto first = ReportedPadName( reported.pads[0] ), second = ReportedPadName( reported.pads[1] );
+    if( reported.pads[0].id == reported.pads[1].id || wxString::FromUTF8( first ).CmpNoCase( wxString::FromUTF8( second ) ) == 0
+        || label != net + " · " + first + " ↔ " + second )
         throw std::runtime_error( "The open connection label differs from its two distinct PCB pads." );
     const auto shortNet = net.size() <= 18 ? net : net.substr( 0, 9 ) + "…" + net.substr( net.size() - 6 );
     location.target = wxString::FromUTF8( shortNet ) + wxS( " gap" );
+    location.padPair = std::move( reported );
     return location;
 }
 
@@ -433,6 +440,22 @@ public:
     using FOCUS_FINDING = std::function<bool( const std::array<int, 4>& )>;
     using SELECT_FINDING_REFERENCE = std::function<bool( const std::string& fieldUuid, const std::string& parentUuid )>;
     using SCHEMATIC_PCB_GUIDANCE = std::function<wxString( bool requested )>;
+    using FIND_GAP_START = std::function<std::optional<size_t>( const REPORTED_PAD_PAIR&, std::optional<size_t> )>;
+
+    static std::optional<size_t> CheckedGapStart( const FABRICATION_LOCATION& location, const FIND_GAP_START& find,
+                                                   std::optional<size_t> requested )
+    {
+        if( !location.padPair || !find || ( requested && *requested >= location.padPair->pads.size() ) )
+            return {};
+        try
+        {
+            const auto found = find( *location.padPair, requested );
+            if( found && *found < location.padPair->pads.size() && ( !requested || found == requested ) )
+                return found;
+        }
+        catch( const std::exception& ) {}
+        return {};
+    }
 
     PCB_MOVE_REVIEW( wxWindow& aParent, CAPTURE aCapture, PREVIEW aPreview, APPLY aApply,
                      const wxString& aFieldCommand = wxEmptyString,
@@ -441,7 +464,8 @@ public:
                      CIRCUIT_PREVIEW aCircuitPreview = {}, CIRCUIT_SAVE aCircuitSave = {}, FOCUS_PIN aFocusPin = {},
                      TRANSFER_APPLY aTransferApply = {}, TRANSFER_PREVIEW aTransferPreview = {},
                      FOCUS_FINDING aFocusFinding = {}, bool aProjectFootprints = false,
-                     SELECT_FINDING_REFERENCE aSelectFindingReference = {}, SCHEMATIC_PCB_GUIDANCE aSchematicPcbGuidance = {} ) :
+                     SELECT_FINDING_REFERENCE aSelectFindingReference = {}, SCHEMATIC_PCB_GUIDANCE aSchematicPcbGuidance = {},
+                     FIND_GAP_START aFindGapStart = {} ) :
             wxPanel( &aParent ),
             m_capture( std::move( aCapture ) ),
             m_preview( std::move( aPreview ) ),
@@ -457,6 +481,7 @@ public:
             m_focusFinding( std::move( aFocusFinding ) ),
             m_selectFindingReference( std::move( aSelectFindingReference ) ),
             m_schematicPcbGuidance( std::move( aSchematicPcbGuidance ) ),
+            m_findGapStart( std::move( aFindGapStart ) ),
             m_fieldCommand( aFieldCommand ),
             m_projectFootprints( aProjectFootprints )
     {
@@ -1259,6 +1284,7 @@ private:
         m_fabricationHash.clear();
         m_findingIndex = 0;
         m_displayedFinding.reset();
+        m_displayedGapStart.reset();
         m_gate.Invalidate();
         m_checked.reset();
         m_prepared = nullptr;
@@ -1302,6 +1328,8 @@ private:
             LocateFinding( id );
         else if( action == CONVERSATION_VIEW::SELECT_FINDING_REFERENCE && id == m_turn && m_planVisible && !m_pid )
             SelectFindingReference( id );
+        else if( action == CONVERSATION_VIEW::SELECT_GAP_PAD && id == m_turn && m_planVisible && !m_pid )
+            SelectGapPad( id );
         else if( action == CONVERSATION_VIEW::VERIFY && id == m_appliedTurn )
             VerifyCurrentBoard();
         else if( action == CONVERSATION_VIEW::ROUTE_PLACED && id == m_appliedTurn
@@ -1890,6 +1918,12 @@ private:
         return nlohmann::json::parse( raw );
     }
 
+    bool CanSelectGapPad() const
+    {
+        // The ordinary Auto-route control exists only in a routing-enabled PCB session.
+        return m_findGapStart && m_enabled && m_finish && m_finish->IsEnabled();
+    }
+
     void LocateFinding( CONVERSATION_VIEW::ID turn )
     {
         try
@@ -1905,13 +1939,19 @@ private:
             if( !m_focusFinding( location.bounds ) )
                 throw std::runtime_error( "Copperpath could not frame this finding on the current board." );
             m_findingIndex = ( index + 1 ) % list.size();
+            m_displayedFinding = index;
+            m_displayedGapStart.reset();
             unsigned actions = CONVERSATION_VIEW::LOCATE_FINDING;
             if( ready )
             {
-                m_displayedFinding = index;
                 actions |= CONVERSATION_VIEW::SAVE_OUTPUTS | CONVERSATION_VIEW::DISCARD;
                 if( m_selectFindingReference && finding.contains( "reference_text" ) )
                     actions |= CONVERSATION_VIEW::SELECT_FINDING_REFERENCE;
+            }
+            else if( CanSelectGapPad() )
+            {
+                m_displayedGapStart = CheckedGapStart( location, m_findGapStart, std::nullopt );
+                if( m_displayedGapStart ) actions |= CONVERSATION_VIEW::SELECT_GAP_PAD;
             }
             const auto heading = ready ? wxString::Format( wxS( "PCB finding %zu of %zu" ), index + 1, list.size() ) :
                     location.target + wxString::Format( finding.contains( "pad_pair" ) ? wxS( " · PCB location %zu of %zu" )
@@ -1921,6 +1961,9 @@ private:
                 m_thread->SetActionTip( turn, CONVERSATION_VIEW::LOCATE_FINDING, wxS( "Frame the next recorded PCB finding" ) );
             else
                 m_thread->SetFindingTarget( turn, ReadFabricationLocation( list.at( m_findingIndex ), false ).target );
+            if( m_displayedGapStart )
+                m_thread->SetFindingTarget( turn, wxString::FromUTF8( ReportedPadName( location.padPair->pads.at( *m_displayedGapStart ) ) ),
+                                            CONVERSATION_VIEW::SELECT_GAP_PAD );
             if( actions & CONVERSATION_VIEW::SELECT_FINDING_REFERENCE )
                 m_thread->SetActionTip( turn, CONVERSATION_VIEW::SELECT_FINDING_REFERENCE,
                         wxS( "Select this marking on the canvas to inspect its KiCad properties" ) );
@@ -1932,6 +1975,38 @@ private:
             m_thread->Reply( turn, wxS( "Review the current board" ), wxString::FromUTF8( error.what() ), m_details );
             UpdateComposer();
         }
+    }
+
+    void SelectGapPad( CONVERSATION_VIEW::ID turn )
+    {
+        try
+        {
+            const auto result = CurrentFabrication( turn, m_fabricationHash, m_ticket );
+            if( !CanSelectGapPad() || !m_displayedFinding || !m_displayedGapStart || result.at( "can_save" ).get<bool>()
+                || !result.at( "members" ).is_object() || !result.at( "members" ).empty() )
+                throw std::runtime_error( "Choose Outputs and show a current pad-to-pad gap first." );
+            const auto location = ReadFabricationLocation( result.at( "locations" ).at( *m_displayedFinding ), false );
+            const size_t expected = *m_displayedGapStart;
+            if( !location.padPair || expected >= location.padPair->pads.size() )
+                throw std::runtime_error( "The displayed gap no longer identifies its start pad. Choose Outputs again." );
+            // Changing layer or selection can call back into the pane immediately.
+            ReleaseProposal();
+            m_thread->SetActions( turn, 0 );
+            if( !CheckedGapStart( location, m_findGapStart, expected ) )
+                throw std::runtime_error( "KiCad could not confirm the displayed start pad on F.Cu. Choose Outputs to review the current gap." );
+            const auto& pair = *location.padPair;
+            const auto name = wxString::FromUTF8( ReportedPadName( pair.pads[expected] ) );
+            const auto other = wxString::FromUTF8( ReportedPadName( pair.pads[1 - expected] ) );
+            m_thread->Reply( turn, name + wxS( " selected on F.Cu" ),
+                    wxS( "The " ) + wxString::FromUTF8( pair.net ) + wxS( " gap runs to " ) + other
+                    + wxS( ". Choose Auto-route…, then “One gap on the selected net” to preview a route." ), m_details );
+        }
+        catch( const std::exception& error )
+        {
+            ReleaseProposal();
+            m_thread->Reply( turn, wxS( "Review the current board" ), wxString::FromUTF8( error.what() ), m_details );
+        }
+        UpdateComposer();
     }
 
     void SelectFindingReference( CONVERSATION_VIEW::ID turn )
@@ -2685,6 +2760,7 @@ private:
                 m_fabricationHash = ready || locate ? worker.substr( 8 ) : std::string();
                 m_findingIndex = 0;
                 m_displayedFinding.reset();
+                m_displayedGapStart.reset();
                 m_planVisible = ready || locate;
                 m_thread->Reply( m_turn, ready ? wxS( "Fabrication files for review" ) : wxS( "Resolve before export" ),
                         wxString::FromUTF8( value.at( "summary" ).get<std::string>() ), m_details,
@@ -3788,6 +3864,7 @@ private:
     FOCUS_FINDING       m_focusFinding;
     SELECT_FINDING_REFERENCE m_selectFindingReference;
     SCHEMATIC_PCB_GUIDANCE m_schematicPcbGuidance;
+    FIND_GAP_START      m_findGapStart;
     nlohmann::json      m_transferMechanics = nullptr;
     nlohmann::json      m_lastMechanics = nullptr;
     int                 m_transferIndex = 0, m_transferCount = 0, m_routeChoice = 0;
@@ -3840,6 +3917,7 @@ private:
     long                m_viewerPid = 0;
     size_t              m_findingIndex = 0;
     std::optional<size_t> m_displayedFinding;
+    std::optional<size_t> m_displayedGapStart;
     std::chrono::steady_clock::time_point m_keyExpires{};
     nlohmann::json      m_previous = nullptr, m_prepared = nullptr;
     nlohmann::json      m_netRead = nullptr, m_turnNetRead = nullptr;

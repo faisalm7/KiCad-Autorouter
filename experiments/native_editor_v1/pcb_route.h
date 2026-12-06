@@ -373,6 +373,87 @@ inline std::optional<GAPS> OpenPairs( BOARD& board, NETINFO_ITEM& net, const ROU
     return result;
 }
 
+// Recheck a stock pad-pair finding against the live, unmodified ratsnest. Other ends may be
+// tracks: count them in their actual physical group without converting a track's start to a pad.
+inline std::optional<size_t> ReportedGapStart( BOARD& board, const REPORTED_PAD_PAIR& pair )
+{
+    const auto printable = []( const std::string& s, size_t limit ){
+        return !s.empty() && s.size() <= limit && std::all_of( s.begin(), s.end(),
+                []( unsigned char c ){ return c >= 33 && c <= 126; } );
+    };
+    if( !printable( pair.net, 96 ) || pair.pads[0].id == pair.pads[1].id
+        || std::any_of( pair.bounds.begin(), pair.bounds.end(), []( int n ){ return n < -900000000 || n > 900000000; } )
+        || !board.GetEnabledLayers().test( F_Cu ) || board.Footprints().size() > 64 )
+        return std::nullopt;
+    auto* net = board.FindNet( wxString::FromUTF8( pair.net ) );
+    if( !net || net->GetNetCode() <= 0 || net->GetNetname().ToStdString( wxConvUTF8 ) != pair.net )
+        return std::nullopt;
+    std::array<GAP_END, 2> ends;
+    for( size_t i = 0; i < ends.size(); ++i )
+    {
+        const auto& expected = pair.pads[i];
+        if( expected.id.size() != 36 || !printable( expected.reference, 64 ) || !printable( expected.number, 32 ) )
+            return std::nullopt;
+        const auto ref = wxString::FromUTF8( expected.reference ), number = wxString::FromUTF8( expected.number );
+        FOOTPRINT* owner = nullptr;
+        PAD* pad = nullptr;
+        for( FOOTPRINT* fp : board.Footprints() )
+        {
+            if( fp->GetReference().CmpNoCase( ref ) != 0 ) continue;
+            if( owner || fp->GetReference() != ref ) return std::nullopt;
+            owner = fp;
+            for( PAD* child : fp->Pads() )
+            {
+                if( child->GetNumber().CmpNoCase( number ) != 0 ) continue;
+                if( pad || child->GetNumber() != number ) return std::nullopt;
+                pad = child;
+            }
+        }
+        if( !pad || pad->m_Uuid == niluuid || pad->m_Uuid.AsStdString() != expected.id
+            || pad->GetParentFootprint() != owner || owner->GetBoard() != &board || pad->GetNet() != net
+            || pad->IsLocked() || owner->IsLocked() || pad->GetParentGroup() || owner->GetParentGroup()
+            || pad->GetEditFlags() || owner->GetEditFlags()
+            || ( pad->GetAttribute() != PAD_ATTRIB::SMD && pad->GetAttribute() != PAD_ATTRIB::PTH )
+            || !ActiveOuterContact( board, *pad, F_Cu ) || !pad->FlashLayer( F_Cu ) )
+            return std::nullopt;
+        const auto copper = pad->GetLayerSet() & LSET::AllCuMask();
+        const auto enabled = board.GetEnabledLayers() & LSET::AllCuMask();
+        if( pad->GetAttribute() == PAD_ATTRIB::SMD ? copper.count() != 1 : ( copper & enabled ) != enabled )
+            return std::nullopt;
+        const VECTOR2I xy = pad->GetPosition();
+        ends[i] = { pad->m_Uuid, xy.x, xy.y };
+    }
+    const auto& [idA, xA, yA] = ends[0];
+    const auto& [idB, xB, yB] = ends[1];
+    if( ( xA == xB && yA == yB ) || pair.bounds != std::array<int, 4>{
+            std::min( xA, xB ), std::min( yA, yB ), std::max( xA, xB ), std::max( yA, yB ) } )
+        return std::nullopt;
+    try
+    {
+        const auto groups = PhysicalPartition( board, 64 );
+        const auto wires = OpenPairs( board, *net );
+        const auto exact = std::minmax( ends[0], ends[1] );
+        if( !wires || wires->count( { exact.first, exact.second } ) != 1 )
+            return std::nullopt;
+        const auto& first = groups.terminals.at( pair.pads[0].id );
+        const auto& second = groups.terminals.at( pair.pads[1].id );
+        std::array<size_t, 2> degree{};
+        for( const auto& [a, b] : *wires )
+        {
+            const auto& from = groups.terminals.at( std::get<0>( a ).AsStdString() );
+            const auto& to = groups.terminals.at( std::get<0>( b ).AsStdString() );
+            if( from == to ) return std::nullopt;
+            degree[0] += from == first || to == first;
+            degree[1] += from == second || to == second;
+        }
+        if( ( degree[0] == 1 ) != ( degree[1] == 1 ) )
+            return degree[0] == 1 ? 0 : 1;
+    }
+    catch( const CAPTURE_REFUSAL& ) {}
+    catch( const std::out_of_range& ) {} // An unregistered native endpoint has no verified group.
+    return std::nullopt;
+}
+
 inline std::optional<GAPS> RemainingPairs( BOARD& board, NETINFO_ITEM& net, const ROUTE& route )
 {
     auto remaining = OpenPairs( board, net );
@@ -411,6 +492,98 @@ inline std::optional<GAPS> RemainingPairs( BOARD& board, NETINFO_ITEM& net, cons
     remaining->erase( chosen );
     return remaining;
 }
+}
+
+inline std::optional<size_t> FindReportedGapStart( PCB_EDIT_FRAME& frame, const wxString& document,
+        const REPORTED_PAD_PAIR& pair, std::optional<size_t> requested )
+{
+    using namespace PCB_ROUTE_DETAIL;
+    if( !wxIsMainThread() || frame.IsBeingDeleted() ) return std::nullopt;
+    auto* board = frame.GetBoard();
+    auto* tools = frame.GetToolManager();
+    auto* selector = tools ? tools->GetTool<PCB_SELECTION_TOOL>() : nullptr;
+    auto* canvas = frame.GetCanvas();
+    auto* view = canvas ? canvas->GetView() : nullptr;
+    const auto current = [&]{
+        return !frame.IsBeingDeleted() && board && selector && view && frame.GetBoard() == board
+               && frame.GetToolManager() == tools && tools->GetModel() == board
+               && tools->GetTool<PCB_SELECTION_TOOL>() == selector && frame.GetCanvas() == canvas
+               && canvas->GetView() == view && frame.Prj().AbsolutePath( board->GetFileName() ) == document
+               && frame.CanAcceptApiCommands() && !selector->GetEnteredGroup();
+    };
+    if( !current() || ( tools->GetCurrentTool() && tools->GetCurrentTool() != selector )
+        || selector->GetSelection().IsHover() || selector->GetSelection().Size() > 64 )
+        return std::nullopt;
+    const auto start = ReportedGapStart( *board, pair );
+    if( !start || ( requested && requested != start ) ) return std::nullopt;
+    const KIID padId( pair.pads[*start].id );
+    auto* pad = dynamic_cast<PAD*>( board->GetCachedItemById( padId ) );
+    const auto selectable = [&]{
+        return pad && board->GetCachedItemById( padId ) == pad && selector->GetFilter().pads
+               && board->IsLayerVisible( F_Cu ) && view->IsLayerVisible( F_Cu )
+               && board->IsElementVisible( LAYER_PADS ) && selector->Selectable( pad );
+    };
+    if( !selectable() ) return std::nullopt;
+    if( !requested ) return start;   // Merely showing the offer never selects or switches layers.
+
+    const auto oldLayer = frame.GetActiveLayer();
+    const auto& selection = selector->GetSelection();
+    EDA_ITEMS previous( selection.begin(), selection.end() );
+    std::vector<KIID> ids;
+    for( auto* item : previous )
+    {
+        auto* old = dynamic_cast<BOARD_ITEM*>( item );
+        if( !old || old->GetBoard() != board || board->GetCachedItemById( old->m_Uuid ) != old ) return std::nullopt;
+        ids.push_back( old->m_Uuid );
+    }
+    const auto previousStillIndexed = [&]{
+        for( size_t i = 0; i < ids.size(); ++i )
+            if( board->GetCachedItemById( ids[i] ) != previous[i] ) return false;
+        return true;
+    };
+    const auto onlyPad = [&]{ return selection.Size() == 1 && !selection.IsHover() && selection.Front() == pad; };
+    const auto picked = [&]{
+        return current() && frame.GetActiveLayer() == F_Cu && board->GetCachedItemById( padId ) == pad && onlyPad();
+    };
+    const auto reference = selection.HasReferencePoint() ? std::optional( selection.GetReferencePoint() ) : std::nullopt;
+    wxWeakRef<wxWindow> previousFocus( wxWindow::FindFocus() );
+    bool replacing = false;
+    try
+    {
+        frame.SwitchLayer( F_Cu );
+        if( current() && frame.GetActiveLayer() == F_Cu && selectable() && previousStillIndexed()
+            && selection.Size() == previous.size()
+            && std::all_of( previous.begin(), previous.end(), [&]( EDA_ITEM* item ){ return selection.Contains( item ); } )
+            && ReportedGapStart( *board, pair ) == start )
+        {
+            if( !onlyPad() )
+            {
+                replacing = true;
+                selector->ClearSelection( true );
+                selector->AddItemToSel( pad );  // Normal selection event, leaving the framed viewport in place.
+            }
+            if( picked() )
+            {
+                canvas->SetFocus();
+                if( picked() ) return start;
+            }
+        }
+    }
+    catch( const std::exception& ) {}
+
+    // Restore only in the same editor and only while our temporary selection/layer still owns the view.
+    if( current() && frame.GetActiveLayer() == F_Cu && ( !replacing || selection.Empty() || onlyPad() ) )
+    {
+        frame.SwitchLayer( oldLayer );
+        if( replacing && current() && previousStillIndexed() && ( selection.Empty() || onlyPad() ) )
+        {
+            selector->ClearSelection( !previous.empty() );
+            if( !previous.empty() ) selector->AddItemsToSel( &previous );
+            if( current() && reference ) selector->GetSelection().SetReferencePoint( *reference );
+        }
+        if( current() && previousFocus ) previousFocus->SetFocus();
+    }
+    return std::nullopt;
 }
 
 // A staged snapshot is needed between insertion and BOARD_COMMIT::Push, when KiCad has

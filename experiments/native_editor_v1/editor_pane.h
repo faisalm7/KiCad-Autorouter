@@ -100,7 +100,8 @@ public:
                  PCB_MOVE_REVIEW::CIRCUIT_APPLY aCircuitApply, CIRCUIT_DRAW aCircuitDraw,
                  PCB_MOVE_REVIEW::CIRCUIT_SAVE aCircuitSave, PCB_MOVE_REVIEW::FOCUS_PIN aFocusPin,
                  PCB_MOVE_REVIEW::TRANSFER_APPLY aTransferApply, TRANSFER_DRAW aTransferDraw,
-                 PCB_MOVE_REVIEW::SELECT_FINDING_REFERENCE aSelectFindingReference = {} ) :
+                 PCB_MOVE_REVIEW::SELECT_FINDING_REFERENCE aSelectFindingReference = {},
+                 PCB_MOVE_REVIEW::FIND_GAP_START aFindGapStart = {} ) :
             wxPanel( &aParent, wxID_ANY ),
             m_canvas( aCanvas ),
             m_document( std::move( aDocument ) ),
@@ -234,6 +235,15 @@ public:
         if( aCapture )
         {
             const auto recapture = aCapture;
+            PCB_MOVE_REVIEW::FIND_GAP_START gapStart;
+            if( aFindGapStart )
+                gapStart = [this, find = std::move( aFindGapStart )]( const REPORTED_PAD_PAIR& pair,
+                                                                      std::optional<size_t> requested ){
+                    const auto index = find( pair, requested );
+                    // Make the ordinary Auto-route chooser see the new native selection on this event.
+                    if( requested && index == requested ) ReadSelection();
+                    return index;
+                };
             m_move = new PCB_MOVE_REVIEW( *this, std::move( aCapture ),
                     [this]( const MOVE* aMove ){ return ShowMove( aMove ); }, std::move( aApply ),
                     aFieldCommand, std::move( aSaveCopy ), std::move( aRouteApply ),
@@ -317,7 +327,8 @@ public:
                         FrameLayout( *view, BOX2D( VECTOR2D( box.GetOrigin() ), VECTOR2D( box.GetSize() ) ) );
                         m_canvas.Refresh();
                         return bool( m_proposal );
-                    }, projectFootprints, std::move( aSelectFindingReference ), std::move( pcbGuidance ) );
+                    }, projectFootprints, std::move( aSelectFindingReference ), std::move( pcbGuidance ),
+                    std::move( gapStart ) );
             layout->Add( m_move, 1, wxEXPAND );
         }
         else
@@ -689,7 +700,8 @@ inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas
                     EDITOR_PANE::CIRCUIT_DRAW aCircuitDraw = {}, PCB_MOVE_REVIEW::CIRCUIT_SAVE aCircuitSave = {},
                     PCB_MOVE_REVIEW::FOCUS_PIN aFocusPin = {}, PCB_MOVE_REVIEW::TRANSFER_APPLY aTransferApply = {},
                     EDITOR_PANE::TRANSFER_DRAW aTransferDraw = {},
-                    PCB_MOVE_REVIEW::SELECT_FINDING_REFERENCE aSelectFindingReference = {} )
+                    PCB_MOVE_REVIEW::SELECT_FINDING_REFERENCE aSelectFindingReference = {},
+                    PCB_MOVE_REVIEW::FIND_GAP_START aFindGapStart = {} )
 {
     wxString document;
 
@@ -703,7 +715,7 @@ inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas
                                   std::move( aRouteDraw ), std::move( aCircuitApply ), std::move( aCircuitDraw ),
                                   std::move( aCircuitSave ), std::move( aFocusPin ),
                                   std::move( aTransferApply ), std::move( aTransferDraw ),
-                                  std::move( aSelectFindingReference ) );
+                                  std::move( aSelectFindingReference ), std::move( aFindGapStart ) );
     wxAuiPaneInfo info;
     info.Name( PANE_NAME ).Caption( wxS( "Copperpath" ) ).Right().Layer( 1 )
         .MinSize( aParent.FromDIP( wxSize( 268, 140 ) ) )

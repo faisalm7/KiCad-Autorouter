@@ -32,7 +32,7 @@ public:
                              RECHECK_INDICATOR = 1024, RETRY_CIRCUIT = 2048, LOCATE_PIN = 4096, CHOOSE_PIN = 8192,
                              REVIEW_LIMITS = 16384, CONTINUE_PCB = 32768, NEXT_LAYOUT = 65536,
                              ROUTE_PLACED = 131072, SAVE_OUTPUTS = 262144, LOCATE_FINDING = 524288,
-                             OPEN_GERBVIEW = 1048576, SELECT_FINDING_REFERENCE = 2097152 };
+                             OPEN_GERBVIEW = 1048576, SELECT_FINDING_REFERENCE = 2097152, SELECT_GAP_PAD = 4194304 };
     using HANDLER = std::function<void( ID, ACTION )>;
 
     CONVERSATION_VIEW( wxWindow* aParent, HANDLER aHandler ) :
@@ -245,13 +245,22 @@ public:
         if( auto* button = ActionButton( aId, aAction ) ) button->SetToolTip( aTip );
     }
 
-    void SetFindingTarget( ID aId, const wxString& target )
+    void SetFindingTarget( ID aId, const wxString& target, ACTION action = LOCATE_FINDING )
     {
-        if( auto* button = ActionButton( aId, LOCATE_FINDING ) )
+        if( action != LOCATE_FINDING && action != SELECT_GAP_PAD ) return;
+        if( auto* button = ActionButton( aId, action ) )
         {
             const auto position = Remember();
-            button->SetLabelText( wxS( "Show " ) + target );
-            button->SetToolTip( wxS( "Frame this finding on the PCB and keep the current selection" ) );
+            if( action == SELECT_GAP_PAD )
+            {
+                button->SetLabelText( wxS( "Select " ) + target + wxS( " on F.Cu" ) );
+                button->SetToolTip( wxS( "Activate front copper and select " ) + target + wxS( " on the PCB" ) );
+            }
+            else
+            {
+                button->SetLabelText( wxS( "Show " ) + target );
+                button->SetToolTip( wxS( "Frame this finding on the PCB and keep the current selection" ) );
+            }
             m_turns.back().actionWidth = -1;
             Reflow( position );
         }
@@ -409,12 +418,12 @@ private:
         int      m_width = -1;
     };
 
-    inline static constexpr std::array<ACTION, 22> ACTIONS{
-        APPLY, RETRY_CIRCUIT, REVIEW_LIMITS, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN, CONTINUE_PCB, NEXT_LAYOUT, ROUTE_PLACED, SAVE_OUTPUTS, LOCATE_FINDING, SELECT_FINDING_REFERENCE, OPEN_GERBVIEW };
+    inline static constexpr std::array<ACTION, 23> ACTIONS{
+        APPLY, RETRY_CIRCUIT, REVIEW_LIMITS, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN, CONTINUE_PCB, NEXT_LAYOUT, ROUTE_PLACED, SAVE_OUTPUTS, LOCATE_FINDING, SELECT_FINDING_REFERENCE, SELECT_GAP_PAD, OPEN_GERBVIEW };
     inline static constexpr std::array<const char*, ACTIONS.size()> LABELS{
         "Apply move", "Check circuit locally", "Review my limits…", "Edit request", "Save working copy…", "Discard", "Show in Finder", "Save project copy…",
         "Verify after Undo or Redo", "Review request…", "Show working folder", "Inspect selected net", "Preview circuit again",
-        "Show on schematic", "Choose a connected pin…", "Continue to PCB", "Next layout", "Preview remaining routes", "Save reviewed files…", "Show finding on board", "Select reference text", "View Gerbers and drills" };
+        "Show on schematic", "Choose a connected pin…", "Continue to PCB", "Next layout", "Preview remaining routes", "Save reviewed files…", "Show finding on board", "Select reference text", "Select start pad on F.Cu", "View Gerbers and drills" };
 
     struct TURN
     {
