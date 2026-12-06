@@ -147,11 +147,11 @@ def resistor_value_candidate(snapshot, reading):
     field = selected_field(tree)
     if field[2] != '"' + old + '"':
         raise native_action.SelectionRefusal('The PCB value changed. Compare the selected pad again.')
-    field[2] = '"' + new + '"'
-    candidate = (sexpr.dump(tree) + '\n').encode()
+    new_atom = '"' + new + '"'
+    candidate = sexpr.replace_atom(snapshot.decode(), tree, field, 2, new_atom).encode()
     readback = _tree(candidate)
     value = selected_field(readback)
-    if value[2] != field[2]:
+    if value[2] != new_atom:
         raise native_action.SelectionRefusal('The checked board did not reproduce the requested marking.')
     value[2] = '"' + old + '"'
     if readback != _tree(snapshot):

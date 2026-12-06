@@ -1,0 +1,20 @@
+{
+  "applied": false,
+  "candidate_bytes": 23541,
+  "candidate_lines": 1,
+  "corrected_worker_preserves_other_bytes": true,
+  "detached_kicad_check": true,
+  "edition": "4e93c40b7bba789df1a4284bf4efe98218f7f1ffe70a7c9ddf1fe5a89ace7db6",
+  "engineering_authority": "The second failure occurred before any native authorization or write. Neither this run nor offline replay qualifies apply or Undo.",
+  "interpretation": "The worker serialized the whole detached PCB on one line. The native editor required its own reproduction of the exact candidate. Independent replay preserved source formatting and matched the earlier manual native snapshot apart from track record ordering.",
+  "live_application_offered": false,
+  "model_calls": 0,
+  "original_lines": 1127,
+  "original_preserved": true,
+  "physical_partition_requested": true,
+  "retained_gaps": 4,
+  "retained_tracks": 15,
+  "source_bytes": 26580,
+  "task": "Match the PCB resistor marking to the explicitly adopted saved schematic Value",
+  "view": "F.Fab initially hidden; five display/navigation actions and a fresh comparison preceded the held preview."
+}

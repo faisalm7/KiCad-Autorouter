@@ -22,6 +22,8 @@ The corrected source view waited for KiCad to finish loading. U1C, its pin numbe
 
 The first installed R1 review stopped before approval. Stock KiCad named a track and its touching pad differently in three of the four open connections. Keep the original refusal. Qualify the corrected comparison on this same sensor only when each changed diagnostic has an unambiguous retained contact and independent KiCad graphs agree on every terminal and copper island. Check the visible findings, cancellation, an intervening edit, approval, native Undo/Redo and a separate saved project. The ordinary manual correction remains available. [Installed refusal](evidence/native-checked-resistor-value-held-001.json)
 
+The next installed check passed the detached KiCad findings and held approval because the candidate writer reformatted the entire PCB. Preserve the original bytes outside the selected Value and keep the native equality check. Verify a view-only reveal of the marking with the same comparison, then test the approved field change, cancellation, intervening work, Undo/Redo and separate save. [Preserved refusal](evidence/native-value-preview-format-held-001.json)
+
 The following were the original acceptance steps for the completed indicator and MIDI trials. Their outcomes are recorded below.
 
 1. Carry the existing routed indicator through **Outputs…** in the normal PCB editor. Require stock DRC, refill, parity and ERC, read the Gerber job, drawings, holes and BOM, then save a freshly checked output folder. Demonstrate cancellation, intervening edits and changed-output refusal. Measure actions, waits, warnings and corrections in the installed pane.

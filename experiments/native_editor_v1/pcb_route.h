@@ -5,9 +5,11 @@
 
 #include <connectivity/connectivity_data.h>
 #include <drc/drc_engine.h>
+#include <gal/painter.h>
 #include <ratsnest/ratsnest_data.h>
 #include <teardrop/teardrop_parameters.h>
 #include <tool/actions.h>
+#include <widgets/appearance_controls.h>
 #include <wx/weakref.h>
 #include <cstdint>
 #include <cstdlib>
@@ -618,6 +620,75 @@ inline PCB_FIELD* ResistorValueField( BOARD& board, const PCB_VALUE_CHANGE& chan
     for( const auto* net : board.GetNetInfo() ) countId( net );
     board.RunOnChildren( countId, RECURSE_MODE::RECURSE );
     return fields == 1 ? field : nullptr;
+}
+
+inline bool ShowResistorValue( PCB_EDIT_FRAME& frame, const wxString& document, const PCB_VALUE_CHANGE& change,
+                               bool reveal, const std::function<bool()>& current )
+{
+    if( !wxIsMainThread() || frame.IsBeingDeleted() ) return false;
+    auto* board = frame.GetBoard();
+    auto* controls = frame.GetAppearancePanel();
+    auto* canvas = frame.GetCanvas();
+    auto* view = canvas ? canvas->GetView() : nullptr;
+    auto* tools = frame.GetToolManager();
+    auto* selector = tools ? tools->GetTool<PCB_SELECTION_TOOL>() : nullptr;
+    if( !board || !controls || !view || !selector ) return false;
+    wxWeakRef<PCB_EDIT_FRAME> alive( &frame );
+    const auto same = [&]{
+        return alive && !frame.IsBeingDeleted() && frame.GetBoard() == board && frame.GetCanvas() == canvas
+               && canvas->GetView() == view && frame.GetAppearancePanel() == controls && frame.GetToolManager() == tools
+               && tools->GetTool<PCB_SELECTION_TOOL>() == selector
+               && document.ToStdString( wxConvUTF8 ) + "@" + std::to_string( reinterpret_cast<std::uintptr_t>( board ) ) == change.instance;
+    };
+    const auto eligible = [&]( bool visible ){
+        if( !same() || !SelectedPadFootprintProperties( frame, document, change.padId, change.footprintId, false )
+            || !LoadedPcbRoutePolicyMatches( frame ) || !selector->GetFilter().text || !board->IsLayerEnabled( F_Fab )
+            || board->IsLayerVisible( F_Fab ) != visible || view->IsLayerVisible( F_Fab ) != visible
+            || !view->GetPainter() || !view->GetPainter()->GetSettings() || view->GetPainter()->GetSettings()->GetHighContrast() )
+            return false;
+        for( auto layer : { LAYER_FOOTPRINTS_FR, LAYER_FP_VALUES, LAYER_FP_TEXT } )
+            if( !board->IsElementVisible( layer ) || !view->IsLayerVisible( layer ) ) return false;
+        const auto* field = ResistorValueField( *board, change, change.oldValue );
+        if( !field || !view->HasItem( field ) || !view->IsVisible( field ) ) return false;
+        const auto box = field->ViewBBox();
+        if( !view->GetViewport().Contains( BOX2D( VECTOR2D( box.GetOrigin() ), VECTOR2D( box.GetSize() ) ) ) ) return false;
+        return !visible || ( selector->Selectable( field, true ) && field->ViewGetLOD( F_Fab, view ) < view->GetScale() );
+    };
+    if( reveal && eligible( true ) ) return current && current() && eligible( true );
+    if( !eligible( false ) ) return false;
+    if( !reveal ) return true;
+    if( !current || !current() || !eligible( false ) ) return false;
+
+    auto shown = board->GetVisibleLayers();
+    shown.set( F_Fab );
+    const auto objects = board->GetVisibleElements();
+    const auto active = frame.GetActiveLayer();
+    const auto pad = selector->GetSelection().Front();
+    const auto center = view->GetCenter();
+    const auto scale = view->GetScale();
+    const int undo = frame.GetUndoCommandCount(), redo = frame.GetRedoCommandCount();
+    const auto undoName = frame.GetUndoActionDescription(), redoName = frame.GetRedoActionDescription();
+    const bool dirty = frame.IsContentModified();
+    try
+    {
+        controls->SetLayerVisible( F_Fab, true );
+        canvas->Refresh();
+        if( eligible( true ) && board->GetVisibleLayers() == shown && board->GetVisibleElements() == objects
+            && frame.GetActiveLayer() == active && selector->GetSelection().Front() == pad
+            && view->GetCenter() == center && view->GetScale() == scale && frame.IsContentModified() == dirty
+            && frame.GetUndoCommandCount() == undo && frame.GetRedoCommandCount() == redo
+            && frame.GetUndoActionDescription() == undoName && frame.GetRedoActionDescription() == redoName && current() )
+            return true;
+    }
+    catch( const std::exception& ) {}
+    // Roll back only this operation's bit in the same view. The operator's selection,
+    // other visibility choices and editor history belong to KiCad.
+    if( same() && board->GetVisibleLayers() == shown )
+    {
+        controls->SetLayerVisible( F_Fab, false );
+        canvas->Refresh();
+    }
+    return false;
 }
 
 inline APPLY_RESULT CheckedResistorValue( PCB_EDIT_FRAME& frame, const wxString& document, const PCB_VALUE_CHANGE& change,

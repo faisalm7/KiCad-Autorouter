@@ -698,6 +698,7 @@ public:
     using SCHEMATIC_PCB_GUIDANCE = std::function<wxString( bool requested )>;
     using FIND_GAP_START = std::function<std::optional<size_t>( const REPORTED_PAD_PAIR&, std::optional<size_t> )>;
     using PAD_PROPERTIES = std::function<bool( const std::string& padId, const std::string& footprintId, bool open )>;
+    using SHOW_PAD_VALUE = std::function<bool( const PCB_VALUE_CHANGE&, bool reveal, const std::function<bool()>& current )>;
     using PAD_VALUE = std::function<APPLY_RESULT( const PCB_VALUE_CHANGE&, const CHECKED_PCB*, bool, const std::function<bool()>& )>;
 
     static std::optional<size_t> CheckedGapStart( const FABRICATION_LOCATION& location, const FIND_GAP_START& find,
@@ -724,7 +725,7 @@ public:
                      FOCUS_FINDING aFocusFinding = {}, bool aProjectFootprints = false,
                      SELECT_FINDING_REFERENCE aSelectFindingReference = {}, SCHEMATIC_PCB_GUIDANCE aSchematicPcbGuidance = {},
                      FIND_GAP_START aFindGapStart = {}, PAD_PROPERTIES aPadProperties = {}, bool aProjectSymbols = false,
-                     PAD_VALUE aPadValue = {} ) :
+                     PAD_VALUE aPadValue = {}, SHOW_PAD_VALUE aShowValue = {} ) :
             wxPanel( &aParent ),
             m_capture( std::move( aCapture ) ),
             m_preview( std::move( aPreview ) ),
@@ -743,6 +744,7 @@ public:
             m_findGapStart( std::move( aFindGapStart ) ),
             m_padProperties( std::move( aPadProperties ) ),
             m_padValue( std::move( aPadValue ) ),
+            m_showValue( std::move( aShowValue ) ),
             m_fieldCommand( aFieldCommand ),
             m_projectFootprints( aProjectFootprints ),
             m_projectSymbols( aProjectFootprints && aProjectSymbols )
@@ -1710,6 +1712,8 @@ private:
                 OpenPadSheet( id );
             else if( action == CONVERSATION_VIEW::PAD_PROPERTIES && !m_projectFootprints && !m_planVisible && !m_inPadProperties )
                 ReviewPadValue( id );
+            else if( action == CONVERSATION_VIEW::SHOW_PCB_VALUE && !m_projectFootprints && !m_planVisible && !m_inPadProperties )
+                ShowBoardValue( id );
             else if( action == CONVERSATION_VIEW::REVIEW_PCB_VALUE && !m_projectFootprints && !m_planVisible && !m_inPadProperties )
                 StartValueReview( id );
             else if( ( action == CONVERSATION_VIEW::APPLY_PCB_VALUE || action == CONVERSATION_VIEW::CANCEL_PCB_VALUE )
@@ -3441,18 +3445,23 @@ private:
         return true;
     }
 
-    unsigned PadReadingActions() const
+    CONVERSATION_VIEW::ACTION_MASK PadReadingActions() const
     {
         if( !m_padReading || m_padReading->turn != m_turn || m_padReading->job.empty() ) return 0;
         if( m_projectFootprints )
             return m_projectSymbols && !m_padHandoffTurn ? CONVERSATION_VIEW::OPEN_PROJECT_SHEET : 0u;
-        unsigned actions = m_padHandoffTurn ? 0u : CONVERSATION_VIEW::OPEN_PAD_SHEET;
+        CONVERSATION_VIEW::ACTION_MASK actions = m_padHandoffTurn ? 0u : CONVERSATION_VIEW::OPEN_PAD_SHEET;
         if( m_padReading->text.onlyValueDiffers && m_padProperties
             && m_padProperties( m_padReading->identity.at( "target" ).get<std::string>(), m_padReading->footprint, false ) )
             actions |= CONVERSATION_VIEW::PAD_PROPERTIES;
-        if( m_padValue && !m_padHandoffTurn && m_padReading->text.valueChange && m_valueReviewTurn != m_turn
-            && m_padValue( *m_padReading->text.valueChange, nullptr, false, {} ) == APPLY_RESULT::VERIFIED )
-            actions |= CONVERSATION_VIEW::REVIEW_PCB_VALUE;
+        if( m_padValue && !m_padHandoffTurn && m_padReading->text.valueChange && m_valueReviewTurn != m_turn )
+        {
+            const auto& change = *m_padReading->text.valueChange;
+            if( m_padValue( change, nullptr, false, {} ) == APPLY_RESULT::VERIFIED )
+                actions |= CONVERSATION_VIEW::REVIEW_PCB_VALUE;
+            else if( m_showValue && m_showValue( change, false, {} ) )
+                actions |= CONVERSATION_VIEW::SHOW_PCB_VALUE;
+        }
         return actions;
     }
 
@@ -3573,6 +3582,50 @@ private:
         return { ValueFile( native / "source" / "inputs" / board, change.sourceHash, 512 * 1024 ),
                  ValueFile( native / "candidate" / "inputs" / board, proof.at( "candidate_sha256" ).get<std::string>(), 512 * 1024 ),
                  {}, {}, proof.at( "verify_physical_partition" ).get<bool>() };
+    }
+
+    void ReplyToPadReading( const wxString& note = {} )
+    {
+        const auto& reading = m_padReading->text;
+        const auto actions = PadReadingActions();
+        wxString body = reading.body;
+        if( actions & CONVERSATION_VIEW::SHOW_PCB_VALUE )
+            body += wxS( "\nThe front fabrication layer (F.Fab) is hidden." );
+        else if( reading.valueChange && !( actions & CONVERSATION_VIEW::REVIEW_PCB_VALUE ) )
+            body += wxS( "\nTo review this value, show F.Fab and footprint values in Appearance, enable text selection, "
+                         "and compare the pad again. You can also inspect Footprint Properties." );
+        if( !note.empty() ) body += wxS( "\n" ) + note;
+        m_thread->Reply( m_turn, reading.heading, body, reading.details, actions );
+    }
+
+    void ShowBoardValue( CONVERSATION_VIEW::ID id )
+    {
+        if( !m_showValue || !m_padReading || m_padReading->turn != id || !m_padReading->text.valueChange ) return;
+        wxWeakRef<PCB_MOVE_REVIEW> alive( this );
+        const auto change = *m_padReading->text.valueChange;
+        const auto hash = m_padReading->hash;
+        const auto current = [&]{
+            if( !alive || m_turn != id || !m_padReading || m_padReading->turn != id || m_padReading->hash != hash
+                || m_valueReviewTurn == id || m_padHandoffTurn || m_pid || m_inPadProperties || m_planVisible ) return false;
+            const auto receipt = CurrentPadReceipt();
+            ValueInputs( m_padReading->job, receipt, change, m_padReading->identity, PCB_PAD_COMPARISON );
+            return true;
+        };
+        try
+        {
+            const auto show = m_showValue;
+            const bool shown = show( change, true, current );
+            if( !alive || m_turn != id ) return;
+            if( !shown && !current() ) throw CAPTURE_REFUSAL( "The checked marking changed." );
+            ReplyToPadReading( shown ? wxString::FromUTF8( change.reference + "’s " + change.oldValue + " marking is visible on F.Fab." )
+                                     : wxString( wxS( "KiCad could not reveal the marking in the current view." ) ) );
+        }
+        catch( const std::exception& )
+        {
+            if( !alive || m_turn != id ) return;
+            RetirePadReading();
+            ShowEntryNotice( wxS( "The selected pad, its display controls or its saved evidence changed. Compare the current pad again." ) );
+        }
     }
 
     void StartValueReview( CONVERSATION_VIEW::ID id )
@@ -4317,6 +4370,7 @@ private:
             m_nextPadCheck = std::chrono::steady_clock::now() + std::chrono::seconds( 3 );
             if( reviewValue )
             {
+                wxString guidance = wxS( "The checked PCB findings could not be read. Compare the current pad and review the findings again." );
                 try
                 {
                     const auto& findings = value.at( "value_findings" );
@@ -4337,7 +4391,9 @@ private:
                         if( ( n < 32 && n != '\n' ) || ( n >= 0x7f && n <= 0x9f ) || ( n >= 0x2028 && n <= 0x202e )
                             || ( n >= 0x2066 && n <= 0x2069 ) ) throw CAPTURE_REFUSAL( "Invalid PCB findings." );
                     }
+                    guidance = wxS( "The saved comparison or its preview files changed. Compare the current pad again." );
                     const auto checked = CurrentValuePreview( *m_expectedValue );
+                    guidance = wxS( "KiCad could not reproduce this value as the only change on the current PCB. Inspect the component in Footprint Properties." );
                     if( m_padValue( *m_expectedValue, &checked, false, {} ) != APPLY_RESULT::VERIFIED )
                         throw CAPTURE_REFUSAL( "KiCad could not reproduce the checked value on the current board." );
                     const auto& comparison = value.at( "pad_comparison" );
@@ -4356,17 +4412,13 @@ private:
                 {
                     RetirePadReading();
                     m_thread->Reply( m_turn, wxS( "PCB value change unavailable" ),
-                            wxS( "KiCad could not verify this selected footprint, its visible F.Fab Value, or the current checked files. Compare the pad again." ),
+                            guidance,
                             reading.details, 0 );
                 }
                 UpdateComposer();
                 return;
             }
-            const unsigned actions = PadReadingActions();
-            if( reading.valueChange && !( actions & CONVERSATION_VIEW::REVIEW_PCB_VALUE ) )
-                m_padReading->text.body += wxS( "\nTo review this value, show F.Fab and footprint values in Appearance, enable text selection, "
-                                                "and compare the pad again. You can also inspect Footprint Properties." );
-            m_thread->Reply( m_turn, reading.heading, m_padReading->text.body, reading.details, actions );
+            ReplyToPadReading();
             UpdateComposer();
             return;
         }
@@ -4818,6 +4870,7 @@ private:
     FIND_GAP_START      m_findGapStart;
     PAD_PROPERTIES      m_padProperties;
     PAD_VALUE           m_padValue;
+    SHOW_PAD_VALUE      m_showValue;
     nlohmann::json      m_transferMechanics = nullptr;
     nlohmann::json      m_lastMechanics = nullptr;
     int                 m_transferIndex = 0, m_transferCount = 0, m_routeChoice = 0;

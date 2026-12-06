@@ -27,7 +27,8 @@ class CONVERSATION_VIEW : public wxScrolledWindow
 {
 public:
     using ID = std::uint64_t;
-    enum ACTION : unsigned { APPLY = 1, DISCARD = 2, VERIFY = 4, SAVE = 8, REVISE = 16, CONSENT = 32,
+    using ACTION_MASK = std::uint64_t;
+    enum ACTION : ACTION_MASK { APPLY = 1, DISCARD = 2, VERIFY = 4, SAVE = 8, REVISE = 16, CONSENT = 32,
                              REVEAL = 64, SHOW_COPY = 128, WORKING_COPY = 256, READ_NET = 512,
                              RECHECK_INDICATOR = 1024, RETRY_CIRCUIT = 2048, LOCATE_PIN = 4096, CHOOSE_PIN = 8192,
                              REVIEW_LIMITS = 16384, CONTINUE_PCB = 32768, NEXT_LAYOUT = 65536,
@@ -35,7 +36,8 @@ public:
                              OPEN_GERBVIEW = 1048576, SELECT_FINDING_REFERENCE = 2097152, SELECT_GAP_PAD = 4194304,
                              COMPARE_PAD = 8388608, OPEN_PAD_SHEET = 16777216, PAD_PROPERTIES = 33554432,
                              OPEN_POWER_SYMBOL = 67108864, CHECK_CURRENT_PCB = 134217728, OPEN_PROJECT_SHEET = 268435456,
-                             REVIEW_PCB_VALUE = 536870912, APPLY_PCB_VALUE = 1073741824, CANCEL_PCB_VALUE = 2147483648u };
+                             REVIEW_PCB_VALUE = 536870912, APPLY_PCB_VALUE = 1073741824, CANCEL_PCB_VALUE = 2147483648u,
+                             SHOW_PCB_VALUE = ACTION_MASK{ 1 } << 32 };
     using HANDLER = std::function<void( ID, ACTION )>;
 
     CONVERSATION_VIEW( wxWindow* aParent, HANDLER aHandler ) :
@@ -148,7 +150,7 @@ public:
     }
 
     void Reply( ID aId, const wxString& aHeading, const wxString& aBody,
-                const wxString& aFindings = {}, unsigned aActions = 0 )
+                const wxString& aFindings = {}, ACTION_MASK aActions = 0 )
     {
         if( !aId || aId > m_turns.size() )
             return;
@@ -221,12 +223,12 @@ public:
         const auto position = Remember();
         auto& turn = m_turns[aId - 1];
         turn.heading->Text( aHeading );
-        ShowActions( turn, turn.mask & ~( LOCATE_PIN | CHOOSE_PIN | COMPARE_PAD | OPEN_PAD_SHEET | OPEN_PROJECT_SHEET | PAD_PROPERTIES | REVIEW_PCB_VALUE | APPLY_PCB_VALUE | CANCEL_PCB_VALUE ) );
+        ShowActions( turn, turn.mask & ~( LOCATE_PIN | CHOOSE_PIN | COMPARE_PAD | OPEN_PAD_SHEET | OPEN_PROJECT_SHEET | PAD_PROPERTIES | REVIEW_PCB_VALUE | APPLY_PCB_VALUE | CANCEL_PCB_VALUE | SHOW_PCB_VALUE ) );
         turn.box->InvalidateBestSize();
         Reflow( position );
     }
 
-    void SetActions( ID aId, unsigned aActions, const wxString& aHeading = {} )
+    void SetActions( ID aId, ACTION_MASK aActions, const wxString& aHeading = {} )
     {
         if( aId && aId == m_turns.size() && ( m_turns.back().mask != aActions || !aHeading.empty() ) )
         {
@@ -436,12 +438,12 @@ private:
         int      m_width = -1;
     };
 
-    inline static constexpr std::array<ACTION, 32> ACTIONS{
-        APPLY, RETRY_CIRCUIT, REVIEW_LIMITS, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN, CONTINUE_PCB, NEXT_LAYOUT, ROUTE_PLACED, SAVE_OUTPUTS, LOCATE_FINDING, SELECT_FINDING_REFERENCE, SELECT_GAP_PAD, OPEN_GERBVIEW, COMPARE_PAD, OPEN_PAD_SHEET, PAD_PROPERTIES, OPEN_POWER_SYMBOL, CHECK_CURRENT_PCB, OPEN_PROJECT_SHEET, REVIEW_PCB_VALUE, APPLY_PCB_VALUE, CANCEL_PCB_VALUE };
+    inline static constexpr std::array<ACTION, 33> ACTIONS{
+        APPLY, RETRY_CIRCUIT, REVIEW_LIMITS, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN, CONTINUE_PCB, NEXT_LAYOUT, ROUTE_PLACED, SAVE_OUTPUTS, LOCATE_FINDING, SELECT_FINDING_REFERENCE, SELECT_GAP_PAD, OPEN_GERBVIEW, COMPARE_PAD, OPEN_PAD_SHEET, PAD_PROPERTIES, OPEN_POWER_SYMBOL, CHECK_CURRENT_PCB, OPEN_PROJECT_SHEET, SHOW_PCB_VALUE, REVIEW_PCB_VALUE, APPLY_PCB_VALUE, CANCEL_PCB_VALUE };
     inline static constexpr std::array<const char*, ACTIONS.size()> LABELS{
         "Apply move", "Check circuit locally", "Review my limits…", "Edit request", "Save working copy…", "Discard", "Show in Finder", "Save project copy…",
         "Verify after Undo or Redo", "Review request…", "Show working folder", "Inspect selected net", "Preview circuit again",
-        "Show on schematic", "Choose a connected pin…", "Continue to PCB", "Next layout", "Preview remaining routes", "Save reviewed files…", "Show finding on board", "Select reference text", "Select start pad on F.Cu", "View Gerbers and drills", "Compare with schematic", "Show on saved schematic", "Footprint Properties…", "Show power symbol…", "Check current PCB", "Open saved schematic", "Review PCB value…", "Apply PCB value…", "Cancel value change" };
+        "Show on schematic", "Choose a connected pin…", "Continue to PCB", "Next layout", "Preview remaining routes", "Save reviewed files…", "Show finding on board", "Select reference text", "Select start pad on F.Cu", "View Gerbers and drills", "Compare with schematic", "Show on saved schematic", "Footprint Properties…", "Show power symbol…", "Check current PCB", "Open saved schematic", "Show value on board", "Review PCB value…", "Apply PCB value…", "Cancel value change" };
 
     struct TURN
     {
@@ -457,7 +459,7 @@ private:
         wxBoxSizer*              actions = nullptr;
         wxString                 applyLabel;
         std::array<wxButton*, ACTIONS.size()> buttons{};
-        unsigned                 mask = 0;
+        ACTION_MASK              mask = 0;
         int                      actionWidth = -1;
     };
 
@@ -501,7 +503,7 @@ private:
                     tint( background.Green(), accent.Green() ), tint( background.Blue(), accent.Blue() ) ) );
     }
 
-    void ShowActions( TURN& aTurn, unsigned aMask )
+    void ShowActions( TURN& aTurn, ACTION_MASK aMask )
     {
         if( aTurn.mask == aMask )
             return;

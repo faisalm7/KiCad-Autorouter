@@ -200,6 +200,15 @@ class SavedResistorValue(unittest.TestCase):
         transfer.qualify_resistor_value(result, board, observations, source, source_name)
         return ordinary, result
 
+    def test_value_candidate_keeps_native_layout_comments_and_other_identical_markings(self):
+        from experiments.native_editor_v1.pcb_label_action import resistor_value_candidate
+        _, reading = self.read()
+        raw = self.body.replace('(attr smd)', '; standalone comment "5K1"\n\t(attr smd)').replace(
+            '(attr smd)', '(attr smd) (property "Other" "5K1")')
+        candidate = resistor_value_candidate(raw.encode(), reading)
+        self.assertEqual(candidate, raw.replace('(property "Value" "5K1"', '(property "Value" "4K7"').encode())
+        self.assertEqual(candidate.count(b'\n'), raw.count('\n'))
+
     def test_both_selected_pads_identify_one_visible_field_and_keep_the_original_reading(self):
         expected = dict(library_id='Device:R', field_id=self.field,
                         pads=[dict(number='1',id=self.first,net='VDD'),dict(number='2',id=self.second,net='/SIG')])

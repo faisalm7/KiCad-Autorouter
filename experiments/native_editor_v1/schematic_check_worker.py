@@ -158,14 +158,6 @@ def saved_project(directory):
     return files
 
 
-def _atoms(node):
-    for index, item in enumerate(node):
-        if type(item) is list:
-            yield from _atoms(item)
-        else:
-            yield node, index, item
-
-
 def plan(before, request_raw):
     request = json.loads(request_raw, object_pairs_hook=provenance._strict_object)
     identity = dict(project=field.PROJECT, sheet_uuid=field.SHEET_UUID, sheet_path=field.SHEET_PATH,
@@ -219,18 +211,9 @@ def plan(before, request_raw):
 
     # Locate the atom through the parsed object, so quoted text, nested library fields and
     # repeated coordinates cannot redirect the edit. Retain every other byte from Eeschema.
-    matches = (m for m in sexpr.TOKEN.finditer(text) if not m[0].isspace()
-               and not m[0].startswith(';') and m[0] not in ('(', ')'))
-    for (parent, index, atom), token in zip(_atoms(tree), matches, strict=True):
-        if atom != token[0]:
-            raise ValueError('Schematic atom positions differ from the parsed capture.')
-        if parent is at and index == 1:
-            integer, fraction = divmod(target[0], field.IU_PER_MM)
-            coordinate = f'{integer}.{fraction:04d}'.rstrip('0').rstrip('.')
-            candidate = (text[:token.start()] + coordinate + text[token.end():]).encode('utf-8')
-            break
-    else:
-        raise ValueError('Could not locate the native reference coordinate.')
+    integer, fraction = divmod(target[0], field.IU_PER_MM)
+    coordinate = f'{integer}.{fraction:04d}'.rstrip('0').rstrip('.')
+    candidate = sexpr.replace_atom(text, tree, at, 1, coordinate).encode('utf-8')
     if len(candidate) > SHEET_LIMIT:
         raise ValueError('The candidate exceeds the schematic handoff limit.')
     exact = field.verify_reference_move(before, candidate, expected_before_sha256=request['snapshot_sha256'],

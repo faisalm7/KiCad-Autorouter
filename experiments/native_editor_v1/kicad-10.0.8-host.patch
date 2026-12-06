@@ -10,7 +10,7 @@
  #include <tools/pcb_picker_tool.h>
  #include <tools/pcb_point_editor.h>
  #include <tools/edit_tool.h>
-@@ -411,7 +414,145 @@
+@@ -411,7 +414,150 @@
                        .DestroyOnClose( false )
                        .CloseButton( true ) );
 
@@ -54,6 +54,7 @@
 +    COPPERPATH_NATIVE::PCB_MOVE_REVIEW::FIND_GAP_START findGapStart;
 +    COPPERPATH_NATIVE::PCB_MOVE_REVIEW::PAD_PROPERTIES padProperties;
 +    COPPERPATH_NATIVE::PCB_MOVE_REVIEW::PAD_VALUE padValue;
++    COPPERPATH_NATIVE::PCB_MOVE_REVIEW::SHOW_PAD_VALUE showValue;
 +    if( COPPERPATH_NATIVE::IsPcbReferenceTask() && !preparedBoard.IsEmpty() )
 +    {
 +        if( applyCopperpathRoute )
@@ -72,6 +73,10 @@
 +                    const COPPERPATH_NATIVE::CHECKED_PCB* checked, bool apply, const std::function<bool()>& current ){
 +                return m_boardSetupDlg ? COPPERPATH_NATIVE::APPLY_RESULT::REFUSED
 +                        : COPPERPATH_NATIVE::CheckedResistorValue( *this, preparedBoard, change, checked, apply, current );
++            };
++            showValue = [this, preparedBoard]( const COPPERPATH_NATIVE::PCB_VALUE_CHANGE& change,
++                    bool reveal, const std::function<bool()>& current ){
++                return !m_boardSetupDlg && COPPERPATH_NATIVE::ShowResistorValue( *this, preparedBoard, change, reveal, current );
 +            };
 +        }
 +        selectFindingReference = [this, preparedBoard]( const std::string& fieldUuid, const std::string& parentUuid ){
@@ -149,14 +154,14 @@
 +            return COPPERPATH_NATIVE::DrawPcbRoute( view, route, checked, this );
 +        }, {}, {}, {}, {}, {},
 +        std::move( applyCopperpathFootprints ), COPPERPATH_NATIVE::DrawPcbFootprintTransfer,
-+        std::move( selectFindingReference ), std::move( findGapStart ), std::move( padProperties ), std::move( padValue ) );
++        std::move( selectFindingReference ), std::move( findGapStart ), std::move( padProperties ), std::move( padValue ), std::move( showValue ) );
 +
      RestoreAuiLayout();
 +    COPPERPATH_NATIVE::ShowNewConversation( m_auimgr, m_perspective );
 
      m_auimgr.GetPane( "LayersManager" ).Show( m_ShowLayerManagerTools );
      m_auimgr.GetPane( "SelectionFilter" ).Show( m_ShowLayerManagerTools );
-@@ -777,6 +918,8 @@
+@@ -777,6 +923,8 @@
 
  PCB_EDIT_FRAME::~PCB_EDIT_FRAME()
  {
@@ -165,7 +170,7 @@
      // Always ensure that we are unregistered even in a close without graceful doCloseWindow()
      if( GetBoard() )
          Kiway().LocalHistory().UnregisterSaver( GetBoard() );
-@@ -822,6 +965,8 @@
+@@ -822,6 +970,8 @@
  void PCB_EDIT_FRAME::SetBoard( BOARD* aBoard, bool aBuildConnectivity,
                                 PROGRESS_REPORTER* aReporter )
  {
@@ -174,7 +179,7 @@
      if( m_pcb )
          m_pcb->ClearProject();
 
-@@ -1408,6 +1553,9 @@
+@@ -1408,6 +1558,9 @@
 
  bool PCB_EDIT_FRAME::canCloseWindow( wxCloseEvent& aEvent )
  {
@@ -184,7 +189,7 @@
      // Shutdown blocks must be determined and vetoed as early as possible
      if( KIPLATFORM::APP::SupportsShutdownBlockReason() && aEvent.GetId() == wxEVT_QUERY_END_SESSION
              && IsContentModified() )
-@@ -1490,6 +1638,8 @@
+@@ -1490,6 +1643,8 @@
 
  void PCB_EDIT_FRAME::doCloseWindow()
  {
@@ -193,7 +198,7 @@
      // Unregister the autosave saver before any cleanup that might invalidate the board
      if( GetBoard() )
          Kiway().LocalHistory().UnregisterSaver( GetBoard() );
-@@ -1601,6 +1751,8 @@
+@@ -1601,6 +1756,8 @@
 
  void PCB_EDIT_FRAME::ActivateGalCanvas()
  {
@@ -202,7 +207,7 @@
      PCB_BASE_EDIT_FRAME::ActivateGalCanvas();
      GetCanvas()->UpdateColors();
      GetCanvas()->Refresh();
-@@ -1638,6 +1790,8 @@
+@@ -1638,6 +1795,8 @@
      // QuasiModal required for Scintilla auto-complete
      if( dlg.ShowQuasiModal() == wxID_OK )
      {
@@ -211,7 +216,7 @@
          // Note: We must synchronise time domain properties before nets and classes, otherwise the updates
          // called by the board listener events are using stale data
          GetBoard()->SynchronizeTuningProfileProperties();
-@@ -1922,7 +2076,8 @@
+@@ -1922,7 +2081,8 @@
      {
          // Silently replace references whose filename uniquely identifies a
          // STEP sibling.  Leaves ambiguous cases for the infobar below.
@@ -221,7 +226,7 @@
 
          const int unresolved = DIALOG_MIGRATE_3D_MODELS::CountUnresolvedWrlReferences( this );
 
-@@ -1935,6 +2090,11 @@
+@@ -1935,6 +2095,11 @@
                                                         unresolved ),
                                               unresolved );
 
@@ -233,7 +238,7 @@
              wxHyperlinkCtrl* link = new wxHyperlinkCtrl( m_loadNoticeInfoBar, wxID_ANY,
                                                           _( "Show options" ), wxEmptyString );
 
-@@ -1964,8 +2124,12 @@
+@@ -1964,8 +2129,12 @@
      {
          m_infoBar->RemoveAllButtons();
          m_infoBar->AddCloseButton();
@@ -248,7 +253,7 @@
      }
 
      ReCreateLayerBox();
-@@ -2087,7 +2251,8 @@
+@@ -2087,7 +2256,8 @@
 
  void PCB_EDIT_FRAME::OnModify()
  {
@@ -257,7 +262,7 @@
      Kiway().LocalHistory().NoteFileChange( GetBoard()->GetFileName() );
      m_ZoneFillsDirty = true;
 
-@@ -2104,6 +2269,8 @@
+@@ -2104,6 +2274,8 @@
 
  void PCB_EDIT_FRAME::HardRedraw()
  {

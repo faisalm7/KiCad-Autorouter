@@ -137,6 +137,32 @@ def read(path):
         raise ValueError('board exceeds 32 MiB limit')
     return parse(p.read_text())
 
+def replace_atom(text, tree, parent, index, replacement):
+    """Replace one parsed atom in its original text, preserving all surrounding bytes."""
+    def atoms(node):
+        for i, item in enumerate(node):
+            if isinstance(item, list):
+                yield from atoms(item)
+            else:
+                yield node, i, item
+
+    if (not TOKEN.fullmatch(replacement) or replacement.isspace()
+            or replacement in ('(', ')') or replacement.startswith(';')):
+        raise ValueError('A single replacement atom is required.')
+    tokens = (m for m in TOKEN.finditer(text) if not m[0].isspace()
+              and not m[0].startswith(';') and m[0] not in ('(', ')'))
+    span = None
+    for (owner, offset, value), token in zip(atoms(tree), tokens, strict=True):
+        if value != token[0]:
+            raise ValueError('The source no longer matches its parsed atoms.')
+        if owner is parent and offset == index:
+            span = token.span()
+    if span is None:
+        raise ValueError('The requested atom does not belong to this document.')
+    start, end = span
+    return text[:start] + replacement + text[end:]
+
+
 def dump(node):
     if isinstance(node, str):
         return node
