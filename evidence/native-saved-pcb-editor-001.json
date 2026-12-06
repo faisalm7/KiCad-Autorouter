@@ -1,0 +1,30 @@
+{
+  "source": "90719a14d282581404598923d000bac238569411",
+  "edition": "2954cc763d266f38a35789cd7692fe15b7e7a6ac51c613b4ac6cde224a9e3f3c",
+  "scope": "Normal Copperpath.app on the prepared Apple silicon Mac. Ordinary PCB session, one directly opened saved copy.",
+  "input": "Previously routed DS18B20 sensor, 47 tracks and zero unrouted connections. Both inherited schematic power errors remain.",
+  "interaction": [
+    "Keep an unsent note and an unrelated PCB title edit in the original session.",
+    "File > Save a Copy, choose a destination and save.",
+    "Choose Open saved PCB in Copperpath in the confirmation."
+  ],
+  "observed": {
+    "click_to_observed_editor_seconds": 3.76,
+    "measurement": "Includes acquiring the child, fitting the canvas and capturing the window.",
+    "distinct_editors": true,
+    "original_draft_retained": true,
+    "original_files_preserved": true,
+    "fresh_editor_had_no_engineering_request": true,
+    "saved_pcb_sha256": "626534728350da322f4a769b70e582aa7450e6da1e2df7c6860f86247035d814",
+    "displayed_tracks": 47,
+    "displayed_unrouted": 0,
+    "changed_copy": "Adding a file to a disposable saved copy after the save dialog was shown refused handoff before launching a child.",
+    "engineering_corrections": 0,
+    "model_requests": 0
+  },
+  "limits": [
+    "The confirmation offers this action for an ordinary primary PCB session. A child cannot chain another direct open.",
+    "The new editor has its own draft and undo history. This check did not run another route.",
+    "The reopened editor still suggested routing on a connected board. Both windows used the same board name."
+  ]
+}

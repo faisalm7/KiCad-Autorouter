@@ -2,7 +2,9 @@
 
 ## Current delivery milestone
 
-On the same saved sensor, the normal editor closed all three outstanding GND/VDD connections with 23 front-layer segments while preserving the 24 existing tracks. The updated search spends unused budget on a different corridor when a first route blocks another net. Native Undo and Redo, independent saved-board connectivity and the fabrication hold for both original power errors were observed. [Installed delivery and comparison](evidence/native-sensor-path-choice-001.json) Next, verify how an operator can continue in a separately saved PCB directly from the native save flow while keeping the original session and unsent draft intact.
+The installed saved-copy handoff is complete. Next, distinguish the saved PCB from its source in the pane and give useful opening guidance on a fully connected board. Verify the copy and original at laptop size. [Installed saved-copy handoff](evidence/native-saved-pcb-editor-001.json)
+
+On the same saved sensor, the normal editor closed all three outstanding GND/VDD connections with 23 front-layer segments while preserving the 24 existing tracks. The updated search spends unused budget on a different corridor when a first route blocks another net. Native Undo and Redo, independent saved-board connectivity and the fabrication hold for both original power errors were observed. [Installed delivery and comparison](evidence/native-sensor-path-choice-001.json)
 
 The installed selected-net workflow joined J1.2, R1.2 and U1.2 on the sensor. The subsequent front-layer attempt connected VDD, preserved the 24 starting tracks and left J1.3 disconnected from GND. Determine what prevents a path to the existing GND group before another search. [Partial supply delivery](evidence/native-sensor-remaining-supply-001.json) [Selected-net delivery](evidence/native-selected-scope-delivery-001.json)
 

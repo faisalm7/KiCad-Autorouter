@@ -1,5 +1,7 @@
 # Current state
 
+**Continue in a saved PCB.** The ordinary save confirmation opened the verified project in a second Copperpath editor in 3.76 seconds. The original kept its draft and unrelated title change. Adding a file after save refused the handoff. [Installed saved-copy handoff](evidence/native-saved-pcb-editor-001.json)
+
 On the same saved sensor, the normal editor closed all three outstanding GND/VDD connections with 23 front-layer segments while preserving the 24 existing tracks. The updated search spends unused budget on a different corridor when a first route blocks another net. Native Undo and Redo, independent saved-board connectivity and the fabrication hold for both original power errors were observed. [Installed delivery and comparison](evidence/native-sensor-path-choice-001.json)
 
 **Saved sensor progress.** The native editor connected both remaining VDD gaps on the first declared whole-board attempt. The separate copy now has 34 tracks and one open GND connection. Stock KiCad confirmed that /SIG stayed connected and that J1.3 is still separate from C1.2 and U1.1. Both power-pin ERC errors remain. [Partial output and readback](evidence/native-sensor-remaining-supply-001.json)

@@ -4,6 +4,8 @@ To connect the remaining pads of one net, select a pad on that net and choose **
 
 ## Open a design
 
+After **File → Save a Copy…**, choose **Open saved PCB in Copperpath** to work in the saved project. Your original window and draft stay open. The copy starts with its own conversation and Undo history. If anything in the saved folder has changed, save a fresh copy from the original before trying again. [Installed walkthrough](../evidence/native-saved-pcb-editor-001.json)
+
 On the prepared Apple silicon Mac, open **Copperpath.app** in your home **Applications** folder. Choose **New schematic** or **Choose a design…**. You can also drop a closed, saved project onto the app. The reserved **Copperpath Editors** app and **Copperpath Preview** alias open earlier study editions. The current app includes its own KiCad 10.0.8 editors, stock validator, Python and libraries. Each launch uses a private session under `~/Library/Application Support/Copperpath Editors/sessions`. [Normal installed walkthrough](../evidence/native-normal-mac-conversation-001.json)
 
 - **New schematic** starts an empty A5 sheet and a new KiCad project. In the Copperpath pane, choose **Indicator…**, enter your supply range and current ceiling, then choose **Preview circuit**. The drawing shows the proposal. **Add indicator** is the separate step that changes the working sheet.

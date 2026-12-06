@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+An ordinary PCB session can open its separately saved editable copy directly from the save confirmation. Each window has its own conversation and Undo history. [Installed handoff](../evidence/native-saved-pcb-editor-001.json)
+
 The primary workspace is the right pane in Copperpath’s native KiCad schematic and PCB editors. The working edition on this Apple silicon Mac uses KiCad 10.0.8. The separate-project workflow remains available. This map distinguishes what an operator has done in an installed editor from engineering work that still needs qualification.
 
 On the corrected DS18B20 exercise the native PCB editor completed three remaining connections on F.Cu with 24 existing tracks protected. Its manufacturing review still held both undriven power inputs. [Normal installed result and original partial comparison](../evidence/native-sensor-path-choice-001.json)
