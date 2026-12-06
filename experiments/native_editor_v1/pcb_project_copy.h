@@ -173,6 +173,51 @@ inline FILES SourceFiles( int aDirectory, const std::string& aStem )
     return files;
 }
 
+struct SAVED_PROJECT
+{
+    fs::path project;
+    struct stat folder{};
+    std::map<std::string, struct stat> members;
+};
+
+// Pin the actual files before Publish renames their directory into place.
+inline SAVED_PROJECT PinSavedProject( const fs::path& project, int stage, const FILES& files )
+{
+    SAVED_PROJECT saved{ project, {}, {} };
+    Require( project.is_absolute() && project.extension() == ".kicad_pro" && files.contains( project.filename().string() )
+             && fstat( stage, &saved.folder ) == 0, "Could not identify the saved project." );
+    for( const auto& [name, bytes] : files )
+    {
+        auto& entry = saved.members[name];
+        Require( fstatat( stage, name.c_str(), &entry, AT_SYMLINK_NOFOLLOW ) == 0 && S_ISREG( entry.st_mode )
+                 && entry.st_nlink == 1 && entry.st_size >= 0 && size_t( entry.st_size ) == bytes.size(),
+                 "A staged project file changed before publication." );
+    }
+    return saved;
+}
+
+inline void VerifySavedProject( const SAVED_PROJECT& saved, const FILES& files )
+{
+    const fs::path folder = saved.project.parent_path();
+    const char* changed = "The saved project was moved, edited or replaced. Check its location before continuing.";
+    Require( fs::canonical( saved.project ) == saved.project, changed );
+    FD dir( open( folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW ) );
+    struct stat opened{}, now{};
+    Require( dir.fd >= 0 && fstat( dir.fd, &opened ) == 0 && opened.st_dev == saved.folder.st_dev
+             && opened.st_ino == saved.folder.st_ino, changed );
+    std::set<std::string> expected;
+    for( const auto& [name, bytes] : files )
+    {
+        expected.insert( name );
+        Require( Read( dir.fd, name ) == bytes && fstatat( dir.fd, name.c_str(), &now, AT_SYMLINK_NOFOLLOW ) == 0
+                 && SameEntry( saved.members.at( name ), now ), changed );
+    }
+    Require( Names( dir.fd ) == expected, "The saved project gained a file or an editor lock. Check its folder." );
+    Require( fs::canonical( saved.project ) == saved.project && lstat( folder.c_str(), &now ) == 0
+             && SameEntry( opened, now ) && lstat( saved.project.c_str(), &now ) == 0
+             && SameEntry( saved.members.at( saved.project.filename().string() ), now ), changed );
+}
+
 // Verify staged bytes and the caller's native readback before one exclusive directory rename.
 // On failure, only the newly created private staging directory can contain partial output.
 template<typename VERIFY>
@@ -242,7 +287,10 @@ inline void Publish( const fs::path& aDestination, const FILES& aFiles, VERIFY a
 #include <project_pcb.h>
 #include <settings/common_settings.h>
 #include <3d_cache/model_substitution_helpers.h>
-#include <wx/msgdlg.h>
+#include <wx/button.h>
+#include <wx/dialog.h>
+#include <wx/sizer.h>
+#include <wx/stattext.h>
 #include <wx/utils.h>
 
 namespace COPPERPATH_NATIVE::PROJECT_COPY
@@ -456,20 +504,13 @@ inline fs::path InstalledRoutingWorkspace()
     return {};
 }
 
-inline void OfferSavedRoutingCopy( const fs::path& project, const FILES& captured, const fs::path& session )
+inline void OfferSavedRoutingCopy( const SAVED_PROJECT& copy, const FILES& captured, const fs::path& session )
 {
-    const auto folder = project.parent_path();
-    Require( fs::canonical( folder ) == folder, "The saved copy moved before it could be offered." );
-    FD published( open( folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW ) );
-    std::set<std::string> names;
+    VerifySavedProject( copy, captured );
+    const fs::path& project = copy.project;
     nlohmann::json hashes = nlohmann::json::object();
     for( const auto& [name, bytes] : captured )
-    {
-        Require( Read( published.fd, name ) == bytes, "The saved copy changed. Save a fresh copy for routing." );
-        names.insert( name );
         hashes[name] = Sha256Hex( bytes );
-    }
-    Require( Names( published.fd ) == names, "The saved copy gained a file or an editor lock. Close it and save a fresh copy." );
 
     const auto state = session.parent_path().parent_path();
     const auto expected = fs::path( wxGetHomeDir().ToStdString( wxConvUTF8 ) )
@@ -520,35 +561,63 @@ inline void OfferSavedRoutingCopy( const fs::path& project, const FILES& capture
              "Could not confirm the routing offer. Open the saved copy directly in the routing workspace." );
 }
 
-inline void ShowSavedPcbCopy( PCB_EDIT_FRAME& frame, const fs::path& project, const FILES& captured,
+inline bool RevealInFinder( const fs::path& target )
+{
+    const std::wstring path = wxString::FromUTF8( target.string() ).ToStdWstring();
+    const wchar_t* args[] = { L"/usr/bin/open", L"-R", path.c_str(), nullptr };
+    return wxExecute( args, wxEXEC_ASYNC ) > 0;
+}
+
+inline void ShowSavedPcbCopy( PCB_EDIT_FRAME& frame, const SAVED_PROJECT& copy, const FILES& captured,
                               const fs::path& session )
 {
-    const wxString address = wxString::FromUTF8( project.string() );
+    const wxString address = wxString::FromUTF8( copy.project.string() );
     const auto workspace = InstalledRoutingWorkspace();
-    if( workspace.empty() )
-    {
-        DisplayInfoMessage( &frame, wxS( "Saved an editable project copy. You can keep working in this PCB editor.\n\n" ) + address );
+    wxDialog saved( &frame, wxID_ANY, wxS( "Saved PCB project" ) );
+    auto* layout = new wxBoxSizer( wxVERTICAL );
+    auto* note = new wxStaticText( &saved, wxID_ANY, wxEmptyString );
+    wxString message = wxS( "Your editable project copy is ready." );
+    if( !workspace.empty() )
+        message += wxS( " To use Freerouting, offer this copy to the routing workspace, then open the app shown in Finder." );
+    note->SetLabelText( message + wxS( "\n\n" ) + address );
+    note->Wrap( saved.FromDIP( 480 ) );
+    const int pad = saved.FromDIP( 12 );
+    layout->Add( note, 0, wxEXPAND | wxALL, pad );
+    auto* buttons = new wxBoxSizer( wxHORIZONTAL );
+    if( !workspace.empty() )
+        buttons->Add( new wxButton( &saved, wxID_NO, wxS( "Use in routing workspace" ) ), 0, wxRIGHT, pad );
+    buttons->Add( new wxButton( &saved, wxID_YES, wxS( "Show saved project in Finder" ) ), 0, wxRIGHT, pad );
+    auto* done = new wxButton( &saved, wxID_CANCEL, wxS( "Done" ) );
+    buttons->Add( done );
+    layout->Add( buttons, 0, wxALIGN_RIGHT | wxLEFT | wxRIGHT | wxBOTTOM, pad );
+    saved.SetSizerAndFit( layout );
+    saved.SetAffirmativeId( wxID_CANCEL );
+    saved.SetEscapeId( wxID_CANCEL );
+    done->SetDefault();
+    done->SetFocus();
+    saved.Bind( wxEVT_BUTTON, [&saved]( wxCommandEvent& event ){ saved.EndModal( event.GetId() ); } );
+    const int choice = saved.ShowModal();
+    if( choice != wxID_YES && ( workspace.empty() || choice != wxID_NO ) )
         return;
-    }
-    wxMessageDialog saved( &frame, wxS( "Your editable copy is ready. To use Freerouting, offer this copy to the routing workspace. "
-                                       "Copperpath will show the app in Finder. Open it and review the copy there.\n\n" ) + address,
-                           wxS( "Saved PCB project" ), wxYES_NO | wxNO_DEFAULT | wxICON_INFORMATION );
-    saved.SetYesNoLabels( wxS( "Use in routing workspace" ), wxS( "Done" ) );
-    if( saved.ShowModal() == wxID_YES )
+    try
     {
-        try
+        if( choice == wxID_YES )
         {
-            OfferSavedRoutingCopy( project, captured, session );
-            const std::wstring app = wxString::FromUTF8( workspace.string() ).ToStdWstring();
-            const wchar_t* args[] = { L"/usr/bin/open", L"-R", app.c_str(), nullptr };
-            if( wxExecute( args, wxEXEC_ASYNC ) <= 0 )
+            VerifySavedProject( copy, captured );
+            if( !RevealInFinder( copy.project ) )
+                DisplayError( &frame, wxS( "Finder could not show the saved project.\n\n" ) + address );
+        }
+        else
+        {
+            OfferSavedRoutingCopy( copy, captured, session );
+            if( !RevealInFinder( workspace ) )
                 DisplayInfoMessage( &frame, wxS( "Your copy is ready. Open the optional Copperpath routing workspace to review it." ) );
         }
-        catch( const std::exception& error )
-        {
-            DisplayError( &frame, wxS( "The editable project was saved. Its routing handoff needs attention.\n\n" )
-                                  + wxString::FromUTF8( error.what() ) + wxS( "\n\n" ) + address );
-        }
+    }
+    catch( const std::exception& error )
+    {
+        DisplayError( &frame, wxS( "The editable project was saved.\n\n" )
+                              + wxString::FromUTF8( error.what() ) + wxS( "\n\n" ) + address );
     }
 }
 }
@@ -597,6 +666,7 @@ inline bool SavePcbReferenceProjectCopy( PCB_EDIT_FRAME& aFrame, const wxString&
         const auto name = source.filename().string();
         CheckModels( *board, aFrame.Prj(), app, originals.at( name ) );
         files.at( name ) = BoardFile( *board );
+        SAVED_PROJECT copy;
         Publish( destination, files, [&]( int staged ){
             const auto onDisk = Read( staged, name );
             PCB_IO_KICAD_SEXPR reader;
@@ -610,9 +680,11 @@ inline bool SavePcbReferenceProjectCopy( PCB_EDIT_FRAME& aFrame, const wxString&
                      && PcbProjectDigests( original ) == pins && SourceFiles( sourceDir.fd, stem ) == originals
                      && Read( sessionDir.fd, "session.json", 8192 ) == record,
                      "The board, original files, drawing sheet or project rules changed before publication." );
+            if( !aHeadless )
+                copy = PinSavedProject( destination / ( stem + ".kicad_pro" ), staged, files );
         } );
         if( !aHeadless )
-            ShowSavedPcbCopy( aFrame, destination / ( stem + ".kicad_pro" ), files, session );
+            ShowSavedPcbCopy( aFrame, copy, files, session );
         return true;
     }
     catch( const std::exception& error )

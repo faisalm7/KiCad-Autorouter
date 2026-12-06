@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Explain a supply finding from checked design facts.** The installed sensor review named C1, J1, R1 and U1 pins on the two affected nets. It preserved the source errors, all disabled checks and the need to verify the external wiring. [Installed evidence](evidence/native-power-rail-findings-001.json)
+
 **Verify copper in the delivered drawings.** A controlled wrong-net attribute and an extra stroke to another net each exposed a false acceptance in the earlier artwork reader. The corrected reader checks the complete supported straight-track inventory, including multiplicity. It holds an unmatched filled copper contour. The known two-pour MIDI case retained its independent connector-library hold. The fresh, separately saved package from the new back-layer repair still needs a normal-app walkthrough and readback. [Results and limits](evidence/native-copper-artwork-check-001.json)
 
 **Repair a verified back-layer gap.** The installed Mac editor added one reviewed straight segment between existing through vias. It preserved both physical pad groups and all original copper and rules, restored the original live bytes on Undo, and delivered a separately checked PCB. Generated vias, general obstacles on back copper and the unchanged STM32 board remain outside this result. [Installed outcome](evidence/native-back-via-routing-001.json)

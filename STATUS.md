@@ -1,5 +1,7 @@
 # Current state
 
+**Understand an undriven supply.** The normal PCB pane matched all seven physical GND and VDD pins on the routed sensor to their saved schematic types. The stock check took 7.09 seconds and kept the unsent draft. Both electrical errors held manufacturing output. [Installed findings](evidence/native-power-rail-findings-001.json)
+
 **Rounded copper lands.** The installed artwork checker accepted an altered resistor pad with a tenth of the original corner radius. The corrected development worker rejects the reduced radius, smaller outline, changed drawing primitives and crossed corners. The original saved Gerber passes. Fresh manufacturing delivery awaits the corrected installation. [Side-by-side results on the same file](evidence/native-rounded-pad-readback-001.json)
 
 **Manufacturing artwork check corrected on the Mac.** Copperpath now compares each plotted straight trace with the PCB’s net, layer, endpoints, width and count. The installed worker accepted the original four-layer drawings and refused an extra stroke to J1.2. Offline checks accepted 24 retained indicator packages and rejected wrong-net and missing-trace controls. The sensor opened in the updated PCB Editor. Memory pressure held the fresh findings and output walkthrough before its first engineering request. [Installed worker and pending GUI checks](evidence/native-copper-artwork-check-001.json)

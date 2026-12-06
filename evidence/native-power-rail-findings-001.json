@@ -1,0 +1,60 @@
+{
+  "task": "Explain the two stock power-pin findings in the normal PCB Editor for the routed DS18B20 sensor.",
+  "kicad": "10.0.8",
+  "edition": "d5dfbbeb514338964a87ec905977c0e8b579bbf55f14a3e9b1e9d2a2492c7cb0",
+  "outcome": "The two ERC errors held manufacturing export. Both power nets and all seven physical pins were visible with the PCB and unsent draft.",
+  "stock_verified": {
+    "source_netlist": "d8257ceba5b2ffd4cfe983985df7ee10747d49c588ea89c75c65ec343356e763",
+    "stock_drc": "ee4c17dee0c4b81e69e9887eac60fff685cf7a6302b9d415c2c222af3edc6fcf",
+    "stock_erc": "ae4a8d71095417b0efd8080f1fab720b0d1671b7e7e8df0fae2b6ac730660c50",
+    "physical_members": {
+      "GND": [
+        [
+          "C1.2",
+          "passive"
+        ],
+        [
+          "J1.3",
+          "passive"
+        ],
+        [
+          "U1.1",
+          "power_in"
+        ]
+      ],
+      "VDD": [
+        [
+          "C1.1",
+          "passive"
+        ],
+        [
+          "J1.1",
+          "passive"
+        ],
+        [
+          "R1.1",
+          "passive"
+        ],
+        [
+          "U1.3",
+          "power_in"
+        ]
+      ]
+    }
+  },
+  "review_seconds": 7.093,
+  "engineering_requests": 1,
+  "hosted_requests": 0,
+  "findings": {
+    "erc": 2,
+    "drc": 1,
+    "disabled_drc": 7,
+    "disabled_erc": 4,
+    "opens": 0,
+    "parity": 0
+  },
+  "observation": "An operator had to scroll the expanded findings to see both rail lists. The summary was repeated above them.",
+  "limits": "Pin types do not establish how the external supply is wired. No electrical requirement was inferred.",
+  "receipt": "87468be83039f0a4af26bd33e1fb32a32d989ad1e6cd4299475b348820fa4724",
+  "screen": "dded0a18dc15fc10c0a40744ada02957652e8189cfdf32a07735bac09d35bbd3"
+}

@@ -90,6 +90,7 @@ int main(int argc, char** argv)
         auto originals = SourceFiles(input.fd, source.stem());
         auto files = originals;
         files.at(source.filename()) = Read(manual.fd, capture.filename());
+        SAVED_PROJECT saved;
         Publish(dest, files, [&](int staged) {
             Require(Read(staged, source.filename()) == files.at(source.filename()), "board readback");
             if (mode == "race") fs::create_directory(dest);
@@ -102,7 +103,31 @@ int main(int argc, char** argv)
             }
             if (mode == "bad-readback") throw std::runtime_error("native readback failed");
             Require(SourceFiles(input.fd, source.stem()) == originals, "stale source");
+            if (mode.starts_with("reveal-"))
+                saved = PinSavedProject(dest / (source.stem().string() + ".kicad_pro"), staged, files);
         });
+        if (mode.starts_with("reveal-")) {
+            const auto replacement = dest.parent_path() / "replacement";
+            if (mode == "reveal-replaced") {
+                fs::copy_file(saved.project, replacement);
+                fs::rename(replacement, saved.project);
+            } else if (mode == "reveal-symlink") {
+                fs::rename(saved.project, replacement);
+                fs::create_symlink(replacement, saved.project);
+            } else if (mode == "reveal-hardlink") {
+                fs::create_hard_link(saved.project, replacement);
+            } else if (mode == "reveal-moved-folder") {
+                fs::rename(dest, replacement);
+                fs::copy(replacement, dest, fs::copy_options::recursive);
+            } else if (mode == "reveal-changed-rules") {
+                fs::copy_file(capture, dest / (source.stem().string() + ".kicad_dru"),
+                              fs::copy_options::overwrite_existing);
+            } else if (mode == "reveal-editor-lock") {
+                fs::copy_file(capture, dest / ("~" + source.filename().string() + ".lck"));
+            }
+            VerifySavedProject(saved, files);
+            std::cout << saved.project.string();
+        }
         return 0;
     }
     catch (const std::exception& error)
@@ -182,6 +207,20 @@ class CompleteProjectCopy(unittest.TestCase):
     def call(self, mode='normal', choice=None):
         return subprocess.run([self.exe, mode, self.board, choice or self.choice, self.manual],
                               capture_output=True, text=True, timeout=5)
+
+    def test_finder_target_is_the_just_published_project_and_rejects_replacements(self):
+        for case in ('current', 'replaced', 'symlink', 'hardlink', 'moved-folder', 'changed-rules', 'editor-lock'):
+            with self.subTest(case=case):
+                parent = self.parent / ('Saved & $review – ' + case)
+                parent.mkdir()
+                result = self.call('reveal-' + case, parent / self.board.name)
+                if case == 'current':
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, str(parent / 'Board' / 'Board.kicad_pro'))
+                else:
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertEqual(result.stdout, '')
+                self.assertEqual(self.board.read_bytes(), b'saved board')
 
     def test_saved_fabrication_viewer_checks_both_folders_and_orders_the_plot_files(self):
         if not self.has_viewer_headers:
