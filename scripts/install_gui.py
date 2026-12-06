@@ -8,6 +8,7 @@ from pathlib import Path
 import plistlib
 import re
 import shlex
+import stat
 import subprocess
 import sys
 
@@ -26,6 +27,7 @@ APP_INFO = f'{SAVED_APP}/Contents/Info.plist'
 APP_ICON = f'{SAVED_APP}/Contents/Resources/Route.icns'
 EMBEDDED_APP_HOST = 'pinned-kicad-python-3.9'
 SAVED_COPY_PROTOCOL = 'copperpath.review-saved-copy/1'
+NATIVE_COPY_OFFER = 'copperpath.routing-copy/1'
 COPY_MEMBER_LIMIT = 512 * 1024  # Same limit as the native PCB editor's flat project copy.
 FINDER_REFUSAL_SHOWN = 20
 IMMUTABLE_FILES = frozenset(('Open Saved Project.command', 'Launch Autorouter.command', 'README.txt', 'initial-kicad_common.json',
@@ -282,7 +284,7 @@ def prepare(output, *, checked_move_editor=None, named_workspace=False):
                   qualification='Prepared only; actual double-click/IPC/GUI behavior requires qualification.')
     if checked_move_editor: record['checked_move_editor'] = str(checked_move_editor)
     if named_workspace:
-        record.update(saved_app_host=EMBEDDED_APP_HOST, saved_copy_protocol=SAVED_COPY_PROTOCOL)
+        record.update(saved_app_host=EMBEDDED_APP_HOST, saved_copy_protocol=SAVED_COPY_PROTOCOL, native_copy_offer=NATIVE_COPY_OFFER)
     with (output / 'install.json').open('x') as stream:
         json.dump(record, stream, indent=2); stream.write('\n')
     return record
@@ -451,6 +453,121 @@ def saved_copy_guard(project_path, expected_digest):
     return gui.SourceGuard(project.with_suffix('.kicad_pcb'), verify)
 
 
+def _private_offer_node(path, directory=False):
+    from autorouter import provenance
+    info = path.lstat()
+    kind = stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+    if not kind or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise ValueError('The saved-copy record needs its original private file and folder.')
+    provenance.canonical(path)
+    return info
+
+
+def _offer_identity(entry):
+    return entry.st_dev, entry.st_ino, entry.st_mode, entry.st_nlink, entry.st_size, entry.st_mtime_ns, entry.st_ctime_ns
+
+
+def _offer_bytes(path):
+    """Read only the native sender's fixed file and bind its identity across the read."""
+    from autorouter import provenance
+    try:
+        folder = _private_offer_node(path.parent, directory=True)
+        before = _private_offer_node(path)
+    except FileNotFoundError:
+        return None
+    raw = provenance.read_bytes(path, 16 * 1024)
+    after = _private_offer_node(path)
+    current = _private_offer_node(path.parent, directory=True)
+    if _offer_identity(before) != _offer_identity(after) or not os.path.samestat(folder, current):
+        raise ValueError('The PCB editor replaced its saved-copy record during the check.')
+    return raw, (folder.st_dev, folder.st_ino, *_offer_identity(after))
+
+
+def _parse_native_offer(raw):
+    from autorouter import provenance
+    data = json.loads(raw, object_pairs_hook=provenance._strict_object)
+    if (type(data) is not dict or set(data) != {'schema', 'project', 'files_sha256', 'id'}
+            or not all(isinstance(v, str) for v in data.values()) or data['schema'] != NATIVE_COPY_OFFER
+            or not re.fullmatch('[0-9a-f]{32}', data['id']) or not re.fullmatch('[0-9a-f]{64}', data['files_sha256'])):
+        raise ValueError('The PCB editor supplied an incomplete saved-copy record.')
+    path = Path(data['project'])
+    if (not path.is_absolute() or '..' in path.parts or str(path) != data['project']
+            or not data['project'].isprintable() or path.suffix != '.kicad_pro'):
+        raise ValueError('The PCB editor supplied an invalid saved project address.')
+    return data
+
+
+def _ask_about_copy(wx, project):
+    dialog = wx.MessageDialog(None, 'The PCB editor saved a separate project for routing review.\n\n' + str(project),
+                              'Saved routing copy', wx.YES_NO | wx.NO_DEFAULT | wx.ICON_QUESTION)
+    try:
+        dialog.SetYesNoLabels('Review ' + project.stem, 'Continue to workspace')
+        return dialog.ShowModal() == wx.ID_YES
+    finally:
+        dialog.Destroy()
+
+
+def native_routing_offer(wx, offer_file, cache):
+    """Handle one Finder-start offer; every outcome leaves the ordinary workspace available."""
+    import fcntl  # The named embedded host is macOS-only.
+    try:
+        captured = _offer_bytes(offer_file)
+        if captured is None:
+            return None, ''
+        raw, _ = captured
+        digest = hashlib.sha256(raw).hexdigest()
+        try:
+            offer = _parse_native_offer(raw)
+        except (ValueError, RecursionError):
+            offer = None
+        # A malformed receipt has no trustworthy ID. Its exact bytes still have a distinct marker.
+        token = offer['id'] if offer else 'invalid-' + digest
+        _private_offer_node(cache, directory=True)
+        receipt = cache / ('copperpath-routing-copy-' + token + '.seen')
+        flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
+        with os.fdopen(os.open(receipt, flags, 0o600), 'r+b') as marker:
+            info = _private_offer_node(receipt)
+            if not os.path.samestat(info, os.fstat(marker.fileno())) or info.st_size > 65:
+                raise ValueError('The routing workspace record changed.')
+            try:
+                fcntl.flock(marker, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return None, ''  # Another Finder instance is handling this offer.
+            marker_id = _offer_identity(os.fstat(marker.fileno()))
+            def unchanged_marker():
+                if _offer_identity(_private_offer_node(receipt)) != marker_id:
+                    raise ValueError('The routing workspace record changed during review.')
+            handled = marker.read(66)
+            unchanged_marker()
+            stamp = (digest + '\n').encode('ascii')
+            if handled == stamp:
+                return None, ''
+            if handled:
+                raise ValueError('This saved-copy identifier already belongs to a different offer.')
+            def still_current():
+                if _offer_bytes(offer_file) != captured:
+                    raise ValueError('The PCB editor changed its offer. Open the routing workspace again for the current copy.')
+            still_current()
+            guard = None
+            selected = offer is not None and _ask_about_copy(wx, Path(offer['project']))
+            try:
+                if offer is None:
+                    raise ValueError('The PCB editor supplied an unreadable or incomplete saved-copy record.')
+                if selected:
+                    still_current()
+                    guard = saved_copy_guard(offer['project'], offer['files_sha256'])
+                still_current()
+            finally:
+                unchanged_marker()
+                marker.write(stamp)
+                marker.flush()
+                os.fsync(marker.fileno())
+            still_current()
+            return guard, ''
+    except (ValueError, OSError, RuntimeError, p.Rejected) as exc:
+        return None, 'Saved routing copy could not open. ' + str(exc)
+
+
 def launch(manifest, *, direct=False, embedded=False, saved_copy=None):
     record, root, env = launch_material(manifest)
     manager = Path(record['manager'])
@@ -473,7 +590,10 @@ def launch(manifest, *, direct=False, embedded=False, saved_copy=None):
             try:
                 if saved_copy is not None:
                     guard = saved_copy_guard(*saved_copy)
-                    return gui.main(['--board', str(guard.board)], source_guard=guard)
+                    return gui.main(['--board', str(guard.board)], source_guard=guard, review_saved_copy=True)
+                if record.get('native_copy_offer') == NATIVE_COPY_OFFER:
+                    offer_file = Path.home() / 'Library/Application Support/Copperpath Editors/routing-copy.json'
+                    return gui.main(args, native_copy_offer=lambda wx: native_routing_offer(wx, offer_file, Path(record['cache_home'])))
                 return gui.main(args)
             except SystemExit as exc:
                 raise ValueError(str(exc)) from exc

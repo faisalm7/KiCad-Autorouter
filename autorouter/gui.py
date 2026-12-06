@@ -2645,7 +2645,7 @@ def create_window(board='', *, source_guard=None, on_closed=None, source_note=''
     return Window()
 
 
-def main(argv=None, *, source_guard=None):
+def main(argv=None, *, source_guard=None, native_copy_offer=None, review_saved_copy=False):
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
     source.add_argument('--board', default='', help='Exact saved board hint; never an editor snapshot')
@@ -2662,6 +2662,8 @@ def main(argv=None, *, source_guard=None):
         parser.error('A KiCad selection requires its launching project.')
     if args.workspace_launcher is not None and not args.workspace:
         parser.error('The prepared launcher is only for the saved-project workspace.')
+    if review_saved_copy and source_guard is None:
+        raise ValueError('Open the verified saved copy from the PCB editor.')
     if args.toolbar_project:
         from .pipeline import Rejected
         try:
@@ -2684,11 +2686,27 @@ def main(argv=None, *, source_guard=None):
         raise ValueError('A wx application already exists; use create_window instead of a second application loop.')
     app = wx.App(False)
     chrome.name_application(app)
-    if source_guard is None and (args.workspace or args.toolbar_project or args.toolbar_unavailable):
+    window = None
+    if native_copy_offer is not None:
+        source_guard, note = native_copy_offer(wx)
+        review_saved_copy = source_guard is not None
+    if review_saved_copy:
+        from .pipeline import Rejected
+        try:
+            window = create_window(str(source_guard.board), source_guard=source_guard,
+                                   source_note='Routing review of the saved copy at ' + str(source_guard.board.with_suffix('.kicad_pro')))
+        except (OSError, ValueError, RuntimeError, Rejected) as exc:
+            if native_copy_offer is None:
+                raise
+            source_guard = None
+            note = 'Saved routing copy could not open. ' + str(exc)
+        else:
+            window.prefill_placement_completion(pref.validate(dict(pref.DEFAULTS, scope='partial_completion')))
+    if window is None and source_guard is None and (args.workspace or args.toolbar_project or args.toolbar_unavailable):
         from . import placement_gui
         options = {'launcher_manifest': args.workspace_launcher} if args.workspace_launcher is not None else {}
         window = placement_gui.create_window(board, source_note=note, toolbar_selection=selection, **options)
-    else:
+    elif window is None:
         window = create_window(board, source_guard=source_guard, source_note=note)
     window.Show()
     previous = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}

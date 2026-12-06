@@ -177,6 +177,7 @@ class GuiInstallerTests(unittest.TestCase):
         binary = self.output / g.APP_EXECUTABLE
         self.assertEqual(record['saved_app_host'], g.EMBEDDED_APP_HOST)
         self.assertEqual(record['saved_copy_protocol'], 'copperpath.review-saved-copy/1')
+        self.assertEqual(record['native_copy_offer'], 'copperpath.routing-copy/1')
         self.assertEqual(record['immutable_files'][g.APP_EXECUTABLE], g.digest(binary))
         bundle = plistlib.loads((self.output / g.APP_INFO).read_bytes())
         self.assertEqual(bundle['CFBundleDisplayName'], 'Copperpath')
@@ -191,7 +192,8 @@ class GuiInstallerTests(unittest.TestCase):
             cwd.assert_not_called(); open_workspace.assert_not_called()
             host.executable = str(binary)
             self.assertEqual(g.launch(manifest, direct=True, embedded=True), 0)
-            open_workspace.assert_called_once_with(['--workspace', '--workspace-launcher', str(manifest)])
+            self.assertEqual(open_workspace.call_args.args, (['--workspace', '--workspace-launcher', str(manifest)],))
+            self.assertTrue(callable(open_workspace.call_args.kwargs['native_copy_offer']))
             self.assertNotIn('KICAD_API_TOKEN', os.environ)
             self.assertNotIn('PYTHONHOME', os.environ)
             self.assertEqual(os.environ['KICAD10_3RD_PARTY'], record['third_party_home'])
@@ -438,6 +440,7 @@ class SavedCopyReceiverTests(unittest.TestCase):
             checked.assert_called_with(manifest)
             argv, = opened.call_args.args
             self.assertEqual(argv, ['--board', str(self.board)])
+            self.assertTrue(opened.call_args.kwargs['review_saved_copy'])
             guard = opened.call_args.kwargs['source_guard']
             self.assertIsNone(guard.check(self.board))
             opened.reset_mock()
@@ -457,6 +460,144 @@ class SavedCopyReceiverTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 g.main()
             launch.assert_not_called()
+
+    def offer_files(self):
+        state, cache = self.root / 'native state', self.root / 'routing cache'
+        for folder in (state, cache):
+            folder.mkdir(mode=0o700)
+        return state / 'routing-copy.json', cache
+
+    def publish_offer(self, target, identifier='1' * 32):
+        row = dict(schema='copperpath.routing-copy/1', project=str(self.project), files_sha256=self.digest, id=identifier)
+        new = target.with_suffix('.new')
+        with os.fdopen(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as out:
+            out.write(json.dumps(row).encode())
+        os.replace(new, target)
+
+    def test_finder_choice_names_the_project_and_checks_it_only_after_consent(self):
+        target, cache = self.offer_files()
+        self.assertEqual(g.native_routing_offer(None, target, cache), (None, ''))
+        self.assertEqual(list(cache.iterdir()), [])
+        self.publish_offer(target)
+        dialog = Mock()
+        wx = SimpleNamespace(YES_NO=1, NO_DEFAULT=2, ICON_QUESTION=4, ID_YES=5, MessageDialog=Mock(return_value=dialog))
+        dialog.ShowModal.return_value = wx.ID_YES
+        guard, note = g.native_routing_offer(wx, target, cache)
+        self.assertEqual(note, '')
+        self.assertIsNone(guard.check(self.board))
+        dialog.SetYesNoLabels.assert_called_once_with('Review ' + self.project.stem, 'Continue to workspace')
+        self.assertEqual(wx.MessageDialog.call_args.args[2], 'Saved routing copy')
+        self.assertIn(str(self.project), wx.MessageDialog.call_args.args[1])
+        dialog.Destroy.assert_called_once()
+        self.assertEqual(g.native_routing_offer(wx, target, cache), (None, ''))
+        self.assertEqual(dialog.ShowModal.call_count, 1)
+        self.publish_offer(target, '2' * 32)
+        dialog.ShowModal.return_value = 0
+        with patch.object(g, 'saved_copy_guard') as checked:
+            self.assertEqual(g.native_routing_offer(wx, target, cache), (None, ''))
+            self.assertEqual(g.native_routing_offer(wx, target, cache), (None, ''))
+            checked.assert_not_called()
+        self.assertEqual(dialog.ShowModal.call_count, 2)
+        self.assertTrue(all(p.stat().st_mode & 0o077 == 0 and p.stat().st_size == 65 for p in cache.iterdir()))
+
+    def test_receipt_replaced_while_choosing_and_stale_saved_file_keep_ordinary_workspace(self):
+        target, cache = self.offer_files()
+        self.publish_offer(target)
+        def replace_while_open(_wx, _project):
+            self.publish_offer(target, '2' * 32)
+            return True
+        with patch.object(g, '_ask_about_copy', side_effect=replace_while_open), patch.object(g, 'saved_copy_guard') as checked:
+            guard, note = g.native_routing_offer(None, target, cache)
+            self.assertIsNone(guard)
+            self.assertIn('changed its offer', note)
+            checked.assert_not_called()
+        self.board.write_bytes(b'changed after saving')
+        with patch.object(g, '_ask_about_copy', return_value=True) as ask:
+            guard, note = g.native_routing_offer(None, target, cache)
+            self.assertIsNone(guard)
+            self.assertIn('files changed', note)
+            self.assertEqual(g.native_routing_offer(None, target, cache), (None, ''))
+            ask.assert_called_once()
+
+    def test_invalid_and_linked_or_nonprivate_offer_is_never_adopted(self):
+        target, cache = self.offer_files()
+        self.publish_offer(target)
+        target.write_bytes(b'{"id":"bad","id":"duplicate"}')
+        with patch.object(g, '_ask_about_copy') as ask, patch.object(g, 'saved_copy_guard') as checked:
+            guard, note = g.native_routing_offer(None, target, cache)
+            self.assertIsNone(guard)
+            self.assertIn('incomplete', note)
+            self.assertEqual(g.native_routing_offer(None, target, cache), (None, ''))
+            self.publish_offer(target)
+            target.chmod(0o644)
+            self.assertIn('private', g.native_routing_offer(None, target, cache)[1])
+            target.chmod(0o600)
+            other = target.with_name('elsewhere')
+            target.rename(other)
+            target.symlink_to(other)
+            self.assertIn('private', g.native_routing_offer(None, target, cache)[1])
+            target.unlink()
+            os.link(other, target)
+            self.assertIn('private', g.native_routing_offer(None, target, cache)[1])
+            ask.assert_not_called()
+            checked.assert_not_called()
+
+    def test_concurrent_receiver_and_reused_id_do_not_reoffer(self):
+        target, cache = self.offer_files()
+        self.publish_offer(target)
+        def second_launch(_wx, _project):
+            self.assertEqual(g.native_routing_offer(None, target, cache), (None, ''))
+            return False
+        with patch.object(g, '_ask_about_copy', side_effect=second_launch) as ask:
+            self.assertEqual(g.native_routing_offer(None, target, cache), (None, ''))
+            ask.assert_called_once()
+        target.write_bytes(target.read_bytes().replace(self.digest.encode(), b'0' * 64))
+        with patch.object(g, '_ask_about_copy') as ask:
+            guard, note = g.native_routing_offer(None, target, cache)
+            self.assertIsNone(guard)
+            self.assertIn('different offer', note)
+            ask.assert_not_called()
+
+    def test_changed_private_marker_prevents_adoption(self):
+        target, cache = self.offer_files()
+        self.publish_offer(target)
+        marker = cache / ('copperpath-routing-copy-' + '1' * 32 + '.seen')
+        def replace_marker(_wx, _project):
+            marker.write_bytes(b'changed concurrently')
+            return True
+        with patch.object(g, '_ask_about_copy', side_effect=replace_marker):
+            guard, note = g.native_routing_offer(None, target, cache)
+        self.assertIsNone(guard)
+        self.assertIn('record changed', note)
+        self.assertEqual(marker.read_bytes(), b'changed concurrently')
+
+    def test_both_receiver_paths_show_the_saved_copy_and_prefill_finish_gaps_without_starting(self):
+        from autorouter import gui, placement_gui
+        guard = self.guard()
+        wx = Mock()
+        wx.GetApp.return_value = None
+        frame = Mock(job=None, routing=None, cancel_event=None)
+        base = dict(gui.pref.DEFAULTS)
+        with patch.dict(sys.modules, wx=wx), patch.object(gui.signal, 'signal'), patch.object(gui.chrome, 'name_application'), \
+                patch.object(gui, 'create_window', return_value=frame) as create, \
+                patch.object(placement_gui, 'create_window', return_value=frame) as workspace:
+            for options, args in [({'source_guard':guard, 'review_saved_copy':True}, ['--board', str(self.board)]),
+                                  ({'native_copy_offer':lambda _: (guard, '')}, ['--workspace'])]:
+                self.assertEqual(gui.main(args, **options), 0)
+                create.assert_called_once_with(str(self.board), source_guard=guard,
+                        source_note='Routing review of the saved copy at ' + str(self.project))
+                frame.prefill_placement_completion.assert_called_once_with({**base, 'scope':'partial_completion'})
+                create.reset_mock()
+            workspace.assert_not_called()
+            frame.act.assert_not_called()
+            self.assertEqual(gui.main(['--workspace'], native_copy_offer=lambda _: (None, 'Saved copy changed.')), 0)
+            workspace.assert_called_once_with('', source_note='Saved copy changed.', toolbar_selection=())
+            frame.prefill_placement_completion.assert_not_called()
+            workspace.reset_mock()
+            create.side_effect = ValueError('Project changed while opening.')
+            self.assertEqual(gui.main(['--workspace'], native_copy_offer=lambda _: (guard, '')), 0)
+            self.assertIn('Project changed while opening.', workspace.call_args.kwargs['source_note'])
+            self.assertEqual(dict(gui.pref.DEFAULTS), base)
 
 
 if __name__ == '__main__': unittest.main()

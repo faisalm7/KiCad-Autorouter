@@ -242,6 +242,8 @@ inline void Publish( const fs::path& aDestination, const FILES& aFiles, VERIFY a
 #include <project_pcb.h>
 #include <settings/common_settings.h>
 #include <3d_cache/model_substitution_helpers.h>
+#include <wx/msgdlg.h>
+#include <wx/utils.h>
 
 namespace COPPERPATH_NATIVE::PROJECT_COPY
 {
@@ -431,6 +433,124 @@ inline bool ProjectCopyRulesMatch( const PCB_EDIT_FRAME& aFrame )
 {
     return !LoadedPcbPolicy().routeSettings || LoadedPcbRoutePolicyMatches( aFrame );
 }
+
+// This is a discovery hint for a user-facing data transfer. The editor never executes this app.
+inline fs::path InstalledRoutingWorkspace()
+{
+    const fs::path root = fs::path( wxGetHomeDir().ToStdString( wxConvUTF8 ) )
+                          / "Applications/Copperpath Routing Workspace";
+    const auto launcher = root / ".runs/Copperpath Launcher";
+    const auto app = launcher / "Copperpath.app";
+    std::error_code ec;
+    if( fs::canonical( app, ec ) != app || ec || !fs::is_directory( app, ec ) )
+        return {};
+    try
+    {
+        FD dir( open( launcher.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW ) );
+        const auto record = nlohmann::json::parse( Read( dir.fd, "install.json", 128 * 1024 ) );
+        if( record.at( "native_copy_offer" ) == "copperpath.routing-copy/1"
+            && record.at( "checkout" ) == root.string() && record.at( "root" ) == launcher.string() )
+            return app;
+    }
+    catch( const std::exception& ) {} // Saving still works without an installed receiver.
+    return {};
+}
+
+inline void OfferSavedRoutingCopy( const fs::path& project, const FILES& captured, const fs::path& session )
+{
+    const auto folder = project.parent_path();
+    Require( fs::canonical( folder ) == folder, "The saved copy moved before it could be offered." );
+    FD published( open( folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW ) );
+    std::set<std::string> names;
+    nlohmann::json hashes = nlohmann::json::object();
+    for( const auto& [name, bytes] : captured )
+    {
+        Require( Read( published.fd, name ) == bytes, "The saved copy changed. Save a fresh copy for routing." );
+        names.insert( name );
+        hashes[name] = Sha256Hex( bytes );
+    }
+    Require( Names( published.fd ) == names, "The saved copy gained a file or an editor lock. Close it and save a fresh copy." );
+
+    const auto state = session.parent_path().parent_path();
+    const auto expected = fs::path( wxGetHomeDir().ToStdString( wxConvUTF8 ) )
+                          / "Library/Application Support/Copperpath Editors";
+    Require( state == expected && fs::canonical( state ) == state, "Could not identify the private native workspace." );
+    FD dir( open( state.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC ) );
+    struct stat directory{}, prior{}, now{};
+    Require( dir.fd >= 0 && fstat( dir.fd, &directory ) == 0 && directory.st_uid == getuid()
+             && !( directory.st_mode & 077 ), "The saved workspace address needs a private user folder." );
+    constexpr auto target = "routing-copy.json";
+    const bool existing = fstatat( dir.fd, target, &prior, AT_SYMLINK_NOFOLLOW ) == 0;
+    if( existing )
+    {
+        Require( S_ISREG( prior.st_mode ) && prior.st_uid == getuid() && !( prior.st_mode & 077 ),
+                 "The previous routing offer is outside the private workspace." );
+        const auto previous = nlohmann::json::parse( Read( dir.fd, target, 8192 ) );
+        const auto hex = []( const nlohmann::json& value, size_t size ){
+            if( !value.is_string() ) return false;
+            const auto& s = value.get_ref<const std::string&>();
+            return s.size() == size && s.find_first_not_of( "0123456789abcdef" ) == std::string::npos;
+        };
+        Require( previous.is_object() && previous.size() == 4 && previous.at( "schema" ) == "copperpath.routing-copy/1"
+                 && previous.at( "project" ).is_string()
+                 && fs::path( previous.at( "project" ).get<std::string>() ).is_absolute()
+                 && fs::path( previous.at( "project" ).get<std::string>() ).extension() == ".kicad_pro"
+                 && hex( previous.at( "id" ), 32 ) && hex( previous.at( "files_sha256" ), 64 ),
+                 "The previous routing offer could not be identified. The saved project is still available." );
+    }
+    else
+        Require( errno == ENOENT, "Could not inspect the previous routing offer." );
+    const auto id = Sha256Hex( KIID().AsString().ToStdString() ).substr( 0, 32 );
+    const auto temporary = ".routing-copy-" + id;
+    const nlohmann::json offer{ { "schema", "copperpath.routing-copy/1" }, { "id", id },
+                                { "project", project.string() }, { "files_sha256", Sha256Hex( hashes.dump() ) } };
+    Require( offer.dump().size() <= 8192, "The saved project address exceeds the routing workspace limit." );
+    Write( dir.fd, temporary, offer.dump() );
+    Require( Read( dir.fd, temporary, 8192 ) == offer.dump(), "Could not verify the private routing offer." );
+    if( existing )
+    {
+        Require( fstatat( dir.fd, target, &now, AT_SYMLINK_NOFOLLOW ) == 0 && SameEntry( prior, now )
+                 && renameat( dir.fd, temporary.c_str(), dir.fd, target ) == 0,
+                 "The previous routing offer changed. The saved project is still available." );
+    }
+    else
+        Require( renameatx_np( dir.fd, temporary.c_str(), dir.fd, target, RENAME_EXCL ) == 0,
+                 "Another routing offer arrived first. The saved project is still available." );
+    Require( fsync( dir.fd ) == 0 && Read( dir.fd, target, 8192 ) == offer.dump(),
+             "Could not confirm the routing offer. Open the saved copy directly in the routing workspace." );
+}
+
+inline void ShowSavedPcbCopy( PCB_EDIT_FRAME& frame, const fs::path& project, const FILES& captured,
+                              const fs::path& session )
+{
+    const wxString address = wxString::FromUTF8( project.string() );
+    const auto workspace = InstalledRoutingWorkspace();
+    if( workspace.empty() )
+    {
+        DisplayInfoMessage( &frame, wxS( "Saved an editable project copy. You can keep working in this PCB editor.\n\n" ) + address );
+        return;
+    }
+    wxMessageDialog saved( &frame, wxS( "Your editable copy is ready. To use Freerouting, offer this copy to the routing workspace. "
+                                       "Copperpath will show the app in Finder. Open it and review the copy there.\n\n" ) + address,
+                           wxS( "Saved PCB project" ), wxYES_NO | wxNO_DEFAULT | wxICON_INFORMATION );
+    saved.SetYesNoLabels( wxS( "Use in routing workspace" ), wxS( "Done" ) );
+    if( saved.ShowModal() == wxID_YES )
+    {
+        try
+        {
+            OfferSavedRoutingCopy( project, captured, session );
+            const std::wstring app = wxString::FromUTF8( workspace.string() ).ToStdWstring();
+            const wchar_t* args[] = { L"/usr/bin/open", L"-R", app.c_str(), nullptr };
+            if( wxExecute( args, wxEXEC_ASYNC ) <= 0 )
+                DisplayInfoMessage( &frame, wxS( "Your copy is ready. Open the optional Copperpath routing workspace to review it." ) );
+        }
+        catch( const std::exception& error )
+        {
+            DisplayError( &frame, wxS( "The editable project was saved. Its routing handoff needs attention.\n\n" )
+                                  + wxString::FromUTF8( error.what() ) + wxS( "\n\n" ) + address );
+        }
+    }
+}
 }
 
 namespace COPPERPATH_NATIVE
@@ -492,8 +612,7 @@ inline bool SavePcbReferenceProjectCopy( PCB_EDIT_FRAME& aFrame, const wxString&
                      "The board, original files, drawing sheet or project rules changed before publication." );
         } );
         if( !aHeadless )
-            DisplayInfoMessage( &aFrame, wxS( "Saved an editable project copy. You can keep working in this PCB editor.\n\n" )
-                                + wxString::FromUTF8( ( destination / ( stem + ".kicad_pro" ) ).string() ) );
+            ShowSavedPcbCopy( aFrame, destination / ( stem + ".kicad_pro" ), files, session );
         return true;
     }
     catch( const std::exception& error )
