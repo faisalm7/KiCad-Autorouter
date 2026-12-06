@@ -1,0 +1,91 @@
+{
+  "schema": "copperpath.native-fabrication-findings/1",
+  "source": "536069e1d7ce3d24197071b346e36b2c0b4b02fd",
+  "normal_edition": "fd1b86277d95844afb7f9b3699ee904334cd1332aa79fbe9cd8472b380591b46",
+  "host": "28ab18fc10f55ab8118988ec25d722ebedf918653aed49f81730bfb4a6927672",
+  "files_verified": 45,
+  "method": "Ordinary Mac PCB pane. Exact-window automated walkthrough on owned copies. No model requests.",
+  "indicator": {
+    "open_to_saved_folder_seconds": 17.837,
+    "button_to_review_seconds": 7.215,
+    "time_to_view_two_findings_seconds": 0.612,
+    "additional_validation_jobs_for_zooming": 0,
+    "initial_zoom": 7.84,
+    "on_canvas": [
+      {
+        "zoom": 38.96,
+        "location": {
+          "bounds_nm": [
+            30267742,
+            24522500,
+            30505000,
+            24570000
+          ],
+          "label": "Silkscreen clearance · Reference field of D1 · Segment of R1 on F.Silkscreen"
+        },
+        "heading": "PCB finding 1 of 3"
+      },
+      {
+        "zoom": 34.51,
+        "location": {
+          "bounds_nm": [
+            29680000,
+            24000000,
+            30505000,
+            24570000
+          ],
+          "label": "Silkscreen clipped by solder mask · Reference field of D1 · Pad 1 [/VIN+] of R1 on F.Cu"
+        },
+        "heading": "PCB finding 2 of 3"
+      }
+    ],
+    "approved_receipt_sha256": "6fd790018e2579031ed6e0e9eec5c8ec2899fe07dcd676b9c9c74d70b919195d",
+    "independently_verified_members": 17,
+    "verified_copper_tracks": 7,
+    "verified_bom": [
+      "D1",
+      "J1",
+      "R1"
+    ],
+    "warning_count": 3,
+    "actual_design_or_file_corrections": 0,
+    "user_actions": [
+      "Open board",
+      "Zoom to All Objects",
+      "Outputs",
+      "Show finding on board",
+      "Show finding on board again",
+      "Save reviewed files",
+      "Choose and confirm separate destination"
+    ],
+    "layout_sizes": [
+      [
+        1160,
+        720
+      ],
+      [
+        1000.0,
+        650.0
+      ]
+    ]
+  },
+  "safety": {
+    "discard_cleared_current_finding_and_save": true,
+    "intervening_edit_revoked_location_and_save": true,
+    "unrelated_edit_survived": true,
+    "original_projects_preserved": true
+  },
+  "licensed_MIDI_IN": {
+    "source_commit": "b9dfe038f9741ef2019afd47008d8c9093785a86",
+    "first_unavailable_button_and_conversation_result": "native-fabrication-delivery-001.json",
+    "corrected_button_reached_check": true,
+    "summary": "Cannot verify Eurocad:MIDI_DIN5 on J1 with the shipped libraries. Review the assigned footprint with its source library in KiCad.",
+    "seconds_button_to_refusal": 0.712,
+    "elapsed_open_to_refusal_approx": 6.52,
+    "published": false,
+    "original_changed": false,
+    "new_family_coverage": "Opening and dependency refusal only"
+  },
+  "new_cost_usd": 0,
+  "quality_limit": "Separate pre-manifest corruption testing found the then general checker accepted an externally shifted or missing R1 pad flash. The independent three-part reader rejected both. Both actual delivered folders retain their approved bytes."
+}
