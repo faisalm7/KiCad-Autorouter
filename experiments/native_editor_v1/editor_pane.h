@@ -124,6 +124,11 @@ public:
             footprints->SetToolTip( wxS( "Place reviewed schematic footprints on an empty PCB, or check their links on an existing PCB" ) );
             header->Add( footprints, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 6 ) );
             footprints->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ if( m_move ) m_move->ReviewFootprints(); } );
+            auto* outputs = new wxButton( this, wxID_ANY, wxS( "Outputs…" ), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
+            outputs->SetName( wxS( "Outputs…" ) );
+            outputs->SetToolTip( wxS( "Review fabrication drawings, drill files and the assembly BOM from this board and its saved schematic" ) );
+            header->Add( outputs, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 4 ) );
+            outputs->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ if( m_move ) m_move->ReviewFabrication(); } );
         }
         wxString handoff;
         if( sheet && wxGetEnv( wxS( "COPPERPATH_NATIVE_PCB_HANDOFF" ), &handoff ) )

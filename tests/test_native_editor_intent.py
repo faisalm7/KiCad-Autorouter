@@ -1580,7 +1580,7 @@ class ControlledAssistantJob(unittest.TestCase):
 
     def step(self, phase, message, *, previous=None, prep=None, snapshot=None, instance=100, target=None, observation=None,
              reference_selection=None, stock_cli=None, indicator_preview=None, current_question=None, supply_question=None, indicator_source=None,
-             resistor_observation=None, resistor_source=None, model=None):
+             resistor_observation=None, resistor_source=None, model=None, board_work=None, allow_interpretation=None):
         snapshot = self.board if snapshot is None else snapshot
         self.job_number += 1
         job = self.jobs / f'{self.job_number:032x}'
@@ -1594,10 +1594,14 @@ class ControlledAssistantJob(unittest.TestCase):
             identity['indicator_source_sha256'] = indicator_source
         if resistor_source is not None:
             identity['resistor_source_sha256'] = resistor_source
+        if board_work is not None:
+            identity['board_work'] = board_work
         request = dict(schema=assistant_job.SCHEMA,phase=phase,message=message,identity=identity,
                        previous=previous,preparation=prep)
         if model is not None:
             request['assistant_model'] = model
+        if allow_interpretation is not None:
+            request['allow_interpretation'] = allow_interpretation
         if observation is not None:
             request['net_observation'] = observation
         if resistor_observation is not None:
@@ -2119,6 +2123,40 @@ class ControlledAssistantJob(unittest.TestCase):
         self.document.write_bytes(self.board)
         self.hashes = {n:assistant_job.digest(raw) for n,raw in installed_worker.source_files(self.document).items()}
         self.config = dict(editor='pcbnew',saved_sha256=self.hashes)
+
+    def test_board_wide_fabrication_review_is_local_and_keeps_the_saved_files(self):
+        self.select_test_net()
+        self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
+        work = dict(open_pad_connections=None, footprint_mode='unavailable')
+        for allow in (False, True):
+            _, answer = self.step('prepare', 'Could you check the manufacturing files for this board?', board_work=work,
+                                  allow_interpretation=allow)
+            self.assertEqual(answer['board_step']['command'], 'Review fabrication files')
+            self.assertEqual(answer['board_step']['parameters'], {})
+            self.assertEqual(answer['metrics'], dict(request_count=0,cost_nano_usd=0,transport='local'))
+        _, question = self.step('prepare', 'Review fabrication files, then send them to the factory.', board_work=work,
+                                allow_interpretation=True)
+        self.assertEqual((question['board_step']['status'], question['board_step']['command']), ('clarification', None))
+        self.assertEqual(question['provider'], 'local')
+        self.assertEqual(self.hashes, {n:assistant_job.digest(raw) for n,raw in installed_worker.source_files(self.document).items()})
+
+    def test_board_shop_request_uses_the_same_review_for_local_or_controlled_interpretation(self):
+        self.select_test_net()
+        self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
+        work = dict(open_pad_connections=0, footprint_mode='available')
+        text = 'Could we see the files the board shop needs for this PCB?'
+        _, local = self.step('prepare', text, board_work=work, allow_interpretation=False)
+        self.assertEqual(local['provider'], 'local')
+        self.assertEqual(local['board_step']['command'], 'Review fabrication files')
+        (self.root/'controlled-replies.json').write_text(json.dumps([dict(tool='review_fabrication_files', arguments={})]))
+        prep, packet = self.step('prepare', text, board_work=work, allow_interpretation=True)
+        self.assertEqual(packet['provider'], 'controlled')
+        _, checked = self.step('send', text, prep=prep, board_work=work, allow_interpretation=True)
+        decision = checked['decision']
+        self.assertEqual(checked['metrics']['request_count'], 0)
+        self.assertEqual(decision['operation'], native.FABRICATION_REVIEW)
+        self.assertEqual(local['board_step'], {key:decision[key] for key in local['board_step']})
+        self.assertTrue(decision['requires_editor_approval'])
 
     def test_unoffered_hosted_pcb_action_offers_local_copper_inspection(self):
         self.select_test_net()

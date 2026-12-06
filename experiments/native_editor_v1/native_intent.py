@@ -22,19 +22,21 @@ GAP = native_action.PCB_FINISH_GAPS
 AUTO_ROUTE = native_action.PCB_AUTO_ROUTE
 PLACEMENT = native_action.FOOTPRINT_TRANSFER
 BOARD_WORK = native_action.BOARD_INSPECT
+FABRICATION_REVIEW = native_action.PCB_FABRICATION_REVIEW
 NET_INFO = 'pcb.net.inspect'
 ROUTE_FINDINGS = 'pcb.route.inspect_refusal'
 PCB_MOVE = native_action.PCB_LABEL
 SCH_MOVE = native_action.SCHEMATIC_LABEL
 OPERATIONS = {'schematic': {INDICATOR, HANDOFF, SCH_MOVE, RESISTOR_INFO},
-              'pcb': {GAP, NET_INFO, ROUTE_FINDINGS, PCB_MOVE, AUTO_ROUTE, PLACEMENT, BOARD_WORK}}
+              'pcb': {GAP, NET_INFO, ROUTE_FINDINGS, PCB_MOVE, AUTO_ROUTE, PLACEMENT, BOARD_WORK, FABRICATION_REVIEW}}
 TOOLS = {INDICATOR: 'check_indicator', GAP: 'check_selected_gap', PCB_MOVE: 'check_reference_move',
          SCH_MOVE: 'check_reference_move', NET_INFO: 'inspect_selected_net', HANDOFF: 'inspect_indicator_handoff',
          ROUTE_FINDINGS: 'inspect_route_refusal', RESISTOR_INFO: 'inspect_selected_resistor',
-         AUTO_ROUTE: 'check_remaining_routes', PLACEMENT: 'review_footprint_placement', BOARD_WORK: 'inspect_board_work'}
+         AUTO_ROUTE: 'check_remaining_routes', PLACEMENT: 'review_footprint_placement', BOARD_WORK: 'inspect_board_work',
+         FABRICATION_REVIEW: 'review_fabrication_files'}
 RESISTORS = ((2700, 'CRCW06032K70FKEA'), (3300, 'CRCW06033K30FKEA'))
 SCHEMA = 'copperpath.native-intent/1'
-EDITOR_CONTRACT_VERSION = 8
+EDITOR_CONTRACT_VERSION = 9
 REVISE_CURRENT = 'revise_indicator_current'
 READ_INDICATOR = 'inspect_checked_indicator'
 TRACE_RESISTOR_PEER = 'trace_resistor_peer'
@@ -143,7 +145,7 @@ def _snapshot(context, *, local_net_read=False):
                 or not _selection_name(selection['name'], selection['kind'], local_net_read)):
             raise IntentError('This selection cannot be summarized privately. Choose a named net or reference.')
     for op in offered:
-        if op not in (INDICATOR, HANDOFF, AUTO_ROUTE, PLACEMENT, BOARD_WORK) and (selection is None or selection['kind'] != ('net' if op in (GAP, NET_INFO, ROUTE_FINDINGS) else 'reference')):
+        if op not in (INDICATOR, HANDOFF, AUTO_ROUTE, PLACEMENT, BOARD_WORK, FABRICATION_REVIEW) and (selection is None or selection['kind'] != ('net' if op in (GAP, NET_INFO, ROUTE_FINDINGS) else 'reference')):
             raise IntentError('The selected item does not match an offered operation.')
     if RESISTOR_INFO in offered and not re.fullmatch(r'R[1-9][0-9]{0,5}', selection['name']):
         raise IntentError('Select one supported two-pin resistor on the open sheet.')
@@ -163,7 +165,7 @@ def _snapshot(context, *, local_net_read=False):
     if 'answering_current_limit' in context and context['answering_current_limit'] is not True:
         raise IntentError('Review the current question before answering it.')
     facts = dict(editor=editor, offered=sorted(offered), selection=copy.deepcopy(selection))
-    if {AUTO_ROUTE, PLACEMENT, BOARD_WORK}.intersection(offered) or 'board_work' in context:
+    if {AUTO_ROUTE, PLACEMENT, BOARD_WORK, FABRICATION_REVIEW}.intersection(offered) or 'board_work' in context:
         work = context.get('board_work')
         if (editor != 'pcb' or BOARD_WORK not in offered or type(work) is not dict
                 or set(work) != {'open_pad_connections', 'footprint_mode'}
@@ -404,6 +406,12 @@ def contract(offered, *, version=1, checked_current=False, reviewed_resistor=Fal
         tools.append(_tool(TOOLS[AUTO_ROUTE], 'Request an additive front-copper preview for current open connections. '
                            'All original copper, placements and rules are protected. No new vias, rip-up or implicit changes.',
                            dict(scope=dict(type='string', enum=list(native_action.AUTO_ROUTE_COMMANDS)))))
+    if FABRICATION_REVIEW in offered:
+        if version < 9:
+            raise IntentError('Fabrication file review needs the current editor tool contract.')
+        tools.append(_tool(TOOLS[FABRICATION_REVIEW], 'Propose a local review of the saved board’s Gerbers, drill files '
+                           'and bill of materials. A separate user action saves a copy. Ask about conditions or additional '
+                           'instructions, including orders, deliveries and requests to send files.', {}))
     if INDICATOR in offered:
         quote = dict(type=['string', 'null'])
         if version >= 5:
@@ -1995,8 +2003,13 @@ def route_requirements(scope):
 
 
 def next_board_task(text, facts):
-    """Choose one applicable preview after a fresh board read for an unqualified general goal."""
+    """Choose a local preview that follows from a stated goal and the current board."""
     words = ' '.join(text.lower().split()).rstrip('.?!')
+    if FABRICATION_REVIEW in facts['offered'] and re.fullmatch(
+            r"(?:(?:can|could) (?:i|we)|(?:i|we)(?: would like|'d like|’d like| want) to) "
+            r"(?:see|look (?:at|over)) the files (?:a|the) (?:board (?:shop|house)|pcb manufacturer) "
+            r"(?:would use|needs)(?: for (?:this|the|my|our) (?:board|pcb))?", words):
+        return {'operation': FABRICATION_REVIEW}
     # A broad goal can receive an advisory next step. A condition, instruction or
     # quantitative requirement remains visible for clarification instead.
     broad = re.fullmatch(r'(?:(?:please|can you|could you|how (?:do|should|can) (?:i|we))\s+)*'
@@ -2021,6 +2034,8 @@ def board_guidance(facts, suggestion):
         return observation + ' Next, choose Auto-place to identify fixed anchors and a movement region for the reviewed footprints.'
     if suggestion['operation'] == AUTO_ROUTE:
         return observation + ' Next, choose Auto-route to review front-layer additions. Every existing track and footprint is protected.'
+    if suggestion['operation'] == FABRICATION_REVIEW:
+        return observation + ' Choose Review fabrication files to check the Gerbers, drill files and bill of materials locally.'
     return observation + ' Review board findings and outstanding engineering requirements before delivery.'
 
 
@@ -2044,6 +2059,11 @@ def board_step(facts, task):
         return reply('answered', copper + ' ' + placement + ' Final routing findings require a checked copper preview.')
     if op not in facts['offered']:
         return reply('unsupported', 'This operation is unavailable on this board. Inspect board readiness for the supported choices.')
+    if op == FABRICATION_REVIEW:
+        if set(task) != {'operation'}:
+            raise IntentError('Fabrication file review takes no parameters.')
+        return reply('proposed', 'Check the saved board and review its Gerbers, drill files and bill of materials locally. '
+                     'You choose whether to save a copy after reviewing the findings.', command=native_action.FABRICATION_REVIEW_COMMAND)
     if op == GAP:
         return reply('proposed', 'Check one missing connection on the selected net. Existing tracks stay in place.',
                      command='Finish gaps on the selected net')
@@ -2157,10 +2177,10 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
             missing_here = 'supply_range'
         elif _CURRENT.search(text) and not _CURRENT.search(electrical_text):
             missing_here = 'current_limit'
-    if op in (AUTO_ROUTE, PLACEMENT, BOARD_WORK):
+    if op in (AUTO_ROUTE, PLACEMENT, BOARD_WORK, FABRICATION_REVIEW):
         if (op == AUTO_ROUTE and (set(args) != {'scope'} or type(args['scope']) is not str or args['scope'] not in native_action.AUTO_ROUTE_COMMANDS)
                 or op == BOARD_WORK and (set(args) != {'purpose'} or args['purpose'] not in ('inspect','suggest_next'))
-                or op == PLACEMENT and args):
+                or op in (PLACEMENT, FABRICATION_REVIEW) and args):
             raise IntentError('The proposed board tool or scope does not match its contract.')
         task = native_action.board_task(text)
         next_task = next_board_task(text, facts) if task is None else None
@@ -2169,7 +2189,12 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         if op == BOARD_WORK:
             # Inspection grants no editing authority, including when the user asked for several steps.
             task = {'operation': BOARD_WORK}
-        if not task or task.get('operation') != op or op == AUTO_ROUTE and args['scope'] != task.get('scope'):
+        if op == FABRICATION_REVIEW and (prior or prior_pending):
+            op, req, status, pending = prior_op, dict(prior), 'clarification', prior_pending or 'conflicting_requirements'
+            summary = 'Review the earlier task’s requirements or start a fresh request for the saved board’s fabrication files.'
+        elif op == FABRICATION_REVIEW and (not task or task.get('operation') != op):
+            status, pending, summary = 'clarification', 'intent', native_action.FABRICATION_REVIEW_QUESTION
+        elif not task or task.get('operation') != op or op == AUTO_ROUTE and args['scope'] != task.get('scope'):
             status, pending, summary = 'clarification', 'intent', (
                 'I could not assign every instruction to this tool. Which part should we review first? '
                 'Auto-route preserves existing copper. Auto-place opens the mechanical constraints.')
@@ -2178,7 +2203,7 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
             status, params, command, summary = (step[k] for k in ('status', 'parameters', 'command', 'summary'))
             if op == BOARD_WORK and args.get('purpose') == 'suggest_next':
                 summary = board_guidance(facts, next_task)
-                if next_task and next_task['operation'] in (PLACEMENT, AUTO_ROUTE):
+                if next_task and next_task['operation'] in (PLACEMENT, AUTO_ROUTE, FABRICATION_REVIEW):
                     params = {'suggested_task': next_task}
                     summary += ' You can also reply “preview that step”.'
             pending = 'selection' if status == 'clarification' else 'operation' if status == 'unsupported' else None

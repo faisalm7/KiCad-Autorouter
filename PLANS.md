@@ -1,5 +1,13 @@
 # Current product plan
 
+## Current delivery milestone
+
+1. Carry the existing routed indicator through **Outputs…** in the normal PCB editor. Require stock DRC, refill, parity and ERC, read the Gerber job, drawings, holes and BOM, then save a freshly checked output folder. Demonstrate cancellation, intervening edits and changed-output refusal. Measure actions, waits, warnings and corrections in the installed pane.
+2. Preserve the hFE intake limit. Exercise the unchanged CERN-OHL-P-2.0 TU Dortmund MIDI input board once under the declared policy. Its 28 tracks, two pours, footprint assignments, holes and original files must survive. Record the specific dependency if fabrication review stops.
+3. Use the resulting product limitation to select the next native engineering or installation improvement. Maintain the [full capability map](docs/product-capabilities.md). Finish each installed check, record the evidence and take the next ready step within the existing spending and preservation limits.
+
+The earlier Sol pilot and the provider comparisons below are historical. Their ledgers and spending reservations are preserved. The completed native Haiku delivery qualifies its stated schematic task. No hosted request is needed for this milestone.
+
 ## Native Auto-place, Auto-route and conversation
 
 The December 5 continuation starts at `79c632e0a`. Qualify one combined copper proposal on the existing ten-track, five-open MIT sensor. Keep F.Cu only, forbid new vias and protect all existing copper, its four positions, the declared mechanical and electrical requirements and original checks. Aim to complete all five connections within the existing 90-second upper bound and stricter native deadlines. A partial improvement must close at least two independently verified connections, identify every remaining open, and receive explicit approval as an unfinished working copy. Preserve the earlier failures.

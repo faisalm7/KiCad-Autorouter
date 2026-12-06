@@ -1,0 +1,254 @@
+"""Small serialized file controls. Installed KiCad export/DRC/ERC runs are separate."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from experiments.native_editor_v1 import fabrication_readback as readback
+
+
+GUID = "72657669-6577-42e6-9b69-6361645f7063"
+LAYERS = {
+    "F.Cu": ("Copper,L1,Top", "Copper,L1,Top", "Positive"),
+    "In1.Cu": ("Copper,L2,Inr", "Copper,L2,Inr", "Positive"),
+    "In2.Cu": ("Copper,L3,Inr", "Copper,L3,Inr", "Positive"),
+    "B.Cu": ("Copper,L4,Bot", "Copper,L4,Bot", "Positive"),
+    "F.Mask": ("SolderMask,Top", "Soldermask,Top", "Negative"),
+    "B.Mask": ("SolderMask,Bot", "Soldermask,Bot", "Negative"),
+    "F.Paste": ("SolderPaste,Top", "Paste,Top", "Positive"),
+    "F.SilkS": ("Legend,Top", "Legend,Top", "Positive"),
+    "Edge.Cuts": ("Profile", "Profile,NP", "Positive"),
+}
+BOARD = """(kicad_pcb
+  (layers (0 "F.Cu" signal) (4 "In1.Cu" power "Ground") (6 "In2.Cu" mixed)
+    (2 "B.Cu" signal) (1 "F.Mask" user) (3 "B.Mask" user) (13 "F.Paste" user)
+    (5 "F.SilkS" user "F.Silkscreen") (25 "Edge.Cuts" user))
+  (gr_rect (start 0 0) (end 20 30) (layer "Edge.Cuts"))
+  (via (at 15 16) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu"))
+  (segment (start 10 20) (end 15 16) (width .1) (layer "F.Cu"))
+  (footprint "Lib:Header" (layer "B.Cu") (at 10 20 90)
+    (property "Reference" "J1") (property "Value" "Header, 2")
+    (pad "1" thru_hole circle (at 1 2) (size 1.4 1.4) (drill 0.8 (offset .1 0)) (layers "*.Cu" "*.Mask"))
+    (pad "2" thru_hole oval (at -2 0 90) (size 2 4) (drill oval 1 3) (layers "*.Cu" "*.Mask"))
+    (pad "" np_thru_hole circle (at 0 0) (size 1.5 1.5) (drill 1.5) (layers "*.Cu" "*.Mask"))
+    (pad "" np_thru_hole oval (at 0 3) (size 1 3) (drill oval 1 3) (layers "*.Cu" "*.Mask")))
+  (footprint "Lib:R" (layer "F.Cu") (at 1 2) (attr smd dnp)
+    (property "Reference" "R1") (property "Value" "4k7"))
+  (footprint "Lib:H" (layer "F.Cu") (at 5 2) (attr exclude_from_bom)
+    (property "Reference" "MH1") (property "Value" "Mount"))
+  (footprint "Mech:Fid" (layer "F.Cu") (at 5 15) (attr board_only exclude_from_bom)
+    (property "Reference" "FID1") (property "Value" "Fid")))"""
+
+
+def symbol(ref, value, footprint, unit=1, in_bom="yes", on_board="yes", dnp="no"):
+    return (f'(symbol (lib_id "L:{ref}") (unit {unit}) (property "Reference" "{ref}") '
+            f'(property "Value" "{value}") (property "Footprint" "{footprint}") '
+            f'(in_bom {in_bom}) (on_board {on_board}) (dnp {dnp}) '
+            f'(instances (project "review" (path "/root" (unit {unit}) (reference "{ref}")))))')
+
+
+def drill_header(kind):
+    plated = "Plated" if kind == "PTH" else "NonPlated"
+    return ["M48", "; FORMAT={-:-/ absolute / metric / decimal}",
+            "; #@! TF.GenerationSoftware,Kicad,Pcbnew,10.0.8",
+            f"; #@! TF.FileFunction,{plated},1,4,{kind}", "FMAT,2", "METRIC"]
+
+
+PTH = drill_header("PTH") + [
+    "; #@! TA.AperFunction,Plated,PTH,ViaDrill", "T1C0.400",
+    "; #@! TA.AperFunction,Plated,PTH,ComponentDrill", "T2C0.800",
+    "; #@! TA.AperFunction,Plated,PTH,ComponentDrill", "T3C1.000",
+    "%", "G90", "G05", "T1", "X15.0Y-16.0", "T2", "X12.0Y-19.0", "T3",
+    "G00X9.0Y-22.0", "M15", "G01X11.0Y-22.0", "M16", "G05", "M30"]
+NPTH = drill_header("NPTH") + [
+    "; #@! TA.AperFunction,NonPlated,NPTH,ComponentDrill", "T1C1.500",
+    "; #@! TA.AperFunction,NonPlated,NPTH,ComponentDrill", "T2C1.000",
+    "%", "G90", "G05", "T1", "X10.0Y-20.0", "T2", "G00X13.0Y-19.0",
+    "M15", "G01X13.0Y-21.0", "M16", "G05", "M30"]
+PROFILE = ["D10*", "X0Y0D02*", "X20000000Y0D01*", "X20000000Y-30000000D01*",
+           "X0Y-30000000D01*", "X0Y0D01*"]
+FLASH = ["D10*", "X10000000Y-20000000D03*"]
+TRACE = ["X10000000Y-20000000D02*", "X15000000Y-16000000D01*"]
+
+
+def artwork(layer, body):
+    _, function, polarity = LAYERS[layer]
+    header = ["%TF.GenerationSoftware,KiCad,Pcbnew,10.0.8*%", f"%TF.ProjectId,review,{GUID},rev?*%",
+              "%TF.SameCoordinates,Original*%", f"%TF.FileFunction,{function}*%"]
+    if layer != "Edge.Cuts":
+        header.append(f"%TF.FilePolarity,{polarity}*%")
+    header += ["%FSLAX46Y46*%", "%MOMM*%", "%LPD*%", "G01*", "G04 APERTURE LIST*",
+               "%ADD10C,0.100000*%", "G04 APERTURE END LIST*"]
+    return "\n".join([*header, *body, "M02*", ""])
+
+
+class ManufacturingReadback(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        self.board = self.root / "review.kicad_pcb"
+        self.schematic = self.root / "review.kicad_sch"
+        self.gerbers, self.drills = self.root / "gerbers", self.root / "drills"
+        self.gerbers.mkdir()
+        self.drills.mkdir()
+        self.board.write_text(BOARD)
+        parts = [symbol("J1", "Header, 2", "Lib:Header", i) for i in (1, 2)]
+        parts += [symbol("R1", "4k7", "Lib:R", dnp="yes"), symbol("MH1", "Mount", "Lib:H", in_bom="no"),
+                  symbol("DOC1", "Cable", "", on_board="no"), symbol("#PWR01", "GND", "")]
+        self.schematic.write_text('(kicad_sch (uuid "root") ' + " ".join(parts) + ")")
+        self.bom = self.root / "bom.csv"
+        self.bom.write_text('"Reference","Value","Footprint","Quantity"\n"J1","Header, 2","Lib:Header","1"\n"DOC1","Cable","","1"\n')
+        rows = []
+        for layer, (function, _, polarity) in LAYERS.items():
+            path = self.plot(layer)
+            payload = PROFILE if layer == "Edge.Cuts" else [] if layer == "F.SilkS" else FLASH
+            if layer == "F.Cu":
+                payload = FLASH + TRACE
+            path.write_text(artwork(layer, payload))
+            rows.append({"Path": path.name, "FileFunction": function, "FilePolarity": polarity})
+        self.job = self.gerbers / "review-job.gbrjob"
+        self.job.write_text(json.dumps({"Header": {"GenerationSoftware": {
+            "Vendor": "KiCad", "Application": "Pcbnew", "Version": "10.0.8"}},
+            "GeneralSpecs": {"LayerNumber": 4, "Size": {"X": 20, "Y": 30},
+                             "ProjectId": {"Name": "review", "GUID": GUID, "Revision": "rev?"}}, "FilesAttributes": rows,
+                             "MaterialStackup": [{"Type": "Copper", "Name": name} for name in ("F.Cu", "Ground", "In2.Cu", "B.Cu")]}))
+        self.pth = self.drills / "review-PTH.drl"
+        self.npth = self.drills / "review-NPTH.drl"
+        self.pth.write_text("\n".join(PTH) + "\n")
+        self.npth.write_text("\n".join(NPTH) + "\n")
+
+    def verify(self):
+        return readback.verify_outputs(self.board, self.schematic, self.gerbers, self.drills, self.bom)
+
+    def plot(self, layer):
+        return self.gerbers / ("review-" + layer.replace(".", "_") + ".gbr")
+
+    def corrupt(self, path, before, after, reason):
+        old = path.read_text()
+        self.assertIn(before, old)
+        path.write_text(old.replace(before, after))
+        try:
+            with self.assertRaisesRegex(ValueError, reason):
+                self.verify()
+        finally:
+            path.write_text(old)
+
+    def test_complete_mixed_holes_slots_components_and_disabled_layer(self):
+        self.assertEqual(readback.plot_layers(self.board), list(LAYERS))
+        summary = self.verify()
+        self.assertEqual(summary["copper_layers"], ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"])
+        self.assertEqual((summary["drills"]["PTH"]["round"], summary["drills"]["PTH"]["slots"]), (2, 1))
+        self.assertEqual((summary["drills"]["NPTH"]["round"], summary["drills"]["NPTH"]["slots"]), (1, 1))
+        self.assertEqual(summary["bom"], {"file": "bom.csv", "references": ["DOC1", "J1"], "quantity": 2,
+                         "dnp": ["R1"], "excluded_from_bom": ["MH1"], "excluded_from_board": ["DOC1"], "board_only": ["FID1"]})
+        self.assertEqual(summary["gerbers"][-1]["draws"], 4)
+        self.assertEqual(summary["gerbers"][0]["verified_straight_tracks"], 1)
+
+    def test_source_drill_transform_and_plating_are_independent_of_filenames(self):
+        for target, before, after, reason in [
+            (self.pth, "T2C0.800", "T2C0.850", "diameters"),
+            (self.pth, "X12.0Y-19.0", "X11.0Y-19.0", "positions"),
+            (self.pth, "TF.FileFunction,Plated", "TF.FileFunction,NonPlated", "plating"),
+            (self.pth, "TA.AperFunction,Plated,PTH,ViaDrill", "TA.AperFunction,Plated,PTH,ComponentDrill", "roles"),
+            (self.pth, "X15.0Y-16.0\n", "", "drill hits"),
+            (self.npth, "X13.0Y-21.0", "X13.0Y-20.0", "slots"),
+            (self.npth, "M16\n", "", "routed slot"),
+            (self.npth, "T1\nX10", "T9\nX10", "undefined drill"),
+            (self.pth, "M30", "G90", "termination"),
+            (self.npth, "M15", "M15\nM15", "routed slot"),
+            (self.pth, "G90", "G91", "format"),
+        ]:
+            with self.subTest(before=before):
+                self.corrupt(target, before, after, reason)
+
+    def test_slot_and_round_are_different_even_when_tool_and_midpoint_match(self):
+        self.corrupt(self.npth, "G00X13.0Y-19.0\nM15\nG01X13.0Y-21.0\nM16\nG05", "X13.0Y-20.0", "slots")
+
+    def test_native_layer_census_and_job_map(self):
+        self.corrupt(self.job, '"LayerNumber": 4', '"LayerNumber": 2', "layer count")
+        self.corrupt(self.job, 'Copper,L3,Inr', 'Copper,L2,Inr', "function or polarity")
+        self.corrupt(self.job, 'review-In2_Cu.gbr', '../review-In2_Cu.gbr', "unexpected")
+        self.corrupt(self.job, '"X": 20', '"X": 20, "X": 20', "Duplicate key")
+        self.corrupt(self.job, '"Name": "Ground"', '"Name": "In2.Cu"', "material stack")
+        self.corrupt(self.plot("B.Cu"), "Copper,L4,Bot", "Copper,L2,Bot", "X2 file function")
+        self.corrupt(self.plot("B.Cu"), "%TF.ProjectId,review,", "%TF.ProjectId,other,", "project identity")
+        self.corrupt(self.plot("F.Mask"), "Negative", "Positive", "X2 file polarity")
+        self.corrupt(self.plot("F.Cu"), "%TF.FileFunction,Copper,L1,Top*%", "G04 #@! TF.FileFunction,Copper,L1,Top*", "X2 file function")
+        self.corrupt(self.plot("F.Cu"), "%MOMM*%", "%MOIN*%", "format")
+        self.corrupt(self.plot("F.Cu"), "M02*", "M02*\nD10*", "unterminated")
+        self.corrupt(self.plot("F.Cu"), "\nD10*", "\nD20*", "undefined aperture")
+        self.corrupt(self.plot("F.Cu"), "\n".join(FLASH[1:] + TRACE), "G01*", "no artwork")
+        self.corrupt(self.plot("F.Cu"), "X15000000Y-16000000D01*", "X15000000Y-16050000D01*", "straight copper track")
+        self.corrupt(self.plot("F.Cu"), "%ADD10C,0.100000", "%ADD10C,0.120000", "straight copper track")
+        self.corrupt(self.plot("In2.Cu"), "X10000000Y-20000000D03*\n", "", "no artwork")
+        self.corrupt(self.plot("F.Mask"), "X10000000Y-20000000D03*\n", "", "no artwork")
+        self.corrupt(self.board, '"In2.Cu"', '"In3.Cu"', "contiguous")
+
+    def test_straight_profile_and_cutout_must_both_match(self):
+        self.corrupt(self.plot("Edge.Cuts"), "X0Y0D01*", "X100Y0D01*", "open or branched")
+        self.corrupt(self.plot("Edge.Cuts"), "X20000000", "X19000000", "differs from the captured")
+        self.corrupt(self.board, '(gr_rect (start 0 0)', '(gr_rect (start 2 2) (end 3 3) (layer "Edge.Cuts")) (gr_rect (start 0 0)',
+                     "differs from the captured")
+        self.corrupt(self.board, "(gr_rect", "(gr_line", "Captured PCB outline")
+
+    def test_circle_cutout_requires_both_directed_semicircles_at_the_source_radius(self):
+        self.board.write_text(BOARD.replace("(gr_rect", '(gr_circle (center 10 10) (end 12 10) (layer "Edge.Cuts")) (gr_rect'))
+        cutout = ["X12000000Y-10000000D02*", "G75*", "G02*", "X8000000Y-10000000I-2000000J0D01*", "G01*",
+                  "X8000000Y-10000000D02*", "G75*", "G02*", "X12000000Y-10000000I2000000J0D01*", "G01*"]
+        self.plot("Edge.Cuts").write_text(artwork("Edge.Cuts", PROFILE + cutout))
+        self.assertEqual(self.verify()["gerbers"][-1]["draws"], 6)
+        self.corrupt(self.plot("Edge.Cuts"), "I2000000J0", "I2000000J200000", "arc center")
+        self.corrupt(self.plot("Edge.Cuts"), "G02*\nX8000000", "G03*\nX8000000", "Duplicate curved")
+
+    def test_arc_and_chord_match_endpoints_midpoint_and_sweep(self):
+        self.board.write_text(BOARD.replace('(gr_rect (start 0 0) (end 20 30) (layer "Edge.Cuts"))',
+                              '(gr_arc (start 0 0) (mid 5 -5) (end 10 0) (layer "Edge.Cuts")) '
+                              '(gr_line (start 0 0) (end 10 0) (layer "Edge.Cuts"))'))
+        arc = ["D10*", "X0Y0D02*", "G75*", "G02*", "X10000000Y0I5000000J0D01*", "G01*", "X0Y0D01*"]
+        self.plot("Edge.Cuts").write_text(artwork("Edge.Cuts", arc))
+        self.assertEqual(self.verify()["gerbers"][-1]["draws"], 2)
+        self.corrupt(self.plot("Edge.Cuts"), "G02*", "G03*", "differs from the captured")
+        self.corrupt(self.plot("Edge.Cuts"), "I5000000J0", "I5000000J1000000", "arc center")
+
+    def test_bom_missing_extras_crossview_assembly_flags_and_units(self):
+        for target, before, after, reason in [
+            (self.bom, '"J1","Header, 2"', '"J1","Header"', "Exported BOM"),
+            (self.bom, '"Lib:Header","1"', '"Lib:Header","2"', "quantity"),
+            (self.bom, '"DOC1","Cable","","1"\n', '', "Exported BOM"),
+            (self.bom, '"DOC1","Cable","","1"', '"DOC1","Cable","","1"\n"R1","4k7","Lib:R","1"', "Exported BOM"),
+            (self.bom, '"DOC1","Cable","","1"', '"DOC1","Cable","","1"\n"DOC1","Cable","","1"', "Duplicate"),
+            (self.board, '(attr smd dnp)', '(attr smd)', "assembly flags"),
+            (self.board, '(footprint "Lib:Header"', '(footprint "Lib:Other"', "differs for J1"),
+            (self.board, 'board_only exclude_from_bom', 'board_only', "board-only|Board-only"),
+            (self.schematic, '(unit 2)', '(unit 1)', "Conflicting units"),
+            (self.schematic, '(property "Value" "Cable")', '(property "Value" "${PART}")', "Expanded"),
+            (self.schematic, '(uuid "root")', '(uuid "root") (sheet)', "single root"),
+            (self.schematic, '(path "/root"', '(path "/root" (variant (name "X"))', "variant")
+        ]:
+            with self.subTest(before=before):
+                self.corrupt(target, before, after, reason)
+
+    def test_unsupported_drills_and_unexpected_files_refuse(self):
+        self.corrupt(self.board, "(via (at", "(via micro (at", "microvias")
+        self.corrupt(self.board, "(via (at", "(via (backdrill (size 0.5)) (at", "Backdrill")
+        self.corrupt(self.board, "(drill oval 1 3)", "(drill oval 1 3 4)", "dimensions")
+        extra = self.gerbers / "unreviewed.gbr"
+        extra.symlink_to(self.bom)
+        with self.assertRaisesRegex(ValueError, "Unexpected"):
+            self.verify()
+
+    def test_two_layer_board_without_holes_uses_two_legitimate_empty_drill_files(self):
+        reduced = '(kicad_pcb (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user)))'
+        self.board.write_text(reduced)
+        self.assertEqual(readback.plot_layers(self.board), ["F.Cu", "B.Cu", "Edge.Cuts"])
+        for path, plated in ((self.pth, "PTH"), (self.npth, "NPTH")):
+            text = "\n".join(drill_header(plated) + ["%", "G90", "G05", "M30"]) + "\n"
+            path.write_text(text.replace(",1,4,", ",1,2,"))
+            self.assertEqual(readback._drill_file(path, plated, 2, {})["hits"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -527,8 +527,16 @@ def _finding_change(source, proposed, before, candidate):
     return 'KiCad reports different findings on the current and proposed boards. Choose another label position.'
 
 
+def detached_environment(root, support):
+    return dict(HOME=str(root / 'home'), TMPDIR=str(root / 'tmp'), PATH='/usr/bin:/bin:/usr/sbin:/sbin',
+                   FONTCONFIG_FILE=str(root / 'config/fonts.conf'), XDG_CACHE_HOME=str(root / 'cache'),
+                   LANG='C', LC_ALL='C', KICAD_CONFIG_HOME=str(root / 'config'), KICAD_CACHE_HOME=str(root / 'cache'),
+                   KICAD_DOCUMENTS_HOME=str(root / 'documents'), KICAD10_3RD_PARTY=str(root / 'third-party'),
+                   KICAD10_SYMBOL_DIR=str(support / 'symbols'), KICAD10_FOOTPRINT_DIR=str(support / 'footprints'))
+
+
 def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate, *, cli: Path, current,
-                        installed_stock_cli=None, missing_source_footprints=()):
+                        installed_stock_cli=None, missing_source_footprints=(), source_only=False):
     """Check the captured board and one candidate under one lane and deadline.
 
     A callable may construct the candidate from the actual source observations.
@@ -570,7 +578,9 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
     source_caches = _cached_artwork(before, font_faces=outline_faces)
     if not callable(candidate) and source_caches != _cached_artwork(candidate):
         raise native_action.SelectionRefusal('The proposed edit changed a stored text outline. Review the lettering in KiCad.')
-    phases = ('source', 'candidate')
+    if source_only and candidate != before:
+        raise ValueError('A changed PCB needs both native checks.')
+    phases = ('source',) if source_only else ('source', 'candidate')
     runs = [(native, work, cli, phase) for phase in phases]
 
     def add_artwork_checks():
@@ -608,11 +618,7 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
             for name, data in mapping.items():
                 _new(folder / name, data)
                 bindings[folder / name] = (_digest(data), INPUT_LIMIT)
-        env = dict(HOME=str(root / 'home'), TMPDIR=str(root / 'tmp'), PATH='/usr/bin:/bin:/usr/sbin:/sbin',
-                   FONTCONFIG_FILE=str(fontconfig), XDG_CACHE_HOME=str(root / 'cache'),
-                   LANG='C', LC_ALL='C', KICAD_CONFIG_HOME=str(root / 'config'), KICAD_CACHE_HOME=str(root / 'cache'),
-                   KICAD_DOCUMENTS_HOME=str(root / 'documents'), KICAD10_3RD_PARTY=str(root / 'third-party'),
-                   KICAD10_SYMBOL_DIR=str(support / 'symbols'), KICAD10_FOOTPRINT_DIR=str(support / 'footprints'))
+        env = detached_environment(root, support)
         if role is not native:
             env['COPPERPATH_NATIVE_OPERATION'] = 'pcb.reference.translate'
         report = root / 'drc.json'
@@ -672,7 +678,7 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
     verify_report_tools(cli, native, installed_stock_cli=installed_stock_cli)
     remaining()
     for role in report_roles(native):
-        if role['source']['normalized']['font_diagnostics'] != role['candidate']['normalized']['font_diagnostics']:
+        if not source_only and role['source']['normalized']['font_diagnostics'] != role['candidate']['normalized']['font_diagnostics']:
             raise native_action.SelectionRefusal(
                 'KiCad reported different font availability or substitutions on the two boards. Their lettering cannot be compared reliably.')
         for phase in phases:

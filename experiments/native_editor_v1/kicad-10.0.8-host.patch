@@ -60,7 +60,7 @@
 +        {
 +            if( m_boardSetupDlg )
 +                return std::optional<COPPERPATH_NATIVE::PCB_CAPTURE>{};
-+            if( COPPERPATH_NATIVE::IsFootprintTransferRequest( aRequest ) )
++            if( COPPERPATH_NATIVE::IsFootprintTransferRequest( aRequest ) || aRequest == COPPERPATH_NATIVE::PCB_FABRICATION )
 +                return COPPERPATH_NATIVE::CapturePcbFootprintTransfer( *this, aRequest );
 +
 +            return ( aRequest == COPPERPATH_NATIVE::PCB_NET_INSPECTION || COPPERPATH_NATIVE::IsPcbRouteRequest( aRequest ) )

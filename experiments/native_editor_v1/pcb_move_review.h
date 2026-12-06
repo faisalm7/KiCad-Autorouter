@@ -5,6 +5,10 @@
 #include "copperpath_conversation_view.h"
 #include "copperpath_assistant_dialogs.h"
 #include "copperpath_placement_form.h"
+#define COPPERPATH_PROJECT_COPY_FILES_ONLY
+#include "copperpath_pcb_project_copy.h"
+#undef COPPERPATH_PROJECT_COPY_FILES_ONLY
+#include <wx/dirdlg.h>
 
 #include <array>
 #include <chrono>
@@ -615,6 +619,12 @@ public:
         catch( const std::exception& ) { ShowEntryNotice( wxS( "KiCad could not read this board. Finish the active editor command and try again." ) ); }
     }
 
+    void ReviewFabrication()
+    {
+        if( m_enabled && IsEnabled() && !m_pid && !IsSchematic() )
+            Begin( wxString::FromUTF8( PCB_FABRICATION ) );
+    }
+
     void ReviewFootprints( bool fromMessage = false, bool currentTurn = false, const nlohmann::json& region = nullptr )
     {
         if( !m_enabled || !IsEnabled() || m_pid || !m_transferApply || !m_transferPreview ) return;
@@ -775,7 +785,13 @@ public:
             wxString stage;
             if( m_pcbLabel )
             {
-                if( wxFileExists( m_job + wxS( "/native/protected-artwork/candidate/drc.log" ) ) )
+                if( m_command == PCB_FABRICATION && wxFileExists( m_job + wxS( "/fabrication/bom.log" ) ) )
+                    stage = wxS( "Reading the plotted layers, drilled holes and assembly parts list." );
+                else if( m_command == PCB_FABRICATION && wxFileExists( m_job + wxS( "/fabrication/gerbers.log" ) ) )
+                    stage = wxS( "Plotting the board layers and drill files." );
+                else if( m_command == PCB_FABRICATION && wxDirExists( m_job + wxS( "/schematic" ) ) )
+                    stage = wxS( "Checking the schematic connections and electrical findings." );
+                else if( wxFileExists( m_job + wxS( "/native/protected-artwork/candidate/drc.log" ) ) )
                     stage = wxS( "KiCad is checking the proposed board with its stored lettering." );
                 else if( wxFileExists( m_job + wxS( "/native/protected-artwork/source/drc.log" ) ) )
                     stage = wxS( "KiCad is checking the original silkscreen outlines." );
@@ -971,6 +987,7 @@ private:
 
     void ReleaseProposal()
     {
+        m_fabricationHash.clear();
         m_gate.Invalidate();
         m_checked.reset();
         m_prepared = nullptr;
@@ -1005,7 +1022,9 @@ private:
     {
         if( !m_thread->HasAction( id, action ) )
             return;
-        if( action == CONVERSATION_VIEW::VERIFY && id == m_appliedTurn )
+        if( action == CONVERSATION_VIEW::SAVE_OUTPUTS && id == m_turn && m_planVisible && !m_pid )
+            SaveFabrication( id );
+        else if( action == CONVERSATION_VIEW::VERIFY && id == m_appliedTurn )
             VerifyCurrentBoard();
         else if( action == CONVERSATION_VIEW::ROUTE_PLACED && id == m_appliedTurn
                  && m_afterPlacement == id && VerifyCurrentBoard() )
@@ -1572,6 +1591,88 @@ private:
         UpdateComposer();
     }
 
+    void SaveFabrication( CONVERSATION_VIEW::ID turn )
+    {
+        using namespace PROJECT_COPY;
+        const auto hash = m_fabricationHash;
+        const auto ticket = m_ticket;
+        const auto job = fs::path( m_job.ToStdString( wxConvUTF8 ) );
+        wxWeakRef<PCB_MOVE_REVIEW> alive( this );
+        const auto current = [&, this]{
+            if( !alive || IsBeingDeleted() || !m_planVisible || m_pid || m_command != PCB_FABRICATION
+                || turn != m_turn || m_fabricationHash != hash || hash.size() != 64 )
+                throw std::runtime_error( "The fabrication review expired. Choose Outputs again." );
+            auto now = m_capture( PCB_FABRICATION );
+            if( !now || !now->refusal.empty() || !m_gate.IsCurrent( ticket, now->revision )
+                || RequestRecord( *now ) != m_jobRequest || fs::exists( fs::symlink_status( job / "cancel" ) ) )
+                throw std::runtime_error( "The board, saved project or selection changed. Choose Outputs to review it again." );
+            auto raw = ReadResult( m_job + wxS( "/checked-result.json" ), 2 * 1024 * 1024 );
+            if( !DigestMatches( raw, hash ) )
+                throw std::runtime_error( "The file review changed. Choose Outputs to generate a fresh review." );
+            return nlohmann::json::parse( raw );
+        };
+        try
+        {
+            auto receipt = current();
+            const fs::path source = nlohmann::json::parse( m_jobRequest ).at( "context" ).at( "document" ).get<std::string>();
+            const auto name = source.stem().string() + "-fabrication";
+            wxDirDialog choose( this, wxString::FromUTF8( "Choose a folder for " + name ),
+                                wxEmptyString, wxDD_DEFAULT_STYLE | wxDD_DIR_MUST_EXIST );
+            if( choose.ShowModal() != wxID_OK || !alive ) return;
+            receipt = current();
+            fs::path parent( choose.GetPath().ToStdString( wxConvUTF8 ) );
+            Require( parent.is_absolute() && fs::canonical( parent ) == parent
+                     && !Within( parent, source.parent_path() ) && !Within( parent, job.parent_path().parent_path().parent_path().parent_path() ),
+                     "Choose another folder outside the project and Copperpath’s private working folders." );
+            const auto& members = receipt.at( "members" );
+            Require( receipt.value( "can_save", false ) && members.is_object() && !members.empty() && members.size() <= 64,
+                     "The checked fabrication files are unavailable. Review the board again." );
+            const auto folder = job / "reviewed-files";
+            Require( fs::canonical( folder ) == folder, "The reviewed file location changed." );
+            FD dir( open( folder.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC ) );
+            FILES files;
+            size_t total = 0;
+            const auto checkFiles = [&]{
+                struct stat opened{}, named{};
+                Require( fstat( dir.fd, &opened ) == 0 && lstat( folder.c_str(), &named ) == 0
+                         && S_ISDIR( named.st_mode ) && SameEntry( opened, named ),
+                         "The reviewed file folder changed. Generate a fresh preview." );
+                auto names = Names( dir.fd );
+                Require( names.size() == members.size(), "The reviewed file set changed. Generate a fresh preview." );
+                for( const auto& member : names )
+                {
+                    Require( members.contains( member ), "An unexpected file appeared in the review." );
+                    auto bytes = Read( dir.fd, member );
+                    Require( DigestMatches( bytes, members.at( member ).get<std::string>() ),
+                             "A reviewed fabrication file changed. Choose Outputs for a fresh review." );
+                    if( !files.count( member ) )
+                    {
+                        total += bytes.size();
+                        Require( total <= 8 * 1024 * 1024, "This fabrication folder exceeds the supported size." );
+                        files.emplace( member, std::move( bytes ) );
+                    }
+                }
+            };
+            Require( dir.fd >= 0, "The reviewed file folder is unavailable." );
+            checkFiles();
+            const auto dest = parent / name;
+            Publish( dest, files, [&]( int ){ current(); checkFiles(); } );
+            ReleaseProposal();
+            m_thread->Reply( turn, wxS( "Fabrication files saved" ),
+                    wxString::FromUTF8( "Saved " + std::to_string( files.size() ) + " checked files to " + dest.string() ),
+                    m_details );
+            UpdateComposer();
+        }
+        catch( const std::exception& error )
+        {
+            if( !alive || IsBeingDeleted() ) return;
+            ReleaseProposal();
+            m_thread->Reply( turn, wxS( "Check the output folder" ), wxString::FromUTF8( error.what() ),
+                             m_details, CONVERSATION_VIEW::REVISE );
+            UpdateComposer();
+        }
+    }
+
     void ShowEntryNotice( const wxString& text )
     {
         m_notice->SetLabel( text );
@@ -2071,6 +2172,7 @@ private:
                     : code == REVIEW_HELD_EXIT ? wxS( "Check paused" )
                     : m_phase == "inspect" ? wxS( "Inspection unavailable" )
                     : !m_phase.empty() ? wxS( "Request needs attention" )
+                    : m_command == PCB_FABRICATION ? wxS( "Fabrication review stopped" )
                     : footprintCheck ? wxS( "Footprint review stopped" )
                     : IsPcbRouteRequest( m_command ) ? wxS( "Routing refused" )
                     : IsIndicatorRequest( m_command ) ? wxS( "Circuit check stopped" ) : wxS( "Move refused" ),
@@ -2095,6 +2197,25 @@ private:
             if( !m_phase.empty() )
             {
                 FinishAssistant( *fresh, value, worker.substr( 8 ) );
+                return;
+            }
+            if( m_command == PCB_FABRICATION )
+            {
+                if( !m_gate.IsCurrent( m_ticket, fresh->revision ) || RequestRecord( *fresh ) != m_jobRequest
+                    || value.at( "schema" ) != "copperpath.fabrication-review/1"
+                    || !DigestMatches( m_jobRequest, value.at( "request_sha256" ).get<std::string>() )
+                    || !DigestMatches( fresh->revision.live, value.at( "snapshot_sha256" ).get<std::string>() )
+                    || !value.at( "can_save" ).is_boolean() || !value.at( "members" ).is_object() )
+                    throw std::runtime_error( "Fabrication review changed" );
+                const bool ready = value.at( "can_save" ).get<bool>();
+                if( ready != !value.at( "members" ).empty() ) throw std::runtime_error( "Incomplete file review" );
+                m_details = wxString::FromUTF8( value.at( "details" ).get<std::string>() );
+                m_fabricationHash = ready ? worker.substr( 8 ) : std::string();
+                m_planVisible = ready;
+                m_thread->Reply( m_turn, ready ? wxS( "Fabrication files for review" ) : wxS( "Resolve before export" ),
+                        wxString::FromUTF8( value.at( "summary" ).get<std::string>() ), m_details,
+                        ready ? CONVERSATION_VIEW::SAVE_OUTPUTS | CONVERSATION_VIEW::DISCARD : CONVERSATION_VIEW::REVISE );
+                UpdateComposer();
                 return;
             }
             auto& plan = value.at( "plan" );
@@ -2727,6 +2848,12 @@ private:
             ReviewFootprints( false, true, params.value( "region_nm", nlohmann::json( nullptr ) ) );
             return;
         }
+        if( command == PCB_FABRICATION && params.empty() && m_pcbLabel )
+        {
+            m_command = command;
+            StartEngineering();
+            return;
+        }
         if( IsPcbAutoRouteRequest( command ) )
         {
             const bool one = command == PCB_AUTO_ROUTE_SELECTED;
@@ -2849,7 +2976,8 @@ private:
         const bool answered = decision.at( "status" ) == "answered";
         const auto opName = decision.at( "operation" );
         const bool boardTask = !IsSchematic() && !localRead && dispatched.at( "identity" ).contains( "board_work" )
-                               && ( opName == "pcb.work.inspect" || opName == "pcb.route.auto" || opName == "pcb.footprint.transfer" );
+                               && ( opName == "pcb.work.inspect" || opName == "pcb.route.auto" || opName == "pcb.footprint.transfer"
+                                    || opName == "pcb.fabrication.review" );
         const bool previewAnswer = answered && !localRead && TurnUsesCheckedIndicator()
                                    && decision.at( "operation" ) == "schematic.indicator.inspect_preview";
         const bool boardAnswer = answered && IsSchematic() && !localRead && m_turnHandoff
@@ -3202,6 +3330,7 @@ private:
     std::string m_checkedIndicatorSheet;
     wxString            m_provider, m_understood, m_intentDetails, m_disclosure, m_profileDisclosure;
     std::string         m_privateKey, m_jobRequest, m_phase, m_previousNet;
+    std::string         m_fabricationHash;
     std::chrono::steady_clock::time_point m_keyExpires{};
     nlohmann::json      m_previous = nullptr, m_prepared = nullptr;
     nlohmann::json      m_netRead = nullptr, m_turnNetRead = nullptr;

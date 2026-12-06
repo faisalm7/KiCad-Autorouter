@@ -19,6 +19,8 @@ first, then a sheet-aware schematic operation with connectivity and ERC.
 Preserve unrelated unsaved work. Use desktop automation only to test the
 interface. See [native editor integration](docs/native-editor-foundation.md).
 
+Keep the full brief-to-delivery roadmap visible in [product capabilities](docs/product-capabilities.md). Record installed operations, live model evidence and engineering limits separately. Continue through real schematic, library, layout, verification and manufacturing handoffs using the smallest checked operation that advances an ordinary user’s task.
+
 Reuse Freerouting and useful shared B1 corrections/B2 search configurations with attribution. Keep experimental pruning optional. Make deterministic geometry, constraints, file operations and validation the shared core; models may propose intent/plans through bounded typed interfaces, never approve their own changes or gain a separate editing/shell path. Ordinary controls must support the same workflow without AI. Model endpoints, cost and data consent are explicit; no training, spending, large model download or private upload is authorized. Qualify selected/group placement with fixed/region/orientation/side/keepout/connectivity and existing-copper requirements before broader autonomy.
 
 Measure supported task completion, preserved intent, actual user actions/cleanup where observed, runtime/model cost, installation and ordinary failure recovery. Distinguish official upstream workflows from our guarded B0, shared corrected B1, tuned/restart B2 and experimental C. Preserve every historical failure; broad superiority still needs evidence but is no longer a product release prerequisite. No novelty for its own sake.

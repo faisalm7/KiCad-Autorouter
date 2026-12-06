@@ -25,7 +25,7 @@ inline std::optional<PCB_CAPTURE> CapturePcbFootprintTransfer( PCB_EDIT_FRAME& f
         wxFileName project( document );
         project.SetExt( wxS( "kicad_pro" ) );
         Require( frame.Prj().GetProjectFullName() == project.GetFullPath() && LoadedPcbRoutePolicyMatches( frame ),
-                 "Reopen the saved PCB with its original project and Default design rules before checking footprints." );
+                 "Reopen the saved PCB with its original project and Default design rules before starting this review." );
         const auto& selection = selector->GetSelection();
         Require( frame.CanAcceptApiCommands() && !selector->GetEnteredGroup()
                  && ( !selection.Size() || !selection.IsHover() ) && selection.Size() <= 64,
@@ -39,12 +39,12 @@ inline std::optional<PCB_CAPTURE> CapturePcbFootprintTransfer( PCB_EDIT_FRAME& f
                      "KiCad could not identify every selected PCB object. Clear the selection and check again." );
         }
         const auto live = SerializePcb( *board );
-        Require( !live.empty() && live.size() <= 512 * 1024, "This footprint check supports PCB captures up to 512 KiB." );
+        Require( !live.empty() && live.size() <= 512 * 1024, "This review supports PCB captures up to 512 KiB." );
         const auto saved = PcbProjectDigests( document );
         const auto path = document.ToStdString( wxConvUTF8 );
         const auto instance = path + "@" + std::to_string( reinterpret_cast<std::uintptr_t>( board ) );
         const nlohmann::json context{
-            { "operation", "pcb.footprint.transfer" }, { "document", path }, { "instance", instance },
+            { "operation", request == PCB_FABRICATION ? "pcb.fabrication.review" : "pcb.footprint.transfer" }, { "document", path }, { "instance", instance },
             { "sheet", nullptr }, { "revision_sha256", Sha256Hex( live ) }, { "saved_sha256", saved },
             { "selection", ids }
         };

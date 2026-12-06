@@ -356,6 +356,7 @@ def context_for(identity, captured, config, document, message='', *, tree=None):
         work = identity['board_work']
         if native_intent.BOARD_WORK not in offered:
             offered.append(native_intent.BOARD_WORK)
+        offered.append(native_intent.FABRICATION_REVIEW)
         if work['open_pad_connections'] is not None:
             offered.append(native_intent.AUTO_ROUTE)
         if work['footprint_mode'] != 'unavailable':
@@ -684,6 +685,10 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
         if 'allow_interpretation' in request:
             message = request['message']
             task = native_action.board_task(message)
+            if task is None and not request['allow_interpretation']:
+                goal = native_intent.next_board_task(message, context)
+                if goal and goal['operation'] == native_intent.FABRICATION_REVIEW:
+                    task = goal
             preceding_answer = None
             assent = ' '.join(message.casefold().split()).rstrip('.!')
             if task is None and assent in ('preview that step', 'preview the suggested step', 'show the suggested preview'):
@@ -710,7 +715,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
             else:
                 step = None
             if step is None and not request['allow_interpretation']:
-                step = dict(status='clarification', summary='Choose Auto-place or Auto-route, or describe one supported task. '
+                step = dict(status='clarification', summary='Choose Auto-place, Auto-route or Review fabrication files, or describe one supported task. '
                             'For routing, try “connect the remaining gaps and preserve existing tracks”. '
                             'To interpret an open-ended request, enable AI and review the data first.', parameters={}, command=None)
             if step is not None:
@@ -723,7 +728,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                     prior = previous['requirements']
                     if previous['pending_reason'] or prior and prior != step['parameters']:
                         step = dict(status='clarification', summary='The earlier conversation has limits that this command does not carry. '
-                                    'Review those limits in Auto-place or Auto-route before starting a different task.',
+                                    'Review those limits or start a fresh request for the new task.',
                                     parameters={}, command=None)
                 return publish(dict(result, provider='local', board_step=step,
                                     metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))

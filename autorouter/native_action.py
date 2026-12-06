@@ -1,4 +1,4 @@
-"""One proposal contract for an explicit translation in an active KiCad document."""
+"""Resolve local board requests and bind reference moves to the active KiCad document."""
 from __future__ import annotations
 
 from decimal import Decimal
@@ -14,6 +14,21 @@ PCB_AUTO_ROUTE = 'pcb.route.auto'
 AUTO_ROUTE_COMMANDS = {'all_missing': 'Auto-route remaining connections', 'selected_net': 'Auto-route selected net'}
 FOOTPRINT_TRANSFER = 'pcb.footprint.transfer'
 BOARD_INSPECT = 'pcb.work.inspect'
+PCB_FABRICATION_REVIEW = 'pcb.fabrication.review'
+FABRICATION_REVIEW_COMMAND = 'Review fabrication files'
+_FABRICATION_FILES = (r'(?:(?:fab|fabrication|manufacturing) (?:files|outputs|package)|'
+                      r'gerbers?(?: files)?,? (?:drills|drill files),? and (?:the )?(?:bom|bill of materials))')
+_FABRICATION_SUBJECT = (r"(?:(?:the|my|our) |(?:this|the|my|our) (?:saved )?(?:board|pcb)['’]s )?"
+                        + _FABRICATION_FILES + r'(?: for (?:this|the|my|our) (?:saved )?(?:board|pcb))?')
+_FABRICATION_REVIEW = re.compile(
+    r"(?:(?:can|could|may) (?:i|we) |(?:i|we)(?: would like|'d like|’d like| want) to )?(?:(?:just|only) )?"
+    r'(?:(?:review|preview|inspect|check|show(?: me| us)?) ' + _FABRICATION_SUBJECT
+    + r'|(?:prepare|generate) ' + _FABRICATION_SUBJECT + r' for (?:local |my |our )?review)')
+_FABRICATION_TOPIC = re.compile(
+    r'(?<![\w/])(?:(?:fab|fabrication|manufacturing) (?:files|outputs|package|handoff)|'
+    r'manufacture (?:the |this |my |our )?(?:board|pcb)|gerber files|gerbers|excellon files|drill files|bill of materials)\b')
+FABRICATION_REVIEW_QUESTION = ('Would you like to review the saved board’s Gerbers, drill files and bill of materials locally? '
+                               'Saving a copy is a separate choice.')
 _ROUTE_SUBJECT = re.compile(
     r'(?:auto[- ]?route|route|connect|finish|close|wire up)\s+'
     r'(?:(?:the|all|any)\s+)*(?:(?:remaining|missing|open|unrouted)\s+)?'
@@ -37,6 +52,10 @@ def board_task(text):
         return None
     words = ' '.join(text.casefold().split()).rstrip('.!?')
     words = re.sub(r'^(?:(?:can|could|would) you )?(?:please )?', '', words)
+    if _FABRICATION_REVIEW.fullmatch(words):
+        return {'operation': PCB_FABRICATION_REVIEW}
+    if _FABRICATION_TOPIC.search(words):
+        return {'question': FABRICATION_REVIEW_QUESTION}
     if words in ('finish gaps', 'finish gaps on selected net', 'finish gaps on the selected net'):
         return {'operation': PCB_FINISH_GAPS}
     conditional = re.fullmatch(r'(?:check (?:the|this) board (?:and|then) |)if (?:there are|you find) '
@@ -109,6 +128,8 @@ def pcb_request_kind(text):
     if type(text) is not str or len(text.encode()) > 128:
         raise SelectionRefusal('Enter one request for the current selection.')
     normalized = ' '.join(text.lower().split()).removesuffix('.')
+    if text == FABRICATION_REVIEW_COMMAND:
+        return PCB_FABRICATION_REVIEW
     if text in AUTO_ROUTE_COMMANDS.values():
         return PCB_AUTO_ROUTE
     if normalized in ('finish gaps', 'finish gaps on selected net', 'finish gaps on the selected net'):

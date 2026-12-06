@@ -81,6 +81,7 @@ struct MOVE
 };
 
 inline constexpr char PCB_NET_INSPECTION[] = "Inspect the selected net";
+inline constexpr char PCB_FABRICATION[] = "Review fabrication files";
 inline constexpr char PCB_AUTO_ROUTE[] = "Auto-route remaining connections";
 inline constexpr char PCB_AUTO_ROUTE_SELECTED[] = "Auto-route selected net";
 
@@ -281,7 +282,7 @@ public:
         const auto* transfer = std::get_if<FOOTPRINT_TRANSFER>( &aChecked );
         const bool indicatorRequest = IsIndicatorRequest( aNow.request );
         const bool footprintRequest = IsFootprintTransferRequest( aNow.request );
-        const bool eligible = ( move && !routeRequest && !indicatorRequest && !footprintRequest && aNow.request != PCB_NET_INSPECTION
+        const bool eligible = ( move && !routeRequest && !indicatorRequest && !footprintRequest && aNow.request != PCB_FABRICATION && aNow.request != PCB_NET_INSPECTION
                                 && move->selection == aNow.selection && move->IsSmallTranslation() )
                               || ( route && routeRequest && route->combined == IsPcbAutoRouteRequest( aNow.request )
                                    && route->selection == aNow.selection && route->IsAdditiveCopper() )

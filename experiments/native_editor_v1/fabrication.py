@@ -1,0 +1,205 @@
+"""Review fabrication files for one captured PCB. Only the editor may save them."""
+import json
+import os
+import tempfile
+from pathlib import Path
+
+from autorouter import native_action, provenance, runner
+from experiments.native_editor_v1 import fabrication_readback, footprint_transfer
+from experiments.native_editor_v1 import pcb_label_validation as pcb
+from experiments.native_editor_v1 import schematic_check_worker as schematic
+from experiments.native_editor_v1.validation_sandbox import with_read_denials
+
+
+SCHEMA = 'copperpath.fabrication-review/1'
+MEMBER_LIMIT = 512 * 1024
+PACKAGE_LIMIT = 8 * 1024**2
+
+
+def _json(data):
+    return (json.dumps(data, ensure_ascii=False, allow_nan=False, sort_keys=True, indent=2) + '\n').encode()
+
+
+def _export(job, cli, board_name, support, captured, check):
+    stage = job / 'fabrication'
+    stage.mkdir(mode=0o700)
+    for name in ('gerbers', 'drill', 'home', 'tmp', 'cache', 'documents', 'third-party'):
+        (stage / name).mkdir(mode=0o700)
+    validation = job / 'native/source'
+    inputs = validation / 'inputs'
+    config = validation / 'config'
+    board = inputs / board_name
+    sheet = board.with_suffix('.kicad_sch')
+    gerbers, drill, bom = stage / 'gerbers', stage / 'drill', stage / 'BOM.csv'
+    layers = fabrication_readback.plot_layers(board)
+    operations = [
+        ('gerbers', ['pcb', 'export', 'gerbers', '--layers', ','.join(layers), '--no-protel-ext',
+                     '--precision', '6', '--check-zones', '-o', str(gerbers), str(board)]),
+        ('drill', ['pcb', 'export', 'drill', '--format', 'excellon', '--drill-origin', 'absolute',
+                   '--excellon-zeros-format', 'decimal', '--excellon-units', 'mm', '--excellon-separate-th',
+                   '--excellon-oval-format', 'route', '-o', str(drill), str(board)]),
+        ('bom', ['sch', 'export', 'bom', '--fields', 'Reference,Value,Footprint,QUANTITY',
+                 '--labels', 'Reference,Value,Footprint,Quantity', '--exclude-dnp', '-o', str(bom), str(sheet)]),
+    ]
+    options, profile = with_read_denials(pcb.SANDBOX)
+    command = ['/usr/bin/sandbox-exec', '-D', 'PHASE=' + str(stage), '-D', 'INPUT=' + str(inputs),
+               '-D', 'CONFIG=' + str(config), *options, '-p', profile, str(cli)]
+    env = pcb.detached_environment(stage, cli.parents[1] / 'SharedSupport')
+    env.update(KICAD_CONFIG_HOME=str(config), FONTCONFIG_FILE=str(config / 'fonts.conf'))
+    expected = {**support, board_name: captured}
+    shared = cli.parents[1] / 'SharedSupport'
+    profile_files = {config / 'fonts.conf': pcb._digest(pcb.FONT_CONFIG)}
+    for name, pin in pcb.TABLES.items():
+        profile_files[config / '10.0' / name] = pin
+        profile_files[shared / 'template' / name] = pin
+
+    def fresh_inputs():
+        if (set(os.listdir(inputs)) != set(expected) or
+                any(provenance.read_bytes(inputs / name, pcb.INPUT_LIMIT) != data for name, data in expected.items())):
+            raise ValueError('A detached project file changed during plotting. Review the current PCB again.')
+        if any(provenance.file_digest(path, 128 * 1024)[0] != pin for path, pin in profile_files.items()):
+            raise ValueError('The KiCad library or font configuration changed. Review with a verified installation.')
+        return check()
+
+    for name, args in operations:
+        remaining = fresh_inputs()
+        log = stage / (name + '.log')
+        result = runner.run(command + args, cwd=stage, log=log, env=env, timeout=min(35, remaining),
+                            max_group_rss_bytes=2 * 1024**3, max_log_bytes=pcb.LOG_LIMIT,
+                            max_workdir_bytes=128 * 1024**2)
+        pcb._new(stage / (name + '-process.json'), _json(result))
+        raw_log = provenance.read_bytes(log, pcb.LOG_LIMIT)
+        if (result['status'] != 'success' or result['exit_code'] != 0 or result['cleanup_complete'] is not True
+                or result['log_truncated'] or result['log_bytes'] != len(raw_log)):
+            raise ValueError(f'KiCad could not finish the {name} export within its limits.')
+        if pcb._font_diagnostics(raw_log):
+            raise ValueError('KiCad substituted a font during export. Resolve the lettering before saving outputs.')
+        fresh_inputs()
+
+    def members():
+        paths = [*gerbers.iterdir(), *drill.iterdir(), bom]
+        if len(paths) > 60 or len({p.name for p in paths}) != len(paths):
+            raise ValueError('KiCad produced too many files or two files with the same name.')
+        data = {}
+        total = 0
+        for path in paths:
+            raw = provenance.read_bytes(path, MEMBER_LIMIT)
+            total += len(raw)
+            if total > PACKAGE_LIMIT:
+                raise ValueError('These outputs exceed the local reviewed-folder limit of 8 MiB.')
+            data[path.name] = raw
+        return data
+
+    before = members()
+    inventory = fabrication_readback.verify_outputs(board, sheet, gerbers, drill, bom)
+    if members() != before:
+        raise ValueError('The output files changed during independent readback. Generate a fresh review.')
+    fresh_inputs()
+    return before, inventory
+
+
+def review(job, support, board_name, captured, raw, request, cli, current):
+    context = request['context']
+    if (request['request'] != native_action.FABRICATION_REVIEW_COMMAND or
+            set(context) != {'document', 'operation', 'instance', 'sheet', 'revision_sha256', 'saved_sha256', 'selection'}
+            or context['operation'] != native_action.PCB_FABRICATION_REVIEW or context['sheet'] is not None
+            or type(context['selection']) is not list or context['revision_sha256'] != pcb._digest(captured)):
+        raise ValueError('The file review belongs to another board state. Choose Outputs again.')
+    deadline = runner.elapsed_time() + 48
+
+    def check():
+        if not current() or os.path.lexists(job / 'cancel'):
+            raise ValueError('The request expired or the design changed. Choose Outputs to review the current board.')
+        remaining = deadline - runner.elapsed_time()
+        if remaining <= 0:
+            raise ValueError('File review reached its time limit. No folder was delivered.')
+        return remaining
+
+    check()
+    observations = []
+    files = {}
+    try:
+        native = pcb.observe_pcb_reports(job, support, board_name, captured, captured, cli=cli,
+                                         current=lambda: bool(check()), source_only=True)
+        result = native['source']['normalized']
+        project = pcb._json(support[Path(board_name).with_suffix('.kicad_pro').name])
+        observations.append('PCB design rules and schematic parity\n' + pcb._details(result))
+        if result['unconnected_items']:
+            count = len(result['unconnected_items'])
+            raise ValueError(f'Finish the {count} open connection' + ('s' if count != 1 else '') + ' before exporting fabrication files.')
+        for role in pcb.report_roles(native):
+            pcb._check_policy(role['source']['normalized'], project)
+        if result['font_diagnostics'] or native.get('protected_artwork'):
+            raise ValueError('This PCB needs verified plot support for its stored or substituted lettering.')
+        report = job / 'native/source/drc.json'
+        drc = provenance.read_bytes(report, MEMBER_LIMIT)
+        if pcb._digest(drc) != native['source']['report_sha256']:
+            raise ValueError('The design-rule report changed before file review.')
+        erc = {}
+        footprint_transfer.read_parts(job / 'schematic', support, board_name, cli, lambda: bool(check()), source_erc=erc)
+        counts, finding = schematic.describe_erc(erc)
+        observations.append('Schematic electrical rules\n' + finding['details'])
+        if counts['error'] or counts['exclusion']:
+            raise ValueError('Resolve active or excluded electrical-rule errors in the schematic before exporting.')
+        erc_path = job / 'schematic/source-erc.json'
+        erc_bytes = provenance.read_bytes(erc_path, MEMBER_LIMIT)
+        # read_erc checks schema, source sheet, sheet identity, severity and units.
+        root_sheet = (job / 'schematic/source' / board_name).with_suffix('.kicad_sch')
+        if schematic.field.read_erc(root_sheet, erc_bytes, erc['sheets'][0]['uuid_path']) != erc:
+            raise ValueError('The electrical-rule report changed before file review.')
+        plotted, inventory = _export(job, cli, board_name, support, captured, check)
+        pcb.verify_report_tools(cli, native)
+        shared = cli.parents[1] / 'SharedSupport'
+        if any(provenance.file_digest(shared / key, pcb.LIBRARY_LIMIT)[0] != pin
+               for key, pin in native['shipped_libraries_sha256'].items()):
+            raise ValueError('A referenced KiCad library changed during plotting. Review again.')
+        if provenance.read_bytes(report, MEMBER_LIMIT) != drc or provenance.read_bytes(erc_path, MEMBER_LIMIT) != erc_bytes:
+            raise ValueError('A KiCad validation report changed after plotting. Review again.')
+        diagnostics = dict(outputs=inventory, board_sha256=pcb._digest(captured), saved_sha256=context['saved_sha256'],
+                           tools=native['tool_sha256'], drc_sha256=pcb._digest(drc), erc_sha256=pcb._digest(erc_bytes),
+                           output_sha256={k: pcb._digest(v) for k, v in plotted.items()})
+        holes = sum(row['hits'] for row in inventory['drills'].values())
+        summary = (f"{len(inventory['gerbers'])} Gerber layers · {holes} drill hits · "
+                   f"{inventory['bom']['quantity']} BOM parts. "
+                   f"{len(result['violations'])} PCB findings, {len(result['ignored_checks'])} PCB checks disabled. "
+                   f"Schematic: {finding['summary']}.")
+        details = [f"Layers: {', '.join(row['layer'] for row in inventory['gerbers'])}.",
+                   'BOM includes ' + ', '.join(inventory['bom']['references']) + '.',
+                   'The Gerber job, plated and non-plated holes, component values and footprint assignments were checked.',
+                   'Electrical performance, assembly sourcing and manufacturer-specific tolerances need engineering review.',
+                   *observations]
+        if set(plotted) & {'Review.txt', 'DRC.json', 'ERC.json', 'Verification.json'}:
+            raise ValueError('A plot filename conflicts with the verification report.')
+        files = {**plotted, 'DRC.json': drc, 'ERC.json': erc_bytes, 'Verification.json': _json(diagnostics),
+                 'Review.txt': (summary + '\n\n' + '\n\n'.join(details) + '\n').encode()}
+        if max(map(len, files.values())) > MEMBER_LIMIT or sum(map(len, files.values())) > PACKAGE_LIMIT:
+            raise ValueError('The output files and findings exceed the reviewed-folder size limit.')
+    except (OSError, ValueError) as error:
+        check()
+        files = {}
+        summary = str(error) if isinstance(error, ValueError) else 'A required local file could not be read. Reopen the verified project.'
+        details = [summary, *observations]
+    check()
+    members = {}
+    if files:
+        reviewed = job / 'reviewed-files'
+        reviewed.mkdir(mode=0o700)
+        for name, data in files.items():
+            path = reviewed / name
+            pcb._new(path, data)
+            if provenance.read_bytes(path, MEMBER_LIMIT) != data:
+                raise ValueError('A reviewed output changed before publication.')
+            members[name] = pcb._digest(data)
+        if set(os.listdir(reviewed)) != set(members):
+            raise ValueError('An unexpected file appeared in the review.')
+    receipt = dict(schema=SCHEMA, can_save=bool(members), members=members, summary=summary,
+                   details='\n\n'.join(details), request_sha256=pcb._digest(raw), snapshot_sha256=pcb._digest(captured))
+    encoded = _json(receipt)
+    if len(encoded) > pcb.REPORT_LIMIT:
+        raise ValueError('The review exceeds the supported report size.')
+    with tempfile.NamedTemporaryFile(dir=job, prefix='pending-fabrication-') as stream:
+        stream.write(encoded)
+        stream.flush()
+        check()
+        os.link(stream.name, job / 'checked-result.json', follow_symlinks=False)
+    return pcb._digest(encoded)

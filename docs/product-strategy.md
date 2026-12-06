@@ -1,5 +1,7 @@
 # Product decision — November 5, 2026
 
+The continuing goal covers the complete journey from a design brief or existing project to a reviewed schematic, placed and routed board, checked delivery and usable documentation. Follow the [current capability map](product-capabilities.md) for installed evidence, engineering dependencies and the limits on product claims.
+
 Build one local KiCad design assistant around the existing engineering core. Routing, constrained placement and an optional copilot share the same inspection, constraints, execution, validation, preview, approval, delivery, progress and cancellation operations. Ordinary graphical controls remain fully usable without AI. This owner-directed revision supersedes the old placement/copilot prohibition and algorithmic-superiority gate; the original routing research ambition is unmet/deferred, not achieved.
 
 ## Native editors — November 23 owner clarification

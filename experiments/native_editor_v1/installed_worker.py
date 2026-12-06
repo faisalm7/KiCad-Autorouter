@@ -191,6 +191,9 @@ def check_pcb(job, config, document, cli, lane):
     with resources.review_lane(job, lane, lambda: resources.measure(job)):
         pcb_label_validation.check_captured_artwork(files[document.name], captured)
         support = {name: b for name, b in files.items() if name != document.name}
+        if operation == native_action.PCB_FABRICATION_REVIEW:
+            from experiments.native_editor_v1 import fabrication
+            return fabrication.review(job, support, document.name, captured, raw, request, cli, current)
         if operation == transfer.OPERATION:
             permitted = {'document','operation','instance','sheet','revision_sha256','saved_sha256','selection','mechanics','alternative'}
             if (set(context) - permitted or context.get('sheet') is not None

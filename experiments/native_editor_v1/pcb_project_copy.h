@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#pragma once
+#ifndef COPPERPATH_PROJECT_FILES_INCLUDED
+#define COPPERPATH_PROJECT_FILES_INCLUDED
 
 #include <algorithm>
 #include <array>
@@ -228,7 +229,10 @@ inline void Publish( const fs::path& aDestination, const FILES& aFiles, VERIFY a
 }
 }
 
-#ifndef COPPERPATH_PROJECT_COPY_FILES_ONLY
+#endif // COPPERPATH_PROJECT_FILES_INCLUDED
+
+#if !defined( COPPERPATH_PROJECT_COPY_FILES_ONLY ) && !defined( COPPERPATH_PCB_PROJECT_COPY_INCLUDED )
+#define COPPERPATH_PCB_PROJECT_COPY_INCLUDED
 #include "copperpath_pcb_capture.h"
 #include <common.h>
 #include <confirm.h>

@@ -1,6 +1,7 @@
 """Offline responses using real native decision checks and the existing board tools."""
 import unittest
 
+from autorouter import native_action
 from experiments.native_editor_v1 import native_intent as native
 from tests.test_native_editor_intent import editor
 
@@ -8,13 +9,79 @@ from tests.test_native_editor_intent import editor
 class SharedPcbScope(unittest.TestCase):
     def setUp(self):
         self.ctx = editor('pcb', native.GAP, {'kind': 'net', 'name': '/SENSE'})
-        self.ctx['offered'] += [native.NET_INFO, native.BOARD_WORK, native.AUTO_ROUTE, native.PLACEMENT]
+        self.ctx['offered'] += [native.NET_INFO, native.BOARD_WORK, native.AUTO_ROUTE, native.PLACEMENT, native.FABRICATION_REVIEW]
         self.ctx['board_work'] = dict(open_pad_connections=4, footprint_mode='available')
         self.measurement = dict(net='/SENSE', pads=3, segments=2, arcs=0, vias=0,
                                 widths=[dict(layer='F.Cu', count=2, width_nm=300_000)])
 
     def decide(self, op, message, read=None):
         return native.receive(self.ctx, message, native.TOOLS[op], {'net': '/SENSE'}, inspect_net=read)
+
+    def test_fabrication_tool_is_versioned_and_has_no_delivery_parameters(self):
+        old = [op for op in self.ctx['offered'] if op != native.FABRICATION_REVIEW]
+        name = native.TOOLS[native.FABRICATION_REVIEW]
+        self.assertEqual(native.contract(old, version=8), native.contract(old, version=9))
+        with self.assertRaises(native.IntentError):
+            native.contract(self.ctx['offered'], version=8)
+        tools = native.contract(self.ctx['offered'], version=9)['tools']
+        tool, = [item['function'] for item in tools if item['function']['name'] == name]
+        self.assertEqual(tool['parameters'], dict(type='object', properties={}, required=[], additionalProperties=False))
+        self.assertTrue(tool['strict'])
+        command = native_action.FABRICATION_REVIEW_COMMAND
+        for extra in ({'approved': True}, {'output_directory': '/somewhere'}, {'send_to': 'manufacturer'}):
+            with self.subTest(extra=extra), self.assertRaises(native.IntentError):
+                native.receive(self.ctx, command, name, extra)
+        with self.assertRaises(native.IntentError):
+            native.board_step(self.ctx, dict(operation=native.FABRICATION_REVIEW, approved=True))
+        self.assertEqual(native_action.pcb_request_kind(command), native.FABRICATION_REVIEW)
+        unsupported = native.board_step(dict(self.ctx, offered=old), native_action.board_task(command))
+        self.assertEqual((unsupported['status'], unsupported['command']), ('unsupported', None))
+        with self.assertRaises(native.IntentError):
+            native.prepare(editor('pcb', native.FABRICATION_REVIEW), command)
+        with self.assertRaises(native.IntentError):
+            native.prepare(editor('schematic', native.FABRICATION_REVIEW), command)
+        with self.assertRaises(native.IntentError):
+            native.receive(editor('schematic'), command, name, {})
+
+    def test_local_and_interpreted_fabrication_requests_propose_the_same_review(self):
+        facts, _ = native._snapshot(self.ctx)
+        for message in ('Review fabrication files', 'Could you please inspect the manufacturing package for this PCB?',
+                        'Prepare the fabrication outputs for local review.',
+                        'Can we review this saved PCB’s fabrication files?', 'I’d like to preview the fab package.',
+                        'Show me the Gerbers, drill files and bill of materials.'):
+            with self.subTest(message=message):
+                task = native_action.board_task(message)
+                self.assertEqual(task, {'operation': native.FABRICATION_REVIEW})
+                ordinary = native.board_step(facts, task)
+                decision = native.receive(self.ctx, message, native.TOOLS[native.FABRICATION_REVIEW], {})
+                self.assertEqual(ordinary, {key:decision[key] for key in ordinary})
+                self.assertEqual((ordinary['status'], ordinary['command'], ordinary['parameters']),
+                                 ('proposed', 'Review fabrication files', {}))
+                self.assertTrue(decision['requires_editor_approval'])
+
+    def test_fabrication_review_cannot_be_chosen_for_other_or_conditional_work(self):
+        name = native.TOOLS[native.FABRICATION_REVIEW]
+        for message in ('Manufacture the board.', 'Review fabrication files and order ten boards.',
+                        'Send the manufacturing package to a supplier.', 'Do not review fabrication files.',
+                        'Review the fabrication files if DRC is clean.', 'Prepare the fabrication package and publish it.',
+                        'Inspect the manufacturing package except its bill of materials.', 'Review fabrication files for a different PCB.',
+                        'Could we see the files the board shop needs and send them?', 'Could we see the files the board shop needs if the board is ready?',
+                        'Help me finish this board.', 'Use the working directory from the schematic.'):
+            with self.subTest(message=message):
+                task = native_action.board_task(message)
+                self.assertNotEqual((task or {}).get('operation'), native.FABRICATION_REVIEW)
+                result = native.receive(self.ctx, message, name, {})
+                self.assertEqual((result['status'], result['command'], result['parameters']), ('clarification', None, {}))
+        self.assertIsNone(native_action.board_task('Bridge the gap on /Gerbers with a 0.25 mm track.'))
+        guided = native.receive(self.ctx, 'Could we see the files a board house would use?', native.TOOLS[native.BOARD_WORK],
+                                {'purpose': 'suggest_next'})
+        self.assertEqual(guided['parameters'], {'suggested_task': {'operation': native.FABRICATION_REVIEW}})
+        self.assertEqual((guided['status'], guided['command']), ('answered', None))
+        previous = native.receive(self.ctx, 'Route the remaining connections', native.TOOLS[native.AUTO_ROUTE],
+                                  {'scope': 'all_missing'})['conversation']
+        review = native.receive(self.ctx, 'Review fabrication files', name, {}, previous)
+        self.assertEqual((review['status'], review['command'], review['requirements']),
+                         ('clarification', None, previous['requirements']))
 
     def test_legacy_route_cannot_drop_a_second_action_or_narrow_scope(self):
         for message in ('Route the remaining connections and add a test point.',
