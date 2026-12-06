@@ -1,0 +1,125 @@
+{
+  "schema": "copperpath.native-saved-fabrication-viewer/1",
+  "platform": "macOS Apple silicon · normal Copperpath.app · KiCad 10.0.8",
+  "source": "85020f5ab1d8b6784ffb322104601c3badcb9676",
+  "normal_edition_sha256": "ac13b1a42c9c40852ac265f43101beb3dc31990670c74d7b93ad588502bed15e",
+  "frozen_qualification_unchanged": true,
+  "task": "Can an operator inspect the exact checked copper and drill files from their PCB conversation after saving, without finding a folder or loading each layer?",
+  "exercise": "Previously qualified owned four-layer indicator. All nine source tracks, two through vias and original design files preserved.",
+  "installed": {
+    "source_sha256": {
+      "IndicatorPractice.kicad_pcb": "c7e92f7427e1e8c5a95ccf673c9cb80beadc5cc215994c0c6715cb62d45af981",
+      "IndicatorPractice.kicad_pro": "2bac22ac6983c3037d41c23686882bd5f13a906f5a58bc088a7ba044f543b4dc",
+      "IndicatorPractice.kicad_sch": "db457c610a89bdeb9e1db40da5a2437d4b39d6700552c6b25d97365ea742336d"
+    },
+    "members": 19,
+    "review_receipt": "fdf3225218325ca489363f57c438f706e4e2846c8a58373c82fabc1eb7b21740",
+    "verification_sha256": "f1800b4e51e599b253812d6264eb60301658137d6e8dbb7be0b56bab4db9c742",
+    "button": "View Gerbers and drills",
+    "direct_child_of_same_pcb_editor": true,
+    "one_viewer": true,
+    "additional_engineering_jobs": 0,
+    "viewer_image_sha256": "809fff5aa33c50f245beb37fb04a661a1bae61efd00630417e0ca0ceeab78658",
+    "visible_layer_rows": [
+      "1 IndicatorPractice-F_Cu.gbr (Copper, L1)",
+      "2 IndicatorPractice-In1_Cu.gbr (Copper, L2)",
+      "3 IndicatorPractice-In2_Cu.gbr (Copper, L3)",
+      "4 IndicatorPractice-B_Cu.gbr (Copper, L4)",
+      "5 IndicatorPractice-F_Mask.gbr (Soldermask, Top)",
+      "6 IndicatorPractice-B_Mask.gbr (Soldermask, Bot)",
+      "7 IndicatorPractice-F_Paste.gbr (Paste, Top)",
+      "8 IndicatorPractice-B_Paste.gbr (Paste, Bot)",
+      "9 IndicatorPractice-F_Silkscreen.gbr (Legend, Top)",
+      "10 IndicatorPractice-B_Silkscreen.gbr (Legend, Bot)",
+      "11 IndicatorPractice-Edge_Cuts.gbr (Profile, NP)",
+      "12 IndicatorPractice-PTH.drl (Other, Drill)",
+      "13 IndicatorPractice-NPTH.drl (Other, Drill)"
+    ],
+    "observed_at_laptop_size": [
+      1160.0,
+      720.0
+    ],
+    "viewer_closed_editor_retained": true
+  },
+  "independent_registration": {
+    "F.Cu": {
+      "flashes": 8,
+      "traces": 8,
+      "pads_with_pin": 6,
+      "pads_with_component_only": 0,
+      "vias": 2
+    },
+    "In1.Cu": {
+      "flashes": 4,
+      "traces": 1,
+      "pads_with_pin": 0,
+      "pads_with_component_only": 2,
+      "vias": 2
+    },
+    "In2.Cu": {
+      "flashes": 4,
+      "traces": 0,
+      "pads_with_pin": 0,
+      "pads_with_component_only": 2,
+      "vias": 2
+    },
+    "B.Cu": {
+      "flashes": 4,
+      "traces": 0,
+      "pads_with_pin": 2,
+      "pads_with_component_only": 0,
+      "vias": 2
+    },
+    "PTH": 4,
+    "NPTH": 0
+  },
+  "findings": "11 Gerber layers · 4 drill hits · 3 BOM parts. 3 PCB findings, 2 PCB checks disabled. Schematic: 0 errors · 0 warnings · 0 exclusions · 4 ERC checks disabled in project.",
+  "changed_output": {
+    "member": "IndicatorPractice-In1_Cu.gbr",
+    "reported": "A fabrication file changed or was replaced: IndicatorPractice-In1_Cu.gbr. Review and save a fresh package.",
+    "seconds_to_refusal": 0.173,
+    "viewer_launched": false,
+    "source_files_preserved": true,
+    "original_hashes_restored_in_owned_test_output": true
+  },
+  "operator": {
+    "mode": "Exact-window automation operating ordinary controls",
+    "sequence": [
+      "Open disposable owned PCB with Copperpath.app",
+      "Fit board (optional)",
+      "Choose Outputs…",
+      "Choose Save reviewed files…",
+      "Select output folder",
+      "Confirm destination",
+      "Choose View Gerbers and drills"
+    ],
+    "actions": 7,
+    "manual_design_corrections": 0,
+    "model_requests": 0,
+    "usd": 0,
+    "seconds_launch_to_save": 33.855,
+    "seconds_check_to_review": 7.721,
+    "seconds_launch_to_viewer_action": 34.487,
+    "seconds_launch_to_final_window_record": 81.433,
+    "timing_note": "Window title changed while GerbView loaded each member. The exact-window observer resumed on the same process. The final observation includes that delay. Viewer startup latency was not isolated.",
+    "friction": [
+      "Save opened its folder chooser despite an Accessibility return-code error. No repeat click.",
+      "After reducing the stock viewer to 1160 × 720 the layer list remained readable and the viewport retained its previous zoom. The attempted fit menu label was unavailable in this capture."
+    ]
+  },
+  "local_records": {
+    "scope.json": "903b2267db05cb8a282cc28cde1366ea5b6208264567c1e374f34435fef91959",
+    "viewer-opened.json": "31b0771f42442064da507460ab6fda9bf5307a00b6be12a145652578f9e0343e",
+    "fabrication-viewer.png": "f2a60d9817d73cad5992fa8bb4acee5e345d6aa4b5cee9462036a8c2716d4dd7",
+    "gerber-viewer-laptop.png": "1edf1b77a3cc536960d755073eb0e362492fe49ad11462cddbefb9ef0d745dbd",
+    "viewer-layers.json": "f20076de658606e54066c709bbf919883112e524dde10de2981ff559e2b96806",
+    "stack-saved.json": "14ad1442ca0d3037b988e7d8b446d5e37d2962f90efa15611259e5984d80facb",
+    "changed-package-held.json": "d8376a6444fffad38b12d1f4804a513f0efa799350cdfe9d0747e2034604884c",
+    "independent-registration.json": "a98959bf9d5ecf3d356d5b4ebc8e6503ee6f1bc4bcbc288483ac4314be4f99b6"
+  },
+  "scope_limits": [
+    "Stock visual CAM inspection on this Mac",
+    "Manufacturer process limits, complete geometry of every plot, electrical performance and physical prototype unverified",
+    "No Windows claim or human assessment"
+  ]
+}

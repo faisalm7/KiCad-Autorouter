@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Inspect the delivered manufacturing package.** The native PCB pane opened the verified drawings in bundled GerbView, showed all four copper layers and both drill files, and withdrew the action after one saved file changed. Board-shop acceptance and physical testing remain open. [Installed Gerber Viewer walkthrough](evidence/native-fabrication-gerbview-001.json)
+
 **Manufacturing file registration.** The installed checker verifies standard outer-layer device pads by component, pin, net and location, inner-layer pads by component, net and location, and each ordinary through-via land by net, center and diameter. The two- and four-layer practice outputs were independently checked. Filled pours, complete macro rendering, coatings, advanced drilling and production tolerance review remain open. [Installed evidence](evidence/native-fabrication-pad-registration-003.json)
 
 **Local manufacturing handoff.** Require source-bound stock DRC with zone refill and schematic parity, current schematic ERC, and separate approval to save reviewed Gerber X2, drill and BOM files. Read the generated files against the actual layer stack, outline, holes and components. Preserve original files, open connections, warnings and ignored checks. Incomplete review, changed state or cancellation holds delivery. The [lifecycle map](docs/product-capabilities.md) lists the independent installation, component sourcing, electrical and physical evaluation gates.

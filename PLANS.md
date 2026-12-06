@@ -14,7 +14,9 @@ The corrected normal app now frames the reported warning directly on the PCB. Th
 
 **Pad and via repair completed.** The earlier general checker accepted a moved or missing device pad. The corrected installed worker rejects both, checks each ordinary through-via land diameter and position, and refuses a missing inner land. The installed two- and four-layer indicators reached approved output with independent registration against the unchanged design. Inner device lands carry component, net and center, while the outer images also carry pin identity. The MIDI refusal and the original failed checks remain recorded. [Installed geometry checks](evidence/native-fabrication-pad-registration-003.json)
 
-**Current user task.** From the PCB pane, open the saved four-layer package directly in the bundled KiCad Gerber Viewer. Keep the PCB editor open and use the approved copper and drill members. Verify identities and bytes, refuse changed output, record the ordinary action and inspect the rendered layers. After the viewer, advance an ordinary-project bottleneck from the lifecycle map. Project-supplied footprint libraries require captured table and member identities through validation and Save.
+**Visual fabrication review completed.** The saved four-layer board opened from its PCB pane in one action. The viewer displayed all 13 plots and drills, and a changed file was held. [Installed Gerber Viewer walkthrough](evidence/native-fabrication-gerbview-001.json)
+
+**Current task.** Carry project-supplied native footprint libraries through Outputs for supported flat projects. Check the exact project mapping and member before native validation and Save. Exercise an owned project and a missing connector that shadows a stock nickname. Preserve the MIDI board’s original missing-library result.
 
 ## Native Auto-place, Auto-route and conversation
 
