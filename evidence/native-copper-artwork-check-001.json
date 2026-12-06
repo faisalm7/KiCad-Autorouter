@@ -1,0 +1,57 @@
+{
+  "changed_workers": [
+    "experiments/native_editor_v1/fabrication.py",
+    "experiments/native_editor_v1/fabrication_readback.py"
+  ],
+  "corrected_checker_sha256": "deada71e4bf9f283c1dc4c50dcaccae1b7bcf514796901b9c3234ead83663cfe",
+  "earlier_checker_sha256": "bdfccdbfb5444ea5c310d19507bfd38ae3debf1d52dbe916be167efe1e5b9df8",
+  "edition": "d5dfbbeb514338964a87ec905977c0e8b579bbf55f14a3e9b1e9d2a2492c7cb0",
+  "host": "5ecf70b81bd62035f330cbc1af68f9cdb98d0a4f08a232829209dae73992c41d",
+  "installed_walkthrough": "The ordinary app opened the saved sensor with its board and Outputs control visible at 1160 \u00d7 720. Memory pressure level 2 prevented dispatch. Its draft remains in the editor. Fresh sensor findings and saved manufacturing output for the back-layer repair are pending.",
+  "installed_worker": {
+    "authentic_four_layer_package_passed": true,
+    "checker": "deada71e4bf9f283c1dc4c50dcaccae1b7bcf514796901b9c3234ead83663cfe",
+    "native_jobs": 0,
+    "ordinary_edition": "d5dfbbeb514338964a87ec905977c0e8b579bbf55f14a3e9b1e9d2a2492c7cb0",
+    "stock_package": "fdf3225218325ca489363f57c438f706e4e2846c8a58373c82fabc1eb7b21740",
+    "unexpected_copper_refused": "In1.Cu has an unexpected straight copper track, net, position, width or duplicate."
+  },
+  "native_binaries_and_historical_qualification_unchanged": true,
+  "new_inference_attempts": 0,
+  "offline_verified": {
+    "additional_stroke": "refused",
+    "authentic_artwork": "accepted",
+    "copper_plots": 58,
+    "design_family": "IndicatorPractice, multiple saved editions",
+    "missing_stroke": "refused",
+    "retained_jobs": 24,
+    "same_saved_file_hash": true,
+    "wrong_net": "refused"
+  },
+  "original_defect": "Two in-memory changes to an authentic KiCad Gerber incorrectly passed the previous checker. One changed the specified net. The other added a stroke ending on a different net.",
+  "original_layer_sha256": "fd71639220c1ac54e25875c5424bcf5d2fb3005d83cbf6ab199cd9a8195dd7b5",
+  "power_guidance": {
+    "offline_observation": "GND connects C1.2 and J1.3 (passive) to U1.1 (power input). VDD connects C1.1, J1.1 and R1.1 (passive) to U1.3 (power input). No physical pin on either net is declared a power output. External supply and return need verification.",
+    "unchanged_findings": "Two stock ERC errors, one silkscreen warning. Manufacturing held."
+  },
+  "real_stock_zone_diagnostic": {
+    "back_contour_plotted_vertices": [
+      2399
+    ],
+    "back_contour_saved_vertices": [
+      3209
+    ],
+    "design": "TU Dortmund MIDI input",
+    "fresh_stock_plot": "One diagnostic two-layer plot from a protected copy with KiCad 10.0.8.",
+    "front_contours_plotted_vertices": [
+      197,
+      2055
+    ],
+    "front_contours_saved_vertices": [
+      271,
+      2776
+    ],
+    "result": "The new contour check held both layers. The old J1 footprint-library admission refusal remains. Electrical equivalence was not established."
+  },
+  "source": "6b47e3ff95b8c3daa7ba250bb7acb9c0a49e5a18"
+}

@@ -44,6 +44,10 @@ For one connection, select its pad and choose the one-gap option in **Auto-route
 
 To join two existing through vias across a clear, straight back-layer gap, select one via and make **B.Cu** active in KiCad’s Layers panel. Choose **Auto-route… → Connect the two existing vias on B.Cu**. The preview shows the net, layer, track width, remaining gaps and warnings. Choose **Apply copper** to add the segment. Native Undo and Redo operate on that repair. **File → Save a Copy…** keeps an editable result in a new project folder. The qualified exercise uses a rectangular board and two existing full-stack vias. [Installed walkthrough](../evidence/native-back-via-routing-001.json)
 
+### When KiCad draws a different copper pour
+
+**Outputs…** checks the copper drawings against the reviewed PCB. If it names a layer with a different filled zone, open the PCB in KiCad, inspect the affected pour, and use KiCad’s **Fill All Zones** action. Check the result around pads, clearances and isolated islands. Once you approve the geometry, save a separate project copy and run **Outputs…** on that copy. A persistent difference holds manufacturing output for that revision. [Observed check on a two-pour board](../evidence/native-copper-artwork-check-001.json)
+
 ## Finish gaps in a separate copy
 
 For a separately reviewed Freerouting result on the prepared Mac, choose **File → Save a Copy…** in the native PCB Editor. After the copy is saved, **Use in routing workspace** selects the optional Copperpath app in Finder. Open it, choose **Review** beside the project name and confirm that the separate copy is closed in KiCad. **Finish gaps** keeps the existing tracks. Preview the open connections, run the route and review its copper and individual findings. Accepting the result and choosing **Fresh export** creates a separate checked project. The original editor can stay open. A changed saved copy requires a new handoff. [Installed walkthrough and support limits](../evidence/native-saved-router-handoff-001.json)
