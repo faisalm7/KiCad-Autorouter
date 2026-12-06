@@ -1,5 +1,7 @@
 # Copperpath Editors on macOS
 
+To connect the remaining pads of one net, select a pad on that net and choose **Auto-route… → Remaining connections on the selected net**. Review the proposed copper beside the board. When all gaps on that net can be closed, choose **Apply copper**. The pane also reports gaps elsewhere on the board. Native Undo reverses the application. **Save working copy…** keeps the changes in a separate project. [Sensor walkthrough](../evidence/native-selected-scope-delivery-001.json)
+
 ## Open a design
 
 On the prepared Apple silicon Mac, open **Copperpath.app** in your home **Applications** folder. Choose **New schematic** or **Choose a design…**. You can also drop a closed, saved project onto the app. The reserved **Copperpath Editors** app and **Copperpath Preview** alias open earlier study editions. The current app includes its own KiCad 10.0.8 editors, stock validator, Python and libraries. Each launch uses a private session under `~/Library/Application Support/Copperpath Editors/sessions`. [Normal installed walkthrough](../evidence/native-normal-mac-conversation-001.json)

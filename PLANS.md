@@ -2,6 +2,8 @@
 
 ## Current delivery milestone
 
+The installed selected-net workflow joined J1.2, R1.2 and U1.2 on the sensor. From the independently saved result, try the three remaining GND/VDD connections once under the same front-layer and protection settings. Require stock readback of the resulting pad groups and retain a refusal or partial result. [Selected-net delivery](evidence/native-selected-scope-delivery-001.json)
+
 The routed sensor’s installed power review is complete. Both supply nets, their physical pins and the need for external wiring confirmation were visible beside the board and draft. Both ERC errors continue to hold output. [Installed result](evidence/native-power-rail-findings-001.json)
 
 The four-layer repair reached the expected 19-file manufacturing package in the normal app. [Independent delivery](evidence/native-back-via-manufacturing-delivery-001.json) The installed **Show saved project in Finder** action selected the newly saved editable sensor project. Escape returned to the editor, and expanding the held supply review showed the physical-pin paragraph directly under its summary. [Installed Finder and finding checks](evidence/native-saved-project-reveal-001.json)

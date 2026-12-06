@@ -1,0 +1,98 @@
+{
+  "added_tracks": {
+    "count": 9,
+    "layer": "F.Cu",
+    "net": "/SIG",
+    "width_mm": 0.2
+  },
+  "app_edition": "979c0c87e8bc92b480c54ab0117b1edc8c52b2c51a617a87b9707a2502a32582",
+  "connected_pads": [
+    "J1.2",
+    "R1.2",
+    "U1.2"
+  ],
+  "controls": "The pane retained its unsent note. An accessibility press on the routing button reported an error when the modal opened. The driver observed the chooser before proceeding.",
+  "delivered_opens": 3,
+  "diagnostics": {
+    "disabled_erc_checks": 4,
+    "disabled_pcb_checks": 7,
+    "manufacturing_approved": false,
+    "pcb_blocking": 0,
+    "pcb_warnings": [
+      "silk_edge_clearance"
+    ],
+    "schematic_errors": [
+      "power_pin_not_driven",
+      "power_pin_not_driven"
+    ]
+  },
+  "limits": "No new board family, supply resolution or fabrication clearance demonstrated. Wall time includes driver and operator-stage waits.",
+  "manual_copper_corrections": 0,
+  "observed_actions": [
+    "Open the saved board",
+    "Fit board in view",
+    "Enter an unsent note",
+    "Focus canvas",
+    "Select front copper",
+    "Select U1 pad 2",
+    "Open Auto-route",
+    "Choose remaining connections on the selected net",
+    "Confirm scope",
+    "Apply copper",
+    "Undo",
+    "Redo",
+    "Save a Copy",
+    "Choose destination",
+    "Save",
+    "Done"
+  ],
+  "original_tracks_preserved": 15,
+  "preservation": "Stock connectivity checked every original pad and old and new segment. Only the two original /SIG groups merged. All other board objects matched semantically. Other project members matched the original bytes.",
+  "previous": {
+    "consequence": "The independent contact reader rejected both candidates for mixed-net copper. Neither was applied. Ordinary selected-net search supplied the validated alternative.",
+    "departure_stock_violations": [
+      [
+        "silk_edge_clearance"
+      ],
+      [
+        "tracks_crossing",
+        "silk_edge_clearance"
+      ]
+    ],
+    "ground_single_gap_refused": "A pad may connect to a track off-center or on another layer. Turn off connected-track width to use the netclass width.",
+    "installed_label": "Apply partial routing even though the requested net was connected",
+    "short_route_stock_violations": [
+      [
+        "silk_edge_clearance"
+      ],
+      [
+        "tracks_crossing",
+        "silk_edge_clearance"
+      ]
+    ],
+    "timing": {
+      "checked_job_sha256": "79ed24a4c512d7258f993296b4932d3eaa221c739b31e890453fc142a8597924",
+      "engine_and_preview_seconds": 9.31,
+      "independent_stock_check_seconds": 5.84,
+      "open_through_separate_save_seconds": 198.63,
+      "saved_board_sha256": "73fad1a64177c1e1369914d493e5c897162be9ac26a38d0b6cbb2b3b19e622d5"
+    }
+  },
+  "qualification": "Ordinary installed Apple silicon Mac PCB Editor, KiCad 10.0.8. Software-operated controls and separate editable output. No model call or human cleanup study.",
+  "redo": "Redo Copperpath Auto-route",
+  "remaining": {
+    "GND": 1,
+    "VDD": 2
+  },
+  "source_commit": "38bbd2041c3ca7cb25e28cd907a1ddebe5c927be",
+  "source_opens": 4,
+  "task": "Connect only /SIG on the previously studied DS18B20 sensor.",
+  "timing": {
+    "checked_job_sha256": "0ba972cab82b32c4cee35a16eec77ddae6c2437bf25d79e9fdbf00b1e6443f6a",
+    "engine_and_preview_seconds": 7.83,
+    "independent_stock_check_seconds": 5.65,
+    "open_through_separate_save_seconds": 23.62,
+    "saved_board_sha256": "73fad1a64177c1e1369914d493e5c897162be9ac26a38d0b6cbb2b3b19e622d5"
+  },
+  "undo": "Undo Copperpath Auto-route"
+}

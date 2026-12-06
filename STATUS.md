@@ -1,5 +1,7 @@
 # Current state
 
+**Finish a selected net in the native editor.** On the sensor, selecting U1 pad 2 and choosing **Auto-route… → Remaining connections on the selected net** connected all three /SIG pads. The pane distinguishes that result from the three gaps on GND and VDD. Native Undo, Redo and a separate editable save passed independent readback. The inherited silkscreen warning and two schematic power errors remain visible. [Installed workflow and timings](evidence/native-selected-scope-delivery-001.json)
+
 **Find a pad and the reported track on the open PCB.** On reopening the corrected sensor, Copperpath located all four missing connections, including the GND track that previously appeared only in the report. Stock KiCad identified /SIG by its attached pad in this run. **Next** moves between findings without rerunning KiCad. An intervening board edit retired the locations. Fabrication stayed blocked. [Installed walkthrough](evidence/native-pad-track-gap-navigation-001.json)
 
 **Correct a PCB resistor value from its checked schematic.** The ordinary Mac PCB Editor showed R1’s hidden marking on the canvas, reviewed 5K1 → 4K7, and saved the separately approved change. Cancel and an intervening edit retired approval. Native Undo and Redo preserved an unrelated title, the unsent note and all 15 traces. Four connections and two inherited schematic errors remain. [Installed delivery](evidence/native-checked-resistor-value-delivery-001.json)
