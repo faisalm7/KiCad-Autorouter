@@ -1,5 +1,7 @@
 # Repeated changes in the native editor
 
+**Compare a pin on a wired PCB.** When a trace overlaps the pad you want, press and hold on that point of the board. KiCad lists each item under the pointer. Choose the pad by component, number and net, then choose **Compare pin**. Escape closes the chooser. Selection alone leaves the PCB and the message draft intact. On a multi-unit project symbol, the comparison identifies a uniquely owned pin on the linked schematic unit. Shared pins and pins belonging to a different unit show why they require further review.
+
 ## Revise an indicator before adding it
 
 On the qualification Mac, open **Copperpath Preview** from your Applications folder in Finder. Choose **New schematic** to start on an empty sheet. In the right pane, choose **Indicator…**, enter the minimum and maximum DC supply and the maximum steady LED current, then choose **Preview circuit**. The proposed connector, resistor and LED appear on the sheet. This path works with **Ask AI** off.

@@ -226,7 +226,9 @@ inline std::optional<SELECTION_FACTS> ReadPcbSelection( PCB_EDIT_FRAME& aFrame,
     }
     else if( auto* pad = dynamic_cast<PAD*>( item ); inspect && pad && pad->GetParentFootprint() )
     {
-        label = PcbLabel( pad->GetParentFootprint()->GetReference() ) + wxS( " · selected pad" );
+        label = PcbLabel( pad->GetParentFootprint()->GetReference() );
+        label += pad->GetNumber().empty() ? wxS( " · unnumbered pad" )
+                                          : wxS( " pad " ) + PcbLabel( pad->GetNumber() );
         assignments = wxS( "Assigned net\n" ) + PcbPadAssignment( *board, *pad );
     }
     else if( auto* trace = dynamic_cast<PCB_TRACK*>( item ); inspect && trace )
@@ -246,7 +248,10 @@ inline std::optional<SELECTION_FACTS> ReadPcbSelection( PCB_EDIT_FRAME& aFrame,
                 copperGeometry += wxS( "  ·  See padstack in KiCad Properties" );
         }
         else
+        {
             label = wxS( "Copper trace" );
+            copperGeometry = wxS( "To pick an overlapping pad, press and hold on the PCB." );
+        }
     }
     else
         return std::nullopt;
