@@ -97,7 +97,8 @@ public:
                  std::function<void()> aSaveCopy, PCB_MOVE_REVIEW::ROUTE_APPLY aRouteApply, ROUTE_DRAW aRouteDraw,
                  PCB_MOVE_REVIEW::CIRCUIT_APPLY aCircuitApply, CIRCUIT_DRAW aCircuitDraw,
                  PCB_MOVE_REVIEW::CIRCUIT_SAVE aCircuitSave, PCB_MOVE_REVIEW::FOCUS_PIN aFocusPin,
-                 PCB_MOVE_REVIEW::TRANSFER_APPLY aTransferApply, TRANSFER_DRAW aTransferDraw ) :
+                 PCB_MOVE_REVIEW::TRANSFER_APPLY aTransferApply, TRANSFER_DRAW aTransferDraw,
+                 PCB_MOVE_REVIEW::SELECT_FINDING_REFERENCE aSelectFindingReference = {} ) :
             wxPanel( &aParent, wxID_ANY ),
             m_canvas( aCanvas ),
             m_document( std::move( aDocument ) ),
@@ -302,7 +303,7 @@ public:
                         FrameLayout( *view, BOX2D( VECTOR2D( box.GetOrigin() ), VECTOR2D( box.GetSize() ) ) );
                         m_canvas.Refresh();
                         return bool( m_proposal );
-                    }, projectFootprints );
+                    }, projectFootprints, std::move( aSelectFindingReference ) );
             layout->Add( m_move, 1, wxEXPAND );
         }
         else
@@ -654,7 +655,8 @@ inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas
                     EDITOR_PANE::ROUTE_DRAW aRouteDraw = {}, PCB_MOVE_REVIEW::CIRCUIT_APPLY aCircuitApply = {},
                     EDITOR_PANE::CIRCUIT_DRAW aCircuitDraw = {}, PCB_MOVE_REVIEW::CIRCUIT_SAVE aCircuitSave = {},
                     PCB_MOVE_REVIEW::FOCUS_PIN aFocusPin = {}, PCB_MOVE_REVIEW::TRANSFER_APPLY aTransferApply = {},
-                    EDITOR_PANE::TRANSFER_DRAW aTransferDraw = {} )
+                    EDITOR_PANE::TRANSFER_DRAW aTransferDraw = {},
+                    PCB_MOVE_REVIEW::SELECT_FINDING_REFERENCE aSelectFindingReference = {} )
 {
     wxString document;
 
@@ -667,7 +669,8 @@ inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas
                                   aInspectOtherBoards, std::move( aSaveCopy ), std::move( aRouteApply ),
                                   std::move( aRouteDraw ), std::move( aCircuitApply ), std::move( aCircuitDraw ),
                                   std::move( aCircuitSave ), std::move( aFocusPin ),
-                                  std::move( aTransferApply ), std::move( aTransferDraw ) );
+                                  std::move( aTransferApply ), std::move( aTransferDraw ),
+                                  std::move( aSelectFindingReference ) );
     wxAuiPaneInfo info;
     info.Name( PANE_NAME ).Caption( wxS( "Copperpath" ) ).Right().Layer( 1 )
         .MinSize( aParent.FromDIP( wxSize( 268, 140 ) ) )

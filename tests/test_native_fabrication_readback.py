@@ -127,6 +127,35 @@ class ManufacturingReadback(unittest.TestCase):
              'bounds_nm': [12200000, -2250000, 12500000, -2000000]}])
         self.assertEqual(len(result['violations']), 3)
 
+    def test_finding_selects_one_identified_front_reference_only(self):
+        footprint = '10000000-0000-4000-8000-000000000001'
+        field = '10000000-0000-4000-8000-000000000002'
+        other = '10000000-0000-4000-8000-000000000003'
+        second = '10000000-0000-4000-8000-000000000004'
+        part = (f'(footprint "Test:LED" (uuid "{footprint}") (layer "F.Cu") '
+                f'(property "Reference" "D1" (layer "F.SilkS") (uuid "{field}")) '
+                f'(property "Value" "LED" (layer "F.Fab") (uuid "{other}")))')
+
+        def locate(design, items):
+            # Both descriptions deliberately say Reference. The board and the UUID decide eligibility.
+            issue = dict(description='Silkscreen clearance',
+                         items=[dict(uuid=uid, description='Reference field of D1', pos=dict(x=1, y=2))
+                                for uid in items])
+            row, = fabrication.finding_locations(dict(violations=[issue]), f'(kicad_pcb {design})'.encode())
+            self.assertIn('bounds_nm', row)
+            return row.get('reference_text')
+
+        self.assertEqual(locate(part, [other, field]), dict(field=field, footprint=footprint, reference='D1'))
+        self.assertIsNone(locate(part, [other]))
+        for design in (part.replace('F.SilkS', 'B.SilkS'), part.replace('F.SilkS', 'F.Fab'),
+                       part.replace('(layer "F.Cu")', '(layer "F.Cu") (locked yes)'),
+                       part.replace('(layer "F.SilkS")', '(layer "F.SilkS") (hide yes)'),
+                       part + f'(segment (uuid "{field}"))', part + f'(via (uuid "{footprint}"))'):
+            with self.subTest(design=design):
+                self.assertIsNone(locate(design, [field]))
+        second_part = part.replace(footprint, other).replace(field, second).replace('D1', 'D2')
+        self.assertIsNone(locate(part + second_part, [field, second]))
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

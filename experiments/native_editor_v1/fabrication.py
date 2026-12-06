@@ -4,7 +4,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from autorouter import native_action, provenance, runner
+from autorouter import native_action, provenance, runner, sexpr, thermal_geometry
 from experiments.native_editor_v1 import fabrication_readback, footprint_transfer, project_footprints
 from experiments.native_editor_v1 import pcb_label_validation as pcb
 from experiments.native_editor_v1 import schematic_check_worker as schematic
@@ -20,9 +20,48 @@ def _json(data):
     return (json.dumps(data, ensure_ascii=False, allow_nan=False, sort_keys=True, indent=2) + '\n').encode()
 
 
-def finding_locations(result):
-    """Board coordinates reported by stock DRC, used only to frame a read-only view."""
+def _finding_references(captured):
+    """Index every Reference UUID, leaving an ambiguous or ineligible one unselectable."""
+    try:
+        board = sexpr.parse(captured.decode('utf-8'))
+        owners = thermal_geometry.uuid_index(board, sexpr)
+    except ValueError:
+        # Native review and its framing remain authoritative when field identity is unavailable.
+        return {}
+    references = {}
+
+    def atom(node, key):
+        values = sexpr.children(node, key)
+        if len(values) == 1 and len(values[0]) == 2 and isinstance(values[0][1], str):
+            return sexpr.unquote(values[0][1])
+        return ''
+
+    def available(node, flag):
+        return flag not in node and (not sexpr.children(node, flag) or atom(node, flag) == 'no')
+
+    for fp in sexpr.children(board, 'footprint'):
+        fields = [p for p in sexpr.children(fp, 'property') if len(p) > 2 and
+                  isinstance(p[1], str) and sexpr.unquote(p[1]) == 'Reference']
+        parent = atom(fp, 'uuid')
+        for field in fields:
+            uid = atom(field, 'uuid')
+            references[uid] = None
+            if (len(fields) != 1 or not pcb.UUID.fullmatch(uid) or not pcb.UUID.fullmatch(parent)
+                    or len(owners[uid]) != 1 or len(owners[parent]) != 1 or not isinstance(field[2], str)
+                    or atom(field, 'layer') != 'F.SilkS' or not available(fp, 'locked')
+                    or not available(field, 'locked') or not available(field, 'hide')
+                    or any(not available(effects, 'hide') for effects in sexpr.children(field, 'effects'))):
+                continue
+            name = sexpr.unquote(field[2])
+            if 0 < len(name) <= 64 and name.isprintable():
+                references[uid] = dict(field=uid, footprint=parent, reference=name)
+    return references
+
+
+def finding_locations(result, captured=None):
+    """Frame native findings. Offer field selection only from the captured board's actual identities."""
     locations = []
+    references = _finding_references(captured) if captured and result['violations'] else {}
     for row in result['violations']:
         items = row['items']
         if not items or row.get('excluded'):
@@ -32,8 +71,14 @@ def finding_locations(result):
             continue
         xs, ys = zip(*points)
         label = ' · '.join([row['description'], *dict.fromkeys(i['description'] for i in items)])
-        locations.append(dict(label=' '.join(label.split())[:384],
-                              bounds_nm=[min(xs), min(ys), max(xs), max(ys)]))
+        location = dict(label=' '.join(label.split())[:384],
+                        bounds_nm=[min(xs), min(ys), max(xs), max(ys)])
+        matches = {i.get('uuid') for i in items if i.get('uuid') in references}
+        if len(matches) == 1:
+            selected = references[next(iter(matches))]
+            if selected:
+                location['reference_text'] = selected
+        locations.append(location)
     return locations
 
 
@@ -208,7 +253,7 @@ def review(job, support, board_name, captured, raw, request, cli, current):
                    f"{inventory['bom']['quantity']} BOM parts. "
                    f"{len(result['violations'])} PCB findings, {len(result['ignored_checks'])} PCB checks disabled. "
                    f"Schematic: {finding['summary']}.")
-        locations = finding_locations(result)
+        locations = finding_locations(result, captured)
         external_pads = sum(row['verified_external_pad_identities'] for row in inventory['gerbers'])
         inner_pads = sum(row['verified_inner_pad_registrations'] for row in inventory['gerbers'])
         via_lands = sum(row['verified_through_via_lands'] for row in inventory['gerbers'])

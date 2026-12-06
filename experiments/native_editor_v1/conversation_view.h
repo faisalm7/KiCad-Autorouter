@@ -32,7 +32,7 @@ public:
                              RECHECK_INDICATOR = 1024, RETRY_CIRCUIT = 2048, LOCATE_PIN = 4096, CHOOSE_PIN = 8192,
                              REVIEW_LIMITS = 16384, CONTINUE_PCB = 32768, NEXT_LAYOUT = 65536,
                              ROUTE_PLACED = 131072, SAVE_OUTPUTS = 262144, LOCATE_FINDING = 524288,
-                             OPEN_GERBVIEW = 1048576 };
+                             OPEN_GERBVIEW = 1048576, SELECT_FINDING_REFERENCE = 2097152 };
     using HANDLER = std::function<void( ID, ACTION )>;
 
     CONVERSATION_VIEW( wxWindow* aParent, HANDLER aHandler ) :
@@ -395,12 +395,12 @@ private:
         int      m_width = -1;
     };
 
-    inline static constexpr std::array<ACTION, 21> ACTIONS{
-        APPLY, RETRY_CIRCUIT, REVIEW_LIMITS, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN, CONTINUE_PCB, NEXT_LAYOUT, ROUTE_PLACED, SAVE_OUTPUTS, LOCATE_FINDING, OPEN_GERBVIEW };
+    inline static constexpr std::array<ACTION, 22> ACTIONS{
+        APPLY, RETRY_CIRCUIT, REVIEW_LIMITS, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN, CONTINUE_PCB, NEXT_LAYOUT, ROUTE_PLACED, SAVE_OUTPUTS, LOCATE_FINDING, SELECT_FINDING_REFERENCE, OPEN_GERBVIEW };
     inline static constexpr std::array<const char*, ACTIONS.size()> LABELS{
         "Apply move", "Check circuit locally", "Review my limits…", "Edit request", "Save working copy…", "Discard", "Show in Finder", "Save project copy…",
         "Verify after Undo or Redo", "Review request…", "Show working folder", "Inspect selected net", "Preview circuit again",
-        "Show on schematic", "Choose a connected pin…", "Continue to PCB", "Next layout", "Preview remaining routes", "Save reviewed files…", "Show finding on board", "View Gerbers and drills" };
+        "Show on schematic", "Choose a connected pin…", "Continue to PCB", "Next layout", "Preview remaining routes", "Save reviewed files…", "Show finding on board", "Select reference text", "View Gerbers and drills" };
 
     struct TURN
     {

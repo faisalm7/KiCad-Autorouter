@@ -244,6 +244,7 @@ public:
     using TRANSFER_APPLY = std::function<APPLY_RESULT( const PCB_CAPTURE&, const CHECKED_PCB&, const nlohmann::json&, std::string& )>;
     using TRANSFER_PREVIEW = std::function<bool( const PCB_CAPTURE&, const CHECKED_PCB&, const nlohmann::json& )>;
     using FOCUS_FINDING = std::function<bool( const std::array<int, 4>& )>;
+    using SELECT_FINDING_REFERENCE = std::function<bool( const std::string& fieldUuid, const std::string& parentUuid )>;
 
     PCB_MOVE_REVIEW( wxWindow& aParent, CAPTURE aCapture, PREVIEW aPreview, APPLY aApply,
                      const wxString& aFieldCommand = wxEmptyString,
@@ -251,7 +252,8 @@ public:
                      ROUTE_PREVIEW aRoutePreview = {}, CIRCUIT_APPLY aCircuitApply = {},
                      CIRCUIT_PREVIEW aCircuitPreview = {}, CIRCUIT_SAVE aCircuitSave = {}, FOCUS_PIN aFocusPin = {},
                      TRANSFER_APPLY aTransferApply = {}, TRANSFER_PREVIEW aTransferPreview = {},
-                     FOCUS_FINDING aFocusFinding = {}, bool aProjectFootprints = false ) :
+                     FOCUS_FINDING aFocusFinding = {}, bool aProjectFootprints = false,
+                     SELECT_FINDING_REFERENCE aSelectFindingReference = {} ) :
             wxPanel( &aParent ),
             m_capture( std::move( aCapture ) ),
             m_preview( std::move( aPreview ) ),
@@ -265,6 +267,7 @@ public:
             m_transferApply( std::move( aTransferApply ) ),
             m_transferPreview( std::move( aTransferPreview ) ),
             m_focusFinding( std::move( aFocusFinding ) ),
+            m_selectFindingReference( std::move( aSelectFindingReference ) ),
             m_fieldCommand( aFieldCommand ),
             m_projectFootprints( aProjectFootprints )
     {
@@ -1007,6 +1010,7 @@ private:
     {
         m_fabricationHash.clear();
         m_findingIndex = 0;
+        m_displayedFinding.reset();
         m_gate.Invalidate();
         m_checked.reset();
         m_prepared = nullptr;
@@ -1048,6 +1052,8 @@ private:
             OpenFabrication( id );
         else if( action == CONVERSATION_VIEW::LOCATE_FINDING && id == m_turn && m_planVisible && !m_pid )
             LocateFinding( id );
+        else if( action == CONVERSATION_VIEW::SELECT_FINDING_REFERENCE && id == m_turn && m_planVisible && !m_pid )
+            SelectFindingReference( id );
         else if( action == CONVERSATION_VIEW::VERIFY && id == m_appliedTurn )
             VerifyCurrentBoard();
         else if( action == CONVERSATION_VIEW::ROUTE_PLACED && id == m_appliedTurn
@@ -1660,10 +1666,16 @@ private:
             if( bounds[0] > bounds[2] || bounds[1] > bounds[3] || !m_focusFinding( bounds ) )
                 throw std::runtime_error( "Copperpath could not frame this finding on the current board." );
             m_findingIndex = ( index + 1 ) % list.size();
+            m_displayedFinding = index;
+            unsigned actions = CONVERSATION_VIEW::SAVE_OUTPUTS | CONVERSATION_VIEW::DISCARD | CONVERSATION_VIEW::LOCATE_FINDING;
+            if( m_selectFindingReference && finding.contains( "reference_text" ) )
+                actions |= CONVERSATION_VIEW::SELECT_FINDING_REFERENCE;
             wxString heading = wxString::Format( wxS( "PCB finding %zu of %zu" ), index + 1, list.size() );
-            m_thread->Reply( turn, heading, wxString::FromUTF8( finding.at( "label" ).get<std::string>() ),
-                             m_details, CONVERSATION_VIEW::SAVE_OUTPUTS | CONVERSATION_VIEW::DISCARD | CONVERSATION_VIEW::LOCATE_FINDING );
+            m_thread->Reply( turn, heading, wxString::FromUTF8( finding.at( "label" ).get<std::string>() ), m_details, actions );
             m_thread->SetActionTip( turn, CONVERSATION_VIEW::LOCATE_FINDING, wxS( "Frame the next recorded PCB finding" ) );
+            if( actions & CONVERSATION_VIEW::SELECT_FINDING_REFERENCE )
+                m_thread->SetActionTip( turn, CONVERSATION_VIEW::SELECT_FINDING_REFERENCE,
+                        wxS( "Select this marking on the canvas to inspect its KiCad properties" ) );
             UpdateComposer();
         }
         catch( const std::exception& error )
@@ -1672,6 +1684,32 @@ private:
             m_thread->Reply( turn, wxS( "Review the current board" ), wxString::FromUTF8( error.what() ), m_details );
             UpdateComposer();
         }
+    }
+
+    void SelectFindingReference( CONVERSATION_VIEW::ID turn )
+    {
+        try
+        {
+            const auto result = CurrentFabrication( turn, m_fabricationHash, m_ticket );
+            if( !m_displayedFinding || !m_selectFindingReference || !result.value( "can_save", false ) )
+                throw std::runtime_error( "Choose Outputs and show a current PCB finding first." );
+            const auto& text = result.at( "locations" ).at( *m_displayedFinding ).at( "reference_text" );
+            const auto field = text.at( "field" ).get<std::string>();
+            const auto parent = text.at( "footprint" ).get<std::string>();
+            const auto reference = wxString::FromUTF8( text.at( "reference" ).get<std::string>() );
+            // Native selection can deliver an immediate change event. Retire publication before changing it.
+            ReleaseProposal();
+            if( !m_selectFindingReference( field, parent ) )
+                throw std::runtime_error( "KiCad could not select this marking. Check its layer and locks, then choose Outputs again." );
+            m_thread->Reply( turn, reference + wxS( " reference selected" ),
+                    wxS( "Press E on the canvas to open KiCad Properties. After editing, choose Outputs… to check the new drawing." ), m_details );
+        }
+        catch( const std::exception& error )
+        {
+            ReleaseProposal();
+            m_thread->Reply( turn, wxS( "Review the current board" ), wxString::FromUTF8( error.what() ), m_details );
+        }
+        UpdateComposer();
     }
 
     void SaveFabrication( CONVERSATION_VIEW::ID turn )
@@ -2364,6 +2402,7 @@ private:
                 m_details = wxString::FromUTF8( value.at( "details" ).get<std::string>() );
                 m_fabricationHash = ready ? worker.substr( 8 ) : std::string();
                 m_findingIndex = 0;
+                m_displayedFinding.reset();
                 m_planVisible = ready;
                 const auto locate = ready && m_focusFinding && value.at( "locations" ).is_array()
                                     && !value.at( "locations" ).empty() ? CONVERSATION_VIEW::LOCATE_FINDING : 0u;
@@ -3446,6 +3485,7 @@ private:
     TRANSFER_APPLY      m_transferApply;
     TRANSFER_PREVIEW    m_transferPreview;
     FOCUS_FINDING       m_focusFinding;
+    SELECT_FINDING_REFERENCE m_selectFindingReference;
     nlohmann::json      m_transferMechanics = nullptr;
     nlohmann::json      m_lastMechanics = nullptr;
     int                 m_transferIndex = 0, m_transferCount = 0, m_routeChoice = 0;
@@ -3497,6 +3537,7 @@ private:
     wxProcess*          m_viewerProcess = nullptr;
     long                m_viewerPid = 0;
     size_t              m_findingIndex = 0;
+    std::optional<size_t> m_displayedFinding;
     std::chrono::steady_clock::time_point m_keyExpires{};
     nlohmann::json      m_previous = nullptr, m_prepared = nullptr;
     nlohmann::json      m_netRead = nullptr, m_turnNetRead = nullptr;
