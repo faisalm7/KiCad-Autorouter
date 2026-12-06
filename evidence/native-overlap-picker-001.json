@@ -1,0 +1,31 @@
+{
+  "actions": [
+    "Open the PCB and enter a draft",
+    "Click overlapping copper and read track guidance",
+    "Press and hold the same point and choose PTH pad 6",
+    "Clear selection, open the chooser again and press Escape"
+  ],
+  "baseline": "Two first clicks in the preceding installed walkthrough selected a same-net track rather than the intended pad.",
+  "before": "Copper trace \u00b7 Net-(U1B-O)",
+  "board": "Previously studied KiCad Sonde Xilinx demo; unchanged source",
+  "canvas_draft_preserved": true,
+  "design_corrections": 0,
+  "edition": "9160dd4584e03fa02bd64f0ad7a59bec89c33808e249dacc77403deb7a7535b6",
+  "engineering_jobs": 0,
+  "guidance": "To pick an overlapping pad, press and hold on the PCB.",
+  "limits": "Software-operated native Mac walkthrough at 1160 by 720 points. The timing includes draft entry and test interaction. No independent human usability measurement.",
+  "model_calls": 0,
+  "model_cost_usd": 0,
+  "observed_menu": [
+    "PTH pad 6 [Net-(U1B-O)] of U1",
+    "Footprint U1",
+    "Track [Net-(U1B-O)] on bottom_copper, length 3.8100 mm",
+    "Select All"
+  ],
+  "seconds_from_launch_through_escape": 11.236,
+  "seconds_from_launch_to_selection": 9.272,
+  "selected": "U1 pad 6 \u00b7 Net-(U1B-O)",
+  "source": "1686ebab8c620ba7875e3a7c5482f5d94c5c2bb1",
+  "task": "Select the intended pad beneath an existing track in the normal PCB Editor. Cancel the same chooser without editing.",
+  "unchanged_workers": 47
+}

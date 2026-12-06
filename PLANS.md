@@ -12,7 +12,9 @@ The declared front-layer return pour completed the saved-copy recovery with exac
 
 On Sonde, the installed PCB pane identified U1 pad 6 as a tri-state output on unit B, disclosed differing footprint assignments, and refused a shared pin and a pin on a different unit. The earlier reader failures and manufacturing hold are preserved. [Installed pin comparison](evidence/native-multiunit-pin-reading-001.json)
 
-The next interaction to check is selecting a numbered pad where a fully routed board also has a track at the same point. Two clicks selected copper instead of the pad. Verify KiCad’s own item chooser in the ordinary editor before changing the guidance. Keep the draft, selection authority and board unchanged.
+The ordinary editor now identifies the selected pad by component and number. When a click picks a track, it explains how to use KiCad’s item chooser. Choosing the overlapping Sonde pad and dismissing a second chooser preserved the unsent draft without any engineering job. [Recorded walkthrough](evidence/native-overlap-picker-001.json)
+
+Next, establish whether the checked gate can open safely in a separate Schematic Editor. Bind the receiver to the exact project library bytes, saved root and selected unit. Preserve the existing PCB session. Until its read-only receiver and stale-input refusal are verified, multi-unit inspection ends in the PCB pane.
 
 1. Carry the existing routed indicator through **Outputs…** in the normal PCB editor. Require stock DRC, refill, parity and ERC, read the Gerber job, drawings, holes and BOM, then save a freshly checked output folder. Demonstrate cancellation, intervening edits and changed-output refusal. Measure actions, waits, warnings and corrections in the installed pane.
 2. Preserve the hFE intake limit. Exercise the unchanged CERN-OHL-P-2.0 TU Dortmund MIDI input board once under the declared policy. Its 28 tracks, two pours, footprint assignments, holes and original files must survive. Record the specific dependency if fabrication review stops.
