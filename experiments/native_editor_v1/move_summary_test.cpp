@@ -14,6 +14,48 @@ static nlohmann::json Proposal( int ceiling )
              { "parameters", limits }, { "requirements", limits }, { "conversation", { { "requirements", limits } } } };
 }
 
+static void CheckSelectedRouteText()
+{
+    ROUTE route{};
+    route.combined = true;
+    route.affectedNets = { "/SIG" };
+    route.sourceOpens = 4;
+    route.remainingOpens = 3;
+    const PAD_GROUPS original{ { "/SIG", { { "a" }, { "b" } } }, { "GND", { { "c" }, { "d" }, { "e" }, { "f" } } } };
+    route.padGroups = original;
+    route.padGroups.at( "/SIG" ) = { { "a", "b" } };
+    nlohmann::json context{ { "scope", "selected_net" }, { "nets", route.affectedNets }, { "pad_groups", original } };
+    nlohmann::json plan{ { "source_net_opens", { { "/SIG", 1 } } }, { "remaining_net_opens", { { "/SIG", 0 } } } ,
+                         { "scope_complete", true } };
+    CheckSelectedRouteCounts( context, plan, route );
+    const auto selected = CombinedRouteText( route, PCB_AUTO_ROUTE_SELECTED );
+    assert( selected.heading == wxS( "Preview · connect /SIG" ) && selected.apply == wxS( "Apply copper" )
+            && selected.applied == wxS( "Connected /SIG. 3 connections remain open on the board." ) );
+    const auto all = CombinedRouteText( route, PCB_AUTO_ROUTE );
+    assert( all.heading == wxS( "Partial routing preview" ) && all.apply == wxS( "Apply partial routing" ) );
+    for( const auto& change : { nlohmann::json{ { "scope_complete", false } },
+                                nlohmann::json{ { "remaining_net_opens", { { "/SIG", 1 } } } },
+                                nlohmann::json{ { "source_net_opens", { { "/SIG", 2 } } } } } )
+    {
+        auto bad = plan;
+        bad.merge_patch( change );
+        bool refused = false;
+        try { CheckSelectedRouteCounts( context, bad, route ); } catch( const std::exception& ) { refused = true; }
+        assert( refused );
+    }
+    context["pad_groups"]["/SIG"].push_back( { "g" } );
+    route.padGroups.at( "/SIG" ).push_back( { "g" } );
+    ++route.sourceOpens;
+    ++route.remainingOpens;
+    plan["scope_complete"] = false;
+    plan["source_net_opens"]["/SIG"] = 2;
+    plan["remaining_net_opens"]["/SIG"] = 1;
+    CheckSelectedRouteCounts( context, plan, route );
+    const auto partial = CombinedRouteText( route, PCB_AUTO_ROUTE_SELECTED );
+    assert( partial.heading == all.heading && partial.apply == all.apply
+            && partial.applied.Contains( wxS( "1 connection remains open on this net." ) ) );
+}
+
 static void CheckHeldCircuit()
 {
     namespace fs = std::filesystem;
@@ -271,6 +313,7 @@ int main( int argc, char** argv )
                        nlohmann::json::parse( request ).at( "request" ).get<std::string>(), request ) ? 0 : 1;
     }
     assert( argc == 1 );
+    CheckSelectedRouteText();
     CheckPadComparison();
     CheckPowerSymbolChoices();
     CheckFabricationLocations();

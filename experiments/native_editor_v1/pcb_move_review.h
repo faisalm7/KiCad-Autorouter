@@ -203,6 +203,51 @@ struct ROUTE_SCOPE_SUMMARY
     }
 };
 
+inline void CheckSelectedRouteCounts( const nlohmann::json& context, const nlohmann::json& plan, const ROUTE& route )
+{
+    if( context.at( "scope" ) != "selected_net" || route.affectedNets.size() != 1
+        || context.at( "nets" ) != route.affectedNets )
+        throw std::runtime_error( "the selected routing scope changed" );
+    const auto& net = route.affectedNets.front();
+    const auto& before = context.at( "pad_groups" ).at( net );
+    const auto& after = route.padGroups.at( net );
+    const auto& source = plan.at( "source_net_opens" ).at( net );
+    const auto& remaining = plan.at( "remaining_net_opens" ).at( net );
+    if( !before.is_array() || after.empty() || before.size() <= after.size()
+        || !source.is_number_integer() || source != before.size() - 1
+        || !remaining.is_number_integer() || remaining != after.size() - 1
+        || plan.at( "scope_complete" ) != ( after.size() == 1 ) )
+        throw std::runtime_error( "the reported selected-net gaps differ from the checked pad groups" );
+}
+
+struct ROUTE_RESULT_TEXT
+{
+    wxString heading, apply, applied;
+};
+
+inline ROUTE_RESULT_TEXT CombinedRouteText( const ROUTE& route, const std::string& request )
+{
+    const wxString boardOpens = wxString::Format( route.remainingOpens == 1
+            ? wxS( "%d connection remains open on the board." ) : wxS( "%d connections remain open on the board." ),
+            route.remainingOpens );
+    if( request == PCB_AUTO_ROUTE_SELECTED )
+    {
+        const auto& net = route.affectedNets.at( 0 );
+        const wxString name = wxString::FromUTF8( RouteScopeNetName( net ) );
+        const auto remaining = static_cast<int>( route.padGroups.at( net ).size() ) - 1;
+        if( remaining == 0 )
+            return { wxString::Format( wxS( "Preview · connect %s" ), name ), wxS( "Apply copper" ),
+                     wxString::Format( wxS( "Connected %s. " ), name ) + boardOpens };
+        return { wxS( "Partial routing preview" ), wxS( "Apply partial routing" ),
+                 wxString::Format( remaining == 1 ? wxS( "Applied a partial route on %s. %d connection remains open on this net. " )
+                                                  : wxS( "Applied a partial route on %s. %d connections remain open on this net. " ),
+                                   name, remaining ) + boardOpens };
+    }
+    if( route.remainingOpens )
+        return { wxS( "Partial routing preview" ), wxS( "Apply partial routing" ), wxS( "Applied a partial route. " ) + boardOpens };
+    return { wxS( "Routing preview · all gaps closed" ), wxS( "Apply copper" ), wxS( "Closed all open connections on the board." ) };
+}
+
 inline constexpr int REVIEW_CLARIFY_EXIT = 65;  // The checker's EX_DATAERR.
 inline constexpr int REVIEW_HELD_EXIT = 75;  // The checker's EX_TEMPFAIL.
 
@@ -2219,13 +2264,12 @@ private:
         }
         catch( const std::exception& ) {}
         const double scale = IsSchematic() ? 10000.0 : 1e6;
-        m_appliedMessage = ( route && route->combined && route->remainingOpens ?
-                wxString::Format( wxS( "Applied a partial route. %d connections are still open. Save a working copy to keep this progress. " ), route->remainingOpens ) :
+        m_appliedMessage = ( route && route->combined ? CombinedRouteText( *route, m_beforeApply->revision.request ).applied + wxS( " " ) :
                 transfer ? wxString( wxS( "The checked footprint changes are on this PCB. " ) ) :
                 circuit ? wxS( "The checked indicator is on this sheet. " ) : route ? wxString::Format( wxS( "Added the checked copper to %s. " ), m_target )
                 : wxString::Format( wxS( "%s moved to X %s, Y %s mm. " ), m_target,
                 Millimetres( move->to[0], scale ), Millimetres( move->to[1], scale ) ) )
-                + ( route && route->combined && route->remainingOpens ? wxS( "" ) :
+                + ( route && route->combined && route->remainingOpens ? wxS( "Save a working copy to keep these changes." ) :
                     circuit && m_circuitSave ? wxS( "Save a project copy to keep this checked sheet with its original project settings." )
                     : m_save ? wxS( "Save a project copy to keep your changes." )
                            : wxS( "Use KiCad’s Save to keep this working sheet. Show working folder opens its project in Finder." ) );
@@ -4793,6 +4837,8 @@ private:
                 || route.remainingOpens < 0 || route.sourceOpens <= route.remainingOpens ||
                 ( m_command == PCB_AUTO_ROUTE_SELECTED && context.at( "nets" ) != plan.at( "nets" ) ) )
                 throw std::runtime_error( "the combined routing scope changed" );
+            if( m_command == PCB_AUTO_ROUTE_SELECTED )
+                CheckSelectedRouteCounts( context, plan, route );
         }
         if( context.value( "required_copper", nlohmann::json::object() ) != m_requiredCopper )
             throw std::runtime_error( "the requested copper dimensions changed" );
@@ -4861,9 +4907,10 @@ private:
             m_target += wxString::FromUTF8( net );
         }
         m_details = WithIntentDetails( aDetails );
-        m_thread->SetApplyLabel( m_turn, combined && route.remainingOpens ? wxS( "Apply partial routing" ) : wxS( "Apply copper" ) );
-        m_thread->Reply( m_turn, combined ? ( route.remainingOpens ? wxString( wxS( "Partial routing preview" ) ) : wxString( wxS( "Routing preview · all gaps closed" ) ) )
-                                          : wxString::Format( wxS( "Preview copper on %s" ), m_target ),
+        const auto text = combined ? CombinedRouteText( route, m_command )
+                                   : ROUTE_RESULT_TEXT{ wxString::Format( wxS( "Preview copper on %s" ), m_target ), wxS( "Apply copper" ), {} };
+        m_thread->SetApplyLabel( m_turn, text.apply );
+        m_thread->Reply( m_turn, text.heading,
                          WithIntent( summary ), m_details, CONVERSATION_VIEW::APPLY | CONVERSATION_VIEW::DISCARD | CONVERSATION_VIEW::REVISE );
         UpdateComposer();
     }

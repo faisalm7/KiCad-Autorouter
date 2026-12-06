@@ -409,7 +409,9 @@ def _anchor(uid, objects, witness, source, ctx):
     dangling = [row for row in source['violations'] if row['type'] == 'track_dangling'
                 and [item['uuid'] for item in row['items']] == [uid]]
     if len(dangling) != 1 or dangling[0]['severity'] != 'warning' or dangling[0].get('excluded'):
-        raise REFUSE('KiCad did not identify exactly one dangling track end on this gap.')
+        raise REFUSE('KiCad did not identify exactly one dangling track end on this gap. '
+                     'To preview a route between the existing copper groups, select a pad on this net and '
+                     'choose Auto-route → Remaining connections on the selected net.')
     neighbors = [other for other_id, other in objects.items()
                  if other_id != uid and other.net == obj.net and ctx['layer'] in other.layers]
     loose = [p for p in obj.points if not any(

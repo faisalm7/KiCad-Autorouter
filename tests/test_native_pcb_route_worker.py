@@ -1049,7 +1049,7 @@ class NativeRoutePolicy(unittest.TestCase):
             self.run_check()
         self.source['unconnected_items'] = [self.gap]
         self.source['violations'] = [self.old]
-        with self.assertRaisesRegex(route.REFUSE,'dangling'):
+        with self.assertRaisesRegex(route.REFUSE, 'dangling.*Remaining connections on the selected net'):
             self.run_check()
         self.source['violations'] = [finding(3), finding(4, a=(4,1))]
         self.copper = self.copper.replace('(start 1 1)', '(start 0 0)')
