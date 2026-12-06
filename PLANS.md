@@ -40,7 +40,9 @@ The interactive Mac launcher now offers the matching PCB and schematic by name. 
 
 **Installed.** A local request from the schematic now identifies its matching board. The guarded switch carries the conversation and draft. A changed source, a saved schematic-only project and an unsaved sheet each produced their own guidance. [Installed navigation evidence](evidence/native-schematic-board-navigation-001.json)
 
-**Current work.** On the previously studied MIT DS18B20 sensor, close only the selected U1.1–C1.2 ground connection. Earlier stock reports chose an existing track endpoint in place of a pad on two unrelated nets. Acceptance requires the physical groups on those nets to remain identical, the two selected pad groups to merge, and all original copper to survive. Verify a visible proposal, explicit application, Undo/Redo and the separate saved PCB. Keep the previous refusal and the four other opens visible.
+The native sensor editor closed the selected U1.1–C1.2 ground connection, named both pads before approval, and saved the board after native Undo and Redo. Independent physical readback preserved all ten old tracks and the two unrelated nets. Four gaps remain. [Selected connection](evidence/native-sensor-selected-ground-gap-001.json)
+
+**Current work.** Make an incomplete board’s **Outputs…** review identify the connections that still need routing. Use the separately saved sensor with four known gaps. Frame verified pad pairs on the native canvas, retain every stock finding and leave ambiguous track locations in the detailed report. Check that an intervening edit retires navigation and that an incomplete board cannot save manufacturing files. Then advance the next unblocked design-to-delivery requirement.
 
 ## Native Auto-place, Auto-route and conversation
 

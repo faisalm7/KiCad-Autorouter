@@ -1,5 +1,7 @@
 # Current state
 
+**Finish one named PCB connection.** In the normal Mac editor, selecting U1 pad 1 on the DS18B20 sensor produced a checked preview to C1 pad 2 in 6.09 seconds. Applying it joined just those two groups. Native Undo and Redo passed. Stock KiCad read back the separate project with its ten existing tracks, all ten pin assignments and the operator’s unrelated title intact. Four connections, one silkscreen warning and two source schematic errors remain. [Installed walkthrough and measurements](evidence/native-sensor-selected-ground-gap-001.json)
+
 **Ask for the board from the schematic.** On the installed Mac, “Show me the board” identified the saved PCB locally. Choosing **Open PCB** carried the conversation and an unsent draft into its native editor in 3.69 seconds. The pane distinguished a changed project, a saved sheet without a PCB, and a new unsaved sheet. [Installed walkthrough](evidence/native-schematic-board-navigation-001.json)
 
 **Choose the PCB or schematic from the same project.** In the normal Mac app, **Choose a design…** now offers both named documents. The installed schematic opened as an exact working copy with its linked **Open PCB** action. Return opened the protected board with Auto-place, Auto-route and Outputs beside the canvas. Escape created no session. [Installed walkthrough](evidence/native-project-editor-choice-001.json)

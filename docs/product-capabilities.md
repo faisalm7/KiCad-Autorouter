@@ -17,6 +17,8 @@ The primary workspace is the right pane in Copperpath’s native KiCad schematic
 
 The ordinary Auto-route chooser shows which nets remain open before starting work. Selecting a protected through via shows its net, layer span and physical dimensions beside the board. A fully connected board leads directly to output review. [Installed scope and recovery](../evidence/native-route-scope-001.json)
 
+On a net with several gaps, selecting a pad can identify one connection unambiguously. The sensor preview named both pads, and native Undo reversed only that repair. Independent readback preserved the remaining physical groups on every net. [Selected ground connection](../evidence/native-sensor-selected-ground-gap-001.json)
+
 The PCB editor can hand a freshly saved project to the optional local Freerouting workspace through Finder. On the two-layer development example one approved net was completed with four new front-layer tracks. The original editor stayed open. The receiver needs its own pinned tools on this Mac. It delivers a separate editable project. [Installed handoff and independent readback](../evidence/native-saved-router-handoff-001.json)
 
 ## Foundation decisions

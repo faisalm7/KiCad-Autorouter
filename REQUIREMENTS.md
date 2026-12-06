@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Repair one connection on a net with several gaps.** The native sensor preview named both pads and proposed five front-layer segments. Independent saved-file readback found exactly the intended physical merge, including every old and new track and all unaffected nets. The earlier refusal, four remaining gaps and inherited findings stay recorded. [Installed scope and controls](evidence/native-sensor-selected-ground-gap-001.json)
+
 **Continue from the schematic to its matching board.** The installed conversation showed the available action, kept a changed project open, and carried the navigation history and draft across an explicit switch. A saved schematic-only project offered **Start PCB**. [Installed checks](evidence/native-schematic-board-navigation-001.json)
 
 **Open either editor from a complete saved project.** The installed Mac launcher showed both named choices. Keyboard Return opened the matching PCB and Escape cancelled before opening either document. Both ordinary editors preserved the three input files. [Installed checks](evidence/native-project-editor-choice-001.json)

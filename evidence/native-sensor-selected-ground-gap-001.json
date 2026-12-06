@@ -1,0 +1,178 @@
+{
+  "actual_application": {
+    "approved": "Applied in this editor",
+    "full_native_membership_gate_exercised": true,
+    "redo": "Redo Copperpath Finish gaps",
+    "result_sha256": "28dfaa04465275830526a408ae86c8cf70a33ac2f0973001cf1a507b7d6af57d",
+    "stock_report_contact_gate_exercised": true,
+    "undo": "Undo Copperpath Finish gaps"
+  },
+  "actual_request": "Finish gaps on the selected net",
+  "case": "Previously studied MIT DS18B20 project. One approved connection in the native Mac editor.",
+  "delivered_board_sha256": "3b83eb12041b5e994c51b2357c688b71967f8ad4b0623afd7090d1029ae8c673",
+  "installed_modules": {
+    "eeschema": "3ae73de5654f33636bd3dbaecb03eea8d8e6dcd5d569c39e69b3650d1e9f04f8",
+    "pcbnew": "c5e36b9432496fd9cce6965d28c3ca01353b52c483808d8d6d4c478278490742"
+  },
+  "limits": [
+    "Four physical connections remain open across three nets. The one inherited PCB warning, both schematic electrical-rule errors, and disabled checks remain.",
+    "This is a separately saved editable project. Manufacturing approval, electrical function, new-family coverage and independent human review are untested by this task."
+  ],
+  "measurements": {
+    "actions": [
+      "View → Zoom to All Objects",
+      "Select Open KiCad layer selector",
+      "File → Page Settings...",
+      "Enter request or refine setting",
+      "OK",
+      "Select U1 pad 1, GND",
+      "Enter request or refine setting",
+      "Send",
+      "Apply copper",
+      "Edit → Undo Copperpath Finish gaps",
+      "Edit → Redo Copperpath Finish gaps",
+      "File → Save a Copy...",
+      "Choose separate destination",
+      "Save",
+      "Done",
+      "Discard Changes"
+    ],
+    "counting": "Fifteen recorded control or data-entry actions through separate save, plus one discard when closing the disposable editor after independent readback. Individual keystrokes and process launch are not separate actions. Elapsed time includes test coordination.",
+    "launch_to_independent_readback_seconds": 261.1,
+    "launch_to_save_seconds": 234.9,
+    "manual_copper_corrections": 0,
+    "model_calls": 0,
+    "model_cost_usd": 0,
+    "recorded_accessibility_actions": 16,
+    "recorded_actions_through_separate_save": 15,
+    "request_to_checked_preview_seconds": 6.09,
+    "save_dialog_and_separate_write_seconds": 3.16,
+    "stock_readback_seconds": 7.46,
+    "subsequent_cleanup_actions": 1
+  },
+  "normal_edition_sha256": "4bbe55ddcebaa88b49f2633369bcc633295631be67c6721b16bea954db2448fb",
+  "operator_observations": [
+    "The board opened with silkscreen active. The operator chose front copper and the sensor pad before requesting the route.",
+    "KiCad had updated its Undo readback before its native Redo menu became available to the automation observer. No Redo action was issued on that first check. The subsequent native menu action used the same approved board and did not repeat routing.",
+    "Total wall time includes test coordination, inspection and observer recovery. No independent human cleanup assessment."
+  ],
+  "original_board_sha256": "9bcbbc2f2c6b67f15cbaa93cfc60ab7855a3edabfed77217dfd60f8c19bdde3e",
+  "original_scope": "Close U1 pad 1 to C1 pad 2 on GND. Keep J1 pad 3 disconnected and retain every unrelated group and all ten existing tracks. One fresh request.",
+  "pinned_kicad": "10.0.8",
+  "previous_evidence": "native-sensor-copy-recovery-001.json",
+  "schema": 1,
+  "source_commit": "919d2d794c44f585a6928a10fbd472e8af300750",
+  "verified": {
+    "delivered_groups": {
+      "/SIG": [
+        [
+          "J1.2",
+          "R1.2"
+        ],
+        [
+          "U1.2"
+        ]
+      ],
+      "GND": [
+        [
+          "C1.2",
+          "U1.1"
+        ],
+        [
+          "J1.3"
+        ]
+      ],
+      "VDD": [
+        [
+          "C1.1",
+          "U1.3"
+        ],
+        [
+          "J1.1"
+        ],
+        [
+          "R1.1"
+        ]
+      ]
+    },
+    "erc": {
+      "error": 2,
+      "exclusion": 0,
+      "warning": 0
+    },
+    "erc_ignored": [
+      "footprint_filter",
+      "four_way_junction",
+      "single_global_label",
+      "simulation_model_issue"
+    ],
+    "footprints": 4,
+    "front_width_nm": 200000,
+    "new_track_memberships_checked": true,
+    "new_tracks": 5,
+    "old_track_memberships_checked": true,
+    "old_tracks": 10,
+    "original_board": "9bcbbc2f2c6b67f15cbaa93cfc60ab7855a3edabfed77217dfd60f8c19bdde3e",
+    "originals_preserved": true,
+    "pcb_checks_disabled": [
+      "footprint_type_mismatch",
+      "footprint_filters_mismatch",
+      "missing_courtyard",
+      "npth_inside_courtyard",
+      "pth_inside_courtyard",
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "pcb_warning_types": [
+      "silk_edge_clearance"
+    ],
+    "pcb_warnings": 1,
+    "pins": 10,
+    "remaining_opens": 4,
+    "saved_board": "3b83eb12041b5e994c51b2357c688b71967f8ad4b0623afd7090d1029ae8c673",
+    "seconds": 7.460907220840454,
+    "source_groups": {
+      "/SIG": [
+        [
+          "J1.2",
+          "R1.2"
+        ],
+        [
+          "U1.2"
+        ]
+      ],
+      "GND": [
+        [
+          "C1.2"
+        ],
+        [
+          "J1.3"
+        ],
+        [
+          "U1.1"
+        ]
+      ],
+      "VDD": [
+        [
+          "C1.1",
+          "U1.3"
+        ],
+        [
+          "J1.1"
+        ],
+        [
+          "R1.1"
+        ]
+      ]
+    },
+    "source_opens": 5,
+    "stock": "10.0.8",
+    "tools": {
+      "_eeschema.kiface": "0bb15e8595a5e5730b051fb29e976d5617562db1c9ca2b8c964777b6eca7625f",
+      "_pcbnew.kiface": "e9cd07142efbba9f2022437c8d360a4b0fa3db5bc7a1c79fcb2a78c868fe2d62",
+      "kicad-cli": "91c839356ea59f531a61bcfeb21cec23afa3361cb6471ed42cebb2d85aa24c4d"
+    },
+    "unrelated_title": true
+  },
+  "visible_proposal": "U1 pad 1 → C1 pad 2. 5 proposed segments on F.Cu, 0.2 mm wide (Default class and board minimum). In the checked copy, the selected gap on GND is closed. 1 gap remains on this net. Board opens go from 5 to 4. 1 warning remains."
+}
