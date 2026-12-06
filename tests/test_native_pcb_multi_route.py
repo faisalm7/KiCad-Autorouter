@@ -55,6 +55,13 @@ class CombinedRouteTest(unittest.TestCase):
     def geometry(self, ctx=None):
         return batch._geometry(self.board, self.project, self.ctx if ctx is None else ctx)
 
+    def test_checked_summary_counts_connections_segments_and_protected_copper(self):
+        self.assertEqual(batch._copper_summary(1, 0, 1, ['/RETURN'], 1, 1),
+                         'The board would go from 1 open connection to 0. The route would add 1 front-layer segment '
+                         'on /RETURN and preserve 1 existing track and 1 through via.')
+        self.assertIn('2 front-layer segments on A, B and preserve 3 existing tracks.',
+                      batch._copper_summary(2, 0, 2, ['A', 'B'], 3, 0))
+
     def add_through_vias(self, track_layer='In1.Cu'):
         self.board.append(sexpr.parse('(layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (6 "In2.Cu" signal)'
                                      ' (2 "B.Cu" signal) (25 "Edge.Cuts" user))'))

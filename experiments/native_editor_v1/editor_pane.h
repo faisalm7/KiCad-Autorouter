@@ -69,6 +69,7 @@ struct SELECTION_FACTS
     wxString routeNet{};
     bool resistor = false;
     bool movableSchematicReference = false;
+    wxString copperGeometry{};
 
     bool SameTarget( const SELECTION_FACTS& aOther ) const
     {
@@ -76,7 +77,8 @@ struct SELECTION_FACTS
                && sheet == aOther.sheet && anchor == aOther.anchor
                && bounds.GetOrigin() == aOther.bounds.GetOrigin()
                && bounds.GetSize() == aOther.bounds.GetSize() && routeNet == aOther.routeNet
-               && resistor == aOther.resistor && movableSchematicReference == aOther.movableSchematicReference;
+               && resistor == aOther.resistor && movableSchematicReference == aOther.movableSchematicReference
+               && copperGeometry == aOther.copperGeometry;
     }
 };
 
@@ -501,9 +503,12 @@ private:
                     : m_current->label + wxS( " · " ) + m_current->routeNet;
             m_selection->SetLabelText( identity );
             m_selection->SetToolTip( identity );
-            m_position->SetLabelText( wxString::Format( wxS( "X %s mm   Y %s mm" ),
-                Millimetres( m_current->anchor.x, m_current->unitsPerMillimetre ),
-                Millimetres( m_current->anchor.y, m_current->unitsPerMillimetre ) ) );
+            wxString position = wxString::Format( wxS( "X %s mm   Y %s mm" ),
+                    Millimetres( m_current->anchor.x, m_current->unitsPerMillimetre ),
+                    Millimetres( m_current->anchor.y, m_current->unitsPerMillimetre ) );
+            if( !m_current->copperGeometry.empty() )
+                position += wxS( "\n" ) + m_current->copperGeometry;
+            m_position->SetLabelText( position );
         }
         else
         {

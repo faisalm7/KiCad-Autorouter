@@ -460,6 +460,18 @@ def _verify_reports(source, after, project, original, groups, objects, including
     return remaining
 
 
+def _copper_summary(start, remaining, added, nets, tracks, vias):
+    def quantity(number, noun):
+        return f'{number} {noun}' + ('' if number == 1 else 's')
+
+    retained = quantity(tracks, 'existing track')
+    if vias:
+        retained += ' and ' + quantity(vias, 'through via')
+    return (f"The board would go from {quantity(start, 'open connection')} to {remaining}. "
+            f"The route would add {quantity(added, 'front-layer segment')} on {', '.join(nets)} "
+            f"and preserve {retained}.")
+
+
 def check_route(job, project_files, board_name, captured, saved_pcb, request, *, cli, current):
     from experiments.native_editor_v1 import footprint_transfer as transfer, schematic_check_worker as sch
     ctx = _context(project_files, board_name, captured, saved_pcb, request)
@@ -510,17 +522,13 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     counts, sheet = sch.describe_erc(erc)
     tracks = sum(o.kind == 'track' for o in objects.values())
     vias = sum(o.kind == 'via' for o in objects.values())
-    retained = (f'{tracks} existing tracks and {vias} through vias stay in place.' if vias
-                else f'{tracks} existing tracks stay in place.')
     selected = ctx['nets'] or list(groups)
     scope_complete = not any(len(groups[n]) > 1 for n in selected)
     status = 'This preview would close every requested gap.' if scope_complete else 'Partial preview for a separate working copy.'
     findings = validation.review_findings(native)
     finished = sorted({n for n, _, _ in joins})
     warning_word = 'warning' if findings['warnings'] == 1 else 'warnings'
-    findings['summary'] = (f'{status} The board would go from {start} open connections to {remaining}. '
-                           f'{len(segments)} new front-layer segments on {", ".join(finished)}. '
-                           f'{retained} '
+    findings['summary'] = (f'{status} {_copper_summary(start, remaining, len(segments), finished, tracks, vias)} '
                            f'{findings["warnings"]} inherited PCB {warning_word}. Saved schematic: {sheet["summary"]}.')
     findings['details'] = ('Requested routing: '+(', '.join(ctx['nets']) or 'all missing connections')
                            +'\nChanged nets: '+', '.join(finished)

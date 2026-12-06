@@ -96,6 +96,59 @@ int main( int argc, char** argv )
                        nlohmann::json::parse( request ).at( "request" ).get<std::string>(), request ) ? 0 : 1;
     }
     assert( argc == 1 );
+    PAD_GROUPS scopePads{ { "/DONE", { { "a", "b" } } } };
+    const ROUTE_SCOPE_SUMMARY complete( scopePads );
+    assert( complete.opens == 0 && complete.text.find( "0 open connections across 1 named net." ) != std::string::npos );
+    scopePads["/RETURN"] = { { "r1" }, { "r2" } };
+    const ROUTE_SCOPE_SUMMARY singleOpen( scopePads );
+    assert( singleOpen.opens == 1 && singleOpen.text.find( "1 open connection on 1 net." ) != std::string::npos );
+    assert( singleOpen.text.find( "/RETURN   ·   1" ) != std::string::npos && singleOpen.text.find( "/DONE" ) == std::string::npos );
+    for( int i = 0; i < 6; ++i )
+        scopePads["Other-" + std::to_string( i )] = { { "a" }, { "b" }, { "c" } };
+    const ROUTE_SCOPE_SUMMARY many( scopePads );
+    assert( many.opens == 13 && many.text.find( "13 open connections on 7 nets." ) != std::string::npos
+            && many.text.find( "2 more open nets" ) != std::string::npos && many.text.find( "Other-5" ) == std::string::npos );
+    assert( RouteScopeNetName( "/電源&μ[1]" ) == "/電源&μ[1]" );
+    const std::string longName( 1500, 'x' );
+    assert( wxString::FromUTF8( RouteScopeNetName( longName ) ).size() <= 40 );
+#if defined( __APPLE__ )
+    assert( RouteScopeNetName( longName + "a" ) != RouteScopeNetName( longName + "b" ) );
+#endif
+    assert( RouteScopeNetName( "/PWR\nOutputs" ) == "/PWR\\u000AOutputs" );
+    assert( RouteScopeNetName( "abc\xE2\x80\xAE" ) == "abc\\u202E" );
+    assert( RouteScopeNetName( "abc\\u202E" ) == "abc\\\\u202E" );
+
+    const std::string id = "b0000000-0000-4000-8000-000000000001";
+    nlohmann::json context{ { "pad_groups", scopePads }, { "netclass", "Default" }, { "width_iu", 200000 },
+        { "min_width_iu", 0 }, { "clearance_iu", 150000 }, { "min_clearance_iu", 0 },
+        { "inherit_connected_width", true }, { "scope", "selected_net" }, { "nets", { "/RETURN" } }, { "layer", "F.Cu" } };
+    PCB_CAPTURE selected{ { "doc@42", nlohmann::json::array( { id } ).dump(), "live", "saved", PCB_AUTO_ROUTE_SELECTED },
+                          "/RETURN", {}, nlohmann::json{ { "context", context } }.dump() };
+    selected.singleGapLayer = "B.Cu";
+    auto board = selected;
+    board.revision.request = PCB_AUTO_ROUTE;
+    context["scope"] = "all_missing";
+    context["nets"] = nlohmann::json::array();
+    board.structuredRequest = nlohmann::json{ { "context", context } }.dump();
+    assert( SameRoutingScope( selected, selected ) && SameRoutingScope( selected, board ) );
+    context["pad_groups"]["/RETURN"] = { { "r1", "r2" } };
+    board.structuredRequest = nlohmann::json{ { "context", context } }.dump();
+    assert( !SameRoutingScope( selected, board ) );
+    auto gap = selected;
+    gap.revision.request = "Finish gaps on the selected net";
+    gap.revision.selection = id;
+    context["layer"] = "B.Cu";
+    gap.structuredRequest = nlohmann::json{ { "context", context } }.dump();
+    assert( SameRoutingScope( selected, gap ) );
+    for( auto field : { &REVISION::document, &REVISION::selection, &REVISION::saved, &REVISION::live } )
+    {
+        auto changed = gap;
+        changed.revision.*field += "changed";
+        assert( !SameRoutingScope( selected, changed ) );
+    }
+    selected.singleGapLayer = "F.Cu";
+    assert( !SameRoutingScope( selected, gap ) );
+
     CheckHeldCircuit();
     const wxString decimal = wxNumberFormatter::GetDecimalSeparator();
     for( int expected : { 1, 1607, 1800, 1965, 2000, 4750, 4751, 5250, 100000 } )

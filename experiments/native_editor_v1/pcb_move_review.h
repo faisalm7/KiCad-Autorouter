@@ -64,6 +64,8 @@ struct PCB_CAPTURE
     std::string selectedResistor{};
     bool schematicInspectionOnly = false;
     std::optional<size_t> boardFootprints;
+    std::string singleGapLayer{};
+    std::string wholeRouteRefusal{};
 };
 
 struct CHECKED_PCB
@@ -85,6 +87,103 @@ struct CAPTURE_REFUSAL : std::runtime_error
 {
     using std::runtime_error::runtime_error;
 };
+inline std::string RouteScopeNetName( const std::string& name )
+{
+    // Keep ordinary Unicode and ampersands. wxSingleChoiceDialog escapes native mnemonics itself.
+    const wxString source = wxString::FromUTF8( name.data(), name.size() );
+    wxString label;
+    for( const wxUniChar character : source )
+    {
+        const unsigned long code = character.GetValue();
+        const bool hidden = code < 32 || ( code >= 0x7f && code <= 0x9f ) || code == 0xad || code == 0x61c
+                            || ( code >= 0x200b && code <= 0x200f ) || ( code >= 0x2028 && code <= 0x202e )
+                            || ( code >= 0x2060 && code <= 0x206f ) || code == 0xfeff
+                            || ( code >= 0xe0000 && code <= 0xe007f );
+        if( hidden ) label += wxString::Format( code <= 0xffff ? wxS( "\\u%04lX" ) : wxS( "\\U%08lX" ), code );
+        else if( code == '\\' ) label += wxS( "\\\\" );
+        else label += character;
+        if( label.size() > 40 )
+        {
+            const auto suffix = Sha256Hex( name ).substr( 0, 8 );
+            label = label.Left( 27 ) + wxS( "… [" ) + wxString::FromUTF8( suffix ) + wxS( "]" );
+            break;
+        }
+    }
+    return label.ToStdString( wxConvUTF8 );
+}
+
+inline bool SameRoutingScope( const PCB_CAPTURE& shown, const PCB_CAPTURE& chosen )
+{
+    const auto& a = shown.revision;
+    const auto& b = chosen.revision;
+    if( !IsPcbRouteRequest( a.request ) || !IsPcbRouteRequest( b.request ) || a.document != b.document
+        || a.live != b.live || a.saved != b.saved )
+        return false;
+    if( a.request == b.request )
+        return a.selection == b.selection && shown.structuredRequest == chosen.structuredRequest;
+
+    // A combined capture records the selected IDs as an array. Finish gaps pins a single UUID.
+    const bool combined = IsPcbAutoRouteRequest( b.request );
+    if( !IsPcbAutoRouteRequest( a.request )
+        || a.selection != ( combined ? b.selection : nlohmann::json::array( { b.selection } ).dump() ) )
+        return false;
+    auto before = nlohmann::json::parse( shown.structuredRequest ).at( "context" );
+    auto now = nlohmann::json::parse( chosen.structuredRequest ).at( "context" );
+    if( combined )
+    {
+        for( const auto* key : { "scope", "nets" } )
+        {
+            before.erase( key );
+            now.erase( key );
+        }
+        return before == now;
+    }
+    if( shown.singleGapLayer != now.at( "layer" ).get<std::string>()
+        || ( a.request == PCB_AUTO_ROUTE_SELECTED && shown.reference != chosen.reference ) )
+        return false;
+    for( const auto* key : { "netclass", "width_iu", "min_width_iu", "clearance_iu", "min_clearance_iu",
+                             "inherit_connected_width" } )
+        if( before.at( key ) != now.at( key ) ) return false;
+    return true;
+}
+
+struct ROUTE_SCOPE_SUMMARY
+{
+    size_t opens = 0;
+    std::string text;
+
+    explicit ROUTE_SCOPE_SUMMARY( const PAD_GROUPS& groups )
+    {
+        if( groups.empty() ) throw CAPTURE_REFUSAL( "KiCad could not verify any named pad groups on this board." );
+        size_t openNets = 0;
+        std::string rows;
+        constexpr size_t limit = 5;
+        for( const auto& [net, parts] : groups )
+        {
+            if( net.empty() || parts.empty() || std::any_of( parts.begin(), parts.end(),
+                    []( const auto& pads ){ return pads.empty(); } ) )
+                throw CAPTURE_REFUSAL( "KiCad could not verify this net’s pad groups." );
+            if( parts.size() < 2 ) continue;
+            const auto count = parts.size() - 1;
+            opens += count;
+            if( ++openNets <= limit )
+                rows += "\n" + RouteScopeNetName( net ) + "   ·   " + std::to_string( count );
+        }
+        if( !opens )
+            text = "KiCad connectivity found 0 open connections across " + std::to_string( groups.size() )
+                   + ( groups.size() == 1 ? " named net." : " named nets." );
+        else
+        {
+            text = "KiCad connectivity found " + std::to_string( opens )
+                   + ( opens == 1 ? " open connection on " : " open connections on " )
+                   + std::to_string( openNets ) + ( openNets == 1 ? " net." : " nets." ) + rows;
+            if( openNets > limit )
+                text += "\n" + std::to_string( openNets - limit )
+                        + ( openNets - limit == 1 ? " more open net" : " more open nets" );
+        }
+    }
+};
+
 inline constexpr int REVIEW_CLARIFY_EXIT = 65;  // The checker's EX_DATAERR.
 inline constexpr int REVIEW_HELD_EXIT = 75;  // The checker's EX_TEMPFAIL.
 
@@ -603,28 +702,78 @@ public:
         if( !m_enabled || m_pid || !IsEnabled() || !m_routeApply ) return;
         try
         {
-            const auto before = m_capture( "Review footprints" );
-            if( !before || !before->refusal.empty() )
-                throw CAPTURE_REFUSAL( before ? before->refusal : "Open a saved board to choose its routing scope." );
-            wxArrayString names;
-            names.Add( wxS( "Remaining connections on the board" ) );
-            if( m_hasRouteSelection )
+            const std::string single = "Finish gaps on the selected net";
+            // A differential pair elsewhere can rule out a whole-board route while this net is eligible.
+            auto before = m_capture( m_hasRouteSelection ? PCB_AUTO_ROUTE_SELECTED : PCB_AUTO_ROUTE );
+            auto usable = [&]{ return before && before->refusal.empty() && !before->structuredRequest.empty(); };
+            const bool selectedCombined = m_hasRouteSelection && usable();
+            if( !usable() && m_hasRouteSelection )
+                before = m_capture( PCB_AUTO_ROUTE );
+            const bool combined = usable();
+            std::string description;
+            if( !combined )
             {
-                names.Add( wxS( "Remaining connections on the selected net" ) );
-                names.Add( wxS( "One gap on the selected net, using the active copper layer" ) );
+                description = before && !before->refusal.empty() ? before->refusal
+                        : "Open a saved board with verified connectivity to choose its routing scope.";
+                if( m_hasRouteSelection )
+                    before = m_capture( single );
+                if( !usable() )
+                {
+                    if( m_hasRouteSelection && before && !before->refusal.empty() && before->refusal != description )
+                        description += "\nSelected gap · " + before->refusal;
+                    throw CAPTURE_REFUSAL( description );
+                }
+                description += "\n\nCheck one gap on the selected net "
+                               + RouteScopeNetName( before->reference ) + " using its active copper layer.";
             }
-            wxSingleChoiceDialog dialog( this, wxS( "Keep every existing track and footprint. Board and net routing add front copper only, with no new vias. You will see the copper before applying it." ),
+
+            wxArrayString names;
+            std::vector<int> choices;
+            auto add = [&]( int scope, const wxString& label ){ choices.push_back( scope ); names.Add( label ); };
+            bool offerSingle = m_hasRouteSelection && ( !combined || !before->singleGapLayer.empty() );
+            if( combined )
+            {
+                const auto record = nlohmann::json::parse( before->structuredRequest );
+                const auto groups = record.at( "context" ).at( "pad_groups" ).get<PAD_GROUPS>();
+                const ROUTE_SCOPE_SUMMARY summary( groups );
+                if( !summary.opens )
+                {
+                    ShowEntryNotice( wxString::FromUTF8( summary.text ) + wxS( " Choose Outputs… to review fabrication files." ), true );
+                    return;
+                }
+                description = summary.text;
+                if( before->wholeRouteRefusal.empty() )
+                    add( 0, wxS( "Remaining connections on the board" ) );
+                else
+                    description += "\n\n" + before->wholeRouteRefusal;
+                if( selectedCombined )
+                {
+                    const auto& parts = groups.at( before->reference );
+                    const auto count = parts.size() - 1;
+                    description += "\n\nSelected net " + RouteScopeNetName( before->reference )
+                                   + "   ·   " + std::to_string( count ) + ( count == 1 ? " open connection" : " open connections" );
+                    offerSingle = offerSingle && count != 0;
+                    if( count ) add( 1, wxS( "Remaining connections on the selected net" ) );
+                }
+            }
+            if( offerSingle )
+                add( 2, wxS( "One gap on the selected net, using the active copper layer" ) );
+            if( choices.empty() )
+            {
+                ShowEntryNotice( wxString::FromUTF8( description ) + wxS( "\nSelect a pad or track on another open net." ), true );
+                return;
+            }
+            if( combined ) description += "\n\nBoard and net routing add F.Cu tracks and preserve existing copper.";
+            description += "\nReview the proposed copper before applying it.";
+            wxSingleChoiceDialog dialog( this, wxString::FromUTF8( description ),
                                          wxS( "Auto-route" ), names );
-            dialog.SetSelection( m_hasRouteSelection ? m_routeChoice : 0 );
+            const auto previous = std::find( choices.begin(), choices.end(), m_routeChoice );
+            dialog.SetSelection( previous == choices.end() ? 0 : static_cast<int>( previous - choices.begin() ) );
             wxWeakRef<PCB_MOVE_REVIEW> alive( this );
             if( dialog.ShowModal() != wxID_OK || !alive || IsBeingDeleted() ) return;
-            const auto now = m_capture( "Review footprints" );
-            if( !now || !now->refusal.empty() || !( now->revision == before->revision ) )
-                throw CAPTURE_REFUSAL( "The board or selection changed. Choose Auto-route again for the current design." );
-            m_routeChoice = dialog.GetSelection();
-            const char* command = m_routeChoice == 0 ? PCB_AUTO_ROUTE :
-                                  m_routeChoice == 1 ? PCB_AUTO_ROUTE_SELECTED : "Finish gaps on the selected net";
-            Begin( wxString::FromUTF8( command ) );
+            m_routeChoice = choices.at( dialog.GetSelection() );
+            const std::string command = m_routeChoice == 0 ? PCB_AUTO_ROUTE : m_routeChoice == 1 ? PCB_AUTO_ROUTE_SELECTED : single;
+            Begin( wxString::FromUTF8( command ), nullptr, {}, {}, &*before );
         }
         catch( const CAPTURE_REFUSAL& e ) { ShowEntryNotice( wxString::FromUTF8( e.what() ) ); }
         catch( const std::exception& ) { ShowEntryNotice( wxS( "KiCad could not read this board. Finish the active editor command and try again." ) ); }
@@ -727,6 +876,12 @@ public:
     void Invalidate( const wxString& reason = wxS( "The selection or view changed. Check the selection before previewing again." ),
                      bool restoreDraft = true )
     {
+        if( m_routeScopeNotice )
+        {
+            m_routeScopeNotice = false;
+            m_notice->Hide();
+            Layout();
+        }
         if( m_formLimits )
         {
             m_formLimits.reset();
@@ -1863,9 +2018,10 @@ private:
         }
     }
 
-    void ShowEntryNotice( const wxString& text )
+    void ShowEntryNotice( const wxString& text, bool routeScope = false )
     {
-        m_notice->SetLabel( text );
+        m_routeScopeNotice = routeScope;
+        m_notice->SetLabelText( text );
         m_notice->Wrap( FromDIP( 235 ) );
         m_notice->Show();
         Layout();
@@ -1951,7 +2107,7 @@ private:
     }
 
     void Begin( wxString typed = {}, const INDICATOR_INPUTS* form = nullptr, std::string expectedSheet = {},
-                const std::string& canonical = {} )
+                const std::string& canonical = {}, const PCB_CAPTURE* routingScope = nullptr )
     {
         if( !IsEnabled() || !m_enabled || m_pid )
             return;
@@ -2006,7 +2162,7 @@ private:
         if( m_moveControls->IsShown() )
             ShowMoveControls( false );
         m_thread->Reply( m_turn, wxS( "Preparing" ), wxS( "Reading the current selection and design." ) );
-        StartEngineering( expectedSheet );
+        StartEngineering( expectedSheet, {}, routingScope );
     }
 
     void RefuseTurn( const wxString& why )
@@ -2057,7 +2213,8 @@ private:
         catch( const std::exception& ) { return false; }
     }
 
-    void StartEngineering( const std::string& expectedSheet = {}, const std::string& expectedRequest = {} )
+    void StartEngineering( const std::string& expectedSheet = {}, const std::string& expectedRequest = {},
+                           const PCB_CAPTURE* routingScope = nullptr )
     {
         std::optional<PCB_CAPTURE> captured;
 
@@ -2082,6 +2239,11 @@ private:
             return;
         }
 
+        if( routingScope && !SameRoutingScope( *routingScope, *captured ) )
+        {
+            RefuseTurn( wxS( "The board, selection or routing settings changed. Choose Auto-route again to see the current connections." ) );
+            return;
+        }
         const auto request = RequestRecord( *captured );
         if( ( !expectedSheet.empty() && expectedSheet != IndicatorSourceHash( *captured ) )
             || ( !expectedRequest.empty() && expectedRequest != request ) )
@@ -3598,6 +3760,7 @@ private:
     wxPanel*            m_moveControls;
     bool                m_readbackPending = false;
     bool                m_hasRouteSelection = false;
+    bool                m_routeScopeNotice = false;
     bool                m_hasResistor = false;
     bool                m_movableSchematicReference = false;
     bool                m_changedDocument = false;

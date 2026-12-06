@@ -49,6 +49,12 @@ inline const char* Layer( PCB_LAYER_ID layer )
     return layer == F_Cu ? "F.Cu" : layer == B_Cu ? "B.Cu" : "";
 }
 
+inline bool ActiveOuterContact( const BOARD& board, const BOARD_CONNECTED_ITEM& item, PCB_LAYER_ID layer )
+{
+    return ( item.Type() == PCB_PAD_T || item.Type() == PCB_TRACE_T ) && ( layer == F_Cu || layer == B_Cu )
+           && board.GetEnabledLayers().test( layer ) && item.IsOnLayer( layer );
+}
+
 inline std::unique_ptr<BOARD> ReadBoard( const std::string& bytes )
 {
     Require( !bytes.empty() && bytes.size() <= 2 * 1024 * 1024, "The checked PCB is missing or too large." );
@@ -123,24 +129,6 @@ struct COPPER_PARTITION
     std::map<std::string, std::vector<std::string>> terminals;
     int opens = 0;
 };
-
-inline bool OrdinaryThroughVia( const PCB_VIA& via )
-{
-    const auto& stack = via.Padstack();
-    const auto& drill = stack.Drill();
-    const auto land = stack.Size( F_Cu );
-    return via.GetViaType() == VIATYPE::THROUGH && drill.start == F_Cu && drill.end == B_Cu
-           && stack.Mode() == PADSTACK::MODE::NORMAL
-           && stack.UnconnectedLayerMode() == UNCONNECTED_LAYER_MODE::KEEP_ALL
-           && stack.Shape( F_Cu ) == PAD_SHAPE::CIRCLE && stack.Offset( F_Cu ) == VECTOR2I()
-           && land.x == land.y && drill.shape == PAD_DRILL_SHAPE::CIRCLE
-           && drill.size.x > 0 && drill.size.x == drill.size.y && drill.size.x < land.x
-           && via.GetDrillValue() == drill.size.x && !via.GetTeardropsEnabled()
-           && stack.SecondaryDrill() == PADSTACK::DRILL_PROPS{}
-           && stack.TertiaryDrill() == PADSTACK::DRILL_PROPS{}
-           && stack.FrontPostMachining() == PADSTACK::POST_MACHINING_PROPS{}
-           && stack.BackPostMachining() == PADSTACK::POST_MACHINING_PROPS{};
-}
 
 inline COPPER_PARTITION PhysicalPartition( BOARD& board, size_t maximum )
 {
@@ -416,14 +404,17 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
     // requests have the stricter 64-original-object limit at source admission and before preview.
     const PAD_GROUPS groups = stagedGroups ? *stagedGroups
             : PhysicalPartition( board, 64 + ROUTE::MAX_COMBINED_SEGMENTS ).pads;
+    std::string wholeRouteRefusal;
     for( const auto& [name, components] : groups )
     {
-        if( components.size() < 2 || ( selectedNet && name != nets.front() ) )
-            continue;
+        if( components.size() < 2 ) continue;
         int positive = 0, negative = 0;
         auto* net = board.FindNet( wxString::FromUTF8( name ) );
-        Require( net && !DRC_ENGINE::IsNetADiffPair( &board, net, positive, negative ),
-                 "A requested open net belongs to a differential pair. Route the pair with its required constraints." );
+        if( net && !DRC_ENGINE::IsNetADiffPair( &board, net, positive, negative ) ) continue;
+        const char* why = net ? "An open net belongs to a differential pair. Route the pair with its required constraints."
+                              : "KiCad could not identify an open net for whole-board routing.";
+        if( !selectedNet || name == nets.front() ) throw CAPTURE_REFUSAL( why );
+        wholeRouteRefusal = why;
     }
     const auto path = document.ToStdString( wxConvUTF8 );
     const auto instance = path + "@" + std::to_string( reinterpret_cast<std::uintptr_t>( &board ) );
@@ -437,8 +428,22 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
         { "clearance_iu", cls->GetClearance() }, { "min_clearance_iu", settings.m_MinClearance }, { "pad_groups", groups }
     };
     const nlohmann::json record{ { "schema", "copperpath.editor-request/1" }, { "context", context }, { "request", request } };
-    return PCB_CAPTURE{ { instance, context.at( "selection" ).dump(), live, saved.dump(), request },
-                        selectedNet ? nets.front() : "PCB routing", { 0, 0 }, record.dump() };
+    PCB_CAPTURE capture{ { instance, context.at( "selection" ).dump(), live, saved.dump(), request },
+                         selectedNet ? nets.front() : "PCB routing", { 0, 0 }, record.dump() };
+    if( selection.Size() == 1 )
+    {
+        auto* item = dynamic_cast<BOARD_CONNECTED_ITEM*>( *selection.begin() );
+        if( item && ActiveOuterContact( board, *item, frame.GetActiveLayer() ) )
+        {
+            const auto found = groups.find( item->GetNetname().ToStdString( wxConvUTF8 ) );
+            // With multiple gaps, only a selected pad can identify a particular reported pair.
+            if( found != groups.end() && found->second.size() > 1
+                && ( found->second.size() == 2 || item->Type() == PCB_PAD_T ) )
+                capture.singleGapLayer = Layer( frame.GetActiveLayer() );
+        }
+    }
+    capture.wholeRouteRefusal = std::move( wholeRouteRefusal );
+    return capture;
 }
 
 inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const std::string& request,
@@ -493,7 +498,7 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
                  "This net is part of a differential pair. Finish gaps cannot route the pair together." );
         CheckRules( frame );
         const auto layer = frame.GetActiveLayer();
-        Require( ( layer == F_Cu || layer == B_Cu ) && board->GetEnabledLayers().test( layer ) && item->IsOnLayer( layer ),
+        Require( ActiveOuterContact( *board, *item, layer ),
                  "Make F.Cu or B.Cu active and select a pad or straight track on that layer." );
         auto* cls = item->GetEffectiveNetClass();
         Require( cls && cls->GetName() == wxS( "Default" ) && cls->GetTrackWidth() > 0 && cls->GetClearance() >= 0,

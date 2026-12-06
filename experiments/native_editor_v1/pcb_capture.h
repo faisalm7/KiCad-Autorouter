@@ -83,6 +83,24 @@ inline wxString PcbPadAssignment( const BOARD& aBoard, const PAD& aPad )
     return number + wxS( "   " ) + PcbAssignedNet( aBoard, aPad );
 }
 
+inline bool OrdinaryThroughVia( const PCB_VIA& via )
+{
+    const auto& stack = via.Padstack();
+    const auto& drill = stack.Drill();
+    const auto land = stack.Size( F_Cu );
+    return via.GetViaType() == VIATYPE::THROUGH && drill.start == F_Cu && drill.end == B_Cu
+           && stack.Mode() == PADSTACK::MODE::NORMAL
+           && stack.UnconnectedLayerMode() == UNCONNECTED_LAYER_MODE::KEEP_ALL
+           && stack.Shape( F_Cu ) == PAD_SHAPE::CIRCLE && stack.Offset( F_Cu ) == VECTOR2I()
+           && land.x == land.y && drill.shape == PAD_DRILL_SHAPE::CIRCLE
+           && drill.size.x > 0 && drill.size.x == drill.size.y && drill.size.x < land.x
+           && via.GetDrillValue() == drill.size.x && !via.GetTeardropsEnabled()
+           && stack.SecondaryDrill() == PADSTACK::DRILL_PROPS{}
+           && stack.TertiaryDrill() == PADSTACK::DRILL_PROPS{}
+           && stack.FrontPostMachining() == PADSTACK::POST_MACHINING_PROPS{}
+           && stack.BackPostMachining() == PADSTACK::POST_MACHINING_PROPS{};
+}
+
 inline std::optional<SELECTION_FACTS> ReadPcbSelection( PCB_EDIT_FRAME& aFrame,
         const wxString& aPreparedDocument, wxString& aDocument )
 {
@@ -99,7 +117,7 @@ inline std::optional<SELECTION_FACTS> ReadPcbSelection( PCB_EDIT_FRAME& aFrame,
 
     const bool referenceTask = IsPcbReferenceTask() && aDocument == aPreparedDocument;
     const bool inspect = !aDocument.IsEmpty() && ( aDocument != aPreparedDocument || referenceTask );
-    wxString label, assignments;
+    wxString label, assignments, copperGeometry;
     if( referenceTask )
     {
         if( FOOTPRINT* owner = ReferenceOwner( item ) )
@@ -132,8 +150,22 @@ inline std::optional<SELECTION_FACTS> ReadPcbSelection( PCB_EDIT_FRAME& aFrame,
     }
     else if( auto* trace = dynamic_cast<PCB_TRACK*>( item ); inspect && trace )
     {
-        label = trace->Type() == PCB_VIA_T ? wxS( "Via" ) : wxS( "Copper trace" );
-        assignments = wxS( "Assigned net\n" ) + PcbAssignedNet( *board, *trace );
+        const wxString net = PcbAssignedNet( *board, *trace );
+        assignments = wxS( "Assigned net\n" ) + net;
+        if( const auto* via = dynamic_cast<const PCB_VIA*>( trace ) )
+        {
+            label = ( via->GetViaType() == VIATYPE::THROUGH ? wxS( "Through via · " ) : wxS( "Via · " ) ) + net;
+            copperGeometry = BOARD::GetStandardLayerName( via->TopLayer() ) + wxS( " → " )
+                             + BOARD::GetStandardLayerName( via->BottomLayer() );
+            if( OrdinaryThroughVia( *via ) )
+                copperGeometry += wxString::Format( wxS( "  ·  %s mm land  ·  %s mm drill" ),
+                        Millimetres( via->GetFrontWidth(), pcbIUScale.IU_PER_MM ),
+                        Millimetres( via->GetDrillValue(), pcbIUScale.IU_PER_MM ) );
+            else
+                copperGeometry += wxS( "  ·  See padstack in KiCad Properties" );
+        }
+        else
+            label = wxS( "Copper trace" );
     }
     else
         return std::nullopt;
@@ -147,8 +179,10 @@ inline std::optional<SELECTION_FACTS> ReadPcbSelection( PCB_EDIT_FRAME& aFrame,
             && !net->GetNetname().IsEmpty() )
             routeNet = PcbLabel( net->GetNetname() );
     }
-    return SELECTION_FACTS{ aDocument, item->m_Uuid.AsString(), label, wxEmptyString,
+    SELECTION_FACTS facts{ aDocument, item->m_Uuid.AsString(), label, wxEmptyString,
             item->GetPosition(), item->GetBoundingBox(), pcbIUScale.IU_PER_MM, assignments, routeNet };
+    facts.copperGeometry = copperGeometry;
+    return facts;
 }
 
 inline std::string SerializePcb( BOARD& aBoard )
