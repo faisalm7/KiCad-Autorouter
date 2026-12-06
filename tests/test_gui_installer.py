@@ -1,4 +1,5 @@
 """Portable preparation/launch seams; no real KiCad/GUI is launched here."""
+import hashlib
 import json
 from contextlib import redirect_stderr
 import io
@@ -175,6 +176,7 @@ class GuiInstallerTests(unittest.TestCase):
         manifest = self.output / 'install.json'
         binary = self.output / g.APP_EXECUTABLE
         self.assertEqual(record['saved_app_host'], g.EMBEDDED_APP_HOST)
+        self.assertEqual(record['saved_copy_protocol'], 'copperpath.review-saved-copy/1')
         self.assertEqual(record['immutable_files'][g.APP_EXECUTABLE], g.digest(binary))
         bundle = plistlib.loads((self.output / g.APP_INFO).read_bytes())
         self.assertEqual(bundle['CFBundleDisplayName'], 'Copperpath')
@@ -312,6 +314,149 @@ class InstancePreconditionTests(unittest.TestCase):
                 self.assertFalse(run.call_args.kwargs['check'])
         with patch.object(g.subprocess,'run',side_effect=g.subprocess.TimeoutExpired('owned',3)):
             with self.assertRaises(ValueError): g.require_closed_kicad()
+
+
+class SavedCopyReceiverTests(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name).resolve()
+        self.folder = self.root / 'separate copy'
+        self.folder.mkdir()
+        self.project = self.folder / 'Réseau board.kicad_pro'
+        self.board = self.project.with_suffix('.kicad_pcb')
+        self.files = {
+            self.project.name: b'{"meta":{"version":3}}',
+            self.board.name: b'(kicad_pcb (version 20260206) (generator "pcbnew"))',
+            self.project.with_suffix('.kicad_sch').name: b'(kicad_sch (version 20260306) (generator "eeschema"))',
+            self.project.with_suffix('.kicad_prl').name: b'{"meta":{"version":3}}',
+            self.project.with_suffix('.kicad_dru').name: b'(version 1)',
+            'LICENSE.txt': b'Owned input', 'README': b'Original project notice',
+        }
+        for name, data in self.files.items():
+            (self.folder / name).write_bytes(data)
+        # Reproduce the native std::map / JSON encoding independently, including a UTF-8 basename.
+        pairs = [b'"' + name.encode() + b'":"' + hashlib.sha256(value).hexdigest().encode() + b'"'
+                 for name, value in sorted(self.files.items())]
+        self.digest = hashlib.sha256(b'{' + b','.join(pairs) + b'}').hexdigest()
+
+    def guard(self):
+        return g.saved_copy_guard(str(self.project), self.digest)
+
+    def test_existing_owned_kicad_project_opens_as_a_separate_copy(self):
+        from autorouter import live_move
+        saved = self.root / live_move.EXAMPLE_NAME
+        saved.mkdir()
+        hashes = {}
+        for name in live_move.EXAMPLE_FILES:
+            raw = (live_move.example_source() / name).read_bytes()
+            (saved / name).write_bytes(raw)
+            hashes[name] = hashlib.sha256(raw).hexdigest()
+        pin = hashlib.sha256(json.dumps(hashes, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        project = saved / (live_move.EXAMPLE_NAME + '.kicad_pro')
+        guard = g.saved_copy_guard(str(project), pin)
+        self.assertIsNone(guard.check(project.with_suffix('.kicad_pcb')))
+
+    def test_genuine_flat_copy_binds_the_exact_address_and_all_published_bytes(self):
+        guard = self.guard()
+        self.assertEqual(guard.board, self.board)
+        self.assertIsNone(guard.check(self.board))
+        self.assertIsNone(guard.verify_task)
+        peer = self.root / 'another copy'
+        peer.mkdir()
+        for name, data in self.files.items():
+            (peer / name).write_bytes(data)
+        with self.assertRaisesRegex(ValueError, 'bound source'):
+            guard.check(peer / self.board.name)
+        for name in self.files:
+            with self.subTest(member=name):
+                (self.folder / name).write_bytes(self.files[name] + b' ')
+                with self.assertRaisesRegex(ValueError, 'changed'):
+                    self.guard()
+                with self.assertRaisesRegex(ValueError, 'changed'):
+                    guard.check(self.board)
+                (self.folder / name).write_bytes(self.files[name])
+        self.assertIsNone(self.guard().check(self.board))
+
+    def test_unpublished_members_and_lock_refuse_even_with_a_new_digest(self):
+        for name in ('fp-lib-table', '.DS_Store', '~' + self.board.name + '.lck', 'Another.kicad_sch'):
+            with self.subTest(extra=name):
+                p = self.folder / name
+                p.write_bytes(b'added')
+                files = {n:hashlib.sha256(v).hexdigest() for n,v in {**self.files, name:b'added'}.items()}
+                changed = hashlib.sha256(json.dumps(files, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
+                with self.assertRaisesRegex(ValueError, 'entry or editor lock'):
+                    g.saved_copy_guard(str(self.project), changed)
+                p.unlink()
+        (self.folder / 'project.pretty').mkdir()
+        with self.assertRaisesRegex(ValueError, 'entry or editor lock'):
+            self.guard()
+
+    def test_missing_linked_and_oversize_members_refuse(self):
+        sibling = self.root / 'board bytes'
+        self.board.rename(sibling)
+        with self.assertRaisesRegex(ValueError, 'complete PCB'):
+            self.guard()
+        self.board.symlink_to(sibling)
+        with self.assertRaisesRegex(ValueError, 'ordinary files'):
+            self.guard()
+        self.board.unlink()
+        os.link(sibling, self.board)
+        with self.assertRaises(ValueError):
+            self.guard()
+        self.board.unlink()
+        self.board.write_bytes(b'B' * (g.COPY_MEMBER_LIMIT + 1))
+        with self.assertRaises(ValueError):
+            self.guard()
+
+    def test_path_and_digest_syntax_and_linked_parent(self):
+        alias = self.root / 'alias'
+        alias.symlink_to(self.folder, target_is_directory=True)
+        for path in (self.project.name, str(self.board), str(alias / self.project.name),
+                     str(self.folder) + '/./' + self.project.name):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                g.saved_copy_guard(path, self.digest)
+        for value in (self.digest.upper(), self.digest[:-1], '0' * 64, 'g' * 64, self.digest + '\n'):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                g.saved_copy_guard(str(self.project), value)
+
+    def test_only_verified_named_workspace_opens_the_guarded_routing_window(self):
+        from autorouter import gui
+        root = self.root / 'receiver'
+        manifest = root / 'install.json'
+        record = {'manager':'/fixture/manager', 'saved_app_host':g.EMBEDDED_APP_HOST,
+                  'saved_copy_protocol':g.SAVED_COPY_PROTOCOL}
+        host = SimpleNamespace(executable=str(root / g.APP_EXECUTABLE), flags=SimpleNamespace(isolated=True))
+        args = (str(self.project), self.digest)
+        with patch.object(g, 'launch_material', return_value=(record, root, os.environ.copy())) as checked, \
+                patch.object(g, 'check_third_party_home'), patch.object(g, 'sys', host), patch.object(g.os, 'chdir'), \
+                patch.object(gui, 'main', return_value=0) as opened:
+            with self.assertRaises(ValueError):
+                g.launch(manifest, direct=True, saved_copy=args)
+            opened.assert_not_called()
+            self.assertEqual(g.launch(manifest, direct=True, embedded=True, saved_copy=args), 0)
+            checked.assert_called_with(manifest)
+            argv, = opened.call_args.args
+            self.assertEqual(argv, ['--board', str(self.board)])
+            guard = opened.call_args.kwargs['source_guard']
+            self.assertIsNone(guard.check(self.board))
+            opened.reset_mock()
+            del record['saved_copy_protocol']
+            with self.assertRaisesRegex(ValueError, 'prepared routing workspace'):
+                g.launch(manifest, direct=True, embedded=True, saved_copy=args)
+            opened.assert_not_called()
+
+    def test_reserved_sender_arguments_reach_only_the_embedded_entry(self):
+        args = ['--review-saved-copy', str(self.project), self.digest]
+        with patch.object(sys, 'argv', ['workspace', '--open-saved-embedded', '/verified/install.json', *args]), \
+                patch.object(g, 'launch', return_value=0) as launch:
+            self.assertEqual(g.main(), 0)
+            launch.assert_called_once_with('/verified/install.json', direct=True, embedded=True, saved_copy=args[1:])
+        with patch.object(sys, 'argv', ['workspace', '--open-saved', '/verified/install.json', *args]), \
+                patch.object(g, 'launch') as launch, redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                g.main()
+            launch.assert_not_called()
 
 
 if __name__ == '__main__': unittest.main()

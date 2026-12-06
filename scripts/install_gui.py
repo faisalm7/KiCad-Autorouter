@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import shlex
 import subprocess
 import sys
@@ -24,6 +25,8 @@ APP_EXECUTABLE = f'{SAVED_APP}/Contents/MacOS/Copperpath'
 APP_INFO = f'{SAVED_APP}/Contents/Info.plist'
 APP_ICON = f'{SAVED_APP}/Contents/Resources/Route.icns'
 EMBEDDED_APP_HOST = 'pinned-kicad-python-3.9'
+SAVED_COPY_PROTOCOL = 'copperpath.review-saved-copy/1'
+COPY_MEMBER_LIMIT = 512 * 1024  # Same limit as the native PCB editor's flat project copy.
 FINDER_REFUSAL_SHOWN = 20
 IMMUTABLE_FILES = frozenset(('Open Saved Project.command', 'Launch Autorouter.command', 'README.txt', 'initial-kicad_common.json',
     'initial-kicad.json', APP_EXECUTABLE, APP_INFO, APP_ICON,
@@ -116,18 +119,31 @@ def compile_saved_app(executable, manifest):
     library = home / 'Python'
     if not library.is_file() or not (home / 'Headers/Python.h').is_file():
         raise ValueError('The pinned KiCad Python framework is incomplete.')
-    # The embedded entry has no interpreter or script arguments from Finder.
+    # Only the fixed script/manifest and optional saved-copy address enter the isolated interpreter.
     source = '''#include <Python.h>
+#include <stdio.h>
+#include <string.h>
 int main(int argc, char **argv)
 {
-    (void)argc;
-    char *arguments[] = {argv[0], "--open-saved-embedded", WORKSPACE_MANIFEST};
+    char *arguments[7] = {argv[0], "--open-saved-embedded", WORKSPACE_MANIFEST};
+    int count = 3;
+    if (argc != 1) {
+        if (argc != 4 || strcmp(argv[1], "--review-saved-copy") != 0 || argv[2][0] != '/'
+                || strlen(argv[3]) != 64 || strspn(argv[3], "0123456789abcdef") != 64) {
+            fputs("Open the verified saved project with its complete file digest.\\n", stderr);
+            return 2;
+        }
+        arguments[count++] = argv[1];
+        arguments[count++] = argv[2];
+        arguments[count++] = argv[3];
+    }
     PyConfig config;
     PyConfig_InitIsolatedConfig(&config);
+    config.parse_argv = 0;
     config.write_bytecode = 0;
     PyStatus status = PyConfig_SetBytesString(&config, &config.home, PYTHON_HOME);
     if (!PyStatus_Exception(status))
-        status = PyConfig_SetBytesArgv(&config, 3, arguments);
+        status = PyConfig_SetBytesArgv(&config, count, arguments);
     if (!PyStatus_Exception(status))
         status = PyConfig_SetBytesString(&config, &config.run_filename, WORKSPACE_SCRIPT);
     if (!PyStatus_Exception(status))
@@ -265,7 +281,8 @@ def prepare(output, *, checked_move_editor=None, named_workspace=False):
                   installed_globally=False, standalone=False,
                   qualification='Prepared only; actual double-click/IPC/GUI behavior requires qualification.')
     if checked_move_editor: record['checked_move_editor'] = str(checked_move_editor)
-    if named_workspace: record['saved_app_host'] = EMBEDDED_APP_HOST
+    if named_workspace:
+        record.update(saved_app_host=EMBEDDED_APP_HOST, saved_copy_protocol=SAVED_COPY_PROTOCOL)
     with (output / 'install.json').open('x') as stream:
         json.dump(record, stream, indent=2); stream.write('\n')
     return record
@@ -389,12 +406,59 @@ def prepare_new_project_manager(manifest):
     return [record['manager'], '--new'], env
 
 
-def launch(manifest, *, direct=False, embedded=False):
+def saved_copy_guard(project_path, expected_digest):
+    """Bind the native editor's published flat files to the existing routing window."""
+    from autorouter import gui, provenance
+    if (not isinstance(project_path, str) or '\0' in project_path or not isinstance(expected_digest, str)
+            or not re.fullmatch('[0-9a-f]{64}', expected_digest)):
+        raise ValueError('Use the saved project path and its complete file digest from the PCB editor.')
+    project = Path(project_path)
+    if not project.is_absolute() or str(project) != project_path or project.suffix != '.kicad_pro':
+        raise ValueError('Choose the exact absolute .kicad_pro path published by the PCB editor.')
+    required = {project.with_suffix(s).name for s in ('.kicad_pro', '.kicad_pcb', '.kicad_sch')}
+    allowed = required | {project.with_suffix(s).name for s in ('.kicad_prl', '.kicad_dru')}
+    allowed.update(base + suffix for base in ('LICENSE', 'README') for suffix in ('', '.txt', '.md'))
+
+    def verify():
+        try:
+            provenance.canonical(project)
+        except RuntimeError as exc:
+            raise ValueError('Choose a saved project with a real, unlinked path.') from exc
+        folder = project.parent
+        before = folder.stat()
+        hashes = {}
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if entry.name not in allowed or entry.name in hashes:
+                    raise ValueError('The saved copy gained an entry or editor lock. Close that copy and check it again.')
+                if not entry.is_file(follow_symlinks=False):
+                    raise ValueError('The saved copy must contain ordinary files on their original paths.')
+                raw = provenance.read_bytes(folder / entry.name, COPY_MEMBER_LIMIT)
+                if entry.name in required and not raw:
+                    raise ValueError('The saved copy needs its complete PCB, project and root schematic.')
+                hashes[entry.name] = hashlib.sha256(raw).hexdigest()
+        after = folder.stat()
+        if (before.st_dev, before.st_ino, before.st_mtime_ns, before.st_ctime_ns) != (
+                after.st_dev, after.st_ino, after.st_mtime_ns, after.st_ctime_ns):
+            raise ValueError('The saved project folder changed while it was checked. Open the saved copy again.')
+        if not required <= hashes.keys():
+            raise ValueError('The saved copy needs its complete PCB, project and root schematic.')
+        encoded = json.dumps(hashes, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode('utf-8')
+        if hashlib.sha256(encoded).hexdigest() != expected_digest:
+            raise ValueError('The saved project files changed. Open a freshly saved copy from the PCB editor.')
+
+    verify()
+    return gui.SourceGuard(project.with_suffix('.kicad_pcb'), verify)
+
+
+def launch(manifest, *, direct=False, embedded=False, saved_copy=None):
     record, root, env = launch_material(manifest)
     manager = Path(record['manager'])
     if embedded and (not direct or record.get('saved_app_host') != EMBEDDED_APP_HOST
                      or Path(sys.executable) != root / APP_EXECUTABLE or not sys.flags.isolated):
         raise ValueError('Open the checked Copperpath app from its original launcher folder.')
+    if saved_copy is not None and (not embedded or record.get('saved_copy_protocol') != SAVED_COPY_PROTOCOL):
+        raise ValueError('Open this saved copy with the prepared routing workspace that accepts PCB editor handoffs.')
     if not direct:
         require_closed_kicad()
     check_third_party_home(record, root)
@@ -407,6 +471,9 @@ def launch(manifest, *, direct=False, embedded=False):
             os.environ.update(env)
             from autorouter import gui
             try:
+                if saved_copy is not None:
+                    guard = saved_copy_guard(*saved_copy)
+                    return gui.main(['--board', str(guard.board)], source_guard=guard)
                 return gui.main(args)
             except SystemExit as exc:
                 raise ValueError(str(exc)) from exc
@@ -426,6 +493,7 @@ def main():
     mode.add_argument('--output'); mode.add_argument('--launch'); mode.add_argument('--open-saved')
     mode.add_argument('--open-saved-finder', help=argparse.SUPPRESS)
     mode.add_argument('--open-saved-embedded', help=argparse.SUPPRESS)
+    parser.add_argument('--review-saved-copy', nargs=2, metavar=('PROJECT', 'FILES_SHA256'), help=argparse.SUPPRESS)
     parser.add_argument('--checked-move-editor', help='Existing signed KiCad 10.0.8 app for the isolated example')
     parser.add_argument('--named-workspace', action='store_true',
                         help='Build the named Finder app with the system compiler and pinned macOS framework.')
@@ -434,9 +502,13 @@ def main():
         parser.error('Use --checked-move-editor only when preparing a new output folder.')
     if args.named_workspace and args.output is None:
         parser.error('Use --named-workspace only when preparing a new output folder.')
+    if args.review_saved_copy is not None and args.open_saved_embedded is None:
+        parser.error('Open a saved copy through its verified named routing workspace.')
     try:
         if args.launch: launch(args.launch)
         elif args.open_saved_embedded:
+            if args.review_saved_copy is not None:
+                return launch(args.open_saved_embedded, direct=True, embedded=True, saved_copy=args.review_saved_copy)
             return launch(args.open_saved_embedded, direct=True, embedded=True)
         elif args.open_saved or args.open_saved_finder:
             launch(args.open_saved or args.open_saved_finder, direct=True)
