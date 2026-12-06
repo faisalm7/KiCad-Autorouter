@@ -1,5 +1,7 @@
 # Current state
 
+**Recheck the open PCB.** After filling the return zone, the operator chose **Check current PCB** beside the same canvas. The new local check took 7.02 seconds, kept the draft and delivered the approved 19 files. The separate editable project contained the same copper. [Installed journey and independent readback](evidence/native-live-fill-recheck-001.json)
+
 **Review a copper pour before manufacturing.** On the four-layer practice board the normal editor held output while the front return zone was empty. Native Fill All Zones, Undo and Redo preserved all nine tracks, both vias and the original zone boundary. The separately saved 19-file package reproduced the reviewed 444-vertex contour. Three silkscreen warnings remain. [Installed recovery and independent check](evidence/native-reviewed-zone-delivery-001.json)
 
 **Locate the editable project.** After **File → Save a Copy…**, **Show saved project in Finder** selected the new sensor project. Escape kept the editor and draft in place. The power-pin disclosure now opens directly onto the physical GND and VDD members. [Installed save and review](evidence/native-saved-project-reveal-001.json)

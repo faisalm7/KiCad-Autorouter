@@ -26,7 +26,7 @@ The demonstrated indicator used a supplied rectangular board and a fixed connect
 
 After **File → Save a Copy…**, choose **Show saved project in Finder** to select the new editable project. **Done** or Escape returns to the current PCB. **Use in routing workspace** offers the copy to the separate Freerouting app when installed. Manufacturing drawings are available separately from **Outputs…**. [Installed save workflow](../evidence/native-saved-project-reveal-001.json)
 
-If **Outputs…** says a copper fill differs from your working PCB, read the named layer. In the protected working copy choose **Edit → Fill All Zones** and inspect the result on the canvas. Native Undo lets you compare it with the previous state. Save the reviewed project copy, open it and choose **Outputs…** to check the drawings before delivery. [Installed return-zone example](../evidence/native-reviewed-zone-delivery-001.json)
+If **Outputs…** says a copper fill differs from your working PCB, read the named layer. In the protected working copy choose **Edit → Fill All Zones** and inspect the result on the canvas. Native Undo lets you compare it with the previous state. Choose **Check current PCB** in the conversation to review the updated drawings in the same editor. **Save reviewed files…** delivers those drawings. **File → Save a Copy…** keeps the editable project. [Installed return-zone recovery](../evidence/native-live-fill-recheck-001.json)
 
 ## From a reviewed sheet to its PCB
 

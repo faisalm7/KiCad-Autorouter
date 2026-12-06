@@ -1,0 +1,126 @@
+{
+  "task": "Recheck an explicitly corrected return pour in the same open four-layer PCB without reopening a saved project.",
+  "edition": "832a2b4a6c325d96208acbedc1479c6a186b393d518cc8336605c86c42d8628b",
+  "scope": "Owned indicator exercise, fixed footprints and the same traced board, prior held output retained.",
+  "actions": [
+    "Choose Outputs",
+    "Read the held result and fill the working zone",
+    "Inspect the new copper on the canvas",
+    "Choose Check current PCB on the held result card",
+    "Review and save the current manufacturing outputs",
+    "File \u2192 Save a Copy for the editable board"
+  ],
+  "previous_board": "b6ee68c5d9656fc67757d02e6a1b86e5bbc6341cf865e4140a51712e87ea3161",
+  "reviewed_live_board": "cf6a5275be2173c61679886a11123f6b5e91fa974c881669f3ec08ad30f76405",
+  "same_editor_session": true,
+  "checks_after_fill_before_click": 0,
+  "archived_draft_survived": true,
+  "source_unchanged": true,
+  "engineering_requests": 2,
+  "hosted_requests": 0,
+  "model_cost_usd": 0,
+  "observed_seconds": {
+    "from_open_to_saved_manufacturing": 45.892,
+    "from_open_to_editable_copy": 53.949,
+    "held_check": 7.759,
+    "fresh_check": 7.015
+  },
+  "operator": "Software-driven ordinary controls, explicit local refill, no manual correction to copper, footprints or rules. No provider setup or credentials.",
+  "readback": {
+    "regions": [
+      {
+        "coordinates_sha256": "aaf408760e76959b4ee9f80b725b29f7e5a3778813a0af944ce0e55c9b342ea3",
+        "count": 1,
+        "layer": "F.Cu",
+        "net": "/RETURN",
+        "vertices": 444
+      }
+    ],
+    "members": {
+      "BOM.csv": "340a8bb74a255acccee6e83ebc3ee481b994096153995aafaee9a01a54f69215",
+      "DRC.json": "59b3535a56a4d3ed3bdad943f722ba0cb93ae9bb434cf3975c92abae311f57d2",
+      "ERC.json": "34bf7d98123fd901c6d309df5a7101a1b561ccf9bc55fbaf27694ae2292a4fdc",
+      "IndicatorPractice-B_Cu.gbr": "cdb3f13c9071daf4b7663d2740aa4c7b7d478da66b38e53cd4f194b043e5b5b4",
+      "IndicatorPractice-B_Mask.gbr": "ead0dbb2e41f9e382af65ca5500b6e74d861410adfdb01610370f4ef21556aa6",
+      "IndicatorPractice-B_Paste.gbr": "fa4d752be37c3de3b4e2b7f6c937c4b5150e9150b635817a4b928f1c7cf9751f",
+      "IndicatorPractice-B_Silkscreen.gbr": "47d9c79d85a91f6382deab3674a43a8f1efd78aacb78189856a28299d105e874",
+      "IndicatorPractice-Edge_Cuts.gbr": "b4fe433069f1a564e1e2e03405e7087aeae11cc7352ad7bdac2a2b877cc0eaa4",
+      "IndicatorPractice-F_Cu.gbr": "a88d076d4a4112178099694b0aed16685cc5d1dfbfa843e5eea69e4836f2d19b",
+      "IndicatorPractice-F_Mask.gbr": "964f15fe6d3d35a3a88173d179e3de4cd22ff9f2d9dd4fd7628e8b9921987655",
+      "IndicatorPractice-F_Paste.gbr": "5ab6c3bc0ce890f208be8af79a09417288632a990a4482480eb0302e00276bdb",
+      "IndicatorPractice-F_Silkscreen.gbr": "3a720fd78adde578009a925c6940983bdbb5b4db5c7eebb5dc16d5e1ab1ebf9b",
+      "IndicatorPractice-In1_Cu.gbr": "b999d1476f91d6aa6e84565ddbe03b29dfd480902145303be795057623b988d8",
+      "IndicatorPractice-In2_Cu.gbr": "3ea2b029f8e74629763429727232732e6d8c0e1bf6090960db3dc9e748cb5db7",
+      "IndicatorPractice-NPTH.drl": "886d12e9e33ab9f64a16249950325fba26601e42dc463f115af534338e421c03",
+      "IndicatorPractice-PTH.drl": "9da50c4f5273308185dd1e4d60379ea18f09e123b102de67cfa873c08e540348",
+      "IndicatorPractice-job.gbrjob": "fc77f3fd4035280626994b488f1d1fcac1db5552772c114708c7a7c3fe28d08c",
+      "Review.txt": "1e960bdaa1c463fe6fa7a6eff2aff0c9a4d2e0a421ea361fd69a3695fe8965d1",
+      "Verification.json": "5bc2736b1736524512da799b69b64cab07507297bb3cb18522f6ef28ae3ec240"
+    },
+    "registration": {
+      "B.Cu": {
+        "flashes": 4,
+        "pads_with_component_only": 0,
+        "pads_with_pin": 2,
+        "traces": 1,
+        "vias": 2
+      },
+      "F.Cu": {
+        "flashes": 8,
+        "pads_with_component_only": 0,
+        "pads_with_pin": 6,
+        "traces": 8,
+        "vias": 2
+      },
+      "In1.Cu": {
+        "flashes": 4,
+        "pads_with_component_only": 2,
+        "pads_with_pin": 0,
+        "traces": 0,
+        "vias": 2
+      },
+      "In2.Cu": {
+        "flashes": 4,
+        "pads_with_component_only": 2,
+        "pads_with_pin": 0,
+        "traces": 0,
+        "vias": 2
+      },
+      "NPTH": 0,
+      "PTH": 4
+    },
+    "findings": {
+      "additional": [],
+      "drc_disabled": [
+        {
+          "description": "Track endpoint not centered on via",
+          "key": "track_not_centered_on_via"
+        },
+        {
+          "description": "Tuning profile track geometries",
+          "key": "tuning_profile_track_geometries"
+        }
+      ],
+      "erc_disabled": [
+        {
+          "description": "Global label only appears once in the schematic",
+          "key": "single_global_label"
+        },
+        {
+          "description": "Four connection points are joined together",
+          "key": "four_way_junction"
+        },
+        {
+          "description": "SPICE model issue",
+          "key": "simulation_model_issue"
+        },
+        {
+          "description": "Assigned footprint doesn't match footprint filters",
+          "key": "footprint_filter"
+        }
+      ],
+      "inherited": 3
+    }
+  },
+  "limits": "One previously studied four-layer exercise on this Mac. Existing library, board geometry, electrical and manufacturing limits still apply. The initial instruction text still described reopening a separate copy; wording was corrected afterward in source."
+}

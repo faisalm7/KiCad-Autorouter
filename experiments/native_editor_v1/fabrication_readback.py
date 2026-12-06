@@ -550,8 +550,8 @@ def _artwork(path, layer, attrs, project_attribute, profile, required_ink, track
     dark, has_ink = True, False
     missing = tracks.copy()
     missing_regions = regions.copy()
-    refill_review = (f"On a separate project copy, choose Fill All Zones in PCB Editor. Inspect {layer}, "
-                     "save the reviewed copy, then run Outputs from that copy.")
+    refill_review = (f"In your working PCB, choose Fill All Zones and inspect {layer}. "
+                     "Choose Check current PCB to review the updated drawings. Use Save a Copy to keep the refilled board.")
     missing_pads = pad_flashes.copy() if pad_flashes is not None else None
     objects = {}
     remaining_vias = via_flashes.copy() if pad_flashes is not None else None

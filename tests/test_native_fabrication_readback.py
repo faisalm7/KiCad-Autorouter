@@ -891,7 +891,7 @@ class ManufacturingReadback(unittest.TestCase):
                               *points[1:], points[0], "G37*", "%TD.AperFunction*%", "%TD*%"])
         front.write_text(front.read_text().replace("M02*", polygon + "\nM02*"))
         self.verify()
-        recovery = r".*separate project copy.*Fill All Zones.*Inspect F\.Cu.*save the reviewed copy.*Outputs from that copy"
+        recovery = r".*working PCB.*Fill All Zones.*inspect F\.Cu.*Check current PCB.*Save a Copy"
         extra = r"F\.Cu plot contains an additional copper fill contour" + recovery
         missing = r"F\.Cu Gerber omits a captured copper fill contour" + recovery
         for before, after, reason in [
