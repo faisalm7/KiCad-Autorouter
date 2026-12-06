@@ -18,6 +18,8 @@ On the normal Mac app, **Open saved schematic** now follows the selected Sonde p
 
 The installed package check has since followed U1 pad 9 from its B footprint anchor to the pin on U1C. Direct pad 6 still opens U1B. Both gates were identified correctly. At laptop size the initial rendering still fitted the entire page after the pane identified the gate. Correct the startup framing once, verify readable pin labels and nearby wires after loading, and leave manual zoom alone. [Installed package evidence and visual failure](evidence/native-package-gate-inspection-001.json)
 
+The corrected source view waited for KiCad to finish loading. U1C, its pin numbers and the nearby wires were legible in the normal app. Manual zoom remained in effect. Next, make the existing manual PCB resistor Value correction reviewable without retyping: first prove the stock resistor and both terminals, then independently check a value-only candidate, require explicit approval and verify native Undo/Redo and a separate save. Keep ordinary Footprint Properties available. [Settled native drawing](evidence/native-visible-gate-framing-001.json)
+
 The following were the original acceptance steps for the completed indicator and MIDI trials. Their outcomes are recorded below.
 
 1. Carry the existing routed indicator through **Outputs…** in the normal PCB editor. Require stock DRC, refill, parity and ERC, read the Gerber job, drawings, holes and BOM, then save a freshly checked output folder. Demonstrate cancellation, intervening edits and changed-output refusal. Measure actions, waits, warnings and corrections in the installed pane.

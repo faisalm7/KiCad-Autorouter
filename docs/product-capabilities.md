@@ -31,7 +31,7 @@ The installed PCB pane can compare the live selected pad and footprint Value to 
 
 For a held power-input finding on a saved root sheet, choose **Show power symbol…** in PCB Editor. The installed sensor example opened the selected VDD symbol and preserved the PCB and draft through Cancel and a stale-sheet refusal. [Installed result](../evidence/native-erc-schematic-navigation-001.json)
 
-For a checked project-library pin, PCB Editor can open the exact linked gate on a read-only native schematic. Saved-library changes expire the reading. On Sonde the operator returned to the same PCB and pending note. Cross-gate package navigation and legible initial framing remain open. [Installed source view](../evidence/native-project-gate-navigation-001.json)
+For a checked project-library pin, PCB Editor can open the exact linked gate on a read-only native schematic. Saved-library changes expire the reading. On Sonde the operator returned to the same PCB and pending note. A complete package check now distinguishes the physical footprint’s anchor from the gate that owns the chosen pin. U1 pad 9 opened at U1C with readable local wiring. [Installed native view](../evidence/native-visible-gate-framing-001.json) [Installed source view](../evidence/native-project-gate-navigation-001.json)
 
 ## Foundation decisions
 

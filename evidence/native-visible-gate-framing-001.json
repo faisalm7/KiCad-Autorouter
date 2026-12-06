@@ -1,0 +1,43 @@
+{
+  "actions": [
+    "Open saved PCB, fit drawing, enter pending note",
+    "Hold and choose the physical U1 pad, run Compare pin",
+    "Open saved schematic",
+    "Zoom to all objects and return to the still-open PCB"
+  ],
+  "display": {
+    "after_user_zoom": "e8e162ea3829089fdba1f063894ab1caf26631d29ab46add40642f2089f43589",
+    "cause": "During file-load progress KiCad dispatched pane timer events before the final page fit. The gated child now waits for the matching schematic-changed event and avoids a second automatic fit on initial window sizing.",
+    "first": "bbd30f40b8b3459444232800fb0006d7f829a540b40747bacf4ba848a856ba04",
+    "observed": "After loading, U1C was highlighted in magenta with 74LS125, pin numbers 8, 9 and 10, and adjoining connections legible. The operator chose Zoom to All Objects; the full-sheet view persisted.",
+    "settled": "ba5f4a5d3ceb8b6b242dbad9d556917938e53e93f534a1cadac3bcf0ed831ff1",
+    "window_points": [
+      1160,
+      720
+    ]
+  },
+  "draft_preserved": true,
+  "earlier_result": "The installed 040 screenshots retained the entire drawing despite correct identity and an immediate viewport check. Failed renders are preserved.",
+  "edition": "3066f30fd66513bcd0e3052a03a520e0d7d52dc3a9d53de749c6699a34fb5b30",
+  "limits": "Previously studied CC-BY-SA-4.0 KiCad demonstration. No new board family, source modification, ERC, manufacturing clearance, independent engineer or physical testing.",
+  "manual_board_edits": 0,
+  "native": "KiCad 10.0.8 on Apple silicon, normal Copperpath.app. Separate Schematic Editor reports read only.",
+  "no_model_requests": true,
+  "original_preserved": true,
+  "source": "86fabb3605694012f1bae3f91e89f117e79da598",
+  "spending_usd": 0,
+  "task": "From the physical Sonde U1 pad 9, locate U1C and nearby wiring on the native canvas. The footprint anchor remains U1B.",
+  "timing": {
+    "seconds_compare": 2.687358856201172,
+    "seconds_open_PCB_through_return_including_observation_and_manual_zoom": 23.524,
+    "seconds_open_gate_through_two_captures_including_settling": 8.406
+  },
+  "verified_facts": {
+    "contact": "9",
+    "located": "Located U1C (unit 3) on the saved root sheet.",
+    "net": "Net-(U1C-D)",
+    "pin": "D",
+    "source_library_id": "sonde_xilinx:74LS125_7",
+    "symbol_uuid": "00000000-0000-0000-0000-00003ebf7db3"
+  }
+}
