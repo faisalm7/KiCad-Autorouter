@@ -1,5 +1,7 @@
 # Current state
 
+**Back-layer via repair held at preview.** The installed PCB editor identified both original vias on `/VIN+` and offered the correct back-layer scope. Stock KiCad identified the open connection by its two front tracks in the editor capture. Copperpath refused and left the eight original tracks and both vias untouched. The same design independently produced a report naming the vias. Both reports are retained for the correction. [Installed refusal](evidence/native-back-via-routing-refusal-001.json)
+
 **Open the symbol holding fabrication.** From the PCB, **Show power symbol…** opened the sensor’s VDD symbol in a separate Schematic Editor in 4.86 seconds. Cancel and a saved-sheet edit each withheld the opening. The board and draft survived. Both power-input errors still hold export. [Installed schematic navigation](evidence/native-erc-schematic-navigation-001.json)
 
 **Check a pad without losing a draft.** Select a numbered PCB pad and choose **Compare pin**. The installed sensor matched R1 pin 1 to VDD and 4K7 on the saved schematic in 4.13 seconds. Clearing the native selection retired the old reading. **Outputs…** named the undriven GND and VDD power inputs in the main conversation in 5.80 seconds and kept export on hold. [Installed review](evidence/native-pad-and-erc-workspace-001.json)

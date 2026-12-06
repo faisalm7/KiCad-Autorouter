@@ -58,6 +58,8 @@ The corrected installed editor delivered the named VDD repair in one attempt. Bo
 
 **Current work.** Repair one declared open net on B.Cu between two existing ordinary through vias. Require an explicit layer and net, visible preview, intact physical groups, native approval and Undo/Redo, and independent stock readback of a separately saved project. Use the owned four-layer indicator as a development exercise. Keep the unchanged licensed STM32 task withheld for its keepout and parity conflicts.
 
+The first installed check refused before preview when KiCad named the existing tracks attached to the vias. Qualify one correction on the same design. Match each original report item to a specific via using its geometry, direct native contact and physical pad group. Keep the actual report identities, manufacturing findings and layer limits. [Original refusal](evidence/native-back-via-routing-refusal-001.json)
+
 ## Native Auto-place, Auto-route and conversation
 
 The December 5 continuation starts at `79c632e0a`. Qualify one combined copper proposal on the existing ten-track, five-open MIT sensor. Keep F.Cu only, forbid new vias and protect all existing copper, its four positions, the declared mechanical and electrical requirements and original checks. Aim to complete all five connections within the existing 90-second upper bound and stricter native deadlines. A partial improvement must close at least two independently verified connections, identify every remaining open, and receive explicit approval as an unfinished working copy. Preserve the earlier failures.

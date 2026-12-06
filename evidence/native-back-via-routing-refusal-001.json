@@ -1,0 +1,81 @@
+{
+  "admission": "The wrong active layer produced specific B.Cu guidance and zero jobs. The B.Cu choice named /VIN+ and both protected vias. No broader route was offered.",
+  "asked_for": "One straight B.Cu route between existing vias, 0.30 mm netclass width. Protect eight front tracks, both plated holes, all six physical terminals and the project rules.",
+  "attempts": 1,
+  "automation": "Setup time includes observer module-path and screenshot-destination corrections. Neither started a route.",
+  "edition": "80cd8db34a7abe016cfaa912890ad5730d8b06586e599b3cc952c271100fbbf7",
+  "elapsed_seconds": {
+    "confirmation_to_observed_refusal": 5.546,
+    "installed_open_to_refusal": 131.279,
+    "stock_drc": 2.6494382499950007
+  },
+  "fixture": {
+    "IndicatorPractice.kicad_pcb": "ec481837c74a612e61834302f1c55aa0a915568b177d7081088d3d1098ff434a",
+    "IndicatorPractice.kicad_pro": "2bac22ac6983c3037d41c23686882bd5f13a906f5a58bc088a7ba044f543b4dc",
+    "IndicatorPractice.kicad_sch": "db457c610a89bdeb9e1db40da5a2437d4b39d6700552c6b25d97365ea742336d"
+  },
+  "frozen_scope_sha256": "e295beaa8df4f45991b6452c5a51b76900c29e0e1558c9a54a12ce46bd393c52",
+  "native_before": {
+    "first_drc_sha256": "a3ddfe4c2e20f3e1bc519ad7ccbb9e751b8bb453949fab7e284d9b55ea156f04",
+    "ignored": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "independent_report": [
+      {
+        "description": "Via [/VIN+] on F.Cu - B.Cu",
+        "pos": {
+          "x": 26.0,
+          "y": 24.0
+        },
+        "uuid": "aae46e0b-7e64-5d64-a98b-d2390fd53fd6"
+      },
+      {
+        "description": "Via [/VIN+] on F.Cu - B.Cu",
+        "pos": {
+          "x": 28.0,
+          "y": 24.0
+        },
+        "uuid": "d0b79793-7116-5af4-9476-466ffc8db82f"
+      }
+    ],
+    "inherited_warnings": [
+      "two via_dangling on the original vias",
+      "three D1 silkscreen findings"
+    ],
+    "installed_report": [
+      {
+        "description": "Track [/VIN+] on F.Cu, length 2.0000 mm",
+        "pos": {
+          "x": 24.0,
+          "y": 24.0
+        },
+        "uuid": "5e8c88ca-979a-5f03-82be-c4f8e3ac7b0e"
+      },
+      {
+        "description": "Track [/VIN+] on F.Cu, length 1.6800 mm",
+        "pos": {
+          "x": 28.0,
+          "y": 24.0
+        },
+        "uuid": "f03d8342-10f8-5881-8c8d-c1c2adad0197"
+      }
+    ],
+    "native_stock_sha256": "3a9ebd4a91cc4b162702fe69ac7c4149b80d721fb5b87997cb85189edfdcdb44",
+    "open_count": 1
+  },
+  "native_graph_controls": "Pinned KiCad also sometimes anchored the same ratsnest at a directly connected track end. A bounded diagnostic reproduced that difference. The C++ control proved the exact original direct contact in both cases; the installed Python DRC path still refused.",
+  "operator": "Automated operation of the actual installed editor on this Mac.",
+  "operator_design_corrections": 0,
+  "outcome": "Refused before creating a candidate. The captured report named the front track at each via. The preview worker accepted only report items described as vias. No Apply, added copper, Undo trial or editable delivery.",
+  "paid_calls": 0,
+  "scope": "Previously exercised, project-owned four-layer indicator with one declared /VIN+ connection between two original through vias. A 2 mm link was omitted only from a new practice copy. The complete source and the licensed STM32 remained unchanged.",
+  "source_and_open_copy_unchanged": true,
+  "source_revision": "2038f8ce2c49465984c8d88c900d31601f40c4eb"
+}
