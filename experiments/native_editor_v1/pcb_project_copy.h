@@ -492,7 +492,7 @@ inline bool SavePcbReferenceProjectCopy( PCB_EDIT_FRAME& aFrame, const wxString&
                      "The board, original files, drawing sheet or project rules changed before publication." );
         } );
         if( !aHeadless )
-            DisplayInfoMessage( &aFrame, wxS( "Saved the complete project copy. Reopen it from this project file:\n" )
+            DisplayInfoMessage( &aFrame, wxS( "Saved an editable project copy. You can keep working in this PCB editor.\n\n" )
                                 + wxString::FromUTF8( ( destination / ( stem + ".kicad_pro" ) ).string() ) );
         return true;
     }

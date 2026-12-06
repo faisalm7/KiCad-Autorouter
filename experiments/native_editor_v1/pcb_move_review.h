@@ -1592,6 +1592,8 @@ private:
                     circuit && m_circuitSave ? wxS( "Save a project copy to keep this checked sheet with its original project settings." )
                     : m_save ? wxS( "Save a project copy to keep your changes." )
                            : wxS( "Use KiCad’s Save to keep this working sheet. Show working folder opens its project in Finder." ) );
+        if( route && route->combined && route->remainingOpens == 0 && m_command == PCB_AUTO_ROUTE )
+            m_appliedMessage += wxS( " Choose Outputs… here to check manufacturing files from the routed PCB." );
         if( transfer && !m_afterApply.empty() )
         {
             const nlohmann::json receipt{ { "schema", 1 }, { "job", wxFileName( m_job ).GetFullName().ToStdString() },
