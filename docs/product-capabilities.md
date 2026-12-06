@@ -17,6 +17,8 @@ The primary workspace is the right pane in Copperpath’s native KiCad schematic
 
 The ordinary Auto-route chooser shows which nets remain open before starting work. Selecting a protected through via shows its net, layer span and physical dimensions beside the board. A fully connected board leads directly to output review. [Installed scope and recovery](../evidence/native-route-scope-001.json)
 
+The PCB editor can hand a freshly saved project to the optional local Freerouting workspace through Finder. On the two-layer development example one approved net was completed with four new front-layer tracks. The original editor stayed open. The receiver needs its own pinned tools on this Mac. It delivers a separate editable project. [Installed handoff and independent readback](../evidence/native-saved-router-handoff-001.json)
+
 ## Foundation decisions
 
 On a fabrication refusal, an engineer can navigate directly to a verified physical component and see its differing schematic and PCB assignments. The Sonde board exercised this with U1 and U2. Multi-unit package verification remains necessary before manufacturing approval. [Installed component navigation](../evidence/native-fabrication-component-locations-001.json)

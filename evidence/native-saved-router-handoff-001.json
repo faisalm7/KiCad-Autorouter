@@ -1,0 +1,153 @@
+{
+  "cost": {
+    "model_requests": 0,
+    "new_model_cost_usd": 0
+  },
+  "handoff": {
+    "changed_schematic_refusal": [
+      "Saved routing copy could not open. The saved project files changed. Open a freshly saved copy from the PCB editor."
+    ],
+    "exact_saved_project": true,
+    "jobs_after_changed_copy": 0,
+    "offer_opens_no_engine": true,
+    "operator_opens_named_receiver_in_finder": true,
+    "original_design_files_unchanged": true,
+    "source_editor_open_during_routing": true,
+    "unrelated_unsaved_title_retained": true,
+    "verified_private_offer": true
+  },
+  "independent_stock_10_0_8": {
+    "disabled_board_checks": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "disabled_erc_checks": [
+      "footprint_filter",
+      "four_way_junction",
+      "single_global_label",
+      "simulation_model_issue"
+    ],
+    "erc_findings": 0,
+    "final_blocking_findings": 0,
+    "final_opens": 0,
+    "final_schematic_parity_violations": 0,
+    "footprints": 3,
+    "independent_three_net_connectivity": true,
+    "new_track_geometry_verified": 4,
+    "original_pin_net_mappings": 6,
+    "original_track_geometry_verified": 4,
+    "outside_gui_run_seconds": {
+      "native/candidate/drc": 1.678,
+      "native/source/drc": 2.282,
+      "schematic/source-erc": 1.331,
+      "schematic/source-netlist": 0.295
+    },
+    "project_and_schematic_exact": true,
+    "retained_reports": {
+      "erc_sha256": "ff9638ef648be37c707791a7d38b661fe648c24041ada710f51c9be173d01bf1",
+      "netlist_sha256": "1a498ef8a87dc89a8aa228d8a80fbed5ee64f58b4281d2013462a2c2212e66cd"
+    },
+    "source_opens": 1,
+    "stock_drc_sha256": "aaae5a685e38fd5fdf4bf8afe23fc898cea64b62107938a43f3647da158c024c",
+    "stock_findings": [
+      "silk_overlap"
+    ],
+    "stock_footprint_libraries_loaded": true,
+    "unrelated_title_verified": true
+  },
+  "kind": "native-saved-freerouting-workspace-delivery",
+  "limits": [
+    "Previously studied exercise only.",
+    "The optional receiver uses separately configured pinned local tools; clean-machine installation, Windows and physical validation remain open.",
+    "Engineering validation and software-test acceptance do not establish human PCB approval."
+  ],
+  "native_edition": "6f6b924e25ce7c11f430cc25fe95d0090f0e5b0ad094db030ae6b8ff54112417",
+  "native_source": "c8a4aba913ae455a90e07dfeb024662df5957ac5",
+  "observed_interaction": {
+    "human_usability_measured": false,
+    "logical_actions": [
+      "Launch the PCB",
+      "Frame the board",
+      "Open Page Settings",
+      "Enter the unrelated test title",
+      "Confirm Page Settings",
+      "Save a Copy",
+      "Choose the destination",
+      "Save",
+      "Use in routing workspace",
+      "Open selected app in Finder",
+      "Review IndicatorPractice",
+      "Set 90 seconds",
+      "Confirm the separate project is closed",
+      "Preview",
+      "Route",
+      "Create review",
+      "Acknowledge the inspected findings",
+      "Accept intent",
+      "Fresh export"
+    ],
+    "manual_copper_corrections": 0,
+    "usability": [
+      "Switched through Finder for the optional routing app.",
+      "The separate form repeated the long project path and put findings below the controls.",
+      "A test observer initially expected the intro path on one line. The fields identified the correct project without launching another job."
+    ]
+  },
+  "qualification": "Installed native 10.0.8 sender and separately installed KiCad 10.0.7 / Freerouting 2.5.0 receiver on one Apple silicon Mac. Owned previously studied fixed-placement development board.",
+  "receiver_manifest_sha256": "9cd7618ae497b1530d83d1076da0429e824667436c4ac806777870b5ef4b6454",
+  "receiver_result": {
+    "accepted_by_software_test_operator": true,
+    "blocking": 0,
+    "candidate_opens": 0,
+    "disabled_board_checks": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "final_board_sha256": "d6e9b1a972459a3f3865f19e47e3be7e871b13c4ce8ee5afbb1faa5df84c4df1",
+    "independent_export_reverification_exit": 0,
+    "inherited_warnings": {
+      "lib_footprint_issues": 3,
+      "silk_overlap": 1
+    },
+    "new_nets": [
+      "/RETURN"
+    ],
+    "new_segments": 4,
+    "protected_segments": 4,
+    "report_sha256": "e7eadbd33be99e5d884dbd52f3264822d87b1fa00548fe2294e3ac1958245b44",
+    "routing_accepted": true,
+    "source_opens": 1
+  },
+  "receiver_sha256": "8ed1afb3a5c2d778d9c87ad75224f7b65e33675ea16f52d675db71d1f64affee",
+  "schema": 1,
+  "task": {
+    "budget_seconds": 90,
+    "endpoints": [
+      "J1.2",
+      "D1.1"
+    ],
+    "engine_attempts": 1,
+    "expected_net": "/RETURN",
+    "layers": [
+      "F.Cu",
+      "B.Cu"
+    ],
+    "protected_input_segments": 4
+  },
+  "timing": {
+    "definition": "Launch of the native PCB editor through availability of the freshly verified separate export. Includes software-operated input, evidence observations and control delays.",
+    "end_to_end_seconds": 341.085,
+    "freerouting_wall_seconds": 2.856,
+    "router_cpu_seconds": 5.115,
+    "router_peak_child_rss_bytes": 211156992,
+    "stage_wall_seconds": {
+      "choice": 1.789,
+      "export": 5.974,
+      "preview": 1.59,
+      "review": 3.504,
+      "route": 8.784,
+      "verify_export": 1.699
+    },
+    "stage_wall_total_seconds": 23.34
+  }
+}

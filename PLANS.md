@@ -34,7 +34,9 @@ The four-layer indicator closed its return connection in the normal PCB editor. 
 
 The installed Auto-route chooser now names the open nets and their connection counts before starting work. Cancelling or discarding kept the draft. Native Undo restored the zero-open guidance after a deliberate track removal. [Scope and via inspection](evidence/native-route-scope-001.json)
 
-**Current work.** Carry a freshly saved flat project directly into the optional Freerouting workspace. The two pinned KiCad versions agreed on the owned practice board’s six pins, original warnings and disabled checks. Require the exact saved copy, a verified receiving application, ordinary routing approval and independent export readback. Keep a missing receiver or a changed copy recoverable. The native editor must stay open with its unrelated edits. [Compatibility check](evidence/native-saved-router-compatibility-001.json)
+The optional Freerouting workspace received the named separate project from the PCB editor and delivered its single missing connection on the declared first attempt. Independent KiCad checks preserved the rules and source geometry. A changed copy stayed out of routing. The installed receiver still takes a trip through Finder and places its findings below the controls. [Installed handoff](evidence/native-saved-router-handoff-001.json) · [Prior cross-version check](evidence/native-saved-router-compatibility-001.json)
+
+**Current work.** Open a complete project through the normal Copperpath launcher and choose its schematic or PCB by name. Verify both visible editors, keyboard cancellation and original-file preservation. Use the resulting first-use screens to identify the next improvement to the native journey.
 
 ## Native Auto-place, Auto-route and conversation
 

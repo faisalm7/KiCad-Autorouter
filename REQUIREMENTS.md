@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Route a separately saved copy with Freerouting.** The normal PCB editor and optional receiver rechecked the same project members before handoff. On the owned two-layer exercise, the receiver delivered four new front tracks on the approved net, preserved all original copper and passed fresh export and independent stock KiCad checks. The changed-copy control refused before running a worker. Installation on another machine and usability with independent engineers remain open. [Installed evidence](evidence/native-saved-router-handoff-001.json)
+
 **Inspect the current physical routing demand.** Auto-route displays board-wide, selected-net and single-gap choices when eligible. The installed PCB pane also displayed the selected via’s net, span, land and drill. A zero-open board started no worker. Native Edit → Delete and Undo changed the next scope accordingly. Each checked proposal still needs explicit application. [Scope, cancellation and native edit evidence](evidence/native-route-scope-001.json)
 
 **Respect existing multilayer connections during routing.** The installed front-layer router used KiCad’s physical pad groups, retained two full-stack vias and a connected inner track, and closed only the approved return net. The final readback checked all four layers and plated holes. A via with removable annuli was refused before dispatch. Generating vias and routing onto inner layers remain unqualified. [Preservation and refusal evidence](evidence/native-protected-stack-route-001.json)
