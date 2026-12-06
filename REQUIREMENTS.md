@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Make a blocked export actionable.** On the unchanged Sonde board the normal editor framed each verified physical package and named the differing schematic and PCB footprint assignments. Navigation kept its original library and editor bindings. Editing a library retired the location. A supported delivery also verified the library URI in the native netlist. Multi-unit manufacturing remains open. [Installed controls](evidence/native-fabrication-component-locations-001.json)
+
 **Read project symbol libraries before manufacturing output.** The installed flat-board workflow checks the full placed definition and the source pins. The native netlist identified the original project-relative library, and the saved plots and BOM matched the board. The tool refused missing or changed source definitions even when a library nickname also existed in stock KiCad. Multi-unit package identity and hidden electrical-pin behavior need separate evidence. [Installed source and failure checks](evidence/native-fabrication-project-symbols-001.json)
 
 **Correct a marking without disturbing the routed design.** The owned indicator cleared all three reported marking warnings through one ordinary KiCad Properties edit. Independent readback matched all component identities, pads, tracks, holes, other legend strokes and the original schematic. Silkscreen readability on a manufactured board and real engineer cleanup time still require independent review. [Saved board and drawings](evidence/native-silkscreen-correction-001.json)

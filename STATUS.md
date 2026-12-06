@@ -1,5 +1,7 @@
 # Current state
 
+**Find the part that blocks export.** The installed PCB pane framed U1 and U2 on the unchanged Sonde board, beside the two different footprint assignments. A changed LED pin led to D1 on the owned indicator. Editing its source library withdrew that location. The supported indicator saved 17 files in 15.68 seconds with six pads, seven tracks and three BOM entries independently checked. [Installed walkthrough and source checks](evidence/native-fabrication-component-locations-001.json)
+
 **Check the symbols a project actually supplies.** The ordinary PCB editor saved 17 manufacturing files from the routed indicator in 25.83 seconds. Independent readback matched its artwork, holes and BOM. A missing Device library or one changed D1 pin blocked export, even though stock KiCad ERC reported zero findings for the changed pin. The unchanged Sonde board identified U1 and U2 as unverified multi-unit packages. [Installed results](evidence/native-fabrication-project-symbols-001.json)
 
 **A manufacturing finding can select its exact printed reference.** In the installed PCB pane, the operator framed a warning, selected D1’s front marking and pressed E to open its KiCad Properties. Cancelling preserved the board. A changed review disabled both selection and saving, and a board with no findings offered only the relevant output actions. [Installed selection](evidence/native-finding-reference-selection-001.json)

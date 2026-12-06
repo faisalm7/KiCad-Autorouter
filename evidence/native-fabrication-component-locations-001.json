@@ -1,0 +1,171 @@
+{
+  "interaction": {
+    "first_location_from_launch_seconds": 7.61,
+    "manual_design_corrections": 0,
+    "observer_interruption": "The accessibility observer expected a line break between two library identifiers. KiCad displayed both and exposed a space to accessibility. The observer resumed the first result in place. No second review or click for U1.",
+    "operator": "Software-operated native controls; visual review at laptop size.",
+    "ordinary_actions": [
+      "Open PCB",
+      "Outputs\u2026",
+      "Show U1 on board",
+      "Show U2 on board"
+    ],
+    "ordinary_success_actions": [
+      "Open PCB",
+      "Outputs\u2026",
+      "Save reviewed files\u2026",
+      "Choose output folder",
+      "Confirm destination"
+    ],
+    "second_location_from_launch_seconds": 35.17
+  },
+  "interactive_checks": {
+    "changed-pin": {
+      "board_changed": false,
+      "location_proof": "72e1daaf0d1e9c4eb592a3dce57ad8f27b3ca8f49d070560e360063433ac3190",
+      "navigation_started_more_jobs": false,
+      "physically_located": [
+        {
+          "bounds_nm": [
+            29717500,
+            26000000,
+            31292500,
+            26000000
+          ],
+          "displayed": [
+            "D1 on board \u00b7 1 of 1",
+            "D1 unit 1 (Device:LED) differs between Practice.kicad_sym and its embedded definition (Device:LED). Review the original assignment in KiCad."
+          ],
+          "footprint_uuid": "75b72aba-2a43-4ff3-9815-c350233ac7fc",
+          "ref": "D1"
+        }
+      ],
+      "refusal": "D1 unit 1 (Device:LED) differs between Practice.kicad_sym and its embedded definition (Device:LED). Review the original assignment in KiCad.",
+      "review_seconds": 0.7,
+      "save_available": false
+    },
+    "sonde": {
+      "board_changed": false,
+      "location_proof": "04b9af1d6302714830a967f70de2d611de5d850f7dd2398af9ec8eb9d08a78a8",
+      "navigation_started_more_jobs": false,
+      "physically_located": [
+        {
+          "bounds_nm": [
+            127000000,
+            82550000,
+            134620000,
+            97790000
+          ],
+          "displayed": [
+            "U1 on board \u00b7 1 of 2",
+            "PCB footprint sonde-xilinx:DIP-14_W7.62mm_LongPads Schematic footprint Package_DIP:DIP-14_W7.62mm_LongPads"
+          ],
+          "footprint_uuid": "00000000-0000-0000-0000-00005a58f5ad",
+          "ref": "U1"
+        },
+        {
+          "bounds_nm": [
+            140970000,
+            82550000,
+            148590000,
+            97790000
+          ],
+          "displayed": [
+            "U2 on board \u00b7 2 of 2",
+            "PCB footprint sonde-xilinx:DIP-14_W7.62mm_LongPads Schematic footprint Package_DIP:DIP-14_W7.62mm_LongPads"
+          ],
+          "footprint_uuid": "00000000-0000-0000-0000-00005a58f58c",
+          "ref": "U2"
+        }
+      ],
+      "refusal": "U1 and U2 need multi-unit assembly verification. The project symbol definitions match sonde_xilinx.kicad_sym.",
+      "review_seconds": 1.136,
+      "save_available": false
+    }
+  },
+  "model_calls": 0,
+  "new_spending_usd": 0,
+  "runtime": {
+    "KiCad": "10.0.8",
+    "frozen_study_edition_preserved": true,
+    "ordinary_app_edition": "16832ef912a8d7f73db92b9ab56c1fb85b6a25a4830ea41e6f6af3c772c1c3c6",
+    "platform": "macOS arm64",
+    "source_commit": "3348b4b65db5754177ff1d5f8d00b45df46f6d00",
+    "window_pixels": [
+      1160,
+      720
+    ]
+  },
+  "scope": "Previously studied CC-BY-SA-4.0 Sonde and owned indicator. No edit or manufacturing acceptance for Sonde, multi-unit assembly or custom power symbols. No physical manufacture or human usability claim.",
+  "stale_library_control": {
+    "additional_jobs": 0,
+    "duration_seconds": 0.158,
+    "old_location_available": false,
+    "save_available": false,
+    "visible": [
+      "Review the current board",
+      "The project symbol table or a library file changed. Reopen the original PCB to review its current libraries."
+    ]
+  },
+  "supported_delivery": {
+    "BOM_parts": 3,
+    "detached_processes": {
+      "fabrication/bom": {
+        "sampled_peak_rss": 172212224,
+        "seconds": 0.4638070000219159
+      },
+      "fabrication/drill": {
+        "sampled_peak_rss": 55541760,
+        "seconds": 0.31551858299644664
+      },
+      "fabrication/gerbers": {
+        "sampled_peak_rss": 55705600,
+        "seconds": 0.3496880419552326
+      },
+      "native/source/drc": {
+        "sampled_peak_rss": 1278394368,
+        "seconds": 2.1081549159716815
+      },
+      "schematic/source-erc": {
+        "sampled_peak_rss": 1181253632,
+        "seconds": 1.3887559159775265
+      },
+      "schematic/source-netlist": {
+        "sampled_peak_rss": 171933696,
+        "seconds": 0.48382683302043006
+      }
+    },
+    "files": 17,
+    "from_launch_to_separate_files_seconds": 15.683,
+    "from_outputs_to_review_seconds": 6.882,
+    "native_library_resolution": {
+      "original_parts": [
+        "D1",
+        "J1",
+        "R1"
+      ],
+      "reason": "KiCad\u2019s exported schematic does not confirm Device in Practice.kicad_sym. Review the project symbol table before exporting.",
+      "substituted_stock_held": true
+    },
+    "receipt_sha256": "0838ca236b03fa5c606325e2e2f3f23e67450284db7ef1dd6d97bca6f5135d53",
+    "report": {
+      "disabled": [
+        "track_not_centered_on_via",
+        "tuning_profile_track_geometries",
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "erc": 0,
+      "opens": 0,
+      "parity": 0,
+      "pcb": 0
+    },
+    "retained_pads": 6,
+    "retained_tracks": 7,
+    "unchanged_drill_files": 2,
+    "unchanged_gerber_layers": 9
+  },
+  "task": "Locate a component named in a manufacturing refusal in the normal Copperpath PCB editor. Verify that a supported project uses its declared local symbol library before saving manufacturing outputs."
+}

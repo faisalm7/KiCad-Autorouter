@@ -28,7 +28,9 @@ The installed PCB pane now selects a uniquely identified front reference from th
 
 The installed manufacturing review now uses a project’s original symbol library. The owned project delivered its checked files. A changed pin, missing file and stale source each withheld output. Sonde’s 18 symbol IDs matched their sources across 48 placements. Its multi-unit packages and local power remain outside fabrication support. [Native handoff and limits](evidence/native-fabrication-project-symbols-001.json)
 
-**Current work.** When a fabrication review stops on a component, help the engineer find that component and compare its PCB and schematic assignments. Keep the board visible and saving unavailable. Bind the location to the current review. Verify the native netlist’s declared source-library URI for admitted local symbols. Use the already inspected Sonde and owned source-fault controls. Wider project-library editing, native routing breadth and independent installation remain open.
+The ordinary PCB pane locates the exact physical component in a supported fabrication refusal. U1 and U2 each displayed their two footprint assignments. A changed source retired the action, and a supported indicator still saved its manufacturing files. [Installed interaction](evidence/native-fabrication-component-locations-001.json)
+
+**Current work.** Finish a missing front-layer connection on the owned four-layer indicator while retaining two existing through vias and an inner-layer connection. Require stock checks, visible preview, explicit approval, native Undo/Redo and fresh independent saved-file readback. The new exercise removes only the three original return-net segments from a disposable copy. Keep the complete source and distinguish this test from independent board coverage. A direct handoff to the separately installed Freerouting workspace is a different integration task. It needs a verified receiving launcher and qualification of the actual file formats.
 
 ## Native Auto-place, Auto-route and conversation
 
