@@ -82,13 +82,22 @@ def observations(netlist, staged_sheet, parts, instances, *, project_symbol_tabl
     return result
 
 
-def read_parts(folder, project_files, board_name, cli, current, *, source_erc=None, fabrication_footprints=None):
+def read_parts(folder, project_files, board_name, cli, current, *, source_erc=None, fabrication_footprints=None,
+               evidence_pins=None):
     from experiments.native_editor_v1 import schematic_check_worker as sch, schematic_indicator as indicator
     sheet = Path(board_name).with_suffix('.kicad_sch')
     raw = project_files[sheet.name]
     instances, parts, power = sheet_parts(raw, sheet)
     tools = sch.signed_tools(cli)
     library_pins = indicator._inspection_power_pins(cli, power)
+    if evidence_pins is not None:
+        support = cli.parents[1]/'SharedSupport'
+        stock_symbols = {}
+        table, _ = validation.shipped_library_files(
+            support, 'sym-lib-table', {part['lib_id'] for part in parts.values()}, symbol_pins=stock_symbols)
+        evidence_pins.update({support/name: (validation.LIBRARY_LIMIT, pin) for name, pin in stock_symbols.items()})
+        evidence_pins[support/'template/sym-lib-table'] = (128*1024, sch.digest(table))
+        evidence_pins.update(library_pins)
 
     def check():
         if current() is False or any(provenance.file_digest(p, limit)[0] != pin for p, (limit,pin) in library_pins.items()):
@@ -109,8 +118,61 @@ def read_parts(folder, project_files, board_name, cli, current, *, source_erc=No
                          fabrication_footprints=fabrication_footprints)
     if sch.tool_identity(cli) != tools:
         raise ValueError('The stock schematic checker changed.')
+    if evidence_pins is not None:
+        for kind, expected in result['source']['sha256'].items():
+            name = {'netlist': 'source-netlist.net', 'erc': 'source-erc.json'}[kind]
+            evidence_pins[folder/name] = (sch.OUTPUT_LIMIT, expected)
     check()
     return result['source']['observation']
+
+
+def compare_selected_pad(board, parts, selected_id, net):
+    """Read the selected PCB pad and its one matching saved symbol pin from a checked stock netlist."""
+    from . import pcb_route_worker as route
+
+    # The standard local net reader rejects duplicate object identities, ambiguous
+    # net tables and a changed selection. Its measurement never edits the board.
+    route.inspect_net(board, selected_id, net)
+    footprints = sx.children(board, 'footprint')
+    matches = [(fp, pad) for fp in footprints for pad in sx.children(fp, 'pad')
+               if single(pad, 'uuid') == selected_id]
+    if len(matches) != 1:
+        raise ValueError('Select one component pad to compare it with the saved schematic.')
+    owner, pad = matches[0]
+    footprint_id = single(owner, 'uuid')
+    if (not validation.UUID.fullmatch(footprint_id)
+            or sum(1 for row in route._walk(board) if len(row) == 2 and row[0] == 'uuid'
+                   and isinstance(row[1], str) and sx.unquote(row[1]) == footprint_id) != 1):
+        raise ValueError('The selected pad has no uniquely identified PCB footprint. Select its component in KiCad.')
+    properties = fields._properties(owner)
+    reference = properties.get('Reference', '')
+    symbol = parts.get(reference)
+    path = single(owner, 'path')
+    if (not reference or not symbol or path != symbol['path'] or not path.startswith('/')
+            or not validation.UUID.fullmatch(path[1:])
+            or sum(part['path'] == path for part in parts.values()) != 1
+            or sum(single(fp, 'path') == path for fp in footprints) != 1
+            or sum(fields._properties(fp).get('Reference', '').casefold() == reference.casefold()
+                   for fp in footprints) != 1):
+        raise ValueError('The PCB footprint and saved schematic symbol have no unique matching link. Review their association in KiCad.')
+    if single(owner, 'sheetfile') not in ('', symbol['sheet']) or single(owner, 'sheetname') not in ('', '/'):
+        raise ValueError('The PCB footprint identifies a different schematic sheet. Review the component association in KiCad.')
+    number = sx.unquote(pad[1])
+    if (not number or sum(sx.unquote(p[1]) == number for p in sx.children(owner, 'pad')) != 1
+            or number not in symbol['pads']):
+        raise ValueError('This pad number has no unique matching schematic pin. Review the footprint and symbol pin numbers in KiCad.')
+    pin = symbol['pads'][number]
+    live = dict(value=properties.get('Value', ''), footprint=sx.unquote(owner[1]), net=net,
+                electrical_type=single(pad, 'pintype'), pin_name=single(pad, 'pinfunction'))
+    saved = dict(value=symbol['value'], footprint=symbol['library'], net=pin['net'],
+                 electrical_type=pin['type'], pin_name=pin['function'])
+    fields_to_show = [(reference, 64), (number, 32), (symbol['sheet'], 255)]
+    fields_to_show.extend((value, 256) for value in (*live.values(), *saved.values()))
+    if any(len(value.encode('utf-8')) > limit or (value and not value.isprintable())
+           for value, limit in fields_to_show):
+        raise ValueError('One of the selected pad or schematic fields cannot be shown faithfully. Inspect it in KiCad.')
+    return dict(reference=reference, number=number, pad_id=selected_id, footprint_id=footprint_id,
+                symbol_path=path, sheet=symbol['sheet'], pcb=live, schematic=saved)
 
 
 def census(board, parts):

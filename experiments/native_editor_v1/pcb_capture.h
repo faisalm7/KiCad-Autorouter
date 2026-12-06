@@ -182,6 +182,17 @@ inline std::optional<SELECTION_FACTS> ReadPcbSelection( PCB_EDIT_FRAME& aFrame,
     SELECTION_FACTS facts{ aDocument, item->m_Uuid.AsString(), label, wxEmptyString,
             item->GetPosition(), item->GetBoundingBox(), pcbIUScale.IU_PER_MM, assignments, routeNet };
     facts.copperGeometry = copperGeometry;
+    if( !routeNet.empty() && item->Type() == PCB_PAD_T )
+    {
+        const auto* pad = static_cast<const PAD*>( item );
+        const auto* owner = pad->GetParentFootprint();
+        if( owner && owner->GetBoard() == board && board->GetCachedItemById( owner->m_Uuid ) == owner
+            && !owner->GetReference().empty() && !pad->GetNumber().empty() )
+            facts.selectedPad = PCB_PAD_SOURCE{ owner->m_Uuid.AsStdString(), owner->GetReference().ToStdString( wxConvUTF8 ),
+                    pad->GetNumber().ToStdString( wxConvUTF8 ), owner->GetPath().AsString().ToStdString( wxConvUTF8 ),
+                    owner->GetValue().ToStdString( wxConvUTF8 ), owner->GetFPIDAsString().ToStdString( wxConvUTF8 ),
+                    pad->GetPinType().ToStdString( wxConvUTF8 ), pad->GetPinFunction().ToStdString( wxConvUTF8 ) };
+    }
     return facts;
 }
 

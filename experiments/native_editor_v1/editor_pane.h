@@ -70,6 +70,7 @@ struct SELECTION_FACTS
     bool resistor = false;
     bool movableSchematicReference = false;
     wxString copperGeometry{};
+    std::optional<PCB_PAD_SOURCE> selectedPad{};
 
     bool SameTarget( const SELECTION_FACTS& aOther ) const
     {
@@ -78,7 +79,7 @@ struct SELECTION_FACTS
                && bounds.GetOrigin() == aOther.bounds.GetOrigin()
                && bounds.GetSize() == aOther.bounds.GetSize() && routeNet == aOther.routeNet
                && resistor == aOther.resistor && movableSchematicReference == aOther.movableSchematicReference
-               && copperGeometry == aOther.copperGeometry;
+               && copperGeometry == aOther.copperGeometry && selectedPad == aOther.selectedPad;
     }
 };
 
@@ -244,7 +245,18 @@ public:
                     if( requested && index == requested ) ReadSelection();
                     return index;
                 };
-            m_move = new PCB_MOVE_REVIEW( *this, std::move( aCapture ),
+            m_move = new PCB_MOVE_REVIEW( *this, [this, capture = std::move( aCapture )]( const std::string& command ){
+                        auto result = capture( command );
+                        if( command == PCB_NET_INSPECTION && result && result->refusal.empty() )
+                        {
+                            wxString document;
+                            const auto selected = m_read( document );
+                            if( selected && document == m_document && selected->document == document
+                                && selected->identity.ToStdString( wxConvUTF8 ) == result->revision.selection )
+                                result->selectedPad = selected->selectedPad;
+                        }
+                        return result;
+                    },
                     [this]( const MOVE* aMove ){ return ShowMove( aMove ); }, std::move( aApply ),
                     aFieldCommand, std::move( aSaveCopy ), std::move( aRouteApply ),
                     [this, recapture, draw = std::move( aRouteDraw )]( const ROUTE& route, const CHECKED_PCB* contactCheck ){

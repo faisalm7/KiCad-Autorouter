@@ -2211,6 +2211,54 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertNotIn('/signal', message)
         self.assertEqual(diagnostics['refusal_code'], 'tool_not_offered')
 
+    def test_explicit_schematic_pad_read_uses_a_fresh_local_inspection(self):
+        from experiments.native_editor_v1 import footprint_transfer as transfer
+        from tests.test_native_pcb_route_worker import uid
+        self.select_test_net()
+        self.operation, self.target = native.NET_INFO, uid(22)
+        owner, symbol = uid(21), uid(24)
+        added = (f' (footprint "Library:R" (uuid "{owner}") (path "/{symbol}") '
+                 f'(property "Reference" "R1") (property "Value" "5K1") '
+                 f'(pad "1" smd rect (uuid "{self.target}") (net "/signal") (pintype "passive")))').encode()
+        live = self.board[:-1] + added + b')'
+        title = 'Compare the selected pad with the saved schematic'
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        changed_report = False
+
+        def source_read(folder, inputs, name, cli, current, *, source_erc, evidence_pins):
+            self.assertEqual(name, self.document.name)
+            current()
+            folder.mkdir()
+            for name, data in [('source-netlist.net', b'controlled pin observation'), ('source-erc.json', b'controlled findings')]:
+                report = folder/name
+                report.write_bytes(data)
+                evidence_pins[report] = (1024, assistant_job.digest(data))
+            if changed_report:
+                (folder/'source-netlist.net').write_bytes(b'other observation')
+            source_erc.update(sheets=[dict(path='/', uuid_path='/'+symbol, violations=[])],
+                              ignored_checks=[dict(key='simulation_model_issue',description='Model check')])
+            return {'R1':dict(path='/'+symbol, value='4K7', library='Library:R', sheet=self.document.with_suffix('.kicad_sch').name,
+                              pads={'1':dict(net='/signal',type='passive',function='')})}
+        with patch.object(transfer, 'read_parts', side_effect=source_read) as native_read, \
+                patch.object(assistant_job.resources, 'measure', return_value={'passed':True}):
+            _, answer = self.step('inspect', title, stock_cli=self.document, snapshot=live)
+            self.assertEqual(native_read.call_count,1)
+            with self.assertRaises(ValueError):
+                self.step('inspect', title, snapshot=live)
+            self.assertEqual(native_read.call_count,1)
+            changed_report = True
+            with self.assertRaisesRegex(ValueError, 'changed'):
+                self.step('inspect', title, stock_cli=self.document, snapshot=live)
+        self.assertEqual(answer['inspected_netlist_sha256'], assistant_job.digest(b'controlled pin observation'))
+        fields=answer['pad_comparison']
+        self.assertEqual((fields['pad_id'],fields['footprint_id'],fields['symbol_path']), (self.target,owner,'/'+symbol))
+        self.assertEqual((fields['pcb']['value'],fields['schematic']['value']),('5K1','4K7'))
+        self.assertEqual(fields['disabled_erc'],['simulation_model_issue'])
+        self.assertIn('Model check',fields['erc_details'])
+        self.assertEqual(answer['metrics'],dict(transport='local',request_count=0,cost_nano_usd=0))
+        self.assertNotIn('decision',answer)
+        self.assertEqual(self.board,self.document.read_bytes())
+
     def test_local_net_details_name_only_pads_on_the_live_selection(self):
         from tests.test_native_pcb_route_worker import uid
         self.select_test_net()

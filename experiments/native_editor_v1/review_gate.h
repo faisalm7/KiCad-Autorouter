@@ -81,6 +81,7 @@ struct MOVE
 };
 
 inline constexpr char PCB_NET_INSPECTION[] = "Inspect the selected net";
+inline constexpr char PCB_PAD_COMPARISON[] = "Compare the selected pad with the saved schematic";
 inline constexpr char PCB_FABRICATION[] = "Review fabrication files";
 inline constexpr char PCB_AUTO_ROUTE[] = "Auto-route remaining connections";
 inline constexpr char PCB_AUTO_ROUTE_SELECTED[] = "Auto-route selected net";
@@ -145,6 +146,23 @@ inline bool IsPcbNetInspectionRequest( const std::string& request )
             return target == "selected net" || target == "the selected net" || target == "this net";
         }
     return false;
+}
+
+enum class PAD_COMPARISON_REQUEST { OTHER, COMPARE, SEPARATE };
+
+inline PAD_COMPARISON_REQUEST PadComparisonRequest( const std::string& request )
+{
+    if( request.size() > 2048 ) return PAD_COMPARISON_REQUEST::OTHER;
+    const auto phrase = LocalRequestPhrase( request );
+    for( std::string_view question : { "compare the selected pad with the saved schematic",
+                                      "compare the selected pad with the schematic",
+                                      "compare this pad with the saved schematic", "compare this pad with the schematic",
+                                      "which schematic pin belongs to this pad", "which schematic pin belongs to the selected pad" } )
+    {
+        if( phrase == question ) return PAD_COMPARISON_REQUEST::COMPARE;
+        if( phrase.find( question ) != phrase.npos ) return PAD_COMPARISON_REQUEST::SEPARATE;
+    }
+    return PAD_COMPARISON_REQUEST::OTHER;
 }
 
 inline bool IsSchematicPcbNavigation( const std::string& request )
@@ -311,6 +329,7 @@ public:
         const bool indicatorRequest = IsIndicatorRequest( aNow.request );
         const bool footprintRequest = IsFootprintTransferRequest( aNow.request );
         const bool eligible = ( move && !routeRequest && !indicatorRequest && !footprintRequest && aNow.request != PCB_FABRICATION && aNow.request != PCB_NET_INSPECTION
+                                && PadComparisonRequest( aNow.request ) == PAD_COMPARISON_REQUEST::OTHER
                                 && move->selection == aNow.selection && move->IsSmallTranslation() )
                               || ( route && routeRequest && route->combined == IsPcbAutoRouteRequest( aNow.request )
                                    && route->selection == aNow.selection && route->IsAdditiveCopper() )

@@ -151,6 +151,68 @@ static void CheckFabricationLocations()
     assert( rejected( duplicate ) );
 }
 
+static void CheckPadComparison()
+{
+    using json = nlohmann::json;
+    const std::string padId = "c5fdd6de-6f0c-49ee-817d-5bf2cf8198f3";
+    const std::string owner = "c6cfa43e-17e8-4259-a3ed-94d31d512af9";
+    const std::string path = "/168a4698-e7a3-4bbd-98e0-fe85f9333ac8";
+    PCB_CAPTURE live{ { "/test/Sensor.kicad_pcb@77", padId, "live",
+                        json{ { "Sensor.kicad_sch", std::string( 64, 'a' ) } }.dump(), PCB_NET_INSPECTION }, "VDD", {} };
+    live.selectedPad = PCB_PAD_SOURCE{ owner, "R1", "1", path, "5K1", "Resistor_SMD:R_0603", "passive", "" };
+    const json board{ { "value", "5K1" }, { "footprint", "Resistor_SMD:R_0603" }, { "net", "VDD" },
+                      { "electrical_type", "passive" }, { "pin_name", "" } };
+    auto sheet = board;
+    sheet["value"] = "4K7";
+    const json reading{ { "schema", "copperpath.pad-schematic/1" }, { "reference", "R1" }, { "number", "1" },
+            { "pad_id", padId }, { "footprint_id", owner }, { "symbol_path", path }, { "sheet", "Sensor.kicad_sch" },
+            { "pcb", board }, { "schematic", sheet }, { "errors", 0 }, { "warnings", 1 }, { "exclusions", 1 },
+            { "disabled_erc", json::array( { "pin_to_pin" } ) }, { "erc_details", "Warning · finding\nExcluded error · another finding" } };
+    const auto text = CheckedPadComparison( live, reading );
+    assert( text.heading == wxS( "R1 pad 1 · saved schematic" ) && text.body.Contains( wxS( "net VDD · passive" ) )
+            && text.body.Contains( wxS( "PCB 5K1 · schematic 4K7" ) ) && text.details.Contains( wxS( "another finding" ) )
+            && text.details.Contains( wxS( "pin_to_pin" ) ) && text.details.Contains( wxS( "(unrecorded)" ) ) );
+    auto changedNet = reading;
+    changedNet["schematic"]["net"] = "/SIG";
+    assert( CheckedPadComparison( live, changedNet ).body.Contains( wxS( "Saved schematic · net /SIG" ) ) );
+    const auto rejected = []( const PCB_CAPTURE& capture, const json& value ){
+        try { CheckedPadComparison( capture, value ); }
+        catch( const std::exception& ) { return true; }
+        return false;
+    };
+    for( const auto& [key, replacement] : std::vector<std::pair<std::string, json>>{
+            { "/reference", "U1" }, { "/number", "2" }, { "/pad_id", owner }, { "/footprint_id", padId },
+            { "/symbol_path", "/" + owner }, { "/sheet", "Other.kicad_sch" }, { "/pcb/net", "/SIG" },
+            { "/pcb/value", "4K7" }, { "/pcb/electrical_type", "input" }, { "/pcb/pin_name", "A" },
+            { "/schematic/footprint", std::string( 257, 'a' ) }, { "/schematic/net", "A\nB" }, { "/warnings", -1 },
+            { "/errors", std::numeric_limits<std::uint64_t>::max() }, { "/exclusions", false },
+            { "/disabled_erc", json::array( { "pin_to_pin", "pin_to_pin" } ) }, { "/erc_details", "a\rb" },
+            { "/command", "edit" } } )
+    {
+        auto invalid = reading;
+        invalid[json::json_pointer( key )] = replacement;
+        assert( rejected( live, invalid ) );
+    }
+    auto omitted = reading;
+    omitted.erase( "erc_details" );
+    assert( rejected( live, omitted ) );
+    live.selectedPad.reset();
+    assert( rejected( live, reading ) );
+    assert( PadComparisonRequest( PCB_PAD_COMPARISON ) == PAD_COMPARISON_REQUEST::COMPARE );
+    assert( PadComparisonRequest( "Could you please compare this pad with the schematic?" ) == PAD_COMPARISON_REQUEST::COMPARE );
+    assert( PadComparisonRequest( "Which schematic pin belongs to this pad?" ) == PAD_COMPARISON_REQUEST::COMPARE );
+    assert( PadComparisonRequest( "Compare this pad with the schematic and change the value" ) == PAD_COMPARISON_REQUEST::SEPARATE );
+    assert( PadComparisonRequest( "Do not compare this pad with the schematic." ) == PAD_COMPARISON_REQUEST::SEPARATE );
+    assert( PadComparisonRequest( "Show net details" ) == PAD_COMPARISON_REQUEST::OTHER );
+    for( const char* inspection : { PCB_NET_INSPECTION, PCB_PAD_COMPARISON, "Which schematic pin belongs to this pad?" } )
+    {
+        REVIEW_GATE gate;
+        live.revision.request = inspection;
+        const auto ticket = gate.Begin( live.revision );
+        assert( !gate.Receive( ticket, live.revision, MOVE{ padId, { 0, 0 }, { 250000, 0 } } ) );
+    }
+}
+
 int main( int argc, char** argv )
 {
     // Verify a captured hold against its actual earlier send without launching a window.
@@ -162,6 +224,7 @@ int main( int argc, char** argv )
                        nlohmann::json::parse( request ).at( "request" ).get<std::string>(), request ) ? 0 : 1;
     }
     assert( argc == 1 );
+    CheckPadComparison();
     CheckFabricationLocations();
     PAD_GROUPS scopePads{ { "/DONE", { { "a", "b" } } } };
     const ROUTE_SCOPE_SUMMARY complete( scopePads );

@@ -764,6 +764,26 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                 decision = native_intent.receive(context,request['message'],native_intent.TOOLS[native_intent.RESISTOR_INFO],
                                                  {},inspect_resistor=local_resistor_read,local_resistor_read=True,
                                                  on_peer_terminal=peer_terminals.append)
+            elif request['message'] == 'Compare the selected pad with the saved schematic':
+                if (project_outputs or config['editor'] != 'pcbnew' or stock_cli is None
+                        or request['identity']['operation'] != native_intent.NET_INFO
+                        or native_intent.NET_INFO not in context['offered']):
+                    raise native_action.SelectionRefusal('Select a pad in a saved flat PCB project with supported symbol libraries.')
+                from . import footprint_transfer as transfer, schematic_check_worker as schematic
+                with resources.review_lane(job, lane, lambda: resources.measure(job)):
+                    current()
+                    erc = {}
+                    parts = transfer.read_parts(job/'native', saved_inputs(), document.name, stock_cli, current,
+                                                source_erc=erc, evidence_pins=evidence_pins)
+                    comparison = transfer.compare_selected_pad(tree, parts, request['identity']['target'], selected['name'])
+                    counts, findings = schematic.describe_erc(erc)
+                    if len(findings['details'].encode()) > 24*1024:
+                        raise native_action.SelectionRefusal('The full electrical findings for this schematic exceed the pane limit. Open the schematic in KiCad to review them.')
+                    comparison.update(schema='copperpath.pad-schematic/1', errors=counts['error'],
+                                      warnings=counts['warning'], exclusions=counts['exclusion'],
+                                      disabled_erc=[row['key'] for row in erc['ignored_checks']], erc_details=findings['details'])
+                    return publish(dict(result, provider='local', pad_comparison=comparison,
+                                        metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
             elif request['message'] == 'Inspect the selected net' and native_intent.NET_INFO in context['offered']:
                 from .pcb_route_worker import local_net_pad_findings
                 decision = native_intent.receive(context,request['message'],native_intent.TOOLS[native_intent.NET_INFO],

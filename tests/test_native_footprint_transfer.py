@@ -21,6 +21,57 @@ BOARD='''(kicad_pcb (footprint "Resistor_SMD:R_0603_1608Metric" (uuid "11")
 
 
 class Transfer(unittest.TestCase):
+    def test_selected_pad_compares_the_live_marking_with_its_own_saved_symbol(self):
+        from tests.test_native_pcb_route_worker import uid
+        footprint, first, second, symbol = [uid(n) for n in (21,22,23,24)]
+        body = f'''(kicad_pcb (footprint "Resistor_SMD:R_0603_1608Metric"
+          (uuid "{footprint}") (path "/{symbol}") (property "Reference" "R1") (property "Value" "5K1")
+          (pad "1" smd rect (uuid "{first}") (net "VDD") (pintype "passive"))
+          (pad "2" smd rect (uuid "{second}") (net "/SIG") (pintype "passive"))))'''
+        native = dict(PART, sheet='Practice.kicad_sch', path='/'+symbol, value='4K7',
+                      pads={'1':dict(type='passive', function='', net='VDD'),
+                            '2':dict(type='passive', function='', net='/SIG')})
+        def read(text=body, pad=first, net='VDD'):
+            return transfer.compare_selected_pad(sexpr.parse(text), {'R1':native}, pad, net)
+        result = read()
+        self.assertEqual((result['number'],result['footprint_id'],result['symbol_path']), ('1',footprint,'/'+symbol))
+        self.assertEqual((result['pcb']['value'],result['schematic']['value']), ('5K1','4K7'))
+        self.assertEqual(result['pcb']['net'], result['schematic']['net'])
+        self.assertEqual(read(pad=second, net='/SIG')['schematic']['net'], '/SIG')
+        self.assertEqual(read(body.replace('"VDD"', '"OTHER"'), net='OTHER')['schematic']['net'], 'VDD')
+        self.assertEqual(read(body.replace('"passive"', '"input"'))['pcb']['electrical_type'], 'input')
+        for text in (body.replace('/'+symbol,'/'+uid(28)), body.replace(second,first),
+                     body.replace('(pad "2"', '(pad "1"'), body.replace(footprint,second),
+                     body[:-1] + '(footprint "Other" (property "Reference" "r1")))',
+                     body[:-1] + f'(footprint "Other" (property "Reference" "R2") (path "/{symbol}")))'):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                read(text)
+        with self.assertRaises(ValueError):
+            read(pad=first, net='/SIG')
+        for tag in ('(sheetfile "Other.kicad_sch")', '(sheetname "/Other/")'):
+            with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, 'different schematic sheet'):
+                read(body.replace('(path ', tag + ' (path '))
+        self.assertNotIn('command', result)
+
+    def test_inspection_rejects_an_embedded_symbol_missing_from_its_shipped_library(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            stock = root/'SharedSupport'
+            (stock/'template').mkdir(parents=True)
+            (stock/'symbols').mkdir()
+            table = b'(sym_lib_table (lib (name "Devices")(uri "${KICAD10_SYMBOL_DIR}/Devices.kicad_sym")))'
+            (stock/'template/sym-lib-table').write_bytes(table)
+            (stock/'symbols/Devices.kicad_sym').write_text('(kicad_symbol_lib (symbol "AnotherPart"))')
+            with patch.object(transfer, 'sheet_parts', return_value=([], {'R1': {'lib_id': 'Devices:R'}}, set())), \
+                    patch.object(schematic, 'signed_tools', return_value={}), \
+                    patch.dict(validation.TABLES, {'sym-lib-table': hashlib.sha256(table).hexdigest()}), \
+                    patch.object(schematic, '_native') as exporter:
+                with self.assertRaises(validation.UnresolvedStockSymbol):
+                    transfer.read_parts(root/'check', {'Board.kicad_sch': b'captured'}, 'Board.kicad_pcb',
+                                        root/'MacOS/kicad-cli', lambda: True, source_erc={}, evidence_pins={})
+                exporter.assert_not_called()
+
     def test_reporting_inherited_erc_keeps_every_finding_and_cannot_approve_a_sheet_edit(self):
         finding = dict(severity='error', type='power_pin_not_driven', description='Undriven supply', items=[])
         report = dict(sheets=[dict(path='/', uuid_path='/root', violations=[finding, dict(finding, excluded=True)])],
