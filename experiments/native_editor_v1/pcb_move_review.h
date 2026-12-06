@@ -91,6 +91,7 @@ struct CHECKED_PCB
     std::string after;
     std::string request{};
     std::optional<SELECTED_GAP_WITNESS> retainedContacts{};
+    bool verifyValuePartition = false;
 };
 
 struct SCHEMATIC_PEER_PIN
@@ -422,7 +423,7 @@ struct PAD_COMPARISON_TEXT
 {
     wxString heading, body, details;
     bool onlyValueDiffers = false;
-    std::optional<PCB_VALUE_CHANGE> valueChange;
+    std::optional<PCB_VALUE_CHANGE> valueChange{};
 };
 
 inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, const nlohmann::json& result )
@@ -3549,7 +3550,8 @@ private:
         ValueInputs( m_valueSourceJob, source, change, m_padReading->identity, PCB_PAD_COMPARISON );
         ValueInputs( job, result, change, m_padReading->identity, PCB_VALUE_REVIEW );
         const auto& proof = result.at( "value_preview" );
-        if( !proof.is_object() || proof.size() != 6 || proof.at( "schema" ) != "copperpath.pcb-value-preview/1"
+        if( !proof.is_object() || proof.size() != 7 || proof.at( "schema" ) != "copperpath.pcb-value-preview/2"
+            || !proof.at( "verify_physical_partition" ).is_boolean()
             || proof.at( "source_sha256" ) != change.sourceHash || proof.at( "candidate_sha256" ) == change.sourceHash )
             throw CAPTURE_REFUSAL( "The checked PCB value preview is incomplete." );
         const auto native = job / "value-review" / "native";
@@ -3569,7 +3571,8 @@ private:
         else if( std::filesystem::symlink_status( native / "protected-artwork" ).type() != std::filesystem::file_type::not_found )
             throw CAPTURE_REFUSAL( "The protected artwork evidence changed." );
         return { ValueFile( native / "source" / "inputs" / board, change.sourceHash, 512 * 1024 ),
-                 ValueFile( native / "candidate" / "inputs" / board, proof.at( "candidate_sha256" ).get<std::string>(), 512 * 1024 ) };
+                 ValueFile( native / "candidate" / "inputs" / board, proof.at( "candidate_sha256" ).get<std::string>(), 512 * 1024 ),
+                 {}, {}, proof.at( "verify_physical_partition" ).get<bool>() };
     }
 
     void StartValueReview( CONVERSATION_VIEW::ID id )
@@ -3636,7 +3639,8 @@ private:
                     const auto filesCurrent = [&]{
                         if( !alive || id != m_turn || id != m_valueReadyTurn ) return false;
                         const auto bytes = CurrentValuePreview( change );
-                        return bytes.before == checked.before && bytes.after == checked.after;
+                        return bytes.before == checked.before && bytes.after == checked.after
+                                   && bytes.verifyValuePartition == checked.verifyValuePartition;
                     };
                     const auto handler = m_padValue;
                     const auto outcome = handler( change, &checked, true, filesCurrent );

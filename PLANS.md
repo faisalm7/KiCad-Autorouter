@@ -20,6 +20,8 @@ The installed package check has since followed U1 pad 9 from its B footprint anc
 
 The corrected source view waited for KiCad to finish loading. U1C, its pin numbers and the nearby wires were legible in the normal app. Manual zoom remained in effect. Next, make the existing manual PCB resistor Value correction reviewable without retyping: first prove the stock resistor and both terminals, then independently check a value-only candidate, require explicit approval and verify native Undo/Redo and a separate save. Keep ordinary Footprint Properties available. [Settled native drawing](evidence/native-visible-gate-framing-001.json)
 
+The first installed R1 review stopped before approval. Stock KiCad named a track and its touching pad differently in three of the four open connections. Keep the original refusal. Qualify the corrected comparison on this same sensor only when each changed diagnostic has an unambiguous retained contact and independent KiCad graphs agree on every terminal and copper island. Check the visible findings, cancellation, an intervening edit, approval, native Undo/Redo and a separate saved project. The ordinary manual correction remains available. [Installed refusal](evidence/native-checked-resistor-value-held-001.json)
+
 The following were the original acceptance steps for the completed indicator and MIDI trials. Their outcomes are recorded below.
 
 1. Carry the existing routed indicator through **Outputs…** in the normal PCB editor. Require stock DRC, refill, parity and ERC, read the Gerber job, drawings, holes and BOM, then save a freshly checked output folder. Demonstrate cancellation, intervening edits and changed-output refusal. Measure actions, waits, warnings and corrections in the installed pane.

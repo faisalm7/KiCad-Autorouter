@@ -830,8 +830,85 @@ def check_label_reports(job, project_files, board_name, before: bytes, candidate
     return dict(findings=review_findings(native), native=native)
 
 
-def _check_resistor_value_reports(native, reading, project):
+def _value_open_witnesses(before, old_rows, new_rows):
+    """Prove each endpoint against unchanged front copper before comparing the two stock reports."""
+    from . import pcb_label_action as pcb, pcb_route_worker as route
+    message = 'KiCad reported different open connections that could not be tied to the same pads and tracks.'
+    def require(ok):
+        if not ok:
+            raise native_action.SelectionRefusal(message)
+
+    require(0 < len(old_rows) == len(new_rows) <= 64)
+    tree = pcb._tree(before)
+    require(not any(row[0] not in ('footprint','segment','stackup')
+                    and any(len(layer) >= 2 and sexpr.unquote(layer[1]).endswith('.Cu')
+                            for layer in sexpr.children(row, 'layer'))
+                    for row in route._walk(tree)))
+    inventory, ids = route._contacts(tree, dict(net=None, layer='F.Cu'))
+    nets = {obj.net for obj in inventory.values()}
+    require(0 < len(inventory) <= 64 and 0 < len(nets) <= 16
+            and all(name and len(name.encode()) <= 96 and name.isprintable() for name in nets)
+            and all(uid == uid.lower() and uid != '00000000-0000-0000-0000-000000000000' for uid in ids))
+    contacts = {}
+    for net in nets:
+        items, _ = route._contacts(tree, dict(net=net, layer='F.Cu'))
+        contacts.update((uid, item) for uid, item in items.items() if item.net == net)
+    require(all(obj.kind in ('pad','track') and 'F.Cu' in obj.layers and obj.points for obj in contacts.values()))
+    pad_names, surface_pads = {}, set()
+    for fp in sexpr.children(tree, 'footprint'):
+        for pad in sexpr.children(fp, 'pad'):
+            uid = pcb._value(pad, 'uuid')
+            obj = contacts[uid]
+            require(obj.pad_label and sexpr.one(pad, 'remove_unused_layers') in (None,['remove_unused_layers','no']))
+            ref, number = obj.pad_label.split(' pad ')
+            name = f'{number} [{obj.net}] of {ref}'
+            pad_names[uid] = ('PTH pad ' + name) if pad[2] == 'thru_hole' else f'Pad {name} on F.Cu'
+            if pad[2] == 'smd':
+                surface_pads.add(uid)
+    require(len({o.pad_label.casefold() for o in contacts.values() if o.kind == 'pad'}) == len(pad_names))
+    for row in old_rows + new_rows:
+        require(set(row) == {'type','severity','description','items'} and row['type'] == 'unconnected_items'
+                and row['severity'] in ('error','warning') and row['description'] == 'Missing connection between items'
+                and len(row['items']) == 2)
+        first, second = (item['uuid'] for item in row['items'])
+        require(first != second and first in contacts and second in contacts and contacts[first].net == contacts[second].net)
+        for item in row['items']:
+            obj = contacts[item['uuid']]
+            description = pad_names.get(item['uuid'])
+            if obj.kind == 'track':
+                description = route._track_description(obj.net, 'F.Cu', *obj.points)
+            require(description == item['description'] and route._reported_position(item) == obj.points[0])
+
+    aliases = route._retained_airwire_aliases(before, 'F.Cu', old_rows + new_rows, contacts)
+    # Count other copper which could touch the reporting track or the actual pad center,
+    # including objects absent from either report. The full copper graph is also checked in KiCad.
+    for uid, (_, _, pad) in list(aliases.items()):
+        track, terminal = contacts[uid], contacts[pad['uuid']]
+        pads = {key for key, obj in contacts.items() if obj.kind == 'pad'
+                and route._within_track_radius(obj.points[0], track, obj.pad_radius + (track.width + 1)//2)}
+        tracks = {key for key, obj in contacts.items() if obj.kind == 'track'
+                  and route._within_track_radius(terminal.points[0], obj, (obj.width + 1)//2)}
+        if pad['uuid'] not in surface_pads or pads != {pad['uuid']} or tracks != {uid}:
+            del aliases[uid]
+    old = route._airwire_spellings(old_rows, aliases)
+    new = route._airwire_spellings(new_rows, aliases)
+    require(old is not None and new is not None and old.keys() == new.keys() and len(old) == len(old_rows))
+    differences = []
+    for key, first in old.items():
+        if first == new[key]:
+            continue
+        (before_ids, before_raw), = first
+        (after_ids, after_raw), = new[key]
+        if set(before_ids) != set(after_ids):
+            # The key includes both complete normalized endpoints and all original row metadata.
+            # Distinct object identities can match only through a verified direct contact above.
+            differences.append((json.loads(before_raw), json.loads(after_raw)))
+    return differences
+
+
+def _check_resistor_value_reports(native, reading, project, before=None, after=None):
     """Allow only removal of KiCad 10.0.8's specific parity finding on this footprint."""
+    differences = []
     for role in report_roles(native):
         source, candidate = (role[phase]['normalized'] for phase in ('source', 'candidate'))
         # The pinned KiCad formatter actually reports reference and PCB value here. The
@@ -850,8 +927,20 @@ def _check_resistor_value_reports(native, reading, project):
                         warnings=source['warnings'] - (match['severity'] == 'warning'),
                         blocking=source['blocking'] - (match['severity'] == 'error'))
         if candidate != expected:
-            raise native_action.SelectionRefusal('The value change affected another KiCad finding. Review the board and schematic.')
+            from .pcb_label_action import resistor_value_candidate
+            if (candidate != dict(expected, unconnected_items=candidate['unconnected_items'])
+                    or before is None or after is None or role['source'].get('board_sha256') != _digest(before)
+                    or role['candidate'].get('board_sha256') != _digest(after) or resistor_value_candidate(before, reading) != after):
+                raise native_action.SelectionRefusal('The value change affected another KiCad finding. Review the board and schematic.')
+            try:
+                rows = _value_open_witnesses(before, source['unconnected_items'], candidate['unconnected_items'])
+            except (ValueError, KeyError, IndexError, TypeError, ArithmeticError, AttributeError) as error:
+                raise native_action.SelectionRefusal('The value preview could not verify every open connection '
+                    'against the same pads and tracks. Inspect the findings in the PCB Editor.') from error
+            if rows:
+                differences.append(('Stock KiCad' if role is native else 'Stored-outline check', rows))
         _check_policy(candidate, project)
+    return differences
 
 
 def checked_resistor_value(job, files, document, captured, reading, cli, current, evidence_pins):
@@ -864,8 +953,20 @@ def checked_resistor_value(job, files, document, captured, reading, cli, current
     native = observe_pcb_reports(review, {k:v for k,v in files.items() if k != document.name},
                                  document.name, captured, candidate, cli=cli, current=current,
                                  original_project=document.parent)
-    _check_resistor_value_reports(native, reading, _json(files[document.with_suffix('.kicad_pro').name]))
+    changes = _check_resistor_value_reports(native, reading, _json(files[document.with_suffix('.kicad_pro').name]),
+                                            captured, candidate)
     findings = review_findings(native)
+    if changes:
+        lines = ['KiCad named a pad in one report and its directly attached track in the other. '
+                 'The same open connections remain. Track positions below are their starting coordinates.']
+        for role, rows in changes:
+            lines.append(role)
+            for source_row, candidate_row in rows:
+                for label, row in (('Before',source_row),('After',candidate_row)):
+                    items = [f'{item["description"]} · {item["uuid"]} · ({item["pos"]["x"]}, {item["pos"]["y"]}) mm'
+                             for item in row['items']]
+                    lines.append(label + ' · ' + ' ↔ '.join(items))
+        findings['details'] += '\n\n' + '\n'.join(lines)
     if len(findings['details'].encode()) > 24 * 1024:
         raise native_action.SelectionRefusal('The complete PCB findings exceed the pane limit. Review them in KiCad.')
     root = review/'native'
@@ -878,8 +979,8 @@ def checked_resistor_value(job, files, document, captured, reading, cli, current
             evidence_pins[folder/phase/'drc.json'] = (REPORT_LIMIT, pin)
             pins[phase+'_drc_sha256'] = pin
         return pins
-    proof = dict(schema='copperpath.pcb-value-preview/1', source_sha256=_digest(captured),
-                 candidate_sha256=candidate_pin, **reports(native, root), protected_artwork=None)
+    proof = dict(schema='copperpath.pcb-value-preview/2', source_sha256=_digest(captured), candidate_sha256=candidate_pin,
+                 **reports(native, root), protected_artwork=None, verify_physical_partition=bool(changes))
     if 'protected_artwork' in native:
         proof['protected_artwork'] = reports(native['protected_artwork'], root/'protected-artwork')
     current()

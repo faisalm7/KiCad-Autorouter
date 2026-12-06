@@ -1,0 +1,30 @@
+{
+  "applied": false,
+  "edition": "17cf6b3669dc399f899dd8c0d585f4d050566066eb0fd059423094014bc7cb68",
+  "followup": "Prove each alternate track diagnostic lands on a unique retained pad on the same net, then require identical native physical pad groups, all copper attachments and the same four gaps on both detached boards before allowing a review. Preserve and display both raw endpoint descriptions. A matching count alone cannot establish equivalence.",
+  "hosted_calls": 0,
+  "installed_result": "The installed PCB comparison named both values. The first card held the action with F.Fab hidden. Showing that layer exposed Review PCB value. Comparing the two subsequent stock DRC reports held the preview: three of four open rows named different copper objects.",
+  "isolated_native_result": "An earlier detached check retained every other board object and removed exactly the selected value mismatch. Its two missing-connection lists were identical.",
+  "pcb_drc_sha256": {
+    "candidate": "c92f48501eba35ae7bb89c5b62b391f1085e45171830898ff509ca3ae98e4cea",
+    "source": "09fb72405eea991fc5c32c6a820bfc312f4e434a08a8201db91667c907ef5f55"
+  },
+  "reported_opens": {
+    "candidate": 4,
+    "source": 4
+  },
+  "scope": "Installed, local stock Device:R marked 5K1 on the PCB and 4K7 on the saved DS18B20 sheet. Two passive terminals matched VDD and /SIG. Only the saved marking was requested.",
+  "source": "729c329a1bc66a7f1b6b1c341c1c8650e3b80774",
+  "spending_usd": 0,
+  "test_limitation": "The test watcher waited for a result file after the pane had already reported its refusal. Retain this wait in total elapsed time.",
+  "unchanged": {
+    "disabled_Drc_checks": 7,
+    "disabled_Erc_checks": 4,
+    "original_project": true,
+    "remaining_pcb_warnings": 1,
+    "schematic_supply_errors": 2,
+    "segments": 15,
+    "unrelated_unsaved_title": true,
+    "unsent_message": true
+  }
+}

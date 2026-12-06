@@ -587,7 +587,8 @@ inline PCB_FIELD* ResistorValueField( BOARD& board, const PCB_VALUE_CHANGE& chan
         || static_cast<const FOOTPRINT&>( *owner ).GetField( FIELD_T::VALUE ) != field
         || !field->IsValue() || !field->IsMandatory() || !field->IsVisible() || field->GetLayer() != F_Fab
         || field->GetParentGroup() || field->IsLocked() || field->GetEditFlags()
-        || field->GetText() != wxString::FromUTF8( literal ) || owner->GetValue() != field->GetText()
+        || field->GetText() != wxString::FromUTF8( literal ) || field->GetShownText( false ) != wxString::FromUTF8( literal )
+        || owner->GetValue() != field->GetText()
         || owner->GetReference() != wxString::FromUTF8( change.reference )
         || owner->GetFPIDAsString() != wxString::FromUTF8( change.footprint )
         || owner->GetPath().AsString() != wxString::FromUTF8( change.symbolPath ) || owner->GetLayer() != F_Cu
@@ -653,6 +654,15 @@ inline APPLY_RESULT CheckedResistorValue( PCB_EDIT_FRAME& frame, const wxString&
         auto* detached = ResistorValueField( *before, change, change.oldValue );
         if( !detached || !ResistorValueField( *after, change, change.newValue )
             || !SameDetachedPcb( SerializePcb( *before ), checked->before ) ) return APPLY_RESULT::REFUSED;
+        if( checked->verifyValuePartition )
+        {
+            // Two stock DRC runs can choose different contacts on one island. Bind each
+            // original pad and copper member to its physical terminals on both untouched boards.
+            if( !before->BuildConnectivity() || !after->BuildConnectivity()
+                || PhysicalPartition( *before, 64 ) != PhysicalPartition( *after, 64 )
+                || !SameDetachedPcb( SerializePcb( *before ), checked->before )
+                || !SameDetachedPcb( SerializePcb( *after ), checked->after ) ) return APPLY_RESULT::REFUSED;
+        }
         detached->SetText( wxString::FromUTF8( change.newValue ) );
         expected = SerializePcb( *before );
         if( SameDetachedPcb( expected, checked->before ) || !SameDetachedPcb( expected, checked->after )

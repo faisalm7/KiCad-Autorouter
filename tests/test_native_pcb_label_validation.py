@@ -214,6 +214,101 @@ class LabelReports(unittest.TestCase):
         with self.assertRaises(native_action.SelectionRefusal):
             check._check_resistor_value_reports(roles, reading, project)
 
+    def value_contact_case(self):
+        from .test_native_pcb_route_worker import uid
+        from experiments.native_editor_v1.pcb_label_action import resistor_value_candidate
+        board = f'''(kicad_pcb (footprint "Test:R" (layer "F.Cu") (at 1 2) (uuid "{uid(1)}")
+          (property "Reference" "R1") (property "Value" "5K1" (uuid "{uid(2)}"))
+          (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net "VDD") (uuid "{uid(3)}")))
+          (footprint "Test:C" (layer "F.Cu") (at 5 2) (uuid "{uid(4)}") (property "Reference" "C1")
+            (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net "VDD") (uuid "{uid(5)}"))
+            (pad "2" smd rect (at 0 2) (size 0.5 0.5) (layers "F.Cu") (net "GND") (uuid "{uid(6)}")))
+          (segment (start 3 2) (end 5 2) (width 0.25) (layer "F.Cu") (net "VDD") (uuid "{uid(7)}")))'''.encode()
+        read = dict(schema='copperpath.pad-schematic/2', reference='R1', footprint_id=uid(1),
+                    value_correction=dict(field_id=uid(2),library_id='Device:R'), pcb=dict(value='5K1'), schematic=dict(value='4K7'))
+        after = resistor_value_candidate(board, read)
+        def item(n, desc, x):
+            return dict(uuid=uid(n), description=desc, pos=dict(x=x,y=2))
+        left = item(3,'Pad 1 [VDD] of R1 on F.Cu',1)
+        right = item(5,'Pad 1 [VDD] of C1 on F.Cu',5)
+        track = item(7,'Track [VDD] on F.Cu, length 2.0000 mm',3)
+        gap = dict(type='unconnected_items', severity='error', description='Missing connection between items', items=[left,right])
+        mismatch = dict(type='footprint_symbol_mismatch', severity='error', description="Value (R1) doesn't match symbol value (5K1)",
+                        items=[item(1,'Footprint R1',1)])
+        result = {}
+        for role, raw, body in (('source',board,dict(native_report(),schematic_parity=[mismatch],unconnected_items=[gap])),
+                                ('candidate',after,dict(native_report(),unconnected_items=[dict(gap,items=[track,left])]))):
+            report = json.dumps(body).encode()
+            result[role] = dict(board_sha256=check._digest(raw), report_sha256=check._digest(report),
+                                normalized=check._normalized(report,'Board.kicad_pcb'))
+        return read, board, after, result
+
+    def test_value_contact_shows_both_reports_and_requires_native_partition_for_replacements(self):
+        read, board, after, result = self.value_contact_case()
+        files = dict(self.project, **{'Board.kicad_pcb':board})
+        document = self.root/'Board.kicad_pcb'
+        def run(native):
+            with patch.object(check,'observe_pcb_reports',return_value=native):
+                return check.checked_resistor_value(self.job(),files,document,board,read,self.cli,lambda:None,{})
+        data = run(result)
+        proof = data['value_preview']
+        self.assertEqual((proof['schema'],set(proof)),
+                         ('copperpath.pcb-value-preview/2', {'schema','source_sha256','candidate_sha256','protected_artwork',
+                                                          'source_drc_sha256','candidate_drc_sha256','verify_physical_partition'}))
+        self.assertIs(proof['verify_physical_partition'],True)
+        self.assertEqual(proof['candidate_sha256'],check._digest(after))
+        for phrase in ('Before ·', 'After ·', 'Pad 1 [VDD] of C1', 'Track [VDD]', '(3, 2) mm', '(5, 2) mm'):
+            self.assertIn(phrase,data['value_findings']['details'])
+        old = result['source']['normalized']['unconnected_items'][0]
+        for items in (old['items'],old['items'][::-1]):
+            result['candidate']['normalized']['unconnected_items'] = [dict(old,items=items)]
+            self.assertIs(run(result)['value_preview']['verify_physical_partition'], False)
+
+    def test_value_contact_holds_unmatched_objects_rows_and_any_other_board_change(self):
+        from .test_native_pcb_route_worker import uid
+        from experiments.native_editor_v1.pcb_label_action import resistor_value_candidate
+        read, board, after, result = self.value_contact_case()
+        project = json.loads(self.project['Board.kicad_pro'])
+        def held(native, original=board, candidate=after):
+            with self.assertRaisesRegex(native_action.SelectionRefusal,'KiCad finding|open connection'):
+                check._check_resistor_value_reports(native,read,project,original,candidate)
+        for replacement in (dict(pos=dict(x=5,y=2)), dict(uuid=uid(40)), dict(uuid=uid(6)),
+                            dict(description='Track [GND] on F.Cu, length 2.0000 mm')):
+            bad = copy.deepcopy(result)
+            bad['candidate']['normalized']['unconnected_items'][0]['items'][0].update(replacement)
+            held(bad)
+        for change in (dict(severity='warning'),dict(description='A different open'),dict(comment='changed')):
+            bad = copy.deepcopy(result)
+            bad['candidate']['normalized']['unconnected_items'][0].update(change)
+            held(bad)
+        for phase in ('source','candidate'):
+            bad = copy.deepcopy(result)
+            bad[phase]['board_sha256'] = '0'*64
+            held(bad)
+        bad = copy.deepcopy(result)
+        for phase in ('source','candidate'):
+            rows = bad[phase]['normalized']['unconnected_items']
+            rows.append(copy.deepcopy(rows[0]))
+        held(bad)
+        bad = copy.deepcopy(result)
+        for phase in ('source','candidate'):
+            for item in bad[phase]['normalized']['unconnected_items'][0]['items']:
+                if item['uuid'] == uid(3):
+                    item['description'] = 'Pad 2 [VDD] of R1 on F.Cu'
+        held(bad)
+        changed = after.replace(b'(width 0.25)',b'(width 0.26)')
+        bad = copy.deepcopy(result)
+        bad['candidate']['board_sha256'] = check._digest(changed)
+        held(bad, candidate=changed)
+        # Another actual conductor crossing the pad center makes its representative ambiguous.
+        for addition in (f'(segment (start 5 1) (end 5 3) (width .25) (layer "F.Cu") (net "VDD") (uuid "{uid(9)}"))',
+                         f'(gr_rect (start 4 1) (end 6 3) (layer "F.Cu") (uuid "{uid(9)}"))'):
+            original = board[:-1] + addition.encode() + b')'
+            candidate = resistor_value_candidate(original,read)
+            bad = copy.deepcopy(result)
+            bad['source']['board_sha256'],bad['candidate']['board_sha256'] = map(check._digest, (original,candidate))
+            held(bad, original, candidate)
+
     def test_equal_object_bound_findings_library_inputs_process_and_source_files(self):
         self.reports['candidate']['date'] = '2026-11-29T12:00:01'
         self.reports['candidate']['violations'].reverse()
