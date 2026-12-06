@@ -1,0 +1,44 @@
+{
+  "actions": "Open PCB, fit drawing, enter a pending note, hold and choose the pad, compare, open saved schematic, review the native sheet, choose whole drawing and return to PCB. Automated GUI operator. No manual design edits.",
+  "edition": "2fcea7f103876b0d9724659ff963e4f0bdca7cf8d5f916d9a865d5d3d238ed23",
+  "identity": "On U1.9 the registered library, stock unit and terminal census, placed UUIDs and both physical snapshots agree. Only one footprint claims these gates. The verified physical anchor remains U1B and the owning pin is on U1C.",
+  "limits": "Fixture work only. No assembly approval, ERC, PCB change, model call or human usability measurement.",
+  "negative_controls": "Offline package tests held shared, duplicate, missing and changed terminals, a competing owner and a stale or substituted target. Earlier installed U1.9 refusal remains recorded.",
+  "new_model_requests": 0,
+  "observed": {
+    "direct": {
+      "draft_unchanged": true,
+      "first_render": "134ee365c1d3267e2c7e41a03ed423852e5b55696eeb5e320410382c0431db30",
+      "footprint_anchor": "/00000000-0000-0000-0000-00003ebf7dad",
+      "gate": "00000000-0000-0000-0000-00003ebf7dad",
+      "native_message": "Located U1B (unit 2) on the saved root sheet.",
+      "open_gate_to_readback_seconds": 4.24,
+      "operator_zoom": "303a5620bcb4f01f4a0fc0b8e65928bfb35ea6510207fe71c94e511ef3847a6e",
+      "pad": "6",
+      "reading": "copperpath.project-pad-schematic/1",
+      "source_unchanged": true,
+      "stock_check_seconds": 2.52,
+      "unit": 2,
+      "whole_launch_to_return_seconds": 18.514
+    },
+    "sibling": {
+      "draft_unchanged": true,
+      "first_render": "c31541efcb1557717ccecb2a785a23378fb3dc8a94510a2468a6e16ccf628cba",
+      "footprint_anchor": "/00000000-0000-0000-0000-00003ebf7dad",
+      "gate": "00000000-0000-0000-0000-00003ebf7db3",
+      "native_message": "Located U1C (unit 3) on the saved root sheet.",
+      "open_gate_to_readback_seconds": 4.441,
+      "operator_zoom": "a3fb1b9c7afc0da3fb793d1d39e523c2ddb5ef735b2f3dbf83a6362d05f6a8bc",
+      "pad": "9",
+      "reading": "copperpath.project-pad-schematic/2",
+      "source_unchanged": true,
+      "stock_check_seconds": 2.641,
+      "unit": 3,
+      "whole_launch_to_return_seconds": 19.751
+    }
+  },
+  "source": "31c68fc9882e62b7cc6a3c9512b735172730df9a",
+  "spend_usd": 0,
+  "task": "Identify the owning gate on a previously studied Sonde package from a checked physical pin.",
+  "visual_qualification": "Failed for both initial frames. The native right pane identified the correct gates and KiCad opened the read-only root, but the first captured drawings still showed the entire page at Z 0.75. The source viewport assertion did not establish legibility after startup."
+}
