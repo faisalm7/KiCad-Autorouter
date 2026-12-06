@@ -1,5 +1,7 @@
 # Current state
 
+**Review a copper pour before manufacturing.** On the four-layer practice board the normal editor held output while the front return zone was empty. Native Fill All Zones, Undo and Redo preserved all nine tracks, both vias and the original zone boundary. The separately saved 19-file package reproduced the reviewed 444-vertex contour. Three silkscreen warnings remain. [Installed recovery and independent check](evidence/native-reviewed-zone-delivery-001.json)
+
 **Locate the editable project.** After **File → Save a Copy…**, **Show saved project in Finder** selected the new sensor project. Escape kept the editor and draft in place. The power-pin disclosure now opens directly onto the physical GND and VDD members. [Installed save and review](evidence/native-saved-project-reveal-001.json)
 
 **Delivered the repaired four-layer board drawings.** The normal PCB Editor saved 19 files. Independent readback found the 2 mm back-layer repair, eight retained front tracks, both through vias and all four plated holes. The operator saw three inherited silkscreen warnings. The installed checker rejected all four altered rounded-pad drawings. [Delivery and timings](evidence/native-back-via-manufacturing-delivery-001.json)

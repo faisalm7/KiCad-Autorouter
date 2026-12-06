@@ -1,0 +1,150 @@
+{
+  "task": "Review a new exercise-only front return pour on the previously studied four-layer indicator in the normal PCB Editor.",
+  "source": {
+    "IndicatorPractice.kicad_pcb": "fbacabe82375bb1ea3d8522e689046e188af81b81111b2a22f391c69c0bf0ce2",
+    "IndicatorPractice.kicad_pro": "2bac22ac6983c3037d41c23686882bd5f13a906f5a58bc088a7ba044f543b4dc",
+    "IndicatorPractice.kicad_sch": "db457c610a89bdeb9e1db40da5a2437d4b39d6700552c6b25d97365ea742336d"
+  },
+  "edition": "d5e505538b30831c7713220fcbc68b511e50da364fa031e8be053a04aea511ee",
+  "board_scope": "Fixed indicator design with one declared F.Cu /RETURN zone, unchanged nine tracks, two original through vias, six pads and original rule files.",
+  "initial_hold": "F.Cu plot contains an additional copper fill contour compared with the captured PCB. On a separate project copy, choose Fill All Zones in PCB Editor. Inspect F.Cu, save the reviewed copy, then run Outputs from that copy.",
+  "history": {
+    "connected_contours": 1,
+    "empty_stock_capture_sha256": "b6ee68c5d9656fc67757d02e6a1b86e5bbc6341cf865e4140a51712e87ea3161",
+    "explicit_island_removal_default": true,
+    "history_saved": {
+      "filled-copy": "f0fe8cfd04215deb6e1e7972b8ad1c3df42bb223419c76f35ed723027f2f43dc",
+      "redo-copy": "f0fe8cfd04215deb6e1e7972b8ad1c3df42bb223419c76f35ed723027f2f43dc",
+      "undo-copy": "dd103ebff7032a74883ee91df69ec1e653ae968356ed9edc1ac69e27a5f550bd"
+    },
+    "normalized_nonfill_and_undo_equal": true,
+    "passed": true,
+    "source_sha256": "fbacabe82375bb1ea3d8522e689046e188af81b81111b2a22f391c69c0bf0ce2",
+    "tracks": 9,
+    "vias": 2
+  },
+  "readback": {
+    "findings": {
+      "additional": [],
+      "drc_disabled": [
+        {
+          "description": "Track endpoint not centered on via",
+          "key": "track_not_centered_on_via"
+        },
+        {
+          "description": "Tuning profile track geometries",
+          "key": "tuning_profile_track_geometries"
+        }
+      ],
+      "erc_disabled": [
+        {
+          "description": "Global label only appears once in the schematic",
+          "key": "single_global_label"
+        },
+        {
+          "description": "Four connection points are joined together",
+          "key": "four_way_junction"
+        },
+        {
+          "description": "SPICE model issue",
+          "key": "simulation_model_issue"
+        },
+        {
+          "description": "Assigned footprint doesn't match footprint filters",
+          "key": "footprint_filter"
+        }
+      ],
+      "inherited": 3
+    },
+    "members": {
+      "BOM.csv": "340a8bb74a255acccee6e83ebc3ee481b994096153995aafaee9a01a54f69215",
+      "DRC.json": "5bddcf70b9a9f6b7ccf633b4facb2f47b99efc7e25e3454e696cac996dac6f12",
+      "ERC.json": "615d5b7499c86ee15e339e32a0a2c414396bbdd4cbd12948e75866744295fdb7",
+      "IndicatorPractice-B_Cu.gbr": "614b0eb0d8c1e96cc9345fa450b7baeb7889cbf056e45c19f9afc878ca197441",
+      "IndicatorPractice-B_Mask.gbr": "378f900231a0cbdf4bc375ebeb728e19cb2effc1de718ea76c9ab79c918d9422",
+      "IndicatorPractice-B_Paste.gbr": "863297a70dabd523a6070560066a4fd0460c6962b6096a1e36424de51159e7d8",
+      "IndicatorPractice-B_Silkscreen.gbr": "07ad4fc14db1a70a0740ac3e9af99967addfca7abf2111df6d4387e895e4d7f9",
+      "IndicatorPractice-Edge_Cuts.gbr": "518621b4595f9bb3f2cdb085f8ad1fc3e4f43e12c7406d857647780e7cdbe673",
+      "IndicatorPractice-F_Cu.gbr": "a132c5057f4b5d0a5b2f99c7e715f95e450b2fd519946afeca199250dd442183",
+      "IndicatorPractice-F_Mask.gbr": "e6d45f8f247e3a10e0c89fbb6bbe2b0757b0c36bd3b341dedac64676dbcdb260",
+      "IndicatorPractice-F_Paste.gbr": "bbae8754a2acd2cc9ce2cefd2f10de6d725c7730f522d46b6a39481232ecf8b0",
+      "IndicatorPractice-F_Silkscreen.gbr": "4682e10a051176c40faf3e5068fe5f681ceae3b70d9eebb70148fb752e816b00",
+      "IndicatorPractice-In1_Cu.gbr": "ac19ea067ab647b1e9277243b5ff0ad93642a4df99c3a6a06173c769581e1cf0",
+      "IndicatorPractice-In2_Cu.gbr": "c766e74170856b51e0a9ab734082702ad27ea49ad1385148ac35e0e2cadc552f",
+      "IndicatorPractice-NPTH.drl": "020c282a86334e1327771b66657f8e73ff83e0d0f8ff14ea21af10fcfb7a255b",
+      "IndicatorPractice-PTH.drl": "1ef841616567f2d9a67b67b9a307bf55bf7a374979a934077e91ffd9d6b59fa2",
+      "IndicatorPractice-job.gbrjob": "0bb4044922bde6dc4f3038d0cfd524ba3005b79ab89bb60c23a65b5c7c295012",
+      "Review.txt": "1e960bdaa1c463fe6fa7a6eff2aff0c9a4d2e0a421ea361fd69a3695fe8965d1",
+      "Verification.json": "7d702c17e1cb690a169af16add9900aa92b0298f2bae12f5452c28f90f0bc36b"
+    },
+    "passed": true,
+    "receipt": "2ad6725b279efd79e32decb347a19de4f69d36a66de4f79c06bcd0e3570df7ed",
+    "regions": [
+      {
+        "coordinates_sha256": "aaf408760e76959b4ee9f80b725b29f7e5a3778813a0af944ce0e55c9b342ea3",
+        "count": 1,
+        "layer": "F.Cu",
+        "net": "/RETURN",
+        "vertices": 444
+      }
+    ],
+    "registration": {
+      "B.Cu": {
+        "flashes": 4,
+        "pads_with_component_only": 0,
+        "pads_with_pin": 2,
+        "traces": 1,
+        "vias": 2
+      },
+      "F.Cu": {
+        "flashes": 8,
+        "pads_with_component_only": 0,
+        "pads_with_pin": 6,
+        "traces": 8,
+        "vias": 2
+      },
+      "In1.Cu": {
+        "flashes": 4,
+        "pads_with_component_only": 2,
+        "pads_with_pin": 0,
+        "traces": 0,
+        "vias": 2
+      },
+      "In2.Cu": {
+        "flashes": 4,
+        "pads_with_component_only": 2,
+        "pads_with_pin": 0,
+        "traces": 0,
+        "vias": 2
+      },
+      "NPTH": 0,
+      "PTH": 4
+    },
+    "reviewed_copy_sha256": "f0fe8cfd04215deb6e1e7972b8ad1c3df42bb223419c76f35ed723027f2f43dc",
+    "snapshot_sha256": "cf6a5275be2173c61679886a11123f6b5e91fa974c881669f3ec08ad30f76405"
+  },
+  "actions": [
+    "Open PCB",
+    "Choose Outputs and read the hold",
+    "Choose Edit \u2192 Fill All Zones and inspect front copper",
+    "Save an editable project copy",
+    "Open the reviewed copy",
+    "Choose Outputs and inspect findings",
+    "Approve Save reviewed files and choose folder"
+  ],
+  "verification_only_actions": [
+    "Save the first filled copy, use native Undo, save that state separately, use native Redo and compare the copies."
+  ],
+  "timing_seconds": {
+    "launch_to_published": 207.328,
+    "held_check": 8.015,
+    "native_fill_to_undo_available": 1.694,
+    "review_after_refill": 7.989,
+    "resource_hold_before_final_review": 67.319
+  },
+  "operator": "Software test of normal controls. The operator explicitly refilled the PCB. No manual edits to track, component, rule or zone geometry. Total time includes Undo verification, separate saves, window changes and resource holds.",
+  "remaining_friction": "After the refill, the old pane still offered Edit request. The operator had to identify the previous review and choose Outputs again.",
+  "limitations": "Single ordinary connected straight-contour zone. Thermal/electrical adequacy, arbitrary islands and curves, dense multilayer planes, physical fabrication and independent human review remain open.",
+  "model_requests": 0,
+  "model_cost_usd": 0
+}
