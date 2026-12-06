@@ -1,0 +1,122 @@
+{
+  "connected_board": {
+    "draft_preserved": true,
+    "guidance": "KiCad connectivity found 0 open connections across 3 named nets. Choose Outputs\u2026 to review fabrication files.",
+    "manually_removed_one_return_track_in_disposable_editor": true,
+    "named_nets": 3,
+    "native_undo_command": "Undo Delete",
+    "open_connections": 0,
+    "reopened_connections": 1,
+    "reopened_net": "/RETURN",
+    "restored_open_connections": 0,
+    "seconds_to_visible_guidance": 0.209,
+    "worker_jobs": 0
+  },
+  "edition": "9110db35838f8015b6a692486c54cd40eb16a423c8566aa53cf7332bf92069b2",
+  "evidence_type": "Installed PCB editor operated through its normal controls using window-scoped Accessibility. Times measure software operation on this Mac. Human usability was not measured.",
+  "limits": [
+    "The exercise neither qualifies new vias or inner-layer routing nor broadens native routing to planes, impedance or differential pairs.",
+    "Native routing, Undo/Redo and 19-file delivery were demonstrated on the preceding edition with the unchanged route engine."
+  ],
+  "manual_design_corrections": 0,
+  "model_requests": 0,
+  "new_model_cost_usd": 0,
+  "observer_limitations": [
+    "The scope dialog was a different macOS window layer. The observer recovered the same Cancel and preview without restarting the engine. This prevents a reliable visual preview latency measurement.",
+    "The selected trace exposes Net details and Auto-route. The scripted forward-delete key left it selected. Using KiCad\u2019s enabled Edit > Delete performed the intended edit."
+  ],
+  "operator_actions": {
+    "checked_preview": [
+      "Auto-route",
+      "Review the named net and choose the board scope",
+      "OK",
+      "Inspect the proposed copper and findings",
+      "Discard"
+    ],
+    "connected": [
+      "Auto-route",
+      "Read the Outputs guidance"
+    ],
+    "edit_recovery": [
+      "Select the return track",
+      "Edit > Delete",
+      "Auto-route",
+      "Cancel",
+      "Edit > Undo Delete",
+      "Auto-route"
+    ],
+    "scope_cancel": [
+      "Auto-route",
+      "Cancel"
+    ]
+  },
+  "pending_board": {
+    "cancel_preserved_draft": true,
+    "jobs_after_cancel": 0,
+    "preview": {
+      "button_to_first_visible_result_seconds": null,
+      "button_to_persisted_result_seconds": 9.862,
+      "checked_result_sha256": "397615da737b5f952fa7aa5c178ee30366e6a8b30f33015cc53f77fa95919356",
+      "consent": "Discarded the checked preview. No live copper changed in this walkthrough.",
+      "disabled_erc_checks": 4,
+      "disabled_pcb_checks": 2,
+      "disabled_rules_basis": "The unchanged project settings and native 014 independent check.",
+      "from_open": 1,
+      "inherited_board_warnings": 3,
+      "layer": "F.Cu",
+      "nets": [
+        "/RETURN"
+      ],
+      "new_segments": 3,
+      "retained_through_vias": 2,
+      "retained_tracks": 6,
+      "to_open": 0
+    },
+    "scope_before_worker": [
+      "KiCad connectivity found 1 open connection on 1 net.",
+      "/RETURN   \u00b7   1",
+      "Board and net routing add F.Cu tracks and preserve existing copper.",
+      "Remaining connections on the board"
+    ],
+    "selected_pad_options": [
+      "Remaining connections on the board",
+      "Remaining connections on the selected net",
+      "One gap on the selected net, using the active copper layer"
+    ]
+  },
+  "prior_qualification": "native-protected-stack-route-001.json",
+  "product": "Ordinary Copperpath.app on Apple silicon, KiCad 10.0.8",
+  "resource_policy": "One engineering worker, the existing resource gates and deadlines.",
+  "schema": "copperpath.installed-walkthrough/1",
+  "screen_sha256": {
+    "connected.png": "a399cf6aa69c5fba25ff54f025ea4ede420b5c1e031d4350ad713dcfa4b383af",
+    "review.png": "4c068aa8e3a4a42da1f2daabc7dbce502ece09ac765b7c24e6860246b3d9253c",
+    "scope-modal.png": "cd4595d7a1610595d2c726bb18b50ec6fb86b36fc1f087b60162f480eee6daf6",
+    "selected-via.png": "abbe1bebd6251243de0c58118791d08177613989978727f8d99347f093159f68"
+  },
+  "source": "815e7b579ea5250c63955e168b460225aa07b13f",
+  "source_boards": {
+    "open": {
+      "IndicatorPractice.kicad_pcb": "9d9f3697752921db22bf5aba29151ef101e65c7a6729187cce7e2918e36db2ca",
+      "IndicatorPractice.kicad_pro": "2bac22ac6983c3037d41c23686882bd5f13a906f5a58bc088a7ba044f543b4dc",
+      "IndicatorPractice.kicad_sch": "db457c610a89bdeb9e1db40da5a2437d4b39d6700552c6b25d97365ea742336d"
+    },
+    "routed": {
+      "IndicatorPractice.kicad_pcb": "c24d02e13c65080a04d05c471dcab2651d592a1c82487632fb596a579753bf2f",
+      "IndicatorPractice.kicad_pro": "2bac22ac6983c3037d41c23686882bd5f13a906f5a58bc088a7ba044f543b4dc",
+      "IndicatorPractice.kicad_sch": "db457c610a89bdeb9e1db40da5a2437d4b39d6700552c6b25d97365ea742336d"
+    }
+  },
+  "source_files_preserved": true,
+  "subject": "Route-scope review and inspection of existing through vias on the owned four-layer indicator",
+  "via": {
+    "cleared": true,
+    "displayed": [
+      "Through via \u00b7 /VIN+",
+      "X 26 mm Y 24 mm F.Cu \u2192 B.Cu \u00b7 0.8 mm land \u00b7 0.4 mm drill"
+    ],
+    "jobs": 0,
+    "selected_gap_action": false,
+    "selection_seconds": 0.992
+  }
+}

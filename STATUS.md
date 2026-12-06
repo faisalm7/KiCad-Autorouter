@@ -1,5 +1,7 @@
 # Current state
 
+**See the routing scope before starting.** The normal editor named the one unconnected net on the four-layer indicator. Cancelling preserved the draft and started no worker. The checked preview showed three proposed front tracks and the eight retained copper items. On the connected copy the pane directed the operator to Outputs in 0.21 seconds. Deleting a return track reopened that net and native Undo restored zero opens. [Installed walkthrough](evidence/native-route-scope-001.json)
+
 **Close a gap on a board with existing inner copper.** The normal PCB editor closed the four-layer indicator’s one open connection with three new front tracks. The six existing tracks, both through vias and an unrelated title edit survived approval, Undo and Redo. Copper and holes in the 19 delivered files matched the editable board. Launch through delivery took 42.10 seconds, including the recovery checks. Three inherited PCB warnings remained visible. [Installed walkthrough and independent readback](evidence/native-protected-stack-route-001.json)
 
 **Find the part that blocks export.** The installed PCB pane framed U1 and U2 on the unchanged Sonde board, beside the two different footprint assignments. A changed LED pin led to D1 on the owned indicator. Editing its source library withdrew that location. The supported indicator saved 17 files in 15.68 seconds with six pads, seven tracks and three BOM entries independently checked. [Installed walkthrough and source checks](evidence/native-fabrication-component-locations-001.json)

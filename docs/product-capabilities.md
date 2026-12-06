@@ -15,6 +15,8 @@ The primary workspace is the right pane in Copperpath’s native KiCad schematic
 
 **Route around existing multilayer copper.** On a four-layer practice PCB the native pane closed the remaining front-layer connection while retaining two through vias and their inner-layer link. Independent checks matched the resulting physical connectivity, copper artwork and drill hits. Generated tracks stay on F.Cu. Vias with special padstacks require a different routing path. [Installed multilayer preservation](../evidence/native-protected-stack-route-001.json)
 
+The ordinary Auto-route chooser shows which nets remain open before starting work. Selecting a protected through via shows its net, layer span and physical dimensions beside the board. A fully connected board leads directly to output review. [Installed scope and recovery](../evidence/native-route-scope-001.json)
+
 ## Foundation decisions
 
 On a fabrication refusal, an engineer can navigate directly to a verified physical component and see its differing schematic and PCB assignments. The Sonde board exercised this with U1 and U2. Multi-unit package verification remains necessary before manufacturing approval. [Installed component navigation](../evidence/native-fabrication-component-locations-001.json)

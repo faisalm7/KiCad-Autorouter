@@ -32,7 +32,9 @@ The ordinary PCB pane locates the exact physical component in a supported fabric
 
 The four-layer indicator closed its return connection in the normal PCB editor. The remaining tracks, both through vias and the inner connection survived approval, Undo, Redo and independent fabrication readback. [Installed routing and delivery](evidence/native-protected-stack-route-001.json)
 
-**Current work.** Show the actual open nets before Auto-route starts, make a connected board lead naturally to output review, and preserve the selected-net and single-gap options. Qualify Cancel, the resulting copper preview, and the no-work case in the installed editor. Then address the next ordinary-board routing limitation. A direct handoff to the separately installed Freerouting workspace needs a verified receiving launcher and a compatible separately saved project.
+The installed Auto-route chooser now names the open nets and their connection counts before starting work. Cancelling or discarding kept the draft. Native Undo restored the zero-open guidance after a deliberate track removal. [Scope and via inspection](evidence/native-route-scope-001.json)
+
+**Current work.** Carry a freshly saved flat project directly into the optional Freerouting workspace. The two pinned KiCad versions agreed on the owned practice board’s six pins, original warnings and disabled checks. Require the exact saved copy, a verified receiving application, ordinary routing approval and independent export readback. Keep a missing receiver or a changed copy recoverable. The native editor must stay open with its unrelated edits. [Compatibility check](evidence/native-saved-router-compatibility-001.json)
 
 ## Native Auto-place, Auto-route and conversation
 

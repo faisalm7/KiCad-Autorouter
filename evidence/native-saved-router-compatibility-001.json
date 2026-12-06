@@ -1,0 +1,36 @@
+{
+  "input": "Owned completed four-layer indicator, 20260206 PCB and 20260306 flat sheet",
+  "input_digests": {
+    "IndicatorPractice.kicad_pcb": "c24d02e13c65080a04d05c471dcab2651d592a1c82487632fb596a579753bf2f",
+    "IndicatorPractice.kicad_pro": "2bac22ac6983c3037d41c23686882bd5f13a906f5a58bc088a7ba044f543b4dc",
+    "IndicatorPractice.kicad_sch": "db457c610a89bdeb9e1db40da5a2437d4b39d6700552c6b25d97365ea742336d"
+  },
+  "limits": "One owned flat practice board. Freerouting did not execute and no receiver was launched in this check.",
+  "matched": [
+    "component values, library and footprint identities",
+    "net terminals and pin electrical types",
+    "all three warning types, severities and affected UUIDs",
+    "disabled checks"
+  ],
+  "nets": [
+    "/LED_A",
+    "/RETURN",
+    "/VIN+"
+  ],
+  "opens": 0,
+  "parity": 0,
+  "parts": [
+    "D1",
+    "J1",
+    "R1"
+  ],
+  "pins": 6,
+  "retained_warnings": 3,
+  "roles": [
+    "Stock KiCad SCH netlist export",
+    "Stock PCB DRC with refill and schematic parity on identical separate inputs"
+  ],
+  "task": "Read one native 10.0.8 editable output with the pinned 10.0.7 validator used by the saved-project routing workspace",
+  "tool_sha256": "0b9d96dbdac9517e7d85833f926fee07a563549ffe2c55670147bff3f562d01f",
+  "unchanged": true
+}

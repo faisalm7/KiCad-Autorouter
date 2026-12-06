@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Inspect the current physical routing demand.** Auto-route displays board-wide, selected-net and single-gap choices when eligible. The installed PCB pane also displayed the selected via’s net, span, land and drill. A zero-open board started no worker. Native Edit → Delete and Undo changed the next scope accordingly. Each checked proposal still needs explicit application. [Scope, cancellation and native edit evidence](evidence/native-route-scope-001.json)
+
 **Respect existing multilayer connections during routing.** The installed front-layer router used KiCad’s physical pad groups, retained two full-stack vias and a connected inner track, and closed only the approved return net. The final readback checked all four layers and plated holes. A via with removable annuli was refused before dispatch. Generating vias and routing onto inner layers remain unqualified. [Preservation and refusal evidence](evidence/native-protected-stack-route-001.json)
 
 **Make a blocked export actionable.** On the unchanged Sonde board the normal editor framed each verified physical package and named the differing schematic and PCB footprint assignments. Navigation kept its original library and editor bindings. Editing a library retired the location. A supported delivery also verified the library URI in the native netlist. Multi-unit manufacturing remains open. [Installed controls](evidence/native-fabrication-component-locations-001.json)
