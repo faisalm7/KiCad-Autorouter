@@ -21,6 +21,8 @@ On a net with several gaps, selecting a pad can identify one connection unambigu
 
 An incomplete fabrication review can frame the two actual pads of a reported open connection. Stock reports sometimes name a track at one end; those rows remain available in the findings. A design edit retires the old location. [Installed board navigation](../evidence/native-incomplete-board-gap-navigation-001.json)
 
+For a pad-to-pad finding with exactly one eligible start, the PCB pane can select that pad and activate front copper. The first supply repair on the saved sensor stopped at the check of the remaining connections. Its working copy retained the original copper. [Installed selection](../evidence/native-reported-pad-routing-001.json)
+
 The PCB editor can hand a freshly saved project to the optional local Freerouting workspace through Finder. On the two-layer development example one approved net was completed with four new front-layer tracks. The original editor stayed open. The receiver needs its own pinned tools on this Mac. It delivers a separate editable project. [Installed handoff and independent readback](../evidence/native-saved-router-handoff-001.json)
 
 ## Foundation decisions

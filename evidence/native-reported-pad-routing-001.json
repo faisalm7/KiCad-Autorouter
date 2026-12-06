@@ -1,0 +1,87 @@
+{
+  "controls": {
+    "native_assertions": 73,
+    "native_tests": 6,
+    "regression_log": "07fc5a8308990031f126a3caa09a4e97d8495e037db4b3cbffba7be10b285374",
+    "stock_candidate_drc_sha256": "99a7ffe11476eac7f40c3f576ab4ce26973b9dad03913878fe6bd4f28183fa3e",
+    "stock_source_drc_sha256": "377017f9392672f5d1da456f5df08a75d9989fd3ed2fb635444ee0fc1830df44",
+    "worker_request_sha256": "4c24d719d9dd7eca4da80622f411652ccecef4e46a25bbfd5989bc0213f421b2"
+  },
+  "limitations": [
+    "Only a uniquely identifiable, selectable front pad is offered. Ambiguous and track-ended findings still require manual inspection.",
+    "The detached candidate was never approved or delivered. No new evidence of route completion or manufacturing readiness follows from this trial."
+  ],
+  "modules": {
+    "eeschema": "61fc5dc344612392c2095bfaa1828f85bfad5eebdbdb0f2a43d18d03a0518dc2",
+    "pcbnew": "62b39dd432fd6bb4ca50b8c057004095f8cb80cb70144f8eff8ce03fb3ed1e10"
+  },
+  "normal_mac_edition": "128e96b14fd5a14028c829d91fbcedee261a24163a1f80306fb3f18b0b767dbf",
+  "observed": {
+    "draft_retained": true,
+    "extra_engineering_jobs_for_selection": 0,
+    "layer_after": "F.Cu",
+    "layer_before": "F.Silkscreen",
+    "native_control_verified": true,
+    "prior_review_retired_after_edit": "Select J1 pad 1 on F.Cu",
+    "reported_pair": "VDD \u00b7 J1 pad 1 \u2194 R1 pad 1",
+    "selected_context": [
+      "J1 \u00b7 selected pad \u00b7 VDD"
+    ],
+    "selection_action": "Select J1 pad 1 on F.Cu",
+    "stale_layer_switched": false,
+    "stale_selection_changed": false
+  },
+  "outcome": {
+    "applied_segments": 0,
+    "detached_candidate_opens": 3,
+    "disabled_pcb_checks": 7,
+    "explanation": "The remaining VDD finding named two pads on the source, then a retained and a newly proposed track on the candidate. A surviving GND finding also named an existing track in place of its pad. The reporting checker could authenticate one changed endpoint per row.",
+    "recovery": "The operator used Save working copy. Independent structural comparison retained all 15 tracks, every other design object, and the unrelated page title. All four original gaps remain in this separate working file.",
+    "requested_operation": "One gap on the selected net",
+    "saved_working_board_sha256": "95d3b551ef8b10f8cd59b878ef8265c01a9cf32f040d69871b21b3240c826287",
+    "source_opens": 4,
+    "source_preserved": true,
+    "state": "refused_before_preview",
+    "stock_warning": "silk_edge_clearance",
+    "visible": "Copperpath could not verify that exactly the selected gap closed. KiCad reported different remaining endpoints. You can save the copper already on your board."
+  },
+  "prior": "native-incomplete-board-gap-navigation-001.json",
+  "scope": "Previously studied MIT DS18B20 working board. One declared selected-gap attempt from a still-incomplete board. The source already had 15 tracks.",
+  "source": "348e4aa0cbd19d29d3c713466e9c472f40882f1b",
+  "stock_kicad": "10.0.8",
+  "task": "Find J1 pad 1 and R1 pad 1 on VDD and route only their reported gap.",
+  "time": {
+    "actions_through_separate_save": [
+      "View \u2192 Zoom to All Objects",
+      "Enter request or refine setting",
+      "Outputs\u2026",
+      "Show VDD gap",
+      "Show VDD gap",
+      "File \u2192 Page Settings...",
+      "Enter request or refine setting",
+      "OK",
+      "Outputs\u2026",
+      "Show VDD gap",
+      "Select J1 pad 1 on F.Cu",
+      "Auto-route\u2026",
+      "One gap on the selected net",
+      "OK",
+      "Save working copy\u2026",
+      "Choose separate destination",
+      "Save",
+      "Done"
+    ],
+    "engineering_wait_for_route_seconds": 5.7,
+    "first_outputs_worker_seconds": 4.15,
+    "fresh_outputs_worker_seconds": 3.45,
+    "launch_to_result_seconds": 101.52,
+    "launch_to_saved_working_copy_seconds": 200.01,
+    "manual_copper_corrections": 0,
+    "model_calls": 0,
+    "model_cost_usd": 0,
+    "number_of_actions_through_save": 18,
+    "save_seconds": 4.1,
+    "timing_scope": "Full observed wall time includes QA pauses and observation of a custom bitmap toolbar layer. macOS Accessibility signalled a button error even though its modal had opened. The operator did not repeat either dispatch."
+  },
+  "unchanged_installed_worker_files": 47
+}

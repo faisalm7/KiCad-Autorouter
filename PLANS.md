@@ -44,7 +44,9 @@ The native sensor editor closed the selected U1.1–C1.2 ground connection, name
 
 The incomplete sensor’s **Outputs…** review now names and frames verified pad pairs. Its four open connections and the inherited warning remained visible. An intervening edit retired the old location. [Installed readback](evidence/native-incomplete-board-gap-navigation-001.json)
 
-**Current work.** Go from a displayed airwire to a useful engineering action. On the saved sensor the VDD finding frames J1 pad 1 and R1 pad 1, but the operator still has to activate front copper and pick the right pad. Qualify an explicit pad-selection action tied to that exact live connection. Use the ordinary single-gap route, native Undo/Redo and separate saved readback. Keep all fifteen existing tracks, unrelated nets and the original findings. If routing refuses, preserve the outcome. Then take the next unblocked item from the design-to-delivery capability map.
+The installed board now offers **Select J1 pad 1 on F.Cu** for its uniquely identified open connection. A changed board cancelled the action. The declared route stopped before preview because two stock descriptions changed in one remaining row. A separate working copy retained the unrelated title and all 15 existing tracks. [Installed selection and routing refusal](evidence/native-reported-pad-routing-001.json)
+
+**Current work.** Compare both endpoints of the retained VDD refusal against KiCad’s real physical contacts. Require a unique pair, unchanged geometry and exact connectivity for all nets. Once the held bytes pass the existing native proof, qualify one new normal-editor attempt under the same limits and independently read the saved result. Then connect selected PCB pads to checked saved-schematic facts in the conversation.
 
 ## Native Auto-place, Auto-route and conversation
 
