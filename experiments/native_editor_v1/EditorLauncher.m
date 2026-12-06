@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #import <Cocoa/Cocoa.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#include <sys/stat.h>
+
+static BOOL IsRegularDesignFile(NSURL *url)
+{
+    if (!url.isFileURL) return NO;
+    struct stat info;
+    const char *path = url.fileSystemRepresentation;
+    return path && lstat(path, &info) == 0 && S_ISREG(info.st_mode) && info.st_nlink == 1;
+}
 
 @interface EditorLauncher : NSObject <NSApplicationDelegate>
 @property(nonatomic, strong) NSTask *session;
@@ -94,6 +103,40 @@
     return NO;
 }
 
+- (void)openInteractiveDesign:(NSURL *)document
+{
+    if (self.session) {
+        [self showBusyNotice];
+        return;
+    }
+    NSString *projectName = document.lastPathComponent;
+    if ([document.pathExtension isEqualToString:@"kicad_pro"] &&
+        [projectName rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location == NSNotFound &&
+        IsRegularDesignFile(document)) {
+        NSURL *base = document.URLByDeletingPathExtension;
+        NSURL *board = [base URLByAppendingPathExtension:@"kicad_pcb"];
+        NSURL *sheet = [base URLByAppendingPathExtension:@"kicad_sch"];
+        if (IsRegularDesignFile(board) && IsRegularDesignFile(sheet)) {
+            NSAlert *editors = [NSAlert new];
+            editors.alertStyle = NSAlertStyleInformational;
+            editors.messageText = @"Choose an editor for this project";
+            editors.informativeText = [NSString stringWithFormat:
+                @"Open the PCB for “%@” or a separate working copy of “%@”.", projectName, sheet.lastPathComponent];
+            [editors addButtonWithTitle:@"Open PCB"].keyEquivalent = @"\r";
+            [editors addButtonWithTitle:@"Open schematic"];
+            [editors addButtonWithTitle:@"Cancel"].keyEquivalent = @"\033";
+            NSModalResponse choice = [editors runModal];
+            if (choice == NSAlertFirstButtonReturn) document = board;
+            else if (choice == NSAlertSecondButtonReturn) document = sheet;
+            else {
+                [NSApp terminate:nil];
+                return;
+            }
+        }
+    }
+    [self launch:document blankSheet:NO];
+}
+
 - (void)applicationDidFinishLaunching:(NSNotification *)note
 {
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -111,12 +154,12 @@
         if (choice == NSAlertFirstButtonReturn) {
             NSOpenPanel *panel = [NSOpenPanel openPanel];
             panel.title = @"Choose a KiCad design";
-            panel.message = @"A project with a PCB opens the board. A schematic-only project opens its root sheet in a separate working copy. You can also choose the PCB or schematic file directly.";
+            panel.message = @"Choose a project, PCB or schematic. If the project has both designs, you can choose which one to open.";
             panel.prompt = @"Open project";
             panel.canChooseDirectories = NO;
             panel.allowsMultipleSelection = NO;
             panel.allowedContentTypes = @[[UTType typeWithFilenameExtension:@"kicad_pro"],[UTType typeWithFilenameExtension:@"kicad_pcb"],[UTType typeWithFilenameExtension:@"kicad_sch"]];
-            if ([panel runModal] == NSModalResponseOK) [self launch:panel.URL blankSheet:NO];
+            if ([panel runModal] == NSModalResponseOK) [self openInteractiveDesign:panel.URL];
             else [NSApp terminate:nil];
         } else if (choice == NSAlertSecondButtonReturn) {
             [self launch:nil blankSheet:YES];
