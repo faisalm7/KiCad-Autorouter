@@ -119,10 +119,28 @@ using GAPS = std::multiset<GAP>;
 struct COPPER_PARTITION
 {
     PAD_GROUPS pads;
-    // The pad terminals reached from each actual pad or track, including protected traces.
+    // Also bind protected tracks and through vias to the pads they actually reach.
     std::map<std::string, std::vector<std::string>> terminals;
     int opens = 0;
 };
+
+inline bool OrdinaryThroughVia( const PCB_VIA& via )
+{
+    const auto& stack = via.Padstack();
+    const auto& drill = stack.Drill();
+    const auto land = stack.Size( F_Cu );
+    return via.GetViaType() == VIATYPE::THROUGH && drill.start == F_Cu && drill.end == B_Cu
+           && stack.Mode() == PADSTACK::MODE::NORMAL
+           && stack.UnconnectedLayerMode() == UNCONNECTED_LAYER_MODE::KEEP_ALL
+           && stack.Shape( F_Cu ) == PAD_SHAPE::CIRCLE && stack.Offset( F_Cu ) == VECTOR2I()
+           && land.x == land.y && drill.shape == PAD_DRILL_SHAPE::CIRCLE
+           && drill.size.x > 0 && drill.size.x == drill.size.y && drill.size.x < land.x
+           && via.GetDrillValue() == drill.size.x && !via.GetTeardropsEnabled()
+           && stack.SecondaryDrill() == PADSTACK::DRILL_PROPS{}
+           && stack.TertiaryDrill() == PADSTACK::DRILL_PROPS{}
+           && stack.FrontPostMachining() == PADSTACK::POST_MACHINING_PROPS{}
+           && stack.BackPostMachining() == PADSTACK::POST_MACHINING_PROPS{};
+}
 
 inline COPPER_PARTITION PhysicalPartition( BOARD& board, size_t maximum )
 {
@@ -141,14 +159,24 @@ inline COPPER_PARTITION PhysicalPartition( BOARD& board, size_t maximum )
                  && item->GetNet() && !item->GetNetname().empty()
                  && board.FindNet( item->GetNetCode() ) == item->GetNet()
                  && objects.emplace( item->m_Uuid.AsStdString(), item ).second,
-                 "Each pad and protected track needs a unique identity and a named electrical net." );
+                 "Each pad, track and via needs a unique identity and a named net." );
     };
     for( PAD* pad : pads )
         registerItem( pad );
     for( PCB_TRACK* track : board.Tracks() )
     {
-        Require( track && track->Type() == PCB_TRACE_T,
-                 "This Auto-route operation supports existing straight tracks. Use the saved-project workflow for vias and arcs." );
+        if( track && track->Type() == PCB_VIA_T )
+        {
+            Require( OrdinaryThroughVia( *static_cast<const PCB_VIA*>( track ) ),
+                     "This via needs an ordinary circular land on every copper layer and one through drill. "
+                     "Review its padstack and drill in KiCad before routing." );
+        }
+        else
+        {
+            Require( track && track->Type() == PCB_TRACE_T && IsCopperLayer( track->GetLayer() )
+                     && board.GetEnabledLayers().test( track->GetLayer() ),
+                     "Auto-route supports straight tracks on enabled copper layers. Review other copper in KiCad." );
+        }
         registerItem( track );
     }
 
@@ -165,7 +193,7 @@ inline COPPER_PARTITION PhysicalPartition( BOARD& board, size_t maximum )
             Require( item && item->GetNet() == pad->GetNet(), "KiCad found copper joining different named nets." );
             const auto id = item->m_Uuid.AsStdString();
             Require( objects.contains( id ) && objects.at( id ) == item,
-                     "KiCad found a copper contact outside the supported pad and track objects." );
+                     "KiCad found a copper contact outside the verified pads, tracks and vias." );
             members.insert( id );
             if( item->Type() == PCB_PAD_T )
                 terminals.insert( id );

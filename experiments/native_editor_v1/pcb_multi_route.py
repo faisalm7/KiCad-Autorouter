@@ -16,7 +16,7 @@ import re
 import time
 
 from autorouter import native_action, netclass, sexpr as sx
-from experiments.native_editor_v1 import pcb_route_worker as route
+from experiments.native_editor_v1 import fabrication_readback, pcb_route_worker as route
 from experiments.native_editor_v1 import pcb_label_validation as validation
 
 OPERATION = native_action.PCB_AUTO_ROUTE
@@ -91,17 +91,104 @@ class Obstacle:
     ends: tuple = ()
 
 
+def _retained_copper_stack(board, tracks, vias):
+    """Bind retained multilayer copper to KiCad 10's enabled physical layer IDs."""
+    if not vias and all(route.pcb._value(track, 'layer') == 'F.Cu' for track in tracks):
+        return frozenset({'F.Cu'})
+    try:
+        copper, _ = fabrication_readback._layers(board)
+        table = sx.one(board, 'layers')
+        expected_ids = ['0', *(str(2 * i) for i in range(2, len(copper))), '2']
+        if (sx.one(board, 'version') != ['version', '20260206']
+                or [row[0] for row in table[1:1 + len(copper)]] != expected_ids
+                or any(not all(isinstance(atom, str) for atom in row) for row in table[1:])
+                or any(str(int(row[0])) != row[0] or int(row[0]) not in range(1, 128, 2)
+                       for row in table[1 + len(copper):])):
+            raise ValueError('unexpected physical layer identity')
+        stackup = sx.one(sx.one(board, 'setup', []), 'stackup')
+        if stackup is not None:
+            physical = []
+            for layer in sx.children(stackup, 'layer'):
+                name = sx.unquote(layer[1])
+                kind = route.pcb._value(layer, 'type')
+                if name.endswith('.Cu') or kind == 'copper':
+                    if kind != 'copper':
+                        raise ValueError('unexpected stackup material')
+                    physical.append(name)
+            if physical != copper:
+                raise ValueError('stackup and enabled copper layers differ')
+    except (ValueError, IndexError, TypeError, AttributeError) as error:
+        raise REFUSE('Auto-route needs a verified enabled copper layer table matching the physical PCB stack.') from error
+    return frozenset(copper)
+
+
+def _through_via(via):
+    """Read only uniform, full-span vias with an explicit round land and bore."""
+    allowed = {'at', 'size', 'drill', 'layers', 'net', 'uuid', 'locked', 'remove_unused_layers', 'free'}
+    if (any(not isinstance(field, list) or not field or type(field[0]) is not str or field[0] not in allowed
+            for field in via[1:])
+            or sx.one(via, 'layers') != ['layers', '"F.Cu"', '"B.Cu"']
+            or sx.one(via, 'locked') not in (None, ['locked', 'yes'], ['locked', 'no'])
+            or sx.one(via, 'free') not in (None, ['free', 'no'])
+            or sx.one(via, 'remove_unused_layers') not in (None, ['remove_unused_layers', 'no'])
+            or len(sx.one(via, 'at', [])) != 3):
+        raise REFUSE('Auto-route supports ordinary full-stack through vias. Review this via type, span or override in KiCad.')
+    center = route._xy(sx.one(via, 'at'))
+    size, bore = (sx.one(via, key, []) for key in ('size', 'drill'))
+    if len(size) != 2 or len(bore) != 2:
+        raise REFUSE('Each retained via needs an explicit round copper land and drill.')
+    diameter, drill = route._nm(size[1]), route._nm(bore[1])
+    if not 0 < drill < diameter:
+        raise REFUSE('Each retained via needs an explicit positive round drill smaller than its copper land.')
+    return center, diameter, drill
+
+
+def _straight_track(track, layers):
+    layer = route.pcb._value(track, 'layer')
+    start, end = (sx.one(track, key, []) for key in ('start', 'end'))
+    if layer not in layers or sx.one(track, 'layers') is not None or len(start) != 3 or len(end) != 3:
+        raise REFUSE('Each retained straight track needs a single enabled copper layer and two endpoints.')
+    a, b = route._xy(start), route._xy(end)
+    width = route._nm(route.pcb._value(track, 'width'))
+    if a == b or width <= 0:
+        raise REFUSE('Each retained straight track needs distinct endpoints and a positive width.')
+    return layer, a, b, width
+
+
+def _check_saved_routes(raw):
+    """Check original records independently of any normalization by KiCad's loader."""
+    board = route.pcb._tree(raw)
+    tracks, vias = sx.children(board, 'segment'), sx.children(board, 'via')
+    layers = _retained_copper_stack(board, tracks, vias)
+    if layers == {'F.Cu'}:
+        return
+    codes = route._net_codes(board)
+    identities = Counter(sx.unquote(row[1]) for row in route._walk(board)
+                         if len(row) == 2 and row[0] == 'uuid' and type(row[1]) is str)
+    for item in [*tracks, *vias]:
+        uid = route.pcb._value(item, 'uuid')
+        if (not validation.UUID.fullmatch(uid) or uid == '00000000-0000-0000-0000-000000000000'
+                or identities[uid] != 1 or not route._net_assignment(item, codes)[0]):
+            raise REFUSE('Each original protected track and via needs a unique identity and a named net.')
+        if item[0] == 'via':
+            _through_via(item)
+        else:
+            _straight_track(item, layers)
+
+
 def _geometry(board, project, ctx):
     objects, ids = route._contacts(board, {'layer': 'F.Cu', 'net': None})
-    if len(objects) > MAX_OBJECTS or any(o.kind not in ('track', 'pad') for o in objects.values()):
-        raise REFUSE('This bounded router supports straight retained tracks and centered pads. Review other copper in KiCad.')
-    if any(uid not in ids or not obj.net for uid, obj in objects.items()):
-        raise REFUSE('Each pad and retained track needs a named net and a unique object identity.')
+    if len(objects) > MAX_OBJECTS or any(o.kind not in ('track', 'via', 'pad') for o in objects.values()):
+        raise REFUSE('Auto-route supports retained straight tracks, ordinary through vias and centered pads within its routing limit.')
+    if any(uid not in ids or uid == '00000000-0000-0000-0000-000000000000' or not obj.net for uid, obj in objects.items()):
+        raise REFUSE('Each pad, track and via needs a named net and a unique object identity.')
     width = max(ctx['width_iu'], ctx['min_width_iu'])
     half = (width + 1) // 2
     gap = max(ctx['clearance_iu'], ctx['min_clearance_iu'])
     rules = project['board']['design_settings']['rules']
-    bounds = route._corridor_bounds(board, 'F.Cu', rules, half)
+    tracks, vias = sx.children(board, 'segment'), sx.children(board, 'via')
+    layers = _retained_copper_stack(board, tracks, vias)
+    bounds = route._corridor_bounds(board, 'F.Cu', rules, half, retained_vias=vias)
     if not bounds or bounds[0] >= bounds[2] or bounds[1] >= bounds[3]:
         raise REFUSE('Auto-route needs a rectangular closed board outline and supported front-layer obstacles.')
     hole = netclass._millimetres_to_nm(rules['min_hole_clearance'], allow_zero=True)
@@ -109,22 +196,30 @@ def _geometry(board, project, ctx):
     for fp in sx.children(board, 'footprint'):
         for pad in sx.children(fp, 'pad'):
             uid = route.pcb._value(pad, 'uuid')
-            layers = {sx.unquote(x) for x in sx.one(pad, 'layers', [])[1:]}
+            pad_layers = {sx.unquote(x) for x in sx.one(pad, 'layers', [])[1:]}
             box = route._pad_obstacle(fp, pad, half, gap, hole)
-            if box is None or not layers.intersection({'F.Cu', '*.Cu', 'F&B.Cu'}):
+            if box is None or not pad_layers.intersection({'F.Cu', '*.Cu', 'F&B.Cu'}):
                 raise REFUSE('Auto-route needs centered front or through-hole pads with known dimensions and clearance.')
             center = route._pad_position(fp, pad)
             objects[uid] = replace(objects[uid], points=(center,), layers=frozenset({'F.Cu'}))
             obstacles.append(Obstacle(box, uid, objects[uid].net))
-    for track in sx.children(board, 'segment'):
+    for via in vias:
+        uid = route.pcb._value(via, 'uuid')
+        center, diameter, drill = _through_via(via)
+        radius = half + max((diameter + 1) // 2 + gap, (drill + 1) // 2 + hole)
+        objects[uid] = replace(objects[uid], points=(center,), layers=layers)
+        # A via stays a wall even on the requested net. Only pad groups supply route endpoints.
+        obstacles.append(Obstacle(route._box(center, center, radius), uid, objects[uid].net))
+    for track in tracks:
         uid = route.pcb._value(track, 'uuid')
-        a, b = [route._xy(sx.one(track, k)) for k in ('start', 'end')]
-        old_width = route._nm(route.pcb._value(track, 'width'))
-        if route.pcb._value(track, 'layer') != 'F.Cu' or old_width <= 0 or a == b or not objects[uid].net:
-            raise REFUSE('Auto-route needs every retained trace on front copper with a named net and a positive width.')
-        objects[uid] = replace(objects[uid], points=(a, b), width=old_width, layers=frozenset({'F.Cu'}))
-        obstacles.append(Obstacle(route._box(a, b, half + gap + (old_width + 1) // 2), uid, objects[uid].net, (a, b)))
-    if ctx['scope'] == 'selected_net' and any(uid not in objects or objects[uid].net != ctx['nets'][0] for uid in ctx['selection']):
+        layer, a, b, old_width = _straight_track(track, layers)
+        objects[uid] = replace(objects[uid], points=(a, b), width=old_width, layers=frozenset({layer}))
+        if layer == 'F.Cu':
+            obstacles.append(Obstacle(route._box(a, b, half + gap + (old_width + 1) // 2), uid, objects[uid].net, (a, b)))
+    if any(not obj.points for obj in objects.values()):
+        raise REFUSE('Some retained copper is outside the supported board tracks, through vias and footprint pads.')
+    if ctx['scope'] == 'selected_net' and any(uid not in objects or objects[uid].kind not in ('pad', 'track')
+            or objects[uid].net != ctx['nets'][0] for uid in ctx['selection']):
         raise REFUSE('Select pads or tracks on one net before requesting a selected-net route.')
     groups = _groups(ctx['pad_groups'], objects)
     if any(obj.net not in groups for obj in objects.values()) or any(net not in groups for net in ctx['nets']):
@@ -343,6 +438,8 @@ def _candidate(before, objects, segments):
     atoms = {o.net: o.net_atom for o in objects.values() if o.net}
     added = []
     for s in segments:
+        if s['layer'] != 'F.Cu':
+            raise REFUSE('Auto-route can add straight segments only on F.Cu.')
         added.append(['segment', ['start', *map(route._mm, s['start'])], ['end', *map(route._mm, s['end'])],
                       ['width', route._mm(s['width'])], ['layer', '"F.Cu"'], ['net', atoms[s['net']]],
                       ['uuid', '"'+s['uuid']+'"']])
@@ -366,6 +463,7 @@ def _verify_reports(source, after, project, original, groups, objects, including
 def check_route(job, project_files, board_name, captured, saved_pcb, request, *, cli, current):
     from experiments.native_editor_v1 import footprint_transfer as transfer, schematic_check_worker as sch
     ctx = _context(project_files, board_name, captured, saved_pcb, request)
+    _check_saved_routes(saved_pcb)
     board = route._standard_board(captured)
     before = (sx.dump(board)+'\n').encode()
     project = validation._json(project_files[Path(board_name).with_suffix('.kicad_pro').name])
@@ -410,7 +508,10 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     if start - remaining != len(joins) or fresh() is False:
         raise REFUSE('The routing result changed or could not be verified. Inspect the board again.')
     counts, sheet = sch.describe_erc(erc)
-    protected = sum(o.kind=='track' for o in objects.values())
+    tracks = sum(o.kind == 'track' for o in objects.values())
+    vias = sum(o.kind == 'via' for o in objects.values())
+    retained = (f'{tracks} existing tracks and {vias} through vias stay in place.' if vias
+                else f'{tracks} existing tracks stay in place.')
     selected = ctx['nets'] or list(groups)
     scope_complete = not any(len(groups[n]) > 1 for n in selected)
     status = 'This preview would close every requested gap.' if scope_complete else 'Partial preview for a separate working copy.'
@@ -419,14 +520,14 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     warning_word = 'warning' if findings['warnings'] == 1 else 'warnings'
     findings['summary'] = (f'{status} The board would go from {start} open connections to {remaining}. '
                            f'{len(segments)} new front-layer segments on {", ".join(finished)}. '
-                           f'{protected} existing tracks stay in place. '
+                           f'{retained} '
                            f'{findings["warnings"]} inherited PCB {warning_word}. Saved schematic: {sheet["summary"]}.')
     findings['details'] = ('Requested routing: '+(', '.join(ctx['nets']) or 'all missing connections')
                            +'\nChanged nets: '+', '.join(finished)
                            +'\nNo new vias. Existing copper, footprint positions and design rules are preserved.'
                            +'\n\nBoard check\n'+findings['details']
                            +'\n\nElectrical checks on the saved schematic\n'+sheet['details'])
-    plan = dict(segments=segments, nets=finished, pad_groups=groups, protected_routes=protected,
+    plan = dict(segments=segments, nets=finished, pad_groups=groups, protected_routes=tracks + vias,
                 source_opens=start, remaining_opens=remaining, complete=remaining == 0, scope_complete=scope_complete,
                 source_net_opens={n: len(parts) - 1 for n, parts in original.items()},
                 remaining_net_opens={n: len(parts) - 1 for n, parts in groups.items()},

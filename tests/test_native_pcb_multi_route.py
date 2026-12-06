@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 from autorouter import sexpr
 from experiments.native_editor_v1 import pcb_multi_route as batch
@@ -52,6 +54,124 @@ class CombinedRouteTest(unittest.TestCase):
 
     def geometry(self, ctx=None):
         return batch._geometry(self.board, self.project, self.ctx if ctx is None else ctx)
+
+    def add_through_vias(self, track_layer='In1.Cu'):
+        self.board.append(sexpr.parse('(layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (6 "In2.Cu" signal)'
+                                     ' (2 "B.Cu" signal) (25 "Edge.Cuts" user))'))
+        self.board.append(sexpr.parse('(setup (stackup (layer "F.Cu" (type "copper"))'
+                                     ' (layer "In1.Cu" (type "copper")) (layer "In2.Cu" (type "copper"))'
+                                     ' (layer "B.Cu" (type "copper"))))'))
+        sexpr.one(sexpr.one(self.board, 'segment'), 'layer')[1] = f'"{track_layer}"'
+        for i, y in [(8, 1), (9, 4)]:
+            self.board.append(sexpr.parse(f'(via (at 5 {y}) (size 0.800001) (drill 0.400001)'
+                                         f' (layers "F.Cu" "B.Cu") (locked yes) (net "Keep") (uuid "{uid(i)}"))'))
+
+    def test_retained_inner_or_back_track_stays_on_its_layer_and_vias_protect_the_front(self):
+        for layer in ('In1.Cu', 'B.Cu'):
+            with self.subTest(layer=layer):
+                self.setUp()
+                self.add_through_vias(layer)
+                ctx = dict(self.ctx, scope='selected_net', nets=['A'], selection=[uid(1)])
+                geo = self.geometry(ctx)
+                objects, obstacles = geo[0], {ob.uid: ob for ob in geo[3]}
+                self.assertEqual(objects[uid(7)].layers, {layer})
+                self.assertNotIn(uid(7), obstacles)
+                self.assertEqual(objects[uid(8)].layers, {'F.Cu', 'In1.Cu', 'In2.Cu', 'B.Cu'})
+                self.assertEqual(obstacles[uid(8)].box, (4_299_999, 299_999, 5_700_001, 1_700_001))
+                segments, joins, _, _, _ = batch._solve(geo, ctx, lambda: True)
+                self.assertEqual(joins, [('A', uid(1), uid(2))])
+                self.assertEqual([(s['start'], s['end'], s['layer']) for s in segments],
+                                 [([2_000_000, 2_000_000], [9_000_000, 2_000_000], 'F.Cu')])
+                raw = sexpr.dump(self.board).encode()
+                batch._check_saved_routes(raw)
+                candidate = batch.route.pcb._tree(batch._candidate(raw, objects, segments))
+                self.assertEqual(candidate[:-1], self.board)
+                self.assertEqual(candidate[-1][0], 'segment')
+                with self.assertRaisesRegex(batch.REFUSE, 'F.Cu'):
+                    batch._candidate(raw, objects, [dict(segments[0], layer=layer)])
+
+                self.project['board']['design_settings']['rules']['min_hole_clearance'] = 1.25
+                geo = self.geometry(ctx)
+                via = next(ob for ob in geo[3] if ob.uid == uid(8))
+                self.assertEqual(via.box, (3_449_999, -550_001, 6_550_001, 2_550_001))
+                routed, _, _, _, _ = batch._solve(geo, ctx, lambda: True)
+                self.assertGreater(len(routed), 1)
+                self.assertFalse(any(batch.route._touches_box(s['start'], s['end'], via.box) for s in routed))
+
+    def test_via_can_witness_an_open_but_cannot_be_selected_or_used_as_a_join(self):
+        self.add_through_vias()
+        via = sexpr.parse(f'(via (at 2 2) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net "A") (uuid "{uid(10)}"))')
+        self.board.append(via)
+        ctx = dict(self.ctx, scope='selected_net', nets=['A'], selection=[uid(1)])
+        geo = self.geometry(ctx)
+        proof = finding(10, 2, {**self.positions, 10: (2, 2)})
+        report = dict(self.source, unconnected_items=[proof, self.b])
+        self.assertEqual(batch._report(report, geo[2], geo[0])[0], dict(net='A', items=proof['items']))
+        with self.assertRaisesRegex(batch.REFUSE, 'could not complete'):
+            batch._solve(geo, ctx, lambda: True)
+        with self.assertRaisesRegex(batch.REFUSE, 'Select pads or tracks'):
+            self.geometry(dict(ctx, selection=[uid(10)]))
+        self.geometry(dict(ctx, nets=['Keep'], selection=[uid(7)]))
+        with self.assertRaisesRegex(batch.REFUSE, 'via'):
+            batch.route._contacts(self.board, {'layer': 'F.Cu', 'net': 'A'})
+        rules = self.project['board']['design_settings']['rules']
+        self.assertIsNone(batch.route._corridor_bounds(self.board, 'F.Cu', rules, 100_000))
+
+    def test_refuses_unsupported_via_records_and_unverified_layer_stacks(self):
+        self.add_through_vias()
+        for special in ('blind', 'buried', 'micro', '(padstack (mode front_inner_back))',
+                        '(remove_unused_layers yes)', '(keep_end_layers yes)', '(start_end_only yes)',
+                        '(zone_layer_connections "F.Cu")', '(backdrill (size 0.6))', '(tertiary_drill (size 0.6))',
+                        '(front_post_machining counterbore)', '(tenting (front yes))', '(free yes)', '(unknown 1)'):
+            board = deepcopy(self.board)
+            sexpr.children(board, 'via')[0].extend(sexpr.parse('(' + special + ')'))
+            with self.subTest(special=special), self.assertRaisesRegex(batch.REFUSE, 'through vias'):
+                batch._geometry(board, self.project, self.ctx)
+        for field in (['layers', '"F.Cu"', '"In1.Cu"'], ['layers', '"B.Cu"', '"F.Cu"'],
+                      ['layers', '"F.Cu"', '"In1.Cu"', '"B.Cu"'], ['drill', '0'], ['drill', '1'],
+                      ['drill', '0.3', '0.4'], ['at', '5', '1', '45']):
+            board = deepcopy(self.board)
+            sexpr.one(sexpr.children(board, 'via')[0], field[0])[:] = field
+            with self.subTest(field=field), self.assertRaises(batch.REFUSE):
+                batch._geometry(board, self.project, self.ctx)
+        for change in ('missing_table', 'swapped_id', 'swapped_stack', 'disabled_track'):
+            board = deepcopy(self.board)
+            if change == 'missing_table':
+                board.remove(sexpr.one(board, 'layers'))
+            elif change == 'swapped_id':
+                sexpr.one(board, 'layers')[2][0] = '8'
+            elif change == 'swapped_stack':
+                stack = sexpr.one(sexpr.one(board, 'setup'), 'stackup')
+                stack[2], stack[3] = stack[3], stack[2]
+            else:
+                sexpr.one(sexpr.one(board, 'segment'), 'layer')[1] = '"In3.Cu"'
+            with self.subTest(change=change), self.assertRaises(batch.REFUSE):
+                batch._geometry(board, self.project, self.ctx)
+
+    def test_saved_only_partial_via_span_and_absent_drill_refuse_before_any_native_job(self):
+        self.add_through_vias()
+        capture = deepcopy(self.board)
+        for fp in sexpr.children(capture, 'footprint'):
+            fp[2:2] = [sexpr.one(capture, h) for h in ('version', 'generator', 'generator_version')]
+        live = sexpr.dump(capture).encode()
+        self.assertEqual(batch.route._standard_board(live), self.board)
+        for change in ('truncated_span', 'omitted_drill'):
+            saved = deepcopy(self.board)
+            via = sexpr.children(saved, 'via')[0]
+            if change == 'truncated_span':
+                sexpr.one(via, 'layers')[2] = '"In2.Cu"'
+            else:
+                via.remove(sexpr.one(via, 'drill'))
+            raw = sexpr.dump(saved).encode()
+            name = 'Board.kicad_pcb'
+            files = {'Board.kicad_pro': batch.validation._canonical(self.project).encode()}
+            ctx = dict(self.ctx, revision_sha256=batch.validation._digest(live),
+                       saved_sha256={k: batch.validation._digest(v) for k, v in {**files, name: raw}.items()})
+            request = dict(schema='copperpath.editor-request/1', request=batch.COMMANDS['all_missing'], context=ctx)
+            with self.subTest(change=change), patch('experiments.native_editor_v1.footprint_transfer.read_parts',
+                                                    side_effect=AssertionError('unexpected engineering job')), \
+                    self.assertRaisesRegex(batch.REFUSE, 'through vias|explicit round'):
+                batch.check_route(Path('/unused'), files, name, live, raw, request, cli=None, current=lambda: True)
 
     def test_multiple_nets_one_additive_candidate_avoids_protected_route(self):
         geo = self.geometry()
