@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+A saved sheet with no board can create a private first PCB. Save it separately and open it directly in Copperpath. The new board reads the footprint assignments and asks for mechanical inputs before running placement. [Installed first-board handoff](../evidence/native-first-board-open-001.json)
+
 An ordinary PCB session can open its separately saved editable copy directly from the save confirmation. Each window has its own conversation and Undo history. [Installed handoff](../evidence/native-saved-pcb-editor-001.json)
 
 The primary workspace is the right pane in Copperpath’s native KiCad schematic and PCB editors. The working edition on this Apple silicon Mac uses KiCad 10.0.8. The separate-project workflow remains available. This map distinguishes what an operator has done in an installed editor from engineering work that still needs qualification.

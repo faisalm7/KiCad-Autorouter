@@ -2,6 +2,8 @@
 
 ## Current delivery milestone
 
+The first-board save and direct open are verified in the normal app. Keep the earlier load refusal. Next, make the first-use mechanical guidance easier to act on without guessing dimensions or fixed positions. [Installed first-board handoff](evidence/native-first-board-open-001.json)
+
 A first PCB was saved from the unchanged practice schematic. Its second editor was refused at CPU load 9.35 (limit 8). Keep the refused attempt, verify the corrected recovery message and open the copy under fresh admission. [Recorded hold](evidence/native-first-board-copy-held-001.json)
 
 The reopened board now identifies itself as **Saved PCB**, keeps the original conversation in its first window and directs users to **Outputs…** for a pre-fabrication check. Both native windows were checked at 1160 × 720. [Installed pane](evidence/native-saved-copy-guidance-001.json)

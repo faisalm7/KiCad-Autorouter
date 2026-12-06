@@ -20,6 +20,8 @@ A routed PCB can also recover a missing symbol link. For a stock-library footpri
 
 ## Make a first PCB from the reviewed indicator
 
+You can pause before placement. Choose **File → Save a Copy…**, save to a separate folder, then choose **Open saved PCB in Copperpath**. In the new window, **Auto-place…** lists the footprints from the saved sheet. Supply the board dimensions and anchors before previewing placement. If opening is held for resources, open the saved PCB later with **Copperpath → Choose a design…**. [Installed first-board handoff](../evidence/native-first-board-open-001.json)
+
 1. In Schematic Editor, choose **Save project copy…** for the approved indicator, pick a folder, then choose **Continue to PCB**. The PCB Editor opens with the schematic conversation, electrical limits and draft beside the board.
 2. Choose **Auto-place…**. Enter the board outline, fixed connector anchor, allowed region, rotations and clearance for this exercise. Choose **Preview placement** to see where the footprints would go. **Next layout** shows another eligible arrangement. **Show layout** returns to the proposed footprints after panning.
 3. Choose **Apply footprints** when the placement is right. Choose **Auto-route…** and select which open connections to finish. The canvas previews the proposed copper. **Show findings** lists remaining connections, warnings and disabled checks.

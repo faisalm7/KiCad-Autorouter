@@ -1,0 +1,46 @@
+{
+  "edition": "2492488831a2e9dc80c9c1ce07f062a5da4caa08e10a01d2ce7b4346f8988740",
+  "source": "de0c72e5229c3de5b3f0d4b12c05559ec0249b24",
+  "scope": "Normal installed native Copperpath.app, owned IndicatorPractice sheet with no sibling board, on Apple silicon with KiCad 10.0.8.",
+  "result": "Start PCB created a private empty board. The operator saved it separately and opened it in a new PCB window. Auto-place listed D1, J1 and R1 and prompted for the missing board origin before starting a job.",
+  "actions": [
+    "Open the saved sheet and enter an unsent draft.",
+    "Choose Start PCB.",
+    "File → Save a Copy…, choose the destination and save.",
+    "Choose Open saved PCB in Copperpath after admission.",
+    "Open Auto-place…, try a preview without dimensions, then cancel."
+  ],
+  "elapsed_seconds": {
+    "launch_to_dismiss_placement": 53.31,
+    "first_board_open": 2.73,
+    "save_to_open_click_including_resource_hold": 38.25,
+    "saved_copy_open": 3.39
+  },
+  "visible": {
+    "components": [
+      "D1",
+      "J1",
+      "R1"
+    ],
+    "missing_input_guidance": [
+      "Enter Board Origin X (mm) with up to six decimal places."
+    ],
+    "no_engineering_jobs": true
+  },
+  "preserved": {
+    "saved_bytes_and_members_intact": true,
+    "source_bytes_and_members_intact": true
+  },
+  "separate_draft": true,
+  "saved_board": "7829957e7338e332a94dc7033609c47f00a6f41b9c34c8ad4c085579b7a6338f",
+  "engineering_jobs": 0,
+  "manual_board_corrections": 0,
+  "model_calls": 0,
+  "cost_usd": 0,
+  "original_refusal": "native-first-board-copy-held-001.json",
+  "limits": [
+    "The exercise ends at placement entry. Earlier placement and routing results retain their own scope.",
+    "A first PCB can open one separate project directly. Open its saved schematic through the ordinary design chooser.",
+    "The recovery wording was checked in the receiver with a controlled resource refusal. The earlier installed load refusal remains recorded."
+  ]
+}
