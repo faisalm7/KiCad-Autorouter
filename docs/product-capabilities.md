@@ -35,6 +35,8 @@ For a checked project-library pin, PCB Editor can open the exact linked gate on 
 
 A selected stock resistor can now take the reviewed schematic Value through a checked native edit. The installed sensor trial preserved every PCB object, both terminals, the open connections, and an intervening title edit through Undo, Redo and separate save. The operator decides whether the schematic value is appropriate. [Installed marking correction](../evidence/native-checked-resistor-value-delivery-001.json)
 
+On the corrected sensor, the native output check framed three pad pairs and one pad-to-track finding from a single stock report. The earlier report’s alternate /SIG track was verified in replay. Location is available without a new worker or an editing decision. Unverified endpoints remain in the detailed report. [Installed read-only copper navigation](../evidence/native-pad-track-gap-navigation-001.json)
+
 ## Foundation decisions
 
 On a fabrication refusal, an engineer can navigate directly to a verified physical component and see its differing schematic and PCB assignments. The Sonde board exercised this with U1 and U2. Multi-unit package verification remains necessary before manufacturing approval. [Installed component navigation](../evidence/native-fabrication-component-locations-001.json)

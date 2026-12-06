@@ -28,6 +28,8 @@ The ordinary editor completed the sensor value transaction, including cancellati
 
 On reopening that separate project, the board check held fabrication for four opens. Two VDD pad pairs could be framed. The /SIG and GND pad-to-track rows could only be read as text. Qualify read-only canvas locations for those reported objects with exact IDs, board geometry and net checks; keep editing authority with the existing routing workflow. [Saved project inspection](evidence/native-corrected-sensor-output-hold-001.json)
 
+The normal PCB Editor now frames all four stock open rows on the corrected sensor through one review. The full straight track stays visible, a stale result loses navigation and manufacturing remains held. [Verified navigation](evidence/native-pad-track-gap-navigation-001.json) The remaining routing question is how to repair a selected pad-to-copper gap when the report identifies a track. The existing route worker refused both retained track rows because KiCad reported no unique dangling end. A future repair must independently propose a legal join to a verified copper group, retain the original constraints and pass fresh connectivity and clearance checks. Ordinary KiCad routing remains available.
+
 The following were the original acceptance steps for the completed indicator and MIDI trials. Their outcomes are recorded below.
 
 1. Carry the existing routed indicator through **Outputs…** in the normal PCB editor. Require stock DRC, refill, parity and ERC, read the Gerber job, drawings, holes and BOM, then save a freshly checked output folder. Demonstrate cancellation, intervening edits and changed-output refusal. Measure actions, waits, warnings and corrections in the installed pane.

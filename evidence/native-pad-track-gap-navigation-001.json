@@ -1,0 +1,59 @@
+{
+  "behaviour": "Viewport framing only. The stage checks the saved capture and current revision. Pad and whole track locations do not authorize selecting a route start, moving copper or manufacturing. Original files verified.",
+  "board_sha256": "d9318e1df5b371bd43cfd38a05d3080543a21df49ff2f628f915719d21867e1c",
+  "checks_disabled": 7,
+  "edition": "67fe43c325506c5b6cfa7102cd8315289cd959f9881690355cb76f7dba48736c",
+  "extra_workers_during_navigation": 0,
+  "findings": [
+    {
+      "button": "Show VDD gap",
+      "label": "VDD · C1 pad 1 ↔ R1 pad 1",
+      "seconds": 0.1656360626220703
+    },
+    {
+      "button": "Next · VDD gap",
+      "label": "VDD · J1 pad 1 ↔ R1 pad 1",
+      "seconds": 0.08344101905822754
+    },
+    {
+      "button": "Next · /SIG gap",
+      "label": "/SIG · R1 pad 2 ↔ U1 pad 2",
+      "seconds": 0.08281111717224121
+    },
+    {
+      "button": "Next · GND gap",
+      "label": "GND · J1 pad 3 and F.Cu track",
+      "seconds": 0.40901803970336914
+    }
+  ],
+  "first_review_seconds": 3.89,
+  "generated_manufacturing_files": 0,
+  "images": {
+    "track-location-3.png": "bc7b231ecf59a3e7b4e7b198089b34ba178e6ebcc756b5685af1a96e9ab5e61f"
+  },
+  "limitations": "Selected stock KiCad DRC pad and straight front-layer track on the same named net. Only supported pad geometry and unambiguous identities and quoted coordinates qualify. Detailed reports retain all remaining rows.",
+  "manual_layout_corrections": 0,
+  "models": 0,
+  "navigation_actions": 4,
+  "new_cost_usd": 0,
+  "observed_variation": "The fresh stock /SIG row named its attached R1 pad. The installed walkthrough framed three pad pairs and one GND track. The two-track /SIG and GND case was checked by replaying the retained 045 report. No new routing or repeated DRC selected a preferred representation.",
+  "open_through_final_location_seconds": 40.74,
+  "original_two_pairs_two_tracks_expectation_met": false,
+  "scope": "Normal Mac application on the newly corrected, previously studied DS18B20 example",
+  "source": "5f520ce6ca32ad3fcb9b236a286b8489194fc5d3",
+  "stale_old_locations_withdrawn": true,
+  "verified_board_locations_now": 4,
+  "violations": [
+    "silk_edge_clearance"
+  ],
+  "visible_board_locations_before": 2,
+  "automatic_repair_limit": {
+    "scope": "Read-only replay of the original 045 stock board and report through the existing native route worker. No retry, dispatch, or change.",
+    "nets": [
+      "/SIG",
+      "GND"
+    ],
+    "native_worker_reason": "KiCad did not identify exactly one dangling track end on this gap.",
+    "decision": "Keep navigation read-only. Displayed positions do not establish a legal join to existing copper."
+  }
+}
