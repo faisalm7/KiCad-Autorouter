@@ -9,6 +9,7 @@
 #include <teardrop/teardrop_parameters.h>
 #include <cstdint>
 #include <cstdlib>
+#include <iterator>
 #include <set>
 #include <tuple>
 
@@ -128,6 +129,7 @@ struct COPPER_PARTITION
     // Also bind protected tracks and through vias to the pads they actually reach.
     std::map<std::string, std::vector<std::string>> terminals;
     int opens = 0;
+    bool operator==( const COPPER_PARTITION& ) const = default;
 };
 
 inline COPPER_PARTITION PhysicalPartition( BOARD& board, size_t maximum )
@@ -257,12 +259,70 @@ inline bool VerifiedMerges( const COPPER_PARTITION& before, const COPPER_PARTITI
     return true;
 }
 
+inline std::optional<GAP_END> RetainedGapEnd( BOARD& board, PCB_TRACK& track, VECTOR2I position,
+                                             const ROUTE& route, const SELECTED_GAP_WITNESS& witness )
+{
+    const GAP_END original{ track.m_Uuid, position.x, position.y };
+    const auto layer = track.GetLayer();
+    if( ( track.GetStart() != position && track.GetEnd() != position ) || track.GetStart() == track.GetEnd()
+        || !IsCopperLayer( layer ) || !board.GetEnabledLayers().test( layer ) )
+        return std::nullopt;
+    if( route.segments.empty() || route.segments.front().layer != Layer( layer ) ) return original;
+    const auto id = track.m_Uuid.AsStdString();
+    const auto added = std::find_if( route.segments.begin(), route.segments.end(), [&]( const auto& s ){ return s.uuid == id; } );
+    const std::array<int, 2> xy{ position.x, position.y };
+    if( added != route.segments.end() && !( id == route.segments.front().uuid && xy == route.segments.front().start )
+                                      && !( id == route.segments.back().uuid && xy == route.segments.back().end ) )
+        return original;
+
+    // DRC describes a track at GetStart(). Only KiCad's actual ratsnest anchor tells us
+    // which end participates. Resolve its unique, directly connected pad on that copper layer.
+    const auto direct = board.GetConnectivity()->GetConnectedPads( &track );
+    const PAD* contact = nullptr;
+    int endpointPads = 0;
+    for( const PAD* pad : board.GetPads() )
+    {
+        if( !pad->IsOnLayer( layer )
+            || ( pad->GetPosition() != track.GetStart() && pad->GetPosition() != track.GetEnd() ) )
+            continue;
+        ++endpointPads;
+        if( pad->GetPosition() != position ) continue;
+        if( contact || pad->GetNet() != track.GetNet() || pad->ShapePos( layer ) != position || !pad->FlashLayer( layer )
+            || board.GetCachedItemById( pad->m_Uuid ) != pad || std::find( direct.begin(), direct.end(), pad ) == direct.end() )
+            return std::nullopt;
+        contact = pad;
+    }
+    if( !contact ) return original;
+    const auto padId = contact->m_Uuid.AsStdString();
+    if( endpointPads != 1 || ( added != route.segments.end() && padId != witness.pads[0] && padId != witness.pads[1] ) )
+        return std::nullopt;
+    if( added == route.segments.end() )
+        for( const PCB_TRACK* other : board.Tracks() )
+        {
+            if( other == &track || other->Type() != PCB_TRACE_T || other->GetLayer() != layer
+                || ( other->GetStart() != position && other->GetEnd() != position ) ) continue;
+            if( std::none_of( route.segments.begin(), route.segments.end(),
+                              [&]( const auto& s ){ return s.uuid == other->m_Uuid.AsStdString(); } ) )
+                return std::nullopt;
+        }
+    return GAP_END{ contact->m_Uuid, position.x, position.y };
+}
+
 inline std::optional<GAP_END> GapEnd( BOARD& board, NETINFO_ITEM& net, BOARD_CONNECTED_ITEM* item,
-                                     VECTOR2I position, const ROUTE* approved )
+                                     VECTOR2I position, const ROUTE* approved, const SELECTED_GAP_WITNESS* witness = nullptr )
 {
     if( !item || item->GetNet() != &net || board.GetCachedItemById( item->m_Uuid ) != item )
         return std::nullopt;
     const GAP_END original{ item->m_Uuid, position.x, position.y };
+    if( witness )
+    {
+        if( !approved || item->GetBoard() != &board ) return std::nullopt;
+        if( item->Type() == PCB_TRACE_T )
+            return RetainedGapEnd( board, *static_cast<PCB_TRACK*>( item ), position, *approved, *witness );
+        if( ( item->Type() != PCB_PAD_T && item->Type() != PCB_VIA_T ) || item->GetPosition() != position )
+            return std::nullopt;
+        return original;
+    }
     if( !approved || approved->segments.empty() || item->Type() != PCB_TRACE_T )
         return original;
     const std::array<int, 2> xy{ position.x, position.y };
@@ -286,7 +346,8 @@ inline std::optional<GAP_END> GapEnd( BOARD& board, NETINFO_ITEM& net, BOARD_CON
     return contact ? GAP_END{ contact->m_Uuid, position.x, position.y } : original;
 }
 
-inline std::optional<GAPS> OpenPairs( BOARD& board, NETINFO_ITEM& net, const ROUTE* approved = nullptr )
+inline std::optional<GAPS> OpenPairs( BOARD& board, NETINFO_ITEM& net, const ROUTE* approved = nullptr,
+                                      const SELECTED_GAP_WITNESS* witness = nullptr )
 {
     const auto graph = board.GetConnectivity();
     const auto* ratsnest = graph ? graph->GetRatsnestForNet( net.GetNetCode() ) : nullptr;
@@ -301,7 +362,7 @@ inline std::optional<GAPS> OpenPairs( BOARD& board, NETINFO_ITEM& net, const ROU
         {
             if( !anchor || !anchor->Valid() || anchor->Dirty() )
                 return std::nullopt;
-            auto end = GapEnd( board, net, anchor->Parent(), anchor->Pos(), approved );
+            auto end = GapEnd( board, net, anchor->Parent(), anchor->Pos(), approved, witness );
             if( !end )
                 return std::nullopt;
             ends[i++] = *end;
@@ -531,6 +592,104 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
 
 namespace PCB_ROUTE_DETAIL
 {
+struct SELECTED_GAP_GRAPH
+{
+    COPPER_PARTITION copper;
+    std::map<std::string, GAPS> airwires;
+    bool operator==( const SELECTED_GAP_GRAPH& ) const = default;
+};
+
+inline SELECTED_GAP_GRAPH SelectedGapGraph( BOARD& board, size_t maximum, const ROUTE& route,
+                                          const SELECTED_GAP_WITNESS& witness )
+{
+    SELECTED_GAP_GRAPH result{ PhysicalPartition( board, maximum ), {} };
+    for( const auto& [name, groups] : result.copper.pads )
+    {
+        auto* net = board.FindNet( wxString::FromUTF8( name ) );
+        auto pairs = net ? OpenPairs( board, *net, &route, &witness ) : std::nullopt;
+        Require( pairs && pairs->size() + 1 == groups.size(), "KiCad could not identify each remaining airwire contact." );
+        for( const auto& [a, b] : *pairs )
+            Require( result.copper.terminals.at( std::get<0>( a ).AsStdString() )
+                         != result.copper.terminals.at( std::get<0>( b ).AsStdString() ),
+                     "An airwire does not join two distinct physical pad groups." );
+        result.airwires.emplace( name, std::move( *pairs ) );
+    }
+    return result;
+}
+
+inline bool VerifiedSelectedGap( BOARD& before, const SELECTED_GAP_GRAPH& source, const SELECTED_GAP_GRAPH& candidate,
+                                 const ROUTE& route, const SELECTED_GAP_WITNESS& witness )
+{
+    if( route.combined || !route.IsAdditiveCopper() || source.copper.opens != witness.boardOpens
+        || !source.airwires.contains( route.net ) || witness.netOpens < 1
+        || source.airwires.at( route.net ).size() != static_cast<size_t>( witness.netOpens )
+        || ( route.selection != witness.pads[0] && route.selection != witness.pads[1] ) )
+        return false;
+    const auto layer = route.segments.front().layer == "F.Cu" ? F_Cu : B_Cu;
+    std::array<GAP_END, 2> ends;
+    std::array<std::array<int, 2>, 2> centers;
+    for( size_t i = 0; i < ends.size(); ++i )
+    {
+        const KIID id( witness.pads[i] );
+        auto* pad = dynamic_cast<PAD*>( before.GetCachedItemById( id ) );
+        if( !pad || pad->GetBoard() != &before || id == niluuid || id.AsStdString() != witness.pads[i]
+            || pad->GetNetname().ToStdString( wxConvUTF8 ) != route.net || !ActiveOuterContact( before, *pad, layer )
+            || !pad->FlashLayer( layer ) || pad->ShapePos( layer ) != pad->GetPosition() )
+            return false;
+        const auto pos = pad->GetPosition();
+        ends[i] = { id, pos.x, pos.y };
+        centers[i] = { pos.x, pos.y };
+    }
+    auto path = std::array{ route.segments.front().start, route.segments.back().end };
+    std::sort( centers.begin(), centers.end() );
+    std::sort( path.begin(), path.end() );
+    if( centers != path || centers[0] == centers[1] ) return false;
+
+    auto expected = source;
+    auto& pairs = expected.airwires.at( route.net );
+    std::sort( ends.begin(), ends.end() );
+    const KIID selected( route.selection );
+    const auto chosen = pairs.find( { ends[0], ends[1] } );
+    if( chosen == pairs.end() || std::count_if( pairs.begin(), pairs.end(), [&]( const auto& pair ){
+            return std::get<0>( pair.first ) == selected || std::get<0>( pair.second ) == selected;
+        } ) != 1 )
+        return false;
+    pairs.erase( chosen );
+
+    const auto& first = source.copper.terminals.at( witness.pads[0] );
+    const auto& second = source.copper.terminals.at( witness.pads[1] );
+    auto& groups = expected.copper.pads.at( route.net );
+    if( first == second || std::erase( groups, first ) != 1 || std::erase( groups, second ) != 1 ) return false;
+    std::vector<std::string> merged;
+    std::set_union( first.begin(), first.end(), second.begin(), second.end(), std::back_inserter( merged ) );
+    groups.push_back( merged );
+    std::sort( groups.begin(), groups.end() );
+    --expected.copper.opens;
+    for( auto& [id, group] : expected.copper.terminals )
+        if( group == first || group == second ) group = merged;
+    for( const auto& segment : route.segments )
+        if( !expected.copper.terminals.emplace( segment.uuid, merged ).second ) return false;
+    return expected == candidate;
+}
+
+inline bool MatchesRetainedContacts( BOARD& live, BOARD& before, BOARD& after, const ROUTE& route,
+                                     const SELECTED_GAP_WITNESS& witness,
+                                     SELECTED_GAP_GRAPH& source, SELECTED_GAP_GRAPH& candidate )
+{
+    const auto original = SerializePcb( before );
+    const auto proposed = SerializePcb( after );
+    const auto liveBytes = SerializePcb( live );
+    if( before.GetPads().size() + before.Tracks().size() > 64
+        || after.GetPads().size() + after.Tracks().size() > 64 + route.segments.size()
+        || !SameDetachedPcb( original, liveBytes ) || !before.BuildConnectivity() || !after.BuildConnectivity()
+        || SerializePcb( before ) != original || SerializePcb( after ) != proposed )
+        return false;
+    source = SelectedGapGraph( before, 64, route, witness );
+    candidate = SelectedGapGraph( after, 64 + route.segments.size(), route, witness );
+    return SelectedGapGraph( live, 64, route, witness ) == source
+           && VerifiedSelectedGap( before, source, candidate, route, witness ) && SerializePcb( live ) == liveBytes;
+}
+
 inline bool MatchesCombinedConnectivity( BOARD& before, BOARD& after, const nlohmann::json& context,
                                          const ROUTE& route, COPPER_PARTITION* checkedAfter = nullptr )
 {
@@ -584,13 +743,32 @@ inline bool ReplayAdditions( BOARD& before, BOARD& after, const ROUTE& route, co
 }
 }
 
-inline bool VerifyRouteContacts( const CHECKED_PCB& checked, const ROUTE& route )
+inline bool VerifyRouteContacts( const CHECKED_PCB& checked, const ROUTE& route, PCB_EDIT_FRAME* frame = nullptr )
 {
     using namespace PCB_ROUTE_DETAIL;
     // The stock checker has already validated layout, rules and all unrelated findings.
     // Only small multi-pad tasks need this extra readback of KiCad's actual airwire anchors.
     auto before = ReadBoard( checked.before );
     auto after = ReadBoard( checked.after );
+    if( checked.retainedContacts )
+    {
+        const auto request = nlohmann::json::parse( checked.request );
+        const auto command = request.at( "request" ).get<std::string>();
+        if( !frame || route.combined || !IsPcbRouteRequest( command ) || IsPcbAutoRouteRequest( command ) ) return false;
+        const auto current = CapturePcbRoute( *frame, command );
+        auto sourceRequest = request;
+        sourceRequest.at( "context" ).erase( "required_copper" );
+        if( !current || !current->refusal.empty() || current->revision.selection != route.selection
+            || current->reference != route.net || current->structuredRequest != sourceRequest.dump()
+            || !DigestMatches( current->revision.live, request.at( "context" ).at( "revision_sha256" ).get<std::string>() ) )
+            return false;
+        SELECTED_GAP_GRAPH source, candidate;
+        if( !MatchesRetainedContacts( *frame->GetBoard(), *before, *after, route, *checked.retainedContacts, source, candidate )
+            || !ReplayAdditions( *before, *after, route, request.at( "context" ), frame->GetActiveLayer() ) )
+            return false;
+        const auto fresh = CapturePcbRoute( *frame, command );
+        return fresh && fresh->refusal.empty() && fresh->revision == current->revision && fresh->structuredRequest == current->structuredRequest;
+    }
     if( route.combined )
     {
         const auto context = nlohmann::json::parse( checked.request ).at( "context" );
@@ -611,10 +789,11 @@ inline bool VerifyRouteContacts( const CHECKED_PCB& checked, const ROUTE& route 
 }
 
 inline std::shared_ptr<KIGFX::VIEW_OVERLAY> DrawPcbRoute( KIGFX::VIEW& view, const ROUTE& route,
-                                                         const CHECKED_PCB* contactCheck )
+                                                         const CHECKED_PCB* contactCheck, PCB_EDIT_FRAME* frame = nullptr )
 {
     if( !route.IsAdditiveCopper() || ( route.combined && !contactCheck )
-        || ( contactCheck && !VerifyRouteContacts( *contactCheck, route ) ) )
+        || ( contactCheck && contactCheck->retainedContacts && ( !frame || !frame->GetCanvas() || frame->GetCanvas()->GetView() != &view ) )
+        || ( contactCheck && !VerifyRouteContacts( *contactCheck, route, frame ) ) )
         return {};
     auto overlay = view.MakeOverlay();
     overlay->SetIsFill( false );
@@ -640,6 +819,7 @@ inline APPLY_RESULT ApplyPcbRoute( PCB_EDIT_FRAME& frame, const ROUTE& route,
     std::vector<std::unique_ptr<PCB_TRACK>> pending;
     std::optional<GAPS> remaining;
     COPPER_PARTITION combinedAfter;
+    SELECTED_GAP_GRAPH retainedBefore, retainedAfter;
     nlohmann::json frozenRequest;
     const auto unchanged = [&]( const std::string& bytes, bool withAdditions = false ){
         const bool staged = route.combined && withAdditions;
@@ -665,6 +845,7 @@ inline APPLY_RESULT ApplyPcbRoute( PCB_EDIT_FRAME& frame, const ROUTE& route,
         if( !live || !fresh || !fresh->refusal.empty() || !( fresh->revision == captured.revision )
             || fresh->structuredRequest != captured.structuredRequest || fresh->from != captured.from
             || route.selection != captured.revision.selection || route.combined != IsPcbAutoRouteRequest( captured.revision.request )
+            || ( checked.retainedContacts && route.combined )
             || ( !route.combined && ( route.net.empty() || route.net != fresh->reference ) )
             || !route.IsAdditiveCopper() || !Indexed( *live ) )
             return APPLY_RESULT::REFUSED;
@@ -689,9 +870,17 @@ inline APPLY_RESULT ApplyPcbRoute( PCB_EDIT_FRAME& frame, const ROUTE& route,
         else
         {
             net = live->FindNet( wxString::FromUTF8( route.net ) );
-            remaining = net ? RemainingPairs( *live, *net, route ) : std::nullopt;
-            if( !remaining )
-                return APPLY_RESULT::REFUSED;
+            if( !net ) return APPLY_RESULT::REFUSED;
+            if( checked.retainedContacts )
+            {
+                if( !MatchesRetainedContacts( *live, *before, *after, route, *checked.retainedContacts, retainedBefore, retainedAfter ) )
+                    return APPLY_RESULT::REFUSED;
+            }
+            else
+            {
+                remaining = RemainingPairs( *live, *net, route );
+                if( !remaining ) return APPLY_RESULT::REFUSED;
+            }
         }
         if( !ReplayAdditions( *before, *after, route, context, layer ) )
             return APPLY_RESULT::REFUSED;
@@ -703,7 +892,8 @@ inline APPLY_RESULT ApplyPcbRoute( PCB_EDIT_FRAME& frame, const ROUTE& route,
             pending.push_back( NewTrack( *live, *assignment, segment, layer ) );
         }
         expected = SerializePcb( *after );
-        if( expected.empty() || expected == captured.revision.live || !unchanged( captured.revision.live ) )
+        if( expected.empty() || expected == captured.revision.live || !unchanged( captured.revision.live )
+            || ( checked.retainedContacts && SelectedGapGraph( *live, 64, route, *checked.retainedContacts ) != retainedBefore ) )
             return APPLY_RESULT::REFUSED;
         if( remaining && !remaining->empty() )
         {
@@ -756,11 +946,23 @@ inline APPLY_RESULT ApplyPcbRoute( PCB_EDIT_FRAME& frame, const ROUTE& route,
 
         if( unchanged( expected, true ) && Indexed( *live ) )
         {
+            if( checked.retainedContacts )
+            {
+                // BOARD_COMMIT publishes its live ratsnest at Push. Check the actual staged
+                // board through a detached read until then, preserving the editor's Undo state.
+                auto staged = ReadBoard( SerializePcb( *live ) );
+                const auto bytes = SerializePcb( *staged );
+                Require( SameDetachedPcb( bytes, expected ) && staged->BuildConnectivity() && SerializePcb( *staged ) == bytes
+                         && SelectedGapGraph( *staged, 64 + route.segments.size(), route, *checked.retainedContacts ) == retainedAfter,
+                         "The staged copper no longer matches the checked physical contacts." );
+            }
             publishing = true;
             transaction.Push( label );
             const int maxUndo = frame.GetMaxUndoItems();
             const int expectedUndo = maxUndo > 0 && undo >= maxUndo ? maxUndo : undo + 1;
             const auto contactsMatch = [&]{
+                if( checked.retainedContacts )
+                    return SelectedGapGraph( *live, 64 + route.segments.size(), route, *checked.retainedContacts ) == retainedAfter;
                 if( !route.combined )
                     return OpenPairs( *live, *net, &route ) == remaining;
                 const auto actual = PhysicalPartition( *live, 64 + route.segments.size() );
@@ -784,6 +986,7 @@ inline APPLY_RESULT ApplyPcbRoute( PCB_EDIT_FRAME& frame, const ROUTE& route,
         // entry has been pushed, and an earlier Redo branch stays intact.
         transaction.Revert();
         return unchanged( captured.revision.live ) && Indexed( *live ) && frame.IsContentModified() == wasDirty
+                && ( !checked.retainedContacts || SelectedGapGraph( *live, 64, route, *checked.retainedContacts ) == retainedBefore )
                 && frame.GetUndoCommandCount() == undo && frame.GetRedoCommandCount() == redo
                 && frame.GetUndoActionDescription() == undoName && frame.GetRedoActionDescription() == redoName
                 ? APPLY_RESULT::REFUSED : APPLY_RESULT::UNCERTAIN;

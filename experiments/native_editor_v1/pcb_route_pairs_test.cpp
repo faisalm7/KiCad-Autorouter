@@ -116,3 +116,81 @@ BOOST_AUTO_TEST_CASE( CombinedRoutingProvesActualPadGroupsAndProtectedTracks )
     BOOST_REQUIRE( board.BuildConnectivity() );
     BOOST_CHECK_THROW( PhysicalPartition( board, 64 + route.segments.size() + 1 ), CAPTURE_REFUSAL );
 }
+
+BOOST_AUTO_TEST_CASE( SelectedGapWithRetainedTrackRequiresItsExactPhysicalMerge )
+{
+    using namespace COPPERPATH_NATIVE;
+    using namespace PCB_ROUTE_DETAIL;
+    BOARD board;
+    auto* net = new NETINFO_ITEM( &board, wxS( "Signal" ), 1 );
+    board.Add( net );
+    auto padAt = [&]( int x ){
+        auto fp = std::make_unique<FOOTPRINT>( &board );
+        auto* pad = new PAD( fp.get() );
+        pad->SetAttribute( PAD_ATTRIB::SMD );
+        pad->SetLayerSet( LSET( { F_Cu } ) );
+        pad->SetSize( PADSTACK::ALL_LAYERS, { 500000, 500000 } );
+        pad->SetPosition( { x * 1000000, 1000000 } );
+        pad->SetNet( net );
+        fp->Add( pad );
+        board.Add( fp.release() );
+        return pad;
+    };
+    auto* a = padAt( 1 );
+    auto* b = padAt( 4 );
+    auto* c = padAt( 9 );
+    auto segment = []( int x, int y, int toX, int toY ){
+        return ROUTE_SEGMENT{ KIID().AsStdString(), "F.Cu", { x * 1000000, y * 1000000 },
+                              { toX * 1000000, toY * 1000000 }, 200000 };
+    };
+    const auto old = segment( 4, 2, 4, 1 );
+    auto owner = NewTrack( board, *net, old, F_Cu );
+    auto* trace = owner.get();
+    InsertTrack( board, owner );
+    ROUTE route{ a->m_Uuid.AsStdString(), "Signal", { segment( 1, 1, 2, 1 ), segment( 2, 1, 4, 1 ) } };
+    const SELECTED_GAP_WITNESS witness{ { route.selection, b->m_Uuid.AsStdString() }, 2, 2 };
+    BOOST_REQUIRE( board.BuildConnectivity() );
+    const auto before = SelectedGapGraph( board, 64, route, witness );
+    const GAP_END pad{ b->m_Uuid, 4000000, 1000000 };
+    BOOST_CHECK( GapEnd( board, *net, trace, trace->GetEnd(), &route, &witness ) == pad );
+    BOOST_CHECK( GapEnd( board, *net, trace, trace->GetStart(), &route, &witness ) != pad );
+    BOOST_CHECK( !GapEnd( board, *net, trace, { 4000000, 1500000 }, &route, &witness ) );
+    for( const auto& leg : route.segments )
+    {
+        owner = NewTrack( board, *net, leg, F_Cu );
+        InsertTrack( board, owner );
+    }
+    BOOST_REQUIRE( board.BuildConnectivity() );
+    const auto after = SelectedGapGraph( board, 64 + route.segments.size(), route, witness );
+    BOOST_REQUIRE( VerifiedSelectedGap( board, before, after, route, witness ) );
+    auto wrong = witness;
+    wrong.pads[1] = c->m_Uuid.AsStdString();
+    BOOST_CHECK( !VerifiedSelectedGap( board, before, after, route, wrong ) );
+    for( const auto& id : { old.uuid, route.segments.front().uuid } )
+    {
+        auto changed = after;
+        changed.copper.terminals.at( id ) = { c->m_Uuid.AsStdString() };
+        BOOST_CHECK( !VerifiedSelectedGap( board, before, changed, route, witness ) );
+    }
+    auto changed = after;
+    changed.airwires.at( "Signal" ).clear();
+    BOOST_CHECK( !VerifiedSelectedGap( board, before, changed, route, witness ) );
+
+    owner = NewTrack( board, *net, segment( 3, 2, 4, 1 ), F_Cu );
+    auto* secondContact = owner.get();
+    InsertTrack( board, owner );
+    BOOST_REQUIRE( board.BuildConnectivity() );
+    BOOST_CHECK( !GapEnd( board, *net, trace, trace->GetEnd(), &route, &witness ) );
+    board.Remove( secondContact );
+    delete secondContact;
+
+    owner = NewTrack( board, *net, segment( 4, 3, 4, 1 ), B_Cu );
+    auto* back = owner.get();
+    InsertTrack( board, owner );
+    BOOST_REQUIRE( board.BuildConnectivity() );
+    BOOST_CHECK( GapEnd( board, *net, back, back->GetEnd(), &route, &witness ) != pad );
+    BOOST_CHECK_THROW( SelectedGapGraph( board, 64 + route.segments.size(), route, witness ), CAPTURE_REFUSAL );
+    padAt( 4 );
+    BOOST_REQUIRE( board.BuildConnectivity() );
+    BOOST_CHECK( !GapEnd( board, *net, trace, trace->GetEnd(), &route, &witness ) );
+}

@@ -6,10 +6,10 @@ The editor independently verifies the delta and owns Apply and Undo.
 """
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from itertools import chain
-from math import isqrt
+from math import hypot, isqrt
 from pathlib import Path
 import os
 import re
@@ -685,8 +685,81 @@ def _candidate(before, ctx, objects, segments):
     return raw
 
 
-def _same_remaining_airwires(remaining, reported, witness, segments, objects):
-    """Recognize a KiCad report that names the new trace at an original pad contact.
+def _reported_position(item):
+    return tuple(_nm(str(item['pos'][axis])) for axis in ('x', 'y'))
+
+
+def _retained_airwire_aliases(before, layer, residual_rows, objects):
+    """Bind an old track diagnostic to one actual pad reported on either side."""
+    tree = pcb._tree(before)
+    reported = {item['uuid']: item for row in residual_rows for item in row['items']}
+    pads_at = defaultdict(list)
+    for fp in sexpr.children(tree, 'footprint'):
+        refs = [sexpr.unquote(p[2]) for p in sexpr.children(fp, 'property')
+                if len(p) >= 3 and p[1] == '"Reference"' and isinstance(p[2], str)]
+        for pad in sexpr.children(fp, 'pad'):
+            layers = {sexpr.unquote(x) for x in sexpr.one(pad, 'layers', [])[1:]}
+            if not layers.intersection({layer, '*.Cu', 'F&B.Cu'}):
+                continue
+            # Count every possible physical contact, including pads absent from the report.
+            try:
+                center = _pad_position(fp, pad)
+            except REFUSE:
+                return {}  # An unsupported pad can make an apparently unique contact ambiguous.
+            uid = pcb._value(pad, 'uuid')
+            item = reported.get(uid)
+            label = None
+            flashed = sexpr.one(pad, 'remove_unused_layers') in (None, ['remove_unused_layers', 'no'])
+            if flashed and len(refs) == 1 and item is not None and _reported_position(item) == center:
+                name = f'{sexpr.unquote(pad[1])} [{objects[uid].net}] of {refs[0]}'
+                description = 'PTH pad ' + name if pad[2] == 'thru_hole' else f'Pad {name} on {layer}'
+                if item['description'] == description:
+                    label = item
+            pads_at[center].append(label)
+
+    ends = {}
+    for track in sexpr.children(tree, 'segment'):
+        if pcb._value(track, 'layer') == layer:
+            uid = pcb._value(track, 'uuid')
+            ends[uid] = (_xy(sexpr.one(track, 'start')), _xy(sexpr.one(track, 'end')))
+    contacts = Counter(pt for pair in ends.values() for pt in pair)
+    aliases = {}
+    for uid, (start, end) in ends.items():
+        touched = [(point, item) for point in (start, end) for item in pads_at.get(point, ())]
+        if len(touched) != 1:
+            continue
+        point, pad = touched[0]
+        if pad is None or contacts[point] != 1 or objects[uid].net != objects[pad['uuid']].net:
+            continue
+        length = hypot(end[0] - start[0], end[1] - start[1]) / pcb.IU_PER_MM
+        description = f'Track [{objects[uid].net}] on {layer}, length {length:.4f} mm'
+        aliases[uid] = start, description, pad
+    return aliases
+
+
+def _pad_spellings(row, new_tracks, retained, net):
+    """Replace just one verified track with its pad, in either order of an undirected airwire."""
+    items = list(row['items'])
+    changed = [i for i, item in enumerate(items) if item['uuid'] in new_tracks or item['uuid'] in retained]
+    if len(items) != 2 or len(changed) != 1:
+        return ()
+    i = changed[0]
+    track = items[i]
+    if track['uuid'] in new_tracks:
+        segment, pad = new_tracks[track['uuid']]
+        if (not track['description'].startswith(f"Track [{net}] on {segment['layer']}, length ")
+                or _reported_position(track) != tuple(segment['start'])):
+            return ()
+    else:
+        start, description, pad = retained[track['uuid']]
+        if track['description'] != description or _reported_position(track) != start:
+            return ()
+    items[i] = pad
+    return tuple(validation._canonical(dict(row, items=order)) for order in (items, items[::-1]))
+
+
+def _same_remaining_airwires(remaining, reported, witness, segments, objects, retained=None):
+    """Recognize a stock track diagnostic at the original reported pad contact.
 
     The editor separately compares the actual ratsnest anchor coordinates and
     identities before preview and again at commit. The JSON position for a trace
@@ -708,42 +781,44 @@ def _same_remaining_airwires(remaining, reported, witness, segments, objects):
             return False
         aliases[segment['uuid']] = segment, terminals[matches[0]]
     originals = Counter(validation._canonical(row) for row in remaining)
+    unchanged = originals & Counter(validation._canonical(row) for row in reported)
+    originals -= unchanged
+    retained = retained or {}
+    source_spellings = defaultdict(set)
+    if retained:
+        for row in remaining:
+            original = validation._canonical(row)
+            if originals[original]:
+                for spelling in _pad_spellings(row, {}, retained, pads[0].net):
+                    source_spellings[spelling].add(original)
     for row in reported:
         key = validation._canonical(row)
-        if originals[key]:
-            originals[key] -= 1
+        if unchanged[key]:
+            unchanged[key] -= 1
             continue
-        items = list(row['items'])
-        changed = [i for i, item in enumerate(items) if item['uuid'] in aliases]
-        if len(items) != 2 or len(changed) != 1:
+        matches = {s for s in _pad_spellings(row, aliases, retained, pads[0].net) if originals[s]}
+        matches.update(original for original in source_spellings.get(key, ()) if originals[original])
+        if len(matches) != 1:
             return False
-        i = changed[0]
-        segment, pad = aliases[items[i]['uuid']]
-        track = items[i]
-        if (not track['description'].startswith(f"Track [{pads[0].net}] on {segment['layer']}, length ")
-                or [_nm(str(track['pos'][axis])) for axis in ('x', 'y')] != segment['start']):
-            return False
-        items[i] = pad
-        # Only this reidentified, undirected pair may have its reported item order reversed.
-        for order in (items, items[::-1]):
-            key = validation._canonical(dict(row, items=order))
-            if originals[key]:
-                originals[key] -= 1
-                break
-        else:
-            return False
+        originals[matches.pop()] -= 1
     return not any(originals.values())
 
 
-def _check_result(source, candidate, witness, segments, objects):
+def _check_result(source, candidate, witness, segments, objects, before):
     if any(source[k] != candidate[k] for k in ('included_severities', 'ignored_checks', 'schematic_parity')):
         raise REFUSE('KiCad found a change to the checks, project rules or schematic parity. No routing was applied.')
     remaining = list(source['unconnected_items'])
     remaining.remove(witness)
     changed_anchor = candidate['unconnected_items'] != remaining
+    retained_contact = False
     if changed_anchor and not _same_remaining_airwires(remaining, candidate['unconnected_items'], witness, segments, objects):
-        raise RejectedPath('Copperpath could not verify that exactly the selected gap closed. '
-                           'KiCad reported different remaining endpoints. You can save the copper already on your board.')
+        if len(objects) <= 64 and len(segments) >= 2 and len(remaining) == len(candidate['unconnected_items']):
+            retained = _retained_airwire_aliases(before, segments[0]['layer'], remaining + candidate['unconnected_items'], objects)
+            retained_contact = bool(retained) and _same_remaining_airwires(
+                remaining, candidate['unconnected_items'], witness, segments, objects, retained)
+        if not retained_contact:
+            raise RejectedPath('Copperpath could not verify that exactly the selected gap closed. '
+                               'KiCad reported different remaining endpoints. You can save the copper already on your board.')
     ends = {item['uuid'] for item in witness['items']}
     old = Counter(validation._canonical(row) for row in source['violations'])
     new = Counter(validation._canonical(row) for row in candidate['violations'])
@@ -752,7 +827,7 @@ def _check_result(source, candidate, witness, segments, objects):
                               and len(row['items']) == 1 and row['items'][0]['uuid'] in ends)
     if new - old or old - new != allowed_removed:
         raise REFUSE('The route introduced or changed a finding outside the repaired track ends. Review this gap in KiCad.')
-    return changed_anchor
+    return changed_anchor, retained_contact
 
 
 def _rejected_path(source, result, segments, objects, net):
@@ -925,7 +1000,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
 
     native = validation.observe_pcb_reports(job, project_files, board_name, before, build, cli=cli, current=current)
     segments = proposal['segments']
-    changed_anchor = False
+    changed_anchor = retained_contacts = False
     for role in validation.report_roles(native):
         source, candidate = (role[phase]['normalized'] for phase in ('source', 'candidate'))
         witness = proposal['witness']
@@ -946,7 +1021,9 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                     error.proof = dict(summary=summary, details=_refusal_details(facts), **pins)
             raise error
         validation._check_policy(candidate, project)
-        changed_anchor |= _check_result(source, candidate, witness, segments, objects)
+        anchors, retained = _check_result(source, candidate, witness, segments, objects, before)
+        changed_anchor |= anchors
+        retained_contacts |= retained
     findings = validation.review_findings(native)
     n, m, warnings = native['source']['normalized']['opens'], findings['opens'], findings['warnings']
     remaining_net = sum(objects[row['items'][0]['uuid']].net == ctx['net']
@@ -981,6 +1058,11 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
         plan['required_copper'] = dict(ctx['required_copper'])
     if changed_anchor:
         plan['verify_contact_anchors'] = True
+    if retained_contacts:
+        plan['verify_retained_contacts'] = True
+        findings['details'] += ('\n\nKiCad named a retained track at a pad contact in its remaining connections. '
+                                'The editor checks the physical connections of every pad and track before applying the route.')
+    elif changed_anchor:
         findings['details'] += ('\n\nKiCad listed the end of a new track in place of the pad it touches. '
                                 'The editor checks every remaining airwire on this net at its original contact and position.')
     return dict(before=before, candidate=proposal['candidate'], action=action, plan=plan, findings=findings, native=native)

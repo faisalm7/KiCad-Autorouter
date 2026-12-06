@@ -302,6 +302,92 @@ class NativeRoutePolicy(unittest.TestCase):
         with self.assertRaisesRegex(route.REFUSE, 'You requested 0.1 mm'):
             self.run_check()
 
+    def retained_contact_case(self):
+        self.pad_gap_with_barrier(spans_board=False)
+        self.footprint += (f' (footprint "Test:R" (layer "F.Cu") (uuid "{uid(21)}") (at 10 2) '
+                           f'(property "Reference" "C1") (pad "1" smd rect (at 0 0) (size .5 .6) '
+                           f'(layers "F.Cu") (net "other") (uuid "{uid(22)}")))')
+        original = pair(6, 22, (4,2), (10,2))
+        original['items'][0]['description'] = 'Track [other] on F.Cu, length 4.0000 mm'
+        original['items'][1]['description'] = 'Pad 1 [other] of C1 on F.Cu'
+        self.source['unconnected_items'] = [self.gap, original]
+        track = dict(uuid=uid(7), description='Track [other] on F.Cu, length 1.0000 mm', pos=dict(x=10, y=1))
+        self.after['unconnected_items'] = [dict(original, items=[track, original['items'][0]])]
+        self.prepare()
+        self.context['from_iu'] = point(1,4)
+        return original, track
+
+    def test_retained_foreign_contact_requires_native_partitions_and_the_exact_stock_rows(self):
+        original, track = self.retained_contact_case()
+        plan = self.run_check()['plan']
+        self.assertTrue(plan['verify_contact_anchors'])
+        self.assertTrue(plan['verify_retained_contacts'])
+        self.assertGreaterEqual(len(plan['segments']), 2)
+        changed = self.after['unconnected_items'][0]
+        for replacement in (dict(track, uuid=uid(40)), dict(track, pos=dict(x=10, y=2)),
+                            dict(track, description=track['description'].replace('other', '/signal')),
+                            dict(track, description=track['description'].replace('F.Cu', 'B.Cu')),
+                            dict(track, description=track['description'].replace('1.0000', '1.0001'))):
+            with self.subTest(replacement=replacement):
+                self.after['unconnected_items'] = [dict(changed, items=[replacement, original['items'][0]])]
+                with self.assertRaisesRegex(route.RejectedPath, 'exactly the selected gap'):
+                    self.run_check()
+        for rows in ([dict(changed, severity='warning')], [changed, changed],
+                     [dict(changed, items=[track, self.gap['items'][0]])]):
+            self.after['unconnected_items'] = rows
+            with self.assertRaisesRegex(route.RejectedPath, 'exactly the selected gap'):
+                self.run_check()
+        self.after['unconnected_items'] = [changed]
+        for bad_pad in (dict(original['items'][1], pos=dict(x=10.000001, y=2)),
+                        dict(original['items'][1], description='Pad 2 [other] of C1 on F.Cu')):
+            self.source['unconnected_items'] = [self.gap, dict(original, items=[original['items'][0], bad_pad])]
+            with self.assertRaisesRegex(route.RejectedPath, 'exactly the selected gap'):
+                self.run_check()
+        self.source['unconnected_items'] = [self.gap, original]
+        self.after['unconnected_items'] = [original]
+        unchanged = self.run_check()['plan']
+        self.assertNotIn('verify_contact_anchors', unchanged)
+        self.assertNotIn('verify_retained_contacts', unchanged)
+
+    def test_retained_track_binds_actual_pad_track_identity_layer_net_and_unique_endpoint(self):
+        original, _ = self.retained_contact_case()
+        base = self.saved
+        for reason, bad in (
+                ('pad offset from the track', base.replace(b'(at 10 2)', b'(at 10 2.000001)')),
+                ('pad has a different reference', base.replace(b'"C1"', b'"C2"')),
+                ('different real net', base.replace(b'(layers "F.Cu") (net "other")', b'(layers "F.Cu") (net "wrong")')),
+                ('conditional copper land', base.replace(b'(layers "F.Cu") (net "other")',
+                                                         b'(layers "F.Cu") (remove_unused_layers yes) (net "other")')),
+                ('track on another layer', base.replace(b'(end 10 2) (width 0.3) (layer "F.Cu")',
+                                                       b'(end 10 2) (width 0.3) (layer "B.Cu")')),
+                ('two tracks at the pad', base[:-1] + line(40,(10,2),(11,2),'"other"').encode() + b')'),
+                ('two pads at the track end', base.replace(
+                    b'(net "other") (uuid "' + uid(22).encode() + b'"))',
+                    b'(net "other") (uuid "' + uid(22).encode() + b'")) (pad "2" smd rect (at 0 0) '
+                    b'(size .5 .6) (layers "F.Cu") (net "other") (uuid "' + uid(23).encode() + b'"))'))):
+            with self.subTest(reason=reason):
+                self.assertNotEqual(base, bad)
+                objects, _ = route._contacts(sexpr.parse(bad.decode()), self.context)
+                self.assertNotIn(uid(7), route._retained_airwire_aliases(bad, 'F.Cu', [original], objects))
+
+    def test_retained_track_diagnostic_can_be_in_either_report_without_changing_the_chosen_gap(self):
+        original_pad, track = self.retained_contact_case()
+        original_track, = self.after['unconnected_items']
+        self.source['unconnected_items'] = [self.gap, original_track]
+        self.after['unconnected_items'] = [original_pad]
+        plan = self.run_check()['plan']
+        self.assertTrue(plan['verify_retained_contacts'] and plan['verify_contact_anchors'])
+        self.assertEqual(plan['witness_ids'], [i['uuid'] for i in self.gap['items']])
+
+        for bad in (dict(track, pos=dict(x=10,y=2)), dict(track, uuid=uid(6)),
+                    dict(track, description=track['description'].replace('1.0000', '1.0001'))):
+            self.source['unconnected_items'] = [self.gap, dict(original_track, items=[bad, original_pad['items'][0]])]
+            with self.assertRaises(route.REFUSE):
+                self.run_check()
+        self.source['unconnected_items'] = [self.gap, original_track]
+        self.after['unconnected_items'] = [original_track]
+        self.assertNotIn('verify_retained_contacts', self.run_check()['plan'])
+
     def test_no_corridor_cutout_or_other_layer_never_manufactures_a_detour(self):
         for label in ('full barrier', 'edge cutout', 'opposite copper', 'uncaptured copper shape'):
             with self.subTest(case=label):

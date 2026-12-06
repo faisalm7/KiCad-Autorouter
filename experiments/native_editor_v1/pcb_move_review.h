@@ -68,11 +68,18 @@ struct PCB_CAPTURE
     std::string wholeRouteRefusal{};
 };
 
+struct SELECTED_GAP_WITNESS
+{
+    std::array<std::string, 2> pads;
+    int boardOpens, netOpens;
+};
+
 struct CHECKED_PCB
 {
     std::string before;
     std::string after;
     std::string request{};
+    std::optional<SELECTED_GAP_WITNESS> retainedContacts{};
 };
 
 struct SCHEMATIC_PEER_PIN
@@ -3669,7 +3676,25 @@ private:
                     Position( segment.at( "end" ) ), width.get<int>(), combined ? segment.at( "net" ).get<std::string>() : std::string() } );
         }
         const auto summary = wxString::FromUTF8( aResult.at( "findings" ).at( "summary" ).get<std::string>() );
-        const bool checkContacts = aResult.at( "plan" ).value( "verify_contact_anchors", false );
+        const bool checkContacts = plan.value( "verify_contact_anchors", false );
+        if( plan.contains( "verify_retained_contacts" ) )
+        {
+            const auto opens = [&]( const char* key ){
+                const auto& n = plan.at( key );
+                if( !n.is_number_integer() || n < 0 || n > 64 ) throw std::runtime_error( "invalid open count" );
+                return n.get<int>();
+            };
+            const auto& ids = plan.at( "witness_ids" );
+            if( combined || !checkContacts || plan.at( "verify_retained_contacts" ) != true
+                || context.at( "target_kind" ) != "pad" || plan.at( "net" ) != route.net || plan.at( "segments" ) != segments
+                || !ids.is_array() || ids.size() != 2 || ids[0] == ids[1]
+                || ( ids[0] != route.selection && ids[1] != route.selection )
+                || opens( "source_opens" ) != opens( "remaining_opens" ) + 1
+                || opens( "source_net_opens" ) != opens( "remaining_net_opens" ) + 1 )
+                throw std::runtime_error( "the selected gap witness changed" );
+            aChecked.retainedContacts = SELECTED_GAP_WITNESS{ ids.get<std::array<std::string, 2>>(),
+                                                             opens( "source_opens" ), opens( "source_net_opens" ) };
+        }
         if( summary.empty() || !m_gate.Receive( m_ticket, aFresh.revision, route )
             || !m_routePreview( route, combined || checkContacts ? &aChecked : nullptr ) )
             throw std::runtime_error( "route preview no longer matches this canvas" );
