@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Qualified on the Mac sensor.** Cancel and reopen Footprint Properties from a checked pad finding, approve one Value change, and use native Undo and Redo without losing field identities. The same editor routed all four remaining connections and saved a separate matching PCB with the original rules, 15 protected tracks and unrelated title intact. Stock KiCad retained one silkscreen warning and two schematic errors. Manufacturing remains held. [Installed correction, routing and independent readback](evidence/native-value-correction-to-route-001.json)
+
 **Keep native property edits reversible.** The installed sensor passed live-pad inspection, stale-sheet rejection and saved-symbol navigation. Exact identity after ordinary KiCad Footprint Properties Undo remains a correctness gate. Four mandatory field IDs changed while all other saved board objects matched. Qualify any correction against ordinary Duplicate, Cancel, Undo, Redo and separate saved-file readback. [Installed findings](evidence/native-pad-schematic-navigation-001.json)
 
 **Follow an edited PCB pad into its schematic context.** Read the actual attached pad after a native footprint edit, report both values and retire readings when selection or evidence changes. Opening a saved schematic working copy must keep the live PCB, its draft and its Undo history available. [First installed refusal](evidence/native-edited-footprint-selection-hold-001.json)

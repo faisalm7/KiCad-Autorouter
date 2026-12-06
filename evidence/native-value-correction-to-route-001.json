@@ -1,0 +1,204 @@
+{
+  "case": "Previously studied, MIT-licensed DS18B20 project (D18BS20 filename). Same-family development task. Normal Apple silicon Copperpath.app, KiCad 10.0.8; production workers. Software-operated ordinary controls.",
+  "earlier_failures": [
+    "native-pad-schematic-navigation-001.json",
+    "native-footprint-properties-cancel-hold-001.json"
+  ],
+  "footprint": {
+    "approved": "R1 Value 4K7",
+    "cancel": "Footprint Properties closed, preserving the draft and current reading. The same reading reopened the same properties.",
+    "entire_board_after_each_transition": "Equal up to the explicitly approved Value. The original source also retained its earlier title.",
+    "field_only_delivered": "42fc79da0c73f0ef8d822c7ddbf36c1541bcc2ca446a678366794dfca802108b",
+    "independently_compared_fields": {
+      "Datasheet": "c41ac2d7-fd48-4c28-a219-fd6609f1a4c7",
+      "Description": "ed1b1517-9e22-4ac9-8ece-4e26627a2a82",
+      "KiLib_Generator": "4833edd6-758e-4f6a-b729-6a85924b49a4",
+      "Reference": "6cc8a0d0-bb7f-4a7c-a688-1cf294fcfd49",
+      "Value": "a41297da-b57c-47f1-b4ea-f45da688d955",
+      "ki_fp_filters": null
+    },
+    "native_copy_and_undo_regression": "7ab5c2b462ccf1aaad2eaaf58ba4c327c7ee75aaddd38845bfcabb19450edd10",
+    "native_undo_then_redo": [
+      "5K1",
+      "4K7"
+    ],
+    "pad": "R1.1 on VDD",
+    "saved_schematic": "4K7",
+    "starting_PCB": "5K1",
+    "unrelated_edit": "Copperpath corrected sensor"
+  },
+  "installed": "8ed6a56390c023d2492cadf4468de9d14440ebc23a8ee50bff56cc6b951e656f",
+  "limits": "Front copper on this previously studied flat design. Manufacturing, electrical function, physical testing and independent human usability remain unqualified for this sensor.",
+  "manufacturing": {
+    "components": [
+      "#PWR01 pin 1",
+      "#PWR02 pin 1"
+    ],
+    "full_details_available": true,
+    "initial_summary": "Resolve active or excluded electrical-rule errors in the schematic before exporting.",
+    "receipt": "b518d9489a2d0b26ea646a3520d55b40afb526beb2e69b304af54bb39c16f568",
+    "result": "Held before plotting or saving. The original saved schematic reports two power inputs without a recognized power-output driver.",
+    "saved_files": 0,
+    "unchanged_rules": true
+  },
+  "operator": {
+    "automation_observations": "The native picker and three modal-opening controls sometimes acknowledged late. The observer waited for the exact window and Redo menu. The elapsed task includes those delays and two deliberate Undo/Redo exercises.",
+    "chooser_to_observed_route_preview_seconds": 10.63,
+    "corrections": "One intended Value correction. Zero hand-routed tracks.",
+    "decisions": [
+      "Select R1 pad 1. Read net and compare with saved pin.",
+      "Cancel properties, reopen and approve 4K7.",
+      "Exercise native Undo and Redo. Read the selected pin after each transition.",
+      "Save the value-only project. Choose the whole-board routing scope, inspect preview and apply copper.",
+      "Exercise native copper Undo and Redo. Save the editable project. Check Outputs separately."
+    ],
+    "independent_stock_readback_seconds": 8.092,
+    "local_pin_readings": 4,
+    "model_requests": 0,
+    "new_cost_usd": 0,
+    "opened_to_saved_editable_project_seconds": 104.08,
+    "opened_to_separate_value_copy_seconds": 40.34,
+    "operator_friction": "Three fresh pin checks used a typed local question and then restored the unsent draft. Native controls kept the draft during the modal and route operations. The export hold required expanding findings to see both affected power pins.",
+    "outputs_to_explained_refusal_seconds": 6.03,
+    "pin_reading_seconds": [
+      4.38,
+      4.58,
+      4.24,
+      4.4
+    ],
+    "software_test": true
+  },
+  "route": {
+    "approval_receipt": "3cc23765e2054c9c5ef15699753b6927c6b0955db50616364e38b2a1facdb741",
+    "attempts": 1,
+    "before_after_opens": [
+      4,
+      0
+    ],
+    "blocking_pcb_errors": 0,
+    "disabled_board_checks": [
+      {
+        "description": "Footprint component type doesn't match footprint pads",
+        "key": "footprint_type_mismatch"
+      },
+      {
+        "description": "Footprint doesn't match symbol's footprint filters",
+        "key": "footprint_filters_mismatch"
+      },
+      {
+        "description": "Footprint has no courtyard defined",
+        "key": "missing_courtyard"
+      },
+      {
+        "description": "NPTH inside courtyard",
+        "key": "npth_inside_courtyard"
+      },
+      {
+        "description": "PTH inside courtyard",
+        "key": "pth_inside_courtyard"
+      },
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "disabled_schematic_checks": [
+      {
+        "description": "Assigned footprint doesn't match footprint filters",
+        "key": "footprint_filter"
+      },
+      {
+        "description": "Four connection points are joined together",
+        "key": "four_way_junction"
+      },
+      {
+        "description": "Global label only appears once in the schematic",
+        "key": "single_global_label"
+      },
+      {
+        "description": "SPICE model issue",
+        "key": "simulation_model_issue"
+      }
+    ],
+    "every_old_and_new_track_contact_checked": true,
+    "exclusions": 0,
+    "explicit_application": true,
+    "final_connected_terminals": {
+      "/SIG": [
+        [
+          "J1.2",
+          "R1.2",
+          "U1.2"
+        ]
+      ],
+      "GND": [
+        [
+          "C1.2",
+          "J1.3",
+          "U1.1"
+        ]
+      ],
+      "VDD": [
+        [
+          "C1.1",
+          "J1.1",
+          "R1.1",
+          "U1.3"
+        ]
+      ]
+    },
+    "final_pcb_sha256": "270d0d700285048e048a7c765272a4243a867fa6494b0914a659634df9d922f5",
+    "mapped_pins": 10,
+    "native_redo": "Identical approved routing restored",
+    "native_undo": "Complete previously corrected board restored, including unrelated title",
+    "new_segments": {
+      "/SIG": 8,
+      "GND": 4,
+      "VDD": 13
+    },
+    "parity_findings": 0,
+    "parts": 4,
+    "retained_pcb_findings": [
+      {
+        "description": "Silkscreen clipped by board edge",
+        "items": [
+          {
+            "description": "Rectangle on Edge.Cuts",
+            "pos": {
+              "x": 20.0,
+              "y": 14.0
+            },
+            "uuid": "d4c688dc-cc40-48d9-b665-d82f471f30bd"
+          },
+          {
+            "description": "Reference field of U1",
+            "pos": {
+              "x": 26.27,
+              "y": 14.221
+            },
+            "uuid": "8e7b9b5c-8588-463e-998a-0696d89d237c"
+          }
+        ],
+        "severity": "warning",
+        "type": "silk_edge_clearance"
+      }
+    ],
+    "retained_tracks": 15,
+    "schematic_erc": {
+      "error": 2,
+      "exclusion": 0,
+      "warning": 0
+    },
+    "scope": "All remaining connections on F.Cu, 0.20 mm, no new vias",
+    "separate_project_source_sha256": "01b551d180ad9a82eb33efd454a1d8b8b188c9be89941b0f20585632902e0715",
+    "stock_reader_sha256": "bf0627c1b33df5c03fdd18740ea0d3acab8d256eebcd8079e5445599c4e09044",
+    "total_new_tracks": 25,
+    "visible_checked_overlay": true
+  },
+  "source": "36d8f1784e0f31d2397238c42a46b1c5798962c3",
+  "task": "Correct the mismatched live R1 Value to the explicitly chosen saved-schematic value, then finish all four gaps in the same PCB editor. Make no changes to the source. Check manufacturing eligibility on the separately qualified routed state."
+}

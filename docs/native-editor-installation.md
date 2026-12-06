@@ -32,6 +32,10 @@ If the part names match but their schematic instances differ, review the update 
 
 For a KiCad 9 flat sheet with one unnamed project entry on every symbol, Copperpath can verify the root UUID and the pin connections directly. The tested DS18B20 project contains stock GND and VDD symbols. Open its root sheet, choose **Open PCB**, select J1 pad 2 on front copper, then choose **Net details** to inspect the existing signal. [Verified Mac edition and example](../evidence/native-legacy-schematic-handoff-001.json)
 
+To check a component on an existing PCB, select one of its numbered pads. For a front surface-mount pad, activate **F.Cu** on the canvas. If a track covers the pad, choose **Show More Choices…** in KiCad’s selection list and pick the pad by number and net. Choose **Net details → Compare with schematic**. The pane shows the live PCB value and net alongside the saved schematic values. **Show findings** includes the schematic’s electrical findings and disabled checks. **Show on saved schematic** opens the matching symbol in a separate native sheet and keeps your PCB edits available. [Installed pad comparison](../evidence/native-pad-schematic-navigation-001.json)
+
+If the Value is the only discrepancy, **Footprint Properties…** opens the selected component in KiCad. Check the intended value before editing. **Cancel** returns to the reading. Approve a change with **OK** and use KiCad’s **Edit → Undo** or **Redo** to reverse it. Choose **Save project copy…** after applying a route to keep an editable project in a separate folder. [Installed value correction and routed delivery](../evidence/native-value-correction-to-route-001.json)
+
 For board-wide work, **Auto-route… → Remaining connections on the board** checks all missing pad connections together. The preview names the affected nets, counts the new segments and reports the gaps that would remain. Previous tracks stay protected. [Installed five-gap result](../evidence/native-auto-route-sensor-001.json)
 
 Select an existing through via to see its net, layer span, copper land and drill beside the canvas. [Installed board inspection](../evidence/native-route-scope-001.json)
