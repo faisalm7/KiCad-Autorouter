@@ -637,23 +637,86 @@ def _corridor_bounds(tree, layer, rules, half, *, retained_vias=(), via_bridge=F
     return _box(_xy(sexpr.one(outline[0], 'start')), _xy(sexpr.one(outline[0], 'end')), -(edge + half))
 
 
-def _via_bridge(source, project, ctx, before, objects, ids):
-    """Propose only one clear B.Cu segment between the two actual stock via witnesses."""
-    from . import pcb_multi_route as multi
+def _via_track_pad(tree, objects, net, point):
+    """Identify the one flashed pad centered at the opposite end of a reported track."""
+    matches = []
+    for fp in sexpr.children(tree, 'footprint'):
+        for pad in sexpr.children(fp, 'pad'):
+            layers = {sexpr.unquote(v) for v in sexpr.one(pad, 'layers', [])[1:]}
+            if not layers.intersection({'F.Cu', '*.Cu', 'F&B.Cu'}):
+                continue
+            if _pad_position(fp, pad) == point:
+                uid = pcb._value(pad, 'uuid')
+                if (objects[uid].net != net or sexpr.one(pad, 'remove_unused_layers') not in (None, ['remove_unused_layers', 'no'])
+                        or min(_xy(sexpr.one(pad, 'size'))) <= 0):
+                    raise REFUSE('The reported track needs a centered, flashed pad on its net at the other end.')
+                matches.append(uid)
+    if len(matches) != 1:
+        raise REFUSE('The reported track must end at one identifiable pad on its other end.')
+    return matches[0]
+
+
+def _via_witness(source, objects, ctx, tree):
+    """Retain each raw stock item and resolve its exact copper contact to one existing via."""
     gap = _gap(source, objects, ctx)
     pair = ctx['via_pair']
     if (gap['type'] != 'unconnected_items' or gap['severity'] != 'error' or gap.get('excluded')
-            or gap['description'] != 'Missing connection between items' or sorted(i['uuid'] for i in gap['items']) != pair
-            or any(i['description'] != f"Via [{ctx['net']}] on F.Cu - B.Cu" or _reported_position(i) != objects[i['uuid']].points[0]
-                   for i in gap['items'])):
-        raise REFUSE('KiCad must report the two existing through vias at their exact centers for this B.Cu gap.')
+            or gap['description'] != 'Missing connection between items'):
+        raise REFUSE('KiCad must identify one active gap at the two existing through vias.')
+
+    def direct(item):
+        uid = item['uuid']
+        return (uid in pair and item['description'] == f"Via [{ctx['net']}] on F.Cu - B.Cu"
+                and _reported_position(item) == objects[uid].points[0])
+
+    warnings = {}
+    for row in source['violations']:
+        if row['type'] != 'via_dangling' or not any(item['uuid'] in pair for item in row['items']):
+            continue
+        items = row['items']
+        if (set(row) != {'type','description','severity','items'} or row['severity'] != 'warning'
+                or row['description'] != 'Via is not connected or connected on only one layer'
+                or len(items) != 1 or not direct(items[0]) or items[0]['uuid'] in warnings):
+            raise REFUSE('KiCad reported an ambiguous dangling finding for one of the two vias.')
+        warnings[items[0]['uuid']] = row
+
+    resolved, pads = [], set()
+    for item in gap['items']:
+        if direct(item):
+            resolved.append(item['uuid'])
+            continue
+        obj = objects[item['uuid']]
+        if obj.kind != 'track' or obj.net != ctx['net'] or obj.layers != {'F.Cu'} or set(warnings) != set(pair):
+            raise REFUSE('A track witness must be on F.Cu with two independently identified dangling vias on the selected net.')
+        start, end = obj.points
+        if _reported_position(item) != start or item['description'] != _track_description(obj.net, 'F.Cu', start, end):
+            raise REFUSE('The stock track description or start position differs from the captured copper.')
+        contacts = [uid for uid in pair if _within_track_radius(objects[uid].points[0], obj,
+                    objects[uid].pad_radius + (obj.width + 1) // 2)]
+        if len(contacts) != 1 or objects[contacts[0]].points[0] not in (start, end):
+            raise REFUSE('A reported track needs one exact endpoint centered on one existing via.')
+        uid, = contacts
+        other = end if start == objects[uid].points[0] else start
+        pad = _via_track_pad(tree, objects, obj.net, other)
+        if pad in pads:
+            raise REFUSE('Both reported tracks already meet the same pad.')
+        pads.add(pad)
+        resolved.append(uid)
+    if sorted(resolved) != pair:
+        raise REFUSE('The stock gap does not identify two distinct through-via contacts.')
+    return gap, resolved, list(warnings.values())
+
+
+def _via_bridge(project, ctx, tree, objects, ids):
+    """Propose only one clear B.Cu segment between the two verified original vias."""
+    from . import pcb_multi_route as multi
+    pair = ctx['via_pair']
     a, b = (objects[uid].points[0] for uid in pair)
     if a == b or (a[0] != b[0] and a[1] != b[1] and abs(a[0]-b[0]) != abs(a[1]-b[1])):
         raise REFUSE('These vias need a bend. Choose a gap with a straight horizontal, vertical or 45-degree B.Cu corridor.')
-    width, width_source = _route_width(gap['items'], objects, ctx)
+    width, width_source = _route_width([{'uuid': uid} for uid in pair], objects, ctx)
     half = (width + 1) // 2
     clearance = max(ctx['clearance_iu'], ctx['min_clearance_iu'])
-    tree = pcb._tree(before)
     rules = project['board']['design_settings']['rules']
     vias = sexpr.children(tree, 'via')
     bounds = _corridor_bounds(tree, 'B.Cu', rules, half, retained_vias=vias, via_bridge=True)
@@ -681,7 +744,7 @@ def _via_bridge(source, project, ctx, before, objects, ids):
             boxes.append(box)
     if any(_touches_box(a, b, box) for box in boxes):
         raise REFUSE('Other copper or a drilled pad enters the proposed B.Cu corridor. Review this gap in KiCad.')
-    return gap, _segments((a,b), width, objects, ids, ctx), width_source
+    return _segments((a,b), width, objects, ids, ctx), width_source
 
 
 def _detour(before, project, ctx, objects, witness, direct):
@@ -906,7 +969,7 @@ def _same_remaining_airwires(remaining, reported, witness, segments, objects, re
     return True
 
 
-def _check_result(source, candidate, witness, segments, objects, before, *, via_pair=None):
+def _check_result(source, candidate, witness, segments, objects, before, *, via_dangling=None):
     if any(source[k] != candidate[k] for k in ('included_severities', 'ignored_checks', 'schematic_parity')):
         raise REFUSE('KiCad found a change to the checks, project rules or schematic parity. No routing was applied.')
     remaining = list(source['unconnected_items'])
@@ -927,14 +990,9 @@ def _check_result(source, candidate, witness, segments, objects, before, *, via_
     ends = {item['uuid'] for item in witness['items']}
     old = Counter(validation._canonical(row) for row in source['violations'])
     new = Counter(validation._canonical(row) for row in candidate['violations'])
-    if via_pair is not None:
-        # Each removable warning must repeat the exact stock item of this verified via pair.
-        expected = Counter(validation._canonical(dict(type='via_dangling', severity='warning',
-                            description='Via is not connected or connected on only one layer', items=[item]))
-                           for item in witness['items'])
-        if sorted(ends) != via_pair or any(old[row] > 1 for row in expected):
-            raise REFUSE('KiCad reported ambiguous findings for the two gap vias.')
-        allowed_removed = old & expected
+    if via_dangling is not None:
+        # These original warning rows were independently bound to the centers of the two vias.
+        allowed_removed = Counter(validation._canonical(row) for row in via_dangling)
     else:
         allowed_removed = Counter(validation._canonical(row) for row in source['violations']
                                   if row['type'] == 'track_dangling' and row['severity'] == 'warning'
@@ -1061,8 +1119,14 @@ def _route_inputs(project_files, board_name, captured, saved_pcb, request, *, ap
 def _proposal(source, project, ctx, before, objects, ids, *, allow_detour=True):
     validation._check_policy(source, project)
     via = ctx['target_kind'] == 'via'
-    witness, segments, width_source = (_via_bridge(source, project, ctx, before, objects, ids) if via
-                                       else _route(source, objects, ids, ctx))
+    via_proof = {}
+    if via:
+        tree = pcb._tree(before)
+        witness, resolved, warnings = _via_witness(source, objects, ctx, tree)
+        via_proof = dict(resolved_via_ids=resolved, via_dangling=warnings)
+        segments, width_source = _via_bridge(project, ctx, tree, objects, ids)
+    else:
+        witness, segments, width_source = _route(source, objects, ids, ctx)
     required = ctx.get('required_copper', {})
     for segment in segments:
         if 'width_nm' in required and segment['width'] != required['width_nm']:
@@ -1080,7 +1144,7 @@ def _proposal(source, project, ctx, before, objects, ids, *, allow_detour=True):
             path, obstruction = alternate
             segments = _segments(path, segments[0]['width'], objects, ids, ctx)
     return dict(witness=witness, segments=segments, width_source=width_source, obstruction=obstruction,
-                candidate=_candidate(before, ctx, objects, segments))
+                candidate=_candidate(before, ctx, objects, segments), **via_proof)
 
 
 def read_refused_route(job, expected_sha256, identity, evidence_pins):
@@ -1150,12 +1214,15 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     changed_anchor = retained_contacts = False
     for role in validation.report_roles(native):
         source, candidate = (role[phase]['normalized'] for phase in ('source', 'candidate'))
-        witness = proposal['witness']
+        checked = proposal
         if role is not native:
             validation._check_policy(source, project)
-            independent = _proposal(source, project, ctx, before, objects, ids)
-            witness = independent['witness']
-            if any(independent[key] != proposal[key] for key in ('witness', 'segments', 'width_source', 'obstruction')):
+            checked = _proposal(source, project, ctx, before, objects, ids)
+            witnesses = [p['witness'] for p in (proposal, checked)]
+            if ctx['target_kind'] == 'via':
+                # Both raw reports stay intact. Only their authenticated spelling/order can differ.
+                witnesses = [dict(p['witness'], items=sorted(p['resolved_via_ids'])) for p in (proposal, checked)]
+            if witnesses[0] != witnesses[1] or any(checked[key] != proposal[key] for key in ('segments', 'width_source', 'obstruction')):
                 raise REFUSE('The two KiCad checks disagree on how to close this gap. No routing was applied.')
         if candidate['blocking'] and not candidate['exclusions']:
             summary, facts = _rejected_path(source, candidate, segments, objects, ctx['net'])
@@ -1168,7 +1235,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                     error.proof = dict(summary=summary, details=_refusal_details(facts), **pins)
             raise error
         validation._check_policy(candidate, project)
-        anchors, retained = _check_result(source, candidate, witness, segments, objects, before, via_pair=ctx.get('via_pair'))
+        anchors, retained = _check_result(source, candidate, checked['witness'], segments, objects, before,
+                                          via_dangling=checked.get('via_dangling'))
         changed_anchor |= anchors
         retained_contacts |= retained
     findings = validation.review_findings(native)
@@ -1200,6 +1268,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                 width_source=proposal['width_source'])
     if ctx['target_kind'] == 'via':
         plan['via_pair'] = list(ctx['via_pair'])
+        plan['resolved_via_ids'] = proposal['resolved_via_ids']
     if proposal['obstruction']:
         obstruction = proposal['obstruction']
         plan['direct_path_obstruction'] = obstruction

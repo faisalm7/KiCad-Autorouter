@@ -171,6 +171,7 @@ class NativeRoutePolicy(unittest.TestCase):
             self.assertEqual(plan['via_pair'], action['via_pair'])
             self.assertEqual(plan['via_pair'], [uid(12),uid(13)])
             self.assertEqual(plan['witness_ids'], [uid(13),uid(12)])
+            self.assertEqual(plan['resolved_via_ids'], [uid(13),uid(12)])
             self.assertEqual((plan['source_net_opens'],plan['remaining_net_opens']), (1,0))
             segment, = plan['segments']
             self.assertEqual((segment['start'],segment['end'],segment['width'],segment['layer']), (point(5,4),point(*b),300000,'B.Cu'))
@@ -181,6 +182,82 @@ class NativeRoutePolicy(unittest.TestCase):
             for selected in (uid(12),uid(13)):
                 self.assertEqual(route.inspect_net(before,selected,'/signal'),dict(net='/signal',pads=2,segments=2,arcs=0,vias=2,
                                  widths=[dict(layer='F.Cu',width_nm=300000,count=2)]))
+
+    @staticmethod
+    def reported_track(n, x, y, length):
+        return dict(uuid=uid(n), description=f'Track [/signal] on F.Cu, length {length} mm', pos=dict(x=x, y=y))
+
+    def test_via_and_track_spellings_preserve_raw_order_and_resolve_the_same_bridge(self):
+        for left_track, right_track, reverse in ((True,True,False), (True,False,True), (False,True,False), (True,True,True)):
+            self.back_via_gap()
+            direct = copy.deepcopy(self.source)
+            left, right = self.gap['items']
+            items = [self.reported_track(5,2,4,'3.0000') if left_track else left,
+                     self.reported_track(6,7,4,'3.0000') if right_track else right]
+            self.gap['items'] = list(reversed(items)) if reverse else items
+            raw = copy.deepcopy(self.source)
+            self.after['font_diagnostics'] = []
+            self.artwork = dict(source=dict(normalized=direct), candidate=dict(normalized=self.after, stored_text_count=1))
+            result = self.run_check()
+            plan = result['plan']
+            self.assertEqual(self.source, raw)
+            self.assertEqual(plan['witness_ids'], [item['uuid'] for item in self.gap['items']])
+            self.assertEqual(plan['resolved_via_ids'], [uid(13),uid(12)] if reverse else [uid(12),uid(13)])
+            self.assertEqual(plan['via_pair'], [uid(12),uid(13)])
+            segment, = plan['segments']
+            self.assertEqual((segment['start'],segment['end'],segment['layer'],segment['width']),
+                             (point(5,4),point(7,4),'B.Cu',300000))
+            self.assertEqual(result['native']['protected_artwork']['source']['normalized'], direct)
+            direct['unconnected_items'][0]['comment'] = 'A different stock finding'
+            with self.assertRaisesRegex(route.REFUSE, 'two KiCad checks disagree'):
+                self.run_check()
+
+    def test_track_alias_requires_its_stock_start_layer_length_net_and_separate_via_warnings(self):
+        for failure in ('wrong start', 'wrong length', 'wrong layer', 'wrong net', 'unknown track', 'same via twice',
+                        'one warning missing', 'wrong warning center', 'removed unrelated finding'):
+            with self.subTest(failure=failure):
+                self.back_via_gap()
+                a, b = self.reported_track(5,2,4,'3.0000'), self.reported_track(6,7,4,'3.0000')
+                if failure=='wrong start': a['pos']['x'] = 5
+                if failure=='wrong length': a['description'] = a['description'].replace('3.0000','3.0001')
+                if failure=='wrong layer': b['description'] = b['description'].replace('F.Cu','In1.Cu')
+                if failure=='wrong net': a['description'] = a['description'].replace('/signal','other')
+                if failure=='unknown track': b['uuid'] = uid(33)
+                if failure=='same via twice': b = self.gap['items'][0]
+                if failure=='one warning missing': self.source['violations'].pop()
+                if failure=='wrong warning center': self.source['violations'][1]['items'][0]['pos'] = dict(x=2,y=4)
+                if failure=='removed unrelated finding': self.after['violations'] = []
+                self.gap['items'] = [a,b]
+                with self.assertRaises(route.REFUSE):
+                    self.run_check()
+
+    def test_track_alias_needs_one_via_center_and_one_actual_pad_at_opposite_ends(self):
+        duplicate_pad = (f'(footprint "Test:R" (layer "F.Cu") (uuid "{uid(17)}") (at 2 4) '
+                         f'(pad "2" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "/signal") (uuid "{uid(18)}")))')
+        for reason, extra, item in (
+                ('remote', line(17,(2,4),(3,4)), self.reported_track(17,2,4,'1.0000')),
+                ('near via', line(17,(2,4),(4.9999,4)), self.reported_track(17,2,4,'2.9999')),
+                ('two via endpoints', line(17,(5,4),(7,4)), self.reported_track(17,5,4,'2.0000')),
+                ('through both via lands', line(17,(5,4),(9,4)), self.reported_track(17,5,4,'4.0000')),
+                ('detached stub', line(17,(4,3),(5,4)), self.reported_track(17,4,3,'1.4142')),
+                ('near pad', line(17,(2.0001,4),(5,4)), self.reported_track(17,2.0001,4,'2.9999')),
+                ('foreign track', line(17,(2,4),(5,4),'"other"'), self.reported_track(17,2,4,'3.0000')),
+                ('duplicate pad', duplicate_pad, self.reported_track(5,2,4,'3.0000')),
+                ('different retained width at via', line(17,(5,4),(5,5),width='0.4'), self.reported_track(5,2,4,'3.0000'))):
+            with self.subTest(reason=reason):
+                self.back_via_gap(extra=extra)
+                self.gap['items'][0] = item
+                with self.assertRaises(route.REFUSE):
+                    self.run_check()
+        through_pad = (f'(footprint "Test:R" (layer "F.Cu") (uuid "{uid(18)}") (at 4 3) '
+                       f'(pad "1" thru_hole circle (at 0 0) (size 1 1) (drill 0.5) (layers "*.Cu") (net "/signal") (uuid "{uid(19)}")))')
+        for layer in ('In1.Cu', 'B.Cu'):
+            self.back_via_gap(extra=through_pad + line(17,(4,3),(5,4)).replace('F.Cu',layer))
+            item = self.reported_track(17,4,3,'1.4142')
+            item['description'] = item['description'].replace('F.Cu',layer)
+            self.gap['items'][0] = item
+            with self.subTest(layer=layer), self.assertRaisesRegex(route.REFUSE, 'must be on F.Cu'):
+                self.run_check()
 
     def test_via_pair_requires_the_actual_stock_endpoints_and_bound_owner(self):
         for failure in ('wrong net', 'parent is pad', 'wrong pair', 'unsorted', 'front', 'track witness', 'rounded position',

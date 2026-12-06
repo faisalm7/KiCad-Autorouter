@@ -80,6 +80,7 @@ struct SELECTED_GAP_WITNESS
     std::array<std::string, 2> endpoints;
     int boardOpens, netOpens;
     bool throughVias = false;
+    std::array<std::string, 2> reportedItems{};
 };
 
 struct CHECKED_PCB
@@ -1133,7 +1134,7 @@ public:
         m_selectedVia = selectedVia;
         m_hasResistor = resistor;
         m_movableSchematicReference = movableSchematicReference;
-        if( m_hasRouteSelection )
+        if( m_hasRouteSelection && !m_selectedVia )
             m_context += wxS( " · " ) + routeNet;
         if( m_finish )
             m_finish->Enable( m_enabled && !m_pid );
@@ -1426,7 +1427,7 @@ private:
         if( m_pcbLabel )
         {
             if( m_routeApply )
-                return wxS( "Choose Auto-route to preview missing connections. To work on just one net, select its pad or track first. Existing copper stays in place." );
+                return wxS( "Choose Auto-route to preview missing connections. Select a pad or track to focus on one net, or a through via to check a back-layer gap. Existing copper stays in place." );
             return wxS( "Select front reference text on the canvas. Try “Move selected left by 0.25 mm”, or choose Move controls. The component and copper stay in place." );
         }
         if( IsSchematic() )
@@ -4338,21 +4339,26 @@ private:
                 || opens( "source_opens" ) != opens( "remaining_opens" ) + 1
                 || opens( "source_net_opens" ) != opens( "remaining_net_opens" ) + 1 )
                 throw std::runtime_error( "the selected gap witness changed" );
+            SELECTED_GAP_WITNESS witness{ ids.get<std::array<std::string, 2>>(), opens( "source_opens" ),
+                                          opens( "source_net_opens" ), throughVias };
             if( throughVias )
             {
-                const auto witnesses = plan.at( "witness_ids" ).get<std::vector<std::string>>();
-                if( witnesses.size() != 2 || witnesses[0] == witnesses[1] || ids[0] >= ids[1]
+                const auto& raw = plan.at( "witness_ids" );
+                const auto& resolved = plan.at( "resolved_via_ids" );
+                if( !raw.is_array() || raw.size() != 2 || raw[0] == raw[1] || ids[0] >= ids[1]
+                    || !resolved.is_array() || resolved.size() != 2 || resolved[0] == resolved[1]
                     || ids != plan.at( "via_pair" ) || context.at( "layer" ) != "B.Cu"
                     || route.segments.size() != 1 || route.segments.front().layer != "B.Cu"
                     || opens( "source_net_opens" ) != 1 || opens( "remaining_net_opens" ) != 0
-                    || ( ids[0] != witnesses[0] && ids[0] != witnesses[1] )
-                    || ( ids[1] != witnesses[0] && ids[1] != witnesses[1] ) )
+                    || ( ids[0] != resolved[0] && ids[0] != resolved[1] )
+                    || ( ids[1] != resolved[0] && ids[1] != resolved[1] ) )
                     throw std::runtime_error( "the checked route no longer joins the selected through vias on the back layer" );
+                witness.endpoints = resolved.get<std::array<std::string, 2>>();
+                witness.reportedItems = raw.get<std::array<std::string, 2>>();
             }
             else if( context.at( "target_kind" ) != "pad" || plan.at( "verify_retained_contacts" ) != true )
                 throw std::runtime_error( "the selected pad witness changed" );
-            aChecked.retainedContacts = SELECTED_GAP_WITNESS{ ids.get<std::array<std::string, 2>>(),
-                                                             opens( "source_opens" ), opens( "source_net_opens" ), throughVias };
+            aChecked.retainedContacts = std::move( witness );
         }
         if( summary.empty() || !m_gate.Receive( m_ticket, aFresh.revision, route )
             || !m_routePreview( route, combined || checkContacts ? &aChecked : nullptr ) )

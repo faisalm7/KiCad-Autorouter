@@ -586,7 +586,7 @@ private:
 
         if( m_current )
         {
-            const wxString identity = m_current->routeNet.empty() ? m_current->label
+            const wxString identity = m_current->routeNet.empty() || m_current->selectedVia ? m_current->label
                     : m_current->label + wxS( " · " ) + m_current->routeNet;
             m_selection->SetLabelText( identity );
             m_selection->SetToolTip( identity );

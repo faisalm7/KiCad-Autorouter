@@ -920,6 +920,26 @@ inline bool VerifiedSelectedGap( BOARD& before, const SELECTED_GAP_GRAPH& source
         {
             const auto* via = dynamic_cast<const PCB_VIA*>( item );
             if( !via || !BackViaContact( before, *via ) ) return false;
+            const auto& raw = witness.reportedItems[i];
+            if( raw.size() != 36 || !source.copper.terminals.contains( raw )
+                || !source.copper.terminals.contains( witness.endpoints[i] )
+                || source.copper.terminals.at( raw ) != source.copper.terminals.at( witness.endpoints[i] ) ) return false;
+            if( raw != witness.endpoints[i] )
+            {
+                auto* track = dynamic_cast<PCB_TRACK*>( before.GetCachedItemById( KIID( raw ) ) );
+                const auto center = via->GetPosition();
+                if( !track || track->Type() != PCB_TRACE_T || track->m_Uuid.AsStdString() != raw
+                    || track->GetNet() != via->GetNet() || track->GetLayer() != F_Cu ) return false;
+                const auto checked = GapEnd( before, *via->GetNet(), track, center, &route, &witness );
+                if( !checked || std::get<0>( *checked ) != id ) return false;
+                const auto far = track->GetStart() == center ? track->GetEnd() : track->GetStart();
+                const auto pads = before.GetConnectivity()->GetConnectedPads( track );
+                if( std::count_if( pads.begin(), pads.end(), [&]( const PAD* pad ){
+                        return pad && pad->GetPosition() == far && pad->GetNet() == via->GetNet()
+                               && pad->IsOnLayer( track->GetLayer() ) && pad->FlashLayer( track->GetLayer() )
+                               && pad->ShapePos( track->GetLayer() ) == far && before.GetCachedItemById( pad->m_Uuid ) == pad;
+                    } ) != 1 ) return false;
+            }
         }
         else
         {

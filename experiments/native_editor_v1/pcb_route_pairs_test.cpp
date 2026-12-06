@@ -304,14 +304,17 @@ BOOST_AUTO_TEST_CASE( BackViaConnectionRequiresItsActualTwoIslandsAndOnlyOneBack
     BOOST_REQUIRE( board.BuildConnectivity() );
     BOOST_REQUIRE( BackViaContact( board, *left ) && BackViaContact( board, *right ) );
     SELECTED_GAP_WITNESS witness{ { left->m_Uuid.AsStdString(), right->m_Uuid.AsStdString() }, 1, 1, true };
+    witness.reportedItems = witness.endpoints;
     ROUTE route{ left->m_Uuid.AsStdString(), "Supply", { { KIID().AsStdString(), "B.Cu",
                 { 2000000, 1000000 }, { 4000000, 1000000 }, 300000 } } };
+    auto asReportedTracks = witness;
     for( PCB_VIA* via : { left, right } )
     {
         const auto tracks = board.GetConnectivity()->GetConnectedTracks( via );
         BOOST_REQUIRE_EQUAL( tracks.size(), 1u );
         auto* track = tracks.front();
         BOOST_REQUIRE( track->Type() == PCB_TRACE_T );
+        asReportedTracks.reportedItems[via == left ? 0 : 1] = track->m_Uuid.AsStdString();
         const auto center = via->GetPosition();
         const auto asVia = GapEnd( board, *net, via, center, &route, &witness );
         const auto asTrace = GapEnd( board, *net, track, center, &route, &witness );
@@ -331,6 +334,16 @@ BOOST_AUTO_TEST_CASE( BackViaConnectionRequiresItsActualTwoIslandsAndOnlyOneBack
     BOOST_REQUIRE_EQUAL( joined.copper.opens, 0 );
     BOOST_REQUIRE_EQUAL( source.airwires.at( route.net ).size(), 1u );
     BOOST_REQUIRE( VerifiedSelectedGap( board, source, joined, route, witness ) );
+    BOOST_CHECK( VerifiedSelectedGap( board, source, joined, route, asReportedTracks ) );
+    auto mixed = witness;
+    mixed.reportedItems[1] = asReportedTracks.reportedItems[1];
+    BOOST_CHECK( VerifiedSelectedGap( board, source, joined, route, mixed ) );
+    auto misplaced = asReportedTracks;
+    std::swap( misplaced.reportedItems[0], misplaced.reportedItems[1] );
+    BOOST_CHECK( !VerifiedSelectedGap( board, source, joined, route, misplaced ) );
+    misplaced = asReportedTracks;
+    misplaced.reportedItems[0] = route.segments.front().uuid;
+    BOOST_CHECK( !VerifiedSelectedGap( board, source, joined, route, misplaced ) );
     auto wrong = route;
     wrong.segments.front().layer = "F.Cu";
     BOOST_CHECK( !VerifiedSelectedGap( board, source, joined, wrong, witness ) );
