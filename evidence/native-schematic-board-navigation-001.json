@@ -1,0 +1,77 @@
+{
+  "controls": {
+    "blank": "No PCB switch offered. Used the original new-sheet introduction and explained how to open a saved project.",
+    "contract": "Scoped C++ regression covers ordinary exact navigation, negation and compound requests. Compiled both affected editor modules.",
+    "explicit_choice": "Sending the message kept each schematic open. The normal guard ran again on Open PCB.",
+    "saved_without_pcb": "Start PCB appeared; asking about the board created no PCB.",
+    "stale_source": "A single trailing newline added to the disposable project after opening stopped the requested switch and the subsequent button click. Pane and alert named the changed source. The original sheet remained open."
+  },
+  "frozen_haiku_edition_intact": true,
+  "installed": {
+    "blank": {
+      "opening_seconds": 2.061,
+      "reply": "This sheet has no saved-project PCB link. To view an existing board, open its saved project in Copperpath.",
+      "request": "Go to the PCB.",
+      "type_send_check_seconds": 0.859
+    },
+    "linked": {
+      "opening_seconds": 3.685,
+      "reply": "This sheet\u2019s pin connections matched the saved PCB. Choose Open PCB to see it.",
+      "request": "Show me the board",
+      "type_send_check_seconds": 1.454
+    },
+    "saved-sheet": {
+      "opening_seconds": 2.398,
+      "reply": "This project has no saved PCB. Choose Start PCB to begin a separate working board.",
+      "request": "Open the board",
+      "type_send_check_seconds": 1.062
+    },
+    "stale": {
+      "opening_seconds": 2.971,
+      "reply": "The saved project or working copy changed. Keep this sheet open and review the changed files before switching.",
+      "request": "Could you please show me the PCB?",
+      "type_send_check_seconds": 1.313
+    }
+  },
+  "installed_edition": "5c8d5a934642d0e4617902b5a03a14a977e0f3fe71f0e9642c20fb973872ad86",
+  "limits": [
+    "No new routing, schematic edits, design approval or manufacturing verification performed during this navigation check.",
+    "The saved sheet and board must meet the existing supported handoff rules. The contracted local navigation phrases are not evidence for open-ended model interpretation."
+  ],
+  "operator_measurement": {
+    "credential_entries": 0,
+    "hosted_requests": 0,
+    "manual_design_corrections": 0,
+    "model_cost_usd": 0,
+    "model_seconds": 0,
+    "participants": "Automated operator in the actual local application. No independent engineer.",
+    "positive_logical_actions": [
+      "Open the saved sheet",
+      "Enable optional AI interpretation for this control",
+      "Type the navigation request",
+      "Send",
+      "Type a separate draft",
+      "Open PCB"
+    ],
+    "timing": "Includes exact-window operator interaction and observation. The refusal alert exposed an empty macOS accessibility title. The observer recognized its visible heading without repeating the click."
+  },
+  "positive_switch": {
+    "ai_option_on_in_sheet": true,
+    "authority_or_credentials_carried": false,
+    "continued_fields": [
+      "draft",
+      "history",
+      "requirements"
+    ],
+    "explicit_action": "Open PCB",
+    "explicit_switch_seconds": 3.688,
+    "matching_original_pcb": true,
+    "opening_to_checked_board_seconds": 11.052,
+    "originals_preserved": true,
+    "previous_exchange_visible": true,
+    "unsent_draft_visible": true
+  },
+  "scope": "Normal locally installed Copperpath.app, native KiCad 10.0.8 on Apple silicon. Protected owned indicator project. Exact local navigation intent in the schematic conversation.",
+  "source": "540d853b986de5a9e397059e85f6bbbc664f173f",
+  "unchanged_runtime_files": 47
+}

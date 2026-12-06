@@ -1,5 +1,7 @@
 # Current state
 
+**Ask for the board from the schematic.** On the installed Mac, “Show me the board” identified the saved PCB locally. Choosing **Open PCB** carried the conversation and an unsent draft into its native editor in 3.69 seconds. The pane distinguished a changed project, a saved sheet without a PCB, and a new unsaved sheet. [Installed walkthrough](evidence/native-schematic-board-navigation-001.json)
+
 **Choose the PCB or schematic from the same project.** In the normal Mac app, **Choose a design…** now offers both named documents. The installed schematic opened as an exact working copy with its linked **Open PCB** action. Return opened the protected board with Auto-place, Auto-route and Outputs beside the canvas. Escape created no session. [Installed walkthrough](evidence/native-project-editor-choice-001.json)
 
 **Finish a connection in the optional Freerouting workspace.** From the normal PCB editor, the operator saved a separate copy and reviewed that exact project in the installed routing app. One attempt closed J1.2 to D1.1 on the owned indicator. Four existing tracks, all six pin mappings and the unrelated title edit survived. Stock KiCad 10.0.8 independently confirmed zero open connections, zero schematic parity findings and one inherited silkscreen warning. The receiver also displayed its three footprint-library configuration warnings. Changing the saved schematic before opening the receiver stopped the handoff before any job. [Installed result, time and findings](evidence/native-saved-router-handoff-001.json)

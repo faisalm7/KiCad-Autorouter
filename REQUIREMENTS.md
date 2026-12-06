@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Continue from the schematic to its matching board.** The installed conversation showed the available action, kept a changed project open, and carried the navigation history and draft across an explicit switch. A saved schematic-only project offered **Start PCB**. [Installed checks](evidence/native-schematic-board-navigation-001.json)
+
 **Open either editor from a complete saved project.** The installed Mac launcher showed both named choices. Keyboard Return opened the matching PCB and Escape cancelled before opening either document. Both ordinary editors preserved the three input files. [Installed checks](evidence/native-project-editor-choice-001.json)
 
 **Route a separately saved copy with Freerouting.** The normal PCB editor and optional receiver rechecked the same project members before handoff. On the owned two-layer exercise, the receiver delivered four new front tracks on the approved net, preserved all original copper and passed fresh export and independent stock KiCad checks. The changed-copy control refused before running a worker. Installation on another machine and usability with independent engineers remain open. [Installed evidence](evidence/native-saved-router-handoff-001.json)

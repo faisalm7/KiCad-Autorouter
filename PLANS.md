@@ -38,7 +38,9 @@ The optional Freerouting workspace received the named separate project from the 
 
 The interactive Mac launcher now offers the matching PCB and schematic by name. Both native panes and keyboard cancellation passed. The first-use screen revealed that a sheet with a verified board still encourages creating another indicator. [Installed editor choices](evidence/native-project-editor-choice-001.json)
 
-**Current work.** Give an existing schematic a clear path to its associated PCB from the right-hand conversation. Reuse the same guarded switch as the header control. Check an unfamiliar navigation request, explicit opening, intervening work, a missing board and retained context. Keep the separate routing workspace available while improving board coverage.
+**Installed.** A local request from the schematic now identifies its matching board. The guarded switch carries the conversation and draft. A changed source, a saved schematic-only project and an unsaved sheet each produced their own guidance. [Installed navigation evidence](evidence/native-schematic-board-navigation-001.json)
+
+**Current work.** On the previously studied MIT DS18B20 sensor, close only the selected U1.1–C1.2 ground connection. Earlier stock reports chose an existing track endpoint in place of a pad on two unrelated nets. Acceptance requires the physical groups on those nets to remain identical, the two selected pad groups to merge, and all original copper to survive. Verify a visible proposal, explicit application, Undo/Redo and the separate saved PCB. Keep the previous refusal and the four other opens visible.
 
 ## Native Auto-place, Auto-route and conversation
 
