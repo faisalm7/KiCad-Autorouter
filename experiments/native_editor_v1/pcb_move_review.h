@@ -392,7 +392,7 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
     const auto delimiter = captured.revision.document.rfind( '@' );
     auto file = std::filesystem::path( captured.revision.document.substr( 0, delimiter ) );
     check( delimiter != std::string::npos && file.is_absolute() && file.extension() == ".kicad_pcb"
-           && file.replace_extension( ".kicad_sch" ).filename().string() == result.at( "sheet" )
+           && file.replace_extension( ".kicad_sch" ).filename().string() == result.at( "sheet" ).get_ref<const std::string&>()
            && nlohmann::json::parse( captured.revision.saved ).contains( result.at( "sheet" ).get<std::string>() )
            && CanonicalPcbId( id ) && CanonicalPcbId( pad.footprintId ) && id != pad.footprintId
            && path.size() == 37 && path[0] == '/' && CanonicalPcbId( path.substr( 1 ) )
