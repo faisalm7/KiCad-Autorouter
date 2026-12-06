@@ -26,6 +26,8 @@ The next installed check passed the detached KiCad findings and held approval be
 
 The ordinary editor completed the sensor value transaction, including cancellation, stale-state refusal, Undo, Redo and a separate editable copy. [Verified readback](evidence/native-checked-resistor-value-delivery-001.json) Next, help an operator understand what still blocks delivery when reviewing this corrected design. Use its retained source and the existing checks; keep manufacturing approval withdrawn while open connections remain.
 
+On reopening that separate project, the board check held fabrication for four opens. Two VDD pad pairs could be framed. The /SIG and GND pad-to-track rows could only be read as text. Qualify read-only canvas locations for those reported objects with exact IDs, board geometry and net checks; keep editing authority with the existing routing workflow. [Saved project inspection](evidence/native-corrected-sensor-output-hold-001.json)
+
 The following were the original acceptance steps for the completed indicator and MIDI trials. Their outcomes are recorded below.
 
 1. Carry the existing routed indicator through **Outputs…** in the normal PCB editor. Require stock DRC, refill, parity and ERC, read the Gerber job, drawings, holes and BOM, then save a freshly checked output folder. Demonstrate cancellation, intervening edits and changed-output refusal. Measure actions, waits, warnings and corrections in the installed pane.

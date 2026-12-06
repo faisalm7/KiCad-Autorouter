@@ -1,0 +1,23 @@
+{
+  "check_count": 1,
+  "checks_disabled": 7,
+  "driver": "The initial driver waited for a superseded refusal heading. Read the single existing result and used its visible controls. No second request.",
+  "first_review_seconds": 3.379,
+  "generated_files": 0,
+  "inference": 0,
+  "installed_edition": "917dde36dcc145f1e270e18ab8dcf3e112aa3f3e1a91094feaef6715c349c7b9",
+  "manual_board_edits": 0,
+  "open_connections": 4,
+  "open_through_framing_seconds": 44.59,
+  "pane": "The editor named four open connections and framed C1 pad 1 and R1 pad 1 on VDD. Both unframed track-to-pad findings stayed in the detailed report.",
+  "product_gap": "Only two pad-pair rows offered framing, and the button for the next VDD gap had the same label as the one already visited.",
+  "retained_copper_segments": 15,
+  "retained_violation_types": [
+    "silk_edge_clearance"
+  ],
+  "saved_board_sha256": "d9318e1df5b371bd43cfd38a05d3080543a21df49ff2f628f915719d21867e1c",
+  "saved_schematic_parity_findings": [],
+  "screen": "6ef48ea557610e12dce8422ab4ff479671357d24d16bce3a005bb985da814217",
+  "source": "d0749dc8f29730750efa87cefe6f1cd454ebf9f6",
+  "visible_locations": 2
+}
