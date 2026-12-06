@@ -1,0 +1,103 @@
+{
+  "actions": [
+    "Open the saved output in the normal PCB Editor",
+    "Fit the board",
+    "Enter an unsent note",
+    "Open Auto-route",
+    "Choose all remaining connections",
+    "Confirm scope",
+    "Apply partial routing",
+    "Undo",
+    "Redo",
+    "Save a Copy",
+    "Choose destination",
+    "Save",
+    "Done",
+    "Expand findings"
+  ],
+  "delivered_groups": {
+    "/SIG": [
+      [
+        "J1.2",
+        "R1.2",
+        "U1.2"
+      ]
+    ],
+    "GND": [
+      [
+        "C1.2",
+        "U1.1"
+      ],
+      [
+        "J1.3"
+      ]
+    ],
+    "VDD": [
+      [
+        "C1.1",
+        "J1.1",
+        "R1.1",
+        "U1.3"
+      ]
+    ]
+  },
+  "disabled_checks": {
+    "ERC": 4,
+    "PCB": 7
+  },
+  "drc_new_blocking": 0,
+  "edition": "979c0c87e8bc92b480c54ab0117b1edc8c52b2c51a617a87b9707a2502a32582",
+  "existing_tracks_preserved": 24,
+  "inherited_power_erc_errors": 2,
+  "inherited_silkscreen_warnings": 1,
+  "model_calls": 0,
+  "new_vdd_tracks": 10,
+  "operator": "Software-operated native controls. Timings include interaction waits. No human usability estimate.",
+  "operator_copper_corrections": 0,
+  "pcb_release": false,
+  "raw_checked_job_sha256": "481f13a78c56952902d0fad7bddca276679141911ae4398a94c9ef800ab9de5a",
+  "requested": {
+    "GND": 1,
+    "VDD": 2
+  },
+  "result": "Partial working copy approved. Both VDD connections closed. GND remained open between J1.3 and the group containing C1.2 and U1.1.",
+  "saved_sha256": "d53a4eaddde56759b4399222ec097e5df42a2f33d184c2c57614bc857f82c146",
+  "source_commit": "38bbd2041c3ca7cb25e28cd907a1ddebe5c927be",
+  "source_groups": {
+    "/SIG": [
+      [
+        "J1.2",
+        "R1.2",
+        "U1.2"
+      ]
+    ],
+    "GND": [
+      [
+        "C1.2",
+        "U1.1"
+      ],
+      [
+        "J1.3"
+      ]
+    ],
+    "VDD": [
+      [
+        "C1.1",
+        "U1.3"
+      ],
+      [
+        "J1.1"
+      ],
+      [
+        "R1.1"
+      ]
+    ]
+  },
+  "source_sha256": "73fad1a64177c1e1369914d493e5c897162be9ac26a38d0b6cbb2b3b19e622d5",
+  "task": "One all-missing-connections request on the saved sensor, following selected /SIG delivery. F.Cu only, original board and rules, no new vias, no manual repair.",
+  "waits_seconds": {
+    "independent_saved_file_check": 5.9,
+    "launch_through_separate_save": 68.6,
+    "route_and_review": 7.92
+  }
+}

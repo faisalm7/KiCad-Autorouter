@@ -2,7 +2,7 @@
 
 ## Current delivery milestone
 
-The installed selected-net workflow joined J1.2, R1.2 and U1.2 on the sensor. From the independently saved result, try the three remaining GND/VDD connections once under the same front-layer and protection settings. Require stock readback of the resulting pad groups and retain a refusal or partial result. [Selected-net delivery](evidence/native-selected-scope-delivery-001.json)
+The installed selected-net workflow joined J1.2, R1.2 and U1.2 on the sensor. The subsequent front-layer attempt connected VDD, preserved the 24 starting tracks and left J1.3 disconnected from GND. Determine what prevents a path to the existing GND group before another search. [Partial supply delivery](evidence/native-sensor-remaining-supply-001.json) [Selected-net delivery](evidence/native-selected-scope-delivery-001.json)
 
 The routed sensor’s installed power review is complete. Both supply nets, their physical pins and the need for external wiring confirmation were visible beside the board and draft. Both ERC errors continue to hold output. [Installed result](evidence/native-power-rail-findings-001.json)
 

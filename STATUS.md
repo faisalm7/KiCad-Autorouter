@@ -1,5 +1,7 @@
 # Current state
 
+**Saved sensor progress.** The native editor connected both remaining VDD gaps on the first declared whole-board attempt. The separate copy now has 34 tracks and one open GND connection. Stock KiCad confirmed that /SIG stayed connected and that J1.3 is still separate from C1.2 and U1.1. Both power-pin ERC errors remain. [Partial output and readback](evidence/native-sensor-remaining-supply-001.json)
+
 **Finish a selected net in the native editor.** On the sensor, selecting U1 pad 2 and choosing **Auto-route… → Remaining connections on the selected net** connected all three /SIG pads. The pane distinguishes that result from the three gaps on GND and VDD. Native Undo, Redo and a separate editable save passed independent readback. The inherited silkscreen warning and two schematic power errors remain visible. [Installed workflow and timings](evidence/native-selected-scope-delivery-001.json)
 
 **Find a pad and the reported track on the open PCB.** On reopening the corrected sensor, Copperpath located all four missing connections, including the GND track that previously appeared only in the report. Stock KiCad identified /SIG by its attached pad in this run. **Next** moves between findings without rerunning KiCad. An intervening board edit retired the locations. Fabrication stayed blocked. [Installed walkthrough](evidence/native-pad-track-gap-navigation-001.json)
