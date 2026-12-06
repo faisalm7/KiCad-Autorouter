@@ -30,7 +30,9 @@ The installed manufacturing review now uses a project’s original symbol librar
 
 The ordinary PCB pane locates the exact physical component in a supported fabrication refusal. U1 and U2 each displayed their two footprint assignments. A changed source retired the action, and a supported indicator still saved its manufacturing files. [Installed interaction](evidence/native-fabrication-component-locations-001.json)
 
-**Current work.** Finish a missing front-layer connection on the owned four-layer indicator while retaining two existing through vias and an inner-layer connection. Require stock checks, visible preview, explicit approval, native Undo/Redo and fresh independent saved-file readback. The new exercise removes only the three original return-net segments from a disposable copy. Keep the complete source and distinguish this test from independent board coverage. A direct handoff to the separately installed Freerouting workspace is a different integration task. It needs a verified receiving launcher and qualification of the actual file formats.
+The four-layer indicator closed its return connection in the normal PCB editor. The remaining tracks, both through vias and the inner connection survived approval, Undo, Redo and independent fabrication readback. [Installed routing and delivery](evidence/native-protected-stack-route-001.json)
+
+**Current work.** Show the actual open nets before Auto-route starts, make a connected board lead naturally to output review, and preserve the selected-net and single-gap options. Qualify Cancel, the resulting copper preview, and the no-work case in the installed editor. Then address the next ordinary-board routing limitation. A direct handoff to the separately installed Freerouting workspace needs a verified receiving launcher and a compatible separately saved project.
 
 ## Native Auto-place, Auto-route and conversation
 

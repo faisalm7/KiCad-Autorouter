@@ -1,0 +1,218 @@
+{
+  "approved_new_segments": [
+    {
+      "end": [
+        24000000,
+        26270000
+      ],
+      "layer": "F.Cu",
+      "net": "/RETURN",
+      "start": [
+        24000000,
+        26540000
+      ],
+      "uuid": "e7e6a838-17ad-57fa-82e2-8b2a6164cd31",
+      "width": 300000
+    },
+    {
+      "end": [
+        24270000,
+        26000000
+      ],
+      "layer": "F.Cu",
+      "net": "/RETURN",
+      "start": [
+        24000000,
+        26270000
+      ],
+      "uuid": "70465f31-98aa-5806-9a4f-504011acb31e",
+      "width": 300000
+    },
+    {
+      "end": [
+        29717500,
+        26000000
+      ],
+      "layer": "F.Cu",
+      "net": "/RETURN",
+      "start": [
+        24270000,
+        26000000
+      ],
+      "uuid": "2862246b-d43e-5362-85e6-111e2e96965b",
+      "width": 300000
+    }
+  ],
+  "case": "Previously studied owned fixture. Three specific front-layer /RETURN segments were removed from a new copy before development. This is a preservation test on known geometry.",
+  "completed": true,
+  "editable_project_files": {
+    "IndicatorPractice.kicad_pcb": "c24d02e13c65080a04d05c471dcab2651d592a1c82487632fb596a579753bf2f",
+    "IndicatorPractice.kicad_pro": "2bac22ac6983c3037d41c23686882bd5f13a906f5a58bc088a7ba044f543b4dc",
+    "IndicatorPractice.kicad_sch": "db457c610a89bdeb9e1db40da5a2437d4b39d6700552c6b25d97365ea742336d"
+  },
+  "independent_readback": {
+    "bom": [
+      "D1",
+      "J1",
+      "R1"
+    ],
+    "complete_files_sha256": {
+      "BOM.csv": "340a8bb74a255acccee6e83ebc3ee481b994096153995aafaee9a01a54f69215",
+      "DRC.json": "c6e3d0c5c9cf427c7df7eb5d69d4f556397e498a6d12664663a235e85b9f075f",
+      "ERC.json": "564dc4b194d04beaae2767b43fb88a46c3f51cf79d81be28fe8b0dc92fc466b5",
+      "IndicatorPractice-B_Cu.gbr": "0d66e138a91f5cbe91aa91a48832131004e2a7514da8dcef18af2ec2ae7771cc",
+      "IndicatorPractice-B_Mask.gbr": "751f524e42bfc66c4b5609c0e92f7ed66627bdf00adc1c9ea356f82907adb7d9",
+      "IndicatorPractice-B_Paste.gbr": "22110b1d11088c0aed02ddd426ecabbc09443583e669eba8fd86f7d1f2aa53ed",
+      "IndicatorPractice-B_Silkscreen.gbr": "1d8f7bf98e2a7e26133146d17af0248f31af24950e1848309b7872df853457cf",
+      "IndicatorPractice-Edge_Cuts.gbr": "b0a694c642ed1a9087689ea82869c8250700ced970a1166031b200f47ff3d71f",
+      "IndicatorPractice-F_Cu.gbr": "10c9cebd3abe65cc0cd8766b5e3624cc39607153a42acda60d16518811d666b8",
+      "IndicatorPractice-F_Mask.gbr": "7ba695f101d96125315946f1c80db12be866da91f9815ae43bb372b4002ffdd1",
+      "IndicatorPractice-F_Paste.gbr": "23cdfd8cd15b49f13b9d5f4fa37bf3d919538a290a0c2a806f70a40016747868",
+      "IndicatorPractice-F_Silkscreen.gbr": "d79dc4e5f686722712324e0f4c7bb47d685d556499f5e78076f312ad2b1f5bfa",
+      "IndicatorPractice-In1_Cu.gbr": "83e49194d2718a4cd68c2229420ab1e887c3ee0964a4e9d43de803987267e69c",
+      "IndicatorPractice-In2_Cu.gbr": "13931b63cbe0e3074820712ef5d62117676aadd67bc4377f71d664f384187b2f",
+      "IndicatorPractice-NPTH.drl": "131155e35f28e5c22236ba65e7f115731a597ac655aca3c40db673edf490a2b6",
+      "IndicatorPractice-PTH.drl": "6a8e3182e1e672655642325a5ff110d1e0eea9aee3ec7a7ba9feac5d6699f755",
+      "IndicatorPractice-job.gbrjob": "99b7bfca73d26c9d3c7a4ead0c49f8266496eee58cf4e7a877b181a1aed52331",
+      "Review.txt": "1e960bdaa1c463fe6fa7a6eff2aff0c9a4d2e0a421ea361fd69a3695fe8965d1",
+      "Verification.json": "2ccb47a7541f06866d7eb0cddd258c97576cf9c87754003bb8a98b9029c8ea08"
+    },
+    "evidence_sha256": "6044770932b655b84d850885e7c95fe8584e545b2d6be6aa992ba94391e473ab",
+    "four_layer_registration": {
+      "B.Cu": {
+        "flashes": 4,
+        "pads_with_component_only": 0,
+        "pads_with_pin": 2,
+        "traces": 0,
+        "vias": 2
+      },
+      "F.Cu": {
+        "flashes": 8,
+        "pads_with_component_only": 0,
+        "pads_with_pin": 6,
+        "traces": 8,
+        "vias": 2
+      },
+      "In1.Cu": {
+        "flashes": 4,
+        "pads_with_component_only": 2,
+        "pads_with_pin": 0,
+        "traces": 1,
+        "vias": 2
+      },
+      "In2.Cu": {
+        "flashes": 4,
+        "pads_with_component_only": 2,
+        "pads_with_pin": 0,
+        "traces": 0,
+        "vias": 2
+      },
+      "NPTH": 0,
+      "PTH": 4
+    },
+    "passed": true,
+    "prior_artwork_oracle_sha256": "e7c55c561ecbb007e878b708da28c596da7bf2cd0ce29be409297f0484314980",
+    "reader_sha256": "cc94017c002f8a05a985582dee8e9dbd7c0a3cbf58cdc54ad468108c77d4f555",
+    "route_receipt_sha256": "6670318f7a6e46b8ca8a7d1c8b5e1a234f358df3d603800b07e0aaa387609e3d"
+  },
+  "installed": {
+    "edition": "d96ef7515fefdfaf1059bebf0410866f2acee75744427aed6c5c6a45a3283923",
+    "files": 47,
+    "frozen_qualification_unchanged": true,
+    "host": "a3edabca7801fde1320368c5d42adf20c091ae3a665e2ac8f633765fe62257f0",
+    "modules": {
+      "eeschema": "6495395b482d33ea181e7aa1e50281675df78fb60e8ec6b6fcd0951ddcd9e862",
+      "pcbnew": "1b916a2d5289f517260cf0d2da658dca081ef7314f7303e82f0e2e40e9009071"
+    },
+    "source": "0b66379c0ccf88f41c1d86ae4412b199a8072243"
+  },
+  "interaction": {
+    "actions": [
+      "Open working PCB and frame it",
+      "Enter an unrelated page title in native KiCad",
+      "Choose Auto-route and confirm the routing scope",
+      "Inspect amber copper and choose Apply copper",
+      "Save a separate editable project",
+      "Review Outputs, Undo the route and observe the stale export refusal",
+      "Review the one open connection, then Redo",
+      "Review Outputs again and save the newly checked manufacturing files"
+    ],
+    "manual_copper_corrections": 0,
+    "method": "Software-operated installed native controls at 1160 by 720. No human cleanup study.",
+    "new_inference_attempts": 0,
+    "new_inference_cost_usd": 0,
+    "observed_friction": "The scope dialog did not name the open net before starting. Accessibility reported a transient press error when native modal dialogs opened. Each resulting dialog was observed before continuing.",
+    "seconds_board_visible": 3.93,
+    "seconds_final_manufacturing_review": 6.674,
+    "seconds_open_to_separate_fabrication_save_including_undo_redo_and_two_additional_reviews": 42.104,
+    "seconds_review_after_undo": 3.436,
+    "seconds_review_before_undo": 6.704,
+    "seconds_scope_through_checked_copper_preview": 9.235
+  },
+  "limits": [
+    "No new vias or inner-layer routing. Only existing ordinary full-span vias and straight retained tracks in the supported subset.",
+    "No independent family, human review, hardware validation or production certification.",
+    "The individual selected-connection operation retains its previous limits."
+  ],
+  "original_project_files": {
+    "IndicatorPractice.kicad_pcb": "9d9f3697752921db22bf5aba29151ef101e65c7a6729187cce7e2918e36db2ca",
+    "IndicatorPractice.kicad_pro": "2bac22ac6983c3037d41c23686882bd5f13a906f5a58bc088a7ba044f543b4dc",
+    "IndicatorPractice.kicad_sch": "db457c610a89bdeb9e1db40da5a2437d4b39d6700552c6b25d97365ea742336d"
+  },
+  "platform": "Apple silicon macOS, normal Copperpath.app, embedded KiCad 10.0.8 and stock validators",
+  "preserved": {
+    "fixed_footprints_and_pads": [
+      3,
+      6
+    ],
+    "inner_track": "/VIN+ on In1.Cu",
+    "track_uuids": [
+      "18722fc9-503d-5212-9c1b-e0b2c187203e",
+      "39085bf6-11a2-5314-8434-96dc6efcd6b8",
+      "5e8c88ca-979a-5f03-82be-c4f8e3ac7b0e",
+      "810fde5e-15f0-5d6e-85f9-9976083dec75",
+      "880003a3-8dc0-52f0-8907-89995f0542cd",
+      "f03d8342-10f8-5881-8c8d-c1c2adad0197"
+    ],
+    "unrelated_undoable_page_title": "Copperpath live routing exercise",
+    "via_uuids": [
+      "aae46e0b-7e64-5d64-a98b-d2390fd53fd6",
+      "d0b79793-7116-5af4-9476-466ffc8db82f"
+    ]
+  },
+  "refusals": {
+    "nonstandard_annular_rings": {
+      "message": "This via needs an ordinary circular land on every copper layer and one through drill. Review its padstack and drill in KiCad before routing.",
+      "seconds": 2.156,
+      "source_unchanged": true,
+      "worker_jobs": 0
+    },
+    "original_file_controls": {
+      "partial span in the saved file": "Auto-route supports ordinary full-stack through vias. Review this via type, span or override in KiCad.",
+      "removal of unused annuli": "Auto-route supports ordinary full-stack through vias. Review this via type, span or override in KiCad."
+    }
+  },
+  "reproduce": [
+    "python3.11 -B -m unittest discover -s tests -p test_native_pcb_multi_route.py",
+    "For the declared input hashes use Auto-route in the normal PCB Editor, Apply copper, Save project copy, Outputs, Undo, Outputs, Redo, Outputs and Save reviewed files. Compare the separate PCB and artwork to the recorded identities."
+  ],
+  "scope_sha256": "c68f1624fc9b01b36ed5744d2ce751a485ad948a30b29ee4178c716f81477ac0",
+  "source_exercise_board": "c7e92f7427e1e8c5a95ccf673c9cb80beadc5cc215994c0c6715cb62d45af981",
+  "stock_checks": {
+    "disabled_pcb_checks": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "fabrication_export_enabled_after_undo": false,
+    "final_parity_findings": 0,
+    "opens_before_apply_after_apply_after_undo_after_redo": [
+      1,
+      0,
+      1,
+      0
+    ],
+    "retained_pcb_warnings": 3,
+    "schematic": "0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  },
+  "task": "Close the one /RETURN connection on an owned four-layer indicator while preserving the existing /VIN+ through vias and inner track."
+}

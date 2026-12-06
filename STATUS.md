@@ -1,5 +1,7 @@
 # Current state
 
+**Close a gap on a board with existing inner copper.** The normal PCB editor closed the four-layer indicator’s one open connection with three new front tracks. The six existing tracks, both through vias and an unrelated title edit survived approval, Undo and Redo. Copper and holes in the 19 delivered files matched the editable board. Launch through delivery took 42.10 seconds, including the recovery checks. Three inherited PCB warnings remained visible. [Installed walkthrough and independent readback](evidence/native-protected-stack-route-001.json)
+
 **Find the part that blocks export.** The installed PCB pane framed U1 and U2 on the unchanged Sonde board, beside the two different footprint assignments. A changed LED pin led to D1 on the owned indicator. Editing its source library withdrew that location. The supported indicator saved 17 files in 15.68 seconds with six pads, seven tracks and three BOM entries independently checked. [Installed walkthrough and source checks](evidence/native-fabrication-component-locations-001.json)
 
 **Check the symbols a project actually supplies.** The ordinary PCB editor saved 17 manufacturing files from the routed indicator in 25.83 seconds. Independent readback matched its artwork, holes and BOM. A missing Device library or one changed D1 pin blocked export, even though stock KiCad ERC reported zero findings for the changed pin. The unchanged Sonde board identified U1 and U2 as unverified multi-unit packages. [Installed results](evidence/native-fabrication-project-symbols-001.json)
