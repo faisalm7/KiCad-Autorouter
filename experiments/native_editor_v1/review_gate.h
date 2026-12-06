@@ -82,9 +82,15 @@ struct MOVE
 
 inline constexpr char PCB_NET_INSPECTION[] = "Inspect the selected net";
 inline constexpr char PCB_PAD_COMPARISON[] = "Compare the selected pad with the saved schematic";
+inline constexpr char PCB_PROJECT_PAD_COMPARISON[] = "Compare the selected pad with its linked project symbol";
 inline constexpr char PCB_FABRICATION[] = "Review fabrication files";
 inline constexpr char PCB_AUTO_ROUTE[] = "Auto-route remaining connections";
 inline constexpr char PCB_AUTO_ROUTE_SELECTED[] = "Auto-route selected net";
+
+inline bool IsPcbSelectionInspection( const std::string& request )
+{
+    return request == PCB_NET_INSPECTION || request == PCB_PROJECT_PAD_COMPARISON;
+}
 
 inline std::string PcbCommandName( std::string aRequest )
 {
@@ -328,8 +334,8 @@ public:
         const auto* transfer = std::get_if<FOOTPRINT_TRANSFER>( &aChecked );
         const bool indicatorRequest = IsIndicatorRequest( aNow.request );
         const bool footprintRequest = IsFootprintTransferRequest( aNow.request );
-        const bool eligible = ( move && !routeRequest && !indicatorRequest && !footprintRequest && aNow.request != PCB_FABRICATION && aNow.request != PCB_NET_INSPECTION
-                                && PadComparisonRequest( aNow.request ) == PAD_COMPARISON_REQUEST::OTHER
+        const bool eligible = ( move && !routeRequest && !indicatorRequest && !footprintRequest && aNow.request != PCB_FABRICATION
+                                && !IsPcbSelectionInspection( aNow.request ) && PadComparisonRequest( aNow.request ) == PAD_COMPARISON_REQUEST::OTHER
                                 && move->selection == aNow.selection && move->IsSmallTranslation() )
                               || ( route && routeRequest && route->combined == IsPcbAutoRouteRequest( aNow.request )
                                    && route->selection == aNow.selection && route->IsAdditiveCopper() )

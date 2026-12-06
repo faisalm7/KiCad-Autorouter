@@ -4,6 +4,8 @@ Inputs are bytes captured by the caller. A returned mapping covers project-owned
 only. Board parity, terminal connectivity, stock library lookup and ERC remain native checks.
 """
 from collections import Counter, defaultdict
+from hashlib import sha256
+from pathlib import Path
 import re
 
 from autorouter import native_action, schematic_classes as flat, schematic_hierarchy as hierarchy, sexpr as sx
@@ -191,7 +193,7 @@ def _body(node, prefix, who):
     return body, {int(unit) for unit, _ in blocks if unit != '0'} or {1}, power_or_hidden
 
 
-def _verify(sheet_bytes, table_bytes, source_bytes):
+def _verify(sheet_bytes, table_bytes, source_bytes, *, inspection=False):
     nick, filename = _table(table_bytes)
     sheet = _tree(sheet_bytes, 'kicad_sch', FILE_LIMIT)
     placed, unit_counts = _placed(sheet, nick, filename)
@@ -250,6 +252,9 @@ def _verify(sheet_bytes, table_bytes, source_bytes):
             multi[ref].append((unit, identifier))
         if power_or_hidden or ref.startswith('#') or nick.casefold() == 'power':
             powers.append(who)
+    if inspection:
+        # A declaration match can support a separate read of one pin. It gives no BOM, power or assembly result.
+        return assigned, sheet, source
     power_detail = ('Source definitions for local power symbols or hidden electrical pins require a separate native check: '
                     + ', '.join(powers)) if powers else ''
     if multi:
@@ -267,15 +272,24 @@ def _verify(sheet_bytes, table_bytes, source_bytes):
     return assigned
 
 
-def verify(sheet_bytes, table_bytes, source_bytes_or_None):
-    """Return local ID -> member only after project-first, per-placement source/embedded identity checks."""
+def _validated(sheet_bytes, table_bytes, source_bytes, *, inspection):
     try:
-        return _verify(sheet_bytes, table_bytes, source_bytes_or_None)
+        return _verify(sheet_bytes, table_bytes, source_bytes, inspection=inspection)
     except ProjectSymbolRefusal:
         raise
     except (ValueError, TypeError, IndexError) as error:
         raise ProjectSymbolRefusal('The local symbol input has an ambiguous declaration or root-sheet binding. '
                                    'Review its library assignments in KiCad.') from error
+
+
+def verify(sheet_bytes, table_bytes, source_bytes_or_None):
+    """Return local ID -> member only after the existing fabrication declaration and eligibility checks."""
+    return _validated(sheet_bytes, table_bytes, source_bytes_or_None, inspection=False)
+
+
+def inspection_assignments(sheet_bytes, table_bytes, source_bytes):
+    """Return matched local IDs for read-only staging, including multi-unit and power declarations."""
+    return _validated(sheet_bytes, table_bytes, source_bytes, inspection=True)[0]
 
 
 def check_native_library(netlist, table_bytes, placed_ids):
@@ -296,3 +310,215 @@ def check_native_library(netlist, table_bytes, placed_ids):
     if matches != ([(nickname, _ROOT + filename)] if used else []):
         raise ProjectSymbolRefusal(f'KiCad’s exported schematic does not confirm {nickname} in {filename}. '
                                    'Review the project symbol table before exporting.')
+
+
+def _require_read(ok, message):
+    if not ok:
+        raise ProjectSymbolRefusal(message)
+
+
+def _unique_ids(tree, *ids):
+    from .pcb_route_worker import _walk
+    if len(set(ids)) != len(ids) or '00000000-0000-0000-0000-000000000000' in ids:
+        return False
+    seen = Counter()
+    for row in _walk(tree):
+        if row[:1] == ['uuid'] and len(row) == 2 and isinstance(row[1], str):
+            uid = sx.unquote(row[1]).lower()
+            if uid in ids:
+                seen[uid] += 1
+    return seen == Counter(ids)
+
+
+def _physical_pad(raw, pad_id, net, sheet):
+    from . import pcb_route_worker as route
+
+    tree = _tree(raw, 'kicad_pcb', 4 * 1024**2)
+    route.inspect_net(tree, pad_id, net)
+    footprints = sx.children(tree, 'footprint')
+    matches = [(fp, pad) for fp in footprints for pad in sx.children(fp, 'pad') if flat._single(pad, 'uuid') == pad_id]
+    _require_read(len(matches) == 1, 'Select one uniquely numbered PCB component pad.')
+    owner, pad = matches[0]
+    props = flat._properties(owner)
+    ref, number = props.get('Reference', ''), sx.unquote(pad[1])
+    fid, path = flat._uuid(flat._single(owner, 'uuid')), flat._single(owner, 'path')
+    _require_read(_REF.fullmatch(ref) and not ref.startswith('#') and re.fullmatch(r'[1-9][0-9]{0,7}', number)
+                  and len(path) == 37 and path.startswith('/') and flat._uuid(path[1:]) == path[1:],
+                  'The selected PCB pad lacks a unique physical reference, number or flat symbol path.')
+    _require_read(sum(flat._properties(fp).get('Reference','').casefold() == ref.casefold() for fp in footprints) == 1
+                  and sum(flat._single(fp, 'path').lower() == path for fp in footprints if sx.one(fp, 'path')) == 1
+                  and sum(sx.unquote(p[1]) == number for p in sx.children(owner,'pad')) == 1
+                  and _unique_ids(tree, fid, pad_id)
+                  and flat._single(owner, 'sheetfile') == sheet.name,
+                  f'{ref} pad {number} lacks a unique package and root-sheet link.')
+    # Older KiCad files can use a localized display name for the root. The
+    # sheet filename, flat symbol UUID and actual root-instance path establish identity.
+    binding = (fid, ref, number, path, flat._single(owner, 'sheetname'), sx.unquote(owner[1]))
+    side = dict(value=props.get('Value',''), footprint=binding[-1], net=net,
+                electrical_type=flat._single(pad,'pintype'), pin_name=flat._single(pad,'pinfunction'))
+    return binding, side
+
+
+def _pin_text(pin, key):
+    row = sx.one(pin, key)
+    _require_read(row and len(row) in (2, 3) and isinstance(row[1], str)
+                  and (len(row) == 2 or isinstance(row[2], list) and row[2][:1] == ['effects']),
+                  f'The library pin has an ambiguous {key}.')
+    return flat._atom(row[1], key)
+
+
+def _active_pins(declaration, unit):
+    pins = {}
+    declared_units = set()
+    for body in sx.children(declaration, 'symbol'):
+        # _verify has already bound every drawing unit's prefix, number, style and content.
+        u, style = sx.unquote(body[1]).rsplit('_', 2)[1:]
+        _require_read(style in ('0', '1'), 'Alternate symbol body styles need a separate pin comparison.')
+        if int(u):
+            declared_units.add(int(u))
+        if int(u) not in (0, unit):
+            continue
+        for pin in sx.children(body, 'pin'):
+            n = _pin_text(pin, 'number')
+            _require_read(re.fullmatch(r'[1-9][0-9]{0,7}', n) and n not in pins,
+                          'Stacked or repeated pin numbers need a separate unit comparison.')
+            pins[n] = pin
+    return pins, declared_units
+
+
+def _placed_units(sheet, declarations, assigned, ref, doc):
+    units = {}
+    declared = set()
+    for part in sx.children(sheet,'symbol'):
+        props = flat._properties(part)
+        if props.get('Reference') != ref:
+            continue
+        library_id = flat._single(part,'lib_id')
+        unit = int(flat._single(part,'unit'))
+        project = sx.one(sx.one(part,'instances'),'project')
+        _require_read(library_id in assigned and sx.unquote(project[1]) == doc.stem and 1 <= unit <= 26
+                      and sx.one(part,'on_board') in (None,['on_board','yes'])
+                      and not any(sx.one(part,k) for k in ('body_style','convert','unit_name')),
+                      f'{ref} needs placed, project-owned units on this saved root sheet.')
+        source = declarations[library_id.split(':')[1]]
+        _require_read(not sx.one(source,'power') and sx.one(source,'duplicate_pin_numbers_are_jumpers') in
+                      (None,['duplicate_pin_numbers_are_jumpers','no']),
+                      f'{ref} uses a power or jumper symbol outside the selected-pin comparison.')
+        pins, available = _active_pins(source, unit)
+        declared.update(available)
+        units[chr(64 + unit)] = (part, props, pins)
+    _require_read(len(units) >= 2, f'{ref} needs a matched multi-unit project symbol for this comparison.')
+    _require_read(set(units) == {chr(64 + u) for u in declared},
+                  f'{ref} needs every declared gate on this saved sheet to verify unique pin ownership.')
+    return units
+
+
+def _native_unit_evidence(tree, doc, ref, units, number):
+    header = sx.one(tree,'design')
+    roots = sx.children(header,'sheet')
+    _require_read(flat._single(tree,'version') == 'E' and flat._single(header,'source') == str(doc)
+                  and flat._single(header,'tool') == 'Eeschema 10.0.8' and len(roots) == 1
+                  and flat._single(roots[0],'name') == flat._single(roots[0],'tstamps') == '/'
+                  and sx.one(tree,'groups') == ['groups'] and sx.one(tree,'variants') == ['variants'],
+                  'The stock netlist does not identify this flat saved sheet and its unvaried components.')
+    comps = [r for r in sx.children(sx.one(tree,'components'),'comp') if flat._single(r,'ref').casefold() == ref.casefold()]
+    _require_read(len(comps) == 1 and flat._single(comps[0],'ref') == ref, f'KiCad did not report one exact {ref} package.')
+    comp = comps[0]
+    path = sx.one(comp,'sheetpath')
+    stamps = hierarchy._atoms(comp,'tstamps')
+    by_id = {flat._single(p,'uuid'):p for p,_,_ in units.values()}
+    _require_read(flat._single(path,'names') == flat._single(path,'tstamps') == '/' and
+                  len(stamps) == len(by_id) and set(stamps) == set(by_id), f'{ref} has a different native root or unit UUID set.')
+    # KiCad writes its primary instance last; its component libsource can differ from the selected unit's source.
+    primary = by_id[stamps[-1]]
+    lib = sx.one(comp,'libsource')
+    native_id = (flat._single(lib,'lib'), flat._single(lib,'part'))
+    expected_id = (('',flat._single(primary,'lib_name')) if sx.one(primary,'lib_name')
+                   else tuple(flat._single(primary,'lib_id').split(':')))
+    _require_read(native_id == expected_id, f'The stock library identity of {ref} differs from its saved primary unit.')
+    listed = {}
+    native_units = sx.one(comp, 'units')
+    flat._only(native_units, {'unit'})
+    for record in native_units[1:]:
+        flat._only(record, {'name', 'pins'})
+        letter = flat._single(record,'name')
+        pins = sx.one(record,'pins')
+        flat._only(pins,{'pin'})
+        for pin in pins[1:]:
+            flat._only(pin, {'num'})
+        numbers = [flat._single(p, 'num') for p in pins[1:]]
+        _require_read(letter not in listed and len(numbers) == len(set(numbers)), f'{ref} has ambiguous native unit pins.')
+        listed[letter] = set(numbers)
+    _require_read(listed == {letter:set(pins) for letter,(_,_,pins) in units.items()},
+                  f'The source and native pin membership differ for {ref}.')
+    nodes = [(net,node) for net in sx.children(sx.one(tree,'nets'),'net') for node in sx.children(net,'node')
+             if flat._single(node,'ref').casefold() == ref.casefold() and flat._single(node,'pin') == number]
+    _require_read(len(nodes) == 1 and flat._single(nodes[0][1],'ref') == ref,
+                  f'The stock netlist has no single named node for {ref} pad {number}.')
+    return comp, nodes[0]
+
+
+def compare_project_pad(saved_board_bytes, live_board_bytes, sheet_bytes, table_bytes, source_bytes,
+                        netlist_bytes, staged_sheet, pad_id, net):
+    """Compare one directly linked unit's unique, visible pin. The caller binds all inputs and current selection."""
+    try:
+        doc = Path(staged_sheet)
+        _require_read(doc.is_absolute() and '..' not in doc.parts and doc.suffix=='.kicad_sch',
+                      'The stock check needs the original flat sheet filename in its staging folder.')
+        pad_id = flat._uuid(pad_id)
+        original, saved = _physical_pad(saved_board_bytes,pad_id,net,doc)
+        binding, pcb = _physical_pad(live_board_bytes,pad_id,net,doc)
+        _require_read(original == binding and all(saved[k] == pcb[k] for k in ('pin_name','electrical_type')),
+                      'The selected PCB pad, parent footprint, electrical identity or saved symbol link changed.')
+        fid, ref, number, path = binding[:4]
+        assigned, sheet, declarations = _validated(sheet_bytes,table_bytes,source_bytes,inspection=True)
+        units = _placed_units(sheet,declarations,assigned,ref,doc)
+        tree = _tree(netlist_bytes,'export',2*1024**2)
+        check_native_library(tree,table_bytes,assigned)
+        comp, (native_net,node) = _native_unit_evidence(tree,doc,ref,units,number)
+        owners = sorted(name for name,(_,_,pins) in units.items() if number in pins)
+        _require_read(owners, f'{ref} pad {number} is absent from the saved units.')
+        _require_read(len(owners) == 1, f'{ref} pad {number} is shared by schematic units {", ".join(owners)}. '
+                      'Select a pin owned by one unit.')
+        owner = owners[0]
+        part, props, pins = units[owner]
+        links = [name for name,(p,_,_) in units.items() if '/'+flat._single(p,'uuid') == path]
+        _require_read(len(links) == 1, f'The PCB footprint does not link directly to a saved unit of {ref}.')
+        _require_read(links[0] == owner, f'{ref} pad {number} belongs to unit {owner}. '
+                      f'The PCB footprint links to unit {links[0]}. Select a pin on that unit.')
+        instance = [p for p in sx.children(part,'pin') if len(p)>1 and sx.unquote(p[1])==number]
+        _require_read(len(instance) == 1 and len(instance[0]) == 3
+                      and isinstance(instance[0][2], list) and instance[0][2][:1] == ['uuid'],
+                      f'{ref} unit {owner} has an overridden or ambiguous placed pin {number}.')
+        pin_uuid = flat._uuid(flat._single(instance[0],'uuid'))
+        pin = pins[number]
+        source_name, source_type = _pin_text(pin,'name'), pin[1]
+        _require_read(_unique_ids(sheet, flat._uuid(flat._single(sheet,'uuid')), path[1:], pin_uuid),
+                      f'{ref} pad {number} does not have a unique root, placed unit and pin UUID witness.')
+        _require_read(not sx.children(pin,'alternate') and 'hide' not in pin
+                      and sx.one(pin,'hide') in (None,['hide','no']) and source_name not in ('','~')
+                      and source_type in ('input', 'output', 'bidirectional', 'tri_state', 'passive', 'free',
+                                          'unspecified', 'power_in', 'power_out', 'open_collector', 'open_emitter'),
+                      'This pin needs separate shown-name, visibility or type verification.')
+        # The stock node has no unit identity. For an ordinary single number KiCad
+        # encodes a nonempty shown name as baseName + "_" + num, never by trimming a suffix.
+        _require_read(flat._single(node,'pinfunction') == source_name+'_'+number
+                      and flat._single(node,'pintype') == source_type
+                      and pcb['pin_name'] == source_name and pcb['electrical_type'] == source_type,
+                      f'The PCB, project symbol and stock electrical pin name or type differ for {ref} pad {number}.')
+        _require_read(flat._single(native_net,'name') == net, f'The selected PCB net and saved schematic net differ for {ref} pad {number}.')
+        _require_read(all(p.get('Value') == flat._single(comp,'value') and p.get('Footprint') == flat._single(comp,'footprint')
+                          for _,p,_ in units.values()), f'{ref} has inconsistent per-unit value or footprint assignments.')
+        schematic = dict(value=props['Value'],footprint=props['Footprint'],net=net,electrical_type=source_type,pin_name=source_name)
+        library_id = flat._single(part,'lib_id')
+        fields = [(ref,64),(number,32),(doc.name,255),(library_id,201),(assigned[library_id],128),
+                  *((v,256) for v in (*pcb.values(),*schematic.values()))]
+        _require_read(all(len(v.encode())<=limit and (not v or v.isprintable()) for v,limit in fields),
+                      'One of the selected pin or source fields cannot be displayed faithfully.')
+        return dict(schema='copperpath.project-pad-schematic/1',reference=ref,number=number,pad_id=pad_id,
+                    footprint_id=fid,symbol_path=path,sheet=doc.name,pcb=pcb,schematic=schematic,unit=ord(owner)-64,
+                    source=dict(library_id=library_id,member=assigned[library_id],sha256=sha256(source_bytes).hexdigest()))
+    except ProjectSymbolRefusal:
+        raise
+    except (ValueError,TypeError,KeyError,IndexError,AttributeError) as error:
+        raise ProjectSymbolRefusal('The selected pad needs unambiguous saved PCB, symbol and stock netlist records.') from error

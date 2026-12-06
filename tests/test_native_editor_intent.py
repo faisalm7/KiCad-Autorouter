@@ -1,4 +1,5 @@
 """Grounded editor intent and controlled Responses transport. No real inference or CAD."""
+import contextlib
 import copy
 from decimal import localcontext
 import io
@@ -2203,6 +2204,43 @@ class ControlledAssistantJob(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'document changed'):
                 self.step('prepare', 'Review fabrication files', **options)
         self.assertFalse((self.root/'assistant-ledgers').exists())
+
+    def test_project_pin_read_cannot_be_sent_reused_or_redirected(self):
+        from tests import test_native_project_footprints as fixtures
+        from experiments.native_editor_v1 import schematic_check_worker as schematic
+
+        self.select_test_net()
+        self.operation = native.NET_INFO
+        sheet, library = fixtures.symbol_fixture()
+        self.document.with_suffix('.kicad_sch').write_bytes(sheet)
+        for name, data in library.items():
+            (self.document.parent/name).write_bytes(data)
+        files = installed_worker.source_files(self.document, for_outputs=True)
+        self.config['saved_sha256'] = self.hashes = installed_worker.source_pins(files)
+        message = 'Compare the selected pad with its linked project symbol'
+        with patch.object(native, 'prepare', side_effect=self.fail), patch.object(schematic, '_native', side_effect=self.fail):
+            for phase, text, extra in (
+                    ('prepare', message, {}), ('send', message, dict(prep={'job': 'forged'})),
+                    ('inspect', 'Inspect the selected net', {}), ('inspect', message, dict(previous={'job': 'forged'})),
+                    ('inspect', message, dict(model=assistant_job.hosted_profiles.SOL))):
+                with self.subTest(phase=phase, extra=extra), self.assertRaisesRegex(ValueError, 'Outputs'):
+                    self.step(phase, text, stock_cli=Path('/unused'), **extra)
+            # Simulate an intervening sheet read that differs only while acquiring
+            # the bytes to stage. Later reads would return the launch-pinned bytes.
+            changed = dict(files)
+            name = self.document.with_suffix('.kicad_sch').name
+            changed[name] = files[name] + b' '
+            with patch.object(installed_worker, 'source_files', side_effect=[files, changed, files]), \
+                    patch.object(schematic, 'signed_tools', side_effect=self.fail), \
+                    patch.object(assistant_job.resources, 'review_lane', return_value=contextlib.nullcontext()):
+                with self.assertRaisesRegex(ValueError, 'document changed'):
+                    self.step('inspect', message, stock_cli=Path('/unused'))
+            member = self.document.parent/fixtures.SYMBOL_PATH
+            member.write_bytes(member.read_bytes() + b' ')
+            with self.assertRaisesRegex(ValueError, 'document changed'):
+                self.step('inspect', message, stock_cli=Path('/unused'))
+        self.assertFalse((self.root/'assistant-ledgers').exists())
+        self.assertFalse(any(self.jobs.glob('*/checked-result.json')))
 
     def test_unoffered_hosted_pcb_action_offers_local_copper_inspection(self):
         self.select_test_net()

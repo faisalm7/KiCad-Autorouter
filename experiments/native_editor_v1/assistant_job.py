@@ -483,7 +483,14 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
         raise ValueError('The interpretation choice must belong to this PCB session.')
     project_outputs = config['editor'] == 'pcbnew' and any(
         table in config['saved_sha256'] for table in ('fp-lib-table', 'sym-lib-table'))
-    if project_outputs:
+    project_pin = (project_outputs and 'sym-lib-table' in config['saved_sha256'] and phase == 'inspect'
+                   and request['message'] == 'Compare the selected pad with its linked project symbol'
+                   and set(request) == {'schema', 'phase', 'message', 'identity', 'previous', 'preparation'}
+                   and set(request['identity']) == {'instance', 'document', 'revision_sha256', 'saved_sha256',
+                                                    'operation', 'target', 'reference'}
+                   and request['previous'] is None and stock_cli is not None
+                   and request['identity']['operation'] == native_intent.NET_INFO)
+    if project_outputs and not project_pin:
         local_fields = {'schema','phase','message','identity','previous','preparation','allow_interpretation','assistant_model'}
         if (phase != 'prepare' or request.get('allow_interpretation') is not False
                 or request['previous'] is not None or request.keys() - local_fields
@@ -587,6 +594,10 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
         private_view = document.with_suffix('.kicad_prl').name
         if config['editor']=='eeschema' and private_view not in config['saved_sha256']:
             inputs.pop(private_view,None)
+        # Verify the exact bytes returned to all consumers, including any detached KiCad stage.
+        actual = source_pins(inputs) if project_outputs else {k:digest(v) for k,v in inputs.items()}
+        if actual != config['saved_sha256']:
+            raise native_action.SelectionRefusal('The document changed or the turn stopped. Inspect the current design again.')
         return inputs
 
     class Cancel:
@@ -599,11 +610,9 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     old = signal.signal(signal.SIGTERM, stopping)
     try:
         def current():
-            inputs = saved_inputs()
-            actual = source_pins(inputs) if project_outputs else {k:digest(v) for k,v in inputs.items()}
+            saved_inputs()
             if (cancel.is_set() or provenance.read_bytes(path,512*1024)!=captured
-                    or provenance.read_bytes(job/'request.json',MAX_JOB)!=raw
-                    or actual!=config['saved_sha256']):
+                    or provenance.read_bytes(job/'request.json',MAX_JOB)!=raw):
                 raise native_action.SelectionRefusal('The document changed or the turn stopped. Inspect the current design again.')
             if refused_job and any(os.path.lexists(refused_job/name) for name in ('cancel','checked-result.json')):
                 raise native_action.SelectionRefusal('The earlier routing check has changed. Inspect the current net again.')
@@ -692,6 +701,30 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
             context['reviewed_resistor_available'] = True
         result = dict(schema=RESULT,phase=phase,request_sha256=digest(raw),snapshot_sha256=digest(captured))
         selected = context['selection'] or {}
+        if project_pin:
+            from . import project_footprints, project_symbols, schematic_check_worker as schematic
+            with resources.review_lane(job, lane, lambda: resources.measure(job)):
+                files, library = project_footprints.split(saved_inputs())
+                saved_board = files[document.name]
+                sheet = document.with_suffix('.kicad_sch').name
+                table = library[project_symbols.TABLE]
+                source = library[project_symbols.member(table)]
+
+                def read_pin(path, netlist):
+                    return project_symbols.compare_project_pad(saved_board, captured, files[sheet], table,
+                            source, netlist, path, request['identity']['target'], selected['name'])
+
+                tools = schematic.signed_tools(stock_cli)
+                artifacts = {}
+                native = job/'native'
+                checked = schematic._native(native, files, files[sheet], None, current, cli=stock_cli,
+                        installed_profile=True, sheet_name=sheet, read_source_netlist=read_pin,
+                        project_pin_sources=(saved_board, library, document.parent), source_artifacts=artifacts)
+                if schematic.tool_identity(stock_cli) != tools:
+                    raise ValueError('The stock schematic checker changed.')
+                evidence_pins.update({native/name: (schematic.OUTPUT_LIMIT, sha) for name, sha in artifacts.items()})
+                return publish(dict(result, provider='local', pad_comparison=checked['source']['observation'],
+                        metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
         if 'allow_interpretation' in request:
             message = request['message']
             task = native_action.board_task(message)

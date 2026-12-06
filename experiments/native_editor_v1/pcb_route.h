@@ -768,7 +768,8 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
     using namespace PCB_ROUTE_DETAIL;
     try
     {
-        const bool inspect = request == PCB_NET_INSPECTION;
+        const bool projectPad = request == PCB_PROJECT_PAD_COMPARISON;
+        const bool inspect = IsPcbSelectionInspection( request );
         if( !IsPcbReferenceTask() || ( !inspect && !IsPcbRouteRequest( request ) ) )
             return std::nullopt;
         BOARD* board = frame.GetBoard();
@@ -781,6 +782,9 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
             return std::nullopt;
         if( IsPcbAutoRouteRequest( request ) )
             return CaptureAutoRoute( frame, *board, *selector, expected, request, stagedGroups );
+        if( projectPad && ( tools->GetModel() != board || !frame.GetCanvas() || !frame.GetCanvas()->GetView()
+            || !wxGetEnv( wxS( "COPPERPATH_NATIVE_PROJECT_SYMBOLS" ), nullptr ) ) )
+            return std::nullopt;
         if( selector->GetEnteredGroup() || selector->GetSelection().Size() != 1 || selector->GetSelection().IsHover() )
             return std::nullopt;
         // KiCad keeps its point editor active for a selected pad even while the board is idle.
@@ -791,6 +795,8 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
             || item->GetBoard() != board )
             return std::nullopt;
         const bool pad = item->Type() == PCB_PAD_T;
+        if( projectPad && !pad )
+            return std::nullopt;
         const auto* via = dynamic_cast<const PCB_VIA*>( item );
         if( via )
             Require( BackViaContact( *board, *via ), "This operation needs an ordinary through via with a back copper land. Review its padstack in KiCad." );
@@ -802,7 +808,9 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
                  "Select a pad or a straight track assigned to a named net." );
         const auto live = SerializePcb( *board );
         Require( !live.empty() && live.size() <= 512 * 1024, "This selection check supports PCB captures up to 512 KiB." );
-        const auto saved = PcbProjectDigests( expected );
+        const auto saved = PcbProjectDigests( expected, projectPad );
+        if( projectPad && !saved.contains( "sym-lib-table" ) )
+            throw CAPTURE_REFUSAL( "Reopen the PCB with its project symbol table to compare this pin." );
         FOOTPRINT* owner = item->GetParentFootprint();
         Require( !pad || ( owner && board->GetCachedItemById( owner->m_Uuid ) == owner ),
                  "KiCad could not verify the selected pad's footprint." );
@@ -813,7 +821,21 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
         const auto selection = item->m_Uuid.AsStdString();
         const auto netName = net->GetNetname().ToStdString( wxConvUTF8 );
         if( inspect )
-            return PCB_CAPTURE{ { instance, selection, live, saved.dump(), request }, netName, origin };
+        {
+            PCB_CAPTURE capture{ { instance, selection, live, saved.dump(), request }, netName, origin };
+            if( projectPad )
+            {
+                const auto* selected = static_cast<const PAD*>( item );
+                capture.selectedPad = PcbSelectedPadSource( *board, *selected );
+                Require( capture.selectedPad && std::count_if( owner->Pads().begin(), owner->Pads().end(),
+                                 [&]( const PAD* p ){ return p->GetNumber() == selected->GetNumber(); } ) == 1,
+                         "Choose a uniquely numbered pad on a component with a schematic reference." );
+                const auto& path = capture.selectedPad->symbolPath;
+                Require( path.size() == 37 && path.front() == '/' && CanonicalPcbId( path.substr( 1 ) ),
+                         "This footprint needs a direct link to a symbol on the saved root sheet. Check its assignment in KiCad." );
+            }
+            return capture;
+        }
 
         int positive = 0, negative = 0;
         Require( !DRC_ENGINE::IsNetADiffPair( board, net, positive, negative ),

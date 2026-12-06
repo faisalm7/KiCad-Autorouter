@@ -131,7 +131,7 @@
 +            if( COPPERPATH_NATIVE::IsFootprintTransferRequest( aRequest ) || aRequest == COPPERPATH_NATIVE::PCB_FABRICATION )
 +                return COPPERPATH_NATIVE::CapturePcbFootprintTransfer( *this, aRequest );
 +
-+            return ( aRequest == COPPERPATH_NATIVE::PCB_NET_INSPECTION || COPPERPATH_NATIVE::IsPcbRouteRequest( aRequest ) )
++            return ( COPPERPATH_NATIVE::IsPcbSelectionInspection( aRequest ) || COPPERPATH_NATIVE::IsPcbRouteRequest( aRequest ) )
 +                    ? COPPERPATH_NATIVE::CapturePcbRoute( *this, aRequest )
 +                    : COPPERPATH_NATIVE::CapturePcbMove( *this, aRequest );
 +        }, std::move( applyCopperpathMove ), wxEmptyString, /* aInspectOtherBoards */ true,

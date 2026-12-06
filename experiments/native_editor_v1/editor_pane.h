@@ -122,6 +122,7 @@ public:
         if( savedSymbol ) m_focusSavedSymbol = std::move( aFocusSavedSymbol );
         // The launch record selects the presentation. Capture and the worker verify its contents independently.
         const bool projectFootprints = !sheet && wxGetEnv( wxS( "COPPERPATH_NATIVE_FOOTPRINT_PACKAGE_SHA256" ), nullptr );
+        const bool projectSymbols = projectFootprints && wxGetEnv( wxS( "COPPERPATH_NATIVE_PROJECT_SYMBOLS" ), nullptr );
         auto* header = new wxBoxSizer( wxHORIZONTAL );
         m_project = new wxStaticText( this, wxID_ANY, wxFileName( m_document ).GetName(),
                                       wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END );
@@ -204,8 +205,8 @@ public:
         layout->Add( header, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, pad );
         if( projectFootprints )
         {
-            m_libraryScope = new wxStaticText( this, wxID_ANY, wxGetEnv( wxS( "COPPERPATH_NATIVE_PROJECT_SYMBOLS" ), nullptr )
-                    ? wxS( "Project libraries · Fabrication review only" ) : wxS( "Project footprint library · Fabrication review only" ) );
+            m_libraryScope = new wxStaticText( this, wxID_ANY, projectSymbols
+                    ? wxS( "Project libraries · Pins and outputs" ) : wxS( "Project footprint library · Fabrication review only" ) );
             m_libraryScope->SetFont( m_libraryScope->GetFont().Smaller() );
             layout->Add( m_libraryScope, 0, wxLEFT | wxRIGHT, pad );
         }
@@ -231,7 +232,7 @@ public:
         m_position->SetFont( m_position->GetFont().Smaller() );
         positionRow->Add( m_position, 1, wxALIGN_CENTER_VERTICAL );
         m_position->Hide();
-        if( !sheet && !projectFootprints && aCapture )
+        if( !sheet && ( !projectFootprints || projectSymbols ) && aCapture )
         {
             m_comparePad = new wxButton( this, wxID_ANY, wxS( "Compare pin" ), wxDefaultPosition,
                                          wxDefaultSize, wxBU_EXACTFIT );
@@ -270,12 +271,16 @@ public:
                 };
             m_move = new PCB_MOVE_REVIEW( *this, [this, capture = std::move( aCapture )]( const std::string& command ){
                         auto result = capture( command );
-                        if( command == PCB_NET_INSPECTION && result && result->refusal.empty() )
+                        if( IsPcbSelectionInspection( command ) && result && result->refusal.empty() )
                         {
                             wxString document;
                             const auto selected = m_read( document );
-                            if( selected && document == m_document && selected->document == document
-                                && selected->identity.ToStdString( wxConvUTF8 ) == result->revision.selection )
+                            const bool same = selected && document == m_document && selected->document == document
+                                              && selected->identity.ToStdString( wxConvUTF8 ) == result->revision.selection;
+                            if( command == PCB_PROJECT_PAD_COMPARISON
+                                && ( !same || !result->selectedPad || result->selectedPad != selected->selectedPad ) )
+                                result->refusal = "The selected pad or its footprint changed. Select it again and choose Compare pin.";
+                            else if( same )
                                 result->selectedPad = selected->selectedPad;
                         }
                         return result;
@@ -363,7 +368,7 @@ public:
                         m_canvas.Refresh();
                         return bool( m_proposal );
                     }, projectFootprints, std::move( aSelectFindingReference ), std::move( pcbGuidance ),
-                    std::move( gapStart ), std::move( aPadProperties ) );
+                    std::move( gapStart ), std::move( aPadProperties ), projectSymbols );
             layout->Add( m_move, 1, wxEXPAND );
         }
         else

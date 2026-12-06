@@ -166,6 +166,18 @@ inline bool ReadablePcbPad( const BOARD& board, const PAD& pad, bool verifyIdent
     return true;
 }
 
+inline std::optional<PCB_PAD_SOURCE> PcbSelectedPadSource( const BOARD& board, const PAD& pad )
+{
+    const auto* owner = pad.GetParentFootprint();
+    if( !owner || owner->GetBoard() != &board || board.GetCachedItemById( owner->m_Uuid ) != owner
+        || owner->GetReference().empty() || pad.GetNumber().empty() )
+        return std::nullopt;
+    return PCB_PAD_SOURCE{ owner->m_Uuid.AsStdString(), owner->GetReference().ToStdString( wxConvUTF8 ),
+            pad.GetNumber().ToStdString( wxConvUTF8 ), owner->GetPath().AsString().ToStdString( wxConvUTF8 ),
+            owner->GetValue().ToStdString( wxConvUTF8 ), owner->GetFPIDAsString().ToStdString( wxConvUTF8 ),
+            pad.GetPinType().ToStdString( wxConvUTF8 ), pad.GetPinFunction().ToStdString( wxConvUTF8 ) };
+}
+
 inline std::optional<SELECTION_FACTS> ReadPcbSelection( PCB_EDIT_FRAME& aFrame,
         const wxString& aPreparedDocument, wxString& aDocument )
 {
@@ -254,17 +266,8 @@ inline std::optional<SELECTION_FACTS> ReadPcbSelection( PCB_EDIT_FRAME& aFrame,
             item->GetPosition(), item->GetBoundingBox(), pcbIUScale.IU_PER_MM, assignments, routeNet };
     facts.copperGeometry = copperGeometry;
     facts.selectedVia = viaSelection;
-    if( !routeNet.empty() && item->Type() == PCB_PAD_T )
-    {
-        const auto* pad = static_cast<const PAD*>( item );
-        const auto* owner = pad->GetParentFootprint();
-        if( owner && owner->GetBoard() == board && board->GetCachedItemById( owner->m_Uuid ) == owner
-            && !owner->GetReference().empty() && !pad->GetNumber().empty() )
-            facts.selectedPad = PCB_PAD_SOURCE{ owner->m_Uuid.AsStdString(), owner->GetReference().ToStdString( wxConvUTF8 ),
-                    pad->GetNumber().ToStdString( wxConvUTF8 ), owner->GetPath().AsString().ToStdString( wxConvUTF8 ),
-                    owner->GetValue().ToStdString( wxConvUTF8 ), owner->GetFPIDAsString().ToStdString( wxConvUTF8 ),
-                    pad->GetPinType().ToStdString( wxConvUTF8 ), pad->GetPinFunction().ToStdString( wxConvUTF8 ) };
-    }
+    if( !routeNet.empty() && selectedPad )
+        facts.selectedPad = PcbSelectedPadSource( *board, *selectedPad );
     return facts;
 }
 
@@ -553,7 +556,7 @@ inline nlohmann::json PcbFootprintPackageDigests( const std::filesystem::path& d
     }
 }
 
-inline nlohmann::json PcbProjectDigests( const wxString& aDocument, bool aFabrication = false )
+inline nlohmann::json PcbProjectDigests( const wxString& aDocument, bool allowProjectLibraries = false )
 {
     wxFileName file( aDocument );
     nlohmann::json hashes = nlohmann::json::object();
@@ -569,8 +572,10 @@ inline nlohmann::json PcbProjectDigests( const wxString& aDocument, bool aFabric
     const bool haveRecord = haveSession && present( sessionPath / "project-footprints.json" );
     if( havePin || haveRecord || tablePresent )
     {
-        if( !aFabrication )
-            throw CAPTURE_REFUSAL( "Project libraries are available for fabrication review only. Choose Outputs to review this board." );
+        if( !allowProjectLibraries )
+            throw CAPTURE_REFUSAL( wxGetEnv( wxS( "COPPERPATH_NATIVE_PROJECT_SYMBOLS" ), nullptr )
+                    ? "Choose Compare pin to read a linked project symbol or Outputs to review fabrication files."
+                    : "Project libraries are available for fabrication review only. Choose Outputs to review this board." );
         if( !tablePresent || !havePin || !haveRecord )
             throw CAPTURE_REFUSAL( "The project library tables differ from the installed session. Reopen the original PCB before reviewing outputs." );
         hashes = PcbFootprintPackageDigests( aDocument.ToStdString( wxConvUTF8 ), sessionPath, packageDigest.ToStdString() );

@@ -425,18 +425,21 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
         }
         return value;
     };
-    check( result.is_object() && result.size() == 14 && result.at( "schema" ) == "copperpath.pad-schematic/1"
-           && captured.selectedPad.has_value() && captured.revision.request == PCB_NET_INSPECTION );
+    const bool project = captured.revision.request == PCB_PROJECT_PAD_COMPARISON;
+    check( captured.selectedPad.has_value() && IsPcbSelectionInspection( captured.revision.request )
+           && result.is_object() && result.size() == ( project ? 11u : 14u )
+           && result.at( "schema" ) == ( project ? "copperpath.project-pad-schematic/1" : "copperpath.pad-schematic/1" ) );
     const auto& pad = *captured.selectedPad;
     const auto& id = captured.revision.selection;
     const auto ref = text( result.at( "reference" ), 64 ), number = text( result.at( "number" ), 32 );
     const auto sheet = text( result.at( "sheet" ), 255 );
     const auto& path = result.at( "symbol_path" ).get_ref<const std::string&>();
+    const auto saved = nlohmann::json::parse( captured.revision.saved );
     const auto delimiter = captured.revision.document.rfind( '@' );
     auto file = std::filesystem::path( captured.revision.document.substr( 0, delimiter ) );
     check( delimiter != std::string::npos && file.is_absolute() && file.extension() == ".kicad_pcb"
            && file.replace_extension( ".kicad_sch" ).filename().string() == result.at( "sheet" ).get_ref<const std::string&>()
-           && nlohmann::json::parse( captured.revision.saved ).contains( result.at( "sheet" ).get<std::string>() )
+           && saved.contains( result.at( "sheet" ).get<std::string>() )
            && CanonicalPcbId( id ) && CanonicalPcbId( pad.footprintId ) && id != pad.footprintId
            && path.size() == 37 && path[0] == '/' && CanonicalPcbId( path.substr( 1 ) )
            && path == pad.symbolPath && result.at( "reference" ) == pad.reference && result.at( "number" ) == pad.number
@@ -475,12 +478,35 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
     if( pcb.at( "net" ) != sch.at( "net" ) ) out.body += wxS( "\nNet assignments differ." );
     if( pcb.at( "electrical_type" ) != sch.at( "electrical_type" ) ) out.body += wxS( "\nElectrical types differ." );
     if( pcb.at( "pin_name" ) != sch.at( "pin_name" ) ) out.body += wxS( "\nPin names differ." );
-    out.onlyValueDiffers = pcb.at( "value" ) != sch.at( "value" )
+    out.onlyValueDiffers = !project && pcb.at( "value" ) != sch.at( "value" )
             && pcb.at( "net" ) == sch.at( "net" ) && pcb.at( "footprint" ) == sch.at( "footprint" )
             && pcb.at( "pin_name" ) == sch.at( "pin_name" ) && pcb.at( "electrical_type" ) == sch.at( "electrical_type" );
     if( out.onlyValueDiffers )
         out.details += wxS( "\n\nCheck which value your design requires. To change the PCB, edit Value in " )
                        + ref + wxS( "’s Footprint Properties. Compare the pad again after editing." );
+
+    out.details += wxS( "\n\nPad UUID · " ) + wxString::FromUTF8( id ) + wxS( "\nFootprint UUID · " )
+            + wxString::FromUTF8( pad.footprintId ) + wxS( "\nSymbol path · " ) + wxString::FromUTF8( path );
+    if( project )
+    {
+        const auto& unit = result.at( "unit" );
+        const auto& source = result.at( "source" );
+        check( unit.is_number_integer() && unit >= 1 && unit <= 64 && source.is_object() && source.size() == 3 );
+        const auto lib = text( source.at( "library_id" ), 256 );
+        const auto member = text( source.at( "member" ), 128 );
+        const auto& name = source.at( "member" ).get_ref<const std::string&>();
+        const auto& pin = source.at( "sha256" ).get_ref<const std::string&>();
+        const std::filesystem::path relative( name );
+        const int colon = lib.Find( ':' );
+        check( colon > 0 && static_cast<size_t>( colon + 1 ) < lib.size() && lib.AfterFirst( ':' ).Find( ':' ) == wxNOT_FOUND
+               && relative == relative.filename() && relative.extension() == ".kicad_sym"
+               && saved.contains( "sym-lib-table" ) && saved.at( name ) == pin
+               && pin.size() == 64 && pin.find_first_not_of( "0123456789abcdef" ) == pin.npos );
+        out.heading = ref + wxS( " pad " ) + number + wxString::Format( wxS( " · schematic unit %d" ), unit.get<int>() );
+        out.body += wxS( "\nElectrical rules were not run for this reading." );
+        out.details += wxS( "\nProject symbol · " ) + lib + wxS( "\nSource library · " ) + member;
+        return out;
+    }
 
     const auto count = [&]( const char* key ){
         const auto& n = result.at( key );
@@ -498,9 +524,7 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
         if( !names.empty() ) names += wxS( ", " );
         names += name;
     }
-    out.details += wxS( "\n\nPad UUID · " ) + wxString::FromUTF8( id ) + wxS( "\nFootprint UUID · " )
-            + wxString::FromUTF8( pad.footprintId ) + wxS( "\nSymbol path · " ) + wxString::FromUTF8( path )
-            + wxString::Format( wxS( "\n\nSaved schematic ERC\nErrors %d · Warnings %d · Exclusions %d" ),
+    out.details += wxString::Format( wxS( "\n\nSaved schematic ERC\nErrors %d · Warnings %d · Exclusions %d" ),
                                 count( "errors" ), count( "warnings" ), count( "exclusions" ) )
             + wxS( "\nDisabled checks · " ) + ( names.empty() ? wxString( wxS( "none" ) ) : names )
             + wxS( "\n" ) + text( result.at( "erc_details" ), 64 * 1024, false, true );
@@ -623,7 +647,7 @@ public:
                      TRANSFER_APPLY aTransferApply = {}, TRANSFER_PREVIEW aTransferPreview = {},
                      FOCUS_FINDING aFocusFinding = {}, bool aProjectFootprints = false,
                      SELECT_FINDING_REFERENCE aSelectFindingReference = {}, SCHEMATIC_PCB_GUIDANCE aSchematicPcbGuidance = {},
-                     FIND_GAP_START aFindGapStart = {}, PAD_PROPERTIES aPadProperties = {} ) :
+                     FIND_GAP_START aFindGapStart = {}, PAD_PROPERTIES aPadProperties = {}, bool aProjectSymbols = false ) :
             wxPanel( &aParent ),
             m_capture( std::move( aCapture ) ),
             m_preview( std::move( aPreview ) ),
@@ -642,7 +666,8 @@ public:
             m_findGapStart( std::move( aFindGapStart ) ),
             m_padProperties( std::move( aPadProperties ) ),
             m_fieldCommand( aFieldCommand ),
-            m_projectFootprints( aProjectFootprints )
+            m_projectFootprints( aProjectFootprints ),
+            m_projectSymbols( aProjectFootprints && aProjectSymbols )
     {
         wxGetEnv( wxS( "COPPERPATH_NATIVE_PYTHON" ), &m_python );
         wxGetEnv( wxS( "COPPERPATH_NATIVE_RUNTIME" ), &m_runtime );
@@ -849,7 +874,7 @@ public:
         if( m_projectFootprints && m_enabled )
         {
             firstBoardGuidance = SelectionGuidance();
-            m_thread->SetIntroduction( wxS( "Review this board’s fabrication files" ), firstBoardGuidance );
+            m_thread->SetIntroduction( m_projectSymbols ? wxS( "Inspect this PCB" ) : wxS( "Review this board’s fabrication files" ), firstBoardGuidance );
         }
         else if( m_pcbLabel && ( m_routeApply || m_transferApply ) && m_enabled )
         {
@@ -1157,7 +1182,7 @@ public:
 
     bool CanCompareCurrentPad() const
     {
-        return m_enabled && IsEnabled() && !IsSchematic() && !m_projectFootprints && m_hasRouteSelection
+        return m_enabled && IsEnabled() && !IsSchematic() && ( !m_projectFootprints || m_projectSymbols ) && m_hasRouteSelection
                && !m_pid && !m_planVisible && !m_inPadProperties;
     }
 
@@ -1423,6 +1448,9 @@ private:
 
     wxString SelectionGuidance() const
     {
+        if( m_projectSymbols )
+            return wxS( "Select a numbered pad and choose Compare pin to check it against its linked project symbol. "
+                        "Choose Outputs… to review fabrication files." );
         if( m_projectFootprints )
             return wxS( "Choose Outputs… to review Gerbers, drills and the bill of materials. For one flat schematic, Copperpath "
                         "checks up to 24 referenced local footprint files and 2 MiB total, including the library table." );
@@ -1598,9 +1626,9 @@ private:
             else if( action == CONVERSATION_VIEW::COMPARE_PAD && m_padReading && m_padReading->turn == id
                      && m_padReading->text.heading.empty() && !m_projectFootprints && !m_planVisible )
                 StartAssistant( true, m_padReading->identity, {}, true );
-            else if( action == CONVERSATION_VIEW::OPEN_PAD_SHEET && !m_planVisible && !m_padHandoffTurn )
+            else if( action == CONVERSATION_VIEW::OPEN_PAD_SHEET && !m_projectFootprints && !m_planVisible && !m_padHandoffTurn )
                 OpenPadSheet( id );
-            else if( action == CONVERSATION_VIEW::PAD_PROPERTIES && !m_planVisible && !m_inPadProperties )
+            else if( action == CONVERSATION_VIEW::PAD_PROPERTIES && !m_projectFootprints && !m_planVisible && !m_inPadProperties )
                 ReviewPadValue( id );
             else if( ( action == CONVERSATION_VIEW::LOCATE_PIN || action == CONVERSATION_VIEW::CHOOSE_PIN )
                      && id == m_resistorReadTurn )
@@ -2424,8 +2452,10 @@ private:
         {
             if( padRequest == PAD_COMPARISON_REQUEST::SEPARATE )
                 ShowEntryNotice( wxS( "Send the pad comparison on its own. Use a separate request for edits." ) );
+            else if( m_projectSymbols )
+                ShowEntryNotice( wxS( "Select a numbered PCB pad and choose Compare pin to read its linked project symbol." ) );
             else if( m_projectFootprints )
-                ShowEntryNotice( wxS( "This project uses local libraries. The pad comparison currently supports stock-library projects." ) );
+                ShowEntryNotice( wxS( "This project supplies a footprint table only. Open its schematic in KiCad to inspect this pin." ) );
             else if( !m_hasRouteSelection )
                 ShowEntryNotice( wxS( "Select one numbered PCB pad on a named net, then send the comparison again." ) );
             else if( m_planVisible )
@@ -2742,6 +2772,8 @@ private:
         m_progress = m_phase == "send" ? ( m_provider == wxS( "controlled" )
                     ? wxS( "Reading the controlled reply." ) : wxS( "Waiting for the requested model response." ) )
                 : m_phase == "inspect" ? ( IsSchematic() ? wxS( "Reading the selected resistor's connections with KiCad." )
+                                                         : m_command == PCB_PROJECT_PAD_COMPARISON
+                                                         ? wxS( "Checking the selected pad against its linked project symbol and KiCad netlist." )
                                                          : PadComparisonRequest( m_displayRequest.ToStdString( wxConvUTF8 ) ) == PAD_COMPARISON_REQUEST::COMPARE
                                                          ? wxS( "Checking the selected pad against the saved schematic and its electrical findings." )
                                                          : wxS( "Reading pads, track widths and layers from the open PCB." ) )
@@ -3150,6 +3182,14 @@ private:
         {
             RetireResistorReading();
             ReleaseProposal();
+            if( m_command == PCB_PROJECT_PAD_COMPARISON )
+            {
+                m_thread->Reply( m_turn, wxS( "Pin comparison unavailable" ),
+                        wxS( "The result could not be matched to the current pad and project files. Select the pad again, "
+                             "or reopen the saved PCB if its libraries changed." ) );
+                UpdateComposer();
+                return;
+            }
             RestoreDraft();
             m_thread->Reply( m_turn, wxS( "Needs a fresh check" ),
                     wxS( "The result could not be verified against this selection and design. Use Edit request for a fresh check." ),
@@ -3307,14 +3347,18 @@ private:
     bool PadReadingCurrent()
     {
         if( !m_padReading || m_padReading->turn != m_turn ) return false;
-        const auto current = m_capture( PCB_NET_INSPECTION );
-        return current && current->refusal.empty() && current->selectedPad
-               && AssistantIdentity( current->revision, "pcb.net.inspect", current->reference ) == m_padReading->identity;
+        const auto current = m_capture( m_projectSymbols ? PCB_PROJECT_PAD_COMPARISON : PCB_NET_INSPECTION );
+        if( !current || !current->refusal.empty() || !current->selectedPad
+            || AssistantIdentity( current->revision, "pcb.net.inspect", current->reference ) != m_padReading->identity )
+            return false;
+        if( m_projectSymbols )
+            VerifyPadReports( m_padReading->job / "native", ReadPadReceipt(), true );
+        return true;
     }
 
     unsigned PadReadingActions() const
     {
-        if( !m_padReading || m_padReading->turn != m_turn || m_padReading->job.empty() ) return 0;
+        if( m_projectFootprints || !m_padReading || m_padReading->turn != m_turn || m_padReading->job.empty() ) return 0;
         unsigned actions = m_padHandoffTurn ? 0u : CONVERSATION_VIEW::OPEN_PAD_SHEET;
         if( m_padReading->text.onlyValueDiffers && m_padProperties
             && m_padProperties( m_padReading->identity.at( "target" ).get<std::string>(), m_padReading->footprint, false ) )
@@ -3322,12 +3366,12 @@ private:
         return actions;
     }
 
-    nlohmann::json CurrentPadReceipt()
+    nlohmann::json ReadPadReceipt() const
     {
         namespace fs = std::filesystem;
         const auto& job = m_padReading->job;
         const auto receipt = job / "checked-result.json";
-        if( !PadReadingCurrent() || fs::canonical( receipt ) != receipt
+        if( fs::canonical( receipt ) != receipt
             || !fs::is_regular_file( fs::symlink_status( receipt ) )
             || fs::symlink_status( job / "cancel" ).type() != fs::file_type::not_found )
             throw CAPTURE_REFUSAL( "The selected pad, saved sheet or reading changed. Compare the current pad again." );
@@ -3337,12 +3381,25 @@ private:
         return nlohmann::json::parse( raw );
     }
 
-    static void VerifyPadReports( const std::filesystem::path& reports, const nlohmann::json& result )
+    nlohmann::json CurrentPadReceipt()
+    {
+        if( !PadReadingCurrent() )
+            throw CAPTURE_REFUSAL( "The selected pad, saved sheet or reading changed. Compare the current pad again." );
+        return ReadPadReceipt();
+    }
+
+    static void VerifyPadReports( const std::filesystem::path& reports, const nlohmann::json& result, bool netlistOnly = false )
     {
         for( const auto& [pin, name] : { std::pair{ "inspected_netlist_sha256", "source-netlist.net" },
                                           std::pair{ "inspected_erc_sha256", "source-erc.json" } } )
         {
             const auto file = reports / name;
+            if( netlistOnly && std::string_view( pin ) == "inspected_erc_sha256" )
+            {
+                if( result.contains( pin ) || std::filesystem::symlink_status( file ).type() != std::filesystem::file_type::not_found )
+                    throw CAPTURE_REFUSAL( "The project pin reading contains an unexpected electrical-rule report. Compare the pad again." );
+                continue;
+            }
             if( std::filesystem::canonical( file ) != file
                 || !std::filesystem::is_regular_file( std::filesystem::symlink_status( file ) )
                 || !DigestMatches( ReadResult( wxString::FromUTF8( file.string() ), 2 * 1024 * 1024 ),
@@ -3538,7 +3595,7 @@ private:
         const auto& revision = captured.revision;
         std::string operation = IsSchematic() ? ( ( m_phase == "inspect" || captured.schematicInspectionOnly )
                                                   ? "schematic.resistor.inspect" : "schematic.indicator.insert" )
-                                : m_command == PCB_NET_INSPECTION ? "pcb.net.inspect"
+                                : IsPcbSelectionInspection( m_command ) ? "pcb.net.inspect"
                                 : ( m_projectFootprints || IsFootprintTransferRequest( m_command ) ) ? "pcb.work.inspect"
                                 : m_hasRouteSelection ? "pcb.route.finish_gaps" : "pcb.reference.translate";
         std::string reference = IsSchematic() ? captured.selectedResistor : captured.reference;
@@ -3607,12 +3664,19 @@ private:
             identity["board_work"] = { { "open_pad_connections", open }, { "footprint_mode", mode } };
         }
         auto message = m_displayRequest.ToStdString( wxConvUTF8 );
-        if( m_phase == "inspect" && !IsSchematic() )
+        if( m_command == PCB_PROJECT_PAD_COMPARISON )
+        {
+            if( !m_projectSymbols || m_phase != "inspect" || !captured.selectedPad )
+                throw CAPTURE_REFUSAL( "Select a numbered pad on the open project PCB and choose Compare pin." );
+            message = PCB_PROJECT_PAD_COMPARISON;
+        }
+        else if( m_phase == "inspect" && !IsSchematic() )
             message = PadComparisonRequest( message ) == PAD_COMPARISON_REQUEST::COMPARE ? PCB_PAD_COMPARISON : PCB_NET_INSPECTION;
         nlohmann::json record = { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
                  { "identity", identity }, { "message", message },
                  { "previous", m_phase == "inspect" || m_projectFootprints ? nlohmann::json( nullptr ) : m_previous },
                  { "preparation", m_phase == "send" ? m_prepared : nlohmann::json( nullptr ) } };
+        if( m_command == PCB_PROJECT_PAD_COMPARISON ) return record;
         if( m_model && m_phase != "inspect" )
             record["assistant_model"] = m_model->GetStringSelection().ToStdString();
         if( identity.contains( "board_work" ) )
@@ -3650,7 +3714,9 @@ private:
                          const wxString& submitted = {}, bool comparePad = false,
                          const std::string& displayedPad = {} )
     {
-        if( !m_enabled || m_pid || !IsEnabled() || ( localRead && ( m_projectFootprints || ( !m_hasRouteSelection && !m_hasResistor ) || m_planVisible ) ) ) return;
+        const bool projectPad = localRead && comparePad && m_projectSymbols && CanonicalPcbId( displayedPad );
+        if( !m_enabled || m_pid || !IsEnabled() || ( localRead && ( ( m_projectFootprints && !projectPad )
+            || ( !m_hasRouteSelection && !m_hasResistor ) || m_planVisible ) ) ) return;
         wxString text = submitted;
         if( text.empty() )
         {
@@ -3703,7 +3769,7 @@ private:
             RefuseTurn( wxS( "Shorten this message to 2,048 bytes. Earlier confirmed requirements stay in the conversation." ) );
             return;
         }
-        m_command = m_projectFootprints ? PCB_FABRICATION
+        m_command = projectPad ? PCB_PROJECT_PAD_COMPARISON : m_projectFootprints ? PCB_FABRICATION
                     : localRead && !IsSchematic() ? PCB_NET_INSPECTION : InspectionCommand();
         m_phase = localRead ? "inspect" : "prepare";
         try
@@ -3929,7 +3995,8 @@ private:
     {
         const bool localRead = m_phase == "inspect";
         const bool localPreparation = m_phase == "prepare" && value.at( "provider" ) == "local";
-        if( m_projectFootprints && ( !localPreparation || !value.contains( "board_step" ) ) )
+        const bool projectPad = localRead && m_projectSymbols && m_command == PCB_PROJECT_PAD_COMPARISON;
+        if( m_projectFootprints && !projectPad && ( !localPreparation || !value.contains( "board_step" ) ) )
             throw std::runtime_error( "this project needs a local fabrication review decision" );
         const bool quantityReply = !localRead && m_indicatorQuestion && m_previous.contains( "reply_to_question" );
         if( !m_gate.IsCurrent( m_ticket, fresh.revision )
@@ -3940,17 +4007,18 @@ private:
             || value.at( "snapshot_sha256" ) != Sha256Hex( fresh.revision.live ) )
             throw std::runtime_error( "expired assistant result" );
         const auto dispatched = nlohmann::json::parse( m_jobRequest );
-        const bool comparePad = localRead && dispatched.at( "message" ) == PCB_PAD_COMPARISON;
-        if( comparePad || value.contains( "pad_comparison" ) )
+        const bool comparePad = localRead && dispatched.at( "message" ) == ( projectPad ? PCB_PROJECT_PAD_COMPARISON : PCB_PAD_COMPARISON );
+        if( projectPad || comparePad || value.contains( "pad_comparison" ) )
         {
             const auto metrics = nlohmann::json{ { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
-            if( !comparePad || IsSchematic() || m_projectFootprints || !m_hasRouteSelection || !fresh.selectedPad
-                || m_command != PCB_NET_INSPECTION || dispatched.size() != 6 || dispatched.at( "previous" ) != nullptr
-                || dispatched.at( "preparation" ) != nullptr || value.size() != 9 || value.at( "metrics" ) != metrics
+            if( !comparePad || IsSchematic() || m_projectFootprints != projectPad || !m_hasRouteSelection || !fresh.selectedPad
+                || m_command != ( projectPad ? PCB_PROJECT_PAD_COMPARISON : PCB_NET_INSPECTION )
+                || dispatched.size() != 6 || dispatched.at( "phase" ) != "inspect" || dispatched.at( "previous" ) != nullptr
+                || dispatched.at( "preparation" ) != nullptr || value.size() != ( projectPad ? 8u : 9u ) || value.at( "metrics" ) != metrics
                 || AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) != dispatched.at( "identity" ) )
                 throw std::runtime_error( "the comparison no longer matches the live selected pad" );
             const auto reports = std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ) / "native";
-            VerifyPadReports( reports, value );
+            VerifyPadReports( reports, value, projectPad );
             const auto reading = CheckedPadComparison( fresh, value.at( "pad_comparison" ) );
             m_gate.Invalidate();
             m_phase.clear();
@@ -4484,6 +4552,7 @@ private:
     nlohmann::json      m_requiredCopper = nlohmann::json::object();
     const wxString      m_fieldCommand;
     const bool          m_projectFootprints;
+    const bool          m_projectSymbols;
     REVIEW_GATE         m_gate;
     std::optional<CHECKED_PCB> m_checked;
     std::optional<PCB_CAPTURE> m_beforeApply;

@@ -246,17 +246,20 @@ def _check_footprint_members(assigned, refs, files, allow_missing):
             checked.add(path)
 
 
-def assignments(board_bytes, sheet_bytes, files):
+def assignments(board_bytes, sheet_bytes, files, *, for_pin_reading=False):
     """Verify the registered sources and return their footprint and symbol assignments."""
     pins(files)
+    symbol_file = _symbol_member(files)
+    if for_pin_reading and not symbol_file:
+        raise _Refusal('Select a project with a registered local symbol library to compare this pin.')
     if not files:
         return {}, {}
     libs = _libs(files[TABLE]) if TABLE in files else {}
-    symbol_file = _symbol_member(files)
     _check_symbol_root(symbol_file, libs.values())
     assigned, refs = _requests(board_bytes, sheet_bytes, libs)
     _check_footprint_members(assigned, refs, files, False)
-    symbols = project_symbols.verify(sheet_bytes, files[project_symbols.TABLE], files[symbol_file]) if symbol_file else {}
+    check_symbols = project_symbols.inspection_assignments if for_pin_reading else project_symbols.verify
+    symbols = check_symbols(sheet_bytes, files[project_symbols.TABLE], files[symbol_file]) if symbol_file else {}
     return assigned, symbols
 
 
@@ -462,16 +465,16 @@ def _staged(inputs):
         raise _Refusal('The staged KiCad library inputs are missing, changed or linked.') from error
 
 
-def check_staged(inputs, board_bytes, sheet_bytes, files, *, base_names=()):
+def check_staged(inputs, board_bytes, sheet_bytes, files, *, base_names=(), for_pin_reading=False):
     """Require exact scoped bytes and directory contents; the caller compares its own flat design bytes."""
-    validate(board_bytes, sheet_bytes, files)
+    assignments(board_bytes, sheet_bytes, files, for_pin_reading=for_pin_reading)
     with _staged(inputs) as fd:
         _check_tree(fd, files, _base_names(base_names))
 
 
-def stage(inputs, board_bytes, sheet_bytes, files, *, base_names=()):
+def stage(inputs, board_bytes, sheet_bytes, files, *, base_names=(), for_pin_reading=False):
     """Add exact library inputs beside named design files. A failed stage is ineligible for use."""
-    validate(board_bytes, sheet_bytes, files)
+    assignments(board_bytes, sheet_bytes, files, for_pin_reading=for_pin_reading)
     base = _base_names(base_names)
     with _staged(inputs) as root:
         _check_tree(root, {}, base)
