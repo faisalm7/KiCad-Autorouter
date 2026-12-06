@@ -58,6 +58,13 @@ inline bool ActiveOuterContact( const BOARD& board, const BOARD_CONNECTED_ITEM& 
            && board.GetEnabledLayers().test( layer ) && item.IsOnLayer( layer );
 }
 
+inline bool BackViaContact( const BOARD& board, const PCB_VIA& via )
+{
+    return via.GetBoard() == &board && board.GetCachedItemById( via.m_Uuid ) == &via
+           && board.GetEnabledLayers().test( B_Cu ) && OrdinaryThroughVia( via ) && !via.GetIsFree()
+           && via.IsOnLayer( B_Cu ) && via.FlashLayer( B_Cu );
+}
+
 inline std::unique_ptr<BOARD> ReadBoard( const std::string& bytes )
 {
     Require( !bytes.empty() && bytes.size() <= 2 * 1024 * 1024, "The checked PCB is missing or too large." );
@@ -296,7 +303,7 @@ inline std::optional<GAP_END> RetainedGapEnd( BOARD& board, PCB_TRACK& track, VE
     }
     if( !contact ) return original;
     const auto padId = contact->m_Uuid.AsStdString();
-    if( endpointPads != 1 || ( added != route.segments.end() && padId != witness.pads[0] && padId != witness.pads[1] ) )
+    if( endpointPads != 1 || ( added != route.segments.end() && padId != witness.endpoints[0] && padId != witness.endpoints[1] ) )
         return std::nullopt;
     if( added == route.segments.end() )
         for( const PCB_TRACK* other : board.Tracks() )
@@ -319,6 +326,31 @@ inline std::optional<GAP_END> GapEnd( BOARD& board, NETINFO_ITEM& net, BOARD_CON
     if( witness )
     {
         if( !approved || item->GetBoard() != &board ) return std::nullopt;
+        if( witness->throughVias )
+        {
+            if( approved->net != item->GetNetname().ToStdString( wxConvUTF8 ) || item->Type() != PCB_TRACE_T )
+                return original;
+            const auto& track = *static_cast<PCB_TRACK*>( item );
+            const auto layer = track.GetLayer();
+            if( ( position != track.GetStart() && position != track.GetEnd() ) || track.GetStart() == track.GetEnd()
+                || !IsCopperLayer( layer ) || !board.GetEnabledLayers().test( layer ) ) return std::nullopt;
+
+            // KiCad's ratsnest may name the track end where stock DRC names the via. Both the
+            // exact center and KiCad's direct copper contact must identify one of the two vias.
+            const PCB_VIA* contact = nullptr;
+            for( const PCB_TRACK* other : board.GetConnectivity()->GetConnectedTracks( &track ) )
+            {
+                const auto* via = dynamic_cast<const PCB_VIA*>( other );
+                if( !via || via->GetPosition() != position ) continue;
+                if( contact || via->GetNet() != &net || !BackViaContact( board, *via ) || !via->FlashLayer( layer ) )
+                    return std::nullopt;
+                contact = via;
+            }
+            if( contact && ( contact->m_Uuid.AsStdString() == witness->endpoints[0]
+                          || contact->m_Uuid.AsStdString() == witness->endpoints[1] ) )
+                return GAP_END{ contact->m_Uuid, position.x, position.y };
+            return original;
+        }
         if( item->Type() == PCB_TRACE_T )
             return RetainedGapEnd( board, *static_cast<PCB_TRACK*>( item ), position, *approved, *witness );
         if( ( item->Type() != PCB_PAD_T && item->Type() != PCB_VIA_T ) || item->GetPosition() != position )
@@ -755,10 +787,13 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
         Require( frame.CanAcceptApiCommands(),
                  "Finish or cancel the active PCB operation, then select the pad or track again." );
         auto* item = dynamic_cast<BOARD_CONNECTED_ITEM*>( *selector->GetSelection().begin() );
-        if( !item || ( item->Type() != PCB_PAD_T && item->Type() != PCB_TRACE_T )
+        if( !item || ( item->Type() != PCB_PAD_T && item->Type() != PCB_TRACE_T && item->Type() != PCB_VIA_T )
             || item->GetBoard() != board )
             return std::nullopt;
         const bool pad = item->Type() == PCB_PAD_T;
+        const auto* via = dynamic_cast<const PCB_VIA*>( item );
+        if( via )
+            Require( BackViaContact( *board, *via ), "This operation needs an ordinary through via with a back copper land. Review its padstack in KiCad." );
         if( inspect && pad ? !ReadablePcbPad( *board, *static_cast<const PAD*>( item ), true )
                            : board->GetCachedItemById( item->m_Uuid ) != item )
             return std::nullopt;
@@ -785,8 +820,11 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
                  "This net is part of a differential pair. Finish gaps cannot route the pair together." );
         CheckRules( frame );
         const auto layer = frame.GetActiveLayer();
-        Require( ActiveOuterContact( *board, *item, layer ),
-                 "Make F.Cu or B.Cu active and select a pad or straight track on that layer." );
+        if( via )
+            Require( layer == B_Cu, "Make B.Cu active in the Layers panel, keep the through via selected, then choose Auto-route again." );
+        else
+            Require( ActiveOuterContact( *board, *item, layer ),
+                     "Make F.Cu or B.Cu active and select a pad or straight track on that layer." );
         auto* cls = item->GetEffectiveNetClass();
         Require( cls && cls->GetName() == wxS( "Default" ) && cls->GetTrackWidth() > 0 && cls->GetClearance() >= 0,
                  "Finish gaps needs a selected net with a known Default track width and clearance." );
@@ -799,12 +837,27 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
             { "operation", "pcb.route.finish_gaps" }, { "document", document }, { "instance", instance },
             { "sheet", nullptr }, { "revision_sha256", Sha256Hex( live ) }, { "saved_sha256", saved },
             { "target_id", selection }, { "parent_id", ( pad ? owner->m_Uuid : board->m_Uuid ).AsStdString() },
-            { "target_kind", pad ? "pad" : "track" }, { "net", netName }, { "from_iu", origin },
+            { "target_kind", via ? "via" : pad ? "pad" : "track" }, { "net", netName }, { "from_iu", origin },
             { "layer", Layer( layer ) }, { "netclass", "Default" }, { "width_iu", cls->GetTrackWidth() },
             { "inherit_connected_width", settings.m_UseConnectedTrackWidth },
             { "min_width_iu", settings.m_TrackMinWidth }, { "clearance_iu", cls->GetClearance() },
             { "min_clearance_iu", settings.m_MinClearance }
         };
+        if( via )
+        {
+            std::set<std::string> ids;
+            for( const PCB_TRACK* track : board->Tracks() )
+            {
+                const auto* contact = dynamic_cast<const PCB_VIA*>( track );
+                if( !contact || contact->GetNet() != net ) continue;
+                Require( BackViaContact( *board, *contact ) && contact->m_Uuid != niluuid
+                         && ids.insert( contact->m_Uuid.AsStdString() ).second && ids.size() <= 2,
+                         "Choose a net whose open connection has two identifiable, ordinary through vias." );
+            }
+            Require( ids.size() == 2 && ids.contains( selection ),
+                     "Choose a net with two existing through vias at the connection to repair." );
+            context["via_pair"] = ids;
+        }
         nlohmann::json record{ { "schema", "copperpath.editor-request/1" }, { "context", context }, { "request", request } };
         return PCB_CAPTURE{ { instance, selection, live, saved.dump(), request }, netName, origin, record.dump() };
     }
@@ -849,20 +902,32 @@ inline bool VerifiedSelectedGap( BOARD& before, const SELECTED_GAP_GRAPH& source
     if( route.combined || !route.IsAdditiveCopper() || source.copper.opens != witness.boardOpens
         || !source.airwires.contains( route.net ) || witness.netOpens < 1
         || source.airwires.at( route.net ).size() != static_cast<size_t>( witness.netOpens )
-        || ( route.selection != witness.pads[0] && route.selection != witness.pads[1] ) )
+        || ( route.selection != witness.endpoints[0] && route.selection != witness.endpoints[1] ) )
         return false;
     const auto layer = route.segments.front().layer == "F.Cu" ? F_Cu : B_Cu;
+    if( witness.throughVias && ( layer != B_Cu || route.segments.size() != 1 || witness.netOpens != 1 ) )
+        return false;
     std::array<GAP_END, 2> ends;
     std::array<std::array<int, 2>, 2> centers;
     for( size_t i = 0; i < ends.size(); ++i )
     {
-        const KIID id( witness.pads[i] );
-        auto* pad = dynamic_cast<PAD*>( before.GetCachedItemById( id ) );
-        if( !pad || pad->GetBoard() != &before || id == niluuid || id.AsStdString() != witness.pads[i]
-            || pad->GetNetname().ToStdString( wxConvUTF8 ) != route.net || !ActiveOuterContact( before, *pad, layer )
-            || !pad->FlashLayer( layer ) || pad->ShapePos( layer ) != pad->GetPosition() )
+        const KIID id( witness.endpoints[i] );
+        auto* item = dynamic_cast<BOARD_CONNECTED_ITEM*>( before.GetCachedItemById( id ) );
+        if( !item || item->GetBoard() != &before || id == niluuid || id.AsStdString() != witness.endpoints[i]
+            || item->m_Uuid != id || item->GetNetname().ToStdString( wxConvUTF8 ) != route.net )
             return false;
-        const auto pos = pad->GetPosition();
+        if( witness.throughVias )
+        {
+            const auto* via = dynamic_cast<const PCB_VIA*>( item );
+            if( !via || !BackViaContact( before, *via ) ) return false;
+        }
+        else
+        {
+            auto* pad = dynamic_cast<PAD*>( item );
+            if( !pad || !ActiveOuterContact( before, *pad, layer ) || !pad->FlashLayer( layer )
+                || pad->ShapePos( layer ) != pad->GetPosition() ) return false;
+        }
+        const auto pos = item->GetPosition();
         ends[i] = { id, pos.x, pos.y };
         centers[i] = { pos.x, pos.y };
     }
@@ -882,8 +947,8 @@ inline bool VerifiedSelectedGap( BOARD& before, const SELECTED_GAP_GRAPH& source
         return false;
     pairs.erase( chosen );
 
-    const auto& first = source.copper.terminals.at( witness.pads[0] );
-    const auto& second = source.copper.terminals.at( witness.pads[1] );
+    const auto& first = source.copper.terminals.at( witness.endpoints[0] );
+    const auto& second = source.copper.terminals.at( witness.endpoints[1] );
     auto& groups = expected.copper.pads.at( route.net );
     if( first == second || std::erase( groups, first ) != 1 || std::erase( groups, second ) != 1 ) return false;
     std::vector<std::string> merged;

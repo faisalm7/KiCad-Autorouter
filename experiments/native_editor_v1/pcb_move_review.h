@@ -77,8 +77,9 @@ struct PCB_CAPTURE
 
 struct SELECTED_GAP_WITNESS
 {
-    std::array<std::string, 2> pads;
+    std::array<std::string, 2> endpoints;
     int boardOpens, netOpens;
+    bool throughVias = false;
 };
 
 struct CHECKED_PCB
@@ -977,14 +978,22 @@ public:
         {
             const std::string single = "Finish gaps on the selected net";
             // A differential pair elsewhere can rule out a whole-board route while this net is eligible.
-            auto before = m_capture( m_hasRouteSelection ? PCB_AUTO_ROUTE_SELECTED : PCB_AUTO_ROUTE );
+            auto before = m_capture( m_selectedVia ? single : m_hasRouteSelection ? PCB_AUTO_ROUTE_SELECTED : PCB_AUTO_ROUTE );
             auto usable = [&]{ return before && before->refusal.empty() && !before->structuredRequest.empty(); };
-            const bool selectedCombined = m_hasRouteSelection && usable();
-            if( !usable() && m_hasRouteSelection )
+            const bool selectedCombined = !m_selectedVia && m_hasRouteSelection && usable();
+            if( !m_selectedVia && !usable() && m_hasRouteSelection )
                 before = m_capture( PCB_AUTO_ROUTE );
-            const bool combined = usable();
+            const bool combined = !m_selectedVia && usable();
             std::string description;
-            if( !combined )
+            if( m_selectedVia )
+            {
+                if( !usable() )
+                    throw CAPTURE_REFUSAL( before && !before->refusal.empty() ? before->refusal
+                            : "Select a through via on the intended net and make B.Cu active." );
+                description = "Check one straight back-layer connection on " + RouteScopeNetName( before->reference )
+                              + ". Both vias and all existing copper stay in place.";
+            }
+            else if( !combined )
             {
                 description = before && !before->refusal.empty() ? before->refusal
                         : "Open a saved board with verified connectivity to choose its routing scope.";
@@ -1030,7 +1039,8 @@ public:
                 }
             }
             if( offerSingle )
-                add( 2, wxS( "One gap on the selected net, using the active copper layer" ) );
+                add( 2, m_selectedVia ? wxS( "Connect the two existing vias on B.Cu" )
+                                      : wxS( "One gap on the selected net, using the active copper layer" ) );
             if( choices.empty() )
             {
                 ShowEntryNotice( wxString::FromUTF8( description ) + wxS( "\nSelect a pad or track on another open net." ), true );
@@ -1110,16 +1120,17 @@ public:
     }
 
     void SetContext( const wxString& project, const wxString& selected, const wxString& routeNet = {},
-                     bool resistor = false, bool movableSchematicReference = false )
+                     bool resistor = false, bool movableSchematicReference = false, bool selectedVia = false )
     {
         // The editor calls this when the document or the selected target changes.
         m_refusalTurn = 0;
         RetireResistorReading();
         m_context = selected.IsEmpty() ? project : project + wxS( " · " ) + selected;
         const bool hasNet = !routeNet.empty();
-        const bool changed = m_hasRouteSelection != hasNet || m_hasResistor != resistor
+        const bool changed = m_hasRouteSelection != hasNet || m_selectedVia != selectedVia || m_hasResistor != resistor
                              || m_movableSchematicReference != movableSchematicReference;
         m_hasRouteSelection = hasNet;
+        m_selectedVia = selectedVia;
         m_hasResistor = resistor;
         m_movableSchematicReference = movableSchematicReference;
         if( m_hasRouteSelection )
@@ -4311,24 +4322,37 @@ private:
                     Position( segment.at( "end" ) ), width.get<int>(), combined ? segment.at( "net" ).get<std::string>() : std::string() } );
         }
         const auto summary = wxString::FromUTF8( aResult.at( "findings" ).at( "summary" ).get<std::string>() );
-        const bool checkContacts = plan.value( "verify_contact_anchors", false );
-        if( plan.contains( "verify_retained_contacts" ) )
+        const bool throughVias = !combined && context.at( "target_kind" ) == "via";
+        const bool checkContacts = throughVias || plan.value( "verify_contact_anchors", false );
+        if( throughVias || plan.contains( "verify_retained_contacts" ) )
         {
             const auto opens = [&]( const char* key ){
                 const auto& n = plan.at( key );
                 if( !n.is_number_integer() || n < 0 || n > 64 ) throw std::runtime_error( "invalid open count" );
                 return n.get<int>();
             };
-            const auto& ids = plan.at( "witness_ids" );
-            if( combined || !checkContacts || plan.at( "verify_retained_contacts" ) != true
-                || context.at( "target_kind" ) != "pad" || plan.at( "net" ) != route.net || plan.at( "segments" ) != segments
+            const auto& ids = throughVias ? context.at( "via_pair" ) : plan.at( "witness_ids" );
+            if( combined || !checkContacts || plan.at( "net" ) != route.net || plan.at( "segments" ) != segments
                 || !ids.is_array() || ids.size() != 2 || ids[0] == ids[1]
                 || ( ids[0] != route.selection && ids[1] != route.selection )
                 || opens( "source_opens" ) != opens( "remaining_opens" ) + 1
                 || opens( "source_net_opens" ) != opens( "remaining_net_opens" ) + 1 )
                 throw std::runtime_error( "the selected gap witness changed" );
+            if( throughVias )
+            {
+                const auto witnesses = plan.at( "witness_ids" ).get<std::vector<std::string>>();
+                if( witnesses.size() != 2 || witnesses[0] == witnesses[1] || ids[0] >= ids[1]
+                    || ids != plan.at( "via_pair" ) || context.at( "layer" ) != "B.Cu"
+                    || route.segments.size() != 1 || route.segments.front().layer != "B.Cu"
+                    || opens( "source_net_opens" ) != 1 || opens( "remaining_net_opens" ) != 0
+                    || ( ids[0] != witnesses[0] && ids[0] != witnesses[1] )
+                    || ( ids[1] != witnesses[0] && ids[1] != witnesses[1] ) )
+                    throw std::runtime_error( "the checked route no longer joins the selected through vias on the back layer" );
+            }
+            else if( context.at( "target_kind" ) != "pad" || plan.at( "verify_retained_contacts" ) != true )
+                throw std::runtime_error( "the selected pad witness changed" );
             aChecked.retainedContacts = SELECTED_GAP_WITNESS{ ids.get<std::array<std::string, 2>>(),
-                                                             opens( "source_opens" ), opens( "source_net_opens" ) };
+                                                             opens( "source_opens" ), opens( "source_net_opens" ), throughVias };
         }
         if( summary.empty() || !m_gate.Receive( m_ticket, aFresh.revision, route )
             || !m_routePreview( route, combined || checkContacts ? &aChecked : nullptr ) )
@@ -4463,6 +4487,7 @@ private:
     wxPanel*            m_moveControls;
     bool                m_readbackPending = false;
     bool                m_hasRouteSelection = false;
+    bool                m_selectedVia = false;
     bool                m_routeScopeNotice = false;
     bool                m_hasResistor = false;
     bool                m_movableSchematicReference = false;

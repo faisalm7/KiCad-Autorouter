@@ -237,7 +237,7 @@ BOOST_AUTO_TEST_CASE( SelectedGapWithRetainedTrackRequiresItsExactPhysicalMerge 
     const auto after = SelectedGapGraph( board, 64 + route.segments.size(), route, witness );
     BOOST_REQUIRE( VerifiedSelectedGap( board, before, after, route, witness ) );
     auto wrong = witness;
-    wrong.pads[1] = c->m_Uuid.AsStdString();
+    wrong.endpoints[1] = c->m_Uuid.AsStdString();
     BOOST_CHECK( !VerifiedSelectedGap( board, before, after, route, wrong ) );
     for( const auto& id : { old.uuid, route.segments.front().uuid } )
     {
@@ -266,4 +266,83 @@ BOOST_AUTO_TEST_CASE( SelectedGapWithRetainedTrackRequiresItsExactPhysicalMerge 
     padAt( 4 );
     BOOST_REQUIRE( board.BuildConnectivity() );
     BOOST_CHECK( !GapEnd( board, *net, trace, trace->GetEnd(), &route, &witness ) );
+}
+
+BOOST_AUTO_TEST_CASE( BackViaConnectionRequiresItsActualTwoIslandsAndOnlyOneBackTrack )
+{
+    using namespace COPPERPATH_NATIVE;
+    using namespace PCB_ROUTE_DETAIL;
+    BOARD board;
+    auto* net = new NETINFO_ITEM( &board, wxS( "Supply" ), 1 );
+    board.Add( net );
+    const auto makeBranch = [&]( int padX, int viaX ){
+        auto footprint = std::make_unique<FOOTPRINT>( &board );
+        auto* pad = new PAD( footprint.get() );
+        pad->SetAttribute( PAD_ATTRIB::SMD );
+        pad->SetLayerSet( LSET( { F_Cu } ) );
+        pad->SetSize( PADSTACK::ALL_LAYERS, { 400000, 400000 } );
+        pad->SetPosition( { padX, 1000000 } );
+        pad->SetNet( net );
+        footprint->Add( pad );
+        board.Add( footprint.release() );
+
+        auto* via = new PCB_VIA( &board );
+        via->SetViaType( VIATYPE::THROUGH );
+        via->SetLayerPair( F_Cu, B_Cu );
+        via->SetWidth( 800000 );
+        via->SetDrill( 400000 );
+        via->SetPosition( { viaX, 1000000 } );
+        via->SetNet( net );
+        board.Add( via );
+        auto trace = NewTrack( board, *net,
+                { KIID().AsStdString(), "F.Cu", { padX, 1000000 }, { viaX, 1000000 }, 300000 }, F_Cu );
+        InsertTrack( board, trace );
+        return via;
+    };
+    auto* left = makeBranch( 1000000, 2000000 );
+    auto* right = makeBranch( 5000000, 4000000 );
+    BOOST_REQUIRE( board.BuildConnectivity() );
+    BOOST_REQUIRE( BackViaContact( board, *left ) && BackViaContact( board, *right ) );
+    SELECTED_GAP_WITNESS witness{ { left->m_Uuid.AsStdString(), right->m_Uuid.AsStdString() }, 1, 1, true };
+    ROUTE route{ left->m_Uuid.AsStdString(), "Supply", { { KIID().AsStdString(), "B.Cu",
+                { 2000000, 1000000 }, { 4000000, 1000000 }, 300000 } } };
+    for( PCB_VIA* via : { left, right } )
+    {
+        const auto tracks = board.GetConnectivity()->GetConnectedTracks( via );
+        BOOST_REQUIRE_EQUAL( tracks.size(), 1u );
+        auto* track = tracks.front();
+        BOOST_REQUIRE( track->Type() == PCB_TRACE_T );
+        const auto center = via->GetPosition();
+        const auto asVia = GapEnd( board, *net, via, center, &route, &witness );
+        const auto asTrace = GapEnd( board, *net, track, center, &route, &witness );
+        BOOST_REQUIRE( asVia && std::get<0>( *asVia ) == via->m_Uuid );
+        BOOST_CHECK( asTrace == asVia );
+        BOOST_CHECK( !GapEnd( board, *net, track, center + VECTOR2I( 1, 0 ), &route, &witness ) );
+        const auto farEnd = track->GetEnd() == center ? track->GetStart() : track->GetEnd();
+        const auto other = GapEnd( board, *net, track, farEnd, &route, &witness );
+        BOOST_CHECK( other && std::get<0>( *other ) == track->m_Uuid );
+    }
+    const auto source = SelectedGapGraph( board, 64, route, witness );
+    auto newTrack = NewTrack( board, *net, route.segments.front(), B_Cu );
+    InsertTrack( board, newTrack );
+    BOOST_REQUIRE( board.BuildConnectivity() );
+    const auto joined = SelectedGapGraph( board, 65, route, witness );
+    BOOST_REQUIRE_EQUAL( source.copper.opens, 1 );
+    BOOST_REQUIRE_EQUAL( joined.copper.opens, 0 );
+    BOOST_REQUIRE_EQUAL( source.airwires.at( route.net ).size(), 1u );
+    BOOST_REQUIRE( VerifiedSelectedGap( board, source, joined, route, witness ) );
+    auto wrong = route;
+    wrong.segments.front().layer = "F.Cu";
+    BOOST_CHECK( !VerifiedSelectedGap( board, source, joined, wrong, witness ) );
+    wrong = route;
+    wrong.segments.front().end[0] += 1;
+    BOOST_CHECK( !VerifiedSelectedGap( board, source, joined, wrong, witness ) );
+    wrong = route;
+    wrong.net = "Other";
+    BOOST_CHECK( !VerifiedSelectedGap( board, source, joined, wrong, witness ) );
+    auto lost = joined;
+    lost.copper.terminals.erase( right->m_Uuid.AsStdString() );
+    BOOST_CHECK( !VerifiedSelectedGap( board, source, lost, route, witness ) );
+    left->SetIsFree( true );
+    BOOST_CHECK( !VerifiedSelectedGap( board, source, joined, route, witness ) );
 }

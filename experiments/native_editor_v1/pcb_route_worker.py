@@ -46,7 +46,9 @@ def _context(project_files, board_name, captured, saved_pcb, request):
             or native_action.pcb_request_kind(request['request']) != OPERATION):
         raise REFUSE('Select one pad or track and request Finish gaps on selected net.')
     ctx = request['context']
-    if (type(ctx) is not dict or ctx.keys() - {'required_copper'} != CONTEXT_KEYS or ctx['operation'] != OPERATION
+    via = isinstance(ctx, dict) and ctx.get('target_kind') == 'via'
+    if (type(ctx) is not dict or ctx.keys() - {'required_copper'} != (CONTEXT_KEYS | {'via_pair'} if via else CONTEXT_KEYS)
+            or ctx['operation'] != OPERATION
             or not native_action.valid_gap_geometry(ctx.get('required_copper', {}))):
         raise REFUSE('Inspect the selected pad or track again in its editor.')
     if type(ctx['inherit_connected_width']) is not bool:
@@ -61,12 +63,19 @@ def _context(project_files, board_name, captured, saved_pcb, request):
             or ctx['saved_sha256'] != {n: validation._digest(b) for n, b in {**project_files, board_name: saved_pcb}.items()}):
         raise REFUSE('The project, editor or captured board changed. Inspect the current selection again.')
     if (any(type(ctx[k]) is not str or not validation.UUID.fullmatch(ctx[k]) for k in ('target_id', 'parent_id'))
-            or ctx['parent_id'] == ctx['target_id'] or ctx['target_kind'] not in ('pad', 'track')
+            or ctx['parent_id'] == ctx['target_id'] or ctx['target_kind'] not in ('pad', 'track', 'via')
             or ctx['layer'] not in LAYERS or type(ctx['net']) is not str or not ctx['net'].strip()
             or not ctx['net'].isprintable() or len(ctx['net'].encode()) > 256 or ctx['netclass'] != 'Default'
             or type(ctx['from_iu']) is not list or len(ctx['from_iu']) != 2
             or any(type(n) is not int or abs(n) > 2_000_000_000 for n in ctx['from_iu'])):
         raise REFUSE('Choose one named signal pad or straight track on the active front or back copper layer.')
+    if via:
+        pair = ctx['via_pair']
+        if (ctx['layer'] != 'B.Cu' or type(pair) is not list or len(pair) != 2
+                or any(type(uid) is not str or not validation.UUID.fullmatch(uid) or uid != uid.lower()
+                       or not uuid.UUID(uid).int for uid in [*pair, ctx['parent_id']])
+                or pair != sorted(set(pair)) or ctx['target_id'] not in pair or ctx['parent_id'] in pair):
+            raise REFUSE('Choose one ordinary through via on B.Cu at a verified gap between two existing vias.')
     return ctx
 
 
@@ -137,6 +146,7 @@ class Contact:
     net_atom: str | None
     pad_radius: int | None
     pad_label: str | None = None
+    via_drill: int | None = None
 
 
 def _walk(tree):
@@ -179,7 +189,7 @@ def inspect_net(tree, selected_id, net):
     """Measure the named copper on the current capture without checking or editing connectivity."""
     if (tree[:1] != ['kicad_pcb'] or type(selected_id) is not str
             or not validation.UUID.fullmatch(selected_id) or not net):
-        raise REFUSE('Select a named pad or straight track in the open PCB.')
+        raise REFUSE('Select a pad, straight track or ordinary through via on a named net in the open PCB.')
     occurrences = sum(1 for row in _walk(tree) if len(row) == 2 and row[0] == 'uuid'
                       and isinstance(row[1], str) and sexpr.unquote(row[1]) == selected_id)
     if occurrences != 1:
@@ -194,6 +204,14 @@ def inspect_net(tree, selected_id, net):
         name, _ = _net_assignment(node, codes)
         kind = node[0]
         if pcb._value(node, 'uuid') == selected_id:
+            if kind == 'via':
+                from . import pcb_multi_route as multi
+                multi._through_via(node)
+                multi._retained_copper_stack(tree, [], [node])
+                if (selected_id != selected_id.lower() or not uuid.UUID(selected_id).int
+                        or sum(1 for row in _walk(tree) if len(row) == 2 and row[0] == 'uuid' and isinstance(row[1], str)
+                               and sexpr.unquote(row[1]).lower() == selected_id) != 1):
+                    raise REFUSE('The selected via identity is missing or ambiguous. Select it again.')
             selected.append((kind, name))
         if name != net:
             continue
@@ -204,8 +222,8 @@ def inspect_net(tree, selected_id, net):
             if not re.fullmatch(r'(?:F|B|In[1-9][0-9]?)\.Cu', layer) or not 0 < width <= 2_000_000_000:
                 raise REFUSE('A drawn track on this net has an unreadable copper layer or width.')
             widths[layer, width] += 1
-    if len(selected) != 1 or selected[0] not in (('pad', net), ('segment', net)):
-        raise REFUSE('The selected pad or track no longer identifies this net. Select it again.')
+    if len(selected) != 1 or selected[0] not in (('pad', net), ('segment', net), ('via', net)):
+        raise REFUSE('The selected copper no longer identifies this net. Select it again.')
     if len(widths) > 64:
         raise REFUSE('This net has more than 64 layer and width combinations. Inspect its tracks in KiCad.')
     return dict(net=net, pads=counts['pad'], segments=counts['segment'], arcs=counts['arc'], vias=counts['via'],
@@ -274,7 +292,7 @@ def _contacts(tree, ctx):
         uid = pcb._value(node, 'uuid')
         name, atom = _net_assignment(node, codes)
         kind = 'track' if node[0] == 'segment' else node[0]
-        layers, points, width, pad_radius = frozenset(), (), None, None
+        layers, points, width, pad_radius, via_drill = frozenset(), (), None, None, None
         parent = pcb._value(fp, 'uuid') if fp is not None else None
         if name == ctx['net']:
             if kind == 'track':
@@ -296,6 +314,12 @@ def _contacts(tree, ctx):
                     # Enclose every supported pad shape at any rotation. A
                     # possible off-center contact refuses width inheritance.
                     pad_radius = (isqrt(w*w + h*h) + 2) // 2
+            elif kind == 'via' and ctx.get('target_kind') == 'via':
+                from . import pcb_multi_route as multi
+                center, width, via_drill = multi._through_via(node)
+                if uid in ctx['via_pair'] and sexpr.one(node, 'locked') == ['locked', 'yes']:
+                    raise REFUSE('One of the two gap vias is locked. Inspect its protection in KiCad.')
+                layers, points, pad_radius = frozenset({'*.Cu', *LAYERS}), (center,), (width + 1) // 2
             else:
                 raise REFUSE('This selected net includes a via, arc or custom copper object. Use the saved-project workflow.')
         label = None
@@ -303,7 +327,7 @@ def _contacts(tree, ctx):
             number = sexpr.unquote(node[1])
             if re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_+.-]{0,15}', number):
                 label = f'{reference} pad {number}'
-        objects[uid] = Contact(kind, name, parent, layers, points, width, atom, pad_radius, label)
+        objects[uid] = Contact(kind, name, parent, layers, points, width, atom, pad_radius, label, via_drill)
 
     for node in tree[1:]:
         if type(node) is not list or not node:
@@ -324,9 +348,9 @@ def _selection(objects, ctx, *, live):
     item = objects.get(ctx['target_id'])
     if (item is None or item.kind != ctx['target_kind'] or item.net != ctx['net']
             or item.kind == 'pad' and item.parent != ctx['parent_id'] or ctx['layer'] not in item.layers):
-        raise REFUSE('The saved project and live selection must identify the same pad or track, net and copper layer.')
+        raise REFUSE('Select the same copper object on its original net and layer in the saved PCB.')
     if live and list(item.points[0]) != ctx['from_iu']:
-        raise REFUSE('The selected pad or track moved. Read the current selection again.')
+        raise REFUSE('The selected copper moved. Read the current selection again.')
 
 
 def _on_line(point, start, end):
@@ -357,6 +381,8 @@ def _gap(source, objects, ctx):
     # A selection elsewhere on a singly open net still identifies its only gap.
     # For several gaps, require the selected pad itself in exactly one KiCad
     # witness. Distances, report order and shared net names cannot choose a pair.
+    if ctx['target_kind'] == 'via':
+        raise REFUSE('This net has multiple missing connections. The B.Cu via repair needs one reported gap on its net.')
     if ctx['target_kind'] == 'pad':
         incident = [row for row in matches if any(item['uuid'] == ctx['target_id'] for item in row['items'])]
         if len(incident) == 1:
@@ -419,7 +445,7 @@ def _route_width(pair, objects, ctx):
                 continue
             if '*.Cu' not in end.layers and not (track.layers & end.layers):
                 continue
-            if center in track.points and ctx['layer'] in track.layers:
+            if center in track.points and (end.kind == 'via' or ctx['layer'] in track.layers):
                 widths.add(track.width)
             elif (ctx['inherit_connected_width']
                   and _within_track_radius(center, track, end.pad_radius + (track.width + 1) // 2)):
@@ -586,12 +612,18 @@ def _pad_obstacle(fp, pad, half, clearance, hole):
         return None
 
 
-def _corridor_bounds(tree, layer, rules, half, *, retained_vias=()):
+def _corridor_bounds(tree, layer, rules, half, *, retained_vias=(), via_bridge=False):
     if 'min_copper_edge_clearance' not in rules or 'min_hole_clearance' not in rules:
         return None
     outline = []
     for node in _walk(tree):
         layers = sexpr.children(node, 'layer')
+        if via_bridge and node[0] not in ('pad', 'via', 'segment', 'footprint', 'stackup'):
+            # Back-layer graphics, including knockout text and multi-layer shapes, can conduct.
+            used = {sexpr.unquote(v) for field in [*layers, *sexpr.children(node, 'layers')]
+                    for v in field[1:] if isinstance(v, str)}
+            if used.intersection({layer, '*.Cu', 'F&B.Cu'}) or ('Edge.Cuts' in used and ['layer', '"Edge.Cuts"'] not in layers):
+                return None
         if ['layer', '"Edge.Cuts"'] in layers:
             if node[0] != 'gr_rect':
                 return None
@@ -603,6 +635,53 @@ def _corridor_bounds(tree, layer, rules, half, *, retained_vias=()):
         return None
     edge = netclass._millimetres_to_nm(rules['min_copper_edge_clearance'], allow_zero=True)
     return _box(_xy(sexpr.one(outline[0], 'start')), _xy(sexpr.one(outline[0], 'end')), -(edge + half))
+
+
+def _via_bridge(source, project, ctx, before, objects, ids):
+    """Propose only one clear B.Cu segment between the two actual stock via witnesses."""
+    from . import pcb_multi_route as multi
+    gap = _gap(source, objects, ctx)
+    pair = ctx['via_pair']
+    if (gap['type'] != 'unconnected_items' or gap['severity'] != 'error' or gap.get('excluded')
+            or gap['description'] != 'Missing connection between items' or sorted(i['uuid'] for i in gap['items']) != pair
+            or any(i['description'] != f"Via [{ctx['net']}] on F.Cu - B.Cu" or _reported_position(i) != objects[i['uuid']].points[0]
+                   for i in gap['items'])):
+        raise REFUSE('KiCad must report the two existing through vias at their exact centers for this B.Cu gap.')
+    a, b = (objects[uid].points[0] for uid in pair)
+    if a == b or (a[0] != b[0] and a[1] != b[1] and abs(a[0]-b[0]) != abs(a[1]-b[1])):
+        raise REFUSE('These vias need a bend. Choose a gap with a straight horizontal, vertical or 45-degree B.Cu corridor.')
+    width, width_source = _route_width(gap['items'], objects, ctx)
+    half = (width + 1) // 2
+    clearance = max(ctx['clearance_iu'], ctx['min_clearance_iu'])
+    tree = pcb._tree(before)
+    rules = project['board']['design_settings']['rules']
+    vias = sexpr.children(tree, 'via')
+    bounds = _corridor_bounds(tree, 'B.Cu', rules, half, retained_vias=vias, via_bridge=True)
+    if not bounds or any(not (bounds[0] <= x <= bounds[2] and bounds[1] <= y <= bounds[3]) for x,y in (a,b)):
+        raise REFUSE('The via bridge needs a rectangular board with a verified B.Cu corridor inside its edge clearance.')
+    hole = netclass._millimetres_to_nm(rules['min_hole_clearance'], allow_zero=True)
+    boxes = []
+    for track in sexpr.children(tree, 'segment'):
+        if pcb._value(track, 'layer') == 'B.Cu':
+            _, p, q, old_width = multi._straight_track(track, {'B.Cu'})
+            boxes.append(_box(p, q, half + clearance + (old_width + 1) // 2))
+    for via in vias:
+        if pcb._value(via, 'uuid') not in pair:
+            center, diameter, bore = multi._through_via(via)
+            boxes.append(_box(center, center, half + max(clearance + (diameter+1)//2, hole + (bore+1)//2)))
+    for fp in sexpr.children(tree, 'footprint'):
+        for pad in sexpr.children(fp, 'pad'):
+            layers = {sexpr.unquote(v) for v in sexpr.one(pad, 'layers', [])[1:]}
+            if (pad[2] == 'smd' and {name for name in layers if name.endswith('.Cu')} == {'F.Cu'}
+                    and sexpr.one(pad, 'padstack') is None and sexpr.one(pad, 'drill') is None):
+                continue
+            box = _pad_obstacle(fp, pad, half, clearance, hole)
+            if box is None:
+                raise REFUSE('A pad or hole on this board needs a separate B.Cu clearance check.')
+            boxes.append(box)
+    if any(_touches_box(a, b, box) for box in boxes):
+        raise REFUSE('Other copper or a drilled pad enters the proposed B.Cu corridor. Review this gap in KiCad.')
+    return gap, _segments((a,b), width, objects, ids, ctx), width_source
 
 
 def _detour(before, project, ctx, objects, witness, direct):
@@ -827,7 +906,7 @@ def _same_remaining_airwires(remaining, reported, witness, segments, objects, re
     return True
 
 
-def _check_result(source, candidate, witness, segments, objects, before):
+def _check_result(source, candidate, witness, segments, objects, before, *, via_pair=None):
     if any(source[k] != candidate[k] for k in ('included_severities', 'ignored_checks', 'schematic_parity')):
         raise REFUSE('KiCad found a change to the checks, project rules or schematic parity. No routing was applied.')
     remaining = list(source['unconnected_items'])
@@ -848,9 +927,18 @@ def _check_result(source, candidate, witness, segments, objects, before):
     ends = {item['uuid'] for item in witness['items']}
     old = Counter(validation._canonical(row) for row in source['violations'])
     new = Counter(validation._canonical(row) for row in candidate['violations'])
-    allowed_removed = Counter(validation._canonical(row) for row in source['violations']
-                              if row['type'] == 'track_dangling' and row['severity'] == 'warning'
-                              and len(row['items']) == 1 and row['items'][0]['uuid'] in ends)
+    if via_pair is not None:
+        # Each removable warning must repeat the exact stock item of this verified via pair.
+        expected = Counter(validation._canonical(dict(type='via_dangling', severity='warning',
+                            description='Via is not connected or connected on only one layer', items=[item]))
+                           for item in witness['items'])
+        if sorted(ends) != via_pair or any(old[row] > 1 for row in expected):
+            raise REFUSE('KiCad reported ambiguous findings for the two gap vias.')
+        allowed_removed = old & expected
+    else:
+        allowed_removed = Counter(validation._canonical(row) for row in source['violations']
+                                  if row['type'] == 'track_dangling' and row['severity'] == 'warning'
+                                  and len(row['items']) == 1 and row['items'][0]['uuid'] in ends)
     if new - old or old - new != allowed_removed:
         raise REFUSE('The route introduced or changed a finding outside the repaired track ends. Review this gap in KiCad.')
     return changed_anchor, retained_contact
@@ -923,6 +1011,27 @@ def _refusal_details(facts):
     return details + ' Inspect the area in KiCad to choose a different path.'
 
 
+def _via_registration(raw, objects, ids, ctx):
+    from . import pcb_multi_route as multi
+    multi._check_saved_routes(raw)
+    # The saved PCB has no board UUID. The editor checks its live owner, and neither
+    # input may identify a board child as that owner.
+    folded = {uid.lower() for uid in ids}
+    if (len(objects) > multi.MAX_OBJECTS or ctx['parent_id'] in folded or len(folded) != len(ids)
+            or sum(obj.kind == 'pad' and obj.net == ctx['net'] for obj in objects.values()) < 2
+            or any(obj.kind not in ('pad','track','via') for obj in objects.values())):
+        raise REFUSE('The via repair needs unambiguous board-owned copper within the ordinary routing limit.')
+    if {uid for uid, obj in objects.items() if obj.kind == 'via' and obj.net == ctx['net']} != set(ctx['via_pair']):
+        raise REFUSE('The selected net must contain exactly the two identified through vias.')
+    pair = []
+    for uid in ctx['via_pair']:
+        contact = objects[uid]
+        if 'B.Cu' not in contact.layers:
+            raise REFUSE('Both existing through vias must span B.Cu.')
+        pair.append((contact.points, contact.width, contact.via_drill))
+    return pair
+
+
 def _route_inputs(project_files, board_name, captured, saved_pcb, request, *, applied_anchor=None):
     ctx = _context(project_files, board_name, captured, saved_pcb, request)
     layer = ctx.get('required_copper', {}).get('layer')
@@ -933,15 +1042,27 @@ def _route_inputs(project_files, board_name, captured, saved_pcb, request, *, ap
     before = (sexpr.dump(live) + '\n').encode()
     project = validation._json(project_files[Path(board_name).with_suffix('.kicad_pro').name])
     _rules(project, ctx)
-    _selection(_contacts(pcb._tree(saved_pcb if applied_anchor is None else applied_anchor), ctx)[0], ctx, live=False)
+    anchor = saved_pcb if applied_anchor is None else applied_anchor
+    original, original_ids = _contacts(pcb._tree(anchor), ctx)
+    _selection(original, ctx, live=False)
     objects, ids = _contacts(live, ctx)
     _selection(objects, ctx, live=True)
+    if ctx['target_kind'] == 'via':
+        registered = _via_registration(before, objects, ids, ctx)
+        registrations = [_via_registration(anchor, original, original_ids, ctx)]
+        if anchor != saved_pcb:
+            saved_objects, saved_ids = _contacts(pcb._tree(saved_pcb), ctx)
+            registrations.append(_via_registration(saved_pcb, saved_objects, saved_ids, ctx))
+        if any(pair != registered for pair in registrations):
+            raise REFUSE('A saved via moved or its copper or hole changed. Review the original pair again.')
     return ctx, project, before, objects, ids
 
 
 def _proposal(source, project, ctx, before, objects, ids, *, allow_detour=True):
     validation._check_policy(source, project)
-    witness, segments, width_source = _route(source, objects, ids, ctx)
+    via = ctx['target_kind'] == 'via'
+    witness, segments, width_source = (_via_bridge(source, project, ctx, before, objects, ids) if via
+                                       else _route(source, objects, ids, ctx))
     required = ctx.get('required_copper', {})
     for segment in segments:
         if 'width_nm' in required and segment['width'] != required['width_nm']:
@@ -953,7 +1074,7 @@ def _proposal(source, project, ctx, before, objects, ids, *, allow_detour=True):
         if 'layer' in required and required['layer'] != segment['layer']:
             raise REFUSE('The proposed copper is on a different layer from the request. Check the active layer.')
     obstruction = None
-    if allow_detour:
+    if allow_detour and not via:
         alternate = _detour(before, project, ctx, objects, witness, segments)
         if alternate:
             path, obstruction = alternate
@@ -1047,7 +1168,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                     error.proof = dict(summary=summary, details=_refusal_details(facts), **pins)
             raise error
         validation._check_policy(candidate, project)
-        anchors, retained = _check_result(source, candidate, witness, segments, objects, before)
+        anchors, retained = _check_result(source, candidate, witness, segments, objects, before, via_pair=ctx.get('via_pair'))
         changed_anchor |= anchors
         retained_contacts |= retained
     findings = validation.review_findings(native)
@@ -1077,6 +1198,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                 source_net_opens=remaining_net + 1, remaining_net_opens=remaining_net,
                 witness_ids=[x['uuid'] for x in proposal['witness']['items']], segments=segments,
                 width_source=proposal['width_source'])
+    if ctx['target_kind'] == 'via':
+        plan['via_pair'] = list(ctx['via_pair'])
     if proposal['obstruction']:
         obstruction = proposal['obstruction']
         plan['direct_path_obstruction'] = obstruction

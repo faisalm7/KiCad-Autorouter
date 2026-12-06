@@ -240,7 +240,9 @@ inline std::optional<SELECTION_FACTS> ReadPcbSelection( PCB_EDIT_FRAME& aFrame,
         return std::nullopt;
 
     wxString routeNet;
-    if( referenceTask && !selector->GetEnteredGroup() && ( item->Type() == PCB_PAD_T || item->Type() == PCB_TRACE_T ) )
+    const bool viaSelection = item->Type() == PCB_VIA_T;
+    if( referenceTask && !selector->GetEnteredGroup()
+        && ( item->Type() == PCB_PAD_T || item->Type() == PCB_TRACE_T || viaSelection ) )
     {
         auto* connected = static_cast<BOARD_CONNECTED_ITEM*>( item );
         auto* net = connected->GetNet();
@@ -251,6 +253,7 @@ inline std::optional<SELECTION_FACTS> ReadPcbSelection( PCB_EDIT_FRAME& aFrame,
     SELECTION_FACTS facts{ aDocument, item->m_Uuid.AsString(), label, wxEmptyString,
             item->GetPosition(), item->GetBoundingBox(), pcbIUScale.IU_PER_MM, assignments, routeNet };
     facts.copperGeometry = copperGeometry;
+    facts.selectedVia = viaSelection;
     if( !routeNet.empty() && item->Type() == PCB_PAD_T )
     {
         const auto* pad = static_cast<const PAD*>( item );

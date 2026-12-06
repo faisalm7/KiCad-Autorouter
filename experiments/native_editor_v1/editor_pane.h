@@ -71,6 +71,7 @@ struct SELECTION_FACTS
     bool movableSchematicReference = false;
     wxString copperGeometry{};
     std::optional<PCB_PAD_SOURCE> selectedPad{};
+    bool selectedVia = false;
 
     bool SameTarget( const SELECTION_FACTS& aOther ) const
     {
@@ -79,7 +80,8 @@ struct SELECTION_FACTS
                && bounds.GetOrigin() == aOther.bounds.GetOrigin()
                && bounds.GetSize() == aOther.bounds.GetSize() && routeNet == aOther.routeNet
                && resistor == aOther.resistor && movableSchematicReference == aOther.movableSchematicReference
-               && copperGeometry == aOther.copperGeometry && selectedPad == aOther.selectedPad;
+               && copperGeometry == aOther.copperGeometry && selectedPad == aOther.selectedPad
+               && selectedVia == aOther.selectedVia;
     }
 };
 
@@ -580,7 +582,7 @@ private:
         if( m_move )
             m_move->SetContext( m_project->GetLabelText(), m_current ? m_current->label : wxString(),
                                 m_current ? m_current->routeNet : wxString(), m_current && m_current->resistor,
-                                m_current && m_current->movableSchematicReference );
+                                m_current && m_current->movableSchematicReference, m_current && m_current->selectedVia );
 
         if( m_current )
         {

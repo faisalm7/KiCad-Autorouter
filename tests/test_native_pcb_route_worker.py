@@ -134,6 +134,129 @@ class NativeRoutePolicy(unittest.TestCase):
             return route.check_route(Path('/owned/job'), self.files, 'Test.kicad_pcb', self.capture, self.saved,
                                      request, cli=None, current=lambda: True)
 
+    def back_via_gap(self, *, extra='', second=(7, 4)):
+        a, b = (5, 4), second
+        def via(n, xy):
+            return (f'(via (at {xy[0]} {xy[1]}) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") '
+                    f'(net "/signal") (uuid "{uid(n)}"))')
+        def foot(n, x, y):
+            return (f'(footprint "Test:R" (layer "F.Cu") (uuid "{uid(n)}") (at {x} {y}) '
+                    f'(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "/signal") (uuid "{uid(n+1)}")))')
+        self.footprint = ' '.join((foot(1, 2, 4), foot(3, b[0]+3, b[1])))
+        self.copper = ' '.join(('(layers (0 "F.Cu" signal)(4 "In1.Cu" signal)(6 "In2.Cu" signal)'
+                                '(2 "B.Cu" signal)(25 "Edge.Cuts" user))',
+                                '(gr_rect (start 0 0) (end 16 12) (layer "Edge.Cuts"))',
+                                via(12,a), via(13,b), line(5,(2,4),a), line(6,b,(b[0]+3,b[1])), extra))
+        self.project['board']['design_settings']['rules'].update(min_copper_edge_clearance=0.3,min_hole_clearance=0.25)
+        self.project['net_settings']['classes'][0]['track_width'] = 0.3
+        self.prepare()
+        self.context.update(target_kind='via', target_id=uid(12), parent_id=uid(99), via_pair=[uid(12),uid(13)],
+                            layer='B.Cu', from_iu=point(*a), width_iu=300000)
+        self.gap = pair(12,13,a,b)
+        self.gap['description'] = 'Missing connection between items'
+        for end in self.gap['items']:
+            end['description'] = 'Via [/signal] on F.Cu - B.Cu'
+        dangling = [dict(type='via_dangling', severity='warning', description='Via is not connected or connected on only one layer',
+                         items=[dict(end)]) for end in self.gap['items']]
+        self.source.update(unconnected_items=[self.gap], violations=[self.old,*dangling], opens=1, warnings=3)
+        self.after = dict(self.source,unconnected_items=[],violations=[self.old],opens=0,warnings=1)
+
+    def test_selected_via_bridges_just_the_two_original_vias_on_the_back(self):
+        for b in ((7,4), (7,6), (5,7)):
+            self.back_via_gap(second=b)
+            self.context.update(target_id=uid(13),from_iu=point(*b),required_copper=dict(layer='B.Cu',width_nm=300000))
+            self.gap['items'].reverse()
+            out = self.run_check()
+            plan, action = out['plan'], out['action']
+            self.assertEqual(plan['via_pair'], action['via_pair'])
+            self.assertEqual(plan['via_pair'], [uid(12),uid(13)])
+            self.assertEqual(plan['witness_ids'], [uid(13),uid(12)])
+            self.assertEqual((plan['source_net_opens'],plan['remaining_net_opens']), (1,0))
+            segment, = plan['segments']
+            self.assertEqual((segment['start'],segment['end'],segment['width'],segment['layer']), (point(5,4),point(*b),300000,'B.Cu'))
+            before, candidate = (sexpr.parse(out[key].decode()) for key in ('before','candidate'))
+            self.assertEqual(candidate[:-1], before)
+            self.assertEqual(candidate[-1][0], 'segment')
+            self.assertEqual(sexpr.children(candidate,'via'),sexpr.children(before,'via'))
+            for selected in (uid(12),uid(13)):
+                self.assertEqual(route.inspect_net(before,selected,'/signal'),dict(net='/signal',pads=2,segments=2,arcs=0,vias=2,
+                                 widths=[dict(layer='F.Cu',width_nm=300000,count=2)]))
+
+    def test_via_pair_requires_the_actual_stock_endpoints_and_bound_owner(self):
+        for failure in ('wrong net', 'parent is pad', 'wrong pair', 'unsorted', 'front', 'track witness', 'rounded position',
+                        'multiple gaps','wrong layer description','inconsistent width','bend','third via','pad request'):
+            with self.subTest(failure=failure):
+                extra = (f'(via (at 14 9) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net "/signal") (uuid "{uid(14)}"))'
+                         if failure=='third via' else '')
+                self.back_via_gap(second=(8,5) if failure=='bend' else (7,4), extra=extra)
+                if failure=='wrong net': self.context['net'] = 'other'
+                if failure=='parent is pad': self.context['parent_id'] = uid(2)
+                if failure=='wrong pair': self.context['via_pair'][1] = uid(14)
+                if failure=='unsorted': self.context['via_pair'].reverse()
+                if failure=='front': self.context['layer'] = 'F.Cu'
+                if failure=='track witness': self.gap['items'][1]['uuid'] = uid(6)
+                if failure=='rounded position': self.gap['items'][0]['pos']['x'] += 0.0001
+                if failure=='multiple gaps': self.source['unconnected_items'].append(copy.deepcopy(self.gap))
+                if failure=='wrong layer description': self.gap['items'][0]['description'] = 'Via [/signal] on F.Cu - In1.Cu'
+                if failure=='inconsistent width': self.context['required_copper'] = dict(width_nm=350000,layer='B.Cu')
+                if failure=='pad request': self.context.update(target_kind='pad',target_id=uid(2),parent_id=uid(1))
+                with self.assertRaises(route.REFUSE):
+                    self.run_check()
+
+    def test_original_via_geometry_and_all_copper_clearances_are_enforced(self):
+        for design, old, new in (
+            ('saved moved peer', b'(via (at 7 4)', b'(via (at 7.1 4)'),
+            ('changed bore', b'(drill 0.4)', b'(drill 0.45)'),
+            ('padstack', b'(via (at 5 4)', b'(via (padstack (mode custom)) (at 5 4)'),
+            ('blind via', b'(via (at 5 4)', b'(via blind (at 5 4)'),
+            ('locked target', b'(via (at 7 4)', b'(via (locked yes) (at 7 4)'),
+            ('wrong peer net', f'(net "/signal") (uuid "{uid(13)}")'.encode(), f'(net "other") (uuid "{uid(13)}")'.encode())):
+            with self.subTest(design=design):
+                self.back_via_gap()
+                self.saved = self.saved.replace(old,new,1)
+                self.context['saved_sha256']['Test.kicad_pcb'] = sha256(self.saved).hexdigest()
+                with self.assertRaises(route.REFUSE):
+                    self.run_check()
+        for obstacle in (line(14,(6,3),(6,5)).replace('F.Cu','B.Cu'),
+                         line(14,(6,3),(6,5),'"other"').replace('F.Cu','B.Cu'),
+                         f'(gr_text "copper" (at 6 4) (layer "B.Cu" knockout) (uuid "{uid(14)}"))',
+                         f'(via (at 6 4.3) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net "other") (uuid "{uid(14)}"))',
+                         f'(footprint "Test:R" (layer "F.Cu") (uuid "{uid(15)}") (at 6 4) '
+                         f'(pad "1" thru_hole circle (at 0 0) (size 1 1) (drill 0.5) (layers "*.Cu") (net "other") (uuid "{uid(14)}")))'):
+            with self.subTest(obstacle=obstacle):
+                self.back_via_gap(extra=obstacle)
+                with self.assertRaisesRegex(route.REFUSE,'corridor'):
+                    self.run_check()
+
+    def test_net_details_requires_one_ordinary_via_on_the_named_net(self):
+        self.back_via_gap()
+        selected = 'a0000000-0000-4000-8000-000000000012'
+        raw = self.capture.replace(uid(12).encode(), selected.encode())
+        for original, changed in ((b'(via (at 5 4)', b'(via micro (at 5 4)'),
+                                  (b'(via (at 5 4)', b'(via (free yes) (at 5 4)'),
+                                  (b'(6 "In2.Cu" signal)', b'(6 "In9.Cu" signal)'),
+                                  (uid(13).encode(), selected.upper().encode())):
+            with self.subTest(changed=changed), self.assertRaises(route.REFUSE):
+                route.inspect_net(sexpr.parse(raw.replace(original,changed).decode()), selected, '/signal')
+        with self.assertRaises(route.REFUSE):
+            route.inspect_net(sexpr.parse(raw.decode()), selected, 'other')
+
+    def test_only_the_two_exact_via_dangling_warnings_may_disappear(self):
+        for mismatch in ('other source finding removed','new finding','wrong via description','wrong center','duplicate via warning',
+                         'changed residual open','changed disabled check','parity'):
+            with self.subTest(mismatch=mismatch):
+                self.back_via_gap()
+                if mismatch=='other source finding removed': self.after['violations'] = []
+                if mismatch=='new finding': self.after['violations'] = [self.old,finding(5)]
+                if mismatch=='wrong via description': self.source['violations'][1]['items'][0]['description'] = 'Via [other] on F.Cu - B.Cu'
+                if mismatch=='wrong center': self.source['violations'][1]['items'][0]['pos'] = dict(x=5,y=4.01)
+                if mismatch=='duplicate via warning': self.source['violations'].append(self.source['violations'][1])
+                if mismatch=='changed residual open': self.after['unconnected_items'] = [self.gap]
+                if mismatch=='changed disabled check': self.after['ignored_checks'] = [dict(key='via_dangling',description='changed')]
+                if mismatch=='parity': self.after['schematic_parity'] = [finding(2,'net_conflict')]
+                with self.assertRaises(ValueError):
+                    self.run_check()
+
     def test_native_start_is_not_assumed_dangling_end_and_old_geometry_is_exact(self):
         plan = self.run_check()
         self.assertEqual(plan['findings']['opens'], 1)
