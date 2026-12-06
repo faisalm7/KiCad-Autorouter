@@ -156,9 +156,18 @@ public:
         TURN& turn = m_turns[aId - 1];
         turn.heading->Text( aHeading );
         turn.body->Text( aBody );
-        turn.detail->Text( aFindings );
-        turn.disclose->Show( !aFindings.empty() );
-        if( aFindings.empty() )
+        // Some reports begin with the exact summary already visible above the disclosure.
+        wxString findings = aFindings;
+        if( !aBody.empty() )
+        {
+            if( aFindings == aBody )
+                findings.clear();
+            else
+                aFindings.StartsWith( aBody + wxS( "\n\n" ), &findings );
+        }
+        turn.detail->Text( findings );
+        turn.disclose->Show( !findings.empty() );
+        if( findings.empty() )
         {
             turn.detail->Hide();
             turn.disclose->SetLabel( wxS( "Show findings" ) );
