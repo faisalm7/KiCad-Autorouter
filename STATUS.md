@@ -1,5 +1,7 @@
 # Current state
 
+**Delivered the repaired four-layer board drawings.** The normal PCB Editor saved 19 files. Independent readback found the 2 mm back-layer repair, eight retained front tracks, both through vias and all four plated holes. The operator saw three inherited silkscreen warnings. The installed checker rejected all four altered rounded-pad drawings. [Delivery and timings](evidence/native-back-via-manufacturing-delivery-001.json)
+
 **Understand an undriven supply.** The normal PCB pane matched all seven physical GND and VDD pins on the routed sensor to their saved schematic types. The stock check took 7.09 seconds and kept the unsent draft. Both electrical errors held manufacturing output. [Installed findings](evidence/native-power-rail-findings-001.json)
 
 **Rounded copper lands.** The installed artwork checker accepted an altered resistor pad with a tenth of the original corner radius. The corrected development worker rejects the reduced radius, smaller outline, changed drawing primitives and crossed corners. The original saved Gerber passes. Fresh manufacturing delivery awaits the corrected installation. [Side-by-side results on the same file](evidence/native-rounded-pad-readback-001.json)

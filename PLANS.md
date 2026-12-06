@@ -4,7 +4,7 @@
 
 The routed sensor’s installed power review is complete. Both supply nets, their physical pins and the need for external wiring confirmation were visible beside the board and draft. Both ERC errors continue to hold output. [Installed result](evidence/native-power-rail-findings-001.json)
 
-Finish the four-layer indicator’s separate manufacturing delivery in the normal editor with the corrected pad checker. Use the saved back-layer repair and the predeclared physical expectation. Then qualify **Show saved project in Finder** in the editor’s existing Save a Copy workflow. Check the selected project, an intervening replacement and ordinary keyboard dismissal. Keep the optional routing workspace available. [Artwork correction](evidence/native-rounded-pad-readback-001.json)
+The four-layer repair reached the expected 19-file manufacturing package in the normal app. [Independent delivery](evidence/native-back-via-manufacturing-delivery-001.json) Qualify **Show saved project in Finder** in the existing Save a Copy workflow. Preserve keyboard dismissal, confirm the selected file, refuse replaced members and show the sensor’s pin details immediately after disclosure without repeating the summary. Keep the optional routing workspace available.
 
 For boards with copper pours, verify the path from a reviewed KiCad refill to the plotted contours. The stock MIDI diagnostic emitted three contours that differ from the saved tessellation. This establishes a difference in representation. Its electrical effect remains unknown. A useful recovery must show the affected layer, retain the original, preserve every non-fill item, and plot the exact reviewed revision. A changed zone boundary, generated teardrop, rule or track requires its own review.
 

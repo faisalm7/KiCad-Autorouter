@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Manufacturing delivery for the approved back-layer connection passed.** The normal app delivered the reviewed four-layer package with its original pads, bores and track assignments. Two PCB checks and four ERC checks were disabled in the project and remain disclosed. Other pad types, general copper pours and physical manufacturing require their own evidence. [Independent output readback](evidence/native-back-via-manufacturing-delivery-001.json)
+
 **Explain a supply finding from checked design facts.** The installed sensor review named C1, J1, R1 and U1 pins on the two affected nets. It preserved the source errors, all disabled checks and the need to verify the external wiring. [Installed evidence](evidence/native-power-rail-findings-001.json)
 
 **Verify copper in the delivered drawings.** A controlled wrong-net attribute and an extra stroke to another net each exposed a false acceptance in the earlier artwork reader. The corrected reader checks the complete supported straight-track inventory, including multiplicity. It holds an unmatched filled copper contour. The known two-pour MIDI case retained its independent connector-library hold. The fresh, separately saved package from the new back-layer repair still needs a normal-app walkthrough and readback. [Results and limits](evidence/native-copper-artwork-check-001.json)

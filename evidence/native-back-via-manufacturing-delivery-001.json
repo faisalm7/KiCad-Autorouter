@@ -1,0 +1,109 @@
+{
+  "task": "Save checked manufacturing files for the reviewed four-layer indicator with its 2 mm B.Cu repair",
+  "installation": "8b48e005b98d2d30147f26faacc9cc462e4e5313337c11379bf62b34584ad36d",
+  "changed_workers": [
+    "experiments/native_editor_v1/fabrication_readback.py"
+  ],
+  "kicad": "10.0.8",
+  "family": "Previously studied owned IndicatorPractice exercise; its mechanical inputs are exercise-specific.",
+  "actions": [
+    "Open the saved PCB",
+    "Outputs\u2026",
+    "Show findings",
+    "Save reviewed files\u2026",
+    "Choose the separate output folder"
+  ],
+  "timing_seconds": {
+    "open_to_saved_including_resource_hold": 151.524,
+    "resource_hold_to_admission": 119.67,
+    "review": 7.477,
+    "choose_outputs_to_saved": 21.812
+  },
+  "operator": "Software-driven ordinary controls. No manual PCB corrections during this delivery. Human task time remains unmeasured.",
+  "stock_summary": "11 Gerber layers \u00b7 4 drill hits \u00b7 3 BOM parts. 3 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.",
+  "readback": {
+    "B.Cu": {
+      "flashes": 4,
+      "pads_with_component_only": 0,
+      "pads_with_pin": 2,
+      "traces": 1,
+      "vias": 2
+    },
+    "F.Cu": {
+      "flashes": 8,
+      "pads_with_component_only": 0,
+      "pads_with_pin": 6,
+      "traces": 8,
+      "vias": 2
+    },
+    "In1.Cu": {
+      "flashes": 4,
+      "pads_with_component_only": 2,
+      "pads_with_pin": 0,
+      "traces": 0,
+      "vias": 2
+    },
+    "In2.Cu": {
+      "flashes": 4,
+      "pads_with_component_only": 2,
+      "pads_with_pin": 0,
+      "traces": 0,
+      "vias": 2
+    },
+    "NPTH": 0,
+    "PTH": 4
+  },
+  "receipt": "05f37819583dcf676c0c6c194b4748f7950f07a39d5fd262ca38470016218d43",
+  "members": {
+    "BOM.csv": "340a8bb74a255acccee6e83ebc3ee481b994096153995aafaee9a01a54f69215",
+    "DRC.json": "95120df37eb45c2368a5c50ad12c6a1428e7f0b2b60de1ca5aa397d3c5c56f8d",
+    "ERC.json": "0d970a344965eb5eb33d3cf7f7a6cbdafe53a2f720151a9cc5c5d33d93a75f70",
+    "IndicatorPractice-B_Cu.gbr": "de2fdcc226e0553f3baec0d4e5292cdc17b3963a1bbd6790b9725969b9fe7748",
+    "IndicatorPractice-B_Mask.gbr": "d08dbe5313dbbef4ec201aa19b4ae863858f4a703ef57b44c0dba2491b6d0633",
+    "IndicatorPractice-B_Paste.gbr": "aaa542585f8e308c5ee47e39fdf3203785cad92e0d7289257d9633880159da05",
+    "IndicatorPractice-B_Silkscreen.gbr": "802671fa38b84ade8276549040aff82f0a9f9e450246b36002dc8b2d29772770",
+    "IndicatorPractice-Edge_Cuts.gbr": "7718effaceaa56bc6e1ec324cfc8af516cefb66095a8c49ff308cde9929a6533",
+    "IndicatorPractice-F_Cu.gbr": "8f11632a661964700fa7ed3d3f84e7b1c39542f4126f848bb6a76329711a7455",
+    "IndicatorPractice-F_Mask.gbr": "6c8e722e85afebb3c918e89e9d87a2f7129c7df647d3490f2483eff5d3334ff4",
+    "IndicatorPractice-F_Paste.gbr": "eefdb50804273bcb4c67b5d7e5af0d033c72b565942746d86bb43ce15dbfc366",
+    "IndicatorPractice-F_Silkscreen.gbr": "3ec515e4a0616f53044ba9dacfd4012a4bc13233efacfa186353ede8c725bfcb",
+    "IndicatorPractice-In1_Cu.gbr": "6e173040ebc0a7810f450053f11c9ab2f25bbf0345b410cd3179a503886efd0d",
+    "IndicatorPractice-In2_Cu.gbr": "dd818818310a9307b152e7d05ee73bd216a908a6e2dd61da987e4ea9655ff937",
+    "IndicatorPractice-NPTH.drl": "02729a709b105145bd1e4f95b819ab9055b85ac645cf391fd31b043ce8e44788",
+    "IndicatorPractice-PTH.drl": "2a8a93aec24116682292bdfb583c82b161d28a46e89526cf2de26ed128730cd2",
+    "IndicatorPractice-job.gbrjob": "6adf452b17d44ca6d1d2089292531c8a18478014b328a245e9c0cceda4c078d5",
+    "Review.txt": "1e960bdaa1c463fe6fa7a6eff2aff0c9a4d2e0a421ea361fd69a3695fe8965d1",
+    "Verification.json": "55fcad41fa5c30787228b4aeb34c312307e67938e37a7310ff59e57b0cad7bda"
+  },
+  "source_sha256": {
+    "IndicatorPractice.kicad_pcb": "3ac34241946dbaa939ea0bc888abda6101544c2c994291cdc6301e449cb18baf",
+    "IndicatorPractice.kicad_pro": "2bac22ac6983c3037d41c23686882bd5f13a906f5a58bc088a7ba044f543b4dc",
+    "IndicatorPractice.kicad_sch": "db457c610a89bdeb9e1db40da5a2437d4b39d6700552c6b25d97365ea742336d"
+  },
+  "disabled_drc": [
+    "track_not_centered_on_via",
+    "tuning_profile_track_geometries"
+  ],
+  "disabled_erc": [
+    "single_global_label",
+    "four_way_junction",
+    "simulation_model_issue",
+    "footprint_filter"
+  ],
+  "warning_types": [
+    "silk_over_copper",
+    "silk_over_copper",
+    "silk_overlap"
+  ],
+  "changed_pad_controls": {
+    "original": "accepted",
+    "reduced_radius": "F.Cu rounded copper flash for R1 pad 1 differs from the captured pad identity, net, position, radius or corners, or is duplicated.",
+    "smaller_pad": "F.Cu rounded copper flash for R1 pad 1 differs from the captured pad identity, net, position, radius or corners, or is duplicated.",
+    "weaken_primitives": "F.Cu RoundRect copper macro differs from KiCad's rounded pad primitives.",
+    "crossed_polygon": "F.Cu rounded copper flash for R1 pad 1 differs from the captured pad identity, net, position, radius or corners, or is duplicated."
+  },
+  "engineering_jobs": 1,
+  "new_model_requests": 0,
+  "model_cost_usd": 0,
+  "limits": "One exercise. No manufacturing order, physical inspection or independent engineer acceptance."
+}
