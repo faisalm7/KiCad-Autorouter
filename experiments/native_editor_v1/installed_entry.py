@@ -1016,6 +1016,8 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
     if role=='pcbnew':
         if saved_copy_enabled:
             env['COPPERPATH_NATIVE_SAVED_COPY_HANDOFF'] = '1'
+        elif _saved_pcb is not None:
+            env['COPPERPATH_NATIVE_VIEWING_SAVED_COPY'] = '1'
         env.update(COPPERPATH_NATIVE_OPEN_BOARD=str(document),COPPERPATH_NATIVE_INSPECT_SOURCE=str(document),
                    COPPERPATH_NATIVE_OPERATION='pcb.reference.translate')
     else:

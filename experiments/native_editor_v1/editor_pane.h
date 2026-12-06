@@ -279,6 +279,11 @@ public:
         header->Add( m_project, 1, wxALIGN_CENTER_VERTICAL );
         auto* role = new wxStaticText( this, wxID_ANY, projectView ? wxS( "Source view" ) : savedSymbol ? wxS( "Saved sheet copy" )
                                                 : sheet ? wxS( "Schematic" ) : wxS( "PCB" ) );
+        if( !sheet && wxGetEnv( wxS( "COPPERPATH_NATIVE_VIEWING_SAVED_COPY" ), nullptr ) )
+        {
+            m_savedCopyRole = role;
+            role->SetLabelText( wxS( "Saved PCB" ) );
+        }
         role->SetFont( role->GetFont().Smaller() );
         header->Add( role, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, pad );
         if( !sheet && !projectFootprints && aTransferApply )
@@ -696,7 +701,9 @@ private:
             m_lastDocument = document;
             const wxString name = document.IsEmpty() ? wxS( "No open design" ) : wxFileName( document ).GetName();
             m_project->SetLabelText( name );
-            m_project->SetToolTip( name );
+            m_project->SetToolTip( document.IsEmpty() ? name : document );
+            if( m_savedCopyRole )
+                m_savedCopyRole->SetLabelText( outside ? wxS( "PCB" ) : wxS( "Saved PCB" ) );
             if( m_libraryScope )
                 m_libraryScope->Show( !outside );
             if( m_move )
@@ -905,6 +912,7 @@ private:
     wxTimer                        m_timer;
     wxStaticText*                  m_selection;
     wxStaticText*                  m_project;
+    wxStaticText*                  m_savedCopyRole = nullptr;
     wxStaticText*                  m_position;
     wxButton*                      m_locate;
     wxButton*                      m_comparePad = nullptr;

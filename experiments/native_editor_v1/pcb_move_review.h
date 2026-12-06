@@ -1035,7 +1035,9 @@ public:
                     guidance = wxS( "Reopen the saved project to read its schematic footprint assignments." );
                 }
             }
-            m_thread->SetIntroduction( wxS( "Work on the open board" ), guidance );
+            const bool savedCopy = wxGetEnv( wxS( "COPPERPATH_NATIVE_VIEWING_SAVED_COPY" ), nullptr );
+            m_thread->SetIntroduction( savedCopy ? wxS( "Continue in your saved copy" ) : wxS( "Work on the open board" ),
+                    savedCopy ? wxS( "Your original window keeps its conversation and Undo history. " ) + guidance : guidance );
         }
         if( !m_pcbLabel && !IsSchematic() && m_enabled )
             m_thread->SetIntroduction( wxS( "Move a selected component" ), SelectionGuidance() );
@@ -1598,7 +1600,7 @@ private:
         if( m_pcbLabel )
         {
             if( m_routeApply )
-                return wxS( "Choose Auto-route to preview missing connections. Select a pad or track to focus on one net, or a through via to check a back-layer gap. Existing copper stays in place." );
+                return wxS( "Select a pad or track to inspect its net. If KiCad shows unrouted connections, choose Auto-route… to preview copper. Choose Outputs… to check the PCB and its saved schematic before fabrication." );
             return wxS( "Select front reference text on the canvas. Try “Move selected left by 0.25 mm”, or choose Move controls. The component and copper stay in place." );
         }
         if( IsSchematic() )
