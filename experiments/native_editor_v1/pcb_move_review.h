@@ -1101,6 +1101,18 @@ public:
 
     void FocusComposer() { m_request->SetFocus(); }
 
+    bool CanCompareCurrentPad() const
+    {
+        return m_enabled && IsEnabled() && !IsSchematic() && !m_projectFootprints && m_hasRouteSelection
+               && !m_pid && !m_planVisible && !m_inPadProperties;
+    }
+
+    void CompareCurrentPad( const std::string& displayedPad )
+    {
+        if( CanCompareCurrentPad() && CanonicalPcbId( displayedPad ) )
+            StartAssistant( true, nullptr, {}, true, displayedPad );
+    }
+
     void OpenedSavedSchematic( const wxString& reference )
     {
         const auto turn = m_thread->Append( wxS( "Show component on saved schematic" ), m_context );
@@ -3505,7 +3517,8 @@ private:
     }
 
     void StartAssistant( bool localRead = false, nlohmann::json expectedSelection = nullptr,
-                         const wxString& submitted = {}, bool comparePad = false )
+                         const wxString& submitted = {}, bool comparePad = false,
+                         const std::string& displayedPad = {} )
     {
         if( !m_enabled || m_pid || !IsEnabled() || ( localRead && ( m_projectFootprints || ( !m_hasRouteSelection && !m_hasResistor ) || m_planVisible ) ) ) return;
         wxString text = submitted;
@@ -3586,6 +3599,11 @@ private:
             if( comparePad && ( !localRead || IsSchematic() || !captured->selectedPad ) )
             {
                 RefuseTurn( wxS( "Select a numbered pad on a named PCB net to compare it with its schematic pin." ) );
+                return;
+            }
+            if( !displayedPad.empty() && captured->revision.selection != displayedPad )
+            {
+                RefuseTurn( wxS( "The selection changed. Select the pad you want and choose Compare pin." ) );
                 return;
             }
             const auto record = AssistantRecord( *captured );

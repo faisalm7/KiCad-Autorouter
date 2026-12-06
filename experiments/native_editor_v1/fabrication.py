@@ -300,6 +300,59 @@ def check_project_footprint_findings(result):
                              + '. Check its assigned library in the PCB Editor.')
 
 
+def _electrical_refusal(erc, counts, sheet_name, sheet_bytes):
+    """Name a stock power-pin finding only when the saved root instance agrees with its witness."""
+    blockers = [schematic._count(counts[key], noun) for key, noun in
+                (('error', 'ERC error'), ('exclusion', 'excluded ERC finding')) if counts[key]]
+    general = 'Review ' + ' and '.join(blockers) + ' in Schematic Editor’s Electrical Rules Checker before exporting.'
+    if (counts['exclusion'] or not 1 <= counts['error'] <= 2 or len(erc['sheets']) != 1
+            or erc['source'] != sheet_name or not sheet_name.isprintable() or len(sheet_name) > 64):
+        return general
+    sheet = erc['sheets'][0]
+    active = [row for row in sheet['violations'] if row['severity'] == 'error' and not row.get('excluded')]
+    if (sheet['path'] != '/' or len(active) != counts['error']
+            or any(row['type'] != 'power_pin_not_driven' or len(row['items']) != 1 for row in active)):
+        return general
+    try:
+        tree = sexpr.parse(sheet_bytes.decode())
+        ids = _uuid_counts(tree)
+        root = '/' + _owned_uuid(tree, ids)
+        if tree[0] != 'kicad_sch' or sexpr.children(tree, 'sheet') or root != sheet['uuid_path']:
+            return general
+        placed = [(flat._properties(sym), sym) for sym in sexpr.children(tree, 'symbol')]
+        targets = {}
+        for row in active:
+            item, = row['items']
+            match = re.fullmatch(r'Symbol (#?[A-Za-z][A-Za-z0-9_.+-]{0,31}) Pin ([A-Za-z0-9_.+-]{1,16}) '
+                                 r'\[(?:[A-Za-z0-9_.+-]{1,32}, )?Power input, [A-Za-z ]{1,32}\]', item['description'])
+            if not match:
+                return general
+            ref, number = match.groups()
+            (props, symbol), = [(p, sym) for p, sym in placed if p.get('Reference', '').casefold() == ref.casefold()]
+            _owned_uuid(symbol, ids)
+            project, = sexpr.children(sexpr.one(symbol, 'instances', []), 'project')
+            project_name = flat._atom(project[1], 'project')
+            pin, = [p for p in sexpr.children(symbol, 'pin') if flat._atom(p[1], 'pin number') == number]
+            if (props['Reference'] != ref or project_name not in ('', Path(sheet_name).stem) or _owned_uuid(pin, ids) != item['uuid']
+                    or schematic_hierarchy._instance_paths(symbol, project_name, ('reference', 'unit')) !=
+                       {root: {'reference': ref, 'unit': flat._single(symbol, 'unit')}}):
+                return general
+            value = props.get('Value', '')
+            targets[f'{ref} pin {number}'] = f' (symbol value {value})' if re.fullmatch(r'[A-Za-z0-9_./+-]{1,24}', value) else ''
+        if len(targets) != len(active):
+            return general
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError):
+        return general
+    what = 'an undriven power input' if len(targets) == 1 else 'undriven power inputs'
+    for show_values in (True, False):
+        names = ' and '.join(name + (targets[name] if show_values else '') for name in sorted(targets))
+        summary = (f'KiCad reports {what} on {sheet_name}. '
+                   f'Inspect {names} in Schematic Editor’s Electrical Rules Checker.')
+        if len(summary) <= 192:
+            return summary
+    return general
+
+
 def check_project_symbol_findings(erc):
     checks = {'lib_symbol_issues', 'lib_symbol_mismatch'}
     if any(row['key'] in checks for row in erc['ignored_checks']):
@@ -446,14 +499,18 @@ def review(job, support, board_name, captured, raw, request, cli, current):
         observations.append('Schematic electrical rules\n' + finding['details'])
         if 'project_symbols' in native:
             check_project_symbol_findings(erc)
-        if counts['error'] or counts['exclusion']:
-            raise ValueError('Resolve active or excluded electrical-rule errors in the schematic before exporting.')
         erc_path = job / 'schematic/source-erc.json'
         erc_bytes = provenance.read_bytes(erc_path, MEMBER_LIMIT)
         # read_erc checks schema, source sheet, sheet identity, severity and units.
         root_sheet = (job / 'schematic/source' / board_name).with_suffix('.kicad_sch')
         if schematic.field.read_erc(root_sheet, erc_bytes, erc['sheets'][0]['uuid_path']) != erc:
             raise ValueError('The electrical-rule report changed before file review.')
+        if counts['error'] or counts['exclusion']:
+            sheet_bytes = support[root_sheet.name]
+            if (type(context['saved_sha256']) is not dict or context['saved_sha256'].get(root_sheet.name) != pcb._digest(sheet_bytes)
+                    or provenance.read_bytes(root_sheet, MEMBER_LIMIT) != sheet_bytes):
+                raise ValueError('The saved schematic changed before file review. Choose Outputs again.')
+            raise ValueError(_electrical_refusal(erc, counts, root_sheet.name, sheet_bytes))
         plotted, inventory = _export(job, cli, board_name, support, captured, check, footprint_files, original_project)
         pcb.verify_report_tools(cli, native)
         shared = cli.parents[1] / 'SharedSupport'

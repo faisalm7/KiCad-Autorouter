@@ -7,6 +7,7 @@ from hashlib import sha256
 from pathlib import Path
 import tempfile
 import unittest
+from copy import deepcopy
 from unittest.mock import patch
 from uuid import UUID
 
@@ -290,6 +291,117 @@ class OpenConnectionLocations(unittest.TestCase):
                     for text in ('Track [VDD] on F.Cu, length 1.0000 mm','Original silkscreen clearance',
                                  'missing_courtyard','Footprint courtyard disabled'):
                         self.assertEqual(receipt['details'].count(text), 1)
+
+
+class ElectricalRuleRefusals(unittest.TestCase):
+    def setUp(self):
+        self.root = '/' + str(UUID(int=80))
+        self.name = 'Example.kicad_sch'
+        self.pins = [str(UUID(int=i)) for i in (83, 84)]
+        placed, errors = [], []
+        for i, pin in enumerate(self.pins, 1):
+            ref = f'#PWR0{i}'
+            marking = ('GND', 'VDD')[i-1]
+            placed.append(f'(symbol (property "Reference" "{ref}") (property "Value" "{marking}") (unit 1) (uuid "{UUID(int=80+i)}") '
+                          f'(pin "1" (uuid "{pin}")) (instances (project "" (path "{self.root}" '
+                          f'(reference "{ref}") (unit 1)))))')
+            errors.append(dict(type='power_pin_not_driven', severity='error', description='Undriven input',
+                               items=[dict(description=f'Symbol {ref} Pin 1 [Power input, Line]',
+                                           uuid=pin, pos=dict(x=i, y=1))]))
+        self.sheet = f'(kicad_sch (uuid "{self.root[1:]}") {" ".join(placed)})'.encode()
+        self.report = dict(source=self.name, date='2026-12-05T23:09:00', kicad_version='10.0.8', coordinate_units='mm',
+                           included_severities=['error','warning','exclusion'],
+                           ignored_checks=[dict(key='single_global_label', description='A disabled check')],
+                           sheets=[dict(path='/', uuid_path=self.root, violations=errors)])
+        self.report['$schema'] = 'https://schemas.kicad.org/erc.v1.json'
+
+    def test_only_unambiguous_active_power_pins_receive_named_guidance(self):
+        def summary(report, sheet):
+            counts, _ = fabrication.schematic.describe_erc(report)
+            return fabrication._electrical_refusal(report, counts, self.name, sheet)
+        single = deepcopy(self.report)
+        single['sheets'][0]['violations'].pop()
+        message = summary(single, self.sheet)
+        self.assertIn('an undriven power input on Example.kicad_sch', message)
+        self.assertIn('#PWR01 pin 1 (symbol value GND)', message)
+        changed = summary(single, self.sheet.replace(b'"GND"', b'"VSS_SENSE"'))
+        self.assertIn('#PWR01 pin 1 (symbol value VSS_SENSE)', changed)
+        unresolved = summary(single, self.sheet.replace(b'"GND"', b'"${LABEL}"'))
+        self.assertIn('#PWR01 pin 1', unresolved)
+        self.assertNotIn('symbol value', unresolved)
+        long_values = self.sheet.replace(b'"GND"', b'"' + b'G'*24 + b'"').replace(b'"VDD"', b'"' + b'V'*24 + b'"')
+        compact = summary(self.report, long_values)
+        self.assertLessEqual(len(compact), 192)
+        self.assertIn('#PWR01 pin 1 and #PWR02 pin 1', compact)
+
+        root = self.report['sheets'][0]
+        first, second = root['violations']
+        def amended(**changes):
+            return dict(self.report, sheets=[dict(root, **changes)])
+        wrong_id = dict(first['items'][0], uuid=self.pins[1])
+        unknown = dict(first['items'][0], description='Unidentified pin')
+        for case, report, sheet in (
+                ('different error', amended(violations=[dict(first, type='pin_not_connected'), second]), self.sheet),
+                ('excluded', amended(violations=[dict(first, excluded=True), second]), self.sheet),
+                ('duplicate finding', amended(violations=[first, first]), self.sheet),
+                ('wrong UUID', amended(violations=[dict(first, items=[wrong_id]), second]), self.sheet),
+                ('wrong description', amended(violations=[dict(first, items=[unknown]), second]), self.sheet),
+                ('other root', amended(uuid_path='/' + str(UUID(int=99))), self.sheet),
+                ('multiple sheets', dict(self.report, sheets=[root, dict(path='/child',uuid_path='/child',violations=[])]), self.sheet),
+                ('many errors', amended(violations=[first, second, first]), self.sheet),
+                ('ambiguous pin', self.report, self.sheet.replace(self.pins[1].encode(), self.pins[0].encode())),
+                ('wrong instance', self.report, self.sheet.replace(b'(reference "#PWR01")', b'(reference "#PWR09")'))):
+            with self.subTest(case=case):
+                message = summary(report, sheet)
+                self.assertIn('before exporting', message)
+                self.assertNotIn('undriven', message)
+                self.assertNotIn('#PWR', message)
+                if case == 'excluded': self.assertIn('1 ERC error and 1 excluded ERC finding', message)
+
+    def test_refused_output_preserves_pin_details_and_cannot_plot(self):
+        board, board_name = b'(kicad_pcb)', 'Example.kicad_pcb'
+        support = {self.name:self.sheet, 'Example.kicad_pro':b'{"board":{"design_settings":{}}}'}
+        pins = {name:sha256(data).hexdigest() for name,data in {**support,board_name:board}.items()}
+        context = dict(operation=fabrication.native_action.PCB_FABRICATION_REVIEW, document=board_name,
+                       instance='editor', sheet=None, revision_sha256=pins[board_name], selection=[], saved_sha256=pins)
+        request = dict(request=fabrication.native_action.FABRICATION_REVIEW_COMMAND,context=context)
+        for state in ('verified', 'changed report', 'changed sheet'):
+            with self.subTest(state=state), tempfile.TemporaryDirectory() as scratch:
+                job = Path(scratch).resolve()
+                drc = {k:v for k,v in self.report.items() if k not in ('source','sheets','ignored_checks')}
+                drc.update(source=board_name, ignored_checks=[], violations=[], unconnected_items=[], schematic_parity=[])
+                drc['$schema'] = 'https://schemas.kicad.org/drc.v1.json'
+                raw = json.dumps(drc).encode()
+                report_path = job/'native/source/drc.json'
+                report_path.parent.mkdir(parents=True)
+                report_path.write_bytes(raw)
+                result = dict(fabrication.pcb._normalized(raw, board_name), font_diagnostics=[])
+                observed = dict(source=dict(normalized=result, board_sha256=pins[board_name], report_sha256=sha256(raw).hexdigest()))
+                def checked_parts(folder, *args, source_erc, **kwargs):
+                    staged = folder/'source'/self.name
+                    staged.parent.mkdir(parents=True)
+                    staged.write_bytes(self.sheet if state != 'changed sheet' else self.sheet + b' ')
+                    erc = json.dumps(self.report).encode()
+                    source_erc.update(fabrication.schematic.field.read_erc(staged, erc, self.root))
+                    (folder/'source-erc.json').write_bytes(erc if state != 'changed report' else erc.replace(b'#PWR01',b'#PWR09'))
+                with (patch.object(fabrication.pcb,'observe_pcb_reports',return_value=observed),
+                      patch.object(fabrication.footprint_transfer,'read_parts',side_effect=checked_parts),
+                      patch.object(fabrication,'_export',side_effect=AssertionError('Plotted a refused project'))):
+                    fabrication.review(job,support,board_name,board,json.dumps(request).encode(),request,None,lambda:True)
+                receipt = json.loads((job/'checked-result.json').read_bytes())
+                self.assertFalse(receipt['can_save'])
+                self.assertEqual(receipt['members'], {})
+                self.assertEqual(receipt['locations'], [])
+                self.assertFalse((job/'reviewed-files').exists())
+                if state == 'verified':
+                    self.assertIn('#PWR01 pin 1 (symbol value GND) and #PWR02 pin 1 (symbol value VDD)', receipt['summary'])
+                    self.assertIn('undriven power inputs on Example.kicad_sch', receipt['summary'])
+                    self.assertIn('Electrical Rules Checker', receipt['summary'])
+                    for needle in (*self.pins, self.root, 'A disabled check'):
+                        self.assertEqual(receipt['details'].count(needle), 1)
+                else:
+                    self.assertIn('changed before file review', receipt['summary'])
+                    self.assertNotIn('#PWR', receipt['summary'])
 
 
 class ManufacturingReadback(unittest.TestCase):

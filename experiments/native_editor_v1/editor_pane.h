@@ -224,10 +224,27 @@ public:
         selected->Add( m_selection, 1, wxALIGN_CENTER_VERTICAL );
         selected->Add( m_locate, 0, wxLEFT | wxALIGN_CENTER_VERTICAL, FromDIP( 5 ) );
         layout->Add( selected, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, pad );
+        auto* positionRow = new wxBoxSizer( wxHORIZONTAL );
         m_position = new wxStaticText( this, wxID_ANY, wxEmptyString );
         m_position->SetFont( m_position->GetFont().Smaller() );
-        layout->Add( m_position, 0, wxLEFT | wxRIGHT, pad );
+        positionRow->Add( m_position, 1, wxALIGN_CENTER_VERTICAL );
         m_position->Hide();
+        if( !sheet && !projectFootprints && aCapture )
+        {
+            m_comparePad = new wxButton( this, wxID_ANY, wxS( "Compare pin" ), wxDefaultPosition,
+                                         wxDefaultSize, wxBU_EXACTFIT );
+            m_comparePad->SetToolTip( wxS( "Compare this PCB pad with its pin on the saved schematic" ) );
+            positionRow->Add( m_comparePad, 0, wxLEFT | wxALIGN_CENTER_VERTICAL, FromDIP( 5 ) );
+            m_comparePad->Hide();
+            m_comparePad->Bind( wxEVT_UPDATE_UI, [this]( wxUpdateUIEvent& event ){
+                event.Enable( m_move && m_move->CanCompareCurrentPad() );
+            } );
+            m_comparePad->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){
+                if( m_move && m_current && m_current->selectedPad )
+                    m_move->CompareCurrentPad( m_current->identity.ToStdString( wxConvUTF8 ) );
+            } );
+        }
+        layout->Add( positionRow, 0, wxEXPAND | wxLEFT | wxRIGHT, pad );
         if( m_inspection )
         {
             m_assignments = new wxTextCtrl( this, wxID_ANY, wxEmptyString, wxDefaultPosition,
@@ -416,6 +433,7 @@ public:
         m_current.reset();
         m_lastDocument.reset();
         m_locate->Hide();
+        if( m_comparePad ) m_comparePad->Hide();
         m_position->Hide();
         if( m_move )
             m_move->Disable();
@@ -557,6 +575,8 @@ private:
         m_current = std::move( current );
         m_locate->Show( m_current.has_value() );
         m_position->Show( m_current.has_value() );
+        if( m_comparePad )
+            m_comparePad->Show( !outside && m_current && m_current->selectedPad && !m_current->routeNet.empty() );
         if( m_move )
             m_move->SetContext( m_project->GetLabelText(), m_current ? m_current->label : wxString(),
                                 m_current ? m_current->routeNet : wxString(), m_current && m_current->resistor,
@@ -698,6 +718,7 @@ private:
     wxStaticText*                  m_project;
     wxStaticText*                  m_position;
     wxButton*                      m_locate;
+    wxButton*                      m_comparePad = nullptr;
     PCB_MOVE_REVIEW*               m_move = nullptr;
     std::optional<wxString>        m_lastDocument;
     wxStaticText*                  m_inspection = nullptr;
