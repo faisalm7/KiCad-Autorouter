@@ -107,10 +107,25 @@ struct FIELD_ERROR
 
 inline NM Read( wxTextCtrl* field, NM limit = COORD_LIMIT )
 {
+    if( field->GetValue().empty() )
+        throw FIELD_ERROR{ field, wxS( "Enter " ) + field->GetName() + wxS( " to continue." ) };
     const auto value = Nanometres( field->GetValue(), limit );
     if( !value )
         throw FIELD_ERROR{ field, wxS( "Enter " ) + field->GetName() + wxS( " with up to six decimal places." ) };
     return *value;
+}
+
+inline std::array<NM, 4> ReadOutline( const std::array<wxTextCtrl*, 4>& fields )
+{
+    std::array<NM, 4> box{ Read( fields[0] ), Read( fields[1] ), 0, 0 };
+    for( size_t i = 2; i < box.size(); ++i )
+    {
+        const NM length = Read( fields[i], 2 * COORD_LIMIT );
+        if( length <= 0 || box[i-2] + length > COORD_LIMIT )
+            throw FIELD_ERROR{ fields[i], wxS( "Enter a positive board size whose far edge is within 2000 mm." ) };
+        box[i] = box[i-2] + length;
+    }
+    return box;
 }
 
 struct PART
@@ -212,6 +227,9 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
     auto region = boxFields( wxS( "Movement region (mm)" ), wxS( "Region" ),
                              { wxS( "Left" ), wxS( "Top" ), wxS( "Right" ), wxS( "Bottom" ) } );
     content->Add( boxes, 0, wxALL, pad );
+    auto* useOutline = new wxButton( page, wxID_ANY, wxS( "Use board outline for movement region" ) );
+    useOutline->SetToolTip( wxS( "Copy the board edges into an empty movement region. You can edit the four coordinates before previewing." ) );
+    content->Add( useOutline, 0, wxLEFT | wxRIGHT | wxBOTTOM, pad );
     auto* gapRow = new wxBoxSizer( wxHORIZONTAL );
     gapRow->Add( label( wxS( "Board, footprint and copper clearance (mm)" ) ), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, pad );
     auto* clearance = field( wxS( "Minimum clearance (mm)" ) );
@@ -352,22 +370,41 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
     auto* preview = static_cast<wxButton*>( dialog.FindWindow( wxID_OK ) );
     preview->SetLabel( wxS( "Preview placement" ) );
     preview->SetName( wxS( "Preview placement" ) );
+    auto regionEmpty = [&]{
+        return std::all_of( region.begin(), region.end(), []( wxTextCtrl* field ){ return field->IsEmpty(); } );
+    };
+    auto showError = [&]( const FIELD_ERROR& issue ){
+        message->SetLabel( issue.message );
+        message->Wrap( std::max( dialog.FromDIP( 200 ), dialog.GetClientSize().x - pad * 2 ) );
+        dialog.Layout();
+        issue.field->SetFocus();
+        if( auto* text = dynamic_cast<wxTextCtrl*>( issue.field ) ) text->SelectAll();
+    };
+    useOutline->Enable( regionEmpty() );
+    for( auto* field : region )
+        field->Bind( wxEVT_TEXT, [&]( wxCommandEvent& event ){ useOutline->Enable( regionEmpty() ); event.Skip(); } );
+    useOutline->Bind( wxEVT_BUTTON, [&]( wxCommandEvent& ){
+        if( !regionEmpty() ) return;
+        try
+        {
+            const auto box = ReadOutline( outline );
+            for( size_t i = 0; i < box.size(); ++i )
+                region[i]->ChangeValue( Millimetres( box[i] ) );
+            useOutline->Disable();
+            message->SetLabel( wxS( "Board edges copied. Adjust the region or continue with clearance and component positions." ) );
+            message->Wrap( std::max( dialog.FromDIP( 200 ), dialog.GetClientSize().x - pad * 2 ) );
+            dialog.Layout();
+            clearance->SetFocus();
+        }
+        catch( const FIELD_ERROR& issue ) { showError( issue ); }
+    } );
     std::optional<json> result;
     preview->Bind( wxEVT_BUTTON, [&]( wxCommandEvent& ){
         try
         {
-            std::array<NM,4> boardBox{}, area{};
-            for( size_t i = 0; i < 4; ++i )
-            {
-                boardBox[i] = Read( outline[i], i < 2 ? COORD_LIMIT : 2 * COORD_LIMIT );
-                if( i >= 2 )
-                {
-                    if( boardBox[i] <= 0 || boardBox[i] + boardBox[i-2] > COORD_LIMIT )
-                        throw FIELD_ERROR{ outline[i], wxS( "Enter a positive board size whose far edge is within 2000 mm." ) };
-                    boardBox[i] += boardBox[i-2];
-                }
-                area[i] = Read( region[i] );
-            }
+            const auto boardBox = ReadOutline( outline );
+            std::array<NM,4> area{};
+            for( size_t i = 0; i < area.size(); ++i ) area[i] = Read( region[i] );
             for( size_t i = 0; i < 2; ++i )
             {
                 if( area[i] < boardBox[i] || area[i] >= boardBox[i+2] )
@@ -414,11 +451,7 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
         }
         catch( const FIELD_ERROR& issue )
         {
-            message->SetLabel( issue.message );
-            message->Wrap( std::max( dialog.FromDIP( 200 ), dialog.GetClientSize().x - pad * 2 ) );
-            dialog.Layout();
-            issue.field->SetFocus();
-            if( auto* text = dynamic_cast<wxTextCtrl*>( issue.field ) ) text->SelectAll();
+            showError( issue );
         }
     } );
     dialog.SetSizerAndFit( layout );
