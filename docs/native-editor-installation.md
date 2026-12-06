@@ -41,6 +41,8 @@ In the PCB Editor, choose **Outputs…**, or enter **Review fabrication files** 
 
 When the review is ready, **Save reviewed files…** lets you choose a parent folder outside the project. Copperpath creates a new folder named after the board with a `-fabrication` suffix. It includes the Gerbers and job file, plated and non-plated drill files, BOM, KiCad reports and verification record. If a review expires after an edit, choose **Outputs…** again. If a connection remains open, finish it on the board and review again.
 
+For standard copper pads and through vias, **Show findings** includes the locations checked across the board stack. Outside-layer component lands also carry pin identity. KiCad exports inner-layer lands with their component and net. Inspect complete pad shapes, filled copper, solder mask, paste and markings in a CAM viewer before manufacturing. [Two- and four-layer checks](../evidence/native-fabrication-pad-registration-003.json)
+
 This operation reads a flat project with the supported libraries, through-hole drill types and original design rules. The BOM lists populated component references, values and footprint assignments. Supplier part selection, manufacturer process limits and physical performance need separate review.
 
 ## Use the conversation

@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Manufacturing file registration.** The installed checker verifies standard outer-layer device pads by component, pin, net and location, inner-layer pads by component, net and location, and each ordinary through-via land by net, center and diameter. The two- and four-layer practice outputs were independently checked. Filled pours, complete macro rendering, coatings, advanced drilling and production tolerance review remain open. [Installed evidence](evidence/native-fabrication-pad-registration-003.json)
+
 **Local manufacturing handoff.** Require source-bound stock DRC with zone refill and schematic parity, current schematic ERC, and separate approval to save reviewed Gerber X2, drill and BOM files. Read the generated files against the actual layer stack, outline, holes and components. Preserve original files, open connections, warnings and ignored checks. Incomplete review, changed state or cancellation holds delivery. The [lifecycle map](docs/product-capabilities.md) lists the independent installation, component sourcing, electrical and physical evaluation gates.
 
 **See a first layout and keep control of the view.** The normal Mac PCB Editor showed the whole proposed outline and all three footprints automatically on the empty exercise. The next alternative respected the operator’s manual zoom, and Discard preserved the on-disk files. [Installed check](evidence/native-first-placement-view-001.json)

@@ -1,0 +1,201 @@
+{
+  "actions_counting_one_folder_selection_and_one_confirmation": 6,
+  "cases": {
+    "indicator": {
+      "all_source_fields_including_routed_item_ids_preserved": true,
+      "approved_receipt_sha256": "7d92c6b2b5e7e2d73143896188fed9f7acfec29a50d6922af13b7d84952923f8",
+      "click_to_checked_seconds": 7.411,
+      "copper": [
+        {
+          "layer": "F.Cu",
+          "verified_external_pad_identities": 6,
+          "verified_inner_pad_registrations": 0,
+          "verified_straight_tracks": 7,
+          "verified_through_via_lands": 0
+        },
+        {
+          "layer": "B.Cu",
+          "verified_external_pad_identities": 2,
+          "verified_inner_pad_registrations": 0,
+          "verified_straight_tracks": 0,
+          "verified_through_via_lands": 0
+        }
+      ],
+      "disabled_erc": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "disabled_pcb": [
+        "track_not_centered_on_via",
+        "tuning_profile_track_geometries"
+      ],
+      "drills": {
+        "NPTH": {
+          "file": "IndicatorPractice-NPTH.drl",
+          "hits": 0,
+          "round": 0,
+          "slots": 0
+        },
+        "PTH": {
+          "file": "IndicatorPractice-PTH.drl",
+          "hits": 2,
+          "round": 2,
+          "slots": 0
+        }
+      },
+      "elapsed_seconds": 77.67,
+      "erc_violations": 0,
+      "independent_artwork_readback": "passed",
+      "manual_design_corrections": 0,
+      "members": 17,
+      "native_gerbers": 9,
+      "open_connections": 0,
+      "populated_references": [
+        "D1",
+        "J1",
+        "R1"
+      ],
+      "schematic_parity_violations": 0,
+      "seconds_between_refused_and_admitted_dispatch": 60.67,
+      "source_edits": 0,
+      "source_pcb_sha256": "78fbfe455876e26953ff5db648e6ae23e9654473331d4b91dae379eba8ac511b",
+      "warnings": {
+        "silk_over_copper": 2,
+        "silk_overlap": 1
+      }
+    },
+    "stack": {
+      "all_source_fields_including_routed_item_ids_preserved": true,
+      "approved_receipt_sha256": "4890bf7e4eb50d5dd428ba4dd4715924540866e68a08f914faf509eddf643788",
+      "click_to_checked_seconds": 7.016,
+      "copper": [
+        {
+          "layer": "F.Cu",
+          "verified_external_pad_identities": 6,
+          "verified_inner_pad_registrations": 0,
+          "verified_straight_tracks": 8,
+          "verified_through_via_lands": 2
+        },
+        {
+          "layer": "In1.Cu",
+          "verified_external_pad_identities": 0,
+          "verified_inner_pad_registrations": 2,
+          "verified_straight_tracks": 1,
+          "verified_through_via_lands": 2
+        },
+        {
+          "layer": "In2.Cu",
+          "verified_external_pad_identities": 0,
+          "verified_inner_pad_registrations": 2,
+          "verified_straight_tracks": 0,
+          "verified_through_via_lands": 2
+        },
+        {
+          "layer": "B.Cu",
+          "verified_external_pad_identities": 2,
+          "verified_inner_pad_registrations": 0,
+          "verified_straight_tracks": 0,
+          "verified_through_via_lands": 2
+        }
+      ],
+      "disabled_erc": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "disabled_pcb": [
+        "track_not_centered_on_via",
+        "tuning_profile_track_geometries"
+      ],
+      "drills": {
+        "NPTH": {
+          "file": "IndicatorPractice-NPTH.drl",
+          "hits": 0,
+          "round": 0,
+          "slots": 0
+        },
+        "PTH": {
+          "file": "IndicatorPractice-PTH.drl",
+          "hits": 4,
+          "round": 4,
+          "slots": 0
+        }
+      },
+      "elapsed_seconds": 17.153,
+      "erc_violations": 0,
+      "independent_artwork_readback": "passed",
+      "manual_design_corrections": 0,
+      "members": 19,
+      "native_gerbers": 11,
+      "open_connections": 0,
+      "populated_references": [
+        "D1",
+        "J1",
+        "R1"
+      ],
+      "schematic_parity_violations": 0,
+      "seconds_between_refused_and_admitted_dispatch": 0,
+      "source_edits": 0,
+      "source_pcb_sha256": "c7e92f7427e1e8c5a95ccf673c9cb80beadc5cc215994c0c6715cb62d45af981",
+      "warnings": {
+        "silk_over_copper": 2,
+        "silk_overlap": 1
+      }
+    }
+  },
+  "controlled_corruptions": {
+    "corrected_installed_device_pad_check": {
+      "control": true,
+      "drop-r1-1": false,
+      "move-r1-1": false
+    },
+    "corrected_installed_through_via_check": {
+      "control": true,
+      "missing-inner-land": false,
+      "undersize-inner-land": false
+    },
+    "earlier_through_via_check": {
+      "control": true,
+      "missing-inner-land": true,
+      "undersize-inner-land": true
+    },
+    "prior_device_pad_check": {
+      "control": true,
+      "drop-r1-1": true,
+      "move-r1-1": true
+    }
+  },
+  "frozen_study_unchanged": true,
+  "host": "28ab18fc10f55ab8118988ec25d722ebedf918653aed49f81730bfb4a6927672",
+  "independent_four_layer_geometry_sha256": "e7c55c561ecbb007e878b708da28c596da7bf2cd0ce29be409297f0484314980",
+  "independent_reader_correction": "The original independent four-layer reader expected inner pin numbers. It refused real In1. Pinned KiCad emits component+net on inner device pads and full pin on outer layers. Its corrected version used the unchanged predeclared geometry and nine additional negative controls before checking the final saved output.",
+  "installed_workers_changed": [
+    "experiments/native_editor_v1/fabrication.py",
+    "experiments/native_editor_v1/fabrication_readback.py"
+  ],
+  "limits": [
+    "The four-layer indicator is a separate owned manufacturing exercise, not a new board family or new automatic routing evidence.",
+    "Standard component pad identities and locations and ordinary through-via lands/holes were verified. Composite fill, all aperture macro shapes, mask, paste, advanced drilling and manufacturer tolerances require separate CAM/engineering review.",
+    "No independent human review, fabrication, remote installation or Windows result."
+  ],
+  "method": "Ordinary native PCB pane on Apple silicon. Automated operator using normal controls, private source copies and stock KiCad 10.0.8 exports, DRC, refill, parity and ERC.",
+  "new_model_attempts": 0,
+  "new_model_cost_usd": 0,
+  "normal_edition": "32f5dcd10b1f5568fe9dfea6283c855d6b0aa85bec7d6ee1224034b47a64e3b2",
+  "previous_checkpoint": "38e84d55817c575d59b77a1237026fe902f58228",
+  "reuse": "The source/selection/project freshness, cancellation, Undo/Redo, publication, on-canvas findings and calibrated official modules were unchanged from the two earlier installed checks. The earlier altered-output, incomplete-board and MIDI failures are preserved.",
+  "schema": "copperpath.native-fabrication-registration/1",
+  "source_tests": "156 focused fabrication, shared PCB validation, intent, task-scope and publication controls passed. An intermediate test for an incorrectly relabeled aperture met the earlier aperture-shape refusal. The corrected negative control changes only the circular pad aperture role and still requires rejection.",
+  "user_actions": [
+    "Open the board in Copperpath",
+    "View \u2192 Zoom to All Objects (optional)",
+    "Outputs\u2026",
+    "Save reviewed files\u2026",
+    "Select the separate output folder",
+    "Confirm destination"
+  ],
+  "verified_source": "78f25f08619d953678d24580edf8f437c57e13e8"
+}
