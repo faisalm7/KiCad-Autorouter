@@ -14,6 +14,13 @@ int main()
                                 "Inspect this net; move R1.", "Inspect this net?\nRoute it.", "Inspect /RETURN",
                                 "Show this net unless it is GND", "Move selected right by 0.25 mm" } )
         assert( !IsPcbNetInspectionRequest( phrase ) );
+    for( const char* phrase : { "Show me the board", "Open PCB", "  Could you please SHOW me\tthe  PCB?\n",
+                                "Please switch to the board.", "Go to the PCB!" } )
+        assert( IsSchematicPcbNavigation( phrase ) );
+    for( const char* phrase : { "", "s", "Show me", "Could you please", "Open the",
+                                "Don't open the PCB", "Show me the board and route it", "Open PCB?\nThen close this.",
+                                "Open PCB if it exists", "Show me the board outline", "Create a PCB", "Approve and open PCB" } )
+        assert( !IsSchematicPcbNavigation( phrase ) );
 #if defined( __APPLE__ )
     const std::string sample = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
     assert( DigestMatches( "abc", sample ) );

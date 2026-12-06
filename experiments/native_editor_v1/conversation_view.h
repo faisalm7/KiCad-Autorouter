@@ -224,6 +224,8 @@ public:
         }
     }
 
+    bool HasCurrentActions() const { return !m_turns.empty() && m_turns.back().mask != 0; }
+
     bool HasAction( ID aId, ACTION aAction ) const
     {
         if( !aId || aId != m_turns.size() || !( m_turns.back().mask & aAction ) )

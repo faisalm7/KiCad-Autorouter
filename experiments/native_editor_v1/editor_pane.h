@@ -138,27 +138,38 @@ public:
             header->Add( outputs, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 4 ) );
             outputs->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ if( m_move ) m_move->ReviewFabrication(); } );
         }
+        PCB_MOVE_REVIEW::SCHEMATIC_PCB_GUIDANCE pcbGuidance;
         wxString handoff;
         if( sheet && wxGetEnv( wxS( "COPPERPATH_NATIVE_PCB_HANDOFF" ), &handoff ) )
         {
-            auto* board = new wxButton( this, wxID_ANY, wxS( "Open PCB" ), wxDefaultPosition,
+            auto* board = new wxButton( this, wxID_ANY, handoff == wxS( "prepare" ) ? wxS( "Start PCB" ) : wxS( "Open PCB" ), wxDefaultPosition,
                                         wxDefaultSize, wxBU_EXACTFIT );
-            board->SetToolTip( wxS( "Continue in the saved PCB linked to this schematic" ) );
+            pcbGuidance = [this, board, handoff]( bool requested ) -> wxString {
+                if( requested )
+                {
+                    wxString session;
+                    const auto issue = PcbSwitchIssue( handoff, dynamic_cast<EDA_BASE_FRAME*>( GetParent() ), session );
+                    if( !issue.empty() ) return issue;
+                }
+                if( handoff == wxS( "prepare" ) )
+                    return wxS( "This project has no saved PCB. Choose Start PCB to begin a separate working board." );
+                if( handoff == wxS( "available" ) || handoff == wxS( "repair" ) )
+                {
+                    if( requested && board->IsShownOnScreen() && board->IsEnabled() )
+                        board->SetFocusFromKbd();
+                    return handoff == wxS( "repair" )
+                           ? wxS( "The saved PCB has footprint links to review. Choose Open PCB to inspect them." )
+                           : wxS( "This sheet’s pin connections matched the saved PCB. Choose Open PCB to see it." );
+                }
+                return handoff.empty() ? wxS( "Reopen the saved project in Copperpath to check its PCB." ) : handoff;
+            };
+            board->SetToolTip( pcbGuidance( false ) );
             header->Add( board, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 6 ) );
             board->Bind( wxEVT_BUTTON, [this, handoff]( wxCommandEvent& ){
-                wxString problem, session;
+                wxString session;
                 auto* frame = dynamic_cast<EDA_BASE_FRAME*>( GetParent() );
-                if( handoff != wxS( "available" ) && handoff != wxS( "prepare" ) && handoff != wxS( "repair" ) )
-                    problem = handoff;
-                else if( !frame || frame->GetCurrentFileName() != m_document || frame->IsContentModified() )
-                    problem = wxS( "Save your schematic changes as a project copy and review its PCB before switching." );
-                else if( !m_move || m_move->HasPendingWork() )
-                    problem = wxS( "Finish or discard the current preview before switching. Your draft can travel with the project." );
-                else if( !wxGetEnv( wxS( "COPPERPATH_NATIVE_SESSION" ), &session ) )
-                    problem = wxS( "Reopen the saved project in Copperpath to continue." );
-                else if( !SavedProjectStillMatches( session, m_document ) )
-                    problem = wxS( "The saved project or working copy changed. Keep this sheet open and review the changed files before switching." );
-                else
+                wxString problem = PcbSwitchIssue( handoff, frame, session );
+                if( problem.empty() )
                 {
                     try
                     {
@@ -306,7 +317,7 @@ public:
                         FrameLayout( *view, BOX2D( VECTOR2D( box.GetOrigin() ), VECTOR2D( box.GetSize() ) ) );
                         m_canvas.Refresh();
                         return bool( m_proposal );
-                    }, projectFootprints, std::move( aSelectFindingReference ) );
+                    }, projectFootprints, std::move( aSelectFindingReference ), std::move( pcbGuidance ) );
             layout->Add( m_move, 1, wxEXPAND );
         }
         else
@@ -398,6 +409,22 @@ public:
     }
 
 private:
+    wxString PcbSwitchIssue( const wxString& handoff, EDA_BASE_FRAME* frame, wxString& session ) const
+    {
+        if( handoff.empty() ) return wxS( "Reopen the saved project in Copperpath to check its PCB." );
+        if( handoff != wxS( "available" ) && handoff != wxS( "prepare" ) && handoff != wxS( "repair" ) )
+            return handoff;
+        if( !frame || frame->GetCurrentFileName() != m_document || frame->IsContentModified() )
+            return wxS( "Save your schematic changes as a project copy and review its PCB before switching." );
+        if( !m_move || m_move->HasPendingWork() )
+            return wxS( "Finish or discard the current preview before switching. Your draft can travel with the project." );
+        if( !wxGetEnv( wxS( "COPPERPATH_NATIVE_SESSION" ), &session ) )
+            return wxS( "Reopen the saved project in Copperpath to continue." );
+        if( !SavedProjectStillMatches( session, m_document ) )
+            return wxS( "The saved project or working copy changed. Keep this sheet open and review the changed files before switching." );
+        return {};
+    }
+
     void OnNavigationKey( wxKeyEvent& event )
     {
         if( event.GetKeyCode() != WXK_F6 || event.HasAnyModifiers() || !IsShownOnScreen()

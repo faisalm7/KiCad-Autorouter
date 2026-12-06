@@ -344,6 +344,7 @@ public:
     using TRANSFER_PREVIEW = std::function<bool( const PCB_CAPTURE&, const CHECKED_PCB&, const nlohmann::json& )>;
     using FOCUS_FINDING = std::function<bool( const std::array<int, 4>& )>;
     using SELECT_FINDING_REFERENCE = std::function<bool( const std::string& fieldUuid, const std::string& parentUuid )>;
+    using SCHEMATIC_PCB_GUIDANCE = std::function<wxString( bool requested )>;
 
     PCB_MOVE_REVIEW( wxWindow& aParent, CAPTURE aCapture, PREVIEW aPreview, APPLY aApply,
                      const wxString& aFieldCommand = wxEmptyString,
@@ -352,7 +353,7 @@ public:
                      CIRCUIT_PREVIEW aCircuitPreview = {}, CIRCUIT_SAVE aCircuitSave = {}, FOCUS_PIN aFocusPin = {},
                      TRANSFER_APPLY aTransferApply = {}, TRANSFER_PREVIEW aTransferPreview = {},
                      FOCUS_FINDING aFocusFinding = {}, bool aProjectFootprints = false,
-                     SELECT_FINDING_REFERENCE aSelectFindingReference = {} ) :
+                     SELECT_FINDING_REFERENCE aSelectFindingReference = {}, SCHEMATIC_PCB_GUIDANCE aSchematicPcbGuidance = {} ) :
             wxPanel( &aParent ),
             m_capture( std::move( aCapture ) ),
             m_preview( std::move( aPreview ) ),
@@ -367,6 +368,7 @@ public:
             m_transferPreview( std::move( aTransferPreview ) ),
             m_focusFinding( std::move( aFocusFinding ) ),
             m_selectFindingReference( std::move( aSelectFindingReference ) ),
+            m_schematicPcbGuidance( std::move( aSchematicPcbGuidance ) ),
             m_fieldCommand( aFieldCommand ),
             m_projectFootprints( aProjectFootprints )
     {
@@ -604,7 +606,8 @@ public:
         if( IsSchematic() && m_circuitApply && m_enabled )
         {
             m_thread->SetIntroduction( wxS( "Work on this schematic" ), SelectionGuidance() );
-            m_request->SetHint( wxS( "Ask about the selection or describe a circuit…" ) );
+            m_request->SetHint( m_schematicPcbGuidance ? wxS( "Ask about the selection or the PCB…" )
+                                                       : wxS( "Ask about the selection or describe a circuit…" ) );
         }
         m_request->Bind( wxEVT_TEXT, [this]( wxCommandEvent& ){
             if( m_enabled ) m_notice->Hide();
@@ -1114,6 +1117,8 @@ private:
                 return wxS( "Choose Move controls… to preview moving the selected J1 reference text up to 0.5 mm to the right." );
             if( m_hasResistor )
                 return wxS( "Choose Resistor details to read the selected resistor’s value and pin connections." );
+            if( m_schematicPcbGuidance )
+                return m_schematicPcbGuidance( false );
             if( m_indicator )
                 return wxS( "Choose Indicator… to preview a power indicator for your working copy. "
                             "If the sheet already has a resistor, select its body to see its value and connections." );
@@ -2045,6 +2050,26 @@ private:
             return;
         }
         const auto request = text.ToStdString( wxConvUTF8 );
+        if( IsSchematic() && IsSchematicPcbNavigation( request ) )
+        {
+            const wxString guidance = m_thread->HasAction( m_appliedTurn, CONVERSATION_VIEW::CONTINUE_PCB )
+                    ? wxS( "Choose Continue to PCB on the saved project reply to open that separate copy." )
+                    : m_schematicPcbGuidance ? m_schematicPcbGuidance( true )
+                    : wxS( "This sheet has no saved-project PCB link. To view an existing board, open its saved project in Copperpath." );
+            // A new transcript row retires the preceding row's controls. Keep those controls and
+            // the navigation draft together when an earlier preview, save or follow-up is actionable.
+            if( HasPendingWork() || m_thread->HasCurrentActions() )
+                ShowEntryNotice( guidance );
+            else
+            {
+                m_notice->Hide();
+                const auto turn = m_thread->Append( text, m_context );
+                m_thread->Reply( turn, wxS( "PCB for this schematic" ), guidance );
+                m_request->ChangeValue( {} );
+                UpdateComposer();
+            }
+            return;
+        }
         if( m_projectFootprints )
         {
             if( PcbCommandName( request ) == PcbCommandName( PCB_FABRICATION ) )
@@ -3677,6 +3702,7 @@ private:
     TRANSFER_PREVIEW    m_transferPreview;
     FOCUS_FINDING       m_focusFinding;
     SELECT_FINDING_REFERENCE m_selectFindingReference;
+    SCHEMATIC_PCB_GUIDANCE m_schematicPcbGuidance;
     nlohmann::json      m_transferMechanics = nullptr;
     nlohmann::json      m_lastMechanics = nullptr;
     int                 m_transferIndex = 0, m_transferCount = 0, m_routeChoice = 0;

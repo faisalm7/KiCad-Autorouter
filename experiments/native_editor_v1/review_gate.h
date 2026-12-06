@@ -107,9 +107,8 @@ inline bool IsPcbRouteRequest( const std::string& request )
            || name == "finish gaps on the selected net";
 }
 
-inline bool IsPcbNetInspectionRequest( const std::string& request )
+inline std::string LocalRequestPhrase( const std::string& request )
 {
-    if( request.size() > 128 ) return false;
     std::string words;
     for( char c : request )
     {
@@ -121,12 +120,18 @@ inline bool IsPcbNetInspectionRequest( const std::string& request )
             words.push_back( c >= 'A' && c <= 'Z' ? char( c + 'a' - 'A' ) : c );
     }
     if( !words.empty() && words.back() == ' ' ) words.pop_back();
-    std::string_view phrase( words );
-    if( !phrase.empty() && ( phrase.back() == '.' || phrase.back() == '?' || phrase.back() == '!' ) )
-        phrase.remove_suffix( 1 );
-    if( phrase.starts_with( "can you " ) ) phrase.remove_prefix( 8 );
-    else if( phrase.starts_with( "could you " ) ) phrase.remove_prefix( 10 );
-    if( phrase.starts_with( "please " ) ) phrase.remove_prefix( 7 );
+    if( !words.empty() && ( words.back() == '.' || words.back() == '?' || words.back() == '!' ) )
+        words.pop_back();
+    if( words.starts_with( "can you " ) ) words.erase( 0, 8 );
+    else if( words.starts_with( "could you " ) ) words.erase( 0, 10 );
+    if( words.starts_with( "please " ) ) words.erase( 0, 7 );
+    return words;
+}
+
+inline bool IsPcbNetInspectionRequest( const std::string& request )
+{
+    if( request.size() > 128 ) return false;
+    const auto phrase = LocalRequestPhrase( request );
     // Match the whole request. Additional clauses, named nets and edits need their own review.
     for( std::string_view fixed : { "net details", "selected net details", "show net details",
                                     "show selected net details", "show details for the selected net", "show details for this net",
@@ -139,6 +144,17 @@ inline bool IsPcbNetInspectionRequest( const std::string& request )
             const auto target = phrase.substr( verb.size() );
             return target == "selected net" || target == "the selected net" || target == "this net";
         }
+    return false;
+}
+
+inline bool IsSchematicPcbNavigation( const std::string& request )
+{
+    if( request.size() > 128 ) return false;
+    const auto phrase = LocalRequestPhrase( request );
+    for( std::string_view action : { "show me the board", "show me the pcb", "show the board", "show the pcb",
+                                     "open the board", "open the pcb", "open pcb", "switch to the pcb",
+                                     "switch to the board", "go to the pcb", "go to the board" } )
+        if( phrase == action ) return true;
     return false;
 }
 
