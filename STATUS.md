@@ -1,5 +1,7 @@
 # Current state
 
+On the saved IndicatorPractice first PCB, the native editor placed three linked parts under the declared connector and region constraints and connected all six pads with seven front-layer segments. Separate approval, Undo, Redo, independent saved-board readback and 17 reviewed files were verified. Three silkscreen warnings remain. [Installed walkthrough and readback](evidence/native-first-board-region-delivery-001.json)
+
 **From a saved sheet to its own PCB window.** The separately saved first PCB opened in 3.39 seconds, and Auto-place listed D1, J1 and R1. A preview without a board origin prompted for the missing input. The originating sheet, draft and separate project were preserved. [Installed first-board handoff](evidence/native-first-board-open-001.json)
 
 A first PCB was saved from the unchanged practice schematic. Its second editor was refused at CPU load 9.35 (limit 8). Keep the refused attempt, verify the corrected recovery message and open the copy under fresh admission. [Recorded hold](evidence/native-first-board-copy-held-001.json)

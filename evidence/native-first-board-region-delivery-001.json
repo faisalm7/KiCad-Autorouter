@@ -1,0 +1,119 @@
+{
+  "task": "Continue the separately saved first PCB from the owned IndicatorPractice schematic, specify the original exercise mechanics in the ordinary controls, approve placement and routing, and deliver an editable PCB and checked outputs. This is a previously studied practice design.",
+  "source": "af51b4265147b784836a7d93ed1593a2b765b4ca",
+  "edition": "4eafa3249a8fea0ea7cc63e8ac3e26ff6786553cf6c749012ca82572479e00ed",
+  "entry": "Copperpath.app on the prepared Apple silicon Mac; normal PCB editor, KiCad 10.0.8.",
+  "prior_sheet_handoff": "native-first-board-open-001.json",
+  "outline_shortcut": {
+    "missing_outline_refused": true,
+    "partial_region_preserved": true,
+    "derived_mm": [
+      20,
+      20,
+      44,
+      36
+    ],
+    "edited_region_mm": [
+      29,
+      22,
+      42,
+      34
+    ],
+    "shortcut_engineering_jobs": 0
+  },
+  "constraints": {
+    "clearance_nm": 250000,
+    "distances": [],
+    "fixed": {
+      "J1": {
+        "at_nm": [
+          24000000,
+          24000000
+        ],
+        "pad": "1",
+        "rotation_deg": 0
+      }
+    },
+    "movable": {
+      "D1": [
+        0,
+        90
+      ],
+      "R1": [
+        0,
+        90
+      ]
+    },
+    "outline_nm": [
+      20000000,
+      20000000,
+      44000000,
+      36000000
+    ],
+    "region_nm": [
+      29000000,
+      22000000,
+      42000000,
+      34000000
+    ]
+  },
+  "result": {
+    "components": [
+      "D1",
+      "J1",
+      "R1"
+    ],
+    "mapped_pads": 6,
+    "new_front_segments": 7,
+    "vias": 0,
+    "opens": [
+      3,
+      0
+    ],
+    "refill": true,
+    "pcb_schematic_parity": true,
+    "source_and_supporting_files_preserved": true,
+    "undo_redo": true,
+    "pcb_findings": [
+      "silk_overlap",
+      "silk_over_copper",
+      "silk_over_copper"
+    ],
+    "disabled_pcb_checks": 2,
+    "erc": {
+      "error": 0,
+      "warning": 0,
+      "exclusion": 0
+    },
+    "disabled_erc_checks": 4,
+    "saved_pcb_sha256": "a729bbdfde5bd57e4feec4bd14d792e918444889718120be13d0ffdbf7549609",
+    "manufacturing_files": 17,
+    "manufacturing_review": "9 Gerber layers · 2 drill hits · 3 BOM parts. 3 PCB findings, 2 PCB checks disabled. Schematic: 0 errors · 0 warnings · 0 exclusions · 4 ERC checks disabled in project.",
+    "saved_package_hashes_match_review": true
+  },
+  "wall_seconds": {
+    "open_to_separate_editable_pcb": 52.5,
+    "open_to_saved_outputs": 117.61,
+    "placement_preview": 9.386,
+    "routing_preview": 7.0,
+    "independent_route_check": 6.981,
+    "fabrication_review": 7.62
+  },
+  "operator": {
+    "method": "Exact-window automation through ordinary installed controls; time includes test observation and operator pauses.",
+    "recorded_keyboard_entries": 12,
+    "moves_corrected": 0,
+    "copper_corrected": 0,
+    "actions": [
+      "Choose Auto-place, enter the board dimensions, use the outline shortcut, then narrow the movement region.",
+      "Set clearance, fixed connector pad position and permitted component orientations.",
+      "Preview and approve the layout, review all remaining routes on the canvas, then approve copper.",
+      "Undo and Redo the route. Save the editable project separately and confirm its independently reread geometry and connectivity.",
+      "Choose Outputs, inspect findings and save the reviewed files to a separate directory."
+    ],
+    "test_driver_recovery": "After native Undo succeeded, the test reporter failed to store its receipt. The pending Redo menu item and restored original copper were observed before issuing Redo. No route or Undo was replayed."
+  },
+  "model_requests": 0,
+  "spend_usd": 0,
+  "limits": "The original power, geometry and connector requirements belong to this exercise. Three silkscreen findings remain on the indicator. No fabrication, physical testing or independent human cleanup measurement was performed."
+}

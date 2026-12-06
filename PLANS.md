@@ -2,6 +2,8 @@
 
 ## Current delivery milestone
 
+The ordinary practice journey from saved first PCB through constrained placement, routing and checked output is verified. The outline shortcut filled only an empty region, which the operator then narrowed before preview. Next, use an existing reference-text correction when a placed board needs lettering cleanup. Keep new board-family and independent installation checks separate from this exercise. [Installed walkthrough and readback](evidence/native-first-board-region-delivery-001.json)
+
 The first-board save and direct open are verified in the normal app. Keep the earlier load refusal. Next, make the first-use mechanical guidance easier to act on without guessing dimensions or fixed positions. [Installed first-board handoff](evidence/native-first-board-open-001.json)
 
 A first PCB was saved from the unchanged practice schematic. Its second editor was refused at CPU load 9.35 (limit 8). Keep the refused attempt, verify the corrected recovery message and open the copy under fresh admission. [Recorded hold](evidence/native-first-board-copy-held-001.json)

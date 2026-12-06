@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+In the installed first-board workflow, entering the board outline can fill an empty movement region with one explicit action. The operator narrowed it, fixed J1 pad 1, placed D1 and R1, approved seven segments and saved both the editable project and reviewed manufacturing files. Three lettering warnings remain. [Installed walkthrough and readback](../evidence/native-first-board-region-delivery-001.json)
+
 A saved sheet with no board can create a private first PCB. Save it separately and open it directly in Copperpath. The new board reads the footprint assignments and asks for mechanical inputs before running placement. [Installed first-board handoff](../evidence/native-first-board-open-001.json)
 
 An ordinary PCB session can open its separately saved editable copy directly from the save confirmation. Each window has its own conversation and Undo history. [Installed handoff](../evidence/native-saved-pcb-editor-001.json)
