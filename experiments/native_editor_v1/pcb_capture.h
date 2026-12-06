@@ -628,6 +628,11 @@ inline PCB_CAPTURE CapturePcbReference( PCB_EDIT_FRAME& aFrame, FOOTPRINT& aOwne
         { "target_id", id }, { "parent_id", aOwner.m_Uuid.AsStdString() }, { "reference", ref },
         { "from_iu", origin }
     };
+    if( aRequest == PCB_MARKING_REPAIR )
+    {
+        const auto box = field.GetBoundingBox();
+        context["ink_bounds_nm"] = { box.GetLeft(), box.GetTop(), box.GetRight(), box.GetBottom() };
+    }
     nlohmann::json request{ { "schema", "copperpath.editor-request/1" }, { "context", context },
                             { "request", aRequest } };
     return { { instance, id, live, saved.dump(), aRequest }, ref, origin, request.dump() };
@@ -756,7 +761,8 @@ inline std::optional<PCB_CAPTURE> CapturePcbMove( PCB_EDIT_FRAME& aFrame, const 
 inline APPLY_RESULT ApplyPcbMove( PCB_EDIT_FRAME& aFrame, const MOVE& aMove,
                                   const PCB_CAPTURE& aCaptured, const CHECKED_PCB& aChecked )
 {
-    if( !aMove.IsSmallTranslation() )
+    if( !aMove.FitsRequest( aCaptured.revision.request )
+        || ( aCaptured.revision.request == PCB_MARKING_REPAIR && !IsPcbReferenceTask() ) )
         return APPLY_RESULT::REFUSED;
 
     const VECTOR2I offset( aMove.to[0] - aMove.from[0], aMove.to[1] - aMove.from[1] );

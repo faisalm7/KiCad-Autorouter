@@ -633,6 +633,20 @@ class ManufacturingReadback(unittest.TestCase):
              'bounds_nm': [12200000, -2250000, 12500000, -2000000]}])
         self.assertEqual(len(result['violations']), 3)
 
+    def test_common_marking_guidance_requires_every_reported_warning_to_identify_the_same_field(self):
+        issue = dict(type='silk_overlap', severity='warning')
+        other = dict(type='silk_over_copper', severity='warning')
+        location = dict(reference_text=dict(field='id1', footprint='parent', reference='D1'))
+        info = fabrication.common_marking_guidance
+        self.assertIn('All 2 PCB warnings involve the printed reference D1', info([issue, other], [location]*2))
+        for rows, locations in (([issue], [location]), ([issue, other], [location]),
+                                ([issue, other], [location, {}]),
+                                ([issue, other], [location, dict(reference_text=dict(location['reference_text'], field='id2'))]),
+                                ([issue, dict(other, type='text_height')], [location]*2),
+                                ([issue, dict(other, excluded=True)], [location]*2),
+                                ([issue, dict(other, severity='error')], [location]*2)):
+            self.assertEqual(info(rows, locations), '')
+
     def test_finding_selects_one_identified_front_reference_only(self):
         footprint = '10000000-0000-4000-8000-000000000001'
         field = '10000000-0000-4000-8000-000000000002'

@@ -105,6 +105,55 @@ class LabelReports(unittest.TestCase):
         return check.check_label_reports(job or self.job(), self.project, 'Board.kicad_pcb',
                                          self.board, self.candidate, cli=self.cli, current=current)
 
+    def marking_reports(self):
+        field = '12000000-0000-0000-0000-000000000012'
+        conflict = dict(warning(field), type='silk_over_copper')
+        conflict['items'].append(warning()['items'][0])
+        # Two identical unrelated warnings must both survive. Repeat a selected warning as well.
+        for report in self.reports.values():
+            report['violations'].append(copy.deepcopy(report['violations'][0]))
+        self.reports['source']['violations'].extend([conflict, copy.deepcopy(conflict),
+                                                    dict(conflict, type='silk_overlap')])
+        def observe():
+            return {phase: dict(normalized=dict(check._normalized(json.dumps(report).encode(), 'Board.kicad_pcb'),
+                                                font_diagnostics=[])) for phase, report in self.reports.items()}
+        return field, check._json(self.project['Board.kicad_pro']), observe
+
+    def test_marking_repair_clears_only_the_named_field_and_preserves_unrelated_findings(self):
+        field, project, observe = self.marking_reports()
+        native = observe()
+        native['protected_artwork'] = copy.deepcopy(native)
+        self.assertEqual(check.check_marking_repair(native, project, field), 3)
+        native['protected_artwork']['candidate']['normalized']['font_diagnostics'] = [{'requested': 'Missing'}]
+        with self.assertRaisesRegex(native_action.SelectionRefusal, 'font'):
+            check.check_marking_repair(native, project, field)
+        self.assertEqual(check.check_marking_repair(observe(), project, field), 3)
+        for wrong in ('00000000-0000-0000-0000-000000000000', 'R1', warning()['items'][0]['uuid'].replace('3','8')):
+            with self.subTest(wrong=wrong), self.assertRaises(native_action.SelectionRefusal):
+                check.check_marking_repair(observe(), project, wrong)
+
+    def test_marking_repair_refuses_partial_or_unrelated_changes(self):
+        field, project, observe = self.marking_reports()
+        test_cases = [
+            lambda s, c: c['violations'].append(s['violations'][-1]),
+            lambda s, c: c['violations'].pop(0),
+            lambda s, c: c['violations'][0]['items'][0]['pos'].update(x=9),
+            lambda s, c: c['unconnected_items'].clear(),
+            lambda s, c: c['ignored_checks'].clear(),
+            lambda s, c: c['schematic_parity'].append(c['violations'].pop()),
+            lambda s, c: s['violations'][-1].update(type='text_height'),
+            lambda s, c: s['violations'][-1].update(excluded=True),
+            lambda s, c: s['violations'][-1].update(severity='error'),
+            lambda s, c: s['violations'][-1].update(items=[dict(s['violations'][-1]['items'][0])]*2),
+            lambda s, c: c['violations'].append(dict(warning(), severity='error')),
+        ]
+        original = self.reports
+        for change in test_cases:
+            self.reports = copy.deepcopy(original)
+            change(self.reports['source'], self.reports['candidate'])
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check.check_marking_repair(observe(), project, field)
+
     def use_stored_outline(self):
         artwork = (b' (gr_text "A" (at 1 3 0) (layer "F.SilkS") (uuid "25000000-0000-0000-0000-000000000001") '
                    b'(effects (font (face "Original") (size 1 1))) '

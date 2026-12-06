@@ -92,6 +92,22 @@ def finding_locations(result, captured=None):
     return locations
 
 
+def common_marking_guidance(violations, locations):
+    """Explain one shared editing target only when every PCB finding resolves to that field."""
+    if len(locations) < 2 or len(locations) != len(violations):
+        return ''
+    marking = locations[0].get('reference_text')
+    if not marking or any(item.get('reference_text') != marking for item in locations):
+        return ''
+    for row in violations:
+        if (row.get('type') not in {'silk_overlap', 'silk_over_copper', 'silk_edge_clearance'}
+                or row.get('severity') != 'warning' or row.get('excluded')):
+            return ''
+    return (f"All {len(locations)} PCB warnings involve the printed reference {marking['reference']}. "
+            "Choose Show finding on board, then Select reference text to inspect its position. "
+            "After editing it in KiCad, choose Outputs again.")
+
+
 def _uuid_counts(tree):
     counts = {}
     for uid, owners in thermal_geometry.uuid_index(tree, sexpr).items():
@@ -678,6 +694,9 @@ def review(job, support, board_name, captured, raw, request, cli, current):
                    f"{len(result['violations'])} PCB findings, {len(result['ignored_checks'])} PCB checks disabled. "
                    f"Schematic: {finding['summary']}.")
         locations = finding_locations(result, captured)
+        marking_guidance = common_marking_guidance(result['violations'], locations)
+        if marking_guidance:
+            summary += '\n' + marking_guidance
         external_pads = sum(row['verified_external_pad_identities'] for row in inventory['gerbers'])
         inner_pads = sum(row['verified_inner_pad_registrations'] for row in inventory['gerbers'])
         via_lands = sum(row['verified_through_via_lands'] for row in inventory['gerbers'])

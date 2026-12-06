@@ -37,7 +37,7 @@ public:
                              COMPARE_PAD = 8388608, OPEN_PAD_SHEET = 16777216, PAD_PROPERTIES = 33554432,
                              OPEN_POWER_SYMBOL = 67108864, CHECK_CURRENT_PCB = 134217728, OPEN_PROJECT_SHEET = 268435456,
                              REVIEW_PCB_VALUE = 536870912, APPLY_PCB_VALUE = 1073741824, CANCEL_PCB_VALUE = 2147483648u,
-                             SHOW_PCB_VALUE = ACTION_MASK{ 1 } << 32 };
+                             SHOW_PCB_VALUE = ACTION_MASK{ 1 } << 32, PREVIEW_MARKING = ACTION_MASK{ 1 } << 33 };
     using HANDLER = std::function<void( ID, ACTION )>;
 
     CONVERSATION_VIEW( wxWindow* aParent, HANDLER aHandler ) :
@@ -438,12 +438,12 @@ private:
         int      m_width = -1;
     };
 
-    inline static constexpr std::array<ACTION, 33> ACTIONS{
-        APPLY, RETRY_CIRCUIT, REVIEW_LIMITS, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN, CONTINUE_PCB, NEXT_LAYOUT, ROUTE_PLACED, SAVE_OUTPUTS, LOCATE_FINDING, SELECT_FINDING_REFERENCE, SELECT_GAP_PAD, OPEN_GERBVIEW, COMPARE_PAD, OPEN_PAD_SHEET, PAD_PROPERTIES, OPEN_POWER_SYMBOL, CHECK_CURRENT_PCB, OPEN_PROJECT_SHEET, SHOW_PCB_VALUE, REVIEW_PCB_VALUE, APPLY_PCB_VALUE, CANCEL_PCB_VALUE };
+    inline static constexpr std::array<ACTION, 34> ACTIONS{
+        APPLY, RETRY_CIRCUIT, REVIEW_LIMITS, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN, CONTINUE_PCB, NEXT_LAYOUT, ROUTE_PLACED, SAVE_OUTPUTS, LOCATE_FINDING, SELECT_FINDING_REFERENCE, SELECT_GAP_PAD, OPEN_GERBVIEW, COMPARE_PAD, OPEN_PAD_SHEET, PAD_PROPERTIES, OPEN_POWER_SYMBOL, CHECK_CURRENT_PCB, OPEN_PROJECT_SHEET, SHOW_PCB_VALUE, REVIEW_PCB_VALUE, APPLY_PCB_VALUE, CANCEL_PCB_VALUE, PREVIEW_MARKING };
     inline static constexpr std::array<const char*, ACTIONS.size()> LABELS{
         "Apply move", "Check circuit locally", "Review my limits…", "Edit request", "Save working copy…", "Discard", "Show in Finder", "Save project copy…",
         "Verify after Undo or Redo", "Review request…", "Show working folder", "Inspect selected net", "Preview circuit again",
-        "Show on schematic", "Choose a connected pin…", "Continue to PCB", "Next layout", "Preview remaining routes", "Save reviewed files…", "Show finding on board", "Select reference text", "Select start pad on F.Cu", "View Gerbers and drills", "Compare with schematic", "Show on saved schematic", "Footprint Properties…", "Show power symbol…", "Check current PCB", "Open saved schematic", "Show value on board", "Review PCB value…", "Apply PCB value…", "Cancel value change" };
+        "Show on schematic", "Choose a connected pin…", "Continue to PCB", "Next layout", "Preview remaining routes", "Save reviewed files…", "Show finding on board", "Select reference text", "Select start pad on F.Cu", "View Gerbers and drills", "Compare with schematic", "Show on saved schematic", "Footprint Properties…", "Show power symbol…", "Check current PCB", "Open saved schematic", "Show value on board", "Review PCB value…", "Apply PCB value…", "Cancel value change", "Preview marking position" };
 
     struct TURN
     {

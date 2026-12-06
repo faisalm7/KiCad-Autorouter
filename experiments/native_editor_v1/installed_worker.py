@@ -247,6 +247,10 @@ def check_pcb(job, config, document, cli, lane):
                     error.receipt_sha256 = _record_route_refusal(job, raw, captured, error.proof, current)
                 raise
             before, candidate = result.pop('before'), result.pop('candidate')
+        elif request['request'] == 'Preview marking position' and operation == native_action.PCB_LABEL:
+            result = pcb_label_action.check_marking_position(job, support, document.name, captured, files[document.name],
+                                                             context, cli, current)
+            before, candidate = result.pop('before'), result.pop('candidate')
         else:
             if type(context.get('reference')) is not str:
                 raise native_action.SelectionRefusal('Select the front reference text to check a move.')

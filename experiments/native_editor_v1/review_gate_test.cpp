@@ -28,6 +28,13 @@ int main()
     assert( !DigestMatches( "abc", "" ) );
 #endif
 
+    const MOVE marking{ "reference", { 22000000, 24000000 }, { 22000000, 26860000 } };
+    assert( marking.FitsRequest( PCB_MARKING_REPAIR ) && !marking.FitsRequest( "Move selected down by 2.86 mm" ) );
+    const MOVE tooFar{ "reference", { 0, 0 }, { 8000000, 8000000 } };
+    assert( !tooFar.FitsRequest( PCB_MARKING_REPAIR ) );
+    const MOVE unchanged{ "reference", { 0, 0 }, { 0, 0 } };
+    assert( !unchanged.FitsRequest( PCB_MARKING_REPAIR ) );
+
     const REVISION captured{ "frame / board", "selected UUID", "live PCB with J2 edit",
                              "saved PCB, rules, schematic", "Move selected right by 0.5 mm" };
     const MOVE checked{ captured.selection, { 14000000, 10000000 }, { 14500000, 10000000 } };

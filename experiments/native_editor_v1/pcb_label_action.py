@@ -123,6 +123,113 @@ def checked_label(snapshot, disk_pcb, context, intent, *, clipboard=True):
     return action, before, candidate
 
 
+def marking_repair_candidate(snapshot, selected, source_report, *, ink_bounds=None):
+    """Try one local alternative for the selected reference; return bytes for isolated DRC only."""
+    from . import pcb_route_worker as route
+
+    context = dict(parent_id=selected['footprint'], target_id=selected['field'], reference=selected['reference'])
+    board = _tree(snapshot)
+    at, origin = _target(board, context)
+    fp = next(fp for fp in sexpr.children(board, 'footprint') if _value(fp, 'uuid') == context['parent_id'])
+    field = next(f for f in sexpr.children(fp, 'property') if f[1] == '"Reference"')
+    effects = sexpr.one(field, 'effects', [])
+    font = sexpr.one(effects, 'font', [])
+    dimensions = sexpr.one(font, 'size', [])
+    if (len(dimensions) != 3 or not 0 < _units(dimensions[2]) <= 3 * IU_PER_MM
+            or sexpr.children(font, 'face') or sexpr.children(effects, 'justify')
+            or len(at) == 4 and _units(at[3]) != 0):
+        raise native_action.SelectionRefusal('Use KiCad Properties for rotated, justified or custom reference lettering.')
+    edges = [n for n in route._walk(board) if ['layer', '"Edge.Cuts"'] in sexpr.children(n, 'layer')]
+    if len(edges) != 1 or edges[0][0] != 'gr_rect' or not any(edges[0] is child for child in board):
+        raise native_action.SelectionRefusal('This marking suggestion needs a single rectangular board outline.')
+    edge = edges[0]
+    left, top, right, bottom = route._box(route._xy(sexpr.one(edge, 'start')), route._xy(sexpr.one(edge, 'end')), 0)
+    if not (left <= origin[0] <= right and top <= origin[1] <= bottom):
+        raise native_action.SelectionRefusal('The current marking center is outside the verified outline.')
+    issues = [row for row in source_report['violations']
+              if any(item['uuid'] == context['target_id'] for item in row['items'])]
+    if not issues or any(row['type'] not in {'silk_overlap', 'silk_over_copper', 'silk_edge_clearance'}
+                         or row['severity'] != 'warning' or row.get('excluded') for row in issues):
+        raise native_action.SelectionRefusal('Choose a visible reference with an active silkscreen clearance warning.')
+    x, y = map(_units, at[1:3])
+    if any(row['type'] == 'silk_edge_clearance' for row in issues):
+        edge_id = _value(edge, 'uuid')
+        if any(not any(i['uuid'] == edge_id for i in row['items'])
+               for row in issues if row['type'] == 'silk_edge_clearance'):
+            raise native_action.SelectionRefusal('The reported edge does not match the board outline.')
+        height = _units(dimensions[2])
+        distances = [(origin[0] - left, (height, 0)), (right - origin[0], (-height, 0)),
+                     (origin[1] - top, (0, height)), (bottom - origin[1], (0, -height))]
+        nearest = min(distance for distance, _ in distances)
+        moves = [delta for distance, delta in distances if distance == nearest]
+        if len(moves) != 1:
+            raise native_action.SelectionRefusal('Two board edges are equally near. Choose a marking position in KiCad.')
+        dx, dy = moves[0]
+    else:
+        # Retain the library label's distance from its footprint origin on the opposite side.
+        dx, dy = -2 * x, -2 * y
+    if (not (dx or dy) or dx * dx + dy * dy > (10 * IU_PER_MM) ** 2
+            or not (left < origin[0] + dx < right and top < origin[1] + dy < bottom)):
+        raise native_action.SelectionRefusal('The proposed marking position is outside the supported local area.')
+    if ink_bounds is not None:
+        if (not isinstance(ink_bounds, list) or len(ink_bounds) != 4
+                or any(type(n) is not int or abs(n) > 2_000_000_000 for n in ink_bounds)):
+            raise native_action.SelectionRefusal('KiCad could not measure this reference on the canvas.')
+        x1, y1, x2, y2 = ink_bounds
+        if (not (x1 < x2 and y1 < y2 and x1 <= origin[0] <= x2 and y1 <= origin[1] <= y2)
+                or not (left < x1 + dx and x2 + dx < right and top < y1 + dy and y2 + dy < bottom)):
+            raise native_action.SelectionRefusal('The complete proposed marking must fit inside the board outline.')
+    replacement = snapshot.decode('utf-8')
+    for index, delta in ((1, dx), (2, dy)):
+        if delta:
+            atom = route._mm(_units(at[index]) + delta)
+            replacement = sexpr.replace_atom(replacement, board, at, index, atom)
+            at[index] = atom
+    candidate = replacement.encode('utf-8')
+    parsed = _tree(candidate)
+    _, end = _target(parsed, context)
+    if parsed != board or end != [origin[0] + dx, origin[1] + dy]:
+        raise native_action.SelectionRefusal('The proposed PCB differs outside the reviewed reference position.')
+    return candidate, (x + dx, y + dy)
+
+
+def check_marking_position(job, support, board_name, captured, saved, context, cli, current):
+    from . import pcb_label_validation as validation, pcb_route_worker as route
+
+    keys = {'operation', 'document', 'instance', 'sheet', 'revision_sha256', 'saved_sha256',
+            'target_id', 'parent_id', 'reference', 'from_iu', 'ink_bounds_nm'}
+    if (set(context) != keys or context['operation'] != native_action.PCB_LABEL or context['sheet'] is not None
+            or context['revision_sha256'] != validation._digest(captured) or type(context['ink_bounds_nm']) is not list
+            or not all(isinstance(context[k], str) and validation.UUID.fullmatch(context[k])
+                       for k in ('target_id', 'parent_id'))):
+        raise native_action.SelectionRefusal('Select the current PCB reference again before checking its marking.')
+    _target(_tree(saved), context)
+    board = route._standard_board(captured)
+    at, start = _target(board, context)
+    if (type(context['from_iu']) is not list or any(type(n) is not int for n in context['from_iu'])
+            or context['from_iu'] != start):
+        raise native_action.SelectionRefusal('The selected marking changed. Inspect it again.')
+    before = (sexpr.dump(board) + '\n').encode()
+    selected = dict(field=context['target_id'], footprint=context['parent_id'], reference=context['reference'])
+    old = tuple(map(_units, at[1:3]))
+    candidate, end = None, None
+
+    def propose(source):
+        nonlocal candidate, end
+        candidate, offset = marking_repair_candidate(before, selected, source, ink_bounds=context['ink_bounds_nm'])
+        end = [start[i] + offset[i] - old[i] for i in range(2)]
+        return candidate
+
+    native = validation.observe_pcb_reports(job, support, board_name, before, propose, cli=cli, current=current)
+    project = validation._json(support[board_name[:-len('.kicad_pcb')] + '.kicad_pro'])
+    cleared = validation.check_marking_repair(native, project, context['target_id'])
+    findings = validation.review_findings(native)
+    return dict(before=before, candidate=candidate, native=native, findings=findings, cleared_marking_warnings=cleared,
+                action=dict(**context, schema=native_action.VERSION, to_iu=end, iu_per_mm=IU_PER_MM,
+                            state='proposed', requires_editor_approval=True),
+                plan=dict(ref=selected['reference'], uid=selected['field'], from_nm=start, to_nm=end))
+
+
 def resistor_value_candidate(snapshot, reading):
     """Change the mandatory field from a checked stock-pad comparison. Preserve every other atom."""
     from .footprint_transfer import single

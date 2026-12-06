@@ -268,6 +268,11 @@ inline wxString MoveSummary( const wxString& aReference, const MOVE& aMove, doub
         return wxString::Format( wxS( "X %s   Y %s" ), Millimetres( p[0], aUnitsPerMm ),
                                  Millimetres( p[1], aUnitsPerMm ) );
     };
+    if( dx && dy )
+        return wxString::Format( wxS( "Proposed move\n%s %s by %s mm and %s by %s mm\nFrom %s mm\nTo %s mm" ),
+                                 aReference, direction, Millimetres( std::abs( dx ), aUnitsPerMm ),
+                                 dy > 0 ? wxS( "down" ) : wxS( "up" ), Millimetres( std::abs( dy ), aUnitsPerMm ),
+                                 position( aMove.from ), position( aMove.to ) );
     return wxString::Format( wxS( "Proposed move\n%s %s by %s mm\nFrom %s mm\nTo %s mm" ),
                              aReference, direction, Millimetres( distance < 0 ? -distance : distance, aUnitsPerMm ),
                              position( aMove.from ), position( aMove.to ) );
@@ -1713,6 +1718,18 @@ private:
             LocateFinding( id );
         else if( action == CONVERSATION_VIEW::SELECT_FINDING_REFERENCE && id == m_turn && m_planVisible && !m_pid )
             SelectFindingReference( id );
+        else if( action == CONVERSATION_VIEW::PREVIEW_MARKING && id == m_turn && !m_pid && m_pcbLabel )
+        {
+            try
+            {
+                const auto selected = m_capture( PCB_MARKING_REPAIR );
+                if( !selected || !selected->refusal.empty() || m_markingRequest.empty()
+                    || RequestRecord( *selected ) != m_markingRequest )
+                    throw std::runtime_error( "The board or marking changed. Select the intended reference again." );
+                Begin( wxString::FromUTF8( PCB_MARKING_REPAIR ) );
+            }
+            catch( const std::exception& error ) { ShowEntryNotice( wxString::FromUTF8( error.what() ) ); }
+        }
         else if( action == CONVERSATION_VIEW::SELECT_GAP_PAD && id == m_turn && m_planVisible && !m_pid )
             SelectGapPad( id );
         else if( action == CONVERSATION_VIEW::OPEN_POWER_SYMBOL && id == m_turn && m_planVisible
@@ -2431,8 +2448,21 @@ private:
             ReleaseProposal();
             if( !m_selectFindingReference( field, parent ) )
                 throw std::runtime_error( "KiCad could not select this marking. Check its layer and locks, then choose Outputs again." );
+            m_markingRequest.clear();
+            if( m_pcbLabel )
+            {
+                try
+                {
+                    const auto selected = m_capture( PCB_MARKING_REPAIR );
+                    if( selected && selected->refusal.empty() && selected->revision.selection == field )
+                        m_markingRequest = RequestRecord( *selected );
+                }
+                catch( const std::exception& ) {} // The exact native selection remains available in Properties.
+            }
             m_thread->Reply( turn, reference + wxS( " reference selected" ),
-                    wxS( "Press E on the canvas to open KiCad Properties. After editing, choose Outputs… to check the new drawing." ), m_details );
+                    m_markingRequest.empty() ? wxS( "Press E on the canvas to inspect this marking in KiCad Properties." )
+                    : wxS( "Preview a checked position, or press E on the canvas to edit the marking in KiCad Properties." ),
+                    m_details, m_markingRequest.empty() ? 0 : CONVERSATION_VIEW::PREVIEW_MARKING );
         }
         catch( const std::exception& error )
         {
@@ -2634,6 +2664,11 @@ private:
                 m_request->ChangeValue( {} );
                 UpdateComposer();
             }
+            return;
+        }
+        if( m_pcbLabel && !m_projectFootprints && PcbCommandName( request ) == PcbCommandName( PCB_MARKING_REPAIR ) )
+        {
+            Begin( {}, nullptr, {}, PCB_MARKING_REPAIR );
             return;
         }
         if( m_projectFootprints )
@@ -3311,6 +3346,16 @@ private:
                 }
                 summary = wxString::Format( wxS( "No new findings. Existing open connections %d · Warnings %d" ),
                                             findings.at( "opens" ).get<int>(), findings.at( "warnings" ).get<int>() );
+            }
+
+            if( m_command == PCB_MARKING_REPAIR )
+            {
+                const int cleared = value.at( "cleared_marking_warnings" ).get<int>();
+                if( !m_pcbLabel || cleared < 1 || cleared > 10000 )
+                    throw std::runtime_error( "The selected marking repair was not verified." );
+                summary = cleared == 1 ? wxString( wxS( "KiCad cleared the marking warning at this position." ) )
+                        : wxString::Format( wxS( "KiCad cleared all %d warnings on this marking." ), cleared );
+                summary += wxS( " Other findings are unchanged." );
             }
 
             if( summary.IsEmpty() || move.from != fresh->from || !m_gate.Receive( m_ticket, fresh->revision, move ) )
@@ -5097,6 +5142,7 @@ private:
     std::chrono::steady_clock::time_point m_deadline, m_stopDeadline;
     long                m_pid = 0;
     unsigned int        m_readbackCount = 0;
+    std::string         m_markingRequest;
     bool                m_pcbLabel = false;
     bool                m_enabled = false;
     bool                m_retired = false;

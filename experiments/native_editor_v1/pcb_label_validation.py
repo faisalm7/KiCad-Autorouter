@@ -832,6 +832,47 @@ def check_label_reports(job, project_files, board_name, before: bytes, candidate
     return dict(findings=review_findings(native), native=native)
 
 
+def check_marking_repair(native, project, field_id):
+    """Check the explicit clearance repair against normalized KiCad reports. Return the stock warning count.
+
+    The caller separately verifies the selected field identity and that only its position changed.
+    """
+    if (not isinstance(field_id, str) or not UUID.fullmatch(field_id)
+            or field_id == '00000000-0000-0000-0000-000000000000'):
+        raise native_action.SelectionRefusal('Select a uniquely identified printed reference on the current board.')
+
+    def selected_clearance(row):
+        if (row['type'] not in {'silk_overlap', 'silk_edge_clearance', 'silk_over_copper'}
+                or row['severity'] != 'warning' or row.get('excluded')):
+            return False
+        objects = [item['uuid'].lower() for item in row['items']]
+        if field_id.lower() not in objects:
+            return False
+        if len(objects) != 2 or len(set(objects)) != 2:
+            raise native_action.SelectionRefusal('KiCad did not identify both objects in the marking conflict.')
+        return True
+
+    for role in report_roles(native):
+        source, candidate = (role[phase]['normalized'] for phase in ('source', 'candidate'))
+        for report in (source, candidate):
+            _check_policy(report, project)
+            if report['font_diagnostics']:
+                raise native_action.SelectionRefusal('Resolve the board font diagnostics before repairing a marking.')
+        retained = [row for row in source['violations'] if not selected_clearance(row)]
+        removed = len(source['violations']) - len(retained)
+        if not removed:
+            raise native_action.SelectionRefusal('KiCad reported no clearance warning on the selected marking.')
+        if any(selected_clearance(row) for row in candidate['violations']):
+            raise native_action.SelectionRefusal('The proposed position still has a marking conflict.')
+        # Normalization already sorts reports without dropping duplicate findings.
+        expected = dict(source, violations=retained, warnings=source['warnings'] - removed)
+        if expected != candidate:
+            raise native_action.SelectionRefusal('The repair changed a different KiCad finding or check.')
+        if role is native:
+            stock_count = removed
+    return stock_count
+
+
 def _value_open_witnesses(before, old_rows, new_rows):
     """Prove each endpoint against unchanged front copper before comparing the two stock reports."""
     from . import pcb_label_action as pcb, pcb_route_worker as route

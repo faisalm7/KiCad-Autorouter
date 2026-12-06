@@ -304,6 +304,9 @@ static void CheckPadComparison()
 
 int main( int argc, char** argv )
 {
+    assert( MoveSummary( "D1", MOVE{ "field", { 0, 0 }, { 1000000, -2000000 } } )
+            .Contains( "right by 1 mm and up by 2 mm" ) );
+
     // Verify a captured hold against its actual earlier send without launching a window.
     if( argc == 4 )
     {

@@ -68,6 +68,8 @@ struct REVISION
     }
 };
 
+inline constexpr char PCB_MARKING_REPAIR[] = "Preview marking position";
+
 struct MOVE
 {
     std::string selection;
@@ -80,6 +82,15 @@ struct MOVE
         const std::int64_t dy = std::int64_t( to[1] ) - from[1];
         return ( dx == 0 ) != ( dy == 0 ) && dx >= -1000000 && dx <= 1000000
                && dy >= -1000000 && dy <= 1000000;
+    }
+
+    bool FitsRequest( const std::string& request ) const
+    {
+        if( request != PCB_MARKING_REPAIR ) return IsSmallTranslation();
+        const std::int64_t dx = std::int64_t( to[0] ) - from[0], dy = std::int64_t( to[1] ) - from[1];
+        constexpr std::int64_t limit = 10000000;
+        return ( dx || dy ) && dx >= -limit && dx <= limit && dy >= -limit && dy <= limit
+               && dx * dx + dy * dy <= limit * limit;
     }
 };
 
@@ -339,7 +350,7 @@ public:
         const bool footprintRequest = IsFootprintTransferRequest( aNow.request );
         const bool eligible = ( move && !routeRequest && !indicatorRequest && !footprintRequest && aNow.request != PCB_FABRICATION
                                 && !IsPcbSelectionInspection( aNow.request ) && PadComparisonRequest( aNow.request ) == PAD_COMPARISON_REQUEST::OTHER
-                                && move->selection == aNow.selection && move->IsSmallTranslation() )
+                                && move->selection == aNow.selection && move->FitsRequest( aNow.request ) )
                               || ( route && routeRequest && route->combined == IsPcbAutoRouteRequest( aNow.request )
                                    && route->selection == aNow.selection && route->IsAdditiveCopper() )
                               || ( circuit && indicatorRequest && circuit->selection == aNow.selection

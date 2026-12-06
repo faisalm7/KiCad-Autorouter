@@ -35,6 +35,27 @@ class ReferenceAction(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'selection'):
             action.local_intent('Move R3 left by 0.25 mm','R2')
 
+    def test_marking_repair_uses_measured_ink_and_changes_only_the_reference_offset(self):
+        rect = b'(gr_rect (start 20 30) (end 40 50) (layer "Edge.Cuts") (uuid "edge"))'
+        board = self.pcb.replace(b'(segment', rect + b' (segment').replace(
+            b'(at 0 -2)', b'(at 0 -2) (effects (font (size 1 1)))')
+        selected = dict(footprint=self.parent, field=self.field, reference='R2')
+        issue = dict(type='silk_overlap', severity='warning', items=[dict(uuid=self.field), dict(uuid='obstacle')])
+        report = dict(violations=[issue])
+        box = [27_500_000, 37_000_000, 29_500_000, 39_000_000]
+        candidate, offset = label.marking_repair_candidate(board, selected, report, ink_bounds=box)
+        self.assertEqual(candidate, board.replace(b'(at 0 -2)', b'(at 0 2)'))
+        self.assertEqual(offset, (0, 2_000_000))
+        for invalid in ([0,0,0,0], [True, 0, 0, 0], [1,1,2], [21_000_000, 36_000_000, 55_000_000, 39_000_000]):
+            with self.assertRaises(ValueError):
+                label.marking_repair_candidate(board, selected, report, ink_bounds=invalid)
+        with self.assertRaisesRegex(ValueError, 'rectangular'):
+            label.marking_repair_candidate(board.replace(rect, rect + rect), selected, report)
+        for bad in (dict(issue, type='text_height'), dict(issue, excluded=True), dict(issue, severity='error'),
+                    dict(issue, type='silk_edge_clearance')):
+            with self.assertRaises(ValueError):
+                label.marking_repair_candidate(board, selected, dict(violations=[bad]))
+
     def test_exact_pcb_readback_and_refusals(self):
         move,before,after=label.checked_label(self.pcb,self.pcb,self.context,self.intent,clipboard=False)
         tree=sexpr.parse(after.decode())
