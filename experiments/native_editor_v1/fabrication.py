@@ -12,12 +12,17 @@ from experiments.native_editor_v1 import fabrication_readback, footprint_transfe
 from experiments.native_editor_v1 import pcb_label_validation as pcb
 from experiments.native_editor_v1 import pcb_route_worker as route
 from experiments.native_editor_v1 import schematic_check_worker as schematic
+from experiments.native_editor_v1 import schematic_indicator
 from experiments.native_editor_v1.validation_sandbox import with_read_denials
 
 
 SCHEMA = 'copperpath.fabrication-review/1'
 MEMBER_LIMIT = 512 * 1024
 PACKAGE_LIMIT = 8 * 1024**2
+_CONNECTED_PIN_TYPES = {
+    'input': 'input', 'output': 'output', 'bidirectional': 'bidirectional', 'tri_state': 'tri-state',
+    'passive': 'passive', 'power_in': 'power input', 'open_collector': 'open collector', 'open_emitter': 'open emitter',
+}
 
 
 def _json(data):
@@ -355,6 +360,53 @@ def power_inputs(targets, erc_raw):
     return dict(erc_sha256=pcb._digest(erc_raw), pins=[{k: p[k] for k in fields} for p in targets])
 
 
+def _power_net_details(targets, parts, captured, sheet, sheet_bytes, evidence, power_library):
+    """Describe only a verified stock global net whose complete physical pin census agrees with the PCB."""
+    try:
+        _, _, global_power = footprint_transfer.sheet_parts(sheet_bytes, sheet)
+        if not targets or any(p['number'] != '1' or p['lib_id'] not in global_power
+                              or p['lib_id'] != 'power:' + p['value'] for p in targets):
+            return ''
+        # read_parts pins its actual native export, ERC, stock tables and libraries. A later change
+        # withholds this interpretation while the original electrical finding remains available.
+        reports = sheet.parent.parent
+        if (power_library not in evidence or evidence[power_library][1] != schematic_indicator.POWER_LIBRARY_SHA256
+                or not {reports/'source-netlist.net', reports/'source-erc.json'} <= evidence.keys()
+                or any(provenance.file_digest(path, limit)[0] != digest
+                       for path, (limit, digest) in evidence.items())):
+            return ''
+        board = flat._tree(captured, 'captured PCB', 'kicad_pcb')
+        differences, footprints = footprint_transfer.census(board, parts)
+        if any(differences[kind] for kind in footprint_transfer.CATEGORIES):
+            return ''
+        rails = {p['value']: [] for p in targets}
+        for ref, fp in footprints.items():
+            for pad in sexpr.children(fp, 'pad'):
+                number = flat._atom(pad[1], 'pad number')
+                pin = parts[ref]['pads'][number]
+                if pin['net'] in rails:
+                    # A power_out would contradict the ERC finding. Unknown or unconnected types
+                    # cannot support an inventory of ordinary connected pins on this rail.
+                    if (pin['type'] not in _CONNECTED_PIN_TYPES
+                            or pad[2] not in ('smd', 'thru_hole', 'connect')
+                            or not any(layer.endswith('.Cu') for layer in schematic_hierarchy._atoms(pad, 'layers'))):
+                        return ''
+                    rails[pin['net']].append((ref, number, _CONNECTED_PIN_TYPES[pin['type']]))
+        if not all(rails.values()):
+            return ''
+        lines = ['Physical pins and their KiCad electrical types']
+        for net, pins in sorted(rails.items()):
+            members = ', '.join(f'{ref}.{number} {kind}' for ref, number, kind in sorted(pins))
+            if len(pins) > 16 or len(members) > 512:
+                return 'The complete power-net pin list exceeds this view. Inspect these nets in KiCad.'
+            lines.append(f'{net} — {members}. No physical pin on this net is declared a power output.')
+        lines.append('A passive connector pin alone cannot identify the external supply. '
+                     'Verify the intended supply and return against the system wiring.')
+        return '\n'.join(lines)
+    except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, RecursionError):
+        return ''
+
+
 def _electrical_refusal(counts, sheet_name, targets):
     blockers = [schematic._count(counts[key], noun) for key, noun in
                 (('error', 'ERC error'), ('exclusion', 'excluded ERC finding')) if counts[key]]
@@ -486,6 +538,7 @@ def review(job, support, board_name, captured, raw, request, cli, current):
     files = {}
     locations = []
     power = None
+    pin_details = ''
     try:
         support, footprint_files = project_footprints.split(support)
         original_project = Path(context['document']).parent if footprint_files else None
@@ -513,8 +566,11 @@ def review(job, support, board_name, captured, raw, request, cli, current):
         if result['font_diagnostics'] or native.get('protected_artwork'):
             raise ValueError('This PCB needs verified plot support for its stored or substituted lettering.')
         erc = {}
-        footprint_transfer.read_parts(job / 'schematic', support, board_name, cli, lambda: bool(check()), source_erc=erc,
-                                      fabrication_footprints=(captured, footprint_files, original_project) if footprint_files else None)
+        power_digest = native.get('shipped_libraries_sha256', {}).get('symbols/power.kicad_sym')
+        evidence = {} if not footprint_files and power_digest == schematic_indicator.POWER_LIBRARY_SHA256 else None
+        parts = footprint_transfer.read_parts(job / 'schematic', support, board_name, cli, lambda: bool(check()),
+                                              source_erc=erc, evidence_pins=evidence,
+                                              fabrication_footprints=(captured, footprint_files, original_project) if footprint_files else None)
         counts, finding = schematic.describe_erc(erc)
         observations.append('Schematic electrical rules\n' + finding['details'])
         if 'project_symbols' in native:
@@ -536,6 +592,14 @@ def review(job, support, board_name, captured, raw, request, cli, current):
                     and not any(os.path.lexists(path) for path in (document.with_suffix('.brd'),
                                 document.parent/'design-block-lib-table', job.parents[1]/'footprint-origin.json'))):
                 power = power_inputs(targets, erc_bytes)
+                # A power symbol is virtual in the export. Do not join by its global name if
+                # KiCad reports competing names or the project disabled that check.
+                competing_names = (any(r['key'] == 'multiple_net_names' for r in erc['ignored_checks'])
+                                   or any(r['type'] == 'multiple_net_names' for r in erc['sheets'][0]['violations']))
+                if power and evidence is not None and not competing_names:
+                    power_library = cli.parents[1]/'SharedSupport/symbols/power.kicad_sym'
+                    pin_details = _power_net_details(targets, parts, captured, root_sheet, sheet_bytes,
+                                                     evidence, power_library)
             raise ValueError(_electrical_refusal(counts, root_sheet.name, targets))
         plotted, inventory = _export(job, cli, board_name, support, captured, check, footprint_files, original_project)
         pcb.verify_report_tools(cli, native)
@@ -636,7 +700,12 @@ def review(job, support, board_name, captured, raw, request, cli, current):
                    details='\n\n'.join(details), request_sha256=pcb._digest(raw), snapshot_sha256=pcb._digest(captured))
     if power is not None and not members:
         receipt['power_inputs'] = power
+    if pin_details:
+        receipt['details'] = '\n\n'.join([details[0], pin_details, *details[1:]])
     encoded = _json(receipt)
+    if pin_details and len(encoded) > pcb.REPORT_LIMIT:
+        receipt['details'] = '\n\n'.join(details)
+        encoded = _json(receipt)
     if len(encoded) > pcb.REPORT_LIMIT:
         raise ValueError('The review exceeds the supported report size.')
     with tempfile.NamedTemporaryFile(dir=job, prefix='pending-fabrication-') as stream:

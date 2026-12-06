@@ -273,11 +273,11 @@ def _copper_net(item, net_names, empty):
     if row is not None:
         if len(row) == 3:
             value = _atom(row, 2)
-            _require(net_names.get(_atom(row, 1)) == value, "PCB pad net number and name disagree.")
+            _require(net_names.get(_atom(row, 1)) == value, "PCB copper item's net number and name disagree.")
         else:
             value = _field(item, "net")
             if not row[1].startswith('"') and value.isdecimal():
-                _require(value in net_names, "Unknown PCB pad net number.")
+                _require(value in net_names, "Unknown PCB copper net number.")
                 value = net_names[value]
     _require(value != "N/C", "The literal net name N/C is ambiguous with KiCad's unconnected Gerber pad name.")
     return _x2_value(value) if value else empty
@@ -326,13 +326,17 @@ def _pad_aperture(shape, size, angle):
     return ({"rect": "RotRect", "oval": "HorizOval", "roundrect": "RoundRect"}[shape],)
 
 
-def _source_pad_flashes(board, copper):
-    flashes = {layer: Counter() for layer in copper}
+def _net_names(board):
     net_names = {"0": ""}
     for row in sx.children(board, "net"):
         key, name = _atom(row, 1), _atom(row, 2)
-        _require(net_names.get(key, name) == name, "Ambiguous PCB net mapping for copper pads.")
+        _require(net_names.get(key, name) == name, "Ambiguous PCB net mapping for copper artwork.")
         net_names[key] = name
+    return net_names
+
+
+def _source_pad_flashes(board, copper, net_names):
+    flashes = {layer: Counter() for layer in copper}
     count = 0
     for fp in sx.children(board, "footprint"):
         pose, ref = _position(fp, angle=True), _properties(fp).get("Reference")
@@ -422,7 +426,7 @@ def _pad_flash(layer, expected, objects, role, aperture, pos, dark, vias):
         del expected[key]
 
 
-def _artwork(path, layer, attrs, project_attribute, profile, required_ink, tracks, pad_flashes, via_flashes):
+def _artwork(path, layer, attrs, project_attribute, profile, required_ink, tracks, regions, pad_flashes, via_flashes):
     _, function, polarity = attrs
     lines = _lines(path, 16 * MIB)
     _require(0 < len(lines) <= MAX_COMMANDS and lines[-1] == "M02*" and lines.count("M02*") == 1,
@@ -443,11 +447,18 @@ def _artwork(path, layer, attrs, project_attribute, profile, required_ink, track
     _require(lines.index("G04 APERTURE LIST*") < split and
              [line for line in lines[:split] if line.startswith("%LP")] == ["%LPD*%"], f"{layer} Gerber initial polarity differs.")
     definitions, roles, apertures, macros, role = {}, {}, {}, set(), None
+    in_macro = False
     for line in lines[:split]:
-        if line.startswith("%AM") and line.endswith("*"):
+        if pad_flashes is not None and not in_macro:
+            _require(line.count("*") == 1, f"{layer} copper aperture header contains a compound command.")
+        if in_macro:
+            in_macro = not line.endswith("*%")
+            _require("%" not in (line if in_macro else line[:-1]), f"{layer} Gerber macro contains an unexpected delimiter.")
+        elif line.startswith("%AM") and line.endswith("*"):
             macro = line[3:-1]
-            _require(macro not in macros, f"{layer} has an ambiguous Gerber aperture macro.")
+            _require(macro not in macros and macro not in ("C", "O", "R", "P"), f"{layer} has an ambiguous Gerber aperture macro.")
             macros.add(macro)
+            in_macro = True
         elif line.startswith("%TA.AperFunction,") and line.endswith("*%"):
             role = line[len("%TA.AperFunction,"):-2]
         elif line in ("%TD*%", "%TD.AperFunction*%"):
@@ -471,30 +482,65 @@ def _artwork(path, layer, attrs, project_attribute, profile, required_ink, track
                     _require(name in {"RoundRect", "RotRect", "HorizOval"} and name in macros and match[3],
                              f"{layer} has an unsupported or undeclared pad aperture macro.")
                     apertures[match[1]] = (name,)
+        elif pad_flashes is not None:
+            _require(line in ("%FSLAX46Y46*%", "%MOMM*%", "%LPD*%", "G01*", "G75*")
+                     or (line.startswith("%TF.") and line.endswith("*%") and "*" not in line[:-2])
+                     or (line.startswith("G04 ") and line.endswith("*") and "*" not in line[:-1]),
+                     f"{layer} contains an unsupported copper command before its aperture table ends.")
+    _require(not in_macro, f"{layer} Gerber aperture macro is unterminated.")
     ink = Counter()
     endpoints, edges, curves = Counter(), Counter(), {}
     selected, last, region, interpolation = None, None, False, "G01*"
     dark, has_ink = True, False
     missing = tracks.copy()
+    missing_regions = regions.copy()
     missing_pads = pad_flashes.copy() if pad_flashes is not None else None
     objects = {}
     remaining_vias = via_flashes.copy() if pad_flashes is not None else None
-    region_role = None
+    region_role = region_net = None
+    contour = None
     for line in lines[split + 1:-1]:
+        if missing_pads is not None:
+            _require(line.count("*") == 1, f"{layer} contains an unsupported compound copper command.")
         if line in ("G01*", "G02*", "G03*"):
             interpolation = line
         elif line in ("G36*", "G37*"):
             _require(region == (line == "G37*") and layer != "Edge.Cuts", f"{layer} Gerber region is unsupported or unbalanced.")
             region = line == "G36*"
+            if missing_pads is not None:
+                if region:
+                    _require(dark, f"{layer} contains clear copper that needs a composite image check.")
+                    _require("P" not in objects and "C" not in objects
+                             and region_role not in ("ComponentPad", "SMDPad,CuDef", "ViaPad"),
+                             f"{layer} has an unsupported region-based device pad or via land.")
+                    _require(missing_regions and region_role in ("Conductor", "NonConductor"),
+                             f"{layer} has an unregistered copper region or aperture role.")
+                    region_net = objects.get("N", [None])[0]
+                    _require(bool(region_net) == (region_role == "Conductor") and (region_net or "N" not in objects),
+                             f"{layer} copper region has the wrong net or role.")
+                    contour = []
+                else:
+                    _require(contour and contour[0] == contour[-1], f"{layer} copper region is open.")
+                    key = (region_net, _contour(contour))
+                    _require(missing_regions[key] > 0,
+                             f"{layer} copper region differs from the captured zone fill. Inspect and refill the zones in KiCad, "
+                             "save a reviewed separate project copy, then choose Outputs again.")
+                    missing_regions[key] -= 1
+                    if not missing_regions[key]:
+                        del missing_regions[key]
+                    contour = None
         elif line in ("%LPD*%", "%LPC*%"):
             dark = line == "%LPD*%"
             _require(dark or layer != "Edge.Cuts", "Clear-polarity contour on the Gerber profile.")
+            _require(dark or missing_pads is None, f"{layer} contains clear copper that needs a composite image check.")
         elif line.startswith(("%TO.", "%TD")) and line.endswith("*%"):
             if missing_pads is not None:
+                _require(contour is None, f"{layer} copper region attributes changed during exposure.")
                 _object_attribute(line, objects)
                 if line in ("%TD*%", "%TD.AperFunction*%"):
                     region_role = None
         elif line.startswith("%TA.AperFunction,") and line.endswith("*%"):
+            _require(contour is None, f"{layer} copper region aperture changed during exposure.")
             region_role = line[len("%TA.AperFunction,"):-2]
         elif line == "G75*" or (line.startswith(("G04 ", "%TA.")) and line.endswith(("*", "*%"))):
             continue
@@ -506,6 +552,10 @@ def _artwork(path, layer, attrs, project_attribute, profile, required_ink, track
             _require(pt, f"{layer} contains an unsupported Gerber drawing command.")
             pos = int(pt[1]), -int(pt[2])  # board-file coordinate system
             op = pt[5]
+            if contour is not None:
+                _require(op == ("1" if contour else "2") and (not contour or interpolation == "G01*") and pt[3] is None,
+                         f"{layer} has a curved or multiple-path copper region outside the captured straight contour.")
+                contour.append(pos)
             if op == "1":
                 _require(last is not None and (selected or region), f"{layer} has an incomplete Gerber stroke.")
                 _require((pt[3] is None) == (interpolation == "G01*"), f"{layer} arc interpolation differs.")
@@ -514,16 +564,18 @@ def _artwork(path, layer, attrs, project_attribute, profile, required_ink, track
                     _require(not ("P" in objects or region_role in pad_roles
                                   or (not region and roles[selected] in pad_roles)),
                              f"{layer} has an unsupported stroked or region-based device pad or via land.")
-                    _require(dark or not (pad_flashes or via_flashes), f"{layer} contains clear copper that needs a composite pad-image check.")
+                    if not region:
+                        _require(dark and interpolation == "G01*" and last != pos and definitions[selected]
+                                 and roles[selected] == "Conductor" and region_role is None and set(objects) == {"N"},
+                                 f"{layer} has an unsupported straight copper track exposure, aperture role or net attribute.")
+                        track = (objects["N"][0], *_edge(last, pos), definitions[selected])
+                        _require(missing[track] > 0, f"{layer} has an unexpected straight copper track, net, position, width or duplicate.")
+                        missing[track] -= 1
+                        if not missing[track]:
+                            del missing[track]
                 if last != pos or pt[3] is not None:
                     ink["draws"] += 1
                     has_ink |= dark
-                    if missing and dark and not region and interpolation == "G01*":
-                        track = (*_edge(last, pos), definitions[selected])
-                        if missing[track]:
-                            missing[track] -= 1
-                            if missing[track] == 0:
-                                del missing[track]
                     if layer == "Edge.Cuts":
                         endpoints.update((last, pos))
                         if pt[3] is None:
@@ -552,6 +604,8 @@ def _artwork(path, layer, attrs, project_attribute, profile, required_ink, track
     if layer in required_ink:
         _require(has_ink, f"{layer} Gerber has no artwork for features on the captured board.")
     _require(not missing, f"{layer} Gerber omits a captured straight copper track, position or width.")
+    _require(not missing_regions, f"{layer} Gerber omits a captured copper fill contour. Inspect and refill the zones "
+             "in KiCad, save a reviewed separate project copy, then choose Outputs again.")
     _require(not missing_pads, f"{layer} Gerber omits a captured copper pad flash.")
     _require(not remaining_vias, f"{layer} Gerber omits a through-via copper land.")
     pad_count = sum(pad_flashes.values()) if pad_flashes is not None else 0
@@ -563,9 +617,44 @@ def _artwork(path, layer, attrs, project_attribute, profile, required_ink, track
             "verified_inner_pad_registrations": 0 if external else pad_count}
 
 
-def _required_ink(board, copper):
+def _contour(points):
+    # Keep the entire traversal, including bridges into and out of thermal or hole boundaries.
+    # A cyclic shift or reversal of the whole closed path preserves its filled area.
+    if len(points) > 1 and points[0] == points[-1]:
+        points = points[:-1]
+    counts = Counter(points)
+    anchor = min((p for p in counts if counts[p] == 1), default=None)
+    _require(len(counts) >= 3 and anchor is not None and all(a != b for a, b in zip(points, points[1:])),
+             "A degenerate or ambiguous copper fill contour needs a separate artwork review.")
+    i = points.index(anchor)
+    forward = tuple(points[i:] + points[:i])
+    return min(forward, (forward[0], *reversed(forward[1:])))
+
+
+def _zone_regions(zone, regions, net_names):
+    for poly in sx.children(zone, "filled_polygon"):
+        layer = _field(poly, "layer")
+        if layer not in regions:
+            continue
+        names = [n[0] for n in poly[1:] if isinstance(n, list) and n]
+        _require(len(names) == len(poly) - 1 and names.count("pts") == names.count("layer") == 1
+                 and names.count("island") <= 1 and set(names) <= {"pts", "layer", "island"},
+                 "An unresolved copper fill boundary or hole needs a separate artwork review.")
+        pts = sx.one(poly, "pts")
+        _require(all(isinstance(n, list) and len(n) == 3 and n[0] == "xy" for n in pts[1:]),
+                 "Only complete straight-sided copper fill contours can be compared.")
+        points = [(sx.coordinate_units(_atom(p, 1), NM), sx.coordinate_units(_atom(p, 2), NM)) for p in pts[1:]]
+        island = sx.one(poly, "island")
+        _require(island in (None, ["island", "yes"], ["island", "no"]), "Unexpected copper fill island role.")
+        # KiCad plots an isolated island from a copy of the zone whose net has been cleared.
+        net = None if island == ["island", "yes"] else _copper_net(zone, net_names, None)
+        regions[layer][(net, _contour(points))] += 1
+
+
+def _required_ink(board, copper, net_names):
     required = {"Edge.Cuts"}
     tracks = {name: Counter() for name in copper}
+    regions = {name: Counter() for name in copper}
     setup = sx.one(board, "setup", [])
     def shrinking(scopes, keys):
         return any(_field(scope, key).startswith("-") for scope in scopes for key in keys if sx.one(scope, key))
@@ -597,11 +686,13 @@ def _required_ink(board, copper):
                 required.update(names)
                 if kind == "segment":
                     cu = names.intersection(copper)
-                    _require(len(cu) == 1, "Ambiguous copper layer on a straight track.")
+                    _require(part is board and len(cu) == 1, "Ambiguous copper layer on a straight track.")
                     a, b = _position(item, "start"), _position(item, "end")
                     width = sx.coordinate_units(_field(item, "width"), NM)
-                    if a != b:
-                        tracks[cu.pop()][(*_edge(a, b), width)] += 1
+                    _require(a != b and width > 0, "Zero-length or zero-width copper tracks need separate artwork review.")
+                    tracks[cu.pop()][(_copper_net(item, net_names, ""), *_edge(a, b), width)] += 1
+                elif names.intersection(copper):
+                    raise ValueError("Copper arcs and graphical copper shapes require a separate artwork review.")
             elif kind == "pad" and _atom(item, 2) in ("smd", "thru_hole", "np_thru_hole"):
                 # With annular removal/per-layer custom padstacks, individual
                 # copper layers can genuinely have no flashed annulus.
@@ -609,8 +700,13 @@ def _required_ink(board, copper):
             elif kind == "via" and not sx.one(item, "padstack") and sx.one(item, "remove_unused_layers") in (None, ["remove_unused_layers", "no"]):
                 required.update(copper)
             elif kind == "zone":
+                _require(part is board or not sx.children(item, "filled_polygon"),
+                         "Footprint-local filled copper needs a separate artwork review.")
+                _zone_regions(item, regions, net_names)
                 required.update(_field(poly, "layer") for poly in sx.children(item, "filled_polygon") if sx.children(poly, "pts"))
-    return required, tracks
+            elif kind != "footprint" and sx.one(item, "layer") and _atom(sx.one(item, "layer"), 1) in copper:
+                raise ValueError(f"Copper artwork from {kind} requires a separate source geometry review.")
+    return required, tracks, regions
 
 
 def _gerbers(board, source, folder, copper, layers):
@@ -636,8 +732,9 @@ def _gerbers(board, source, folder, copper, layers):
              "Gerber job material stack does not match the captured copper layer names and order.")
     _require(isinstance(rows, list) and len(rows) == len(layers), "Gerber job layer inventory differs.")
     profile = _profile(board)
-    required, tracks = _required_ink(board, copper)
-    pad_flashes, via_flashes = _source_pad_flashes(board, copper)
+    net_names = _net_names(board)
+    required, tracks, regions = _required_ink(board, copper, net_names)
+    pad_flashes, via_flashes = _source_pad_flashes(board, copper, net_names)
     by_function = {attrs[0]: name for name, attrs in layers.items()}
     found, claimed = {}, {jobs[0].name}
     for row in rows:
@@ -650,7 +747,7 @@ def _gerbers(board, source, folder, copper, layers):
                  "Gerber job references an unexpected, repeated or missing file.")
         claimed.add(filename)
         found[layer] = _artwork(files[filename], layer, layers[layer], project_attribute, profile, required,
-                                tracks.get(layer, Counter()), pad_flashes.get(layer), via_flashes)
+                                tracks.get(layer, Counter()), regions.get(layer, Counter()), pad_flashes.get(layer), via_flashes)
     _require(claimed == set(files), "Unexpected unlisted Gerber export.")
     return [found[name] for name in layers]
 

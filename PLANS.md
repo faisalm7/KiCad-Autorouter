@@ -2,6 +2,10 @@
 
 ## Current delivery milestone
 
+The next installed check covers two uses of **Outputs…**. On the routed sensor, show which real pins belong to each undriven rail and retain the electrical hold. On the four-layer indicator, verify the approved back-layer repair in the published copper drawings. The earlier checker accepted a wrong net attribute and an extra conductor in controlled changes to a previously saved Gerber. Require the corrected checker to reject both, and compare the separately delivered package against the predeclared physical geometry. Keep the MIDI connector-library refusal in force during the separate check of stock zone drawing syntax.
+
+For boards with copper pours, verify the path from a reviewed KiCad refill to the plotted contours. The stock MIDI diagnostic emitted three contours that differ from the saved tessellation. This establishes a difference in representation. Its electrical effect remains unknown. A useful recovery must show the affected layer, retain the original, preserve every non-fill item, and plot the exact reviewed revision. A changed zone boundary, generated teardrop, rule or track requires its own review.
+
 1. Carry the existing routed indicator through **Outputs…** in the normal PCB editor. Require stock DRC, refill, parity and ERC, read the Gerber job, drawings, holes and BOM, then save a freshly checked output folder. Demonstrate cancellation, intervening edits and changed-output refusal. Measure actions, waits, warnings and corrections in the installed pane.
 2. Preserve the hFE intake limit. Exercise the unchanged CERN-OHL-P-2.0 TU Dortmund MIDI input board once under the declared policy. Its 28 tracks, two pours, footprint assignments, holes and original files must survive. Record the specific dependency if fabrication review stops.
 3. Use the resulting product limitation to select the next native engineering or installation improvement. Maintain the [full capability map](docs/product-capabilities.md). Finish each installed check, record the evidence and take the next ready step within the existing spending and preservation limits.

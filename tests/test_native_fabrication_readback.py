@@ -88,7 +88,8 @@ def copper_payload(layer):
     payload = ["D11*", pad1, "%TO.N,A*%", "X12100000Y-19000000D03*", "D12*", *pad2, "%TO.N,B*%",
                "X10000000Y-22000000D03*", "%TD*%", "D13*", "%TO.N,*%", "X15000000Y-16000000D03*", "%TD*%"]
     if layer == "F.Cu":
-        payload.extend(["D14*", "%TO.P,R1,1*%", r"%TO.N,F\u002CG\u0025*%", "X2000000Y-2000000D03*", "%TD*%", *TRACE])
+        payload.extend(["D14*", "%TO.P,R1,1*%", r"%TO.N,F\u002CG\u0025*%", "X2000000Y-2000000D03*", "%TD*%",
+                        "%TO.N,*%", *TRACE, "%TD*%"])
     elif layer == "B.Cu":
         payload.extend(["D15*", "%TO.P,MH1,1*%", "%TO.N,N/C*%", "X5000000Y-3000000D03*", "%TD*%"])
     return payload
@@ -100,7 +101,9 @@ def artwork(layer, body):
               "%TF.SameCoordinates,Original*%", f"%TF.FileFunction,{function}*%"]
     if layer != "Edge.Cuts":
         header.append(f"%TF.FilePolarity,{polarity}*%")
-    header += ["%FSLAX46Y46*%", "%MOMM*%", "%LPD*%", "G01*", "G04 APERTURE LIST*", "%ADD10C,0.100000*%"]
+    header += ["%FSLAX46Y46*%", "%MOMM*%", "%LPD*%", "G01*", "G04 APERTURE LIST*"]
+    header += (["%TA.AperFunction,Conductor*%", "%ADD10C,0.100000*%", "%TD*%"]
+               if layer.endswith(".Cu") else ["%ADD10C,0.100000*%"])
     if layer.endswith(".Cu"):
         for role, definition in [("ComponentPad", "11C,1.400000"), ("ComponentPad", "12O,4.000000X2.000000"),
                                  ("ViaPad", "13C,0.800000"), ("SMDPad,CuDef", "14R,0.900000X0.600000"),
@@ -393,6 +396,98 @@ class ElectricalRuleRefusals(unittest.TestCase):
         self.assertEqual([(p['reference'],p['number'],p['pin_uuid']) for p in pins], [('U1','1',self.pins[0]), ('U1','2',self.pins[1])])
         self.assertEqual({p['symbol_uuid'] for p in pins}, {self.targets[0]['symbol_uuid']})
 
+    def test_net_members_require_the_checked_export_global_definition_and_matching_physical_pins(self):
+        from tests.test_native_schematic_indicator import BLANK, UID, candidate, owned_power_sheet
+        from tests.test_native_schematic_worker import export_netlist
+
+        sx = fabrication.sexpr
+        transfer = fabrication.footprint_transfer
+        with tempfile.TemporaryDirectory() as scratch:
+            folder = Path(scratch).resolve()
+            staged = folder/'source'/self.name
+            staged.parent.mkdir()
+            sheet = sx.parse(owned_power_sheet(candidate(BLANK)[0]).decode())
+            sx.one(sheet, 'version')[1] = '20250114'
+            sheet.remove(sx.one(sheet, 'junction'))
+            symbols = {fabrication.flat._properties(p)['Reference']: p for p in sx.children(sheet, 'symbol')}
+            for ref, xy in (('#PWR01', ['71.12', '63.5']), ('#PWR02', ['71.12', '60.96'])):
+                sx.one(symbols[ref], 'at')[1:3] = xy
+            for label in sx.children(sheet, 'label'):
+                if sx.unquote(label[1]) in ('VIN+', 'RETURN'):
+                    sheet.remove(label)
+            sheet_bytes = sx.dump(sheet).encode()
+            staged.write_bytes(sheet_bytes)
+            instances, physical, _ = transfer.sheet_parts(sheet_bytes, staged)
+            self.report['sheets'][0]['uuid_path'] = '/' + UID
+            for target, row in zip(self.targets, self.report['sheets'][0]['violations']):
+                sym = symbols[target['reference']]
+                row['items'][0].update(uuid=transfer.single(sx.one(sym, 'pin'), 'uuid'),
+                                       pos=dict(zip(('x','y'), map(float, sx.one(sym, 'at')[1:3]))))
+            counts, _ = fabrication.schematic.describe_erc(self.report)
+            targets = fabrication._power_pin_targets(self.report, counts, self.name, sheet_bytes)
+            self.assertEqual([p['value'] for p in targets], ['GND', 'VDD'])
+
+            # A small native-format export for the owned three-part component graph.
+            tree = sx.parse(export_netlist(staged).decode())
+            comps = sx.one(tree, 'components')
+            for comp in sx.children(comps, 'comp'):
+                ref = transfer.single(comp, 'ref')
+                if ref not in physical:
+                    comps.remove(comp)
+                else:
+                    comp.extend([['fields'], ['value', json.dumps(fabrication.flat._properties(symbols[ref])['Value'])]])
+            nets = sx.one(tree, 'nets')
+            nets[1:] = []
+            for code, (net, ends) in enumerate((('VDD', ('J1.1','R1.1')), ('/LED_A', ('R1.2','D1.2')),
+                                                ('GND', ('J1.2','D1.1'))), 1):
+                nodes = [['node', ['ref', ref], ['pin', number], ['pintype', 'passive']]
+                         for ref, number in (end.split('.') for end in ends)]
+                nets.append(['net', ['code', str(code)], ['name', net], ['class', 'Default'], *nodes])
+            export = folder/'source-netlist.net'
+            export.write_text(sx.dump(tree))
+            parts = transfer.observations(export.read_bytes(), staged, physical, instances)
+            pcb = ['kicad_pcb']
+            for ref, part in parts.items():
+                pads = [['pad', number, 'smd', 'rect', ['layers', '"F.Cu"'], ['net', pin['net']],
+                         ['pintype', pin['type']]] for number, pin in part['pads'].items()]
+                pcb.append(['footprint', part['library'], ['path', part['path']], ['property', '"Reference"', ref],
+                            ['property', '"Value"', json.dumps(part['value'])], *pads])
+            board = sx.dump(pcb).encode()
+            erc = folder/'source-erc.json'
+            erc.write_text(json.dumps(self.report))
+            library = folder/'power.kicad_sym'
+            library.write_bytes(b'controlled stock library pin')
+            evidence = {p: (1024*1024, sha256(p.read_bytes()).hexdigest()) for p in (export, erc, library)}
+            def details(want=targets, observed=parts, captured=board, raw=sheet_bytes, pins=evidence):
+                return fabrication._power_net_details(want, observed, captured, staged, raw, pins, library)
+            with patch.object(fabrication.schematic_indicator, 'POWER_LIBRARY_SHA256', evidence[library][1]):
+                text = details()
+                self.assertIn('GND — D1.1 passive, J1.2 passive.', text)
+                self.assertIn('VDD — J1.1 passive, R1.1 passive.', text)
+                self.assertEqual(text.count('No physical pin on this net is declared a power output.'), 2)
+                self.assertIn('Verify the intended supply and return', text)
+                self.assertNotIn('/LED_A', text)
+                self.assertNotIn('R1.2', text)
+                self.assertNotIn('VDD', details(want=targets[:1]))
+                self.assertEqual(details(want=[dict(targets[0], lib_id='Other:GND')]), '')
+                self.assertEqual(details(raw=sheet_bytes.replace(b'(power global)', b'(power local)')), '')
+                self.assertEqual(details(captured=board.replace(b'(net VDD)', b'(net OTHER)', 1)), '')
+                self.assertEqual(details(captured=board.replace(b'F.Cu', b'F.Mask')), '')
+                self.assertEqual(details(captured=board.replace(b'(pintype passive)', b'(pintype output)')), '')
+                for kind in ('', 'unspecified', 'power_out'):
+                    wrong = deepcopy(parts)
+                    for item in wrong.values():
+                        for pin in item['pads'].values():
+                            pin['type'] = kind
+                    changed = board.replace(b'(pintype passive)', f'(pintype "{kind}")'.encode())
+                    self.assertEqual(details(observed=wrong, captured=changed), '')
+                for path in evidence:
+                    self.assertEqual(details(pins={k:v for k,v in evidence.items() if k != path}), '')
+                    original = path.read_bytes()
+                    path.write_bytes(original + b' ')
+                    self.assertEqual(details(), '')
+                    path.write_bytes(original)
+
     def test_refused_output_preserves_pin_details_and_cannot_plot(self):
         board, board_name = b'(kicad_pcb)', 'Example.kicad_pcb'
         support = {self.name:self.sheet, 'Example.kicad_pro':b'{"board":{"design_settings":{}}}'}
@@ -400,9 +495,17 @@ class ElectricalRuleRefusals(unittest.TestCase):
         context = dict(operation=fabrication.native_action.PCB_FABRICATION_REVIEW, document=board_name,
                        instance='editor', sheet=None, revision_sha256=pins[board_name], selection=[], saved_sha256=pins)
         request = dict(request=fabrication.native_action.FABRICATION_REVIEW_COMMAND,context=context)
-        for state in ('verified', 'changed report', 'changed sheet'):
+        for state in ('verified', 'no stock power library', 'conflicting net names', 'disabled name check',
+                      'oversize details', 'changed report', 'changed sheet'):
             with self.subTest(state=state), tempfile.TemporaryDirectory() as scratch:
                 job = Path(scratch).resolve()
+                cli = job/'runtime/Contents/MacOS/kicad-cli'
+                report = deepcopy(self.report)
+                if state == 'conflicting net names':
+                    report['sheets'][0]['violations'].append(dict(type='multiple_net_names', description='Competing names',
+                        severity='warning', items=deepcopy(report['sheets'][0]['violations'][0]['items'])))
+                if state == 'disabled name check':
+                    report['ignored_checks'].append(dict(key='multiple_net_names', description='Competing names'))
                 drc = {k:v for k,v in self.report.items() if k not in ('source','sheets','ignored_checks')}
                 drc.update(source=board_name, ignored_checks=[], violations=[], unconnected_items=[], schematic_parity=[])
                 drc['$schema'] = 'https://schemas.kicad.org/drc.v1.json'
@@ -412,30 +515,38 @@ class ElectricalRuleRefusals(unittest.TestCase):
                 report_path.write_bytes(raw)
                 result = dict(fabrication.pcb._normalized(raw, board_name), font_diagnostics=[])
                 observed = dict(source=dict(normalized=result, board_sha256=pins[board_name], report_sha256=sha256(raw).hexdigest()))
+                if state != 'no stock power library':
+                    observed['shipped_libraries_sha256'] = {'symbols/power.kicad_sym': fabrication.schematic_indicator.POWER_LIBRARY_SHA256}
                 def checked_parts(folder, *args, source_erc, **kwargs):
                     staged = folder/'source'/self.name
                     staged.parent.mkdir(parents=True)
                     staged.write_bytes(self.sheet if state != 'changed sheet' else self.sheet + b' ')
-                    erc = json.dumps(self.report).encode()
+                    erc = json.dumps(report).encode()
                     source_erc.update(fabrication.schematic.field.read_erc(staged, erc, self.root))
                     (folder/'source-erc.json').write_bytes(erc if state != 'changed report' else erc.replace(b'#PWR01',b'#PWR09'))
                 with (patch.object(fabrication.pcb,'observe_pcb_reports',return_value=observed),
                       patch.object(fabrication.footprint_transfer,'read_parts',side_effect=checked_parts),
+                      patch.object(fabrication,'_power_net_details',return_value='z'*4096 if state == 'oversize details'
+                                   else 'Checked physical pins') as annotation,
+                      patch.object(fabrication.pcb,'REPORT_LIMIT',4096),
                       patch.object(fabrication,'_export',side_effect=AssertionError('Plotted a refused project'))):
-                    fabrication.review(job,support,board_name,board,json.dumps(request).encode(),request,None,lambda:True)
+                    fabrication.review(job,support,board_name,board,json.dumps(request).encode(),request,cli,lambda:True)
                 receipt = json.loads((job/'checked-result.json').read_bytes())
                 self.assertFalse(receipt['can_save'])
                 self.assertEqual(receipt['members'], {})
                 self.assertEqual(receipt['locations'], [])
                 self.assertFalse((job/'reviewed-files').exists())
-                if state == 'verified':
-                    self.assertEqual(receipt['power_inputs'], dict(erc_sha256=sha256(json.dumps(self.report).encode()).hexdigest(),
+                self.assertEqual(annotation.called, state in ('verified', 'oversize details'))
+                self.assertEqual('Checked physical pins' in receipt['details'], state == 'verified')
+                self.assertNotIn('zzzz', receipt['details'])
+                if state not in ('changed report', 'changed sheet'):
+                    self.assertEqual(receipt['power_inputs'], dict(erc_sha256=sha256(json.dumps(report).encode()).hexdigest(),
                                                                    pins=self.targets))
                     self.assertIn('#PWR01 pin 1 (symbol value GND) and #PWR02 pin 1 (symbol value VDD)', receipt['summary'])
                     self.assertIn('undriven power inputs on Example.kicad_sch', receipt['summary'])
                     self.assertIn('Electrical Rules Checker', receipt['summary'])
                     for needle in (*self.pins, self.root, 'A disabled check'):
-                        self.assertEqual(receipt['details'].count(needle), 1)
+                        self.assertEqual(receipt['details'].count(needle), 2 if state == 'conflicting net names' and needle == self.pins[0] else 1)
                 else:
                     self.assertNotIn('power_inputs', receipt)
                     self.assertIn('changed before file review', receipt['summary'])
@@ -622,7 +733,7 @@ class ManufacturingReadback(unittest.TestCase):
             (front, "%TO.P,R1,1*%", "%TO.P,R1,2*%", "misregistered"),
             (front, "%TO.P,R1,1*%", "%TO.C,R1*%", "unattributed"),
             (front, r"%TO.N,F\u002CG\u0025*%", "%TO.N,B*%", "misregistered"),
-            (front, smd, "%LPC*%\n" + smd, "unattributed"),
+            (front, smd, "%LPC*%\n" + smd, "clear copper"),
             (front, plated, "X12000000Y-19000000D03*", "misregistered"),
             (back, plated + "\n", "", "omits a captured copper pad flash"),
             (back, "%TO.P,J1,1,Pin1*%", "%TO.P,J1,1,Other*%", "misregistered"),
@@ -680,6 +791,54 @@ class ManufacturingReadback(unittest.TestCase):
         region = "G36*\nX0Y0D02*\nX1Y1D01*\nG37*"
         self.corrupt(self.plot("F.Cu"), smd, smd + "\n" + region, "region-based device pad")
         self.corrupt(self.plot("F.Cu"), "M02*", "%LPC*%\n" + region + "\nM02*", "clear copper")
+
+    def test_conductors_match_source_net_endpoints_solid_width_and_exact_multiplicity(self):
+        net = r"%TO.N,F\u002CG\u0025*%"
+        self.board.write_text(BOARD.replace('(segment (start', '(segment (net "F,G%") (start'))
+        front, back = self.plot("F.Cu"), self.plot("B.Cu")
+        stroke = "\n".join(TRACE)
+        front.write_text(front.read_text().replace("%TO.N,*%\n" + stroke, net + "\n" + stroke))
+        self.verify()
+        for before, after, message in [
+            (net + "\n" + stroke, "%TO.N,B*%\n" + stroke, "straight copper track"),
+            (net + "\n" + stroke, stroke, "net attribute"),
+            ("%TA.AperFunction,Conductor*%", "%TA.AperFunction,NonConductor*%", "aperture role"),
+            ("10C,0.100000", "10C,0.100000X0.050000", "aperture role"),
+            (stroke, stroke + "\n" + stroke, "duplicate"),
+            (stroke, stroke + "\nX5000000Y-3000000D01*", "unexpected straight copper"),
+            (stroke, stroke + "\nX15000000Y-16000000D01*", "unsupported straight"),
+            (net + "\n" + stroke + "\n", "", "omits a captured straight"),
+            ("G04 APERTURE END LIST*", stroke + "\nG04 APERTURE END LIST*", "before its aperture table"),
+            ("M02*", "G36*\nX0Y0D02*\nX1Y1D01*\nG37*\nM02*", "unregistered copper region"),
+        ]:
+            with self.subTest(change=after):
+                self.corrupt(front, before, after, message)
+        self.corrupt(back, "M02*", net + "\n" + stroke + "\nM02*", "unexpected straight copper")
+
+    def test_exact_zone_contour_keeps_the_return_path_around_a_hole(self):
+        # The doubled bridge connects the outer boundary to the hole and back.
+        boundary = [(1, 1), (9, 1), (9, 9), (1, 9), (1, 4), (3, 4), (3, 6), (5, 6), (5, 2), (3, 2), (3, 4), (1, 4)]
+        source = "(zone (net \"GND\") (layer \"F.Cu\") (filled_polygon (layer \"F.Cu\") (pts "
+        shape = " ".join(f"(xy {x} {y})" for x, y in boundary)
+        self.board.write_text(BOARD[:-1] + source + shape + "))))")
+        front = self.plot("F.Cu")
+        points = [f"X{x * 1000000}Y{-y * 1000000}D01*" for x, y in boundary]
+        first = points[0].replace("D01", "D02")
+        polygon = "\n".join(["%TA.AperFunction,Conductor*%", "%TO.N,GND*%", "G36*", first, "G01*",
+                              *points[1:], points[0], "G37*", "%TD.AperFunction*%", "%TD*%"])
+        front.write_text(front.read_text().replace("M02*", polygon + "\nM02*"))
+        self.verify()
+        for before, after, reason in [
+            ("%TO.N,GND*%", "%TO.N,OTHER*%", "copper region differs"),
+            (points[7] + "\n", "", "copper region differs"),
+            (points[5], points[5].replace("D01", "D02"), "multiple-path"),
+            (polygon + "\n", "", "omits a captured copper fill"),
+            (polygon, polygon + "\n" + polygon, "unregistered copper region"),
+        ]:
+            with self.subTest(change=after):
+                self.corrupt(front, before, after, reason)
+        self.corrupt(self.board, "(pts (xy 1 1)", "(hole (pts (xy 2 2))) (pts (xy 1 1)", "boundary or hole")
+        self.corrupt(self.board, "(xy 5 6)", "(arc (start 5 6) (mid 4 7) (end 3 6))", "straight-sided")
 
     def test_straight_profile_and_cutout_must_both_match(self):
         self.corrupt(self.plot("Edge.Cuts"), "X0Y0D01*", "X100Y0D01*", "open or branched")
