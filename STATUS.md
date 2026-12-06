@@ -1,5 +1,7 @@
 # Current state
 
+**Locate the editable project.** After **File → Save a Copy…**, **Show saved project in Finder** selected the new sensor project. Escape kept the editor and draft in place. The power-pin disclosure now opens directly onto the physical GND and VDD members. [Installed save and review](evidence/native-saved-project-reveal-001.json)
+
 **Delivered the repaired four-layer board drawings.** The normal PCB Editor saved 19 files. Independent readback found the 2 mm back-layer repair, eight retained front tracks, both through vias and all four plated holes. The operator saw three inherited silkscreen warnings. The installed checker rejected all four altered rounded-pad drawings. [Delivery and timings](evidence/native-back-via-manufacturing-delivery-001.json)
 
 **Understand an undriven supply.** The normal PCB pane matched all seven physical GND and VDD pins on the routed sensor to their saved schematic types. The stock check took 7.09 seconds and kept the unsent draft. Both electrical errors held manufacturing output. [Installed findings](evidence/native-power-rail-findings-001.json)
