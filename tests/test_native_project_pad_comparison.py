@@ -2,6 +2,7 @@
 from hashlib import sha256
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 from uuid import UUID
 
 from experiments.native_editor_v1 import project_symbols as symbols
@@ -140,3 +141,61 @@ class SelectedProjectPad(unittest.TestCase):
         wrong = BOARD.replace(b'pinfunction "O"', b'pinfunction "Q"')
         with self.assertRaisesRegex(symbols.ProjectSymbolRefusal, 'pin name or type'):
             compare(saved=wrong, live=wrong)
+
+
+class SiblingProjectPad(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with patch.dict(NETS, {2: 'IN_A', 11: 'OUT_D'}):
+            cls.board = physical_board()
+            cls.report = export()
+
+    def read(self, *, saved=None, live=None, report=None, sch=SHEET, net='DATA_C'):
+        return symbols.compare_project_pad(self.board if saved is None else saved,
+                    self.board if live is None else live, sch, TABLE, SOURCE,
+                    self.report if report is None else report, DOC, uid(509), net)
+
+    def test_sibling_retains_actual_footprint_anchor_and_separate_gate(self):
+        result = self.read()
+        expected = dict(compare(), schema='copperpath.project-pad-schematic/2', unit=3, number='9', pad_id=uid(509),
+                        gate_path='/' + uid(3), source=dict(compare()['source'], library_id='Device:Logic'))
+        for side in ('pcb', 'schematic'):
+            expected[side] = dict(expected[side], net='DATA_C', pin_name='D', electrical_type='input')
+        self.assertEqual(result, expected)
+        with self.assertRaisesRegex(symbols.ProjectSymbolRefusal, 'shared by schematic units A, B, C, D'):
+            compare(7, saved=self.board, live=self.board, report=self.report)
+        with self.assertRaises(symbols.MultiUnitProjectSymbols):
+            symbols.verify(SHEET, TABLE, SOURCE)
+
+    def test_net_named_for_another_gate_still_opens_its_actual_unit(self):
+        name = 'Net-(U1B-E)'
+        pcb = self.board.replace(b'DATA_C', name.encode())
+        native = self.report.replace(b'DATA_C', name.encode())
+        reading = self.read(saved=pcb, live=pcb, report=native, net=name)
+        self.assertEqual((reading['unit'], reading['gate_path'], reading['pcb']['net']), (3, '/' + uid(3), name))
+
+    def test_conflicting_physical_owner_and_a_second_stock_component_are_held(self):
+        for path in ('/' + uid(3), '/' + uid(2000) + '/' + uid(4)):
+            other = f'(footprint "Duplicate:Case" (uuid "{uid(800)}") (property "Reference" "U2") (path "{path}"))'
+            pcb = self.board[:-1] + other.encode() + b')'
+            for saved, live in ((self.board, pcb), (pcb, self.board), (pcb, pcb)):
+                with self.subTest(path=path), self.assertRaisesRegex(ValueError, 'Another PCB footprint'):
+                    self.read(saved=saved, live=live)
+        another = f'(comp (ref "U2") (tstamps "{uid(3)}"))'.encode()
+        with self.assertRaisesRegex(ValueError, 'more than one stock component'):
+            self.read(report=self.report.replace(b'(components ', b'(components ' + another))
+
+    def test_missing_or_changed_non_selected_terminal_and_duplicated_pin_witness(self):
+        with self.assertRaisesRegex(ValueError, 'physical and declared package pin sets differ'):
+            self.read(saved=BOARD, live=BOARD)
+        for old, new in ((uid(506), uid(806)), ('(net "OUT_B")', '(net "ELSE")'),
+                         ('(pintype "tri_state")', '(pintype "input")'), ('(at 6 0)', '(at 6 1)')):
+            with self.subTest(modified=old), self.assertRaisesRegex(ValueError, 'physical package pad changed'):
+                self.read(live=self.board.replace(old.encode(), new.encode()))
+        wrong = self.board.replace(b'(net "OUT_B")', b'(net "OTHER")')
+        with self.assertRaisesRegex(ValueError, 'complete physical and stock package pin assignments differ'):
+            self.read(saved=wrong, live=wrong)
+        with self.assertRaisesRegex(ValueError, 'stock package pin name or electrical type'):
+            self.read(report=self.report.replace(b'"O_6"', b'"BAD_6"'))
+        with self.assertRaisesRegex(ValueError, 'ambiguous UUIDs'):
+            self.read(sch=SHEET.replace(uid(109).encode(), uid(309).encode()))

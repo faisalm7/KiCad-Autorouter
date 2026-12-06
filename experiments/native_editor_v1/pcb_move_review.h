@@ -427,8 +427,12 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
     };
     const bool project = captured.revision.request == PCB_PROJECT_PAD_COMPARISON;
     check( captured.selectedPad.has_value() && IsPcbSelectionInspection( captured.revision.request )
-           && result.is_object() && result.size() == ( project ? 11u : 14u )
-           && result.at( "schema" ) == ( project ? "copperpath.project-pad-schematic/1" : "copperpath.pad-schematic/1" ) );
+           && result.is_object() );
+    const auto& schema = result.at( "schema" );
+    const bool sibling = project && schema == "copperpath.project-pad-schematic/2";
+    check( project ? ( ( sibling && result.size() == 12 )
+                       || ( schema == "copperpath.project-pad-schematic/1" && result.size() == 11 ) )
+                   : schema == "copperpath.pad-schematic/1" && result.size() == 14 );
     const auto& pad = *captured.selectedPad;
     const auto& id = captured.revision.selection;
     const auto ref = text( result.at( "reference" ), 64 ), number = text( result.at( "number" ), 32 );
@@ -486,12 +490,13 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
                        + ref + wxS( "’s Footprint Properties. Compare the pad again after editing." );
 
     out.details += wxS( "\n\nPad UUID · " ) + wxString::FromUTF8( id ) + wxS( "\nFootprint UUID · " )
-            + wxString::FromUTF8( pad.footprintId ) + wxS( "\nSymbol path · " ) + wxString::FromUTF8( path );
+            + wxString::FromUTF8( pad.footprintId )
+            + ( sibling ? wxS( "\nPCB footprint’s linked symbol · " ) : wxS( "\nSymbol path · " ) ) + wxString::FromUTF8( path );
     if( project )
     {
         const auto& unit = result.at( "unit" );
         const auto& source = result.at( "source" );
-        check( unit.is_number_integer() && unit >= 1 && unit <= 64 && source.is_object() && source.size() == 3 );
+        check( unit.is_number_integer() && unit >= 1 && unit <= ( sibling ? 26 : 64 ) && source.is_object() && source.size() == 3 );
         const auto lib = text( source.at( "library_id" ), 256 );
         const auto member = text( source.at( "member" ), 128 );
         const auto& name = source.at( "member" ).get_ref<const std::string&>();
@@ -503,6 +508,16 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
                && saved.contains( "sym-lib-table" ) && saved.at( name ) == pin
                && pin.size() == 64 && pin.find_first_not_of( "0123456789abcdef" ) == pin.npos );
         out.heading = ref + wxS( " pad " ) + number + wxString::Format( wxS( " · schematic unit %d" ), unit.get<int>() );
+        if( sibling )
+        {
+            const auto& gate = result.at( "gate_path" ).get_ref<const std::string&>();
+            check( gate.size() == 37 && gate[0] == '/' && gate != path );
+            const auto gateId = gate.substr( 1 );
+            check( CanonicalPcbId( gateId ) && gateId != id && gateId != pad.footprintId );
+            out.body += wxS( "\nThis footprint links to a different unit of " ) + ref + wxS( ". The pin belongs to gate " )
+                    + wxString::Format( wxS( "%c." ), 'A' + unit.get<int>() - 1 );
+            out.details += wxS( "\nSchematic gate that owns this pin · " ) + wxString::FromUTF8( gate );
+        }
         out.body += wxS( "\nElectrical rules were not run for this reading." );
         out.details += wxS( "\nProject symbol · " ) + lib + wxS( "\nSource library · " ) + member;
         return out;

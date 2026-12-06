@@ -22,7 +22,10 @@ class ProjectGateHandoff(unittest.TestCase):
                           self.stage, self.session/entry.channel.DISPATCHES, self.board.parent):
             directory.mkdir(mode=0o700)
         self.sheet = self.board.with_suffix('.kicad_sch')
-        design = {self.board.name: pins.BOARD, self.sheet.name: pins.SHEET, 'Demo.kicad_pro': b'{}'}
+        with patch.dict(pins.NETS, {2: 'IN_A', 11: 'OUT_D'}):
+            board_bytes = pins.physical_board()
+            report = pins.export()
+        design = {self.board.name: board_bytes, self.sheet.name: pins.SHEET, 'Demo.kicad_pro': b'{}'}
         fp_table = (b'(fp_lib_table (version 7) (lib (name "Local") (type "KiCad") '
                     b'(uri "${KIPRJMOD}/Parts.pretty") (options "") (descr "")))')
         library = {'sym-lib-table': pins.TABLE, 'Parts.kicad_sym': pins.SOURCE, 'fp-lib-table': fp_table,
@@ -31,7 +34,7 @@ class ProjectGateHandoff(unittest.TestCase):
         for directory in (self.board.parent, self.stage):
             for name, raw in design.items():
                 (directory/name).write_bytes(raw)
-            project_footprints.stage(directory, pins.BOARD, pins.SHEET, library, base_names=design, for_pin_reading=True)
+            project_footprints.stage(directory, board_bytes, pins.SHEET, library, base_names=design, for_pin_reading=True)
         self.source = entry.worker.source_files(self.board, for_outputs=True)
         saved = entry.worker.source_pins(self.source)
         entry.write_record(self.session/'session.json', dict(schema=entry.worker.SESSION, editor='pcbnew',
@@ -39,7 +42,7 @@ class ProjectGateHandoff(unittest.TestCase):
         _, package = project_footprints.split(self.source)
         entry.write_record(self.session/'project-footprints.json', dict(schema=1, document=str(self.board),
                            members=project_footprints.pins(package)))
-        self.snapshot = pins.BOARD.replace(b'(at 10 10)', b'(at 12 10)')
+        self.snapshot = board_bytes.replace(b'(at 10 10)', b'(at 12 10)')
         (self.job/'snapshot.kicad_pcb').write_bytes(self.snapshot)
         self.request = dict(schema=assistant_job.SCHEMA, phase='inspect', previous=None, preparation=None,
                             message='Compare the selected pad with its linked project symbol',
@@ -47,7 +50,7 @@ class ProjectGateHandoff(unittest.TestCase):
                                           revision_sha256=entry.worker.digest(self.snapshot), operation='pcb.net.inspect',
                                           target=pins.uid(506), reference='OUT_B'))
         self.netlist = self.stage.parent/'source-netlist.net'
-        netlist = pins.REPORT.replace(str(pins.DOC).encode(), str(self.stage/self.sheet.name).encode())
+        netlist = report.replace(str(pins.DOC).encode(), str(self.stage/self.sheet.name).encode())
         self.netlist.write_bytes(netlist)
         self.result = dict(schema=assistant_job.RESULT, phase='inspect', provider='local', pad_comparison=pins.compare(),
                            snapshot_sha256=entry.worker.digest(self.snapshot), inspected_netlist_sha256=entry.worker.digest(netlist),
@@ -82,6 +85,22 @@ class ProjectGateHandoff(unittest.TestCase):
         self.assertFalse((self.stage.parent/'source-erc.json').exists())
         with self.assertRaises(ValueError):
             entry.worker.schematic_files(self.sheet)
+
+    def test_sibling_view_follows_the_verified_gate_and_refuses_substitution_of_the_package_anchor(self):
+        identity = self.request['identity']
+        identity.update(target=pins.uid(509), reference='DATA_C')
+        reading = project_symbols.compare_project_pad(self.source[self.board.name], self.snapshot, pins.SHEET,
+                        pins.TABLE, pins.SOURCE, self.netlist.read_bytes(), self.stage/self.sheet.name,
+                        identity['target'], identity['reference'])
+        self.result['pad_comparison'] = reading
+        self.seal()
+        focus = self.focus()
+        self.assertEqual((focus['symbol_uuid'], focus['unit'], focus['lib_id']), (pins.uid(3), 3, 'Device:Logic'))
+        self.assertEqual(reading['symbol_path'], '/' + pins.uid(2))
+        reading['gate_path'] = reading['symbol_path']
+        self.seal()
+        with self.assertRaisesRegex(ValueError, 'reported gate differs'):
+            self.focus()
 
     def test_gate_opens_only_with_a_private_copy_and_without_an_engineering_or_hosted_channel(self):
         state = self.session.parent.parent

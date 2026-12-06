@@ -575,8 +575,9 @@ def _project_pad_sheet_focus(session, staged, board, source, snapshot, identity,
     # compare_project_pad has already proved this exact path, unit and physical
     # number on the sole saved root. The native recipient rechecks its live symbol.
     root = transfer.single(transfer.sx.parse(source[sheet.name].decode()), 'uuid')
+    gate = reading['gate_path'] if reading['schema'] == 'copperpath.project-pad-schematic/2' else reading['symbol_path']
     return dict(sheet=sheet.name, sheet_sha256=identity['saved_sha256'][sheet.name], root_uuid=root,
-                symbol_uuid=reading['symbol_path'][1:], reference=reading['reference'],
+                symbol_uuid=gate[1:], reference=reading['reference'],
                 value=reading['schematic']['value'], lib_id=reading['source']['library_id'], unit=reading['unit'])
 
 

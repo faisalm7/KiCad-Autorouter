@@ -319,13 +319,14 @@ def _require_read(ok, message):
 
 def _unique_ids(tree, *ids):
     from .pcb_route_worker import _walk
-    if len(set(ids)) != len(ids) or '00000000-0000-0000-0000-000000000000' in ids:
+    wanted = set(ids)
+    if len(wanted) != len(ids) or '00000000-0000-0000-0000-000000000000' in wanted:
         return False
     seen = Counter()
     for row in _walk(tree):
         if row[:1] == ['uuid'] and len(row) == 2 and isinstance(row[1], str):
             uid = sx.unquote(row[1]).lower()
-            if uid in ids:
+            if uid in wanted:
                 seen[uid] += 1
     return seen == Counter(ids)
 
@@ -356,7 +357,7 @@ def _physical_pad(raw, pad_id, net, sheet):
     binding = (fid, ref, number, path, flat._single(owner, 'sheetname'), sx.unquote(owner[1]))
     side = dict(value=props.get('Value',''), footprint=binding[-1], net=net,
                 electrical_type=flat._single(pad,'pintype'), pin_name=flat._single(pad,'pinfunction'))
-    return binding, side
+    return binding, side, (tree, owner)
 
 
 def _pin_text(pin, key):
@@ -458,16 +459,102 @@ def _native_unit_evidence(tree, doc, ref, units, number):
     return comp, nodes[0]
 
 
+def _placed_pin_uuid(instances, ref, owner, number):
+    _require_read(len(instances) == 1 and len(instances[0]) == 3
+                  and isinstance(instances[0][2], list) and instances[0][2][:1] == ['uuid'],
+                  f'{ref} unit {owner} has an overridden or ambiguous placed pin {number}.')
+    return flat._uuid(flat._single(instances[0], 'uuid'))
+
+
+def _pin_identity(pin, *, require_visible):
+    name, kind = _pin_text(pin, 'name'), pin[1]
+    _require_read(not sx.children(pin, 'alternate') and name not in ('', '~')
+                  and (not require_visible or ('hide' not in pin and sx.one(pin, 'hide') in (None, ['hide', 'no'])))
+                  and kind in ('input', 'output', 'bidirectional', 'tri_state', 'passive', 'free',
+                               'unspecified', 'power_in', 'power_out', 'open_collector', 'open_emitter'),
+                  'This pin needs separate shown-name, visibility or type verification.')
+    return name, kind
+
+
+def _physical_package(board, footprint, gate_ids):
+    from . import pcb_route_worker as route
+
+    for other in sx.children(board, 'footprint'):
+        if other is footprint or not sx.one(other, 'path'):
+            continue
+        _require_read(not gate_ids.intersection(flat._single(other, 'path').lower().split('/')),
+                      'Another PCB footprint claims a unit of the same schematic component.')
+    codes = route._net_codes(board)
+    pins, geometry, ids = {}, {}, [flat._uuid(flat._single(footprint, 'uuid'))]
+    for pad in sx.children(footprint, 'pad'):
+        number = sx.unquote(pad[1])
+        _require_read(number not in pins and pad[2] in ('smd', 'thru_hole')
+                      and any(re.fullmatch(r'(?:[FB]|In[1-9][0-9]?|\*)\.Cu', layer)
+                              for layer in hierarchy._atoms(pad, 'layers')),
+                      'Every physical package pad needs one number and an ordinary copper layer.')
+        name, _ = route._net_assignment(pad, codes)
+        _require_read(name and name.isprintable(), 'Every physical package pad needs a named net.')
+        ids.append(flat._uuid(flat._single(pad, 'uuid')))
+        pins[number] = (name, flat._single(pad, 'pinfunction'), flat._single(pad, 'pintype'))
+        # KiCad can replace the legacy numeric net code with its quoted name on live serialization.
+        # Compare that name above and keep every other pad field, including its UUID and dimensions.
+        geometry[number] = [row for row in pad if not isinstance(row, list) or row[:1] != ['net']]
+    _require_read(_unique_ids(board, *ids), 'The physical package contains an ambiguous footprint or pad UUID.')
+    return pins, geometry
+
+
+def _verify_sibling_package(original, current, sheet, units, tree, comp, ref):
+    gate_ids = {flat._single(part, 'uuid') for part, _, _ in units.values()}
+    physical, shape = _physical_package(*original, gate_ids)
+    _require_read((physical, shape) == _physical_package(*current, gate_ids),
+                  'A physical package pad changed since the saved PCB.')
+    for other in sx.children(sx.one(tree, 'components'), 'comp'):
+        if other is not comp:
+            _require_read(not gate_ids.intersection(s.lower() for s in hierarchy._atoms(other, 'tstamps')),
+                          'A schematic gate appears in more than one stock component.')
+    declared = {}
+    witnesses = [flat._uuid(flat._single(sheet, 'uuid')), *gate_ids]
+    for letter, (part, _, pins) in units.items():
+        placed = defaultdict(list)
+        for item in sx.children(part, 'pin'):
+            placed[sx.unquote(item[1])].append(item)
+        for n, pin in pins.items():
+            witnesses.append(_placed_pin_uuid(placed[n], ref, letter, n))
+            identity = _pin_identity(pin, require_visible=False)
+            _require_read(declared.setdefault(n, identity) == identity,
+                          'The gates disagree on a shared package pin name or electrical type.')
+    _require_read(_unique_ids(sheet, *witnesses), 'The root, gate or active placed pins have ambiguous UUIDs.')
+    _require_read(physical.keys() == declared.keys(), 'The physical and declared package pin sets differ.')
+    stock = {}
+    names = set()
+    for net in sx.children(sx.one(tree, 'nets'), 'net'):
+        name = flat._single(net, 'name')
+        _require_read(name.casefold() not in names, 'Stock net names are ambiguous for this package.')
+        names.add(name.casefold())
+        for node in sx.children(net, 'node'):
+            reference = flat._single(node, 'ref')
+            if reference.casefold() != ref.casefold():
+                continue
+            n = flat._single(node, 'pin')
+            _require_read(reference == ref and n in declared and n not in stock,
+                          'A stock package terminal has no unique source pin.')
+            label, kind = declared[n]
+            _require_read(flat._single(node, 'pinfunction') == label + '_' + n and flat._single(node, 'pintype') == kind,
+                          'A stock package pin name or electrical type differs from the project symbol.')
+            stock[n] = (name, label, kind)
+    _require_read(stock == physical, 'The complete physical and stock package pin assignments differ.')
+
+
 def compare_project_pad(saved_board_bytes, live_board_bytes, sheet_bytes, table_bytes, source_bytes,
                         netlist_bytes, staged_sheet, pad_id, net):
-    """Compare one directly linked unit's unique, visible pin. The caller binds all inputs and current selection."""
+    """Compare a unique visible pin on the linked gate or on a fully matched sibling in the same package."""
     try:
         doc = Path(staged_sheet)
         _require_read(doc.is_absolute() and '..' not in doc.parts and doc.suffix=='.kicad_sch',
                       'The stock check needs the original flat sheet filename in its staging folder.')
         pad_id = flat._uuid(pad_id)
-        original, saved = _physical_pad(saved_board_bytes,pad_id,net,doc)
-        binding, pcb = _physical_pad(live_board_bytes,pad_id,net,doc)
+        original, saved, saved_package = _physical_pad(saved_board_bytes,pad_id,net,doc)
+        binding, pcb, live_package = _physical_pad(live_board_bytes,pad_id,net,doc)
         _require_read(original == binding and all(saved[k] == pcb[k] for k in ('pin_name','electrical_type')),
                       'The selected PCB pad, parent footprint, electrical identity or saved symbol link changed.')
         fid, ref, number, path = binding[:4]
@@ -484,22 +571,18 @@ def compare_project_pad(saved_board_bytes, live_board_bytes, sheet_bytes, table_
         part, props, pins = units[owner]
         links = [name for name,(p,_,_) in units.items() if '/'+flat._single(p,'uuid') == path]
         _require_read(len(links) == 1, f'The PCB footprint does not link directly to a saved unit of {ref}.')
-        _require_read(links[0] == owner, f'{ref} pad {number} belongs to unit {owner}. '
-                      f'The PCB footprint links to unit {links[0]}. Select a pin on that unit.')
+        sibling = links[0] != owner
+        if sibling:
+            try:
+                _verify_sibling_package(saved_package, live_package, sheet, units, tree, comp, ref)
+            except ProjectSymbolRefusal as error:
+                raise ProjectSymbolRefusal(f'{ref} pad {number} belongs to unit {owner}. '
+                                           f'The PCB footprint links to unit {links[0]}. {error}') from error
         instance = [p for p in sx.children(part,'pin') if len(p)>1 and sx.unquote(p[1])==number]
-        _require_read(len(instance) == 1 and len(instance[0]) == 3
-                      and isinstance(instance[0][2], list) and instance[0][2][:1] == ['uuid'],
-                      f'{ref} unit {owner} has an overridden or ambiguous placed pin {number}.')
-        pin_uuid = flat._uuid(flat._single(instance[0],'uuid'))
-        pin = pins[number]
-        source_name, source_type = _pin_text(pin,'name'), pin[1]
+        pin_uuid = _placed_pin_uuid(instance, ref, owner, number)
+        source_name, source_type = _pin_identity(pins[number], require_visible=True)
         _require_read(_unique_ids(sheet, flat._uuid(flat._single(sheet,'uuid')), path[1:], pin_uuid),
                       f'{ref} pad {number} does not have a unique root, placed unit and pin UUID witness.')
-        _require_read(not sx.children(pin,'alternate') and 'hide' not in pin
-                      and sx.one(pin,'hide') in (None,['hide','no']) and source_name not in ('','~')
-                      and source_type in ('input', 'output', 'bidirectional', 'tri_state', 'passive', 'free',
-                                          'unspecified', 'power_in', 'power_out', 'open_collector', 'open_emitter'),
-                      'This pin needs separate shown-name, visibility or type verification.')
         # The stock node has no unit identity. For an ordinary single number KiCad
         # encodes a nonempty shown name as baseName + "_" + num, never by trimming a suffix.
         _require_read(flat._single(node,'pinfunction') == source_name+'_'+number
@@ -515,9 +598,12 @@ def compare_project_pad(saved_board_bytes, live_board_bytes, sheet_bytes, table_
                   *((v,256) for v in (*pcb.values(),*schematic.values()))]
         _require_read(all(len(v.encode())<=limit and (not v or v.isprintable()) for v,limit in fields),
                       'One of the selected pin or source fields cannot be displayed faithfully.')
-        return dict(schema='copperpath.project-pad-schematic/1',reference=ref,number=number,pad_id=pad_id,
-                    footprint_id=fid,symbol_path=path,sheet=doc.name,pcb=pcb,schematic=schematic,unit=ord(owner)-64,
-                    source=dict(library_id=library_id,member=assigned[library_id],sha256=sha256(source_bytes).hexdigest()))
+        reading = dict(schema='copperpath.project-pad-schematic/1',reference=ref,number=number,pad_id=pad_id,
+                       footprint_id=fid,symbol_path=path,sheet=doc.name,pcb=pcb,schematic=schematic,unit=ord(owner)-64,
+                       source=dict(library_id=library_id,member=assigned[library_id],sha256=sha256(source_bytes).hexdigest()))
+        if sibling:
+            reading.update(schema='copperpath.project-pad-schematic/2', gate_path='/' + flat._single(part, 'uuid'))
+        return reading
     except ProjectSymbolRefusal:
         raise
     except (ValueError,TypeError,KeyError,IndexError,AttributeError) as error:

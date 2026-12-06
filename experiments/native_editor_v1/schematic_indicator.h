@@ -789,13 +789,27 @@ inline wxString FocusSavedSchematicSymbol( SCH_EDIT_FRAME& frame )
         found = symbol;
     }
     if( !found ) return {};
-    frame.FocusOnItem( found, true );
+    frame.FocusOnItem( found, !project );
+    if( project )
+    {
+        auto* view = frame.GetCanvas()->GetView();
+        const BOX2I bounds = found->GetBodyAndPinsBoundingBox();
+        if( !view || bounds.GetWidth() <= 0 || bounds.GetHeight() <= 0 ) return {};
+        const BOX2D gate( VECTOR2D( bounds.GetOrigin() ), VECTOR2D( bounds.GetSize() ) );
+        auto nearby = gate;
+        nearby.Inflate( std::max( double( schIUScale.mmToIU( 6.35 ) ), 0.5 * std::max( gate.GetWidth(), gate.GetHeight() ) ) );
+        // The pane consumes the focus callback once. Leave subsequent pan and zoom to the operator.
+        view->SetViewport( nearby );
+        const auto visible = view->GetViewport();
+        if( !visible.Contains( gate ) || ( visible.GetWidth() > nearby.GetWidth() * 1.25
+                                          && visible.GetHeight() > nearby.GetHeight() * 1.25 ) ) return {};
+    }
     frame.GetCanvas()->Refresh();
     if( !found->IsBrightened() || frame.GetCurrentSheet().LastScreen() != root.screen
         || frame.IsContentModified() || !Selection( frame ).empty()
         || ( project && !ProjectSourceViewStillMatches( session, root.document ) ) ) return {};
-    auto reference = found->GetRef( &path, false );
-    if( project ) reference += wxString::Format( wxS( " unit %d" ), unit );
+    auto reference = found->GetRef( &path, project );
+    if( project ) reference += wxString::Format( wxS( " (unit %d)" ), unit );
     return reference;
 }
 
