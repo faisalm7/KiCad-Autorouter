@@ -1,5 +1,7 @@
 # Current state
 
+In the installed PCB editor, **Preview marking position** moved D1’s printed reference 2.86 mm down after explicit approval. Native Undo/Redo and fresh saved artwork checks passed. The sensor edge proposal introduced three overlaps and was refused. [Installed marking repair](evidence/native-checked-marking-repair-001.json)
+
 **Checked indicator delivery.** One manual move of D1’s printed reference cleared the three remaining PCB warnings on the separately saved first PCB. All seven routed segments, six pads and the other printed strokes were preserved. The fresh 17-file package had zero reported PCB or schematic findings under the original settings. Two PCB and four ERC checks remain disabled. [Independent corrected delivery](evidence/native-first-board-marking-delivery-001.json)
 
 On the saved IndicatorPractice first PCB, the native editor placed three linked parts under the declared connector and region constraints and connected all six pads with seven front-layer segments. Separate approval, Undo, Redo, independent saved-board readback and 17 reviewed files were verified. Three silkscreen warnings remain. [Installed walkthrough and readback](evidence/native-first-board-region-delivery-001.json)

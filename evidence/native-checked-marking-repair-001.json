@@ -1,0 +1,36 @@
+{
+  "edition": "b419ee0f47d55202da8ac163821e7e5cf816987219020fbdacadbdf97caa4416",
+  "source": "6eb3979e459fe32df9e32a8de646145661a70689",
+  "scope": "Owned routed IndicatorPractice. Native macOS PCB editor, rectangular outline and supported front reference. No model calls. Original and manual 057 correction preserved.",
+  "entry": "Outputs \u2192 Show finding on board \u2192 Select reference text \u2192 Preview marking position \u2192 Apply move \u2192 native Undo/Redo \u2192 Save a Copy \u2192 Outputs \u2192 Save reviewed files.",
+  "source_findings": 3,
+  "final_findings": 0,
+  "disabled_pcb_checks": [
+    "track_not_centered_on_via",
+    "tuning_profile_track_geometries"
+  ],
+  "disabled_schematic_checks": [
+    "single_global_label",
+    "four_way_junction",
+    "simulation_model_issue",
+    "footprint_filter"
+  ],
+  "front_tracks": 7,
+  "pads": 6,
+  "printed_strokes_translated": 17,
+  "other_front_legend_strokes_unchanged": 37,
+  "move_mm": [
+    0,
+    2.86
+  ],
+  "checked_preview_seconds": 5.126895904541016,
+  "from_open_to_saved_package_seconds": 51.17,
+  "package_files": 17,
+  "saved_board_sha256": "91a31b3e4088868451bcb57713ef904bb572c8de57248efefb7b543b78bc44ac",
+  "operator": "Software operated ordinary controls. One extra zoom to see the proposed position. No numeric offsets entered and no manual design corrections. Elapsed time includes test observation and command pauses.",
+  "undo": "Original position restored",
+  "redo": "Applied in this editor",
+  "sensor_control": "Detached unchanged DS18B20. Moving U1 one text height inward replaced an edge warning with three collisions with U1\u2019s own outline. Repair refused. Both original schematic power errors remain.",
+  "earlier_failure": "The first build cancelled the fast-click preview on delayed selection notification. The corrected installed callback refreshed the native selection before offering the preview.",
+  "model_calls": 0
+}
