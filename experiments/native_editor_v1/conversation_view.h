@@ -243,6 +243,18 @@ public:
         if( auto* button = ActionButton( aId, aAction ) ) button->SetToolTip( aTip );
     }
 
+    void SetFindingTarget( ID aId, const wxString& reference )
+    {
+        if( auto* button = ActionButton( aId, LOCATE_FINDING ) )
+        {
+            const auto position = Remember();
+            button->SetLabel( wxS( "Show " ) + reference + wxS( " on board" ) );
+            button->SetToolTip( wxS( "Frame this component without moving or selecting it" ) );
+            m_turns.back().actionWidth = -1;
+            Reflow( position );
+        }
+    }
+
     int ChoosePin( ID aId, const std::vector<wxString>& labels )
     {
         if( labels.size() < 2 || labels.size() > 8 || !HasAction( aId, CHOOSE_PIN ) )

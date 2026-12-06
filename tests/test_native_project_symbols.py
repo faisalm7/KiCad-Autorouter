@@ -42,6 +42,22 @@ SHEET = sheet([placed()], [definition(embedded='Device:R')])
 
 
 class ProjectSymbols(unittest.TestCase):
+    def test_native_netlist_names_the_exact_project_source_for_a_used_library(self):
+        from autorouter import sexpr
+        row = '(library (logical "Device") (uri "${KIPRJMOD}/Parts.kicad_sym"))'
+        stock = '(library (logical "Connector_Generic") (uri "${KICAD10_SYMBOL_DIR}/Connector_Generic.kicad_sym"))'
+        def tree(rows):
+            return sexpr.parse('(export (libraries ' + rows + '))')
+        used = ['Device:R', 'Connector_Generic:Conn_01x02']
+        symbols.check_native_library(tree(stock + row), TABLE, used)
+        symbols.check_native_library(tree(stock), TABLE, used[1:])
+        for rows in (stock, row + row, row.replace('Device', 'device'), row.replace('Parts', 'Renamed'),
+                     row.replace('${KIPRJMOD}/Parts', '${KICAD10_SYMBOL_DIR}/Device'), '(library (logical "Device"))'):
+            with self.subTest(rows=rows), self.assertRaises(symbols.ProjectSymbolRefusal):
+                symbols.check_native_library(tree(rows), TABLE, used)
+        with self.assertRaises(symbols.ProjectSymbolRefusal):
+            symbols.check_native_library(tree(stock + row), TABLE, used[1:])
+
     def test_project_nickname_and_stock_only_assignments_stay_distinct(self):
         data = sheet([placed(), placed('J1', 'Connector:Header', uid=2)],
                      [definition(embedded='Device:R'), definition('Header', 'Connector:Header')])

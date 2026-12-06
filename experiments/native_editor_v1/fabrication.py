@@ -4,7 +4,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from autorouter import native_action, provenance, runner, sexpr, thermal_geometry
+from autorouter import native_action, provenance, runner, schematic_classes as flat, schematic_hierarchy, sexpr, thermal_geometry
 from experiments.native_editor_v1 import fabrication_readback, footprint_transfer, project_footprints, project_symbols
 from experiments.native_editor_v1 import pcb_label_validation as pcb
 from experiments.native_editor_v1 import schematic_check_worker as schematic
@@ -80,6 +80,113 @@ def finding_locations(result, captured=None):
                 location['reference_text'] = selected
         locations.append(location)
     return locations
+
+
+def _uuid_counts(tree):
+    counts = {}
+    for uid, owners in thermal_geometry.uuid_index(tree, sexpr).items():
+        key = uid.casefold()
+        counts[key] = counts.get(key, 0) + len(owners)
+    return counts
+
+
+def _owned_uuid(item, counts):
+    uid = flat._uuid(flat._single(item, 'uuid'))
+    if uid == '00000000-0000-0000-0000-000000000000' or counts.get(uid) != 1:
+        raise ValueError('Ambiguous component identity.')
+    return uid
+
+
+def _component_locations(captured, sheet_bytes, sheet_name, references, reason):
+    board, sheet = (sexpr.parse(raw.decode('utf-8')) for raw in (captured, sheet_bytes))
+    if board[0] != 'kicad_pcb' or sheet[0] != 'kicad_sch' or sexpr.children(sheet, 'sheet'):
+        return []
+    wanted = {ref.casefold(): ref for ref in references}
+    if len(wanted) != len(references) or len(wanted) > flat.MAX_COMPONENTS:
+        return []
+    sheet_ids = _uuid_counts(sheet)
+    root = '/' + _owned_uuid(sheet, sheet_ids)
+    units = {ref: {} for ref in references}
+    assignments, projects = {}, set()
+    for symbol in sexpr.children(sheet, 'symbol'):
+        props = flat._properties(symbol)
+        ref = props.get('Reference', '')
+        if ref.casefold() not in wanted:
+            continue
+        if ref != wanted[ref.casefold()] or sexpr.one(symbol, 'on_board') not in (None, ['on_board', 'yes']):
+            return []
+        unit, uid = flat._single(symbol, 'unit'), _owned_uuid(symbol, sheet_ids)
+        block = sexpr.one(sexpr.one(symbol, 'instances', []), 'project', [])
+        if len(block) < 3 or not isinstance(block[1], str):
+            return []
+        project = sexpr.unquote(block[1])
+        projects.add(project)
+        if (len(projects) != 1 or project not in ('', Path(sheet_name).stem) or not unit.isascii() or not unit.isdigit()
+                or not 1 <= int(unit) <= 99 or str(int(unit)) != unit or unit in units[ref]
+                or schematic_hierarchy._instance_paths(symbol, project, ('reference', 'unit')) !=
+                   {root: {'reference': ref, 'unit': unit}}):
+            return []
+        units[ref][unit] = '/' + uid
+        assignment = props.get('Footprint', '')
+        if not assignment or assignments.setdefault(ref, assignment) != assignment:
+            return []
+
+    board_ids = _uuid_counts(board)
+    footprints, paths = {}, {}
+    for fp in sexpr.children(board, 'footprint'):
+        ref = flat._properties(fp).get('Reference', '')
+        path = flat._single(fp, 'path') if sexpr.one(fp, 'path') is not None else ''
+        paths[path.casefold()] = paths.get(path.casefold(), 0) + 1
+        if ref.casefold() in wanted:
+            if ref != wanted[ref.casefold()] or ref in footprints:
+                return []
+            footprints[ref] = (fp, path)
+    if footprints.keys() != units.keys() or assignments.keys() != units.keys():
+        return []
+
+    locations = []
+    for ref in sorted(references):
+        fp, path = footprints[ref]
+        # A multi-unit footprint may link any one of its root-sheet symbols.
+        if (path not in units[ref].values() or paths[path.casefold()] != 1
+                or 'board_only' in sexpr.one(fp, 'attr', [])
+                or (sexpr.one(fp, 'sheetfile') is not None and flat._single(fp, 'sheetfile') != sheet_name)):
+            return []
+        uid = _owned_uuid(fp, board_ids)
+        board_lib, sheet_lib = flat._atom(fp[1], 'footprint'), assignments[ref]
+        if any(not name.isprintable() or '${' in name or name.count(':') != 1
+               or not all(name.split(':')) for name in (board_lib, sheet_lib)):
+            return []
+        label = reason if board_lib == sheet_lib else f'PCB footprint {board_lib}\nSchematic footprint {sheet_lib}'
+        pose = fabrication_readback._position(fp, angle=True)
+        points = [pose[:2]]
+        for pad in sexpr.children(fp, 'pad'):
+            center = fabrication_readback._position(pad, angle=True)[:2]
+            points.append(fabrication_readback._world(center, pose))
+        xs, ys = zip(*points)
+        bounds = [min(xs), min(ys), max(xs), max(ys)]
+        if len(label) > 384 or any(abs(v) > 900_000_000 for v in bounds):
+            return []
+        locations.append(dict(label=label, bounds_nm=bounds, component=dict(reference=ref, footprint=uid)))
+    return locations
+
+
+def refusal_locations(error, captured, sheet_bytes, sheet_name):
+    """Frame only a complete set of named, uniquely linked PCB components from a source-library refusal."""
+    if isinstance(error, (project_symbols.ProjectSymbolRefusal, project_footprints.MissingProjectFootprint)):
+        refs = set(error.references)
+    elif isinstance(error, pcb.UnresolvedExternalSymbols) and all(row['references'] for row in error.findings):
+        refs = {ref for row in error.findings for ref in row['references']}
+    else:
+        return []
+    if (not refs or any(not project_symbols._REF.fullmatch(ref) or ref.startswith('#') for ref in refs)
+            or any(type(raw) is not bytes or not 0 < len(raw) <= MEMBER_LIMIT for raw in (captured, sheet_bytes))):
+        return []
+    try:
+        return _component_locations(captured, sheet_bytes, sheet_name, refs, str(error))
+    except (ValueError, TypeError, IndexError, ArithmeticError, RecursionError):
+        # The original refusal remains visible when its optional canvas location is unavailable.
+        return []
 
 
 def check_project_footprint_findings(result):
@@ -300,6 +407,12 @@ def review(job, support, board_name, captured, raw, request, cli, current):
     except (OSError, ValueError) as error:
         check()
         files = {}
+        locations = []
+        sheet_name = Path(board_name).with_suffix('.kicad_sch').name
+        sheet_bytes = support.get(sheet_name)
+        if (type(sheet_bytes) is bytes and type(context['saved_sha256']) is dict
+                and context['saved_sha256'].get(sheet_name) == pcb._digest(sheet_bytes)):
+            locations = refusal_locations(error, captured, sheet_bytes, sheet_name)
         if isinstance(error, project_footprints.MissingProjectFootprint):
             parts = ', '.join(error.references)
             who = 'The footprint for ' + error.references[0] if parts else 'An assigned footprint'
@@ -333,7 +446,7 @@ def review(job, support, board_name, captured, raw, request, cli, current):
         if set(os.listdir(reviewed)) != set(members):
             raise ValueError('An unexpected file appeared in the review.')
     receipt = dict(schema=SCHEMA, can_save=bool(members), members=members, summary=summary,
-                   locations=locations if members else [],
+                   locations=locations,
                    details='\n\n'.join(details), request_sha256=pcb._digest(raw), snapshot_sha256=pcb._digest(captured))
     encoded = _json(receipt)
     if len(encoded) > pcb.REPORT_LIMIT:

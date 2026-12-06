@@ -46,11 +46,14 @@ def sheet_parts(raw, document):
     return instances, parts, set()
 
 
-def observations(netlist, staged_sheet, parts, instances):
+def observations(netlist, staged_sheet, parts, instances, *, project_symbol_table=None):
     """Use the shared stock-source, UUID, unit, pin census and net membership checks first."""
     from autorouter import schematic_hierarchy as hierarchy
     tree = sx.parse(netlist.decode())
     nets, pins = hierarchy._netlist(tree, parts, instances, str(staged_sheet), '10.0.8')
+    if project_symbol_table is not None:
+        from . import project_symbols
+        project_symbols.check_native_library(tree, project_symbol_table, (p['lib_id'] for p in parts.values()))
     result = {}
     for row in sx.children(sx.one(tree, 'components'), 'comp'):
         ref = single(row, 'ref')
@@ -92,7 +95,8 @@ def read_parts(folder, project_files, board_name, cli, current, *, source_erc=No
             raise ValueError('The source project or its power symbols changed during footprint review.')
 
     def read(path, report, read_erc=None):
-        result = observations(report, path, parts, instances)
+        table = fabrication_footprints[1].get('sym-lib-table') if fabrication_footprints else None
+        result = observations(report, path, parts, instances, project_symbol_table=table)
         if read_erc is not None:
             root_id = single(sx.parse(raw.decode()), 'uuid')
             erc = sch.field.read_erc(path, read_erc(), '/' + root_id)

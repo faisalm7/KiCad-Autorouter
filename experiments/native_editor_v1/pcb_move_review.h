@@ -1648,10 +1648,12 @@ private:
         {
             const auto result = CurrentFabrication( turn, m_fabricationHash, m_ticket );
             const auto& list = result.at( "locations" );
-            if( !m_focusFinding || !list.is_array() || list.empty() || !result.value( "can_save", false ) )
+            const bool ready = result.at( "can_save" ).get<bool>();
+            if( !m_focusFinding || !list.is_array() || list.empty() )
                 throw std::runtime_error( "This review has no PCB positions to show." );
             const size_t index = m_findingIndex % list.size();
             const auto& finding = list.at( index );
+            const auto reference = ready ? wxString() : RefusedComponent( finding );
             const auto& coordinates = finding.at( "bounds_nm" );
             if( !coordinates.is_array() || coordinates.size() != 4 )
                 throw std::runtime_error( "The reported position is unavailable." );
@@ -1667,12 +1669,18 @@ private:
                 throw std::runtime_error( "Copperpath could not frame this finding on the current board." );
             m_findingIndex = ( index + 1 ) % list.size();
             m_displayedFinding = index;
-            unsigned actions = CONVERSATION_VIEW::SAVE_OUTPUTS | CONVERSATION_VIEW::DISCARD | CONVERSATION_VIEW::LOCATE_FINDING;
-            if( m_selectFindingReference && finding.contains( "reference_text" ) )
+            unsigned actions = CONVERSATION_VIEW::LOCATE_FINDING;
+            if( ready )
+                actions |= CONVERSATION_VIEW::SAVE_OUTPUTS | CONVERSATION_VIEW::DISCARD;
+            if( ready && m_selectFindingReference && finding.contains( "reference_text" ) )
                 actions |= CONVERSATION_VIEW::SELECT_FINDING_REFERENCE;
-            wxString heading = wxString::Format( wxS( "PCB finding %zu of %zu" ), index + 1, list.size() );
+            const auto heading = ready ? wxString::Format( wxS( "PCB finding %zu of %zu" ), index + 1, list.size() ) :
+                    reference + wxString::Format( wxS( " on board · %zu of %zu" ), index + 1, list.size() );
             m_thread->Reply( turn, heading, wxString::FromUTF8( finding.at( "label" ).get<std::string>() ), m_details, actions );
-            m_thread->SetActionTip( turn, CONVERSATION_VIEW::LOCATE_FINDING, wxS( "Frame the next recorded PCB finding" ) );
+            if( ready )
+                m_thread->SetActionTip( turn, CONVERSATION_VIEW::LOCATE_FINDING, wxS( "Frame the next recorded PCB finding" ) );
+            else
+                m_thread->SetFindingTarget( turn, RefusedComponent( list.at( m_findingIndex ) ) );
             if( actions & CONVERSATION_VIEW::SELECT_FINDING_REFERENCE )
                 m_thread->SetActionTip( turn, CONVERSATION_VIEW::SELECT_FINDING_REFERENCE,
                         wxS( "Select this marking on the canvas to inspect its KiCad properties" ) );
@@ -1712,6 +1720,19 @@ private:
         UpdateComposer();
     }
 
+    static wxString RefusedComponent( const nlohmann::json& finding )
+    {
+        const auto& component = finding.at( "component" );
+        const auto ref = component.at( "reference" ).get<std::string>();
+        const auto uuid = component.at( "footprint" ).get<std::string>();
+        if( finding.size() != 3 || !finding.contains( "bounds_nm" ) || !finding.at( "label" ).is_string()
+            || !component.is_object() || component.size() != 2 || ref.empty() || ref.size() > 64
+            || ref.find_first_not_of( "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.+-" ) != ref.npos
+            || uuid.size() != 36 || !KIID::SniffTest( wxString::FromUTF8( uuid ) ) || uuid == niluuid.AsStdString() )
+            throw std::runtime_error( "The review could not identify a unique physical component on this board." );
+        return wxString::FromUTF8( ref );
+    }
+
     void SaveFabrication( CONVERSATION_VIEW::ID turn )
     {
         using namespace PROJECT_COPY;
@@ -1726,7 +1747,11 @@ private:
             try
             {
                 if( !alive ) throw std::runtime_error( "The fabrication review expired. Choose Outputs again." );
-                return CurrentFabrication( turn, hash, ticket );
+                auto result = CurrentFabrication( turn, hash, ticket );
+                Require( result.value( "can_save", false ) && result.at( "members" ).is_object()
+                         && !result.at( "members" ).empty() && result.at( "members" ).size() <= 64,
+                         "The checked fabrication files are unavailable. Review the board again." );
+                return result;
             }
             catch( const CAPTURE_REFUSAL& )
             {
@@ -1753,8 +1778,6 @@ private:
                      && !Within( parent, source.parent_path() ) && !Within( parent, job.parent_path().parent_path().parent_path().parent_path() ),
                      "Choose another folder outside the project and Copperpath’s private working folders." );
             const auto& members = receipt.at( "members" );
-            Require( receipt.value( "can_save", false ) && members.is_object() && !members.empty() && members.size() <= 64,
-                     "The checked fabrication files are unavailable. Review the board again." );
             const auto folder = job / "reviewed-files";
             Require( fs::canonical( folder ) == folder, "The reviewed file location changed." );
             FD dir( open( folder.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC ) );
@@ -2400,15 +2423,21 @@ private:
                 const bool ready = value.at( "can_save" ).get<bool>();
                 if( ready != !value.at( "members" ).empty() ) throw std::runtime_error( "Incomplete file review" );
                 m_details = wxString::FromUTF8( value.at( "details" ).get<std::string>() );
-                m_fabricationHash = ready ? worker.substr( 8 ) : std::string();
+                const auto& locations = value.at( "locations" );
+                if( !locations.is_array() ) throw std::runtime_error( "Invalid finding locations." );
+                if( !ready )
+                    for( const auto& location : locations ) RefusedComponent( location );
+                const auto locate = m_focusFinding && !locations.empty() ? CONVERSATION_VIEW::LOCATE_FINDING : 0u;
+                m_fabricationHash = ready || locate ? worker.substr( 8 ) : std::string();
                 m_findingIndex = 0;
                 m_displayedFinding.reset();
-                m_planVisible = ready;
-                const auto locate = ready && m_focusFinding && value.at( "locations" ).is_array()
-                                    && !value.at( "locations" ).empty() ? CONVERSATION_VIEW::LOCATE_FINDING : 0u;
+                m_planVisible = ready || locate;
                 m_thread->Reply( m_turn, ready ? wxS( "Fabrication files for review" ) : wxS( "Resolve before export" ),
                         wxString::FromUTF8( value.at( "summary" ).get<std::string>() ), m_details,
-                        ready ? CONVERSATION_VIEW::SAVE_OUTPUTS | CONVERSATION_VIEW::DISCARD | locate : CONVERSATION_VIEW::REVISE );
+                        ready ? CONVERSATION_VIEW::SAVE_OUTPUTS | CONVERSATION_VIEW::DISCARD | locate
+                              : ( locate ? locate : CONVERSATION_VIEW::REVISE ) );
+                if( !ready && locate )
+                    m_thread->SetFindingTarget( m_turn, RefusedComponent( locations.front() ) );
                 UpdateComposer();
                 return;
             }

@@ -2,11 +2,15 @@
 from __future__ import annotations
 
 import json
+from hashlib import sha256
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+from uuid import UUID
 
-from experiments.native_editor_v1 import fabrication, fabrication_readback as readback
+from experiments.native_editor_v1 import fabrication, fabrication_readback as readback, project_symbols
+from tests import test_native_project_symbols as symbol_fixture
 
 
 GUID = "72657669-6577-42e6-9b69-6361645f7063"
@@ -102,6 +106,86 @@ def artwork(layer, body):
             header += [f"%TA.AperFunction,{role}*%", f"%ADD{definition}*%", "%TD*%"]
     header.append("G04 APERTURE END LIST*")
     return "\n".join([*header, *body, "M02*", ""])
+
+
+class RefusedComponentLocations(unittest.TestCase):
+    def setUp(self):
+        chips = ('GateA', 'GateB')
+        self.source = symbol_fixture.library(*(symbol_fixture.definition(chip, units=(1, 2)) for chip in chips))
+        drawings = [symbol_fixture.definition(chip, embedded='Device:' + chip, units=(1, 2)) for chip in chips]
+        symbols, footprints = [], []
+        for index, ref in enumerate(('U1', 'U2')):
+            for unit, chip in enumerate(chips, 1):
+                symbols.append(symbol_fixture.placed(ref, 'Device:' + chip, unit=unit, uid=2*index + unit))
+            # Like Sonde, the physical footprint links the second unit.
+            linked = UUID(int=2*index + 2)
+            library = 'Board:Package' if index == 0 else 'Local:Header'
+            footprints.append(f'(footprint "{library}" (uuid "{UUID(int=11+index)}") (path "/{linked}") '
+                              f'(at {10+8*index} 20 {90 if index == 0 else 0}) (property "Reference" "{ref}") '
+                              '(sheetfile "Demo.kicad_sch") (pad "1" smd rect (at 0 0)) (pad "2" smd rect (at 6 2)))')
+        self.board = ('(kicad_pcb ' + ' '.join(footprints) + ')').encode()
+        self.sheet = symbol_fixture.sheet(symbols, drawings)
+
+    def refusal(self, raw=None):
+        with self.assertRaises(project_symbols.ProjectSymbolRefusal) as held:
+            project_symbols.verify(self.sheet, symbol_fixture.TABLE, self.source if raw is None else raw)
+        return held.exception
+
+    def locate(self, error, board=None, sheet=None):
+        return fabrication.refusal_locations(error, self.board if board is None else board,
+                                            self.sheet if sheet is None else sheet, 'Demo.kicad_sch')
+
+    def test_multiunit_components_use_their_own_pad_span_and_actual_board_and_sheet_assignments(self):
+        error = self.refusal()
+        self.assertIsInstance(error, project_symbols.MultiUnitProjectSymbols)
+        self.assertEqual(error.references, ('U1', 'U2'))
+        self.assertEqual(self.locate(error), [
+            dict(label='PCB footprint Board:Package\nSchematic footprint Local:Header',
+                 bounds_nm=[10000000, 14000000, 12000000, 20000000],
+                 component=dict(reference='U1', footprint=str(UUID(int=11)))),
+            dict(label=error.summary, bounds_nm=[18000000, 20000000, 24000000, 22000000],
+                 component=dict(reference='U2', footprint=str(UUID(int=12))))])
+        changed = self.refusal(self.source.replace(b'pin passive', b'pin input', 1))
+        self.assertEqual(changed.references, ('U1',))
+        self.assertEqual([row['component']['reference'] for row in self.locate(changed)], ['U1'])
+
+    def test_untyped_ambiguous_or_unlinked_source_never_frames_another_component(self):
+        error = self.refusal()
+        self.assertEqual(self.locate(ValueError(error.summary)), [])
+        self.assertEqual(self.locate(project_symbols.ProjectSymbolRefusal(error.summary)), [])
+        duplicate = f'(gr_text "Other" (uuid "{str(UUID(int=11)).upper()}"))'.encode()
+        self.assertEqual(self.locate(error, board=self.board[:-1] + duplicate + b')'), [])
+        for old, new in ((str(UUID(int=11)), str(UUID(int=12))), ('"U2"', '"u1"'),
+                         ('/' + str(UUID(int=4)), '/' + str(UUID(int=1))),
+                         ('Demo.kicad_sch', 'Other.kicad_sch'), ('(at 18 20 0)', '(at 901 20 0)')):
+            with self.subTest(old=old):
+                self.assertEqual(self.locate(error, board=self.board.replace(old.encode(), new.encode())), [])
+        for old, new in ((b'(project "Demo"', b'(project "Other"'), (b'(reference "U2")', b'(reference "U1")'),
+                         (b'"Footprint" "Local:Header"', b'"Footprint" "Other:Part"')):
+            with self.subTest(old=old):
+                self.assertEqual(self.locate(error, sheet=self.sheet.replace(old, new, 1)), [])
+
+    def test_refused_receipt_preserves_summary_and_empty_members_and_binds_the_saved_sheet(self):
+        error = self.refusal()
+        support = {'Demo.kicad_sch': self.sheet, 'Demo.kicad_pro': b'{}'}
+        for bound in (True, False):
+            with self.subTest(bound=bound), tempfile.TemporaryDirectory() as directory:
+                job = Path(directory)
+                context = dict(document='Demo.kicad_pcb', operation=fabrication.native_action.PCB_FABRICATION_REVIEW,
+                               instance='one editor', sheet=None, selection=[], revision_sha256=sha256(self.board).hexdigest(),
+                               saved_sha256={'Demo.kicad_sch': sha256(self.sheet if bound else b'older sheet').hexdigest()})
+                req = dict(request=fabrication.native_action.FABRICATION_REVIEW_COMMAND, context=context)
+                raw = json.dumps(req).encode()
+                with patch.object(fabrication.pcb, 'observe_pcb_reports', side_effect=error):
+                    digest = fabrication.review(job, support, 'Demo.kicad_pcb', self.board, raw, req, None, lambda: True)
+                result = (job/'checked-result.json').read_bytes()
+                self.assertEqual(sha256(result).hexdigest(), digest)
+                receipt = json.loads(result)
+                self.assertFalse(receipt['can_save'])
+                self.assertEqual(receipt['members'], {})
+                self.assertEqual(receipt['summary'], error.summary)
+                self.assertEqual(receipt['locations'], self.locate(error) if bound else [])
+                self.assertFalse((job/'reviewed-files').exists())
 
 
 class ManufacturingReadback(unittest.TestCase):

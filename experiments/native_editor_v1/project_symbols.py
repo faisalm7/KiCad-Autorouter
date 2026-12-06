@@ -26,9 +26,10 @@ _PROPERTIES = {'Reference', 'Value', 'Footprint', 'Datasheet', 'Description', 'k
 
 
 class ProjectSymbolRefusal(native_action.SelectionRefusal):
-    def __init__(self, summary, details=None):
+    def __init__(self, summary, details=None, *, references=()):
         self.summary = summary
         self.details = details or summary
+        self.references = tuple(sorted(set(references)))
         super().__init__(summary)
 
 
@@ -195,18 +196,22 @@ def _verify(sheet_bytes, table_bytes, source_bytes):
     sheet = _tree(sheet_bytes, 'kicad_sch', FILE_LIMIT)
     placed, unit_counts = _placed(sheet, nick, filename)
     first = _where(*placed[0][:3]) if placed else f'Project library {nick}'
+    first_ref = (placed[0][0],) if placed else ()
     if source_bytes is None:
-        raise ProjectSymbolRefusal(f'{first} needs the missing project symbol file {filename}. Restore it and reopen the PCB.')
+        raise ProjectSymbolRefusal(f'{first} needs the missing project symbol file {filename}. Restore it and reopen the PCB.',
+                                   references=first_ref)
     try:
         lib = _tree(source_bytes, 'kicad_symbol_lib', FILE_LIMIT)
     except ProjectSymbolRefusal as error:
-        raise ProjectSymbolRefusal(f'{first} cannot read the native project symbol file {filename}.') from error
+        raise ProjectSymbolRefusal(f'{first} cannot read the native project symbol file {filename}.',
+                                   references=first_ref) from error
     version = flat._single(lib, 'version')
     if not re.fullmatch(r'20[0-9]{6}', version) or not '20200101' <= version <= '20251024':
-        raise ProjectSymbolRefusal(f'{first} needs a supported native symbol format in {filename}.')
+        raise ProjectSymbolRefusal(f'{first} needs a supported native symbol format in {filename}.', references=first_ref)
     for row in lib[1:]:
         if not isinstance(row, list) or not row or row[0] not in ('version', 'generator', 'generator_version', 'symbol'):
-            raise ProjectSymbolRefusal(f'{first} has unsupported external or library-level data in {filename}.')
+            raise ProjectSymbolRefusal(f'{first} has unsupported external or library-level data in {filename}.',
+                                       references=first_ref)
     for key in ('generator', 'generator_version'):
         if sx.children(lib, key):
             flat._single(lib, key)
@@ -218,7 +223,7 @@ def _verify(sheet_bytes, table_bytes, source_bytes):
     source = _declarations(sx.children(lib, 'symbol'), filename, by_part)
     embedded = _declarations(sx.children(sx.one(sheet, 'lib_symbols', []), 'symbol'), 'the saved schematic', by_key)
     if not source:
-        raise ProjectSymbolRefusal(f'{first} has no declared symbols in {filename}.')
+        raise ProjectSymbolRefusal(f'{first} has no declared symbols in {filename}.', references=first_ref)
     # The worker stages the entire single library. Unused declarations must also be self-contained.
     sources = {part: _body(node, part, by_part.get(part.casefold(), nick + ':' + part) + ' in ' + filename)
                for part, node in source.items()}
@@ -226,18 +231,20 @@ def _verify(sheet_bytes, table_bytes, source_bytes):
     for ref, unit, identifier, part, key in placed:
         who = _where(ref, unit, identifier)
         if part not in source:
-            raise ProjectSymbolRefusal(f'{who} is missing from {filename}. Check the original symbol assignment.')
+            raise ProjectSymbolRefusal(f'{who} is missing from {filename}. Check the original symbol assignment.',
+                                       references=(ref,))
         if key not in embedded or (key in source and key != part):
-            raise ProjectSymbolRefusal(f'{who} has a missing or conflicting embedded key {key} for {filename}.')
+            raise ProjectSymbolRefusal(f'{who} has a missing or conflicting embedded key {key} for {filename}.',
+                                       references=(ref,))
         body, available, power_or_hidden = sources[part]
         if (part, key) not in checked:
             snapshot, _, _ = _body(embedded[key], key.rsplit(':', 1)[-1], who + ' on the saved sheet')
             if snapshot != body:
                 raise ProjectSymbolRefusal(f'{who} differs between {filename} and its embedded definition ({key}). '
-                                           'Review the original assignment in KiCad.')
+                                           'Review the original assignment in KiCad.', references=(ref,))
             checked.add((part, key))
         if unit not in available:
-            raise ProjectSymbolRefusal(f'{who} is absent from the matched drawing units in {filename}.')
+            raise ProjectSymbolRefusal(f'{who} is absent from the matched drawing units in {filename}.', references=(ref,))
         assigned[identifier] = filename
         if available != {1} or unit_counts[ref] > 1:
             multi[ref].append((unit, identifier))
@@ -253,7 +260,7 @@ def _verify(sheet_bytes, table_bytes, source_bytes):
                    f'The project symbol definitions match {filename}.')
         details = (f'{len(assigned)} project symbol IDs matched the embedded definitions across {len(placed)} placements. '
                    'PCB terminal mapping and the multi-unit BOM require a separate check.\n' + '\n'.join(rows + [power_detail]))
-        raise MultiUnitProjectSymbols(summary, details[:8000])
+        raise MultiUnitProjectSymbols(summary, details[:8000], references=names)
     if powers:
         raise ProjectSymbolRefusal(f'{powers[0]} in {filename} requires separate power-symbol or hidden-pin verification.',
                                    power_detail[:8000])
@@ -269,3 +276,23 @@ def verify(sheet_bytes, table_bytes, source_bytes_or_None):
     except (ValueError, TypeError, IndexError) as error:
         raise ProjectSymbolRefusal('The local symbol input has an ambiguous declaration or root-sheet binding. '
                                    'Review its library assignments in KiCad.') from error
+
+
+def check_native_library(netlist, table_bytes, placed_ids):
+    """Confirm the original project-library assignment in KiCad's exported library inventory."""
+    nickname, filename = _table(table_bytes)
+    used = any(identifier.partition(':')[0] == nickname for identifier in placed_ids)
+    try:
+        section = sx.one(netlist, 'libraries')
+        if not section or len(section) != 1 + len(sx.children(section, 'library')):
+            raise ValueError('Expected an explicit library inventory.')
+        matches = []
+        for row in sx.children(section, 'library'):
+            name = flat._single(row, 'logical')
+            if name.casefold() == nickname.casefold():
+                matches.append((name, flat._single(row, 'uri')))
+    except (TypeError, ValueError, IndexError) as error:
+        raise ProjectSymbolRefusal('KiCad returned an incomplete source-library record for the schematic.') from error
+    if matches != ([(nickname, _ROOT + filename)] if used else []):
+        raise ProjectSymbolRefusal(f'KiCad’s exported schematic does not confirm {nickname} in {filename}. '
+                                   'Review the project symbol table before exporting.')
