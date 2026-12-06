@@ -1,0 +1,195 @@
+{
+  "task": "Resolve the reported clearance of D1’s front reference on an owned two-layer exercise using ordinary native KiCad Properties and deliver a newly reviewed separate project and manufacturing files.",
+  "source_build": "aa564be4096e3d2524dbfd4def44dfe027f8d290",
+  "edition": "aae3c9da26c758bb6d4ecbda1e0893a52809de72e4c752bf4a46bdea05006a2b",
+  "scope": "One manual reference edit on the routed 008 practice board. The owner’s product dimensions, automatic placement policy and original reports were not changed.",
+  "selection": {
+    "part": "D1",
+    "field_uuid": "af5e4d4a-841c-4727-ac7a-2e86212062b5",
+    "source_center_nm": [
+      30505000,
+      24570000
+    ],
+    "saved_center_nm": [
+      34505000,
+      24570000
+    ],
+    "undo_scope": "Earlier native route Undo/Redo remains separately recorded. A manual PCB text Undo was not exercised here."
+  },
+  "engineering": {
+    "original_project_sha256": {
+      "IndicatorPractice.kicad_pcb": "ecc915a658c27f8c37f6a41a0a8a10fb03d843c5f9f53bfc3e5f1d6e583b924f",
+      "IndicatorPractice.kicad_pro": "2bac22ac6983c3037d41c23686882bd5f13a906f5a58bc088a7ba044f543b4dc",
+      "IndicatorPractice.kicad_sch": "db457c610a89bdeb9e1db40da5a2437d4b39d6700552c6b25d97365ea742336d"
+    },
+    "editable_sha256": {
+      "IndicatorPractice.kicad_pcb": "d48f441ebf5160a29f87d7b4e5761922d06f114d3feb62abf72d899b53ddea08",
+      "IndicatorPractice.kicad_pro": "2bac22ac6983c3037d41c23686882bd5f13a906f5a58bc088a7ba044f543b4dc",
+      "IndicatorPractice.kicad_sch": "db457c610a89bdeb9e1db40da5a2437d4b39d6700552c6b25d97365ea742336d"
+    },
+    "source_receipt_sha256": "7ca6596ab2942522df7a0694388575fa6717de99475a8775efa10778f67588e6",
+    "corrected_receipt_sha256": "906968a28c9f6b981424d95ac78b2299416021091c6b3328da986be1a9724ed1",
+    "source_findings": [
+      {
+        "description": "Silkscreen clearance",
+        "items": [
+          {
+            "description": "Reference field of D1",
+            "pos": {
+              "x": 30.505,
+              "y": 24.57
+            },
+            "uuid": "af5e4d4a-841c-4727-ac7a-2e86212062b5"
+          },
+          {
+            "description": "Segment of R1 on F.Silkscreen",
+            "pos": {
+              "x": 30.267742,
+              "y": 24.5225
+            },
+            "uuid": "be97f7ec-62c7-40b5-9763-7e0ce93000be"
+          }
+        ],
+        "severity": "warning",
+        "type": "silk_overlap"
+      },
+      {
+        "description": "Silkscreen clipped by solder mask",
+        "items": [
+          {
+            "description": "Reference field of D1",
+            "pos": {
+              "x": 30.505,
+              "y": 24.57
+            },
+            "uuid": "af5e4d4a-841c-4727-ac7a-2e86212062b5"
+          },
+          {
+            "description": "Pad 1 [/VIN+] of R1 on F.Cu",
+            "pos": {
+              "x": 29.68,
+              "y": 24.0
+            },
+            "uuid": "520802a9-eab2-4e68-84bc-608cdc32f580"
+          }
+        ],
+        "severity": "warning",
+        "type": "silk_over_copper"
+      },
+      {
+        "description": "Silkscreen clipped by solder mask",
+        "items": [
+          {
+            "description": "Reference field of D1",
+            "pos": {
+              "x": 30.505,
+              "y": 24.57
+            },
+            "uuid": "af5e4d4a-841c-4727-ac7a-2e86212062b5"
+          },
+          {
+            "description": "Pad 2 [/LED_A] of R1 on F.Cu",
+            "pos": {
+              "x": 31.33,
+              "y": 24.0
+            },
+            "uuid": "d3995ed7-7494-4834-950d-e6ce8cc42e7c"
+          }
+        ],
+        "severity": "warning",
+        "type": "silk_over_copper"
+      }
+    ],
+    "corrected_findings": [],
+    "open_connections": 0,
+    "parity_findings": 0,
+    "erc_findings": 0,
+    "ignored_erc_checks": [
+      "single_global_label",
+      "four_way_junction",
+      "simulation_model_issue",
+      "footprint_filter"
+    ],
+    "ignored_pcb_checks": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "protected_native_objects_equal": true,
+    "pad_count": 6,
+    "title": "Copperpath live routing exercise",
+    "unchanged_front_track_uuids": [
+      "2d181ba2-ae03-5df1-bd35-149127067d2b",
+      "596831b3-92fd-546d-9891-1ccfd4a98102",
+      "628f8426-d8dc-51f1-9f88-feea72ec85a1",
+      "a8e64e99-fa46-59ab-9a30-15cd94359543",
+      "c7bbc94b-4cc2-5f9d-89d2-290d2adf44e4",
+      "d37d8e63-9097-56c0-8198-59f3e0b62b36",
+      "e4005e9e-7a91-512e-8e80-e969a3670b4f"
+    ]
+  },
+  "deposited_artwork": {
+    "reference_strokes_translated": 17,
+    "other_front_legend_strokes_unchanged": 37,
+    "other_gerber_drawings_unchanged": [
+      "BOM.csv",
+      "IndicatorPractice-B_Cu.gbr",
+      "IndicatorPractice-B_Mask.gbr",
+      "IndicatorPractice-B_Paste.gbr",
+      "IndicatorPractice-B_Silkscreen.gbr",
+      "IndicatorPractice-Edge_Cuts.gbr",
+      "IndicatorPractice-F_Cu.gbr",
+      "IndicatorPractice-F_Mask.gbr",
+      "IndicatorPractice-F_Paste.gbr",
+      "IndicatorPractice-NPTH.drl",
+      "IndicatorPractice-PTH.drl",
+      "IndicatorPractice-job.gbrjob"
+    ],
+    "field_stroke_width_nm": 150000,
+    "files_saved": 17,
+    "bom_and_drilling_preserved": true,
+    "error_control": "An in-memory 100 nm endpoint change was detected."
+  },
+  "ordinary_path": [
+    "Open the owned routed board",
+    "Outputs…",
+    "Show finding on board",
+    "Select the D1 marking",
+    "Press E",
+    "Set Offset X to 4 mm",
+    "Confirm native Properties",
+    "File → Save a Copy… and choose the editable-project destination",
+    "Return to the board",
+    "Outputs…",
+    "Save reviewed files… and choose the separate output folder"
+  ],
+  "elapsed_seconds": {
+    "from_launch_to_saved_files": 226.242,
+    "source_review": 7.004,
+    "corrected_review": 7.663,
+    "last_destination_interaction": 132.34
+  },
+  "operator": "Software representing operator intent, including time checking the selected native dialog, a missed automated shortcut and recovery in the already-open folder picker. The design needed one manual marking correction and no manual trace or placement changes. No human usability timing.",
+  "comparison": {
+    "method": "Three original deterministic constrained-placement alternatives, same fixed connector, region, rotations, clearance and original source. Values were reproduced from preserved engineering data. No candidate was edited or requalified in KiCad.",
+    "proxy_wirelength_mm": [
+      13.975,
+      14.89,
+      14.965
+    ],
+    "predicted_silkscreen_contacts": [
+      3,
+      2,
+      2
+    ],
+    "native_drc_counts": [
+      3,
+      null,
+      null
+    ],
+    "model_cost_usd": 0,
+    "equal_best_alternative": false,
+    "decision": "Defer selection by a strict wirelength tie-break. Neither alternative ties the checked winner or is predicted to clear both copper apertures. The individual D1 silkscreen marking can instead be addressed directly without relayout."
+  },
+  "inference_attempts": 0,
+  "new_spending_usd": 0
+}

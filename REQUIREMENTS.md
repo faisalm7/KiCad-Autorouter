@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Correct a marking without disturbing the routed design.** The owned indicator cleared all three reported marking warnings through one ordinary KiCad Properties edit. Independent readback matched all component identities, pads, tracks, holes, other legend strokes and the original schematic. Silkscreen readability on a manufactured board and real engineer cleanup time still require independent review. [Saved board and drawings](evidence/native-silkscreen-correction-001.json)
+
 **Use the applied PCB for manufacturing review.** The installed fixed-footprint indicator held its unrelated page-title change through routing, Undo and Redo. Both the saved editable board and its separately approved manufacturing files matched the applied copper. The untouched source still had three opens. Undo revoked the earlier manufacturing approval before any destination chooser or publication. [Same-editor acceptance](evidence/native-route-to-fabrication-001.json)
 
 **Bind conversation and visible actions to the project’s supported operations.** The normal app handled a project-library manufacturing request locally, held an editing request and kept the schematic and stock-board controls available in their own contexts. A library change withdrew the old export and showed the recovery action. A real optical-sensor design named both affected symbols before plotting. The associated original symbol libraries are still required to qualify that design. [Installed scope and recovery](evidence/native-project-library-workspace-001.json)

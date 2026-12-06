@@ -22,7 +22,9 @@ The corrected normal app now frames the reported warning directly on the PCB. Th
 
 **Same-editor handoff completed.** On the owned fixed-footprint practice board, seven approved tracks closed all three gaps. The same native PCB window saved both the editable project and the checked manufacturing files. Undo revoked export and restored three opens. Redo restored the routed board including the operator’s unrelated page title. [Installed workflow](evidence/native-route-to-fabrication-001.json)
 
-**Current placement question.** The routed indicator retains three silkscreen warnings involving D1’s reference and R1. Inspect the three existing alternatives under the previously declared mechanical constraints. Determine whether the placement search already offers an equally ranked layout with clearer markings. Preserve every prior result. A new default would need direct evidence from the shipped geometry and fresh KiCad checks. Ordinary project symbol libraries, broader routing and independent installation remain on the roadmap.
+The three tested placement choices had distinct estimated wiring lengths. An equal-cost tie-break cannot improve the chosen layout. The operator instead moved D1’s printed reference in native KiCad Properties. All three warnings cleared while the seven tracks and all other markings stayed in place. [Marking correction and independent artwork readback](evidence/native-silkscreen-correction-001.json)
+
+**Current work.** Make a reported front-silkscreen reference directly selectable in the PCB pane. Require the current checked finding, a unique matching reference and its actual parent footprint. Keep framing a finding available independently. Qualify the normal selection, native Properties and stale-review refusal in the installed application. Then advance limited project symbol-library support for ordinary PCB intake. Broader routing and independent installation remain open.
 
 ## Native Auto-place, Auto-route and conversation
 
