@@ -30,14 +30,16 @@ BOARD = """(kicad_pcb
   (segment (start 10 20) (end 15 16) (width .1) (layer "F.Cu"))
   (footprint "Lib:Header" (layer "B.Cu") (at 10 20 90)
     (property "Reference" "J1") (property "Value" "Header, 2")
-    (pad "1" thru_hole circle (at 1 2) (size 1.4 1.4) (drill 0.8 (offset .1 0)) (layers "*.Cu" "*.Mask"))
-    (pad "2" thru_hole oval (at -2 0 90) (size 2 4) (drill oval 1 3) (layers "*.Cu" "*.Mask"))
+    (pad "1" thru_hole circle (at 1 2) (size 1.4 1.4) (drill 0.8 (offset .1 0)) (layers "*.Cu" "*.Mask") (net "A") (pinfunction "Pin1"))
+    (pad "2" thru_hole oval (at -2 0 90) (size 2 4) (drill oval 1 3) (layers "*.Cu" "*.Mask") (net "B"))
     (pad "" np_thru_hole circle (at 0 0) (size 1.5 1.5) (drill 1.5) (layers "*.Cu" "*.Mask"))
     (pad "" np_thru_hole oval (at 0 3) (size 1 3) (drill oval 1 3) (layers "*.Cu" "*.Mask")))
   (footprint "Lib:R" (layer "F.Cu") (at 1 2) (attr smd dnp)
-    (property "Reference" "R1") (property "Value" "4k7"))
+    (property "Reference" "R1") (property "Value" "4k7")
+    (pad "1" smd rect (at 1 0) (size .9 .6) (layers "F.Cu" "F.Mask" "F.Paste") (net "F,G%")))
   (footprint "Lib:H" (layer "F.Cu") (at 5 2) (attr exclude_from_bom)
-    (property "Reference" "MH1") (property "Value" "Mount"))
+    (property "Reference" "MH1") (property "Value" "Mount")
+    (pad "1" smd oval (at 0 1 90) (size .8 1.1) (layers "B.Cu" "B.Mask")))
   (footprint "Mech:Fid" (layer "F.Cu") (at 5 15) (attr board_only exclude_from_bom)
     (property "Reference" "FID1") (property "Value" "Fid")))"""
 
@@ -70,7 +72,20 @@ NPTH = drill_header("NPTH") + [
 PROFILE = ["D10*", "X0Y0D02*", "X20000000Y0D01*", "X20000000Y-30000000D01*",
            "X0Y-30000000D01*", "X0Y0D01*"]
 FLASH = ["D10*", "X10000000Y-20000000D03*"]
-TRACE = ["X10000000Y-20000000D02*", "X15000000Y-16000000D01*"]
+TRACE = ["D10*", "X10000000Y-20000000D02*", "X15000000Y-16000000D01*"]
+
+
+def copper_payload(layer):
+    outer = layer in ("F.Cu", "B.Cu")
+    pad1 = "%TO.P,J1,1,Pin1*%" if outer else "%TO.C,J1*%"
+    pad2 = ["%TO.P,J1,2*%"] if outer else []  # inner TO.C,J1 is modal
+    payload = ["D11*", pad1, "%TO.N,A*%", "X12100000Y-19000000D03*", "D12*", *pad2, "%TO.N,B*%",
+               "X10000000Y-22000000D03*", "%TD*%", "D13*", "%TO.N,*%", "X15000000Y-16000000D03*", "%TD*%"]
+    if layer == "F.Cu":
+        payload.extend(["D14*", "%TO.P,R1,1*%", r"%TO.N,F\u002CG\u0025*%", "X2000000Y-2000000D03*", "%TD*%", *TRACE])
+    elif layer == "B.Cu":
+        payload.extend(["D15*", "%TO.P,MH1,1*%", "%TO.N,N/C*%", "X5000000Y-3000000D03*", "%TD*%"])
+    return payload
 
 
 def artwork(layer, body):
@@ -79,8 +94,13 @@ def artwork(layer, body):
               "%TF.SameCoordinates,Original*%", f"%TF.FileFunction,{function}*%"]
     if layer != "Edge.Cuts":
         header.append(f"%TF.FilePolarity,{polarity}*%")
-    header += ["%FSLAX46Y46*%", "%MOMM*%", "%LPD*%", "G01*", "G04 APERTURE LIST*",
-               "%ADD10C,0.100000*%", "G04 APERTURE END LIST*"]
+    header += ["%FSLAX46Y46*%", "%MOMM*%", "%LPD*%", "G01*", "G04 APERTURE LIST*", "%ADD10C,0.100000*%"]
+    if layer.endswith(".Cu"):
+        for role, definition in [("ComponentPad", "11C,1.400000"), ("ComponentPad", "12O,4.000000X2.000000"),
+                                 ("ViaPad", "13C,0.800000"), ("SMDPad,CuDef", "14R,0.900000X0.600000"),
+                                 ("SMDPad,CuDef", "15O,1.100000X0.800000")]:
+            header += [f"%TA.AperFunction,{role}*%", f"%ADD{definition}*%", "%TD*%"]
+    header.append("G04 APERTURE END LIST*")
     return "\n".join([*header, *body, "M02*", ""])
 
 
@@ -116,8 +136,8 @@ class ManufacturingReadback(unittest.TestCase):
         for layer, (function, _, polarity) in LAYERS.items():
             path = self.plot(layer)
             payload = PROFILE if layer == "Edge.Cuts" else [] if layer == "F.SilkS" else FLASH
-            if layer == "F.Cu":
-                payload = FLASH + TRACE
+            if layer.endswith(".Cu"):
+                payload = copper_payload(layer)
             path.write_text(artwork(layer, payload))
             rows.append({"Path": path.name, "FileFunction": function, "FilePolarity": polarity})
         self.job = self.gerbers / "review-job.gbrjob"
@@ -157,6 +177,9 @@ class ManufacturingReadback(unittest.TestCase):
                          "dnp": ["R1"], "excluded_from_bom": ["MH1"], "excluded_from_board": ["DOC1"], "board_only": ["FID1"]})
         self.assertEqual(summary["gerbers"][-1]["draws"], 4)
         self.assertEqual(summary["gerbers"][0]["verified_straight_tracks"], 1)
+        self.assertEqual([g["verified_through_via_lands"] for g in summary["gerbers"]], [1] * 4 + [0] * 5)
+        self.assertEqual([(g["verified_external_pad_identities"], g["verified_inner_pad_registrations"])
+                          for g in summary["gerbers"]], [(3,0),(0,2),(0,2),(3,0)] + [(0,0)] * 5)
 
     def test_source_drill_transform_and_plating_are_independent_of_filenames(self):
         for target, before, after, reason in [
@@ -191,12 +214,83 @@ class ManufacturingReadback(unittest.TestCase):
         self.corrupt(self.plot("F.Cu"), "%MOMM*%", "%MOIN*%", "format")
         self.corrupt(self.plot("F.Cu"), "M02*", "M02*\nD10*", "unterminated")
         self.corrupt(self.plot("F.Cu"), "\nD10*", "\nD20*", "undefined aperture")
-        self.corrupt(self.plot("F.Cu"), "\n".join(FLASH[1:] + TRACE), "G01*", "no artwork")
+        self.corrupt(self.plot("F.Cu"), "\n".join(copper_payload("F.Cu")), "G01*", "no artwork")
         self.corrupt(self.plot("F.Cu"), "X15000000Y-16000000D01*", "X15000000Y-16050000D01*", "straight copper track")
         self.corrupt(self.plot("F.Cu"), "%ADD10C,0.100000", "%ADD10C,0.120000", "straight copper track")
-        self.corrupt(self.plot("In2.Cu"), "X10000000Y-20000000D03*\n", "", "no artwork")
+        self.corrupt(self.plot("In2.Cu"), "\n".join(copper_payload("In2.Cu")), "G01*", "no artwork")
         self.corrupt(self.plot("F.Mask"), "X10000000Y-20000000D03*\n", "", "no artwork")
         self.corrupt(self.board, '"In2.Cu"', '"In3.Cu"', "contiguous")
+
+    def test_external_dnp_smd_and_plated_pad_flash_are_bound_to_identity_net_center_and_aperture(self):
+        front, back = self.plot("F.Cu"), self.plot("B.Cu")
+        smd = "X2000000Y-2000000D03*"
+        plated = "X12100000Y-19000000D03*"  # Copper is offset 0.1 mm from this plated hole.
+        for target, before, after, reason in [
+            (front, smd, "X2100000Y-2000000D03*", "misregistered"),
+            (front, smd + "\n", "", "omits a captured copper pad flash"),
+            (front, smd, smd + "\n" + smd, "duplicate"),
+            (front, "%TO.P,R1,1*%", "%TO.P,R9,1*%", "misregistered"),
+            (front, "%TO.P,R1,1*%", "%TO.P,R1,2*%", "misregistered"),
+            (front, "%TO.P,R1,1*%", "%TO.C,R1*%", "unattributed"),
+            (front, r"%TO.N,F\u002CG\u0025*%", "%TO.N,B*%", "misregistered"),
+            (front, smd, "%LPC*%\n" + smd, "unattributed"),
+            (front, plated, "X12000000Y-19000000D03*", "misregistered"),
+            (back, plated + "\n", "", "omits a captured copper pad flash"),
+            (back, "%TO.P,J1,1,Pin1*%", "%TO.P,J1,1,Other*%", "misregistered"),
+            (back, "%TO.N,N/C*%", "%TO.N,*%", "misregistered"),
+            (back, "14R,0.900000X0.600000", "14C,0.900000", None),
+            (front, "14R,0.900000X0.600000", "14C,0.900000", "misregistered"),
+            (back, "15O,1.100000X0.800000", "15O,0.800000X1.100000", "misregistered"),
+            (back, "%TA.AperFunction,ComponentPad*%\n%ADD11C", "%TA.AperFunction,ViaPad*%\n%ADD11C", "unattributed"),
+        ]:
+            with self.subTest(target=target.name, before=before):
+                if reason:
+                    self.corrupt(target, before, after, reason)
+                else:
+                    # This aperture is never selected on the bottom layer.
+                    original = target.read_text()
+                    target.write_text(original.replace(before, after))
+                    try:
+                        self.verify()
+                    finally:
+                        target.write_text(original)
+
+    def test_inner_registration_and_separate_via_flashes(self):
+        inner = self.plot("In1.Cu")
+        first = "X12100000Y-19000000D03*"
+        second = "X10000000Y-22000000D03*"
+        via = "X15000000Y-16000000D03*"
+        for old, new, why in [
+            ("%TO.C,J1*%", "%TO.C,J2*%", "misregistered"),
+            ("%TO.C,J1*%", "%TO.P,J1,1*%", "unattributed"),
+            ("%TO.N,B*%", "%TO.N,A*%", "misregistered"),
+            (second, second.replace("10000000", "11000000"), "misregistered"),
+            (first + "\n", "", "omits a captured copper pad flash"),
+            (second, second + "\n" + second, "duplicate"),
+            (second + "\n%TD*%", second, "unattributed"),
+            (via, via + "\n" + via, "unregistered copper via"),
+            (via + "\n", "", "omits a through-via"),
+            ("13C,0.800000", "13C,0.600000", "land diameter"),
+            ("13C,0.800000", "13C,0.800000X0.400000", "solid circular aperture"),
+            ("%TO.N,*%", "%TO.N,B*%", "unregistered copper via"),
+        ]:
+            with self.subTest(old=old):
+                self.corrupt(inner, old, new, why)
+
+    def test_unverified_device_pads_and_clear_erasure_refuse(self):
+        for old, new, why in [
+            ('"1" smd rect', '"1" smd custom', 'unsupported copper pad'),
+            ('"1" smd rect (at', '"1" smd rect (padstack (mode custom)) (at', 'per-layer padstack'),
+            ('"1" thru_hole circle (at', '"1" thru_hole circle (remove_unused_layers yes) (at', 'connectivity-dependent'),
+            ('(via (at', '(via (remove_unused_layers yes) (at', 'connectivity-dependent via'),
+            ('(size 1.5 1.5)', '(size 1.8 1.8)', 'Unplated copper washer'),
+        ]:
+            with self.subTest(old=old):
+                self.corrupt(self.board, old, new, why)
+        smd = "X2000000Y-2000000D03*"
+        region = "G36*\nX0Y0D02*\nX1Y1D01*\nG37*"
+        self.corrupt(self.plot("F.Cu"), smd, smd + "\n" + region, "region-based device pad")
+        self.corrupt(self.plot("F.Cu"), "M02*", "%LPC*%\n" + region + "\nM02*", "clear copper")
 
     def test_straight_profile_and_cutout_must_both_match(self):
         self.corrupt(self.plot("Edge.Cuts"), "X0Y0D01*", "X100Y0D01*", "open or branched")

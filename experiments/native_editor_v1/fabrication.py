@@ -182,11 +182,21 @@ def review(job, support, board_name, captured, raw, request, cli, current):
                    f"{len(result['violations'])} PCB findings, {len(result['ignored_checks'])} PCB checks disabled. "
                    f"Schematic: {finding['summary']}.")
         locations = finding_locations(result)
+        external_pads = sum(row['verified_external_pad_identities'] for row in inventory['gerbers'])
+        inner_pads = sum(row['verified_inner_pad_registrations'] for row in inventory['gerbers'])
+        via_lands = sum(row['verified_through_via_lands'] for row in inventory['gerbers'])
         details = [f"Layers: {', '.join(row['layer'] for row in inventory['gerbers'])}.",
                    'BOM includes ' + ', '.join(inventory['bom']['references']) + '.',
+                   f'{external_pads} outside-layer pad flashes matched the board by layer, component, pad, net and center.',
                    'The Gerber job, plated and non-plated holes, component values and footprint assignments were checked.',
+                   'Review mask, paste, filled areas and pad outlines in a CAM viewer before manufacture.',
                    'Electrical performance, assembly sourcing and manufacturer-specific tolerances need engineering review.',
                    *observations]
+        if len(inventory['copper_layers']) > 2:
+            details.insert(3, f'{inner_pads} inner-layer pad locations matched by component, net and center. '
+                           'KiCad omits individual pad numbers on these layers.')
+        if via_lands:
+            details.append(f'{via_lands} through-via lands matched their layer, center, net and diameter.')
         if set(plotted) & {'Review.txt', 'DRC.json', 'ERC.json', 'Verification.json'}:
             raise ValueError('A plot filename conflicts with the verification report.')
         files = {**plotted, 'DRC.json': drc, 'ERC.json': erc_bytes, 'Verification.json': _json(diagnostics),
