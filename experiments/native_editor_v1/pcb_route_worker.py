@@ -704,10 +704,20 @@ def _reported_position(item):
     return tuple(_nm(str(item['pos'][axis])) for axis in ('x', 'y'))
 
 
+def _track_description(net, layer, start, end):
+    length = hypot(end[0] - start[0], end[1] - start[1]) / pcb.IU_PER_MM
+    return f'Track [{net}] on {layer}, length {length:.4f} mm'
+
+
 def _retained_airwire_aliases(before, layer, residual_rows, objects):
     """Bind an old track diagnostic to one actual pad reported on either side."""
     tree = pcb._tree(before)
-    reported = {item['uuid']: item for row in residual_rows for item in row['items']}
+    reported = {}
+    for row in residual_rows:
+        for item in row['items']:
+            uid = item['uuid']
+            if reported.setdefault(uid, item) != item:
+                reported[uid] = None
     pads_at = defaultdict(list)
     for fp in sexpr.children(tree, 'footprint'):
         reference = _footprint_reference(fp)
@@ -745,31 +755,36 @@ def _retained_airwire_aliases(before, layer, residual_rows, objects):
         point, pad = touched[0]
         if pad is None or contacts[point] != 1 or objects[uid].net != objects[pad['uuid']].net:
             continue
-        length = hypot(end[0] - start[0], end[1] - start[1]) / pcb.IU_PER_MM
-        description = f'Track [{objects[uid].net}] on {layer}, length {length:.4f} mm'
-        aliases[uid] = start, description, pad
+        aliases[uid] = start, _track_description(objects[uid].net, layer, start, end), pad
     return aliases
 
 
-def _pad_spellings(row, new_tracks, retained, net):
-    """Replace just one verified track with its pad, in either order of an undirected airwire."""
-    items = list(row['items'])
-    changed = [i for i, item in enumerate(items) if item['uuid'] in new_tracks or item['uuid'] in retained]
-    if len(items) != 2 or len(changed) != 1:
-        return ()
-    i = changed[0]
-    track = items[i]
-    if track['uuid'] in new_tracks:
-        segment, pad = new_tracks[track['uuid']]
-        if (not track['description'].startswith(f"Track [{net}] on {segment['layer']}, length ")
-                or _reported_position(track) != tuple(segment['start'])):
-            return ()
-    else:
-        start, description, pad = retained[track['uuid']]
-        if track['description'] != description or _reported_position(track) != start:
-            return ()
-    items[i] = pad
-    return tuple(validation._canonical(dict(row, items=order)) for order in (items, items[::-1]))
+def _airwire_spellings(rows, aliases, *, single_new=False):
+    """Count original undirected rows under their independently verified endpoint identities."""
+    def undirected(row, items):
+        return validation._canonical(dict(row, items=sorted(items, key=lambda item: item['uuid'])))
+
+    groups = defaultdict(Counter)
+    substituted = set()
+    for row in rows:
+        items = row['items']
+        if len(items) != 2 or items[0]['uuid'] == items[1]['uuid']:
+            return None
+        ends = []
+        for item in items:
+            uid = item['uuid']
+            if uid in aliases:
+                start, description, pad = aliases[uid]
+                if item['description'] != description or _reported_position(item) != start:
+                    return None
+                substituted.add(uid)
+                item = pad
+            ends.append(item)
+        if ends[0]['uuid'] == ends[1]['uuid'] or (single_new and len(substituted) > 1):
+            return None
+        original = (items[0]['uuid'], items[1]['uuid']), validation._canonical(row)
+        groups[undirected(row, ends)][original] += 1
+    return groups
 
 
 def _same_remaining_airwires(remaining, reported, witness, segments, objects, retained=None):
@@ -791,31 +806,25 @@ def _same_remaining_airwires(remaining, reported, witness, segments, objects, re
         position = tuple(segment[end])
         matches = [uid for uid, obj in objects.items() if obj.kind == 'pad' and obj.net == pads[0].net
                    and segment['layer'] in obj.layers and obj.points == (position,)]
-        if len(matches) != 1 or matches[0] not in terminals:
+        if len(matches) != 1 or matches[0] not in terminals or _reported_position(terminals[matches[0]]) != position:
             return False
-        aliases[segment['uuid']] = segment, terminals[matches[0]]
-    originals = Counter(validation._canonical(row) for row in remaining)
-    unchanged = originals & Counter(validation._canonical(row) for row in reported)
-    originals -= unchanged
-    retained = retained or {}
-    source_spellings = defaultdict(set)
-    if retained:
-        for row in remaining:
-            original = validation._canonical(row)
-            if originals[original]:
-                for spelling in _pad_spellings(row, {}, retained, pads[0].net):
-                    source_spellings[spelling].add(original)
-    for row in reported:
-        key = validation._canonical(row)
-        if unchanged[key]:
-            unchanged[key] -= 1
-            continue
-        matches = {s for s in _pad_spellings(row, aliases, retained, pads[0].net) if originals[s]}
-        matches.update(original for original in source_spellings.get(key, ()) if originals[original])
-        if len(matches) != 1:
-            return False
-        originals[matches.pop()] -= 1
-    return not any(originals.values())
+        description = _track_description(pads[0].net, segment['layer'], segment['start'], segment['end'])
+        aliases[segment['uuid']] = tuple(segment['start']), description, terminals[matches[0]]
+    originals = _airwire_spellings(remaining, retained or {})
+    observed = _airwire_spellings(reported, {**(retained or {}), **aliases}, single_new=retained is None)
+    if originals is None or observed is None or originals.keys() != observed.keys():
+        return False
+    for key, old in originals.items():
+        new = observed[key]
+        # Equal multiplicities of one spelling are interchangeable. Two distinguishable rows
+        # must never be reassigned to competing counterparts just because their pads coincide.
+        if old != new:
+            if len(old) != 1 or len(new) != 1 or sum(old.values()) != sum(new.values()):
+                return False
+            endpoints, _ = next(iter(new))
+            if retained is None and not any(uid in aliases for uid in endpoints):
+                return False  # A reordered companion row also needs the full all-net airwire check.
+    return True
 
 
 def _check_result(source, candidate, witness, segments, objects, before):
@@ -825,14 +834,17 @@ def _check_result(source, candidate, witness, segments, objects, before):
     remaining.remove(witness)
     changed_anchor = candidate['unconnected_items'] != remaining
     retained_contact = False
-    if changed_anchor and not _same_remaining_airwires(remaining, candidate['unconnected_items'], witness, segments, objects):
-        if len(objects) <= 64 and len(segments) >= 2 and len(remaining) == len(candidate['unconnected_items']):
-            retained = _retained_airwire_aliases(before, segments[0]['layer'], remaining + candidate['unconnected_items'], objects)
-            retained_contact = bool(retained) and _same_remaining_airwires(
-                remaining, candidate['unconnected_items'], witness, segments, objects, retained)
-        if not retained_contact:
+    if changed_anchor:
+        reported = candidate['unconnected_items']
+        matched = False
+        if len(objects) <= 64 and len(segments) >= 2 and len(remaining) == len(reported):
+            retained = _retained_airwire_aliases(before, segments[0]['layer'], remaining + reported, objects)
+            # Look for competing spellings across the whole report before using even the one-new-track path.
+            matched = _same_remaining_airwires(remaining, reported, witness, segments, objects, retained)
+        if not matched:
             raise RejectedPath('Copperpath could not verify that exactly the selected gap closed. '
                                'KiCad reported different remaining endpoints. You can save the copper already on your board.')
+        retained_contact = not _same_remaining_airwires(remaining, reported, witness, segments, objects)
     ends = {item['uuid'] for item in witness['items']}
     old = Counter(validation._canonical(row) for row in source['violations'])
     new = Counter(validation._canonical(row) for row in candidate['violations'])
@@ -1081,7 +1093,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
         plan['verify_contact_anchors'] = True
     if retained_contacts:
         plan['verify_retained_contacts'] = True
-        findings['details'] += ('\n\nKiCad named a retained track at a pad contact in its remaining connections. '
+        findings['details'] += ('\n\nKiCad named tracks at pad contacts in its remaining connections. '
                                 'The editor checks the physical connections of every pad and track before applying the route.')
     elif changed_anchor:
         findings['details'] += ('\n\nKiCad listed the end of a new track in place of the pad it touches. '

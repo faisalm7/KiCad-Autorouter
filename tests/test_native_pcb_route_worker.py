@@ -4,6 +4,7 @@ from contextlib import nullcontext, redirect_stdout
 from hashlib import sha256
 import io
 import json
+from math import dist
 from pathlib import Path
 import tempfile
 import unittest
@@ -54,8 +55,28 @@ class TerminalReportTest(unittest.TestCase):
         self.assertFalse(matches(dict(reported, items=[witness['items'][0], track])))
         self.assertFalse(matches(dict(reported, items=[unchanged['items'][1], dict(track, uuid=uid(30))])))
         self.assertFalse(matches(dict(reported, items=[unchanged['items'][1], dict(track, pos=dict(x=4, y=1))])))
+        for description in ('Track [/signal] on F.Cu, length 1.4143 mm', track['description'] + ' extra',
+                            track['description'].replace('F.Cu', 'B.Cu'), track['description'].replace('/signal', 'other')):
+            with self.subTest(description=description):
+                self.assertFalse(matches(dict(reported, items=[unchanged['items'][1], dict(track, description=description)])))
         objects[uid(4)] = objects[uid(2)]
         self.assertFalse(matches(reported))
+
+    def test_using_both_new_terminal_tracks_across_rows_requires_the_full_graph(self):
+        witness = pair(1, 2)
+        left = pair(1, 3, (1,1), (6,2))
+        right = pair(2, 4, (4,1), (9,2))
+        objects = {uid(i): route.Contact('pad', '/signal', uid(20+i), frozenset({'F.Cu'}),
+                                         (tuple(point(*xy)),), None, None, None)
+                   for i, xy in ((1,(1,1)), (2,(4,1)), (3,(6,2)), (4,(9,2)))}
+        segments = [dict(uuid=uid(9), layer='F.Cu', start=point(1,1), end=point(3,2)),
+                    dict(uuid=uid(10), layer='F.Cu', start=point(3,2), end=point(4,1))]
+        first = dict(uuid=uid(9), description='Track [/signal] on F.Cu, length 2.2361 mm', pos=dict(x=1,y=1))
+        last = dict(uuid=uid(10), description='Track [/signal] on F.Cu, length 1.4142 mm', pos=dict(x=3,y=2))
+        rows = [dict(right, items=[right['items'][1], last]), dict(left, items=[first, left['items'][1]])]
+        args = [left, right], rows, witness, segments, objects
+        self.assertFalse(route._same_remaining_airwires(*args))
+        self.assertTrue(route._same_remaining_airwires(*args, retained={}))
 
 
 def finding(n, kind='track_dangling', a=(1, 1)):
@@ -404,6 +425,62 @@ class NativeRoutePolicy(unittest.TestCase):
         self.source['unconnected_items'] = [self.gap, original_track]
         self.after['unconnected_items'] = [original_track]
         self.assertNotIn('verify_retained_contacts', self.run_check()['plan'])
+
+    def test_two_track_ends_match_only_one_identical_physical_pair_in_both_reports(self):
+        other_before, _ = self.retained_contact_case()
+        other_after, = self.after['unconnected_items']
+        self.footprint = self.footprint.replace('(at 1 4)', '(at 1 4) (property "Reference" "J1")')
+        self.footprint = self.footprint.replace('(at 7 4)', '(at 7 4) (property "Reference" "R1")')
+        self.footprint += (f' (footprint "Test:R" (layer "F.Cu") (uuid "{uid(30)}") (at 10 6) '
+                           f'(property "Reference" "C2") (pad "1" smd rect (at 0 0) (size .5 .6) '
+                           f'(layers "F.Cu") (net "/signal") (uuid "{uid(31)}")))')
+        self.copper += ' ' + line(32, (11,6), (10,6))
+        self.prepare()
+        self.context['from_iu'] = point(1,4)
+        first, resistor = self.gap['items']
+        first['description'] = 'Pad 1 [/signal] of J1 on F.Cu'
+        resistor['description'] = 'Pad 1 [/signal] of R1 on F.Cu'
+        capacitor = dict(uuid=uid(31), description='Pad 1 [/signal] of C2 on F.Cu', pos=dict(x=10,y=6))
+        residual = dict(self.gap, items=[resistor, capacitor])
+        old_track = dict(uuid=uid(32), description='Track [/signal] on F.Cu, length 1.0000 mm', pos=dict(x=11,y=6))
+        self.source.update(unconnected_items=[self.gap, residual, other_before], opens=3)
+        self.after.update(unconnected_items=[other_after, residual], opens=2)
+        initial = self.run_check()
+        last = initial['plan']['segments'][-1]
+        self.assertEqual(last['end'], point(7,4))
+        length = dist(last['start'], last['end']) / 1_000_000
+        x, y = (value / 1_000_000 for value in last['start'])
+        new_track = dict(uuid=last['uuid'], description=f'Track [/signal] on F.Cu, length {length:.4f} mm', pos=dict(x=x,y=y))
+        old_form = dict(residual, items=[old_track, resistor])
+        new_form = dict(residual, items=[new_track, capacitor])
+        both_tracks = dict(residual, items=[old_track, new_track])
+        for before, after in ((residual, both_tracks), (old_form, new_form)):
+            self.source['unconnected_items'] = [self.gap, before, other_before]
+            self.after['unconnected_items'] = [other_after, after]
+            actual = self.run_check()
+            self.assertEqual(initial['candidate'], actual['candidate'])
+            self.assertTrue(actual['plan']['verify_contact_anchors'] and actual['plan']['verify_retained_contacts'])
+
+        self.source['unconnected_items'] = [self.gap, residual, other_before]
+        for items in ([dict(old_track, pos=capacitor['pos']), new_track],
+                      [old_track, dict(new_track, description=new_track['description'] + ' extra')],
+                      [dict(old_track, description=old_track['description'].replace('/signal', 'other')), new_track],
+                      [old_track, dict(new_track, uuid=uid(32))]):
+            with self.subTest(items=items):
+                self.after['unconnected_items'] = [other_after, dict(residual, items=items)]
+                with self.assertRaisesRegex(route.RejectedPath, 'exactly the selected gap'):
+                    self.run_check()
+        self.after['unconnected_items'] = [both_tracks, both_tracks]
+        with self.assertRaises(route.RejectedPath):  # Equal number of rows, duplicated pair, missing unrelated gap.
+            self.run_check()
+        self.source['unconnected_items'] = [self.gap, residual, old_form]
+        self.after['unconnected_items'] = [residual, both_tracks]
+        with self.assertRaises(route.RejectedPath):  # Two distinguishable rows now claim the same converted pair.
+            self.run_check()
+        self.source['unconnected_items'] = [self.gap, residual, dict(residual, items=residual['items'][::-1])]
+        self.after['unconnected_items'] = [both_tracks, both_tracks]
+        with self.assertRaises(route.RejectedPath):
+            self.run_check()
 
     def test_no_corridor_cutout_or_other_layer_never_manufactures_a_detour(self):
         for label in ('full barrier', 'edge cutout', 'opposite copper', 'uncaptured copper shape'):
