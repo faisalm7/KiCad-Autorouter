@@ -8,6 +8,8 @@ This read-only path supports one sheet with up to three disjoint sections, uniqu
 
 ## Pin questions · source checks
 
+For a whole part, try “What connects to J1?” or “Show the pinout of U1.” Small components show each net directly. For larger packages open details to see each physical pin, its net and the other pins on that net. Long lists give a count. The [offline check](../evidence/native-component-conversation-001.json) covers a connector, capacitor and sensor. The updated editor is awaiting installation.
+
 Ask “What connects to U1 pin 13?” or “Which net is C4.2 on?” in the schematic pane. A complete reference and numbered pin select the same local inspection as **Check sheet**. An unknown pin prompts a reference check. This path uses no model and cannot edit the design. The reply identifies physical pins on the same schematic net. The saved board can disagree. Inspect those differences before considering any update. [Offline examples and limits](../evidence/native-pin-conversation-001.json)
 
 If KiCad identifies one loose wire, Copperpath can explain which end passes a junction when the opposite end is a unique, verified pin. Confirm the intended connection before changing the wire. The general command only explains geometry. A [separate candidate check](../evidence/native-wire-trim-001.json) preserved every net on the IMU.

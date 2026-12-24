@@ -12,6 +12,12 @@ int main()
     assert( SheetPinQuery( "Could you trace  IC72.04?" ) == "IC72.04" );
     assert( SheetPinQuery( "Which net is C4 pin 2 on?" ) == "C4.2" );
     assert( IsSheetCheck( "What connects to U1.13?" ) );
+    assert( SheetPinQuery( "What connects to U2?" ) == "U2.pins" );
+    assert( SheetPinQuery( "Please show the pinout of j14" ) == "J14.pins" );
+    assert( SheetPinQuery( "Could you show the connections for C01?" ) == "C01.pins" );
+    for( auto bad : { "show pins for C1.1", "show pins for U", "which net is U2 on", "trace U3",
+                      "show pins for C1 and route", "do not show pins for R2", "show pins for U2.pins" } )
+        assert( !IsSheetCheck( bad ) );
     for( const char* text : { "Do not trace U1.13", "Trace U2 pin 3 and U1.2", "trace J1.1 then connect it",
                               "trace .4", "trace a.", "trace .", "trace R1", "trace U1.1 if powered", "trace U1.?2" } )
         assert( !IsSheetCheck( text ) );

@@ -1556,10 +1556,19 @@ class ControlledAssistantJob(unittest.TestCase):
             _, pin = self.step('inspect', 'Check sheet IC72.04', stock_cli=Path('/test/cli'), snapshot=live)
             self.assertEqual(0, pin['metrics']['request_count'])
             self.assertNotIn('decision', pin)
-            for invalid in ('Check sheet IC72.04 then edit', 'Check sheet IC72', 'Check sheet R3.4 U6.7'):
+            def pinout(*args, focus):
+                self.assertEqual(('IC72', 'pins'), focus)
+                return inspect(*args)
+            local.side_effect = pinout
+            _, package = self.step('inspect', 'Check sheet IC72.pins', stock_cli=Path('/test/cli'), snapshot=live)
+            self.assertEqual(package['metrics']['request_count'], 0)
+            self.assertEqual(package['provider'], 'local')
+            self.assertNotIn('decision', package)
+            for invalid in ('Check sheet IC72.04 then edit', 'Check sheet IC72', 'Check sheet R3.4 U6.7',
+                            'Check sheet IC72.pins then route', 'Check sheet IC72.pins.4'):
                 with self.assertRaises(ValueError):
                     self.step('inspect', invalid, stock_cli=Path('/test/cli'), snapshot=live)
-            self.assertEqual(2, local.call_count)
+            self.assertEqual(3, local.call_count)
             def interrupt(job, files, document, captured, cli, current, pins):
                 if stopped:
                     (job/'cancel').touch()

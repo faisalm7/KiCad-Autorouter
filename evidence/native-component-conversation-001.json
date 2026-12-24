@@ -1,0 +1,13 @@
+{
+  "netlist_local_digest": "e29f881bbb7496a2bb71c5e42417d60d707d9f1852d25d9b75782de15a295540",
+  "refused": [
+    "R100 absent"
+  ],
+  "same_findings": true,
+  "scope": "Python source. Existing IMU 10.0.8 netlist and ERC read without re-export. No live editor, compilation, simulation or model call.",
+  "verified_pin_rows": {
+    "C7": 2,
+    "J1": 8,
+    "U1": 24
+  }
+}

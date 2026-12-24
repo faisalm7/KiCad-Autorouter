@@ -486,7 +486,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     context = context_for(request['identity'],captured,config,document,
                           '' if phase == 'inspect' else request['message'],tree=tree)
     sheet_check = request['identity']['operation'] == 'schematic.electrical.inspect'
-    sheet_read = re.fullmatch(r'Check sheet(?: ([A-Z]{1,6}[0-9]{1,6})[.]([0-9]{1,6}))?', request['message'])
+    sheet_read = re.fullmatch(r'Check sheet(?: ([A-Z]{1,6}[0-9]{1,6})[.]([0-9]{1,6}|pins))?', request['message'])
     if sheet_check and (phase != 'inspect' or not sheet_read
                         or request['previous'] is not None or len(request) != 6
                         or config['editor'] != 'eeschema' or stock_cli is None):

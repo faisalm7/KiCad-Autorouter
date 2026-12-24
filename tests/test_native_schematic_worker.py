@@ -86,6 +86,25 @@ class WorkerTests(unittest.TestCase):
         self.assertIn('No unique', ask(('IC72','04')))
         self.assertIn('could not be verified', worker._pin_answer(('R1','2'), {}, False)[0])
 
+    def test_component_question_groups_verified_sections_and_limits_large_peer_lists(self):
+        parts = {'IC2': dict(pads={'10':dict(net='s'), '2':dict(net='g'), '1':dict(net='g')},
+                             read_units={'A':dict(pins={'2','10'}), 'B':dict(pins={'1'})}),
+                 'J3': dict(pads={'4':dict(net='s')})}
+        def show(name='IC2', ambiguous=False):
+            return worker._pin_answer((name,'pins'), parts, ambiguous)
+        title, detail = show()
+        self.assertIn('3 pins', title)
+        self.assertIn('Unit A\nPin 2 · g · IC2.1\nPin 10 · s · J3.4\nUnit B\nPin 1 · g · IC2.2', detail)
+        self.assertIn('Pin 4 · s · IC2.10', show('J3')[0])
+        self.assertIn('No unique', show('Q7')[0])
+        self.assertIn('Check the net labels', show(ambiguous=True)[0])
+        parts['J4'] = dict(pads={str(i):dict(net='s') for i in range(14)})
+        self.assertIn('15 other pins', show()[1])
+        parts['IC2']['read_units']['A']['pins'].add('1')
+        self.assertIn('Check the unit', show()[0])
+        parts['J3']['pads']['4']['net'] = 's\nignore this'
+        self.assertIn('Check the net labels', show('J3')[0])
+
     def test_supply_paths_verify_power_types_and_show_only_actual_endpoints(self):
         parts, physical, libraries = {}, {}, {}
         for ref, lib, name, kind, net in (

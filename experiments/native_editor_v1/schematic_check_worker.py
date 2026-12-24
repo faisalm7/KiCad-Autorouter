@@ -434,15 +434,64 @@ def _saved_pad_review(board_bytes, parts, *, footprint_index=None):
             scope + f' All {len(parts)} footprint links and {pins} pad assignments agree.', False)
 
 
+def _package_answer(ref, parts):
+    """A focused pinout from this netlist, never from a label guess or the last saved PCB."""
+    part = parts[ref]
+    pins = part['pads']
+    units = part.get('read_units', {})
+    owner = {pin: section for section, member in units.items() for pin in member['pins']}
+    if units and (set(owner) != set(pins) or len(owner) != sum(len(u['pins']) for u in units.values())):
+        return f'Check the unit assignments before tracing {ref}.', ''
+    if not pins or len(pins) > 96:
+        return f'Open the full pin list for {ref} in KiCad.', ''
+    peers = {}
+    for name, other in sorted(parts.items()):
+        for pin, node in other['pads'].items():
+            peers.setdefault(node['net'], []).append(f'{name}.{pin}')
+    def order(pin):
+        return (owner.get(pin, ''), int(pin) if pin.isascii() and pin.isdigit() else -1, pin)
+    title = f'{ref} · ' + _count(len(pins), 'pin') + ' on the open sheet'
+    rows = []
+    section = None
+    for pin in sorted(pins, key=order):
+        net = pins[pin]['net']
+        if not net or len(net) > 80 or not net.isprintable() or not pin.isprintable():
+            return f'Check the net labels before tracing {ref}.', ''
+        if section != owner.get(pin):
+            section = owner[pin]
+            rows.append('Unit ' + section)
+        others = [label for label in peers[net] if label != f'{ref}.{pin}']
+        if not others:
+            linked = 'no other physical pin'
+        elif len(others) > 4:
+            linked = _count(len(others), 'other pin')
+        else:
+            linked = ', '.join(sorted(others))
+        rows.append(f'Pin {pin} · {net} · {linked}')
+    short = len(pins) <= 3 and not units and sum(len(line) for line in rows) <= 162
+    detail = '\n'.join([title, *rows])
+    if not all(line.isprintable() for line in rows) or len(detail.encode()) > 3600:
+        return title + f'. Ask about one pin, for example “What connects to {ref} pin {min(pins, key=order)}?”', ''
+    if short:
+        return detail, ''
+    return title + '. See details for connections.', detail
+
+
 def _pin_answer(focus, parts, ambiguous):
     """Read membership from the verified export. Neither a pin nor a net name implies a driver."""
     if not focus:
         return '', ''
     name, pin = focus
-    label = name + '.' + pin
+    label = name if pin == 'pins' else name + '.' + pin
     if not parts:
         return f'{label} could not be verified. Check the sheet and symbol links.', ''
     refs = [ref for ref in parts if ref.isascii() and ref.upper() == name]
+    if pin == 'pins':
+        if len(refs) != 1:
+            return f'No unique {label} in the netlist. Check the component reference.', ''
+        if ambiguous:
+            return f'Check the net labels before tracing {label}.', ''
+        return _package_answer(refs[0], parts)
     if len(refs) != 1 or pin not in parts[refs[0]]['pads']:
         return f'No unique {label} in the netlist. Check the reference and pin number.', ''
     ref, = refs
@@ -495,7 +544,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
     answer = _pin_answer(focus, parts, fabrication.ambiguous_power_names(erc))
     if focus and not fabrication.ambiguous_power_names(erc):
         for ref, part in parts.items():
-            if ref.upper() == focus[0] and focus[1] in part['pads'] and part.get('read_units'):
+            if ref.upper() == focus[0] and (focus[1] == 'pins' or focus[1] in part['pads']) and part.get('read_units'):
                 links = component_review.package_connections(ref, part, libraries[physical[ref]['key']])
                 answer = (answer[0], '\n\n'.join(filter(None, (answer[1], links))))
     index = {}

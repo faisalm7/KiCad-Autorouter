@@ -304,7 +304,7 @@ public:
         if( sheet && !projectView && aCapture )
         {
             auto* check = new wxButton( this, wxID_ANY, wxS( "Check sheet" ), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
-            check->SetToolTip( wxS( "Check the open sheet, including unsaved edits. You can also ask “What connects to U1 pin 3?”" ) );
+            check->SetToolTip( wxS( "Check the open sheet, including unsaved edits. Ask about a part or pin, for example “What connects to U1 pin 3?”" ) );
             header->Add( check, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 4 ) );
             check->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ if( m_move ) m_move->CheckSheet(); } );
         }
@@ -312,8 +312,10 @@ public:
         wxString handoff;
         if( sheet && !projectView && wxGetEnv( wxS( "COPPERPATH_NATIVE_PCB_HANDOFF" ), &handoff ) )
         {
-            auto* board = new wxButton( this, wxID_ANY, handoff == wxS( "prepare" ) ? wxS( "Start PCB" ) : wxS( "Open PCB" ), wxDefaultPosition,
-                                        wxDefaultSize, wxBU_EXACTFIT );
+            const wxString label = handoff == wxS( "prepare" ) ? wxS( "Start PCB" )
+                                 : ( handoff == wxS( "available" ) || handoff == wxS( "repair" ) )
+                                       ? wxS( "Open PCB" ) : wxS( "PCB help" );
+            auto* board = new wxButton( this, wxID_ANY, label, wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
             pcbGuidance = [this, board, handoff]( bool requested ) -> wxString {
                 if( requested )
                 {

@@ -156,11 +156,14 @@ inline std::string SheetPinQuery( const std::string& request )
     if( request.size() > 128 ) return {};
     const std::string words = LocalRequestPhrase( request );
     std::string_view target;
-    for( std::string_view prefix : { "what connects to ", "what is connected to ", "what's connected to ",
+    bool packageOnly = false;
+    for( std::string_view prefix : { "show the pinout of ", "show pins for ", "show the connections for ",
+                                     "what connects to ", "what is connected to ", "what's connected to ",
                                      "what’s connected to ", "show connections for ", "trace ", "which net is " } )
     {
         if( !words.starts_with( prefix ) ) continue;
         target = std::string_view( words ).substr( prefix.size() );
+        packageOnly = prefix == "show the pinout of " || prefix == "show pins for ";
         if( prefix == "which net is " )
         {
             if( !target.ends_with( " on" ) ) return {};
@@ -170,16 +173,23 @@ inline std::string SheetPinQuery( const std::string& request )
     }
     const auto letters = target.find_first_not_of( "abcdefghijklmnopqrstuvwxyz" );
     if( letters < 1 || letters > 6 ) return {};
-    const auto end = target.find_first_not_of( "0123456789", letters );
+    const auto separator = target.find_first_not_of( "0123456789", letters );
+    const auto end = separator == target.npos ? target.size() : separator;
     if( end <= letters || end > letters + 6 ) return {};
+    std::string ref( target.substr( 0, end ) );
+    for( size_t i = 0; i < letters; ++i ) ref[i] = char( ref[i] - 'a' + 'A' );
+    if( separator == target.npos )
+    {
+        if( words.starts_with( "trace " ) || words.starts_with( "which net is " ) ) return {};
+        return ref + ".pins";
+    }
+    if( packageOnly ) return {};
     auto pin = target.substr( end );
     if( pin.starts_with( " pin " ) ) pin.remove_prefix( 5 );
     else if( pin.starts_with( "." ) ) pin.remove_prefix( 1 );
     else return {};
     if( pin.empty() || pin.size() > 6 || pin.find_first_not_of( "0123456789" ) != pin.npos )
         return {};
-    std::string ref( target.substr( 0, end ) );
-    for( size_t i = 0; i < letters; ++i ) ref[i] = char( ref[i] - 'a' + 'A' );
     return ref + "." + std::string( pin );
 }
 

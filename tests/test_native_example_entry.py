@@ -32,6 +32,11 @@ class NativeExampleEntry(unittest.TestCase):
             self.assertIn('inspection only', held)
             self.assertIn('Choose Check sheet', held)
             self.assertNotIn('schema differs', held)
+        with patch.object(entry.transfer, 'sheet_parts', side_effect=ValueError('hierarchy parity: unqualified embedded unit/style')):
+            held = entry.pcb_handoff(sheet, files, work)
+            self.assertIn('cannot transfer', held)
+            self.assertIn('Check sheet', held)
+            self.assertNotIn('unit/style', held)
         read_nets.reset_mock()
         without_board={k:v for k,v in files.items() if k!=board}
         # A board physically present at the source is a race, even if a caller omits its bytes.

@@ -1049,7 +1049,7 @@ public:
         if( IsSchematic() && m_circuitApply && m_enabled )
         {
             m_thread->SetIntroduction( wxS( "Work on this schematic" ), SelectionGuidance() );
-            m_request->SetHint( m_schematicPcbGuidance ? wxS( "Ask about the selection or the PCB…" )
+            m_request->SetHint( m_schematicPcbGuidance ? wxS( "Ask about a part, pin or the PCB…" )
                                                        : wxS( "Ask about the selection or describe a circuit…" ) );
         }
         m_request->Bind( wxEVT_TEXT, [this]( wxCommandEvent& ){
@@ -1627,7 +1627,8 @@ private:
             if( m_hasResistor )
                 return wxS( "Choose Resistor details to read the selected resistor’s value and pin connections." );
             if( m_schematicPcbGuidance )
-                return m_schematicPcbGuidance( false );
+                return m_schematicPcbGuidance( false ) + wxS( "\n\nAsk locally with a reference from the sheet. "
+                                                              "Try “What connects to U1?” or “Trace U1 pin 3”." );
             if( m_indicator )
                 return wxS( "Choose Indicator… to preview a power indicator for your working copy. "
                             "If the sheet already has a resistor, select its body to see its value and connections." );
