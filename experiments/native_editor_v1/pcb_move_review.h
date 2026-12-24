@@ -3426,6 +3426,8 @@ private:
         {
             m_thread->MarkEarlierReading( m_electricalTurn, wxS( "Earlier electrical check" ) );
             m_electricalTurn = 0;
+            m_lastPart.clear();
+            m_lastSheet = nullptr;
         }
         m_peerLocations.clear();
         m_peerReceipts.clear();
@@ -4231,6 +4233,25 @@ private:
                          bool preserveDraft = false )
     {
         const bool sheetCheck = localRead && IsSchematic() && IsSheetCheck( submitted.ToStdString( wxConvUTF8 ) );
+        std::string sheetTarget;
+        if( sheetCheck )
+        {
+            const auto question = submitted.ToStdString( wxConvUTF8 );
+            sheetTarget = SheetPinQuery( question );
+            const auto pin = SheetPinFollowup( question );
+            if( !pin.empty() )
+            {
+                if( !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn
+                    || m_lastPart.empty() || m_lastSheet.is_null() )
+                {
+                    ShowEntryNotice( wxS( "Which part? Include its reference, for example “What connects to U1 pin " )
+                                     + wxString::FromUTF8( pin ) + wxS( "?”" ) );
+                    return;
+                }
+                sheetTarget = m_lastPart + "." + pin;
+                expectedSelection = m_lastSheet;
+            }
+        }
         const bool projectPad = localRead && comparePad && m_projectSymbols && CanonicalPcbId( displayedPad );
         if( !m_enabled || m_pid || !IsEnabled() || ( localRead && ( ( m_projectFootprints && !projectPad )
             || ( !m_hasRouteSelection && !m_hasResistor && !sheetCheck ) || m_planVisible ) ) ) return;
@@ -4290,8 +4311,8 @@ private:
         }
         if( sheetCheck )
         {
-            const auto target = SheetPinQuery( text.ToStdString( wxConvUTF8 ) );
-            m_sheetQuestion = target.empty() ? std::string( SHEET_CHECK ) : std::string( SHEET_CHECK ) + " " + target;
+            m_sheetQuestion = sheetTarget.empty() ? std::string( SHEET_CHECK )
+                                                   : std::string( SHEET_CHECK ) + " " + sheetTarget;
         }
         m_command = sheetCheck ? SHEET_CHECK : projectPad ? PCB_PROJECT_PAD_COMPARISON : m_projectFootprints ? PCB_FABRICATION
                     : localRead && !IsSchematic() ? PCB_NET_INSPECTION : InspectionCommand();
@@ -4338,7 +4359,8 @@ private:
             }
             if( !expectedSelection.is_null() && expectedSelection != identity )
             {
-                RefuseTurn( wxS( "The selection changed before inspection. Choose Net details for the current pad or track." ) );
+                RefuseTurn( sheetCheck ? wxS( "The sheet changed. Include the part reference and pin in a new question." )
+                                        : wxS( "The selection changed before inspection. Choose Net details for the current pad or track." ) );
                 return;
             }
             if( !localRead ) m_request->ChangeValue( {} );
@@ -4545,6 +4567,12 @@ private:
             m_phase.clear();
             m_gate.Invalidate();
             m_electricalTurn = m_turn;
+            m_lastSheet = nullptr;
+            // Retain only the subject named by the user. No text in the reply
+            // can supply a new target, previous answer, or approval.
+            m_lastPart = SheetQuestionReference( m_sheetQuestion );
+            if( !m_lastPart.empty() )
+                m_lastSheet = dispatched.at( "identity" );
             m_thread->Reply( m_turn, wxS( "Electrical check · open sheet" ),
                              wxString::FromUTF8( review.at( "summary" ).get<std::string>() ),
                              wxString::FromUTF8( review.at( "details" ).get<std::string>() ) );
@@ -5172,7 +5200,8 @@ private:
     CONVERSATION_VIEW*  m_thread;
     CONVERSATION_VIEW::ID m_turn = 0, m_jobTurn = 0, m_appliedTurn = 0;
     std::function<void()> m_save;
-    std::string         m_command, m_sheetQuestion;
+    std::string         m_command, m_sheetQuestion, m_lastPart;
+    nlohmann::json      m_lastSheet = nullptr;
     wxString            m_context, m_displayRequest, m_target, m_progress, m_details;
     wxString            m_appliedDetails, m_appliedMessage, m_retireTitle, m_retireMessage;
     std::filesystem::path m_savedProject;

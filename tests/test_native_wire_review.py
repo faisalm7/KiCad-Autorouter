@@ -42,6 +42,14 @@ class WireReview(unittest.TestCase):
         raw = sx.dump(self.tree).encode()
         return review.propose(self.name, raw, json.dumps(self.report).encode(), uid(1), review.check.digest(raw))
 
+    def test_inspection_only_power_flag_does_not_expand_trim_authority(self):
+        sx.one(self.tree, 'lib_symbols').append(sx.parse('''(symbol "power:PWR_FLAG" (power global)
+            (property "Reference" "#FLG") (property "Value" "PWR_FLAG") (property "Footprint" "")
+            (symbol "PWR_FLAG_0_0" (pin power_out line (at 0 0 90) (length 0) (name "~") (number "1")))
+            (symbol "PWR_FLAG_0_1" (polyline)))'''))
+        with self.assertRaisesRegex(ValueError, 'inspection only'):
+            self.proposal()
+
     def test_warning_location_can_be_the_retained_end(self):
         def message():
             return review.explain(self.name, sx.dump(self.tree).encode(),

@@ -8,6 +8,8 @@ This read-only path supports one sheet with up to three disjoint sections, uniqu
 
 ## Pin questions · source checks
 
+The pane source recognizes “What about pin 4?” after a question naming a part. It carries only the last explicit reference and editor identity. An intervening message, selection change or edit requires a new explicit question. Every answer runs the local sheet check again. The [backend readback](../evidence/native-sheet-followup-001.json) used retained reports and specified the references directly. The compiled conversation still needs verification.
+
 For a whole part, try “What connects to J1?” or “Show the pinout of U1.” Small components show each net directly. For larger packages open details to see each physical pin, its net and the other pins on that net. Long lists give a count. The [offline check](../evidence/native-component-conversation-001.json) covers a connector, capacitor and sensor. The updated editor is awaiting installation.
 
 Ask “What connects to U1 pin 13?” or “Which net is C4.2 on?” in the schematic pane. A complete reference and numbered pin select the same local inspection as **Check sheet**. An unknown pin prompts a reference check. This path uses no model and cannot edit the design. The reply identifies physical pins on the same schematic net. The saved board can disagree. Inspect those differences before considering any update. [Offline examples and limits](../evidence/native-pin-conversation-001.json)

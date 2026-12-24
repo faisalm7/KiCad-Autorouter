@@ -193,10 +193,38 @@ inline std::string SheetPinQuery( const std::string& request )
     return ref + "." + std::string( pin );
 }
 
+inline std::string SheetQuestionReference( const std::string& checked )
+{
+    const std::string prefix = std::string( SHEET_CHECK ) + " ";
+    if( !checked.starts_with( prefix ) ) return {};
+    const auto target = checked.substr( prefix.size() );
+    const auto dot = target.find( '.' );
+    if( dot == std::string::npos ) return {};
+    const auto ref = target.substr( 0, dot );
+    const auto query = target.ends_with( ".pins" ) ? "show pins for " + ref : "trace " + target;
+    return SheetPinQuery( query ) == target ? ref : std::string();
+}
+
+// A follow-up names only a pin. Its subject must come from a current, verified
+// read in the same editor. It cannot inherit the result or any edit approval.
+inline std::string SheetPinFollowup( const std::string& request )
+{
+    if( request.size() > 128 ) return {};
+    const auto words = LocalRequestPhrase( request );
+    for( std::string_view prefix : { "what about pin ", "how about pin ", "and pin ", "what connects to pin " } )
+    {
+        if( !words.starts_with( prefix ) ) continue;
+        const auto number = words.substr( prefix.size() );
+        if( !number.empty() && number.size() <= 6 && number.find_first_not_of( "0123456789" ) == number.npos )
+            return number;
+    }
+    return {};
+}
+
 inline bool IsSheetCheck( const std::string& request )
 {
     if( request.size() > 128 ) return false;
-    if( !SheetPinQuery( request ).empty() ) return true;
+    if( !SheetPinQuery( request ).empty() || !SheetPinFollowup( request ).empty() ) return true;
     const auto phrase = LocalRequestPhrase( request );
     for( std::string_view command : { "run erc", "run the erc", "check erc", "check electrical rules",
                                       "run electrical rules", "run the electrical rules checker" } )

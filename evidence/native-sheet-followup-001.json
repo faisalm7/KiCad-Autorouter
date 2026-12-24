@@ -1,0 +1,11 @@
+{
+  "retained_warning_check": true,
+  "scope": "Backend on retained reports with explicit canonical targets, not the native UI, no model call.",
+  "source": "e8a1c8fb8179a7b13c9f78ca494049c767aa6c1ccba4b7652750842a952b70f4",
+  "verified_answers": {
+    "11": "No unique J1.11 in the netlist. Check the reference and pin number.",
+    "3": "J1.3 \u00b7 /SCL on the open sheet \u00b7 also R4.2, U1.23",
+    "4": "J1.4 \u00b7 /SDA on the open sheet \u00b7 also R3.2, U1.24",
+    "pins": "J1 \u00b7 8 pins on the open sheet. See details for connections."
+  }
+}

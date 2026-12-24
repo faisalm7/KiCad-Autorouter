@@ -68,7 +68,9 @@ def propose(sheet: Path, raw: bytes, report: bytes, uid: str, expected_hash: str
                 and r['items'][0]['uuid']==uid]
     require(len(findings)==1, 'Select a single active wire-end warning from the current sheet.')
     items, libraries, _ = indicator.members(tree, inspect_junctions=True, electrical_read=True)
-    parts, _ = indicator._flat_inspection_parts(closure, items, libraries, sheet, electrical_read=True)
+    parts, power = indicator._flat_inspection_parts(closure, items, libraries, sheet, electrical_read=True)
+    require('power:PWR_FLAG' not in power and all(len(p['units']) == 1 for p in parts.values()),
+            'Power flags and multi-unit packages are supported for inspection only.')
     wire = items.get(uid)
     require(wire and wire[0]=='wire', 'The finding does not identify this wire.')
     fields._only(wire, {'pts','stroke','uuid'})

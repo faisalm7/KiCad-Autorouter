@@ -12,6 +12,17 @@ int main()
     assert( SheetPinQuery( "Could you trace  IC72.04?" ) == "IC72.04" );
     assert( SheetPinQuery( "Which net is C4 pin 2 on?" ) == "C4.2" );
     assert( IsSheetCheck( "What connects to U1.13?" ) );
+    assert( SheetQuestionReference( "Check sheet J123.pins" ) == "J123" );
+    assert( SheetQuestionReference( "Check sheet X1.04" ) == "X1" );
+    assert( SheetQuestionReference( "Check sheet" ).empty() );
+    assert( SheetQuestionReference( "Check sheet X1.04 and edit" ).empty() );
+    assert( IsSheetCheck( "And pin 11?" ) );
+    assert( SheetPinFollowup( "What about pin 04?" ) == "04" );
+    assert( SheetPinFollowup( "How about pin 5" ) == "5" );
+    assert( SheetPinFollowup( "What connects to pin 4?" ) == "4" );
+    for( auto bad : { "And pin 1 or 2", "What about pin 8 if powered", "What about pin 4 on U7?",
+                      "not pin 3", "what about pin 4 and apply", "and pin 0000001", "and pin -3" } )
+        assert( !IsSheetCheck( bad ) );
     assert( SheetPinQuery( "What connects to U2?" ) == "U2.pins" );
     assert( SheetPinQuery( "Please show the pinout of j14" ) == "J14.pins" );
     assert( SheetPinQuery( "Could you show the connections for C01?" ) == "C01.pins" );

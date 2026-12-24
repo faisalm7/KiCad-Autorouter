@@ -244,6 +244,8 @@ public:
         }
     }
 
+    bool IsLatest( ID id ) const { return id && id == m_turns.size(); }
+
     bool HasCurrentActions() const { return !m_turns.empty() && m_turns.back().mask != 0; }
 
     bool HasAction( ID aId, ACTION aAction ) const
