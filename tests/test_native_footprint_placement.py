@@ -188,3 +188,89 @@ class FootprintPlacementTests(unittest.TestCase):
                         dict(distances=[dict(a=['J1', '2'], b=['C1', 'not-a-pad'], max_nm=NM)])):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 placement.solve_placement(self.parts, dict(self.request, **changes), board=self.board)
+
+
+class GroupSearchTests(unittest.TestCase):
+    @staticmethod
+    def row(x, y, rotation=0):
+        return placement._Placed((x, y, rotation), (x-1, y-1, x+1, y+1),
+                                 {'1': (x, y), '2': (x, y-1) if rotation else (x+1, y)})
+
+    def test_group_exact_order_against_complete_independent_grid(self):
+        from itertools import combinations, product
+        from random import Random
+        rng = Random(872)
+        fixed = {'J': self.row(-8, -9)}
+        for count in (3, 4, 5):
+            moving = list('ABCDE'[:count])
+            for case in range(8):
+                options = [[self.row(x, y, rng.choice((0,90))) for x,y in
+                            rng.sample(list(product(range(6),range(6))),rng.randint(2,5))] for ref in moving]
+                nets = [[('J','1'),('B','1'),('A','2')], [(ref,'1') for ref in moving]]
+                if case % 3 == 0:
+                    nets = []  # Only the canonical pose tuple breaks ties.
+                max_sq = rng.choice((9, 20, 100))
+                distances = [(('B','2'), ('C','1'), max_sq)]
+                gap = case % 2
+                expected = []
+                for items in product(*options):
+                    if any(max(abs(a.pose[0]-b.pose[0]), abs(a.pose[1]-b.pose[1])) < 2+gap
+                           for a,b in combinations(items,2)):
+                        continue
+                    placed = {**fixed, **dict(zip(moving,items))}
+                    if sum((a-b)**2 for a,b in zip(placed['B'].pads['2'],placed['C'].pads['1'])) > max_sq:
+                        continue
+                    length = 0
+                    for net in nets:
+                        for axis in zip(*(placed[r].pads[p] for r,p in net)):
+                            length += max(axis) - min(axis)
+                    expected.append((length, tuple(item.pose for item in items)))
+                best = placement._joint_choices(moving,options,fixed,distances,gap,nets,3)
+                self.assertEqual(sorted(expected)[:3],[key for key, _ in best])
+                for (score, poses), result in best:
+                    self.assertEqual(poses,tuple(result[r].pose for r in moving))
+                    self.assertEqual(result['J'],fixed['J'])
+                    self.assertEqual(score,placement._hpwl(result,nets))
+
+    def test_full_request_with_three_movers_preserves_anchor_and_all_pair_limits(self):
+        parts = {r:fp(r) for r in ('J1','C1','C2','C3')}
+        request = dict(outline_nm=mm(0,0,20,16), region_nm=mm(6,3,11,9), clearance_nm=200000,
+                       fixed={'J1':anchor('1',3,5)}, movable={r:[0] for r in ('C1','C2','C3')},
+                       distances=[dict(a=['C1','1'], b=['C3','2'], max_nm=3*NM)])
+        result = placement.solve_placement(parts,request,board=['kicad_pcb'])
+        self.assertEqual(3,len(result))
+        for r in result:
+            self.assertEqual(mm(3,5),r['pads_nm']['J1']['1'])
+            self.assertLessEqual(r['distances_squared_nm2'][0],(3*NM)**2)
+            self.assertEqual(4,len(set(tuple(x['at_nm']) for x in r['poses'].values())))
+        request['region_nm'] = mm(6,3,9,6)
+        with self.assertRaisesRegex(ValueError,'No joint placement'):
+            placement.solve_placement(parts,request,board=['kicad_pcb'])
+
+    def test_large_domain_pruning_and_exhaustion_after_incumbent(self):
+        from unittest.mock import patch
+        refs = list('ABCD')
+        options = [[self.row(x,y) for x in range(7) for y in range(7)] for _ in refs]
+        nets = [[('J','1'),(ref,'1')] for ref in refs]
+        baseline = {'J': self.row(-5,-5)}
+        self.assertGreater(49**4 * 9, placement.SEARCH_BUDGET)
+        result = placement._joint_choices(refs,options,baseline,[],0,nets,3)
+        self.assertEqual([48,48,48], [key[0] for key,_ in result])
+        with patch.object(placement,'SEARCH_BUDGET',3000), self.assertRaisesRegex(ValueError,'Narrow'):
+            placement._joint_choices(refs,options,baseline,[],0,nets,3)
+
+    def test_saved_rule_under_chip_is_read_only_and_pin_units_must_be_exact(self):
+        area = '''(zone (layer "F.Cu") (keepout (tracks not_allowed) (vias not_allowed)
+          (pads not_allowed) (copperpour not_allowed) (footprints allowed))
+          (polygon (pts (xy 9.9 9.9)(xy 10.1 9.9)(xy 10.1 10.1)(xy 9.9 10.1))))'''
+        units = '(units(unit(name "A")(pins "2" "1")))'
+        body = fp('U1',origin='10 10 90',extra=area+units)
+        before = deepcopy(body)
+        self.assertEqual((10*NM,10500000),placement.saved_pads(body)['1'])
+        self.assertEqual(before,body)
+        with self.assertRaisesRegex(ValueError, 'Footprint zone'):
+            placement.pose_geometry(body,at_nm=mm(10,10),rotation_deg=90)
+        for invalid in (area.replace('10.1','11.2')+units, area.replace('F.Cu','B.Cu')+units,
+                        area+units.replace('"2"','"1"'), units.replace('"A"','"B"'), units+units):
+            with self.subTest(extra=invalid), self.assertRaises(ValueError):
+                placement.saved_pads(fp('U1',origin='10 10 90',extra=invalid))

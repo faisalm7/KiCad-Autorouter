@@ -212,7 +212,7 @@ class _Shape:
     locked: bool
 
 
-def _read_shape(fp):
+def _read_shape(fp, *, stationary=False):
     _require(isinstance(fp, list) and 2 <= len(fp) <= 2048 and fp[0] == 'footprint'
              and pcb._value(fp, 'layer') == 'F.Cu', 'A bounded front-side KiCad footprint is required.')
     source = _point(fp, 'at', angle=True) if sexpr.one(fp, 'at') is not None else None
@@ -220,13 +220,17 @@ def _read_shape(fp):
     locked = _locked(fp)
     metadata = {'version', 'generator', 'generator_version', 'descr', 'tags', 'at', 'layer', 'attr', 'locked',
                 'uuid', 'path', 'sheetname', 'sheetfile', 'model', 'embedded_fonts', 'duplicate_pad_numbers_are_jumpers',
-                'property', 'pad'}
+                'property', 'pad', 'units'}
     for child in fp[2:]:
         if not isinstance(child, list):
             _require(child == 'locked', 'Unsupported footprint flag.')
             continue
         _require(child and isinstance(child[0], str), 'Malformed footprint entry.')
         kind = child[0]
+        if kind == 'zone' and stationary and source is not None:
+            # The polygon is in board coordinates. Only observe an unchanged
+            # instance that contains the entire restriction within its envelope.
+            continue
         _require(kind in metadata or kind in {'fp_line', 'fp_rect', 'fp_circle', 'fp_poly', 'fp_arc', 'fp_text'},
                  f'Footprint {kind} requires a separate placement check.')
         if kind == 'pad' or kind == 'property' or kind.startswith('fp_'):
@@ -240,6 +244,12 @@ def _read_shape(fp):
         else:
             _require(layer in PASSIVE_LAYERS, f'Unsupported footprint geometry on {layer}.')
     box = _courtyard(courts)
+    for area in sexpr.children(fp, 'zone'):
+        _require(pcb._value(area, 'layer') == 'F.Cu'
+                 and sexpr.one(area, 'layers') is None
+                 and not sexpr.children(area, 'filled_polygon')
+                 and _contains(_box_at(box, source), _keepout(area)),
+                 'A footprint rule area extends beyond the verified front courtyard.')
     rows = sexpr.children(fp, 'pad')
     _require(1 <= len(rows) <= 32, 'Each footprint needs between one and 32 numbered pads.')
     pads = {}
@@ -249,6 +259,17 @@ def _read_shape(fp):
         _require(name not in pads, f'Pad {name} is repeated on one footprint.')
         pads[name] = center
         points.extend((copper[:2], copper[2:]))
+    units = sexpr.one(fp, 'units')
+    if units is not None:
+        # KiCad 10 can include symbol-unit membership in a board instance.
+        # Check its coverage without replacing the original pin order or metadata.
+        unit = sexpr.one(units, 'unit')
+        pins = sexpr.one(unit, 'pins') if unit else None
+        _require(len(units) == 2 and unit and len(unit) == 3 and pins
+                 and sexpr.one(unit, 'name') in (['name', '"A"'], ['name', 'A'])
+                 and len(pins) == len(pads) + 1 and all(isinstance(p, str) for p in pins[1:])
+                 and {sexpr.unquote(p) for p in pins[1:]} == pads.keys(),
+                 'The symbol unit needs to cover each pad exactly once. Review its pin mapping.')
     return _Shape(_bounds(points), pads, source, locked)
 
 
@@ -273,6 +294,13 @@ def pose_geometry(footprint, *, at_nm, rotation_deg):
     result = _placed(_read_shape(footprint), (x, y, rotation_deg))
     return dict(at_nm=[x, y], rotation_deg=rotation_deg, envelope_nm=list(result.box),
                 pads_nm={n: list(p) for n, p in result.pads.items()})
+
+
+def saved_pads(footprint):
+    """Read pad centres at the saved pose only. Does not authorize a move."""
+    shape = _read_shape(footprint, stationary=True)
+    _require(shape.source_pose is not None, 'A saved board position is required.')
+    return _placed(shape, shape.source_pose).pads
 
 
 @dataclass(frozen=True)
@@ -399,9 +427,9 @@ def _mechanics(footprints, request, limit):
     gap = request['clearance_nm']
     _require(type(gap) is int and 0 <= gap <= COORD_LIMIT, 'A nonnegative integer clearance is required.')
     fixed, movable = request['fixed'], request['movable']
-    _require(isinstance(fixed, dict) and isinstance(movable, dict) and len(movable) <= 2
+    _require(isinstance(fixed, dict) and isinstance(movable, dict)
              and not fixed.keys() & movable.keys() and fixed.keys() | movable.keys() == footprints.keys(),
-             'Each reviewed footprint must be fixed or one of at most two movable footprints.')
+             'Each reviewed footprint needs a fixed position or allowed movements.')
     for ref, anchor in fixed.items():
         _require(isinstance(anchor, dict) and set(anchor) == {'pad', 'at_nm', 'rotation_deg'}
                  and _identifier(anchor['pad']), f'{ref} requires an explicit numbered pad anchor.')
@@ -495,6 +523,99 @@ def _hpwl(placed, nets):
     return total
 
 
+SEARCH_BUDGET = 4_000_000
+SEARCH_HELD = ('This placement needs more search than the bounded grid permits. '
+               'Narrow the movement region, fix another part or choose fewer orientations.')
+
+
+def _joint_choices(moving, options, baseline, distances, gap, nets, limit):
+    """Top k on the same grid, with an admissible HPWL bound for partial assignments.
+
+    Each free pad can range inside its own coordinate box. For each axis the
+    final maximum is at least the largest lower endpoint and the final minimum
+    at most the smallest upper endpoint. Relaxing correlations can make that
+    bound optimistic, never pessimistic. At a leaf all boxes are singletons.
+    """
+    best = []
+    domains = dict(zip(moving, options))
+    placed = baseline.copy()
+    remaining = SEARCH_BUDGET
+
+    def charge(n):
+        nonlocal remaining
+        remaining -= n
+        _require(remaining >= 0, SEARCH_HELD)
+
+    # Keep the original bounded direct enumeration for at most two parts.
+    cost = 1 + len(distances) + sum(map(len, nets))
+    if len(moving) <= 2:
+        count = 1
+        for choices in options:
+            count *= len(choices)
+        charge(count * cost)
+        for selected in product(*options):
+            if len(selected) == 2 and not _separated(selected[0].box, selected[1].box, gap):
+                continue
+            placed.update(zip(moving, selected))
+            if _distance_ok(placed, distances):
+                key = _hpwl(placed, nets), tuple(item.pose for item in selected)
+                if len(best) < limit or key < best[-1][0]:
+                    best.append((key, placed.copy()))
+                    best.sort(key=lambda item: item[0])
+                    del best[limit:]
+        return best
+
+    order = sorted(moving, key=lambda ref: (len(domains[ref]), ref))
+    first = {ref: min(item.pose for item in choices) for ref, choices in domains.items()}
+    reach = {}
+    for members in nets:
+        for ref, pin in members:
+            if ref in domains:
+                charge(len(domains[ref]))
+                reach[ref, pin] = _bounds([choice.pads[pin] for choice in domains[ref]])
+
+    def lower_key():
+        score = 0
+        for members in nets:
+            boxes = [placed[ref].pads[pin] * 2 if ref in placed else reach[ref, pin]
+                     for ref, pin in members]
+            for axis in (0, 1):
+                score += max(0, max(b[axis] for b in boxes) - min(b[axis+2] for b in boxes))
+        return score, tuple(placed[ref].pose if ref in placed else first[ref] for ref in moving)
+
+    def competitive(key):
+        return len(best) < limit or key < best[-1][0]
+
+    def visit(depth):
+        ref = order[depth]
+        ranked = []
+        for choice in domains[ref]:
+            # Count failed branches as well. Never return a partial ranking on exhaustion.
+            charge(cost + depth)
+            if any(not _separated(placed[other].box, choice.box, gap) for other in order[:depth]):
+                continue
+            placed[ref] = choice
+            if _distance_ok(placed, distances):
+                key = lower_key()
+                if competitive(key):
+                    ranked.append((key, choice))
+            del placed[ref]
+        for key, choice in sorted(ranked, key=lambda row: row[0]):
+            if not competitive(key):
+                break
+            placed[ref] = choice
+            if depth + 1 == len(order):
+                best.append((key, placed.copy()))
+                best.sort(key=lambda item: item[0])
+                del best[limit:]
+            else:
+                visit(depth + 1)
+            del placed[ref]
+
+    visit(0)
+    return best
+
+
 def solve_placement(footprints, mechanics, *, board, limit=3):
     """Rank checked proposals for the reviewed parsed footprints and supplied mechanics.
 
@@ -582,25 +703,8 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
         if len(members) >= 2:
             (active_nets if any(ref in moving for ref, _ in members) else fixed_nets).append(members)
     constant = _hpwl(baseline, fixed_nets)
-    count = 1
-    for choices in options:
-        count *= len(choices)
-    _require(count * (1 + len(distances) + sum(map(len, active_nets))) <= 4_000_000,
-             'The finite placement search exceeds its pad-evaluation budget.')
-    best = []
-    for selected in product(*options):
-        if len(selected) == 2 and not _separated(selected[0].box, selected[1].box, gap):
-            continue
-        placed = {**baseline, **dict(zip(moving, selected))}
-        if not _distance_ok(placed, distances):
-            continue
-        score = constant + _hpwl(placed, active_nets)
-        key = score, tuple(item.pose for item in selected)
-        if len(best) < limit or key < best[-1][0]:
-            best.append((key, placed))
-            best.sort(key=lambda item: item[0])
-            del best[limit:]
-    _require(best, 'No joint placement on the bounded grid satisfies both envelopes, clearance and pad distances.')
+    best = _joint_choices(moving, options, baseline, distances, gap, active_nets, limit)
+    _require(best, 'No joint placement on the sampled grid meets every clearance and pad distance.')
     result = []
     for (score, _), placed in best:
         rows = {ref: placed[ref] for ref in sorted(footprints)}
@@ -609,6 +713,6 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
             pads_nm={ref: {num: list(xy) for num, xy in item.pads.items()} for ref, item in rows.items()},
             envelopes_nm={ref: list(item.box) for ref, item in rows.items()},
             distances_squared_nm2=[_measure(placed, a, b) for a, b, _ in distances],
-            wirelength_nm=score,
+            wirelength_nm=constant + score,
         ))
     return result

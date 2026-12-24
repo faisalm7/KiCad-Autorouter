@@ -183,7 +183,7 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
     const bool restore = !previous.is_null();
     if( restore )
         Require( previous.is_object() && previous.size() == 6 && previous.at( "fixed" ).is_object()
-                 && previous.at( "movable" ).is_object() && previous.at( "movable" ).size() <= 2
+                 && previous.at( "movable" ).is_object()
                  && previous.at( "fixed" ).size() + previous.at( "movable" ).size() == pinsByReference.size()
                  && previous.at( "distances" ).is_array() && previous.at( "distances" ).size() <= 1 );
 
@@ -430,8 +430,6 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
                                        { "at_nm", { Read( row.x ), Read( row.y ) } }, { "rotation_deg", FIXED_ANGLES.at( angle ) } };
                 else
                 {
-                    if( moving.size() == 2 )
-                        throw FIELD_ERROR{ row.mode, wxS( "This placement search supports two movable footprints." ) };
                     moving[row.ref] = angle == 2 ? json::array( { 0, 90 } ) : json::array( { angle == 0 ? 0 : 90 } );
                 }
             }

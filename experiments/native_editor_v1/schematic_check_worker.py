@@ -356,7 +356,7 @@ def _supply_paths(parts, physical, libraries):
             'Pin types identify connections. They do not verify voltage, current or external power.\n\n' + result)
 
 
-def _saved_pad_review(board_bytes, parts):
+def _saved_pad_review(board_bytes, parts, *, footprint_index=None):
     """Compare the working copy's saved assignments. This does not establish routed continuity."""
     from . import footprint_transfer
     if board_bytes is None:
@@ -385,6 +385,8 @@ def _saved_pad_review(board_bytes, parts):
                 mismatches.append(f'{role} · {label}')
     except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
         return unavailable
+    if footprint_index is not None:
+        footprint_index.update(existing)
     scope = ('Open sheet compared with the saved PCB in this working copy. '
              'This checks footprint names, symbol links and assigned nets only. '
              'It excludes unsaved PCB edits, component values, copper continuity and DRC.')
@@ -411,13 +413,14 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes):
         parts = footprint_transfer.observations(netlist, sheet, physical, closure[1])
     except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
         return '', unsupported, _saved_pad_review(board_bytes, {})[:2]
-    headline, comparison, differs = _saved_pad_review(board_bytes, parts)
+    index = {}
+    headline, comparison, differs = _saved_pad_review(board_bytes, parts, footprint_index=index)
     values = {}
     for item in items.values():
         if item[0] == 'symbol':
             props = indicator.fields._properties(item)
             values[props['Reference']] = props.get('Value')
-    notes = component_review.application_notes(parts, physical, libraries, values)
+    notes = component_review.application_notes(parts, physical, libraries, values, board=index)
     board = (headline, '\n\n'.join(filter(None, (notes, comparison))))
     try:
         paths = _supply_paths(parts, physical, libraries)

@@ -1,0 +1,31 @@
+{
+  "comparison": "24 small controlled grids against independent Cartesian enumeration. Same top three or all available results including empty sets, using the same nominal envelopes and pin centres. No board performance claim.",
+  "independent": "Recomputed pad coordinates from the saved rotations in decimal millimetres and matched all eight to same-net track endpoints. These figures describe centre spacing, not electrical adequacy. No human evaluation or preference ranking.",
+  "intervention": "Bounded joint search for 3 to 8 movable footprints on the existing native first-board path. No change in placement region, individual geometry checks, authorization, or final validation.",
+  "large_fixture": {
+    "cartesian_evaluation_units": 51883209,
+    "choices_per_mover": 49,
+    "limit": 4000000,
+    "movers": 4,
+    "notes": "Synthetic integer-coordinate exercise. Search refuses rather than returning partial results when the evaluation budget runs out.",
+    "product": 5764801,
+    "three_scores_nm": [
+      48,
+      48,
+      48
+    ]
+  },
+  "measured_on": "Exposed MPU-6050 design, same immutable input as native-sheet-diagnosis-001. No attempt to replace its actual layout or to place through a pour. All 16 footprints readable at saved positions. The package keepout is stationary only.",
+  "review": {
+    "centres_mm": {
+      "U1.10 to C6.1": "2.578",
+      "U1.13 to C3.1": "10.893",
+      "U1.20 to C7.1": "1.934",
+      "U1.8 to C4.2": "1.897"
+    },
+    "limits": "Source-stage offline replay. No conductive path measurement, board change or electrical claim.",
+    "matched_endpoints": 8,
+    "source": "3b89271b9a2a6b5f5c31d95dab56051526cac0f0f7dee55f2377675e79a8cc3d"
+  },
+  "stage": "Source and retained stock netlist replay. Not installed."
+}

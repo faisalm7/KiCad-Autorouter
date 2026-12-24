@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from fractions import Fraction
+from math import isqrt
 import re
 
 from autorouter import sexpr as sx, schematic_classes as fields
@@ -74,9 +75,47 @@ def _capacitors(parts, physical, values):
     return attached
 
 
-def application_notes(parts, physical, libraries, values, guides=GUIDES):
+def _saved_positions(ref, part, board):
+    """A conflicting link elsewhere cannot be used to identify this symbol."""
+    from . import footprint_placement as placement, footprint_transfer as transfer
+    try:
+        fp = board[ref]
+        props = fields._properties(fp)
+        if (props['Reference'] != ref or props['Value'] != part['value'] or
+                sx.unquote(fp[1]) != part['library'] or not part['path'] or
+                transfer.single(fp, 'path') != part['path'] or
+                sum(transfer.single(item, 'path') == part['path'] for item in board.values()) != 1):
+            return {}
+        xy = placement.saved_pads(fp)
+        if xy.keys() != part['pads'].keys():
+            return {}
+        for pad in sx.children(fp, 'pad'):
+            pin = part['pads'][sx.unquote(pad[1])]
+            if any(transfer.single(pad, key) != pin[field] for key, field in
+                   (('net', 'net'), ('pintype', 'type'), ('pinfunction', 'function'))):
+                return {}
+        return xy
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError):
+        return {}
+
+
+def _spacing(a, b):
+    # Round to the nearest micrometre using integer nanometres.
+    dx, dy = a[0] - b[0], a[1] - b[1]
+    um = (isqrt(dx*dx + dy*dy) + 500) // 1000
+    return f'{um // 1000}.{um % 1000:03d} mm'
+
+
+def application_notes(parts, physical, libraries, values, guides=GUIDES, *, board=None):
     """Use node membership, not rail spelling. A shared net does not establish local bypass placement."""
     text = []
+    positions = {}
+    measured = False
+    def locate(ref):
+        if ref not in positions:
+            positions[ref] = _saved_positions(ref, parts[ref], board)
+        return positions[ref]
+
     attached = _capacitors(parts, physical, values)
     for ref, part in sorted(parts.items()):
         symbol = physical[ref]
@@ -98,7 +137,19 @@ def application_notes(parts, physical, libraries, values, guides=GUIDES):
                     if common == rail:
                         status = 'same net as the return pin — check for an unintended connection'
                     elif matches:
-                        status = 'nominal match on these nets · ' + ', '.join(matches)
+                        labels = []
+                        for cap in matches:
+                            label = cap
+                            if board:
+                                pad, = [n for n, p in parts[cap]['pads'].items() if p['net'] == rail]
+                                a, b = locate(ref).get(number), locate(cap).get(pad)
+                                if a is not None and b is not None:
+                                    label = f'{cap}.{pad} · {_spacing(a, b)}'
+                                    measured = True
+                                else:
+                                    label += ' (spacing unverified)'
+                            labels.append(label)
+                        status = 'nominal match on these nets · ' + ', '.join(labels)
                     else:
                         status = 'no verified nominal match — check wiring, symbol and value'
                     rows.append(f'{ref}.{number} {name} · {value}, {volts} V · {status}')
@@ -109,6 +160,9 @@ def application_notes(parts, physical, libraries, values, guides=GUIDES):
     if not text:
         return ''
     details = '\n\n'.join(text)
+    if measured:
+        details += ('\nSaved PCB distances are straight lines between the named pad centres. '
+                    'Trace length, return paths and electrical performance are unverified.')
     if len(details.encode()) > 4096:
         return 'Too many capacitor candidates to list. Review the individual parts in KiCad.'
     return (details + '\nVerify voltage ratings, dielectric and tolerance against the component BOM. '

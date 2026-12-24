@@ -51,3 +51,35 @@ class ComponentReview(unittest.TestCase):
         self.physical['U72']['alias'] = False
         self.values['U72'] = 'Clock2'
         self.assertEqual('', self.report())
+
+    def test_measure_only_matched_pads_on_the_saved_board(self):
+        from tests.test_native_footprint_placement import fp
+        board = {}
+        for ref, x in [('U72', 10),('C12',13),('C13',6)]:
+            part = self.parts[ref]
+            part.update(path='/'+ref, library='Fixture')
+            body = fp(ref,origin=f'{x} 2',pads=[(n,'0 '+str(i),'.6 .6',p['net'])
+                                               for i,(n,p) in enumerate(part['pads'].items())])
+            for pad in sx.children(body,'pad'):
+                spec=part['pads'][sx.unquote(pad[1])]
+                pad.extend([['pinfunction','"'+spec['function']+'"'], ['pintype','"'+spec['type']+'"']])
+            body.extend([['path','"/'+ref+'"'],['property','"Value"','"'+part['value']+'"']])
+            board[ref] = body
+
+        def report():
+            return review.application_notes(self.parts, self.physical, self.symbols, self.values,
+                                            (self.guide,),board=board)
+        self.assertIn('C12.2 · 3.000 mm',report())
+        self.assertIn('C13.1 · 4.123 mm',report())
+        self.assertIn('straight lines',report())
+        self.parts['C12']['library'] = 'different'
+        self.assertIn('C12 (spacing unverified)',report())
+        self.assertIn('C13.1 · 4.123 mm',report())
+        board['C13'][-1][-1] = '"2n2"'
+        self.assertNotIn(' mm',report())
+        board['C13'][-1][-1] = '"3300p"'
+        sx.one(board['C12'],'path')[1] = '"/U72"'
+        self.assertNotIn(' mm',report())
+        sx.one(board['C12'],'path')[1] = '"/C12"'
+        sx.one(sx.children(board['U72'],'pad')[0],'net')[1] = '"other"'
+        self.assertNotIn(' mm',report())

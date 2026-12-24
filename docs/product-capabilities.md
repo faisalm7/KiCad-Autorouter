@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Joint placement and pad distances · source checks
+
+The first-board search now supports groups within the eight-part review. It branches on the part with fewest legal poses first. A lower bound on the total half-perimeter of pad nets lets it skip groups of placements that cannot improve the current choices. Ties use stable reference and pose order. If the work limit is exhausted, narrow the region or fix another part. No partial ranking is presented as complete. This measure estimates span on a grid. It does not predict routing success or return currents.
+
+For components covered by a reference profile, Check sheet can also measure the straight-line separation of matching pads on the saved PCB. On the IMU, VDD to C3 measured 10.893 mm and VLOGIC to C4 measured 1.897 mm. Confirm the current path and loop geometry in the PCB editor. Positions cannot establish circuit quality. The measurement excludes unsaved PCB changes. [Source-stage checks](../evidence/native-group-placement-001.json)
+
 ## Check sheet · development build
 
 Ask “Could you check my schematic for electrical issues?” or use **Check sheet**. The same local tool reads the active single sheet, including unsaved changes. It requests no credentials and has no edit action. The result separates KiCad’s electrical findings from Copperpath’s interpretation and any differences with the saved PCB. After editing, run it again. Another editor’s unsaved PCB changes are outside that comparison.
