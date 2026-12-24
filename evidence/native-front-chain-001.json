@@ -1,0 +1,29 @@
+{
+  "pairs": {
+    "U1.10 to C6.1": {
+      "centres_mm": "2.578",
+      "front_chain_mm": "3.528",
+      "segments": 5
+    },
+    "U1.13 to C3.1": {
+      "centres_mm": "10.893",
+      "front_chain_mm": "15.777",
+      "segments": 12
+    },
+    "U1.20 to C7.1": {
+      "centres_mm": "1.934",
+      "front_chain_mm": "2.075",
+      "segments": 2
+    },
+    "U1.8 to C4.2": {
+      "centres_mm": "1.897",
+      "front_chain_mm": "2.024",
+      "segments": 2
+    }
+  },
+  "source": "3b89271b9a2a6b5f5c31d95dab56051526cac0f0f7dee55f2377675e79a8cc3d",
+  "scope": "Retained KiCad 10.0.8 report replay and original published MPU-6050 PCB. Same exposed source, no fresh routing or installed run.",
+  "verification": "Measured explicit same-net F.Cu segment chains between linked SMD pad centres with integer-coordinate graph search. Independent decimal edge relaxation reproduced all four counts and distances.",
+  "limits": "No vias, interior joins, fills, other layers or measured current return. No shortest electrical path, impedance, bypass effectiveness or human preference is established.",
+  "controls": "Missing, wrong-layer, different-net, invalid-width and excessive segments withhold the chain. Simulated ignored net-name conflicts withhold supply interpretation and nominal comparisons. All original findings preserved. The first new synthetic ERC control lacked a fields section and was corrected."
+}

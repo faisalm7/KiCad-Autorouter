@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from fractions import Fraction
+from heapq import heappop, heappush
 from math import isqrt
 import re
 
@@ -141,10 +142,65 @@ def _spacing(a, b):
     return f'{um // 1000}.{um % 1000:03d} mm'
 
 
-def application_notes(parts, physical, libraries, values, guides=GUIDES, *, board=None):
+def _front_edges(segments):
+    """Index literal saved segment endpoints. No implied joins through fills or drill barrels."""
+    from . import footprint_placement as placement
+    if len(segments) > placement.MAX_COPPER:
+        return {}
+    edges = defaultdict(list)
+    try:
+        for row in segments:
+            if row[0] != 'segment' or fields._single(row, 'layer') != 'F.Cu':
+                continue
+            line = placement._copper(row, {})
+            if not line.net:
+                continue
+            a, b = line.start, line.end
+            # Keep picometres until the display rounding step.
+            length = isqrt(((a[0]-b[0])**2 + (a[1]-b[1])**2) * 1_000_000)
+            edges[line.net, a].append((b, length))
+            edges[line.net, b].append((a, length))
+    except (ValueError, TypeError, IndexError, AttributeError, KeyError, OverflowError):
+        return {}
+    return dict(edges)
+
+
+def _chain(edges, net, start, end):
+    """Length and segment count for one explicit front-layer chain between pad centres."""
+    if start == end:
+        return None
+    pending = [(0, 0, start)]
+    visited = set()
+    while pending:
+        length, n, point = heappop(pending)
+        if point in visited:
+            continue
+        if point == end:
+            return length, n
+        visited.add(point)
+        for target, step in edges.get((net, point), ()):
+            if target not in visited:
+                heappush(pending, (length + step, n + 1, target))
+    return None
+
+
+def _trace_note(edges, rail, board, start, end, source, target):
+    def surface(ref, number):
+        return any(pad[2] == 'smd' and sx.unquote(pad[1]) == number for pad in sx.children(board[ref], 'pad'))
+    if surface(*source) and surface(*target):
+        chain = _chain(edges, rail, start, end)
+        if chain:
+            pm, count = chain
+            um = (pm + 500_000) // 1_000_000
+            return f' · F.Cu {um // 1000}.{um % 1000:03d} mm ({count} segment' + (')' if count == 1 else 's)')
+    return ' · F.Cu chain unverified'
+
+
+def application_notes(parts, physical, libraries, values, guides=GUIDES, *, board=None, segments=None):
     """Use node membership, not rail spelling. A shared net does not establish local bypass placement."""
     text = []
     positions = {}
+    copper = None
     measured = False
     def locate(ref):
         if ref not in positions:
@@ -181,6 +237,10 @@ def application_notes(parts, physical, libraries, values, guides=GUIDES, *, boar
                                 if a is not None and b is not None:
                                     label = f'{cap}.{pad} · {_spacing(a, b)}'
                                     measured = True
+                                    if segments is not None:
+                                        if copper is None:
+                                            copper = _front_edges(segments)
+                                        label += _trace_note(copper, rail, board, a, b, (ref, number), (cap, pad))
                                 else:
                                     label += ' (spacing unverified)'
                             labels.append(label)
@@ -196,8 +256,11 @@ def application_notes(parts, physical, libraries, values, guides=GUIDES, *, boar
         return ''
     details = '\n\n'.join(text)
     if measured:
-        details += ('\nSaved PCB distances are straight lines between the named pad centres. '
-                    'Trace length, return paths and electrical performance are unverified.')
+        details += '\nSaved PCB distances are straight lines between the named pad centres. '
+        if copper is not None:
+            details += ('F.Cu shows one chain of matching segment endpoints between those centres. '
+                        'This excludes vias, fills and other layers. An unverified chain does not mean an open net. ')
+        details += 'Return paths and electrical performance are unverified.'
     if len(details.encode()) > 4096:
         return 'Too many capacitor candidates to list. Review the individual parts in KiCad.'
     return (details + '\nVerify voltage ratings, dielectric and tolerance against the component BOM. '

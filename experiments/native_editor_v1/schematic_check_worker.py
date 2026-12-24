@@ -388,7 +388,7 @@ def _inspection_links(board, parts):
     return view
 
 
-def _saved_pad_review(board_bytes, parts, *, footprint_index=None):
+def _saved_pad_review(board_bytes, parts, *, footprint_index=None, segments=None):
     """Compare the working copy's saved assignments. This does not establish routed continuity."""
     from . import footprint_transfer
     if board_bytes is None:
@@ -419,6 +419,8 @@ def _saved_pad_review(board_bytes, parts, *, footprint_index=None):
         return unavailable
     if footprint_index is not None:
         footprint_index.update(existing)
+    if segments is not None:
+        segments.extend(sexpr.children(board, 'segment'))
     scope = ('Open sheet compared with the saved PCB in this working copy. '
              'This checks footprint names, symbol links and assigned nets only. '
              'It excludes unsaved PCB edits, component values, copper continuity and DRC.')
@@ -541,31 +543,33 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                     raise ValueError('Different values on the same package.')
     except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
         return '', unsupported, _saved_pad_review(board_bytes, {})[:2], _pin_answer(focus, {}, False)
-    answer = _pin_answer(focus, parts, fabrication.ambiguous_power_names(erc))
-    if focus and not fabrication.ambiguous_power_names(erc):
+    ambiguous = fabrication.ambiguous_power_names(erc)
+    answer = _pin_answer(focus, parts, ambiguous)
+    if focus and not ambiguous:
         for ref, part in parts.items():
             if ref.upper() == focus[0] and (focus[1] == 'pins' or focus[1] in part['pads']) and part.get('read_units'):
                 links = component_review.package_connections(ref, part, libraries[physical[ref]['key']])
                 answer = (answer[0], '\n\n'.join(filter(None, (answer[1], links))))
-    index = {}
-    headline, comparison, differs = _saved_pad_review(board_bytes, parts, footprint_index=index)
+    index, segments = {}, []
+    headline, comparison, differs = _saved_pad_review(board_bytes, parts, footprint_index=index, segments=segments)
     values = {}
     for item in items.values():
         if item[0] == 'symbol':
             props = indicator.fields._properties(item)
             values[props['Reference']] = props.get('Value')
-    notes = component_review.application_notes(parts, physical, libraries, values, board=index)
+    notes = ('Review the net labels and enable the multiple-name check before comparing components.'
+             if ambiguous else component_review.application_notes(
+                 parts, physical, libraries, values, board=index, segments=segments))
     flags = sorted(ref for ref in values if ref.startswith('#FLG'))
     if flags:
         flags_text = ', '.join(flags) if len(flags) <= 6 else str(len(flags)) + ' symbols'
         notes = ('PWR_FLAG · ' + flags_text + '. These tell KiCad a net is driven. '
                  'They do not verify a physical supply.' + ('\n\n' + notes if notes else ''))
     board = (headline, '\n\n'.join(filter(None, (notes, comparison))))
+    if ambiguous:
+        return '', 'Supply interpretation withheld because net names may conflict.', board, answer
     try:
         paths = _supply_paths(parts, physical, libraries)
-        if fabrication.ambiguous_power_names(erc):
-            return '', ('Net names may conflict. Check labels before interpreting supply names.\n' + paths
-                        if paths else ''), board, answer
         targets = fabrication._power_pin_targets(erc, counts, sheet.name, captured, read_only_sheet=True)
         question, inventory = fabrication._rail_inventory(targets, parts, physical, power)
     except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):

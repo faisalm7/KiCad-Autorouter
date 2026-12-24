@@ -130,6 +130,22 @@ class WorkerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             read()
 
+    def test_disabled_label_check_withholds_component_and_supply_interpretations(self):
+        sheet = self.source / worker.SHEET
+        report = export_erc()
+        report['ignored_checks'].append(dict(key='multiple_net_names', description='Multiple net names'))
+        # The minimal graph fixture omits the exporter's fields section.
+        data = sexpr.parse(export_netlist(sheet).decode())
+        for row in sexpr.children(sexpr.one(data, 'components'), 'comp'):
+            row.append(['fields'])
+        with patch('experiments.native_editor_v1.component_review.application_notes') as notes:
+            reply = worker.sheet_diagnosis(sheet, self.raw, sexpr.dump(data).encode(), json.dumps(report).encode(),
+                                           focus=('J1', '1'))
+        notes.assert_not_called()
+        self.assertIn('2 ERC checks disabled', reply['summary'])
+        self.assertIn('Supply interpretation withheld', reply['details'])
+        self.assertIn('Check the net labels', reply['summary'])
+
     def test_inspection_keeps_original_finding_and_checks_even_without_a_supported_pin_map(self):
         report = export_erc()
         sheet = self.source / worker.SHEET

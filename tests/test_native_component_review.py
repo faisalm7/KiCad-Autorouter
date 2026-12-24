@@ -90,6 +90,20 @@ class ComponentReview(unittest.TestCase):
         self.assertIn('C12.2 · 3.000 mm',report())
         self.assertIn('C13.1 · 4.123 mm',report())
         self.assertIn('straight lines',report())
+        def edge(a, b, layer='F.Cu', net='abc', width='.2'):
+            return sx.parse(f'(segment (start {a})(end {b})(width {width})(layer "{layer}")(net "{net}"))')
+        legs = [edge('10 3','10 4'),edge('13 4','10 4'),edge('13 3','13 4')]
+        def linked(segments):
+            return review.application_notes(self.parts, self.physical, self.symbols, self.values,
+                                            (self.guide,), board=board, segments=segments)
+        self.assertIn('C12.2 · 3.000 mm · F.Cu 5.000 mm (3 segments)', linked(legs))
+        self.assertIn('C13.1 · 4.123 mm · F.Cu chain unverified', linked(legs))
+        self.assertIn('F.Cu 3.000 mm (1 segment)', linked(legs + [edge('13 3','10 3')]))
+        for interrupted in (legs[:2], legs[:2] + [edge('13 3','13 4','B.Cu')],
+                            [edge('10 3','13 3',net='ret')], [edge('10 3','13 3',width='0')],
+                            [edge('10 3','13 3',net='')], [edge('10 3','13 3')]*257):
+            self.assertIn('C12.2 · 3.000 mm · F.Cu chain unverified', linked(interrupted))
+
         self.parts['C12']['library'] = 'different'
         self.assertIn('C12 (spacing unverified)',report())
         self.assertIn('C13.1 · 4.123 mm',report())

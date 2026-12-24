@@ -14,6 +14,10 @@ Ask “What connects to U1 pin 13?” or “Which net is C4.2 on?” in the sche
 
 If KiCad identifies one loose wire, Copperpath can explain which end passes a junction when the opposite end is a unique, verified pin. Confirm the intended connection before changing the wire. The general command only explains geometry. A [separate candidate check](../evidence/native-wire-trim-001.json) preserved every net on the IMU.
 
+## Reading saved traces · development
+
+For a capacitor comparison, the first distance is straight across the board. The second is a chain of explicit F.Cu segments between the linked SMD pad centres. In the [published IMU layout](../evidence/native-front-chain-001.json), U1 pin 13 to C3 pin 1 measured 10.893 mm across and 15.777 mm along twelve segments. A missing chain can simply mean the path uses a via or fill. Check the board in KiCad before drawing conclusions about connectivity, return paths or capacitor performance.
+
 ## Joint placement and pad distances · source checks
 
 The first-board search now supports groups within the eight-part review. It branches on the part with fewest legal poses first. A lower bound on the total half-perimeter of pad nets lets it skip groups of placements that cannot improve the current choices. Ties use stable reference and pose order. If the work limit is exhausted, narrow the region or fix another part. No partial ranking is presented as complete. This measure estimates span on a grid. It does not predict routing success or return currents.
