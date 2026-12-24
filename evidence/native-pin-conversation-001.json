@@ -1,0 +1,18 @@
+{
+  "cpp_controls": "success",
+  "limitations": "No pin lookup has been exercised in an installed editor yet. Replay preserved the saved PCB discrepancy, original electrical findings, wire location and measured pad separations.",
+  "model_calls": 0,
+  "negative": "Unmatched pin, conditional, negated, multi-target and mixed edit requests do not authorize any changes.",
+  "observation": "Earlier installed build showed a visible schematic with Check sheet and an unhelpful power definition schema error. Window-control lost focus while macOS reported locked. No interaction claimed.",
+  "question": "What connects to U1 pin 13?",
+  "reported": {
+    "hold": "PCB handoff paused. This power symbol format is supported for inspection only. Choose Check sheet to compare pins with the saved PCB before updating in KiCad.",
+    "source": "IMU stored native netlist and ERC, offline",
+    "summaries": {
+      "J1.1": "J1.1 \u00b7 +5VL on the open sheet \u00b7 no other physical pin on this net.",
+      "U1.13": "U1.13 \u00b7 +3.3V on the open sheet \u00b7 also C2.1, C3.1, C4.2, C5.1, R1.1, R3.1, R4.1, U1.8, U2.5",
+      "U1.77": "No unique U1.77 in the netlist. Check the reference and pin number."
+    }
+  },
+  "source_only": true
+}

@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Pin questions · source checks
+
+Ask “What connects to U1 pin 13?” or “Which net is C4.2 on?” in the schematic pane. A complete reference and numbered pin select the same local inspection as **Check sheet**. An unknown pin prompts a reference check. This path uses no model and cannot edit the design. The reply identifies physical pins on the same schematic net. The saved board can disagree. Inspect those differences before considering any update. [Offline examples and limits](../evidence/native-pin-conversation-001.json)
+
+If KiCad identifies one loose wire, Copperpath can explain which end passes a junction when the opposite end is a unique, verified pin. Confirm the intended connection before changing the wire. The general command only explains geometry. A [separate candidate check](../evidence/native-wire-trim-001.json) preserved every net on the IMU.
+
 ## Joint placement and pad distances · source checks
 
 The first-board search now supports groups within the eight-part review. It branches on the part with fewest legal poses first. A lower bound on the total half-perimeter of pad nets lets it skip groups of placements that cannot improve the current choices. Ties use stable reference and pose order. If the work limit is exhausted, narrow the region or fix another part. No partial ranking is presented as complete. This measure estimates span on a grid. It does not predict routing success or return currents.

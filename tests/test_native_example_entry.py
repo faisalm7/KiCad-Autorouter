@@ -27,6 +27,11 @@ class NativeExampleEntry(unittest.TestCase):
         read_nets.return_value = native_nets, terminals
         self.assertEqual(entry.pcb_handoff(sheet, files, work), 'available')
         read_nets.assert_called_once()
+        with patch.object(entry.transfer, 'sheet_parts', side_effect=ValueError('hierarchy parity: power definition schema differs')):
+            held = entry.pcb_handoff(sheet, files, work)
+            self.assertIn('inspection only', held)
+            self.assertIn('Choose Check sheet', held)
+            self.assertNotIn('schema differs', held)
         read_nets.reset_mock()
         without_board={k:v for k,v in files.items() if k!=board}
         # A board physically present at the source is a race, even if a caller omits its bytes.

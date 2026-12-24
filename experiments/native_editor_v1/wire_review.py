@@ -142,3 +142,29 @@ def verify(trim, source, candidate, source_reports, candidate_reports):
     violations.remove(removed)
     require(previous == current, 'The exact warning must clear without any other electrical change.')
     return check.describe_erc(current)[0]
+
+
+def explain(sheet, raw, report, erc):
+    """Locate one unambiguous loose end. No change is checked, staged or applied here."""
+    rows = [v for v in erc['sheets'][0]['violations']
+            if v['type'] == 'unconnected_wire_endpoint' and v['severity'] == 'warning'
+            and not v.get('excluded')]
+    if len(rows) != 1 or len(rows[0]['items']) != 1:
+        return ''
+    try:
+        trim = propose(sheet, raw, report, rows[0]['items'][0]['uuid'], check.digest(raw))
+    except (ValueError, TypeError, IndexError, KeyError, AttributeError, RecursionError):
+        return ''
+
+    def mm(value):
+        whole, fraction = divmod(abs(value), indicator.UNIT)
+        return ('-' if value < 0 else '') + f'{whole}.{fraction:04d}'.rstrip('0').rstrip('.')
+
+    def location(point):
+        return f'({mm(point[0])}, {mm(point[1])}) mm'
+
+    length = sum(abs(a-b) for a, b in zip(trim.dangling, trim.junction))
+    return (f'Wire at {trim.pin} · the loose end at {location(trim.dangling)} extends '
+            f'{mm(length)} mm past the junction at {location(trim.junction)}. '
+            f'Keep the end at {trim.pin}. Check whether the tail was intended for another connection '
+            'before shortening it. No edit has been applied or verified here.')

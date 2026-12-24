@@ -7,6 +7,14 @@ using namespace COPPERPATH_NATIVE;
 
 int main()
 {
+    assert( SheetPinQuery( "Could you please tell me what to do?" ).empty() );
+    assert( SheetPinQuery( "What’s connected to j11 pin 3?" ) == "J11.3" );
+    assert( SheetPinQuery( "Could you trace  IC72.04?" ) == "IC72.04" );
+    assert( SheetPinQuery( "Which net is C4 pin 2 on?" ) == "C4.2" );
+    assert( IsSheetCheck( "What connects to U1.13?" ) );
+    for( const char* text : { "Do not trace U1.13", "Trace U2 pin 3 and U1.2", "trace J1.1 then connect it",
+                              "trace .4", "trace a.", "trace .", "trace R1", "trace U1.1 if powered", "trace U1.?2" } )
+        assert( !IsSheetCheck( text ) );
     for( const char* text : { "Check sheet", "Please run ERC on this sheet.", "Check my schematic for electrical issues",
                               "Could you please check this schematic for ERC errors?" } )
         assert( IsSheetCheck( text ) );

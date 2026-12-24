@@ -4103,7 +4103,7 @@ private:
         if( IsSchematic() && m_phase == "inspect" && m_command == SHEET_CHECK )
             return { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
                      { "identity", AssistantIdentity( revision, "schematic.electrical.inspect", "" ) },
-                     { "message", SHEET_CHECK }, { "previous", nullptr }, { "preparation", nullptr } };
+                     { "message", m_sheetQuestion }, { "previous", nullptr }, { "preparation", nullptr } };
         std::string operation = IsSchematic() ? ( ( m_phase == "inspect" || captured.schematicInspectionOnly )
                                                   ? "schematic.resistor.inspect" : "schematic.indicator.insert" )
                                 : IsPcbSelectionInspection( m_command ) ? "pcb.net.inspect"
@@ -4286,6 +4286,11 @@ private:
         {
             RefuseTurn( wxS( "Shorten this message to 2,048 bytes. Earlier confirmed requirements stay in the conversation." ) );
             return;
+        }
+        if( sheetCheck )
+        {
+            const auto target = SheetPinQuery( text.ToStdString( wxConvUTF8 ) );
+            m_sheetQuestion = target.empty() ? std::string( SHEET_CHECK ) : std::string( SHEET_CHECK ) + " " + target;
         }
         m_command = sheetCheck ? SHEET_CHECK : projectPad ? PCB_PROJECT_PAD_COMPARISON : m_projectFootprints ? PCB_FABRICATION
                     : localRead && !IsSchematic() ? PCB_NET_INSPECTION : InspectionCommand();
@@ -5166,7 +5171,7 @@ private:
     CONVERSATION_VIEW*  m_thread;
     CONVERSATION_VIEW::ID m_turn = 0, m_jobTurn = 0, m_appliedTurn = 0;
     std::function<void()> m_save;
-    std::string         m_command;
+    std::string         m_command, m_sheetQuestion;
     wxString            m_context, m_displayRequest, m_target, m_progress, m_details;
     wxString            m_appliedDetails, m_appliedMessage, m_retireTitle, m_retireMessage;
     std::filesystem::path m_savedProject;

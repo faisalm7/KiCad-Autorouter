@@ -402,7 +402,42 @@ def _saved_pad_review(board_bytes, parts, *, footprint_index=None):
             scope + f' All {len(parts)} footprint links and {pins} pad assignments agree.', False)
 
 
-def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes):
+def _pin_answer(focus, parts, ambiguous):
+    """Read membership from the verified export. Neither a pin nor a net name implies a driver."""
+    if not focus:
+        return '', ''
+    name, pin = focus
+    label = name + '.' + pin
+    if not parts:
+        return f'{label} could not be verified. Check the sheet and symbol links.', ''
+    refs = [ref for ref in parts if ref.isascii() and ref.upper() == name]
+    if len(refs) != 1 or pin not in parts[refs[0]]['pads']:
+        return f'No unique {label} in the netlist. Check the reference and pin number.', ''
+    ref, = refs
+    net = parts[ref]['pads'][pin]['net']
+    if ambiguous or not net or not net.isprintable() or len(net) > 80:
+        return f'Check the net labels before tracing {label}.', ''
+    peers = []
+    for other, part in sorted(parts.items()):
+        for pad, node in sorted(part['pads'].items()):
+            if node['net'] == net and (ref, pin) != (other, pad):
+                text = f'{other}.{pad}'
+                if not text.isprintable() or len(text) > 64:
+                    return f'Open the netlist in KiCad to identify all endpoints for {label}.', ''
+                peers.append(text)
+    title = f'{ref}.{pin} · {net} on the open sheet'
+    if not peers:
+        return title + ' · no other physical pin on this net.', ''
+    detail = ', '.join(peers)
+    if len(detail) <= 98:
+        return title + ' · also ' + detail, ''
+    more = title + ' · ' + str(len(peers)) + ' other pins'
+    if len(detail.encode()) > 3000:
+        return more + '. See the full net in KiCad.', ''
+    return more + '. See details.', title + '\n' + detail
+
+
+def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus):
     """Require a complete, unambiguous census before offering any pin interpretation."""
     from . import component_review, fabrication, footprint_transfer, schematic_indicator as indicator
     unsupported = 'Physical supply pins could not be matched independently.'
@@ -412,7 +447,8 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes):
         physical, power = indicator._flat_inspection_parts(closure, items, libraries, sheet, electrical_read=True)
         parts = footprint_transfer.observations(netlist, sheet, physical, closure[1])
     except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
-        return '', unsupported, _saved_pad_review(board_bytes, {})[:2]
+        return '', unsupported, _saved_pad_review(board_bytes, {})[:2], _pin_answer(focus, {}, False)
+    answer = _pin_answer(focus, parts, fabrication.ambiguous_power_names(erc))
     index = {}
     headline, comparison, differs = _saved_pad_review(board_bytes, parts, footprint_index=index)
     values = {}
@@ -426,13 +462,13 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes):
         paths = _supply_paths(parts, physical, libraries)
         if fabrication.ambiguous_power_names(erc):
             return '', ('Net names may conflict. Check labels before interpreting supply names.\n' + paths
-                        if paths else ''), board
+                        if paths else ''), board, answer
         targets = fabrication._power_pin_targets(erc, counts, sheet.name, captured, read_only_sheet=True)
         question, inventory = fabrication._rail_inventory(targets, parts, physical, power)
     except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
-        return '', unsupported, board
+        return '', unsupported, board, answer
     if not inventory:
-        return '', paths, board
+        return '', paths, board, answer
     names = sorted({p['value'] for p in targets})
     summary = 'KiCad found no declared power output for ' + ', '.join(names) + '.'
     if differs:
@@ -441,10 +477,10 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes):
         summary += ' ' + (question or 'Check where each net gets power before declaring a source.')
     return summary, (inventory + '\nIf the source is external, confirm its wiring before placing a PWR_FLAG '
                      'on the supplied net in KiCad. For an onboard source, check its output pin and '
-                     'connection. Run Check sheet again after edits.' + ('\n\n' + paths if paths else '')), board
+                     'connection. Run Check sheet again after edits.' + ('\n\n' + paths if paths else '')), board, answer
 
 
-def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None):
+def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None):
     """Keep the complete ERC visible even when topology cannot support a diagnosis."""
     root = field.schematic_classes._tree(captured, 'live schematic', 'kicad_sch')
     sheet_id = field.schematic_classes._uuid(field.schematic_classes._single(root, 'uuid'))
@@ -453,7 +489,8 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None):
     erc = field.read_erc(sheet, raw_erc, '/' + sheet_id)
     _complete_erc(erc)
     counts, finding = describe_erc(erc)
-    advice, inventory, (board, comparison) = _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes)
+    advice, inventory, (board, comparison), (pin, peers) = _sheet_connections(
+        sheet, captured, netlist, erc, counts, board_bytes, focus)
     if not advice:
         active = [row for row in erc['sheets'][0]['violations']
                   if not row.get('excluded') and row['severity'] != 'exclusion']
@@ -467,14 +504,16 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None):
                 advice += ' Verify the power source and wiring before declaring a driver.'
         else:
             advice = 'KiCad found no active electrical issues under the current checks.'
-    details = '\n\n'.join(filter(None, (inventory, comparison, finding['details'],
+    from . import wire_review
+    wire = wire_review.explain(sheet, captured, raw_erc, erc)
+    details = '\n\n'.join(filter(None, (peers, wire, inventory, comparison, finding['details'],
                 'This check uses the open schematic and project rules. Circuit operation and external wiring require separate verification.')))
     if len(details.encode()) > 24000:
         raise ValueError('This sheet has too many findings for the pane. Open KiCad’s Electrical Rules Checker for the full report.')
-    return dict(summary='\n'.join(filter(None, (finding['summary'], advice, board))), details=details)
+    return dict(summary='\n'.join(filter(None, (pin, finding['summary'], advice, board))), details=details)
 
 
-def inspect_sheet(job, files, document, captured, cli, current, pins):
+def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=None):
     from . import schematic_indicator as indicator
     tools = signed_tools(cli)
     tree = field.schematic_classes._tree(captured, 'live schematic', 'kicad_sch')
@@ -483,7 +522,8 @@ def inspect_sheet(job, files, document, captured, cli, current, pins):
     current()
 
     def read(sheet, netlist, read_erc):
-        return sheet_diagnosis(sheet, captured, netlist, read_erc(), files.get(document.with_suffix('.kicad_pcb').name))
+        return sheet_diagnosis(sheet, captured, netlist, read_erc(), files.get(document.with_suffix('.kicad_pcb').name),
+                               focus=focus)
 
     checked = _native(job/'native', files, captured, None, current, cli=cli, installed_profile=True,
                       sheet_name=document.name, read_source_netlist=read, allow_source_erc=True)['source']

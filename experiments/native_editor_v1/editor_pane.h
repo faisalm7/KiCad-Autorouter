@@ -304,7 +304,7 @@ public:
         if( sheet && !projectView && aCapture )
         {
             auto* check = new wxButton( this, wxID_ANY, wxS( "Check sheet" ), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
-            check->SetToolTip( wxS( "Run KiCad electrical checks on the open sheet, including unsaved edits" ) );
+            check->SetToolTip( wxS( "Check the open sheet, including unsaved edits. You can also ask “What connects to U1 pin 3?”" ) );
             header->Add( check, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 4 ) );
             check->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ if( m_move ) m_move->CheckSheet(); } );
         }

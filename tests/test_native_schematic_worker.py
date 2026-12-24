@@ -72,6 +72,20 @@ def export_erc():
 
 
 class WorkerTests(unittest.TestCase):
+    def test_pin_query_is_membership_only_and_refuses_ambiguous_labels(self):
+        parts = {'R9': {'pads': {'2': {'net': 'A'}, '1': {'net': 'B'}}},
+                 'IC72': {'pads': {'04': {'net': 'A'}}}}
+        def ask(pin, ambiguous=False):
+            return worker._pin_answer(pin, parts, ambiguous)[0]
+        self.assertIn('also R9.2', ask(('IC72','04')))
+        self.assertNotIn('R9.1', ask(('IC72','04')))
+        self.assertIn('No unique', ask(('IC72','4')))
+        self.assertIn('no other physical pin', ask(('R9','1')))
+        self.assertIn('Check the net labels', ask(('IC72','04'), True))
+        parts['ic72'] = parts['IC72']
+        self.assertIn('No unique', ask(('IC72','04')))
+        self.assertIn('could not be verified', worker._pin_answer(('R1','2'), {}, False)[0])
+
     def test_supply_paths_verify_power_types_and_show_only_actual_endpoints(self):
         parts, physical, libraries = {}, {}, {}
         for ref, lib, name, kind, net in (

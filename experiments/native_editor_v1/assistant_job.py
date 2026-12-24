@@ -486,7 +486,8 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     context = context_for(request['identity'],captured,config,document,
                           '' if phase == 'inspect' else request['message'],tree=tree)
     sheet_check = request['identity']['operation'] == 'schematic.electrical.inspect'
-    if sheet_check and (phase != 'inspect' or request['message'] != 'Check sheet'
+    sheet_read = re.fullmatch(r'Check sheet(?: ([A-Z]{1,6}[0-9]{1,6})[.]([0-9]{1,6}))?', request['message'])
+    if sheet_check and (phase != 'inspect' or not sheet_read
                         or request['previous'] is not None or len(request) != 6
                         or config['editor'] != 'eeschema' or stock_cli is None):
         raise native_action.SelectionRefusal('Use Check sheet to run a fresh local electrical inspection.')
@@ -716,8 +717,9 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
         if sheet_check:
             from . import schematic_check_worker as schematic
             with resources.review_lane(job, lane, lambda: resources.measure(job)):
+                focus = {'focus': sheet_read.groups()} if sheet_read[1] else {}
                 review = schematic.inspect_sheet(job, saved_inputs(), document, captured, stock_cli,
-                                                  current, evidence_pins)
+                                                  current, evidence_pins, **focus)
                 return publish(dict(result, provider='local', sheet_review=review,
                                     metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
         if project_pin:

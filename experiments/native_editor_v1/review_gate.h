@@ -150,9 +150,43 @@ inline std::string LocalRequestPhrase( const std::string& request )
     return words;
 }
 
+// Canonicalise only a complete, read-only question. A pin is not an edit target.
+inline std::string SheetPinQuery( const std::string& request )
+{
+    if( request.size() > 128 ) return {};
+    const std::string words = LocalRequestPhrase( request );
+    std::string_view target;
+    for( std::string_view prefix : { "what connects to ", "what is connected to ", "what's connected to ",
+                                     "what’s connected to ", "show connections for ", "trace ", "which net is " } )
+    {
+        if( !words.starts_with( prefix ) ) continue;
+        target = std::string_view( words ).substr( prefix.size() );
+        if( prefix == "which net is " )
+        {
+            if( !target.ends_with( " on" ) ) return {};
+            target.remove_suffix( 3 );
+        }
+        break;
+    }
+    const auto letters = target.find_first_not_of( "abcdefghijklmnopqrstuvwxyz" );
+    if( letters < 1 || letters > 6 ) return {};
+    const auto end = target.find_first_not_of( "0123456789", letters );
+    if( end <= letters || end > letters + 6 ) return {};
+    auto pin = target.substr( end );
+    if( pin.starts_with( " pin " ) ) pin.remove_prefix( 5 );
+    else if( pin.starts_with( "." ) ) pin.remove_prefix( 1 );
+    else return {};
+    if( pin.empty() || pin.size() > 6 || pin.find_first_not_of( "0123456789" ) != pin.npos )
+        return {};
+    std::string ref( target.substr( 0, end ) );
+    for( size_t i = 0; i < letters; ++i ) ref[i] = char( ref[i] - 'a' + 'A' );
+    return ref + "." + std::string( pin );
+}
+
 inline bool IsSheetCheck( const std::string& request )
 {
     if( request.size() > 128 ) return false;
+    if( !SheetPinQuery( request ).empty() ) return true;
     const auto phrase = LocalRequestPhrase( request );
     for( std::string_view command : { "run erc", "run the erc", "check erc", "check electrical rules",
                                       "run electrical rules", "run the electrical rules checker" } )

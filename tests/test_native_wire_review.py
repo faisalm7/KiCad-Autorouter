@@ -42,6 +42,15 @@ class WireReview(unittest.TestCase):
         raw = sx.dump(self.tree).encode()
         return review.propose(self.name, raw, json.dumps(self.report).encode(), uid(1), review.check.digest(raw))
 
+    def test_warning_location_can_be_the_retained_end(self):
+        def message():
+            return review.explain(self.name, sx.dump(self.tree).encode(),
+                                  json.dumps(self.report).encode(), self.report)
+        self.assertIn('loose end at (30, 23.81) mm extends 3 mm', message())
+        self.assertIn('Keep the end at R1.2', message())
+        self.report['sheets'][0]['violations'][-1]['excluded'] = True
+        self.assertEqual('', message())
+
     def test_horizontal_reversed_wire_preserves_anchor_and_all_other_bytes(self):
         p = self.proposal()
         self.assertEqual('R1.2',p.pin)

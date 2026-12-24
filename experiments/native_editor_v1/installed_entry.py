@@ -349,6 +349,9 @@ def pcb_handoff(sheet, source, work):
             if changes['associations'] and not changes['additions']:
                 return 'repair'
         except (ValueError,KeyError,TypeError,IndexError,OSError,subprocess.SubprocessError) as error:
+            if 'power definition schema differs' in str(error):
+                return ('PCB handoff paused. This power symbol format is supported for inspection only. '
+                        'Choose Check sheet to compare pins with the saved PCB before updating in KiCad.')
             if 'symbol instance closure' in str(error):
                 return 'A symbol belongs to a different sheet instance. Check its reference and root sheet in KiCad.'
             return 'Inspect the footprint differences before switching. '+str(error)[:2500]
