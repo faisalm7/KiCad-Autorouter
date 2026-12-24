@@ -8,6 +8,8 @@ The new [MPU-6050 design](https://github.com/MuhipirasathR/mpu6050-imu-kicad/tre
 
 On a passive connector, a missing power driver can mean the actual source is external. Confirm the wiring first. [KiCad’s electrical rules](https://docs.kicad.org/10.0/en/eeschema/eeschema.html) use declared pin types. Adding a power flag without confirming a supply can hide a real mistake. A net name alone establishes neither voltage nor available current.
 
+The first curated component comparison uses [InvenSense PS-MPU-6000A-00 revision 3.4, sections 7.1–7.3](https://docs.rs-online.com/e2e2/0900766b81414ed9.pdf#page=21). Confirm the exact component and revision against the BOM. The check connects each relevant pin to the return through candidate capacitors by their actual net membership. It treats `2n2` and `2.2 nF` as the same nominal capacitance. An unqualified three-digit marking remains unknown. Even with a matching marking, verify the voltage rating, dielectric, tolerance, placement and suitability. Only the MPU-6050 profile has been entered. No external document is loaded by the editor.
+
 The design borrows three interaction principles from published descriptions. Carry the [project context](https://docs.flux.ai/reference/copilot) across editors, distinguish [detected and specified constraints](https://docs.quilter.ai/physics-constraints/overview), and allow [inspection and redirection](https://cursor.com/blog/agent-best-practices) before edits. These are design references. No comparative product trial was performed.
 
 ## Installed evidence

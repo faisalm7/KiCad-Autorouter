@@ -360,10 +360,10 @@ def _saved_pad_review(board_bytes, parts):
     """Compare the working copy's saved assignments. This does not establish routed continuity."""
     from . import footprint_transfer
     if board_bytes is None:
-        return '', ''
+        return '', '', False
     unavailable = ('Saved PCB comparison unavailable.',
                    'The saved board’s pad assignments could not be verified against this sheet. '
-                   'Inspect the footprint links and pad numbers in KiCad.')
+                   'Inspect the footprint links and pad numbers in KiCad.', False)
     try:
         board = field.schematic_classes._tree(board_bytes, 'saved board', 'kicad_pcb')
         if (sexpr.one(board, 'version') != ['version', '20260206'] or not parts
@@ -390,17 +390,19 @@ def _saved_pad_review(board_bytes, parts):
              'It excludes unsaved PCB edits, component values, copper continuity and DRC.')
     if mismatches:
         brief = _count(len(mismatches), 'difference') + ' with the saved PCB. Review before updating.'
+        if len(mismatches) == 1 and differences['net_changes'] and len(mismatches[0]) <= 140:
+            brief = 'Saved PCB differs · ' + differences['net_changes'][0].replace(' → schematic ', ' · schematic ')
         if sum(len(m.encode()) + 1 for m in mismatches) > 4096:
-            return brief, scope + ' Use KiCad’s Update PCB from Schematic review for the full list before applying anything.'
-        return brief, '\n'.join([scope, *mismatches])
+            return brief, scope + ' Use KiCad’s Update PCB from Schematic review for the full list before applying anything.', True
+        return brief, '\n'.join([scope, *mismatches]), True
     pins = sum(len(part['pads']) for part in parts.values())
     return (f'Saved PCB · {pins} pad assignments match.',
-            scope + f' All {len(parts)} footprint links and {pins} pad assignments agree.')
+            scope + f' All {len(parts)} footprint links and {pins} pad assignments agree.', False)
 
 
 def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes):
     """Require a complete, unambiguous census before offering any pin interpretation."""
-    from . import fabrication, footprint_transfer, schematic_indicator as indicator
+    from . import component_review, fabrication, footprint_transfer, schematic_indicator as indicator
     unsupported = 'Physical supply pins could not be matched independently.'
     try:
         closure = indicator.hierarchy._closure({sheet.name: captured}, sheet.name, read_only_current_flat=True)
@@ -408,21 +410,32 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes):
         physical, power = indicator._flat_inspection_parts(closure, items, libraries, sheet, electrical_read=True)
         parts = footprint_transfer.observations(netlist, sheet, physical, closure[1])
     except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
-        return '', unsupported, _saved_pad_review(board_bytes, {})
-    board = _saved_pad_review(board_bytes, parts)
+        return '', unsupported, _saved_pad_review(board_bytes, {})[:2]
+    headline, comparison, differs = _saved_pad_review(board_bytes, parts)
+    values = {}
+    for item in items.values():
+        if item[0] == 'symbol':
+            props = indicator.fields._properties(item)
+            values[props['Reference']] = props.get('Value')
+    notes = component_review.application_notes(parts, physical, libraries, values)
+    board = (headline, '\n\n'.join(filter(None, (notes, comparison))))
     try:
         paths = _supply_paths(parts, physical, libraries)
         if fabrication.ambiguous_power_names(erc):
             return '', ('Net names may conflict. Check labels before interpreting supply names.\n' + paths
                         if paths else ''), board
-        targets = fabrication._power_pin_targets(erc, counts, sheet.name, captured)
+        targets = fabrication._power_pin_targets(erc, counts, sheet.name, captured, read_only_sheet=True)
         question, inventory = fabrication._rail_inventory(targets, parts, physical, power)
     except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
         return '', unsupported, board
     if not inventory:
         return '', paths, board
-    summary = 'KiCad found no declared power output for ' + ' and '.join(sorted({p['value'] for p in targets})) + '.'
-    summary += ' ' + (question or 'Check where each net gets power before declaring a source.')
+    names = sorted({p['value'] for p in targets})
+    summary = 'KiCad found no declared power output for ' + ', '.join(names) + '.'
+    if differs:
+        summary += ' Review the differences before declaring a source. A power flag cannot join separate nets.'
+    else:
+        summary += ' ' + (question or 'Check where each net gets power before declaring a source.')
     return summary, (inventory + '\nIf the source is external, confirm its wiring before placing a PWR_FLAG '
                      'on the supplied net in KiCad. For an onboard source, check its output pin and '
                      'connection. Run Check sheet again after edits.' + ('\n\n' + paths if paths else '')), board

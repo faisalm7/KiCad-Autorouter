@@ -247,7 +247,29 @@ def verify_undo_link(link_map, image, archive):
     verify_linked_member(link_map, image, archive, PCB_UNDO, UNDO_SYMBOL)
 
 
-def rebuild(role, out, *, plan_only=False):
+def sdk_arguments(args, sdk):
+    """Retarget only the generated SDK paths. Reparse the same CMake header with current clang."""
+    if args[0] != CLANG or args.count('-isysroot') != 1:
+        raise ValueError('Unrecognized CMake SDK arguments.')
+    old = Path(args[args.index('-isysroot')+1])
+    if (not old.is_absolute() or old.parent != sdk.parent
+            or any(not re.fullmatch(r'MacOSX27\.\d+\.sdk', p.name) for p in (old, sdk))):
+        raise ValueError('This provisioned build requires the same Xcode and SDK major version.')
+    result = [str(sdk / Path(a).relative_to(old)) if Path(a).is_relative_to(old) else a for a in args]
+    if '-include-pch' in result:
+        i = result.index('-include-pch') - 1
+        chunk = result[i:i+8]
+        if (len(chunk) != 8 or chunk[:3] != ['-Xclang','-include-pch','-Xclang']
+                or chunk[4:7] != ['-Xclang','-include','-Xclang']
+                or not chunk[7].endswith('/cmake_pch.hxx') or chunk[3] != chunk[7] + '.pch'):
+            raise ValueError('The PCH must have its matching CMake text header.')
+        del result[i:i+4]
+    if any(a.endswith('.pch') or (old != sdk and str(old) in a) for a in result):
+        raise ValueError('An old SDK path or compiled header remains.')
+    return result
+
+
+def rebuild(role, out, *, plan_only=False, refresh_sdk=False):
     provenance.canonical(out)
     if not out.is_relative_to(ROOT/'.runs') or out.is_relative_to(BUILD) or not out.parent.is_dir():
         raise ValueError('Choose a fresh output under .runs and outside the provisioned CMake build.')
@@ -266,6 +288,17 @@ def rebuild(role, out, *, plan_only=False):
     plan = dict(schema=1, role=role, upstream=UPSTREAM_REVISION, original=originals, **inputs, **evidence,
                 compile_commands_sha256=hashlib.sha256(db).hexdigest(), link_sha256=hashlib.sha256(raw).hexdigest(),
                 affected={obj:reasons for obj,(_,reasons) in selected.items()})
+    if refresh_sdk:
+        sdk = Path(subprocess.check_output(['/usr/bin/xcrun','--sdk','macosx','--show-sdk-path'],
+                                           text=True, timeout=10).strip())
+        if sdk.parent != Path('/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs') or not sdk.is_dir():
+            raise ValueError('Use the SDK supplied by the verified build Xcode.')
+        link = sdk_arguments(link, sdk)
+        selected = {key:(sdk_arguments(args, sdk), reasons) for key,(args,reasons) in selected.items()}
+        plan['sdk_refresh'] = dict(sdk=sdk.name, precompiled_headers=False,
+                                  compiler=subprocess.check_output([CLANG,'--version'], text=True, timeout=10).splitlines()[0],
+                                  headers={arg:provenance.file_digest(Path(arg))[0]
+                                           for args,_ in selected.values() for arg in args if arg.endswith('/cmake_pch.hxx')})
     write(out/'plan.json',plan)
     if plan_only:
         return plan
@@ -332,5 +365,6 @@ if __name__ == '__main__':
     parser.add_argument('role',choices=BUILD_HASHES)
     parser.add_argument('out',type=Path)
     parser.add_argument('--plan-only',action='store_true')
+    parser.add_argument('--refresh-sdk',action='store_true')
     args = parser.parse_args()
-    print(json.dumps(rebuild(args.role,args.out.absolute(),plan_only=args.plan_only),indent=2))
+    print(json.dumps(rebuild(args.role,args.out.absolute(),plan_only=args.plan_only,refresh_sdk=args.refresh_sdk),indent=2))

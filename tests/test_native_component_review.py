@@ -1,0 +1,53 @@
+"""Advisory data and synthetic topology. No CAD or external service here."""
+import unittest
+
+from autorouter import sexpr as sx
+from experiments.native_editor_v1 import component_review as review
+
+
+class ComponentReview(unittest.TestCase):
+    def test_markings_are_exact_and_do_not_guess_digits_or_ratings(self):
+        for value in ('2n2', '2.2 nF', '2200pF', '0.0022μF', '0.0022µF', '0.0022u'):
+            self.assertEqual(review.picofarads(value), 2200)
+        for value in ('222', '2N2', '2n2 50V', '2m2', '0µ', '−2n2', '0.2.2u', 'NaN', '1e-9', '2n2\n'):
+            self.assertIsNone(review.picofarads(value))
+
+    def setUp(self):
+        self.guide = review.CapacitorGuide('Library:Clock', 'Clock', 'owned exercise',
+                ('6', 'REF', 'power_in'), (('2', 'CS', 'passive', 3300, 16),), 'example')
+        self.symbols = {'Library:Clock': sx.parse('''(symbol "Clock"
+             (symbol "Clock_1_1" (pin passive line (name "CS")(number "2"))
+                                 (pin power_in line (name "REF")(number "6"))))''')}
+        self.physical = {k:dict(alias=False, lib_id=name, key=name) for k,name in
+                         [('U72','Library:Clock'), ('C12','Device:C'), ('C13','Device:C')]}
+        def pad(net, name='', kind='passive'):
+            return dict(net=net, function=name, type=kind)
+        self.parts = dict(U72=dict(value='Clock',pads={'6':pad('ret','REF_6','power_in'), '2':pad('abc','CS')}),
+                          C12=dict(value='3n3',pads={'1':pad('ret'), '2':pad('abc')}),
+                          C13=dict(value='3300p',pads={'1':pad('abc'), '2':pad('ret')}))
+        self.values = {ref:row['value'] for ref,row in self.parts.items()}
+
+    def report(self):
+        return review.application_notes(self.parts, self.physical, self.symbols, self.values, (self.guide,))
+
+    def test_arbitrary_references_and_rail_names_retain_all_candidates(self):
+        self.assertIn('U72.2 CS · 3.3 nF, 16 V · nominal match on these nets · C12, C13', self.report())
+        self.assertIn('Verify voltage ratings', self.report())
+        self.parts['C13']['pads']['2']['net'] = 'GND'
+        self.assertNotIn('C13', self.report())
+        self.values['C12'] = '33n'
+        self.assertIn('no verified nominal match', self.report())
+
+    def test_same_rail_is_not_a_valid_capacitor_path(self):
+        self.parts['U72']['pads']['6']['net'] = 'abc'
+        self.assertIn('same net as the return', self.report())
+        self.assertNotIn('nominal match', self.report())
+
+    def test_reference_data_cannot_be_used_on_a_substituted_part_or_pin(self):
+        self.parts['U72']['pads']['2']['function'] = 'CTRL'
+        self.assertIn('Pin definitions differ', self.report())
+        self.physical['U72']['alias'] = True
+        self.assertEqual('', self.report())
+        self.physical['U72']['alias'] = False
+        self.values['U72'] = 'Clock2'
+        self.assertEqual('', self.report())

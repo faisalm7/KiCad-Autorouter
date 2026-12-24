@@ -377,9 +377,9 @@ def check_project_footprint_findings(result):
                              + '. Check its assigned library in the PCB Editor.')
 
 
-def _power_pin_targets(erc, counts, sheet_name, sheet_bytes):
+def _power_pin_targets(erc, counts, sheet_name, sheet_bytes, *, read_only_sheet=False):
     """Bind each active stock power-input error to its unique pin and placed root instance."""
-    if (counts['exclusion'] or not 1 <= counts['error'] <= 2 or len(erc['sheets']) != 1
+    if (counts['exclusion'] or not 1 <= counts['error'] <= (12 if read_only_sheet else 2) or len(erc['sheets']) != 1
             or erc['source'] != sheet_name or not sheet_name.isprintable() or len(sheet_name) > 64):
         return []
     sheet = erc['sheets'][0]
@@ -439,7 +439,7 @@ def ambiguous_power_names(erc):
 
 def _connector_question(rails, physical):
     """Identify a wiring question, never a source, from a verified component census."""
-    if len(rails) < 2:
+    if len(rails) != 2:
         return ''
     entries = {}
     for net, pins in sorted(rails.items()):

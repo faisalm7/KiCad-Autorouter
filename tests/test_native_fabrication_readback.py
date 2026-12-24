@@ -342,11 +342,11 @@ class OpenConnectionLocations(unittest.TestCase):
                         self.assertEqual(receipt['details'].count(text), 1)
 
 
-def power_sheet_report(name):
+def power_sheet_report(name, markings=('GND', 'VDD')):
     root = '/' + str(UUID(int=80))
     placed, errors, pins = [], [], []
-    for i, marking in enumerate(('GND', 'VDD'), 1):
-        ref, symbol, pin = f'#PWR0{i}', str(UUID(int=80+i)), str(UUID(int=82+i))
+    for i, marking in enumerate(markings, 1):
+        ref, symbol, pin = f'#PWR0{i}', str(UUID(int=80+i)), str(UUID(int=80+len(markings)+i))
         pins.append(dict(reference=ref, number='1', value=marking, symbol_uuid=symbol, pin_uuid=pin))
         placed.append(f'(symbol (lib_id "power:{marking}") (at {i} 1 0) (property "Reference" "{ref}") '
                       f'(property "Value" "{marking}") (unit 1) (uuid "{symbol}") (pin "1" (uuid "{pin}")) '
@@ -363,6 +363,15 @@ def power_sheet_report(name):
 
 
 class ElectricalRuleRefusals(unittest.TestCase):
+    def test_distinct_rail_names_remain_visible_without_loosening_output_policy(self):
+        sheet, report, _ = power_sheet_report(self.name, ('GND', '+1V8', '+1V8A'))
+        counts, _ = fabrication.schematic.describe_erc(report)
+        self.assertEqual([], fabrication._power_pin_targets(report, counts, self.name, sheet))
+        targets = fabrication._power_pin_targets(report, counts, self.name, sheet, read_only_sheet=True)
+        self.assertEqual(['GND', '+1V8', '+1V8A'], [target['value'] for target in targets])
+        report['sheets'][0]['violations'][2]['items'][0]['uuid'] = str(UUID(int=42))
+        self.assertEqual([], fabrication._power_pin_targets(report, counts, self.name, sheet, read_only_sheet=True))
+
     def test_supply_question_needs_one_unambiguous_connector_and_load_on_both_rails(self):
         rails = {'GND': [('X7','9','passive'), ('U3','5','power input')],
                  'VDD': [('X7','2','passive'), ('U3','6','power input')]}

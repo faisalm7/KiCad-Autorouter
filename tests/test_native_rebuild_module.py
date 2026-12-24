@@ -10,6 +10,18 @@ from experiments.native_editor_v1 import rebuild_module as rebuild
 
 
 class NativeDependencies(unittest.TestCase):
+    def test_sdk_update_reuses_the_text_header_and_retains_flags(self):
+        old, new = '/sdk/MacOSX27.0.sdk', Path('/sdk/MacOSX27.3.sdk')
+        header = '/build/cmake_pch.hxx'
+        args = [rebuild.CLANG, '-isysroot', old, '-Xclang', '-include-pch', '-Xclang', header+'.pch',
+                '-Xclang', '-include', '-Xclang', header, '-fPIC', old+'/usr/lib/libcurl.tbd']
+        self.assertEqual(rebuild.sdk_arguments(args, new),
+                         [rebuild.CLANG, '-isysroot', str(new), *args[7:-1], str(new/'usr/lib/libcurl.tbd')])
+        for altered, sdk in ((args[:-4], new), (args, Path('/sdk/MacOSX28.0.sdk')),
+                             (args+['-I'+old], new), (args, Path('/tmp/MacOSX27.3.sdk'))):
+            with self.assertRaises(ValueError):
+                rebuild.sdk_arguments(altered, sdk)
+
     def test_link_map_accepts_literal_bytes_and_requires_one_live_symbol_in_our_object(self):
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary).resolve()

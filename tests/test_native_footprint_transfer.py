@@ -26,8 +26,9 @@ class Transfer(unittest.TestCase):
             '(kicad_pcb ', '(kicad_pcb (version 20260206) ')
         def compare(raw):
             return schematic._saved_pad_review(raw.encode(), {'R1': PART})
-        self.assertEqual(schematic._saved_pad_review(None, {'R1': PART}), ('', ''))
-        summary, scope = compare(board)
+        self.assertEqual(schematic._saved_pad_review(None, {'R1': PART}), ('', '', False))
+        summary, scope, differs = compare(board)
+        self.assertFalse(differs)
         self.assertIn('2 pad assignments match', summary)
         self.assertIn('excludes unsaved PCB edits', scope)
         for old, new, expected in (
@@ -38,7 +39,8 @@ class Transfer(unittest.TestCase):
                 ('(net "GND")', '(net "X" "GND")', 'could not be verified'),
                 ('(version 20260206)', '', 'could not be verified')):
             with self.subTest(new=new):
-                result, details = compare(board.replace(old, new))
+                result, details, differs = compare(board.replace(old, new))
+                self.assertEqual(differs, expected != 'could not be verified')
                 self.assertNotIn('assignments match', result)
                 self.assertIn(expected, details)
 
