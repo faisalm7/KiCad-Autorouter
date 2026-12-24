@@ -1,0 +1,45 @@
+{
+  "after": {
+    "erc": "18e512e6423035f3728bdd5d005739eda1f3756ca4ecbfb01f1fac87cc35ad79",
+    "netlist": "980d6dc771c17f27b74c2242f5cbca780d3e03afff973ac1c5fd0dc95a01488e"
+  },
+  "before": {
+    "erc": "0893ec02f304e6394635d2959bcffe1edde72e3a3a27aa120b021b1798efa02d",
+    "netlist": "e29f881bbb7496a2bb71c5e42417d60d707d9f1852d25d9b75782de15a295540"
+  },
+  "change": "Shortened one orthogonal wire by 1.27 mm at its loose end. The original ERC position marked the opposite end at C2.2.",
+  "earlier": "The first launch was held before dispatch. A narrower power reader was corrected before Native execution.",
+  "input": "native-sheet-diagnosis-001",
+  "mode": "Detached suggestion only. No editor mutation, no change to the retained project.",
+  "native_child_seconds": {
+    "erc": 2.1095191249987693,
+    "netlist": 1.0108002079996368
+  },
+  "proof": "One coordinate changed. Identical exported data after source and date headers. ERC timestamps checked against their respective files. Exact removal of one wire warning. Original project rules and PCB bytes unchanged.",
+  "proposal": {
+    "candidate": "ec147bd4a7f6c0562e75cddd4921dc8d62620e089dfa1b448d80edd5e34af39c",
+    "from_iu": [
+      1130300,
+      673100
+    ],
+    "junction_iu": [
+      1130300,
+      660400
+    ],
+    "original": "e8a1c8fb8179a7b13c9f78ca494049c767aa6c1ccba4b7652750842a952b70f4",
+    "retained": "C2.2",
+    "start_iu": [
+      1130300,
+      584200
+    ],
+    "wire": "19349fa9-b34c-4427-bbd4-37146225c8da"
+  },
+  "remaining": {
+    "errors": 3,
+    "ignored": 4,
+    "saved_pcb_conflict": "J1.1",
+    "warnings": 0
+  },
+  "tool": "KiCad 10.0.8",
+  "units": "10000 per mm"
+}

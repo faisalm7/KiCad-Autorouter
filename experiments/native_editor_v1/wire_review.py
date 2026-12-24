@@ -1,0 +1,144 @@
+"""Propose one disconnected wire tail for detached validation. No live mutation."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from autorouter import provenance, sexpr as sx
+from . import schematic_indicator as indicator
+from . import schematic_check_worker as check
+
+fields = indicator.fields
+require = indicator.require
+
+
+@dataclass(frozen=True)
+class WireTrim:
+    wire: str
+    pin: str
+    retained: tuple[int, int]
+    dangling: tuple[int, int]
+    junction: tuple[int, int]
+    original: str
+    candidate: bytes
+
+
+def _position(item):
+    at = sx.one(item, 'at')
+    require(at and len(at) in (3, 4), 'A sheet position is missing.')
+    return tuple(indicator._dimension(v) for v in at[1:3])
+
+
+def _pins(items, libraries):
+    """Only unrotated, unmirrored physical pins can anchor a trim. Overbound other possible contacts."""
+    for item in items.values():
+        if item[0] != 'symbol':
+            continue
+        require(sx.one(item,'lib_name') is None and fields._single(item,'unit') == '1'
+                and sx.one(item,'body_style') in (None, ['body_style','1']),
+                'Review alternate units and symbol aliases manually.')
+        x, y = _position(item)
+        ordinary = sx.one(item,'at')[3:] == ['0'] and sx.one(item,'mirror') is None
+        lib = libraries[fields._single(item,'lib_id')]
+        ref = fields._properties(item)['Reference']
+        for unit in sx.children(lib, 'symbol'):
+            for pin in sx.children(unit, 'pin'):
+                dx, dy = _position(pin)
+                number = fields._atom(sx.one(pin,'number')[1], 'number')
+                if ordinary:
+                    yield (x+dx, y-dy), (ref, number) if sx.one(lib, 'power') is None else None
+                else:
+                    require(sx.one(item,'at')[3:] in (['0'], ['90'], ['180'], ['270']),
+                            'Review an unsupported rotation manually.')
+                    for a, b in ((dx,dy),(dy,dx)):
+                        for u in {-a, a}:
+                            for v in {-b, b}:
+                                yield (x+u, y+v), None
+
+
+def propose(sheet: Path, raw: bytes, report: bytes, uid: str, expected_hash: str):
+    require(check.digest(raw) == expected_hash and len(raw) <= check.SHEET_LIMIT,
+            'The source changed. Check the sheet again.')
+    closure = indicator.hierarchy._closure({sheet.name:raw}, sheet.name, read_only_current_flat=True)
+    tree = closure[0][sheet.name]
+    erc = check.field.read_erc(sheet, report, '/' + closure[3])
+    check._complete_erc(erc)
+    findings = [r for r in erc['sheets'][0]['violations'] if r['type']=='unconnected_wire_endpoint'
+                and r['severity']=='warning' and not r.get('excluded') and len(r['items'])==1
+                and r['items'][0]['uuid']==uid]
+    require(len(findings)==1, 'Select a single active wire-end warning from the current sheet.')
+    items, libraries, _ = indicator.members(tree, inspect_junctions=True, electrical_read=True)
+    parts, _ = indicator._flat_inspection_parts(closure, items, libraries, sheet, electrical_read=True)
+    wire = items.get(uid)
+    require(wire and wire[0]=='wire', 'The finding does not identify this wire.')
+    fields._only(wire, {'pts','stroke','uuid'})
+    line = indicator.wire_points(wire)
+    a,b = line
+    require((a[0]==b[0]) != (a[1]==b[1]), 'Select a horizontal or vertical wire.')
+    axis = int(a[0]==b[0])
+    anchors = [(xy,pin) for xy,pin in _pins(items,libraries) if indicator._on_span(xy,line)]
+    require(len(anchors)==1 and anchors[0][0] in line and anchors[0][1],
+            'A single physical pin must anchor the end to retain.')
+    retained,(ref,number) = anchors[0]
+    require(ref in parts and number in parts[ref]['definition']['pins'], 'Pin identity is ambiguous.')
+    loose = 1-line.index(retained)
+    junctions = [item for item in items.values() if item[0]=='junction' and indicator._on_span(_position(item),line)]
+    require(len(junctions)==1 and _position(junctions[0]) not in line, 'Review multiple junctions or branches manually.')
+    junction = _position(junctions[0])
+    directions = set()
+    for key, item in items.items():
+        if item[0] in ('label','global_label'):
+            require(not indicator._on_span(_position(item),line), 'A label touches the flagged wire.')
+        if key==uid or item[0]!='wire':
+            continue
+        p,q = indicator.wire_points(item)
+        # Reject even a possible off-axis intersection. No endpoint is inferred from ERC coordinates.
+        if any(max(min(p[i],q[i]),min(a[i],b[i])) > min(max(p[i],q[i]),max(a[i],b[i])) for i in (0,1)):
+            continue
+        require(junction in (p,q) and p[axis]==q[axis] and p!=q,
+                'A crossing or branch needs manual review.')
+        other = p if q==junction else q
+        direction = other[1-axis] > junction[1-axis]
+        require(direction not in directions, 'Overlapping branches need manual review.')
+        directions.add(direction)
+    require(len(directions)==2, 'A continuous crossbar is required at the junction.')
+    points = sx.children(sx.one(wire,'pts'),'xy')
+    change = sx.one(junctions[0],'at')[axis+1]
+    after = sx.replace_atom(raw.decode(), tree, points[loose], axis+1, change).encode()
+    points[loose][axis+1] = change
+    require(sx.parse(after.decode())==tree and len(after)<=check.SHEET_LIMIT, 'Unexpected change outside the endpoint.')
+    return WireTrim(uid, ref+'.'+number, retained, line[loose], junction, expected_hash, after)
+
+
+def verify(trim, source, candidate, source_reports, candidate_reports):
+    """A detached check cannot authorize an editor transaction. Compare every exported section."""
+    raw = provenance.read_bytes(source, check.SHEET_LIMIT)
+    require(source.name == candidate.name and provenance.read_bytes(candidate, check.SHEET_LIMIT) == trim.candidate and
+            propose(source, raw, source_reports['erc'], trim.wire, trim.original) == trim,
+            'The reviewed endpoint, source or candidate changed.')
+    closure = indicator.hierarchy._closure({source.name:raw}, source.name, read_only_current_flat=True)
+    items, libraries, _ = indicator.members(closure[0][source.name], inspect_junctions=True, electrical_read=True)
+    physical, _ = indicator._flat_inspection_parts(closure, items, libraries, source, electrical_read=True)
+    root = '/' + closure[3]
+
+    def observe(doc, reports):
+        data = fields._tree(reports['netlist'], 'netlist', 'export')
+        indicator.hierarchy._netlist(data, physical, closure[1], str(doc), '10.0.8')
+        header = sx.one(data, 'design')
+        require(fields._single(header, 'source') == str(doc) and fields._single(header, 'tool') == 'Eeschema 10.0.8'
+                and fields._single(header, 'date'), 'A netlist is not bound to its source and tool.')
+        header.remove(sx.one(header, 'date'))
+        header.remove(sx.one(header, 'source'))
+        erc = check.field.read_erc(doc, reports['erc'], root)
+        check._complete_erc(erc)
+        return data, erc
+
+    before, previous = observe(source, source_reports)
+    after, current = observe(candidate, candidate_reports)
+    require(before == after, 'The native component or connection export changed.')
+    violations = previous['sheets'][0]['violations']
+    removed, = [v for v in violations if v['type']=='unconnected_wire_endpoint' and v['severity']=='warning'
+                and not v.get('excluded') and len(v['items'])==1 and v['items'][0]['uuid']==trim.wire]
+    violations.remove(removed)
+    require(previous == current, 'The exact warning must clear without any other electrical change.')
+    return check.describe_erc(current)[0]
