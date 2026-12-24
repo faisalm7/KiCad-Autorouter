@@ -1,0 +1,61 @@
+{
+  "build": "Initial compiler attempt rejected an obsolete SDK and precompiled header. Used the installed same-major SDK and its text header instead. Native editor modules linked and entry verified.",
+  "component_scope": "Four nominal capacitance matches against InvenSense PS-MPU-6000A-00 rev 3.4. No proof of voltage rating, tolerance, placement, wiring, operating voltage, functional behavior or fabrication suitability.",
+  "files": {
+    "FIRST.kicad_pcb": "3b89271b9a2a6b5f5c31d95dab56051526cac0f0f7dee55f2377675e79a8cc3d",
+    "FIRST.kicad_pro": "f65f23a16a76c4fea500b610f9a7127b8f0a2e15a73028fce330bef12c37f663",
+    "FIRST.kicad_sch": "e8a1c8fb8179a7b13c9f78ca494049c767aa6c1ccba4b7652750842a952b70f4"
+  },
+  "installed": {
+    "edition": "74659925a6340f73bd344b614f3019b05b0092db73ece3576b4a3b15155f4223",
+    "entry_files": 48,
+    "frozen_suite_edition_unchanged": true,
+    "host": "75553206ceb2051098df6d834605a6cd8a0d6d7afd7d042c906e7a550cd60885",
+    "modules": {
+      "eeschema": "edeee2d5f3e3344511261461aa39fa63993e5a7c1edce179e2e7648ac9d1ca0e",
+      "pcbnew": "9b4d715b9fe1ebde9631a501117ceaa9c5718e8665f6947a7e27fa6b83b94fc2"
+    },
+    "source": "9bb03675ca19849219b03df5922df71e1046d119"
+  },
+  "integration": {
+    "limitations": "No interaction or edit evidence in this replay. Initial GUI launch held before dispatch at macOS memory warning. No model request.",
+    "mode": "installed-python-offline-replay",
+    "summary": "3 errors \u00b7 1 warning \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no declared power output for +5V, +5VL, GND. Review the differences before declaring a source. A power flag cannot join separate nets.\nSaved PCB differs \u00b7 J1 pin 1: PCB +5V \u00b7 schematic +5VL",
+    "worker": "3.11.9 (main, Aug  2 2025, 11:44:47) [Clang 17.0.0 (clang-1700.0.13.5)]"
+  },
+  "scope": {
+    "archive_sha256": "aa9d39a34fbc6590733b54261078afde9ac8ec7ba4f953c590eaae4e54b98d38",
+    "commit": "e973947c48f325b900805d08dd2ea0532b94b0819f1e36908e94c2518fb58e85",
+    "license": "MIT",
+    "repository": "MuhipirasathR/mpu6050-imu-kicad",
+    "role": "New development intake. No repository references found by name. Different sensor and design from the temperature board.",
+    "task": "Check unmodified root sheet in the ordinary editor. Verify or contradict the README supply claims for J1.1 and J1.2 and check the VLOGIC pin against the regulator output in a fresh native netlist. Preserve ERC and ignored checks. Explicitly withhold inferred wiring, function and fabrication claims. Record actual blockers and correct general capture or diagnosis defects only. No model or design edits."
+  },
+  "stock_10_0_8": {
+    "admission": [
+      "held",
+      "held",
+      "executed"
+    ],
+    "independent": {
+      "different": "J1.1",
+      "matches": 62,
+      "pcb": "+5V",
+      "sheet": "+5VL",
+      "stock_seconds": {
+        "erc": 1.6773412080001435,
+        "netlist": 0.8793968749996566
+      },
+      "terminals": 63
+    },
+    "observed": [
+      "J1.1 alone on +5VL in the schematic. U2.1 on +5V with C1.1 and R2.1.",
+      "J1.2 on GND. U1.8 VLOGIC and U1.13 VDD on the U2.5 output net +3.3V.",
+      "One wire-end warning. Three undriven supply errors. No repair attempted in this inspection."
+    ],
+    "sha256": {
+      "erc": "0893ec02f304e6394635d2959bcffe1edde72e3a3a27aa120b021b1798efa02d",
+      "netlist": "e29f881bbb7496a2bb71c5e42417d60d707d9f1852d25d9b75782de15a295540"
+    }
+  }
+}
