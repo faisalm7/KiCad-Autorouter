@@ -1,6 +1,6 @@
 # Copperpath from design brief to delivery
 
-On the owned indicator, **Preview marking position** cleared three warnings with one approved label change. Copperpath preserved the seven tracks and all other printed strokes through separate delivery. The distinct sensor edge proposal failed its stock clearance check. [Installed native repair](../evidence/native-checked-marking-repair-001.json)
+On the owned indicator, **Preview marking position** cleared three warnings with one approved label change. Copperpath preserved the seven tracks and all other printed strokes through separate delivery. On the previously studied sensor, the first proposal failed on three overlaps. The corrected placement cleared the edge warning while preserving 47 tracks. ERC still holds fabrication on both supply nets. [Sensor clearance and indicator preview](../evidence/native-sensor-marking-clearance-001.json) [Installed native repair](../evidence/native-checked-marking-repair-001.json)
 
 On the routed practice indicator, KiCad Properties moved one printed marking. The fresh saved output preserved every track and pad, and the final review reported zero PCB and schematic findings under the project’s existing settings. [Independent corrected delivery](../evidence/native-first-board-marking-delivery-001.json)
 

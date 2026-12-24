@@ -1,0 +1,83 @@
+{
+  "action": "Selected U1 printed reference, sent local Preview marking position, approved left 3.685 mm and down 1 mm, verified native Undo and Redo, saved separate editable copy.",
+  "edition": "8e123600f905b2ed2f4db8121375747b0137ca6c1126fb569fa7d31b716e9b0f",
+  "indicator_regression": {
+    "clean_exit": true,
+    "discarded": true,
+    "full_arrow_and_destination_visible": true,
+    "manual_zoom_actions": 0,
+    "original_unchanged": true,
+    "preview_seconds": 5.11,
+    "scope": "From Show finding on board through Preview and Discard. Initial Zoom to All preceded locating D1."
+  },
+  "kicad": "10.0.8",
+  "manufacturing": {
+    "erc_errors": 2,
+    "files": 0,
+    "held": true,
+    "reason": "power_pin_not_driven",
+    "receipt": "c630d2a58e62aaae0783d4c3b98316aa2e585f9422df2f2c61b6e11fd6dc7d37",
+    "disabled_pcb_checks": 7,
+    "disabled_erc_checks": 4
+  },
+  "operator": {
+    "actions_through_save": 11,
+    "checked_preview_seconds": 5.142,
+    "hosted_requests": 0,
+    "initial_zoom_to_all": true,
+    "launch_to_editable_seconds": 25.64,
+    "launch_to_expand_held_findings_seconds": 54.799,
+    "manual_design_corrections": 0,
+    "timing_note": "Includes operator and observer delays. Test helper expected the older hold heading. Read the one existing output result.",
+    "typed_local_request": true
+  },
+  "prior_trial": {
+    "cause": "Inward move crossed three footprint lines.",
+    "refused": "The proposed position still has a marking conflict.",
+    "seconds": 5.638
+  },
+  "readback": {
+    "cleared": 1,
+    "elapsed": 5.942091749981046,
+    "groups": {
+      "/SIG": [
+        [
+          "J1.2",
+          "R1.2",
+          "U1.2"
+        ]
+      ],
+      "GND": [
+        [
+          "C1.2",
+          "J1.3",
+          "U1.1"
+        ]
+      ],
+      "VDD": [
+        [
+          "C1.1",
+          "J1.1",
+          "R1.1",
+          "U1.3"
+        ]
+      ]
+    },
+    "held_summary": "KiCad reports undriven power inputs on D18BS20.kicad_sch. Inspect #PWR01 pin 1 (symbol value GND) and #PWR02 pin 1 (symbol value VDD) in Schematic Editor’s Electrical Rules Checker.",
+    "opens": 0,
+    "passed": true,
+    "pcb_findings": 0,
+    "same_track_count": 47,
+    "saved": "a70ceb8d57c9b154372fb47dc1deee2b84c55a53dc7286ce1ce26990bc569bdd",
+    "source": "26f8165f29b18dee24245feb651daff15ed84d46db83ef62e2637efc13551c55",
+    "verified_pads": 10
+  },
+  "scope": "Previously studied MIT DS18B20 design. Installed Mac PCB Editor, software-operated. No new family or human review.",
+  "screens": {
+    "marking-preview.png": "5ccd952002ca4bc4a1d07b671cf560ea01ce723f015696ddab06801026421e56",
+    "remaining-power-findings.png": "b5ca76d5ad615198cd5067221c58b9224a12e6c3670f65e52aa262de1d652828",
+    "sensor-decision.png": "cb8d84cc2ceeedd4a36f0bb3ef12bcbe99a5c9e2c47a7dbac7962413cef7ccfc"
+  },
+  "source_commit": "d6d1b4cc5c9f63ffcd6652e335ad7e79985265de",
+  "unchanged_except": "Two position coordinates of the selected U1 reference. Source project hashes rechecked."
+}
