@@ -1101,6 +1101,7 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
             Require( ids.size() == 2 && ids.contains( selection ),
                      "Choose a net with two existing through vias at the connection to repair." );
             context["via_pair"] = ids;
+            context["via_max_segments"] = ROUTE::MAX_SEGMENTS;
         }
         nlohmann::json record{ { "schema", "copperpath.editor-request/1" }, { "context", context }, { "request", request } };
         return PCB_CAPTURE{ { instance, selection, live, saved.dump(), request }, netName, origin, record.dump() };
@@ -1149,7 +1150,7 @@ inline bool VerifiedSelectedGap( BOARD& before, const SELECTED_GAP_GRAPH& source
         || ( route.selection != witness.endpoints[0] && route.selection != witness.endpoints[1] ) )
         return false;
     const auto layer = route.segments.front().layer == "F.Cu" ? F_Cu : B_Cu;
-    if( witness.throughVias && ( layer != B_Cu || route.segments.size() != 1 || witness.netOpens != 1 ) )
+    if( witness.throughVias && ( !route.IsBackViaPath() || witness.netOpens != 1 ) )
         return false;
     std::array<GAP_END, 2> ends;
     std::array<std::array<int, 2>, 2> centers;

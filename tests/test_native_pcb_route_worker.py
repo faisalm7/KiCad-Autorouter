@@ -280,6 +280,41 @@ class NativeRoutePolicy(unittest.TestCase):
                 with self.assertRaises(route.REFUSE):
                     self.run_check()
 
+    def test_explicit_back_corridor_detours_preserve_existing_copper_and_width(self):
+        obstacles = (line(14,(6,3),(6,5),'"other"').replace('F.Cu','B.Cu'),
+                     f'(via (at 6 4.3) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net "other") (uuid "{uid(14)}"))',
+                     f'(footprint "Test:R" (layer "F.Cu") (uuid "{uid(15)}") (at 6 4) '
+                     f'(pad "1" thru_hole circle (at 0 0) (size 1 1) (drill 0.5) (layers "*.Cu") (net "other") (uuid "{uid(14)}")))')
+        for extra in obstacles:
+            with self.subTest(extra=extra):
+                self.back_via_gap(extra=extra)
+                self.context.update(via_max_segments=5)
+                out = self.run_check()
+                path = out['action']['segments']
+                self.assertEqual(out['plan']['segments'], path)
+                self.assertTrue(1 < len(path) <= 5)
+                self.assertEqual((point(5,4), point(7,4)),(path[0]['start'],path[-1]['end']))
+                self.assertTrue(all(item['layer']=='B.Cu' and item['width']==300000 for item in path))
+                self.assertTrue(all(a['end']==b['start'] for a,b in zip(path,path[1:])))
+                for item in path:
+                    x,y = item['start']; u,v = item['end']
+                    self.assertTrue(x==u or y==v or abs(x-u)==abs(y-v))
+                    self.assertFalse(route._touches_box((x,y),(u,v),(5450000,3700000,6550000,4500000)))
+                self.assertEqual(sexpr.parse(out['before'].decode()),sexpr.parse(out['candidate'].decode())[:-len(path)])
+
+    def test_back_corridor_non_aligned_and_sealed_barrier(self):
+        self.back_via_gap(second=(8,5))
+        self.context.update(via_max_segments=5)
+        self.assertEqual(len(self.run_check()['plan']['segments']),2)
+        for limit in [True, 5.0, 6, -1]:
+            self.context.update(via_max_segments=limit)
+            with self.assertRaises(route.REFUSE):
+                self.run_check()
+        self.back_via_gap(extra=line(14,(6,0),(6,12),'"other"').replace('F.Cu','B.Cu'))
+        self.context.update(via_max_segments=5)
+        with self.assertRaisesRegex(route.REFUSE,'corridor'):
+            self.run_check()
+
     def test_original_via_geometry_and_all_copper_clearances_are_enforced(self):
         for design, old, new in (
             ('saved moved peer', b'(via (at 7 4)', b'(via (at 7.1 4)'),

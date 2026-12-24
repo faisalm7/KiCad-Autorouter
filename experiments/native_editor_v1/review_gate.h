@@ -350,6 +350,24 @@ struct ROUTE
         }
         return true;
     }
+
+    bool IsBackViaPath() const
+    {
+        if( combined || !IsAdditiveCopper() || segments.front().layer != "B.Cu" )
+            return false;
+        int lastX = 0, lastY = 0;
+        for( const auto& s : segments )
+        {
+            const auto dx = std::int64_t( s.end[0] ) - s.start[0];
+            const auto dy = std::int64_t( s.end[1] ) - s.start[1];
+            if( dx && dy && std::abs( dx ) != std::abs( dy ) ) return false;
+            const int x = ( dx > 0 ) - ( dx < 0 ), y = ( dy > 0 ) - ( dy < 0 );
+            if( x * lastX + y * lastY < 0 ) return false;
+            lastX = x;
+            lastY = y;
+        }
+        return true;
+    }
 };
 
 inline bool IsIndicatorRequest( const std::string& request )

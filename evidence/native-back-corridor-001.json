@@ -1,0 +1,10 @@
+{
+  "boundaries": "No new vias. No generated inner copper. This is not general plane or differential pair support.",
+  "controls": "An early test fixture lacked a closing parenthesis. Corrected the fixture. Other-net tracks, plated holes and vias divert routing in controlled tests. A sealed barrier and malformed limits refuse. Existing straight path and width controls retained.",
+  "exercise": "Four-layer practice regression derived from the 029 source. One additional retained /RETURN via and front stub obstruct the direct /VIN+ corridor. No historical file changed.",
+  "geometry": "Five proposed 0.3 mm segments around the retained via before native checks. This is an offline proposal with a constructed editor capture, not an installed run.",
+  "plan": "c466a46f8869d434db33cc894f55871ecc50efa0c202c3b8420963cc8e0549d4",
+  "scope": "Two existing through vias, one reported open on their net. B.Cu only, fixed original tracks, drills, widths and rules. Existing requests stay straight-only. New path contract allows at most five continuous axial or diagonal segments.",
+  "source": "1a59f624582efca929f91a46d2198462d8bd5dbf72c3bed8963b33d8813626c4",
+  "stage": "Source checks and controlled geometry. Native execution pending. No delivery claim."
+}

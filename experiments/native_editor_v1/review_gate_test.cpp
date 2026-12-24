@@ -219,6 +219,18 @@ int main()
     }
     ticket = review.Begin( net );
     assert( review.Receive( ticket, net, detour ) && review.ApproveEdit( net ) );
+    auto back = detour;
+    for( auto& segment : back.segments ) segment.layer = "B.Cu";
+    assert( back.IsBackViaPath() && !detour.IsBackViaPath() );
+    auto skew = back;
+    ++skew.segments.back().end[0];
+    assert( !skew.IsBackViaPath() );
+    auto wrong = back;
+    wrong.segments[1].layer = "F.Cu";
+    assert( !wrong.IsBackViaPath() );
+    wrong = back;
+    wrong.segments[1].width++;
+    assert( !wrong.IsBackViaPath() );
     auto broken = detour;
     ++broken.segments[2].start[0];
     assert( !broken.IsAdditiveCopper() );

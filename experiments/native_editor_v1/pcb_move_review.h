@@ -1162,7 +1162,7 @@ public:
                 if( !usable() )
                     throw CAPTURE_REFUSAL( before && !before->refusal.empty() ? before->refusal
                             : "Select a through via on the intended net and make B.Cu active." );
-                description = "Check one straight back-layer connection on " + RouteScopeNetName( before->reference )
+                description = "Check one back-layer path on " + RouteScopeNetName( before->reference )
                               + ". Both vias and all existing copper stay in place.";
             }
             else if( !combined )
@@ -1211,7 +1211,7 @@ public:
                 }
             }
             if( offerSingle )
-                add( 2, m_selectedVia ? wxS( "Connect the two existing vias on B.Cu" )
+                add( 2, m_selectedVia ? wxS( "Connect the two existing vias on B.Cu (up to 5 segments)" )
                                       : wxS( "One gap on the selected net, using the active copper layer" ) );
             if( choices.empty() )
             {
@@ -5030,7 +5030,7 @@ private:
                 if( !raw.is_array() || raw.size() != 2 || raw[0] == raw[1] || ids[0] >= ids[1]
                     || !resolved.is_array() || resolved.size() != 2 || resolved[0] == resolved[1]
                     || ids != plan.at( "via_pair" ) || context.at( "layer" ) != "B.Cu"
-                    || route.segments.size() != 1 || route.segments.front().layer != "B.Cu"
+                    || context.at( "via_max_segments" ) != ROUTE::MAX_SEGMENTS || !route.IsBackViaPath()
                     || opens( "source_net_opens" ) != 1 || opens( "remaining_net_opens" ) != 0
                     || ( ids[0] != resolved[0] && ids[0] != resolved[1] )
                     || ( ids[1] != resolved[0] && ids[1] != resolved[1] ) )

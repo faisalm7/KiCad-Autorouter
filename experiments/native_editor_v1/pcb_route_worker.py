@@ -51,7 +51,12 @@ def _context(project_files, board_name, captured, saved_pcb, request):
         raise REFUSE('Select one pad or track and request Finish gaps on selected net.')
     ctx = request['context']
     via = isinstance(ctx, dict) and ctx.get('target_kind') == 'via'
-    if (type(ctx) is not dict or ctx.keys() - {'required_copper'} != (CONTEXT_KEYS | {'via_pair'} if via else CONTEXT_KEYS)
+    permitted = {'required_copper'}
+    if via:
+        permitted.add('via_max_segments')
+        if 'via_max_segments' in ctx and (type(ctx['via_max_segments']) is not int or ctx['via_max_segments'] != 5):
+            raise REFUSE('Review the bounded back-layer path again.')
+    if (type(ctx) is not dict or ctx.keys() - permitted != (CONTEXT_KEYS | {'via_pair'} if via else CONTEXT_KEYS)
             or ctx['operation'] != OPERATION
             or not native_action.valid_gap_geometry(ctx.get('required_copper', {}))):
         raise REFUSE('Inspect the selected pad or track again in its editor.')
@@ -467,13 +472,7 @@ def _route_width(pair, objects, ctx):
     return minimum, 'Default class and board minimum'
 
 
-def _route(source, objects, ids, ctx):
-    gap = _gap(source, objects, ctx)
-    pair = sorted(gap['items'], key=lambda item: item['uuid'])
-    anchors = [_anchor(item['uuid'], objects, item, source, ctx) for item in pair]
-    a, b = anchors
-    if a == b:
-        raise REFUSE('The reported gap has no distinct centers on this layer.')
+def _direct_path(a, b):
     dx, dy = b[0] - a[0], b[1] - a[1]
     run = min(abs(dx), abs(dy))
     path = [a]
@@ -481,6 +480,17 @@ def _route(source, objects, ids, ctx):
         # One deterministic 45-degree leg from the first witness, then an axial leg.
         path.append((a[0] + (run if dx > 0 else -run), a[1] + (run if dy > 0 else -run)))
     path.append(b)
+    return path
+
+
+def _route(source, objects, ids, ctx):
+    gap = _gap(source, objects, ctx)
+    pair = sorted(gap['items'], key=lambda item: item['uuid'])
+    anchors = [_anchor(item['uuid'], objects, item, source, ctx) for item in pair]
+    a, b = anchors
+    if a == b:
+        raise REFUSE('The reported gap has no distinct centers on this layer.')
+    path = _direct_path(a, b)
     width, width_source = _route_width(pair, objects, ctx)
     return gap, _segments(path, width, objects, ids, ctx), width_source
 
@@ -714,11 +724,15 @@ def _via_witness(source, objects, ctx, tree):
 
 
 def _via_bridge(project, ctx, tree, objects, ids):
-    """Propose only one clear B.Cu segment between the two verified original vias."""
+    """Keep a legacy straight-only request distinct from explicit one-corridor review."""
     from . import pcb_multi_route as multi
     pair = ctx['via_pair']
     a, b = (objects[uid].points[0] for uid in pair)
-    if a == b or (a[0] != b[0] and a[1] != b[1] and abs(a[0]-b[0]) != abs(a[1]-b[1])):
+    limit = ctx.get('via_max_segments', 1)
+    if a == b:
+        raise REFUSE('The two vias need distinct positions.')
+    direct = _direct_path(a, b)
+    if len(direct) - 1 > limit:
         raise REFUSE('These vias need a bend. Choose a gap with a straight horizontal, vertical or 45-degree B.Cu corridor.')
     width, width_source = _route_width([{'uuid': uid} for uid in pair], objects, ctx)
     half = (width + 1) // 2
@@ -748,9 +762,23 @@ def _via_bridge(project, ctx, tree, objects, ids):
             if box is None:
                 raise REFUSE('A pad or hole on this board needs a separate B.Cu clearance check.')
             boxes.append(box)
-    if any(_touches_box(a, b, box) for box in boxes):
-        raise REFUSE('Other copper or a drilled pad enters the proposed B.Cu corridor. Review this gap in KiCad.')
-    return _segments((a,b), width, objects, ids, ctx), width_source
+
+    def clear(path):
+        return not any(_touches_box(p, q, box) for p, q in zip(path, path[1:]) for box in boxes)
+
+    path = direct
+    if not clear(direct):
+        if limit == 1 or len(boxes) > 64:
+            raise REFUSE('Other copper or a drilled pad enters the proposed B.Cu corridor. Review this gap in KiCad.')
+        # Try the other shortest octilinear path before a bounded search around obstacles.
+        opposite = _direct_path(b, a)[::-1]
+        path = opposite if clear(opposite) else _dogleg(a, b, boxes, bounds, width)
+        if not path or not clear(path):
+            raise REFUSE('No clear back-layer corridor was found. Keep the vias and review the obstacles in KiCad.')
+    if (not 2 <= len(path) <= limit + 1 or path[0] != a or path[-1] != b or len(set(path)) != len(path)
+            or any(x != u and y != v and abs(x-u) != abs(y-v) for (x,y),(u,v) in zip(path,path[1:]))):
+        raise REFUSE('The back-layer path needs a different clearance review.')
+    return _segments(path, width, objects, ids, ctx), width_source
 
 
 def _detour(before, project, ctx, objects, witness, direct):
@@ -1273,6 +1301,9 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                 witness_ids=[x['uuid'] for x in proposal['witness']['items']], segments=segments,
                 width_source=proposal['width_source'])
     if ctx['target_kind'] == 'via':
+        if count > 1:
+            findings['details'] = ('One continuous path between the two original through vias. '
+                                   'All existing copper stays in place. No new holes.\n\n' + findings['details'])
         plan['via_pair'] = list(ctx['via_pair'])
         plan['resolved_via_ids'] = proposal['resolved_via_ids']
     if proposal['obstruction']:
