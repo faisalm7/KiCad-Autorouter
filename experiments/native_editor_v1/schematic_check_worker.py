@@ -309,6 +309,176 @@ def describe_erc(erc):
     return counts, dict(summary=summary, details='\n'.join(lines))
 
 
+def _supply_paths(parts, physical, libraries):
+    """Describe physical nodes, without treating power labels as evidence of a supply."""
+    fields = field.schematic_classes
+    rails = {}
+    for ref, part in sorted(parts.items()):
+        definition = libraries[physical[ref]['key']]
+        pins = {}
+        for unit in sexpr.children(definition, 'symbol'):
+            for pin in sexpr.children(unit, 'pin'):
+                number = fields._atom(sexpr.one(pin, 'number')[1], 'pin')
+                if number in pins:
+                    raise ValueError('The pin number is shared.')
+                pins[number] = pin
+        if set(pins) != set(part['pads']):
+            raise ValueError('The pin lists do not match.')
+        for number, node in sorted(part['pads'].items()):
+            pin = pins[number]
+            kind = node['type']
+            if not {kind, pin[1]} & {'power_in', 'power_out'}:
+                continue
+            label = fields._atom(sexpr.one(pin, 'name')[1], 'pin name')
+            net = node['net']
+            if (pin[1] != kind or not net.isprintable() or len(net) > 80 or
+                    not label.isprintable() or len(label) > 48 or
+                    label not in ('', '~') and node['function'] not in (label, label + '_' + number)):
+                raise ValueError('The supply pin cannot be matched.')
+            pin_text = f'{ref}.{number}' + (f' ({label})' if label not in ('', '~') else '')
+            rails.setdefault(net, {'power_in': [], 'power_out': []})[kind].append(pin_text)
+    lines = []
+    for net, pins in sorted(rails.items()):
+        entries = []
+        for ref, part in sorted(parts.items()):
+            component = physical[ref]
+            if not component['alias'] and component['lib_id'].split(':')[0] in ('Connector', 'Connector_Generic'):
+                entries.extend(f'{ref}.{n}' for n, node in sorted(part['pads'].items())
+                               if node['net'] == net and node['type'] == 'passive')
+        groups = [('Power outputs', pins['power_out']), ('Power inputs', pins['power_in']),
+                  ('Passive connector pins', entries)]
+        lines.append(net + '\n' + '\n'.join(title + ' · ' + ', '.join(values)
+                                             for title, values in groups if values))
+    result = '\n\n'.join(lines)
+    if not result or len(result.encode()) > 4096:
+        return ''
+    return ('Supply connections · physical pins in KiCad’s netlist\n'
+            'Pin types identify connections. They do not verify voltage, current or external power.\n\n' + result)
+
+
+def _saved_pad_review(board_bytes, parts):
+    """Compare the working copy's saved assignments. This does not establish routed continuity."""
+    from . import footprint_transfer
+    if board_bytes is None:
+        return '', ''
+    unavailable = ('Saved PCB comparison unavailable.',
+                   'The saved board’s pad assignments could not be verified against this sheet. '
+                   'Inspect the footprint links and pad numbers in KiCad.')
+    try:
+        board = field.schematic_classes._tree(board_bytes, 'saved board', 'kicad_pcb')
+        if (sexpr.one(board, 'version') != ['version', '20260206'] or not parts
+                or any(not part['pads'] for part in parts.values())):
+            return unavailable
+        differences, existing = footprint_transfer.census(board, parts)
+        if any(not pad[1].startswith('"') or not sexpr.unquote(pad[1])
+               or (sexpr.one(pad, 'net') is not None and not footprint_transfer.single(pad, 'net'))
+               for fp in existing.values() for pad in sexpr.children(fp, 'pad')):
+            return unavailable
+        mismatches = []
+        for key, role in (('additions', 'Missing footprint'), ('removals', 'PCB only'),
+                          ('substitutions', 'Different footprint'), ('associations', 'Different symbol link'),
+                          ('net_changes', 'Different pad assignment')):
+            for item in differences[key]:
+                label = item['reference'] if key == 'associations' else item
+                if not label.isprintable() or len(label) > 300:
+                    return unavailable
+                mismatches.append(f'{role} · {label}')
+    except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
+        return unavailable
+    scope = ('Open sheet compared with the saved PCB in this working copy. '
+             'This checks footprint names, symbol links and assigned nets only. '
+             'It excludes unsaved PCB edits, component values, copper continuity and DRC.')
+    if mismatches:
+        brief = _count(len(mismatches), 'difference') + ' with the saved PCB. Review before updating.'
+        if sum(len(m.encode()) + 1 for m in mismatches) > 4096:
+            return brief, scope + ' Use KiCad’s Update PCB from Schematic review for the full list before applying anything.'
+        return brief, '\n'.join([scope, *mismatches])
+    pins = sum(len(part['pads']) for part in parts.values())
+    return (f'Saved PCB · {pins} pad assignments match.',
+            scope + f' All {len(parts)} footprint links and {pins} pad assignments agree.')
+
+
+def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes):
+    """Require a complete, unambiguous census before offering any pin interpretation."""
+    from . import fabrication, footprint_transfer, schematic_indicator as indicator
+    unsupported = 'Physical supply pins could not be matched independently.'
+    try:
+        closure = indicator.hierarchy._closure({sheet.name: captured}, sheet.name, read_only_current_flat=True)
+        items, libraries, _ = indicator.members(closure[0][sheet.name], inspect_junctions=True, electrical_read=True)
+        physical, power = indicator._flat_inspection_parts(closure, items, libraries, sheet, electrical_read=True)
+        parts = footprint_transfer.observations(netlist, sheet, physical, closure[1])
+    except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
+        return '', unsupported, _saved_pad_review(board_bytes, {})
+    board = _saved_pad_review(board_bytes, parts)
+    try:
+        paths = _supply_paths(parts, physical, libraries)
+        if fabrication.ambiguous_power_names(erc):
+            return '', ('Net names may conflict. Check labels before interpreting supply names.\n' + paths
+                        if paths else ''), board
+        targets = fabrication._power_pin_targets(erc, counts, sheet.name, captured)
+        question, inventory = fabrication._rail_inventory(targets, parts, physical, power)
+    except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
+        return '', unsupported, board
+    if not inventory:
+        return '', paths, board
+    summary = 'KiCad found no declared power output for ' + ' and '.join(sorted({p['value'] for p in targets})) + '.'
+    summary += ' ' + (question or 'Check where each net gets power before declaring a source.')
+    return summary, (inventory + '\nIf the source is external, confirm its wiring before placing a PWR_FLAG '
+                     'on the supplied net in KiCad. For an onboard source, check its output pin and '
+                     'connection. Run Check sheet again after edits.' + ('\n\n' + paths if paths else '')), board
+
+
+def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None):
+    """Keep the complete ERC visible even when topology cannot support a diagnosis."""
+    root = field.schematic_classes._tree(captured, 'live schematic', 'kicad_sch')
+    sheet_id = field.schematic_classes._uuid(field.schematic_classes._single(root, 'uuid'))
+    if sexpr.children(root, 'sheet'):
+        raise ValueError('This check requires one root sheet.')
+    erc = field.read_erc(sheet, raw_erc, '/' + sheet_id)
+    _complete_erc(erc)
+    counts, finding = describe_erc(erc)
+    advice, inventory, (board, comparison) = _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes)
+    if not advice:
+        active = [row for row in erc['sheets'][0]['violations']
+                  if not row.get('excluded') and row['severity'] != 'exclusion']
+        if active:
+            first = min(active, key=lambda row: row['severity'] != 'error')
+            label = first['description']
+            if first['items']:
+                label += ' — ' + first['items'][0]['description']
+            advice = (label if label.isprintable() and len(label) <= 230 else 'See the individual findings.')
+            if first['type'] == 'power_pin_not_driven':
+                advice += ' Verify the power source and wiring before declaring a driver.'
+        else:
+            advice = 'KiCad found no active electrical issues under the current checks.'
+    details = '\n\n'.join(filter(None, (inventory, comparison, finding['details'],
+                'This check uses the open schematic and project rules. Circuit operation and external wiring require separate verification.')))
+    if len(details.encode()) > 24000:
+        raise ValueError('This sheet has too many findings for the pane. Open KiCad’s Electrical Rules Checker for the full report.')
+    return dict(summary='\n'.join(filter(None, (finding['summary'], advice, board))), details=details)
+
+
+def inspect_sheet(job, files, document, captured, cli, current, pins):
+    from . import schematic_indicator as indicator
+    tools = signed_tools(cli)
+    tree = field.schematic_classes._tree(captured, 'live schematic', 'kicad_sch')
+    symbols = {field.schematic_classes._single(sym, 'lib_id') for sym in sexpr.children(tree, 'symbol')}
+    pins.update(indicator._inspection_power_pins(cli, {s for s in symbols if s.startswith('power:')}))
+    current()
+
+    def read(sheet, netlist, read_erc):
+        return sheet_diagnosis(sheet, captured, netlist, read_erc(), files.get(document.with_suffix('.kicad_pcb').name))
+
+    checked = _native(job/'native', files, captured, None, current, cli=cli, installed_profile=True,
+                      sheet_name=document.name, read_source_netlist=read, allow_source_erc=True)['source']
+    if tool_identity(cli) != tools:
+        raise ValueError(REFUSALS['tools'])
+    for kind, name in (('netlist', 'source-netlist.net'), ('erc', 'source-erc.json')):
+        pins[job/'native'/name] = (OUTPUT_LIMIT, checked['sha256'][kind])
+    current()
+    return checked['observation']
+
+
 def _findings(observation):
     """An editable schematic proposal still requires equal observations and clean active ERC."""
     counts, findings = describe_erc(observation['erc'])

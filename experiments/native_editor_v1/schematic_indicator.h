@@ -613,25 +613,26 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
     {
         auto root=Root(frame);
         const bool resistorRequest = request == INSPECT_RESISTOR;
-        const bool inspecting = resistorRequest || request == INSPECT;
+        const bool electrical = request == SHEET_CHECK;
+        const bool inspecting = resistorRequest || electrical || request == INSPECT;
         auto* tool = frame.GetToolManager()->GetTool<SCH_SELECTION_TOOL>();
-        const auto resistor = inspecting && tool ? SelectedResistor( *tool ) : wxString();
+        const auto resistor = inspecting && !electrical && tool ? SelectedResistor( *tool ) : wxString();
         Require( !resistorRequest || !resistor.empty(), "Select one resistor body on the current sheet." );
-        bool inspectionOnly = false;
-        auto saved = Saved( root, frame, resistorRequest ? &inspectionOnly : nullptr );
+        bool inspectionOnly = electrical;
+        auto saved = Saved( root, frame, resistorRequest || electrical ? &inspectionOnly : nullptr );
         auto live = inspectionOnly ? std::optional<std::string>{} : SheetBytes( frame.Schematic(), root );
-        if( resistorRequest && !live )
+        if( ( resistorRequest || electrical ) && !live )
         {
             SCHEMATIC_CAPTURE_DETAIL::SHEET_OUTPUT output;
             Require( SCH_IO_KICAD_SEXPR::WriteInspectionSheetSnapshot( output, *root.sheet, frame.Schematic() )
-                     && !output.bytes.empty(), "Copperpath cannot read all objects on this sheet. Use Highlight Net in KiCad to trace the resistor connections." );
+                     && !output.bytes.empty(), "Copperpath cannot capture every object on this sheet. Use KiCad’s Electrical Rules Checker for the full design." );
             live = std::move( output.bytes );
             inspectionOnly = true;
         }
         Require( live.has_value(), "This operation supports a small flat sheet with ordinary single-unit symbols, labels, text and straight wires. The existing sheet will stay intact." );
         const auto ids=Selection(frame);
-        const auto page=Usable(root);
-        const auto refs=References(root);
+        const auto page = electrical ? BOX2I() : Usable( root );
+        const auto refs = electrical ? std::set<std::string>{} : References( root );
         const std::string sheet=root.sheet->m_Uuid.AsStdString();
         const std::string selection=ids.empty() ? sheet : sheet+"@"+Sha256Hex(json(ids).dump());
         PCB_CAPTURE captured{ {root.Identity(),selection,std::move(*live),saved.dump(),request},
@@ -642,7 +643,7 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         {
             const auto original = SCHEMATIC_PROJECT_COPY::ExternalSheet( working );
             captured.sourceNotices = SCHEMATIC_PROJECT_COPY::NoticeIdentity(
-                    SCHEMATIC_PROJECT_COPY::OriginalNotices( original, saved, resistorRequest ? &inspectionOnly : nullptr ) );
+                    SCHEMATIC_PROJECT_COPY::OriginalNotices( original, saved, resistorRequest || electrical ? &inspectionOnly : nullptr ) );
             if( !inspecting )
             {
                 SCHEMATIC_PROJECT_COPY::FD files( open( working.parent_path().c_str(),
@@ -657,7 +658,7 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         }
         captured.schematicInspectionOnly = inspectionOnly;
         json context{
-            {"operation",inspectionOnly ? "schematic.resistor.inspect" : "schematic.indicator.insert"},{"document",root.document.ToStdString(wxConvUTF8)},
+            {"operation",electrical ? "schematic.electrical.inspect" : inspectionOnly ? "schematic.resistor.inspect" : "schematic.indicator.insert"},{"document",root.document.ToStdString(wxConvUTF8)},
             {"instance",root.Identity()},{"sheet_uuid",sheet},{"project",frame.Schematic().Project().GetProjectName().ToStdString(wxConvUTF8)},
             {"selection",selection},{"selected_ids",ids},{"saved_sha256",saved},{"revision_sha256",Sha256Hex(captured.revision.live)},
             {"source_item_count",root.screen->Items().size()},{"source_refs",refs},{"usable_bounds",Rect(page)}

@@ -80,6 +80,25 @@ def owned_power_sheet(raw):
 
 
 class IndicatorTests(unittest.TestCase):
+    def test_supply_inspection_does_not_expand_resistor_or_edit_scope(self):
+        raw = owned_power_sheet(candidate(BLANK)[0]).replace(b'VDD', b'+1.8V')
+        tree = sexpr.parse(raw.decode())
+        rect = indicator.fresh_id('read-only', 'frame')
+        tree.append(sexpr.parse(f'(rectangle (start 1 1) (end 20 30) (uuid "{rect}"))'))
+        for allow_junctions in (False, True):
+            with self.assertRaises(ValueError):
+                indicator.members(tree, inspect_junctions=allow_junctions)
+        items, definitions, _ = indicator.members(tree, inspect_junctions=True, electrical_read=True)
+        self.assertIn(rect, items)
+        with self.assertRaises(ValueError):
+            indicator._global_power_definitions(definitions)
+        self.assertEqual(indicator._global_power_definitions(definitions, electrical_read=True),
+                         {'power:GND', 'power:+1.8V'})
+        unit, = sexpr.children(definitions['power:+1.8V'], 'symbol')
+        sexpr.one(unit, 'pin')[1] = 'power_out'
+        with self.assertRaises(ValueError):
+            indicator._global_power_definitions(definitions, electrical_read=True)
+
     def test_block_refusal_distinguishes_a_different_sheet_from_installation_damage(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         job = root/'native-jobs'/('a'*32)

@@ -322,7 +322,14 @@ def context_for(identity, captured, config, document, message='', *, tree=None):
         raise ValueError('The captured document differs from the open editor.')
     if role == 'schematic':
         counts = {'symbols':len(sexpr.children(tree,'symbol')), 'wires':len(sexpr.children(tree,'wire'))}
-        if op in (native_intent.INDICATOR, native_intent.RESISTOR_INFO):
+        if op == 'schematic.electrical.inspect':
+            from autorouter import schematic_classes as fields
+            root = fields._uuid(fields._single(tree, 'uuid'))
+            if (name != '' or len(identity) != 7 or type(identity['target']) is not str
+                    or not re.fullmatch(re.escape(root) + r'(?:@[a-f0-9]{64})?', identity['target'])):
+                raise native_action.SelectionRefusal('Check the current root sheet again.')
+            offered, selection = [], None
+        elif op in (native_intent.INDICATOR, native_intent.RESISTOR_INFO):
             offered, selection = [op], None
             if op == native_intent.INDICATOR and name == 'J1':
                 offered.append('schematic.reference.translate')
@@ -478,6 +485,11 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     tree = sexpr.parse(captured.decode('utf-8'))
     context = context_for(request['identity'],captured,config,document,
                           '' if phase == 'inspect' else request['message'],tree=tree)
+    sheet_check = request['identity']['operation'] == 'schematic.electrical.inspect'
+    if sheet_check and (phase != 'inspect' or request['message'] != 'Check sheet'
+                        or request['previous'] is not None or len(request) != 6
+                        or config['editor'] != 'eeschema' or stock_cli is None):
+        raise native_action.SelectionRefusal('Use Check sheet to run a fresh local electrical inspection.')
     if ('allow_interpretation' in request and
             (type(request['allow_interpretation']) is not bool or 'board_work' not in context or phase == 'inspect')):
         raise ValueError('The interpretation choice must belong to this PCB session.')
@@ -701,6 +713,13 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
             context['reviewed_resistor_available'] = True
         result = dict(schema=RESULT,phase=phase,request_sha256=digest(raw),snapshot_sha256=digest(captured))
         selected = context['selection'] or {}
+        if sheet_check:
+            from . import schematic_check_worker as schematic
+            with resources.review_lane(job, lane, lambda: resources.measure(job)):
+                review = schematic.inspect_sheet(job, saved_inputs(), document, captured, stock_cli,
+                                                  current, evidence_pins)
+                return publish(dict(result, provider='local', sheet_review=review,
+                                    metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
         if project_pin:
             from . import project_footprints, project_symbols, schematic_check_worker as schematic
             with resources.review_lane(job, lane, lambda: resources.measure(job)):

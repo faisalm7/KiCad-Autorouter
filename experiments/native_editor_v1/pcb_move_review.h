@@ -1293,6 +1293,18 @@ public:
         catch( const std::exception& ) { ShowEntryNotice( wxS( "Open this project from its saved schematic to prepare a footprint review." ) ); }
     }
 
+    void CheckSheet( const wxString& submitted = {} )
+    {
+        if( !IsSchematic() || !m_enabled || !IsEnabled() ) return;
+        if( HasPendingWork() )
+        {
+            ShowEntryNotice( wxS( "Finish or cancel the current review, then choose Check sheet." ) );
+            return;
+        }
+        StartAssistant( true, nullptr, submitted.empty() ? wxS( "Check sheet" ) : submitted,
+                        false, {}, {}, submitted.empty() );
+    }
+
     void SetContext( const wxString& project, const wxString& selected, const wxString& routeNet = {},
                      bool resistor = false, bool movableSchematicReference = false, bool selectedVia = false )
     {
@@ -2629,6 +2641,11 @@ private:
             return;
         }
         const auto request = text.ToStdString( wxConvUTF8 );
+        if( IsSchematic() && IsSheetCheck( request ) )
+        {
+            CheckSheet( text );
+            return;
+        }
         const auto padRequest = IsSchematic() ? PAD_COMPARISON_REQUEST::OTHER : PadComparisonRequest( request );
         if( padRequest != PAD_COMPARISON_REQUEST::OTHER )
         {
@@ -2958,7 +2975,8 @@ private:
         m_deadline = std::chrono::steady_clock::now() + std::chrono::seconds( IsSchematic() ? 100 : 50 );
         m_progress = m_phase == "send" ? ( m_provider == wxS( "controlled" )
                     ? wxS( "Reading the controlled reply." ) : wxS( "Waiting for the requested model response." ) )
-                : m_phase == "inspect" ? ( IsSchematic() ? wxS( "Reading the selected resistor's connections with KiCad." )
+                : m_phase == "inspect" ? ( m_command == SHEET_CHECK ? wxS( "Checking the open sheet’s connections and electrical rules with KiCad." )
+                                                         : IsSchematic() ? wxS( "Reading the selected resistor's connections with KiCad." )
                                                          : m_command == PCB_PROJECT_PAD_COMPARISON
                                                          ? wxS( "Checking the selected pad against its linked project symbol and KiCad netlist." )
                                                          : PadComparisonRequest( m_displayRequest.ToStdString( wxConvUTF8 ) ) == PAD_COMPARISON_REQUEST::COMPARE
@@ -3403,6 +3421,11 @@ private:
 
     void RetireResistorReading()
     {
+        if( m_electricalTurn )
+        {
+            m_thread->MarkEarlierReading( m_electricalTurn, wxS( "Earlier electrical check" ) );
+            m_electricalTurn = 0;
+        }
         m_peerLocations.clear();
         m_peerReceipts.clear();
         m_resistorReading.reset();
@@ -3615,7 +3638,7 @@ private:
                 || !std::filesystem::is_regular_file( std::filesystem::symlink_status( file ) )
                 || !DigestMatches( ReadResult( wxString::FromUTF8( file.string() ), 2 * 1024 * 1024 ),
                                    result.at( pin ).get<std::string>() ) )
-                throw CAPTURE_REFUSAL( "The saved schematic reports changed. Compare the current pad again." );
+                throw CAPTURE_REFUSAL( "The schematic reports changed. Run the electrical inspection again." );
         }
     }
 
@@ -4077,6 +4100,10 @@ private:
     nlohmann::json AssistantRecord( const PCB_CAPTURE& captured ) const
     {
         const auto& revision = captured.revision;
+        if( IsSchematic() && m_phase == "inspect" && m_command == SHEET_CHECK )
+            return { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
+                     { "identity", AssistantIdentity( revision, "schematic.electrical.inspect", "" ) },
+                     { "message", SHEET_CHECK }, { "previous", nullptr }, { "preparation", nullptr } };
         std::string operation = IsSchematic() ? ( ( m_phase == "inspect" || captured.schematicInspectionOnly )
                                                   ? "schematic.resistor.inspect" : "schematic.indicator.insert" )
                                 : IsPcbSelectionInspection( m_command ) ? "pcb.net.inspect"
@@ -4199,11 +4226,13 @@ private:
 
     void StartAssistant( bool localRead = false, nlohmann::json expectedSelection = nullptr,
                          const wxString& submitted = {}, bool comparePad = false,
-                         const std::string& displayedPad = {}, std::optional<PCB_VALUE_CHANGE> valueReview = {} )
+                         const std::string& displayedPad = {}, std::optional<PCB_VALUE_CHANGE> valueReview = {},
+                         bool preserveDraft = false )
     {
+        const bool sheetCheck = localRead && IsSchematic() && IsSheetCheck( submitted.ToStdString( wxConvUTF8 ) );
         const bool projectPad = localRead && comparePad && m_projectSymbols && CanonicalPcbId( displayedPad );
         if( !m_enabled || m_pid || !IsEnabled() || ( localRead && ( ( m_projectFootprints && !projectPad )
-            || ( !m_hasRouteSelection && !m_hasResistor ) || m_planVisible ) ) ) return;
+            || ( !m_hasRouteSelection && !m_hasResistor && !sheetCheck ) || m_planVisible ) ) ) return;
         wxString text = submitted;
         if( text.empty() )
         {
@@ -4258,7 +4287,7 @@ private:
             RefuseTurn( wxS( "Shorten this message to 2,048 bytes. Earlier confirmed requirements stay in the conversation." ) );
             return;
         }
-        m_command = projectPad ? PCB_PROJECT_PAD_COMPARISON : m_projectFootprints ? PCB_FABRICATION
+        m_command = sheetCheck ? SHEET_CHECK : projectPad ? PCB_PROJECT_PAD_COMPARISON : m_projectFootprints ? PCB_FABRICATION
                     : localRead && !IsSchematic() ? PCB_NET_INSPECTION : InspectionCommand();
         m_phase = localRead ? "inspect" : "prepare";
         try
@@ -4296,7 +4325,7 @@ private:
             m_assistantSheet = identity.value( "indicator_source_sha256", std::string() );
             if( m_assistantSheet.empty() && !captured->selectedResistor.empty() )
                 m_assistantSheet = IndicatorSourceHash( *captured );
-            if( localRead && IsSchematic() && captured->selectedResistor.empty() )
+            if( localRead && IsSchematic() && !sheetCheck && captured->selectedResistor.empty() )
             {
                 RefuseTurn( wxS( "Select the body of one resistor on this sheet to inspect its connections." ) );
                 return;
@@ -4322,7 +4351,7 @@ private:
                 return;
             }
             Dispatch( *captured, record.dump() );
-            if( m_pid && !submitted.empty() && m_request->GetValue() == submitted )
+            if( m_pid && !preserveDraft && !submitted.empty() && m_request->GetValue() == submitted )
                 m_request->ChangeValue( {} );
         }
         catch( const CAPTURE_REFUSAL& e ) { RefuseTurn( wxString::FromUTF8( e.what() ) ); }
@@ -4496,6 +4525,26 @@ private:
             || value.at( "snapshot_sha256" ) != Sha256Hex( fresh.revision.live ) )
             throw std::runtime_error( "expired assistant result" );
         const auto dispatched = nlohmann::json::parse( m_jobRequest );
+        if( m_command == SHEET_CHECK || value.contains( "sheet_review" ) )
+        {
+            const auto metrics = nlohmann::json{ { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
+            if( !IsSchematic() || !localRead || m_command != SHEET_CHECK || !fresh.schematicInspectionOnly
+                || dispatched != AssistantRecord( fresh ) || value.size() != 9 || value.at( "metrics" ) != metrics )
+                throw std::runtime_error( "the electrical review no longer matches the sheet" );
+            const auto& review = value.at( "sheet_review" );
+            if( review.size() != 2 || review.at( "summary" ).get_ref<const std::string&>().empty()
+                || review.at( "details" ).get_ref<const std::string&>().empty() )
+                throw std::runtime_error( "incomplete electrical report" );
+            VerifyPadReports( std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ) / "native", value );
+            m_phase.clear();
+            m_gate.Invalidate();
+            m_electricalTurn = m_turn;
+            m_thread->Reply( m_turn, wxS( "Electrical check · open sheet" ),
+                             wxString::FromUTF8( review.at( "summary" ).get<std::string>() ),
+                             wxString::FromUTF8( review.at( "details" ).get<std::string>() ) );
+            UpdateComposer();
+            return;
+        }
         const bool reviewValue = localRead && !projectPad && m_valueReviewTurn == m_turn && m_expectedValue
                                  && dispatched.at( "message" ) == PCB_VALUE_REVIEW;
         const bool comparePad = reviewValue || ( localRead
@@ -5073,7 +5122,7 @@ private:
     std::chrono::steady_clock::time_point m_savedCopyDeadline{}, m_nextSavedCopyCheck{};
     std::chrono::steady_clock::time_point m_padHandoffDeadline{};
     CONVERSATION_VIEW::ID m_refusalTurn = 0;
-    CONVERSATION_VIEW::ID m_resistorReadTurn = 0;
+    CONVERSATION_VIEW::ID m_resistorReadTurn = 0, m_electricalTurn = 0;
     CONVERSATION_VIEW::ID m_resistorFollowupTurn = 0;
     struct RESISTOR_READING
     {

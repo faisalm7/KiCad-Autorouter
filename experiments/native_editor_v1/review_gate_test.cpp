@@ -7,6 +7,11 @@ using namespace COPPERPATH_NATIVE;
 
 int main()
 {
+    for( const char* text : { "Check sheet", "Please run ERC on this sheet.", "Check my schematic for electrical issues",
+                              "Could you please check this schematic for ERC errors?" } )
+        assert( IsSheetCheck( text ) );
+    for( const char* text : { "Don't run ERC", "Check sheet and apply changes", "Check sheet if I approve", "Run ERC then export" } )
+        assert( !IsSheetCheck( text ) );
     for( const char* phrase : { PCB_NET_INSPECTION, "  Inspect\tselected  net.\n", "NET DETAILS",
                                 "Could you please show this net?", "Which pads are on the selected net?" } )
         assert( IsPcbNetInspectionRequest( phrase ) );
@@ -39,6 +44,11 @@ int main()
                              "saved PCB, rules, schematic", "Move selected right by 0.5 mm" };
     const MOVE checked{ captured.selection, { 14000000, 10000000 }, { 14500000, 10000000 } };
     REVIEW_GATE review;
+
+    auto inspection = captured;
+    inspection.request = SHEET_CHECK;
+    assert( !review.Receive( review.Begin( inspection ), inspection, checked ) );
+    assert( !review.Approve( inspection ) );
 
     auto ticket = review.Begin( captured );
     assert( review.IsCurrent( ticket, captured ) );

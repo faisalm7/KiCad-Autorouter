@@ -363,6 +363,20 @@ def power_sheet_report(name):
 
 
 class ElectricalRuleRefusals(unittest.TestCase):
+    def test_supply_question_needs_one_unambiguous_connector_and_load_on_both_rails(self):
+        rails = {'GND': [('X7','9','passive'), ('U3','5','power input')],
+                 'VDD': [('X7','2','passive'), ('U3','6','power input')]}
+        connector = dict(lib_id='Connector_Generic:Conn_01x09', alias=False)
+        inventory = {'X7':connector, 'U3':dict(lib_id='IC:Example', alias=False), 'J1':connector}
+        question = fabrication._connector_question(rails, inventory)
+        self.assertIn('X7 pin 9 (GND)', question)
+        self.assertIn('X7 pin 2 (VDD)', question)
+        for extra in [('X7','8','passive'), ('J1','1','passive')]:
+            self.assertEqual(fabrication._connector_question(dict(rails, GND=rails['GND']+[extra]), inventory), '')
+        for invalid in (dict(connector, alias=True), dict(connector, lib_id='Device:R')):
+            self.assertEqual(fabrication._connector_question(rails, dict(inventory, X7=invalid)), '')
+        self.assertEqual(fabrication._connector_question(dict(rails, GND=[('X7','9','passive')]), inventory), '')
+
     def setUp(self):
         self.name = 'Example.kicad_sch'
         self.sheet, self.report, self.targets = power_sheet_report(self.name)

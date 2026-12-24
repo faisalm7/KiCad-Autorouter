@@ -1525,6 +1525,43 @@ class NativeIntent(unittest.TestCase):
 
 
 class ControlledAssistantJob(unittest.TestCase):
+    def test_live_sheet_inspection_is_local_and_cannot_authorize_an_edit(self):
+        from experiments.native_editor_v1 import schematic_check_worker as checks, resources
+        self.operation = 'schematic.electrical.inspect'
+        live = self.board.replace(b'ANNOTATION_TEST_MARKER', b'UNSAVED')
+        lane = self.root/'unused-engineering-lane'
+        lane.touch(mode=0o600)
+        def inspect(job, files, document, captured, cli, current, pins):
+            self.assertEqual(captured, live)
+            self.assertEqual(files[document.name], self.board)
+            self.assertTrue(current())
+            return dict(summary='One inherited warning', details='Controlled local check')
+        with patch.object(resources, 'measure', return_value=dict(passed=True)), \
+                patch.object(checks, 'inspect_sheet', side_effect=inspect) as local:
+            def run(phase='inspect', **kwargs):
+                return self.step(phase, 'Check sheet', stock_cli=Path('/test/cli'), snapshot=live, **kwargs)
+            _, answer = run()
+            self.assertEqual(answer['provider'], 'local')
+            self.assertEqual(answer['metrics']['request_count'], 0)
+            self.assertIn('sheet_review', answer)
+            self.assertNotIn('decision', answer)
+            for options in (dict(phase='prepare'), dict(target='wrong sheet'), dict(previous={'job':'old'})):
+                with self.subTest(options=options), self.assertRaises(ValueError):
+                    run(**options)
+            local.assert_called_once()
+            def interrupt(job, files, document, captured, cli, current, pins):
+                if stopped:
+                    (job/'cancel').touch()
+                else:
+                    (job/'snapshot.kicad_sch').write_bytes(self.board)
+                current()
+                self.fail('An interrupted check reached publication.')
+            local.side_effect = interrupt
+            for stopped in (False, True):
+                with self.subTest(cancelled=stopped), self.assertRaises(ValueError):
+                    run()
+                self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+
     def test_next_board_step_is_bound_to_the_answer_selection_and_live_revision(self):
         job = self.jobs / ('b' * 32)
         job.mkdir(mode=0o700)

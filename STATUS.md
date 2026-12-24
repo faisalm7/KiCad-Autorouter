@@ -1,5 +1,7 @@
 # Current state
 
+**Check sheet is in source, pending installed verification.** The new local action reads a single open schematic, reports KiCad’s electrical findings, traces supported supply pins and compares assigned nets with this session’s saved PCB. Replaying the temperature sensor reports retained both errors and found ten matching assignments. An in-memory change to one pad produced one difference. On the newly selected IMU design the local reader resolved 16 parts and 63 pins. Native admission was held by macOS memory pressure before dispatch. The installed marking edition remains the working reference. [Scope and limits](docs/product-capabilities.md)
+
 **Saved sensor board.** KiCad cleared U1’s edge warning after moving its printed reference around its own outline. Approval, Undo, Redo and independent readback preserved all 47 tracks and ten pads. Two undriven power inputs still block fabrication. The indicator preview now shows the entire move at the warning zoom. Discard preserved the project. [Sensor clearance and indicator preview](evidence/native-sensor-marking-clearance-001.json)
 
 In the installed PCB editor, **Preview marking position** moved D1’s printed reference 2.86 mm down after explicit approval. Native Undo/Redo and fresh saved artwork checks passed. The sensor edge proposal introduced three overlaps and was refused. [Installed marking repair](evidence/native-checked-marking-repair-001.json)

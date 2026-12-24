@@ -301,6 +301,13 @@ public:
             header->Add( outputs, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 4 ) );
             outputs->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ if( m_move ) m_move->ReviewFabrication(); } );
         }
+        if( sheet && !projectView && aCapture )
+        {
+            auto* check = new wxButton( this, wxID_ANY, wxS( "Check sheet" ), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
+            check->SetToolTip( wxS( "Run KiCad electrical checks on the open sheet, including unsaved edits" ) );
+            header->Add( check, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 4 ) );
+            check->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ if( m_move ) m_move->CheckSheet(); } );
+        }
         PCB_MOVE_REVIEW::SCHEMATIC_PCB_GUIDANCE pcbGuidance;
         wxString handoff;
         if( sheet && !projectView && wxGetEnv( wxS( "COPPERPATH_NATIVE_PCB_HANDOFF" ), &handoff ) )

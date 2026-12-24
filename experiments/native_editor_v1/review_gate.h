@@ -98,6 +98,7 @@ inline constexpr char PCB_NET_INSPECTION[] = "Inspect the selected net";
 inline constexpr char PCB_PAD_COMPARISON[] = "Compare the selected pad with the saved schematic";
 inline constexpr char PCB_PROJECT_PAD_COMPARISON[] = "Compare the selected pad with its linked project symbol";
 inline constexpr char PCB_FABRICATION[] = "Review fabrication files";
+inline constexpr char SHEET_CHECK[] = "Check sheet";
 inline constexpr char PCB_AUTO_ROUTE[] = "Auto-route remaining connections";
 inline constexpr char PCB_AUTO_ROUTE_SELECTED[] = "Auto-route selected net";
 
@@ -147,6 +148,40 @@ inline std::string LocalRequestPhrase( const std::string& request )
     else if( words.starts_with( "could you " ) ) words.erase( 0, 10 );
     if( words.starts_with( "please " ) ) words.erase( 0, 7 );
     return words;
+}
+
+inline bool IsSheetCheck( const std::string& request )
+{
+    if( request.size() > 128 ) return false;
+    const auto phrase = LocalRequestPhrase( request );
+    for( std::string_view command : { "run erc", "run the erc", "check erc", "check electrical rules",
+                                      "run electrical rules", "run the electrical rules checker" } )
+    {
+        if( phrase == command ) return true;
+        if( phrase.starts_with( command ) )
+        {
+            const auto where = phrase.substr( command.size() );
+            if( where == " on this sheet" || where == " on the sheet" || where == " on this schematic" )
+                return true;
+        }
+    }
+    if( !phrase.starts_with( "check " ) ) return false;
+    std::string_view target( phrase );
+    target.remove_prefix( 6 );
+    for( std::string_view prefix : { "my ", "this ", "the " } )
+        if( target.starts_with( prefix ) )
+        {
+            target.remove_prefix( prefix.size() );
+            break;
+        }
+    for( std::string_view noun : { "sheet", "schematic" } )
+        if( target.starts_with( noun ) )
+        {
+            const auto scope = target.substr( noun.size() );
+            return scope.empty() || scope == " for errors" || scope == " for electrical issues"
+                   || scope == " for electrical errors" || scope == " for erc errors";
+        }
+    return false;
 }
 
 inline bool IsPcbNetInspectionRequest( const std::string& request )
@@ -349,7 +384,8 @@ public:
         const bool indicatorRequest = IsIndicatorRequest( aNow.request );
         const bool footprintRequest = IsFootprintTransferRequest( aNow.request );
         const bool eligible = ( move && !routeRequest && !indicatorRequest && !footprintRequest && aNow.request != PCB_FABRICATION
-                                && !IsPcbSelectionInspection( aNow.request ) && PadComparisonRequest( aNow.request ) == PAD_COMPARISON_REQUEST::OTHER
+                                && !IsSheetCheck( aNow.request ) && !IsPcbSelectionInspection( aNow.request )
+                                && PadComparisonRequest( aNow.request ) == PAD_COMPARISON_REQUEST::OTHER
                                 && move->selection == aNow.selection && move->FitsRequest( aNow.request ) )
                               || ( route && routeRequest && route->combined == IsPcbAutoRouteRequest( aNow.request )
                                    && route->selection == aNow.selection && route->IsAdditiveCopper() )

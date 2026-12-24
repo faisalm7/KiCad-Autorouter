@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Explain schematic faults before layout.** The local sheet reader and saved pad comparison have offline checks. Installed acceptance requires an open-sheet snapshot, complete native netlist and ERC reports, explicit missing evidence, changes invalidating previous answers and a tested refusal of stale or cancelled work. The saved PCB check concerns named footprints, symbol links and pad assignments. Copper continuity, component values, actual supply behavior and permission to edit remain separate.
+
 **Complete obstacle-constrained routing in the normal editor.** On the same saved sensor, the normal editor closed all three outstanding GND/VDD connections with 23 front-layer segments while preserving the 24 existing tracks. The updated search spends unused budget on a different corridor when a first route blocks another net. Native Undo and Redo, independent saved-board connectivity and the fabrication hold for both original power errors were observed. [Installed delivery and comparison](evidence/native-sensor-path-choice-001.json)
 
 **Multi-unit project context.** Read-only comparison now covers a unique physical pin owned by the exact saved gate linked to the selected footprint. Shared pins, sibling gate navigation, assembly mapping and manufacturing eligibility remain separate. [Installed positive and refusals](evidence/native-multiunit-pin-reading-001.json)

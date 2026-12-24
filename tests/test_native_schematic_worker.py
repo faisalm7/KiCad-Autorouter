@@ -72,6 +72,44 @@ def export_erc():
 
 
 class WorkerTests(unittest.TestCase):
+    def test_supply_paths_verify_power_types_and_show_only_actual_endpoints(self):
+        parts, physical, libraries = {}, {}, {}
+        for ref, lib, name, kind, net in (
+                ('J4', 'Connector_Generic:Conn_01x01', 'Pin_1', 'passive', 'IN'),
+                ('U7', 'Regulator:Example', 'OUT', 'power_out', 'IO'),
+                ('U8', 'Device:Example', 'VIO', 'power_in', 'IO'),
+                ('U9', 'Device:Other', 'VIN', 'power_in', 'IN')):
+            physical[ref] = dict(alias=False, lib_id=lib, key=lib)
+            libraries[lib] = sexpr.parse(f'(symbol "{lib}" (symbol "unit" (pin {kind} line (name "{name}") (number "1"))))')
+            parts[ref] = dict(pads={'1': dict(type=kind, function=name+'_1', net=net)})
+        def read():
+            return worker._supply_paths(parts, physical, libraries)
+        entry, regulated = read().split('IO\n')
+        self.assertIn('Passive connector pins · J4.1', entry)
+        self.assertNotIn('Power outputs', entry)
+        self.assertIn('Power outputs · U7.1 (OUT)', regulated)
+        self.assertIn('Power inputs · U8.1 (VIO)', regulated)
+        self.assertNotIn('J4', regulated)
+        for mutation in (dict(function='VIN'), dict(type='passive'), dict(net='IN\nOUT')):
+            with self.subTest(mutation=mutation), patch.dict(parts['U7']['pads']['1'], mutation), self.assertRaises(ValueError):
+                read()
+        del parts['U7']['pads']['1']
+        with self.assertRaises(ValueError):
+            read()
+
+    def test_inspection_keeps_original_finding_and_checks_even_without_a_supported_pin_map(self):
+        report = export_erc()
+        sheet = self.source / worker.SHEET
+        def inspect():
+            return worker.sheet_diagnosis(sheet, self.raw, export_netlist(sheet), json.dumps(report).encode())
+        result = inspect()
+        self.assertIn('1 warning', result['summary'])
+        self.assertIn('Example inherited finding', result['summary'])
+        self.assertIn('single_global_label', result['details'])
+        report['sheets'][0]['uuid_path'] = '/' + '1' * 36
+        with self.assertRaises(ValueError):
+            inspect()
+
     def setUp(self):
         self.raw = current_syntax_fixture()
         self.temp = tempfile.TemporaryDirectory()

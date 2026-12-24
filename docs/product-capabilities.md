@@ -1,5 +1,17 @@
 # Copperpath from design brief to delivery
 
+## Check sheet · development build
+
+Ask “Could you check my schematic for electrical issues?” or use **Check sheet**. The same local tool reads the active single sheet, including unsaved changes. It requests no credentials and has no edit action. The result separates KiCad’s electrical findings from Copperpath’s interpretation and any differences with the saved PCB. After editing, run it again. Another editor’s unsaved PCB changes are outside that comparison.
+
+The new [MPU-6050 design](https://github.com/MuhipirasathR/mpu6050-imu-kicad/tree/e973947c48f325b900805d08dd2ea0532b94b0819f1e36908e94c2518fb58e85) is a development input under [MIT terms](https://github.com/MuhipirasathR/mpu6050-imu-kicad/blob/e973947c48f325b900805d08dd2ea0532b94b0819f1e36908e94c2518fb58e85/LICENSE), copyright 2026 MUHIL PIRASATH R. Its 134 objects, three graphical frames and ten definitions exposed limits in the reader. The change admits up to 512 objects and 64 definitions for observation, retaining the byte limit, flat-sheet requirement and separate edit restrictions. Verify the new path in the installed app before relying on it.
+
+On a passive connector, a missing power driver can mean the actual source is external. Confirm the wiring first. [KiCad’s electrical rules](https://docs.kicad.org/10.0/en/eeschema/eeschema.html) use declared pin types. Adding a power flag without confirming a supply can hide a real mistake. A net name alone establishes neither voltage nor available current.
+
+The design borrows three interaction principles from published descriptions. Carry the [project context](https://docs.flux.ai/reference/copilot) across editors, distinguish [detected and specified constraints](https://docs.quilter.ai/physics-constraints/overview), and allow [inspection and redirection](https://cursor.com/blog/agent-best-practices) before edits. These are design references. No comparative product trial was performed.
+
+## Installed evidence
+
 On the owned indicator, **Preview marking position** cleared three warnings with one approved label change. Copperpath preserved the seven tracks and all other printed strokes through separate delivery. On the previously studied sensor, the first proposal failed on three overlaps. The corrected placement cleared the edge warning while preserving 47 tracks. ERC still holds fabrication on both supply nets. [Sensor clearance and indicator preview](../evidence/native-sensor-marking-clearance-001.json) [Installed native repair](../evidence/native-checked-marking-repair-001.json)
 
 On the routed practice indicator, KiCad Properties moved one printed marking. The fresh saved output preserved every track and pad, and the final review reported zero PCB and schematic findings under the project’s existing settings. [Independent corrected delivery](../evidence/native-first-board-marking-delivery-001.json)

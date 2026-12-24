@@ -21,6 +21,27 @@ BOARD='''(kicad_pcb (footprint "Resistor_SMD:R_0603_1608Metric" (uuid "11")
 
 
 class Transfer(unittest.TestCase):
+    def test_read_only_sheet_reports_saved_assignments_without_claiming_copper_is_connected(self):
+        board = BOARD.replace('(uuid "11")', '(uuid "11") (path "/aa")').replace(
+            '(kicad_pcb ', '(kicad_pcb (version 20260206) ')
+        def compare(raw):
+            return schematic._saved_pad_review(raw.encode(), {'R1': PART})
+        self.assertEqual(schematic._saved_pad_review(None, {'R1': PART}), ('', ''))
+        summary, scope = compare(board)
+        self.assertIn('2 pad assignments match', summary)
+        self.assertIn('excludes unsaved PCB edits', scope)
+        for old, new, expected in (
+                ('"GND"', '"WRONG"', 'PCB WRONG → schematic GND'),
+                ('(path "/aa")', '(path "/other")', 'Different symbol link · R1'),
+                ('(pad "2"', '(pad "8"', 'R1 pin 2: PCB pad missing'),
+                ('(pad "2"', '(pad "1"', 'could not be verified'),
+                ('(net "GND")', '(net "X" "GND")', 'could not be verified'),
+                ('(version 20260206)', '', 'could not be verified')):
+            with self.subTest(new=new):
+                result, details = compare(board.replace(old, new))
+                self.assertNotIn('assignments match', result)
+                self.assertIn(expected, details)
+
     def test_selected_pad_compares_the_live_marking_with_its_own_saved_symbol(self):
         from tests.test_native_pcb_route_worker import uid
         footprint, first, second, symbol = [uid(n) for n in (21,22,23,24)]

@@ -39,8 +39,10 @@ def object_id(item):
     return fields._uuid(fields._single(item, 'uuid'))
 
 
-def members(tree, *, inspect_junctions=False):
+def members(tree, *, inspect_junctions=False, electrical_read=False):
     item_types = ITEMS | {'junction'} if inspect_junctions else ITEMS
+    if electrical_read:
+        item_types = item_types | {'rectangle'}
     fields._only(tree, METADATA | item_types)
     result = {}
     ids = {object_id(tree)}
@@ -345,14 +347,17 @@ def _local_text(value, limit):
     return type(value) is str and bool(value) and value == value.strip() and value.isprintable() and len(value.encode()) <= limit
 
 
-def _global_power_definitions(libraries):
+def _global_power_definitions(libraries, *, electrical_read=False):
     """Recognize only the electrical definitions shared by stock GND/VDD and their legacy caches."""
     approved = set()
     for key, definition in libraries.items():
         marker = sexpr.one(definition, 'power')
         if marker is None and not key.startswith('power:'):
             continue
-        require(key in ('power:GND','power:VDD') and marker in (['power'], ['power','global']), POWER_READ)
+        # Diagnostic reads may also describe direct global supply symbols. Never
+        # infer the actual voltage or a source from the spelling on the drawing.
+        direct = electrical_read and re.fullmatch(r'power:[A-Za-z0-9+_.-]{1,24}', key)
+        require((direct or key in ('power:GND','power:VDD')) and marker in (['power'], ['power','global']), POWER_READ)
         name = key.split(':')[1]
         fields._only(definition, {'power','pin_numbers','pin_names','exclude_from_sim','in_bom','on_board',
                                   'in_pos_files','duplicate_pin_numbers_are_jumpers','property','symbol',
@@ -369,7 +374,8 @@ def _global_power_definitions(libraries):
         fields._only(pin, {'at','length','number','name'}, start=3)
         pin_name, pin_number = sexpr.one(pin, 'name'), sexpr.one(pin, 'number')
         require(pin[:3] == ['pin','power_in','line'] and fields._single(pin,'length') == '0'
-                and sexpr.one(pin,'at') == ['at','0','0','270' if name == 'GND' else '90']
+                and sexpr.one(pin,'at') in (['at','0','0',rotation] for rotation in
+                    (('90','270') if electrical_read else ('270' if name == 'GND' else '90',)))
                 and pin_name and len(pin_name) >= 2 and fields._atom(pin_name[1],'pin name') in ('', '~')
                 and pin_number and len(pin_number) >= 2 and fields._atom(pin_number[1],'pin') == '1', POWER_READ)
         fields._only(pin_name, {'effects'}, start=2)
@@ -377,9 +383,9 @@ def _global_power_definitions(libraries):
     return approved
 
 
-def _flat_inspection_parts(closure, items, libraries, document):
+def _flat_inspection_parts(closure, items, libraries, document, *, electrical_read=False):
     root = closure[3]
-    power = _global_power_definitions(libraries)
+    power = _global_power_definitions(libraries, electrical_read=electrical_read)
     project_names = set()
     for symbol in (item for item in items.values() if item[0] == 'symbol'):
         group = sexpr.one(symbol, 'instances')

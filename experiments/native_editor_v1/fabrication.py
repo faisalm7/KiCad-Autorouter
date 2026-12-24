@@ -432,13 +432,64 @@ def power_inputs(targets, erc_raw):
     return dict(erc_sha256=pcb._digest(erc_raw), pins=[{k: p[k] for k in fields} for p in targets])
 
 
+def ambiguous_power_names(erc):
+    return (any(r['key'] == 'multiple_net_names' for r in erc['ignored_checks'])
+            or any(r['type'] == 'multiple_net_names' for r in erc['sheets'][0]['violations']))
+
+
+def _connector_question(rails, physical):
+    """Identify a wiring question, never a source, from a verified component census."""
+    if len(rails) < 2:
+        return ''
+    entries = {}
+    for net, pins in sorted(rails.items()):
+        candidates = []
+        for ref, number, kind in pins:
+            part = physical[ref]
+            if part['alias']:
+                return ''
+            if part['lib_id'].split(':', 1)[0] in ('Connector', 'Connector_Generic'):
+                if kind != 'passive':
+                    return ''
+                candidates.append((ref, number))
+        if len(candidates) != 1 or not any(kind == 'power input' for _, _, kind in pins):
+            return ''
+        entries[net] = candidates[0]
+    if len({ref for ref, _ in entries.values()}) != 1 or len(set(entries.values())) != len(entries):
+        return ''
+    locations = ' and '.join(f'{ref} pin {pin} ({net})' for net, (ref, pin) in entries.items())
+    return f'Does external power connect through {locations}? Verify both against the wiring diagram.'
+
+
+def _rail_inventory(targets, parts, physical, global_power):
+    if not targets or any(p['number'] != '1' or p['lib_id'] not in global_power
+                          or p['lib_id'] != 'power:' + p['value'] for p in targets):
+        return '', ''
+    rails = {p['value']: [] for p in targets}
+    for ref, part in parts.items():
+        for number, pin in part['pads'].items():
+            if pin['net'] in rails:
+                if pin['type'] not in _CONNECTED_PIN_TYPES:
+                    return '', ''
+                rails[pin['net']].append((ref, number, _CONNECTED_PIN_TYPES[pin['type']]))
+    if not all(rails.values()):
+        return '', ''
+    lines = ['Physical pins and their KiCad electrical types']
+    for net, pins in sorted(rails.items()):
+        members = ', '.join(f'{ref}.{number} {kind}' for ref, number, kind in sorted(pins))
+        if len(pins) > 16 or len(members) > 512:
+            return '', 'The complete power-net pin list exceeds this view. Inspect these nets in KiCad.'
+        lines.append(f'{net} — {members}. No physical pin on this net is declared a power output.')
+    question = _connector_question(rails, physical)
+    lines.append('A passive connector pin alone cannot identify the external supply. '
+                 'Verify the intended supply and return against the system wiring.')
+    return question, '\n'.join(lines)
+
+
 def _power_net_details(targets, parts, captured, sheet, sheet_bytes, evidence, power_library):
     """Describe only a verified stock global net whose complete physical pin census agrees with the PCB."""
     try:
-        _, _, global_power = footprint_transfer.sheet_parts(sheet_bytes, sheet)
-        if not targets or any(p['number'] != '1' or p['lib_id'] not in global_power
-                              or p['lib_id'] != 'power:' + p['value'] for p in targets):
-            return ''
+        _, physical, global_power = footprint_transfer.sheet_parts(sheet_bytes, sheet)
         # read_parts pins its actual native export, ERC, stock tables and libraries. A later change
         # withholds this interpretation while the original electrical finding remains available.
         reports = sheet.parent.parent
@@ -451,30 +502,17 @@ def _power_net_details(targets, parts, captured, sheet, sheet_bytes, evidence, p
         differences, footprints = footprint_transfer.census(board, parts)
         if any(differences[kind] for kind in footprint_transfer.CATEGORIES):
             return ''
-        rails = {p['value']: [] for p in targets}
+        rails = {p['value'] for p in targets}
         for ref, fp in footprints.items():
             for pad in sexpr.children(fp, 'pad'):
                 number = flat._atom(pad[1], 'pad number')
                 pin = parts[ref]['pads'][number]
                 if pin['net'] in rails:
-                    # A power_out would contradict the ERC finding. Unknown or unconnected types
-                    # cannot support an inventory of ordinary connected pins on this rail.
-                    if (pin['type'] not in _CONNECTED_PIN_TYPES
-                            or pad[2] not in ('smd', 'thru_hole', 'connect')
+                    if (pad[2] not in ('smd', 'thru_hole', 'connect')
                             or not any(layer.endswith('.Cu') for layer in schematic_hierarchy._atoms(pad, 'layers'))):
                         return ''
-                    rails[pin['net']].append((ref, number, _CONNECTED_PIN_TYPES[pin['type']]))
-        if not all(rails.values()):
-            return ''
-        lines = ['Physical pins and their KiCad electrical types']
-        for net, pins in sorted(rails.items()):
-            members = ', '.join(f'{ref}.{number} {kind}' for ref, number, kind in sorted(pins))
-            if len(pins) > 16 or len(members) > 512:
-                return 'The complete power-net pin list exceeds this view. Inspect these nets in KiCad.'
-            lines.append(f'{net} — {members}. No physical pin on this net is declared a power output.')
-        lines.append('A passive connector pin alone cannot identify the external supply. '
-                     'Verify the intended supply and return against the system wiring.')
-        return '\n'.join(lines)
+        question, details = _rail_inventory(targets, parts, physical, global_power)
+        return '\n'.join(filter(None, (question, details)))
     except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, RecursionError):
         return ''
 
@@ -666,8 +704,7 @@ def review(job, support, board_name, captured, raw, request, cli, current):
                 power = power_inputs(targets, erc_bytes)
                 # A power symbol is virtual in the export. Do not join by its global name if
                 # KiCad reports competing names or the project disabled that check.
-                competing_names = (any(r['key'] == 'multiple_net_names' for r in erc['ignored_checks'])
-                                   or any(r['type'] == 'multiple_net_names' for r in erc['sheets'][0]['violations']))
+                competing_names = ambiguous_power_names(erc)
                 if power and evidence is not None and not competing_names:
                     power_library = cli.parents[1]/'SharedSupport/symbols/power.kicad_sym'
                     pin_details = _power_net_details(targets, parts, captured, root_sheet, sheet_bytes,
