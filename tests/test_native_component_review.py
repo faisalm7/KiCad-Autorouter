@@ -27,6 +27,24 @@ class ComponentReview(unittest.TestCase):
                           C13=dict(value='3300p',pads={'1':pad('abc'), '2':pad('ret')}))
         self.values = {ref:row['value'] for ref,row in self.parts.items()}
 
+    def test_sibling_connections_follow_net_membership_and_both_pin_definitions(self):
+        definition = sx.parse('''(symbol "Other:Pair"
+             (symbol "Pair_1_1" (pin output line (name "")(number "3"))
+                                (pin input line (name "-")(number "8")))
+             (symbol "Pair_2_1" (pin input line (name "+")(number "5"))))''')
+        package = dict(read_units={'A':dict(pins={'3','8'}), 'B':dict(pins={'5'})},
+                       pads={n:dict(net='channel',function=label,type=t)
+                             for n,label,t in [('3','','output'), ('8','-_8','input'), ('5','+_5','input')]})
+        def report():
+            return review.package_connections('IC12', package, definition)
+        self.assertIn('A pin 3 shares channel with A pin 8 (-), B pin 5 (+)', report())
+        package['pads']['5']['net'] = 'another'
+        self.assertNotIn('B pin', report())
+        package['pads']['8']['function'] = '+_8'
+        self.assertEqual(report(), '')
+        package['pads']['8'].update(function='-_8', type='passive')
+        self.assertEqual(report(), '')
+
     def report(self):
         return review.application_notes(self.parts, self.physical, self.symbols, self.values, (self.guide,))
 

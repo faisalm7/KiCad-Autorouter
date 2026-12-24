@@ -1,0 +1,59 @@
+{
+  "checks": [
+    "Synthetic exporter records require all sibling UUIDs with primary last and all unit pin sets. Changed library, unit, primary, duplicate terminals and incomplete PCB mapping refused. Normal transfer still refused.",
+    "Retained IMU KiCad reports still identify the isolated J1.1 and mismatched PCB assignment with three errors, one warning and four disabled checks."
+  ],
+  "observed": {
+    "flags_on_sheet": 2,
+    "linked_unit": "B",
+    "method": "Read the saved PCB and checked embedded symbol definitions directly. No new KiCad execution.",
+    "nets": {
+      "1": "/FILTER_OUT",
+      "2": "/FILTER_OUT",
+      "3": "Net-(U2A-+)",
+      "4": "GND",
+      "5": "/FILTER_OUT",
+      "6": "/OUT",
+      "7": "/OUT",
+      "8": "3V3_OUT"
+    },
+    "physical_packages": 14,
+    "units": {
+      "A": {
+        "pins": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "B": {
+        "pins": [
+          "5",
+          "6",
+          "7"
+        ]
+      },
+      "C": {
+        "pins": [
+          "4",
+          "8"
+        ]
+      }
+    }
+  },
+  "open": "Native sheet export and installed pin question on the filter remain unverified. No simulation, source verification, changes, routing or manufacturing assessment.",
+  "requests": 0,
+  "source": {
+    "commit": "6a34b221758fe32f33eca20d735e88028346753a",
+    "files": {
+      "analog_filter_module.kicad_pcb": "8867dc5ff9d80ba3789f40832454a6cb6085c4dcb0856e97008bfc43eeb03f34",
+      "analog_filter_module.kicad_pro": "13281fa714b165cec0239ba5891cab8984a0f026fdc067ac8fe209de44cea2dc",
+      "analog_filter_module.kicad_sch": "5afb13ba0dae7856b5a79cde0c7251a36a1d111cf9b1e568393c2fb6a1b0252d"
+    },
+    "license": "MIT, copyright (c) 2026 Myrto-Angeliki",
+    "license_sha256": "63b530c020ac3fb94410ce68da27ae4f1b91408e159f76b799c5d2c2e46186b9",
+    "repository": "Myrto-Angeliki/analog-filter",
+    "use": "Previously studied public board. New question on this design, not a new family. No source changes."
+  },
+  "task": "Can a local pin question identify sibling sections on one sheet, including the separate power section, without treating virtual flags as physical power sources?"
+}

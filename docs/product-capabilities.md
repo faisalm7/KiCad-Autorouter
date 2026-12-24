@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Reading a package drawn in sections · development
+
+On the analog filter, KiCad draws two amplifiers and their shared supply pins separately. A pin question can now identify a section by its verified pin numbers. For example, the saved board connects U2 output pin 1 to pin 2 of section A and pin 5 of section B. Section C contains supply pins 4 and 8. The footprint points to section B. Changing that link to A is unnecessary for inspection. A PWR_FLAG declares a source to KiCad and does not demonstrate that a real supply exists.
+
+This read-only path supports one sheet with up to three disjoint sections, unique pins, matching library and values and exact unit membership. The original transfer and editing limits remain. [Direct board observations and limits](../evidence/native-package-inspection-001.json)
+
 ## Pin questions · source checks
 
 Ask “What connects to U1 pin 13?” or “Which net is C4.2 on?” in the schematic pane. A complete reference and numbered pin select the same local inspection as **Check sheet**. An unknown pin prompts a reference check. This path uses no model and cannot edit the design. The reply identifies physical pins on the same schematic net. The saved board can disagree. Inspect those differences before considering any update. [Offline examples and limits](../evidence/native-pin-conversation-001.json)

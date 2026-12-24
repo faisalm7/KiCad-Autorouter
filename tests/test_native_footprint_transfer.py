@@ -21,6 +21,85 @@ BOARD='''(kicad_pcb (footprint "Resistor_SMD:R_0603_1608Metric" (uuid "11")
 
 
 class Transfer(unittest.TestCase):
+    def test_inspection_links_siblings_only_with_confirmed_pin_ownership(self):
+        part = dict(PART, read_units={'A': dict(path='/aa', pins={'1'}),
+                                      'B': dict(path='/bb', pins={'2'})})
+        board = BOARD.replace('(uuid "11")', '''(uuid "11") (path "/bb")
+            (units (unit (name "A") (pins "1")) (unit (name "B") (pins "2")))''').replace(
+            '(kicad_pcb ', '(kicad_pcb (version 20260206) ')
+        def check(raw):
+            return schematic._saved_pad_review(raw.encode(), {'R1': part})[0]
+        self.assertIn('2 pad assignments match', check(board))
+        self.assertEqual(part['path'], '/aa')
+        self.assertTrue(transfer.census(sexpr.parse(board), {'R1': part})[0]['associations'])
+        self.assertIn('difference', check(board.replace('"/bb"', '"/cc"')))
+        for old, new in [('(name "B")', '(name "A")'), ('(pins "2")', '(pins "1")'),
+                         ('(pins "2")', '(pins "2" "2")'), ('10k', '1k'),
+                         ('(unit (name "A") (pins "1"))', '')]:
+            with self.subTest(new=new):
+                self.assertIn('unavailable', check(board.replace(old, new)))
+        self.assertIn('unit B', schematic._pin_answer(('R1', '2'), {'R1': part}, False)[0])
+        part['read_units']['A']['pins'].add('2')
+        self.assertIn('Check the unit', schematic._pin_answer(('R1', '2'), {'R1': part}, False)[0])
+
+    def test_three_unit_read_proves_uuid_library_and_section_sets_and_stays_read_only(self):
+        # Synthetic exporter rows. A sibling can precede either other sibling.
+        ids = ['1' * 8 + '-1111-4111-8111-' + str(n)*12 for n in (1, 2, 3)]
+        part = dict(alias=False, lib_id='Demo:Pair', ids=[], names=[], footprint='Demo:Pack',
+                    definition=dict(pins={'1','5','8'}, units={1:{'1'}, 2:{'5'}, 3:{'8'}}),
+                    units={i:dict(uuid=u) for i,u in enumerate(ids, 1)})
+        rows = '''(export (version "E") (design (source "Pair.kicad_sch") (tool "Eeschema 10.0.8")
+             (sheet (number "1")(name "/")(tstamps "/")))
+             (components (comp (ref "U7") (footprint "Demo:Pack") (value "Pair") (fields)
+              (tstamps "sibling1" "sibling2" "primary") (sheetpath (names "/")(tstamps "/"))
+              (libsource (lib "Demo")(part "Pair"))
+              (units (unit (name "A")(pins (pin (num "1"))))
+                     (unit (name "B")(pins (pin (num "5"))))
+                     (unit (name "C")(pins (pin (num "8")))))))
+             (groups)(variants)(libparts)(libraries)
+             (nets (net (code "1")(name "channel")(class "Default")
+                   (node (ref "U7")(pin "1"))(node (ref "U7")(pin "5")))
+                   (net (code "2")(name "rail")(class "Default")(node (ref "U7")(pin "8")))))'''
+        def read(raw, enabled=True):
+            data = raw.replace('sibling1', ids[1]).replace('sibling2', ids[2]).replace('primary', ids[0])
+            return transfer.observations(data.encode(), Path('Pair.kicad_sch'), {'U7':part},
+                    [dict(ids=[], names=[])], electrical_read=enabled)['U7']
+        self.assertEqual(read(rows)['read_units']['C']['pins'], {'8'})
+        self.assertEqual(read(rows.replace('sibling1" "sibling2', 'sibling2" "sibling1')), read(rows))
+        with self.assertRaises(ValueError):
+            read(rows, False)
+        for old, new in [('sibling1', 'primary'), ('sibling2" "primary', 'primary" "sibling2'),
+                         ('(num "1")', '(num "5")'), ('(part "Pair")','(part "Other")'),
+                         ('(name "C")','(name "B")'), ('(pin "8")', '(pin "1")')]:
+            with self.subTest(new=new), self.assertRaises(ValueError):
+                read(rows.replace(old,new))
+
+    def test_electrical_view_keeps_multiunit_and_power_flags_out_of_transfer(self):
+        from autorouter import schematic_hierarchy as hierarchy
+        from experiments.native_editor_v1 import schematic_indicator as si
+        definition = '''(symbol "Test:Pair"
+            (symbol "Pair_1_1" (pin output line (number "1")))
+            (symbol "Pair_2_1" (pin output line (number "7")))
+            (symbol "Pair_3_1" (pin power_in line (number "8"))))'''
+        inspect = lambda raw: hierarchy._definition(sexpr.parse(raw), electrical_read=True)
+        self.assertEqual(inspect(definition)['units'][3], {'8'})
+        with self.assertRaises(ValueError):
+            hierarchy._definition(sexpr.parse(definition))
+        with self.assertRaises(ValueError):
+            inspect(definition.replace('"8"', '"7"'))
+        flag = '''(symbol "power:PWR_FLAG" (power global)
+            (property "Reference" "#FLG") (property "Value" "PWR_FLAG") (property "Footprint" "")
+            (symbol "PWR_FLAG_0_0" (pin power_out line (at 0 0 90) (length 0) (name "~") (number "1")))
+            (symbol "PWR_FLAG_0_1" (polyline)))'''
+        def flags(raw, enabled=True):
+            return si._global_power_definitions({'power:PWR_FLAG':sexpr.parse(raw)}, electrical_read=enabled)
+        self.assertEqual(flags(flag), {'power:PWR_FLAG'})
+        with self.assertRaises(ValueError):
+            flags(flag, False)
+        for old, new in [('power_out', 'power_in'), ('length 0', 'length 2'), ('#FLG', '#PWR')]:
+            with self.assertRaises(ValueError):
+                flags(flag.replace(old, new))
+
     def test_read_only_sheet_reports_saved_assignments_without_claiming_copper_is_connected(self):
         board = BOARD.replace('(uuid "11")', '(uuid "11") (path "/aa")').replace(
             '(kicad_pcb ', '(kicad_pcb (version 20260206) ')

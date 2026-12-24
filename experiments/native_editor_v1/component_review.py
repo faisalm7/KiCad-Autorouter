@@ -60,6 +60,41 @@ def _endpoint(part, definition, number, name, kind):
     return pad['net']
 
 
+def package_connections(ref, part, definition):
+    """Describe verified output-to-input links, without predicting gain or stability."""
+    units = part.get('read_units')
+    if not units or not ref.isprintable() or len(ref) > 32:
+        return ''
+    try:
+        pins = {pin: letter for letter, unit in units.items() for pin in unit['pins']}
+        if set(pins) != set(part['pads']) or len(pins) > 96 or sum(len(u['pins']) for u in units.values()) != len(pins):
+            return ''
+        outputs, inputs = {}, defaultdict(list)
+        for block in sx.children(definition, 'symbol'):
+            for pin in sx.children(block, 'pin'):
+                number = fields._atom(sx.one(pin, 'number')[1], 'pin number')
+                kind = pin[1]
+                if kind not in ('output', 'input'):
+                    continue
+                name = fields._atom(sx.one(pin, 'name')[1], 'pin name')
+                net = _endpoint(part, definition, number, name, kind)
+                if len(net) > 80 or len(number) > 12 or not number.isprintable():
+                    return ''
+                label = f'{pins[number]} pin {number}'
+                if kind == 'output':
+                    outputs[label] = net
+                else:
+                    inputs[net].append(label + (' (' + name + ')' if name in ('+', '-') else ''))
+        lines = [f'{output} shares {net} with ' + ', '.join(sorted(inputs[net])) + '.'
+                 for output, net in sorted(outputs.items()) if inputs[net]]
+    except (KeyError, ValueError, IndexError, TypeError, AttributeError):
+        return ''
+    if not lines or sum(len(row.encode()) for row in lines) > 880:
+        return ''
+    return (ref + ' · output and input pins on the same net\n' + '\n'.join(lines) +
+            '\nThese are schematic connections. Signal behavior has not been simulated.')
+
+
 def _capacitors(parts, physical, values):
     attached = defaultdict(list)
     for ref, part in sorted(parts.items()):

@@ -48,18 +48,20 @@ def sheet_parts(raw, document):
     return instances, parts, set()
 
 
-def observations(netlist, staged_sheet, parts, instances, *, project_symbol_table=None):
+def observations(netlist, staged_sheet, parts, instances, *, project_symbol_table=None, electrical_read=False):
     """Use the shared stock-source, UUID, unit, pin census and net membership checks first."""
     from autorouter import schematic_hierarchy as hierarchy
     tree = sx.parse(netlist.decode())
-    nets, pins = hierarchy._netlist(tree, parts, instances, str(staged_sheet), '10.0.8')
+    nets, pins = hierarchy._netlist(tree, parts, instances, str(staged_sheet), '10.0.8',
+                                      electrical_read=electrical_read)
     if project_symbol_table is not None:
         from . import project_symbols
         project_symbols.check_native_library(tree, project_symbol_table, (p['lib_id'] for p in parts.values()))
     result = {}
     for row in sx.children(sx.one(tree, 'components'), 'comp'):
         ref = single(row, 'ref')
-        if len(parts[ref]['units']) != 1 or parts[ref]['ids']:
+        multiple = len(parts[ref]['units']) != 1
+        if (multiple and not electrical_read) or parts[ref]['ids']:
             raise ValueError(f'{ref} needs multi-unit or hierarchical footprint transfer.')
         props = {}
         for entry in sx.children(sx.one(row, 'fields'), 'field'):
@@ -70,8 +72,14 @@ def observations(netlist, staged_sheet, parts, instances, *, project_symbol_tabl
         props.pop('Footprint', None)
         properties = {single(x, 'name'): single(x, 'value') for x in sx.children(row, 'property')}
         result[ref] = dict(library=single(row, 'footprint'), value=single(row, 'value'),
-                           path='/'+single(row, 'tstamps'), fields=props, pads={},
+                           path='/'+hierarchy._atoms(row, 'tstamps')[-1], fields=props, pads={},
                            filters=properties.get('ki_fp_filters', ''), sheet=staged_sheet.name)
+        if multiple:
+            if parts[ref]['alias']:
+                raise ValueError('Inspect multi-unit library aliases in KiCad.')
+            result[ref]['read_units'] = {
+                chr(64 + i): dict(path='/'+m['uuid'], pins=parts[ref]['definition']['units'][i])
+                for i, m in parts[ref]['units'].items()}
     for net in sx.children(sx.one(tree, 'nets'), 'net'):
         name = single(net, 'name')
         for node in sx.children(net, 'node'):

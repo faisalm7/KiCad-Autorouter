@@ -363,17 +363,19 @@ def _global_power_definitions(libraries, *, electrical_read=False):
                                   'in_pos_files','duplicate_pin_numbers_are_jumpers','property','symbol',
                                   'embedded_fonts'}, start=2)
         props = fields._properties(definition)
-        require(props.get('Reference') == '#PWR' and props.get('Value') == name and props.get('Footprint') == '', POWER_READ)
+        flag = electrical_read and key == 'power:PWR_FLAG'
+        require(props.get('Reference') == ('#FLG' if flag else '#PWR') and props.get('Value') == name and props.get('Footprint') == '', POWER_READ)
         units = sexpr.children(definition, 'symbol')
         for unit in units:
-            require(fields._atom(unit[1], 'unit') in (name+'_0_1', name+'_1_1'), POWER_READ)
+            allowed = (name+'_0_0', name+'_0_1') if flag else (name+'_0_1', name+'_1_1')
+            require(fields._atom(unit[1], 'unit') in allowed, POWER_READ)
             fields._only(unit, {'polyline','pin'}, start=2)
         pins = [(fields._atom(unit[1], 'unit'), pin) for unit in units for pin in sexpr.children(unit, 'pin')]
-        require(len(pins) == 1 and pins[0][0] == name+'_1_1', POWER_READ)
+        require(len(pins) == 1 and pins[0][0] == name+('_0_0' if flag else '_1_1'), POWER_READ)
         pin = pins[0][1]
         fields._only(pin, {'at','length','number','name'}, start=3)
         pin_name, pin_number = sexpr.one(pin, 'name'), sexpr.one(pin, 'number')
-        require(pin[:3] == ['pin','power_in','line'] and fields._single(pin,'length') == '0'
+        require(pin[:3] == ['pin','power_out' if flag else 'power_in','line'] and fields._single(pin,'length') == '0'
                 and sexpr.one(pin,'at') in (['at','0','0',rotation] for rotation in
                     (('90','270') if electrical_read else ('270' if name == 'GND' else '90',)))
                 and pin_name and len(pin_name) >= 2 and fields._atom(pin_name[1],'pin name') in ('', '~')
@@ -396,14 +398,16 @@ def _flat_inspection_parts(closure, items, libraries, document, *, electrical_re
         if lib_id in power:
             props = fields._properties(symbol)
             require(sexpr.one(symbol, 'lib_name') is None and fields._single(symbol,'unit') == '1'
-                    and re.fullmatch(r'#PWR[0-9]{1,6}', props.get('Reference',''))
+                    and re.fullmatch((r'#FLG' if lib_id == 'power:PWR_FLAG' else r'#PWR') + r'[0-9]{1,6}',
+                                     props.get('Reference',''))
                     and int(props['Reference'][4:]) > 0
                     and props.get('Value') == lib_id.split(':')[1] and props.get('Footprint') == '', POWER_READ)
     require(project_names in ({document.stem}, {''}),
             'The placed symbols must identify the same saved project and root sheet.')
     # The native exporter indexes this root by UUID. A sole blank project name is
     # meaningful only with the exact root path, unit and placed reference on every symbol.
-    parts, virtual = hierarchy._symbols(*closure[:4], project_names.pop(), inspected_global_power=power)
+    parts, virtual = hierarchy._symbols(*closure[:4], project_names.pop(), inspected_global_power=power,
+                                        electrical_read=electrical_read)
     for binding in virtual:
         require(binding['path'] == '/'+root and fields._single(items[binding['uuid']], 'lib_id') in power, POWER_READ)
     return parts, power

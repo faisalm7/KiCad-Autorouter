@@ -356,6 +356,38 @@ def _supply_paths(parts, physical, libraries):
             'Pin types identify connections. They do not verify voltage, current or external power.\n\n' + result)
 
 
+def _inspection_links(board, parts):
+    """A multi-unit package may link to any verified sibling in this sheet only."""
+    from autorouter import schematic_hierarchy as hierarchy
+    fields = field.schematic_classes
+    view = dict(parts)
+    for fp in sexpr.children(board, 'footprint'):
+        props = fields._properties(fp)
+        ref = props.get('Reference')
+        part = parts.get(ref, {})
+        expected = part.get('read_units')
+        if not expected:
+            continue
+        units = sexpr.one(fp, 'units')
+        if units is None or props.get('Value') != part['value']:
+            raise ValueError('Check the package value and unit assignments in KiCad.')
+        fields._only(units, {'unit'})
+        actual = {}
+        for unit in units[1:]:
+            fields._only(unit, {'name','pins'})
+            name = fields._single(unit,'name')
+            pins = hierarchy._atoms(unit, 'pins')
+            if name in actual or len(set(pins)) != len(pins):
+                raise ValueError('Duplicate PCB unit or pin.')
+            actual[name] = set(pins)
+        if actual != {name: member['pins'] for name, member in expected.items()}:
+            raise ValueError('Different PCB unit pin assignments.')
+        path = fields._single(fp, 'path')
+        if path in {m['path'] for m in expected.values()}:
+            view[ref] = dict(part, path=path)
+    return view
+
+
 def _saved_pad_review(board_bytes, parts, *, footprint_index=None):
     """Compare the working copy's saved assignments. This does not establish routed continuity."""
     from . import footprint_transfer
@@ -369,7 +401,7 @@ def _saved_pad_review(board_bytes, parts, *, footprint_index=None):
         if (sexpr.one(board, 'version') != ['version', '20260206'] or not parts
                 or any(not part['pads'] for part in parts.values())):
             return unavailable
-        differences, existing = footprint_transfer.census(board, parts)
+        differences, existing = footprint_transfer.census(board, _inspection_links(board, parts))
         if any(not pad[1].startswith('"') or not sexpr.unquote(pad[1])
                or (sexpr.one(pad, 'net') is not None and not footprint_transfer.single(pad, 'net'))
                for fp in existing.values() for pad in sexpr.children(fp, 'pad')):
@@ -425,7 +457,14 @@ def _pin_answer(focus, parts, ambiguous):
                 if not text.isprintable() or len(text) > 64:
                     return f'Open the netlist in KiCad to identify all endpoints for {label}.', ''
                 peers.append(text)
-    title = f'{ref}.{pin} · {net} on the open sheet'
+    units = parts[ref].get('read_units')
+    section = ''
+    if units:
+        names = [name for name, row in units.items() if pin in row['pins']]
+        if len(names) != 1:
+            return f'Check the unit assignments before tracing {label}.', ''
+        section = ' · unit ' + names[0]
+    title = f'{ref}.{pin}{section} · {net} on the open sheet'
     if not peers:
         return title + ' · no other physical pin on this net.', ''
     detail = ', '.join(peers)
@@ -445,10 +484,20 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
         closure = indicator.hierarchy._closure({sheet.name: captured}, sheet.name, read_only_current_flat=True)
         items, libraries, _ = indicator.members(closure[0][sheet.name], inspect_junctions=True, electrical_read=True)
         physical, power = indicator._flat_inspection_parts(closure, items, libraries, sheet, electrical_read=True)
-        parts = footprint_transfer.observations(netlist, sheet, physical, closure[1])
+        parts = footprint_transfer.observations(netlist, sheet, physical, closure[1], electrical_read=True)
+        for ref, part in parts.items():
+            for member in part.get('read_units', {}).values():
+                placed = items[member['path'][1:]]
+                if indicator.fields._properties(placed).get('Value') != part['value']:
+                    raise ValueError('Different values on the same package.')
     except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
         return '', unsupported, _saved_pad_review(board_bytes, {})[:2], _pin_answer(focus, {}, False)
     answer = _pin_answer(focus, parts, fabrication.ambiguous_power_names(erc))
+    if focus and not fabrication.ambiguous_power_names(erc):
+        for ref, part in parts.items():
+            if ref.upper() == focus[0] and focus[1] in part['pads'] and part.get('read_units'):
+                links = component_review.package_connections(ref, part, libraries[physical[ref]['key']])
+                answer = (answer[0], '\n\n'.join(filter(None, (answer[1], links))))
     index = {}
     headline, comparison, differs = _saved_pad_review(board_bytes, parts, footprint_index=index)
     values = {}
@@ -457,6 +506,11 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
             props = indicator.fields._properties(item)
             values[props['Reference']] = props.get('Value')
     notes = component_review.application_notes(parts, physical, libraries, values, board=index)
+    flags = sorted(ref for ref in values if ref.startswith('#FLG'))
+    if flags:
+        flags_text = ', '.join(flags) if len(flags) <= 6 else str(len(flags)) + ' symbols'
+        notes = ('PWR_FLAG · ' + flags_text + '. These tell KiCad a net is driven. '
+                 'They do not verify a physical supply.' + ('\n\n' + notes if notes else ''))
     board = (headline, '\n\n'.join(filter(None, (notes, comparison))))
     try:
         paths = _supply_paths(parts, physical, libraries)

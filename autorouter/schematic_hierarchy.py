@@ -81,7 +81,7 @@ def _instance_paths(node, project, fields):
     return result
 
 
-def _definition(node, *, inspected_global_power=None):
+def _definition(node, *, inspected_global_power=None, electrical_read=False):
     """Prove pin membership from embedded common/unit/style definitions."""
     if len(node) < 2:
         _fail('embedded definition key missing')
@@ -100,7 +100,7 @@ def _definition(node, *, inspected_global_power=None):
         if len(sub) < 2:
             _fail('embedded unit key missing')
         name = flat._atom(sub[1], 'embedded unit')
-        match = re.fullmatch(r'(.+)_([012])_([012])', name)
+        match = re.fullmatch(r'(.+)_([0123])_([012])' if electrical_read else r'(.+)_([012])_([012])', name)
         if match is None:
             _fail('unqualified embedded unit/style')
         # Unit drawing names may omit the embedded key's library prefix. This
@@ -133,7 +133,7 @@ def _definition(node, *, inspected_global_power=None):
     # placed unit1/export A in that encoding; never invent a second unit.
     if not units:
         units = {1}
-    if units not in ({1}, {1, 2}) or not styles:
+    if (units not in ({1}, {1, 2}) and not (electrical_read and units == {1, 2, 3})) or not styles:
         _fail('one or two embedded units required')
     memberships = {}; common_sets = []
     for style in sorted(styles):
@@ -152,6 +152,8 @@ def _definition(node, *, inspected_global_power=None):
     if any(common != common_sets[0] for common in common_sets):
         _fail('drawing style changes common pins')
     common = common_sets[0]
+    if electrical_read and len(units) > 1 and (common or sum(map(len, memberships.values())) != len(set().union(*memberships.values()))):
+        _fail('pin ownership across physical units is ambiguous')
     if units == {1, 2} and memberships[1] & memberships[2] != common:
         _fail('shared pins lack explicit common-unit definition')
     return {'key': key, 'units': memberships, 'common': common,
@@ -236,8 +238,10 @@ def _closure(schematics, root_name, *, read_only_current_flat=False):
     return trees, instances, paths, root_uuid, project
 
 
-def _symbols(trees, instances, paths, root_uuid, project, *, inspected_global_power=None):
+def _symbols(trees, instances, paths, root_uuid, project, *, inspected_global_power=None, electrical_read=False):
     """The optional flat inspection supplies separately verified global power definitions."""
+    if electrical_read and (len(trees) != 1 or len(instances) != 1 or inspected_global_power is None):
+        _fail('electrical inspection requires one root with verified power definitions')
     components = {}; powers = []; refs = set()
     definitions_seen = 0; library_pins = 0; placed_units = 0; expanded_pins = 0
     for name, tree in trees.items():
@@ -248,7 +252,7 @@ def _symbols(trees, instances, paths, root_uuid, project, *, inspected_global_po
         for row in lib[1:]:
             if type(row) is not list or not row or row[0] != 'symbol':
                 _fail('embedded library schema differs')
-            definition = _definition(row, inspected_global_power=inspected_global_power)
+            definition = _definition(row, inspected_global_power=inspected_global_power, electrical_read=electrical_read)
             definitions_seen += 1; library_pins += len(definition['pins'])
             if definitions_seen > flat.MAX_COMPONENTS or library_pins > flat.MAX_TERMINALS:
                 _fail('embedded definition/terminal census limit')
@@ -265,7 +269,7 @@ def _symbols(trees, instances, paths, root_uuid, project, *, inspected_global_po
                 _fail('embedded symbol identity unresolved')
             definition = definitions[key]
             unit_text = flat._single(symbol, 'unit')
-            if unit_text not in {'1', '2'} or int(unit_text) not in definition['units']:
+            if unit_text not in ({'1', '2', '3'} if electrical_read else {'1', '2'}) or int(unit_text) not in definition['units']:
                 _fail('placed unit differs from embedded definition')
             unit = int(unit_text)
             if (sx.one(symbol, 'on_board') != ['on_board', 'yes']
@@ -404,7 +408,9 @@ def _board(tree, components):
     return partitions, terminals, sorted(extras, key=lambda row: row['pad_uuid'])
 
 
-def _netlist(tree, components, instances, schematic_source, native_version):
+def _netlist(tree, components, instances, schematic_source, native_version, *, electrical_read=False):
+    if electrical_read and (native_version != '10.0.8' or len(instances) != 1):
+        _fail('the electrical inspection requires a single native root')
     flat._only(tree, {'version', 'design', 'components', 'groups', 'variants', 'libparts', 'libraries', 'nets'})
     if flat._single(tree, 'version') != 'E':
         _fail('native netlist version differs')
@@ -442,7 +448,13 @@ def _netlist(tree, components, instances, schematic_source, native_version):
         # Unit-number/pin membership and the exact instance/library join below
         # remain separate requirements; stamp order is not a unit index.
         stamps = sorted((unit['uuid'] for unit in comp['units'].values()), reverse=True)
-        if _atoms(row, 'tstamps') != stamps:
+        reported = _atoms(row, 'tstamps')
+        if electrical_read and len(stamps) == 3:
+            # The primary instance is last. Unit membership is verified below,
+            # independently of the order in which the two siblings were visited.
+            if len(reported) != 3 or sorted(reported, reverse=True) != stamps or reported[-1] != stamps[-1]:
+                _fail('native unit UUID order/census differs')
+        elif reported != stamps:
             _fail('native unit UUID order/census differs')
         path = sx.one(row, 'sheetpath')
         if path is None or (flat._single(path, 'names'), flat._single(path, 'tstamps')) != ('/' + '/'.join(comp['names']) + ('/' if comp['names'] else ''), '/' + '/'.join(comp['ids']) + ('/' if comp['ids'] else '')):
@@ -460,7 +472,7 @@ def _netlist(tree, components, instances, schematic_source, native_version):
         flat._only(units, {'unit'})
         for unit in units[1:]:
             letter = flat._single(unit, 'name')
-            if letter not in {'A', 'B'} or letter in unit_seen:
+            if letter not in ({'A', 'B', 'C'} if electrical_read else {'A', 'B'}) or letter in unit_seen:
                 _fail('native unit identity duplicate/unsupported')
             unit_seen.add(letter); number = ord(letter) - ord('A') + 1
             pins = sx.one(unit, 'pins')
