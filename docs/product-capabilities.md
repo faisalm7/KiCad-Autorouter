@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Test one possible pull-up · worker verified
+
+After **Trace child pins**, **Test as pull-up** is available for a single identified two-pin resistor with a power symbol at the far end. Confirm the intended function first. Supply capacitance, rise limit, rail voltage, driver low-level and sink limits and operating spread. **Adjust limits** checks the drawings again. A changed path requires a fresh trace.
+
+The [timing receiver example](../evidence/native-traced-bias-001.json) uses explicit part fields corroborated by the embedded symbol. Its saved “Not Recommended” status is a catalog note. Check current sourcing separately. The [TI lumped model](https://www.ti.com/lit/an/slva689/slva689.pdf) considers one resistor only. Confirm population, other paths, thresholds, leakage, actual loading and operating corners before making any change.
+
 ## Follow wires through repeated sheets · worker verified
 
 In **Map sheet signals**, put “Wire ” before a label to distinguish a physical drawing path from a similarly named sheet port. Trace child pins can follow one more level through an unambiguous scalar wire. It resolves each repeated sheet separately. Reopen the map after edits. The project file and root drawing share a 1 MiB read allowance. A repeated root page number disables the affected paths.

@@ -6,6 +6,36 @@ from experiments.native_editor_v1 import component_review as review
 
 
 class ComponentReview(unittest.TestCase):
+    def test_resistance_is_stated_not_mined_from_catalog_text(self):
+        props = {'Value':'SKU', 'Part Number':'SKU', 'Part Description':'Chip Resistor', 'Library Ref':'Resistor - 1%',
+                 'Val':'4k7','Comment':'4k7','Pin Count':'2','Tolerance':'±1%','Mounted':'Yes'}
+        def read(name, settings):
+            part = dict(props,Reference='R') if name.startswith('Parts:') else dict(Reference='R',Value='R')
+            return review.drawn_resistance(name, settings, embedded=name, definition=part)
+        self.assertEqual(read('Parts:SKU',props), review.DrawnResistance('4k7','1','Val'))
+        for key, replacement in [('Tolerance','±2%'),('Val','4m7'),('Comment','470R'),
+                                 ('Mounted','No'),('Library Ref','Ferrite'),('DNP','Yes'),
+                                 ('Resistance','4M7'),('Pin Count','3'),('Value','4k7')]:
+            self.assertIsNone(read('Parts:SKU', {**props,key:replacement}), key)
+        self.assertIsNone(read('Parts:SKU',{'Value':'4k7'}))
+        self.assertIsNone(read('Device:C',props))
+        for more in [{'Library Ref':'Ferrite'}, {'tolerance':'±5%'}, {'mounted':'No'}, {'DNP':'yes'}]:
+            self.assertIsNone(read('Device:R',dict(more, Value='4k7')))
+        self.assertIsNone(read('Device:R',{'Value':'472'}))
+        self.assertEqual(read('Device:R',{'Value':'2.2k'}).marking,'2.2k')
+
+    def test_drawn_load_uses_operating_spread_and_only_the_named_branch(self):
+        part = dict(ref='R99', pin='2', marking='4k7', percent='1', rail='VIO')
+        limits = dict(pf='50',ns='300',rail='3.3',low='0.4',ma='3',percent='1')
+        lines = review.drawn_pullup(part, limits)
+        self.assertIn('Within both',lines[0])
+        self.assertIn('One drawn resistor only',lines[-1])
+        self.assertIn('Over limit for rise time',review.drawn_pullup(part,dict(limits,pf='100'))[0])
+        for changes in [dict(rail='3,3'),dict(rail='0'),dict(low='1'),dict(percent='0.9'),
+                        dict(percent='100'),dict(ma=3),dict(marking='10k'),dict(pf='-1')]:
+            with self.assertRaises(ValueError):
+                review.drawn_pullup(part, {**limits,**changes})
+
     def test_connector_map_follows_numbered_contacts_not_net_names_or_reference_conventions(self):
         from copy import deepcopy
         def interface(thermometer=False):

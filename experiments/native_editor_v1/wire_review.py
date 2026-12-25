@@ -9,6 +9,7 @@ from pathlib import Path
 from autorouter import provenance, sexpr as sx
 from . import schematic_indicator as indicator
 from . import schematic_check_worker as check
+from . import component_review as components
 
 fields = indicator.fields
 require = indicator.require
@@ -249,6 +250,8 @@ def root_ports(raw, project, *, paths=None, project_bytes=0):
             named[segments[0][0]].add(name)
     groups, seen = [], set()
     power = {p for p, _ in markers}
+    load_stops = power | {_position(x) for kind in ('global_label','hierarchical_label','no_connect')
+                          for x in sx.children(root, kind)}
     for ends, members, bus in _root_buses(root, nodes, graph, identify, power):
         if any(nodes[p][1] in disputed for p in ends):
             continue
@@ -267,17 +270,19 @@ def root_ports(raw, project, *, paths=None, project_bytes=0):
             groups.append(dict(title=member, member=member, joined=True, rows=rows, note=note))
             if paths is not None:
                 paths[id(groups[-1])] = ([(nodes[p][1], *pages_by_number[nodes[p][1]], nodes[p][0],
-                                           nodes[p][3]) for p in order], [])
+                                           nodes[p][3]) for p in order], [], None)
     for point in sorted(nodes):
         if point in seen:
             continue
         group, todo, uncertain, pins = [], [point], False, []
         root_labels = set()
+        visited = set()
         while todo:
             pos = todo.pop()
             if pos in seen:
                 continue
             seen.add(pos)
+            visited.add(pos)
             if pos in nodes:
                 group.append((*nodes[pos], pos))
             pins.extend(root_pins.get(pos, ()))
@@ -324,7 +329,8 @@ def root_ports(raw, project, *, paths=None, project_bytes=0):
                            joined=not uncertain and (len(group) > 1 or bool(pins))))
         if paths is not None and not uncertain:
             records = [(page, *pages_by_number[page], label, role) for label, page, _, role, _ in ordered]
-            paths[id(groups[-1])] = records, pins
+            eligible = len(root_labels) <= 1 and not _touches(graph, visited, load_stops)
+            paths[id(groups[-1])] = records, pins, (root_labels | set(labels)) if eligible else None
     if not groups:
         raise ValueError('No sheet pins to trace.')
     return dict(sheets=len(sheets), ports=len(nodes), source=check.digest(raw),
@@ -440,6 +446,7 @@ class _Contact:
     point: tuple[int, int]
     text: str
     dnp: bool
+    resistance: components.DrawnResistance | None = None
 
 
 def _power_mark(item, lib, project, path):
@@ -462,7 +469,7 @@ def _power_mark(item, lib, project, path):
     return _position(item), props['Value']
 
 
-def _other_ends(pairs, pins, markers, graph, junctions, points, opens):
+def _other_ends(pairs, pins, markers, graph, junctions, points, opens, branches=None, blocked=()):
     """One drawn hop. No inference of continuity, function, population or label aliases."""
     result = {}
     by_point = defaultdict(list)
@@ -487,6 +494,13 @@ def _other_ends(pairs, pins, markers, graph, junctions, points, opens):
             continue
         if labels:
             peers.insert(0, 'power symbol ' + labels[0])
+            if (branches is not None and near.resistance and not near.dnp
+                    and not _touches(graph, reached, blocked)
+                    and not _touches(graph, reached, {p for p, name in markers if name != labels[0]})
+                    and not re.search(r'GND|VSS|VEE|GROUND|^(-|0V|COM$|RETURN$)', labels[0], re.I)):
+                part = near.resistance
+                branches.append(dict(ref=near.ref, pin=near.pin, rail=labels[0],
+                                     marking=part.marking, percent=part.percent))
         lead = f'    Other pin {far.ref}.{far.pin} at {_location(far.point)}'
         if peers:
             lead += ' · ' + ', '.join(peers[:4]) + (' …' if len(peers)>4 else '')
@@ -533,6 +547,18 @@ def _symbol_contacts(item, lib, project, path):
     if not value.isprintable() or len(value) > 96:
         raise ValueError('Check the component value.')
     hits, found = [], set()
+    resistance = None
+    if (not unnamed and not alternates and re.fullmatch(r'R[0-9]{1,8}', ref)
+            and symbol['pins'] == {'1','2'} and sx.one(item,'dnp') == ['dnp','no']
+            and sx.one(item,'on_board') == ['on_board','yes'] and sx.one(item,'in_bom') == ['in_bom','yes']
+            and not sx.children(item,'variant')):
+        try:
+            resistance = components.drawn_resistance(fields._single(item,'lib_id'), props,
+                                                    embedded=fields._atom(lib[1], 'symbol'),
+                                                    definition=fields._properties(lib))
+        except (ValueError, KeyError, TypeError, IndexError):
+            # Missing catalog evidence holds the calculation, not the pin.
+            pass
     for part in sx.children(lib, 'symbol'):
         _, block, style = fields._atom(part[1], 'unit').rsplit('_',2)
         if block not in ('0', unit) or style not in ('0','1'):
@@ -569,7 +595,12 @@ def _symbol_contacts(item, lib, project, path):
                 suffix = ' · alternate ' + name
             caution = ' · sheet path matched, project name blank' if unnamed else ''
             text = f'{ref}.{number}{suffix} · {kind.replace("_"," ")} · {value}{caution}'
-            hits.append(_Contact(ref, number, kind, (x+dx, y-dy), text, sx.one(item, 'dnp') == ['dnp','yes']))
+            if resistance and kind == 'passive' and resistance.source == 'Val':
+                text += f' · Val {resistance.marking}'
+            if props.get('Status','').strip().casefold() == 'not recommended':
+                text += ' · Saved Status “Not Recommended”. Check current part availability.'
+            hits.append(_Contact(ref, number, kind, (x+dx, y-dy), text, sx.one(item, 'dnp') == ['dnp','yes'],
+                                 resistance))
     if found != numbers:
         raise ValueError('Check symbol body style.')
     pair = set(symbol['pins']) == {'1', '2'} and len(hits) == 2 and all(p.kind == 'passive' for p in hits)
@@ -686,7 +717,8 @@ def _check_branch_labels(tree, label, graph, points, markers, *, allow_local=Fal
         raise ValueError('Check the nested signal for other labels or power symbols.')
 
 
-def _child_contacts(raw, project, path, label, role, *, contacts=None, member=None, forward=None, nested=False):
+def _child_contacts(raw, project, path, label, role, *, contacts=None, member=None, forward=None, nested=False,
+                    branches=None):
     tree = sx.parse(raw.decode())
     if (tree[:1] != ['kicad_sch'] or fields._single(tree,'version') not in ('20250114','20250610','20260306')
             or sx.children(tree, 'variant')):
@@ -716,7 +748,27 @@ def _child_contacts(raw, project, path, label, role, *, contacts=None, member=No
             raise ValueError('A label has no confirmed wire or component pin.')
     where = ', '.join(_location(p) for p in sorted(starts))
     rows = [f'  Child label at {where}' if member is None else f'  {member} · local labels at {where}']
-    others = {} if points & opens else _other_ends(pairs, pins, markers, graph, junctions, points, opens)
+    blocked = set()
+    eligible = None
+    if branches is not None:
+        blocked = {_position(item) for kind in ('label','global_label','hierarchical_label','no_connect')
+                   for item in sx.children(tree, kind)}
+        try:
+            # One same-name annotation on this physical wire cannot bring
+            # in another local segment. A pair needs the verified link above.
+            local = [_position(item) for item in sx.children(tree, 'label')
+                     if fields._atom(item[1], 'label') == label]
+            single = len(local) == 1 and _label_seeds(graph,local) <= points
+            _check_branch_labels(tree, label, graph, points, markers, allow_local=linked or single)
+        except ValueError:
+            # Even a different page can tie this signal to the proposed rail.
+            branches.append(None)
+        else:
+            eligible = branches
+        if len(pairs) > 16:
+            branches.append(None)
+    others = {} if points & opens else _other_ends(pairs, pins, markers, graph, junctions, points, opens,
+                                                   eligible, blocked)
     for pin in sorted(hits, key=lambda p:p.text):
         rows.append('  ' + pin.text + (' · Do not populate' if pin.dnp else ''))
         if pin in others:
@@ -739,6 +791,8 @@ def _child_contacts(raw, project, path, label, role, *, contacts=None, member=No
             forward.append(step)
         else:
             rows.append('  No direct pin confirmed. Check labels and branches in KiCad.')
+            if branches is not None:
+                branches.append(None)
     if held:
         noun = 'symbol' if len(held) == 1 else 'symbols'
         names = ', '.join(sorted(held)[:4]) + (' …' if len(held)>4 else '')
@@ -768,10 +822,11 @@ def _detail(project, result, paths, index):
     group = result['groups'][index]
     if not group['joined'] or id(group) not in paths:
         raise ValueError('Select one verified path.')
-    records, root_pins = paths[id(group)]
+    records, root_pins, signal_names = paths[id(group)]
     if len(records) > 6:
         raise ValueError('Select one verified path of up to six ports.')
     children, rows = {}, []
+    branches = [] if signal_names is not None else None
     contacts = [(None, p.ref, p.pin, p.kind) for p in root_pins]
     root = project.with_suffix('.kicad_sch')
     names = {root.name.casefold()}
@@ -803,7 +858,7 @@ def _detail(project, result, paths, index):
         local, raw = load(page, root.relative_to(project.parent))
         rows.append(row)
         hits, forward = [], []
-        rows.extend(_child_contacts(raw, project.stem, path, name, role, contacts=hits,
+        rows.extend(_child_contacts(raw, project.stem, path, name, role, contacts=hits, branches=branches,
                                     member=group.get('member') if _bus_members(name) else None,
                                     forward=forward if remaining and len(local.parts) == 1
                                     and 'member' not in group else None))
@@ -816,7 +871,8 @@ def _detail(project, result, paths, index):
                 raise ValueError('Recursive child sheet.')
             rows.append(f'  Continues on p. {child_number} · {title} · {pin}')
             hits = []
-            rows.extend(_child_contacts(data, project.stem, key, pin, direction, contacts=hits, nested=True))
+            rows.extend(_child_contacts(data, project.stem, key, pin, direction, contacts=hits, nested=True,
+                                        branches=branches))
             contacts.extend((child_number, *hit) for hit in hits)
     if any(capture(p, len(data)) != data for p,data in children.items()):
         raise ValueError('A child drawing changed.')
@@ -827,6 +883,22 @@ def _detail(project, result, paths, index):
     detail = dict(group, rows=rows, note=note + '\n' + _path_roles(contacts))
     result.update(groups=[detail], children={str(p.relative_to(project.parent)): check.digest(data)
                                                             for p,data in children.items()})
+    if (branches and len(branches) == 1 and branches[0] and branches[0]['rail'] not in signal_names
+            and sum(c[1] == branches[0]['ref'] for c in contacts) == 1):
+        import json
+        # A limit form belongs to this exact root, path, child set and
+        # resolved branch. A fresh trace must reproduce all of them.
+        key = [result['snapshot'], index, result['children'], branches[0]]
+        result['branch'] = dict(branches[0], identity=check.digest(json.dumps(key, sort_keys=True).encode()))
+
+
+def check_drawn_load(result, request):
+    """Use only newly resolved saved facts. The caller can supply limits alone."""
+    branch = result.get('branch')
+    if (not branch or type(request) is not dict or set(request) != {'identity', 'limits'}
+            or request['identity'] != branch['identity']):
+        raise ValueError('This trace changed. Reopen the map and check the resistor and its connections.')
+    return components.drawn_pullup(branch, request['limits'])
 
 
 def saved_port_map(project, trace=None):

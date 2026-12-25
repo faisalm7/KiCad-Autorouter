@@ -1,5 +1,7 @@
 # Current state
 
+[Resistor load check](evidence/native-traced-bias-001.json) verified on the four saved VME-WREN paths. A hypothetical 50 pF load met both example limits. At 100 pF the calculated rise was 402 ns against 300 ns. This does not specify the actual bus. Compiled chooser, source worker checks, no installed run.
+
 [Four nested paths](evidence/native-interface-map-001.json) matched all 12 endpoints in the independent VME-WREN netlist. Channel one uses opposite SCL/SDA port names on the FPGA sheet. Verify FPGA constraints and firmware before judging intent. Thirteen groups on a repeated page number remain held. Launcher compiled, installed walkthrough pending.
 
 [Two-face path choice](evidence/native-outer-direct-001.json) closed the same two gaps with four added segments instead of six. Proposed length fell from 43.649 to 36.971 mm. The additional KiCad check brought routing time from 6.55 to 9.73 seconds in these runs. Separate output verified. No timing or electrical generalization.

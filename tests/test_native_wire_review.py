@@ -337,6 +337,61 @@ class RootSignals(unittest.TestCase):
             with self.assertRaises(ValueError):
                 schematic_hierarchy._definition(lib, **mode)
 
+    def test_load_limits_bound_to_saved_children_and_one_eligible_resistor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp).resolve()
+            pro = folder/'Panel.kicad_pro'
+            pro.write_text('{"meta":{"filename":"Panel.kicad_pro"}}')
+            root = self.drawing().replace(b'ignored.kicad_sch', b'One.kicad_sch',1)
+            pro.with_suffix('.kicad_sch').write_bytes(root)
+            other = folder/'ignored.kicad_sch'
+            other.write_bytes(self.child(3))
+            first = folder/'One.kicad_sch'
+            page = sx.parse(self.child(2).decode())
+            definitions = sx.one(page,'lib_symbols')
+            sx.one(sx.one(definitions,'symbol'),'symbol').append(
+                sx.parse('(pin passive line(at -1 0 0)(name "~")(number "2"))'))
+            sx.one(definitions,'symbol').extend([sx.parse('(property "Reference" "R")'),
+                                                  sx.parse('(property "Value" "R")')])
+            sx.one(page,'symbol').extend([['on_board','yes'],['in_bom','yes'],['dnp','no'],
+                                          sx.parse(f'(pin "2"(uuid "{uid(90)}"))')])
+            definitions.append(sx.parse('(symbol "power:VIO"(power)(symbol "VIO_0_0"'
+                                        '(pin power_in line(at 0 0 0)(number "1"))))'))
+            page.append(sx.parse(f'(symbol(lib_id "power:VIO")(at 2 3 0)(unit 1)(uuid "{uid(91)}")'
+                                 f'(property "Reference" "#PWR1")(property "Value" "VIO")'
+                                 f'(pin "1"(uuid "{uid(92)}"))(instances(project "Panel"'
+                                 f'(path "/{uid(1)}/{uid(12)}"(reference "#PWR1")(unit 1)))))'))
+            saved = sx.dump(page)
+            first.write_text(saved)
+            token = review.saved_port_map(pro)['snapshot']+':0'
+            trace = lambda: review.saved_port_map(pro,token)
+            branch = trace()['branch']
+            self.assertEqual((branch['ref'],branch['rail']), ('R2','VIO'))
+            request = dict(identity=branch['identity'],
+                           limits=dict(pf='50',ns='300',rail='3.3',low='0.4',ma='3',percent='1'))
+            self.assertIn('1000 Ω',review.check_drawn_load(trace(),request)[1])
+            other.write_bytes(self.child(3)+b' ')
+            with self.assertRaisesRegex(ValueError,'changed'):
+                review.check_drawn_load(trace(),request)
+            peer = saved.replace(uid(12),uid(13)).replace('shape output','shape input')
+            peer = peer.replace('"R2"','"R3"').replace('(at 2 3 0)','(at 2 1 0)')
+            other.write_text(peer)
+            self.assertNotIn('branch',trace())
+            other.write_bytes(self.child(3))
+            first.write_text(saved[:-1]+'(label "ENABLE" (at 1 1 0)))')
+            self.assertEqual(trace()['branch']['marking'],'1k')
+            first.write_text(saved[:-1]+'(label "ENABLE" (at 1 1 0))(label "ENABLE" (at 3 3 0)))')
+            self.assertNotIn('branch',trace())
+            first.write_text(saved.replace('"Device:R"', '"Device:C"', 1).replace('R_1_1','C_1_1')
+                             .replace('(lib_id ', '(lib_name "Device:C")(lib_id ',1))
+            self.assertNotIn('branch',trace())
+            first.write_text(saved[:-1]+'(label "A" (at 2 1 0))(label "A" (at 2 3 0)))')
+            self.assertNotIn('branch',trace())
+            for source, changed in [('"VIO"','"GND"'), ('dnp no','dnp yes'), ('in_bom yes','in_bom no'),
+                                    ('power_in','power_out'), ('"1k"','"1001"')]:
+                first.write_text(saved.replace(source,changed))
+                self.assertNotIn('branch',trace())
+
     def test_far_side_stays_outside_the_driver_list(self):
         child = sx.parse(self.child(2).decode())
         resistor = sx.one(child, 'symbol')

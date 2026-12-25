@@ -109,18 +109,12 @@ class PullupBudget:
     spread: Fraction
 
 
-def pullup_budget(message):
-    """Only accept a complete local form. SI prefixes are case-sensitive."""
-    if type(message) is not str or len(message) > 192:
-        return None
-    number = r'([0-9]{1,10}|[0-9]{0,8}[.][0-9]{1,9})'
-    match = re.fullmatch(r'Check pull-ups((?: R[0-9]{1,8}){1,8}): '
-                         + ', '.join(number + unit for unit in (' pF', ' ns', ' V', ' V low', ' mA', '%')), message)
-    if not match:
-        return None
-    refs = tuple(match[1].split())
-    values = match.groups()[1:]
-    if len(set(refs)) != len(refs) or any(len(v) > 10 for v in values):
+_DECIMAL_FIELD = r'([0-9]{1,10}|[0-9]{0,8}[.][0-9]{1,9})'
+
+
+def _pullup_limits(refs, values):
+    if len(set(refs)) != len(refs) or any(type(v) is not str or len(v) > 10
+                                          or not re.fullmatch(_DECIMAL_FIELD, v) for v in values):
         return None
     pf, ns, rail, low, ma, percent = map(Fraction, values)
     if min(pf, ns, rail, low, ma) <= 0 or percent >= 100:
@@ -128,7 +122,18 @@ def pullup_budget(message):
     return PullupBudget(refs, pf, ns, rail, low, ma, percent / 100)
 
 
-def pullup_estimate(budget, branches, net):
+def pullup_budget(message):
+    """Only accept a complete local form. SI prefixes are case-sensitive."""
+    if type(message) is not str or len(message) > 192:
+        return None
+    match = re.fullmatch(r'Check pull-ups((?: R[0-9]{1,8}){1,8}): '
+                         + ', '.join(_DECIMAL_FIELD + unit for unit in (' pF', ' ns', ' V', ' V low', ' mA', '%')), message)
+    if not match:
+        return None
+    return _pullup_limits(tuple(match[1].split()), match.groups()[1:])
+
+
+def pullup_estimate(budget, branches, net, *, drawing=False):
     """Conditional lumped RC estimate for a named bank. TI SLVA689A §2, eqs. 1–6."""
     from decimal import Decimal, localcontext
 
@@ -179,16 +184,93 @@ def pullup_estimate(budget, branches, net):
         window = (f'Nominal equivalent range ≈ {fmt(minimum)}–{fmt(maximum)} Ω.'
                   if dec(minimum) <= maximum else
                   'No resistance meets both limits at this spread. Recheck load and driver limits.')
+        nominal_text = ' gives' if len(selected) == 1 else ' give'
         details = [
             f'Assuming {rail} is the pull-up rail, ' + ', '.join(f'{r} ({v})' for r, v in sorted(selected))
-            + f' give {fmt(nominal)} Ω nominal (±{fmt(100 * budget.spread)}%). {window}',
+            + f'{nominal_text} {fmt(nominal)} Ω nominal (±{fmt(100 * budget.spread)}%). {window}',
             f'30–70% rise · ln(7/3) × Rmax × C. At {fmt(budget.pf)} pF, limit {fmt(budget.ns)} ns. '
             f'Maximum load at Rmax ≈ {fmt(capacitance)} pF.',
             f'Low level · ({fmt(budget.rail)} V − {fmt(budget.low)} V) / Rmin. '
             f'Guaranteed sink supplied as {fmt(budget.ma)} mA. Limits compared before rounding.',
-            'TI SLVA689A §2. PCB values only. Verify population, driver limits, actual capacitance and '
+            'TI SLVA689A §2. ' + ('One drawn resistor only. ' if drawing else 'PCB values only. ')
+            + 'Verify population, driver limits, actual capacitance and '
             'thresholds. Ignores leakage, other paths and distributed effects. No bus compliance claim.']
         return summary, details
+
+
+@dataclass(frozen=True)
+class DrawnResistance:
+    marking: str
+    percent: str
+    source: str
+
+
+def drawn_resistance(library, props, *, embedded, definition):
+    """Read a resistor value, never decode a part number or a footprint."""
+    value = props['Value']
+    relevant = ('Value', 'Val', 'Mounted', 'Tolerance', 'Library Ref', 'Part Number',
+                'Pin Count', 'Comment', 'Resistance', 'Part Description')
+    keys = {k.casefold(): k for k in relevant}
+    for fields_ in (props, definition):
+        for k in fields_:
+            canonical = ' '.join(k.split()).casefold()
+            if (keys.get(canonical, k) != k or canonical in ('dnp', 'dnf', 'dnil', 'not fitted', 'do not populate')):
+                return None
+    if (not value.strip() or props.get('Mounted', 'Yes') != 'Yes'
+            or definition.get('Reference') != 'R' or props.get('Pin Count','2') != '2'):
+        return None
+    if library == 'Device:R':
+        if (embedded != library or 'Library Ref' in props or 'Library Ref' in definition
+                or 'Part Description' in props or 'Part Description' in definition
+                or definition.get('Value') != 'R' or definition.get('Tolerance') or definition.get('Val')):
+            return None
+        marking, source = value, 'Value'
+    elif (re.fullmatch(r'Resistor(?: - [0-9]+(?:\.[0-9]+)?%)?', props.get('Library Ref',''))
+          and not library.startswith('Device:') and library.split(':')[-1] == value
+          and (embedded == library or re.fullmatch(re.escape(value) + r'_[1-9][0-9]{0,3}', embedded))
+          and all(definition.get(key) == props.get(key) for key in relevant)
+          and re.search(r'\bResistor$', props.get('Part Description',''))
+          and props.get('Part Number') == value and _ohms(value) is None
+          and props.get('Pin Count') == '2' and props.get('Mounted') == 'Yes'):
+        marking, source = props.get('Val'), 'Val'
+        if props.get('Comment') != marking:
+            return None
+    else:
+        return None
+    if not _ohms(marking) or not re.search('[RkKMΩ]', marking):
+        return None
+    for key in ('Val', 'Resistance', 'Comment'):
+        if key in props and props[key].strip() and _ohms(props[key]) != _ohms(marking):
+            return None
+    spread = ''
+    if 'Tolerance' in props:
+        match = re.fullmatch(r'(?:±|\+/-)([0-9]{1,2}(?:\.[0-9]{1,5})?)%', props['Tolerance'])
+        if not match:
+            return None
+        spread = match[1]
+    stated = props.get('Library Ref','').removeprefix('Resistor - ')
+    if source == 'Val' and stated.endswith('%') and (not spread or Fraction(stated[:-1]) != Fraction(spread)):
+        return None
+    return DrawnResistance(marking, spread, source)
+
+
+def drawn_pullup(branch, inputs):
+    """A what-if for one selected branch, without asserting the circuit role."""
+    keys = ('pf', 'ns', 'rail', 'low', 'ma', 'percent')
+    if type(inputs) is not dict or set(inputs) != set(keys):
+        raise ValueError('Enter all six limits using decimal numbers.')
+    ref = branch['ref']
+    budget = _pullup_limits((ref,), tuple(inputs[k] for k in keys))
+    if not budget:
+        raise ValueError('Use positive numbers and a spread from 0 to below 100%. Use a decimal point.')
+    if branch['percent'] and budget.spread * 100 < Fraction(branch['percent']):
+        raise ValueError('Use at least the tolerance marked on the schematic.')
+    signal = f"{ref}.{branch['pin']}"
+    summary, details = pullup_estimate(budget, [(ref,branch['marking'],signal,branch['rail'],'')],
+                                       signal, drawing=True)
+    if not details:
+        raise ValueError(summary)
+    return [f'Only {ref} in the model. {summary}', *details]
 
 
 def parallel_notes(branches, *, pcb=False):

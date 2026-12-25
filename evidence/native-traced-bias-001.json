@@ -1,0 +1,111 @@
+{
+  "authority": "Saved sheet-map entry, app Python with local source. Startup and state directory substituted. Same original VME-WREN inputs and stock XML as native-interface-map-001. No installed GUI, model, schematic edit, ERC or PCB claim.",
+  "failures": "First trace held a single same-name annotation. Corrected when it is alone and on the traced wire. Repeated aliases, conflicting type, ambiguous power marks and stale child now covered by regression controls.",
+  "method": "Each named wire was traced to one resistor. Compared both pins, power net, saved Val, Tolerance and Status against XML. Checked timing and current separately against ln(0.7/0.3) \u00d7 4747 \u03a9 \u00d7 C and 2.9 V / 4653 \u03a9. Reopen and recheck fresh files for each set of supplied limits.",
+  "model_cost": 0,
+  "reference": "42cf72bb1b37e59eeb5ba1f8a4050e8e2393f368870e1a8f0a434df559ac133d",
+  "refusals": [
+    "This trace changed. Reopen the map and check the resistor and its connections.",
+    "This trace changed. Reopen the map and check the resistor and its connections.",
+    "This trace changed. Reopen the map and check the resistor and its connections.",
+    "This trace changed. Reopen the map and check the resistor and its connections.",
+    "Use positive numbers and a spread from 0 to below 100%. Use a decimal point.",
+    "Use at least the tolerance marked on the schematic.",
+    "Check the low level. It must be at or below 30% of the rail for this estimate."
+  ],
+  "results": {
+    "SFP0_SCL": {
+      "resistor": "R31",
+      "tests": [
+        {
+          "ma": 3,
+          "outcome": "R31.1 \u00b7 assuming P3V3 is a 3.3 V pull-up. Within both supplied limits in the ideal model. Worst rise 201.1061 ns and 0.6232538 mA at the low-level limit.",
+          "pf": 50
+        },
+        {
+          "ma": 3,
+          "outcome": "R31.1 \u00b7 assuming P3V3 is a 3.3 V pull-up. Over limit for rise time in the ideal model. Worst rise 402.2123 ns and 0.6232538 mA at the low-level limit.",
+          "pf": 100
+        }
+      ]
+    },
+    "SFP0_SDA": {
+      "resistor": "R30",
+      "tests": [
+        {
+          "ma": 3,
+          "outcome": "R30.1 \u00b7 assuming P3V3 is a 3.3 V pull-up. Within both supplied limits in the ideal model. Worst rise 201.1061 ns and 0.6232538 mA at the low-level limit.",
+          "pf": 50
+        },
+        {
+          "ma": 3,
+          "outcome": "R30.1 \u00b7 assuming P3V3 is a 3.3 V pull-up. Over limit for rise time in the ideal model. Worst rise 402.2123 ns and 0.6232538 mA at the low-level limit.",
+          "pf": 100
+        }
+      ]
+    },
+    "SFP1_SCL": {
+      "resistor": "R391",
+      "tests": [
+        {
+          "ma": 3,
+          "outcome": "R391.1 \u00b7 assuming P3V3 is a 3.3 V pull-up. Within both supplied limits in the ideal model. Worst rise 201.1061 ns and 0.6232538 mA at the low-level limit.",
+          "pf": 50
+        },
+        {
+          "ma": 3,
+          "outcome": "R391.1 \u00b7 assuming P3V3 is a 3.3 V pull-up. Over limit for rise time in the ideal model. Worst rise 402.2123 ns and 0.6232538 mA at the low-level limit.",
+          "pf": 100
+        },
+        {
+          "ma": 0.5,
+          "outcome": "R391.1 \u00b7 assuming P3V3 is a 3.3 V pull-up. Over limit for sink current in the ideal model. Worst rise 201.1061 ns and 0.6232538 mA at the low-level limit.",
+          "pf": 50
+        }
+      ]
+    },
+    "SFP1_SDA": {
+      "resistor": "R389",
+      "tests": [
+        {
+          "ma": 3,
+          "outcome": "R389.1 \u00b7 assuming P3V3 is a 3.3 V pull-up. Within both supplied limits in the ideal model. Worst rise 201.1061 ns and 0.6232538 mA at the low-level limit.",
+          "pf": 50
+        },
+        {
+          "ma": 3,
+          "outcome": "R389.1 \u00b7 assuming P3V3 is a 3.3 V pull-up. Over limit for rise time in the ideal model. Worst rise 402.2123 ns and 0.6232538 mA at the low-level limit.",
+          "pf": 100
+        }
+      ]
+    }
+  },
+  "scope": "968288135fa30d2506c97b77e80846de07ffab16709f2145fd95102811e4eeb9",
+  "seconds": [
+    0.142,
+    0.3121,
+    0.3104,
+    0.3057,
+    0.311,
+    0.2702,
+    0.3087,
+    0.3121,
+    0.3067,
+    0.3196,
+    0.2675,
+    0.3101,
+    0.3106,
+    0.3119,
+    0.3253,
+    0.2849,
+    0.3097,
+    0.3072,
+    0.3216,
+    0.3072,
+    0.2658
+  ],
+  "setup": "Hypothetical only. 3.3 V, low limit 0.4 V, 3 mA sink unless stated, 300 ns 30\u201370% rise, 1% spread, one fitted 4700 \u03a9 resistor. No assertion of voltage, other load paths, device specification, stock or function.",
+  "source": "https://www.ti.com/lit/an/slva689/slva689.pdf",
+  "timing": "Seconds in 21 worker entry calls, including seven refusals. Excludes launcher, operator, test fixture, independent XML checks and prior held run. Leading one-resistor reminder and grammar polished afterward. No arithmetic change.",
+  "total": 6.2203
+}

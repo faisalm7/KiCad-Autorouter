@@ -215,18 +215,8 @@ static BOOL IsRegularDesignFile(NSURL *url)
     return YES;
 }
 
-- (void)designFilter
+- (NSView *)numberForm:(NSArray *)fields inputs:(NSMutableDictionary *)inputs
 {
-    NSArray *fields = @[
-        @[@"Project name", @"name"], @[@"Maximum input · V DC", @"volts"],
-        @[@"Source resistance · Ω", @"sourceMin", @"sourceMax"],
-        @[@"Load to return · kΩ", @"loadMin", @"loadMax"],
-        @[@"DC output / input · %", @"gainMin", @"gainMax"],
-        @[@"Pole frequency · Hz", @"poleMin", @"poleMax"],
-        @[@"Maximum draw · µA DC", @"draw"], @[@"Resistors · ± %", @"resistor"],
-        @[@"Effective capacitance · ± %", @"capacitor"]
-    ];
-    NSMutableDictionary *inputs = [NSMutableDictionary dictionary];
     NSView *form = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 398, fields.count*31)];
     CGFloat y = form.frame.size.height-26;
     NSTextField *previous = nil;
@@ -247,6 +237,22 @@ static BOOL IsRegularDesignFile(NSURL *url)
         }
         y -= 31;
     }
+    return form;
+}
+
+- (void)designFilter
+{
+    NSArray *fields = @[
+        @[@"Project name", @"name"], @[@"Maximum input · V DC", @"volts"],
+        @[@"Source resistance · Ω", @"sourceMin", @"sourceMax"],
+        @[@"Load to return · kΩ", @"loadMin", @"loadMax"],
+        @[@"DC output / input · %", @"gainMin", @"gainMax"],
+        @[@"Pole frequency · Hz", @"poleMin", @"poleMax"],
+        @[@"Maximum draw · µA DC", @"draw"], @[@"Resistors · ± %", @"resistor"],
+        @[@"Effective capacitance · ± %", @"capacitor"]
+    ];
+    NSMutableDictionary *inputs = [NSMutableDictionary dictionary];
+    NSView *form = [self numberForm:fields inputs:inputs];
     for (;;) {
         NSAlert *prompt = [NSAlert new];
         prompt.messageText = @"Design a filtered input";
@@ -341,18 +347,22 @@ static BOOL IsRegularDesignFile(NSURL *url)
     [self.sheetText scrollRangeToVisible:NSMakeRange(0,0)];
 }
 
-- (NSDictionary *)readSheetMap:(NSURL *)project trace:(NSString *)trace
+- (NSDictionary *)readSheetMap:(NSURL *)project trace:(NSString *)trace load:(NSDictionary *)load
 {
     NSURL *contents = [NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:@"Contents"];
     NSTask *worker = [NSTask new];
     worker.executableURL = [contents URLByAppendingPathComponent:@"Resources/WorkerPython/bin/python3.11"];
     NSURL *entry = [contents URLByAppendingPathComponent:@"Resources/Copperpath/experiments/native_editor_v1/installed_entry.py"];
-    worker.arguments = @[@"-I", @"-B", entry.path, @"--sheet-map", @"--", project.path];
-    if (trace) worker.arguments = @[@"-I", @"-B", entry.path, @"--sheet-map", @"--trace-ports", trace, @"--", project.path];
+    NSMutableArray *args = [@[@"-I", @"-B", entry.path, @"--sheet-map"] mutableCopy];
+    if (trace) [args addObjectsFromArray:@[@"--trace-ports", trace]];
+    if (load) [args addObject:@"--check-drawn-load"];
+    [args addObjectsFromArray:@[@"--", project.path]];
+    worker.arguments = args;
     worker.environment = @{@"HOME":NSHomeDirectory(), @"PATH":@"/usr/bin:/bin:/usr/sbin:/sbin"};
     worker.currentDirectoryURL = [NSURL fileURLWithPath:NSHomeDirectory() isDirectory:YES];
     NSPipe *result = [NSPipe pipe];
-    worker.standardInput = NSFileHandle.fileHandleWithNullDevice;
+    NSPipe *input = load ? [NSPipe pipe] : nil;
+    worker.standardInput = input ?: (id)NSFileHandle.fileHandleWithNullDevice;
     worker.standardOutput = result;
     worker.standardError = result;
     if (![worker launchAndReturnError:nil]) {
@@ -360,8 +370,18 @@ static BOOL IsRegularDesignFile(NSURL *url)
         return nil;
     }
     self.session = worker;
+    if (load) {
+        BOOL sent = [self send:load to:input.fileHandleForWriting];
+        [input.fileHandleForWriting closeFile];
+        if (!sent) {
+            if (worker.running) [worker terminate];
+            self.session = nil;
+            [self notice:@"Could not send the limits" detail:@"Check the number fields."];
+            return nil;
+        }
+    }
     NSAlert *wait = [NSAlert new];
-    wait.messageText = @"Tracing sheet signals";
+    wait.messageText = load ? @"Rechecking the path and limits" : @"Tracing sheet signals";
     wait.informativeText = trace ? @"Following wires in the linked child sheets on this Mac. No changes will be made." :
         @"Reading the saved root drawing locally. No changes will be made.";
     [wait addButtonWithTitle:@"Cancel"].keyEquivalent = @"\033";
@@ -385,6 +405,14 @@ static BOOL IsRegularDesignFile(NSURL *url)
                     if (![row isKindOfClass:NSString.class]) { valid = NO; break; }
             }
         }
+        NSDictionary *branch = valid ? review[@"branch"] : nil;
+        if (branch) {
+            valid = [branch isKindOfClass:NSDictionary.class];
+            for (NSString *key in @[@"identity", @"ref", @"pin", @"rail", @"marking", @"percent"])
+                valid = valid && [branch[key] isKindOfClass:NSString.class] && [branch[key] length] <= 64;
+            valid = valid && [branch[@"identity"] length] == 64;
+        }
+        if (load) valid = valid && [review[@"calculated"] isEqual:@YES] && [branch[@"identity"] isEqual:load[@"identity"]];
         NSString *error = worker.terminationStatus == 1 && data.length <= 480 ?
             [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
         NSDictionary *packet = @{@"task":worker, @"review":valid ? review : @{}, @"error":error ?: @""};
@@ -405,7 +433,8 @@ static BOOL IsRegularDesignFile(NSURL *url)
     self.session = nil;
     if (status != NSModalResponseOK) return nil;
     if (!review.count) {
-        [self notice:@"Map unavailable" detail:error.length ? error : @"Check the saved root sheet in KiCad."];
+        [self notice:load ? @"Estimate unavailable" : @"Map unavailable"
+              detail:error.length ? error : @"Check the saved root sheet in KiCad."];
         return nil;
     }
 
@@ -414,15 +443,19 @@ static BOOL IsRegularDesignFile(NSURL *url)
 
 - (BOOL)showSheetMap:(NSURL *)project
 {
-    NSDictionary *root = [self readSheetMap:project trace:nil];
+    NSDictionary *root = [self readSheetMap:project trace:nil load:nil];
     if (!root) return YES;
     NSString *query = @"";
     NSDictionary *detail = nil;
+    NSDictionary *drawing = nil;
+    NSString *token = nil;
+    NSMutableDictionary *limits = [NSMutableDictionary dictionary];
     while (YES) {
         NSDictionary *review = detail ?: root;
         NSAlert *map = [NSAlert new];
         map.messageText = [@"Sheet signals · " stringByAppendingString:project.lastPathComponent.stringByDeletingPathExtension];
-        map.informativeText = detail ?
+        map.informativeText = detail == drawing && limits.count ?
+            @"Earlier saved trace. Draft limits kept. No current estimate. Reopen the map if the project has changed." : detail ?
             @"Partial drawing evidence from saved sheets. Pin types come from symbols. Check the full netlist and device data before changing a circuit." :
             [NSString stringWithFormat:
             @"%@ ports on %@ blocks in the saved drawing. Find one wire or bus member to trace up to six ports, including one nested page. Partial paths only. Reopen to refresh.",
@@ -450,23 +483,60 @@ static BOOL IsRegularDesignFile(NSURL *url)
             map.window.initialFirstResponder = search;
         }
         [map addButtonWithTitle:detail ? @"Back to signals" : @"Back to project"];
+        if (detail[@"branch"]) [map addButtonWithTitle:detail[@"calculated"] ? @"Adjust limits…" : @"Test as pull-up…"];
         [map addButtonWithTitle:@"Done"].keyEquivalent = @"\033";
         [self filterSheetMap:search];
         NSModalResponse action = [map runModal];
         if (!detail) [self filterSheetMap:search];
-        self.sheetGroups = nil;
         self.sheetText = nil;
         self.traceButton = nil;
+        if (detail[@"branch"] && action == NSAlertSecondButtonReturn) {
+            NSDictionary *branch = detail[@"branch"];
+            NSMutableDictionary *inputs = [NSMutableDictionary dictionary];
+            NSAlert *prompt = [NSAlert new];
+            prompt.messageText = [NSString stringWithFormat:@"Test %@ as a pull-up", branch[@"ref"]];
+            prompt.informativeText = [NSString stringWithFormat:
+                @"Assume %@ (%@) alone pulls this signal toward %@. Confirm the rail and driver limits from your design. Include all bus capacitance and operating variation. No changes will be made.",
+                branch[@"ref"], branch[@"marking"], branch[@"rail"]];
+            prompt.accessoryView = [self numberForm:@[
+                @[@"Bus capacitance · pF",@"pf"], @[@"Max rise (30–70%) · ns",@"ns"],
+                @[@"Pull-up rail · V",@"rail"], @[@"Max low level · V",@"low"],
+                @[@"Guaranteed sink · mA",@"ma"], @[@"Resistance spread · ± %",@"percent"]] inputs:inputs];
+            if (!limits.count) limits[@"percent"] = branch[@"percent"];
+            for (NSString *key in limits) [inputs[key] setStringValue:limits[key]];
+            prompt.window.initialFirstResponder = inputs[@"pf"];
+            [prompt addButtonWithTitle:@"Calculate"];
+            [prompt addButtonWithTitle:@"Cancel"].keyEquivalent = @"\033";
+            NSModalResponse choice = [prompt runModal];
+            if (choice == NSAlertFirstButtonReturn) {
+                for (NSString *key in inputs)
+                    limits[key] = [[inputs[key] stringValue] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+                detail = drawing;
+                BOOL valid = YES;
+                for (NSString *number in limits.allValues)
+                    if (!number.length || number.length > 10) valid = NO;
+                if (!valid) {
+                    [self notice:@"Check the six limits" detail:@"Enter each value in the indicated units using up to ten characters. Your draft is still here."];
+                    continue;
+                }
+                NSDictionary *checked = [self readSheetMap:project trace:token
+                    load:@{@"limits":limits, @"identity":branch[@"identity"]}];
+                if (checked) detail = checked;
+            }
+            continue;
+        }
+        self.sheetGroups = nil;
         if (detail) {
             if (action != NSAlertFirstButtonReturn) return NO;
-            detail = nil;
+            [limits removeAllObjects];
+            drawing = detail = nil;
             continue;
         }
         if (action != NSAlertFirstButtonReturn) return action == NSAlertSecondButtonReturn;
         query = search.stringValue;
         if (self.traceIndex != NSNotFound) {
-            NSString *token = [NSString stringWithFormat:@"%@:%lu", root[@"snapshot"], (unsigned long)self.traceIndex];
-            detail = [self readSheetMap:project trace:token];
+            token = [NSString stringWithFormat:@"%@:%lu", root[@"snapshot"], (unsigned long)self.traceIndex];
+            drawing = detail = [self readSheetMap:project trace:token load:nil];
         }
     }
 }

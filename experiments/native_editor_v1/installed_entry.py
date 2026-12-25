@@ -1265,10 +1265,15 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
         open_reviewed_board(original,source,data)
 
 
-def print_sheet_map(project, trace=None):
+def print_sheet_map(project, trace=None, *, estimate=False):
     """Bounded, read-only saved drawing for the project chooser. No editor session."""
     from experiments.native_editor_v1 import wire_review
     verify_startup('eeschema')
+    if estimate:
+        raw = sys.stdin.buffer.readline(1025)
+        if len(raw) > 1024 or not raw.endswith(b'\n'):
+            raise ValueError('Check the size of the pull-up limits.')
+        request = json.loads(raw, object_pairs_hook=provenance._strict_object)
     state = state_root()
     job = state/'sessions'/uuid.uuid4().hex
     job.mkdir(mode=0o700)
@@ -1281,6 +1286,11 @@ def print_sheet_map(project, trace=None):
                                  'and junctions in KiCad. Use up to six ports on closed, local sheets.') from None
             raise ValueError('Choose a closed, saved project with matching filenames and a hierarchical root '
                              'sheet totalling up to 1 MiB. Check the page numbers and sheet pins in KiCad.') from None
+        if estimate:
+            readings = wire_review.check_drawn_load(result, request)
+            group, = result['groups']
+            group['note'] = '\n'.join([*readings, '', group['note']])
+            result['calculated'] = True
         packet = json.dumps(result, ensure_ascii=False, allow_nan=False).encode()
         if len(packet) > 64*1024:
             raise ValueError('This map is too large for the project chooser. Use the KiCad hierarchy panel.')
@@ -1295,6 +1305,7 @@ def main():
     parser.add_argument('--copper-snapshot', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--sheet-map', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--trace-ports', help=argparse.SUPPRESS)
+    parser.add_argument('--check-drawn-load', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--design-filter', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--saved-board-handoff',type=Path,help=argparse.SUPPRESS)
     parser.add_argument('--controlled-replies',type=Path,help=argparse.SUPPRESS)
@@ -1303,6 +1314,8 @@ def main():
     args=parser.parse_args()
     if args.trace_ports is not None and not args.sheet_map:
         parser.error('Open the saved map first.')
+    if args.check_drawn_load and not args.trace_ports:
+        parser.error('Trace one saved signal first.')
     if args.sheet_map and (args.project is None or args.copper_snapshot or args.controlled_replies is not None
                            or args.record_trial_states):
         parser.error('Choose a saved project for a read-only map.')
@@ -1312,7 +1325,7 @@ def main():
         parser.error('Choose a saved project, a new sheet, or the bundled schematic example.')
     try:
         if args.sheet_map:
-            print_sheet_map(args.project, args.trace_ports)
+            print_sheet_map(args.project, args.trace_ports, estimate=args.check_drawn_load)
             return 0
         if args.design_filter:
             if args.controlled_replies is not None or args.record_trial_states:
