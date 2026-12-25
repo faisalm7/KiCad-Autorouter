@@ -1,0 +1,181 @@
+{
+  "before": "Adding footprints to a partly populated PCB still needs placement around existing work.",
+  "copper": {
+    "after": 0,
+    "before": 10,
+    "board": "55092c1106b9216dff10c075e384537c4aefde9bf33f26a25b6e0c03664fa413",
+    "ignored": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "length_mm": {
+      "/IN1": 4.0942135623730955,
+      "/IN2": 4.964264068711929,
+      "/IN3": 3.878743686707646,
+      "/IN4": 4.061837661840736,
+      "/OUT1": 24.318528137423854,
+      "/OUT2": 23.68279220613578,
+      "/OUT3": 25.068528137423854,
+      "/OUT4": 24.95426406871193
+    },
+    "nets": 8,
+    "pins": 18,
+    "seconds": 10.745553624998138,
+    "segments": 33
+  },
+  "coverage": "70 targeted controls and both native modules compiled. No installed pane, actual editor transaction, Undo or end-to-end user time for this addition yet. Separate routing step used saved placement. The reader correction was checked on the real stock reserialization separately.",
+  "delivery": {
+    "back": 0,
+    "bom": 9,
+    "drills": 10,
+    "front": 33,
+    "seconds": 6.43608333299926,
+    "sha": "305cff36281e3f4a2f4ed7fa45780bebc8248f34acff9a62cba2eb10d5b48984",
+    "summary": "9 Gerber layers \u00b7 10 drill hits \u00b7 9 BOM parts. 2 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  },
+  "handoff": {
+    "info": {
+      "kept": [
+        "J1",
+        "J2",
+        "J3",
+        "J4",
+        "R1",
+        "R2",
+        "R3",
+        "R4"
+      ],
+      "mode": "extend",
+      "outline": [
+        20000000,
+        20000000,
+        54000000,
+        48000000
+      ],
+      "pins": {
+        "J1": [
+          "1",
+          "2"
+        ],
+        "J2": [
+          "1",
+          "2"
+        ],
+        "J3": [
+          "1",
+          "2"
+        ],
+        "J4": [
+          "1",
+          "2"
+        ],
+        "J5": [
+          "1",
+          "2"
+        ],
+        "R1": [
+          "1",
+          "2"
+        ],
+        "R2": [
+          "1",
+          "2"
+        ],
+        "R3": [
+          "1",
+          "2"
+        ],
+        "R4": [
+          "1",
+          "2"
+        ]
+      }
+    },
+    "seconds": 0.5874357909997343,
+    "verdict": "extend"
+  },
+  "original": "2daaa80557a3ca63a5ca99623c65360c29fceaf58ce3866a02788e754dd2177d",
+  "placement": {
+    "changes": "J5 only. Eight original parts, edges and cable keepout unchanged. KiCad netlist and positions independently compared. One missing footprint resolved.",
+    "choices": 3,
+    "pad_distances_mm": [
+      11.26960735784526,
+      11.26960735784526
+    ],
+    "pins": 18,
+    "seconds": 7.283095999999205,
+    "selected": {
+      "J5": {
+        "at_nm": [
+          38795000,
+          27795000
+        ],
+        "rotation_deg": 0
+      }
+    },
+    "sha": "a9a20131fed077b433d709be745186d1666768d92a9b519a00d069f5d6682074"
+  },
+  "reader": {
+    "controls": "No sampled J5 position meets this pad-distance limit. J5.1 to J3.1 \u2264 1 mm requested, at least 4.795 mm apart.\nClosest eligible positions, measured between pad centres:\nJ5.1 to J3.1 \u2264 1 mm requested, at least 4.795 mm apart\nCheck the chosen pads, region and orientations.",
+    "decision": "For edges compare multisets of complete records. KiCad 10.0.8 parser and zone_settings.h define missing island removal as ALWAYS (0). Compare that explicit default only on keepout fills. Keep every actual restriction and candidate object.",
+    "initial": "Stock reader reordered drawings and emitted default island removal. Strict order check refused this.",
+    "resaved": "f7725d5338d302e62934cbc0143791ba027f0e1748cff2946f439774c7d1abda"
+  },
+  "requirements": {
+    "clearance_nm": 300000,
+    "distances": [
+      {
+        "a": [
+          "J5",
+          "1"
+        ],
+        "b": [
+          "J3",
+          "1"
+        ],
+        "max_nm": 12000000
+      },
+      {
+        "a": [
+          "J5",
+          "2"
+        ],
+        "b": [
+          "J3",
+          "2"
+        ],
+        "max_nm": 12000000
+      }
+    ],
+    "fixed": {},
+    "movable": {
+      "J5": [
+        0,
+        90
+      ]
+    },
+    "outline_nm": [
+      20000000,
+      20000000,
+      54000000,
+      48000000
+    ],
+    "region_nm": [
+      37000000,
+      26000000,
+      47000000,
+      39000000
+    ]
+  },
+  "route_length_mm": 115.02317152932883,
+  "scope": "Owned FanIn revision, exposed placement family 142. Local source workers with the installed Python and pinned KiCad 10.0.8. Software-test intent. No inference or human judgments.",
+  "sheet": "467df069c81f349f8d51b5fbc4eee73e9149ae4b182f8e69304c8fcf35500fba",
+  "task": "Extend an existing, linked, unrouted PCB with a monitor header on two existing nets, then route and check output files.",
+  "verification": "Reconstructed separate project from each worker result. Independent terminal graph, 33 front strokes, 4 edge lines, hole locations and BOM membership matched. Inherited J3 silk-to-edge and J4/J3 overlap remain visible. No physical, electrical or production signoff."
+}

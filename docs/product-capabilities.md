@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Add parts to a linked layout · worker verified
+
+[Add a monitor header](../evidence/native-existing-addition-001.json) on nets already present. Existing parts stay fixed. Set a region for the new parts and check distances to existing pads. Up to eight additions, sixteen parts total, linked unrouted KiCad 10 boards with straight edges and supported rule areas. New nets, relinking and substitutions require separate review. Editor installation and transaction checks remain open.
+
 ## Test one possible pull-up · worker verified
 
 After **Trace child pins**, **Test as pull-up** is available for a single identified two-pin resistor with a power symbol at the far end. Confirm the intended function first. Supply capacitance, rise limit, rail voltage, driver low-level and sink limits and operating spread. **Adjust limits** checks the drawings again. A changed path requires a fresh trace.

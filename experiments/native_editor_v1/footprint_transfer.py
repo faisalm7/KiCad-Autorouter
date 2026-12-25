@@ -548,14 +548,54 @@ def summary(rows):
     return '\n'.join(lines)
 
 
-def admissible(rows, existing):
+def _addition_bounds(board):
+    from . import footprint_placement as place, pcb_multi_route as multi
+    if '${KICAD9_3DMODEL_DIR}' in sx.dump(board):
+        raise ValueError('The project uses legacy 3D references. Update PCB from Schematic in KiCad '
+                         'to keep the existing model paths safe when adding parts.')
+    if (single(board, 'version') != '20260206'
+            or any(sx.children(board,k) for k in ('net','segment','arc','via','group','generated',
+                                                   'gr_arc','gr_poly','gr_circle','gr_curve'))):
+        raise ValueError('Adding parts needs an unrouted KiCad 10 board with a straight-edged outline. '
+                         'Keep existing copper. Use Update PCB from Schematic for this design.')
+    edges = sx.children(board, 'gr_line') + sx.children(board, 'gr_rect')
+    return list(place._bounds(multi._straight_outline(edges, 0).outer))
+
+
+def placement_input(board, refs):
+    """Form hints only. All assignments and dimensions are checked anew on the capture."""
+    objects, placed = _board_by_ref(board)
+    if not objects:
+        return dict(mode='prepare', pins=refs)
+    if (len(objects) == len(placed) and placed.keys() < refs.keys() and len(refs) <= 16
+            and len(refs) - len(placed) <= 8):
+        try:
+            outline = _addition_bounds(board)
+        except ValueError:
+            # Keep the normal comparison available so the worker can explain
+            # the unsupported feature with the actual schematic in hand.
+            return dict(mode='available', pins=refs)
+        return dict(mode='extend', pins=refs, kept=sorted(placed), outline=outline)
+    return dict(mode='available', pins=refs)
+
+
+def admissible(rows, existing, *, board=None, parts=None):
     if any(rows[k] for k in ('substitutions','properties','net_changes','removals')):
         raise ValueError('Review the differences between the schematic and board in KiCad before transferring.\n'+summary(rows))
     old=[a['reference'] for a in rows['associations'] if a['before']]
     if old:
         raise ValueError('A footprint already names a different schematic symbol: '+', '.join(old)+'. Review that link explicitly in KiCad.\n'+summary(rows))
     if rows['additions'] and existing:
-        raise ValueError('Adding footprints to a partly populated PCB still needs placement around existing work.\n'+summary(rows))
+        if (board is None or parts is None or rows['associations'] or len(parts) > 16
+                or len(rows['additions']) > 8):
+            raise ValueError('Add up to eight new parts on a linked board with up to sixteen total. '
+                             'Resolve any missing symbol links in KiCad first.\n'+summary(rows))
+        _addition_bounds(board)
+        original = {pin['net'] for ref in existing for pin in parts[ref]['pads'].values()}
+        added = {pin['net'] for ref in rows['additions'] for pin in parts[ref]['pads'].values()}
+        if not added or not all(added) or not added <= original:
+            raise ValueError('The new pads need additional nets. Use Update PCB from Schematic '
+                             'in KiCad. Copperpath can add parts on existing nets only.')
     if not rows['additions'] and not rows['associations']:
         raise ValueError('The footprints, pad connections and symbol links already agree. Select a pad to review its routing.')
 
@@ -597,6 +637,27 @@ def association_candidate(board, rows):
 def _board_by_ref(board):
     objects = sx.children(board,'footprint')
     return objects, {fields._properties(fp)['Reference']:fp for fp in objects}
+
+
+def _existing_positions(saved, board, existing):
+    """Keep both the registered board and its live footprint anchors in scope."""
+    from . import pcb_route_worker as route
+    if saved is None:
+        raise ValueError('Reopen the saved board before adding parts.')
+    original = route.pcb._tree(saved)
+    objects, old = _board_by_ref(original)
+    _addition_bounds(original)
+    # Bounds and pad centres alone miss removed cutouts, changed drill
+    # geometry and unlocked fields. Compare whole registered objects.
+    def edges(tree):
+        # KiCad sorts drawings when saving. Preserve multiplicity and every
+        # field (including identity) independently of that storage order.
+        return Counter(sx.dump(row) for row in tree[1:] if row[0] in ('gr_line', 'gr_rect'))
+    if len(old) != len(objects) or old != existing or edges(original) != edges(board):
+        raise ValueError('The existing parts, pads or edges differ from the saved board. '
+                         'Review those changes and reopen a saved copy first.')
+    return {ref:{sx.unquote(p[1]):list(route._pad_position(fp,p)) for p in sx.children(fp,'pad')}
+            for ref,fp in existing.items()}
 
 
 def stock_instances(folder, cli, parts, poses, libraries, current):
@@ -823,7 +884,7 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     source_erc = {}
     parts=read_parts(job/'schematic',files,name,cli,current,source_erc=source_erc)
     rows,existing=census(board,parts)
-    admissible(rows,existing)
+    admissible(rows,existing,board=board,parts=parts)
     after=association_candidate(board,rows)
     delta=dict(schema=SCHEMA,source_sha256=validation._digest(captured),additions=[],
                associations=[{k:v for k,v in a.items() if k!='before'} for a in rows['associations']],
@@ -851,8 +912,10 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
                 raise ValueError('The board edges need unique KiCad identities.')
         support=cli.parents[1]/'SharedSupport'
         _,resolve=validation.shipped_library_resolver(support,'fp-lib-table')
+        additions = {ref:parts[ref] for ref in rows['additions']}
+        pad_positions = _existing_positions(saved, board, existing) if existing else {}
         libraries,templates={},{}
-        for ref,part in parts.items():
+        for ref,part in additions.items():
             rel,path=resolve(part['library'])
             raw=provenance.read_bytes(path,validation.LIBRARY_LIMIT)
             library_pins[path]=validation._digest(raw)
@@ -863,8 +926,7 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
         if type(pick) is not int or not 0 <= pick < len(choices):
             raise ValueError('The requested placement alternative is unavailable. Review the first layout.')
         placement=choices[pick]
-        footprints=stock_instances(job/'footprints',cli,parts,placement['poses'],libraries,current)
-        pad_positions = {}
+        footprints=stock_instances(job/'footprints',cli,additions,placement['poses'],libraries,current)
         for ref,fp in sorted(footprints.items()):
             pose=placement['poses'][ref]
             point=sx.one(fp,'at')
@@ -885,7 +947,8 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
                           ['stroke',['width','0.05'],['type','solid']],['fill','no'],['layer','"Edge.Cuts"'],
                           ['uuid','"'+str(uuid.uuid4())+'"']])
             delta['outline']=dict(min_iu=corners[:2],max_iu=corners[2:])
-        delta['nets']=sorted({p['net'] for part in parts.values() for p in part['pads'].values()})
+        if not existing:
+            delta['nets']=sorted({p['net'] for part in parts.values() for p in part['pads'].values()})
     elif mechanics:
         raise ValueError('Symbol-link repair leaves existing parts in place. Remove the placement request first.')
     candidate=(sx.dump(after)+'\n').encode()
@@ -910,7 +973,7 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     legend_note = ''
     # One optional proposal under the existing editor deadline. No alternate
     # when cached artwork requires a separate independent rendering check.
-    if placement and 'protected_artwork' not in native and time.monotonic() - started < 12:
+    if placement and not existing and 'protected_artwork' not in native and time.monotonic() - started < 12:
         rules = project['board']['design_settings'].get('rules')
         rule = rules.get('min_silk_clearance', 0) if isinstance(rules, dict) else None
         alt = _legend_alternative(after, delta['additions'], native['candidate']['normalized'],
@@ -940,6 +1003,8 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     if count:
         title = f'Proposed layout adds {count} footprint{"s" if count != 1 else ""}'
         title += ' and the board outline.' if delta['outline'] else '. All existing board edges stay in place.'
+        if existing:
+            title += f' Placing {", ".join(rows["additions"])} on existing nets. Kept {len(existing)} existing placements.'
         if area_count:
             title += f' Kept parts clear of {area_count} board keepout{"s" if area_count != 1 else ""} on either face.'
     else:

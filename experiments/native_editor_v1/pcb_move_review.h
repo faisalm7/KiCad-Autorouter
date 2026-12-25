@@ -1078,7 +1078,14 @@ public:
             {
                 try
                 {
-                    if( FootprintInput( ReadResult( file, 32 * 1024 ) ).at( "mode" ) == "prepare" )
+                    const auto input = FootprintInput( ReadResult( file, 32 * 1024 ) );
+                    if( input.at( "mode" ) == "extend" )
+                    {
+                        firstBoardGuidance = wxS( "The schematic lists new parts. Choose Auto-place to check them against your fixed layout." );
+                        guidance = firstBoardGuidance;
+                        m_request->SetHint( wxS( "Review footprints" ) );
+                    }
+                    else if( input.at( "mode" ) == "prepare" )
                     {
                         firstBoardGuidance = wxS( "Choose Auto-place to set the board outline and fixed anchors, then preview the layout." );
                         guidance = firstBoardGuidance;
@@ -1346,10 +1353,14 @@ public:
             const auto input = FootprintInput( bytes );
             nlohmann::json mechanics = nullptr;
             if( !before->boardFootprints ) throw CAPTURE_REFUSAL( "KiCad could not read the current footprint count." );
-            if( input.at( "mode" ) == "prepare" && *before->boardFootprints == 0 )
+            const bool extend = input.at( "mode" ) == "extend";
+            if( extend && input.at( "kept" ).size() != *before->boardFootprints )
+                throw CAPTURE_REFUSAL( "The footprint list changed. Save and reopen a project copy to check the new layout." );
+            if( extend || ( input.at( "mode" ) == "prepare" && *before->boardFootprints == 0 ) )
             {
                 wxWeakRef<PCB_MOVE_REVIEW> alive( this );
-                const auto choice = PromptFootprintPlacement( *this, input.at( "pins" ), m_lastMechanics, region );
+                const auto choice = PromptFootprintPlacement( *this, input.at( "pins" ), m_lastMechanics, region,
+                                                              extend ? input : nlohmann::json( nullptr ) );
                 if( !alive || IsBeingDeleted() ) return;
                 if( !choice )
                 {
@@ -1690,8 +1701,11 @@ private:
     {
         const auto input = nlohmann::json::parse( bytes );
         const auto& mode = input.at( "mode" );
-        if( input.size() != 2 || !input.at( "pins" ).is_object()
-            || ( mode != "prepare" && mode != "repair" && mode != "available" ) )
+        const bool extend = mode == "extend";
+        if( input.size() != ( extend ? 4 : 2 ) || !input.at( "pins" ).is_object()
+            || ( extend && ( !input.at( "kept" ).is_array() || input.at( "kept" ).empty()
+                             || !input.at( "outline" ).is_array() || input.at( "outline" ).size() != 4 ) )
+            || ( !extend && mode != "prepare" && mode != "repair" && mode != "available" ) )
             throw CAPTURE_REFUSAL( "Reopen the saved project to refresh its schematic footprint assignments." );
         return input;
     }
@@ -2443,6 +2457,8 @@ private:
             m_appliedMessage += wxS( " Choose Outputs… here to check manufacturing files from the routed PCB." );
         if( transfer && !m_afterApply.empty() )
         {
+            if( m_beforeApply->boardFootprints.value_or( 0 ) && !m_transferMechanics.is_null() )
+                m_appliedMessage += wxS( " Reopen the saved copy before routing so the new pads are checked with the existing ones." );
             const nlohmann::json receipt{ { "schema", 1 }, { "job", wxFileName( m_job ).GetFullName().ToStdString() },
                     { "result_sha256", transfer->resultHash }, { "snapshot_sha256", Sha256Hex( m_afterApply ) },
                     { "saved_sha256", nlohmann::json::parse( m_beforeApply->revision.saved ) },
@@ -4413,8 +4429,10 @@ private:
                     if( state && state->refusal.empty() && state->revision.document == revision.document
                         && state->revision.live == revision.live && state->revision.saved == revision.saved && state->boardFootprints )
                     {
-                        mode = FootprintInput( ReadResult( m_session + wxS( "/footprint-input.json" ), 32 * 1024 ) ).at( "mode" ).get<std::string>();
+                        const auto input = FootprintInput( ReadResult( m_session + wxS( "/footprint-input.json" ), 32 * 1024 ) );
+                        mode = input.at( "mode" ).get<std::string>();
                         if( mode == "prepare" && *state->boardFootprints ) mode = "available";
+                        if( mode == "extend" && *state->boardFootprints != input.at( "kept" ).size() ) mode = "unavailable";
                     }
                 }
                 catch( const std::exception& ) {}

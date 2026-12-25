@@ -176,7 +176,7 @@ def _snapshot(context, *, local_net_read=False):
                 or work['open_pad_connections'] is not None and
                    (type(work['open_pad_connections']) is not int or not 0 <= work['open_pad_connections'] <= 4096)
                 or (AUTO_ROUTE in offered) != (work['open_pad_connections'] is not None)
-                or work['footprint_mode'] not in ('unavailable', 'prepare', 'available', 'repair')
+                or work['footprint_mode'] not in ('unavailable', 'prepare', 'extend', 'available', 'repair')
                 or (PLACEMENT in offered) != (work['footprint_mode'] != 'unavailable')):
             raise IntentError('Read the current PCB and its available tools again.')
         facts['board_work'] = dict(work)
@@ -2026,7 +2026,7 @@ def next_board_task(text, facts):
 
 
 def _board_priority(work):
-    if work['footprint_mode'] in ('prepare', 'repair'):
+    if work['footprint_mode'] in ('prepare', 'extend', 'repair'):
         return {'operation': PLACEMENT}
     if work['open_pad_connections']:
         return {'operation': AUTO_ROUTE, 'scope': 'all_missing'}
@@ -2058,6 +2058,8 @@ def board_guidance(facts, suggestion):
     if suggestion['operation'] == PLACEMENT:
         if facts['board_work']['footprint_mode'] == 'repair':
             return observation + ' Ask “Review footprints” to check the symbol links before routing. Parts and copper stay in place.'
+        if facts['board_work']['footprint_mode'] == 'extend':
+            return observation + ' Choose Auto-place to check the new parts and their distances to existing pads before routing.'
         return observation + ' Next, choose Auto-place to identify fixed anchors and a movement region for the reviewed footprints.'
     if suggestion['operation'] == AUTO_ROUTE:
         return observation + ' Next, choose Auto-route to review front-layer additions. Every existing track and footprint is protected.'
@@ -2083,6 +2085,7 @@ def board_step(facts, task):
                   'No open connections between named pads in this capture.' if not count else
                   f'KiCad sees {count} missing pad connection{"s" if count != 1 else ""} across the named nets.')
         placement = {'prepare': 'Auto-place can review the schematic footprints for this empty PCB.',
+                     'extend': 'The saved schematic lists additional parts. Existing placements stay fixed.',
                      'repair': 'The saved handoff flagged schematic links for review.',
                      'available': 'The populated PCB keeps its current footprint positions.',
                      'unavailable': 'No verified schematic footprint transfer is available.'}[work['footprint_mode']]
@@ -2100,6 +2103,11 @@ def board_step(facts, task):
         return reply('proposed', 'Check one missing connection on the selected net. Existing tracks stay in place.',
                      command='Finish gaps on the selected net')
     if op == PLACEMENT:
+        if work['footprint_mode'] == 'extend':
+            if 'after_scope' in task:
+                return reply('unsupported', 'Review the new parts first, then save and reopen a project copy before routing.')
+            return reply('proposed', 'Check just the new parts on existing nets. All existing positions and edges stay fixed.',
+                         params={k:v for k,v in task.items() if k == 'region_nm'}, command='Review footprints')
         if ('region_nm' in task or 'after_scope' in task) and work['footprint_mode'] != 'prepare':
             return reply('unsupported', 'Auto-place adds newly reviewed footprints on an empty PCB. This populated board keeps its placements.')
         if work['footprint_mode'] == 'repair':
@@ -2109,6 +2117,8 @@ def board_step(facts, task):
                      params={k: v for k, v in task.items() if k in ('region_nm', 'after_scope')}, command='Review footprints')
     if op != AUTO_ROUTE or task.get('scope') not in native_action.AUTO_ROUTE_COMMANDS:
         raise IntentError('This board task has no supported routing scope.')
+    if work['footprint_mode'] == 'extend':
+        return reply('unsupported', 'The saved schematic lists additional parts. Review them in Auto-place before routing.')
     scope = task['scope']
     if scope == 'selected_net' and (facts['selection'] or {}).get('kind') != 'net':
         return reply('clarification', 'Select one pad or track on the intended net, or choose the whole board in Auto-route.')

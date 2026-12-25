@@ -349,8 +349,11 @@ def pcb_handoff(sheet, source, work):
         try:
             cli=CONTENTS/'Resources/Validation/KiCad.app/Contents/MacOS/kicad-cli'
             parts=transfer.read_parts(work,source,board.name,cli,lambda:worker.schematic_files(sheet)==source)
-            changes, existing=transfer.census(indicator.sexpr.parse(source[board.name].decode()),parts)
-            transfer.admissible(changes,existing)
+            board_data = indicator.sexpr.parse(source[board.name].decode())
+            changes, existing=transfer.census(board_data,parts)
+            transfer.admissible(changes,existing,board=board_data,parts=parts)
+            if existing and changes['additions']:
+                return 'extend'
             if changes['associations'] and not changes['additions']:
                 return 'repair'
         except (ValueError,KeyError,TypeError,IndexError,OSError,subprocess.SubprocessError) as error:
@@ -1054,7 +1057,7 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                 refs={ref:sorted(part['definition']['pins']) for ref,part in parts.items()}
                 if refs and len(refs)<=32:
                     board_tree=transfer.sx.parse(source[document.name].decode())
-                    write_record(session/'footprint-input.json',dict(mode='available' if transfer.sx.children(board_tree,'footprint') else 'prepare',pins=refs))
+                    write_record(session/'footprint-input.json',transfer.placement_input(board_tree,refs))
             except (ValueError,KeyError,TypeError,IndexError):
                 pass  # Existing operations stay available if physical transfer is unsupported.
         support=profile(session,role)
@@ -1256,7 +1259,7 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                 raise ValueError('The editor stopped unexpectedly. Its session and checked work have been kept.')
     ticket = session/'open-saved-pcb'
     if os.path.lexists(ticket):
-        if (handoff not in ('available','prepare','repair') or not preserved or provenance.read_bytes(ticket, 32) != b'open saved PCB'
+        if (handoff not in ('available','prepare','repair','extend') or not preserved or provenance.read_bytes(ticket, 32) != b'open saved PCB'
                 or provenance.read_bytes(document, worker.MAX_INPUT) != source[document.name]):
             raise ValueError('The reviewed sheet or saved project changed. Reopen the intended saved project in Copperpath.')
         # No path, credentials or engineering approval travels from the editor. The

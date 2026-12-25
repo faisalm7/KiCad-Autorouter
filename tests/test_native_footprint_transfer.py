@@ -21,6 +21,53 @@ BOARD='''(kicad_pcb (footprint "Resistor_SMD:R_0603_1608Metric" (uuid "11")
 
 
 class FirstLayoutAreas(unittest.TestCase):
+    def test_only_additions_use_the_old_board_as_fixed_geometry(self):
+        board = sexpr.parse(BOARD)
+        segment = sexpr.one(board,'segment')
+        board.remove(segment)
+        board.extend([['version','20260206'], sexpr.parse(
+            '(gr_rect(start 5 8)(end 45 32)(layer "Edge.Cuts")(fill no))')])
+        part = sexpr.one(board,'footprint')
+        part.extend([['at','12','15','90'],['path','"/aa"'],['layer','"F.Cu"']])
+        for i,pad in enumerate(sexpr.children(part,'pad')):
+            pad.extend([['uuid',f'"pad{i}"'],['at',str(i),'0']])
+        refs = {'R1':['1','2'],'R2':['1','2']}
+        parts = {'R1':PART,'R2':dict(deepcopy(PART),path='/bb')}
+        info = transfer.placement_input(board,refs)
+        self.assertEqual(info,dict(mode='extend',pins=refs,kept=['R1'],outline=[5000000,8000000,45000000,32000000]))
+        self.assertEqual(transfer.placement_input(board,{'R1':['1','2']})['mode'],'available')
+        saved = sexpr.dump(board).encode()
+        def check(tree, targets):
+            rows, existing = transfer.census(tree,targets)
+            transfer.admissible(rows,existing,board=tree,parts=targets)
+            return transfer._existing_positions(saved,tree,existing)
+        positions = check(board, parts)
+        self.assertEqual(positions['R1']['2'], [12000000,14000000])
+        self.assertEqual(saved,sexpr.dump(board).encode())
+        self.assertEqual(check(board+[['title_block',['title','"Unrelated edit"']]],parts),positions)
+        slot = sexpr.parse('(gr_rect(start 20 20)(end 25 28)(layer "Edge.Cuts")(fill no))')
+        two = board+[slot]
+        self.assertEqual(transfer._existing_positions(sexpr.dump(two).encode(),board[:1]+[slot]+board[1:],
+                                                       {'R1':part}),positions)
+        self.assertEqual(transfer.placement_input(board+[segment],refs)['mode'],'available')
+        with self.assertRaisesRegex(ValueError,'edges differ'):
+            transfer._existing_positions(sexpr.dump(board+[slot]).encode(),board,{'R1':part})
+        legacy = sexpr.parse('(model "${KICAD9_3DMODEL_DIR}/part.step")')
+        with self.assertRaisesRegex(ValueError,'legacy 3D'):
+            check(board+[legacy],parts)
+        for extra in (segment,['via'],['gr_arc'],['group']):
+            with self.assertRaisesRegex(ValueError,'unrouted'):
+                check(board+[extra],parts)
+        changed = deepcopy(parts)
+        changed['R2']['pads']['1']['net']='NEW'
+        with self.assertRaisesRegex(ValueError,'additional nets'):
+            check(board,changed)
+        for before,after in [('(at 12 15','(at 11 15'),('"pad1"','"pad3"'),
+                             ('smd rect','smd rect (size 3 3)'), ('(at 12 15','(locked yes)(at 12 15'),
+                             ('"SIG"','"OTHER"'),('(path "/aa")',''),('(end 45 32)','(end 46 32)')]:
+            with self.subTest(change=after), self.assertRaises(ValueError):
+                check(sexpr.parse(saved.decode().replace(before,after)), parts)
+
     def test_original_areas_bind_authorization_and_exclude_pours_and_mixed_policies(self):
         original = b'''(kicad_pcb (zone (layer "F.Cu") (uuid "effed0e6-7f8a-4904-868e-dd328108cbc9")
             (keepout (tracks not_allowed) (vias allowed) (pads not_allowed)
@@ -29,6 +76,17 @@ class FirstLayoutAreas(unittest.TestCase):
         board = sexpr.parse(original.decode())
         check = transfer._first_layout_areas
         self.assertEqual(check(original, board), 1)
+        implied = original.replace(b'(polygon', b'(fill (thermal_gap 0.5)) (polygon')
+        written = implied.replace(b'0.5)', b'0.5)(island_removal_mode 0)')
+        captured = sexpr.parse(written.decode())
+        untouched = deepcopy(captured)
+        self.assertEqual(check(implied, captured), 1)
+        self.assertEqual(captured, untouched)
+        for change in (b'1', b'0)(island_removal_mode 0'):
+            other = written.replace(b'mode 0', b'mode '+change)
+            for saved in (implied, other):
+                with self.assertRaises(ValueError):
+                    check(saved,sexpr.parse(other.decode()))
         for saved, live in ((None, board), (original, ['kicad_pcb']), (b'(kicad_pcb)', board),
                             (original.replace(b'7 5', b'7 6'), board)):
             with self.assertRaisesRegex(ValueError, 'Save|differ'):

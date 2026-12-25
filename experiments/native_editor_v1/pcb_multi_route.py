@@ -293,8 +293,10 @@ def _track_areas(board, side):
                 raise ValueError
             if sx.one(area, 'locked') not in (None, ['locked','yes'], ['locked','no']):
                 raise ValueError
-            if any(type(v) is not list or v[0] not in ('thermal_gap', 'thermal_bridge_width')
-                   for v in sx.one(area, 'fill', [])[1:]):
+            fill = sx.one(area, 'fill', [])
+            if (any(type(v) is not list or not v or (v[0] not in ('thermal_gap', 'thermal_bridge_width')
+                                                     and v != ['island_removal_mode','0'])
+                    for v in fill[1:]) or len(sx.children(fill,'island_removal_mode')) > 1):
                 raise ValueError
             policy = sx.one(area, 'keepout')
             if any(len(row) != 2 or row[1] not in ('allowed', 'not_allowed') for row in policy[1:]):
@@ -313,10 +315,19 @@ def _track_areas(board, side):
     return tuple(rings)
 
 
+def _registered_area(area):
+    # KiCad 10.0.8 parseZONE initializes ALWAYS (0) and format always
+    # writes it. Compare a copy only, never rewrite live or saved content.
+    if sx.one(area, 'keepout') and sx.one(area, 'fill') and not sx.children(sx.one(area, 'fill'), 'island_removal_mode'):
+        area = sx.clone(area)
+        sx.one(area, 'fill').append(['island_removal_mode', '0'])
+    return area
+
+
 def _keep_original_areas(saved, board):
-    # Do not normalize away an unrecognized saved restriction, or use a
-    # changed live restriction as authorization to route through it.
-    if sx.children(saved, 'zone') != sx.children(board, 'zone'):
+    def areas(tree):
+        return [_registered_area(row) for row in sx.children(tree, 'zone')]
+    if areas(saved) != areas(board):
         raise REFUSE('The saved and open rule areas differ. Review the keepouts and save the board first.')
 
 

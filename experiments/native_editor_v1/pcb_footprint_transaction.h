@@ -252,6 +252,13 @@ inline void CheckScope( BOARD& board, BOARD& candidate, const DELTA& delta )
                  "First layout needs an unrouted board. Only outer-layer keepouts for tracks, pads and footprints are supported." );
     }
 
+    const bool extend = !board.Footprints().empty() && std::any_of( delta.parts.begin(), delta.parts.end(),
+                              []( const PART& p ){ return p.kind == CHANGE::ADD; } );
+    if( extend )
+        Require( !delta.outline && delta.nets.empty() && delta.parts.size() <= 8
+                 && board.Footprints().size() + delta.parts.size() <= 16
+                 && std::all_of( delta.parts.begin(), delta.parts.end(), []( const PART& p ){ return p.kind == CHANGE::ADD; } ),
+                 "Adding to a layout must keep the existing nets, outline and parts unchanged." );
     std::set<wxString> needed;
     for( const PART& part : delta.parts )
     {
@@ -287,6 +294,7 @@ inline void CheckScope( BOARD& board, BOARD& candidate, const DELTA& delta )
                  "This footprint addition has a conflicting identity or unsupported library content." );
         for( PAD* pad : proposed.Pads() )
         {
+            Require( !extend || pad->GetNetCode() > 0, "Each added pad must use a net on this PCB." );
             if( pad->GetNetCode() <= 0 )
                 continue;
             const wxString name = pad->GetNetname();

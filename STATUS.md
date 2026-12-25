@@ -1,5 +1,7 @@
 # Current state
 
+[Existing-layout addition](evidence/native-existing-addition-001.json) passed worker review on a new revision of the owned header exercise. Added only J5, connected all ten gaps and independently checked manufacturing output. Two printing warnings remain. Both modules compiled. Installation, editor timing and Undo remain pending.
+
 [Resistor load check](evidence/native-traced-bias-001.json) verified on the four saved VME-WREN paths. A hypothetical 50 pF load met both example limits. At 100 pF the calculated rise was 402 ns against 300 ns. This does not specify the actual bus. Compiled chooser, source worker checks, no installed run.
 
 [Four nested paths](evidence/native-interface-map-001.json) matched all 12 endpoints in the independent VME-WREN netlist. Channel one uses opposite SCL/SDA port names on the FPGA sheet. Verify FPGA constraints and firmware before judging intent. Thirteen groups on a repeated page number remain held. Launcher compiled, installed walkthrough pending.

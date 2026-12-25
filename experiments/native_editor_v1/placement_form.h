@@ -171,7 +171,7 @@ inline constexpr std::array<int, 4> FIXED_ANGLES{ 0, 90, -90, 180 };
 // document. Nothing in this dialog changes the board or approves a transaction.
 inline std::optional<nlohmann::json> PromptFootprintPlacement(
         wxWindow& owner, const nlohmann::json& pinsByReference, const nlohmann::json& previous = nullptr,
-        const nlohmann::json& proposedRegion = nullptr )
+        const nlohmann::json& proposedRegion = nullptr, const nlohmann::json& extension = nullptr )
 {
     using namespace PLACEMENT_FORM;
     Require( pinsByReference.is_object() && !pinsByReference.empty() && pinsByReference.size() <= 16 );
@@ -183,11 +183,23 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
             Require( pin.is_string() && Identifier( pin.get<std::string>() )
                      && seen.insert( pin.get<std::string>() ).second );
     }
+    std::set<std::string> kept;
+    if( !extension.is_null() )
+    {
+        Require( extension.at( "kept" ).is_array() );
+        for( const auto& item : extension.at( "kept" ) )
+        {
+            auto ref = item.get<std::string>();
+            Require( pinsByReference.contains( ref ) && kept.insert( ref ).second );
+        }
+        Require( !kept.empty() && kept.size() < pinsByReference.size() );
+    }
+    const auto additions = pinsByReference.size() - kept.size();
     const bool restore = !previous.is_null();
     if( restore )
         Require( previous.is_object() && previous.size() == 6 && previous.at( "fixed" ).is_object()
                  && previous.at( "movable" ).is_object()
-                 && previous.at( "fixed" ).size() + previous.at( "movable" ).size() == pinsByReference.size()
+                 && previous.at( "fixed" ).size() + previous.at( "movable" ).size() == additions
                  && previous.at( "distances" ).is_array() && previous.at( "distances" ).size() <= MAX_DISTANCES );
 
     wxDialog dialog( &owner, wxID_ANY, wxS( "Footprint placement" ), wxDefaultPosition, wxDefaultSize,
@@ -211,6 +223,12 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
         return control;
     };
 
+    if( !kept.empty() )
+    {
+        auto* help = label( wxS( "Place only new parts. Existing parts stay fixed. You can limit the distance to any existing pad." ) );
+        help->Wrap( dialog.FromDIP( 540 ) );
+        content->Add( help, 0, wxALL, pad );
+    }
     auto* boxes = new wxFlexGridSizer( 5, pad, pad );
     auto boxFields = [&]( const wxString& title, const wxString& prefix, const std::array<wxString, 4>& labels ){
         boxes->Add( label( title ), 0, wxALIGN_CENTER_VERTICAL );
@@ -251,6 +269,17 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
         }
         clearance->SetValue( Millimetres( Stored( previous.at( "clearance_nm" ) ) ) );
     }
+    if( !kept.empty() )
+    {
+        const auto& box = extension.at( "outline" );
+        Require( box.is_array() && box.size() == 4 );
+        for( size_t i = 0; i < 4; ++i )
+        {
+            const auto n = Stored( box[i] );
+            outline[i]->SetValue( Millimetres( i < 2 ? n : n - Stored( box[i-2] ) ) );
+            outline[i]->SetEditable( false );
+        }
+    }
     if( !proposedRegion.is_null() )
     {
         Require( proposedRegion.is_array() && proposedRegion.size() == region.size() );
@@ -258,11 +287,11 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
             region[i]->SetValue( Millimetres( Stored( proposedRegion[i] ) ) );
     }
 
-    if( pinsByReference.size() > 8 )
+    if( additions > 8 )
         content->Add( label( wxS( "Fix the interfaces first. Up to eight parts can move. "
                                   "Larger layouts use a limited search." ) ), 0, wxLEFT | wxRIGHT | wxBOTTOM, pad );
     wxButton* fillMoves = nullptr;
-    if( pinsByReference.size() >= 3 )
+    if( additions >= 3 )
     {
         fillMoves = new wxButton( page, wxID_ANY, wxS( "Move unassigned parts in region · 0° or 90°" ) );
         content->Add( fillMoves, 0, wxLEFT | wxRIGHT | wxBOTTOM, pad );
@@ -277,6 +306,13 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
     for( const auto& [ref, pads] : pinsByReference.items() )
     {
         const auto name = wxString::FromUTF8( ref );
+        for( const auto& pin : pads )
+        {
+            terminalNames.Add( name + wxS( " · " ) + wxString::FromUTF8( pin.get<std::string>() )
+                               + ( kept.count( ref ) ? wxS( " (existing)" ) : wxS( "" ) ) );
+            terminals.push_back( json::array( { ref, pin } ) );
+        }
+        if( kept.count( ref ) ) continue;
         PART row{ ref, choice( name + wxS( " placement" ) ), choice( name + wxS( " anchor pad" ) ),
                   field( name + wxS( " anchor X (mm)" ) ), field( name + wxS( " anchor Y (mm)" ) ),
                   choice( name + wxS( " orientation" ) ) };
@@ -287,8 +323,6 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
         {
             const auto num = wxString::FromUTF8( pin.get<std::string>() );
             row.pad->Append( num );
-            terminalNames.Add( name + wxS( " · " ) + num );
-            terminals.push_back( json::array( { ref, pin } ) );
         }
         row.mode->SetSelection( 0 );
         row.pad->SetSelection( wxNOT_FOUND );
@@ -558,7 +592,7 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
     } );
     dialog.SetSizerAndFit( layout );
     dialog.CentreOnParent();
-    outline[0]->SetFocus();
+    ( kept.empty() ? outline[0] : region[0] )->SetFocus();
     return dialog.ShowModal() == wxID_OK ? result : std::nullopt;
 }
 } // namespace COPPERPATH_NATIVE

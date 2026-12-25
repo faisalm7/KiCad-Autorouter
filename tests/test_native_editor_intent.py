@@ -67,6 +67,13 @@ class NativeIntent(unittest.TestCase):
         self.assertIsNone(native_action.board_task(msg + ' then replace the original copper'))
         read = lambda b: native.receive(b, 'Help me finish this board', native.TOOLS[native.BOARD_WORK], {'purpose':'suggest_next'})
         self.assertIn('Next, choose Auto-place', read(board)['summary'])
+        added = dict(board, board_work=dict(open_pad_connections=5, footprint_mode='extend'))
+        self.assertIn('new parts', read(added)['summary'])
+        self.assertIsNone(native.receive(added, msg, native.TOOLS[native.PLACEMENT], {})['command'])
+        self.assertIsNone(native.board_step(added,dict(operation=native.AUTO_ROUTE,scope='all_missing'))['command'])
+        request = native.receive(added, msg.split(' then')[0], native.TOOLS[native.PLACEMENT], {})
+        self.assertEqual(request['parameters'],dict(region_nm=[1000000,2000000,30000000,25000000]))
+        self.assertTrue(request['requires_editor_approval'])
         populated = dict(board, board_work=dict(open_pad_connections=5, footprint_mode='available'))
         self.assertIn('Next, choose Auto-route', read(populated)['summary'])
         self.assertEqual(read(populated)['parameters']['suggested_task'], dict(operation=native.AUTO_ROUTE, scope='all_missing'))
@@ -2220,6 +2227,7 @@ class ControlledAssistantJob(unittest.TestCase):
         self.select_test_net()
         self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
         cases = [('prepare', 0, 'Next, choose Auto-place', 'No open connections'),
+                 ('extend', 5, 'existing pads', 'choose Auto-route'),
                  ('repair', 5, 'Review footprints', 'choose Auto-route'),
                  ('available', 1, 'Next, choose Auto-route', 'connections across'),
                  ('available', 0, 'No open connections', 'choose Auto-route'),

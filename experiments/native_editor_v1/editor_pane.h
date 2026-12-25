@@ -317,7 +317,7 @@ public:
         if( sheet && !projectView && wxGetEnv( wxS( "COPPERPATH_NATIVE_PCB_HANDOFF" ), &handoff ) )
         {
             const wxString label = handoff == wxS( "prepare" ) ? wxS( "Start PCB" )
-                                 : ( handoff == wxS( "available" ) || handoff == wxS( "repair" ) )
+                                 : ( handoff == wxS( "available" ) || handoff == wxS( "repair" ) || handoff == wxS( "extend" ) )
                                        ? wxS( "Open PCB" ) : wxS( "PCB help" );
             auto* board = new wxButton( this, wxID_ANY, label, wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
             pcbGuidance = [this, board, handoff]( bool requested ) -> wxString {
@@ -329,10 +329,12 @@ public:
                 }
                 if( handoff == wxS( "prepare" ) )
                     return wxS( "This project has no saved PCB. Choose Start PCB to begin a separate working board." );
-                if( handoff == wxS( "available" ) || handoff == wxS( "repair" ) )
+                if( handoff == wxS( "available" ) || handoff == wxS( "repair" ) || handoff == wxS( "extend" ) )
                 {
                     if( requested && board->IsShownOnScreen() && board->IsEnabled() )
                         board->SetFocusFromKbd();
+                    if( handoff == wxS( "extend" ) )
+                        return wxS( "New schematic parts use existing nets. Open PCB and choose Auto-place to review just those additions." );
                     return handoff == wxS( "repair" )
                            ? wxS( "The saved PCB has footprint links to review. Choose Open PCB to inspect them." )
                            : wxS( "This sheet’s pin connections matched the saved PCB. Choose Open PCB to see it." );
@@ -658,7 +660,8 @@ private:
     wxString PcbSwitchIssue( const wxString& handoff, EDA_BASE_FRAME* frame, wxString& session ) const
     {
         if( handoff.empty() ) return wxS( "Reopen the saved project in Copperpath to check its PCB." );
-        if( handoff != wxS( "available" ) && handoff != wxS( "prepare" ) && handoff != wxS( "repair" ) )
+        if( handoff != wxS( "available" ) && handoff != wxS( "prepare" ) && handoff != wxS( "repair" )
+            && handoff != wxS( "extend" ) )
             return handoff;
         if( !frame || frame->GetCurrentFileName() != m_document || frame->IsContentModified() )
             return wxS( "Save your schematic changes as a project copy and review its PCB before switching." );
