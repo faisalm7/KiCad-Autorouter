@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Keeping new labels off pads · worker verified
+
+When stock KiCad identifies an overlapping printed reference during the first placement, Copperpath can check the opposite offset on that same new component. It uses the alternative only when those warnings alone disappear. Existing board labels are outside this operation. The [notched example](../evidence/native-first-labels-001.json) kept all track endpoints, placements and pin assignments. The plotted reference positions still need human legibility review.
+
 ## Routing around an opening · worker verified
 
 Native group Auto-route can now follow a horizontal and vertical outline with notches and separate cutouts. It checks the full width of every new track against all boundaries. The [first example](../evidence/native-notched-route-001.json) has no zones or original copper. The new-board placement tool still creates rectangles. Curved edges, nested islands, more than 32 outline segments and automatic placement around cutouts remain outside this operation.

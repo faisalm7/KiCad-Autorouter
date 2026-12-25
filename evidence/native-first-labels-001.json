@@ -1,0 +1,22 @@
+{
+  "initial_layout": "Two silk_over_copper warnings. Only these two cleared on the revised layout. R2 and R3 printed reference offsets moved from -1.43 mm to +1.43 mm locally. No component moved.",
+  "initial_stop": "Repeated blank template DRC produced a different ephemeral board ID for invalid_outline. Preserved the hold. Reuse the original blank report and independently check the second populated layout.",
+  "limits": "New placements only. Separate controlled offset replay on routed example, no editor transaction. Not user timing, signal or manufacturing qualification.",
+  "model_calls": 0,
+  "outputs": "2f4497cc142965d9c8566ee4ef154bf5d884594c82a972c6d56b24fbc3bdf33c",
+  "outputs_elapsed_seconds_rounded": 5.8,
+  "readback": "Matched all 43 plotted copper segments with nets, the 12 profile strokes including the slot, and all five BOM rows. Three tolerance fields require operator review. No fabrication order.",
+  "source_task": "native-notched-route-001",
+  "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 5 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nReview extra assembly fields for 3 BOM parts before ordering.",
+  "title": "Owned notched board, worker verification of first-board markings and checked output",
+  "verification": {
+    "after": {
+      "ParallelPractice.kicad_pcb": "97cc50a90ecc3618e92770cc1b7461e4099b1eb160c1d39180d75ed884b4886f",
+      "ParallelPractice.kicad_pro": "5242138dc609b7081e9852ba3997c30462a82212cb75a284869e215a1af63384",
+      "ParallelPractice.kicad_sch": "f9b19af2af080ac1c52a652059f1e4067773ed925e74ca6e512677c3b8b7f813"
+    },
+    "applied_difference_only": "R2 and R3 local reference y from -1.43 to +1.43mm, worker result only. Not a live editor operation.",
+    "before": "2499c8dae34c6fcd3b33ebd7dddfc49b77f815621a3eff2d5e5237b165b442f8",
+    "placement_seconds": 9.149084582997602
+  }
+}

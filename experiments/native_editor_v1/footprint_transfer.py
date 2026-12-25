@@ -5,6 +5,7 @@ from collections import Counter
 import json
 from pathlib import Path
 import re
+import time
 
 from autorouter import provenance, schematic_classes as fields, sexpr as sx
 from experiments.native_editor_v1 import pcb_label_validation as validation
@@ -586,11 +587,76 @@ def _measured_limits(constraints, planned, pads):
     return lines
 
 
+def _legend_alternative(board, additions, report):
+    """Mirror only new reference offsets implicated by stock mask warnings."""
+    from . import footprint_placement as place, pcb_route_worker as route
+    if not additions or not report['warnings'] or report['font_diagnostics']:
+        return None
+    proposed = sx.clone(board)
+    parts = sx.children(proposed, 'footprint')
+    # Never use the first-board policy to rearrange existing user labels.
+    if (len(parts) != len(additions) or sx.children(board, 'group')
+            or {single(fp, 'uuid') for fp in parts} != {a['uuid'] for a in additions}):
+        return None
+    pads = {single(pad, 'uuid') for fp in parts for pad in sx.children(fp, 'pad')}
+    offsets, resolved = [], []
+    for fp in parts:
+        fields = [f for f in sx.children(fp, 'property') if f[1] == '"Reference"']
+        if len(fields) != 1:
+            continue
+        field, = fields
+        uid = single(field, 'uuid')
+        issues = [row for row in report['violations'] if any(i['uuid'] == uid for i in row['items'])]
+        if not issues or any(row['type'] != 'silk_over_copper' or row['severity'] != 'warning'
+                             or row.get('excluded') or len(row['items']) != 2
+                             or sum(i['uuid'] in pads for i in row['items']) != 1 for row in issues):
+            continue
+        effects = sx.one(field, 'effects', [])
+        if (single(fp, 'layer') != 'F.Cu' or single(field, 'layer') != 'F.SilkS'
+                or any(place._locked(obj) for obj in (field, fp)) or sx.children(fp, 'group')
+                or any('hide' in obj or sx.one(obj, 'hide') not in (None, ['hide', 'no']) for obj in (field, effects))
+                or sx.children(effects, 'justify') or sx.children(sx.one(effects, 'font', []), 'face')
+                or not sx.unquote(field[2]).isalnum()):
+            continue
+        x, y, _ = place._point(field, 'at', angle=True)
+        if not 0 < x*x + y*y <= (5 * place.NM)**2:
+            continue
+        pose = place._point(fp, 'at', angle=True)
+        new = place._translated((-x, -y), pose)
+        sx.one(field, 'at')[1:3] = [route._mm(-x), route._mm(-y)]
+        offsets.append(f'{sx.unquote(field[2])} at ({route._mm(new[0])}, {route._mm(new[1])}) mm')
+        resolved.extend(issues)
+    if not offsets:
+        return None
+    return (sx.dump(proposed)+'\n').encode(), offsets, resolved
+
+
+def _legend_improved(first, second, resolved):
+    """Only exact removal of the targeted warnings counts as an improvement."""
+    # A fresh, standalone DRC of the adjusted layout. Keep the original
+    # blank-board proof: KiCad creates a new transient PCB id at every load.
+    for key, value in first.items():
+        if key == 'shipped_libraries_sha256':
+            # The populated board additionally resolves the stock footprints.
+            if value.items() <= second[key].items():
+                continue
+        elif key in ('source', 'candidate') or second.get(key) == value:
+            continue
+        raise ValueError('The first-board source checks changed. Inspect the board again.')
+    original = first['candidate']['normalized']
+    rest = original['violations'].copy()
+    for row in resolved:
+        rest.remove(row)
+    expected = dict(original, violations=rest, warnings=original['warnings'] - len(resolved))
+    return bool(resolved) and second['source']['normalized'] == expected
+
+
 def prepare(job, files, name, captured, request, cli, current):
     from experiments.native_editor_v1 import footprint_placement, pcb_route_worker as route
     from experiments.native_editor_v1 import schematic_check_worker as schematic
     from autorouter import schematic_hierarchy
     import uuid
+    started = time.monotonic()
     context=request['context']
     board = route._standard_board(captured)
     before=(sx.dump(board)+'\n').encode()
@@ -669,6 +735,30 @@ def prepare(job, files, name, captured, request, cli, current):
         validation._check_policy(result,project)
         if result['schematic_parity'] or any(row['severity']=='error' for row in result['violations']):
             raise ValueError('KiCad refused the proposed placement.\n'+validation._details(result))
+    legend = []
+    legend_note = ''
+    # One optional proposal under the existing editor deadline. No alternate
+    # when cached artwork requires a separate independent rendering check.
+    if placement and 'protected_artwork' not in native and time.monotonic() - started < 12:
+        alt = _legend_alternative(after, delta['additions'], native['candidate']['normalized'])
+        if alt is not None:
+            raw, offsets, resolved = alt
+            trial = job/'reference-layout'
+            trial.mkdir(mode=0o700)
+            checked = validation.observe_pcb_reports(
+                trial, files, name, raw, raw, cli=cli, current=current, source_only=True, wall_seconds=12)
+            if ('protected_artwork' in checked or native['source']['board_sha256'] != validation._digest(before)
+                    or checked['source']['board_sha256'] != validation._digest(raw)):
+                raise ValueError('The layout changed during the first-board review.')
+            if _legend_improved(native, checked, resolved):
+                validation._check_policy(checked['source']['normalized'], project)
+                native = dict(checked, source=native['source'], candidate=checked['source'])
+                candidate, legend = raw, offsets
+                legend_note = ('Stock reference positions overlapped solder mask openings. '
+                               'Only the printed references changed sides relative to their component centres. '
+                               'All parts stay on the front.\n' + '\n'.join(legend))
+            else:
+                legend_note = 'An alternate reference layout did not clear the warnings cleanly. Review the original positions.'
     if any(provenance.file_digest(p,validation.LIBRARY_LIMIT)[0]!=h for p,h in library_pins.items()) or current() is False:
         raise ValueError('The project or a footprint library changed before the preview was ready.')
     delta['candidate_sha256']=validation._digest(candidate)
@@ -680,6 +770,8 @@ def prepare(job, files, name, captured, request, cli, current):
         title = f'Proposed symbol-link repair for {refs}. All copper and component positions stay in place.'
     if measurements:
         title += f' {len(measurements)} pad distance limit{"s" if len(measurements) != 1 else ""} met.'
+    if legend:
+        title += ' Repositioned printed references: ' + ', '.join(row.split()[0] for row in legend) + '.'
     report = validation.review_findings(native)
     opens, warnings = report['opens'], report['warnings']
     title += f' {opens} connection{"s" if opens != 1 else ""} to route.' if opens else ' KiCad reports no open connections.'
@@ -690,6 +782,8 @@ def prepare(job, files, name, captured, request, cli, current):
         count = counts['error']
         title += f' The saved schematic has {count} ERC error{"s" if count != 1 else ""}.'
     details=summary(rows)
+    if legend_note:
+        details += '\n\n' + legend_note
     if placement and checked_rows['retained_labels']:
         details += '\nRetained stock footprint metadata\n  ' + '\n  '.join(checked_rows['retained_labels'])
     if placement:

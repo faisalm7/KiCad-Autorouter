@@ -20,6 +20,64 @@ BOARD='''(kicad_pcb (footprint "Resistor_SMD:R_0603_1608Metric" (uuid "11")
  (segment (start 1 2)(end 1 3)(width 0.4)(layer "F.Cu")(net "SIG")(uuid "22")))'''
 
 
+class FirstBoardLabels(unittest.TestCase):
+    def setUp(self):
+        self.board = sexpr.parse('''(kicad_pcb
+          (footprint "A" (uuid "new") (at 20 30 90) (layer "F.Cu")
+            (property "Reference" "R1" (uuid "field") (at 0 -1 90) (layer "F.SilkS")
+             (effects (font (size 1 1)))))
+          (footprint "B" (uuid "other") (pad "1" smd rect (uuid "pad"))))''')
+        self.issue = dict(type='silk_over_copper', severity='warning', items=[dict(uuid='field'), dict(uuid='pad')])
+        self.report = dict(warnings=1, font_diagnostics=[], violations=[self.issue])
+        self.new = [dict(uuid='new'), dict(uuid='other')]
+
+    def test_correct_cardinal_offset_and_only_field_change(self):
+        before = deepcopy(self.board)
+        data, changes, issues = transfer._legend_alternative(self.board, self.new, self.report)
+        self.assertEqual(issues, [self.issue])
+        self.assertEqual(changes, ['R1 at (21, 30) mm'])
+        self.assertEqual(before, self.board)
+        sexpr.one(sexpr.one(before[1], 'property'), 'at')[2] = '1'
+        self.assertEqual(sexpr.parse(data.decode()), before)
+
+    def test_existing_locked_hidden_custom_ambiguous_and_excluded(self):
+        def check():
+            self.assertIsNone(transfer._legend_alternative(self.board, self.new, self.report))
+        for row in (['hide','yes'], ['locked','yes']):
+            field = sexpr.one(self.board[1], 'property')
+            field.append(row)
+            check()
+            field.pop()
+        self.board.append(['group'])
+        check()
+        self.board.pop()
+        self.new.pop()
+        check()
+        self.new.append(dict(uuid='other'))
+        self.issue['excluded'] = True
+        check()
+        self.issue['excluded'] = False
+        self.issue['items'].append(dict(uuid='another'))
+        check()
+        self.issue['items'].pop()
+        font = sexpr.one(sexpr.one(sexpr.one(self.board[1], 'property'), 'effects'), 'font')
+        font.append(['face', '"custom"'])
+        check()
+
+    def test_only_targeted_warnings_can_disappear(self):
+        first = dict(tool_sha256='A', shipped_libraries_sha256={'symbol': 'x'},
+                     candidate=dict(normalized=dict(self.report, opens=7)))
+        fixed = dict(tool_sha256='A', shipped_libraries_sha256={'symbol': 'x', 'footprint':'y'},
+                     source=dict(normalized=dict(self.report, warnings=0, violations=[], opens=7)))
+        self.assertTrue(transfer._legend_improved(first, fixed, [self.issue]))
+        fixed['source']['normalized']['opens'] = 6
+        self.assertFalse(transfer._legend_improved(first, fixed, [self.issue]))
+        fixed['source']['normalized']['opens'] = 7
+        for key, val in [('tool_sha256', 'B'), ('shipped_libraries_sha256', {'symbol':'changed'})]:
+            with self.assertRaisesRegex(ValueError, 'source checks changed'):
+                transfer._legend_improved(first, {**fixed, key: val}, [self.issue])
+
+
 class Transfer(unittest.TestCase):
     def test_all_distances_remeasured_from_actual_pad_coordinates(self):
         pads = {'IC1': {'1': [0, 0], '2': [100, 101]},
