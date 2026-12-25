@@ -1366,7 +1366,7 @@ def _read_export(project, source, root, job, cli, capture, link, *, lookup=None,
 
 def _saved_question(text):
     """One local lookup, no edit verb or fuzzy choice between two package pins."""
-    if type(text) is str and 0 < len(text) <= 140 and text.isascii() and text.isprintable():
+    if type(text) is str and 0 < len(text) <= 140 and text.replace('Ω','').isascii() and text.isprintable():
         query = ' '.join(text.upper().split()).removesuffix('?')
         if query in ('CHECK PARTS BEFORE ORDERING', 'CHECK ORDER FIELDS', 'COMPARE BOM FIELDS'):
             return 'orders'
@@ -1379,11 +1379,15 @@ def _saved_question(text):
             return ('crystal', found[1], None)
         terminal = ref + r'(?:[.:]| PIN #?)([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
         if re.match(r'(?:WHAT IS THE )?GAIN\b',query):
-            num = r'([0-9]{1,10}(?:\.[0-9]{1,4})?)'
+            from fractions import Fraction
+            # The live pane folds case. Kilo is unambiguous here, but "m"
+            # cannot safely distinguish milli from mega after that handoff.
+            num = r'([0-9]{1,10}(?:\.[0-9]{1,4})?) ?(K?)'
             pattern = (rf'(?:WHAT IS THE )?GAIN (?:FROM )?{terminal} TO {terminal} RETURN {terminal} '
-                       rf'AT {num} HZ SOURCE {num} OHMS? LOAD {num} OHMS?')
+                       rf'AT {num}HZ SOURCE {num}(?:OHMS?|Ω) LOAD {num}(?:OHMS?|Ω)')
             if found := re.fullmatch(pattern,query):
-                return ('gain',*(found.group(i,i+1) for i in (1,3,5)),*map(float,found.groups()[6:]))
+                values = (float(Fraction(found[i])*(1000 if found[i+1] else 1)) for i in (7,9,11))
+                return ('gain',*(found.group(i,i+1) for i in (1,3,5)),*values)
             raise ValueError('Specify pins, frequency and both resistances. Try “Gain J1.1 to J2.1 return J1.2 at 1500 Hz source 50 ohm load 100000 ohm”.')
         if found := (re.fullmatch(rf"WHAT SETS {ref}(?:'S)? (?:OUTPUT )?VOLTAGE",query)
                      or re.fullmatch(rf"HOW IS {ref}(?:'S)? (?:OUTPUT )?VOLTAGE SET",query)

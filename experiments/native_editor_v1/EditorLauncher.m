@@ -550,9 +550,9 @@ static BOOL IsRegularDesignFile(NSURL *url)
 {
     NSAlert *form = [NSAlert new];
     form.messageText = @"Check loaded gain";
-    form.informativeText = @"One saved sheet with resistors, capacitors and single-row connectors. Use pins from the signal list. Other external connections stay open.";
+    form.informativeText = @"One sheet with ideal resistors, capacitors, inductors and single-row connectors. Use pins from the signal list. Other ports stay open.";
     NSArray *labels = @[@"Input pin", @"Output pin", @"Shared return", @"Frequency (Hz)", @"Source series (Ω)", @"Load to return (Ω)"];
-    NSArray *examples = @[@"J1.1", @"J2.1", @"J1.2", @"1500", @"50", @"100000"];
+    NSArray *examples = @[@"J1.1", @"J2.1", @"J1.2", @"1.5 kHz", @"50", @"100 kΩ"];
     NSView *body = [[NSView alloc] initWithFrame:NSMakeRect(0,0,420,174)];
     NSMutableArray<NSTextField *> *entries = [NSMutableArray array];
     for (NSInteger i = 0; i < 6; ++i) {
@@ -576,8 +576,15 @@ static BOOL IsRegularDesignFile(NSURL *url)
     for (NSInteger i = 0; i < 6; ++i)
         draft[i] = [entries[i].stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (action != NSAlertFirstButtonReturn) return nil;
-    return [NSString stringWithFormat:@"Gain %@ to %@ return %@ at %@ Hz source %@ ohm load %@ ohm",
-            draft[0],draft[1],draft[2],draft[3],draft[4],draft[5]];
+    // Bare numbers use the field labels. Leave explicit units intact for
+    // the shared question parser, including units it needs to refuse.
+    NSString *(^quantity)(NSString *, NSString *) = ^NSString *(NSString *value, NSString *unit) {
+        if ([value rangeOfString:@"^[0-9]+(\\.[0-9]+)?$" options:NSRegularExpressionSearch].location != NSNotFound)
+            return [NSString stringWithFormat:@"%@ %@",value,unit];
+        return value;
+    };
+    return [NSString stringWithFormat:@"Gain %@ to %@ return %@ at %@ source %@ load %@",
+            draft[0],draft[1],draft[2],quantity(draft[3],@"Hz"),quantity(draft[4],@"ohm"),quantity(draft[5],@"ohm")];
 }
 
 - (BOOL)showSheetMap:(NSURL *)project

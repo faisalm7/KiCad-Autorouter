@@ -1235,10 +1235,10 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
             summary = 'No gain estimate. ' + str(error)
             details = ''
         else:
-            summary = '\n'.join([*groups[0]['rows'], 'Ideal R/C only. Other ports open. See Details for assumptions.'])
+            summary = '\n'.join([*groups[0]['rows'], 'Ideal parts only. Other ports open. See findings for assumptions.'])
             details = '\n\n'.join('\n'.join([group['title'],*group['rows']]) for group in groups)
         details = '\n\n'.join(filter(None,(details, finding['details'],
-                  'Open schematic only. PCB, fitted parts and operating limits were not checked.')))
+                  'Open schematic only. Confirm operating limits, fitted parts and the PCB separately.')))
         if len(details.encode()) > 24000:
             raise ValueError('Open the Electrical Rules Checker for the full report. Too many findings for the pane.')
         return dict(summary=summary+'\n'+finding['summary'],details=details)

@@ -6,6 +6,44 @@ from experiments.native_editor_v1 import component_review as review
 
 
 class ComponentReview(unittest.TestCase):
+    def test_loaded_resonance_can_magnify_voltage_without_creating_power(self):
+        from math import pi
+        for value in ('1 mH','1000uH','1000µH','1000μH','0.001H','1000000nH'):
+            self.assertEqual(float(review._henries(value)),0.001)
+        for value in ('1m','100','4R7','1MH','L1','0 H','1.2 mH 1A','10 uF','1e3 mH'):
+            self.assertIsNone(review._henries(value))
+        network = [('out','ret','C',100e-9),('src','out','L',0.001)]
+        for load in (10,10000):
+            for hz in (1591.5,15915,159150):
+                jw = 2j*pi*hz
+                z = 1/(1/load+jw*100e-9)
+                value = review._ac_ratio(network,'src','out','ret',10,load,hz)
+                self.assertAlmostEqual(value,z/(10+jw*0.001+z))
+                self.assertLessEqual(abs(value)**2/load,1/40)
+                if hz == 15915 and load == 10000:
+                    self.assertGreater(abs(value),9)
+        with self.assertRaises(ValueError):
+            review._ac_ratio([('out','src','X',0.001)],'src','out','ret',10,10000,15915)
+        # Parallel resonance can destroy significant digits during assembly.
+        # The residual of the rounded matrix alone missed this (0.422 vs 0.668).
+        for load in (1e9,100):
+            with self.assertRaisesRegex(ValueError,'Uncertain numerical result'):
+                review._ac_ratio([('a','b','L',5e-14),('b','a','C',0.506605918211689)],
+                                 'a','b','common',0.2,load,1e6)
+
+    def test_inductor_requires_positive_units_and_an_ordinary_passive_symbol(self):
+        parts = {'L7':('Device:L','1mH','x'), 'C3':('Device:C','100nF','y')}
+        pins = {'L7':{'1':('a',),'2':('b',)},'C3':{'1':('b',),'2':('c',)}}
+        index = dict(nets={'a':[], 'b':[], 'c':[]}, components=parts,complete_drawing=True)
+        def answer():
+            return review.passive_response(index,parts,pins,lambda _: {'1':('','passive'),'2':('','passive')},
+                                           ('L7','1'),('C3','1'),('C3','2'),15915,10,10000)
+        self.assertIn('without power gain',str(answer()[0]))
+        for part in [('Device:L','1m','x'),('Device:FerriteBead','1mH','x'),('Device:L_Coupled','1mH','x')]:
+            parts['L7'] = part
+            with self.assertRaises(ValueError):
+                answer()
+
     def test_loaded_response_does_not_assume_a_low_pass_or_named_ground(self):
         from math import pi
         edges = [('sense','source','C',330e-9),('sense','ret','R',6800)]

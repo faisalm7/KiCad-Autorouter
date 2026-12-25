@@ -163,6 +163,17 @@ def _ohms(text):
 
 
 
+def _henries(text):
+    """Require the H suffix. No body codes or inferred units from a part number."""
+    if not isinstance(text,str) or len(text)>24:
+        return None
+    match = re.fullmatch(r'([0-9]{1,9}(?:\.[0-9]{1,9})?) ?([pnuµμm]?)H',text)
+    if not match:
+        return None
+    divisor = {'p':10**12,'n':10**9,'u':10**6,'µ':10**6,'μ':10**6,'m':1000,'':1}
+    return Fraction(match[1]) / divisor[match[2]] or None
+
+
 def _ac_ratio(edges, drive, output, common, source, load, hz):
     """One-volt Thevenin drive, resistive load. Nodes are opaque exported net identities."""
     import math
@@ -172,17 +183,32 @@ def _ac_ratio(edges, drive, output, common, source, load, hz):
         raise ValueError('Use a connected passive circuit with at most 16 nets.')
     index = {node:i for i,node in enumerate(nodes)}
     matrix = [[0j]*(size+1) for _ in nodes]
+    # Keep the uncancelled admittance scale. Near parallel resonance the
+    # assembled row can lose most significant digits before pivoting.
+    stamps = [0.0]*size
     for a,b,kind,value in edges + [(drive,common,'R',source),(output,common,'R',load)]:
-        y = 1/value if kind == 'R' else 2j * pi * hz * value
+        if kind == 'R':
+            y = 1/value
+        elif kind == 'C':
+            y = 2j * pi * hz * value
+        elif kind == 'L':
+            y = 1/(2j * pi * hz * value)
+        else:
+            raise ValueError('Unsupported impedance.')
         for here,other in ((a,b),(b,a)):
             if here != common:
                 row = matrix[index[here]]
+                stamps[index[here]] += abs(y)*(1 if other == common else 2)
                 row[index[here]] += y
                 if other != common:
                     row[index[other]] -= y
     matrix[index[drive]][-1] = 1/source
     original = [row[:] for row in matrix]
-    scale = max(sum(map(abs,row[:-1])) for row in matrix)
+    # The passive matrix is symmetric. Solve a unit injection at the output
+    # alongside the main RHS to estimate sensitivity to each row's roundoff.
+    for i,row in enumerate(matrix):
+        row.insert(size, 1.0 if i == index[output] else 0.0)
+    scale = max(stamps)
     failure = 'Uncertain numerical result. Check for floating nodes or extreme values and use a circuit simulator.'
     for col in range(size):
         pivot = max(range(col,size),key=lambda i:abs(matrix[i][col]))
@@ -200,7 +226,15 @@ def _ac_ratio(edges, drive, output, common, source, load, hz):
         if not math.isfinite(abs(residual)) or abs(residual)*source > 1e-8:
             raise ValueError(failure)
     result = volts[index[output]]
-    if not 1e-8 <= abs(result) <= 1+1e-8:
+    sensitivity = sum(abs(row[size])*stamp for row,stamp in zip(matrix,stamps))
+    noise = 128*math.ulp(1.0)*sensitivity*max(map(abs,volts))
+    if not math.isfinite(noise) or noise > 1e-5*abs(result):
+        raise ValueError(failure)
+    # A resonant circuit can magnify voltage. A passive load still cannot
+    # receive more real power than the Thevenin source makes available.
+    if (not 1e-8 <= abs(result) or not math.isfinite(abs(result))
+            or (abs(result)>1+1e-8 and not any(k=='L' for _,_,k,_ in edges))
+            or abs(result) > sqrt(load/(4*source))*(1+1e-8)):
         raise ValueError(failure)
     return result
 
@@ -231,16 +265,18 @@ def passive_response(index, parts, pins, roles, drive, output, common, hz, sourc
             raise ValueError('Check fitted parts and passive pin assignments on '+ascii(ref)[:30]+'.')
         if re.fullmatch(r'Connector_Generic:Conn_01x[0-9]{2}',library):
             continue
-        if library not in ('Device:R','Device:C') or set(verified) != {'1','2'}:
-            raise ValueError(f'{ref} is outside this estimate. Use ideal R, C and single-row connector symbols only.')
+        if library not in ('Device:R','Device:C','Device:L') or set(verified) != {'1','2'}:
+            raise ValueError(f'{ref} is outside this estimate. Use ideal R, L, C and single-row connector symbols only.')
         kind = library[-1]
-        amount = _ohms(text) if kind == 'R' else picofarads(text)
+        amount = {'R': _ohms, 'L': _henries, 'C': picofarads}[kind](text)
         if not amount:
+            if kind == 'L':
+                raise ValueError(f'Check {ref}. Include a positive inductance and units such as 4.7 µH.')
             raise ValueError(f'Check {ref}. Use a positive nominal resistance or a capacitance with units.')
         a,b = (pins[ref][p][0] for p in ('1','2'))
         if a == b:
             raise ValueError(f'Both ends of {ref} share a net. Review the connection.')
-        edges.append((a,b,kind,float(amount) * (1 if kind=='R' else 1e-12)))
+        edges.append((a,b,kind,float(amount) * (1e-12 if kind=='C' else 1)))
         values.append(f'{ref} {text}')
     # No dangling islands, connector-only nets or signal path through the return alone.
     reached = {start}
@@ -249,16 +285,18 @@ def passive_response(index, parts, pins, roles, drive, output, common, hz, sourc
             if {a,b} & reached:
                 reached.update({a,b} - {zero})
     if reached != set(index['nets']) - {zero}:
-        raise ValueError('Check the signal path. Every non-return net must connect through R or C to the input.')
+        raise ValueError('Check the signal path. Every non-return net must connect through R, L or C to the input.')
     def group(title,note,rows):
         return dict(title=title,note=note,rows=rows,joined=False)
     def sample(f):
         ratio = _ac_ratio(edges,start,stop,zero,source,load,f)
         return (f'{f:.10g} Hz   ·   {abs(ratio):.4g} V/V   ·   {20*math.log10(abs(ratio)):+.2f} dB'
                 f'   ·   {math.degrees(cmath.phase(ratio)):+.1f}°')
+    caution = (['Ideal inductors. Resonance can raise voltage without power gain. Check losses and ratings.']
+               if any(kind == 'L' for _,_,kind,_ in edges) else [])
     return [group(f"Loaded gain at {hz:.10g} Hz", 'Nominal AC',
                   [sample(hz), f"Drive {'.'.join(drive)} through {source:.10g} Ω   ·   Load {'.'.join(output)} with {load:.10g} Ω",
-                   f"Both use {'.'.join(common)} as return. Gain is relative to the unloaded source voltage."]),
+                   f"Both use {'.'.join(common)} as return. Gain is relative to the unloaded source voltage.", *caution]),
             group('One decade either side','Same load',[sample(hz/10),sample(hz*10)]),
             group('Ideal parts only','Saved values',
                   [', '.join(values[i:i+4]) for i in range(0,len(values),4)] +

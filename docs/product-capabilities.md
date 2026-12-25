@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Resonant circuits · development only
+
+Try “Gain J7.1 to J8.1 return J7.2 at 15.915 kHz source 8 ohms load 10 kΩ” on a resolved single sheet. [Calculation checks](../evidence/native-resonance-001.json) cover ideal uncoupled Device:L in addition to R and C. Use explicit values such as 1mH. Enter megaohms in ohms because the conversation normalizes letter case. The result is a voltage ratio at three frequencies. Check losses, saturation and ratings separately. The installed reference below still covers R and C only.
+
 ## Operating limits and routing sections · source checks
 
 The [next worker](../evidence/native-scenario-and-sections-001.json) marks a gain estimate outside a recognized drawing’s stated source or load range. Other notes still need review. For a route that stops at a separate resistor, select one net and ask “Is this trace length within 1 mm of U1_DP_MCU?” Use the actual peer name and your own limit. Copperpath lists the two endpoints and copper by layer when the tracks span layers. The comparison ends at the pads. Branches, timing and the rest of the signal chain need their own review.

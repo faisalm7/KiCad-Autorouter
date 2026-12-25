@@ -1647,9 +1647,10 @@ class ControlledAssistantJob(unittest.TestCase):
                 return inspect(*args)
             local.side_effect = loaded
             q = 'Check sheet gain from j7.1 to j8.1 return j7.2 at 1500 hz source 220 ohms load 8200 ohms'
-            _, response = self.step('inspect',q,stock_cli=Path('/test/cli'),snapshot=live)
-            self.assertEqual(response['metrics']['request_count'],0)
-            self.assertNotIn('decision',response)
+            for phrasing in (q,q.replace('1500 hz','1.5khz').replace('8200 ohms','8.2kΩ')):
+                _, response = self.step('inspect',phrasing,stock_cli=Path('/test/cli'),snapshot=live)
+                self.assertEqual(response['metrics']['request_count'],0)
+                self.assertNotIn('decision',response)
             verified_reads = local.call_count
             for invalid in (q+' then edit',q.replace('ohms','mohms'),q.split(' load')[0],
                             'Check sheet IC72.setting 5V then apply','Check sheet IC72.setting 2mV',

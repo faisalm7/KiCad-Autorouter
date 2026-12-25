@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Inductor estimates](evidence/native-resonance-001.json) require an explicit inductance unit, ordinary passive symbol and a resolved sheet. Distinguish voltage magnification from power gain. Refuse unstable numerical results. Keep the prior RC, loading and metadata checks. Spot frequencies cannot locate a peak or qualify ratings.
+
 [Measurement boundaries](evidence/native-scenario-and-sections-001.json) · surface conflicting written loads before gain results. On the PCB, require an explicit peer when the far ends differ. Include enabled inner layers and keep timing, vertical distance and downstream circuitry separate.
 
 [AC estimate](evidence/native-passive-gain-001.json) · complete passive flat drawing with matched symbol and pin declarations, three distinct nets, explicit source and load. No gain with unresolved ERC findings or exclusions. Keep ignored checks visible. Revisions require the preceding question and the same live revision. No package-free PCB or edit authority.

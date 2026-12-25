@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+[NYU RLC laboratory notes](https://physics.nyu.edu/~physlab/GenPhysI_PhysII/Intro_experimental_physicsII_write_ups/RLC-Circuit-04-20-2018.pdf#page=3) describe voltage magnification in a series resonant circuit. The loaded network here has different boundary conditions and an independent series-parallel calculation. Local KiCad Device:L symbol from the pinned validation edition used only in the owned exercise. No library file added to Git.
+
 [ngspice small-signal AC](https://nmg.gitlab.io/ngspice-manual/analysesandoutputcontrol_batchmode/analyses/ac_small-signalacanalysis.html) and [shared library interface](https://ngspice.sourceforge.io/shared.html). Used the existing local KiCad library 45.2 as a comparison for explicitly controlled ideal R/C inputs. No source or models imported. The application uses its own bounded nodal calculation.
 
 [Raspberry Pi, Hardware design with RP2040](https://datasheets.raspberrypi.com/rp2040/hardware-design-with-rp2040.pdf#page=11) §2.3, Table 1. ABM8-272-T3, 12 MHz, specified 10 pF load. The guide assumes 3 pF effective stray on its example. Do not transfer this assumption to other boards. [Abracon drawing](https://abracon.com/datasheets/ABM8-272-T3.pdf) and [LCSC C20625731](https://www.lcsc.com/product-detail/Crystals_Abracon-LLC-ABM8-272-T3_C20625731.html) confirm the ordering identity, not a fitted component.

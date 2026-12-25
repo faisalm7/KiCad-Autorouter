@@ -21,7 +21,11 @@ class RootSignals(unittest.TestCase):
         ask = review._saved_question
         q = 'What is the gain from J7.1 to J8.1 return J7.2 at 1500 Hz source 220 ohms load 8200 ohms?'
         self.assertEqual(ask(q), ('gain', ('J7','1'), ('J8','1'), ('J7','2'), 1500,220,8200))
-        for invalid in (q.replace(' return J7.2',''), q.replace('220 ohms','0.22 kOhm'),
+        compact = 'gain j7.1 to j8.1 return j7.2 at 1.5kHz source 0.22 kOhm load 8.2kΩ'
+        self.assertEqual(ask(compact),ask(q))
+        self.assertEqual(ask(compact.replace('8.2kΩ','4700Ω'))[-1],4700)
+        for invalid in (q.replace(' return J7.2',''), q.replace('220 ohms','0.22 mOhm'),
+                        compact.replace('kΩ','MΩ'),compact.replace('kΩ','k'),compact.replace('kHz','mHz'),
                         q.replace('Hz','MHz'), q.replace('8200','-1'), q+' apply', 'Gain J7.1 to J8.1'):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 ask(invalid)

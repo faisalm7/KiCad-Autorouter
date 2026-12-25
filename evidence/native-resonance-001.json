@@ -1,0 +1,61 @@
+{
+  "boundary": "Development, solver and controlled integration only. New installation, native schematic export, independent ngspice RLC check and desktop still pending admission. No cloud use, model, edits or hardware claims.",
+  "conditions": "Input through 2 \u03a9 to tap. 1 nF tap to shared return. 1 mH tap to output. 100 nF output to return. All ideal and uncoupled.",
+  "controls": "Require exact passive symbol, unit H or specified SI prefix, no override, matching pins, full sheet and electrical review. Retain the RC bound. For ideal L allow voltage magnification subject to available source power. Kilo formatting permitted, ambiguous milli/mega refused. Controlled inspection produced zero model requests and no edit decision.",
+  "fix": "The extreme 0.05 pH parallel to 506605.918211689 \u00b5F control at 1 MHz, source 0.2 \u03a9 and 1 G\u03a9 load exposed cancellation in admittance summation. Retained refusal using absolute pre-summation row scales plus an output sensitivity screen, including 100 \u03a9 termination. A numerical screen is not a formal error bound.",
+  "input": {
+    "library": "d8cd2847723eef0397104b8647872c80147795358312230604a502750f87023d",
+    "sources": {
+      "Resonator.kicad_pro": "4f360fcb13066db6c029abb47c03d0a54f35e3e747e636eb5c03241c6cf8b96d",
+      "Resonator.kicad_sch": "c435baeb83404bf390ed7238dcd1c9d3082d37a69691b1c082a487426a6dd7cd"
+    }
+  },
+  "negative": {
+    "b": "8.97116984934049426608101625850440368432630E-10",
+    "before": 0.42213690157170597,
+    "oracle": "0.6677782441135192791771039597698336161822929425865443352711"
+  },
+  "prior": "Reused nine previous ngspice RC samples through updated solver. No new simulation in this control.",
+  "prior_max_delta": 2.220446049250313e-16,
+  "question": "Loaded transfer across the output capacitor. 8 ohm Thevenin source at input and one of two resistive loads. First reference uses independent complex series and parallel impedances.",
+  "reference": "For each angular frequency w, Zout = 1/(1/load+jwCout), Zseries = jwL+Zout, Ztap=1/(jwCtap+1/Zseries), H = Ztap/(Ztap+2+8) times Zout/Zseries. Compared complex voltage ratio, not only magnitude.",
+  "samples": [
+    {
+      "absolute_complex_delta": 3.460458113571301e-16,
+      "hz": 1591.5,
+      "load_ohm": 10000,
+      "magnitude": 1.0090179276050688
+    },
+    {
+      "absolute_complex_delta": 7.466249840604178e-15,
+      "hz": 15915,
+      "load_ohm": 10000,
+      "magnitude": 9.090770471688774
+    },
+    {
+      "absolute_complex_delta": 1.6940658945086007e-21,
+      "hz": 159150,
+      "load_ohm": 10000,
+      "magnitude": 0.010101637673715521
+    },
+    {
+      "absolute_complex_delta": 2.7336071744532853e-16,
+      "hz": 1591.5,
+      "load_ohm": 100,
+      "magnitude": 0.9127946408250884
+    },
+    {
+      "absolute_complex_delta": 1.249000902703301e-16,
+      "hz": 15915,
+      "load_ohm": 100,
+      "magnitude": 0.9054545824429905
+    },
+    {
+      "absolute_complex_delta": 3.469446951953614e-18,
+      "hz": 159150,
+      "load_ohm": 100,
+      "magnitude": 0.010050396407683123
+    }
+  ],
+  "setup": "First fixture metadata read used an incorrect location for the retained hash manifest. Corrected only that lookup. Existing source and new exercise pins match."
+}

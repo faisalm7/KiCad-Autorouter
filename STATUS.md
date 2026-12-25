@@ -1,5 +1,7 @@
 # Current state
 
+[Loaded resonance](evidence/native-resonance-001.json) · source and controlled inspection. The solver accepts ideal inductance, and the gain question accepts kHz and kΩ. Six closed-form comparisons and nine earlier RC reference points agree. An extreme parallel-resonance failure is preserved. The numerical screen now refuses it. Native and installed RLC evidence remains open.
+
 [Operating notes and signal sections](evidence/native-scenario-and-sections-001.json) · source checks passed. The inspected gain example uses external values outside both written limits. Both paths now say so. ProbeLab’s U1 to R2 and R3 sections differ by 4.458 mm in planar length. The application update and independent KiCad geometry check are pending.
 
 [Installed gain review](evidence/native-gain-installed-001.json) · verified the same two loads through the project chooser and open sheet. Native Undo restored the original capture after a stale refusal and recovery. The hypothetical source and loads differ from inherited notes. No requirement or hardware sign-off.
