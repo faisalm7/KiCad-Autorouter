@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## What changed on this net · worker verified
+
+**Net details** compares the current capture against the pinned saved PCB. It separates changes to existing straight segments or full-span vias from additions, removals, reassignment and lock changes. Reversing the endpoints of a straight track alone makes no difference. [Controlled before and after](../evidence/native-open-routing-001.json) used a prior candidate. This comparison is local. It does not compare pads, zone fills, board-wide integrity or connectivity.
+
 ## Recheck the written filter limits · worker verified
 
 Use **Check sheet** after changing a value. On the five-part divider the reader matches both terminals of each passive to the actual exported connector nets and compares the effective tolerances with the written operating notes. Reference numbers can change. [Two edits](../evidence/native-operating-review-001.json) passed ERC but missed independent limits. If one component can bring the circuit back into range, details suggest a value. Verify the real component and recheck after a manual edit. Additional components, nonstandard notes, conflicting pin information and unverified values cannot establish compliance. Editing the brief changes the comparison, without approving the new limits or the design.

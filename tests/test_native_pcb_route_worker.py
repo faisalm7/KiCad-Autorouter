@@ -85,6 +85,37 @@ def finding(n, kind='track_dangling', a=(1, 1)):
 
 
 class NativeRoutePolicy(unittest.TestCase):
+    def test_saved_comparison_distinguishes_geometry_assignment_and_lock(self):
+        header = ('(kicad_pcb (version 20260206) (layers (0 "F.Cu" signal) (4 "In1.Cu" power)'
+                  ' (6 "In2.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))')
+        def board(*rows):
+            return sexpr.parse(header + ''.join(rows) + ')')
+        via = (f'(via (at 2 0) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu")'
+               f'(net "/signal") (uuid "{uid(7)}"))')
+        first = line(2, (0,0), (2,0))
+        second = line(3, (2,0), (5,0))
+        reverse = line(2, (2,0), (0,0))
+        source = board(first, second, via)
+        def diff(*rows):
+            return '\n'.join(route._routing_changes(source, board(*rows), '/signal'))
+        self.assertNotIn('reshaped', diff(second, reverse, via))
+        self.assertIn('1 via reshaped or moved', diff(second, first, via.replace('0.3','0.4',1)))
+        self.assertIn('1 via removed', diff(second, first))
+        self.assertIn('1 segment reshaped or moved', diff(second, first.replace('F.Cu','B.Cu'), via))
+        self.assertIn('1 segment locked', diff(second, first.replace('(start','(locked yes) (start'), via))
+        self.assertIn('5.000 mm → 2.000 mm', diff(first, via))
+        self.assertIn('1 segment added', diff(first, second, line(4, (5,0), (5,6)), via))
+        assigned = diff(first, second.replace('/signal','alternate'), via)
+        self.assertIn('1 segment left this net', assigned)
+        self.assertNotIn('alternate', assigned)
+        self.assertNotIn('removed', assigned)
+        with self.assertRaises(ValueError):
+            diff(first, first)
+        with self.assertRaises(ValueError):
+            diff(first, via.replace('(via ', '(via blind '))
+        with self.assertRaises(ValueError):
+            diff(first, via.replace(uid(7),uid(3)))
+
     def test_sheet_instances_not_filenames_and_no_child_reads(self):
         sheet = '(kicad_sch'
         pcb = '(kicad_pcb'

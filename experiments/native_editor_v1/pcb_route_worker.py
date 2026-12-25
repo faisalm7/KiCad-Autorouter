@@ -436,10 +436,86 @@ def _net_sheet_links(tree, net):
     return links
 
 
-def _sheet_groups(tree, net, saved, root_name):
+def _trace_snapshot(tree, net):
+    """Map a single named net by object identity, without inferring electrical continuity."""
+    from . import pcb_multi_route as multi
+    if tree[:1] != ['kicad_pcb']:
+        raise ValueError('Missing PCB.')
+    codes = _net_codes(tree)
+    identities = Counter(sexpr.unquote(row[1]).lower() for row in _walk(tree)
+                         if len(row) == 2 and row[0] == 'uuid' and isinstance(row[1], str))
+    assigned, selected = {}, {}
+    for obj in tree[1:]:
+        if not isinstance(obj, list) or not obj or obj[0] not in ('segment', 'via', 'arc'):
+            continue
+        uid = pcb._value(obj, 'uuid').lower()
+        if not validation.UUID.fullmatch(uid) or not uuid.UUID(uid).int or identities[uid] != 1:
+            raise ValueError('Ambiguous routing identity.')
+        assigned[uid] = (_net_assignment(obj, codes)[0], obj[0])
+        if assigned[uid][0] == net:
+            selected[uid] = obj
+    if any(obj[0] == 'arc' for obj in selected.values()):
+        raise ValueError('Arc.')
+    if not selected:
+        return assigned, {}, identities
+    tracks = [row for row in selected.values() if row[0] == 'segment']
+    vias = [row for row in selected.values() if row[0] == 'via']
+    layers = (multi._verified_stack(tree, {'20241229','20260206'}) if sexpr.one(tree, 'layers')
+              else multi._retained_copper_stack(tree, tracks, vias))
+    geometry = {}
+    for uid, row in selected.items():
+        lock = sexpr.one(row, 'locked')
+        if lock not in (None, ['locked','yes'], ['locked','no']):
+            raise ValueError('Unknown lock state.')
+        if row[0] == 'via':
+            shape = multi._through_via(row)
+        else:
+            layer, a, b, width = multi._straight_track(row, layers)
+            shape = (layer, min(a,b), max(a,b), width)
+        geometry[uid] = (row[0], shape, lock == ['locked','yes'])
+    return assigned, geometry, identities
+
+
+def _routing_changes(saved, current, net):
+    """Distinguish additions and removals from reassignment, regardless of internal net numbering."""
+    from .component_review import length_pm
+    old, before, old_ids = _trace_snapshot(saved, net)
+    new, after, new_ids = _trace_snapshot(current, net)
+    events = Counter()
+    for uid in before.keys() | after.keys():
+        kind = (before.get(uid) or after[uid])[0]
+        if ((uid in old_ids and uid not in old) or (uid in new_ids and uid not in new)
+                or uid in old and uid in new and old[uid][1] != new[uid][1]):
+            raise ValueError('A routing identity changed object type.')
+        if uid not in before:
+            change = 'joined this net' if uid in old else 'added'
+        elif uid not in after:
+            change = 'left this net' if uid in new else 'removed'
+        else:
+            if before[uid][2] != after[uid][2]:
+                events[kind, 'locked' if after[uid][2] else 'unlocked'] += 1
+            if before[uid][1] == after[uid][1]:
+                continue
+            change = 'reshaped or moved'
+        events[kind, change] += 1
+    if not events:
+        return []
+    def lengths(items):
+        return sum(length_pm(*shape[1:3]) for kind, shape, _ in items.values() if kind == 'segment')
+    start, end = lengths(before), lengths(after)
+    notes = [f'{count} {kind}{"s" if count > 1 else ""} {change}' for (kind,change),count in sorted(events.items())]
+    result = ['Open vs saved · this net’s routing', *notes]
+    if start != end:
+        result.append(f'Drawn track length · {_span_mm(start)} → {_span_mm(end)}')
+    result.append('Compared straight track and through-via geometry and locks only. '
+                  'Pads, fills and connectivity need separate checks.')
+    return result
+
+
+def _sheet_groups(tree, net, saved, root_name, baseline):
     """Locate PCB references by instance. No child-file access or connectivity inference."""
     links = _net_sheet_links(tree, net)
-    if links != _net_sheet_links(sexpr.parse(saved[Path(root_name).with_suffix('.kicad_pcb').name].decode()), net):
+    if links != _net_sheet_links(baseline, net):
         return ['Sheet locations withheld. This net’s pad assignments or links differ from the saved PCB. '
                 'Compare the boards before using the schematic links.']
     root = sexpr.parse(saved[root_name].decode())
@@ -512,13 +588,22 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
     findings = []
     located = False
     linked = count == len(labels) <= 64 and not unnamed
+    baseline = None
+    if sheet_context:
+        # Read once for both comparisons. A stale document or cancelled job
+        # must never be treated as just an unavailable measurement.
+        saved, root_name = sheet_context()
+        try:
+            raw = saved[Path(root_name).with_suffix('.kicad_pcb').name]
+            baseline = sexpr.parse(raw.decode())
+            findings.extend(_routing_changes(baseline, tree, reading['net']))
+        except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError):
+            findings.append('Routing comparison unavailable. Inspect both revisions in KiCad.')
     if (sheet_context and linked
             and any(any(len(row) == 2 and isinstance(row[1], str) and row[1].count('/') > 1
                         for row in sexpr.children(fp, 'path')) for fp, _, _ in pads)):
-        # Freshness failures must propagate. Only optional link parsing may fall back.
-        saved, root_name = sheet_context()
         try:
-            rows = _sheet_groups(tree, reading['net'], saved, root_name)
+            rows = _sheet_groups(tree, reading['net'], saved, root_name, baseline)
             linked = located = len(rows) > 1
             findings.extend(rows)
         except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError):

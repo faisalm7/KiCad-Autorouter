@@ -1,5 +1,7 @@
 # Current state
 
+**Open vs saved.** [Net details](evidence/native-open-routing-001.json) attributed 19 added segments and 28.989 mm to one net of an existing 43-segment candidate. Controlled captured PCB, no new routing or installed walkthrough.
+
 **Catching electrical drift.** [The controlled checks](evidence/native-operating-review-001.json) caught a 100 nF substitution below the pole target and an independently tightened current limit despite zero active ERC findings. Restoring 56 nF reproduced the previously checked bytes. No preferred single-part change met the tighter limit. No automatic edits.
 
 **From requirements to an editable sheet.** [A new 3.3 V task](evidence/native-filter-start-001.json) passed two KiCad netlists and 32 independent circuit corners. The launcher's controlled exchange reached a ready PCB handoff. Both modules and the launcher compiled. Installation still awaits safe close of the earlier session. The stock save gate now accepts the exact 6 mil new-sheet width and refuses changed routing settings.
