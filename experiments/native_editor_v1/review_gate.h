@@ -504,6 +504,10 @@ inline bool IsSheetCheck( const std::string& request )
     if( !SheetLoad( request ).resistance.empty() ) return true;
     if( !SheetPinQuery( request ).empty() || !SheetPinFollowup( request ).empty() ) return true;
     const auto phrase = LocalRequestPhrase( request );
+    if( phrase == "what should i check first on this schematic" || phrase == "why is power not driven"
+        || phrase == "why are the power pins undriven" || phrase == "check for wiring issues"
+        || phrase == "compare the schematic with the saved pcb" || phrase == "check the schematic against the pcb" )
+        return true;
     for( std::string_view command : { "run erc", "run the erc", "check erc", "check electrical rules",
                                       "run electrical rules", "run the electrical rules checker" } )
     {

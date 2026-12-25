@@ -169,6 +169,13 @@ int main()
     for( const char* text : { "Do not trace U1.13", "Trace U2 pin 3 and U1.2", "trace J1.1 then connect it",
                               "trace .4", "trace a.", "trace .", "trace R1", "trace U1.1 if powered", "trace U1.?2" } )
         assert( !IsSheetCheck( text ) );
+    for( const char* text : { "Why are the power pins undriven?", "Check for wiring issues",
+                              "Could you compare the schematic with the saved PCB?",
+                              "What should I check first on this schematic?" } )
+        assert( IsSheetCheck( text ) && SheetPinQuery( text ).empty() );
+    for( const char* text : { "Check for wiring issues and fix them", "Don't check for wiring issues",
+                              "Compare the schematic with the saved PCB then update it" } )
+        assert( !IsSheetCheck( text ) );
     for( const char* text : { "Check sheet", "Please run ERC on this sheet.", "Check my schematic for electrical issues",
                               "Could you please check this schematic for ERC errors?" } )
         assert( IsSheetCheck( text ) );

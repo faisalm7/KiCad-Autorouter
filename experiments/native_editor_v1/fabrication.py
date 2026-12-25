@@ -448,7 +448,7 @@ def ambiguous_power_names(erc):
             or any(r['type'] == 'multiple_net_names' for r in erc['sheets'][0]['violations']))
 
 
-def _connector_question(rails, physical):
+def _connector_question(rails, physical, *, contacts=None):
     """Identify a wiring question, never a source, from a verified component census."""
     if len(rails) != 2:
         return ''
@@ -468,11 +468,13 @@ def _connector_question(rails, physical):
         entries[net] = candidates[0]
     if len({ref for ref, _ in entries.values()}) != 1 or len(set(entries.values())) != len(entries):
         return ''
+    if contacts is not None:
+        contacts.extend(entries.values())
     locations = ' and '.join(f'{ref} pin {pin} ({net})' for net, (ref, pin) in entries.items())
     return f'Does external power connect through {locations}? Verify both against the wiring diagram.'
 
 
-def _rail_inventory(targets, parts, physical, global_power):
+def _rail_inventory(targets, parts, physical, global_power, *, contacts=None):
     if not targets or any(p['number'] != '1' or p['lib_id'] not in global_power
                           or p['lib_id'] != 'power:' + p['value'] for p in targets):
         return '', ''
@@ -491,7 +493,7 @@ def _rail_inventory(targets, parts, physical, global_power):
         if len(pins) > 16 or len(members) > 512:
             return '', 'The complete power-net pin list exceeds this view. Inspect these nets in KiCad.'
         lines.append(f'{net} — {members}. No physical pin on this net is declared a power output.')
-    question = _connector_question(rails, physical)
+    question = _connector_question(rails, physical, contacts=contacts)
     lines.append('A passive connector pin alone cannot identify the external supply. '
                  'Verify the intended supply and return against the system wiring.')
     return question, '\n'.join(lines)

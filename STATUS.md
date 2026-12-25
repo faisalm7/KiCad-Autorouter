@@ -1,5 +1,7 @@
 # Current state
 
+[Check sheet](evidence/native-wiring-guide-001.json) picked J1.1 and U2.1 at the IMU split, and J1.1 and J1.3 to check the sensor cable. Both editor modules compiled. The worker checked every target against KiCad, with the on-screen test still pending.
+
 [Continuous wire contacts](evidence/native-wire-contacts-001.json) now trace both earlier refusals. All 73 pins agree with the stored exports. Search J1.1 on the IMU for the +5VL and +5V conflict. The temperature sensor shows SIG with no pad claim for its unnamed project instance. All electrical findings remain. Worker only.
 
 [Saved drawing and PCB comparison](evidence/native-map-pad-links-001.json) found 49 matching pins across 15 groups. Controlled variants exposed an incorrect join and split, renamed net, missing pad and broken symbol link. Worker and offscreen native view checked. Installed review pending.

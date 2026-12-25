@@ -72,6 +72,23 @@ def export_erc():
 
 
 class WorkerTests(unittest.TestCase):
+    def test_wiring_conflict_requires_a_real_change_of_peer(self):
+        def node(net, kind='passive'):
+            return dict(pads={'1':dict(net=net,type=kind)})
+        parts = dict(C1=node('A'), U4=node('A','power_in'), J2=node('B'))
+        old = {'C1.1':'P','U4.1':'P','J2.1':'P'}
+        pair, prompt = worker._wiring_conflict(parts,old)
+        self.assertEqual(set(pair), {('J2','1'),('U4','1')})
+        self.assertIn('only on the saved PCB',prompt)
+        for unsafe in [{},dict(old,extra='P'),dict(old,**{'J2.1':'Q'}),dict(old,**{'J2.1':''})]:
+            self.assertFalse(worker._wiring_conflict(parts,unsafe))
+        parts['J2'] = node('A')
+        split = dict(old,**{'J2.1':'Q'})
+        _, prompt = worker._wiring_conflict(parts,split)
+        self.assertIn('only on the open sheet',prompt)
+        parts['J2']['pads']['1']['marked_open'] = True
+        self.assertFalse(worker._wiring_conflict(parts,split))
+
     def test_navigation_only_for_complete_checked_answers(self):
         def row(net, role):
             return dict(net=net, type=role, function='x'*40)
@@ -334,6 +351,8 @@ class WorkerTests(unittest.TestCase):
         result = inspect()
         self.assertIn('1 warning', result['summary'])
         self.assertIn('Example inherited finding', result['summary'])
+        self.assertIn('No saved PCB', result['summary'])
+        self.assertNotIn('locations', result)
         self.assertIn('single_global_label', result['details'])
         report['sheets'][0]['uuid_path'] = '/' + '1' * 36
         with self.assertRaises(ValueError):

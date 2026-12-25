@@ -906,6 +906,36 @@ def _connector_pin_scope(board_bytes, parts, pair):
         return {}
 
 
+def _wiring_conflict(parts, saved):
+    """Find one pair which would split or join, never infer the intended connection."""
+    if not saved:
+        return ()
+    terminals = {(ref, number): pad for ref, part in parts.items() for number, pad in part['pads'].items()}
+    if (len(terminals) != len(saved) or any(f'{r}.{n}' not in saved for r,n in terminals)
+            or any(p.get('marked_open') for p in terminals.values())):
+        return ()
+    # Retain one representative per group on each side. A peer must
+    # differ on the other side. Prefer explicit power inputs as witnesses.
+    old, new, candidates = {}, {}, []
+    for key in sorted(terminals, key=lambda k: (terminals[k]['type'] != 'power_in', k)):
+        ref, number = key
+        previous, current = saved[f'{ref}.{number}'], terminals[key]['net']
+        if not previous or not current:
+            return ()
+        for index, common, other, where in ((old,previous,current,'saved PCB'),
+                                            (new,current,previous,'open sheet')):
+            name, first = index.setdefault(common, (other, key))
+            if name != other:
+                pair = (key, first) if previous != current else (first, key)
+                score = sum(terminals[k]['type'] == 'power_in' for k in pair)
+                candidates.append((-score, pair, where))
+    if not candidates:
+        return ()
+    _, pair, where = min(candidates)
+    left, right = (f'{ref}.{number}' for ref,number in pair)
+    return pair, f'Compare {left} and {right}. They share a net only on the {where}.'
+
+
 def _compare_pins(pair, parts, ambiguous, physical, saved, has_board):
     """Compare only membership. Resistive or other indirect paths are not shared nets."""
     left, right = pair
@@ -1016,10 +1046,15 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                 links = component_review.package_connections(ref, part, libraries[physical[ref]['key']])
                 answer = (answer[0], '\n\n'.join(filter(None, (answer[1], links))))
     index, segments, saved_values = {}, [], {}
-    saved_nets = {} if pair else None
+    overview = terminals is not None and not (focus or pair or load or drivers or ambiguous)
+    saved_nets = {} if pair or overview else None
     headline, comparison, differs = _saved_pad_review(
         board_bytes, parts, footprint_index=index, segments=segments, saved_values=saved_values,
         assignment_notes=None if ambiguous else assignment_notes, saved_nets=saved_nets)
+    if overview and differs and (example := _wiring_conflict(parts, saved_nets)):
+        contacts, prompt = example
+        terminals.extend(contacts)
+        answer = (prompt, '')
     if pair:
         if not ambiguous and not load and not saved_nets and headline == 'Saved PCB comparison unavailable.':
             saved_nets = _connector_pin_scope(board_bytes, parts, pair)
@@ -1084,7 +1119,8 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
             answer = _supply_answer(focus, parts, kinds, targets, terminals=terminals)
         if targets is None:
             targets = fabrication._power_pin_targets(erc, counts, sheet.name, captured, read_only_sheet=True)
-        question, inventory = fabrication._rail_inventory(targets, parts, physical, power)
+        contacts = []
+        question, inventory = fabrication._rail_inventory(targets, parts, physical, power, contacts=contacts)
     except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
         return '', unsupported, board, answer
     if not inventory:
@@ -1093,6 +1129,8 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
     if question and not markers and not counts['warning'] and (board_bytes is None or index) and not differs:
         title, mapping = component_review.connector_wiring(closure[0][sheet.name], parts, physical, set(names), question)
         if mapping:
+            if overview:
+                terminals.extend(sorted(contacts))
             inventory = mapping + '\n\n' + inventory
             question = title
     summary = 'KiCad found no declared power output for ' + ', '.join(names) + '.'
@@ -1186,9 +1224,11 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     counts, finding = describe_erc(erc)
     assignment_notes, sections = [], []
     setting = _setting_query(focus)
-    terminals = [] if locate and focus and not (pair or setting or load) else None
+    terminals = [] if locate and not (pair or setting or load) else None
     advice, inventory, (board, comparison), (pin, peers) = _sheet_connections(
         sheet, captured, netlist, erc, counts, board_bytes, None if setting else focus, assignment_notes, sections, pair, load, drivers, terminals)
+    if board_bytes is None and not (focus or pair or load or drivers):
+        board = 'No saved PCB in this check. Pad assignments were not compared.'
     if not advice:
         active = [row for row in erc['sheets'][0]['violations']
                   if not row.get('excluded') and row['severity'] != 'exclusion']

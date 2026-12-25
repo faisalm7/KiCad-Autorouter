@@ -1,0 +1,35 @@
+{
+  "limits": "Assignment groups only. No electrical repair authorized or inferred. All findings and disabled checks retained. Worker times exclude screen interactions and user review.",
+  "navigation": "Both editor modules compiled. Offscreen controls only. No new installation or observed focus jump. Recheck current identity across the menu, rejection and cancellation on the desktop.",
+  "provenance": "Checked the original file, snapshot, native inputs and result digests. Each symbol and pin ID resolved once. Read the netlists and saved pads separately. Replaying with the wrong export directory withheld locations. Using the exact native path reproduced both answers.",
+  "results": [
+    {
+      "contacts": [
+        "J1.1",
+        "U2.1"
+      ],
+      "mode": "imu",
+      "receipt": "37e69726f947b04089c75dcf50c53057d74bc736115693064db0d4eb7947dab1",
+      "seconds": 2.6083,
+      "summary": [
+        "Compare J1.1 and U2.1. They share a net only on the saved PCB.",
+        "3 errors \u00b7 1 warning \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+      ]
+    },
+    {
+      "contacts": [
+        "J1.1",
+        "J1.3"
+      ],
+      "mode": "temp",
+      "receipt": "7e5508e44dc7ae3d2bd85949b1105b9dc0ba8ffa039391b18517845a296059ac",
+      "seconds": 1.9459,
+      "summary": [
+        "2 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+        "KiCad found no declared power output for GND, VDD. Does the cable supply J1.1 (VDD) and return through J1.3 (GND)? J1.2 connects to DQ. Check the pin map in Details."
+      ]
+    }
+  ],
+  "review": "A missing board is now explicit. Setting queries cannot inherit overview contact targets. Pure renames, incomplete comparisons and no-connect markers produce no wiring pair. 94 targeted tests plus local dispatch and pane controls. Empty-board controls repeated after guidance change.",
+  "scope": "Check sheet with the current application worker and controlled editor envelope. Real pinned KiCad 10.0.8 ERC and netlist. Unchanged development inputs, zero model calls, no design edits."
+}

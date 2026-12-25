@@ -4985,16 +4985,21 @@ private:
                 const auto first = std::string( SHEET_CHECK ).size() + 1;
                 m_lastLoad = m_sheetQuestion.substr( first, split - first );
             }
-            if( !m_lastPart.empty() || !m_lastLoad.empty() )
+            // A general check can locate a verified pair without making either
+            // part the implicit subject of a later command.
+            const bool overview = m_sheetQuestion == SHEET_CHECK;
+            const bool show = m_focusPin && ( overview || !m_lastPart.empty() ) && review.contains( "locations" );
+            if( show || !m_lastPart.empty() || !m_lastLoad.empty() )
                 m_lastSheet = dispatched.at( "identity" );
             unsigned actions = 0;
-            if( m_focusPin && !m_lastPart.empty() && review.contains( "locations" ) )
+            if( show )
             {
                 m_peerLocations = SheetPinLocations( review );
                 m_peerReceipts.emplace_back( std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), hash );
                 actions = m_peerLocations.size() == 1 ? CONVERSATION_VIEW::LOCATE_PIN : CONVERSATION_VIEW::CHOOSE_PIN;
             }
             const auto title = m_sheetQuestion.ends_with( ".supplies" ) ? wxS( "Power inputs · open sheet" )
+                    : actions && overview ? wxS( "Check these pins · open sheet" )
                     : actions ? wxS( "Pin connections · open sheet" ) : wxS( "Electrical check · open sheet" );
             m_thread->Reply( m_turn, title, wxString::FromUTF8( review.at( "summary" ).get<std::string>() ),
                              wxString::FromUTF8( review.at( "details" ).get<std::string>() ), actions );

@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Where to look first · native worker and compiled pane
+
+Ask “Check for wiring issues” or press **Check sheet**. For a verified change in pin grouping, [Copperpath names two pins](../evidence/native-wiring-guide-001.json) and says which version joins them. Use **Show a pin** to inspect either end. A matching simple sensor connection can instead point to the supply and return contacts. Confirm the external wiring separately. No power source is declared. Canvas focus still needs installed verification.
+
 ## Compare schematic pins with saved pads
 
 [Explicit junctions and labels along continuous wires](../evidence/native-wire-contacts-001.json) are included. A crossing label or ambiguous branch stops the trace and shows the position.
