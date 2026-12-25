@@ -1,0 +1,47 @@
+{
+  "checks": [
+    "Independent KiCad 10.0.8 BOM export reproduced all 13 supplier matches, exact footprints, nominal values and the three annotations.",
+    "Verified follow-up C106 pin 1 on GND and 336 other exported contacts. Held a changed-sheet digest and a request to alter C123.",
+    "Earlier regulator export replay showed no comparable repeated codes. No approval implied."
+  ],
+  "followup_seconds": 1.3605640419991687,
+  "independent": {
+    "bom": "9a1f0c590474a5ffe559c2d288b29cf03730a0fe1ca855c22a9f9cc0c70eb10d",
+    "parts": 13,
+    "process": "ec2cd560ecc95e41fcc233ffe82183fac8bfd3640b5399bc38c61d97948e4e11",
+    "rows": 419
+  },
+  "interpretation": "Code fields disagree in form. MFR is ambiguous. Verify package, voltage rating, DC bias and actual procurement choice with the designer. External catalog review recorded separately. No confirmed fitted part or layout fault.",
+  "limits": "Actual bundled Python and signed CLI with controlled launcher signature and process inputs. Cocoa accessory exercised with these replies offscreen. No current desktop or user timing. First rendering driver mistook Done for Check parts. Corrected by matching the button. Independent reader needed the verified font configuration, a fresh admission directory and correct CSV output name. One BOM export.",
+  "plan": "d25d0f2acd0029939e69f990701dcc076d342351f413a1b6611bc373be77c0c0",
+  "query_seconds": 1.7148550420024549,
+  "results": [
+    {
+      "checks": [
+        "Check MFR against the part number. MFR may mean manufacturer."
+      ],
+      "joined": false,
+      "note": "13 parts \u00b7 10u \u00b7 Capacitor_SMD:C_0603_1608Metric\nCheck MFR against the part number. MFR may mean manufacturer.",
+      "rows": [
+        "C106 \u00b7 /Power/Regulators/ \u00b7 MFR GRM21BR61H106KE43L",
+        "C122 \u00b7 /CAN/ \u00b7 MFR GRM21BR61H106KE43L",
+        "C123 \u00b7 /Power/Regulators/ \u00b7 MPN CL10A106MA8NRNC",
+        "10 others omit these fields."
+      ],
+      "title": "LCSC \u00b7 C96446"
+    },
+    {
+      "joined": false,
+      "note": "Saved values, footprints and part fields",
+      "rows": [
+        "362 of 427 exported references share an order code.",
+        "No repeated code for 27 references.",
+        "Unverified fields or identity \u00b7 D1, D22, D23, D24, J7, LED1, R139, R14, R149, R17, R246, R5 and 18 more",
+        "DNP or excluded from BOM \u00b7 H10, H11, H12, H14, J10, J12, R193, R194",
+        "Compare the supplier, package and ratings with the intended part before ordering."
+      ],
+      "title": "Scope of this check"
+    }
+  ],
+  "source": "BenchPod digital, previously studied 14-sheet development case. Saved schematic only. No AI, edit, purchase or upload."
+}

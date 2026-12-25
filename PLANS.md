@@ -14,7 +14,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 4. Verify [one four-layer via](evidence/native-four-layer-via-001.json) in the installed editor, including hidden inner copper, rejection, edit invalidation, rollback and Undo/Redo. Preserve the completed worker and delivery checks.
 5. Check [BenchPod digital](evidence/native-benchpod-001.json) in the installed chooser. Keep the confirmed 36 pad assignments separate from full board eligibility. Verify [the address view](evidence/native-sense-bus-001.json) before entering a test current. Verify [direct pin search](evidence/native-hierarchy-part-001.json) and both follow-ups. Verify [selected pad sheets](evidence/native-pad-pages-001.json) and the CM5 ownership holds in the installed PCB snapshot.
 6. Verify [the two-hole bridge](evidence/native-stack-bridge-001.json) in the installed four-layer editor. Check hidden layers, approval, cancellation, rollback and Undo/Redo.
-7. Find conflicting part assignments across schematic sheets. Require the same scoped supplier or maker identity and incompatible saved fields. Show the exact parts and provenance. Keep variants and uncertain matches separate.
+7. Verify [Check parts](evidence/native-parts-consistency-001.json) in the installed chooser. Follow C106.1 to GND and return to the search without changing the project.
+8. Advance supply diagnosis across interfaces. Require actual driver and return evidence and unresolved cases. Avoid inferring power from labels or treating ERC markers as sources.
 
 ### Retained editor acceptance checks
 

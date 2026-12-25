@@ -1,5 +1,7 @@
 # Current state
 
+[Check parts](evidence/native-parts-consistency-001.json) identified inconsistent secondary fields under C96446 across the CAN and regulator sheets. Independent BOM verified 13 assignments. No substitutions. Compiled launcher and controlled Cocoa.
+
 [Four-layer bridge](evidence/native-stack-bridge-001.json) moved both drills 1 mm to clear protected inner tracks. One open to zero. Independent routing and output readback matched five drills and twenty lands. Compiled pane and controlled worker. Installed interaction pending.
 
 [Selected pad to saved sheets](evidence/native-pad-pages-001.json) traced both U2.2 lands to J2.2 and five other terminals. The CM5 ownership refusal retained four ambiguous pads and four missing numbers. Compiled editors and worker. Installation awaits the open IMU session.

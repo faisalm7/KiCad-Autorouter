@@ -19,12 +19,15 @@ def uid(n):
 class RootSignals(unittest.TestCase):
     def test_cross_sheet_question_is_one_exact_read_only_request(self):
         ask = review._saved_question
+        for text in ('Check parts before ordering', 'Compare BOM fields', 'check order fields'):
+            self.assertEqual(ask(text), 'orders')
         self.assertEqual(ask('Show IC7'), (('IC7',None),))
         self.assertEqual(ask('Where does J3 pin A1 go?'), (('J3','A1'),))
         self.assertEqual(ask('what connects to ic7.12?'), (('IC7','12'),))
         for text in ('Is IC7.12 connected to J3.A1?', 'Are IC7 pin 12 and J3:A1 on the same net?'):
             self.assertEqual(ask(text), (('IC7','12'),('J3','A1')))
-        for text in ('Connect J3.4 to U1.3','What connects to R1 and remove R3?',
+        for text in ('Check parts before ordering and buy them', 'Do not compare BOM fields',
+                     'Connect J3.4 to U1.3','What connects to R1 and remove R3?',
                      'Do not show R3','Is R1.1 connected to R1.1?', 'Show R1\n','U2.3 or R1.4',None):
             with self.assertRaises(ValueError):
                 ask(text)

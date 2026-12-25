@@ -432,7 +432,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
         }
     }
     NSAlert *wait = [NSAlert new];
-    wait.messageText = lookup ? @"Looking up the connections in KiCad" : sensing ? @"Checking sense pins and shunt values" :
+    wait.messageText = lookup ? @"Reading parts and connections in KiCad" : sensing ? @"Checking sense pins and shunt values" :
         load ? @"Rechecking the path and limits" : @"Tracing sheet signals";
     wait.informativeText = (sensing || lookup) ? @"Reading the saved hierarchy locally. No changes will be made." :
         trace ? @"Following wires in the linked child sheets on this Mac. No changes will be made." :
@@ -544,7 +544,9 @@ static BOOL IsRegularDesignFile(NSURL *url)
         map.messageText = [@"Sheet signals · " stringByAppendingString:project.lastPathComponent.stringByDeletingPathExtension];
         BOOL sensing = detail[@"sensing"] != nil;
         BOOL lookup = detail[@"lookup"] != nil;
-        map.informativeText = lookup ? [NSString stringWithFormat:
+        map.informativeText = [detail[@"order_review"] isEqual:@YES] ?
+            @"Repeated LCSC or manufacturer and part codes on saved sheets. Verify the BOM and datasheets before ordering. No online lookup." :
+            lookup ? [NSString stringWithFormat:
             @"Results for “%@”\nSaved KiCad netlist only. Assembly, PCB wiring, electrical behavior and unsaved changes are unchecked.",
             detail[@"question"]] :
             sensing ? [NSString stringWithFormat:
@@ -600,6 +602,11 @@ static BOOL IsRegularDesignFile(NSURL *url)
                                                     : @"Trace monitors…"];
             sense.toolTip = @"Read all linked local sheets for INA226 and INA238 current monitors.";
         }
+        NSButton *orders = nil;
+        if (!detail && !flat) {
+            orders = [map addButtonWithTitle:@"Check parts"];
+            orders.toolTip = @"Compare repeated order codes on the saved schematic sheets.";
+        }
         NSDictionary *converter = review[@"converter"];
         if (converter) [map addButtonWithTitle:detail ? @"Adjust voltages…" :
             [NSString stringWithFormat:@"Estimate %@ output…", converter[@"ref"]]];
@@ -615,8 +622,10 @@ static BOOL IsRegularDesignFile(NSURL *url)
             detail = nil;
             continue;
         }
-        if ((lookup || (!detail && !flat && self.traceIndex == NSNotFound)) && action == NSAlertFirstButtonReturn) {
-            query = [search.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        BOOL compareParts = orders && action == NSAlertFirstButtonReturn + (NSInteger)[map.buttons indexOfObjectIdenticalTo:orders];
+        if (compareParts || ((lookup || (!detail && !flat && self.traceIndex == NSNotFound)) && action == NSAlertFirstButtonReturn)) {
+            query = compareParts ? @"Check parts before ordering" :
+                [search.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
             detail = [self readSheetMap:project trace:nil load:@{@"identity":root[@"snapshot"],
                 @"previous":senseSource, @"question":query}];
             if (detail) senseSource = detail[@"lookup"];

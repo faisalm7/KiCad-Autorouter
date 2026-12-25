@@ -1354,6 +1354,8 @@ def _saved_question(text):
     """One local lookup, no edit verb or fuzzy choice between two package pins."""
     if type(text) is str and 0 < len(text) <= 140 and text.isascii() and text.isprintable():
         query = ' '.join(text.upper().split()).removesuffix('?')
+        if query in ('CHECK PARTS BEFORE ORDERING', 'CHECK ORDER FIELDS', 'COMPARE BOM FIELDS'):
+            return 'orders'
         ref = r'([A-Z]{1,6}[0-9]{1,6})'
         terminal = ref + r'(?:[.:]| PIN #?)([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
         pair = re.fullmatch(rf'(?:IS {terminal} (?:DIRECTLY )?CONNECTED TO {terminal}|'
@@ -1465,6 +1467,10 @@ def check_hierarchy(project, result, request, job, cli, *, part=False):
 
     def read(staged, report):
         parts, functions = {}, {}
+        if part and question == 'orders':
+            records = {}
+            index = sl._index(staged, report, closure, order_records=records)
+            return sl.parts_review(index,records)
         index = sl._index(staged, report, closure, export_parts=parts, export_pins=functions)
         pins = defaultdict(dict)
         for net,ends in index['nets'].items():
@@ -1488,6 +1494,8 @@ def check_hierarchy(project, result, request, job, cli, *, part=False):
     groups = checked['source']['observation']
     if part:
         result.update(groups=groups, lookup=fingerprint, question=request['question'])
+        if question == 'orders':
+            result['order_review'] = True
         return
     count = sum(g['estimated'] for g in groups)
     result.update(groups=groups, sensing=fingerprint, estimated=count, calculated=count > 0)

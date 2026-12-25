@@ -326,7 +326,123 @@ def _schematic_part(comp, symbol, project, paths, instance, ref):
         return None
 
 
-def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contacts=None, export_pins=None, export_stamps=None, export_parts=None):
+def _part_fields(node, *, exported):
+    """Read a bounded set of literal fields. MFR alone has no standard part-number meaning."""
+    aliases = {'lcsc':'LCSC', 'lcsc part':'LCSC', 'lcsc part #':'LCSC',
+               'mpn':'MPN', 'manufacturer part number':'MPN', 'manufacturer_part_number':'MPN',
+               'mfr. part #':'MPN', 'manufacturer':'Maker', 'manufacturer_name':'Maker',
+               'mfr':'MFR', 'jlc_dnf':'JLC_DNF'}
+    rows = sx.children(sx.one(node, 'fields', []) if exported else node, 'field' if exported else 'property')
+    data = {}
+    seen = set()
+    for row in rows:
+        key = single(row,'name') if exported else sx.unquote(row[1])
+        name = aliases.get(key.strip().casefold())
+        if not name:
+            continue
+        if key != key.strip() or key.casefold() in seen or (exported and len(row) not in (2,3)):
+            raise ValueError(UNAVAILABLE)
+        seen.add(key.casefold())
+        if exported and len(row) == 2:
+            continue
+        value = sx.unquote(row[2])
+        if not value:
+            continue
+        if (not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_./ +,#()&-]{0,79}', value)
+                or value != value.strip() or data.setdefault(name, value) != value
+                or name == 'LCSC' and not re.fullmatch(r'C[1-9][0-9]{0,11}',value)):
+            raise ValueError(UNAVAILABLE)
+    return data
+
+
+def _verified_order(comp, symbol):
+    try:
+        fields = _part_fields(comp, exported=True)
+        if (fields == _part_fields(symbol, exported=False)
+                and hierarchy.flat._properties(symbol)['Footprint'] == single(comp,'footprint')):
+            return fields
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError):
+        pass
+    return None
+
+
+def parts_review(index, records):
+    """Cross-check purchasing identities within the saved design. No catalog or cross-vendor inference."""
+    identities = defaultdict(list)
+    held, skipped, unkeyed = [], [], []
+    compared = set()
+    for ref, part in sorted(index['assembly'].items()):
+        if part and {'dnp','exclude_from_bom'}.intersection(part['flags']):
+            skipped.append(ref)
+            continue
+        fields = records.get(ref)
+        if (not part or ref not in index['components'] or fields is None or 'JLC_DNF' in fields
+                or not all(0 < len(x) <= 128 and x.isprintable() and '${' not in x
+                           for x in (part['package'],part['value'],index['components'][ref]['sheet']))):
+            held.append(ref)
+            continue
+        if 'LCSC' in fields:
+            identities['supplier','LCSC',fields['LCSC']].append(ref)
+        if 'Maker' in fields and 'MPN' in fields:
+            identities['manufacturer',fields['Maker'],fields['MPN']].append(ref)
+        elif 'LCSC' not in fields:
+            unkeyed.append(ref)
+
+    issues = []
+    for key, refs in sorted(identities.items()):
+        if len(refs) < 2:
+            continue
+        compared.update(refs)
+        def values(ref):
+            part, fields = index['assembly'][ref], records[ref]
+            return dict(Value=part['value'], Footprint=part['package'], **fields)
+        rows = {ref:values(ref) for ref in refs}
+        def choices(*names):
+            return {entry[k] for entry in rows.values() for k in names if k in entry}
+        changed = [k for k in ('Value','Footprint','Maker','MPN') if len(choices(k))>1]
+        ambiguous = bool(choices('MFR')) and len(choices('MPN','MFR'))>1
+        if not changed and not ambiguous:
+            continue
+        labels = changed.copy()
+        if ambiguous:
+            labels.extend(k for k in ('MPN','MFR') if k not in labels)
+        lines = []
+        for ref, entry in rows.items():
+            fact = ' · '.join(f'{k} {entry[k]}' for k in labels if k in entry)
+            if fact:
+                lines.append(f"{ref} · {index['components'][ref]['sheet']} · {fact}")
+        warnings = []
+        if changed:
+            warnings.append('Different saved fields · ' + ', '.join(changed))
+        if ambiguous:
+            warnings.append('Check MFR against the part number. MFR may mean manufacturer.')
+        if len(lines) > 30:
+            lines = [*lines[:30],f'{len(lines)-30} more entries. Review the full BOM in KiCad.']
+        elif len(lines) < len(refs):
+            lines.append(f'{len(refs)-len(lines)} others omit these fields.')
+        common = [rows[refs[0]][k] for k in ('Value','Footprint') if k not in changed]
+        heading = ' · '.join([f'{len(refs)} parts', *common])
+        issues.append(dict(title=' · '.join(key[1:]), note='\n'.join([heading, *warnings]),
+                           checks=warnings, rows=lines, joined=False))
+    if len(issues)>24:
+        raise ValueError('Over 24 groups need review. Export the full BOM in KiCad to compare the assignments.')
+    def listed(terms):
+        return ', '.join(terms[:12]) + (f' and {len(terms)-12} more' if len(terms)>12 else '')
+    limits = [f'{len(compared)} of {len(index["assembly"])} exported references share an order code.']
+    singletons = len(index['assembly']) - len(compared) - len(held) - len(skipped) - len(unkeyed)
+    if singletons:
+        limits.append(f'No repeated code for {singletons} references.')
+    for label, terms in [('Unverified fields or identity',held), ('DNP or excluded from BOM',skipped),
+                         ('No scoped order code',unkeyed)]:
+        if terms:
+            limits.append(label + ' · ' + listed(terms))
+    limits.append('Compare the supplier, package and ratings with the intended part before ordering.')
+    issues.append(dict(title='Scope of this check', note='Saved values, footprints and part fields',
+                       rows=limits, joined=False))
+    return issues
+
+
+def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contacts=None, export_pins=None, export_stamps=None, export_parts=None, order_records=None):
     """Follow one-unit symbols by sheet instance and UUID, never by label alone."""
     trees, instances, paths, root_id, project = closure
     doc = sx.parse(raw.decode())
@@ -379,6 +495,8 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
         if observed and single(link, 'names') == name:
             if export_parts is not None:
                 export_parts[ref] = (single(symbol, 'lib_id'), observed[1], stamp)
+            if order_records is not None:
+                order_records[ref] = _verified_order(comp, symbol)
             observations[ref] = observed
             kinds[ref] = single(symbol, 'lib_id')
             if single(symbol, 'lib_id') == 'Device:C' or re.match(r'Capacitors?\b', observed[0], re.I):

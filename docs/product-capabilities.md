@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Check repeated order codes · compiled launcher
+
+In a closed hierarchy choose **Map sheet signals → Check parts**. Follow a flagged component with “Where does C106 pin 1 go?” and **Look up again**. The [BenchPod example](../evidence/native-parts-consistency-001.json) flags two MFR annotations for review alongside an MPN. MFR may instead name a manufacturer. See the [independent catalog check](../SOURCE_LEDGER.md#benchpod-order-review).
+
+Checks literal values, footprints and saved order fields under the same LCSC code or manufacturer and MPN. A difference may reflect notation alone. Only verified single-unit entries with matching source and netlist fields participate. Excludes DNP and BOM exclusions. Partial coverage, other variants, substitutions, ratings, PCB fit and actual assembly require review. No live parts lookup or ordering.
+
 ## Locate a PCB pad across sheets · compiled pane and worker
 
 In **Inspect copper snapshot**, select a numbered pad and ask “Which sheet is this pad on?” The local answer uses the schematic saved at opening. Expand Details for the paths, filenames and terminal groups. [Regulator and CM5 checks](../evidence/native-pad-pages-001.json) cover multiple lands per pin, unresolved ownership and changed context. Reopen after saving changes. This checks assignments only. Run DRC separately for physical connectivity.

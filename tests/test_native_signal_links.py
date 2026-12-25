@@ -19,6 +19,52 @@ def footprint(n, net, shared=''):
 
 
 class SignalLinks(unittest.TestCase):
+    def test_order_identity_uses_exact_export_and_source_with_no_alias_conflict(self):
+        comp = '(comp(footprint "Lib:P")(fields(field(name "LCSC")"C300")(field(name "MPN")"A-3")))'
+        sym = '(symbol(property "Footprint" "Lib:P")(property "LCSC" "C300")(property "MPN" "A-3"))'
+        def compare(c=comp, s=sym):
+            return links._verified_order(sx.parse(c),sx.parse(s))
+        self.assertEqual(compare(), {'LCSC':'C300','MPN':'A-3'})
+        for before, after in [('Lib:P','Lib:Q'), ('C300','C301'), ('MPN','MFR'), ('A-3','A-4')]:
+            self.assertIsNone(compare(comp.replace(before,after)))
+            self.assertIsNone(compare(s=sym.replace(before,after)))
+        self.assertIsNone(compare(s=sym[:-1]+'(property "LCSC Part" "C299"))'))
+        self.assertIsNone(compare(c=comp[:-2]+'(field(name "MPN")"A-3")))'))
+        for bad in ('A300','C0','C300/other','${LCSC}', '=C300', 'C300\u202e', 'C300 '):
+            self.assertIsNone(compare(comp.replace('C300',bad),sym.replace('C300',bad)))
+
+    def test_compare_only_populated_parts_within_their_own_order_namespace(self):
+        index = dict(components={f'R{i}':dict(sheet=f'/Cell {i}/') for i in range(1,6)},
+                     assembly={f'R{i}':dict(value=f'{i}k', package='Lib:A', flags=[]) for i in range(1,6)})
+        index['assembly']['R3']['flags'] = ['dnp']
+        index['assembly']['R2']['package'] = 'Lib:B'
+        records = {'R1':dict(LCSC='C7'),'R2':dict(LCSC='C7'),'R3':dict(LCSC='C7'),
+                   'R4':dict(Maker='LCSC',MPN='C7'),'R5':dict(LCSC='C7',JLC_DNF='1')}
+        group, scope = links.parts_review(index,records)
+        self.assertIn('Value, Footprint',group['note'])
+        self.assertIn('R2 · /Cell 2/',str(group))
+        self.assertEqual(len(group['rows']),2)
+        for ref in ('R3','R4','R5'):
+            self.assertNotIn(ref,str(group))
+        self.assertIn('R3',str(scope))
+        self.assertIn('R5',str(scope))
+        records['R1'] = dict(Maker='LCSC',MPN='C7')
+        group, _ = links.parts_review(index,records)
+        self.assertIn('R4',str(group))
+        records['R1'] = dict(Maker='Other',MPN='C7')
+        self.assertEqual(len(links.parts_review(index,records)),1)
+
+    def test_ambiguous_mfr_is_a_question_not_a_substitution(self):
+        index = dict(components={'C1':dict(sheet='/'),'C2':dict(sheet='/Power/')},
+                     assembly={ref:dict(value='10u',package='Lib:P',flags=[]) for ref in ('C1','C2')})
+        codes = {'C1':dict(LCSC='C9',MFR='Acme'),'C2':dict(LCSC='C9',MPN='B4')}
+        note, _ = links.parts_review(index,codes)
+        self.assertIn('may mean manufacturer',note['note'])
+        self.assertIn('MFR Acme',str(note))
+        self.assertNotIn('MPN Acme',str(note))
+        del index['components']['C1']
+        self.assertEqual(len(links.parts_review(index,codes)),1)
+
     def test_drawing_contacts_require_three_identical_pin_sets(self):
         sheet = ('(kicad_sch (lib_symbols (symbol "Demo:Probe" (symbol "Probe_1_1" '
                  '(pin input line (name "sense") (number "3"))))) (symbol (lib_id "Demo:Probe") '
