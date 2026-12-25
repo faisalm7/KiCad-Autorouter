@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Place and route inside a taper · worker checked
+
+A first layout and the combined route worker can follow straight sloping Edge.Cuts and polygonal openings. The board dimensions still describe the bounding rectangle. Copperpath checks package envelopes against the actual perimeter, then track widths and clearance against every edge. Curved edges remain outside this operation. [FanIn exercise and two remaining warnings](../evidence/native-taper-001.json)
+
 ## Carry a saved value to the PCB · compiled and worker checked
 
 Select a pad and compare it with the saved sheet. **Review PCB value** can now offer a single front fabrication marking for an unpolarized Device:C with a stock 0603 assignment. Both passive pins must match. Use a positive literal with a p, n or u prefix, optionally followed by F. A longer marking, a specified part number, active ERC findings or unverified sheet notes leave the capacitor read-only. For Copperpath’s filter brief, both resistor and capacitor review check the written operating limits and the rest of the PCB against the sheet. This copies a value you already chose. Confirm the physical part, voltage and tolerance independently. [Worker delivery and controls](../evidence/native-passive-sync-001.json)

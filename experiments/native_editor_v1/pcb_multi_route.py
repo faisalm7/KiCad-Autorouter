@@ -92,6 +92,12 @@ class Obstacle:
     uid: str
     net: str
     ends: tuple = ()
+    slope: tuple = ()  # edge endpoints and centerline clearance, never copper exits
+
+    def blocks(self, a, b):
+        if self.slope:
+            return _too_close(a, b, *self.slope)
+        return route._touches_box(a, b, self.box)
 
 
 def _retained_copper_stack(board, tracks, vias):
@@ -291,7 +297,7 @@ def _keep_original_areas(saved, board):
 
 
 def _routing_outline(board, rules, layer='F.Cu'):
-    """One orthogonal perimeter and disjoint, strictly internal cutouts."""
+    """One straight-sided perimeter and disjoint, strictly internal cutouts."""
     boxes = _track_areas(board, layer)
     # Feed just the edge reader a view without the separately checked
     # rule areas. Geometry, candidate and native proof use the whole board.
@@ -301,10 +307,10 @@ def _routing_outline(board, rules, layer='F.Cu'):
         raise REFUSE('Auto-route needs one closed Edge.Cuts perimeter with up to 32 straight edges including cutouts. '
                      'Check for arcs, footprint edges or unsupported copper on the requested layer.')
     gap = netclass._millimetres_to_nm(rules['min_copper_edge_clearance'], allow_zero=True)
-    return replace(_orthogonal_outline(rows, gap), track_keepouts=boxes)
+    return replace(_straight_outline(rows, gap), track_keepouts=boxes)
 
 
-def _orthogonal_outline(rows, gap):
+def _straight_outline(rows, gap):
     """Shared board material for route clearance and footprint envelopes."""
     from . import footprint_placement as place
     if not rows or len(rows) > 32:
@@ -319,10 +325,8 @@ def _orthogonal_outline(rows, gap):
         a, b = place._point(row, 'start'), place._point(row, 'end')
         if row[0] == 'gr_rect':
             lines.extend(geo.edges(place._corners(route._box(a, b, 0))))
-        elif a[0] == b[0] or a[1] == b[1]:
-            lines.append((a, b))
         else:
-            raise REFUSE('This operation follows horizontal and vertical board edges only.')
+            lines.append((a, b))
     if len(lines) > 32:
         raise REFUSE('Use at most 32 perimeter and cutout edges together.')
     pending, rings = lines.copy(), []
@@ -378,9 +382,11 @@ def _geometry(board, project, ctx, *, outline=None):
     hole = netclass._millimetres_to_nm(rules['min_hole_clearance'], allow_zero=True)
     obstacles = [Obstacle(route._box(box[:2], box[2:], half), f'keepout:{i}', '')
                  for i, box in enumerate(outline.track_keepouts)]
-    if len(outline.outer) != 4 or outline.holes:
-        obstacles.extend(Obstacle(route._box(a, b, margin), f'edge:{i}', '')
-                         for i, (a, b) in enumerate(outline.edges))
+    # Bounds alone enforce a rectangle, but a four-sided taper still needs walls.
+    if len(outline.outer) != 4 or outline.holes or any(x != u and y != v for (x,y),(u,v) in outline.edges):
+        for i, (a, b) in enumerate(outline.edges):
+            slope = (a, b, margin) if a[0] != b[0] and a[1] != b[1] else ()
+            obstacles.append(Obstacle(route._box(a, b, margin), f'edge:{i}', '', slope=slope))
     for fp in sx.children(board, 'footprint'):
         for pad in sx.children(fp, 'pad'):
             uid = route.pcb._value(pad, 'uuid')
@@ -500,7 +506,7 @@ def _grid_path(source, target, obstacles, bounds, net, endpoints, width, budget,
             for a, q in (ob.ends, ob.ends[::-1]):
                 if a in (source, target):
                     exits.append((a[0], a[1], q[0] - a[0], q[1] - a[1]))
-        walls.append((ob.box, exits))
+        walls.append((ob, exits))
     xs, ys = sorted(xs), sorted(ys)
     if len(xs) * len(ys) > MAX_GRID:
         return None
@@ -514,8 +520,11 @@ def _grid_path(source, target, obstacles, bounds, net, endpoints, width, budget,
             bx, by = xs[end[0]], ys[end[1]]
             x_min, y_min = min(ax, bx), min(ay, by)
             x_max, y_max = max(ax, bx), max(ay, by)
-            for (left, top, right, bottom), exits in walls:
+            for wall, exits in walls:
+                left, top, right, bottom = wall.box
                 if x_max < left or y_max < top or x_min > right or y_min > bottom:
+                    continue
+                if wall.slope and not wall.blocks((ax, ay), (bx, by)):
                     continue
                 # A pad already connected to a track can leave on its other side.
                 # An edge in the outward half-plane may still be inside that
@@ -552,7 +561,8 @@ def _grid_path(source, target, obstacles, bounds, net, endpoints, width, budget,
             if interior is not None:
                 interior[:] = _compress(points[1:-1])
             path = _compress(reversed(points))
-            return route._bend_path(path, width, [box for box, _ in walls])
+            return route._bend_path(path, width, [ob.box for ob, _ in walls if not ob.slope],
+                                    sloped=[ob for ob, _ in walls if ob.slope])
         for nx, ny, side in ((x+1, y, 1), (x-1, y, 1), (x, y+1, 2), (x, y-1, 2)):
             if not 0 <= nx < len(xs) or not 0 <= ny < len(ys) or not clear((x, y), (nx, ny)):
                 continue
@@ -649,7 +659,7 @@ def _straighten_branches(geometry, ctx, solution, branches, budget, stop):
                     continue
 
                 def blocked(p, q, ob):
-                    if not route._touches_box(p, q, ob.box):
+                    if not ob.blocks(p, q):
                         return False
                     # Permit a perpendicular or outward exit from the very same shared pad.
                     if ob.net == net and ob.ends:
@@ -752,7 +762,7 @@ def _shorten_bridge(geometry, ctx, solution, budget, stop):
             break
         budget.check()
         budget.paths += 1
-        if any(ob.uid != pads[arm[0]] and route._touches_box(p, q, ob.box)
+        if any(ob.uid != pads[arm[0]] and ob.blocks(p, q)
                for arm in arms for p, q in zip(arm, arm[1:]) for ob in obstacles):
             continue
         legs = [(p, q) for arm in arms for p, q in zip(arm, arm[1:])]

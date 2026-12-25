@@ -1,4 +1,4 @@
-"""Read-only placement proposals for front footprints on an orthogonal KiCad PCB.
+"""Read-only placement proposals for front footprints on a straight-sided KiCad PCB.
 
 All coordinates, distances and calculations are in integer nanometres. A pose
 uses KiCad's footprint origin. The physical envelope encloses the entire closed,
@@ -373,8 +373,8 @@ def _keepout(row, *, routing=False):
 def _check_outline(edges, outline):
     if not edges:
         return  # The reviewed mechanics supplies the outline with a new board.
-    from .pcb_multi_route import _orthogonal_outline
-    material = _orthogonal_outline(edges, 0)
+    from .pcb_multi_route import _straight_outline
+    material = _straight_outline(edges, 0)
     actual = _bounds(material.outer)
     if actual != outline:
         x, y, x2, y2 = actual
@@ -390,8 +390,20 @@ def _on_material(material, box, gap):
     # The box is connected. Its centre must be on board material, and
     # no boundary can cut through or be wholly enclosed by the box.
     center = ((box[0]+box[2])//2, (box[1]+box[3])//2)
-    return (material.contains(center) and
-            all(_separated(box, route._box(a,b,0), gap) for a,b in material.edges))
+    if not material.contains(center):
+        return False
+    for a, b in material.edges:
+        if _separated(box, route._box(a, b, 0), gap):
+            continue
+        if a[0] == b[0] or a[1] == b[1]:
+            return False
+        # A sloped edge may clear the package even when its bounds overlap.
+        # A wholly enclosed cutout has no perimeter crossing, so test its ends too.
+        from .pcb_multi_route import _too_close
+        if (any(box[0] <= x <= box[2] and box[1] <= y <= box[3] for x, y in (a, b))
+                or any(_too_close(a, b, u, v, max(1, gap)) for u, v in geometry.edges(_corners(box)))):
+            return False
+    return True
 
 
 def _board_context(board, outline):
@@ -628,16 +640,37 @@ def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sa
 
     order = sorted(moving, key=lambda ref: (len(domains[ref]), ref))
     first = {ref: min(item.pose for item in choices) for ref, choices in domains.items()}
-    reach = {}
+    # A single part may have to span two fixed connectors. Independent
+    # pad bounds can unrealistically stretch that part across the board.
+    # Price all of its fixed-end nets together over its actual rigid poses.
+    anchors, coupled = defaultdict(list), []
     for members in nets:
+        moving_refs = {ref for ref, _ in members if ref in domains}
+        if not sampled and len(moving_refs) == 1:
+            anchors[next(iter(moving_refs))].append(members)
+        else:
+            coupled.append(members)
+    costs, minima = {}, {}
+    for ref, group in anchors.items():
+        charge(len(domains[ref]) * (1 + sum(map(len, group))))
+        table = {}
+        for choice in domains[ref]:
+            placed[ref] = choice
+            table[choice.pose] = _hpwl(placed, group)
+        del placed[ref]
+        costs[ref], minima[ref] = table, min(table.values())
+
+    reach = {}
+    for members in coupled:
         for ref, pin in members:
             if ref in domains:
                 charge(len(domains[ref]))
                 reach[ref, pin] = _bounds([choice.pads[pin] for choice in domains[ref]])
 
     def lower_key():
-        score = 0
-        for members in nets:
+        score = sum(table[placed[ref].pose] if ref in placed else minima[ref]
+                    for ref, table in costs.items())
+        for members in coupled:
             boxes = [placed[ref].pads[pin] * 2 if ref in placed else reach[ref, pin]
                      for ref, pin in members]
             for axis in (0, 1):

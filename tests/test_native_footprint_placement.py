@@ -269,6 +269,8 @@ class GroupSearchTests(unittest.TestCase):
                 options = [[self.row(x, y, rng.choice((0,90))) for x,y in
                             rng.sample(list(product(range(6),range(6))),rng.randint(2,5))] for ref in moving]
                 nets = [[('J','1'),('B','1'),('A','2')], [(ref,'1') for ref in moving]]
+                if case % 3 == 1:
+                    nets += [[('J','1'),('B','1')], [('B','2'),('J','2')], [('J','1'),('A','1')]]
                 if case % 3 == 0:
                     nets = []  # Only the canonical pose tuple breaks ties.
                 max_sq = rng.choice((9, 20, 100))

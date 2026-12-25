@@ -1417,7 +1417,7 @@ def _touches_box(a, b, box):
     return any(intersects(a, b, c, d) for c, d in zip(corners, corners[1:] + corners[:1]))
 
 
-def _bend_path(path, width, boxes):
+def _bend_path(path, width, boxes, *, sloped=()):
     """Clip right-angle dogleg corners to 45 degrees, within the same five-segment cap."""
     answer = [path[0]]
     for a, b, c in zip(path, path[1:], path[2:]):
@@ -1431,7 +1431,7 @@ def _bend_path(path, width, boxes):
                 break
             p = (b[0] + first[0] * cut // incoming, b[1] + first[1] * cut // incoming)
             q = (b[0] + last[0] * cut // outgoing, b[1] + last[1] * cut // outgoing)
-            if not any(_touches_box(p, q, box) for box in boxes):
+            if not any(_touches_box(p, q, box) for box in boxes) and not any(edge.blocks(p, q) for edge in sloped):
                 corner = [p, q]
                 break
         for point in corner:

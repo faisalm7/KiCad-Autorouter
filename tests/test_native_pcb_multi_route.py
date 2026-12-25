@@ -403,6 +403,38 @@ class CombinedRouteTest(unittest.TestCase):
             with self.assertRaisesRegex(batch.REFUSE, 'cutout'):
                 outline.verify([dict(start=(5_500_000, y), end=(8_000_000, y), width=200_000)])
 
+    def test_taper_and_diagonal_cutouts_use_actual_material(self):
+        from experiments.native_editor_v1 import footprint_placement as place
+        self.board.remove(sexpr.one(self.board, 'gr_rect'))
+        def ring(points):
+            for a, b in zip(points, points[1:] + points[:1]):
+                self.board.append(['gr_line', ['start', *map(str, a)], ['end', *map(str, b)], ['layer', '"Edge.Cuts"']])
+        ring([(0, 0), (12, 1.8), (12, 8), (0, 10)])
+        rules = self.project['board']['design_settings']['rules']
+        geometry = self.geometry()
+        self.assertEqual(sum(bool(o.slope) for o in geometry[3]), 2)
+        tracks, joins, *_ = batch._solve(geometry, self.ctx, lambda: True)
+        self.assertEqual(len(joins), 2)
+        material = batch._routing_outline(self.board, rules)
+        material.verify(tracks)
+        def box(x, y, u, v):
+            return tuple(round(s*1e6) for s in (x, y, u, v))
+        self.assertTrue(place._on_material(material, box(1, 1, 2, 1.4), 200000))
+        self.assertFalse(place._on_material(material, box(8, 1, 9, 2), 200000))
+        self.assertFalse(place._on_material(material, box(8, 1.4, 9, 2), 200000))
+        with self.assertRaisesRegex(batch.REFUSE, 'board edge'):
+            material.verify([dict(start=(1000000, 1600000), end=(9000000, 1600000), width=200000)])
+        ring([(5, 5), (6, 4), (7, 5), (6, 6)])
+        hole = batch._routing_outline(self.board, rules)
+        for size in [(4, 3, 8, 7), (4, 4.7, 6, 5.2), (5.8, 4.9, 6.2, 5.1)]:
+            self.assertFalse(place._on_material(hole, box(*size), 100000))
+        self.assertTrue(place._on_material(hole, box(5, 4, 5.2, 4.2), 100000))
+        with self.assertRaisesRegex(batch.REFUSE, 'cutout'):
+            hole.verify([dict(start=(4000000, 4900000), end=(8000000, 4900000), width=200000)])
+        ring([(7, 4), (6, 6.5), (8, 5)])
+        with self.assertRaisesRegex(batch.REFUSE, 'cross'):
+            batch._routing_outline(self.board, rules)
+
     def test_diagonal_corner_clearance_keeps_exact_nm_threshold(self):
         # The diagonal x+y=50 is 7.071... nm away from the end of this edge.
         args = ((0, 50), (50, 0), (20, 20), (20, 0))
