@@ -1061,16 +1061,38 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
     }
     if( wholeRouteRefusal.empty() && !backRequired.empty() )
     {
+        bool stacked = false;
         const auto split = std::find_if( backRequired.begin(), backRequired.end(),
-                [&]( const auto& key ){ return frontRequired.contains( key ); } );
+                [&]( const auto& key ){
+                    if( !frontRequired.contains( key ) ) return false;
+                    const auto idsForJoin = PlatedJoinPads( groups.at( key ), frontPads, backPads );
+                    if( idsForJoin[0].empty() ) return true;
+                    std::set<std::pair<int,int>> centers;
+                    for( const auto& uid : idsForJoin )
+                    {
+                        const auto* pad = dynamic_cast<PAD*>( board.GetCachedItemById( KIID( uid ) ) );
+                        if( !pad ) return true;
+                        const auto pt = pad->GetPosition();
+                        if( !centers.emplace( pt.x, pt.y ).second )
+                        {
+                            stacked = true;
+                            return true;
+                        }
+                    }
+                    for( const auto* track : board.Tracks() )
+                        if( track->GetNetname().ToStdString( wxConvUTF8 ) == key ) return true;
+                    return false;
+                } );
         if( split != backRequired.end() )
-            wholeRouteRefusal = RouteScopeNetName( *split ) + " needs a layer change. Review that connection in KiCad first.";
+            wholeRouteRefusal = RouteScopeNetName( *split ) + ( stacked
+                    ? " has stacked pads. Review the layer change manually in KiCad."
+                    : " needs a layer change. Review that connection in KiCad first." );
         else
         {
             capture.offerOuter = board.GetEnabledLayers().test( B_Cu ) && board.IsLayerVisible( F_Cu )
                                  && board.IsLayerVisible( B_Cu );
             wholeRouteRefusal = RouteScopeNetName( *backRequired.begin() ) + ( capture.offerOuter
-                    ? " needs B.Cu. Use the back only where the front cannot reach all pad groups."
+                    ? " needs B.Cu. Tracks may meet at an existing plated pin. No new holes."
                     : " needs B.Cu. Show both copper faces to route the board together." );
         }
     }
@@ -1373,15 +1395,38 @@ inline bool MatchesCombinedConnectivity( BOARD& before, BOARD& after, const nloh
             for( auto side : { F_Cu, B_Cu } )
                 if( pad->IsOnLayer( side ) && pad->FlashLayer( side ) )
                     ( side == F_Cu ? front : back ).insert( pad->m_Uuid.AsStdString() );
-        for( const auto& track : route.segments )
+        for( const auto& net : route.affectedNets )
         {
-            const auto& groups = old.pads.at( track.net );
+            const auto& groups = old.pads.at( net );
             const auto covers = [&]( const auto& pads ){
                 return std::all_of( groups.begin(), groups.end(), [&]( const auto& part ){
                     return std::any_of( part.begin(), part.end(), [&]( const auto& id ){ return pads.contains( id ); } );
                 } );
             };
-            if( track.layer != ( covers( front ) ? "F.Cu" : covers( back ) ? "B.Cu" : "" ) ) return false;
+            if( covers( front ) || covers( back ) )
+            {
+                const auto expected = covers( front ) ? "F.Cu" : "B.Cu";
+                for( const auto& track : route.segments )
+                    if( track.net == net && track.layer != expected ) return false;
+                continue;
+            }
+            const auto ids = PlatedJoinPads( groups, front, back );
+            const auto points = route.PlatedEnds( net );
+            if( ids[0].empty() || !points ) return false;
+            for( const auto* oldTrack : before.Tracks() )
+                if( oldTrack->GetNetname().ToStdString( wxConvUTF8 ) == net ) return false;
+            for( size_t i = 0; i < ids.size(); ++i )
+            {
+                const auto* pad = dynamic_cast<PAD*>( before.GetCachedItemById( KIID( ids[i] ) ) );
+                if( !pad || pad->GetNetname().ToStdString( wxConvUTF8 ) != net
+                    || pad->Padstack().Mode() != PADSTACK::MODE::NORMAL
+                    || pad->GetAttribute() != ( i == 0 ? PAD_ATTRIB::PTH : PAD_ATTRIB::SMD ) )
+                    return false;
+                const auto pos = pad->GetPosition();
+                if( ( *points )[i] != ROUTE::POINT_IU{ pos.x, pos.y }
+                    || ( i != 2 && pad->ShapePos( F_Cu ) != pos )
+                    || ( i != 1 && pad->ShapePos( B_Cu ) != pos ) ) return false;
+            }
         }
     }
     if( checkedAfter )

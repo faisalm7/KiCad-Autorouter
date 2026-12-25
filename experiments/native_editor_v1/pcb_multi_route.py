@@ -1,8 +1,9 @@
 """Route a bounded set of missing pad connections as one additive, checked edit.
 
 The editor supplies KiCad's actual pad partitions and independently reads them
-back in the proposed board. A small rectilinear visibility grid searches only
-on one outer copper layer per net and around retained geometry. Stock KiCad
+back in the proposed board. A rectilinear visibility grid searches each outer
+layer separately around retained geometry. Two paths can meet at a verified
+existing plated pin. Stock KiCad
 rules, findings and schematic parity are checked on the entire result.
 """
 from __future__ import annotations
@@ -68,7 +69,7 @@ def _context(files, name, captured, saved, request):
             or ctx['allow_vias'] is not False or ctx['preserve_existing'] is not True
             or ctx['netclass'] != 'Default' or type(ctx['inherit_connected_width']) is not bool
             or any(key.endswith('.kicad_dru') for key in files)):
-        raise REFUSE('Auto-route currently needs one Default netclass, one outer layer per net, no new vias and all existing copper protected.')
+        raise REFUSE('Auto-route currently needs one Default netclass, supported outer-layer contacts, no new vias and all existing copper protected.')
     return ctx
 
 
@@ -364,7 +365,16 @@ def _routing_faces(groups, objects):
                 faces[net] = side
                 break
         else:
-            raise REFUSE(f'{net} needs a layer change. Review this connection in KiCad. No vias were added.')
+            # Two opposite SMT terminals can each reach an existing plated pin.
+            # No hidden group joins or old track/via may stand in for this pin.
+            lands = [frozenset(objects[g[0]].layers & {'F.Cu','B.Cu'}) for g in parts if len(g) == 1]
+            if (len(parts) != 3 or set(lands) != {frozenset({'F.Cu'}), frozenset({'B.Cu'}),
+                                                 frozenset({'F.Cu','B.Cu'})}
+                    or any(o.net == net and o.kind != 'pad' for o in objects.values())):
+                raise REFUSE(f'{net} needs a layer change. Review this connection in KiCad. No vias were added.')
+            if len({objects[g[0]].points[0] for g in parts}) != 3:
+                raise REFUSE(f'{net} has stacked pads. Review the layer change manually in KiCad.')
+            faces[net] = 'plated'
     return faces
 
 
@@ -457,8 +467,11 @@ def _geometry(board, project, ctx, *, outline=None, outer=False):
         raise REFUSE('Every retained net needs a captured pad group. Inspect disconnected copper before routing.')
     chosen = {net for net in (ctx['nets'] or groups) if len(groups[net]) > 1}
     if outer:
-        chosen = {net for net, face in _routing_faces(groups, objects).items() if face == side}
+        faces = _routing_faces(groups, objects)
+        chosen = {net for net, face in faces.items() if face in (side, 'plated')}
     for net in sorted(chosen):
+        if outer and faces[net] == 'plated':
+            continue  # Project each pair only after both views agree on all original groups.
         # KiCad already joined every pad in each group. An inaccessible land
         # may stay in its group, but it must never supply a route endpoint.
         if all(any(side in objects[uid].layers for uid in group) for group in groups[net]):
@@ -1045,22 +1058,37 @@ def _solve(geometry, ctx, current, *, check_alternative=None, budget=None):
     return tracks, joins, groups, existing, stats
 
 
+def _plated_endpoints(parts, objects, side):
+    return [g for g in parts if side in objects[g[0]].layers]
+
+
+def _check_plated_leg(tracks, net, endpoints, objects, side):
+    leg = [s for s in tracks if s['net'] == net]
+    expected = {objects[g[0]].points[0] for g in endpoints}
+    if (not leg or len(expected) != 2 or any(t['layer'] != side for t in leg)
+            or any(a['end'] != b['start'] for a,b in zip(leg, leg[1:]))
+            or {tuple(leg[0]['start']), tuple(leg[-1]['end'])} != expected
+            or len({tuple(t['start']) for t in leg} | {tuple(leg[-1]['end'])}) != len(leg)+1):
+        raise REFUSE(f'{net} needs one complete path to the existing plated pin on {side}.')
+
+
 def _solve_outer(board, project, ctx, front, front_outline, current):
-    # The layers share no new drills. Solve disjoint net sets against the same
-    # original board, then check the assembled candidate once with stock KiCad.
+    # Solve against the original obstacles on each face. The only shared
+    # endpoint is an existing plated pad, never a new hole or a geometric crossing.
     objects, ids, original = front[:3]
     faces = _routing_faces(original, objects)
-    if 'B.Cu' not in faces.values():
+    if not {'B.Cu', 'plated'}.intersection(faces.values()):
         raise REFUSE('No connection needs the back. Choose front routing for this board.')
     if sum(len(original[n])-1 for n in faces) > MAX_GAPS:
         raise REFUSE('The board exceeds this bounded routing task. Select an individual net.')
     budget = SearchBudget(current)
     all_tracks, joins = [], []
+    bridged = {net for net, face in faces.items() if face == 'plated'}
     result, copper = dict(original), dict(objects)
     rules = project['board']['design_settings']['rules']
     for side in ('F.Cu', 'B.Cu'):
         budget.check()
-        nets = sorted(n for n, face in faces.items() if face == side)
+        nets = sorted(n for n, face in faces.items() if face in (side, 'plated'))
         if not nets:
             continue  # An empty list would request every net.
         leg = dict(ctx, layer=side)
@@ -1070,7 +1098,13 @@ def _solve_outer(board, project, ctx, front, front_outline, current):
             geometry = _geometry(board, project, leg, outline=outline, outer=True)
             if geometry[:3] != front[:3]:
                 raise REFUSE('The two copper views disagree. Inspect the board before routing.')
+        projected = dict(original)
+        for net in bridged:
+            projected[net] = _plated_endpoints(original[net], objects, side)
+        geometry = (*geometry[:2], projected, *geometry[3:])
         tracks, links, groups, updated, stats = _solve(geometry, dict(leg, nets=nets), current, budget=budget)
+        for net in bridged:
+            _check_plated_leg(tracks, net, projected[net], objects, side)
         if (any(len(groups[n]) != 1 for n in nets) or {n for n, _, _ in links} != set(nets)
                 or len(all_tracks) + len(tracks) > MAX_SEGMENTS):
             raise REFUSE(f'Could not finish {side} within this search. Select a smaller task. No tracks were applied.')
@@ -1080,9 +1114,13 @@ def _solve_outer(board, project, ctx, front, front_outline, current):
             if uid in copper or uid in ids or track['layer'] != side or track['net'] not in nets:
                 raise REFUSE('A proposed segment differs from its assigned net, layer or identity.')
             copper[uid] = updated[uid]
-        result.update({net: groups[net] for net in nets})
+        result.update({net: groups[net] for net in nets if net not in bridged})
         all_tracks.extend(tracks)
         joins.extend(links)
+    for net in bridged:
+        result[net] = [sorted(g[0] for g in original[net])]
+    if len(joins) != sum(len(original[n])-1 for n in faces):
+        raise REFUSE('Not every original pad gap has a checked connection.')
     budget.check()
     return all_tracks, joins, result, copper, stats
 
@@ -1294,6 +1332,9 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             names = sorted({s['net'] for s in segments if s['layer'] == side})
             if names:
                 findings['summary'] += '\n' + color + ': ' + ', '.join(names)
+        shared = sorted(n for n,face in _routing_faces(original, objects).items() if face == 'plated')
+        if shared:
+            findings['summary'] += '\nBoth faces meet at existing plated pins on ' + ', '.join(shared) + '.'
         if sx.children(board, 'zone'):
             findings['summary'] += '\nTrack keepouts checked separately on each face.'
     elif outline.track_keepouts:

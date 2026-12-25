@@ -1241,7 +1241,7 @@ public:
                         && before->revision.document == outerChoice->revision.document
                         && before->revision.live == outerChoice->revision.live && before->revision.saved == outerChoice->revision.saved
                         && before->revision.selection == outerChoice->revision.selection )
-                        add( 4, wxS( "Finish the board · front and back, one face per net" ) );
+                        add( 4, wxS( "Finish the board · front and back" ) );
                 }
                 if( selectedCombined )
                 {
@@ -1254,7 +1254,9 @@ public:
                         description += "\nExisting copper reaches the back pads. You can finish on the front.";
                     if( count && !before->needsBackPad ) add( 1, wxS( "Selected net on the front (F.Cu)" ) );
                     if( count && before->needsBackPad && before->needsFrontPad )
-                        description += "\nNo single face reaches every group. Plan a layer change in KiCad.";
+                        description += before->offerOuter
+                                ? "\nChoose Finish the board to connect both sides at the plated pin."
+                                : "\nNo single face reaches every group. Review layer changes in KiCad.";
                     else if( count && !before->needsFrontPad && before->singleGapLayer == "B.Cu" )
                     {
                         backChoice = m_capture( PCB_AUTO_ROUTE_BACK );

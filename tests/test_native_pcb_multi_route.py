@@ -146,6 +146,51 @@ class CombinedRouteTest(unittest.TestCase):
             with self.assertRaises(batch.REFUSE):
                 check(ctx, cmd)
 
+    def test_complete_opposite_faces_at_one_existing_plated_pin_only(self):
+        self.add_through_vias()
+        pads = sexpr.children(self.board,'footprint')
+        sexpr.one(pads[1],'layer')[1] = '"B.Cu"'
+        sexpr.one(sexpr.one(pads[1],'pad'),'layers')[1] = '"B.Cu"'
+        pin = sexpr.parse(pad(10, 'A', 4, 2).replace('smd rect','thru_hole circle')
+                          .replace('(layers "F.Cu")','(drill 0.35) (layers "*.Cu")'))
+        self.board.append(pin)
+        self.ctx['pad_groups']['A'].append([uid(10)])
+        def solve(current=lambda: True):
+            outline = batch._routing_outline(self.board, self.project['board']['design_settings']['rules'])
+            geom = batch._geometry(self.board, self.project, self.ctx, outline=outline, outer=True)
+            return batch._solve_outer(self.board, self.project, dict(self.ctx,layer='outer'), geom, outline, current)
+        initial = deepcopy(self.board)
+        tracks, joins, groups, objects, stats = solve()
+        self.assertEqual(len(joins), 3)
+        self.assertEqual(groups['A'], [[uid(1),uid(2),uid(10)]])
+        self.assertEqual(groups['Keep'], self.ctx['pad_groups']['Keep'])
+        self.assertEqual(objects[uid(7)].layers, {'In1.Cu'})
+        for side,tip in [('F.Cu',uid(1)),('B.Cu',uid(2))]:
+            legs = [t for t in tracks if t['net']=='A' and t['layer']==side]
+            self.assertTrue(legs)
+            legs[0]['start'][0] += 1
+            with self.assertRaisesRegex(batch.REFUSE,'plated pin'):
+                batch._check_plated_leg(legs, 'A', [[tip],[uid(10)]], objects, side)
+        with patch.object(batch,'MAX_PATHS',2), self.assertRaises(batch.REFUSE):
+            solve()
+        with self.assertRaisesRegex(batch.REFUSE,'cancelled'):
+            solve(lambda:False)
+        self.assertEqual(self.board,initial)
+        with self.assertRaises(batch.REFUSE):
+            self.geometry(self.ctx)
+        self.board.append(sexpr.parse(f'(segment (start 4 2) (end 4 3) (width 0.2) (net "A") (layer "F.Cu") (uuid "{uid(30)}"))'))
+        with self.assertRaisesRegex(batch.REFUSE, 'needs a layer change'):
+            solve()
+        self.board.pop()
+        with patch.object(batch,'_solve',side_effect=AssertionError('must refuse before search')):
+            sexpr.one(pads[1],'at')[1] = '2'
+            with self.assertRaisesRegex(batch.REFUSE,'stacked pads'):
+                solve()
+            sexpr.one(pads[1],'at')[1] = '9'
+        sexpr.one(pin,'pad').append(['remove_unused_layers','yes'])
+        with self.assertRaisesRegex(batch.REFUSE,'plated holes'):
+            solve()
+
     def test_two_faces_share_limits_and_return_one_complete_plan_or_nothing(self):
         self.add_through_vias()
         def solve(current=lambda: True):

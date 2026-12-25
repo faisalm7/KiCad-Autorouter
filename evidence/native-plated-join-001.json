@@ -1,0 +1,54 @@
+{
+  "checks": "Original tree unchanged plus four tracks. Checked the plated and surface endpoints on each layer, Gerber strokes, holes and BOM. First replay harness passed both layers to a one-layer assertion and refused. Partitioned the replay input by face as in production. Exact same tracks, original groups, and independent terminal coordinates matched after the stacked-land guard.",
+  "cost_usd": 0,
+  "drawing": "324cd3a9fdc1dd79b6eeb8e6db8f14130690ef182256528bf445d4186c087c2e",
+  "findings": "This preview would close every requested gap. The board would go from 4 open connections to 0. The route would add 4 track segments on /LINE, /RETURN and preserve 1 existing track. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nOrange \u00b7 front: /LINE, /RETURN\nCyan \u00b7 back: /LINE, /RETURN\nBoth faces meet at existing plated pins on /LINE, /RETURN.",
+  "holds": "Three singleton pads only, two opposite SMT and one existing plated pin. No coincident centres, extra same-net copper or new holes. No ampacity or physical qualification.",
+  "measured": "Owned LoadBank exercise, explicit two-face command. Source worker under the application Python with actual KiCad 10.0.8 validation. Controlled capture and separate save. Worker times exclude packaging the test input and independent readback.",
+  "model_calls": 0,
+  "outputs": {
+    "seconds": 6.0712934999974095,
+    "sha": "59a91d3a5ec73db5f9b58a6dbe76c9be86c30dfa028aefacedb2387d2d9bb30b"
+  },
+  "preview": {
+    "seconds": 7.625429708998126,
+    "sha": "cf871c390498d09ef8f362f8e227de03eaa6a9089112769e895baec1b24bc12a"
+  },
+  "question": "Can opposite surface loads connect through their two existing plated header contacts with no new holes and no changes to the pass-through track?",
+  "readback": {
+    "after": {
+      "LoadBank.kicad_pcb": "c38839717183d454dbdb5beb63016b9ac0cf5bc34b3d2aeda14200e840c90429",
+      "LoadBank.kicad_pro": "30b5699f1ea9f84ec307eca989a3d0176acb5a3334f90364208e3bcd0024fab8",
+      "LoadBank.kicad_sch": "634bcf078058854a0d163c00d2bc37732ea83223340b54569cbb70b6852522b0"
+    },
+    "mm": 52.7,
+    "preserved": 1,
+    "segments": 4
+  },
+  "review": "Review caught stacked pads reaching a later refusal. Refuse before search. Both corrected editor modules compiled and gate controls passed. Combined drawing obscures some overlapping copper. Installed approval and Undo outstanding.",
+  "route": {
+    "nets": [
+      "/LINE",
+      "/RETURN"
+    ],
+    "protected_routes": 1,
+    "remaining_opens": 0,
+    "search_paths": 4,
+    "source_opens": 4,
+    "visited": 12
+  },
+  "scope": "cc2628a86c45ef209b70f948198f6430dc6e5578e40cd891ce834e67d418dee5",
+  "source": {
+    "LoadBank.kicad_pcb": "7473e20254e7519f4926c0ad0f5d7e61ff3ef98a9b53161eb354b5f8ca807c2a",
+    "LoadBank.kicad_pro": "30b5699f1ea9f84ec307eca989a3d0176acb5a3334f90364208e3bcd0024fab8",
+    "LoadBank.kicad_sch": "634bcf078058854a0d163c00d2bc37732ea83223340b54569cbb70b6852522b0"
+  },
+  "verified": {
+    "back": 3,
+    "bom": 4,
+    "drills": 4,
+    "front": 2,
+    "sha": "59a91d3a5ec73db5f9b58a6dbe76c9be86c30dfa028aefacedb2387d2d9bb30b",
+    "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 4 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  }
+}

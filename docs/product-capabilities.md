@@ -24,7 +24,7 @@ A checked schematic pin question can also group standard two-pin capacitors by t
 
 ## Finish both faces together · compiled and worker checked
 
-When a net needs back copper, show both F.Cu and B.Cu and choose **Auto-route → Finish the board**. Orange marks proposed front tracks and cyan marks back tracks. Each net stays on one face, preferring the front wherever all disconnected pad groups are reachable there. The whole proposal must close every gap inside one shared budget. If a net needs a layer change, review it manually. Existing tracks and holes stay in place. Separate selected-net and front-only commands are unchanged. [Controlled cross-check](../evidence/native-both-faces-001.json). Verify the installed transaction before use.
+When a net needs back copper, show both F.Cu and B.Cu and choose **Auto-route → Finish the board**. Orange marks proposed front tracks and cyan marks back tracks. Copperpath prefers the front where all pad groups are reachable. A net with three disconnected pads can also use [one existing plated pin](../evidence/native-plated-join-001.json) between one front and one back surface pad. All three centres must be distinct with no other copper on that net. The whole proposal must close every gap inside one shared budget. If another layer change is needed, route it manually. Existing tracks and holes stay in place. Separate selected-net and front-only commands are unchanged. [Controlled cross-check](../evidence/native-both-faces-001.json). Verify the installed transaction before use.
 
 ## Clear a label on a sloped board · worker checked
 

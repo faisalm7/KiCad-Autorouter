@@ -515,6 +515,27 @@ struct ROUTE_SEGMENT
 
 using PAD_GROUPS = std::map<std::string, std::vector<std::vector<std::string>>>;
 
+// Exactly one surface pad per side and one existing plated pin. KiCad
+// must report all three as separate islands before planning either stroke.
+inline std::array<std::string, 3> PlatedJoinPads( const std::vector<std::vector<std::string>>& groups,
+                                                   const std::set<std::string>& front,
+                                                   const std::set<std::string>& back )
+{
+    std::array<std::string, 3> pads{};
+    if( groups.size() != 3 ) return {};
+    for( const auto& part : groups )
+    {
+        if( part.size() != 1 || part[0].empty() ) return {};
+        const auto& id = part[0];
+        const bool f = front.contains( id ), b = back.contains( id );
+        if( !f && !b ) return {};
+        auto& slot = pads[f && b ? 0 : f ? 1 : 2];
+        if( !slot.empty() ) return {};
+        slot = id;
+    }
+    return pads;
+}
+
 struct ROUTE
 {
     static constexpr std::size_t MAX_SEGMENTS = 5;
@@ -532,6 +553,34 @@ struct ROUTE
         return effectiveDefault > 0 && ( width == effectiveDefault || ( !combined && inherit && width > effectiveDefault ) );
     }
 
+    using POINT_IU = std::array<int, 2>;
+
+    // Require two ordered, simple chains with a single common endpoint.
+    // The native board check independently binds all three ends to real lands.
+    std::optional<std::array<POINT_IU,3>> PlatedEnds( const std::string& name ) const
+    {
+        std::array<std::vector<POINT_IU>,2> chains;
+        for( const auto& s : segments )
+        {
+            if( s.net != name ) continue;
+            auto& path = chains[s.layer == "F.Cu" ? 0 : 1];
+            if( path.empty() ) path.push_back( s.start );
+            if( path.back() != s.start || std::find( path.begin(), path.end(), s.end ) != path.end() )
+                return {};
+            path.push_back( s.end );
+        }
+        const auto& [a,b] = chains;
+        if( a.empty() || b.empty() ) return {};
+        for( auto pin : { a.front(), a.back() } )
+        {
+            if( pin != b.front() && pin != b.back() ) continue;
+            const auto front = pin == a.front() ? a.back() : a.front();
+            const auto back = pin == b.front() ? b.back() : b.front();
+            if( front != back ) return std::array<POINT_IU,3>{ pin, front, back };
+        }
+        return {};
+    }
+
     bool IsCombinedCopper() const
     {
         if( !combined || selection.empty() || !net.empty() || segments.empty()
@@ -541,7 +590,7 @@ struct ROUTE
             || std::adjacent_find( affectedNets.begin(), affectedNets.end() ) != affectedNets.end() )
             return false;
         if( outerFaces && remainingOpens != 0 ) return false;
-        std::map<std::string, std::string> faces;
+        std::map<std::string, std::set<std::string>> faces;
         std::set<std::string> ids, routed;
         for( const auto& s : segments )
         {
@@ -550,11 +599,21 @@ struct ROUTE
             if( s.net.empty() || !padGroups.contains( s.net ) || s.uuid.size() != 36
                 || !ids.insert( s.uuid ).second || ( s.layer != "F.Cu" && s.layer != "B.Cu" )
                 || ( !outerFaces && s.layer != segments.front().layer ) || s.width <= 0
-                || faces.emplace( s.net, s.layer ).first->second != s.layer
                 || s.start == s.end || ( dx && dy && dx != dy ) )
                 return false;
+            faces[s.net].insert( s.layer );
             routed.insert( s.net );
         }
+        int gaps = static_cast<int>( routed.size() );
+        for( const auto& [name, sides] : faces )
+        {
+            if( sides.size() == 1 ) continue;
+            const auto& finalGroups = padGroups.at( name );
+            if( !outerFaces || finalGroups.size() != 1 || finalGroups.front().size() != 3
+                || !PlatedEnds( name ) ) return false;
+            ++gaps;
+        }
+        if( sourceOpens < gaps ) return false;
         return std::equal( routed.begin(), routed.end(), affectedNets.begin(), affectedNets.end() );
     }
 

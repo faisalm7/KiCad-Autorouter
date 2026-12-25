@@ -291,6 +291,23 @@ int main()
     assert( !review.Receive( ticket, both, backRoute ) );
     mixed.outerFaces = true;
     assert( !mixed.IsAdditiveCopper() ); // Two new faces for the same net.
+    auto linked = mixed;
+    linked.sourceOpens = 2;
+    linked.padGroups["/SIG"].front().push_back( "pad-c" );
+    linked.segments.front().start = { 0, 0 };
+    linked.segments.front().end = { 0, 1000 };
+    linked.segments.back().start = { 0, 1000 };
+    linked.segments.back().end = { 500, 1000 };
+    assert( linked.IsCombinedCopper() );
+    const auto ends = linked.PlatedEnds( "/SIG" );
+    assert( ends && ( *ends )[0][1] == 1000 && ( *ends )[1][0] == 500 && ( *ends )[2][1] == 0 );
+    const std::set<std::string> top{ "a", "c" }, bottom{ "b", "c" };
+    const auto pins = PlatedJoinPads( {{ "a" },{ "b" },{ "c" }}, top, bottom );
+    assert( pins[0] == "c" && pins[1] == "a" && pins[2] == "b" );
+    assert( PlatedJoinPads( {{ "a" },{ "b" },{ "d" }}, top, bottom )[0].empty() );
+    assert( PlatedJoinPads( {{ "a" },{ "b", "c" }}, top, bottom )[0].empty() );
+    linked.segments.back().start = { 100, 1000 };
+    assert( !linked.IsCombinedCopper() );
     mixed.segments.back().net = "/TOP";
     mixed.affectedNets.push_back( "/TOP" );
     mixed.padGroups["/TOP"] = { { "pad-c", "pad-d" } };

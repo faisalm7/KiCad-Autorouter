@@ -1,5 +1,7 @@
 # Current state
 
+**Routing through plated pins.** The [owned LoadBank exercise](evidence/native-plated-join-001.json) closed four gaps through two existing plated contacts. The protected track stayed intact. Readback matched five plotted tracks, four drill hits and four BOM entries. Two PCB and four ERC checks are disabled. Combined artwork hides overlapping routes. Separate review and the installed transaction are next.
+
 **Lettered connector pins.** [Three native worker questions](evidence/native-lettered-pins-001.json) found J1.A5 on R1.1, J1.B7 explicitly marked open, and J1.A4 separated from U1.3 only in the changed sheet. The two-pad comparison keeps full parity held for mounting holes and repeated contacts. Both editor modules compiled. Installed interaction pending.
 
 **Find a disabled supply.** [Regulator review](evidence/native-regulator-stage-001.json) distinguished U1.3 tied to VIN from an unsaved change tying EN to ground. Both produced zero active ERC findings and four disabled checks. The worker identified the changed pin against the saved board without clearing the overall comparison hold. Native window check pending.
