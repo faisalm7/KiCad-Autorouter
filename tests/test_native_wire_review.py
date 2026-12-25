@@ -192,6 +192,17 @@ class RootSignals(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 ask(invalid)
 
+    def test_substitution_keeps_load_revision_separate_and_refuses_additional_actions(self):
+        ask = review._saved_question
+        q = 'gain j1.1 to j2.1 return j1.2 compare l7 with 470 uh at 2 khz source 12 ohm load '
+        parsed = ask(q+'12 kohm')
+        self.assertEqual(parsed[-1], ('L7','470','UH'))
+        self.assertEqual(parsed[:7], ask(q.replace('compare l7 with 470 uh ','')+'12 kohm'))
+        self.assertEqual(ask(q+'600 ohm'),parsed[:6]+(600,parsed[-1]))
+        for invalid in ('470','1mH','1MH','1mohm','1pF','470 uh then change R2','1uh compare l7 22uh'):
+            with self.assertRaises(ValueError):
+                ask(q.replace('470 uh',invalid)+'12 ohm')
+
     def test_gain_does_not_silently_replace_models_or_skip_symbols(self):
         sheet = sx.parse('(kicad_sch (symbol (uuid "z") (property "Reference" "C5") '
                          '(property "Value" "10n") (exclude_from_sim no)))')

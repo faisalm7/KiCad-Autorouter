@@ -742,17 +742,17 @@ def _supply_answer(focus, parts, kinds, targets, *, drawing=False, terminals=Non
                 notes.append(note)
         hits = supply_branches(net, parts, kinds)
         if hits and not direct:
-            notes.append(hits[0][0] if len(hits) == 1 else f'{len(hits)} passive paths. See Details.')
+            notes.append(hits[0][0] if len(hits) == 1 else f'{len(hits)} passive paths. Choose Show findings.')
         for note,rows in hits:
             details.append('\n'.join((note,*rows)))
     summary = '\n'.join(notes)
     if len(summary.encode()) > 460 or len(inputs) > 3:
-        summary = f'{ref} · {len(inputs)} power inputs. See Details for pins and possible supply paths.'
+        summary = f'{ref} · {len(inputs)} power inputs. Choose Show findings for supply paths.'
     if len('\n'.join(details).encode()) > 8000:
         return f'Check one input at a time. Try “What drives {ref}.{inputs[0]}?”', ''
     if terminals is not None:
         terminals.extend(choices)
-    return (summary + '\nVerify the source and wiring. A power flag cannot supply power. See Details.',
+    return (summary + '\nVerify the source and wiring. A power flag cannot supply power. Choose Show findings.',
             '\n\n'.join(details))
 
 
@@ -997,7 +997,7 @@ def _compare_pins(pair, parts, ambiguous, physical, saved, has_board, *, trace=N
                 series = None
                 path.clear()
             if series:
-                title += '\nOpen sheet · ' + series['title'] + '. See Details for pin order.'
+                title += '\nOpen sheet · ' + series['title'] + '. Choose Show findings for the path.'
                 detail = '\n'.join([*series['rows'],series['note'],''])
     if terminals is not None:
         terminals.extend(dict.fromkeys([verified[0], *path, verified[1]]))
@@ -1046,7 +1046,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                                                                 waypoints=path)
                     title = 'Drawing only · ' + groups[0]['title'] + '\n' + ' · '.join(groups[0]['rows'])
                     if chain:
-                        title += '\n' + chain['title'] + '. See Details for pin order.'
+                        title += '\n' + chain['title'] + '. Choose Show findings for the path.'
                     elif len(groups[0]['rows'])==2:
                         title += '\nNo simple path verified. Check branches and other parts.'
                     answer = (title + ' PCB unchecked.', '\n'.join([*chain['rows'], chain['note']]) if chain
@@ -1323,11 +1323,11 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         pin = (f'No verified adjustment network for {focus[0]}. Check the part, ADJ connections '
                'and sheet findings. No voltage inferred.')
     if reviews and len(details.encode()) <= 24000:
-        advice += '\n' + '\n'.join(summaries.values()) + ' See Details for the open sheet.'
+        advice += '\n' + '\n'.join(summaries.values()) + ' Choose Show findings for the open sheet.'
         if not setting and board_bytes and board == 'Saved PCB comparison unavailable.':
-            board = 'Full PCB comparison unavailable. See Details for the separate pin checks.'
+            board = 'Full PCB comparison unavailable. Choose Show findings for pin checks.'
     if len(details.encode()) <= 24000 and any(row.startswith('Unloaded DC estimate') for row in sections if row):
-        pin += '\nSee Details for an unloaded DC estimate and its assumptions.'
+        pin += '\nChoose Show findings for an unloaded DC estimate and its assumptions.'
     if len(details.encode()) > 24000 and sections:
         details = explain(assignment_notes)
     if len(details.encode()) > 24000 and assignment_notes:

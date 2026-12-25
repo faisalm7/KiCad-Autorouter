@@ -239,7 +239,19 @@ def _ac_ratio(edges, drive, output, common, source, load, hz):
     return result
 
 
-def passive_response(index, parts, pins, roles, drive, output, common, hz, source, load):
+def _trial_value(change, kind):
+    """Only units that survive the editor's case folding without ambiguity."""
+    ref, number, unit = change
+    if not re.fullmatch(r'[0-9]{1,9}(?:\.[0-9]{1,6})?', number) or not Fraction(number):
+        raise ValueError('Compare a positive nominal value.')
+    if kind=='R' and re.fullmatch(r'K?(?:OHMS?|Ω)',unit):
+        return number + ('k' if unit.startswith('K') else '') + 'Ω'
+    if (kind,unit) in (('C','NF'), ('C','UF'), ('L','UH')):
+        return number + unit[0].lower() + unit[1]
+    raise ValueError(f'The units do not match {ref}. Use ohm or kOhm for R, nF or uF for C, and uH for L.')
+
+
+def passive_response(index, parts, pins, roles, drive, output, common, hz, source, load, change=None):
     """Closed, fully accounted sheet only. Never interpret arbitrary SPICE models or labels."""
     import cmath
     import math
@@ -258,6 +270,7 @@ def passive_response(index, parts, pins, roles, drive, output, common, hz, sourc
     if len({start,stop,zero}) != 3:
         raise ValueError('Input, output and return must be three different nets.')
     edges, values = [], []
+    trial = None
     for ref,(library,text,_) in sorted(parts.items()):
         verified = roles(ref)
         if (not verified or set(verified) != set(pins[ref]) or any(k != 'passive' for _,k in verified.values())
@@ -268,7 +281,8 @@ def passive_response(index, parts, pins, roles, drive, output, common, hz, sourc
         if library not in ('Device:R','Device:C','Device:L') or set(verified) != {'1','2'}:
             raise ValueError(f'{ref} is outside this estimate. Use ideal R, L, C and single-row connector symbols only.')
         kind = library[-1]
-        amount = {'R': _ohms, 'L': _henries, 'C': picofarads}[kind](text)
+        parse = {'R': _ohms, 'L': _henries, 'C': picofarads}[kind]
+        amount = parse(text)
         if not amount:
             if kind == 'L':
                 raise ValueError(f'Check {ref}. Include a positive inductance and units such as 4.7 µH.')
@@ -276,7 +290,14 @@ def passive_response(index, parts, pins, roles, drive, output, common, hz, sourc
         a,b = (pins[ref][p][0] for p in ('1','2'))
         if a == b:
             raise ValueError(f'Both ends of {ref} share a net. Review the connection.')
-        edges.append((a,b,kind,float(amount) * (1e-12 if kind=='C' else 1)))
+        scale = 1e-12 if kind=='C' else 1
+        if change and change[0]==ref:
+            alternative = _trial_value(change,kind)
+            new_amount = parse(alternative)
+            if not new_amount or new_amount == amount:
+                raise ValueError(f'Choose a different positive value for {ref}. The drawing has {text}.')
+            trial = len(edges), (a,b,kind,float(new_amount)*scale), f'{ref} {text}', alternative
+        edges.append((a,b,kind,float(amount)*scale))
         values.append(f'{ref} {text}')
     # No dangling islands, connector-only nets or signal path through the return alone.
     reached = {start}
@@ -288,17 +309,28 @@ def passive_response(index, parts, pins, roles, drive, output, common, hz, sourc
         raise ValueError('Check the signal path. Every non-return net must connect through R, L or C to the input.')
     def group(title,note,rows):
         return dict(title=title,note=note,rows=rows,joined=False)
-    def sample(f):
-        ratio = _ac_ratio(edges,start,stop,zero,source,load,f)
+    def sample(f, circuit=edges):
+        ratio = _ac_ratio(circuit,start,stop,zero,source,load,f)
         return (f'{f:.10g} Hz   ·   {abs(ratio):.4g} V/V   ·   {20*math.log10(abs(ratio)):+.2f} dB'
                 f'   ·   {math.degrees(cmath.phase(ratio)):+.1f}°')
     caution = (['Ideal inductors. Resonance can raise voltage without power gain. Check losses and ratings.']
                if any(kind == 'L' for _,_,kind,_ in edges) else [])
+    results = [sample(hz)]
+    sides = [sample(hz/10),sample(hz*10)]
+    if change:
+        if trial is None:
+            raise ValueError('Name one resistor, capacitor or inductor on this drawing to compare.')
+        position, replacement, before, after = trial
+        proposed = edges.copy()
+        proposed[position] = replacement
+        results = [f'Drawing · {before}', results[0], f'What if {change[0]} were {after}? No edit.',
+                   sample(hz,proposed)]
+        sides = [before,*sides,f'{change[0]} {after}',sample(hz/10,proposed),sample(hz*10,proposed)]
     return [group(f"Loaded gain at {hz:.10g} Hz", 'Nominal AC',
-                  [sample(hz), f"Drive {'.'.join(drive)} through {source:.10g} Ω   ·   Load {'.'.join(output)} with {load:.10g} Ω",
+                  [*results, f"Drive {'.'.join(drive)} through {source:.10g} Ω   ·   Load {'.'.join(output)} with {load:.10g} Ω",
                    f"Both use {'.'.join(common)} as return. Gain is relative to the unloaded source voltage.", *caution]),
-            group('One decade either side','Same load',[sample(hz/10),sample(hz*10)]),
-            group('Ideal parts only','Saved values',
+            group('One decade either side','Same load',sides),
+            group('Ideal parts only','Drawing values',
                   [', '.join(values[i:i+4]) for i in range(0,len(values),4)] +
                   ['External ports open except as specified. No SPICE directives, tolerances, parasitics or hardware checks.'])]
 

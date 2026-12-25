@@ -75,6 +75,32 @@ class ComponentReview(unittest.TestCase):
         with self.assertRaises(ValueError):
             evaluate()
 
+    def test_compare_a_single_part_under_the_same_load_without_touching_the_drawing(self):
+        from math import pi
+        parts = {'R2':('Device:R','1k','x'), 'C21':('Device:C','10nF','y')}
+        pins = {'R2':{'1':('a',),'2':('b',)},'C21':{'1':('b',),'2':('c',)}}
+        index = dict(nets={'a':[], 'b':[], 'c':[]}, components=parts, complete_drawing=True)
+        def answer(*change):
+            return review.passive_response(index,parts,pins,lambda _: {'1':('','passive'),'2':('','passive')},
+                                           ('R2','1'),('C21','1'),('C21','2'),5000,50,10000,change)
+        def expected(r,c):
+            z = 1/(1/10000+2j*pi*5000*c)
+            return f'{abs(z/(50+r+z)):.4g} V/V'
+        baseline = parts.copy()
+        for change,r,c in [(('R2','2','KOHM'),2000,10e-9),(('C21','0.032','UF'),1000,32e-9)]:
+            main = answer(*change)[0]['rows']
+            self.assertIn(expected(1000,10e-9), main[1])
+            self.assertIn('No edit',main[2])
+            self.assertIn(expected(r,c), main[3])
+            self.assertEqual(parts,baseline)
+        for trial in [('R2','1000','OHMS'),('R2','22','NF'),('C21','0','UF'),('C21','1','UH'),
+                      ('C21','-1','NF'),('C2','2','NF'),('C21','0.01','UF')]:
+            with self.assertRaises(ValueError):
+                answer(*trial)
+        parts['C21']=('Device:C','104','y')
+        with self.assertRaises(ValueError):
+            answer('C21','47','NF')
+
     def crystal(self):
         # Different references, reversed capacitor and crystal pins, no series element.
         parts = {'X3': ('Device:Crystal_GND24','12 MHz'), 'U8':('Display:Chip','controller'),

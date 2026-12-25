@@ -1400,11 +1400,17 @@ def _saved_question(text):
             # The live pane folds case. Kilo is unambiguous here, but "m"
             # cannot safely distinguish milli from mega after that handoff.
             num = r'([0-9]{1,10}(?:\.[0-9]{1,4})?) ?(K?)'
-            pattern = (rf'(?:WHAT IS THE )?GAIN (?:FROM )?{terminal} TO {terminal} RETURN {terminal} '
+            # Keep the load last. The editor revises just that suffix for
+            # a follow-up on the same captured drawing.
+            change = rf'(?:COMPARE {ref} (?:WITH )?([0-9]{{1,9}}(?:\.[0-9]{{1,6}})?) ?(K?OHMS?|K?Ω|NF|UF|UH) )?'
+            pattern = (rf'(?:WHAT IS THE )?GAIN (?:FROM )?{terminal} TO {terminal} RETURN {terminal} {change}'
                        rf'AT {num}HZ SOURCE {num}(?:OHMS?|Ω) LOAD {num}(?:OHMS?|Ω)')
             if found := re.fullmatch(pattern,query):
-                values = (float(Fraction(found[i])*(1000 if found[i+1] else 1)) for i in (7,9,11))
-                return ('gain',*(found.group(i,i+1) for i in (1,3,5)),*values)
+                values = (float(Fraction(found[i])*(1000 if found[i+1] else 1)) for i in (10,12,14))
+                base = ('gain',*(found.group(i,i+1) for i in (1,3,5)),*values)
+                return base + (found.group(7,8,9),) if found[7] else base
+            if 'COMPARE' in query:
+                raise ValueError('Compare one part before the frequency, for example “compare C1 with 82 nF at 1 kHz”. Use ohm, kOhm, nF, uF or uH.')
             raise ValueError('Specify pins, frequency and both resistances. Try “Gain J1.1 to J2.1 return J1.2 at 1500 Hz source 50 ohm load 100000 ohm”.')
         if found := (re.fullmatch(rf"WHAT SETS {ref}(?:'S)? (?:OUTPUT )?VOLTAGE",query)
                      or re.fullmatch(rf"HOW IS {ref}(?:'S)? (?:OUTPUT )?VOLTAGE SET",query)
@@ -1478,7 +1484,7 @@ def passive_groups(staged, report, closure, erc, question):
     from .filtered_sheet import scenario_note
     answer = components.passive_response(index,parts,pins,_verified_roles(index,parts,pins,closure[0]),
                                          *question[1:])
-    if note := scenario_note(closure[0][staged.name], *question[-2:]):
+    if note := scenario_note(closure[0][staged.name], *question[5:7]):
         answer[0]['rows'].insert(0,note)
     return answer
 
@@ -2230,7 +2236,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
         result.update(groups=groups, lookup=fingerprint, question=request['question'])
         if electrical and question[0] == 'erc':
             result['erc_review'] = True
-        elif question[0] == 'gain':
+        elif question[0] == 'gain' and len(question)==7:
             result['gain_inputs'] = ['.'.join(key) for key in question[1:4]] + [f'{n:.4f}'.rstrip('0').rstrip('.') for n in question[4:]]
         elif question == 'libraries':
             result['library_review'] = True
