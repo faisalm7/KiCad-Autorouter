@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Larger board inspection · compiled, walkthrough pending
+
+Open the saved PCB directly. For a board or root schematic above 512 KiB and at most 4 MiB each, the new pane offers only local net inspection. Select one pad and choose **Net details** or ask “Show paths from this pad”. A track selection gives layer totals. The [worker check](../evidence/native-net-reader-001.json) used a saved snapshot. Project library tables, larger rule files, editing and hosted requests stay outside this mode.
+
 ## Drawn length on the current PCB · worker verified
 
 Select one pad and use **Net details**. Layer totals count every straight segment on that net. The pad list shows shortest explicit centre paths to the other pads. [U2.1 to C3.2](../evidence/native-net-paths-001.json) used 19.006 mm across two layers. Vertical travel, fills and contacts through width alone are excluded. A missing measured chain can still connect through a pour. Use DRC for connectivity. These distances do not establish timing, matching or impedance. Individual paths cover 2–16 pads on right-angle front or back footprints, at most 256 straight tracks and 64 ordinary through vias. [Back-side example](../evidence/native-back-bus-001.json) includes a custom pad with an explicit anchor. If one track ends strictly inside a rectangular surface pad without reaching its centre, the distance stops at that end. The offset is shown separately.

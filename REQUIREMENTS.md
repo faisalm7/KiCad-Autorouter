@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Read larger live boards safely.** [Compiled, desktop pending](evidence/native-net-reader-001.json). Require current document and selection, explicit limits, changed-source refusal and cancellation. Verify the project and other unsaved changes stay intact. Never infer editing support from successful inspection.
+
 **Read a component without a model.** Given a reference, report its physical nets and peers on the current sheet. Require an exact unit, pin and project match before using a saved board as corroboration. [34 pin rows](evidence/native-component-conversation-001.json) were checked offline. [Multi-unit inspection](evidence/native-package-inspection-001.json) still needs a fresh native filter comparison. Verify the compiled pane, ambiguous questions, cancellation and unrelated unsaved work before claiming installed support.
 
 **Explain schematic faults before layout.** Stock KiCad reports and the [installed reader replay](evidence/native-sheet-diagnosis-001.json) cover supply tracing, a real differing terminal and four nominal capacitor checks. Verify the open-sheet snapshot, accessible findings, edits invalidating previous answers and cancellation in the editor. A matching pad assignment does not establish copper continuity or circuit behavior. Keep physical ratings and changes to the drawing subject to separate evidence and approval.

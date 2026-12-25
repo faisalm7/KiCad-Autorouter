@@ -467,11 +467,21 @@ def available_slot(folder, predecessor=None, *, model=hosted_profiles.SOL):
 
 
 def run(job, config, document, lane, worker_python, *, stock_cli=None):
-    from .installed_worker import source_files, source_pins, schematic_files
+    if config.get('net_reading_only'):
+        with resources.review_lane(job, lane, lambda: resources.measure(job)):
+            return _run(job, config, document, lane, worker_python, stock_cli=stock_cli)
+    return _run(job, config, document, lane, worker_python, stock_cli=stock_cli)
+
+
+def _run(job, config, document, lane, worker_python, *, stock_cli):
+    from .installed_worker import source_files, source_pins, schematic_files, local_net_request, NET_READING_BYTES, MAX_INPUT
     from autorouter import hosted_intent
     session = job.parents[1]
     raw = provenance.read_bytes(job/'request.json', MAX_JOB)
     request = json.loads(raw, object_pairs_hook=provenance._strict_object)
+    net_reader = config.get('net_reading_only', False)
+    if net_reader and (config['editor'] != 'pcbnew' or not local_net_request(request)):
+        raise native_action.SelectionRefusal('Select a pad or track and use Net details. This project is open for inspection only.')
     if (type(request) is not dict or set(request)-{'assistant_model','net_observation','resistor_observation','inspectable_handoff','route_refusal','indicator_preview','current_question','supply_question','allow_interpretation'} != {'schema','phase','message','previous','identity','preparation'}
             or request['schema'] != SCHEMA or request['phase'] not in ('prepare','send','inspect')
             or type(request['message']) is not str or not 0 < len(request['message'].encode()) <= 2048):
@@ -481,7 +491,8 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     if (phase != 'send') != (request['preparation'] is None):
         raise ValueError('Missing or unexpected request approval.')
     path = job/('snapshot.kicad_sch' if config['editor'] == 'eeschema' else 'snapshot.kicad_pcb')
-    captured = provenance.read_bytes(path,512*1024)
+    capture_limit = NET_READING_BYTES if net_reader else MAX_INPUT
+    captured = provenance.read_bytes(path, capture_limit)
     tree = sexpr.parse(captured.decode('utf-8'))
     context = context_for(request['identity'],captured,config,document,
                           '' if phase == 'inspect' else request['message'],tree=tree)
@@ -598,7 +609,10 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     context['capture_sha256'] = native_intent._digest(bindings)
     files = schematic_files if config['editor']=='eeschema' else source_files
     def saved_inputs():
-        inputs = source_files(document, for_outputs=True) if project_outputs else files(document)
+        if net_reader:
+            inputs = source_files(document, net_reading=True)
+        else:
+            inputs = source_files(document, for_outputs=True) if project_outputs else files(document)
         if inspect_handoff and not has_saved_board:
             from .schematic_indicator import first_board_issue
             issue = first_board_issue(document, inputs)
@@ -624,7 +638,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
     try:
         def current():
             saved_inputs()
-            if (cancel.is_set() or provenance.read_bytes(path,512*1024)!=captured
+            if (cancel.is_set() or provenance.read_bytes(path, capture_limit)!=captured
                     or provenance.read_bytes(job/'request.json',MAX_JOB)!=raw):
                 raise native_action.SelectionRefusal('The document changed or the turn stopped. Inspect the current design again.')
             if refused_job and any(os.path.lexists(refused_job/name) for name in ('cancel','checked-result.json')):

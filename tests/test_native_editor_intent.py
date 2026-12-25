@@ -2428,6 +2428,58 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertNotIn('decision',answer)
         self.assertEqual(self.board,self.document.read_bytes())
 
+    def test_large_board_net_reader_separates_local_inspection_from_all_other_jobs(self):
+        from experiments.native_editor_v1 import installed_entry as entry
+        self.select_test_net()
+        self.operation = native.NET_INFO
+        self.assertFalse(entry._large_net_reader(self.document))
+        self.board += b' ' * (2 * 1024**2)
+        self.document.write_bytes(self.board)
+        self.assertTrue(entry._large_net_reader(self.document))
+        for outputs in (False, True):
+            with self.assertRaisesRegex(ValueError, '512 KiB'):
+                installed_worker.source_files(self.document, for_outputs=outputs)
+        self.hashes = installed_worker.source_pins(installed_worker.source_files(self.document, net_reading=True))
+        self.config.update(net_reading_only=True, saved_sha256=self.hashes)
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        channel = entry._PcbChannel.__new__(entry._PcbChannel)
+        channel.allow_credentials = False
+        message = 'Inspect the selected net'
+        with patch.object(assistant_job.resources, 'measure', return_value={'passed':True}):
+            link, result = self.step('inspect', message)
+            self.assertEqual(result['provider'], 'local')
+            self.assertEqual(result['metrics']['request_count'], 0)
+            self.assertIsNone(result['decision']['command'])
+            self.assertFalse(result['decision']['requires_editor_approval'])
+            self.assertEqual(channel.snapshot_limit((self.jobs/link['job']/'request.json').read_bytes()),
+                             installed_worker.NET_READING_BYTES)
+            for phase, text, kwargs in [('prepare', message, {}), ('send', message, {'prep':link}),
+                                         ('inspect', message, {'previous':link}),
+                                         ('inspect', 'Compare the selected pad with the saved schematic', {})]:
+                with self.assertRaisesRegex(ValueError, 'inspection only'):
+                    self.step(phase, text, **kwargs)
+                with self.assertRaisesRegex(ValueError, 'fresh local'):
+                    channel.snapshot_limit((self.jobs/f'{self.job_number:032x}'/'request.json').read_bytes())
+            with self.assertRaises(ValueError):
+                self.step('inspect', message, snapshot=self.board * 2)
+            from experiments.native_editor_v1 import pcb_route_worker as route
+            original = route.local_net_pad_findings
+            for interrupted in ('cancel', 'snapshot.kicad_pcb'):
+                job = self.jobs/f'{self.job_number + 1:032x}'
+                def interrupt(*args, **kwargs):
+                    read = original(*args, **kwargs)
+                    (job/interrupted).write_bytes(b'changed')
+                    return read
+                with patch.object(route, 'local_net_pad_findings', side_effect=interrupt), self.assertRaisesRegex(ValueError, 'changed'):
+                    self.step('inspect', message)
+                self.assertFalse((job/'checked-result.json').exists())
+            self.document.with_suffix('.kicad_sch').write_bytes(b'(kicad_sch)')
+            with self.assertRaisesRegex(ValueError, 'changed'):
+                self.step('inspect', message)
+            (self.document.parent/'fp-lib-table').write_bytes(b'()')
+            with self.assertRaisesRegex(ValueError, 'library tables'):
+                installed_worker.source_files(self.document, net_reading=True)
+
     def test_local_net_details_name_only_pads_on_the_live_selection(self):
         from tests.test_native_pcb_route_worker import uid
         self.select_test_net()

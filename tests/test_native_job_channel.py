@@ -133,10 +133,11 @@ class NativeJobChannel(unittest.TestCase):
         self.worker.write_text(textwrap.dedent(WORKER))
         self.editor.write_text(textwrap.dedent(EDITOR))
 
-    def check(self, trial, worker_trial, *, allow_socket=True, outsider=False, timeout=4):
+    def check(self, trial, worker_trial, *, allow_socket=True, outsider=False, timeout=4, allow_credentials=True):
         env = {'TRIAL': worker_trial, 'PATH': '/usr/bin:/bin',
                'RUNNER': str(CLIENT.parents[2] / 'autorouter/runner.py')}
         with channel.NativeJobChannel(self.session, python=PYTHON, worker=self.worker, env=env, timeout=timeout) as broker:
+            broker.allow_credentials = allow_credentials
             profile = '(version 1)(allow default)(deny network*)'
             if allow_socket:
                 profile += channel.SOCKET_RULE
@@ -233,6 +234,14 @@ pathlib.Path(sys.argv[2]).touch()
             for path in self.session.rglob('*'):
                 if path.is_file():
                     self.assertNotIn(marker, path.read_bytes())
+
+    def test_local_only_session_cannot_receive_a_private_send(self):
+        for job in self.jobs:
+            self.assistant_request(job, 'send')
+        rows = self.check('private refused', 'private input', allow_credentials=False)
+        self.assertTrue(all(code != 0 for code, _ in rows))
+        self.assertFalse(any((job/'worker-started').exists() for job in self.jobs))
+        self.assertFalse(any((self.session/channel.DISPATCHES).iterdir()))
 
     def test_private_input_refused_for_preparation_and_engineering_before_dispatch(self):
         self.assistant_request(self.jobs[0], 'prepare')

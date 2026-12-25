@@ -439,6 +439,14 @@ class _PcbChannel(channel.NativeJobChannel):
     """Retain only the last result authenticated by this editor's live validation channel."""
     checked = None
 
+    def snapshot_limit(self, raw_request):
+        if self.allow_credentials:
+            return super().snapshot_limit(raw_request)
+        request = json.loads(raw_request, object_pairs_hook=provenance._strict_object)
+        if not worker.local_net_request(request):
+            raise ValueError('This editor accepts only a fresh local net reading.')
+        return worker.NET_READING_BYTES
+
     def _run(self, job, directory_fd, editor, conn, credential=None):
         self.checked = None
         code, status = super()._run(job, directory_fd, editor, conn, credential)
@@ -921,6 +929,12 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_co
     return idle
 
 
+def _large_net_reader(board):
+    """Choose the read-only path before admission. Never retry a refused edit as inspection."""
+    return any(board.with_suffix(suffix).lstat().st_size > worker.MAX_INPUT
+               for suffix in ('.kicad_pcb', '.kicad_sch') if os.path.lexists(board.with_suffix(suffix)))
+
+
 def start(selection=None, *, blank=False, controlled_replies=None, trial_readback=False, expected_source=None,
           continued=None, origin=None, _pad_sheet=None, _saved_pcb=None):
     picked = provenance.canonical(Path(selection)) if selection is not None else None
@@ -928,7 +942,12 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
     role='eeschema' if original is None or original.suffix=='.kicad_sch' else 'pcbnew'
     project_sheet = role == 'eeschema' and picked is not None and picked.suffix == '.kicad_pro'
     gate_view = _pad_sheet is not None and 'unit' in _pad_sheet.focus
+    net_reader = (role == 'pcbnew' and not blank and expected_source is None and continued is None
+                  and origin is None and _saved_pcb is None and _pad_sheet is None
+                  and controlled_replies is None and not trial_readback and _large_net_reader(original))
     def read_original():
+        if net_reader:
+            return worker.source_files(original, net_reading=True)
         if gate_view:
             return worker.source_files(original.with_suffix('.kicad_pcb'), for_outputs=True)
         return (worker.schematic_files(original, project_sheet=project_sheet) if role=='eeschema'
@@ -996,7 +1015,7 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
                 focus_sha = worker.digest(focus_raw)
             elif source_folder and controlled_replies is None and not trial_readback:
                 handoff = pcb_handoff(original, source, session/'handoff-netlist')
-        if role=='pcbnew':
+        if role=='pcbnew' and not net_reader:
             if continued is not None:
                 write_record(session/'continued-context.json',transfer.checked_context(continued))
             if origin is not None:
@@ -1015,6 +1034,8 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
         support=profile(session,role)
         record=dict(schema=worker.SESSION,editor=role,document=str(document),session=session.name,
                     saved_sha256=worker.source_pins(source))
+        if net_reader:
+            record['net_reading_only'] = True
         footprint_package_sha256 = None
         if role == 'pcbnew' and ('fp-lib-table' in source or 'sym-lib-table' in source):
             from experiments.native_editor_v1 import project_footprints
@@ -1049,7 +1070,10 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
                COPPERPATH_NATIVE_DOCUMENT=str(document),COPPERPATH_NATIVE_PROOF_WRITES='1',
                COPPERPATH_NATIVE_PYTHON=str(PYTHON),COPPERPATH_NATIVE_RUNTIME=str(ROOT),
                COPPERPATH_NATIVE_CHECKER=str(Path(channel.__file__)),COPPERPATH_NATIVE_SESSION=str(session))
-    env['COPPERPATH_NATIVE_ASSISTANT_PROFILE']='controlled' if controlled_replies is not None else 'hosted'
+    if net_reader:
+        env['COPPERPATH_NATIVE_NET_READER'] = '1'
+    else:
+        env['COPPERPATH_NATIVE_ASSISTANT_PROFILE']='controlled' if controlled_replies is not None else 'hosted'
     if footprint_package_sha256:
         env['COPPERPATH_NATIVE_FOOTPRINT_PACKAGE_SHA256']=footprint_package_sha256
         if 'sym-lib-table' in source:
@@ -1059,7 +1083,7 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
     env['COPPERPATH_NATIVE_INDICATOR_BLOCK']=str(ROOT/worker.BLOCK_MEMBER)
     if origin is not None:
         env['COPPERPATH_NATIVE_ORIGIN_SHA256']=record['origin_sha256']
-    saved_copy_enabled = role == 'pcbnew' and _saved_pcb is None
+    saved_copy_enabled = role == 'pcbnew' and _saved_pcb is None and not net_reader
     if role=='pcbnew':
         if saved_copy_enabled:
             env['COPPERPATH_NATIVE_SAVED_COPY_HANDOFF'] = '1'
@@ -1095,6 +1119,8 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
     server = nullcontext(None) if gate_view else channel_type(session,python=PYTHON,worker=Path(worker.__file__),
                      runtime=ROOT if role=='pcbnew' else None,env=clean_env,timeout=48 if role=='pcbnew' else 95)
     with server as link:
+        if net_reader:
+            link.allow_credentials = False
         command=sandbox_command(document,role,link.socket_path if link else None,denied,
                                 _saved_pcb.parent_folder if _saved_pcb else Path(origin['sheet']).parent if origin else source_folder,
                                 parent_session=_saved_pcb.parent_session if _saved_pcb else _pad_sheet.parent if _pad_sheet else None,
@@ -1160,14 +1186,14 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
                                            cwd=session,env=clean_env)
                 write_record(session/'pcb-handoff-launch.json',dict(pid=child.pid))
             idle = saved_handoff if role == 'eeschema' else None
-            if role == 'pcbnew':
+            if role == 'pcbnew' and not net_reader:
                 idle = _pcb_sheet_listener(session, document, source, proc, link, opening, saved_copy=saved_copy_enabled,
                                            first_board=(Path(origin['sheet']), record['origin_sha256']) if origin else None,
                                            saved_first_board=bool(_saved_pcb and _saved_pcb.original_sheet_folder))
             status=proc.wait() if gate_view else link.serve(proc,on_idle=idle)
             if role == 'pcbnew':
                 try:
-                    preserved = worker.source_files(document, for_outputs=True) == source
+                    preserved = read_original() == source
                 except (OSError, ValueError):
                     preserved = False
             elif source_folder:

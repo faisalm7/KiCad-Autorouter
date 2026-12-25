@@ -821,6 +821,7 @@ public:
         wxString operation;
         wxGetEnv( wxS( "COPPERPATH_NATIVE_OPERATION" ), &operation );
         m_pcbLabel = operation == wxS( "pcb.reference.translate" );
+        m_netReader = m_pcbLabel && wxGetEnv( wxS( "COPPERPATH_NATIVE_NET_READER" ), nullptr );
         m_enabled = wxFileName( m_python ).IsAbsolute() && wxFileExists( m_python )
                     && wxFileName( m_checker ).IsAbsolute() && wxFileExists( m_checker )
                     && ( IsSchematic() || ( wxFileName( m_runtime ).IsAbsolute() && wxDirExists( m_runtime ) ) )
@@ -839,7 +840,8 @@ public:
         m_request = new wxTextCtrl( this, wxID_ANY, wxEmptyString, wxDefaultPosition,
                                     FromDIP( wxSize( -1, 48 ) ), wxTE_MULTILINE | wxTE_WORDWRAP );
         m_request->SetName( wxS( "Message to Copperpath" ) );
-        m_request->SetHint( m_projectFootprints ? wxS( "Review fabrication files" )
+        m_request->SetHint( m_netReader ? wxS( "How long is this net?" )
+                           : m_projectFootprints ? wxS( "Review fabrication files" )
                            : m_pcbLabel ? wxS( "Ask about the board or describe a change…" )
                                        : wxS( "Describe a move…" ) );
         m_request->SetToolTip( wxS( "Enter adds a line. Command+Enter sends. F6 switches between the canvas, message and reply." ) );
@@ -876,7 +878,7 @@ public:
         } );
 #endif
         compose->Add( m_request, 0, wxEXPAND );
-        if( !m_projectFootprints && ( m_provider == wxS( "hosted" ) || m_provider == wxS( "controlled" ) ) )
+        if( !m_netReader && !m_projectFootprints && ( m_provider == wxS( "hosted" ) || m_provider == wxS( "controlled" ) ) )
         {
             m_useAssistant = new wxCheckBox( this, wxID_ANY, m_provider == wxS( "controlled" )
                     ? wxS( "Interpret requests · offline test replies" ) : wxS( "Interpret open-ended requests with AI" ) );
@@ -921,7 +923,7 @@ public:
             tools->Add( m_indicator, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 4 ) );
             m_indicator->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ OpenIndicatorForm(); } );
         }
-        if( m_pcbLabel && m_routeApply && !m_projectFootprints )
+        if( m_pcbLabel && m_routeApply && !m_projectFootprints && !m_netReader )
         {
             m_finish = new wxButton( this, wxID_ANY, wxS( "Auto-route…" ), wxDefaultPosition,
                                      wxDefaultSize, wxBU_EXACTFIT );
@@ -985,7 +987,7 @@ public:
                    + wxS( " by " ) + value + wxS( " mm" ) );
         } );
         m_options->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){
-            if( ( m_finish && m_hasRouteSelection ) || m_hasResistor )
+            if( ( ( m_finish || m_netReader ) && m_hasRouteSelection ) || m_hasResistor )
             {
                 StartAssistant( true );
                 return;
@@ -1015,7 +1017,9 @@ public:
         m_thread->SetIntroduction( wxS( "Move a reference label" ),
                 m_enabled ? SelectionGuidance() : wxS( "Reopen a complete Copperpath installation to check a move." ) );
         wxString firstBoardGuidance;
-        if( m_projectFootprints && m_enabled )
+        if( m_netReader && m_enabled )
+            m_thread->SetIntroduction( wxS( "Trace a connection" ), SelectionGuidance() );
+        else if( m_projectFootprints && m_enabled )
         {
             firstBoardGuidance = SelectionGuidance();
             m_thread->SetIntroduction( m_projectSymbols ? wxS( "Inspect this PCB" ) : wxS( "Review this board’s fabrication files" ), firstBoardGuidance );
@@ -1323,7 +1327,7 @@ public:
             m_context += wxS( " · " ) + routeNet;
         if( m_finish )
             m_finish->Enable( m_enabled && !m_pid );
-        if( changed && ( m_finish || IsSchematic() ) )
+        if( changed && ( m_finish || m_netReader || IsSchematic() ) )
         {
             m_moveControls->Hide();
             m_options->SetLabel( m_hasResistor ? wxS( "Resistor details" ) : m_hasRouteSelection ? wxS( "Net details" ) : wxS( "Move controls…" ) );
@@ -1608,6 +1612,9 @@ private:
 
     wxString SelectionGuidance() const
     {
+        if( m_netReader )
+            return wxS( "Select a pad and choose Net details to see paths to other pads. Select a track for widths and layer totals. "
+                        "This project exceeds Copperpath’s editing limit. These local readings include unsaved PCB changes." );
         if( m_projectSymbols )
             return wxS( "Select a numbered pad and choose Compare pin to check it against its linked project symbol. "
                         "Choose Outputs… to review fabrication files." );
@@ -1640,7 +1647,8 @@ private:
     void UpdateComposer()
     {
         m_request->Enable( m_enabled );
-        m_options->Show( !m_projectFootprints && ( !IsSchematic() || m_movableSchematicReference || m_hasResistor ) );
+        m_options->Show( !m_projectFootprints && ( !m_netReader || m_hasRouteSelection )
+                         && ( !IsSchematic() || m_movableSchematicReference || m_hasResistor ) );
         m_options->Enable( m_enabled && !m_pid && !( ( m_hasRouteSelection || m_hasResistor ) && m_planVisible ) );
         if( m_indicator ) m_indicator->Enable( m_enabled && !m_pid );
         if( m_useAssistant ) m_useAssistant->Enable( m_enabled && !m_pid );
@@ -2642,6 +2650,11 @@ private:
             return;
         }
         const auto request = text.ToStdString( wxConvUTF8 );
+        if( m_netReader && !IsPcbNetInspectionRequest( request ) )
+        {
+            ShowEntryNotice( SelectionGuidance() );
+            return;
+        }
         if( IsSchematic() && IsSheetCheck( request ) )
         {
             CheckSheet( text );
@@ -3569,7 +3582,8 @@ private:
         const auto delimiter = revision.document.rfind( '@' );
         if( delimiter == std::string::npos ) throw std::runtime_error( "missing editor identity" );
         return { { "instance", revision.document }, { "document", revision.document.substr( 0, delimiter ) },
-                 { "revision_sha256", Sha256Hex( revision.live ) }, { "saved_sha256", nlohmann::json::parse( revision.saved ) },
+                 { "revision_sha256", Sha256Hex( revision.live, operation == "pcb.net.inspect" ) },
+                 { "saved_sha256", nlohmann::json::parse( revision.saved ) },
                  { "operation", operation }, { "target", revision.selection }, { "reference", reference } };
     }
 
@@ -4556,7 +4570,7 @@ private:
             || value.at( "schema" ) != "copperpath.native-assistant-result/1" || value.at( "phase" ) != m_phase
             || value.at( "provider" ) != ( localRead || localPreparation ? "local" : m_provider.ToStdString() )
             || value.at( "request_sha256" ) != Sha256Hex( m_jobRequest )
-            || value.at( "snapshot_sha256" ) != Sha256Hex( fresh.revision.live ) )
+            || value.at( "snapshot_sha256" ) != Sha256Hex( fresh.revision.live, m_netReader && localRead ) )
             throw std::runtime_error( "expired assistant result" );
         const auto dispatched = nlohmann::json::parse( m_jobRequest );
         if( m_command == SHEET_CHECK || value.contains( "sheet_review" ) )
@@ -4893,7 +4907,7 @@ private:
             {
                 m_netRead = link;
                 m_netReadTurn = m_turn;
-                const bool compare = localRead && !IsSchematic() && !m_projectFootprints && fresh.selectedPad
+                const bool compare = localRead && !IsSchematic() && !m_netReader && !m_projectFootprints && fresh.selectedPad
                         && m_command == PCB_NET_INSPECTION && dispatched.at( "message" ) == PCB_NET_INSPECTION
                         && AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) == dispatched.at( "identity" );
                 if( compare ) m_padReading = PAD_READING{ m_turn, dispatched.at( "identity" ), {} };
@@ -5197,6 +5211,7 @@ private:
     nlohmann::json      m_requiredCopper = nlohmann::json::object();
     const wxString      m_fieldCommand;
     const bool          m_projectFootprints;
+    bool                m_netReader = false;
     const bool          m_projectSymbols;
     REVIEW_GATE         m_gate;
     std::optional<CHECKED_PCB> m_checked;

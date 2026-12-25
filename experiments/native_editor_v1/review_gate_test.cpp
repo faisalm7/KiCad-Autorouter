@@ -7,6 +7,14 @@ using namespace COPPERPATH_NATIVE;
 
 int main()
 {
+#if defined( __APPLE__ )
+    const std::string page( NET_READING_BYTES, 'a' );
+    assert( Sha256Hex( page ).empty() && Sha256Hex( page, true ).size() == 64 );
+    assert( Sha256Hex( page + "x", true ).empty() );
+#endif
+    assert( IsPcbNetInspectionRequest( "How long are the tracks on this net?" ) );
+    assert( IsPcbNetInspectionRequest( "Show paths from this pad" ) );
+    assert( !IsPcbNetInspectionRequest( "Measure this net and make it shorter" ) );
     assert( SheetPinQuery( "Could you please tell me what to do?" ).empty() );
     assert( SheetPinQuery( "What’s connected to j11 pin 3?" ) == "J11.3" );
     assert( SheetPinQuery( "Could you trace  IC72.04?" ) == "IC72.04" );

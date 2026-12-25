@@ -20,6 +20,7 @@ from experiments.native_editor_v1 import indicator_block, pcb_label_action, pcb_
 
 
 MAX_INPUT = pcb_label_action.MAX_BOARD
+NET_READING_BYTES = pcb_label_validation.INPUT_LIMIT
 SESSION = 'copperpath.editor-session/1'
 BLOCK_MEMBER = indicator_block.TEMPLATE_MEMBER
 
@@ -42,7 +43,20 @@ def private_dir(path):
         raise native_action.SelectionRefusal('The check needs its private editor session.')
 
 
-def source_files(board, *, for_outputs=False):
+def local_net_request(request):
+    """An exact local inspection. No preceding turn, proposal or provider fields."""
+    from experiments.native_editor_v1 import assistant_job, native_intent
+    return (type(request) is dict and request.keys() == {
+                'schema', 'phase', 'message', 'previous', 'preparation', 'identity'}
+            and request['schema'] == assistant_job.SCHEMA and request['phase'] == 'inspect'
+            and request['message'] == 'Inspect the selected net'
+            and request['previous'] is None and request['preparation'] is None
+            and type(request['identity']) is dict and request['identity'].keys() == {
+                'instance', 'document', 'revision_sha256', 'saved_sha256', 'operation', 'target', 'reference'}
+            and request['identity']['operation'] == native_intent.NET_INFO)
+
+
+def source_files(board, *, for_outputs=False, net_reading=False):
     provenance.canonical(board)
     if board.suffix != '.kicad_pcb' or not board.stem or not board.name.isprintable():
         raise native_action.SelectionRefusal('Choose a saved KiCad PCB with its matching project and schematic.')
@@ -50,6 +64,8 @@ def source_files(board, *, for_outputs=False):
         return {table for table in ('fp-lib-table', 'sym-lib-table') if os.path.lexists(board.parent / table)}
 
     tables = current_tables()
+    if net_reading and (tables or for_outputs):
+        raise native_action.SelectionRefusal('Large-board net inspection needs a saved PCB without project library tables.')
     if tables and not for_outputs:
         raise native_action.SelectionRefusal('Project libraries are supported in Outputs. Board edits with these libraries need a separate check.')
     files = {}
@@ -57,9 +73,12 @@ def source_files(board, *, for_outputs=False):
         path = board.with_suffix(suffix)
         if suffix in ('.kicad_dru', '.kicad_prl') and not os.path.lexists(path):
             continue
+        large = net_reading and suffix in ('.kicad_pcb', '.kicad_sch')
         try:
-            files[path.name] = provenance.read_bytes(path, MAX_INPUT)
+            files[path.name] = provenance.read_bytes(path, NET_READING_BYTES if large else MAX_INPUT)
         except (OSError, ValueError) as error:
+            if large:
+                raise native_action.SelectionRefusal('Net details needs a saved PCB and matching root schematic up to 4 MiB each.') from error
             raise native_action.SelectionRefusal('Choose a complete saved project with ordinary design files up to 512 KiB each.') from error
     if tables:
         from experiments.native_editor_v1 import project_footprints
@@ -169,7 +188,9 @@ def session_for(job, root=ROOT):
         raise native_action.SelectionRefusal('Start a fresh check from the open editor.')
     config = json.loads(provenance.read_bytes(session / 'session.json', 8192),
                         object_pairs_hook=provenance._strict_object)
-    if (type(config) is not dict or set(config)-{'origin_sha256'} != {'schema','editor','document','saved_sha256','session'}
+    if (type(config) is not dict or set(config)-{'origin_sha256','net_reading_only'} != {'schema','editor','document','saved_sha256','session'}
+            or ('net_reading_only' in config and (config['net_reading_only'] is not True
+                or config.get('editor') != 'pcbnew' or 'origin_sha256' in config))
             or config['schema'] != SESSION or config['session'] != session.name
             or config['editor'] not in ('pcbnew','eeschema')):
         raise native_action.SelectionRefusal('The active editor session could not be identified.')
@@ -317,6 +338,8 @@ def main(argv=None):
         config, document, cli, lane = session_for(args.job)
         request=json.loads(provenance.read_bytes(args.job/'request.json',16*1024),
                            object_pairs_hook=provenance._strict_object)
+        if config.get('net_reading_only') and not local_net_request(request):
+            raise native_action.SelectionRefusal('Only local Net details is available on larger boards. Select one pad or track.')
         if request.get('schema')=='copperpath.native-assistant-job/1':
             from experiments.native_editor_v1 import assistant_job
             try:

@@ -24,10 +24,12 @@ namespace COPPERPATH_NATIVE
 // User-visible launch status for this native process. This record grants no editor action.
 inline std::pair<std::string, std::string> pendingSavedPcbRequest;
 
-inline std::string Sha256Hex( const std::string& aBytes )
+// Only local Net details gets the detached PCB reader's input bound.
+inline constexpr size_t NET_READING_BYTES = 4 * 1024 * 1024;
+inline std::string Sha256Hex( const std::string& aBytes, bool aNetReading = false )
 {
 #if defined( __APPLE__ )
-    if( aBytes.size() > 2 * 1024 * 1024 )
+    if( aBytes.size() > ( aNetReading ? NET_READING_BYTES : 2 * 1024 * 1024 ) )
         return {};
 
     unsigned char hash[CC_SHA256_DIGEST_LENGTH];
@@ -42,6 +44,7 @@ inline std::string Sha256Hex( const std::string& aBytes )
     return result;
 #else
     (void) aBytes;
+    (void) aNetReading;
     return {};
 #endif
 }
@@ -264,7 +267,9 @@ inline bool IsPcbNetInspectionRequest( const std::string& request )
     for( std::string_view fixed : { "net details", "selected net details", "show net details",
                                     "show selected net details", "show details for the selected net", "show details for this net",
                                     "what is on the selected net", "what is on this net", "what's on this net",
-                                    "which pads are on the selected net", "which pads are on this net" } )
+                                    "which pads are on the selected net", "which pads are on this net",
+                                    "how long is this net", "how long are the tracks on this net",
+                                    "show paths from this pad", "measure this net" } )
         if( phrase == fixed ) return true;
     for( std::string_view verb : { "inspect ", "describe ", "show " } )
         if( phrase.starts_with( verb ) )

@@ -272,6 +272,7 @@ public:
         // The launch record selects the presentation. Capture and the worker verify its contents independently.
         const bool projectFootprints = !sheet && wxGetEnv( wxS( "COPPERPATH_NATIVE_FOOTPRINT_PACKAGE_SHA256" ), nullptr );
         const bool projectSymbols = projectFootprints && wxGetEnv( wxS( "COPPERPATH_NATIVE_PROJECT_SYMBOLS" ), nullptr );
+        const bool netReader = !sheet && wxGetEnv( wxS( "COPPERPATH_NATIVE_NET_READER" ), nullptr );
         auto* header = new wxBoxSizer( wxHORIZONTAL );
         m_project = new wxStaticText( this, wxID_ANY, wxFileName( m_document ).GetName(),
                                       wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END );
@@ -286,14 +287,14 @@ public:
         }
         role->SetFont( role->GetFont().Smaller() );
         header->Add( role, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, pad );
-        if( !sheet && !projectFootprints && aTransferApply )
+        if( !sheet && !netReader && !projectFootprints && aTransferApply )
         {
             auto* footprints = new wxButton( this, wxID_ANY, wxS( "Auto-place…" ), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
             footprints->SetToolTip( wxS( "Place reviewed schematic footprints on an empty PCB, or check their links on an existing PCB" ) );
             header->Add( footprints, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 6 ) );
             footprints->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ if( m_move ) m_move->ReviewFootprints(); } );
         }
-        if( !sheet && aCapture )
+        if( !sheet && !netReader && aCapture )
         {
             auto* outputs = new wxButton( this, wxID_ANY, wxS( "Outputs…" ), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
             outputs->SetName( wxS( "Outputs…" ) );
@@ -366,9 +367,9 @@ public:
             } );
         }
         layout->Add( header, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, pad );
-        if( projectFootprints )
+        if( projectFootprints || netReader )
         {
-            m_libraryScope = new wxStaticText( this, wxID_ANY, projectSymbols
+            m_libraryScope = new wxStaticText( this, wxID_ANY, netReader ? wxS( "Live PCB · Local net inspection only" ) : projectSymbols
                     ? wxS( "Project libraries · Pins and outputs" ) : wxS( "Project footprint library · Fabrication review only" ) );
             m_libraryScope->SetFont( m_libraryScope->GetFont().Smaller() );
             layout->Add( m_libraryScope, 0, wxLEFT | wxRIGHT, pad );
@@ -395,7 +396,7 @@ public:
         m_position->SetFont( m_position->GetFont().Smaller() );
         positionRow->Add( m_position, 1, wxALIGN_CENTER_VERTICAL );
         m_position->Hide();
-        if( !sheet && ( !projectFootprints || projectSymbols ) && aCapture )
+        if( !sheet && !netReader && ( !projectFootprints || projectSymbols ) && aCapture )
         {
             m_comparePad = new wxButton( this, wxID_ANY, wxS( "Compare pin" ), wxDefaultPosition,
                                          wxDefaultSize, wxBU_EXACTFIT );

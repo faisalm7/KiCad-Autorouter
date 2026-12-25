@@ -1029,8 +1029,12 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
         Require( net && item->GetNetCode() > 0 && !net->GetNetname().empty() && board->FindNet( item->GetNetCode() ) == net,
                  "Select a pad or a straight track assigned to a named net." );
         const auto live = SerializePcb( *board );
-        Require( !live.empty() && live.size() <= 512 * 1024, "This selection check supports PCB captures up to 512 KiB." );
-        const auto saved = PcbProjectDigests( expected, projectPad );
+        const bool netReading = request == PCB_NET_INSPECTION
+                                && wxGetEnv( wxS( "COPPERPATH_NATIVE_NET_READER" ), nullptr );
+        Require( !live.empty() && live.size() <= ( netReading ? NET_READING_BYTES : 512 * 1024 ),
+                 netReading ? "This live PCB exceeds 4 MiB. Inspect the net in KiCad’s Net Inspector."
+                            : "This selection check supports PCB captures up to 512 KiB." );
+        const auto saved = PcbProjectDigests( expected, projectPad, netReading );
         if( projectPad && !saved.contains( "sym-lib-table" ) )
             throw CAPTURE_REFUSAL( "Reopen the PCB with its project symbol table to compare this pin." );
         FOOTPRINT* owner = item->GetParentFootprint();

@@ -153,6 +153,11 @@ def stop(process):
 
 
 class NativeJobChannel:
+    allow_credentials = True
+
+    def snapshot_limit(self, raw_request):
+        return 2 * 1024**2
+
     def __init__(self, session, *, python, worker, runtime=None, env=None, timeout=95):
         self.session = Path(session)
         private(self.session)
@@ -234,7 +239,7 @@ class NativeJobChannel:
                 expected.remove(entry.name)
         if expected:
             raise ValueError('The native job is missing its captured input.')
-        owned_bytes(job / snapshot, 2 * 1024**2)
+        owned_bytes(job / snapshot, self.snapshot_limit(raw))
         private(self.session / DISPATCHES)
         mark_new(self.session / DISPATCHES / job.name, b'1\n')
         self.used.add(name)
@@ -342,6 +347,8 @@ class NativeJobChannel:
                     asked = receive(conn, 33, until_eof=False)
                     if len(asked) != 33 or asked[-1:] not in (b'\n', b'K'):
                         raise ValueError('Invalid validation request.')
+                    if asked[-1:] == b'K' and not self.allow_credentials:
+                        raise ValueError('Private input is unavailable for this local inspection.')
                     job = self._admit(asked[:-1])
                     job_fd = os.open(job, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
                     credential = None

@@ -1,5 +1,7 @@
 # Current state
 
+**Native large-board reader.** [Both modules compiled](evidence/native-net-reader-001.json). The bundled Python took 0.32 and 0.28 seconds for two controlled selections, excluding opening and display. The original editor session remains open. Installation and interactive verification await desktop access.
+
 **Larger mixed-side designs.** [Airgradient Open Air Max](evidence/native-back-bus-001.json) exposed a front-only assumption. Net details now measures to back-side and custom anchors and identifies off-centre trace ends. All 22 drawn paths agreed with a separate calculation. This is worker evidence. The installed capture limit remains.
 
 **Net details across layers.** [Selected-pad check](evidence/native-net-paths-001.json) measured three explicit paths on a four-layer capture. Removing one via in memory erased only the two paths that depended on it. This is a local worker result. The earlier installed edition remains intact.

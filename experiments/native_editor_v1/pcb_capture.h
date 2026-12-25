@@ -525,7 +525,8 @@ inline nlohmann::json PcbFootprintPackageDigests( const std::filesystem::path& d
     }
 }
 
-inline nlohmann::json PcbProjectDigests( const wxString& aDocument, bool allowProjectLibraries = false )
+inline nlohmann::json PcbProjectDigests( const wxString& aDocument, bool allowProjectLibraries = false,
+                                         bool netReading = false )
 {
     wxFileName file( aDocument );
     nlohmann::json hashes = nlohmann::json::object();
@@ -556,15 +557,18 @@ inline nlohmann::json PcbProjectDigests( const wxString& aDocument, bool allowPr
         if( !std::filesystem::exists( std::filesystem::symlink_status( path ) )
             && ( std::string_view( ext ) == "kicad_dru" || std::string_view( ext ) == "kicad_prl" ) )
             continue;
+        const bool large = netReading && ( std::string_view( ext ) == "kicad_pcb" || std::string_view( ext ) == "kicad_sch" );
         struct stat st{};
         if( std::filesystem::canonical( path ) != path || lstat( path.c_str(), &st ) != 0
-            || !S_ISREG( st.st_mode ) || st.st_nlink != 1 || st.st_size <= 0 || st.st_size > 512 * 1024 )
-            throw CAPTURE_REFUSAL( "Choose a complete saved project with unlinked design files up to 512 KiB each." );
+            || !S_ISREG( st.st_mode ) || st.st_nlink != 1 || st.st_size <= 0
+            || static_cast<size_t>( st.st_size ) > ( large ? NET_READING_BYTES : 512 * 1024 ) )
+            throw CAPTURE_REFUSAL( large ? "Net details needs regular, unlinked PCB and root sheet files up to 4 MiB each."
+                                         : "Choose a complete saved project with unlinked design files up to 512 KiB each." );
         wxFile input( file.GetFullPath() );
         std::string data( st.st_size, '\0' );
         if( !input.IsOpened() || input.Read( data.data(), data.size() ) != st.st_size )
             throw CAPTURE_REFUSAL( "The saved project changed while Copperpath was reading it." );
-        hashes[file.GetFullName().ToStdString( wxConvUTF8 )] = Sha256Hex( data );
+        hashes[file.GetFullName().ToStdString( wxConvUTF8 )] = Sha256Hex( data, large );
     }
     if( haveSession )
     {
