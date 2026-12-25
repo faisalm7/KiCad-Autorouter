@@ -15,6 +15,8 @@ static BOOL IsRegularDesignFile(NSURL *url)
 @property(nonatomic, strong) NSTask *session;
 @property(nonatomic, weak) NSWindow *checkWindow;
 @property(nonatomic, strong) NSDictionary *checkResult;
+@property(nonatomic, strong) NSArray *sheetGroups;
+@property(nonatomic, weak) NSTextView *sheetText;
 @property(nonatomic) BOOL choosingFilter;
 @property(nonatomic) BOOL opening;
 @property(nonatomic) BOOL busyNoticePending;
@@ -90,7 +92,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
 }
 
 // Only the launcher can exchange the local review and the decision with this worker.
-- (void)filterReady:(NSDictionary *)packet
+- (void)localCheckReady:(NSDictionary *)packet
 {
     if (self.checkWindow && self.checkWindow == NSApp.modalWindow && packet[@"task"] == self.session) {
         self.checkResult = packet;
@@ -151,7 +153,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
             error = [[NSString alloc] initWithData:[errors.fileHandleForReading readDataToEndOfFile]
                                           encoding:NSUTF8StringEncoding];
         NSDictionary *packet = @{@"task":worker, @"review":valid ? review : @{}, @"error":error ?: @""};
-        [self performSelectorOnMainThread:@selector(filterReady:) withObject:packet waitUntilDone:NO
+        [self performSelectorOnMainThread:@selector(localCheckReady:) withObject:packet waitUntilDone:NO
                                     modes:@[NSModalPanelRunLoopMode, NSDefaultRunLoopMode]];
     });
     NSModalResponse status = [wait runModal];
@@ -283,7 +285,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
 
 - (void)application:(NSApplication *)application openFiles:(NSArray<NSString *> *)names
 {
-    if (self.session || self.choosingFilter) {
+    if (self.session || self.choosingFilter || self.sheetGroups) {
         [self showBusyNotice];
         [application replyToOpenOrPrint:NSApplicationDelegateReplyFailure];
         return;
@@ -304,6 +306,114 @@ static BOOL IsRegularDesignFile(NSURL *url)
     return NO;
 }
 
+// The map has no editing channel. Searches stay within the captured drawing.
+- (void)filterSheetMap:(NSSearchField *)search
+{
+    NSString *text = [search.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    NSMutableAttributedString *result = [NSMutableAttributedString new];
+    NSDictionary *title = @{NSFontAttributeName:[NSFont boldSystemFontOfSize:14], NSForegroundColorAttributeName:NSColor.labelColor};
+    NSDictionary *detail = @{NSFontAttributeName:[NSFont systemFontOfSize:13], NSForegroundColorAttributeName:NSColor.labelColor};
+    NSDictionary *muted = @{NSFontAttributeName:[NSFont systemFontOfSize:12], NSForegroundColorAttributeName:NSColor.secondaryLabelColor};
+    for (NSDictionary *item in self.sheetGroups) {
+        NSString *rows = [item[@"rows"] componentsJoinedByString:@"\n"];
+        if (text.length && ![item[@"title"] localizedCaseInsensitiveContainsString:text] &&
+            ![rows localizedCaseInsensitiveContainsString:text]) continue;
+        [result appendAttributedString:[[NSAttributedString alloc] initWithString:[item[@"title"] stringByAppendingString:@"\n"] attributes:title]];
+        [result appendAttributedString:[[NSAttributedString alloc] initWithString:[item[@"note"] stringByAppendingString:@"\n"] attributes:muted]];
+        [result appendAttributedString:[[NSAttributedString alloc] initWithString:[rows stringByAppendingString:@"\n\n"] attributes:detail]];
+    }
+    if (!result.length)
+        [result appendAttributedString:[[NSAttributedString alloc] initWithString:@"No matching root ports. Try a shorter name or a sheet title." attributes:detail]];
+    [self.sheetText.textStorage setAttributedString:result];
+    [self.sheetText scrollRangeToVisible:NSMakeRange(0,0)];
+}
+
+- (BOOL)showSheetMap:(NSURL *)project
+{
+    NSURL *contents = [NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:@"Contents"];
+    NSTask *worker = [NSTask new];
+    worker.executableURL = [contents URLByAppendingPathComponent:@"Resources/WorkerPython/bin/python3.11"];
+    NSURL *entry = [contents URLByAppendingPathComponent:@"Resources/Copperpath/experiments/native_editor_v1/installed_entry.py"];
+    worker.arguments = @[@"-I", @"-B", entry.path, @"--sheet-map", @"--", project.path];
+    worker.environment = @{@"HOME":NSHomeDirectory(), @"PATH":@"/usr/bin:/bin:/usr/sbin:/sbin"};
+    worker.currentDirectoryURL = [NSURL fileURLWithPath:NSHomeDirectory() isDirectory:YES];
+    NSPipe *result = [NSPipe pipe];
+    worker.standardInput = NSFileHandle.fileHandleWithNullDevice;
+    worker.standardOutput = result;
+    worker.standardError = result;
+    if (![worker launchAndReturnError:nil]) {
+        [self notice:@"Could not open the map" detail:@"Check the Copperpath installation."];
+        return YES;
+    }
+    self.session = worker;
+    NSAlert *wait = [NSAlert new];
+    wait.messageText = @"Tracing sheet signals";
+    wait.informativeText = @"Reading the saved root drawing locally. No changes will be made.";
+    [wait addButtonWithTitle:@"Cancel"].keyEquivalent = @"\033";
+    self.checkWindow = wait.window;
+    self.checkResult = nil;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSData *data = [result.fileHandleForReading readDataToEndOfFile];
+        [worker waitUntilExit];
+        id review = !worker.terminationStatus && data.length && data.length <= 65536 ?
+            [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        BOOL valid = [review isKindOfClass:NSDictionary.class] && [review[@"groups"] isKindOfClass:NSArray.class]
+                     && [review[@"groups"] count] && [review[@"ports"] isKindOfClass:NSNumber.class]
+                     && [review[@"sheets"] isKindOfClass:NSNumber.class];
+        NSString *error = worker.terminationStatus == 1 && data.length <= 480 ?
+            [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+        NSDictionary *packet = @{@"task":worker, @"review":valid ? review : @{}, @"error":error ?: @""};
+        [self performSelectorOnMainThread:@selector(localCheckReady:) withObject:packet waitUntilDone:NO
+                                    modes:@[NSModalPanelRunLoopMode, NSDefaultRunLoopMode]];
+    });
+    NSTimer *limit = [NSTimer timerWithTimeInterval:15 repeats:NO block:^(NSTimer *timer){
+        if (self.session == worker && worker.running) [worker terminate];
+    }];
+    [NSRunLoop.currentRunLoop addTimer:limit forMode:NSModalPanelRunLoopMode];
+    NSModalResponse status = [wait runModal];
+    [limit invalidate];
+    self.checkWindow = nil;
+    if (status != NSModalResponseOK && worker.running) [worker terminate];
+    NSDictionary *review = self.checkResult[@"review"];
+    NSString *error = self.checkResult[@"error"];
+    self.checkResult = nil;
+    self.session = nil;
+    if (status != NSModalResponseOK) return YES;
+    if (!review.count) {
+        [self notice:@"Map unavailable" detail:error.length ? error : @"Check the saved root sheet in KiCad."];
+        return YES;
+    }
+
+    NSAlert *map = [NSAlert new];
+    map.messageText = [@"Sheet signals · " stringByAppendingString:project.lastPathComponent.stringByDeletingPathExtension];
+    map.informativeText = [NSString stringWithFormat:
+        @"%@ ports on %@ blocks in the saved root drawing. Directions are labels. Buses, child sheets and electrical connectivity are unchecked. Reopen to refresh.",
+        review[@"ports"],review[@"sheets"]];
+    NSView *body = [[NSView alloc] initWithFrame:NSMakeRect(0,0,480,320)];
+    NSSearchField *search = [[NSSearchField alloc] initWithFrame:NSMakeRect(0,292,480,26)];
+    search.placeholderString = @"Find a signal, sheet or page";
+    search.sendsSearchStringImmediately = YES;
+    search.target = self;
+    search.action = @selector(filterSheetMap:);
+    [body addSubview:search];
+    NSScrollView *scroll = [NSTextView scrollableTextView];
+    scroll.frame = NSMakeRect(0,0,480,280);
+    [body addSubview:scroll];
+    self.sheetText = scroll.documentView;
+    self.sheetText.editable = NO;
+    self.sheetText.textContainerInset = NSMakeSize(8,8);
+    self.sheetGroups = review[@"groups"];
+    [self filterSheetMap:search];
+    map.accessoryView = body;
+    [map addButtonWithTitle:@"Back to project"];
+    [map addButtonWithTitle:@"Done"].keyEquivalent = @"\033";
+    map.window.initialFirstResponder = search;
+    BOOL back = [map runModal] == NSAlertFirstButtonReturn;
+    self.sheetGroups = nil;
+    self.sheetText = nil;
+    return back;
+}
+
 - (void)openInteractiveDesign:(NSURL *)document
 {
     if (self.session) {
@@ -317,17 +427,33 @@ static BOOL IsRegularDesignFile(NSURL *url)
         NSURL *base = document.URLByDeletingPathExtension;
         NSURL *board = [base URLByAppendingPathExtension:@"kicad_pcb"];
         NSURL *sheet = [base URLByAppendingPathExtension:@"kicad_sch"];
-        if (IsRegularDesignFile(board) && IsRegularDesignFile(sheet)) {
+        BOOL hasBoard = IsRegularDesignFile(board);
+        if (IsRegularDesignFile(sheet)) {
             NSAlert *editors = [NSAlert new];
             editors.alertStyle = NSAlertStyleInformational;
-            editors.messageText = @"Choose an editor for this project";
-            editors.informativeText = [NSString stringWithFormat:
-                @"Open the PCB for “%@” or a working copy of “%@”. Inspect a snapshot to measure saved copper and compare pins with local sheets (here or in sch/). No project libraries, editing or manufacturing approval.", projectName, sheet.lastPathComponent];
-            [editors addButtonWithTitle:@"Open PCB"].keyEquivalent = @"\r";
+            editors.messageText = projectName.stringByDeletingPathExtension;
+            editors.informativeText = hasBoard ?
+                @"Open the board or a schematic working copy. For a read-only look, inspect saved copper and pad assignments, or map the root sheet’s signal paths." :
+                @"Open a schematic working copy, or map signals between sheet blocks in the saved root drawing.";
+            if (hasBoard) [editors addButtonWithTitle:@"Open PCB"];
             [editors addButtonWithTitle:@"Open schematic"];
-            [editors addButtonWithTitle:@"Inspect copper snapshot"];
+            editors.buttons.firstObject.keyEquivalent = @"\r";
+            if (hasBoard) [editors addButtonWithTitle:@"Inspect copper snapshot"];
+            [editors addButtonWithTitle:@"Map sheet signals…"];
             [editors addButtonWithTitle:@"Cancel"].keyEquivalent = @"\033";
-            NSModalResponse choice = [editors runModal];
+            NSModalResponse choice;
+            while ((choice = [editors runModal]) == NSAlertFirstButtonReturn + (hasBoard ? 3 : 1)) {
+                if (![self showSheetMap:document]) {
+                    [NSApp terminate:nil];
+                    return;
+                }
+            }
+            if (!hasBoard) {
+                // Preserve the project entry's checks for legacy or conflicting files.
+                if (choice == NSAlertFirstButtonReturn) [self launch:document blankSheet:NO];
+                else [NSApp terminate:nil];
+                return;
+            }
             if (choice == NSAlertFirstButtonReturn) document = board;
             else if (choice == NSAlertSecondButtonReturn) document = sheet;
             else if (choice == NSAlertThirdButtonReturn) {

@@ -1,0 +1,57 @@
+{
+  "additional": {
+    "joined": true,
+    "note": "3 ports joined by drawn wires. Multiple outputs marked. Can the drivers share this line? Check their pin types and datasheets.",
+    "rows": [
+      "p. 4 \u00b7 SoM_Power \u00b7 input \u00b7 (177.8, 246.38) mm",
+      "p. 5 \u00b7 Power \u00b7 output \u00b7 (100.33, 246.38) mm",
+      "p. 23 \u00b7 DCDC \u00b7 output \u00b7 (100.33, 231.14) mm"
+    ],
+    "title": "~{VDDIN_PWR_BAD}"
+  },
+  "calls": 0,
+  "controlled": "Source installed_entry --sheet-map, normal bundled Python, isolated state and controlled startup verifier. Native Finder launcher compiled. No installed UI, approval, netlist or timing claim for a user.",
+  "cost_usd": 0,
+  "endpoint_groups": 121,
+  "pins": {
+    "LICENSE": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c",
+    "README.md": "4ea5a9215178f2e23edd2d2eec035cbb799fc2167a76587dddc45ee93eb74b63",
+    "jetson-agx-thor-baseboard.kicad_pro": "36a2d42b52b71cde1709a17c058d509a62e85e34341134d5e079af74db527191",
+    "jetson-agx-thor-baseboard.kicad_sch": "bd943f5c309046e09a1c99e443e1ce23a0c922291371ca60839412694351340b"
+  },
+  "ports": 151,
+  "read": [
+    "jetson-agx-thor-baseboard.kicad_pro",
+    "jetson-agx-thor-baseboard.kicad_sch",
+    "jetson-agx-thor-baseboard.kicad_pro",
+    "jetson-agx-thor-baseboard.kicad_sch"
+  ],
+  "scope": "Drawn wire chains between named sheet pins. No inference from interior crossings, labels or bus names. Project and root rechecked. No child or PCB read by map worker. No electrical verification.",
+  "seconds": 0.06568212500133086,
+  "sheets": 14,
+  "source_revision": "e432beac2668303194ba2040274f9e5efe773fc0",
+  "targets": {
+    "USBC1_FLIP": {
+      "joined": true,
+      "note": "2 ports joined by drawn wires.",
+      "rows": [
+        "p. 8 \u00b7 USB DP Alt mode \u00b7 input \u00b7 (331.47, 143.51) mm",
+        "p. 9 \u00b7 USB Debug, PD \u00b7 output \u00b7 (331.47, 166.37) mm"
+      ],
+      "title": "USBC1_FLIP"
+    },
+    "VIN_PWR_ON": {
+      "joined": true,
+      "note": "3 ports joined by drawn wires.",
+      "rows": [
+        "p. 4 \u00b7 SoM_Power \u00b7 output \u00b7 (177.8, 243.84) mm",
+        "p. 5 \u00b7 Power \u00b7 input \u00b7 (100.33, 243.84) mm",
+        "p. 23 \u00b7 DCDC \u00b7 input \u00b7 (100.33, 233.68) mm"
+      ],
+      "title": "VIN_PWR_ON"
+    }
+  },
+  "title": "Antmicro Jetson AGX Thor Baseboard \u00b7 Apache-2.0, KiCad demo, new development task after name inspection. Saved root drawing only.",
+  "verified": "Checked explicit source segments, junction, declared directions, coordinates and pages. Breaking one wire in memory by 0.01 mm split USBC1_FLIP into two separate locations despite the identical names. VIN_PWR_ON unchanged.",
+  "wire_groups": 27
+}

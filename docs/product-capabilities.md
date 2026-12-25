@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Find a path between sheets · launcher compiled, worker checked
+
+From **Choose a design**, select a saved KiCad project and choose **Map sheet signals**. Search by signal, page or sheet name. On the [Antmicro design](../evidence/native-sheet-map-001.json), try VIN_PWR_ON. The path runs between the SoM power, Power and DCDC sheet blocks. Two output labels on another path raise a question about the drivers. Check the actual pin types before deciding whether that wiring is appropriate.
+
+This read-only map uses the saved root drawing, even before a PCB exists. Reopen after saving changes. It traces exact wire endpoints with explicit junctions at branches. It does not follow label aliases, bus members, child files or interior crossings. Separate locations can still be electrically connected. Check the full netlist and ERC in KiCad. The root and project must each fit within 512 KiB.
+
 ## See the other end of a part · worker checked
 
 Select a fuse pad and choose **Check selected net assignments** in a saved PCB snapshot. The answer includes the opposite pin and its peers by schematic sheet. On a supported open root schematic, try “What connects to R1 pin 2?” Read the two nets separately. A printed marking cannot confirm continuity, fitted parts or switch state. The comparison needs distinct nets and exactly two passive pins on a supported standard resistor, capacitor, inductor, ferrite bead or fuse. [Worker examples](../evidence/native-other-side-001.json) cover a fuse and resistor.

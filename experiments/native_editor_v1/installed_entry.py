@@ -1265,22 +1265,49 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
         open_reviewed_board(original,source,data)
 
 
+def print_sheet_map(project):
+    """Bounded, read-only saved drawing for the project chooser. No editor session."""
+    from experiments.native_editor_v1 import wire_review
+    verify_startup('eeschema')
+    state = state_root()
+    job = state/'sessions'/uuid.uuid4().hex
+    job.mkdir(mode=0o700)
+    with resources.review_lane(job, state/'engineering.lock', lambda: resources.measure(state)):
+        try:
+            result = wire_review.saved_port_map(project)
+        except (ValueError, OSError, LookupError, TypeError, RecursionError, AttributeError):
+            raise ValueError('Choose a closed, saved project with matching filenames and a hierarchical root '
+                             'sheet up to 512 KiB. Check the page numbers and sheet pins in KiCad.') from None
+        packet = json.dumps(result, ensure_ascii=False, allow_nan=False).encode()
+        if len(packet) > 64*1024:
+            raise ValueError('This map is too large for the project chooser. Use the KiCad hierarchy panel.')
+        sys.stdout.buffer.write(packet)
+        sys.stdout.buffer.flush()
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--schematic-example',action='store_true')
     parser.add_argument('--new-sheet',action='store_true')
     parser.add_argument('--copper-snapshot', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--sheet-map', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--design-filter', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--saved-board-handoff',type=Path,help=argparse.SUPPRESS)
     parser.add_argument('--controlled-replies',type=Path,help=argparse.SUPPRESS)
     parser.add_argument('--record-trial-states',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('project',nargs='?',type=Path)
     args=parser.parse_args()
+    if args.sheet_map and (args.project is None or args.copper_snapshot or args.controlled_replies is not None
+                           or args.record_trial_states):
+        parser.error('Choose a saved project for a read-only map.')
     if args.copper_snapshot and args.project is None:
         parser.error('Choose the saved PCB to inspect.')
     if sum((args.design_filter,args.schematic_example,args.new_sheet,args.project is not None,args.saved_board_handoff is not None)) != 1:
         parser.error('Choose a saved project, a new sheet, or the bundled schematic example.')
     try:
+        if args.sheet_map:
+            print_sheet_map(args.project)
+            return 0
         if args.design_filter:
             if args.controlled_replies is not None or args.record_trial_states:
                 raise ValueError('Create the design without a trial session.')

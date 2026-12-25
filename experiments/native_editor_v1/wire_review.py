@@ -40,6 +40,124 @@ def _location(point):
     return f'({_mm(point[0])}, {_mm(point[1])}) mm'
 
 
+def root_ports(raw, project):
+    """Trace only drawn paths meeting at exact wire endpoints on the root page."""
+    from autorouter import schematic_hierarchy as hierarchy
+    if len(raw) > check.SHEET_LIMIT:
+        raise ValueError('Root sheet exceeds the map limit.')
+    root = sx.parse(raw.decode())
+    if (root[:1] != ['kicad_sch'] or fields._single(root, 'version') not in ('20250114','20250610','20260306')
+            or sx.children(root, 'variant')):
+        raise ValueError('Unsupported root sheet.')
+    ids = set()
+
+    def identify(item):
+        key = fields._uuid(fields._single(item, 'uuid')).lower()
+        if key in ids or not int(key.replace('-', ''),16):
+            raise ValueError('Ambiguous drawing identity.')
+        ids.add(key)
+        return key
+
+    root_id = identify(root)
+    sheets, wires = sx.children(root, 'sheet'), sx.children(root, 'wire')
+    if not 1 <= len(sheets) <= 64 or len(wires) > 2048:
+        raise ValueError('Use a hierarchical root with at most 64 sheet blocks and 2048 wires.')
+    nodes, pages, names = {}, set(), set()
+    for page in sheets:
+        identify(page)
+        props = fields._properties(page)
+        title = props['Sheetname']
+        where = hierarchy._instance_paths(page, project, ('page',))
+        number = where['/' + root_id]['page']
+        if (len(where) != 1 or not re.fullmatch('[1-9][0-9]{0,5}', number) or number in pages
+                or title.casefold() in names or not title.strip() or not title.isprintable() or len(title)>64):
+            raise ValueError('Check the sheet names and project page numbers.')
+        names.add(title.casefold())
+        pages.add(number)
+        labels = set()
+        for pin in sx.children(page, 'pin'):
+            identify(pin)
+            point = _position(pin)
+            name = fields._atom(pin[1], 'sheet pin')
+            if (point in nodes or not name.strip() or name in labels or len(name)>96 or not name.isprintable()
+                    or pin[2] not in ('input','output','bidirectional','tri_state','passive') or len(nodes)>=256):
+                raise ValueError('Check sheet port names and positions.')
+            labels.add(name)
+            nodes[point] = (name, int(number), title, pin[2])
+    graph = defaultdict(set)
+    for item in wires:
+        identify(item)
+        pts = sx.one(item, 'pts')
+        a, b = indicator.wire_points(item)
+        if a == b or b in graph[a] or len(pts) != 3:
+            raise ValueError('Check the wire endpoints.')
+        graph[a].add(b)
+        graph[b].add(a)
+    junctions = set()
+    for junction in sx.children(root, 'junction'):
+        identify(junction)
+        junctions.add(_position(junction))
+
+    # No inference from matching labels, buses, crossings or interior points.
+    # A branch needs an explicit junction, including a branch at a port.
+    groups, seen = [], set()
+    for point in sorted(nodes):
+        if point in seen:
+            continue
+        group, todo, uncertain = [], [point], False
+        while todo:
+            pos = todo.pop()
+            if pos in seen:
+                continue
+            seen.add(pos)
+            if pos in nodes:
+                group.append((*nodes[pos], pos))
+            if len(graph[pos]) + (pos in nodes) > 2 and pos not in junctions:
+                uncertain = True
+            todo.extend(graph[pos] - seen)
+        labels = sorted({port[0] for port in group})
+        if uncertain:
+            note = 'Check the junctions in KiCad. Branch held.'
+        elif len(group) == 1:
+            note = 'No second port verified by wires alone.'
+        else:
+            note = f'{len(group)} ports joined by drawn wires.'
+            if sum(role == 'output' for _, _, _, role, _ in group) > 1:
+                note += ' Multiple outputs marked. Can the drivers share this line? Check their pin types and datasheets.'
+        rows = [f'p. {page} · {title} · {role} · {_location(pos)}' +
+                (' · ' + label if len(labels) > 1 else '')
+                for label, page, title, role, pos in sorted(group, key=lambda row: row[1])]
+        groups.append(dict(title=' / '.join(labels), note=note, rows=rows, joined=not uncertain and len(group) > 1))
+    if not groups:
+        raise ValueError('No sheet pins to trace.')
+    return dict(sheets=len(sheets), ports=len(nodes), source=check.digest(raw),
+                groups=sorted(groups, key=lambda g: (not g['joined'], g['title'].casefold())))
+
+
+def saved_port_map(project):
+    """No child file access, editor load, or reusable edit authority."""
+    import json
+    import os
+    project = provenance.canonical(project)
+    sheet = project.with_suffix('.kicad_sch')
+    if project.suffix != '.kicad_pro' or not project.stem.isprintable():
+        raise ValueError('Choose a saved KiCad project.')
+
+    def capture():
+        if any(os.path.lexists(p.with_name('~'+p.name+'.lck')) for p in (project,sheet)):
+            raise ValueError('Close the project in KiCad before reading the saved root sheet.')
+        return tuple(provenance.read_bytes(p,check.SHEET_LIMIT) for p in (project,sheet))
+
+    source = capture()
+    meta = json.loads(source[0], object_pairs_hook=provenance._strict_object)['meta']
+    if meta['filename'] != project.name:
+        raise ValueError('Confirm the saved project name in KiCad.')
+    result = root_ports(source[1], project.stem)
+    if capture() != source:
+        raise ValueError('The saved project changed. Open the map again.')
+    return result
+
+
 def label_conflict(tree, erc):
     """Find a drawn witness for an active conflict, even when ERC names another label instance."""
     issues = [r for r in erc['sheets'][0]['violations']

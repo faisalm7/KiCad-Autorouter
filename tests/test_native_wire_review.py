@@ -16,6 +16,63 @@ def uid(n):
     return str(UUID(int=n))
 
 
+class RootSignals(unittest.TestCase):
+    def drawing(self):
+        def block(page, label, point, port):
+            return (f'(sheet (uuid "{uid(10+page)}")(property "Sheetname" "Page {page}")'
+                    f'(property "Sheetfile" "ignored.kicad_sch")'
+                    f'(pin "{label}" {port} (at {point} 0)(uuid "{uid(20+page)}"))'
+                    f'(instances (project "Panel" (path "/{uid(1)}" (page "{page}")))))')
+        return (f'(kicad_sch (version 20250114)(uuid "{uid(1)}")'
+                +block(2,'ENABLE','0 1','output')+block(3,'ENABLE','2 1','input')
+                +block(4,'ENABLE','1 2','input')
+                +f'(wire(pts(xy 0 1)(xy 2 1))(uuid "{uid(30)}"))'
+                +f'(wire(pts(xy 1 0)(xy 1 2))(uuid "{uid(31)}")))').encode()
+
+    def test_same_text_or_crossing_is_not_a_connection(self):
+        items = review.root_ports(self.drawing(), 'Panel')['groups']
+        self.assertEqual([g['joined'] for g in items], [True,False])
+        self.assertIn('p. 2 · Page 2 · output', items[0]['rows'][0])
+        self.assertIn('p. 4 · Page 4 · input', items[1]['rows'][0])
+        duplicate = self.drawing().replace(b'" input', b'" output')
+        self.assertIn('Multiple outputs marked', review.root_ports(duplicate,'Panel')['groups'][0]['note'])
+        self.assertNotIn('Multiple outputs marked', items[0]['note'])
+        for raw in (self.drawing().replace(b'(wire(',b'(bus('),
+                    self.drawing().replace(b'(xy 2 1)',b'(xy 2.0001 1)')):
+            self.assertFalse(any(row['joined'] for row in review.root_ports(raw,'Panel')['groups']))
+
+    def test_branches_require_a_real_junction_and_consistent_identity(self):
+        data = self.drawing().replace(b'(xy 2 1)',b'(xy 1 1)').replace(b'(xy 1 0)',b'(xy 1 1)')
+        data = data[:-1] + f'(wire(pts(xy 1 1)(xy 2 1))(uuid "{uid(32)}")))'.encode()
+        self.assertFalse(review.root_ports(data,'Panel')['groups'][0]['joined'])
+        data = data[:-1] + f'(junction(at 1 1)(uuid "{uid(33)}")))'.encode()
+        self.assertEqual(len(review.root_ports(data,'Panel')['groups'][0]['rows']),3)
+        for a,b in [(uid(32),uid(31)), ('Page 3','Page 2'),('Panel','Foreign'),('page "4"','page "3"')]:
+            with self.assertRaises(ValueError):
+                review.root_ports(data.replace(a.encode(),b.encode()),'Panel')
+
+    def test_saved_map_ignores_child_and_board_and_checks_freshness(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            pro = Path(temp).resolve()/'Panel.kicad_pro'
+            pro.write_text('{"meta":{"filename":"Panel.kicad_pro"}}')
+            sheet = pro.with_suffix('.kicad_sch')
+            sheet.write_bytes(self.drawing())
+            self.assertEqual(review.saved_port_map(pro)['ports'],3)
+            original = review.provenance.read_bytes
+            seen = []
+            def read(p,n):
+                seen.append(p)
+                return original(p,n)+(b' ' if seen.count(p)>1 else b'')
+            with patch.object(review.provenance,'read_bytes',side_effect=read):
+                with self.assertRaisesRegex(ValueError,'changed'):
+                    review.saved_port_map(pro)
+            self.assertEqual(seen,[pro,sheet,pro,sheet])
+            sheet.with_name('~'+sheet.name+'.lck').touch()
+            with self.assertRaisesRegex(ValueError,'Close'):
+                review.saved_port_map(pro)
+
+
 class WireReview(unittest.TestCase):
     def setUp(self):
         tree = sx.parse(candidate(BLANK)[0].decode())

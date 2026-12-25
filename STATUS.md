@@ -1,5 +1,7 @@
 # Current state
 
+**Map an unfamiliar hierarchical design.** The [Jetson root map](evidence/native-sheet-map-001.json) indexed 151 ports on 14 sheet blocks. Direct wire chains linked VIN_PWR_ON across pages 4, 5 and 23 and USBC1_FLIP across 8 and 9. A 0.01 mm break split the second path despite identical labels. The project chooser compiled. Its interaction and the combined update remain pending. No electrical or full board validation claim.
+
 **Trace either side of a passive.** [Worker checks](evidence/native-other-side-001.json) followed F2 between two sheets on Open Air Max, retained the I2C3.6 discrepancy and matched all 12 terminal assignments. R1.2 on the open breakout sheet also showed R1.1 on J1.A5. The full saved comparison stayed held. Installed interaction pending.
 
 **Routing through plated pins.** The [owned LoadBank exercise](evidence/native-plated-join-001.json) closed four gaps through two existing plated contacts. The protected track stayed intact. Readback matched five plotted tracks, four drill hits and four BOM entries. Two PCB and four ERC checks are disabled. Combined artwork hides overlapping routes. The [separate overlay controls](evidence/native-route-faces-001.json) compiled and blocked approval of a single-face view. Installed interaction remains open.
