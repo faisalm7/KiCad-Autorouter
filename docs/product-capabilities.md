@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Ask about bypass geometry · compiled, desktop pending
+
+Select a front VDD or VCC pad and ask “Check decoupling” or “How far is this pin from its bypass capacitor?” The [local command](../evidence/native-bypass-question-001.json) reports board geometry and flags unverified ownership separately. Requires a single VSS or GND contact and a readable front capacitor across the two nets. The operation cannot add parts or certify decoupling.
+
 ## Compare a supply pin with a nearby capacitor · PCB worker
 
 Select a front SMD VDD or VCC pin on a supported IC, then inspect the net. With one ground pin and an identifiable two-pad capacitor on the same two nets, [compare the direct spacing with front copper](../evidence/native-bypass-001.json). A straight line between the ground pads samples the stored fill. Inspect refill and current flow separately. A gap along this line is not a connectivity verdict. No schematic ownership or installed part implied.

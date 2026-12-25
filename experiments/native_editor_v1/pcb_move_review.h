@@ -1830,8 +1830,8 @@ private:
     wxString SelectionGuidance() const
     {
         if( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
-            return wxS( "Saved copy · reopen to refresh. Select a pad or track. Try “Check parts before ordering”, "
-                        "“Measure spacing to GND” or “Check direct paths within 1 mm”. Use your own limit." );
+            return wxS( "Saved copy · reopen to refresh. Select a front VDD pad and ask “Check decoupling”. Try "
+                        "“Check parts before ordering” or “Measure spacing to GND”." );
         if( m_netReader )
             return wxS( "Select a pad and choose Net details to see paths to other pads. Select a track for widths and layer totals. "
                         "This project exceeds Copperpath’s editing limit. These local readings include unsaved PCB changes." );
@@ -2986,6 +2986,18 @@ private:
         if( !IsSchematic() && PullupQuestion( request ) )
         {
             CheckPullups( text );
+            return;
+        }
+        if( !IsSchematic() && BypassQuestion( request ) )
+        {
+            if( m_projectFootprints )
+                ShowEntryNotice( wxS( "Choose Inspect copper snapshot in Copperpath, then select a front VDD or VCC pad." ) );
+            else if( !m_hasRouteSelection )
+                ShowEntryNotice( wxS( "Select one front VDD or VCC pad on the IC and send your question again." ) );
+            else if( m_planVisible )
+                ShowEntryNotice( wxS( "Finish or cancel the current review first." ) );
+            else
+                StartAssistant( true, nullptr, text );
             return;
         }
         if( !IsSchematic() && m_projectFootprints && !TrackQuestion( request ).empty() )
@@ -4607,7 +4619,8 @@ private:
         {
             const auto question = m_netReader ? SnapshotQuestion( message ) : std::string{};
             const auto track = TrackQuestion( message );
-            message = !track.empty() ? track : !question.empty() ? question :
+            message = BypassQuestion( message ) ? PCB_BYPASS_REVIEW :
+                      !track.empty() ? track : !question.empty() ? question :
                       PadComparisonRequest( message ) == PAD_COMPARISON_REQUEST::COMPARE ? PCB_PAD_COMPARISON : PCB_NET_INSPECTION;
         }
         nlohmann::json record = { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
@@ -5384,6 +5397,7 @@ private:
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check direct paths within " ) ? wxS( "Direct path lengths" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check length within " ) ? wxS( "Planar length check" )
                                  : !TrackQuestion( dispatched.at( "message" ).get_ref<const std::string&>() ).empty() ? wxS( "Track spacing" )
+                                 : dispatched.at( "message" ) == PCB_BYPASS_REVIEW ? wxS( "Bypass geometry · PCB only" )
                                  : dispatched.at( "message" ) == PCB_RAIL_SETTING ? wxS( "Saved voltage setting" )
                                  : dispatched.at( "message" ) == PCB_ASSEMBLY_REVIEW ? wxS( "Parts review · saved project" )
                                  : dispatched.at( "message" ) == PCB_NET_LINKS ? wxS( "Saved pin assignments" )

@@ -522,6 +522,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
         raise native_action.SelectionRefusal('Use a fresh local inspection to compare track lengths.')
     if spacing is not None and (config['editor'] != 'pcbnew' or not local_net_request(request)):
         raise native_action.SelectionRefusal('Use a fresh local inspection to measure track spacing.')
+    bypass = request['message'] == native_intent.BYPASS_REVIEW
+    if bypass and (config['editor'] != 'pcbnew' or not local_net_request(request)):
+        raise native_action.SelectionRefusal('Select the supply pin for a fresh local reading.')
     focused = request['message'] in native_intent.SNAPSHOT_QUESTIONS
     if focused and not (net_reader and 'signal_snapshot' in config):
         raise native_action.SelectionRefusal('Choose Inspect copper snapshot for this saved schematic check.')
@@ -1011,12 +1014,24 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                      else named_spacing(tree, net, spacing))
                     decision['facts'][:0] = rows
                     decision['summary'] = summary
+                supply_reply = [] if bypass else None
                 decision['facts'].extend(local_net_pad_findings(
                     tree, decision['parameters'], selected_id=request['identity']['target'],
                     sheet_context=lambda: (saved_inputs(), document.with_suffix('.kicad_sch').name),
                     highlights=highlights, compare_snapshot=compare_snapshot,
-                    pullups=pullup_budget(request['message'])))
-                if highlights:
+                    pullups=pullup_budget(request['message']), supply_reply=supply_reply))
+                if bypass:
+                    # Preserve the net inventory and any project holds, but
+                    # put the specific question first in the conversation.
+                    decision['facts'].insert(0, decision['summary'])
+                    if supply_reply:
+                        decision['summary'] = supply_reply[0] + ' See Details for the return geometry and limits.'
+                    else:
+                        decision['summary'] = ('No bypass distance verified. Select a front VDD or VCC pad on the IC. '
+                                               'Check for a single VSS or GND pin and a front two-pad capacitor across both nets.')
+                    if highlights:
+                        decision['summary'] += '\n' + ' '.join(highlights)
+                elif highlights:
                     notes = ' '.join(highlights)
                     if spacing is not None or length is not None:
                         decision['summary'] += '\n' + notes

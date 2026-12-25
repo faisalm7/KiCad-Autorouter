@@ -26,6 +26,7 @@ FABRICATION_REVIEW = native_action.PCB_FABRICATION_REVIEW
 NET_INFO = 'pcb.net.inspect'
 RAIL_SETTING = 'Explain the selected voltage setting'
 NET_LINKS = 'Check selected net assignments'
+BYPASS_REVIEW = 'Check selected supply bypass'
 ASSEMBLY_REVIEW = 'Compare saved assembly fields'
 SNAPSHOT_QUESTIONS = (RAIL_SETTING, NET_LINKS, ASSEMBLY_REVIEW)
 ROUTE_FINDINGS = 'pcb.route.inspect_refusal'
@@ -2154,7 +2155,7 @@ def length_target(message):
 
 def local_net_question(message):
     from .component_review import pullup_budget
-    return (message in ('Inspect the selected net', *SNAPSHOT_QUESTIONS)
+    return (message in ('Inspect the selected net', BYPASS_REVIEW, *SNAPSHOT_QUESTIONS)
             or spacing_target(message) is not None or length_target(message) is not None
             or pullup_budget(message) is not None)
 

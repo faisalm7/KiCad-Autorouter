@@ -1802,7 +1802,7 @@ def _supply_pair(tree, pads, codes, selected_id, net):
 
 
 def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=None, highlights=None, compare_snapshot=None,
-                           pullups=None):
+                           pullups=None, supply_reply=None):
     """Display the captured pad labels locally, without adding fields to the shared geometry result."""
     codes = _net_codes(tree)
     labels = set()
@@ -1908,7 +1908,9 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
         if count == len(labels) and count <= 256 and not unnamed:
             try:
                 bypass = _supply_pair(tree, pads, codes, selected_id, reading['net'])
-                if bypass and highlights is not None:
+                if supply_reply is not None:
+                    supply_reply.extend(bypass)
+                elif bypass and highlights is not None:
                     highlights.append(bypass[0] + ' See return geometry in Details.')
                 findings.extend(bypass)
             except (ValueError, KeyError, IndexError, TypeError, AttributeError, ArithmeticError):

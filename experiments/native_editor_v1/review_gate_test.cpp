@@ -14,6 +14,14 @@ int main()
 #endif
     assert( IsPcbNetInspectionRequest( "How long are the tracks on this net?" ) );
     assert( IsPcbNetInspectionRequest( "Show paths from this pad" ) );
+    for( const auto* prompt : { "Is the bypass capacitor close to this pin?", "Check decoupling",
+                                "How far is this pin from its decoupling cap?",
+                                "Could you please check the bypass cap?", "Where is the decoupling capacitor for this pin?" } )
+        assert( BypassQuestion( prompt ) && IsPcbNetInspectionRequest( prompt )
+                && SnapshotQuestion( prompt ).empty() && TrackQuestion( prompt ).empty() );
+    for( const auto* prompt : { "Don't check decoupling", "Check decoupling and reroute", "Check decoupling on U7",
+                                "Move the bypass cap", "Check the bypass capacitor if powered", "Is this electrically safe?" } )
+        assert( !BypassQuestion( prompt ) && !IsPcbNetInspectionRequest( prompt ) );
     for( const auto* prompt : { "What sets the voltage on this rail?", "Please explain this feedback divider.",
                                 "How is this output set?", "What sets this voltage?" } )
         assert( IsPcbNetInspectionRequest( prompt ) && SnapshotQuestion( prompt ) == PCB_RAIL_SETTING );

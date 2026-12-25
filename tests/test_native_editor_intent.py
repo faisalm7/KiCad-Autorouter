@@ -2717,6 +2717,21 @@ class ControlledAssistantJob(unittest.TestCase):
                 self.step('inspect',message,snapshot=capture(1))
             self.assertFalse((job/'checked-result.json').exists())
 
+    def test_supply_question_is_a_fresh_local_read_even_without_a_match(self):
+        self.select_test_net()
+        self.operation = native.NET_INFO
+        self.assertTrue(native.local_net_question(native.BYPASS_REVIEW))
+        self.assertFalse(native.local_net_question(native.BYPASS_REVIEW+' and move C1'))
+        _, result = self.step('inspect',native.BYPASS_REVIEW)
+        self.assertEqual(result['metrics'],dict(request_count=0,cost_nano_usd=0,transport='local'))
+        reading = result['decision']
+        self.assertIsNone(reading['command'])
+        self.assertFalse(reading['requires_editor_approval'])
+        self.assertIn('No bypass distance verified',reading['summary'])
+        self.assertIn('Select a front VDD or VCC pad',reading['summary'])
+        with self.assertRaisesRegex(ValueError,'fresh local'):
+            self.step('prepare',native.BYPASS_REVIEW)
+
     def test_local_net_details_name_only_pads_on_the_live_selection(self):
         from tests.test_native_pcb_route_worker import uid
         self.select_test_net()

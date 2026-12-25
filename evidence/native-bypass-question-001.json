@@ -1,0 +1,48 @@
+{
+  "controls": "Five whole questions admitted. Six negative, conditional, edit and unrelated requests excluded. U2.1 retained the measurement refusal, a mismatched revision returned no result, then U2.3 returned the same 1.899 mm chain with ownership, population and return cautions.",
+  "elapsed": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 1.2683336250047432
+  },
+  "method": "Compiled native request matcher and pane controls plus bundled Python through the normal entry with controlled launch, state, captured selection and startup. PCB and schematic modules compiled from common sources. No deployment or desktop actions.",
+  "modules": {
+    "eeschema": "9bcdd3559e2a3a77607d9882df2ea8bb1b8676d24ca160312ae30625b3f498b7",
+    "pcbnew": "ebdb657059a1029f7c4a1f874e8aa40ceda1505ed830ca5840a0b7ba4680e3be"
+  },
+  "scope": "Local PCB question on the previously studied SparkFun DAC. Bounded normal-language command. No inference, edits, approvals or provider access.",
+  "trials": {
+    "fresh": {
+      "seconds": 0.14694354200037196,
+      "sha": "8267f44005de1fd8d7e7e06b6bebdd37ebf01ee7d4202bb9e563bdd72c9847a9",
+      "snapshot_only": true,
+      "source_hashes": {
+        "MCP4725_Breakout_Qwiic.kicad_pcb": "88c38f8ddd9c53e77a74655c5aa56d044e742e0f4be0c4f86291fd22788e7532",
+        "MCP4725_Breakout_Qwiic.kicad_pro": "3f00089f597e01fbfb0dc6a5360ef57cd3eaf14f9f1b22f98dd86e9751243dfc",
+        "MCP4725_Breakout_Qwiic.kicad_sch": "253681055c8029b91eb2cc0b9872f011d5d9e549631dcce85029f4eac3dca67f"
+      },
+      "summary": "PCB only \u00b7 U2.3 VDD to C1.1 (0.1uF) \u00b7 1.756 mm between centres, 1.899 mm along 2 front segments. See Details for the return geometry and limits.\nProject pin list unavailable. Check footprint references and assigned pads in KiCad. Check the assembly variant and footprint fields in KiCad. Schematic identity unconfirmed. See the project links in Details."
+    },
+    "stale": {
+      "reason": "The active design and its saved project must match this turn.",
+      "seconds": 0.04346800000348594
+    },
+    "wrong": {
+      "seconds": 0.14783250000618864,
+      "sha": "6118397f67317ee05cb909de62e93433002ce3bb31680ee6b5e03345b01bbd64",
+      "snapshot_only": true,
+      "source_hashes": {
+        "MCP4725_Breakout_Qwiic.kicad_pcb": "88c38f8ddd9c53e77a74655c5aa56d044e742e0f4be0c4f86291fd22788e7532",
+        "MCP4725_Breakout_Qwiic.kicad_pro": "3f00089f597e01fbfb0dc6a5360ef57cd3eaf14f9f1b22f98dd86e9751243dfc",
+        "MCP4725_Breakout_Qwiic.kicad_sch": "253681055c8029b91eb2cc0b9872f011d5d9e549631dcce85029f4eac3dca67f"
+      },
+      "summary": "No bypass distance verified. Select a front VDD or VCC pad on the IC. Check for a single VSS or GND pin and a front two-pad capacitor across both nets.\nProject pin list unavailable. Check footprint references and assigned pads in KiCad. Check the assembly variant and footprint fields in KiCad. Schematic identity unconfirmed. See the project links in Details."
+    }
+  }
+}

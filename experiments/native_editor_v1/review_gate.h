@@ -671,11 +671,36 @@ inline std::string TrackQuestion( const std::string& request )
     return {};
 }
 
+inline constexpr char PCB_BYPASS_REVIEW[] = "Check selected supply bypass";
+
+inline bool BypassQuestion( const std::string& request )
+{
+    if( request.size() > 128 ) return false;
+    const auto phrase = LocalRequestPhrase( request );
+    if( phrase == "check decoupling" || phrase == "check the decoupling on this pin"
+        || phrase == "check decoupling on this supply" || phrase == "check selected supply bypass" )
+        return true;
+    for( std::string_view type : { "bypass", "decoupling" } )
+    {
+        for( std::string_view device : { "capacitor", "cap" } )
+        {
+            const auto component = std::string( type ) + " " + std::string( device );
+            if( phrase == "check the " + component || phrase == "how far is the " + component
+                || phrase == "where is the " + component + " for this pin"
+                || phrase == "is the " + component + " close to this pin"
+                || phrase == "how far is this pin from its " + component
+                || phrase == "how far is the " + component + " from this pin" )
+                return true;
+        }
+    }
+    return false;
+}
+
 inline bool IsPcbNetInspectionRequest( const std::string& request )
 {
     if( request.size() > 128 ) return false;
     const auto phrase = LocalRequestPhrase( request );
-    if( !SnapshotQuestion( request ).empty() || !TrackQuestion( request ).empty() ) return true;
+    if( BypassQuestion( request ) || !SnapshotQuestion( request ).empty() || !TrackQuestion( request ).empty() ) return true;
     // Match the whole request. Additional clauses, named nets and edits need their own review.
     for( std::string_view fixed : { "net details", "selected net details", "show net details",
                                     "show selected net details", "show details for the selected net", "show details for this net",
