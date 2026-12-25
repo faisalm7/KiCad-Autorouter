@@ -126,10 +126,17 @@ def _property(node, key):
     return values[0] if values else ''
 
 
-def _requests(board, sheet, libs):
-    pcb = _tree(board, 'kicad_pcb', FILE_LIMIT)
-    schematic = _tree(sheet, 'kicad_sch', FILE_LIMIT)
-    if sexpr.children(schematic, 'sheet'):
+def _requests(board, sheet, libs, *, net_reading=False):
+    # A local net reading consults only placed pads and links to the saved
+    # root. Do not resolve symbol assignments or follow any child filenames.
+    if net_reading:
+        from .installed_worker import NET_READING_BYTES
+        pcb = _tree(board, 'kicad_pcb', NET_READING_BYTES)
+        schematic = _tree(sheet, 'kicad_sch', NET_READING_BYTES)
+    else:
+        pcb = _tree(board, 'kicad_pcb', FILE_LIMIT)
+        schematic = _tree(sheet, 'kicad_sch', FILE_LIMIT)
+    if not net_reading and sexpr.children(schematic, 'sheet'):
         raise _Refusal('Project library review requires one flat root schematic.')
     assigned = {}
     references = defaultdict(set)
@@ -159,8 +166,9 @@ def _requests(board, sheet, libs):
         if len(legacy) > 1 or (legacy and ref and legacy[0] != ref):
             raise _Refusal('A board footprint has ambiguous references.')
         request(sexpr.unquote(fp[1]), ref or next(iter(legacy), ''))
-    for symbol in sexpr.children(schematic, 'symbol'):
-        request(_property(symbol, 'Footprint'), _property(symbol, 'Reference'))
+    if not net_reading:
+        for symbol in sexpr.children(schematic, 'symbol'):
+            request(_property(symbol, 'Footprint'), _property(symbol, 'Reference'))
     _unique_spelling(assigned.values())
     return assigned, references
 
@@ -369,8 +377,10 @@ def _read_tables(root):
     return tables
 
 
-def capture(project_dir, board_bytes=None, sheet_bytes=None, *, allow_missing=False):
+def capture(project_dir, board_bytes=None, sheet_bytes=None, *, allow_missing=False, net_reading=False):
     """Read registered library inputs. allow_missing defers symbol semantics to the editor's Outputs review."""
+    if net_reading and allow_missing:
+        raise _Refusal('Net details needs every referenced project library file.')
     try:
         with _root(project_dir) as root:
             tables = _read_tables(root)
@@ -381,7 +391,7 @@ def capture(project_dir, board_bytes=None, sheet_bytes=None, *, allow_missing=Fa
             libs = _libs(tables[TABLE]) if TABLE in tables else {}
             symbol_file = _symbol_member(tables)
             _check_symbol_root(symbol_file, libs.values())
-            assigned, refs = _requests(board_bytes, sheet_bytes, libs)
+            assigned, refs = _requests(board_bytes, sheet_bytes, libs, net_reading=net_reading)
             members = set(assigned.values())
             if symbol_file:
                 members.add(symbol_file)
@@ -399,7 +409,9 @@ def capture(project_dir, board_bytes=None, sheet_bytes=None, *, allow_missing=Fa
                 if files[path] is not None:
                     remaining -= len(files[path])
             _check_footprint_members(assigned, refs, files, allow_missing)
-            if symbol_file and not allow_missing:
+            if net_reading and symbol_file:
+                _tree(files[symbol_file], 'kicad_symbol_lib', FILE_LIMIT)
+            elif symbol_file and not allow_missing:
                 project_symbols.verify(sheet_bytes, tables[project_symbols.TABLE], files[symbol_file])
             for path in sorted(members):
                 raw = files[path]

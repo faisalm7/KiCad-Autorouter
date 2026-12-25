@@ -514,7 +514,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                                     'operation', 'target', 'reference'}
                    and request['previous'] is None and stock_cli is not None
                    and request['identity']['operation'] == native_intent.NET_INFO)
-    if project_outputs and not project_pin:
+    # A reader session has already passed the exact six-field inspection gate.
+    if project_outputs and not project_pin and not net_reader:
         local_fields = {'schema','phase','message','identity','previous','preparation','allow_interpretation','assistant_model'}
         if (phase != 'prepare' or request.get('allow_interpretation') is not False
                 or request['previous'] is not None or request.keys() - local_fields

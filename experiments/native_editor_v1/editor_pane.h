@@ -270,9 +270,12 @@ public:
         const bool projectView = sheet && ProjectGateSourceView();
         if( savedSymbol ) m_focusSavedSymbol = std::move( aFocusSavedSymbol );
         // The launch record selects the presentation. Capture and the worker verify its contents independently.
-        const bool projectFootprints = !sheet && wxGetEnv( wxS( "COPPERPATH_NATIVE_FOOTPRINT_PACKAGE_SHA256" ), nullptr );
-        const bool projectSymbols = projectFootprints && wxGetEnv( wxS( "COPPERPATH_NATIVE_PROJECT_SYMBOLS" ), nullptr );
         const bool netReader = !sheet && wxGetEnv( wxS( "COPPERPATH_NATIVE_NET_READER" ), nullptr );
+        // The reader still checks library digests, but it never exposes
+        // project-library actions (Compare pin or Outputs).
+        const bool projectFootprints = !sheet && !netReader
+                    && wxGetEnv( wxS( "COPPERPATH_NATIVE_FOOTPRINT_PACKAGE_SHA256" ), nullptr );
+        const bool projectSymbols = projectFootprints && wxGetEnv( wxS( "COPPERPATH_NATIVE_PROJECT_SYMBOLS" ), nullptr );
         auto* header = new wxBoxSizer( wxHORIZONTAL );
         m_project = new wxStaticText( this, wxID_ANY, wxFileName( m_document ).GetName(),
                                       wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END );

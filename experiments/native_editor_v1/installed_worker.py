@@ -64,9 +64,9 @@ def source_files(board, *, for_outputs=False, net_reading=False):
         return {table for table in ('fp-lib-table', 'sym-lib-table') if os.path.lexists(board.parent / table)}
 
     tables = current_tables()
-    if net_reading and (tables or for_outputs):
-        raise native_action.SelectionRefusal('Large-board net inspection needs a saved PCB without project library tables.')
-    if tables and not for_outputs:
+    if net_reading and for_outputs:
+        raise native_action.SelectionRefusal('Net inspection cannot review fabrication outputs.')
+    if tables and not (for_outputs or net_reading):
         raise native_action.SelectionRefusal('Project libraries are supported in Outputs. Board edits with these libraries need a separate check.')
     files = {}
     for suffix in ('.kicad_pcb', '.kicad_pro', '.kicad_sch', '.kicad_dru', '.kicad_prl'):
@@ -82,8 +82,13 @@ def source_files(board, *, for_outputs=False, net_reading=False):
             raise native_action.SelectionRefusal('Choose a complete saved project with ordinary design files up to 512 KiB each.') from error
     if tables:
         from experiments.native_editor_v1 import project_footprints
-        library = project_footprints.capture(board.parent, files[board.name],
-                  files[board.with_suffix('.kicad_sch').name], allow_missing=True)
+        try:
+            library = project_footprints.capture(board.parent, files[board.name],
+                      files[board.with_suffix('.kicad_sch').name], allow_missing=not net_reading, net_reading=net_reading)
+        except ValueError as error:
+            if not net_reading:
+                raise
+            raise native_action.SelectionRefusal(f'Check the local project library tables and files. {error}') from error
         if tables != library.keys() & {'fp-lib-table', 'sym-lib-table'}:
             raise native_action.SelectionRefusal('The project library tables changed while opening. Reopen the saved PCB.')
         files.update(library)

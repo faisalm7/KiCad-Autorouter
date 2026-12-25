@@ -1,5 +1,7 @@
 # Current state
 
+**Project libraries in Net details.** [The unchanged mixer](evidence/native-mixer-reader-001.json) passed the corrected local worker. Both editor modules compiled. Installation waits for the earlier open editor to close safely.
+
 **Tracing across sheets.** [Thirty-six pin assignments](evidence/native-sheet-paths-001.json) across three nets matched prior native exports. Air Max passed controlled inspection. The mixer passed the reader calculation but not the installed intake policy for large boards with library tables.
 
 **First-board markings.** [The two initial warnings](evidence/native-first-labels-001.json) cleared by moving the print only. On a separate controlled copy the plotted copper, openings and BOM matched the routed design. No additional engineering authority or manufacturing approval.

@@ -2428,6 +2428,44 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertNotIn('decision',answer)
         self.assertEqual(self.board,self.document.read_bytes())
 
+    def test_project_library_net_session_keeps_pins_and_cannot_send_or_edit(self):
+        from tests import test_native_project_footprints as fixture
+        from experiments.native_editor_v1 import pcb_route_worker as route
+        self.select_test_net()
+        self.operation = native.NET_INFO
+        self.board = self.board[:-1] + fixture.BOARD[len(b'(kicad_pcb'):] + b' ' * fixture.fp.FILE_LIMIT
+        self.document.write_bytes(self.board)
+        root = self.document.parent
+        self.document.with_suffix('.kicad_sch').write_bytes(b'(kicad_sch (sheet))')
+        (root/'fp-lib-table').write_bytes(fixture.table(fixture.lib()))
+        header = root/fixture.MEMBER
+        header.parent.mkdir(parents=True)
+        header.write_bytes(fixture.HEADER)
+        self.hashes = installed_worker.source_pins(installed_worker.source_files(self.document, net_reading=True))
+        self.assertIn(fixture.MEMBER, self.hashes)
+        self.config.update(saved_sha256=self.hashes, net_reading_only=True)
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        message = 'Inspect the selected net'
+        real = route.local_net_pad_findings
+        def interrupt(*args, **kwargs):
+            values = real(*args, **kwargs)
+            header.write_bytes(fixture.HEADER + b' ')
+            return values
+        with patch.object(assistant_job.resources, 'measure', return_value={'passed': True}), \
+                patch.object(native, 'prepare', side_effect=self.fail), \
+                patch.object(assistant_job, 'available_slot', side_effect=self.fail):
+            _, result = self.step('inspect', message)
+            self.assertFalse(result['decision']['requires_editor_approval'])
+            self.assertIsNone(result['decision']['command'])
+            self.assertEqual(result['metrics']['request_count'], 0)
+            for phase, text in [('prepare', message), ('send', message), ('inspect', 'Review fabrication files'),
+                                ('inspect', 'Compare the selected pad with its linked project symbol')]:
+                with self.assertRaisesRegex(ValueError, 'inspection only'):
+                    self.step(phase, text)
+            with patch.object(route, 'local_net_pad_findings', side_effect=interrupt), self.assertRaisesRegex(ValueError, 'changed'):
+                self.step('inspect', message)
+            self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+
     def test_large_board_net_reader_separates_local_inspection_from_all_other_jobs(self):
         from experiments.native_editor_v1 import installed_entry as entry
         self.select_test_net()

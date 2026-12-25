@@ -18,7 +18,7 @@ Ask about a specific pin on a checked flat sheet. The reader groups verified res
 
 ## Larger board inspection · compiled, walkthrough pending
 
-Open the saved PCB directly. For a board or root schematic above 512 KiB and at most 4 MiB each, the new pane offers only local net inspection. Select one pad and choose **Net details** or ask “Show paths from this pad”. A track selection gives layer totals. The [worker check](../evidence/native-net-reader-001.json) used a saved snapshot. Project library tables, larger rule files, editing and hosted requests stay outside this mode.
+Open the saved PCB directly. For a board or root schematic above 512 KiB and at most 4 MiB each, the new pane offers only local net inspection. Select one pad and choose **Net details** or ask “Show paths from this pad”. A track selection gives layer totals. The [worker check](../evidence/native-net-reader-001.json) used a saved snapshot. The [next build](../evidence/native-mixer-reader-001.json) can bind supported project tables, their registered local symbol file and the footprints assigned on the saved PCB. It does not load child schematic files or verify library equivalence. Larger rule files, editing and hosted requests stay outside this mode.
 
 ## Drawn length on the current PCB · worker verified
 

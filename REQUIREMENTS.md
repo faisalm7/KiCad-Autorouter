@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Read-only project libraries.** [Mixer source and counts verified](evidence/native-mixer-reader-001.json). Enforce current byte and path checks without permitting member substitution, child reads, output generation, hosted turns or design changes. Native editor confirmation remains open.
+
 **Read larger live boards safely.** [Compiled, desktop pending](evidence/native-net-reader-001.json). Require current document and selection, explicit limits, changed-source refusal and cancellation. Verify the project and other unsaved changes stay intact. Never infer editing support from successful inspection.
 
 **Read a component without a model.** Given a reference, report its physical nets and peers on the current sheet. Require an exact unit, pin and project match before using a saved board as corroboration. [34 pin rows](evidence/native-component-conversation-001.json) were checked offline. [Multi-unit inspection](evidence/native-package-inspection-001.json) still needs a fresh native filter comparison. Verify the compiled pane, ambiguous questions, cancellation and unrelated unsaved work before claiming installed support.

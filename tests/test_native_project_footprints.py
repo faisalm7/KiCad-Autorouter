@@ -66,6 +66,44 @@ class ProjectFootprints(unittest.TestCase):
     def capture(self, **kwargs):
         return fp.capture(self.source, BOARD, SHEET, **kwargs)
 
+    def test_net_reader_limits_assignments_to_board_and_requires_actual_members(self):
+        board_bytes = BOARD + b' ' * fp.FILE_LIMIT
+        hierarchical = SHEET[:-1] + b'(sheet (property "Sheetfile" "not-resolved.kicad_sch")))'
+        def inspect():
+            return fp.capture(self.source, board_bytes, hierarchical, net_reading=True)
+        expected = {fp.TABLE:table(lib()), MEMBER:HEADER}
+        self.assertEqual(inspect(), expected)
+        with self.assertRaises(ValueError):
+            fp.capture(self.source, board_bytes, hierarchical)
+        with self.assertRaises(ValueError):
+            fp.capture(self.source, BOARD, hierarchical)
+        with self.assertRaises(ValueError):
+            self.capture(net_reading=True, allow_missing=True)
+        (self.source/MEMBER).unlink()
+        with self.assertRaises(fp.MissingProjectFootprint):
+            inspect()
+        (self.source/MEMBER).symlink_to(self.source/SECOND)
+        with self.assertRaises(ValueError):
+            inspect()
+        (self.source/fp.TABLE).write_bytes(table(lib(uri='${KIPRJMOD}/../escape.pretty')))
+        with self.assertRaises(ValueError):
+            inspect()
+
+    def test_net_reader_pins_symbol_member_without_claiming_library_verification(self):
+        _, files = symbol_fixture()
+        for path,data in files.items():
+            (self.source/path).write_bytes(data)
+        known = self.capture(net_reading=True)
+        self.assertEqual(fp.pins(known)[SYMBOL_PATH], sha256(files[SYMBOL_PATH]).hexdigest())
+        (self.source/SYMBOL_PATH).write_bytes(b'(kicad_symbol_lib)')
+        self.assertNotEqual(fp.pins(self.capture(net_reading=True)), fp.pins(known))
+        (self.source/SYMBOL_PATH).write_bytes(b'(kicad_sch)')
+        with self.assertRaises(ValueError):
+            self.capture(net_reading=True)
+        (self.source/SYMBOL_PATH).unlink()
+        with self.assertRaises(ValueError):
+            self.capture(net_reading=True)
+
     def test_stock_only_needs_no_design_parse_and_preserves_exact_base_inventory(self):
         (self.source/fp.TABLE).unlink()
         self.assertEqual(fp.capture(self.source), {})

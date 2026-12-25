@@ -1034,7 +1034,7 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
         Require( !live.empty() && live.size() <= ( netReading ? NET_READING_BYTES : 512 * 1024 ),
                  netReading ? "This live PCB exceeds 4 MiB. Inspect the net in KiCad’s Net Inspector."
                             : "This selection check supports PCB captures up to 512 KiB." );
-        const auto saved = PcbProjectDigests( expected, projectPad, netReading );
+        const auto saved = PcbProjectDigests( expected, projectPad || netReading, netReading );
         if( projectPad && !saved.contains( "sym-lib-table" ) )
             throw CAPTURE_REFUSAL( "Reopen the PCB with its project symbol table to compare this pin." );
         FOOTPRINT* owner = item->GetParentFootprint();
