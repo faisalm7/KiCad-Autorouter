@@ -79,6 +79,7 @@ struct PCB_CAPTURE
     bool hasOffFrontPad = false;
     std::optional<PCB_PAD_SOURCE> selectedPad{};
     bool offerOuter = false;
+    bool offerVia = false;
 };
 
 struct SELECTED_GAP_WITNESS
@@ -137,10 +138,11 @@ inline std::string RouteScopeNetName( const std::string& name )
 
 inline bool HasRoutingChoice( const std::string& request, const PCB_CAPTURE* choice )
 {
-    if( request != PCB_AUTO_ROUTE_BACK && request != PCB_AUTO_ROUTE_OUTER )
+    if( request != PCB_AUTO_ROUTE_BACK && !IsOuterRouteRequest( request ) )
         return true;
     return choice && choice->revision.request == request && choice->refusal.empty()
-           && !choice->structuredRequest.empty() && ( request != PCB_AUTO_ROUTE_OUTER || choice->offerOuter );
+           && !choice->structuredRequest.empty() && ( request != PCB_AUTO_ROUTE_OUTER || choice->offerOuter )
+           && ( request != PCB_AUTO_ROUTE_VIA || choice->offerVia );
 }
 
 inline bool IsSingleGapCommand( const std::string& command )
@@ -271,6 +273,9 @@ inline ROUTE_RESULT_TEXT CombinedRouteText( const ROUTE& route, const std::strin
                                                   : wxS( "Applied a partial route on %s. %d connections remain open on this net. " ),
                                    name, remaining ) + boardOpens };
     }
+    if( route.via && request == PCB_AUTO_ROUTE_VIA )
+        return { wxS( "Preview · one new drilled via" ), wxS( "Apply tracks and via" ),
+                 wxS( "Connected both faces. Undo once to remove the tracks and new via." ) };
     if( route.outerFaces && !route.remainingOpens )
         return { wxS( "Preview · orange front, cyan back" ), wxS( "Apply all tracks" ),
                  wxS( "Closed all connections. Undo once to remove the entire route." ) };
@@ -1240,7 +1245,7 @@ public:
 
             wxArrayString names;
             std::vector<int> choices;
-            std::optional<PCB_CAPTURE> backChoice, outerChoice;
+            std::optional<PCB_CAPTURE> backChoice, outerChoice, viaChoice;
             auto add = [&]( int scope, const wxString& label ){ choices.push_back( scope ); names.Add( label ); };
             bool offerSingle = m_hasRouteSelection && ( !combined || !before->singleGapLayer.empty() );
             if( combined )
@@ -1267,6 +1272,21 @@ public:
                         && before->revision.selection == outerChoice->revision.selection )
                         add( 4, wxS( "Finish the board · front and back" ) );
                 }
+                if( before->offerVia )
+                {
+                    viaChoice = m_capture( PCB_AUTO_ROUTE_VIA );
+                    if( viaChoice && HasRoutingChoice( PCB_AUTO_ROUTE_VIA, &*viaChoice )
+                        && before->revision.document == viaChoice->revision.document
+                        && before->revision.live == viaChoice->revision.live && before->revision.saved == viaChoice->revision.saved
+                        && before->revision.selection == viaChoice->revision.selection )
+                    {
+                        const auto via = nlohmann::json::parse( viaChoice->structuredRequest ).at( "context" );
+                        add( 5, wxS( "Front and back · one new via · " )
+                                + Millimetres( via.at( "via_drill_iu" ).get<int>(), 1e6 ) + wxS( " mm drill" ) );
+                    }
+                    else
+                        throw CAPTURE_REFUSAL( "The via settings or board changed. Choose Auto-route again." );
+                }
                 if( selectedCombined )
                 {
                     const auto& parts = groups.at( before->reference );
@@ -1277,7 +1297,7 @@ public:
                     if( count && before->hasOffFrontPad && !before->needsBackPad )
                         description += "\nExisting copper reaches the back pads. You can finish on the front.";
                     if( count && !before->needsBackPad ) add( 1, wxS( "Selected net on the front (F.Cu)" ) );
-                    if( count && before->needsBackPad && before->needsFrontPad )
+                    if( count && before->needsBackPad && before->needsFrontPad && !before->offerVia )
                         description += before->offerOuter
                                 ? "\nChoose Finish the board to use an existing plated pin or through via."
                                 : "\nNo single face reaches every group. Review layer changes in KiCad.";
@@ -1305,7 +1325,8 @@ public:
                 ShowEntryNotice( wxString::FromUTF8( description ) + wxS( "\nSelect a pad or track on another open net." ), true );
                 return;
             }
-            if( combined ) description += "\n\nKeep existing copper. No new vias.";
+            if( viaChoice ) description += "\n\nKeep existing copper. Check the new drill against your fabrication limits.";
+            else if( combined ) description += "\n\nKeep existing copper. No new vias.";
             description += "\nReview the proposed copper before applying it.";
             wxSingleChoiceDialog dialog( this, wxString::FromUTF8( description ),
                                          wxS( "Auto-route" ), names );
@@ -1314,6 +1335,11 @@ public:
             wxWeakRef<PCB_MOVE_REVIEW> alive( this );
             if( dialog.ShowModal() != wxID_OK || !alive || IsBeingDeleted() ) return;
             m_routeChoice = choices.at( dialog.GetSelection() );
+            if( m_routeChoice == 5 && viaChoice )
+            {
+                Begin( wxString::FromUTF8( PCB_AUTO_ROUTE_VIA ), nullptr, {}, {}, &*viaChoice );
+                return;
+            }
             if( m_routeChoice == 4 && outerChoice )
             {
                 Begin( wxString::FromUTF8( PCB_AUTO_ROUTE_OUTER ), nullptr, {}, {}, &*outerChoice );
@@ -1828,7 +1854,7 @@ private:
 
     void InspectRouteFace( ROUTE_VIEW view )
     {
-        if( !m_checked || !m_planVisible || m_command != PCB_AUTO_ROUTE_OUTER ) return;
+        if( !m_checked || !m_planVisible || !IsOuterRouteRequest( m_command ) ) return;
         const auto ticket = m_ticket;
         const auto turn = m_turn;
         try
@@ -4818,7 +4844,7 @@ private:
         }
         if( IsPcbAutoRouteRequest( command ) )
         {
-            if( command == PCB_AUTO_ROUTE_BACK || command == PCB_AUTO_ROUTE_OUTER )
+            if( command == PCB_AUTO_ROUTE_BACK || IsOuterRouteRequest( command ) )
                 throw std::runtime_error( "Confirm back copper in Auto-route." );
             const bool one = command == PCB_AUTO_ROUTE_SELECTED;
             if( params.size() != 4 || params.at( "scope" ) != ( one ? "selected_net" : "all_missing" )
@@ -5317,12 +5343,27 @@ private:
         if( combined )
         {
             route.combined = true;
-            route.outerFaces = m_command == PCB_AUTO_ROUTE_OUTER;
+            route.outerFaces = IsOuterRouteRequest( m_command );
+            const bool drill = m_command == PCB_AUTO_ROUTE_VIA;
+            if( drill != action.contains( "via" ) || drill != plan.contains( "via" ) )
+                throw std::runtime_error( "The new via was not requested or verified." );
+            if( drill )
+            {
+                const auto& hole = plan.at( "via" );
+                if( !aFresh.offerVia || hole.size() != 5 || action.at( "via" ) != hole
+                    || context.at( "scope" ) != "all_missing" || !context.at( "nets" ).empty()
+                    || !hole.at( "diameter" ).is_number_integer() || !hole.at( "drill" ).is_number_integer()
+                    || hole.at( "diameter" ) != context.at( "via_diameter_iu" )
+                    || hole.at( "drill" ) != context.at( "via_drill_iu" ) )
+                    throw std::runtime_error( "The through via dimensions changed. Choose Auto-route again." );
+                route.via = ROUTE_VIA{ hole.at( "uuid" ).get<std::string>(), hole.at( "net" ).get<std::string>(),
+                           Position( hole.at( "at" ) ), hole.at( "diameter" ).get<int>(), hole.at( "drill" ).get<int>() };
+            }
             route.sourceOpens = plan.at( "source_opens" ).get<int>();
             route.remainingOpens = plan.at( "remaining_opens" ).get<int>();
             route.affectedNets = plan.at( "nets" ).get<std::vector<std::string>>();
             route.padGroups = plan.at( "pad_groups" ).get<decltype( route.padGroups )>();
-            if( context.at( "layer" ) != ( route.outerFaces ? "outer" : m_command == PCB_AUTO_ROUTE_BACK ? "B.Cu" : "F.Cu" ) || context.at( "allow_vias" ) != false ||
+            if( context.at( "layer" ) != ( route.outerFaces ? "outer" : m_command == PCB_AUTO_ROUTE_BACK ? "B.Cu" : "F.Cu" ) || context.at( "allow_vias" ) != drill ||
                 context.at( "preserve_existing" ) != true || plan.at( "complete" ) != ( route.remainingOpens == 0 )
                 || route.remainingOpens < 0 || route.sourceOpens <= route.remainingOpens ||
                 ( SelectedAutoRoute( m_command ) && context.at( "nets" ) != plan.at( "nets" ) ) )

@@ -121,6 +121,13 @@ inline std::string PcbCommandName( std::string aRequest )
 }
 
 inline constexpr char PCB_AUTO_ROUTE_OUTER[] = "Auto-route remaining connections on both faces";
+inline constexpr char PCB_AUTO_ROUTE_VIA[] = "Connect opposite faces with one through via";
+
+inline bool IsOuterRouteRequest( const std::string& request )
+{
+    return request == PCB_AUTO_ROUTE_OUTER || request == PCB_AUTO_ROUTE_VIA;
+}
+
 inline constexpr char PCB_AUTO_ROUTE_BACK[] = "Auto-route selected net on B.Cu";
 
 inline bool SelectedAutoRoute( const std::string& request )
@@ -130,7 +137,7 @@ inline bool SelectedAutoRoute( const std::string& request )
 
 inline bool IsPcbAutoRouteRequest( const std::string& request )
 {
-    return request == PCB_AUTO_ROUTE || request == PCB_AUTO_ROUTE_OUTER || SelectedAutoRoute( request );
+    return request == PCB_AUTO_ROUTE || IsOuterRouteRequest( request ) || SelectedAutoRoute( request );
 }
 
 inline bool IsPcbRouteRequest( const std::string& request )
@@ -630,6 +637,13 @@ inline std::vector<std::string> PlatedJoinPads( const std::vector<std::vector<st
     return result;
 }
 
+struct ROUTE_VIA
+{
+    std::string uuid, net;
+    std::array<int,2> at;
+    int diameter, drill;
+};
+
 enum class ROUTE_VIEW { BOTH, FRONT, BACK };
 
 struct ROUTE
@@ -644,6 +658,7 @@ struct ROUTE
     PAD_GROUPS padGroups{};
     bool outerFaces = false;
     ROUTE_VIEW preview = ROUTE_VIEW::BOTH;
+    std::optional<ROUTE_VIA> via{};
 
     bool HasBothFaces() const
     {
@@ -713,6 +728,13 @@ struct ROUTE
             if( front != back ) return std::array<POINT_IU,3>{ pin, front, back };
         }
         return {};
+    }
+
+    bool JoinsVia( const std::string& name, POINT_IU front, POINT_IU back ) const
+    {
+        if( !combined || !outerFaces || !via || via->net != name ) return false;
+        const auto ends = PlatedEnds( name );
+        return ends && ( *ends )[0] == via->at && ( *ends )[1] == front && ( *ends )[2] == back;
     }
 
     using CONTACTS = std::array<std::set<POINT_IU>, 2>;
@@ -793,6 +815,9 @@ struct ROUTE
             faces[s.net].insert( s.layer );
             routed.insert( s.net );
         }
+        if( via && ( !outerFaces || sourceOpens != 1 || routed.size() != 1 || !HasBothFaces()
+                     || via->uuid.size() != 36 || ids.contains( via->uuid ) || !routed.contains( via->net )
+                     || via->drill <= 0 || via->diameter <= via->drill ) ) return false;
         int gaps = static_cast<int>( routed.size() );
         for( const auto& [name, sides] : faces )
         {
@@ -800,6 +825,12 @@ struct ROUTE
             const auto& finalGroups = padGroups.at( name );
             if( !outerFaces || finalGroups.size() != 1 ) return false;
             const auto& pins = finalGroups.front();
+            if( via )
+            {
+                const auto ends = PlatedEnds( name );
+                if( pins.size() != 2 || pins[0] == pins[1] || !ends || ( *ends )[0] != via->at ) return false;
+                continue;
+            }
             if( pins.size() < 3 || pins.size() > MAX_COMBINED_SEGMENTS + 1
                 || std::set<std::string>( pins.begin(), pins.end() ).size() != pins.size()
                 || ( pins.size() == 3 ? !PlatedEnds( name ) : !PlatedTrees( name ) ) ) return false;
@@ -813,7 +844,7 @@ struct ROUTE
     {
         if( combined )
             return IsCombinedCopper();
-        if( outerFaces || selection.empty() || net.empty() || segments.empty() || segments.size() > MAX_SEGMENTS )
+        if( via || outerFaces || selection.empty() || net.empty() || segments.empty() || segments.size() > MAX_SEGMENTS )
             return false;
         std::set<std::string> ids;
         std::set<std::array<int, 2>> vertices{ segments.front().start };
@@ -921,7 +952,8 @@ public:
                               || ( route && routeRequest && route->preview == ROUTE_VIEW::BOTH
                                    && route->combined == IsPcbAutoRouteRequest( aNow.request )
                                    && route->selection == aNow.selection && route->IsAdditiveCopper()
-                                   && route->outerFaces == ( aNow.request == PCB_AUTO_ROUTE_OUTER )
+                                   && route->outerFaces == IsOuterRouteRequest( aNow.request )
+                                   && route->via.has_value() == ( aNow.request == PCB_AUTO_ROUTE_VIA )
                                    && ( !route->combined || route->outerFaces || route->segments.front().layer
                                            == ( aNow.request == PCB_AUTO_ROUTE_BACK ? "B.Cu" : "F.Cu" ) ) )
                               || ( circuit && indicatorRequest && circuit->selection == aNow.selection

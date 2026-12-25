@@ -163,6 +163,77 @@ class CombinedRouteTest(unittest.TestCase):
             with self.assertRaises(batch.REFUSE):
                 check(ctx, cmd)
 
+    def single_transition(self):
+        self.board.extend([sexpr.parse('(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))'),
+                           sexpr.parse(f'(segment (start 2 6) (end 9 6) (width 0.2) (net "B") '
+                                       f'(layer "F.Cu") (uuid "{uid(20)}"))')])
+        fp = sexpr.children(self.board, 'footprint')[1]
+        sexpr.one(fp,'layer')[1] = '"B.Cu"'
+        sexpr.one(sexpr.one(fp,'pad'),'layers')[1] = '"B.Cu"'
+        self.project['board']['design_settings']['rules'].update(
+            min_via_annular_width=.1, min_hole_to_hole=.25, min_via_diameter=.6, min_through_hole_diameter=.3)
+        self.ctx['pad_groups']['B'] = [[uid(3),uid(4)]]
+        self.ctx.update(allow_vias=True, layer='outer', via_diameter_iu=600000, via_drill_iu=300000)
+
+    def transition(self, current=lambda:True):
+        outline = batch._routing_outline(self.board,self.project['board']['design_settings']['rules'])
+        front = batch._geometry(self.board,self.project,dict(self.ctx,layer='F.Cu'),outline=outline,outer=True)
+        return batch._solve_via(self.board,self.project,self.ctx,front,outline,current)
+
+    def test_new_hole_requires_explicit_exact_command_and_current_dimensions(self):
+        self.single_transition()
+        def read(ctx, cmd=batch.native_action.AUTO_ROUTE_VIA):
+            request = dict(schema='copperpath.editor-request/1',context=ctx,request=cmd)
+            return batch._context({},'Board.kicad_pcb',self.raw,self.raw,request)
+        self.assertEqual(read(self.ctx), self.ctx)
+        for cmd in [*batch.COMMANDS.values(),batch.native_action.AUTO_ROUTE_OUTER,batch.native_action.AUTO_ROUTE_BACK]:
+            with self.assertRaises(batch.REFUSE):
+                read(self.ctx,cmd)
+        for change in (dict(allow_vias=False),dict(allow_vias=1),dict(revision_sha256='3'*64),
+                       dict(scope='selected_net',nets=['A'],selection=[uid(1)]),dict(preserve_existing=False)):
+            with self.assertRaises(batch.REFUSE):
+                read(dict(self.ctx,**change))
+        for change in (dict(via_drill_iu=299999), dict(via_diameter_iu=600000.0)):
+            with self.assertRaises(batch.REFUSE):
+                batch._via_rules(self.board,self.project,dict(self.ctx,**change))
+        settings = self.project['board']['design_settings']
+        for key in ('min_via_annular_width','min_through_hole_diameter','min_via_diameter'):
+            with patch.dict(settings['rules'],{key:1}), self.assertRaises(batch.REFUSE):
+                self.transition()
+        with patch.dict(settings['rule_severities'],via_dangling='ignore'), self.assertRaises(batch.REFUSE):
+            self.transition()
+        self.board.append(['zone'])
+        with self.assertRaises(batch.REFUSE):
+            batch._via_rules(self.board,self.project,self.ctx)
+
+    def test_one_new_drill_avoids_preserved_track_and_preserves_terminal_scope(self):
+        self.single_transition()
+        tracks, joins, groups, copper, stats = self.transition()
+        self.assertEqual(joins,[('A',uid(1),uid(2))])
+        self.assertEqual(groups,dict(self.ctx['pad_groups'],A=[[uid(1),uid(2)]]))
+        self.assertEqual({s['layer'] for s in tracks},{'F.Cu','B.Cu'})
+        self.assertTrue(all(s['net']=='A' and s['width']==200000 for s in tracks))
+        via = stats['via']
+        # Midpoint is too near the original vertical segment x=5.
+        self.assertGreater(abs(via['at'][0]-5000000),600000)
+        self.assertTrue(all(any(s['end']==via['at'] and s['layer']==side for s in tracks)
+                            for side in ('F.Cu','B.Cu')))
+        raw = sexpr.dump(self.board).encode()
+        copy = batch.route.pcb._tree(batch._with_via(raw,copper,via))
+        self.assertEqual(copy[:-1],self.board)
+        self.assertEqual(batch._through_via(copy[-1]),(tuple(via['at']),600000,300000))
+        with self.assertRaisesRegex(batch.REFUSE,'cancelled'):
+            self.transition(lambda:False)
+        with patch.object(batch,'_grid_path',return_value=None) as blocked, self.assertRaisesRegex(batch.REFUSE,'No clear site'):
+            self.transition()
+        self.assertLessEqual(blocked.call_count,9)
+        with patch.dict(self.ctx['pad_groups'],B=[[uid(3)],[uid(4)]]),self.assertRaises(batch.REFUSE):
+            self.transition()
+        self.board.append(sexpr.parse(f'(segment (start 2 2) (end 2 3) (width 0.2) (net "A") '
+                                      f'(layer "F.Cu") (uuid "{uid(22)}"))'))
+        with self.assertRaisesRegex(batch.REFUSE,'isolated'):
+            self.transition()
+
     def via_escape(self, side='F.Cu'):
         self.add_through_vias()
         back = sexpr.children(self.board, 'footprint')[1]

@@ -11,6 +11,7 @@ PCB_LABEL = 'pcb.reference.translate'
 SCHEMATIC_LABEL = 'schematic.reference.translate'
 PCB_FINISH_GAPS = 'pcb.route.finish_gaps'
 PCB_AUTO_ROUTE = 'pcb.route.auto'
+AUTO_ROUTE_VIA = 'Connect opposite faces with one through via'  # Explicit native chooser only.
 AUTO_ROUTE_OUTER = 'Auto-route remaining connections on both faces'  # Explicit native chooser only.
 AUTO_ROUTE_BACK = 'Auto-route selected net on B.Cu'  # Explicit native chooser only.
 AUTO_ROUTE_COMMANDS = {'all_missing': 'Auto-route remaining connections', 'selected_net': 'Auto-route selected net'}
@@ -132,7 +133,7 @@ def pcb_request_kind(text):
     normalized = ' '.join(text.lower().split()).removesuffix('.')
     if text == FABRICATION_REVIEW_COMMAND:
         return PCB_FABRICATION_REVIEW
-    if text in AUTO_ROUTE_COMMANDS.values() or text in (AUTO_ROUTE_BACK, AUTO_ROUTE_OUTER):
+    if text in AUTO_ROUTE_COMMANDS.values() or text in (AUTO_ROUTE_BACK, AUTO_ROUTE_OUTER, AUTO_ROUTE_VIA):
         return PCB_AUTO_ROUTE
     if normalized in ('finish gaps', 'finish gaps on selected net', 'finish gaps on the selected net'):
         return PCB_FINISH_GAPS

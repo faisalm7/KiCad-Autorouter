@@ -36,6 +36,11 @@ static void CheckSelectedRouteText()
     auto outerRoute = route;
     outerRoute.outerFaces = true;
     outerRoute.remainingOpens = 0;
+    auto drilled = outerRoute;
+    drilled.via = ROUTE_VIA{ "id", "/SIG", {10,20}, 800000, 400000 };
+    auto newHole = CombinedRouteText( drilled, PCB_AUTO_ROUTE_VIA );
+    assert( newHole.heading.Contains( wxS( "drilled" ) ) && newHole.apply.Contains( wxS( "via" ) )
+            && newHole.applied.Contains( wxS( "Undo once" ) ) );
     const auto outerText = CombinedRouteText( outerRoute, PCB_AUTO_ROUTE_OUTER );
     assert( outerText.heading.Contains( wxS( "cyan back" ) ) && outerText.applied.Contains( wxS( "Undo once" ) ) );
     using UI = CONVERSATION_VIEW;
@@ -409,6 +414,14 @@ int main( int argc, char** argv )
     assert( !HasRoutingChoice( PCB_AUTO_ROUTE_OUTER, &board ) && HasRoutingChoice( PCB_AUTO_ROUTE_OUTER, &chosenOuter ) );
     assert( !IsSingleGapCommand( PCB_AUTO_ROUTE_OUTER ) && !IsSingleGapCommand( PCB_AUTO_ROUTE_BACK )
             && IsSingleGapCommand( "Finish gaps on the selected net" ) );
+    auto drilling = chosenOuter;
+    drilling.revision.request = PCB_AUTO_ROUTE_VIA;
+    assert( !HasRoutingChoice( PCB_AUTO_ROUTE_VIA, nullptr ) && !HasRoutingChoice( PCB_AUTO_ROUTE_VIA, &drilling ) );
+    drilling.offerVia = true;
+    assert( HasRoutingChoice( PCB_AUTO_ROUTE_VIA, &drilling ) && !IsSingleGapCommand( PCB_AUTO_ROUTE_VIA ) );
+    auto changedDrill = drilling;
+    changedDrill.structuredRequest += " ";
+    assert( !SameRoutingScope( drilling, changedDrill ) );
     auto changedOuter = chosenOuter;
     changedOuter.revision.live += "edited";
     assert( !SameRoutingScope( chosenOuter, changedOuter ) );

@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**A new drill needs a separate choice.** [Worker and stock readback](evidence/native-through-hole-001.json) cover exactly one isolated opposite-side pair. No ordinary command or model can request a hole implicitly. Check the visible drill size, both copper faces, rejection, changed dimensions, rollback, Undo and saved output in the installed editor.
+
 **First layouts with fixed interfaces.** [Nine-part exercise](evidence/native-ladder-layout-001.json) covers the worker through plot and parts readback. Retain fixed pad positions, distance constraints, existing-board limits and search budget. Verify the compiled dialog, approvals, stale-state refusal and Undo before claiming installed support.
 
 **Separate a copper snapshot from full-project authority.** [Feather controls](evidence/native-feather-review-001.json) verify local-only inspection and preserve full-project refusal. In Finder confirm the explicit snapshot choice, clear scope, actual U5.13 result, cancellation, absence of edit, delivery and provider controls, unchanged originals and fresh reopen.

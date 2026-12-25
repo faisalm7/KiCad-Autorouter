@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Join pads on opposite faces · compiled and worker verified
+
+When only one connection remains, **Auto-route** can offer a new through via. The choice shows the drill size. Review the hole location, front and back paths and dimensions before choosing **Apply tracks and via**. A single-face view cannot be approved. The ordinary front and two-face choices still add no holes.
+
+The [checked example](../evidence/native-through-hole-001.json) has two isolated surface pads on different faces with no existing tracks on that net. It uses a two-layer board without zones, both faces visible and the project's Default via. Other copper is protected. If nine possible sites leave no clear path, review the space in KiCad. Check your fabricator’s drill and copper requirements. Installed preview and transaction tests are pending.
+
 ## Compare direct paths · worker verified
 
 Select a pad and ask “Check direct paths within 1 mm” to compare other two-pad nets between the same parts, or “Check length within 1 mm of /QSPI_SD0” for one peer. Choose the limit from your own requirements. [The flash example](../evidence/native-path-budget-001.json) uses a practice tolerance.

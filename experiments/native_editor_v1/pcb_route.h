@@ -128,6 +128,32 @@ inline std::unique_ptr<PCB_TRACK> NewTrack( BOARD& board, NETINFO_ITEM& net,
     return track;
 }
 
+inline std::unique_ptr<PCB_TRACK> NewThroughVia( BOARD& board, const ROUTE_VIA& addition )
+{
+    auto* net = board.FindNet( wxString::FromUTF8( addition.net ) );
+    const KIID id( addition.uuid );
+    Require( net && net->GetNetCode() > 0 && id != niluuid && id.AsStdString() == addition.uuid
+             && id != board.m_Uuid && !board.GetCachedItemById( id ),
+             "The proposed via needs a known net and a new identity." );
+    Require( addition.drill > 0 && addition.diameter > addition.drill && board.GetCopperLayerCount() == 2
+             && board.Zones().empty(), "Review the via dimensions and board layers in KiCad." );
+    auto via = std::make_unique<PCB_VIA>( &board );
+    via->SetUuid( id );
+    via->SetViaType( VIATYPE::THROUGH );
+    via->SetLayerPair( F_Cu, B_Cu );
+    via->SetPosition( VECTOR2I( addition.at[0], addition.at[1] ) );
+    via->SetWidth( addition.diameter );
+    via->SetDrill( addition.drill );
+    via->SetNet( net );
+    Require( OrdinaryThroughVia( *via ) && !via->GetIsFree(), "KiCad could not create the checked through via." );
+    return via;
+}
+
+inline size_t CombinedLimit( const ROUTE& route )
+{
+    return 64 + route.segments.size() + route.via.has_value();
+}
+
 inline bool ContainsTrack( const BOARD& board, const PCB_TRACK* track )
 {
     return std::find( board.Tracks().begin(), board.Tracks().end(), track ) != board.Tracks().end();
@@ -251,7 +277,7 @@ inline bool VerifiedMerges( const COPPER_PARTITION& before, const COPPER_PARTITI
         || before.opens != route.sourceOpens || after.opens != route.remainingOpens
         || after.pads != route.padGroups || selectedNets.size() > 1
         || ( !selectedNets.empty() && route.affectedNets != selectedNets )
-        || before.terminals.size() + route.segments.size() != after.terminals.size() )
+        || before.terminals.size() + route.segments.size() + route.via.has_value() != after.terminals.size() )
         return false;
     std::vector<std::string> improved;
     int scopeOpens = 0;
@@ -278,19 +304,19 @@ inline bool VerifiedMerges( const COPPER_PARTITION& before, const COPPER_PARTITI
                                                           oldPads.begin(), oldPads.end() ) )
             return false;
     }
-    for( const auto& segment : route.segments )
-    {
-        const auto it = after.terminals.find( segment.uuid );
-        if( before.terminals.contains( segment.uuid ) || it == after.terminals.end() )
+    // Every added object must reach a group whose real terminals were joined.
+    const auto reachesMerge = [&]( const auto& item ){
+        const auto it = after.terminals.find( item.uuid );
+        if( before.terminals.contains( item.uuid ) || it == after.terminals.end() )
             return false;
-        const auto& netGroups = after.pads.at( segment.net );
+        const auto& netGroups = after.pads.at( item.net );
         if( !std::binary_search( netGroups.begin(), netGroups.end(), it->second ) )
             return false;
-        const auto& oldGroups = before.pads.at( segment.net );
-        if( std::binary_search( oldGroups.begin(), oldGroups.end(), it->second ) )
-            return false;  // Every new track must reach a group whose real terminals were joined.
-    }
-    return true;
+        const auto& oldGroups = before.pads.at( item.net );
+        return !std::binary_search( oldGroups.begin(), oldGroups.end(), it->second );
+    };
+    return ( !route.via || reachesMerge( *route.via ) )
+           && std::all_of( route.segments.begin(), route.segments.end(), reachesMerge );
 }
 
 inline std::optional<GAP_END> RetainedGapEnd( BOARD& board, PCB_TRACK& track, VECTOR2I position,
@@ -974,6 +1000,46 @@ inline std::optional<VIA_LANDING> ExistingViaLanding( BOARD& board, const std::s
     return VIA_LANDING{ { hole.x, hole.y }, { to.x, to.y }, opposite == F_Cu ? "F.Cu" : "B.Cu" };
 }
 
+struct OPPOSITE_PADS
+{
+    std::string net;
+    ROUTE::POINT_IU front, back;
+};
+
+// This operation may bridge exactly one untouched pair. Resolve each terminal
+// from its physical component, independently of selection and worker ordering.
+inline std::optional<OPPOSITE_PADS> ThroughViaEnds( const BOARD& board, const PAD_GROUPS& groups )
+{
+    if( board.GetCopperLayerCount() != 2 || !board.Zones().empty()
+        || board.GetPads().size() + board.Tracks().size() > 64 ) return {};
+    std::optional<OPPOSITE_PADS> ends;
+    for( const auto& [name, parts] : groups )
+    {
+        if( parts.size() == 1 ) continue;
+        if( ends || parts.size() != 2 || parts[0].size() != 1 || parts[1].size() != 1 ) return {};
+        for( const auto* trace : board.Tracks() )
+            if( trace->GetNetname().ToStdString( wxConvUTF8 ) == name ) return {};
+        const PAD* front = nullptr;
+        const PAD* back = nullptr;
+        for( const auto& part : parts )
+        {
+            const auto* pad = dynamic_cast<const PAD*>( board.GetCachedItemById( KIID( part.front() ) ) );
+            if( !pad || pad->GetNetname().ToStdString( wxConvUTF8 ) != name || !pad->GetParentFootprint()
+                || pad->GetAttribute() != PAD_ATTRIB::SMD || pad->Padstack().Mode() != PADSTACK::MODE::NORMAL
+                || pad->IsOnLayer( F_Cu ) == pad->IsOnLayer( B_Cu ) ) return {};
+            const auto face = pad->IsOnLayer( F_Cu ) ? F_Cu : B_Cu;
+            if( pad->GetParentFootprint()->GetLayer() != face || !pad->FlashLayer( face )
+                || pad->ShapePos( face ) != pad->GetPosition() || !pad->HitTest( pad->GetPosition(), 0, face ) )
+                return {};
+            ( face == F_Cu ? front : back ) = pad;
+        }
+        if( !front || !back || front->GetPosition() == back->GetPosition() ) return {};
+        const auto a = front->GetPosition(), b = back->GetPosition();
+        ends = OPPOSITE_PADS{ name, { a.x, a.y }, { b.x, b.y } };
+    }
+    return ends;
+}
+
 // A staged snapshot is needed between insertion and BOARD_COMMIT::Push, when KiCad has
 // not published its ratsnest yet. Apply separately compares the live partition after Push.
 inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SELECTION_TOOL& selector,
@@ -991,7 +1057,8 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
              "Open the PCB with its matching saved KiCad project before Auto-route." );
     CheckRules( frame, true );
     const bool back = request == PCB_AUTO_ROUTE_BACK;
-    const bool outer = request == PCB_AUTO_ROUTE_OUTER;
+    const bool newVia = request == PCB_AUTO_ROUTE_VIA;
+    const bool outer = IsOuterRouteRequest( request );
     if( outer )
         Require( board.GetEnabledLayers().test( B_Cu ) && board.IsLayerVisible( F_Cu ) && board.IsLayerVisible( B_Cu ),
                  "Show both F.Cu and B.Cu to review all proposed tracks." );
@@ -1037,10 +1104,20 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
     const auto& settings = board.GetDesignSettings();
     const auto cls = settings.m_NetSettings->GetDefaultNetclass();
     Require( cls && cls->GetTrackWidth() > 0 && cls->GetClearance() >= 0, "Auto-route needs verified Default dimensions." );
+    const int diameter = cls->GetViaDiameter(), drill = cls->GetViaDrill();
+    const bool viaSize = settings.UseNetClassVia() && drill > 0 && diameter > drill
+                         && diameter >= settings.m_ViasMinSize && drill >= settings.m_MinThroughDrill
+                         && ( diameter - drill ) / 2 >= settings.m_ViasMinAnnularWidth;
+    if( newVia )
+    {
+        Require( board.GetCopperLayerCount() == 2 && board.Zones().empty(),
+                 "A new through via needs a two-layer board without zones or rule areas." );
+        Require( viaSize, "Use the Default via size and check its diameter, drill and annular ring in Board Setup." );
+    }
     // Captures are also used to inspect or Undo a previously approved route. New engineering
     // requests have the stricter 64-original-object limit at source admission and before preview.
     const PAD_GROUPS groups = stagedGroups ? *stagedGroups
-            : PhysicalPartition( board, 64 + ROUTE::MAX_COMBINED_SEGMENTS, true ).pads;
+            : PhysicalPartition( board, 64 + ROUTE::MAX_COMBINED_SEGMENTS + newVia, true ).pads;
     std::string wholeRouteRefusal;
     for( const auto& [name, components] : groups )
     {
@@ -1055,15 +1132,20 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
     }
     const auto path = document.ToStdString( wxConvUTF8 );
     const auto instance = path + "@" + std::to_string( reinterpret_cast<std::uintptr_t>( &board ) );
-    const nlohmann::json context{
+    nlohmann::json context{
         { "operation", "pcb.route.auto" }, { "document", path }, { "instance", instance }, { "sheet", nullptr },
         { "revision_sha256", Sha256Hex( live ) }, { "saved_sha256", saved }, { "selection", ids },
         { "target_id", board.m_Uuid.AsStdString() }, { "scope", selectedNet ? "selected_net" : "all_missing" },
-        { "nets", nets }, { "layer", outer ? "outer" : back ? "B.Cu" : "F.Cu" }, { "allow_vias", false }, { "preserve_existing", true },
+        { "nets", nets }, { "layer", outer ? "outer" : back ? "B.Cu" : "F.Cu" }, { "allow_vias", newVia }, { "preserve_existing", true },
         { "netclass", "Default" }, { "width_iu", cls->GetTrackWidth() },
         { "inherit_connected_width", settings.m_UseConnectedTrackWidth }, { "min_width_iu", settings.m_TrackMinWidth },
         { "clearance_iu", cls->GetClearance() }, { "min_clearance_iu", settings.m_MinClearance }, { "pad_groups", groups }
     };
+    if( newVia )
+    {
+        context["via_diameter_iu"] = diameter;
+        context["via_drill_iu"] = drill;
+    }
     const nlohmann::json record{ { "schema", "copperpath.editor-request/1" }, { "context", context }, { "request", request } };
     PCB_CAPTURE capture{ { instance, context.at( "selection" ).dump(), live, saved.dump(), request },
                          selectedNet ? nets.front() : "PCB routing", { 0, 0 }, record.dump() };
@@ -1149,9 +1231,20 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
                     return false;
                 } );
         if( split != backRequired.end() )
+        {
             wholeRouteRefusal = RouteScopeNetName( *split ) + ( stacked
                     ? " has stacked pads. Review the layer change manually in KiCad."
                     : " needs a layer change. Use an existing plated pin or one ordinary via reached by a single pad-to-via track." );
+            if( ( !outer || newVia ) && !back && ThroughViaEnds( board, groups ) )
+            {
+                const bool visible = board.IsLayerVisible( F_Cu ) && board.IsLayerVisible( B_Cu );
+                capture.offerVia = visible && viaSize;
+                wholeRouteRefusal = RouteScopeNetName( *split ) + ( !visible
+                        ? " needs a layer change. Show F.Cu and B.Cu to review a new through via."
+                        : !viaSize ? " needs a layer change. Check the Default via size and drill in Board Setup."
+                                   : " needs a layer change. You can preview one new through via between the two pads." );
+            }
+        }
         else
         {
             capture.offerOuter = board.GetEnabledLayers().test( B_Cu ) && board.IsLayerVisible( F_Cu )
@@ -1161,6 +1254,10 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
                     : " needs B.Cu. Show both copper faces to route the board together." );
         }
     }
+    // A committed board (including Redo) must remain readable, but a closed
+    // connection must never offer a second hole.
+    if( newVia && std::any_of( groups.begin(), groups.end(), []( const auto& entry ){ return entry.second.size() > 1; } ) )
+        Require( capture.offerVia, "A new via needs one open connection between two unrouted surface pads on opposite faces." );
     capture.wholeRouteRefusal = std::move( wholeRouteRefusal );
     return capture;
 }
@@ -1431,14 +1528,40 @@ inline bool MatchesRetainedContacts( BOARD& live, BOARD& before, BOARD& after, c
            && VerifiedSelectedGap( before, source, candidate, route, witness ) && SerializePcb( live ) == liveBytes;
 }
 
+// The partition proves reachability. Also check the direct contacts of the
+// new hole so a pad overlap cannot substitute for a track on either face.
+inline bool ThroughViaContacts( BOARD& board, const ROUTE_VIA& addition )
+{
+    const auto* via = dynamic_cast<const PCB_VIA*>( board.GetCachedItemById( KIID( addition.uuid ) ) );
+    const auto graph = board.GetConnectivity();
+    if( !via || !graph || board.GetCopperLayerCount() != 2 || !board.Zones().empty()
+        || !BackViaContact( board, *via ) || !via->FlashLayer( F_Cu ) || via->IsLocked()
+        || via->GetNetname().ToStdString( wxConvUTF8 ) != addition.net
+        || via->GetPosition() != VECTOR2I( addition.at[0], addition.at[1] )
+        || via->GetFrontWidth() != addition.diameter || via->GetDrillValue() != addition.drill
+        || !graph->GetConnectedPads( via ).empty() ) return false;
+    bool front = false, back = false;
+    for( const auto* trace : graph->GetConnectedTracks( via ) )
+    {
+        if( trace->Type() != PCB_TRACE_T || trace->GetNet() != via->GetNet() ) return false;
+        if( trace->GetStart() != via->GetPosition() && trace->GetEnd() != via->GetPosition() ) continue;
+        front |= trace->GetLayer() == F_Cu;
+        back |= trace->GetLayer() == B_Cu;
+    }
+    return front && back;
+}
+
 inline bool MatchesCombinedConnectivity( BOARD& before, BOARD& after, const nlohmann::json& context,
-                                         const ROUTE& route, COPPER_PARTITION* checkedAfter = nullptr )
+                                         const ROUTE& route, COPPER_PARTITION* checkedAfter = nullptr,
+                                         BOARD* live = nullptr )
 {
     const auto sourceBytes = SerializePcb( before );
     const auto candidateBytes = SerializePcb( after );
     if( !route.IsCombinedCopper() || context.at( "operation" ) != "pcb.route.auto"
         || context.at( "layer" ) != ( route.outerFaces ? "outer" : route.segments.front().layer )
-        || context.at( "allow_vias" ) != false
+        || context.at( "allow_vias" ) != route.via.has_value()
+        || context.contains( "via_diameter_iu" ) != route.via.has_value()
+        || context.contains( "via_drill_iu" ) != route.via.has_value()
         || ( route.outerFaces && context.at( "scope" ) != "all_missing" )
         || ( !route.outerFaces && route.segments.front().layer == "B.Cu" && context.at( "scope" ) != "selected_net" )
         || context.at( "preserve_existing" ) != true || context.at( "selection" ).dump() != route.selection
@@ -1446,13 +1569,22 @@ inline bool MatchesCombinedConnectivity( BOARD& before, BOARD& after, const nloh
         || sourceBytes != SerializePcb( before ) || candidateBytes != SerializePcb( after ) )
         return false;
     const auto old = PhysicalPartition( before, 64, true );
-    auto fresh = PhysicalPartition( after, 64 + route.segments.size(), true );
+    auto fresh = PhysicalPartition( after, CombinedLimit( route ), true );
     const auto nets = context.at( "nets" ).get<std::vector<std::string>>();
     if( context.at( "scope" ) != ( nets.empty() ? "all_missing" : "selected_net" )
         || context.at( "pad_groups" ) != nlohmann::json( old.pads )
         || !VerifiedMerges( old, fresh, route, nets ) )
         return false;
-    if( route.outerFaces )
+    if( route.via )
+    {
+        const auto ends = ThroughViaEnds( before, old.pads );
+        if( !ends || !route.JoinsVia( ends->net, ends->front, ends->back )
+            || context.at( "via_diameter_iu" ) != route.via->diameter
+            || context.at( "via_drill_iu" ) != route.via->drill
+            || !ThroughViaContacts( after, *route.via ) || !live || PhysicalPartition( *live, 64, true ) != old )
+            return false;
+    }
+    else if( route.outerFaces )
     {
         // Recompute preferred reachable faces from native lands on the original board.
         std::set<std::string> front, back;
@@ -1539,7 +1671,7 @@ inline PCB_LAYER_ID RouteLayer( const ROUTE& route, const ROUTE_SEGMENT& segment
     return route.outerFaces ? ( segment.layer == "B.Cu" ? B_Cu : F_Cu ) : single;
 }
 
-// Reconstruct the entire change from declared straight tracks in a detached source board.
+// Reconstruct the declared tracks and optional through via in a detached source board.
 // Native DRC verifies layout. Exact comparison also preserves every unrelated drawing or field.
 inline bool ReplayAdditions( BOARD& before, BOARD& after, const ROUTE& route, const nlohmann::json& context,
                              PCB_LAYER_ID layer )
@@ -1565,6 +1697,14 @@ inline bool ReplayAdditions( BOARD& before, BOARD& after, const ROUTE& route, co
                 return false;
         auto track = NewTrack( before, *net, segment, side );
         InsertTrack( before, track, ADD_MODE::BULK_APPEND, true );
+    }
+    if( route.via )
+    {
+        if( !route.combined || !route.outerFaces || context.at( "allow_vias" ) != true
+            || context.at( "via_diameter_iu" ) != route.via->diameter || context.at( "via_drill_iu" ) != route.via->drill
+            || !outline.Contains( route.via->at[0], route.via->at[1] ) ) return false;
+        auto via = NewThroughVia( before, *route.via );
+        InsertTrack( before, via, ADD_MODE::BULK_APPEND, true );
     }
     return SameDetachedPcb( SerializePcb( before ), SerializePcb( after ) );
 }
@@ -1600,9 +1740,21 @@ inline bool VerifyRouteContacts( const CHECKED_PCB& checked, const ROUTE& route,
     {
         const auto request = nlohmann::json::parse( checked.request );
         const auto& context = request.at( "context" );
-        const auto side = request.at( "request" ) == PCB_AUTO_ROUTE_BACK ? B_Cu : F_Cu;
-        return route.outerFaces == ( request.at( "request" ) == PCB_AUTO_ROUTE_OUTER )
-               && MatchesCombinedConnectivity( *before, *after, context, route )
+        const auto command = request.at( "request" ).get<std::string>();
+        const auto side = command == PCB_AUTO_ROUTE_BACK ? B_Cu : F_Cu;
+        if( route.via.has_value() != ( command == PCB_AUTO_ROUTE_VIA ) ) return false;
+        if( route.via )
+        {
+            if( !frame ) return false;
+            const auto current = CapturePcbRoute( *frame, command );
+            auto sourceRequest = request;
+            sourceRequest.at( "context" ).erase( "required_copper" );
+            if( !current || !current->refusal.empty() || !current->offerVia
+                || current->structuredRequest != sourceRequest.dump()
+                || !SameDetachedPcb( SerializePcb( *before ), current->revision.live ) ) return false;
+        }
+        return route.outerFaces == IsOuterRouteRequest( command )
+               && MatchesCombinedConnectivity( *before, *after, context, route, nullptr, frame ? frame->GetBoard() : nullptr )
                && ReplayAdditions( *before, *after, route, context, side );
     }
     auto bounded = []( const BOARD& board, size_t max ){
@@ -1622,7 +1774,8 @@ inline std::shared_ptr<KIGFX::VIEW_OVERLAY> DrawPcbRoute( KIGFX::VIEW& view, con
                                                          const CHECKED_PCB* contactCheck, PCB_EDIT_FRAME* frame = nullptr )
 {
     if( !route.IsAdditiveCopper() || ( route.combined && !contactCheck )
-        || ( contactCheck && contactCheck->retainedContacts && ( !frame || !frame->GetCanvas() || frame->GetCanvas()->GetView() != &view ) )
+        || ( ( route.via || ( contactCheck && contactCheck->retainedContacts ) )
+             && ( !frame || !frame->GetCanvas() || frame->GetCanvas()->GetView() != &view ) )
         || ( contactCheck && !VerifyRouteContacts( *contactCheck, route, frame ) ) )
         return {};
     auto overlay = view.MakeOverlay();
@@ -1635,6 +1788,18 @@ inline std::shared_ptr<KIGFX::VIEW_OVERLAY> DrawPcbRoute( KIGFX::VIEW& view, con
                                                           : KIGFX::COLOR4D( 0.20, 0.84, 1.0, 1.0 ) );
         overlay->Segment( VECTOR2D( segment.start[0], segment.start[1] ),
                           VECTOR2D( segment.end[0], segment.end[1] ), segment.width );
+    }
+    if( route.via )
+    {
+        const auto& via = *route.via;
+        const VECTOR2D center( via.at[0], via.at[1] );
+        overlay->SetStrokeColor( KIGFX::COLOR4D( 0.56, 1.0, 0.50, 1.0 ) );
+        overlay->SetLineWidth( ( via.diameter - via.drill ) / 2.0 );
+        overlay->Circle( center, ( double( via.diameter ) + via.drill ) / 4.0 );
+        overlay->SetIsStroke( false );
+        overlay->SetIsFill( true );
+        overlay->SetFillColor( KIGFX::COLOR4D( 0.08, 0.10, 0.12, 1.0 ) );
+        overlay->Circle( center, via.drill / 2.0 );
     }
     view.Update( overlay.get() );
     return overlay;
@@ -1677,7 +1842,9 @@ inline APPLY_RESULT ApplyPcbRoute( PCB_EDIT_FRAME& frame, const ROUTE& route,
         if( !live || !fresh || !fresh->refusal.empty() || !( fresh->revision == captured.revision )
             || fresh->structuredRequest != captured.structuredRequest || fresh->from != captured.from
             || route.selection != captured.revision.selection || route.combined != IsPcbAutoRouteRequest( captured.revision.request )
-            || route.outerFaces != ( captured.revision.request == PCB_AUTO_ROUTE_OUTER )
+            || route.outerFaces != IsOuterRouteRequest( captured.revision.request )
+            || route.via.has_value() != ( captured.revision.request == PCB_AUTO_ROUTE_VIA )
+            || ( route.via && ( !captured.offerVia || !fresh->offerVia ) )
             || ( checked.retainedContacts && route.combined )
             || ( !route.combined && ( route.net.empty() || route.net != fresh->reference ) )
             || !route.IsAdditiveCopper() || !Indexed( *live ) )
@@ -1698,7 +1865,7 @@ inline APPLY_RESULT ApplyPcbRoute( PCB_EDIT_FRAME& frame, const ROUTE& route,
                                           : frame.GetActiveLayer();
         if( route.combined )
         {
-            if( !MatchesCombinedConnectivity( *before, *after, context, route, &combinedAfter ) )
+            if( !MatchesCombinedConnectivity( *before, *after, context, route, &combinedAfter, live ) )
                 return APPLY_RESULT::REFUSED;
         }
         else
@@ -1725,6 +1892,8 @@ inline APPLY_RESULT ApplyPcbRoute( PCB_EDIT_FRAME& frame, const ROUTE& route,
                 return APPLY_RESULT::REFUSED;
             pending.push_back( NewTrack( *live, *assignment, segment, RouteLayer( route, segment, layer ) ) );
         }
+        if( route.via )
+            pending.push_back( NewThroughVia( *live, *route.via ) );
         expected = SerializePcb( *after );
         if( expected.empty() || expected == captured.revision.live || !unchanged( captured.revision.live )
             || ( checked.retainedContacts && SelectedGapGraph( *live, 64, route, *checked.retainedContacts ) != retainedBefore ) )
@@ -1774,20 +1943,23 @@ inline APPLY_RESULT ApplyPcbRoute( PCB_EDIT_FRAME& frame, const ROUTE& route,
                 }
                 throw;
             }
-            if( rollbackTrial )
+            if( rollbackTrial && ( !route.via || track->Type() == PCB_VIA_T ) )
                 throw CAPTURE_REFUSAL( "The owned rollback control stopped the staged transaction." );
         }
 
         if( unchanged( expected, true ) && Indexed( *live ) )
         {
-            if( checked.retainedContacts )
+            if( checked.retainedContacts || route.via )
             {
                 // BOARD_COMMIT publishes its live ratsnest at Push. Check the actual staged
                 // board through a detached read until then, preserving the editor's Undo state.
                 auto staged = ReadBoard( SerializePcb( *live ) );
                 const auto bytes = SerializePcb( *staged );
-                Require( SameDetachedPcb( bytes, expected ) && staged->BuildConnectivity() && SerializePcb( *staged ) == bytes
-                         && SelectedGapGraph( *staged, 64 + route.segments.size(), route, *checked.retainedContacts ) == retainedAfter,
+                Require( SameDetachedPcb( bytes, expected ) && staged->BuildConnectivity() && SerializePcb( *staged ) == bytes,
+                         "KiCad could not verify the staged copper." );
+                Require( route.via ? PhysicalPartition( *staged, CombinedLimit( route ), true ) == combinedAfter
+                                     && ThroughViaContacts( *staged, *route.via )
+                                   : SelectedGapGraph( *staged, 64 + route.segments.size(), route, *checked.retainedContacts ) == retainedAfter,
                          "The staged copper no longer matches the checked physical contacts." );
             }
             publishing = true;
@@ -1799,9 +1971,8 @@ inline APPLY_RESULT ApplyPcbRoute( PCB_EDIT_FRAME& frame, const ROUTE& route,
                     return SelectedGapGraph( *live, 64 + route.segments.size(), route, *checked.retainedContacts ) == retainedAfter;
                 if( !route.combined )
                     return OpenPairs( *live, *net, &route ) == remaining;
-                const auto actual = PhysicalPartition( *live, 64 + route.segments.size(), true );
-                return actual.pads == combinedAfter.pads && actual.terminals == combinedAfter.terminals
-                       && actual.opens == combinedAfter.opens;
+                return PhysicalPartition( *live, CombinedLimit( route ), true ) == combinedAfter
+                       && ( !route.via || ThroughViaContacts( *live, *route.via ) );
             };
             return contactsMatch() && unchanged( expected, true ) && Indexed( *live )
                     && frame.GetUndoCommandCount() == expectedUndo && frame.GetRedoCommandCount() == 0

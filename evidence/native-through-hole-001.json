@@ -1,0 +1,108 @@
+{
+  "approval": "Software test only. No human time, CAD corrections or full interactive time measured.",
+  "before_after": {
+    "after": {
+      "Breakout.kicad_pcb": "4cbf6c80bc682d3bd47c09f38918ca8ed562a8d7356fd0aa0efd76b432c40f1e",
+      "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+      "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+    },
+    "disabled_drc": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "review": "controlled separate output, not applied",
+    "source": {
+      "Breakout.kicad_pcb": "926e5ebf15fdb1ee2c78838578e2681c75f435e0a4f1e4d5e702160b172c458a",
+      "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+      "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+    },
+    "via": {
+      "at": [
+        37175000,
+        25000000
+      ],
+      "diameter": 800000,
+      "drill": 400000,
+      "net": "/LINE",
+      "uuid": "d4e10f76-5224-5e39-881a-2d7b1de11637"
+    }
+  },
+  "controls": "Both modules compiled. Assertion-enabled request, approval, face, stale and pane controls. Worker limits, layer, obstruction, cancellation, via dimension and malformed scope tests.",
+  "delivery": {
+    "seconds": 5.28288345799956,
+    "sha": "3747db80d9b5ac40f4be1e182412ee71c4fc8ca98ca7128c5caa2660a649ea4c"
+  },
+  "limits": "Exactly one open two-pad net without copper. Opposite surface pads, two copper layers, one Default through via, no zones or custom rules. Nine candidate sites at most. No change to existing no-hole commands.",
+  "open": [
+    "Install after active original session closes normally. Verify chooser, visible two-sided preview and drill, cancellation, edit invalidation, rollback, Apply, Undo, Redo and separate save.",
+    "No claim about electrical behavior, drill process or manufacturability."
+  ],
+  "ordinary_no_hole": {
+    "reason": "/LINE needs a layer change. Joining both faces requires at least one plated pin and separate, unrouted surface pads. Review this net in KiCad. No vias were added.",
+    "seconds": 0.01827620900439797
+  },
+  "output_checks": "Stock 10.0.8 board API. Unique paths by face through the two measured holes. Independent insertion into a detached board gave identical serializations. Both via contacts confirmed directly and no pad touched. Plot and drill readback, BOM and two PDF views checked.",
+  "paths": {
+    "/LINE": {
+      "mm": 17.498528137423857,
+      "pads": [
+        "R1.1",
+        "R2.1"
+      ],
+      "tracks": 6,
+      "via": 1
+    },
+    "/RETURN": {
+      "mm": 27.824264068711926,
+      "pads": [
+        "R1.2",
+        "R2.2"
+      ],
+      "tracks": 4,
+      "via": 1
+    }
+  },
+  "prepared": "baa6bd4874300db144f9b8f72b811d83d1eb6ce6e65756472253a8d871e05191",
+  "preserved": [
+    "Setup expected an on-disk PCB UUID. Board identifier is per editor. Used a controlled instance.",
+    "Independent reader initially assumed PAD.GetLayer identifies copper. B.Cu pad returned 0. Corrected to IsOnLayer and parent side. Via GetWidth without layer warned. Final check read widths explicitly on both faces. Production uses physical layer checks.",
+    "Inherited ignored DRC checks and four disabled ERC checks kept visible."
+  ],
+  "proposal": {
+    "nets": [
+      "/LINE"
+    ],
+    "protected_routes": 5,
+    "remaining_opens": 0,
+    "schematic_erc": {
+      "error": 0,
+      "exclusion": 0,
+      "warning": 0
+    },
+    "search_paths": 2,
+    "source_opens": 1,
+    "visited": 29
+  },
+  "reconstructed_sha256": "d5fbb80c4089c04c101c085e20f0e6d48d14a50a1f939f973642dafa16619ce8",
+  "route": {
+    "seconds": 6.612290916993516,
+    "sha": "7fe67795a7f90a8a06e2c6ba5f5843a6f5eb709454b379120b13aa15003f28c1"
+  },
+  "scope": "Owned new two-face routing exercise derived from existing via-finish case at an earlier design stage. Controlled proposal and separate output. No installed interaction or model.",
+  "stock_readback_sha256": "d5fbb80c4089c04c101c085e20f0e6d48d14a50a1f939f973642dafa16619ce8",
+  "tracks": 6,
+  "verified_outputs": {
+    "back": 2,
+    "bom": 2,
+    "drills": 2,
+    "front": 8,
+    "sha": "3747db80d9b5ac40f4be1e182412ee71c4fc8ca98ca7128c5caa2660a649ea4c",
+    "summary": "9 Gerber layers \u00b7 2 drill hits \u00b7 2 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  }
+}

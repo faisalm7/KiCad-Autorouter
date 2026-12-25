@@ -16,6 +16,7 @@ from pathlib import Path
 import os
 import re
 import time
+import uuid
 
 from autorouter import native_action, netclass, sexpr as sx, thermal_geometry as geo
 from experiments.native_editor_v1 import fabrication_readback, pcb_route_worker as route
@@ -44,11 +45,13 @@ def _context(files, name, captured, saved, request):
             or request['schema'] != 'copperpath.editor-request/1' or not isinstance(request['context'], dict)):
         raise REFUSE('Inspect the open board before requesting Auto-route.')
     ctx = request['context']
-    if set(ctx) != CONTEXT_KEYS or ctx['operation'] != OPERATION or type(ctx['scope']) is not str:
+    via = request['request'] == native_action.AUTO_ROUTE_VIA
+    required = CONTEXT_KEYS | {'via_diameter_iu','via_drill_iu'} if via else CONTEXT_KEYS
+    if set(ctx) != required or ctx['operation'] != OPERATION or type(ctx['scope']) is not str:
         raise REFUSE('Review the routing scope in the current PCB Editor.')
     scope = ctx['scope']
     back = request['request'] == native_action.AUTO_ROUTE_BACK
-    outer = request['request'] == native_action.AUTO_ROUTE_OUTER
+    outer = via or request['request'] == native_action.AUTO_ROUTE_OUTER
     command = (back and scope == 'selected_net' or outer and scope == 'all_missing'
                or scope in COMMANDS and request['request'] == COMMANDS[scope])
     if not command or ctx['layer'] != ('outer' if outer else 'B.Cu' if back else 'F.Cu'):
@@ -66,10 +69,10 @@ def _context(files, name, captured, saved, request):
             or any(type(uid) is not str or not validation.UUID.fullmatch(uid) for uid in selection)
             or selection != sorted(set(selection)) or scope == 'all_missing' and nets
             or scope == 'selected_net' and (len(nets) != 1 or type(nets[0]) is not str or not nets[0] or len(selection) != 1)
-            or ctx['allow_vias'] is not False or ctx['preserve_existing'] is not True
+            or ctx['allow_vias'] is not via or ctx['preserve_existing'] is not True
             or ctx['netclass'] != 'Default' or type(ctx['inherit_connected_width']) is not bool
             or any(key.endswith('.kicad_dru') for key in files)):
-        raise REFUSE('Auto-route currently needs one Default netclass, supported outer-layer contacts, no new vias and all existing copper protected.')
+        raise REFUSE('Auto-route currently needs one Default netclass, supported outer-layer contacts, the requested via policy and all existing copper protected.')
     return ctx
 
 
@@ -562,11 +565,16 @@ def _geometry(board, project, ctx, *, outline=None, outer=False):
     if any(obj.net not in groups for obj in objects.values()) or any(net not in groups for net in ctx['nets']):
         raise REFUSE('Every retained net needs a captured pad group. Inspect disconnected copper before routing.')
     chosen = {net for net in (ctx['nets'] or groups) if len(groups[net]) > 1}
-    if outer:
+    drill = outer and ctx['allow_vias']
+    if drill:
+        _via_pair(groups, objects)
+    elif outer:
         exits = _via_ends(groups, objects)
         faces = _routing_faces(groups, objects)
         chosen = {net for net, face in faces.items() if face in (side, 'plated')}
     for net in sorted(chosen):
+        if drill:
+            continue
         if outer and net in exits:
             via = next(v for v in vias if route.pcb._value(v, 'uuid') == exits[net].via)
             if sx.one(via,'locked') == ['locked','yes']:
@@ -1314,6 +1322,119 @@ def _shorten_faces(views, ctx, solution, budget):
         return trial, joins, groups, copper
 
 
+def _via_pair(groups, objects):
+    pending = [(name, parts) for name, parts in groups.items() if len(parts) > 1]
+    if len(pending) != 1:
+        raise REFUSE('One new via needs exactly one remaining connection on the board.')
+    name, parts = pending[0]
+    ends = {side:uid for uid, pad in objects.items() if pad.net == name and pad.kind == 'pad'
+            for side in ('F.Cu','B.Cu') if pad.layers == {side}}
+    if (len(parts) != 2 or any(len(p) != 1 for p in parts) or len(ends) != 2
+            or set(ends.values()) != {uid for uid, o in objects.items() if o.net == name}
+            or objects[ends['F.Cu']].points == objects[ends['B.Cu']].points):
+        raise REFUSE('A new through via needs two isolated surface pads on opposite sides with no copper on their net.')
+    return name, ends
+
+
+def _via_rules(board, project, ctx):
+    if sx.children(board,'zone') or _verified_stack(board, {'20260206'}) != {'F.Cu','B.Cu'}:
+        raise REFUSE('New through vias need a two-layer board without pours or rule areas.')
+    try:
+        cls = project['net_settings']['classes'][0]
+        settings = project['board']['design_settings']
+        mm = netclass._millimetres_to_nm
+        def minimum(key):
+            return mm(settings['rules'][key], allow_zero=True)
+        dia, drill = (mm(cls[k]) for k in ('via_diameter','via_drill'))
+        if (any(type(ctx[k]) is not int for k in ('via_diameter_iu','via_drill_iu'))
+                or (dia, drill) != (ctx['via_diameter_iu'],ctx['via_drill_iu'])
+                or not 0 < drill < dia <= 10_000_000 or dia < minimum('min_via_diameter')
+                or drill < minimum('min_through_hole_diameter')
+                or dia-drill < 2*minimum('min_via_annular_width')
+                or any(settings['rule_severities'].get(k) == 'ignore' for k in (
+                    'annular_width','drill_out_of_range','via_diameter','hole_clearance',
+                    'hole_near_hole','hole_to_hole','holes_co_located','via_dangling','too_many_vias'))):
+            raise ValueError
+        return dia, drill, max(minimum('min_hole_clearance'),minimum('min_hole_to_hole'))
+    except (KeyError, ValueError, TypeError, IndexError) as exc:
+        raise REFUSE('Check the Default via diameter, hole size, annular ring and drilling rules in Board Setup.') from exc
+
+
+def _solve_via(board, project, ctx, front, outline, current):
+    """Try one full-size through via. Never create another hole as a fallback."""
+    dia, drill, hole_gap = _via_rules(board, project, ctx)
+    budget = SearchBudget(current)
+    budget.check()
+    objects, ids, original, _, _, width, gap = front
+    net, ends = _via_pair(original, objects)
+    back = _geometry(board, project, dict(ctx,layer='B.Cu'), outline=outline, outer=True)
+    if back[:3] != front[:3] or back[4:] != front[4:]:
+        raise REFUSE('The front and back views disagree. Review the layer settings in KiCad.')
+    # Use the same clearance envelopes on BOTH faces, enlarged to the land
+    # radius and the worst hole spacing. Include even the target pads.
+    radius, half = (dia+1)//2, (width+1)//2
+    margin = max(radius, (drill+1)//2 + hole_gap)
+    expand = max(0, margin-half)
+    walls = [(a-expand,b-expand,c+expand,d+expand) for view in (front,back)
+             for wall in view[3] if not wall.uid.startswith('edge:') for a,b,c,d in (wall.box,)]
+    a,b = (objects[uid].points[0] for uid in ends.values())
+    midpoint = tuple((x+y)//2 for x,y in zip(a,b))
+    step = dia + gap
+    sites = [midpoint, tuple((3*x+y)//4 for x,y in zip(a,b)), tuple((x+3*y)//4 for x,y in zip(a,b))]
+    sites.extend((midpoint[0]+x,midpoint[1]+y) for x,y in ((step,0),(-step,0),(0,step),(0,-step)))
+    sites.extend([(a[0],b[1]),(b[0],a[1])])
+    for point in dict.fromkeys(sites):
+        budget.check()
+        if (not outline.contains(point)
+                or any(_too_close(point, point, u, v, outline.clearance + radius, inclusive=True)
+                       for u,v in outline.edges)
+                or any(route._touches_box(point,point,box) for box in walls)):
+            continue
+        via_id = str(uuid.uuid5(uuid.NAMESPACE_OID, validation._canonical(
+            [OPERATION, ctx['revision_sha256'], net, 'through', point, dia, drill])))
+        if via_id in ids:
+            raise REFUSE('A proposed via identity already exists on this PCB.')
+        via = dict(net=net, uuid=via_id, at=list(point), diameter=dia, drill=drill)
+        copper = dict(objects)
+        copper[via_id] = route.Contact('via',net,None,frozenset(ends), (point,),dia,
+                                       objects[ends['F.Cu']].net_atom,None,via_drill=drill)
+        tracks = []
+        for side, view in (('F.Cu',front),('B.Cu',back)):
+            budget.check()
+            uid = ends[side]
+            path = _grid_path(objects[uid].points[0],point,view[3],view[4],net,{uid},width,budget)
+            if not path or len(tracks)+len(path)-1 > MAX_SEGMENTS:
+                break
+            leg = route._segments(path,width,copper,ids | set(copper),dict(ctx,net=net,layer=side))
+            for s in leg:
+                s['net'] = net
+                copper[s['uuid']] = replace(copper[uid],kind='track',layers=frozenset({side}),
+                                             points=(tuple(s['start']),tuple(s['end'])),width=width)
+            _check_plated_leg(leg, net, [[uid],[via_id]], copper, side)
+            outline.verify(leg)
+            tracks.extend(leg)
+        else:
+            budget.check()
+            joined = dict(original)
+            joined[net] = [sorted(ends.values())]
+            stats = dict(search_paths=budget.paths,visited=budget.visits,via=via)
+            return tracks, [(net, ends['F.Cu'], ends['B.Cu'])], joined, copper, stats
+    raise REFUSE('No clear site and two-sided path found for one Default through via. Review the gap in KiCad.')
+
+
+def _with_via(raw, objects, via):
+    atom = next(obj.net_atom for obj in objects.values() if obj.net == via['net'])
+    row = ['via',['at',*map(route._mm,via['at'])],['size',route._mm(via['diameter'])],
+           ['drill',route._mm(via['drill'])],['layers','"F.Cu"','"B.Cu"'],['net',atom],
+           ['uuid','"'+via['uuid']+'"']]
+    board = route.pcb._tree(raw)
+    candidate = (sx.dump([*board,row])+'\n').encode()
+    if (route.pcb._tree(candidate) != [*board,row]
+            or _through_via(row) != (tuple(via['at']),via['diameter'],via['drill'])):
+        raise REFUSE('The new via could not be read back with the proposed dimensions.')
+    return candidate
+
+
 def _solve_outer(board, project, ctx, front, front_outline, current, *, check_alternative=None):
     # Solve against the original obstacles on each face. The only shared
     # endpoint is an existing plated pad, never a new hole or a geometric crossing.
@@ -1507,6 +1628,9 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     before = (sx.dump(board)+'\n').encode()
     project = validation._json(project_files[Path(board_name).with_suffix('.kicad_pro').name])
     route._rules(project, ctx)
+    drill = ctx['allow_vias']
+    if drill:
+        _via_rules(board, project, ctx)
     first = dict(ctx, layer='F.Cu') if outer else ctx
     outline = _routing_outline(board, project['board']['design_settings']['rules'], first['layer'])
     geometry = _geometry(board, project, first, outline=outline, outer=outer)
@@ -1591,12 +1715,16 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                 alternative_note = 'KiCad found a copper violation on another path. The displayed route was checked separately.'
             return not rejected
 
-        if outer:
+        if drill:
+            segments, joins, groups, including_new, stats = _solve_via(board,project,ctx,geometry,outline,fresh)
+        elif outer:
             segments, joins, groups, including_new, stats = _solve_outer(
                 board, project, ctx, geometry, outline, fresh, check_alternative=check_alternative)
         else:
             segments, joins, groups, including_new, stats = _solve(geometry, ctx, fresh, check_alternative=check_alternative)
         candidate = materialize(segments)
+        if drill:
+            candidate = _with_via(candidate, objects, stats['via'])
         proposal.update(segments=segments, joins=joins, groups=groups, objects=including_new, candidate=candidate, stats=stats)
         return candidate
 
@@ -1627,7 +1755,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             names = sorted({s['net'] for s in segments if s['layer'] == side})
             if names:
                 findings['summary'] += '\n' + color + ': ' + ', '.join(names)
-        shared = sorted(n for n,face in _routing_faces(original, objects).items() if face == 'plated')
+        shared = [] if drill else sorted(n for n,face in _routing_faces(original, objects).items() if face == 'plated')
         if exits:
             findings['summary'] += '\nFinish at existing through vias · ' + ', '.join(sorted(exits)) + '. No new holes.'
             findings['details'] += '\nResolved single-layer via warnings in this preview'
@@ -1651,9 +1779,16 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                             f'to {route._span_mm(final)}. Electrical performance needs separate review.')
     if alternative_note:
         findings['summary'] += ' ' + alternative_note
+    via_note = 'No new vias.'
+    if drill:
+        via = proposal['stats']['via']
+        x,y = map(route._mm,via['at'])
+        via_note = (f"One new through via on {via['net']} at ({x}, {y}) mm · "
+                    f"{route._mm(via['diameter'])} mm land · {route._mm(via['drill'])} mm drill.")
+        findings['summary'] += '\n' + via_note
     findings['details'] = ('Requested routing: '+(', '.join(ctx['nets']) or 'all missing connections')
                            +'\nChanged nets: '+', '.join(finished)
-                           +'\nNo new vias. Existing copper, footprint positions and design rules are preserved.'
+                           +'\n'+via_note+' Existing copper, footprint positions and design rules are preserved.'
                            +'\n\nBoard check\n'+findings['details']
                            +'\n\nElectrical checks on the saved schematic\n'+sheet['details'])
     plan = dict(segments=segments, nets=finished, pad_groups=groups, protected_routes=tracks + vias,
@@ -1664,4 +1799,6 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                 joined_pads=[dict(net=n, from_pad=a, to_pad=b) for n, a, b in joins],
                 schematic_erc=counts, **proposal['stats'])
     action = dict(schema=SCHEMA, **ctx, state='proposed', status='proposed', segments=segments, requires_editor_approval=True)
+    if drill:
+        action['via'] = via
     return dict(before=before, candidate=proposal['candidate'], action=action, plan=plan, findings=findings, native=native)
