@@ -1,5 +1,7 @@
 # Current state
 
+[Sense taps](evidence/native-shunt-taps-001.json) · both 0.25 mm traces terminate in the shunt pads, 1.400 mm from the wider endpoints. KiCad readback and offscreen revision checked. No Kelvin accuracy or continuity verdict.
+
 [Trace monitors](evidence/native-sense-limits-001.json) · one sheet, two sense resistors and shunt tolerance. Confirmed nominal and possible overrange separately. Compiled, controlled Mac states and worker verified. Installer and interactive check remain pending behind the open editor.
 
 [What powers U3?](evidence/native-supply-trace-001.json) · traced the inductor, conditional setpoint, VIN, fuse and connector pins on Smart PSU. Verified upstream warnings in worker and compact offscreen rendering. Desktop pending.

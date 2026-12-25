@@ -1591,7 +1591,39 @@ def saved_drawing_pads(raw, root, groups, project, labels):
     return f'Saved PCB · {len(expected)} pins match across {len(groups)} groups.', {}
 
 
-def saved_export_pads(raw, root, index):
+def shunt_review(tree, index, pins, monitor, shunt, positive, legs):
+    """Cross-check both short branches with this opening's native schematic observations."""
+    from . import pcb_route_worker as route
+    try:
+        names = {pins[monitor][k][0] for k in ('9','10')} | {net for _,_,net in legs}
+        if len(names) != 4 or sx.children(tree,'variant'):
+            raise ValueError
+        actual = _member_sets(tree, names, index['components'], root_paths=_root_comparison(index,tree,tree))
+        if any(set(map(tuple,index['nets'][name])) != actual[name].keys() for name in names):
+            raise ValueError
+        by_ref = {route._footprint_reference(fp):fp for fp in sx.children(tree,'footprint')}
+        for ref in (monitor,shunt,legs[0][0],legs[1][0]):
+            fp = by_ref[ref]
+            saved, source = _assembly_fields(fp), index['assembly'][ref]
+            if (not saved or not source or _uncertain_fit(fp) or source.get('fit_review')
+                    or sx.one(fp,'net_tie_pad_groups') or saved['flags'] or saved['order_fields'] is None
+                    or any(saved[k] != source[k] for k in ('path','package','value','flags','order_fields'))):
+                raise ValueError
+            for pin, (name,_,_) in pins[ref].items():
+                if name in names and len(actual[name][ref,pin][1]) != 1:
+                    raise ValueError
+        routes = []
+        for (leg,_,name), n in zip(legs, (positive,3-positive)):
+            pin = str(index['two_pin'][leg].index(name)+1)
+            routes.append((name, (leg,pin), (shunt,str(n))))
+        rows = route.shunt_entries(tree,routes)
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, ArithmeticError):
+        return ['PCB taps unconfirmed. Check matching pads, assembly, vias, fills and shared branches in KiCad.']
+    return ['Saved PCB · separate track endpoints inside both shunt pads.', *rows,
+            'Only drawn track endpoints and widths checked. Verify pad current distribution and Kelvin pickup.']
+
+
+def saved_export_pads(raw, root, index, *, boards=None):
     """Compare complete named endpoint sets, never infer physical continuity or assembly status."""
     from . import pcb_route_worker as route
     tree = sx.parse(raw.decode())
@@ -1670,6 +1702,8 @@ def saved_export_pads(raw, root, index):
     if extras:
         ref, pin = extras[0]
         summary += f' {len(extras)} extra pad numbers, including {ref}.{pin}.'
+    if boards is not None:
+        boards.append(tree)
     return summary, notes, matched
 
 

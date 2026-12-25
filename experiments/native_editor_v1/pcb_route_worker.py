@@ -936,6 +936,83 @@ def _pad_interior(pad, point):
     return x-a, y-b, x+a, y+b
 
 
+def _tap_entry(face, start, end, geometry):
+    """Witness a same-face run into a pad and a distinct wider stroke ending there."""
+    from autorouter.thermal_geometry import farther_segments, farther_point_segment
+    from .component_review import length_pm, _spacing
+    def inside(p, box):
+        return box[0] <= p[0] <= box[2] and box[1] <= p[1] <= box[3]
+
+    if not geometry or len(geometry) > 256:
+        raise ValueError
+    paths, holes = [], []
+    for kind, shape, _ in geometry.values():
+        if kind == 'via':
+            holes.append(shape[0])
+        elif kind == 'segment':
+            if shape[0] == face:
+                paths.append(shape)
+        else:
+            raise ValueError
+    edges = defaultdict(list)
+    for i, (_, a, b, width) in enumerate(paths):
+        edges[a].append((i, b))
+        edges[b].append((i, a))
+    point, = [p for p in edges if inside(p, start)]
+    if inside(point, end):
+        raise ValueError
+    seen = set()
+    length = 0
+    while not inside(point, end):
+        (i, other), = [step for step in edges[point] if step[0] not in seen]
+        seen.add(i)
+        length += length_pm(point, other)
+        point = other
+    if len(edges[point]) != 1:
+        raise ValueError
+    width, = {paths[i][3] for i in seen}
+    rest = [row for i,row in enumerate(paths) if i not in seen]
+    (trunk, entry), = [(w,p) for _,a,b,w in rest for p in (a,b) if inside(p,end)]
+    if trunk <= width:
+        raise ValueError
+    # A branch can also meet a track away from an endpoint. Include copper radii.
+    for i in seen:
+        _,a,b,_ = paths[i]
+        if (any(not farther_segments(a,b,c,d,(width+w+1)//2) for _,c,d,w in rest)
+                or any(not farther_point_segment(p,a,b,(width+w+1)//2) for p,w,_ in holes)):
+            raise ValueError
+    return (f'{_span_mm(length)} of {_mm(width)} mm track. '
+            f'{_spacing(point,entry)} between its endpoint and the {_mm(trunk)} mm track endpoint.')
+
+
+def shunt_entries(tree, routes):
+    """Pad and track locations only, not electrical connectivity or a Kelvin verdict."""
+    from . import footprint_placement as place
+    footprints = {_footprint_reference(fp):fp for fp in sexpr.children(tree, 'footprint')}
+    codes = _net_codes(tree)
+
+    def contact(label, net):
+        ref, number = label
+        fp = footprints[ref]
+        face = pcb._value(fp, 'layer')
+        pad, = [p for p in sexpr.children(fp, 'pad') if sexpr.unquote(p[1]) == number]
+        if face not in LAYERS or _net_assignment(pad,codes)[0] != net:
+            raise ValueError
+        place._pad(pad, place._point(fp,'at',angle=True)[2], face[0], inspection=True)
+        return face, _pad_interior(pad, _pad_position(fp, pad, both_faces=True))
+
+    rows = []
+    for name, source, target in routes:
+        face, start = contact(source, name)
+        side, end = contact(target, name)
+        if (face != side or any(_net_assignment(z,codes)[0] == name for z in sexpr.children(tree,'zone'))):
+            raise ValueError
+        _, geometry, _ = _trace_snapshot(tree, name)
+        facts = _tap_entry(face, start, end, geometry)
+        rows.append(f'{".".join(source)} → {".".join(target)} on {face} · {facts}')
+    return rows
+
+
 def switch_layout(board, stage):
     """Observe pad spacing and a possible track under a switching pad, without electrical verdicts."""
     from . import footprint_placement as place, pcb_multi_route as multi

@@ -294,7 +294,7 @@ def monitor_symbol(lib):
     return bool(_MONITOR.fullmatch(lib.rsplit(':',1)[-1]))
 
 
-def current_sensors(index, parts, pins, properties, amps, *, roles=None):
+def current_sensors(index, parts, pins, properties, amps, *, roles=None, tap_review=None):
     """Display per-resistor scenarios, never infer branch current or installed parts."""
     def fmt(q):
         return f'{float(q):.10g}'
@@ -355,7 +355,16 @@ def current_sensors(index, parts, pins, properties, amps, *, roles=None):
                 return finish('Verify INA226 pins and sense resistors in the schematic before estimating.')
             for side, (part, ohms, net) in zip(('IN+', 'IN−'), legs):
                 notes.append(f'{side} → {part} ({fmt(ohms)} Ω) → {net}')
-            notes.append('Shunt only. Bias, series errors, filtering and PCB sense taps unchecked.')
+            notes.append('Shunt only. Bias and series errors unchecked.')
+            if tap_review:
+                observations = tap_review(ref, r, a, legs)
+                if len(observations)==1:
+                    alerts.extend(observations)
+                else:
+                    estimates.append(observations[0])
+                    notes.extend(observations[1:])
+            else:
+                notes.append('PCB taps unchecked.')
         _,value,_ = parts[r]
         notes.append(f'Positive direction   {r}.{a} → {r}.{3-a}')
         mark = _shunt_mark(value)

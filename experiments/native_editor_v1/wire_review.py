@@ -1704,7 +1704,7 @@ def _saved_component(index, pins, question):
     return [dict(title=f'{ref} · {len(entries)} pins',note=place(ref),rows=entries,joined=False)]
 
 
-def check_hierarchy(project, result, request, job, cli, *, part=False, board_evidence=None, exported=()):
+def check_hierarchy(project, result, request, job, cli, *, part=False, board_evidence=None, exported=(), boards=()):
     """Explicit closed-hierarchy trace. The root map never reads children for this automatically."""
     import os
     from . import signal_links as sl
@@ -1783,8 +1783,13 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                    for s in sx.children(t,'symbol')}
         props = {ref:fields._properties(symbols[item['file'],parts[ref][2]])
                  for ref,item in index['components'].items() if ref in index['two_pin'] and ref in parts}
+        def taps(*args):
+            if len(boards) != 1 or board_evidence is None:
+                return ['PCB taps unchecked. Open the saved map with a matching board.']
+            return sl.shunt_review(boards[0], index, pins, *args)
         return components.current_sensors(index, parts, pins, props, amps,
-                                          roles=_verified_roles(index, parts, pins, closure[0]))
+                                          roles=_verified_roles(index, parts, pins, closure[0]),
+                                          tap_review=taps if result.get('flat') else None)
 
     current()
     if exported:
@@ -1855,6 +1860,7 @@ def saved_port_map(project, trace=None, *, native=None, question=None, sensing=N
     result = root_ports(source[1], project.stem, paths=paths, project_bytes=len(source[0]), drawing=drawing,
                         export_flat=export_flat if native and trace is None else None)
     board_evidence = None
+    boards = []
     identity = check.digest(source[0]) + result['source']
     if drawing or exported:
         from . import signal_links
@@ -1868,7 +1874,7 @@ def saved_port_map(project, trace=None, *, native=None, question=None, sensing=N
                 raw = provenance.read_bytes(board, board_limit)
                 matched = set()
                 if exported:
-                    summary, notes, matched = signal_links.saved_export_pads(raw, **exported)
+                    summary, notes, matched = signal_links.saved_export_pads(raw, **exported, boards=boards if sensing else None)
                 else:
                     summary, notes = signal_links.saved_drawing_pads(raw, **drawing)
                 if (len(summary) > 300 or sum(len(t.encode()) for rows in notes.values() for t in rows) > 8192):
@@ -1896,7 +1902,7 @@ def saved_port_map(project, trace=None, *, native=None, question=None, sensing=N
         _detail(project, result, paths, int(idx))
     if request is not None:
         check_hierarchy(project, result, request, *native, part=question is not None,
-                        board_evidence=board_evidence, exported=lookup)
+                        board_evidence=board_evidence, exported=lookup, boards=boards)
     if capture() != source or (board_evidence is not None and
                               (os.path.lexists(lock) or provenance.read_bytes(board, board_limit) != board_evidence)):
         raise ValueError('The saved project changed. Open the map again.')

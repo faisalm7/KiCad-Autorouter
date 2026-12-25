@@ -1,0 +1,41 @@
+{
+  "controls": "Held changed link, ambiguous fit, zone, moved land, width change and detached track. Synthetic branch, tangent stroke, via, arc and equal-width checks. Read-only. Reuses fresh board and export of one request.",
+  "experience": "Controlled Cocoa states retained measured facts on revision to 4.06 A. Worker through bundled Python and KiCad, controlled state and launcher boundary. Desktop pending.",
+  "independent": "KiCad 10.0.8 pinned reader. Pad hit tests for both ends, shared endpoint and GetLength on each segment.",
+  "limitations": "Straight planar endpoint evidence only. Does not certify Kelvin topology, pad distribution, other connection paths, current accuracy or the board. All existing warnings and disabled checks remain. No inference.",
+  "measured": "Distinct 0.25 mm and 1.6 mm track endpoints 1.400 mm apart on each R24 pad. Narrow runs from the two input resistors measure 2.266 mm and 2.216 mm on F.Cu.",
+  "readback": [
+    {
+      "entry": "1",
+      "leg": "R29",
+      "mm": 2.266,
+      "track_nm": [
+        24040000,
+        12900000
+      ],
+      "trunk_nm": [
+        24040000,
+        11500000
+      ]
+    },
+    {
+      "entry": "2",
+      "leg": "R30",
+      "mm": 2.216,
+      "track_nm": [
+        29960000,
+        12900000
+      ],
+      "trunk_nm": [
+        29960000,
+        11500000
+      ]
+    }
+  ],
+  "source": "native-sense-limits-001",
+  "study": "Smart PSU saved single-sheet trace on previously exposed design. Follows IN+ and IN\u2212 through R29 and R30 to R24 without treating resistors as shorts.",
+  "worker_seconds": {
+    "edge": 0.7251423749985406,
+    "wiring": 0.97266129199852
+  }
+}

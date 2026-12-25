@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Sense tap evidence](evidence/native-shunt-taps-001.json) needs a fresh saved PCB, four matched net sets and two identifiable runs. Suppress uncertain physical observations without replacing the conditional schematic calculation.
+
 [Shunt scenarios](evidence/native-sense-limits-001.json) require verified polarity, a unique shunt and a separately entered current. Reject ambiguous paths. Distinguish conditional drop and power from converter accuracy, operating limits and allowable current.
 
 [Supply trace](evidence/native-supply-trace-001.json) keeps regulator and fuse boundaries distinct. Show unresolved input contacts and possible competing drivers. A custom fit field warrants review and cannot change a KiCad exclusion flag.

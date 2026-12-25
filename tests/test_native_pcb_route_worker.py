@@ -85,6 +85,25 @@ def finding(n, kind='track_dangling', a=(1, 1)):
 
 
 class NativeRoutePolicy(unittest.TestCase):
+    def test_shunt_track_needs_distinct_endpoints_without_shared_branches(self):
+        start,end = (0,0,1000000,1000000), (0,2200000,1000000,4100000)
+        def stroke(a,b,width=200000):
+            return ('segment',('F.Cu',a,b,width),False)
+        records = {1:stroke((500000,500000),(500000,2500000)),
+                   2:stroke((500000,3500000),(4000000,3500000),1000000)}
+        def check(rows):
+            return route._tap_entry('F.Cu',start,end,rows)
+        self.assertIn('1.000 mm between',check(records))
+        for bad in (stroke((500000,1500000),(2000000,1500000)),
+                    stroke((700000,1300000),(1000000,1350000)),
+                    stroke((510000,2500000),(2000000,1500000)),
+                    ('via',(((500000,1400000),600000,300000),(),False),False),
+                    ('arc',('F.Cu',),False)):
+            with self.assertRaises(ValueError):
+                check({**records,3:bad})
+        with self.assertRaises(ValueError):
+            check({1:records[1],2:stroke((500000,3500000),(4000000,3500000),200000)})
+
     def test_projection_needs_an_interior_witness_and_exact_corner_ratio(self):
         from experiments.native_editor_v1 import footprint_placement as place
         pad = sexpr.parse('(pad "1" smd roundrect (at 0 0 90) (size 1.8 1) (layers "F.Cu") '
