@@ -355,6 +355,45 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertIn('Multiple endpoints', text(two))
         self.assertNotIn('Drawn length difference', text(two))
 
+    def test_full_opposite_paths_need_agreement_at_both_ends_and_every_edge(self):
+        raw = ('(kicad_pcb (version 20260206) (layers (0 "F.Cu" signal) (2 "B.Cu" signal)'
+               ' (25 "Edge.Cuts" user))')
+        for ref, dx, side in [('U1', 0, 'F.Cu'), ('J2', 6, 'B.Cu')]:
+            raw += f'(footprint "A" (layer "{side}") (at {dx} 0) (property "Reference" "{ref}")'
+            for i, suffix in enumerate(('_P','_N'), 1):
+                function = ('D+' if i == 1 else 'D-') if dx else 'Output' + suffix
+                raw += (f'(pad "{i}" smd rect (at 0 {i}) (size .5 .5) (layers "{side}")'
+                        f' (pinfunction "{function}") (net "DATA{suffix}") (uuid "{uid(dx+i)}"))')
+            raw += ')'
+        for i, suffix in enumerate(('_P','_N'), 1):
+            net = f'"DATA{suffix}"'
+            raw += line(10+i,(0,i),(3,i),net)
+            raw += (f'(via (at 3 {i}) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu")'
+                    f' (net {net}) (uuid "{uid(20+i)}"))')
+            raw += line(30+i,(3,i),(6,i),net).replace('F.Cu','B.Cu')
+        raw += ')'
+
+        def inspect(text, selection=1, net='DATA_P'):
+            tree = sexpr.parse(text)
+            return '\n'.join(route.local_net_pad_findings(tree, route.inspect_net(tree, uid(selection), net),
+                                                      selected_id=uid(selection)))
+        self.assertIn('Planar difference · 0.000 mm', inspect(raw))
+        self.assertIn('U1.2 → J2.2 · 6.000 mm · 1 via', inspect(raw))
+        self.assertIn('J2.1 → U1.1',inspect(raw,8,'DATA_N'))
+        for held in (raw.replace('"D-"','"Z-"'), raw.replace('Output_N','Output_P'),
+                     raw.replace('(pad "2"', '(pad "1"'),
+                     raw.replace(uid(8), uid(7)), raw.replace(uid(8), '00000000-0000-0000-0000-000000000000'),
+                     raw.replace('(pad "2"',f'(pad "1" smd rect (net "other") (uuid "{uid(47)}"))(pad "2"',1),
+                     raw.replace('(at 3 2)','(at 4 2)'), raw.replace('(end 6 2)','(end 5.9 2)'),
+                     raw[:-1]+line(44,(1,2),(1,4),'"DATA_N"')+')',
+                     raw[:-1]+line(44,(8,2),(9,2),'"DATA_N"')+')',
+                     raw[:-1]+'(footprint "A" (property "Reference" "u1")))',
+                     raw.replace('(at 3 2)', 'blind (at 3 2)')):
+            with self.subTest(case=held):
+                self.assertNotIn('Planar difference', inspect(held))
+                self.assertIn('J2.1 · 6.000 mm', inspect(held))
+        self.assertNotIn('Planar difference', inspect(raw,11))
+
     def test_offset_land_uses_plated_hole_only_for_reading(self):
         a = (f'(footprint "A" (layer "F.Cu") (at 1 2 90) (property "Reference" "Q1")'
              f'(pad "2" thru_hole roundrect (at 1 0 90) (size 1.1 1.8) (roundrect_rratio 0.25)'

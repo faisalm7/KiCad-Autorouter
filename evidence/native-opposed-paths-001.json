@@ -1,0 +1,150 @@
+{
+  "admission": {
+    "board": "0d26bf9b6d561e32cf610d428541d6433e60b45e1838f34f73467e25b9144814",
+    "held": "Net details needs a saved PCB and matching root schematic up to 4 MiB each.",
+    "license": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+    "size": 4541774
+  },
+  "audit": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 4.977071582998178
+  },
+  "controls": "Duplicate reference-pad numbers and UUIDs at opposite endpoints exposed false matches. New checks withhold the comparison. Other controls include reversed functions, branches, islands, missing chain, unsupported via and track selection.",
+  "earlier_seconds": {
+    "checked": 4.850490084001649,
+    "distinct": 4.96482083400042
+  },
+  "held": "Project ownership unresolved, PCB symbol links not confirmed. Read-only PCB observations. No plot connectivity, impedance, return path, skew, timing or fabrication acceptance. Tiny Tapeout input beyond 4 MiB, no shortened input.",
+  "pairs": [
+    {
+      "delta": 0.23191738568898046,
+      "display_mm": 0.232,
+      "receipt": "03cefc83c92bb18e5e84c47d570ee02540331bf884d1cbe987690bd4b2c8ebc6",
+      "seconds": 0.9176498749984603,
+      "signals": {
+        "/CM5/ETH_PI.TRD0_N": {
+          "arc_count": 22,
+          "end": "J1.3",
+          "length_mm": 42.0009188638014,
+          "origin": "Module301.10",
+          "pieces": 84,
+          "rounded_arcs": 17,
+          "via_count": 1,
+          "worst_displacement_nm": 66.46803743454586
+        },
+        "/CM5/ETH_PI.TRD0_P": {
+          "arc_count": 22,
+          "end": "J1.2",
+          "length_mm": 42.23283624949038,
+          "origin": "Module301.12",
+          "pieces": 90,
+          "rounded_arcs": 16,
+          "via_count": 1,
+          "worst_displacement_nm": 66.46803742952156
+        }
+      }
+    },
+    {
+      "delta": 0.13260121071957087,
+      "display_mm": 0.133,
+      "receipt": "5976a3b94197bf6378004ec9f076b0933063b0c88c3a4bd08637e8bfb3703932",
+      "seconds": 0.8597916250000708,
+      "signals": {
+        "/CM5/ETH_PI.TRD1_N": {
+          "arc_count": 18,
+          "end": "J1.5",
+          "length_mm": 42.448880399995865,
+          "origin": "Module301.6",
+          "pieces": 85,
+          "rounded_arcs": 16,
+          "via_count": 1,
+          "worst_displacement_nm": 65.05382388076761
+        },
+        "/CM5/ETH_PI.TRD1_P": {
+          "arc_count": 22,
+          "end": "J1.4",
+          "length_mm": 42.316279189276294,
+          "origin": "Module301.4",
+          "pieces": 99,
+          "rounded_arcs": 17,
+          "via_count": 1,
+          "worst_displacement_nm": 69.29646455717526
+        }
+      }
+    },
+    {
+      "delta": 0.23195370930925208,
+      "display_mm": 0.232,
+      "receipt": "3be81eac46cae5e0fa0a6a5c7ae99abf1034ac05cb73383d3ce9cbb8ff06c8bb",
+      "seconds": 0.8577093750027416,
+      "signals": {
+        "/CM5/ETH_PI.TRD2_N": {
+          "arc_count": 8,
+          "end": "J1.7",
+          "length_mm": 42.489248018568816,
+          "origin": "Module301.9",
+          "pieces": 42,
+          "rounded_arcs": 7,
+          "via_count": 1,
+          "worst_displacement_nm": 55.86591089347483
+        },
+        "/CM5/ETH_PI.TRD2_P": {
+          "arc_count": 8,
+          "end": "J1.6",
+          "length_mm": 42.72120172787807,
+          "origin": "Module301.11",
+          "pieces": 45,
+          "rounded_arcs": 5,
+          "via_count": 1,
+          "worst_displacement_nm": 56.56854249278225
+        }
+      }
+    },
+    {
+      "delta": 0.13255450226257182,
+      "display_mm": 0.133,
+      "receipt": "cc363371548c5f721a2b30c2e225b497e38144936ab2357ed8c02c9ea06bc59d",
+      "seconds": 0.8626798339973902,
+      "signals": {
+        "/CM5/ETH_PI.TRD3_N": {
+          "arc_count": 0,
+          "end": "J1.9",
+          "length_mm": 42.61241217890855,
+          "origin": "Module301.5",
+          "pieces": 20,
+          "rounded_arcs": 0,
+          "via_count": 1,
+          "worst_displacement_nm": 0.0
+        },
+        "/CM5/ETH_PI.TRD3_P": {
+          "arc_count": 4,
+          "end": "J1.8",
+          "length_mm": 42.47985767664598,
+          "origin": "Module301.3",
+          "pieces": 34,
+          "rounded_arcs": 2,
+          "via_count": 1,
+          "worst_displacement_nm": 48.99999999707916
+        }
+      }
+    }
+  ],
+  "readback": "Exact Gerber endpoint graph failed on seven signals. Kept that result. Every original board chain followed independently on its exact endpoints. One-to-one matching to plots with exact segments and maximum 0.0001 mm arc endpoint displacement. Verified lengths by the plotted sweeps and lines and one barrel per net by IPC. Tolerance 0.002 mm on lengths and differences.",
+  "reference_board": "123e209e6245cbcc344c1c70b425dcb44a12cd0a2d05f00a39d3f2e7ff307ffa",
+  "reference_ipc": "c592f352f608a392bb7c6fe9a5dd671067f5c5e6f632d14f1842acef7b9bac16",
+  "reference_plots": {
+    "CM5_MINIMA_3-B_Cu.gbr": "afdede7b682a27241a407d14a708e0ea14af452ee4a14e3765c2ae6962b008be",
+    "CM5_MINIMA_3-F_Cu.gbr": "513c860c50c810ef7fb99cf22de46e6bf5e793466231215a851fb38fd6b32452",
+    "CM5_MINIMA_3-job.gbrjob": "3d5bab8694cac6a8f6f4d792c396dd260188b59eb0db24d816363fd3817bc266"
+  },
+  "scope": "Native worker and local channel. Controlled startup and selection. No actual editor, design edits, model, training or PCB upload.",
+  "source": "Pierluigi Colangeli CM5 MINIMA 3.1. Previously studied USB. Here inspect four Ethernet pairs in the same design, no new family.",
+  "task": "Module301 pads 12, 4, 11 and 3. Check opposite labels to J1, all eight planar chains and via counts. No pattern resolution or electrical requirements."
+}

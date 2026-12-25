@@ -202,14 +202,17 @@ def _net_assignment(node, codes):
     raise REFUSE('A copper item has an unrecognized net assignment.')
 
 
-def inspect_net(tree, selected_id, net):
+def inspect_net(tree, selected_id, net, *, related_endpoints=()):
     """Measure the named copper on the current capture without checking or editing connectivity."""
     if (tree[:1] != ['kicad_pcb'] or type(selected_id) is not str
             or not validation.UUID.fullmatch(selected_id) or not net):
         raise REFUSE('Select a pad, straight track or ordinary through via on a named net in the open PCB.')
-    occurrences = sum(1 for row in _walk(tree) if len(row) == 2 and row[0] == 'uuid'
-                      and isinstance(row[1], str) and sexpr.unquote(row[1]) == selected_id)
-    if occurrences != 1:
+    ids = (selected_id, *related_endpoints)
+    required = {item.lower() for item in ids if validation.UUID.fullmatch(item) and uuid.UUID(item).int}
+    occurrences = Counter(sexpr.unquote(row[1]).lower() for row in _walk(tree)
+                          if len(row) == 2 and row[0] == 'uuid' and isinstance(row[1], str)
+                          and sexpr.unquote(row[1]).lower() in required)
+    if len(required) != len(ids) or any(occurrences[k] != 1 for k in required):
         raise REFUSE('The selected object identity is missing or ambiguous. Select it again.')
     codes = _net_codes(tree)
     counts = Counter()
@@ -513,7 +516,7 @@ def _surface_comparison(tree, selected, net, codes, project, compared):
     return rows
 
 
-def _pad_paths(net, selected, pads, lines, vias, arcs=()):
+def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None):
     """Walk drawn centre lines through known joins. Ignore widths, pours and airwires."""
     from . import component_review as measure
     # Bound the point/line split and number of shortest-path queries on the UI's read path.
@@ -522,6 +525,7 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=()):
     if len(lines) + len(arcs) > 256 or len(vias) > 64 or not 2 <= len(pads) <= 16:
         return ['Individual paths need 2–16 pads, at most 256 tracks and arcs and 64 through vias.']
     centers = {_measured_via(node)[0] for node in vias}
+    distinct_vias = len(centers) == len(vias)
     ends = defaultdict(Counter)
     for layer, a, b, _ in chain(lines, arcs):
         ends[layer].update((a, b))
@@ -570,12 +574,26 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=()):
             source = label
     edges = _trace_graph(lines, net=net, terminals=labels.values(), centers=centers, arcs=arcs)
     origin = _vertex(*labels[source], centers)
+    # A comparison may span faces only when every drawn edge belongs
+    # to one chain. No dangling branches, islands or inferred pad jumps.
+    chain_end = None
+    if continuous is not None and not offsets and not hole_anchors and distinct_vias:
+        ends = {point for (_, point), links in edges.items() if len(links) == 1}
+        if (origin in ends and len(ends) == 2 and all(len(v) <= 2 for v in edges.values())
+                and all((net, ('*.Cu', p)) in edges for p in centers)
+                and all((net, _vertex(*v, centers)) in edges for v in labels.values())
+                and len({_vertex(*v, centers) for v in labels.values()}) == len(labels)):
+            terminal = [k for k,v in labels.items() if _vertex(*v, centers) in ends and k != source]
+            if len(terminal) == 1:
+                chain_end = terminal[0]
     result = []
     for name, terminal in sorted(labels.items()):
         if name == source:
             continue
         target = _vertex(*terminal, centers)
         found = measure._chain(edges, net, origin, target)
+        if name == chain_end and found and found[1] == len(edges) - 1:
+            continuous.append((source, name, found[0], len(vias)))
         length = _span_mm(found[0]) if found else _split_at_pad(edges, net, origin, target, contacts, measure)
         result.append(f'{name} · {length}')
     notes = [f'{name} · track end {delta} off centre inside the pad. No extra length added.'
@@ -587,7 +605,7 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=()):
             'Use KiCad DRC to check connections. Timing needs a separate analysis.']
 
 
-def _drawn_lengths(tree, reading, codes, selected, pads):
+def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None):
     """Local measurements only. Keep the checked width record and provider payload unchanged."""
     from . import component_review as measure, pcb_multi_route as multi
     net = reading['net']
@@ -616,9 +634,70 @@ def _drawn_lengths(tree, reading, codes, selected, pads):
     if arcs:
         totals.append('Arcs join only at their endpoints. Check any intermediate connections in KiCad.')
     try:
-        return totals + _pad_paths(net, selected, pads, lines, vias, arcs)
+        return totals + _pad_paths(net, selected, pads, lines, vias, arcs, continuous=continuous)
     except (ValueError, TypeError, AttributeError, KeyError, IndexError):
         return totals + ['Pad paths need supported pads and through vias. Check this net in KiCad.']
+
+
+def _opposed_paths(tree, codes, net, pads, continuous):
+    """Compare labelled centre lines only. Never infer an electrical rule from a suffix."""
+    if not continuous or not re.fullmatch(r'[\w./+ -]{1,78}_[PN]', net):
+        return []
+    start, end, _, _ = continuous[0]
+    peer = net[:-1] + ('N' if net.endswith('P') else 'P')
+    refs = Counter((_footprint_reference(fp) or '').casefold() for fp in sexpr.children(tree, 'footprint'))
+
+    def key(fp, pad, name):
+        ref = _footprint_reference(fp)
+        function = pcb._value(pad,'pinfunction') if sexpr.one(pad,'pinfunction') else ''
+        match = re.fullmatch(r'([\w.]{1,48}?)(_P|_N|\+|-)', function)
+        if (not match or match[2] not in (('_P','+') if name.endswith('_P') else ('_N','-'))
+                or not ref or refs[ref.casefold()] != 1):
+            return None
+        return ref, match[1], len(match[2]), pcb._value(fp,'layer')
+
+    roles = {label:key(fp, pad, net) for fp,pad,label in pads}
+    endpoints = [roles[start], roles[end]]
+    if not all(endpoints) or endpoints[0][0] == endpoints[1][0]:
+        return []
+    if any(list(roles.values()).count(role) != 1 for role in endpoints):
+        return []
+    other, matches = [], defaultdict(list)
+    terminal_count = Counter()
+    for fp in sexpr.children(tree, 'footprint'):
+        ref = _footprint_reference(fp)
+        for pad in sexpr.children(fp,'pad'):
+            pin = sexpr.unquote(pad[1])
+            if ref in (endpoints[0][0], endpoints[1][0]):
+                terminal_count[ref + '.' + pin] += 1
+            if _net_assignment(pad,codes)[0] != peer:
+                continue
+            if not all(re.fullmatch(r'[\w+#/-]{1,32}', v or '') for v in (ref,pin)) or len(other) >= 16:
+                return []
+            label = ref + '.' + pin
+            other.append((fp,pad,label))
+            matches[key(fp,pad,peer)].append((label,pcb._value(pad,'uuid')))
+    if (len({k for _,_,k in other}) != len(other) or
+            any(len(matches[k]) != 1 for k in endpoints)):
+        return []
+    first, last = (matches[k][0] for k in endpoints)
+    if any(terminal_count[k] != 1 for k in (start, end, first[0], last[0])):
+        return []
+    result = []
+    siblings = [pcb._value(pad,'uuid') for _,pad,k in pads if k in (start,end)]
+    reading = inspect_net(tree, first[1], peer, related_endpoints=(*siblings, last[1]))
+    if reading['segments'] + reading['arcs'] > 256 or reading['vias'] > 64:
+        return []
+    _drawn_lengths(tree, reading, codes, first[1], other, continuous=result)
+    if not result or result[0][:2] != (first[0],last[0]):
+        return []
+    rows = ['Opposite pin labels · drawn paths across layers']
+    for name,(a,b,length,count) in ((net,continuous[0]), (peer,result[0])):
+        rows.append(f'{name} · {a} → {b} · {_span_mm(length)} · {count} via' + ('s' if count != 1 else ''))
+    rows.append('Planar difference · ' + _span_mm(abs(continuous[0][2]-result[0][2])))
+    rows.append('Difference calculated before rounding. Excludes vertical travel and fills. '
+                'Check intended polarity, timing and impedance separately.')
+    return rows
 
 
 def _resistor_branches(pads, codes, net):
@@ -1019,10 +1098,20 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
                             highlights.insert(0, 'Check via drills below the saved minimum.')
             except (ValueError, KeyError, TypeError, AttributeError, IndexError):
                 findings.append('Check via drills against the saved limits in KiCad.')
+        paths = [] if reading['net'].endswith(('_P','_N')) else None
         try:
-            findings.extend(_drawn_lengths(tree, reading, codes, selected_id, pads if count == len(labels) else []))
+            findings.extend(_drawn_lengths(tree, reading, codes, selected_id, pads if count == len(labels) else [],
+                                           continuous=paths))
         except (ValueError, TypeError, AttributeError, KeyError, IndexError):
             findings.append('Length unavailable. Check track geometry and the copper layer stack in KiCad.')
+        if paths:
+            try:
+                pair = _opposed_paths(tree, codes, reading['net'], pads, paths)
+                findings.extend(pair)
+                if pair and highlights is not None:
+                    highlights.append(pair[-2] + ' between oppositely labelled paths. See endpoint details.')
+            except (ValueError, TypeError, AttributeError, KeyError, IndexError):
+                findings.append('Check both pin labels and copper paths in KiCad before comparing lengths.')
     return findings
 
 

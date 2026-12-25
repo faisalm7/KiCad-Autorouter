@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+**Tiny Tapeout 4/5.** [Demo and directory licence](https://github.com/KiCad/kicad-source-mirror/tree/e432beac2668303194ba2040274f9e5efe773fc0/demos/tiny_tapeout), Pat Deegan, Psychogenic Technologies, Apache 2.0. Earlier size-screened case. Local native read-only intake held at 4,541,774 bytes. No circuit reused or redistributed. The CM5 measurements reuse the existing local demo and stored plots.
+
 **UV dosimeter.** [Hardware](https://github.com/vodjan/uv-dosimeter/tree/63153ac5ca9879299f57e3fb68df606bf78d96f8/hardware) by Jan Vodstrčil and Ondřej Pokovič. Local repository README and licence specify CERN-OHL-S-2.0 for hardware. [Crossover](evidence/native-surface-routing-001.json) includes aggregate pad measurements on this previously inventoried board. No board or third-party files redistributed.
 
 **External regulator feedback.** Reviewed TI [TPS62902](https://www.ti.com/lit/ds/symlink/tps62902.pdf) tables 5-1 and 7-1, equation 10, and [TPS62903-Q1](https://www.ti.com/lit/ds/symlink/tps62903-q1.pdf) tables 6-1 and 8-1, equation 11. Only external feedback with known nominal resistor strap settings, typical 0.6 V and 0.6–5.5 V adjustment range. Resistor accuracy and drift matter. [Local arithmetic and source pins](evidence/native-feedback-review-001.json) on existing OpenAir Max files. No vendor files redistributed.

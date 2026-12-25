@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Compare two drawn paths · worker checked
+
+Select an endpoint pad and open **Net details**. On nets ending in _P and _N, Copperpath can now show both endpoint labels, the two planar lengths, through vias and the difference calculated before rounding. The comparison needs unique corresponding pin functions at both ends and two complete unbranched paths. For ambiguous endpoints, inspect each path separately.
+
+The [CM5 Ethernet example](../evidence/native-opposed-paths-001.json) includes 104 arcs and eight layer transitions. The readings exclude vertical travel and fills. They do not determine whether a pair meets a timing, coupling or impedance target.
+
 ## Follow a change across editors · worker tested
 
 **Check sheet** can now distinguish matching pad assignments from different Value fields on the saved board. Ask about a pin to compare the unloaded estimate for a supported resistor network. Both estimates use the current schematic connections. The only substitutions are the matching PCB resistor values. This cannot tell you what is physically fitted.
