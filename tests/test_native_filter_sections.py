@@ -56,6 +56,46 @@ class FilterSections(unittest.TestCase):
     def explain(self, pin='pins'):
         return review.filter_insight(('IC9', pin), self.parts, self.symbols, self.definitions, self.values)
 
+    def test_single_amplifier_requires_distinct_supplies_and_verified_feedback(self):
+        part = self.parts['IC9']
+        del part['read_units']
+        self.assertIn('IC9 · wiring matches', self.explain('7'))
+        self.assertFalse(self.explain('8'))
+        for n, prop, wrong in [('4','net','supply'), ('8','net','response'), ('4','type','output'),
+                               ('6','net','drive'), ('9','type','tri_state')]:
+            with self.subTest(n=n, wrong=wrong):
+                row = part['pads'][n]
+                original, row[prop] = row[prop], wrong
+                self.assertFalse(self.explain())
+                row[prop] = original
+
+    def test_embedded_drawing_roles_without_physical_assignment(self):
+        from experiments.native_editor_v1.wire_review import _Contact
+        groups, library, symbols = {}, ['lib_symbols'], []
+        for ref, binding in self.symbols.items():
+            key = binding['key']
+            lib = list(self.definitions[key])
+            if key in ('Device:R','Device:C'):
+                kind = key[-1]
+                desc = 'Resistor' if kind == 'R' else 'Unpolarized capacitor'
+                lib.extend([['property','"Reference"',kind],['property','"Value"',kind],
+                            ['property','"Description"',f'"{desc}"']])
+                key = 'Local:' + kind
+            lib[1] = f'"{key}"'
+            if lib not in library:
+                library.append(lib)
+            symbols.append(sx.parse(f'(symbol(lib_id "{key}")(unit 1)(dnp no)'
+                                    f'(property "Reference" "{ref}")(property "Value" "{self.values[ref]}"))'))
+            for number, pad in self.parts[ref]['pads'].items():
+                groups.setdefault(pad['net'], []).append(_Contact(ref, number, pad['type'], (0,0), '', False))
+        raw = sx.dump(['kicad_sch',library,*symbols])
+        self.assertIn('R18 (2K2)', review.drawn_filter_notes(sx.parse(raw), groups)['response'])
+        for before, after in [('Local:C','Local:Other'), ('(dnp no)','(dnp yes)'),
+                              ('"47n"','"473"'), ('"Resistor"','"Inductor"'), ('"2K2"','"unknown"')]:
+            with self.subTest(after=after):
+                self.assertNotEqual(raw,raw.replace(before, after))
+                self.assertFalse(review.drawn_filter_notes(sx.parse(raw.replace(before, after)), groups))
+
     def test_unfamiliar_values_pins_orientation_and_references(self):
         explanation = self.explain()
         self.assertIn('IC9 unit B', explanation)

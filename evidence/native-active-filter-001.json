@@ -1,0 +1,18 @@
+{
+  "checks": "77 filter section, map, component and sheet tests. Corrected duplicate test-library setup before pass.",
+  "input_netlist": "b2efbcb98827ea001cac4a35dc4b09eaeca871ae510d65ef034d30ec216ba119",
+  "model": "TI SLOA024B Figure 5, eqs. 8\u20139. Unity follower, zero source impedance, GND as AC reference, unloaded output and nominal values. No SPICE library loading, no device or stability verification.",
+  "readback": "Pinned native netlist. R1 and R2 each 1 k\u03a9. Feedback capacitor C1 and shunt C2 each 100 nF. U1.2 and U1.5 on /lowpass. Independent complex nodal equations and binary search for half power.",
+  "reference": "https://www.ti.com/lit/an/sloa024b/sloa024b.pdf#page=8",
+  "results": {
+    "Q": 0.5,
+    "half_power_Hz": 1024.3120669545892,
+    "natural_Hz": 1591.5494309189535,
+    "nodal_half_power_Hz": 1024.3120669545888,
+    "read_seconds": 0.01021
+  },
+  "scope": "WorkerPython with current source. Existing chooser and editor builds unchanged. No installed walkthrough. No electrical performance claim. No requests or spending.",
+  "snapshot": "5b79f601c4a9cdbd1a08a90021d08ac5ef06c6f10144bd75659655ccce6442a1",
+  "subject": "Same saved Sallen-Key demo as native-flat-map-001. New topology analysis on an exposed drawing, no new board claim.",
+  "withheld": "Moved amplifier, changed output role, joined source and sense wires, DNP resistor, ambiguous capacitor value and changed embedded definition. All retained 19 drawing pins without the estimate."
+}

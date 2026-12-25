@@ -732,7 +732,7 @@ def _flat_signals(root, raw, project, path, identify):
         groups[key].extend(pin for p in points for pin in pins[p])
         if flags & points:
             marked.add(key)
-    rows = []
+    rows, by_title = [], {}
     for key, contacts in groups.items():
         if not contacts:
             raise ValueError('Check untraced wires in KiCad.')
@@ -740,12 +740,22 @@ def _flat_signals(root, raw, project, path, identify):
         kind, name = key
         first = contacts[0]
         title = f'Wire at {first.ref}.{first.pin}' if kind == 'Wire' else f'{kind} {name}'
+        if title in by_title:
+            raise ValueError('Check ambiguous pin labels in KiCad.')
+        by_title[title] = contacts
         note = 'One pin traced · check the other end in KiCad.' if len(contacts) == 1 else f'{len(contacts)} pins traced'
         if key in marked:
             note += ' · Power flag present. Verify the source.'
         lines = [re.sub(r'\$\{[^}]*\}', 'field unresolved', c.text)
                  + (' · Do not populate' if c.dnp else '') for c in contacts]
         rows.append(dict(title=title, note=note, rows=lines, joined=False))
+    try:
+        notes = components.drawn_filter_notes(root, by_title)
+    except (ValueError, LookupError, TypeError, AttributeError, ArithmeticError):
+        notes = {}  # Unmatched circuit roles never erase the verified contact list.
+    for row in rows:
+        if row['title'] in notes:
+            row['note'] += '\n' + notes[row['title']]
     return dict(sheets=1, ports=len(counted), source=check.digest(raw), flat=True,
                 groups=sorted(rows,key=lambda row:row['title'].casefold()))
 

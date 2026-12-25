@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Understand a low-pass stage · source worker verified
+
+The saved signal map explains an [exact unity-gain stage](../evidence/native-active-filter-001.json) at its output. It follows both resistors and capacitors and identifies the return used in the calculation. A single amplifier with separate supply pins can also qualify on the checked sheet path. Natural frequency and half-power frequency can differ. The estimate assumes ideal drive and amplification. Verify component choice, loading, power, bandwidth, stability and tolerances separately.
+
 ## Find connected pins on one saved sheet · launcher compiled
 
 In the project chooser use **Map sheet signals** and search by reference, pin or signal. The [single-sheet view](../evidence/native-flat-map-001.json) follows orthogonal wires, local labels and power symbols. It distinguishes power flags and leaves unresolved fields unevaluated. Results describe the closed saved drawing. Reopen to refresh. KiCad remains necessary for buses on flat sheets, no-connect marks, alternative variants, library validation and electrical checks.

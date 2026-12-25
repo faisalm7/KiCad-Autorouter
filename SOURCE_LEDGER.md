@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+**Single-amplifier low-pass stage.** [Texas Instruments SLOA024B, Figure 5 and equations 8–9](https://www.ti.com/lit/an/sloa024b/sloa024b.pdf#page=8) reviewed for the unity-gain case. Map capacitors by connectivity. The example’s C1 is the feedback capacitor. Reused the project calculation and checked it against independent nodal equations.
+
 **Filter admission.** [KiCad Sallen–Key example](https://github.com/KiCad/kicad-source-mirror/tree/e432beac2668303194ba2040274f9e5efe773fc0/demos/simulation/sallen_key), KiCad contributors, [demo license CC BY-SA 4.0](https://github.com/KiCad/kicad-source-mirror/blob/e432beac2668303194ba2040274f9e5efe773fc0/LICENSE.README#L53). Local schematic and table review. No third-party models executed or distributed.
 
 **Adjustable regulator.** [KiCad LM317 supply](https://github.com/KiCad/kicad-source-mirror/tree/e432beac2668303194ba2040274f9e5efe773fc0/demos/simulation/power_supplies/LM317_power_supply), KiCad project contributors, demos under [CC BY-SA 4.0](https://github.com/KiCad/kicad-source-mirror/blob/e432beac2668303194ba2040274f9e5efe773fc0/LICENSE.README#L53). Local inspection of drawing and project only. [TI LM317 SLVS044Z](https://www.ti.com/lit/ds/symlink/lm317.pdf#page=8), equation 1 and electrical characteristics for the conditional output and 40 V differential load example. The drawing alone establishes neither the vendor nor the operating point.

@@ -893,7 +893,7 @@ def _buck_setting(ref, device, parts, pins, nets):
 
 
 def _unity_lowpass(r1, r2, feedback_pf, shunt_pf):
-    """Ideal Sallen-Key follower. TI SLOA024B §4. H(s)=1/(1+b*s+a*s²)."""
+    """Ideal Sallen-Key follower. TI SLOA024B, Figure 5. H(s)=1/(1+b*s+a*s²)."""
     a = r1 * r2 * feedback_pf * shunt_pf / 10**24
     b = (r1 + r2) * shunt_pf / 10**12
     f0 = 1 / (2 * pi * sqrt(a))
@@ -905,7 +905,7 @@ def _unity_lowpass(r1, r2, feedback_pf, shunt_pf):
     return f0, q, f0 * sqrt(x)
 
 
-def _lowpass_section(ref, letter, pins, parts, physical, libraries, values, nodes):
+def _lowpass_section(ref, letter, pins, parts, physical, libraries, values, nodes, *, drawn_roles=None):
     """Require exact internal junctions. External source and reference are assumptions."""
     package = parts[ref]
     symbol = physical[ref]
@@ -935,8 +935,9 @@ def _lowpass_section(ref, letter, pins, parts, physical, libraries, values, node
             if other == exclude:
                 continue
             item, source = parts[other], physical[other]
-            kind = source['lib_id']
-            if (source['alias'] or kind not in ('Device:R', 'Device:C')
+            kind = ({'Device:R':'R', 'Device:C':'C'}.get(source['lib_id']) if drawn_roles is None
+                    else drawn_roles.get(other))
+            if (source['alias'] or kind not in ('R', 'C')
                     or set(item['pads']) != {'1', '2'} or item['value'] != values.get(other)
                     or not other.isprintable() or len(other) > 24):
                 raise ValueError('Unknown passive')
@@ -945,11 +946,11 @@ def _lowpass_section(ref, letter, pins, parts, physical, libraries, values, node
                 if pad['function'] not in ('', '~'):
                     raise ValueError('Unexpected passive pin')
                 ends[n] = _endpoint(item, libraries[source['key']], n, pad['function'], 'passive')
-            amount = (_ohms if kind == 'Device:R' else picofarads)(item['value'])
+            amount = (_ohms if kind == 'R' else picofarads)(item['value'])
             if not amount or ends['1'] == ends['2']:
                 raise ValueError('Unresolved passive')
             branches[kind] = other, amount, ends['2' if pin == '1' else '1']
-        return branches['Device:R'], branches['Device:C']
+        return branches['R'], branches['C']
 
     (r2, ohm2, middle), (cg, shunt, common) = junction(plus, ref)
     (r1, ohm1, source), (cf, feedback, back) = junction(middle, r2)
@@ -960,7 +961,8 @@ def _lowpass_section(ref, letter, pins, parts, physical, libraries, values, node
                    for r, n in nodes[output] if r != cf and (r != ref or n not in pins))):
         return ''
     f0, q, half = _unity_lowpass(ohm1, ohm2, feedback, shunt)
-    return (f'{ref} unit {letter} · wiring matches a unity-gain Sallen-Key low-pass stage\n'
+    subject = f'{ref} unit {letter}' if letter else ref
+    return (f'{subject} · wiring matches a unity-gain Sallen-Key low-pass stage\n'
             f'{source} → {r1} ({values[r1]}) → {r2} ({values[r2]}) → + input. '
             f'{cf} ({values[cf]}) joins the resistor junction to {output}. '
             f'{cg} ({values[cg]}) joins the + input to {common}. Output connects to the − input.\n'
@@ -970,7 +972,18 @@ def _lowpass_section(ref, letter, pins, parts, physical, libraries, values, node
             'and an ideal follower. Check actual drive, loading, supply, bandwidth, stability and tolerances.')
 
 
-def filter_insight(focus, parts, physical, libraries, values):
+def _single_amplifier(part):
+    """Distinguish one amplifier from the separate power unit of a package."""
+    pads = part['pads']
+    pins = {n for n,p in pads.items() if p['type'] in ('input','output')}
+    rails = [p for p in pads.values() if p['type'] == 'power_in']
+    if (len(pads) != 5 or len(pins) != 3 or len(rails) != 2 or len({p['net'] for p in rails}) != 2
+            or any(p['net'] == pads[n]['net'] for p in rails for n in pins)):
+        return {}
+    return {'':dict(pins=pins)}
+
+
+def filter_insight(focus, parts, physical, libraries, values, *, drawn_roles=None):
     """Explain only the requested amplifier unit(s) on a fully linked sheet."""
     name, pin = focus
     refs = [ref for ref in parts if ref.isascii() and ref.upper() == name]
@@ -978,7 +991,9 @@ def filter_insight(focus, parts, physical, libraries, values):
         return ''
     ref, = refs
     symbol = physical[ref]
-    if (symbol['alias'] or not symbol['lib_id'].startswith('Amplifier_Operational:')
+    amplifier = (symbol['lib_id'].startswith('Amplifier_Operational:') if drawn_roles is None
+                 else drawn_roles.get(ref) == 'amplifier')
+    if (symbol['alias'] or not amplifier
             or values.get(ref) != parts[ref]['value']):
         return ''
     nodes = defaultdict(list)
@@ -986,17 +1001,74 @@ def filter_insight(focus, parts, physical, libraries, values):
         for number, pad in part['pads'].items():
             nodes[pad['net']].append((other, number))
     sections = []
-    for letter, unit in parts[ref].get('read_units', {}).items():
+    units = parts[ref].get('read_units') or _single_amplifier(parts[ref])
+    for letter, unit in units.items():
         pins = unit['pins']
         if len(pins) != 3 or (pin != 'pins' and pin not in pins):
             continue
         try:
-            note = _lowpass_section(ref, letter, pins, parts, physical, libraries, values, nodes)
+            note = _lowpass_section(ref, letter, pins, parts, physical, libraries, values, nodes,
+                                    drawn_roles=drawn_roles)
         except (ValueError, TypeError, IndexError, KeyError, AttributeError, ArithmeticError):
             continue
         if note:
             sections.append(note)
     return '\n\n'.join(sections)
+
+
+def drawn_filter_notes(root, groups):
+    """Reuse the section solver with embedded identities only. No external library or model."""
+    libraries = {sx.unquote(row[1]): row for row in sx.children(sx.one(root,'lib_symbols'),'symbol')}
+    physical, parts, values, roles = {}, {}, {}, {}
+    for symbol in sx.children(root, 'symbol'):
+        key = fields._single(symbol, 'lib_id')
+        props = fields._properties(symbol)
+        ref = props['Reference']
+        if ref.startswith('#'):
+            continue
+        if (ref in parts or sx.one(symbol, 'lib_name') or sx.one(symbol,'dnp') != ['dnp','no']
+                or sx.one(symbol, 'unit') != ['unit','1'] or sx.one(symbol,'variant')
+                or any(sx.one(pin,'alternate') for pin in sx.children(symbol,'pin'))):
+            return {}
+        lib = libraries[key]
+        base = fields._properties(lib)
+        family = key.split(':')[-1]
+        if key.startswith('Amplifier_Operational:') or (
+                family == 'Generic_Opamp' and base.get('Value') == family and base.get('Reference') == 'U'):
+            roles[ref] = 'amplifier'
+        elif (family in ('R','C') and base.get('Reference') == base.get('Value') == family
+              and base.get('Description') == {'R':'Resistor','C':'Unpolarized capacitor'}[family]):
+            if (props.get('Mounted', 'Yes') != 'Yes' or any(k.casefold() in
+                    ('val', 'dnp', 'dnf', 'sim.params', 'not fitted', 'do not populate') for k in props)
+                    or props.get('Sim.Pins', '1=1 2=2') != '1=1 2=2'):
+                return {}
+            roles[ref] = family
+        physical[ref] = dict(key=key, lib_id=key, alias=False)
+        values[ref] = props['Value']
+        parts[ref] = dict(value=values[ref], pads={})
+    if not 1 <= list(roles.values()).count('amplifier') <= 8:
+        return {}
+    outputs = {}
+    for title, contacts in groups.items():
+        for contact in contacts:
+            ref, n = contact.ref, contact.pin
+            if ref not in parts or contact.dnp or n in parts[ref]['pads']:
+                return {}
+            lib = libraries[physical[ref]['key']]
+            pin, = [row for unit in sx.children(lib, 'symbol') for row in sx.children(unit, 'pin')
+                    if sx.unquote(sx.one(row,'number')[1]) == n]
+            if sx.one(pin,'hide') or 'hide' in pin or pin[1] != contact.kind:
+                return {}
+            name = sx.unquote(sx.one(pin,'name')[1])
+            parts[ref]['pads'][n] = dict(net=title, type=contact.kind, function=name)
+            if roles.get(ref) == 'amplifier' and contact.kind == 'output':
+                outputs[ref] = title
+    notes = {}
+    for ref, title in outputs.items():
+        note = filter_insight((ref.upper(),'pins'), parts, physical, libraries, values, drawn_roles=roles)
+        if note:
+            notes[title] = note + '\nBased on drawn values and symbols only. No device model was run.'
+    return notes
 
 
 def connector_wiring(root, parts, physical, rails, question):
