@@ -17,6 +17,15 @@ def uid(n):
 
 
 class RootSignals(unittest.TestCase):
+    def test_between_names_two_literal_pins_without_an_edit_or_condition(self):
+        for phrase in ("What's between J3.A1 and U1 pin 2?", 'Trace from j3.a1 to U1.2',
+                       'What is between J3.A1 and U1.2?'):
+            self.assertEqual(review._saved_question(phrase),(('J3','A1'),('U1','2')))
+        for phrase in ('Trace from C1.2 to C1.2', 'Trace from U2.1 to U3.1 and route',
+                       'What is between J3.1 and R1.1 if the jumper is closed?'):
+            with self.assertRaises(ValueError):
+                review._saved_question(phrase)
+
     def test_saved_pair_requires_the_complete_placed_and_exported_package(self):
         root = uid(1)
         lib = '(symbol "Chip:X"'+''.join(
@@ -55,11 +64,16 @@ class RootSignals(unittest.TestCase):
                 pins[r][p]=(net,)
         parts = {'R8':('Device:R',),'C3':('Device:C',)}
         pair = (('U1','1'),('J2','4'))
-        def link(index=ix, endpoints=pair, held=''):
+        def link(index=ix, endpoints=pair, held='', waypoints=None):
             def roles(ref):
                 return {} if ref==held else {p:('','passive') for p in pins[ref]}
             with patch.object(review,'_verified_roles',return_value=roles):
-                return review._series_link(index,parts,pins,{},endpoints)
+                return review._series_link(index,parts,pins,{},endpoints,waypoints=waypoints)
+        pins_to_show = []
+        self.assertIsNone(link(held='C3',waypoints=pins_to_show))
+        self.assertEqual(pins_to_show,[])
+        link(waypoints=pins_to_show)
+        self.assertEqual(pins_to_show,[('R8','2'),('C3','2')])
         self.assertIn('R8.2 → R8.1',link()['rows'][0])
         self.assertIn('C3.1 → C3.2',link(endpoints=pair[::-1])['rows'][0])
         self.assertIsNone(link(held='C3'))

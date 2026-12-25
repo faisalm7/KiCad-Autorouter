@@ -730,12 +730,27 @@ inline bool FocusSchematicPeerPin( SCH_EDIT_FRAME& frame, const SCHEMATIC_PEER_P
     }
     if( !pin ) return false;
 
+    // At whole-sheet scale, moving the crosshair alone leaves pin labels
+    // unreadable. Frame the verified contact once, on explicit navigation.
+    // Keep any closer zoom and leave further pan and zoom to the operator.
+    auto* view = frame.GetCanvas()->GetView();
+    if( !view ) return false;
+    const BOX2D visible = view->GetViewport();
+    if( visible.GetWidth() <= 0 || visible.GetHeight() <= 0 ) return false;
+    const VECTOR2D point( pin->GetFocusPosition() );
+    const VECTOR2D size( schIUScale.mmToIU( 60 ), schIUScale.mmToIU( 42 ) );
+    const bool modified = frame.IsContentModified();
+    if( visible.GetWidth() > size.x && visible.GetHeight() > size.y )
+        view->SetViewport( BOX2D( point - size * 0.5, size ) );
+    else
+        view->SetCenter( point );
+
     // FocusOnItem refreshes the view and can update the screen's spatial index.
     // Keep it outside the item traversal and leave the actual editor selection intact.
-    const bool modified = frame.IsContentModified();
     frame.FocusOnItem( pin, true );
     frame.GetCanvas()->Refresh();
-    return pin->IsBrightened() && frame.GetCurrentSheet().LastScreen() == root.screen
+    return view->GetViewport().Contains( point ) && pin->IsBrightened()
+           && frame.GetCurrentSheet().LastScreen() == root.screen
            && frame.IsContentModified() == modified && Selection( frame ) == selection;
 }
 

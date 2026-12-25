@@ -5154,7 +5154,8 @@ private:
             // A general check can locate a verified pair without making either
             // part the implicit subject of a later command.
             const bool overview = m_sheetQuestion == SHEET_CHECK;
-            const bool show = m_focusPin && ( overview || !m_lastPart.empty() ) && review.contains( "locations" );
+            const bool pair = SheetPairNavigation( m_sheetQuestion );
+            const bool show = m_focusPin && ( overview || pair || !m_lastPart.empty() ) && review.contains( "locations" );
             if( gain || show || !m_lastPart.empty() || !m_lastLoad.empty() )
                 m_lastSheet = dispatched.at( "identity" );
             unsigned actions = 0;

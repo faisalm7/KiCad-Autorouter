@@ -1397,11 +1397,14 @@ def _saved_question(text):
             return ('supply',found[1],None)
         if found := re.fullmatch(rf'(?:WHAT DRIVES|WHAT POWERS|WHAT SUPPLIES) {terminal}',query):
             return ('supply',*found.groups())
-        pair = re.fullmatch(rf'(?:IS {terminal} (?:DIRECTLY )?CONNECTED TO {terminal}|'
-                            rf'ARE {terminal} AND {terminal} (?:ON THE SAME NET|CONNECTED))', query)
-        if pair:
-            a,b,c,d = pair.groups()[:4] if pair[1] else pair.groups()[4:]
-            if (a,b) != (c,d):
+        for pattern in (rf'IS {terminal} (?:DIRECTLY )?CONNECTED TO {terminal}',
+                        rf'ARE {terminal} AND {terminal} (?:ON THE SAME NET|CONNECTED)',
+                        rf"WHAT(?: IS|'S) BETWEEN {terminal} AND {terminal}",
+                        rf'TRACE FROM {terminal} TO {terminal}'):
+            if pair := re.fullmatch(pattern,query):
+                a,b,c,d = pair.groups()
+                if (a,b)==(c,d):
+                    break
                 return ((a,b),(c,d))
         for pattern in (terminal, rf'(?:SHOW|TRACE|WHAT CONNECTS TO) {terminal}',
                         rf'WHERE DOES {terminal} (?:GO|CONNECT|CONNECT TO)'):
@@ -1750,7 +1753,7 @@ def _pin_sections(closure, comp, ref, exported):
     return dict(file=file,sheet=page,pins={number:label for label,pins in units.items() for number in pins})
 
 
-def _series_link(index, parts, pins, trees, pair):
+def _series_link(index, parts, pins, trees, pair, *, waypoints=None):
     """Describe a drawn chain, never merge nets or treat a part as a wire."""
     contacts = index['nets']
     candidates = index.get('two_pin', {})
@@ -1799,12 +1802,15 @@ def _series_link(index, parts, pins, trees, pair):
         steps.append(ref)
         part = parts[ref][0].split(':')[1]
         rows.append(f'{a} · {ref}.{near} → {ref}.{far} ({part}) · {b}')
+    if waypoints is not None:
+        # At most six intermediate entry pins plus both endpoints.
+        waypoints.extend((ref,near) for ref,near,_,_,_ in found)
     return dict(title='Drawn through ' + ' → '.join(steps),
                 note='Pin order only. Other paths, current flow, continuity and fitted parts are unchecked.',
                 rows=rows,joined=False)
 
 
-def pin_pair_review(staged, report, closure, question, *, expected=None, flat_drawing=None):
+def pin_pair_review(staged, report, closure, question, *, expected=None, flat_drawing=None, waypoints=None):
     """Reuse the exported document for both questions. No additional CAD process or edit authority."""
     from . import signal_links as sl
     units = {r:None for r,_ in question}
@@ -1831,7 +1837,7 @@ def pin_pair_review(staged, report, closure, question, *, expected=None, flat_dr
             except (ValueError, KeyError, TypeError, IndexError, AttributeError):
                 raise ValueError(f'Cannot verify every section of {name}. Check its units and pin numbers in KiCad.') from None
     groups = _saved_component(index,pins,question,sections=sections)
-    series = _series_link(index,parts,pins,closure[0],question)
+    series = _series_link(index,parts,pins,closure[0],question,waypoints=waypoints)
     if series:
         groups[0]['note'] = 'One path through parts is shown below.'
         groups.insert(1,series)

@@ -1,0 +1,42 @@
+{
+  "guarded": {
+    "paths": {
+      "usbc_pd_smart_psu": {
+        "answer": "Drawn through R1 \u2192 R2",
+        "answer_seconds": 1.1965670839999802,
+        "map_seconds": 0.980993833989487
+      },
+      "vbench-pod": {
+        "answer": "Drawn through FB5 \u2192 R81",
+        "answer_seconds": 2.938688207999803,
+        "map_seconds": 0.0705044160131365
+      }
+    },
+    "scope": "Fresh KiCad maps and exports with current workers and bundled interpreter. Controlled chooser entry, no user timing or new coverage. No project change or external requests."
+  },
+  "imu": {
+    "after_undo_seconds": 11.373842000961304,
+    "check": {
+      "exit": {
+        "editor_exit": 0,
+        "layout_saved": true,
+        "source_files_preserved": true
+      },
+      "hash": "ee30fa6a5deb249b2bbfee914532ea4a7bc8996bd6b0b7811b6f347bf63409d2",
+      "time": 1798238437.680459,
+      "undo_equal": true
+    },
+    "edition": "3d52025e740037c0516c7dfdf1c63eac431c2a2154cec9d4bc5d0d1faa76e57d",
+    "finding": "The original and post-Undo sheet bytes and electrical review match. Navigation became unavailable while edited. Draft retained. Neither pin jump repaired the observed mismatch."
+  },
+  "new_interface": {
+    "check": "C++ whole-question and refusal tests passed. Rejected conditions and extra verbs. No inferred edit target. Zoom and source freshness need installed screen checks.",
+    "replay": "Smart PSU pin IDs from its retained KiCad export, drawing scope only. Project libraries and custom rules block an ordinary editable copy.",
+    "targets": [
+      "C2.1",
+      "R1.1",
+      "R2.1",
+      "U1.1"
+    ]
+  }
+}

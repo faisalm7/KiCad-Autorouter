@@ -299,6 +299,12 @@ class WorkerTests(unittest.TestCase):
             self.assertIn('Cannot verify', result())
         with patch.dict(symbols['R1'], alias=True):
             self.assertNotIn('R1', result())
+        locations = []
+        for invalid,ambiguous in ((pair,True),((pair[0],pair[0]),False),((pair[0],('J1','3')),False)):
+            worker._compare_pins(invalid, parts, ambiguous, symbols, {}, True, terminals=locations)
+        self.assertEqual(locations,[])
+        worker._compare_pins(pair, parts, False, symbols, {}, True, terminals=locations)
+        self.assertEqual(locations,list(pair))
 
     def test_supply_paths_verify_power_types_and_show_only_actual_endpoints(self):
         parts, physical, libraries = {}, {}, {}

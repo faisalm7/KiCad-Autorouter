@@ -331,6 +331,10 @@ inline std::string SheetPinQuery( const std::string& request )
         return result.empty() ? compare( "are ", " and ", " on the same net" ) : result;
     }
     if( words.starts_with( "is " ) ) return compare( "is ", " connected to ", "" );
+    if( words.starts_with( "what is between " ) ) return compare( "what is between ", " and ", "" );
+    if( words.starts_with( "what's between " ) ) return compare( "what's between ", " and ", "" );
+    if( words.starts_with( "what’s between " ) ) return compare( "what’s between ", " and ", "" );
+    if( words.starts_with( "trace from " ) ) return compare( "trace from ", " to ", "" );
     if( words.starts_with( "does " ) ) return compare( "does ", " connect to ", "" );
     if( words.starts_with( "do " ) ) return compare( "do ", " and ", " share a net" );
     std::string_view target;
@@ -394,6 +398,18 @@ inline std::string LastSheetPin( const std::string& checked )
         return !pin.empty() && SheetPinNumber( LocalRequestPhrase( pin ) ) == pin ? target : std::string();
     }
     return SheetPinQuery( "trace " + target ) == target ? target : std::string();
+}
+
+// A pin pair can authorize navigation, never an inferred subject for a later turn.
+inline bool SheetPairNavigation( const std::string& checked )
+{
+    const std::string prefix = std::string( SHEET_CHECK ) + " ";
+    if( !checked.starts_with( prefix ) ) return false;
+    const auto target = checked.substr( prefix.size() );
+    const auto split = target.find( " vs " );
+    if( split == target.npos ) return false;
+    const auto a = target.substr( 0, split ), b = target.substr( split + 4 );
+    return a != b && SheetPinQuery( "is " + a + " connected to " + b ) == target;
 }
 
 inline std::string SheetQuestionReference( const std::string& checked )

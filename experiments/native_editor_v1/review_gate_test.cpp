@@ -112,6 +112,17 @@ int main()
     assert( SheetPinQuery( question ) == "U2.1 vs J1.04" && IsSheetCheck( question ) );
     }
     assert( SheetQuestionReference( "Check sheet U2.1 vs J1.04" ).empty() );
+    for( auto q : { "What's between U2.1 and J1.04?", "What is between U2 pin 1 and J1 pin 04?",
+                    "Please trace from u2.1 to J1.04.", "What’s between U2.1 and J1.04?" } )
+    {
+        assert( IsSheetCheck( q ) && SheetPinQuery( q ) == "U2.1 vs J1.04" );
+        assert( SheetPairNavigation( "Check sheet " + SheetPinQuery( q ) ) );
+    }
+    for( auto text : { "Check sheet U2.1 vs J1.04 load 1kΩ", "Check sheet U2.1 vs U2.1",
+                       "Check sheet selected.2 vs J1.04", "Check sheet A1.1 vs J1.3 and apply" } )
+        assert( !SheetPairNavigation( text ) );
+    assert( !IsSheetCheck( "Trace from U1.1 to C2.1 if enabled" ) );
+    assert( !IsSheetCheck( "What's between U1.1 and R2.2 and change it?" ) );
     for( auto question : { "Are U2 and J1 connected?", "Is U2.1 not connected to J1.04?", "Connect U2.1 to J1.04",
                            "Does U2.1 connect to J1.04 and route?", "Are A1.1 and B2.2 and C3.3 connected?",
                            "Are these connected?", "Is U2.1 connected to J1.04 if R7 is shorted?" } )
