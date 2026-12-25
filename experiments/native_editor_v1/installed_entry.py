@@ -261,6 +261,11 @@ def blank_project(document, template):
     """Create one root and use the same identity in KiCad's native project records."""
     ident = str(uuid.uuid4())
     settings = json.loads(template)
+    # KiCad 10.0.8 plots sub-pixel wires when the PCB template omits the
+    # schematic width. Use KiCad's 6 mil default only for a *new* drawing.
+    for netclass in settings.get('net_settings', {}).get('classes', []):
+        if netclass.get('name') == 'Default':
+            netclass.setdefault('wire_width', 6)
     project = document.with_suffix('.kicad_pro').name
     settings['meta']['filename'] = project
     settings['schematic']['top_level_sheets'] = [

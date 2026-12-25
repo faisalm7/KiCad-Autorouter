@@ -1,0 +1,156 @@
+{
+  "board_advice": {
+    "interpreter": "Application Python 3.9.13, source modules only",
+    "model_requests": 0,
+    "replies": [
+      {
+        "answer": "Auto-place can review the schematic footprints for this empty PCB. Routing can be assessed after placement. Next, choose Auto-place to identify fixed anchors and a movement region for the reviewed footprints.",
+        "facts": {
+          "board_work": {
+            "footprint_mode": "prepare",
+            "open_pad_connections": 0
+          }
+        }
+      },
+      {
+        "answer": "KiCad sees 5 missing pad connections across the named nets. The saved handoff flagged schematic links for review. Ask \u201cReview footprints\u201d to check the symbol links before routing. Parts and copper stay in place.",
+        "facts": {
+          "board_work": {
+            "footprint_mode": "repair",
+            "open_pad_connections": 5
+          }
+        }
+      },
+      {
+        "answer": "KiCad sees 7 missing pad connections across the named nets. The populated PCB keeps its current footprint positions. Next, choose Auto-route to review front-layer additions. Every existing track and footprint is protected.",
+        "facts": {
+          "board_work": {
+            "footprint_mode": "available",
+            "open_pad_connections": 7
+          }
+        }
+      },
+      {
+        "answer": "No open connections between named pads in this capture. The populated PCB keeps its current footprint positions. Run KiCad\u2019s Design Rules Checker and review the electrical requirements before delivery.",
+        "facts": {
+          "board_work": {
+            "footprint_mode": "available",
+            "open_pad_connections": 0
+          }
+        }
+      },
+      {
+        "answer": "Board-wide pad connectivity is unavailable for this design. No verified schematic footprint transfer is available. Run KiCad\u2019s Design Rules Checker to inspect unconnected items before choosing a route.",
+        "facts": {
+          "board_work": {
+            "footprint_mode": "unavailable",
+            "open_pad_connections": null
+          }
+        }
+      }
+    ],
+    "source": "79b2a2f1b"
+  },
+  "control": "Restored only the missing 6 mil schematic width in a new copy. Same schematic bytes. Wires and four junctions visible. Separate fresh drawing uses horizontal R1 fields and scaled notes.",
+  "corrected": {
+    "caveats": "New root and object identifiers, same pad locations. 28 segments versus 27 on the prior identity. No claim of invariant routes. No manual UI test. The displaced C1 control is from the earlier run.",
+    "disabled_drc": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "disabled_erc": [
+      "single_global_label",
+      "four_way_junction",
+      "simulation_model_issue",
+      "footprint_filter"
+    ],
+    "erc_errors": 0,
+    "erc_warnings": 0,
+    "files": {
+      "FilteredInput.kicad_pcb": "eed5491868636fbfe959a71f0c5bfcb7388d5ad53c0ad327dde131c54d9c11f5",
+      "FilteredInput.kicad_pro": "5242138dc609b7081e9852ba3997c30462a82212cb75a284869e215a1af63384",
+      "FilteredInput.kicad_sch": "d55e0175d5d9e99efa80a3ac8f4ba2306962419994a0ff10a2ed8d68fe4f7c25"
+    },
+    "netlist": {
+      "/FILTERED": [
+        "C1.1",
+        "J2.1",
+        "R1.2",
+        "R2.1"
+      ],
+      "/INPUT": [
+        "J1.1",
+        "R1.1"
+      ],
+      "/RETURN": [
+        "C1.2",
+        "J1.2",
+        "J2.2",
+        "R2.2"
+      ]
+    },
+    "operator_corrections": null,
+    "pad_check": {
+      "pads_nm": {
+        "C1.1": [
+          43225000,
+          29000000
+        ],
+        "C1.2": [
+          44775000,
+          29000000
+        ],
+        "J1.1": [
+          24000000,
+          29000000
+        ],
+        "J1.2": [
+          24000000,
+          31540000
+        ],
+        "J2.1": [
+          50000000,
+          29000000
+        ],
+        "J2.2": [
+          50000000,
+          31540000
+        ],
+        "R1.1": [
+          30680000,
+          29000000
+        ],
+        "R1.2": [
+          32330000,
+          29000000
+        ],
+        "R2.1": [
+          35175000,
+          29000000
+        ],
+        "R2.2": [
+          36825000,
+          29000000
+        ]
+      },
+      "sha": "eed5491868636fbfe959a71f0c5bfcb7388d5ad53c0ad327dde131c54d9c11f5",
+      "spacing_nm": 6775000.0,
+      "trace_mm": {
+        "/FILTERED": 20.579188,
+        "/INPUT": 6.68,
+        "/RETURN": 32.227056
+      }
+    },
+    "pcb_summary": "This preview would close every requested gap. The board would go from 7 open connections to 0. The route would add 28 front-layer segments on /FILTERED, /INPUT, /RETURN and preserve 0 existing tracks. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.",
+    "placement_seconds": 6.666,
+    "routing_seconds": 5.701
+  },
+  "evidence": {
+    "before": "8bb65bb5323d85abb4b8a370fed94a0108ef862a8ea40116275dccc9a9ed921f",
+    "revised": "ebfbb8c68629ab1b4c78a9122d49147e158a84ea8855f0fe74e6173449c994c0",
+    "width_only": "be93282802a658b359e27f38a5948b8fabed58b1b53d92354b396caf02e0251d"
+  },
+  "issue": "Stock PDF with missing wire_width used 0.0393701 PDF user units on green paths at a 0.0072 scale. At 10 pixels/mm these wires disappeared. The rotated R1 fields also collided.",
+  "scope": "KiCad 10.0.8 macOS. Detached owned design proposal. Not installed editor or live AI evidence. No manufacturing or component qualification.",
+  "source": "KiCad 10.0.8 common/netclass.cpp DEFAULT_WIRE_WIDTH and common/project/net_settings.cpp getInSchUnits. Existing designs and explicit widths left alone."
+}

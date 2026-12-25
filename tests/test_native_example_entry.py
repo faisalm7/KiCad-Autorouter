@@ -186,8 +186,17 @@ class NativeExampleEntry(unittest.TestCase):
         self.assertEqual(settings['schematic']['top_level_sheets'], [
             {'filename': document.name, 'name': document.stem, 'uuid': root}])
         self.assertEqual(settings['sheets'], [[root, document.stem]])
+        expected = json.loads(template)
+        original, = expected['net_settings']['classes']
+        self.assertEqual(original['name'], 'Default')
+        self.assertNotIn('wire_width', original)
+        original['wire_width'] = 6
         for section in ('board', 'net_settings', 'component_class_settings'):
-            self.assertEqual(settings[section], json.loads(template)[section])
+            self.assertEqual(settings[section], expected[section])
+        original['wire_width'] = 9
+        expected['net_settings']['classes'].append({'name': 'Signals'})
+        custom = entry.blank_project(document, json.dumps(expected).encode())
+        self.assertEqual(json.loads(custom['New instrument.kicad_pro'])['net_settings'], expected['net_settings'])
 
     @unittest.skipUnless(sys.platform == 'darwin', 'The native inspection profile is macOS-specific.')
     def test_inspector_keeps_source_read_only_and_acquires_only_the_native_locks(self):

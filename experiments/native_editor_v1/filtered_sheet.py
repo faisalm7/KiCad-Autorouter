@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from decimal import Decimal
 import json
 from pathlib import Path
 import re
@@ -89,6 +90,8 @@ def _body(root, project, brief, choice):
     }
     for ref, (key, value, footprint) in components(choice).items():
         at, mirror, refpos, valpos = poses[ref]
+        # KiCad applies the symbol's quarter turn to its text fields.
+        field_angle = int(at.split()[2]) % 180
         hidden = {'Footprint': footprint, 'Datasheet': '', 'Description': ''}
         if ref[0] in 'RC':
             ppm = brief.resistor_ppm if ref[0] == 'R' else brief.capacitor_ppm
@@ -96,8 +99,8 @@ def _body(root, project, brief, choice):
         extra = ' '.join(f'(property "{k}" "{v}" (at {at}) (hide yes) {font})' for k, v in hidden.items())
         yield sx.parse(f'''(symbol (lib_id "{key}") (at {at}) {mirror} (unit 1)
           (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) {uid(ref)}
-          (property "Reference" "{ref}" (at {refpos} 0) {font})
-          (property "Value" "{value}" (at {valpos} 0) {font}) {extra}
+          (property "Reference" "{ref}" (at {refpos} {field_angle}) {font})
+          (property "Value" "{value}" (at {valpos} {field_angle}) {font}) {extra}
           (pin "1" {uid(ref+'.1')}) (pin "2" {uid(ref+'.2')})
           (instances (project "{project}" (path "/{root}" (reference "{ref}") (unit 1)))))''')
 
@@ -120,13 +123,16 @@ def _body(root, project, brief, choice):
             yield sx.parse(f'(wire (pts (xy {p})(xy {x} {tap})) (stroke (width 0)(type default)) {uid(p+tap)})')
 
     b = brief
+    def scaled(value, digits):
+        return format(Decimal(value).scaleb(-digits).normalize(), 'f')
+
     notes = (
-        (39, 'Loaded divider and low-pass filter  /  design proposal'),
-        (45, f'Source 0–{b.source_max_mv} mV DC through {b.series_min_ohm}–{b.series_max_ohm} ohm'
-             f'    |    Load {b.load_min_ohm}–{b.load_max_ohm} ohm to RETURN'),
-        (96, f'Required gain {b.gain_min_permille}–{b.gain_max_permille} per thousand'
-             f'    |    Pole {b.pole_min_hz}–{b.pole_max_hz} Hz    |    DC draw up to {b.draw_max_ua} uA'),
-        (101, f'Operating tolerances: resistors ±{b.resistor_ppm} ppm, effective capacitance ±{b.capacitor_ppm} ppm'),
+        (39, 'Input divider and low-pass filter  /  design proposal'),
+        (45, f'Source 0–{scaled(b.source_max_mv, 3)} V DC through {b.series_min_ohm}–{b.series_max_ohm} Ω'
+             f'    |    Load {scaled(b.load_min_ohm, 3)}–{scaled(b.load_max_ohm, 3)} kΩ to RETURN'),
+        (96, f'Required gain {scaled(b.gain_min_permille, 3)}–{scaled(b.gain_max_permille, 3)}'
+             f'    |    Pole {b.pole_min_hz}–{b.pole_max_hz} Hz    |    DC draw up to {b.draw_max_ua} µA'),
+        (101, f'Operating tolerances: resistors ±{scaled(b.resistor_ppm, 4)}%, effective capacitance ±{scaled(b.capacitor_ppm, 4)}%'),
         (106, 'Verify ratings, source drive and load behavior before use. No manufacturer parts selected.'),
     )
     for y, note in notes:

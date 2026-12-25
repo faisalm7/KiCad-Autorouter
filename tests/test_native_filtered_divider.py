@@ -84,6 +84,18 @@ class FilterSheet(unittest.TestCase):
         cls.files = files
         cls.raw = files[cls.doc.name]
 
+    def test_field_orientation_compensates_for_symbol_turn_and_notes_use_operating_units(self):
+        from autorouter import sexpr as sx
+        tree = sx.parse(self.raw.decode())
+        for symbol in sx.children(tree, 'symbol'):
+            angle = int(sx.one(symbol, 'at')[3])
+            for prop in sx.children(symbol, 'property'):
+                if sx.unquote(prop[1]) in ('Reference', 'Value'):
+                    self.assertEqual((angle + int(sx.one(prop, 'at')[3])) % 180, 0)
+        notes = '\n'.join(sx.unquote(t[1]) for t in sx.children(tree, 'text'))
+        for phrase in ('0–5 V DC', '100–1000 kΩ', '0.54–0.59', '±1%', '±5%'):
+            self.assertIn(phrase, notes)
+
     def drawn_nets(self, raw):
         # Independently follow only the generated split-at-contact wires.
         from autorouter import sexpr as sx
