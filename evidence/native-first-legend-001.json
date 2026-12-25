@@ -1,0 +1,214 @@
+{
+  "checks": "Only the three reference offsets differ from the first candidate within each placement. All poses, sixteen pins, fixed anchors, zones, and 29 tracks on eight nets match the previous warning-bearing exercise. Gerber, edge, BOM, drill and stock 10.0.8 ink readback checked. Inspected both plots.",
+  "excludes": "Worker times exclude independent readback, setup and review. No human or fabrication approval. New reference drawing code compiled. Installed preview, application and Undo pending. Physical readability under assembled components still needs review.",
+  "final": {
+    "checked": {
+      "back": 0,
+      "bom": 8,
+      "drills": 8,
+      "front": 29,
+      "sha": "d428e04f9ddd2e89b50039d46438ca57af282929bdf48af23cd2207b920506bb",
+      "summary": "9 Gerber layers \u00b7 8 drill hits \u00b7 8 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+    },
+    "ink_nm": {
+      "J3": {
+        "at": [
+          46930000,
+          30275000
+        ],
+        "bounds": [
+          45947857,
+          29426750,
+          47912143,
+          31123250
+        ]
+      },
+      "J4": {
+        "at": [
+          46930000,
+          37275000
+        ],
+        "bounds": [
+          45947857,
+          36426750,
+          47912143,
+          38123250
+        ]
+      },
+      "R4": {
+        "at": [
+          28505000,
+          44430000
+        ],
+        "bounds": [
+          27403810,
+          43581750,
+          29606191,
+          45278250
+        ]
+      }
+    },
+    "offsets": {
+      "after": "f691056a93c15a82e2d6b2c3fbb9a0c72db958fe5a1245bc521b655a1a0cd1ec",
+      "changes": {
+        "J3": [
+          [
+            "0",
+            "-2.38"
+          ],
+          [
+            "-3.07",
+            "1.275"
+          ]
+        ],
+        "J4": [
+          [
+            "0",
+            "-2.38"
+          ],
+          [
+            "-3.07",
+            "1.275"
+          ]
+        ],
+        "R4": [
+          [
+            "0",
+            "-1.43"
+          ],
+          [
+            "0",
+            "1.43"
+          ]
+        ]
+      },
+      "original": "952e420b25013c66f575b958eae034ec1099722c580b589bade05783e136463f",
+      "removed": [
+        "silk_edge_clearance",
+        "silk_overlap",
+        "silk_over_copper"
+      ]
+    },
+    "pins": {
+      "FanIn.kicad_pcb": "12998872670e55f583b5cbbbdd0fb071a423b61838213e8efca60a5cc92f8339",
+      "FanIn.kicad_pro": "1a0cb9bad26e205716f073432ca39dff500b7327be7aa95fa436d5025b663a7e",
+      "FanIn.kicad_sch": "40186480a36fb5687dbde07d0a3ff931f8a4b981f984ea4527c81dab99f687f6"
+    },
+    "scope": "bdb127b6e8e6fd9cad1ce680a7c3b219c4371a83afb3d6c5509d93d91f8a93c2",
+    "timing": {
+      "outputs": 6.401073749999341,
+      "placement": 10.00231562499539,
+      "routing": 9.996053915994707,
+      "worker_seconds": 26.39944329098944
+    }
+  },
+  "first": {
+    "checked": {
+      "back": 0,
+      "bom": 8,
+      "drills": 8,
+      "front": 29,
+      "sha": "2f8f4b94383ee97644e68ea6b7d2bf5b0206c28d475b8d5ecefaeb478177ac76",
+      "summary": "9 Gerber layers \u00b7 8 drill hits \u00b7 8 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+    },
+    "ink_nm": {
+      "J3": {
+        "at": [
+          52715000,
+          30270000
+        ],
+        "bounds": [
+          51732857,
+          29421750,
+          53697143,
+          31118250
+        ]
+      },
+      "J4": {
+        "at": [
+          52715000,
+          37270000
+        ],
+        "bounds": [
+          51732857,
+          36421750,
+          53697143,
+          38118250
+        ]
+      },
+      "R4": {
+        "at": [
+          28505000,
+          44430000
+        ],
+        "bounds": [
+          27403810,
+          43581750,
+          29606191,
+          45278250
+        ]
+      }
+    },
+    "offsets": {
+      "after": "8de31828868e257acd9fd0ad98f97e2352e39c97dc33c7f317c641a71a124f54",
+      "changes": {
+        "J3": [
+          [
+            "0",
+            "-2.38"
+          ],
+          [
+            "2.715",
+            "1.27"
+          ]
+        ],
+        "J4": [
+          [
+            "0",
+            "-2.38"
+          ],
+          [
+            "2.715",
+            "1.27"
+          ]
+        ],
+        "R4": [
+          [
+            "0",
+            "-1.43"
+          ],
+          [
+            "0",
+            "1.43"
+          ]
+        ]
+      },
+      "original": "24c3a0fd3dc3dbec6887c09944c73f34ff33073c471b5920c255a13c8a2088d7",
+      "removed": [
+        "silk_edge_clearance",
+        "silk_overlap",
+        "silk_over_copper"
+      ]
+    },
+    "pins": {
+      "FanIn.kicad_pcb": "220e78a7b5531e6db427737a55018b64795c763c4019be9e8c00ecdaee5d243c",
+      "FanIn.kicad_pro": "1a0cb9bad26e205716f073432ca39dff500b7327be7aa95fa436d5025b663a7e",
+      "FanIn.kicad_sch": "40186480a36fb5687dbde07d0a3ff931f8a4b981f984ea4527c81dab99f687f6"
+    },
+    "scope": "0ebaaf3ca8c0dd52e14c5c6d5346cd8a93a40c1f1fc9e1c200145983f1978e43",
+    "timing": {
+      "outputs": 6.290054083001451,
+      "placement": 9.602283667001757,
+      "routing": 10.449014459001774,
+      "worker_seconds": 26.34135220900498
+    }
+  },
+  "prior": "Two active warnings remained after one mask adjustment. J3 crossed the edge and J4 crowded J3.",
+  "review": "A sparse pin-one mark could underestimate the body. The revised fit reserves the complete package envelope and skips a side fit when project silk clearance cannot be represented. Earlier review script compared three sorted finding names in the wrong order. Corrected offline without a placement retry.",
+  "source": {
+    "FanIn.kicad_pcb": "8f04e15983fc04a46ad12ea33871c85caa4bd815e7ddf2665057b66d88e7ef71",
+    "FanIn.kicad_pro": "1a0cb9bad26e205716f073432ca39dff500b7327be7aa95fa436d5025b663a7e",
+    "FanIn.kicad_sch": "40186480a36fb5687dbde07d0a3ff931f8a4b981f984ea4527c81dab99f687f6"
+  },
+  "task": "First layout with a mechanical exclusion. Controlled regression of native-keepout-placement-001. No operator, hosted call or new board coverage."
+}

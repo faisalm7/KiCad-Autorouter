@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import time
 
-from autorouter import provenance, schematic_classes as fields, sexpr as sx
+from autorouter import native_action, provenance, schematic_classes as fields, sexpr as sx
 from experiments.native_editor_v1 import pcb_label_validation as validation
 
 
@@ -656,8 +656,44 @@ def _measured_limits(constraints, planned, pads):
     return lines
 
 
-def _legend_alternative(board, additions, report):
-    """Mirror only new reference offsets implicated by stock mask warnings."""
+def _beside_new_part(fp, field, pose, material, occupied, envelopes, silk_rule):
+    """Estimate space for a stock, upright reference. Only KiCad can clear the warning."""
+    from . import footprint_placement as place, pcb_label_action as labels
+    effects = sx.one(field, 'effects', [])
+    font = sx.one(effects, 'font', [])
+    size = sx.one(font, 'size', [])
+    text = sx.unquote(field[2])
+    x, y, angle = place._point(field, 'at', angle=True)
+    if (pose[2] or angle or not text.isascii() or text not in envelopes or len(size) != 3
+            or type(silk_rule) not in (int, float)
+            or any(v[0] not in ('size', 'thickness') for v in font[1:])):
+        return None
+    try:
+        clearance = labels._units(str(silk_rule))
+    except native_action.SelectionRefusal:
+        return None  # An optional fit cannot discard the original checked result.
+    if clearance < 0:
+        return None
+    w, h = (labels._units(v) for v in size[1:])
+    pen = labels._units(single(font, 'thickness', '0'))
+    if min(w, h, pen) <= 0:
+        return None
+    # Size the search in font units, never resize the actual lettering.
+    rx, ry = (len(text)*w + pen + 1)//2, h
+    cx, cy = pose[0]+x, pose[1]+y
+    box = (cx-rx, cy-ry, cx+rx, cy+ry)
+    try:
+        others = [b for ref, b in envelopes.items() if ref != text]
+        dx, dy = labels._fit_beside_part(fp, field, box, material, clearance,
+                                           occupied=others + occupied, envelope=envelopes[text])
+    except native_action.SelectionRefusal:
+        return None
+    occupied.append((box[0]+dx, box[1]+dy, box[2]+dx, box[3]+dy))
+    return x+dx, y+dy
+
+
+def _legend_alternative(board, additions, report, *, envelopes=None, silk_rule=None):
+    """One checked alternative for newly added references with identified conflicts."""
     from . import footprint_placement as place, pcb_route_worker as route
     if not additions or not report['warnings'] or report['font_diagnostics']:
         return None
@@ -669,6 +705,14 @@ def _legend_alternative(board, additions, report):
         return None
     pads = {single(pad, 'uuid') for fp in parts for pad in sx.children(fp, 'pad')}
     offsets, resolved = [], []
+    edges = [v for v in board if isinstance(v, list) and v[0] in ('gr_line', 'gr_rect')
+             and single(v, 'layer') == 'Edge.Cuts']
+    targets = {'silk_over_copper': pads,
+               'silk_edge_clearance': {single(v, 'uuid') for v in edges},
+               'silk_overlap': {single(v, 'uuid') for part in parts for v in sx.children(part, 'fp_line')
+                                if single(v, 'layer') == 'F.SilkS'}}
+    occupied = []
+    material = None
     for fp in parts:
         fields = [f for f in sx.children(fp, 'property') if f[1] == '"Reference"']
         if len(fields) != 1:
@@ -676,9 +720,9 @@ def _legend_alternative(board, additions, report):
         field, = fields
         uid = single(field, 'uuid')
         issues = [row for row in report['violations'] if any(i['uuid'] == uid for i in row['items'])]
-        if not issues or any(row['type'] != 'silk_over_copper' or row['severity'] != 'warning'
+        if not issues or any(row['type'] not in targets or row['severity'] != 'warning'
                              or row.get('excluded') or len(row['items']) != 2
-                             or sum(i['uuid'] in pads for i in row['items']) != 1 for row in issues):
+                             or sum(i['uuid'] in targets[row['type']] for i in row['items']) != 1 for row in issues):
             continue
         effects = sx.one(field, 'effects', [])
         if (single(fp, 'layer') != 'F.Cu' or single(field, 'layer') != 'F.SilkS'
@@ -691,8 +735,18 @@ def _legend_alternative(board, additions, report):
         if not 0 < x*x + y*y <= (5 * place.NM)**2:
             continue
         pose = place._point(fp, 'at', angle=True)
-        new = place._translated((-x, -y), pose)
-        sx.one(field, 'at')[1:3] = [route._mm(-x), route._mm(-y)]
+        target = (-x, -y)
+        if any(row['type'] != 'silk_over_copper' for row in issues):
+            if not edges or not envelopes:
+                continue
+            if material is None:
+                from .pcb_multi_route import _straight_outline
+                material = _straight_outline(edges, 0)
+            target = _beside_new_part(fp, field, pose, material, occupied, envelopes, silk_rule)
+            if target is None:
+                continue
+        new = place._translated(target, pose)
+        sx.one(field, 'at')[1:3] = [route._mm(n) for n in target]
         offsets.append(f'{sx.unquote(field[2])} at ({route._mm(new[0])}, {route._mm(new[1])}) mm')
         resolved.extend(issues)
     if not offsets:
@@ -839,7 +893,10 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     # One optional proposal under the existing editor deadline. No alternate
     # when cached artwork requires a separate independent rendering check.
     if placement and 'protected_artwork' not in native and time.monotonic() - started < 12:
-        alt = _legend_alternative(after, delta['additions'], native['candidate']['normalized'])
+        rules = project['board']['design_settings'].get('rules')
+        rule = rules.get('min_silk_clearance', 0) if isinstance(rules, dict) else None
+        alt = _legend_alternative(after, delta['additions'], native['candidate']['normalized'],
+                                  envelopes=placement['envelopes_nm'], silk_rule=rule)
         if alt is not None:
             raw, offsets, resolved = alt
             trial = job/'reference-layout'
@@ -853,8 +910,8 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
                 validation._check_policy(checked['source']['normalized'], project)
                 native = dict(checked, source=native['source'], candidate=checked['source'])
                 candidate, legend = raw, offsets
-                legend_note = ('Stock reference positions overlapped solder mask openings. '
-                               'Only the printed references changed sides relative to their component centres. '
+                legend_note = ('KiCad flagged the initial printed references. '
+                               'Only their positions changed. '
                                'All parts stay on the front.\n' + '\n'.join(legend))
             else:
                 legend_note = 'An alternate reference layout did not clear the warnings cleanly. Review the original positions.'

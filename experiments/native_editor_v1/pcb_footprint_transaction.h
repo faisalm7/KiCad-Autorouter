@@ -534,7 +534,24 @@ inline std::shared_ptr<KIGFX::VIEW_OVERLAY> DrawPcbFootprintTransfer(
             }
             const auto bbox = fp.GetBoundingBox( false );
             bounds.Merge( bbox );
-            overlay->BitmapText( part.ref, VECTOR2I( bbox.GetCenter().x, bbox.GetTop() - 650000 ), ANGLE_0 );
+            const auto& label = fp.Reference();
+            if( part.kind == CHANGE::ADD && label.IsVisible() && label.GetLayer() == F_SilkS )
+            {
+                // Use the donor's text transform, including the checked offset and rotation.
+                // The view copies these polygons. No pointer into the donor survives.
+                SHAPE_POLY_SET ink;
+                label.TransformTextToPolySet( ink, 0, label.GetMaxError(), ERROR_INSIDE );
+                Require( ink.OutlineCount() > 0, "The proposed reference could not be drawn." );
+                bounds.Merge( label.GetBoundingBox() );
+                overlay->SetIsStroke( false );
+                overlay->SetIsFill( true );
+                overlay->SetFillColor( KIGFX::COLOR4D( 1.0, 0.82, 0.38, 1.0 ) );
+                overlay->Polygon( ink );
+                overlay->SetIsFill( false );
+                overlay->SetIsStroke( true );
+            }
+            else if( part.kind != CHANGE::ADD )
+                overlay->BitmapText( part.ref, VECTOR2I( bbox.GetCenter().x, bbox.GetTop() - 650000 ), ANGLE_0 );
         }
         view.Update( overlay.get() );
         if( proposalBounds ) *proposalBounds = bounds;

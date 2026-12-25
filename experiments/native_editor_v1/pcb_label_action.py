@@ -173,13 +173,18 @@ def _clear_footprint_legend(fp, field, ink, outline, inward, clearance):
     raise native_action.SelectionRefusal('The marking cannot clear this footprint on either side inside the outline.')
 
 
-def _fit_beside_part(fp, field, ink, material, clearance):
+def _fit_beside_part(fp, field, ink, material, clearance, *, occupied=(), envelope=None):
     """Try four nearby sides. Final native checks must clear only the selected warning."""
     from . import footprint_placement as place
     gap = max(200_000, clearance)
     body = _legend_bounds(fp, field, gap)
     if not body:
         raise native_action.SelectionRefusal('The printed outline could not be measured. Position the label in KiCad.')
+    if envelope is not None:
+        # A sparse pin-one mark need not enclose the package. During first
+        # placement the complete courtyard and pad envelope is also available.
+        body = (min(body[0], envelope[0]-gap), min(body[1], envelope[1]-gap),
+                max(body[2], envelope[2]+gap), max(body[3], envelope[3]+gap))
     # Stay centered on the chosen side. Prefer the shorter offset from
     # the part centre, then the side facing away from the board interior.
     board = place._bounds(material.outer)
@@ -194,6 +199,8 @@ def _fit_beside_part(fp, field, ink, material, clearance):
             d2 = sum(n*n for n in delta)
             box = tuple(v+delta[i%2] for i, v in enumerate(ink))
             if not 0 < d2 <= (10 * IU_PER_MM)**2 or not place._on_material(material, box, gap):
+                continue
+            if any(not place._separated(box, obstacle, gap) for obstacle in occupied):
                 continue
             span = body[axis+2]-body[axis]+ink[axis+2]-ink[axis]
             to_edge = abs(board[axis+low]-box[axis+low])

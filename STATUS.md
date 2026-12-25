@@ -1,5 +1,7 @@
 # Current state
 
+[First-layout lettering](evidence/native-first-legend-001.json) cleared three initial print warnings before routing, including the two left by the earlier adjustment. Unchanged package poses and copper. Eight gaps closed and output matched. Two PCB and four ERC checks disabled. Installed preview and Undo pending.
+
 [First layout with a keepout](evidence/native-keepout-placement-001.json) placed eight parts and closed eight gaps on a tapered board. R3 and R4 shifted from the unrestricted exercise. All connector anchors and the full exclusion survived. Printed J3 and J4 still need review. PCB module built, native interactions pending.
 
 **Routing into a recess.** [ShieldBay](evidence/native-angled-bay-001.json) closed four gaps on the same board the previous worker refused. Original tracks and the back rule area stayed intact. Independent plots, drills and BOM matched. KiCad rejected a connected control crossing that area. Installed review pending.

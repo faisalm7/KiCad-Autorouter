@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## First-layout printing · worker checked
+
+When a new upright reference clips a board edge or crowds a footprint line, Copperpath can propose a nearby position outside the package. It uses the original size and one fresh KiCad check. If the alternative fails to clear exactly the targeted findings, the checked original retains its warnings. Review the changed references by name and inspect actual printed sizes before ordering. [Readback](../evidence/native-first-legend-001.json) covers a tapered outline and a keepout. The compiled preview now uses the proposed KiCad text shapes for visible new front references. Desktop verification remains open.
+
 ## Keep a mechanical area clear · worker verified
 
 Use **Review footprints** on an unrouted board with a saved, straight-sided rule area that prohibits pads, footprints and tracks together. The first layout keeps the entire package envelope outside each restricted contour, even for a back-only exclusion. Placement uses both faces conservatively. Routing uses the actual restricted layers. Changed areas require review and a fresh save. Copper pours, placement rooms and moving parts attached to existing traces remain outside this operation. [Placement, routing and output readback](../evidence/native-keepout-placement-001.json).

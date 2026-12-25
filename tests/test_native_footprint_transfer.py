@@ -87,6 +87,44 @@ class FirstBoardLabels(unittest.TestCase):
         font.append(['face', '"custom"'])
         check()
 
+    def test_initial_legends_need_identified_geometry_and_an_unoccupied_position(self):
+        board = sexpr.parse('''(kicad_pcb
+            (gr_rect (start 0 0) (end 20 20) (layer "Edge.Cuts") (uuid "edge"))
+            (footprint "Fixture" (uuid "new") (layer "F.Cu") (at 10 3)
+             (property "Reference" "X73" (at 0 -3) (layer "F.SilkS") (uuid "field")
+              (effects (font (size 1 1) (thickness 0.15))))
+             (fp_line (start -1 -1) (end 1 1) (layer "F.SilkS") (uuid "outline")
+              (stroke (width 0.10) (type solid)))))''')
+        field = sexpr.one(board[2], 'property')
+        before = deepcopy(board)
+        body = {'X73': [9000000, 2000000, 11000000, 4000000]}
+        def trial(kind, obj, boxes=body, rule=0.2):
+            issue = dict(type=kind, severity='warning', items=[dict(uuid='field'), dict(uuid=obj)])
+            return transfer._legend_alternative(board, [dict(uuid='new')], dict(self.report, violations=[issue]),
+                                                envelopes=boxes, silk_rule=rule)
+        for kind, obj in [('silk_edge_clearance','edge'), ('silk_overlap','outline')]:
+            candidate, offsets, removed = trial(kind, obj)
+            changed = sexpr.parse(candidate.decode())
+            self.assertEqual(len(offsets), 1)
+            self.assertEqual(removed[0]['type'], kind)
+            at = sexpr.one(sexpr.one(changed[2], 'property'), 'at')
+            self.assertNotEqual(at, sexpr.one(field, 'at'))
+            at[1:3] = ['0','-3']
+            self.assertEqual(before, changed)
+            self.assertIsNone(trial(kind, 'foreign'))
+            for rule in (None, False, -0.2, 0.10000000000000002):
+                self.assertIsNone(trial(kind, obj, rule=rule))
+            # A pin-one tick is too small to establish where the package ends.
+            large = {'X73': [6000000, 0, 14000000, 7000000]}
+            full, _, _ = trial(kind, obj, large)
+            proposed = sexpr.one(sexpr.one(sexpr.parse(full.decode())[2], 'property'), 'at')
+            x, y = (sexpr.coordinate_units(v, 10**6) for v in proposed[1:3])
+            self.assertTrue(abs(x) >= 4000000+200000+1575000 or y >= 4000000+200000+1000000)
+            self.assertIsNone(trial(kind, obj, dict(body, R5=[0, 0, 20000000, 20000000])))
+        self.assertEqual(before, board)
+        field.append(['locked','yes'])
+        self.assertIsNone(trial('silk_edge_clearance', 'edge'))
+
     def test_only_targeted_warnings_can_disappear(self):
         first = dict(tool_sha256='A', shipped_libraries_sha256={'symbol': 'x'},
                      candidate=dict(normalized=dict(self.report, opens=7)))
