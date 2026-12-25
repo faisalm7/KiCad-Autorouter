@@ -10,6 +10,39 @@ import re
 
 from autorouter import sexpr as sx, schematic_classes as fields
 
+TWO_PIN_PASSIVES = frozenset(('Device:R', 'Device:C', 'Device:L', 'Device:Fuse', 'Device:FerriteBead'))
+
+
+def opposite_pin(ref, near, ends, value, peers):
+    """Group other-side peers by verified sheet path. Distinct nets stay distinct."""
+    if (near not in ('1','2') or len(ends) != 2 or ends[0] == ends[1]
+            or any(not n or len(n)>72 or not n.isprintable() for n in ends)
+            or not value or len(value)>36 or not value.isprintable()):
+        return []
+    far = '2' if near == '1' else '1'
+    groups = defaultdict(list)
+    for sheet, part, pin in sorted(peers):
+        if not sheet.isprintable() or len(sheet)>80 or not re.fullmatch(r'[A-Za-z0-9_#]{1,32}', part):
+            return []
+        if not re.fullmatch(r'[A-Za-z0-9_+-]{1,16}', pin):
+            return []
+        groups[sheet].append(f'{part}.{pin}')
+    if not groups:
+        return []
+    net = ends[int(far)-1]
+    names = [pin for group in groups.values() for pin in group]
+    short = ', '.join(names[:3])
+    if len(names)>3:
+        short += f' and {len(names)-3} more'
+    rows = [f'Other side of {ref} ({value}) · {ref}.{far} on {net} shares its net with {short}.']
+    for sheet, pins in list(groups.items())[:4]:
+        rows.append(sheet + ' · ' + ', '.join(pins[:12]) +
+                    (f' and {len(pins)-12} more' if len(pins)>12 else ''))
+    if len(groups)>4:
+        rows.append(f'See {len(groups)-4} more sheets in KiCad.')
+    rows.append('Two distinct nets. Pin assignments do not establish continuity, current flow or fitted parts.')
+    return rows
+
 
 @dataclass(frozen=True)
 class CapacitorGuide:

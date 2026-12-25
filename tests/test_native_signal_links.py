@@ -28,6 +28,48 @@ class SignalLinks(unittest.TestCase):
     def read(self, board, saved=None):
         return '\n'.join(links.compare(self.index, sx.parse(board), sx.parse(saved or board), 'BUS'))
 
+    def test_follow_a_passive_from_either_end_and_check_the_far_assignment(self):
+        part = sx.parse(footprint(1, 'BUS'))
+        part[-1].append(['pintype','"passive"'])
+        part.extend([['property','"Value"','"5 A"'],
+                     sx.parse(f'(pad "2" (net "OTHER") (uuid "{uid(900)}") (pintype "passive"))')])
+        self.index['components']['U1']['pins'].append('2')
+        self.index.update(two_pin={'U1':['BUS','OTHER']}, assembly={'U1':links._assembly_fields(part)})
+        self.index['nets']['OTHER'] = [['U1','2'],['U3','1']]
+        tree = sx.parse(self.board)
+        tree[1] = part
+        def show(board, net='BUS', selected=201):
+            return '\n'.join(links.across_part(self.index, board, tree, net, uid(selected)))
+        self.assertIn('U1.2 on OTHER shares its net with U3.1', show(tree))
+        self.assertIn('U1.1 on BUS shares its net with U2.1', show(tree,'OTHER',900))
+        self.assertEqual(show(tree, selected=202), '')
+        self.assertIn('unconfirmed', show(tree, selected=900))
+        for path,text in [((1,-1,2,1),'BUS'), ((1,-1,4,1),'power_out'), ((1,-2,2),'8 A'),
+                          ((3,-1,2,1),'CHANGED')]:
+            changed = sx.clone(tree)
+            node = changed
+            for step in path[:-1]:
+                node = node[step]
+            node[path[-1]] = f'"{text}"'
+            self.assertIn('unconfirmed', show(changed))
+        part.append(['attr','dnp'])
+        self.assertIn('unconfirmed', show(tree))
+
+    def test_pin_census_checks_all_repeated_hidden_graphic_fields(self):
+        def mark(n):
+            return (f'(footprint "Graphic" (layer "F.Cu") (uuid "{uid(n)}")'
+                    f'(property "Reference" "" (uuid "{uid(n+1)}") (layer "F.SilkS"))'
+                    f'(property "Description" "" (uuid "{uid(950)}") (hide yes) (layer "F.Fab"))'
+                    f'(fp_line (uuid "{uid(n+2)}") (layer "F.SilkS")))')
+        board = self.board[:-1] + mark(901) + mark(911) + ')'
+        self.assertIn('all 2 terminals agree', self.read(board))
+        for before, after in [(uid(950),uid(201)),(uid(911),uid(901)),('hide yes','hide no'),
+                              ('"Description" ""','"Description" "source"'),('F.SilkS','F.Cu'),
+                              ('(fp_line','(pad "3" (net "OTHER")) (fp_line'),
+                              ('(fp_line','(path "/other") (fp_line'),('fp_line','zone'),
+                              ('"Graphic"', '(pad "4" (net "BUS"))')]:
+            self.assertNotIn('agree', self.read(board.replace(before,after)))
+
     def test_select_one_regulator_and_hold_unselected_enable_changes(self):
         stage = dict(refs=['U1'], nodes=['A','B','C'], functions={'1':'VIN','2':'EN','3':'GND','4':'VOUT'},
                      pin_types={'1':'power_in','2':'input','3':'power_in','4':'power_out'}, rows=['Example'])

@@ -652,6 +652,27 @@ def _pin_answer(focus, parts, ambiguous):
     return more + '. See details.', title + '\n' + detail
 
 
+def _other_side(focus, parts, physical, values):
+    """Follow a question about one pin only. Do not infer that either terminal is a source."""
+    from . import component_review
+    name, pin = focus
+    refs = [r for r in parts if r.isascii() and r.upper() == name]
+    if len(refs) != 1 or pin not in ('1','2'):
+        return []
+    ref, = refs
+    symbol = physical[ref]
+    pads = parts[ref]['pads']
+    if (symbol['alias'] or symbol['lib_id'] not in component_review.TWO_PIN_PASSIVES
+            or set(pads) != {'1','2'} or not values.get(ref) or values[ref] != parts[ref]['value']
+            or any(p.get('marked_open') or p['type'] != 'passive' or p['function'] not in ('','~')
+                   for p in pads.values())):
+        return []
+    other = pads['2' if pin == '1' else '1']['net']
+    peers = [('Open sheet', key, number) for key,part in parts.items() if key != ref
+             for number,pad in part['pads'].items() if pad['net'] == other]
+    return component_review.opposite_pin(ref, pin, [pads['1']['net'], pads['2']['net']], values[ref], peers)
+
+
 def _connector_pin_scope(board_bytes, parts, pair):
     """Compare only two linked pins when mounting holes or repeated NC lands hold full parity."""
     from . import signal_links
@@ -823,6 +844,11 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
         if item[0] == 'symbol':
             props = indicator.fields._properties(item)
             values[props['Reference']] = props.get('Value')
+    if focus and not ambiguous and not pair and section_notes is not None:
+        other = _other_side(focus, parts, physical, values)
+        if other:
+            section_notes.append('\n'.join(other[1:]))
+            answer = (answer[0] + '\n' + other[0], answer[1])
     brief_note = ''
     can_model = (section_notes is not None and not markers and not ambiguous and not any(counts.values())
                  and not differs and (board_bytes is None or index))

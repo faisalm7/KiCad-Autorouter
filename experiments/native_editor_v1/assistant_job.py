@@ -930,6 +930,10 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         if warning:
                             highlights.append(warning)
                         if compare_pins:
+                            opposite = signal_links.across_part(index, tree, baseline, net, request['identity']['target'])
+                            if opposite:
+                                highlights.append(opposite[0])
+                                details.extend(opposite)
                             cc = signal_links.type_c_review(index, tree, baseline, net, request['identity']['target'])
                             if cc:
                                 highlights.append(cc[0])

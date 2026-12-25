@@ -233,6 +233,7 @@ def _index(staged, raw, closure):
             definitions[key] = symbol
 
     components, folded, owners, unresolved = {}, set(), set(), []
+    two_pin_symbols = set()
     assembly, cap_symbols, kinds = {}, set(), {}
     project_issues, observations, terminals_by_part = {}, {}, defaultdict(dict)
     for comp in sx.children(sx.one(doc, 'components'), 'comp'):
@@ -277,6 +278,8 @@ def _index(staged, raw, closure):
             raise ValueError(UNAVAILABLE)
         owners.add(ids + stamp)
         pins = [sx.unquote(row[1]) for row in sx.children(symbol, 'pin')]
+        if sorted(pins) == ['1','2']:
+            two_pin_symbols.add(ref)
         components[ref] = dict(path=ids + stamp, sheet=name, file=filename,
                                footprint=single(comp, 'footprint'), pins=sorted(set(pins)))
 
@@ -301,7 +304,7 @@ def _index(staged, raw, closure):
         if not terminals:
             raise ValueError(UNAVAILABLE)
         nets[label] = sorted(terminals)
-    from .component_review import feedback_notes
+    from .component_review import feedback_notes, TWO_PIN_PASSIVES
     feedback = feedback_notes(observations, terminals_by_part, nets)
     rails = defaultdict(list)
     for ref, pins in terminals_by_part.items():
@@ -336,7 +339,17 @@ def _index(staged, raw, closure):
             case = power_stage(ref, trusted, assembly, terminals_by_part, nets)
             if case:
                 regulators[ref] = case
-    return dict(nets=nets, components=components, sheets=len(instances), unresolved=unresolved,
+    # A component is a boundary, never an implicit short. Keep the exported
+    # pin order so the same question works from either side of the part.
+    two_pin = {}
+    for ref, kind in trusted.items():
+        pins = terminals_by_part[ref]
+        if (kind in TWO_PIN_PASSIVES
+                and ref in two_pin_symbols and set(pins) == {'1','2'}
+                and all(fn in ('', '~') and role == 'passive' for _,fn,role in pins.values())
+                and pins['1'][0] != pins['2'][0]):
+            two_pin[ref] = [pins['1'][0], pins['2'][0]]
+    return dict(nets=nets, components=components, sheets=len(instances), unresolved=unresolved, two_pin=two_pin,
                 feedback=feedback, rails=dict(rails), assembly=assembly, capacitors=capacitors,
                 project_issues=project_issues, type_c=type_c, regulators=regulators, limited=sorted(limited))
 
@@ -387,6 +400,32 @@ class AmbiguousPad(ValueError):
     pass
 
 
+def _unlinked_artwork(fp, identities, repeated):
+    """Bound a pin-census exception to anonymous silk/fab drawings only."""
+    marks = {'property', 'fp_line', 'fp_circle'}
+    if (not isinstance(fp[1], str) or not sx.unquote(fp[1]) or sx.children(fp, 'pad')
+            or any(not isinstance(item, list) or not item or item[0] not in marks | {'at','layer','uuid','embedded_fonts'}
+            for item in fp[2:]) or single(fp, 'layer') not in ('F.Cu','B.Cu')):
+        return False
+    for item in [fp] + [row for row in fp[2:] if row[0] in marks]:
+        uid = hierarchy.flat._uuid(single(item, 'uuid')).casefold()
+        if not uuid.UUID(uid).int:
+            return False
+        if item is not fp and single(item, 'layer') not in ('F.SilkS','B.SilkS','F.Fab','B.Fab'):
+            return False
+        if item[0] == 'property' and (len(item) < 3 or item[2] != '""'):
+            return False
+        if identities[uid] != 1:
+            # Pasted drawings can repeat identical, empty, hidden metadata.
+            # Count every occurrence. A collision with any other kind of item
+            # still blocks the pin census, even on a different net.
+            if (item[0] != 'property' or sx.unquote(item[1]) not in ('Datasheet', 'Description')
+                    or single(item, 'hide') != 'yes' or (repeated[uid] and repeated[uid][0] != item)):
+                return False
+            repeated[uid].append(item)
+    return any(row[0] in ('fp_line', 'fp_circle') for row in fp[2:])
+
+
 def _member_sets(tree, names, components):
     """Every land of a shared pin must have one assignment on one linked footprint."""
     from . import pcb_route_worker as route
@@ -396,8 +435,11 @@ def _member_sets(tree, names, components):
     paths = Counter(single(fp, 'path').casefold() for fp in sx.children(tree, 'footprint')
                     if sx.one(fp, 'path'))
     pads, refs, owners = defaultdict(list), set(), {}
+    repeated = defaultdict(list)
     for fp in sx.children(tree, 'footprint'):
         ref = route._footprint_reference(fp)
+        if ref == '' and _unlinked_artwork(fp, identities, repeated):
+            continue
         if not ref or ref.casefold() in refs:
             raise ValueError(UNAVAILABLE)
         refs.add(ref.casefold())
@@ -427,6 +469,8 @@ def _member_sets(tree, names, components):
                     or sx.unquote(fp[1]) != component['footprint']):
                 raise ValueError('The PCB footprint link differs from the saved schematic.')
             owners[ref] = owner
+    if any(len(rows) != identities[uid] for uid, rows in repeated.items()):
+        raise ValueError(UNAVAILABLE)
     result = {name:{} for name in names}
     for (ref, pin), ids in pads.items():
         if any(ids):
@@ -539,6 +583,38 @@ def _circuit_members(index, tree, baseline, case):
                                        'Confirm the intended wiring before updating the board.')
         raise ValueError
     return current
+
+
+def across_part(index, tree, baseline, net, selected):
+    """Both nets and the device identity must agree, even when selecting just one pad."""
+    from . import pcb_route_worker as route
+    from .component_review import opposite_pin
+    candidates = index.get('two_pin', {})
+    if not candidates:
+        return []
+    try:
+        matches = [(ref, sx.unquote(p[1])) for fp in sx.children(tree, 'footprint')
+                   if (ref := route._footprint_reference(fp)) in candidates
+                   for p in sx.children(fp, 'pad') if single(p, 'uuid') == selected]
+        if not matches:
+            return []
+        (ref, near), = matches
+        ends = candidates[ref]
+        members = _circuit_members(index, tree, baseline, dict(nodes=ends, refs=[ref], functions={}))
+        if (near not in ('1','2') or ends[int(near)-1] != net
+                or members[net][ref, near][1] != [selected]):
+            raise ValueError
+        for board in ((tree,) if tree is baseline else (tree, baseline)):
+            fp, = [f for f in sx.children(board,'footprint') if route._footprint_reference(f) == ref]
+            pads = sx.children(fp, 'pad')
+            if (len(pads) != 2 or any(single(p,'pintype') != 'passive' for p in pads)
+                    or any(sx.one(p,'pinfunction') and single(p,'pinfunction') not in ('','~') for p in pads)):
+                raise ValueError
+        other = ends[1] if near == '1' else ends[0]
+        peers = [(index['components'][r]['sheet'], r, pin) for r,pin in members[other] if r != ref]
+        return opposite_pin(ref, near, ends, index['assembly'][ref]['value'], peers)
+    except (ValueError, AttributeError, TypeError, KeyError, IndexError):
+        return ['Other side unconfirmed. Check both pad assignments, sheet links and component fields in KiCad.']
 
 
 def regulator_review(index, tree, baseline, net, selected):

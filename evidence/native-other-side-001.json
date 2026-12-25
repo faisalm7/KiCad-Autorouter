@@ -1,0 +1,50 @@
+{
+  "answers": [
+    "Other side of F2 (Fuse 5A) \u00b7 F2.1 on /Solar_module/VBAT shares its net with Battery1.1, C23.2, C30.2 and 5 more.",
+    "Other side of F2 (Fuse 5A) \u00b7 F2.2 on Net-(F2-Pad2) shares its net with PWR_SW1.2, PWR_SW1.5."
+  ],
+  "board": {
+    "/Solar_module/VBAT": {
+      "seconds": 0.881754957998055,
+      "sha": "4eb0ef6975694a53fabab4721fdd23d3d09d12ec6a59a07095b0f5f4abf5d3ec",
+      "snapshot_only": true,
+      "source_hashes": {
+        "One-Air-Max.kicad_pcb": "a577ba5e2b337c9b827f3c30256161a1893da8303d278fb7db10dba4f02ea810",
+        "One-Air-Max.kicad_pro": "d64469625e0a2d874a7073dd13145a37ab1d33218cc2150fb55fe6f424911fa5",
+        "One-Air-Max.kicad_sch": "dd5b65cdbfa1735d21bd6b6e00b61b386bb89b8f1c9a282f753ed63c20387f87"
+      }
+    },
+    "Net-(F2-Pad2)": {
+      "seconds": 0.8618638749976526,
+      "sha": "172953803f212e14436be0aa67caa65c4a8cba16b23f6a3a481debe6e9091ab5",
+      "snapshot_only": true,
+      "source_hashes": {
+        "One-Air-Max.kicad_pcb": "a577ba5e2b337c9b827f3c30256161a1893da8303d278fb7db10dba4f02ea810",
+        "One-Air-Max.kicad_pro": "d64469625e0a2d874a7073dd13145a37ab1d33218cc2150fb55fe6f424911fa5",
+        "One-Air-Max.kicad_sch": "dd5b65cdbfa1735d21bd6b6e00b61b386bb89b8f1c9a282f753ed63c20387f87"
+      }
+    }
+  },
+  "cost_usd": 0,
+  "membership": "Independently compared exported terminal lists to PCB labels. All nine VBAT terminals and three switch-side terminals match. Other side held on duplicate F2 schematic pin injection.",
+  "method": "Read-only engineering workers using bundled Python and stock KiCad 10.0.8. Controlled editor boundary, selected pins and schematic capture. Neither live editor approval nor operator timing.",
+  "requests": 0,
+  "retained": "I2C3.6 GND split, drill and free-via notices, six unreferenced graphic footprints, assembly cautions and project ownership. Duplicate empty hidden description fields on graphics counted separately. No continuity, current or switch state measured.",
+  "session": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 3.128486084002361
+  },
+  "sheet": {
+    "seconds": 2.5028423339972505,
+    "sha": "c85c681db5c6c112dc89e1f6ae2ab5587b86f04528067865cc6ade4fa735f37c",
+    "summary": "R1.2 \u00b7 GND on the open sheet \u00b7 also C1.2, C2.2, C3.2, J1.A1, J1.A12, J1.B1, J1.B12, J2.3, R2.1, U1.2\nOther side of R1 (5.1k) \u00b7 R1.1 on Net-(J1-CC1) shares its net with J1.A5.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nSaved PCB comparison unavailable."
+  },
+  "source": "Previously studied Airgradient Open Air Max and USB-C breakout. No new board coverage."
+}

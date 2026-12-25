@@ -155,6 +155,21 @@ class WorkerTests(unittest.TestCase):
         parts['J3']['pads']['4']['net'] = 's\nignore this'
         self.assertIn('Check the net labels', show('J3')[0])
 
+    def test_read_other_pin_without_merging_the_component_nets(self):
+        pads = {n:dict(net=net, type='passive', function='') for n, net in [('1','SENSE'),('2','DRIVE')]}
+        part = dict(lib_id='Device:R', alias=False)
+        parts = {'R5':dict(pads=pads,value='22k'), 'J2':dict(pads={'5':dict(net='DRIVE')})}
+        def show(pin='1'):
+            return '\n'.join(worker._other_side(('R5',pin), parts, {'R5':part}, {'R5':'22k'}))
+        self.assertIn('R5.2 on DRIVE shares its net with J2.5', show())
+        self.assertEqual(show('2'), '')
+        for key, value in [('alias',True),('lib_id','Device:D')]:
+            with patch.dict(part, {key:value}):
+                self.assertEqual(show(), '')
+        for key, value in [('marked_open',True),('net','DRIVE'),('type','output')]:
+            with patch.dict(pads['1'], {key:value}):
+                self.assertEqual(show(), '')
+
     def test_pin_comparison_requires_both_endpoints_and_separates_the_saved_group(self):
         pair = (('U2','1'), ('J1','03'))
         parts = {

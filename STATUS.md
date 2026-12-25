@@ -1,5 +1,7 @@
 # Current state
 
+**Trace either side of a passive.** [Worker checks](evidence/native-other-side-001.json) followed F2 between two sheets on Open Air Max, retained the I2C3.6 discrepancy and matched all 12 terminal assignments. R1.2 on the open breakout sheet also showed R1.1 on J1.A5. The full saved comparison stayed held. Installed interaction pending.
+
 **Routing through plated pins.** The [owned LoadBank exercise](evidence/native-plated-join-001.json) closed four gaps through two existing plated contacts. The protected track stayed intact. Readback matched five plotted tracks, four drill hits and four BOM entries. Two PCB and four ERC checks are disabled. Combined artwork hides overlapping routes. The [separate overlay controls](evidence/native-route-faces-001.json) compiled and blocked approval of a single-face view. Installed interaction remains open.
 
 **Lettered connector pins.** [Three native worker questions](evidence/native-lettered-pins-001.json) found J1.A5 on R1.1, J1.B7 explicitly marked open, and J1.A4 separated from U1.3 only in the changed sheet. The two-pad comparison keeps full parity held for mounting holes and repeated contacts. Both editor modules compiled. Installed interaction pending.

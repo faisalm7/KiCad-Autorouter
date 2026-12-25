@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## See the other end of a part · worker checked
+
+Select a fuse pad and choose **Check selected net assignments** in a saved PCB snapshot. The answer includes the opposite pin and its peers by schematic sheet. On a supported open root schematic, try “What connects to R1 pin 2?” Read the two nets separately. A printed marking cannot confirm continuity, fitted parts or switch state. The comparison needs distinct nets and exactly two passive pins on a supported standard resistor, capacitor, inductor, ferrite bead or fuse. [Worker examples](../evidence/native-other-side-001.json) cover a fuse and resistor.
+
+The read-only pin census can now recognize unnamed, unlinked silkscreen and fabrication line or circle drawings with no pads. Repeated blank, hidden Datasheet and Description records must be identical and fully accounted for. This grants no editing access. Review all project discrepancies before changing the design.
+
 ## Ask about connector contacts · compiled and worker checked
 
 Try “What connects to J1.A5?”, “And pin B7?” or “Do J1.A4 and U1 pin 3 share a net?” Numeric pins and short uppercase letter prefixes with digits are supported. A no-connect marker needs one verified, unrotated physical pin and an exported singleton. The [two-pin comparison](../evidence/native-lettered-pins-001.json) distinguishes an unsaved wiring change from the saved board. It leaves the full comparison on hold for unnumbered mounting holes or repeated no-connect lands. Pin questions do not grant editing authority.
