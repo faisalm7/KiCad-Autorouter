@@ -1,5 +1,7 @@
 # Current state
 
+**Tracing across sheets.** [Thirty-six pin assignments](evidence/native-sheet-paths-001.json) across three nets matched prior native exports. Air Max passed controlled inspection. The mixer passed the reader calculation but not the installed intake policy for large boards with library tables.
+
 **First-board markings.** [The two initial warnings](evidence/native-first-labels-001.json) cleared by moving the print only. On a separate controlled copy the plotted copper, openings and BOM matched the routed design. No additional engineering authority or manufacturing approval.
 
 **Notched boards.** The [owned five-part task](evidence/native-notched-route-001.json) went from a rectangle-only refusal to seven of seven gaps closed. Independent readback found 0.40 mm minimum track clearance against 0.30 mm required. Two silkscreen conflicts introduced at placement remain. This is a checked worker candidate.

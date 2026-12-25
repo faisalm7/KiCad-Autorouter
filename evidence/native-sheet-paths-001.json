@@ -1,0 +1,46 @@
+{
+  "calls": 0,
+  "held": "Large-board net inspection needs a saved PCB without project library tables.",
+  "hierarchy": {
+    "/SCL": {
+      "instances": 2,
+      "terminals": 12
+    },
+    "/SDA": {
+      "instances": 2,
+      "terminals": 12
+    },
+    "vbias": {
+      "instances": 5,
+      "terminals": 12
+    }
+  },
+  "limitations": "Bundled Python, corrected worker source and controlled requests on two Open Air nets. Mixer computed below product intake because its project library tables still block large-board sessions. No new editor verification. SCL duration was not saved after an obsolete truncated-list assertion. Used the original result without a retry and checked every assignment.",
+  "oracles": {
+    "Air": "850afceda7cefb480cb192b2ffc7dd0e59fe3a7955908e42dabea30bd47a2482",
+    "mixer": "c083aa89cd7911262838eb97e9a35f9e9376428cbbdd087f48f3bc35735efcb8"
+  },
+  "receipts": {
+    "controlled_input": true,
+    "interactive": false,
+    "pcb": "a577ba5e2b337c9b827f3c30256161a1893da8303d278fb7db10dba4f02ea810",
+    "peak_process_bytes": 137986048,
+    "receipt": {
+      "/SCL": {
+        "admission": "c9c277e70cb59a8ff8de5000d9e5b85794d9d91d3e72e7603e71f6dd11c58c28",
+        "count": 29,
+        "seconds": null,
+        "sha": "e6fb2ea77b18946d73ff698b690cdde44083d65fa90c58db190efe3fd01c56fb",
+        "text": "/SCL has 12 pads, 100 straight segments, 0 arcs and 11 vias. See findings for all 5 layer and width combinations."
+      },
+      "/SDA": {
+        "admission": "ee8979d68d92bbca272cf64357cf30557d2c9cb1f24e14a79688ef6342eff046",
+        "count": 30,
+        "seconds": 0.5546520419993612,
+        "sha": "ed097e4a1c3a080bb242dc76a619aba606a10f3e2c052c5b7f268a0b8bac741f",
+        "text": "/SDA has 12 pads, 94 straight segments, 0 arcs and 10 vias. See findings for all 6 layer and width combinations."
+      }
+    }
+  },
+  "scope": "Open Air Max from the original catalog, 10.0.8 export. Multichannel mixer from previous coverage, 10.0.7 export. Exact selected PCB assignments grouped by instance using root-file links. No sub-sheet file reads or wiring inference in the product. Compared separately to native netlists."
+}

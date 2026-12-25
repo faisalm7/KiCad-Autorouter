@@ -85,6 +85,37 @@ def finding(n, kind='track_dangling', a=(1, 1)):
 
 
 class NativeRoutePolicy(unittest.TestCase):
+    def test_sheet_instances_not_filenames_and_no_child_reads(self):
+        sheet = '(kicad_sch'
+        pcb = '(kicad_pcb'
+        for i in (1, 2):
+            sheet += (f'(sheet (uuid "{uid(i)}")(property "Sheetname" "CH{i}")'
+                      '(property "Sheetfile" "channel.kicad_sch"))')
+            pcb += (f'(footprint "A" (uuid "{uid(10+i)}")(property "Reference" "U{i}")'
+                    f'(path "/{uid(i)}/{uid(7)}")(sheetname "/CH{i}/")(sheetfile "channel.kicad_sch")'
+                    f'(pad "3" smd rect (uuid "{uid(20+i)}")(net "bias")))')
+        pcb += ')'
+        sheet += ')'
+        def display(live=pcb, root=sheet, reader=None):
+            saved = {'test.kicad_sch':root.encode(), 'test.kicad_pcb':pcb.encode()}
+            return '\n'.join(route.local_net_pad_findings(
+                sexpr.parse(live), dict(net='bias', pads=2),
+                sheet_context=reader or (lambda: (saved, 'test.kicad_sch'))))
+        text = display()
+        self.assertIn('/CH1/ · U1.3', text)
+        self.assertIn('/CH2/ · U2.3', text)
+        self.assertIn('unchecked', text)
+        self.assertEqual(display(pcb[:-1]+' (gr_text "unsaved"))'), text)
+        for bad in [sheet.replace('CH2', 'CH1'), sheet.replace(uid(1), uid(4)), sheet.replace('channel.', 'other.')]:
+            self.assertIn('locations unavailable', display(root=bad))
+        for changed in [pcb.replace('U1','U3'), pcb.replace(uid(21),uid(24)), pcb.replace('"/CH1/"','"/other/"')]:
+            self.assertIn('locations withheld', display(changed))
+            self.assertNotIn('/CH2/', display(changed))
+        def cancelled():
+            raise ValueError('selection changed')
+        with self.assertRaisesRegex(ValueError, 'selection changed'):
+            display(reader=cancelled)
+
     def test_read_only_group_is_conditional_on_both_assignments_and_population(self):
         def terminal(n, other, value='10K', attr='smd'):
             return (f'(footprint "Package" (attr {attr}) (sheetname "/group{n}/") '

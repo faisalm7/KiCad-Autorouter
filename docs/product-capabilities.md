@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Find the other end of a connection · worker verified
+
+For a net crossing into child sheets, **Net details** can group up to 64 labeled pads under their sheet instances. The [controlled checks](../evidence/native-sheet-paths-001.json) cover a repeated channel file and two bus nets. Copperpath checks open PCB assignments against saved ones, then consults the saved root sheet and its direct sheet declarations. Child contents and unsaved schematic edits remain unchecked. A changed assignment withholds the locations. The drawing measurements still describe the captured PCB.
+
 ## Keeping new labels off pads · worker verified
 
 When stock KiCad identifies an overlapping printed reference during the first placement, Copperpath can check the opposite offset on that same new component. It uses the alternative only when those warnings alone disappear. Existing board labels are outside this operation. The [notched example](../evidence/native-first-labels-001.json) kept all track endpoints, placements and pin assignments. The plotted reference positions still need human legibility review.

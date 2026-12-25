@@ -410,7 +410,83 @@ def _parallel_on_board(pads, codes, net):
     return parallel_notes(branches, pcb=True)
 
 
-def local_net_pad_findings(tree, reading, *, selected_id=None):
+def _net_sheet_links(tree, net):
+    """Identify only the assignments on this net. Track edits do not change a symbol link."""
+    codes = _net_codes(tree)
+    links = {}
+    owners, pins = {}, set()
+    for fp in sexpr.children(tree, 'footprint'):
+        ref = _footprint_reference(fp)
+        for pad in sexpr.children(fp, 'pad'):
+            if _net_assignment(pad, codes)[0] != net:
+                continue
+            number = sexpr.unquote(pad[1])
+            path = pcb._value(fp, 'path')
+            owner = pcb._value(fp, 'uuid')
+            uid = pcb._value(pad, 'uuid')
+            if ((ref, number) in links or not ref or uid in pins or owners.setdefault(path, (owner, ref)) != (owner, ref)
+                    or any(not validation.UUID.fullmatch(x) or not uuid.UUID(x).int for x in (owner, uid))):
+                raise ValueError('Ambiguous assigned terminal.')
+            pins.add(uid)
+            links[ref, number] = (owner, uid, path, pcb._value(fp, 'sheetname'), pcb._value(fp, 'sheetfile'))
+    parent_ids = {owner for owner, _ in owners.values()}
+    if (len(owners) != len({ref.casefold() for _, ref in owners.values()})
+            or len(parent_ids) != len(owners) or parent_ids & pins):
+        raise ValueError('Ambiguous component links.')
+    return links
+
+
+def _sheet_groups(tree, net, saved, root_name):
+    """Locate PCB references by instance. No child-file access or connectivity inference."""
+    links = _net_sheet_links(tree, net)
+    if links != _net_sheet_links(sexpr.parse(saved[Path(root_name).with_suffix('.kicad_pcb').name].decode()), net):
+        return ['Sheet locations withheld. This net’s pad assignments or links differ from the saved PCB. '
+                'Compare the boards before using the schematic links.']
+    root = sexpr.parse(saved[root_name].decode())
+    if root[:1] != ['kicad_sch']:
+        raise ValueError('Missing saved root.')
+    def property_text(obj, key):
+        value, = (sexpr.unquote(row[2]) for row in sexpr.children(obj, 'property')
+                  if sexpr.unquote(row[1]).casefold() == key)
+        return value
+    children = {}
+    names = set()
+    for sheet in sexpr.children(root, 'sheet'):
+        uid = pcb._value(sheet, 'uuid')
+        name = property_text(sheet, 'sheetname')
+        if (uid in children or name.casefold() in names or not re.fullmatch(r'[\w+ -]{1,48}', name)
+                or not name.strip() or name != name.strip()):
+            raise ValueError('Ambiguous sheet declaration.')
+        names.add(name.casefold())
+        children[uid] = ('/' + name + '/', property_text(sheet, 'sheetfile'))
+    symbols = {}
+    for symbol in sexpr.children(root, 'symbol'):
+        uid = pcb._value(symbol, 'uuid')
+        if uid in symbols or uid in children:
+            raise ValueError('Ambiguous root symbol.')
+        symbols[uid] = symbol
+    groups = defaultdict(list)
+    for (ref, number), (_, _, path, name, file) in sorted(links.items()):
+        ids = path.split('/')
+        if ids[0] or len(ids) not in (2, 3) or not all(validation.UUID.fullmatch(uid) for uid in ids[1:]):
+            raise ValueError('Unsupported sheet depth or symbol path.')
+        if len(ids) == 2:
+            sym = symbols[ids[1]]
+            if (name != '/' or file != root_name or property_text(sym, 'reference') != ref
+                    or sum(sexpr.unquote(p[1]) == number for p in sexpr.children(sym, 'pin')) != 1):
+                raise ValueError('The root symbol and pad disagree.')
+        elif children[ids[1]] != (name, file):
+            raise ValueError('The child sheet and PCB link disagree.')
+        groups[name].append(ref + '.' + number)
+    rows = [('Root sheet' if name == '/' else name) + ' · ' + ', '.join(labels)
+            for name, labels in sorted(groups.items())]
+    if len(rows) > 8 or sum(len(row.encode()) for row in rows) > 2000:
+        raise ValueError('Sheet index too large.')
+    return ['PCB pad assignments by sheet', *rows,
+            'Matched the saved root and its sheet links. Child contents and electrical connectivity are unchecked.']
+
+
+def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=None):
     """Display the captured pad labels locally, without adding fields to the shared geometry result."""
     codes = _net_codes(tree)
     labels = set()
@@ -434,14 +510,28 @@ def local_net_pad_findings(tree, reading, *, selected_id=None):
     if count != reading['pads']:
         raise REFUSE('The drawn pad count changed during local inspection. Select the net again.')
     findings = []
-    if labels:
+    located = False
+    linked = count == len(labels) <= 64 and not unnamed
+    if (sheet_context and linked
+            and any(any(len(row) == 2 and isinstance(row[1], str) and row[1].count('/') > 1
+                        for row in sexpr.children(fp, 'path')) for fp, _, _ in pads)):
+        # Freshness failures must propagate. Only optional link parsing may fall back.
+        saved, root_name = sheet_context()
+        try:
+            rows = _sheet_groups(tree, reading['net'], saved, root_name)
+            linked = located = len(rows) > 1
+            findings.extend(rows)
+        except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError):
+            linked = False
+            findings.append('Sheet locations unavailable. Check the saved root sheet and PCB symbol links in KiCad.')
+    if labels and not located:
         shown = sorted(labels)[:8]
         others = len(labels) - len(shown)
         findings.append('Pad labels · ' + ', '.join(f'{ref}.{number}' for ref, number in shown)
                         + (f' (+{others} more)' if others else ''))
     if unnamed:
         findings.append(f'{unnamed} {"pad has" if unnamed == 1 else "pads have"} no unambiguous short label to show.')
-    if count == len(labels) <= 64 and not unnamed:
+    if linked:
         try:
             findings.extend(_parallel_on_board(pads, codes, reading['net']))
         except (ValueError, TypeError, AttributeError, KeyError, IndexError):

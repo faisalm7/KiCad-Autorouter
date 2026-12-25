@@ -9,7 +9,7 @@ The checked indicator repair and full preview framing passed. The first sensor s
 ## Active engineering priorities
 
 1. **Native desktop.** Finish the open IMU check, including cancel, changed unsaved state, findings, Undo and normal close. Preserve its original session while locked. Deploy the 086 modules with the latest audited workers only afterward. Verify [larger local Net details](evidence/native-net-reader-001.json) and [parallel paths](evidence/native-parallel-branches-001.json) on the two buses and the practice sheet. Require current selection, stale refusal, no model and no editing on the restricted path.
-2. **Context across sheets.** The [first-board markings](evidence/native-first-labels-001.json) now clear both warnings in worker tests. Next resolve which physical pins share a selected PCB net across multiple schematic instances. Verify with KiCad’s independent netlist, including a mismatched assignment refusal. Keep live sheet editing separate.
+2. **Local library projects.** [Sheet groups](evidence/native-sheet-paths-001.json) matched the reference netlists. The mixer’s normal reader refused project tables. Qualify local inspection of a large PCB with declared project libraries using the existing bounded library pins. Reject missing, changed and unsafe members. Keep editing, model input and output review out of this read-only mode.
 3. **Integrated delivery.** Complete the combined verification below. Prioritize one normal schematic → PCB → checked files journey and recovery. Keep extending the [whole product](docs/product-capabilities.md) after each milestone. While a branch is held, advance another authorized capability. No paid calls or unapproved changes.
 
 ## Combined editor verification details
