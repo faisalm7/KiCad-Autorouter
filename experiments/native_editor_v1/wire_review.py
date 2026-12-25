@@ -186,7 +186,13 @@ def root_ports(raw, project, *, paths=None, project_bytes=0, drawing=None, expor
     if not sheets:
         # Choose a source before tracing. Never fall back from an inconsistent
         # drawing to a more permissive interpretation of its contacts.
-        if export_flat and (sx.children(root, 'no_connect') or len(sx.children(root, 'symbol')) > 256):
+        # A connector's unused lands may have no-connect *pin type*
+        # without a cross on the sheet. The drawing tracer cannot verify
+        # those pins. Choose the netlist before attempting a geometric trace.
+        if export_flat and (sx.children(root, 'no_connect') or len(sx.children(root, 'symbol')) > 256
+                or any(pin[1] == 'no_connect'
+                       for lib in sx.children(sx.one(root, 'lib_symbols', []), 'symbol')
+                       for unit in sx.children(lib, 'symbol') for pin in sx.children(unit, 'pin'))):
             return export_flat(root)
         return _flat_signals(root, raw, project, '/' + root_id, identify, drawing)
     if not 1 <= len(sheets) <= 64 or len(wires) > 2048:
@@ -1147,19 +1153,36 @@ def _unit_notes(pins, contacts, conflicts):
     return rows
 
 
+@dataclass(frozen=True)
+class _ExportContact:
+    ref: str
+    pin: str
+    kind: str
+
+
 def _export_map(staged, report, root, raw, link=None):
     """Read-only KiCad nets. No guess at wiring from ambiguous drawn contacts."""
     from . import signal_links
     closure = signal_links.hierarchy._instance_index({staged.name:root}, staged.name)
-    contacts, stamps = {}, {}
-    index = signal_links._index(staged, report, closure, drawing=True, export_pins=contacts, export_stamps=stamps)
+    contacts, stamps, observed = {}, {}, {}
+    index = signal_links._index(staged, report, closure, drawing=True, export_pins=contacts,
+                                export_stamps=stamps, export_parts=observed)
     conflicts = _unit_checks(root, staged.stem, contacts, stamps)
     if not contacts or len(contacts) > 2048 or index['sheets'] != 1:
         raise ValueError('Check the exported pins in KiCad.')
     if link is not None:
         link.update(root=root, index=index)
     groups = []
-    singles = marked = 0
+    notes_by_net, checks_by_net = {}, {}
+    if any(kind.startswith('SolderJumper_') for kind,_ in observed.values()):
+        # Reuse the drawing checker on complete stamped part instances.
+        # A pin is only an endpoint, with no invented drawing coordinates.
+        library = sx.children(sx.one(root, 'lib_symbols', []), 'symbol')
+        if len({item[1] for item in library}) == len(library):
+            terminals = {label:[_ExportContact(r,p,contacts[r,p][1]) for r,p in pairs]
+                         for label,pairs in index['nets'].items()}
+            notes_by_net, checks_by_net = components.drawn_connection_notes(root, terminals, exported=observed)
+    singles = marked = typed = 0
     for label, pins in index['nets'].items():
         rows = []
         nc = False
@@ -1168,22 +1191,26 @@ def _export_map(staged, report, root, raw, link=None):
             if (fn and (len(fn) > 100 or not fn.isprintable()) or
                     not re.fullmatch(r'[a-z_]{1,32}(?:[+]no_connect)?', role)):
                 raise ValueError('Check exported pin fields in KiCad.')
-            flag = role.endswith('+no_connect')
+            intrinsic = role.split('+')[0] == 'no_connect'
+            flag = intrinsic or role.endswith('+no_connect')
             nc |= flag
             description = f'{ref}.{pin}'
             if fn and fn != '~':
                 description += ' · ' + fn
             if flag:
-                description += ' · no-connect'
-            if ref in index['unresolved'] and (ref,pin) not in conflicts:
+                description += ' · no-connect pin' if intrinsic else ' · no-connect mark'
+            if (ref in index['unresolved'] and (ref,pin) not in conflicts
+                    and index['project_issues'].get(ref) != ''):
                 description += ' · verify symbol or footprint'
             rows.append(description)
         if len(pins) > 1 and nc:
             raise ValueError('Check a no-connect pin with other terminals in KiCad.')
         if len(pins) == 1:
-            marked += int(nc)
+            typed += int(intrinsic)
+            marked += int(nc and not intrinsic)
             singles += int(not nc)
-            note = 'No-connect in KiCad' if nc else 'One pin to review'
+            note = ('No-connect pin type' if intrinsic else
+                    'No-connect in KiCad' if nc else 'One pin to review')
         else:
             note = f'{len(pins)} exported pins'
         group = dict(title=label, note=note, rows=rows, joined=False)
@@ -1193,14 +1220,22 @@ def _export_map(staged, report, root, raw, link=None):
         if notes := _unit_notes(pins, contacts, conflicts):
             group.setdefault('checks', []).extend(notes)
             group['note'] += '\n' + '\n'.join(notes) + '\nCheck the exact part’s pin table before relying on ERC.'
+        for note in notes_by_net.get(label, []):
+            group['note'] += '\n' + note
+        for caution in checks_by_net.get(label, []):
+            group.setdefault('checks', []).append(caution)
+            group['note'] += '\n' + caution
         groups.append(group)
     # Rank single-pin questions first, without dropping the deliberate opens.
     groups.sort(key=lambda g: (not any((r,p) in conflicts for r,p in index['nets'][g['title']]),
                                'checks' not in g, g['title'].casefold()))
     warning = f'{len(conflicts)} pin type conflicts. ' if conflicts else ''
+    if any(not owner for owner in index['project_issues'].values()):
+        warning += 'Some symbol project names are missing. '
+    unused = f' · {typed} no-connect by pin type' if typed else ''
     return dict(sheets=1, ports=len(contacts), source=check.digest(raw), flat=True, groups=groups,
                 netlist=warning + f'KiCad netlist · {len(contacts)} pins on {len(groups)} nets · '
-                        f'{singles} single-pin nets to review · {marked} marked no-connect.')
+                        f'{singles} single-pin nets to review · {marked} marked no-connect{unused}.')
 
 
 def _read_export(project, source, root, job, cli, capture, link):

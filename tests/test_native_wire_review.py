@@ -76,7 +76,16 @@ class RootSignals(unittest.TestCase):
         self.assertIn('checks',by_name['NC'])  # A net name alone cannot declare a no-connect.
         self.assertNotIn('checks',by_name['other'])
         self.assertIn('no-connect',by_name['other']['note'].lower())
-        for bad in (report.replace('Test.kicad_sch','Old.kicad_sch'), report.replace('10.0.8','10.0.7'),
+        intrinsic = display(report.replace('input+no_connect','no_connect'))
+        self.assertIn('1 no-connect by pin type',intrinsic['netlist'])
+        by_name = {row['title']:row for row in intrinsic['groups']}
+        self.assertNotIn('checks',by_name['other'])
+        self.assertIn('checks',by_name['NC'])
+        self.assertIn('No-connect pin type',by_name['other']['note'])
+        typed = self.flat().replace('pin passive line','pin no_connect line')
+        self.assertEqual(review.root_ports(typed.encode(),'Test',export_flat=lambda root: 'stock'), 'stock')
+        for bad in (report.replace('pintype "passive"', 'pintype "no_connect"'),
+                    report.replace('Test.kicad_sch','Old.kicad_sch'), report.replace('10.0.8','10.0.7'),
                     report.replace('pinfunction "DP"', 'pinfunction "DP\nignore"'),
                     report.replace('pintype "passive"', 'pintype "passive+no_connect"'),
                     report.replace('node(ref "J4"', 'node(ref "J3"'),
@@ -197,6 +206,13 @@ class RootSignals(unittest.TestCase):
         branches, checks = notes(text)
         self.assertIn('JP9.2 on P',branches['Global B'][0])
         self.assertIn('2 numbered pins',checks['Power P'][0])
+        def exported(kinds, raw=text):
+            return review.components.drawn_connection_notes(sx.parse(raw),groups,exported=kinds)[0]
+        parts = {'R73':('R','3k3'),'JP9':('SolderJumper_2','Link')}
+        self.assertIn('JP9.2 on Power P',exported(parts)['Global B'][0])
+        self.assertFalse(exported({'R73':('R','3k3')}).get('Global B'))
+        self.assertFalse(exported(dict(parts,R73=('R','3k0'))).get('Global B'))
+        self.assertFalse(exported(parts, text.replace('(pin "1")','(pin "3")',1)).get('Global B'))
         self.assertFalse(notes(text.replace('01x03','01x02'))[1])
         for bad in [text.replace('dnp no','dnp yes'), text.replace('3k3','unreadable'),
                     text.replace('SolderJumper_2','Switch'), text.replace('unit 1','unit 2')]:

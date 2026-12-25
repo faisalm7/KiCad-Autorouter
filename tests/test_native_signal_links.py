@@ -356,6 +356,22 @@ class SignalLinks(unittest.TestCase):
         self.assertEqual(matches,{'BUS'})
         self.assertFalse(notes)
         self.assertIn('U3.1',summary)
+        old = (pcb.replace('20260206','20241229').replace('(net "BUS")','(net 1 "BUS")')
+               .replace('(net "OTHER")','(net 2 "OTHER")')[:-1]+'(net 0 "")(net 1 "BUS")(net 2 "OTHER"))')
+        self.assertEqual(compare(old), (summary,notes,matches))
+        for bad in (old.replace('(net 1 "BUS")','(net 2 "BUS")',1),
+                    old.replace('(net 1 "BUS")','(net "BUS")',1),
+                    old.replace('(net 0 "")','(net 00 "")'),
+                    old.replace('20241229','20241228')):
+            with self.assertRaises(ValueError):
+                compare(bad)
+        missing = dict(index, components={},project_issues={'U1':'','U2':''})
+        _, issues, links_ok = links.saved_export_pads(old.encode(),root,missing)
+        self.assertFalse(links_ok)
+        self.assertIn('Project name missing',issues['BUS'][0])
+        changed = old.replace('(net 1 "BUS")','(net 2 "OTHER")',1)
+        _, issues, _ = links.saved_export_pads(changed.encode(),root,missing)
+        self.assertIn('different or empty',issues['BUS'][0])
         for bad in (pcb.replace('OTHER','BUS'), pcb.replace('BUS','OTHER',1),
                     pcb.replace('/'+uid(1),'/'+uid(4)), pcb.replace('Demo:Land','Test:Different',1)):
             _, notes, matches = compare(bad)

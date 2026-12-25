@@ -326,7 +326,7 @@ def _schematic_part(comp, symbol, project, paths, instance, ref):
         return None
 
 
-def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contacts=None, export_pins=None, export_stamps=None):
+def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contacts=None, export_pins=None, export_stamps=None, export_parts=None):
     """Follow one-unit symbols by sheet instance and UUID, never by label alone."""
     trees, instances, paths, root_id, project = closure
     doc = sx.parse(raw.decode())
@@ -377,6 +377,8 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
             assembly[ref] = _assembly_source(comp, ids + stamp)
         observed = _schematic_part(comp, symbol, project, paths[filename], '/' + root_id + ids[:-1], ref)
         if observed and single(link, 'names') == name:
+            if export_parts is not None:
+                export_parts[ref] = observed
             observations[ref] = observed
             kinds[ref] = single(symbol, 'lib_id')
             if single(symbol, 'lib_id') == 'Device:C' or re.match(r'Capacitors?\b', observed[0], re.I):
@@ -1281,9 +1283,18 @@ def saved_export_pads(raw, root, index):
     """Compare complete named endpoint sets, never infer physical continuity or assembly status."""
     from . import pcb_route_worker as route
     tree = sx.parse(raw.decode())
-    if (tree[:1] != ['kicad_pcb'] or sx.one(tree,'version') != ['version','20260206']
+    if (tree[:1] != ['kicad_pcb'] or single(tree,'version') not in ('20260206','20241229')
             or sx.children(tree,'variant') or index['sheets'] != 1):
         raise ValueError(UNAVAILABLE)
+    if single(tree,'version') == '20241229':
+        # Saved v9 only. Every assigned land must name its numeric net
+        # explicitly. _pad_inventory cross-checks each number and name.
+        codes = route._net_codes(tree)
+        if (codes.get('0') != '' or any(not re.fullmatch('0|[1-9][0-9]{0,8}',code) for code in codes)
+                or any(len(row) != 3 or row[1] not in codes
+                       for fp in sx.children(tree,'footprint') for pad in sx.children(fp,'pad')
+                       for row in sx.children(pad,'net'))):
+            raise ValueError(UNAVAILABLE)
     inventory, _, pads, ambiguous, _ = _pad_inventory(tree, numbered_only=True, export_marks=True)
     if ambiguous or not 0 < len(pads) <= 2048:
         raise ValueError(UNAVAILABLE)
@@ -1326,6 +1337,11 @@ def saved_export_pads(raw, root, index):
                 matched.add(name)
                 continue
             ref, pin = unresolved[0]
+            # Equal endpoint names cannot establish assignment to this project.
+            owners = index.get('project_issues', {})
+            if all(r in owners and not owners[r] for r, _ in unresolved):
+                notes[name] = ['Same numbered pads. Project name missing on the sheet. Verify the link in KiCad.']
+                continue
             if len(unresolved) > 1:
                 notes[name] = [f'{len(unresolved)} PCB links unconfirmed. Check symbol units and packages.']
                 continue

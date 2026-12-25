@@ -1080,7 +1080,7 @@ def filter_insight(focus, parts, physical, libraries, values, *, drawn_roles=Non
     return '\n\n'.join(sections)
 
 
-def drawn_connection_notes(root, groups):
+def drawn_connection_notes(root, groups, *, exported=None):
     """Explain drawn branches. A named solder bridge is not proof of continuity."""
     libraries = {sx.unquote(row[1]): row for row in sx.children(sx.one(root,'lib_symbols'),'symbol')}
     ends, parts, resistors, links, notes = {}, defaultdict(dict), {}, set(), defaultdict(list)
@@ -1103,6 +1103,10 @@ def drawn_connection_notes(root, groups):
                 or any(sx.one(pin,'alternate') for pin in sx.children(symbol,'pin'))):
             continue
         key = fields._single(symbol,'lib_id')
+        if exported is not None and (exported.get(ref) != (key.split(':')[-1], props['Value'])
+                or set(parts[ref]) != {sx.unquote(p[1]) for p in sx.children(symbol,'pin')}
+                or sx.one(symbol,'variant') or key not in libraries):
+            continue
         lib = libraries[key]
         if (len(parts[ref]) != len(sx.children(symbol,'pin')) or
                 any(ends[ref,p].kind != 'passive' for p in parts[ref])):
@@ -1126,6 +1130,30 @@ def drawn_connection_notes(root, groups):
                 and base.get('Reference') == 'R' and base.get('Description') == 'Resistor'
                 and base.get('Value') in ('R',value) and _ohms(value)):
             resistors[ref] = value
+
+    if exported is not None:
+        # Native net names have no drawing prefixes and cannot prove
+        # that a node is a supply. Report endpoints, never jumper state.
+        def sides(ref, pin):
+            return ', '.join(f'{ref}.{p} on {label}' for p,label in sorted(parts[ref].items()) if p != pin)
+
+        for title, contacts in groups.items():
+            if len(contacts) > 8:
+                continue
+            for c in contacts:
+                if c.ref in links:
+                    notes[title].append(f'Check the solder link at {c.ref}.{c.pin}. Other pads · {sides(c.ref,c.pin)}.')
+                elif c.ref in resistors:
+                    far = '1' if c.pin == '2' else '2'
+                    other = parts[c.ref][far]
+                    start = f'{c.ref} (marked {resistors[c.ref]})'
+                    jumper = next((j for j in groups[other] if j.ref in links), None)
+                    if jumper and len(groups[other]) == 2:
+                        notes[title].append(f'{start} runs to {jumper.ref}.{jumper.pin}. '
+                                            f'Check its solder links · {sides(jumper.ref,jumper.pin)}.')
+                    elif any(peer.ref in links for peer in contacts):
+                        notes[title].append(f'{start} goes to {other}.')
+        return notes, checks
 
     def rail_end(ref, pin):
         return [f'{ref}.{p} on {title[6:]}' for p,title in parts[ref].items()

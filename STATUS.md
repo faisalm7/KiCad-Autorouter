@@ -1,5 +1,7 @@
 # Current state
 
+[SparkFun Qwiic DAC](evidence/native-dac-links-001.json) read 43 numbered pins and 14 nets, including four no-connect contacts. Independent pin and pad names agree. All 14 project links withheld. Worker only.
+
 [Conflicting pin types](evidence/native-pin-roles-001.json) now identify the placed symbol unit, the differing definition and KiCad’s exported role. Searching IC1.3 isolates one of 200 GND pins with warnings intact. Checked on the worker and offscreen Cocoa. All 20 unresolved pad groups remain open.
 
 [Hub pad review](evidence/native-hub-pad-review-001.json) confirmed both USB1 assignments and 163 more groups. Twenty groups with unresolved symbol units and three extra pad numbers remain visible. Worker and offscreen Cocoa only.

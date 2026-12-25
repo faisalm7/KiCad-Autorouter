@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Trace a solder jumper · saved drawing worker
+
+Search ADDR, SDA or SCL on the [SparkFun DAC](../evidence/native-dac-links-001.json). Read the resistor marking and the jumper’s other terminals. Confirm actual solder state separately. The netlist view distinguishes a no-connect pin type from an explicit mark and compares saved KiCad 9 pad codes and names. Missing project ownership blocks confirmation even when the names agree.
+
 ## Check a pin type before trusting electrical analysis
 
 In Map sheet signals, search for a reference or a terminal like IC1.3. Large nets narrow to matching pins and retain group cautions. Clear the search for the complete net. [Twelve disagreements](../evidence/native-pin-roles-001.json) checked against embedded units and a native export on one saved flat sheet. Ambiguous symbol instances may yield no comparison. Confirm the exact fitted part before changing the symbol. Desktop verification pending.

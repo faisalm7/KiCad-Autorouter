@@ -1,0 +1,31 @@
+{
+  "facts": {
+    "blank_unassigned_pads": 8,
+    "board": "Saved PCB \u00b7 0/14 net assignments confirmed. 14 to review.",
+    "independent_export": "f6a78f081394e137c430bbe9eac7c68a44d2f7fad96d54d06fd840502cc2616e",
+    "input": {
+      "files": {
+        "MCP4725_Breakout_Qwiic.kicad_pcb": "88c38f8ddd9c53e77a74655c5aa56d044e742e0f4be0c4f86291fd22788e7532",
+        "MCP4725_Breakout_Qwiic.kicad_pro": "3f00089f597e01fbfb0dc6a5360ef57cd3eaf14f9f1b22f98dd86e9751243dfc",
+        "MCP4725_Breakout_Qwiic.kicad_sch": "253681055c8029b91eb2cc0b9872f011d5d9e549631dcce85029f4eac3dca67f",
+        "README.md": "ce359b9b5867b689f1ee2ee9726530c3413d100c03b7299ed2dd40d116a4389f"
+      },
+      "repo": "sparkfun/SparkFun_Qwiic_DAC_MCP4725",
+      "revision": "c30a43e73336937f9e71cb3a0a6a7e099a615832"
+    },
+    "numbered_pads": 43,
+    "pad_readback": "1d01be55a71decb79abadb1795cf863bf2ba0e86fe52c21687419151a98c71d3",
+    "pcb_footprints": 49,
+    "summary": "Some symbol project names are missing. KiCad netlist \u00b7 43 pins on 14 nets \u00b7 0 single-pin nets to review \u00b7 0 marked no-connect \u00b7 4 no-connect by pin type.",
+    "worker_s": 0.6124889159982558
+  },
+  "investigation": "Initial drawing reader refused the connector pins. Choose the checked netlist before tracing when a library defines no-connect pins. The first export treated four such pins as unexplained singletons. The first pad reader refused version 9. Now validate explicit numeric codes and names for saved netlist inspection. A hub regression initially rejected the new no-connect mark suffix. With that exact wording accounted for all rows, counts, and PCB summary agree.",
+  "limitation": "Zero verified project assignments. Every group includes a symbol missing the project name. Neither raw endpoint agreement nor a solder jumper symbol establishes physical continuity, switched state, ERC, address or suitability. No editor or operator measurement.",
+  "method": "Bundled worker Python with controlled startup and state, actual signed native exporter. Separate stock netlist plus KiCad 10.0.8 PCB library load in an isolated workspace. Each numbered pad and corresponding output confirmed by reference, pin and net name only.",
+  "results": [
+    "J1.1 and U2.1 share VOUT. U2.3 on 3.3V.",
+    "U2.6 shares ADDR with R1.1 and JP2.2. R1 marked 10k to 3.3V, JP2.1 on GND.",
+    "SDA through R4 to JP1.3, SCL through R5 to JP1.1. Both marked 4.7k, JP1.2 on 3.3V. Check physical bridges."
+  ],
+  "scope": "First Copperpath study of SparkFun BOB-31206. Saved flat drawing only. Source files unchanged. No AI, application, cost or board upload."
+}
