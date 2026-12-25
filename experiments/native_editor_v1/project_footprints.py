@@ -85,6 +85,16 @@ def _unique_spelling(names):
             raise _Refusal('Project library names and paths require unambiguous spelling.')
 
 
+def _fields(lib):
+    fields = {}
+    for item in lib[1:]:
+        if (not isinstance(item, list) or not item or not isinstance(item[0], str)
+                or item[0] not in {'name','type','uri','options','descr'} or item[0] in fields):
+            raise _Refusal('The project library table has an unsupported or repeated setting.')
+        fields[item[0]] = _atom(item)
+    return fields
+
+
 def _libs(raw):
     table = _tree(raw, 'fp_lib_table', TABLE_LIMIT)
     libs = sexpr.children(table, 'lib')
@@ -93,12 +103,7 @@ def _libs(raw):
         raise _Refusal('This fabrication review supports a native version 7 project footprint table.')
     result = {}
     for lib in libs:
-        fields = {}
-        for item in lib[1:]:
-            if (not isinstance(item, list) or not item or not isinstance(item[0], str)
-                    or item[0] not in {'name','type','uri','options','descr'} or item[0] in fields):
-                raise _Refusal('The project footprint table has an unsupported or repeated setting.')
-            fields[item[0]] = _atom(item)
+        fields = _fields(lib)
         name = fields.get('name', '')
         if (not _safe(name) or len(name) > 72 or name in result or fields.get('type') != 'KiCad'
                 or fields.get('options', '')):
@@ -126,10 +131,10 @@ def _property(node, key):
     return values[0] if values else ''
 
 
-def _requests(board, sheet, libs, *, net_reading=False):
+def _requests(board, sheet, libs, *, net_reading=False, inventory=None):
     # A local net reading consults only placed pads and links to the saved
     # root. Do not resolve symbol assignments or follow any child filenames.
-    if net_reading:
+    if net_reading or inventory is not None:
         from .installed_worker import NET_READING_BYTES
         pcb = _tree(board, 'kicad_pcb', NET_READING_BYTES)
         schematic = _tree(sheet, 'kicad_sch', NET_READING_BYTES)
@@ -146,6 +151,8 @@ def _requests(board, sheet, libs, *, net_reading=False):
         if not identifier:
             return
         nick, colon, part = identifier.partition(':')
+        if inventory is not None:
+            inventory[TABLE].add(nick if colon else '')
         if nick not in libs:
             if nick.casefold() in folded:
                 raise _Refusal('A footprint assignment differs in spelling from its project library nickname.')
@@ -168,6 +175,9 @@ def _requests(board, sheet, libs, *, net_reading=False):
         request(sexpr.unquote(fp[1]), ref or next(iter(legacy), ''))
     if not net_reading:
         for symbol in sexpr.children(schematic, 'symbol'):
+            if inventory is not None:
+                key = _atom(sexpr.one(symbol, 'lib_id', []))
+                inventory[project_symbols.TABLE].add(key.partition(':')[0] if ':' in key else '')
             request(_property(symbol, 'Footprint'), _property(symbol, 'Reference'))
     _unique_spelling(assigned.values())
     return assigned, references
@@ -377,6 +387,116 @@ def _read_tables(root):
     return tables
 
 
+def _collect(root, tables, libs, symbol_file, assigned, *, originals=None):
+    members = set(assigned.values())
+    if symbol_file:
+        members.add(symbol_file)
+    files = {**tables, **dict.fromkeys(sorted(members))}
+    pins(files)  # Check count and receipt budget before reading any member.
+    for directory in set(libs.values()):
+        try:
+            with _directory(root, directory):
+                pass
+        except FileNotFoundError:
+            pass  # An unreferenced library needs no bytes. Referenced paths are checked below.
+    remaining = TOTAL_LIMIT - sum(map(len, (originals or tables).values()))
+    for path in sorted(members):
+        files[path] = _read_member(root, path, min(FILE_LIMIT, remaining))
+        if files[path] is not None:
+            remaining -= len(files[path])
+    return files
+
+
+def _unchanged(root, tables, files):
+    for path in sorted(set(files) - set(_TABLES)):
+        raw = files[path]
+        if _read_member(root, path, len(raw) if raw is not None else FILE_LIMIT) != raw:
+            raise _Refusal('A project library member changed during capture.')
+    if _read_tables(root) != tables:
+        raise _Refusal('The project library tables changed during capture.')
+
+
+def _local_rows(tables):
+    """Inventory only. Never write the projection or pass it to KiCad or validation."""
+    local, external = {}, defaultdict(set)
+    for key, raw in tables.items():
+        fp = key == TABLE
+        table = _tree(raw, 'fp_lib_table' if fp else 'sym_lib_table', TABLE_LIMIT)
+        entries = sexpr.children(table, 'lib')
+        if (len(entries) > 64 or len(table) != 2 + len(entries)
+                or sexpr.children(table, 'version') != [['version', '7']]):
+            raise _Refusal(f'Check the version and entries in {key}. Only native version 7 tables are supported.')
+        keep, seen = [], set()
+        for entry in entries:
+            fields = _fields(entry)
+            name = fields.get('name', '')
+            if (not _safe(name) or len(name) > 72 or name.casefold() in seen
+                    or fields.get('type') != 'KiCad' or fields.get('options', '')):
+                raise _Refusal(f'Use unique native KiCad libraries without options in {key}.')
+            seen.add(name.casefold())
+            stock = ('${KICAD10_FOOTPRINT_DIR}/' + name + '.pretty' if fp else
+                     '${KICAD10_SYMBOL_DIR}/' + name + '.kicad_sym')
+            if fields.get('uri') == stock:
+                external[key].add(name)  # Recognise the declaration only. Never expand a variable.
+            else:
+                keep.append(entry)
+        if keep:
+            local[key] = sexpr.dump([table[0], ['version','7'], *keep]).encode()
+    return local, external
+
+
+def library_review(project_dir, board, sheet):
+    """Flat saved-file handoff advice. The result cannot stage an editor or approve outputs."""
+    try:
+        with _root(project_dir) as root:
+            tables = _read_tables(root)
+            local, external = _local_rows(tables)
+            libs = _libs(local[TABLE]) if TABLE in local else {}
+            member = _symbol_member(local)
+            _check_symbol_root(member, libs.values())
+            inventory = defaultdict(set)
+            assigned, refs = _requests(board, sheet, libs, inventory=inventory)
+            unknown = []
+            for key, label in ((TABLE, 'Footprint'), (project_symbols.TABLE, 'Symbol')):
+                known = set(libs) if key == TABLE else ({project_symbols._table(local[key])[0]} if member else set())
+                for name in sorted(inventory[key] - known - external[key]):
+                    if name and (not _safe(name) or len(name)>72):
+                        raise _Refusal('Check the spelling of the assigned library names in KiCad.')
+                    unknown.append(f'{label} · {name or "no nickname"}')
+            files = _collect(root, local, libs, member, assigned, originals=tables)
+            _check_footprint_members(assigned, refs, files, True)
+            missing, found = [], []
+            if member:
+                if files[member] is None:
+                    missing.append('Symbol library · ' + member)
+                else:
+                    matches = project_symbols.inspection_assignments(sheet, local[project_symbols.TABLE], files[member])
+                    found.append(f'{member} · {len(matches)} local symbol IDs checked against the sheet')
+            for identifier, path in sorted(assigned.items()):
+                names = ', '.join(sorted(refs[identifier])) or 'Check reference in KiCad'
+                target = missing if files[path] is None else found
+                target.append(f'{names} · {path}')
+            _unchanged(root, tables, files)
+    except OSError as error:
+        raise _Refusal('Reopen the project with readable, unlinked local library paths.') from error
+    groups = []
+    if missing:
+        groups.append(dict(title=f'Missing local files · {len(missing)}', joined=False,
+                           note='Restore these paths from the project source, then check again.', rows=missing))
+    if unknown:
+        groups.append(dict(title='No project table entry', joined=False,
+                           note='Check these names in KiCad’s global library tables on the receiving computer.', rows=unknown))
+    if found:
+        groups.append(dict(title='Local sources found', joined=False,
+                           note='Include these files with the design and tables.', rows=found))
+    groups.append(dict(title='Before sharing', joined=False,
+                       note='No project library tables found.' if not tables else 'Include ' + ' and '.join(sorted(tables)) + '.',
+                       rows=[f'{sum(map(len, external.values()))} KiCad 10 paths declared. No global libraries checked.',
+                             'Include any .kicad_dru rule file. Only assigned local footprints and the registered symbol file were inventoried.',
+                             'Footprint names only. Geometry, custom rules, models and fabrication are unchecked.']))
+    return groups
+
+
 def capture(project_dir, board_bytes=None, sheet_bytes=None, *, allow_missing=False, net_reading=False):
     """Read registered library inputs. allow_missing defers symbol semantics to the editor's Outputs review."""
     if net_reading and allow_missing:
@@ -392,33 +512,13 @@ def capture(project_dir, board_bytes=None, sheet_bytes=None, *, allow_missing=Fa
             symbol_file = _symbol_member(tables)
             _check_symbol_root(symbol_file, libs.values())
             assigned, refs = _requests(board_bytes, sheet_bytes, libs, net_reading=net_reading)
-            members = set(assigned.values())
-            if symbol_file:
-                members.add(symbol_file)
-            files = {**tables, **dict.fromkeys(sorted(members))}
-            pins(files)  # Check count and receipt budget before reading any member.
-            for directory in set(libs.values()):
-                try:
-                    with _directory(root, directory):
-                        pass
-                except FileNotFoundError:
-                    pass  # An unreferenced library needs no bytes. Referenced paths are checked below.
-            remaining = TOTAL_LIMIT - sum(map(len, tables.values()))
-            for path in sorted(members):
-                files[path] = _read_member(root, path, min(FILE_LIMIT, remaining))
-                if files[path] is not None:
-                    remaining -= len(files[path])
+            files = _collect(root, tables, libs, symbol_file, assigned)
             _check_footprint_members(assigned, refs, files, allow_missing)
             if net_reading and symbol_file:
                 _tree(files[symbol_file], 'kicad_symbol_lib', FILE_LIMIT)
             elif symbol_file and not allow_missing:
                 project_symbols.verify(sheet_bytes, tables[project_symbols.TABLE], files[symbol_file])
-            for path in sorted(members):
-                raw = files[path]
-                if _read_member(root, path, len(raw) if raw is not None else FILE_LIMIT) != raw:
-                    raise _Refusal('A project library member changed during capture.')
-            if _read_tables(root) != tables:
-                raise _Refusal('The project library tables changed during capture.')
+            _unchanged(root, tables, files)
             return files
     except OSError as error:
         raise _Refusal('The project library tables and their members require readable, unlinked local paths.') from error

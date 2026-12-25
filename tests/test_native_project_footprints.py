@@ -66,6 +66,44 @@ class ProjectFootprints(unittest.TestCase):
     def capture(self, **kwargs):
         return fp.capture(self.source, BOARD, SHEET, **kwargs)
 
+    def test_handoff_inventory_never_stages_stock_paths_or_authorizes_outputs(self):
+        data = sheet(('J1','Local:Header'), ('J2','Local:Second'), ('J3','Private:Spare'))
+        data = data.replace(b'(symbol ', b'(symbol (lib_id "Device:R") ')
+        stock = lib('Stock','${KICAD10_FOOTPRINT_DIR}/Stock.pretty')
+        (self.source/fp.TABLE).write_bytes(table(stock, lib()))
+        (self.source/SECOND).unlink()
+        groups = fp.library_review(self.source, BOARD, data)
+        self.assertIn('J2 · ' + SECOND, groups[0]['rows'])
+        self.assertIn('Footprint · Private', groups[1]['rows'])
+        self.assertIn('Symbol · Device', groups[1]['rows'])
+        self.assertNotIn('Footprint · Stock', str(groups))
+        self.assertIn('J1 · ' + MEMBER, str(groups))
+        self.assertIn('1 KiCad 10 paths declared', str(groups))
+        with self.assertRaises(ValueError):
+            self.capture(allow_missing=True)
+        (self.source/SECOND).symlink_to(self.source/MEMBER)
+        with self.assertRaises(ValueError):
+            fp.library_review(self.source, BOARD, data)
+        for entry in (stock.replace('Stock.pretty','Other.pretty'), lib('local'), lib(uri='/tmp/kit.pretty')):
+            (self.source/fp.TABLE).write_bytes(table(stock,entry))
+            with self.assertRaises(ValueError):
+                fp.library_review(self.source, BOARD, data)
+
+    def test_handoff_registration_and_cached_symbol_rechecked(self):
+        raw, library = symbol_fixture()
+        external = lib('Device','${KICAD10_SYMBOL_DIR}/Device.kicad_sym')
+        (self.source/SYMBOL_TABLE).write_bytes(library[SYMBOL_TABLE][:-1]+external.encode()+b')')
+        check = lambda: fp.library_review(self.source, BOARD, raw)
+        self.assertIn('Symbol library · ' + SYMBOL_PATH, str(check()))
+        (self.source/SYMBOL_PATH).write_bytes(library[SYMBOL_PATH])
+        self.assertIn('local symbol IDs checked', str(check()))
+        with patch.object(fp, '_read_tables', side_effect=[{SYMBOL_TABLE:library[SYMBOL_TABLE]}, {}]):
+            with self.assertRaisesRegex(ValueError, 'changed'):
+                check()
+        (self.source/SYMBOL_PATH).write_bytes(library[SYMBOL_PATH].replace(b'Conn_01x02',b'Other'))
+        with self.assertRaises(ValueError):
+            check()
+
     def test_net_reader_limits_assignments_to_board_and_requires_actual_members(self):
         board_bytes = BOARD + b' ' * fp.FILE_LIMIT
         hierarchical = SHEET[:-1] + b'(sheet (property "Sheetfile" "not-resolved.kicad_sch")))'

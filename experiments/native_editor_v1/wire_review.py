@@ -1368,6 +1368,9 @@ def _saved_question(text):
     """One local lookup, no edit verb or fuzzy choice between two package pins."""
     if type(text) is str and 0 < len(text) <= 140 and text.replace('Ω','').isascii() and text.isprintable():
         query = ' '.join(text.upper().split()).removesuffix('?')
+        if query in ('CHECK LIBRARIES', 'CHECK PROJECT LIBRARIES', 'WHICH LOCAL LIBRARY FILES ARE MISSING',
+                     'ARE ANY PROJECT LIBRARIES MISSING'):
+            return 'libraries'
         if query in ('CHECK PARTS BEFORE ORDERING', 'CHECK ORDER FIELDS', 'COMPARE BOM FIELDS'):
             return 'orders'
         ref = r'([A-Z]{1,6}[0-9]{1,6})'
@@ -2069,7 +2072,12 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                                           tap_review=taps if result.get('flat') else None)
 
     current()
-    if exported:
+    if part and question == 'libraries':
+        from . import project_footprints
+        if not result.get('flat') or board_evidence is None:
+            raise ValueError('Check libraries needs one saved sheet and a readable matching PCB. Close the project in KiCad.')
+        groups = project_footprints.library_review(project.parent, board_evidence, raw)
+    elif exported:
         (staged, report, erc), = exported
         if not result.get('flat') or (erc is not None) != electrical:
             raise ValueError('Reopen the saved map to refresh the report.')
@@ -2092,6 +2100,8 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
             result['erc_review'] = True
         elif question[0] == 'gain':
             result['gain_inputs'] = ['.'.join(key) for key in question[1:4]] + [f'{n:.4f}'.rstrip('0').rstrip('.') for n in question[4:]]
+        elif question == 'libraries':
+            result['library_review'] = True
         elif question == 'orders':
             result['order_review'] = True
         elif question[0] == 'supply':

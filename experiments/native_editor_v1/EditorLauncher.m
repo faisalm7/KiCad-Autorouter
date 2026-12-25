@@ -400,7 +400,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
             @"No matching root ports. Choose Find part or pin to look across the saved sheets.\n\n"
              "Try U2, “What powers U2?”, “What drives U2.3?” or “Is U2.3 connected to R1.2?”" :
             self.questionButton ? (checkRules ? @"Check electrical rules on this saved sheet." :
-            @"Choose Ask about this sheet to check the saved connections in KiCad. No AI or design changes.\n\nTry “What powers U2?”, “Check crystal Y1”, “What sets the voltage on U2?” or “Are U2.7 and R8.1 connected?”") :
+            @"Choose Ask about this sheet to check the saved connections in KiCad. No AI or design changes.\n\nTry “Check libraries”, “What powers U2?”, “Check crystal Y1”, “What sets the voltage on U2?” or “Are U2.7 and R8.1 connected?”") :
             @"No matches. Try a shorter name or a component reference." attributes:detail]];
     [self.sheetText.textStorage setAttributedString:result];
     [self.sheetText scrollRangeToVisible:NSMakeRange(0,0)];
@@ -611,6 +611,8 @@ static BOOL IsRegularDesignFile(NSURL *url)
         BOOL erc = [detail[@"erc_review"] isEqual:@YES];
         map.informativeText = erc ?
             @"Saved sheets · bundled libraries. ERC groups can differ from symbol locations. See KiCad’s Electrical Rules Checker for all findings and project libraries." :
+            [detail[@"library_review"] isEqual:@YES] ?
+            @"Project library files · saved board and schematic. Your files are unchanged. Check again after changes." :
             [detail[@"order_review"] isEqual:@YES] ?
             @"Repeated LCSC or manufacturer and part codes on saved sheets. Verify the BOM and datasheets before ordering. No online lookup." :
             [detail[@"supply_review"] isEqual:@YES] ?
@@ -643,7 +645,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
                                    detail[@"question"], map.informativeText];
         NSView *body = [[NSView alloc] initWithFrame:NSMakeRect(0,0,480,320)];
         NSSearchField *search = [[NSSearchField alloc] initWithFrame:NSMakeRect(0,292,480,26)];
-        search.placeholderString = flat ? @"Find a signal or ask “What powers U2?”" : @"Find U2.3, ask “What powers U2?” or type “Check ERC”";
+        search.placeholderString = flat ? @"Find a signal, ask “What powers U2?” or “Check libraries”" : @"Find U2.3, ask “What powers U2?” or type “Check ERC”";
         search.sendsSearchStringImmediately = YES;
         search.target = self;
         search.action = @selector(filterSheetMap:);

@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Local library handoff](evidence/native-library-readiness-001.json) · identify missing assigned sources without resolving global paths. Reject changed, linked or ambiguous members. Preserve existing production and editor admission requirements. Verify the installed question before claiming availability.
+
 [Drawing and hierarchy walkthrough](evidence/native-drawing-installed-001.json) · Require a complete, unique unit and pin mapping for the requested endpoint. Keep ambiguous neighbours marked unresolved. No whole-package editing or board authority follows from this check.
 
 [Drawing before footprints](evidence/native-drawing-before-packages-001.json) · check both pin roles, literal numbers and the complete embedded, placed and exported pin inventory before explaining a drawing without footprints. Show a single verified part or a chain up to six parts. Preserve separate net identities and withhold a path at a tapped intermediate node. Never infer a physical match.

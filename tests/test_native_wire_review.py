@@ -134,6 +134,8 @@ class RootSignals(unittest.TestCase):
 
     def test_cross_sheet_question_is_one_exact_read_only_request(self):
         ask = review._saved_question
+        for text in ('Check libraries', 'Which local library files are missing?', 'Are any project libraries missing?'):
+            self.assertEqual(ask(text), 'libraries')
         for text in ('Check parts before ordering', 'Compare BOM fields', 'check order fields'):
             self.assertEqual(ask(text), 'orders')
         self.assertEqual(ask('Show IC7'), (('IC7',None),))
@@ -147,7 +149,7 @@ class RootSignals(unittest.TestCase):
         self.assertEqual(ask('What powers U12?'), ('supply','U12',None))
         self.assertEqual(ask('What drives ic7 pin A1?'), ('supply','IC7','A1'))
         for text in ('Set IC9 to 5V', 'What sets the voltage on U1 if R7 is absent?', 'Change what powers U1', 'What powers U1 and U2?', 'Show power inputs on J3.2',
-                     'Check parts before ordering and buy them', 'Do not compare BOM fields',
+                     'Check parts before ordering and buy them', 'Do not compare BOM fields', 'Copy project libraries', 'Do not check libraries',
                      'Connect J3.4 to U1.3','What connects to R1 and remove R3?',
                      'Do not show R3','Is R1.1 connected to R1.1?', 'Show R1\n','U2.3 or R1.4',None):
             with self.assertRaises(ValueError):

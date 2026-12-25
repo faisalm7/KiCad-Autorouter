@@ -1,0 +1,80 @@
+{
+  "complete": [
+    {
+      "joined": false,
+      "note": "Include these files with the design and tables.",
+      "rows": [
+        "usbc_pd_smart_psu.kicad_sym \u00b7 2 local symbol IDs checked against the sheet",
+        "U4 \u00b7 usbc_pd_smart_psu.pretty/ESP32-C3-WROOM-02_D0.3.kicad_mod",
+        "FID1, FID2, FID3 \u00b7 usbc_pd_smart_psu.pretty/Fiducial_1mm_Mask2mm.kicad_mod",
+        "U2 \u00b7 usbc_pd_smart_psu.pretty/MSOP-10-1EP_3x3mm_P0.5mm_EP1.68x1.88mm_ThermalVias_D0.3.kicad_mod",
+        "U3 \u00b7 usbc_pd_smart_psu.pretty/MSOP-10_3x3mm_P0.5mm_JLC.kicad_mod",
+        "J2 \u00b7 usbc_pd_smart_psu.pretty/PinSocket_1x04_P2.54mm_Vertical_OLED.kicad_mod",
+        "J1 \u00b7 usbc_pd_smart_psu.pretty/USB_C_Receptacle_HRO_TYPE-C-31-M-12_S1.kicad_mod"
+      ],
+      "title": "Local sources found"
+    },
+    {
+      "joined": false,
+      "note": "Include fp-lib-table and sym-lib-table.",
+      "rows": [
+        "27 KiCad 10 paths declared. No global libraries checked.",
+        "Include any .kicad_dru rule file. Only assigned local footprints and the registered symbol file were inventoried.",
+        "Footprint names only. Geometry, custom rules, models and fabrication are unchecked."
+      ],
+      "title": "Before sharing"
+    }
+  ],
+  "coverage": "Previously studied Smart PSU. Incomplete local intake compared to the same upstream revision with the six library members. The upstream project includes these files.",
+  "extra": {
+    "usbc_pd_smart_psu.pretty/ESP32-C3-WROOM-02_D0.3.kicad_mod": "6d49c1c6e0ed2d2a58c51e826d74171a9b3ba725dba63b00bfcafc820a18ba46",
+    "usbc_pd_smart_psu.pretty/Fiducial_1mm_Mask2mm.kicad_mod": "dd918af74258a44c4989dee418e59b8491ba3f1ccb25dae4c99608e71e76e12d",
+    "usbc_pd_smart_psu.pretty/MSOP-10-1EP_3x3mm_P0.5mm_EP1.68x1.88mm_ThermalVias_D0.3.kicad_mod": "f7de8bc1bf7485aa11dda1f27f157bbd1b689976e95033c352658a8b7224fb06",
+    "usbc_pd_smart_psu.pretty/MSOP-10_3x3mm_P0.5mm_JLC.kicad_mod": "a0897736f41af0a567fdd3e983f7afa98d4d1235dd876ebf5c4d1c21d1a279eb",
+    "usbc_pd_smart_psu.pretty/PinSocket_1x04_P2.54mm_Vertical_OLED.kicad_mod": "39f51b1d07c73b451fd241003fd517bebbe3cba612bd4b4dac17bebe9c27874c",
+    "usbc_pd_smart_psu.pretty/USB_C_Receptacle_HRO_TYPE-C-31-M-12_S1.kicad_mod": "49ca565c90e29ed90af882faf043af51f95596665a26e9afa8d5fa9449e12acb"
+  },
+  "license": "CERN-OHL-S-2.0",
+  "limits": "Read-only inventory. Closed flat schematic and board, exact KiCad 10 stock path declarations and local version 7 tables. No expansion of stock URIs. No permission to open project libraries in edit mode. Does not resolve D5 ordering warning, validate pads or evaluate custom rules.",
+  "missing": [
+    {
+      "joined": false,
+      "note": "Restore these paths from the project source, then check again.",
+      "rows": [
+        "U4 \u00b7 usbc_pd_smart_psu.pretty/ESP32-C3-WROOM-02_D0.3.kicad_mod",
+        "FID1, FID2, FID3 \u00b7 usbc_pd_smart_psu.pretty/Fiducial_1mm_Mask2mm.kicad_mod",
+        "U2 \u00b7 usbc_pd_smart_psu.pretty/MSOP-10-1EP_3x3mm_P0.5mm_EP1.68x1.88mm_ThermalVias_D0.3.kicad_mod",
+        "U3 \u00b7 usbc_pd_smart_psu.pretty/MSOP-10_3x3mm_P0.5mm_JLC.kicad_mod",
+        "J2 \u00b7 usbc_pd_smart_psu.pretty/PinSocket_1x04_P2.54mm_Vertical_OLED.kicad_mod",
+        "J1 \u00b7 usbc_pd_smart_psu.pretty/USB_C_Receptacle_HRO_TYPE-C-31-M-12_S1.kicad_mod"
+      ],
+      "title": "Missing local files \u00b7 6"
+    },
+    {
+      "joined": false,
+      "note": "Include these files with the design and tables.",
+      "rows": [
+        "usbc_pd_smart_psu.kicad_sym \u00b7 2 local symbol IDs checked against the sheet"
+      ],
+      "title": "Local sources found"
+    },
+    {
+      "joined": false,
+      "note": "Include fp-lib-table and sym-lib-table.",
+      "rows": [
+        "27 KiCad 10 paths declared. No global libraries checked.",
+        "Include any .kicad_dru rule file. Only assigned local footprints and the registered symbol file were inventoried.",
+        "Footprint names only. Geometry, custom rules, models and fabrication are unchecked."
+      ],
+      "title": "Before sharing"
+    }
+  ],
+  "mode": "Development worker via controlled entry, installed Python and actual KiCad export. Startup check substituted. No live model. Installed UI pending.",
+  "project": "deenqtt/usbc-pd-smart-psu",
+  "query": "Which local library files are missing?",
+  "revision": "e84bf5858e8b63d67b22b91e788fdaebde074c61",
+  "seconds": [
+    2.0230700000101933,
+    1.6028928750019986
+  ]
+}
