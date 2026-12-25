@@ -120,9 +120,16 @@ inline std::string PcbCommandName( std::string aRequest )
     return aRequest;
 }
 
+inline constexpr char PCB_AUTO_ROUTE_BACK[] = "Auto-route selected net on B.Cu";
+
+inline bool SelectedAutoRoute( const std::string& request )
+{
+    return request == PCB_AUTO_ROUTE_SELECTED || request == PCB_AUTO_ROUTE_BACK;
+}
+
 inline bool IsPcbAutoRouteRequest( const std::string& request )
 {
-    return request == PCB_AUTO_ROUTE || request == PCB_AUTO_ROUTE_SELECTED;
+    return request == PCB_AUTO_ROUTE || SelectedAutoRoute( request );
 }
 
 inline bool IsPcbRouteRequest( const std::string& request )
@@ -365,7 +372,8 @@ struct ROUTE
             const auto dx = std::abs( std::int64_t( s.end[0] ) - s.start[0] );
             const auto dy = std::abs( std::int64_t( s.end[1] ) - s.start[1] );
             if( s.net.empty() || !padGroups.contains( s.net ) || s.uuid.size() != 36
-                || !ids.insert( s.uuid ).second || s.layer != "F.Cu" || s.width <= 0
+                || !ids.insert( s.uuid ).second || ( s.layer != "F.Cu" && s.layer != "B.Cu" )
+                || s.layer != segments.front().layer || s.width <= 0
                 || s.start == s.end || ( dx && dy && dx != dy ) )
                 return false;
             routed.insert( s.net );
@@ -483,7 +491,9 @@ public:
                                 && PadComparisonRequest( aNow.request ) == PAD_COMPARISON_REQUEST::OTHER
                                 && move->selection == aNow.selection && move->FitsRequest( aNow.request ) )
                               || ( route && routeRequest && route->combined == IsPcbAutoRouteRequest( aNow.request )
-                                   && route->selection == aNow.selection && route->IsAdditiveCopper() )
+                                   && route->selection == aNow.selection && route->IsAdditiveCopper()
+                                   && ( !route->combined || route->segments.front().layer
+                                           == ( aNow.request == PCB_AUTO_ROUTE_BACK ? "B.Cu" : "F.Cu" ) ) )
                               || ( circuit && indicatorRequest && circuit->selection == aNow.selection
                                    && circuit->IsCheckedCircuit() )
                               || ( transfer && footprintRequest && transfer->selection == aNow.selection

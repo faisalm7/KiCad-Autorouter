@@ -210,6 +210,26 @@ int main()
     assert( !review.ApproveEdit( automatic ) );
 
 #if defined( __APPLE__ )
+    auto backRoute = combined;
+    backRoute.segments.front().layer = "B.Cu";
+    ticket = review.Begin( automatic );
+    assert( !review.Receive( ticket, automatic, backRoute ) );
+    automatic.request = PCB_AUTO_ROUTE_BACK;
+    ticket = review.Begin( automatic );
+    assert( !review.Receive( ticket, automatic, combined ) );
+    auto mixed = backRoute;
+    mixed.segments.push_back( combined.segments.front() );
+    mixed.segments.back().uuid = "c5001dd2-f4d4-415d-bbba-9186df62afc1";
+    ticket = review.Begin( automatic );
+    assert( !review.Receive( ticket, automatic, mixed ) );
+    ticket = review.Begin( automatic );
+    assert( review.Receive( ticket, automatic, backRoute ) );
+    auto otherLayer = automatic;
+    otherLayer.request = PCB_AUTO_ROUTE_SELECTED;
+    assert( !review.ApproveEdit( otherLayer ) );
+    ticket = review.Begin( automatic );
+    assert( review.Receive( ticket, automatic, backRoute ) && review.ApproveEdit( automatic ) );
+
     REVISION layout = captured;
     layout.selection = "[]";
     layout.request = "Review footprints";

@@ -55,6 +55,44 @@ class CombinedRouteTest(unittest.TestCase):
     def geometry(self, ctx=None):
         return batch._geometry(self.board, self.project, self.ctx if ctx is None else ctx)
 
+    def test_back_net_requires_explicit_command_selected_pad_and_matching_result_layer(self):
+        back = batch.native_action.AUTO_ROUTE_BACK
+        ctx = dict(self.ctx, scope='selected_net', layer='B.Cu', nets=['A'], selection=[uid(1)])
+        def request(context, text):
+            record = dict(schema='copperpath.editor-request/1', context=context, request=text)
+            return batch._context({}, 'Board.kicad_pcb', self.raw, self.raw, record)
+        self.assertEqual(request(ctx, back), ctx)
+        self.assertEqual(batch.native_action.pcb_request_kind(back), batch.OPERATION)
+        self.assertNotIn(back, batch.native_action.AUTO_ROUTE_COMMANDS.values())
+        for change in (dict(scope='all_missing', nets=[]), dict(layer='F.Cu'), dict(layer='In1.Cu'),
+                       dict(allow_vias=True), dict(preserve_existing=False)):
+            with self.assertRaises(batch.REFUSE):
+                request(dict(ctx, **change), back)
+        with self.assertRaises(batch.REFUSE):
+            request(ctx, batch.COMMANDS['selected_net'])
+        self.add_through_vias(track_layer='F.Cu')
+        with self.assertRaisesRegex(batch.REFUSE, 'front-only'):
+            self.geometry(ctx)
+        for fp in sexpr.children(self.board,'footprint'):
+            item = sexpr.one(fp, 'pad')
+            if sexpr.one(item, 'net')[1] == '"A"':
+                item[2] = 'thru_hole'
+                item.append(['drill','0.3'])
+                sexpr.one(item,'layers')[1] = '"*.Cu"'
+        geo = self.geometry(ctx)
+        segments, joins, groups, _, _ = batch._solve(geo, ctx, lambda:True)
+        self.assertEqual(joins, [('A', uid(1),uid(2))])
+        self.assertEqual(groups['B'], ctx['pad_groups']['B'])
+        self.assertTrue(all(s['net']=='A' and s['layer']=='B.Cu' for s in segments))
+        raw = sexpr.dump(self.board).encode()
+        result = batch.route.pcb._tree(batch._candidate(raw, geo[0], segments, 'B.Cu'))
+        self.assertEqual(result[:-len(segments)], self.board)
+        with self.assertRaises(batch.REFUSE):
+            batch._candidate(raw, geo[0], [*segments, dict(segments[0], layer='F.Cu')], 'B.Cu')
+        sexpr.children(sexpr.children(self.board,'footprint')[0], 'pad')[0].append(['remove_unused_layers', 'yes'])
+        with self.assertRaisesRegex(batch.REFUSE, 'plated holes'):
+            self.geometry(ctx)
+
     def test_shorter_tree_preserves_groups_old_segments_and_every_pad_path(self):
         def pt(x, y):
             return x * 1_000_000, y * 1_000_000

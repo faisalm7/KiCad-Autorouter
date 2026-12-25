@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Route a through-hole net on the back · compiled and worker checked
+
+Show and activate B.Cu, select a plated through-hole pad and choose **Auto-route → Selected net on the back**. The existing checks require a verified layer stack, a single Default class, supported geometry and ordinary through-hole lands on every target pin. Existing copper stays protected. No new vias. Whole-board and conversational Auto-route remain on the front. [Independent two-side output check](../evidence/native-back-branches-001.json). Native interaction pending.
+
 ## Inspect saved copper without project libraries · compiled and worker checked
 
 Choose a design, select the .kicad_pro with both PCB and schematic, then **Inspect copper snapshot**. This opens a separate measurement copy of the saved board, project, root sheet and available local settings. The measurement reader omits project libraries. A separate local KiCad netlist check can use declared sheets here or in sch/ (up to 16 files, 512 KiB each and 4 MiB total). It compares the exact net name, component paths, footprints and pin numbers with the open board. Missing, ambiguous and moved pins need review. [Five-sheet check and limits](../evidence/native-signal-correspondence-001.json). Reopen to refresh. It cannot approve edits or generate manufacturing files.

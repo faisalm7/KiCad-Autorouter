@@ -1,0 +1,34 @@
+{
+  "choice": "One named net via an active B.Cu through-hole pad. Every pin must have back copper. Explicit chooser only. Default and model-generated commands still front only. No layer changes or added vias.",
+  "controls": "Explicit command, selected net, layer, active pad, mixed candidates, annular lands and stale approval. First C++ test compile named two local variables back. Corrected test passed. Both editor modules compiled.",
+  "declaration": "ca023b6a00d31c436b4ea2c9f25702da98aa9621f2b416c09ff4e6f2c00c61e9",
+  "delivery": {
+    "back": 10,
+    "bom": 3,
+    "drills": 6,
+    "front": 2,
+    "sha": "5bbc846364178128ff86be87b3520bcf729c093e29722f36b672a6aaf0a9f6af",
+    "summary": "9 Gerber layers \u00b7 6 drill hits \u00b7 3 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  },
+  "evidence": "Controlled selection, editor partition and clipboard capture. Actual shared worker, KiCad 10.0.8 detached checks and output review. Separate editable candidate. Independent edge walk, add-only source equality, both copper plots, outline segment count, drill locations and all BOM rows. No geometry correction by operator after setup.",
+  "inputs": "36 by 20 mm outline. J1 and J3 upright, J2 turned 180 degrees. Protected front trunk between the three second pins. Two open first-pin connections requested on back copper.",
+  "limits": "No interactive or elapsed user task claim. Native preview and transaction, Undo, Redo, operator approval and independent readback of an actual editor save pending. Two PCB and four ERC checks disabled. No electrical or fabrication approval.",
+  "model_calls": 0,
+  "schematic_and_pcb": {
+    "Branch.kicad_pcb": "a72e616647a9939f3547fe51662272bed265572b42e9edb964a46384b9980fbc",
+    "Branch.kicad_pro": "2b2090ca8b71806224ba88904a7fc44a52a4bed9ead54b59608dd0f3c5b5ee6e",
+    "Branch.kicad_sch": "a5abaadb00c75d8f42e49898c4fb27689a23b13d30cae015d27c8edf0749e2c8"
+  },
+  "scope": "Owned three-header bench exercise using pinned stock Connector_Generic symbols and vertical 1x02 headers. No load or external requirements supplied. No licensed-family gain.",
+  "seconds": {
+    "delivery/duration.json": 5.8665,
+    "placed/result.json": 7.5187,
+    "routing/duration.json": 6.5071
+  },
+  "verified": {
+    "board": "92613e99efba45104799a6f74289d4b46d09048a496565df72de785d040946a3",
+    "length_mm": 37.45705627484771,
+    "old": 2,
+    "segments": 10
+  }
+}

@@ -906,8 +906,12 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
     Require( frame.Prj().GetProjectFullName() == project.GetFullPath(),
              "Open the PCB with its matching saved KiCad project before Auto-route." );
     CheckRules( frame );
-    Require( board.GetEnabledLayers().test( F_Cu ), "Enable F.Cu in the original design to use this front-only operation." );
-    const bool selectedNet = request == PCB_AUTO_ROUTE_SELECTED;
+    const bool back = request == PCB_AUTO_ROUTE_BACK;
+    Require( board.GetEnabledLayers().test( F_Cu ), "This board needs an enabled front copper layer." );
+    if( back )
+        Require( frame.GetActiveLayer() == B_Cu && board.GetEnabledLayers().test( B_Cu )
+                 && board.IsLayerVisible( B_Cu ), "Activate and show B.Cu to preview a back route." );
+    const bool selectedNet = SelectedAutoRoute( request );
     Require( !selectedNet || selection.Size() == 1, "Select one pad or straight track on the net you want to route." );
     std::set<std::string> ids;
     std::vector<std::string> nets;
@@ -925,6 +929,15 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
                      && copper->GetNetCode() > 0 && copper->GetNet() && !copper->GetNetname().empty()
                      && board.FindNet( copper->GetNetCode() ) == copper->GetNet(),
                      "Select a pad or a straight track belonging to one named net." );
+            if( back )
+            {
+                Require( copper->Type() == PCB_PAD_T, "Select a plated through-hole pad on B.Cu." );
+                for( const auto* pad : board.GetPads() )
+                    if( pad->GetNet() == copper->GetNet() )
+                        Require( pad->GetAttribute() == PAD_ATTRIB::PTH && pad->IsOnLayer( B_Cu )
+                                 && pad->FlashLayer( B_Cu ) && pad->Padstack().Mode() == PADSTACK::MODE::NORMAL,
+                                 "Back routing needs a plated through-hole land at every pin on this net." );
+            }
             nets.push_back( copper->GetNetname().ToStdString( wxConvUTF8 ) );
         }
     }
@@ -960,7 +973,7 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
         { "operation", "pcb.route.auto" }, { "document", path }, { "instance", instance }, { "sheet", nullptr },
         { "revision_sha256", Sha256Hex( live ) }, { "saved_sha256", saved }, { "selection", ids },
         { "target_id", board.m_Uuid.AsStdString() }, { "scope", selectedNet ? "selected_net" : "all_missing" },
-        { "nets", nets }, { "layer", "F.Cu" }, { "allow_vias", false }, { "preserve_existing", true },
+        { "nets", nets }, { "layer", back ? "B.Cu" : "F.Cu" }, { "allow_vias", false }, { "preserve_existing", true },
         { "netclass", "Default" }, { "width_iu", cls->GetTrackWidth() },
         { "inherit_connected_width", settings.m_UseConnectedTrackWidth }, { "min_width_iu", settings.m_TrackMinWidth },
         { "clearance_iu", cls->GetClearance() }, { "min_clearance_iu", settings.m_MinClearance }, { "pad_groups", groups }
@@ -1256,7 +1269,8 @@ inline bool MatchesCombinedConnectivity( BOARD& before, BOARD& after, const nloh
     const auto sourceBytes = SerializePcb( before );
     const auto candidateBytes = SerializePcb( after );
     if( !route.IsCombinedCopper() || context.at( "operation" ) != "pcb.route.auto"
-        || context.at( "layer" ) != "F.Cu" || context.at( "allow_vias" ) != false
+        || context.at( "layer" ) != route.segments.front().layer || context.at( "allow_vias" ) != false
+        || ( route.segments.front().layer == "B.Cu" && context.at( "scope" ) != "selected_net" )
         || context.at( "preserve_existing" ) != true || context.at( "selection" ).dump() != route.selection
         || !before.BuildConnectivity() || !after.BuildConnectivity()
         || sourceBytes != SerializePcb( before ) || candidateBytes != SerializePcb( after ) )
@@ -1331,9 +1345,11 @@ inline bool VerifyRouteContacts( const CHECKED_PCB& checked, const ROUTE& route,
     }
     if( route.combined )
     {
-        const auto context = nlohmann::json::parse( checked.request ).at( "context" );
+        const auto request = nlohmann::json::parse( checked.request );
+        const auto& context = request.at( "context" );
+        const auto side = request.at( "request" ) == PCB_AUTO_ROUTE_BACK ? B_Cu : F_Cu;
         return MatchesCombinedConnectivity( *before, *after, context, route )
-               && ReplayAdditions( *before, *after, route, context, F_Cu );
+               && ReplayAdditions( *before, *after, route, context, side );
     }
     auto bounded = []( const BOARD& board, size_t max ){
         return board.Zones().empty() && board.Footprints().size() <= max
@@ -1421,7 +1437,8 @@ inline APPLY_RESULT ApplyPcbRoute( PCB_EDIT_FRAME& frame, const ROUTE& route,
         if( baseRequest != frozenRequest )
             return APPLY_RESULT::REFUSED;
         const auto& context = checkedRequest.at( "context" );
-        const auto layer = route.combined ? F_Cu : frame.GetActiveLayer();
+        const auto layer = route.combined ? ( captured.revision.request == PCB_AUTO_ROUTE_BACK ? B_Cu : F_Cu )
+                                          : frame.GetActiveLayer();
         if( route.combined )
         {
             if( !MatchesCombinedConnectivity( *before, *after, context, route, &combinedAfter ) )
