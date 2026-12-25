@@ -2104,12 +2104,13 @@ def board_step(facts, task):
                      command='Finish gaps on the selected net')
     if op == PLACEMENT:
         if work['footprint_mode'] == 'extend':
+            message = 'Check just the new parts on existing nets. Keep existing parts, edges and copper in place.'
             if 'after_scope' in task:
-                return reply('unsupported', 'Review the new parts first, then save and reopen a project copy before routing.')
-            return reply('proposed', 'Check just the new parts on existing nets. All existing positions and edges stay fixed.',
-                         params={k:v for k,v in task.items() if k == 'region_nm'}, command='Review footprints')
+                message += ' After applying the placement, preview the remaining connections for separate approval.'
+            return reply('proposed', message, command='Review footprints',
+                         params={k: v for k, v in task.items() if k in ('region_nm', 'after_scope')})
         if ('region_nm' in task or 'after_scope' in task) and work['footprint_mode'] != 'prepare':
-            return reply('unsupported', 'Auto-place adds newly reviewed footprints on an empty PCB. This populated board keeps its placements.')
+            return reply('unsupported', 'Choose a region only for new parts on a supported board. Existing placements stay fixed.')
         if work['footprint_mode'] == 'repair':
             return reply('proposed', 'Check the footprint links against the saved schematic. No parts or tracks will move.',
                          command='Review footprints')

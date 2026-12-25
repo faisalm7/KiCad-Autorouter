@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Extend an already wired layout · worker verified
+
+[Add a header without redrawing the board](../evidence/native-retain-layout-001.json). The same placement limits now include up to 256 straight tracks on a linked two-layer PCB. Existing copper on either face is protected. Vias and pours are outside this placement scope. A track without a matching schematic pad blocks addition.
+
+“Set the movement region to 37,26 to 47,39 mm then route the remaining connections” opens placement review first. After applying the placement, preview front copper on the current board. Check those new connections and approve copper separately. Undo or edits require a fresh check. The narrower selected-gap workflow keeps its own saved-state requirements. Installed interaction and recovery remain to be tested.
+
 ## Add parts to a linked layout · worker verified
 
 [Add a monitor header](../evidence/native-existing-addition-001.json) on nets already present. Existing parts stay fixed. Set a region for the new parts and check distances to existing pads. Up to eight additions, sixteen parts total, linked unrouted KiCad 10 boards with straight edges and supported rule areas. New nets, relinking and substitutions require separate review. Editor installation and transaction checks remain open.

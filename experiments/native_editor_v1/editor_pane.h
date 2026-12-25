@@ -293,7 +293,7 @@ public:
         if( !sheet && !netReader && !projectFootprints && aTransferApply )
         {
             auto* footprints = new wxButton( this, wxID_ANY, wxS( "Auto-place…" ), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
-            footprints->SetToolTip( wxS( "Place reviewed schematic footprints on an empty PCB, or check their links on an existing PCB" ) );
+            footprints->SetToolTip( wxS( "Place new schematic parts, keep existing parts fixed or check their symbol links" ) );
             header->Add( footprints, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 6 ) );
             footprints->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ if( m_move ) m_move->ReviewFootprints(); } );
         }

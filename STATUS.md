@@ -1,5 +1,7 @@
 # Current state
 
+[Retained wiring](evidence/native-retain-layout-001.json) verified through native workers. Placement and routing used the current capture without reopening. The two-face request was refused and recommended front routing. Front routing connected the two new terminals, keeping all 29 existing tracks. Both native modules compiled. The active IMU session remains open pending desktop access.
+
 [Existing-layout addition](evidence/native-existing-addition-001.json) passed worker review on a new revision of the owned header exercise. Added only J5, connected all ten gaps and independently checked manufacturing output. Two printing warnings remain. Both modules compiled. Installation, editor timing and Undo remain pending.
 
 [Resistor load check](evidence/native-traced-bias-001.json) verified on the four saved VME-WREN paths. A hypothetical 50 pF load met both example limits. At 100 pF the calculated rise was 402 ns against 300 ns. This does not specify the actual bus. Compiled chooser, source worker checks, no installed run.

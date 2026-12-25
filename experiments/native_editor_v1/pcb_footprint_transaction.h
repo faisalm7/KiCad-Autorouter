@@ -225,10 +225,19 @@ inline bool AllObjectsIndexed( const BOARD& board )
     return exact;
 }
 
-inline bool FirstLayoutObstacles( const BOARD& board )
+inline bool PlacementObstacles( const BOARD& board, bool extend )
 {
-    if( !board.Tracks().empty() || !PCB_ROUTE_DETAIL::TrackRuleAreas( board ) )
+    if( !PCB_ROUTE_DETAIL::TrackRuleAreas( board ) )
         return false;
+    if( !board.Tracks().empty() )
+    {
+        if( !extend || board.GetCopperLayerCount() != 2 || board.Tracks().size() > 256 )
+            return false;
+        for( const auto* item : board.Tracks() )
+            if( !item || item->Type() != PCB_TRACE_T || item->GetNetCode() <= 0
+                || ( item->GetLayer() != F_Cu && item->GetLayer() != B_Cu ) )
+                return false;
+    }
     for( const auto* zone : board.Zones() )
     {
         if( !zone->GetDoNotAllowPads() || !zone->GetDoNotAllowFootprints() )
@@ -242,18 +251,20 @@ inline void CheckScope( BOARD& board, BOARD& candidate, const DELTA& delta )
     Require( board.Footprints().size() <= 64 && board.Tracks().size() <= 512
              && AllObjectsIndexed( board ) && AllObjectsIndexed( candidate ),
              "The PCB exceeds the bounded footprint operation or its object index is inconsistent." );
+    const bool extend = !board.Footprints().empty() && std::any_of( delta.parts.begin(), delta.parts.end(),
+                              []( const PART& p ){ return p.kind == CHANGE::ADD; } );
     if( delta.outline || std::any_of( delta.parts.begin(), delta.parts.end(),
                                       []( const PART& p ){ return p.kind != CHANGE::ASSOCIATE; } ) )
     {
         // Stage never copies or edits a zone. Prove compares the entire replay
         // with the donor, including every original rule and contour.
-        Require( FirstLayoutObstacles( board ) && FirstLayoutObstacles( candidate )
-                 && board.Zones().size() == candidate.Zones().size(),
-                 "First layout needs an unrouted board. Only outer-layer keepouts for tracks, pads and footprints are supported." );
+        Require( PlacementObstacles( board, extend ) && PlacementObstacles( candidate, extend )
+                 && board.Zones().size() == candidate.Zones().size()
+                 && board.Tracks().size() == candidate.Tracks().size(),
+                 "Only additions to a linked two-layer layout can retain straight tracks. "
+                 "Keepouts must exclude tracks, pads and footprints." );
     }
 
-    const bool extend = !board.Footprints().empty() && std::any_of( delta.parts.begin(), delta.parts.end(),
-                              []( const PART& p ){ return p.kind == CHANGE::ADD; } );
     if( extend )
         Require( !delta.outline && delta.nets.empty() && delta.parts.size() <= 8
                  && board.Footprints().size() + delta.parts.size() <= 16

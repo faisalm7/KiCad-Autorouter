@@ -1,0 +1,178 @@
+{
+  "controls": "204 targeted controls and native summary checks passed, including ordinary and controlled interpretation without network. After skeptical review, added board-only track net refusal and ran the three affected controls and original case again at admission. Both modules compiled, installed walkthrough and native Undo outstanding.",
+  "direct": {
+    "blocked": {
+      "stale": "The project or open board changed. Read the current board again."
+    },
+    "placement_seconds": 7.292977791999874,
+    "procedure": "Saved board stays at eight parts during the route preview after adding J5. Current capture includes an unrelated new title and all nine parts.",
+    "route": {
+      "after": 0,
+      "before": 10,
+      "board": "1e749bd79b2ae81c6dd4826b8359f60fcbcb954a133be3c81146094e17622840",
+      "ignored": [
+        {
+          "description": "Track endpoint not centered on via",
+          "key": "track_not_centered_on_via"
+        },
+        {
+          "description": "Tuning profile track geometries",
+          "key": "tuning_profile_track_geometries"
+        }
+      ],
+      "length_mm": {
+        "/IN1": 4.0942135623730955,
+        "/IN2": 4.964264068711929,
+        "/IN3": 3.878743686707646,
+        "/IN4": 4.061837661840736,
+        "/OUT1": 24.318528137423854,
+        "/OUT2": 23.68279220613578,
+        "/OUT3": 25.068528137423854,
+        "/OUT4": 24.95426406871193
+      },
+      "nets": 8,
+      "pins": 18,
+      "seconds": 9.579040249998798,
+      "segments": 33
+    },
+    "source": "dce7bbc6d10eae2b3342993a0ef2d7ddbedd833edd3fa32a071551664d2ec617"
+  },
+  "limits": "Retained straight tracks only, two-layer layout, no added nets, vias, arcs, fills or moved existing parts. Keepouts must block tracks, pads and footprints. Front routing after placement needs a new reviewed proposal. Single-gap policy unchanged.",
+  "protected": {
+    "before": {
+      "error": "Adding parts needs an unrouted KiCad 10 board with a straight-edged outline. Keep existing copper. Use Update PCB from Schematic for this design.",
+      "seconds": 2.086077790998388
+    },
+    "correction": "One scope correction to standard front routing after explicit two-face refusal. No position, connection, trace, limit or rule changed. No GUI decision count measured.",
+    "fresh": {
+      "stale": "The project or open board changed. Read the current board again."
+    },
+    "front": {
+      "after": 0,
+      "before": 2,
+      "board": "4be37fb63df1930888bb2cd4f080b8c52b32487364f44c642ba741464bc5ea07",
+      "ignored": [
+        {
+          "description": "Track endpoint not centered on via",
+          "key": "track_not_centered_on_via"
+        },
+        {
+          "description": "Tuning profile track geometries",
+          "key": "tuning_profile_track_geometries"
+        }
+      ],
+      "kept": 29,
+      "length_mm": {
+        "/IN1": 4.0942135623730955,
+        "/IN2": 4.964264068711929,
+        "/IN3": 3.878743686707646,
+        "/IN4": 4.061837661840736,
+        "/OUT1": 43.19632034355964,
+        "/OUT2": 33.22252308678998,
+        "/OUT3": 25.068528137423854,
+        "/OUT4": 24.95426406871193
+      },
+      "nets": 8,
+      "pins": 18,
+      "seconds": 7.0779106250047334,
+      "segments": 11
+    },
+    "loaded": {
+      "protected": 29,
+      "sha": "9e608565c059052bba8ff29c1dffa79e3041084a69adf041150ac338066d18b7"
+    },
+    "mechanics": {
+      "clearance_nm": 300000,
+      "distances": [
+        {
+          "a": [
+            "J5",
+            "1"
+          ],
+          "b": [
+            "J3",
+            "1"
+          ],
+          "max_nm": 12000000
+        },
+        {
+          "a": [
+            "J5",
+            "2"
+          ],
+          "b": [
+            "J3",
+            "2"
+          ],
+          "max_nm": 12000000
+        }
+      ],
+      "fixed": {},
+      "movable": {
+        "J5": [
+          0,
+          90
+        ]
+      },
+      "outline_nm": [
+        20000000,
+        20000000,
+        54000000,
+        48000000
+      ],
+      "region_nm": [
+        37000000,
+        26000000,
+        47000000,
+        39000000
+      ]
+    },
+    "nearest_track_edge_mm": 2.055,
+    "nets": [
+      "/OUT1",
+      "/OUT2"
+    ],
+    "outputs": {
+      "back": 0,
+      "bom": 9,
+      "drills": 10,
+      "front": 40,
+      "sha": "3c1120cddb35bd97afd36ae1fd96a3ce309d61aa1cf95bb927c6ec1e32b515c8",
+      "summary": "9 Gerber layers \u00b7 10 drill hits \u00b7 9 BOM parts. 2 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+    },
+    "pose": {
+      "J5": {
+        "at_nm": [
+          38795000,
+          32000000
+        ],
+        "rotation_deg": 90
+      }
+    },
+    "question": "Add monitor header to already wired layout, then route only the new opens. Keep 29 original tracks and eight fixed footprints.",
+    "refused": {
+      "error": "No connection needs the back. Choose front routing for this board.",
+      "seconds": 5.0813145830034046
+    },
+    "registered": "0103bd55638cacaad5396a3cf3d1fb448c184bec17604547e223c2df1494c994",
+    "reviewed": "Saved versus reserialized tracks and edges compared as complete multisets. Rechecked 29 net assignments against stock schematic export. Verified graph, 40 plotted segments, 10 drill positions, four edges and nine BOM rows. Both J3 and J4 print warnings remain. No production approval.",
+    "seconds": {
+      "front": 7.0779106250047334,
+      "handoff": 0.5538947500026552,
+      "outputs": 6.38909437500115,
+      "placement": 7.44508583300194,
+      "refused": 5.0813145830034046
+    },
+    "sheet": "467df069c81f349f8d51b5fbc4eee73e9149ae4b182f8e69304c8fcf35500fba",
+    "sum_stage_seconds": 26.547300166013883,
+    "verified": {
+      "pad_distances_mm": [
+        11.599656244906571,
+        8.677201449776305
+      ],
+      "pins": 18,
+      "sha": "b89723fc7b270d7277603c6cb27616f6983fccc60d946af39469cda91d5efbfb"
+    }
+  },
+  "scope": "Exposed FanIn revisions. Controlled title edit, placement adoption and pad-group capture, real KiCad 10.0.8 reports on detached candidates. No live editor transaction, human review, model requests or timing of UI actions."
+}

@@ -55,8 +55,8 @@ class FirstLayoutAreas(unittest.TestCase):
         legacy = sexpr.parse('(model "${KICAD9_3DMODEL_DIR}/part.step")')
         with self.assertRaisesRegex(ValueError,'legacy 3D'):
             check(board+[legacy],parts)
-        for extra in (segment,['via'],['gr_arc'],['group']):
-            with self.assertRaisesRegex(ValueError,'unrouted'):
+        for extra in (['via'],['gr_arc'],['group']):
+            with self.assertRaisesRegex(ValueError,'without vias'):
                 check(board+[extra],parts)
         changed = deepcopy(parts)
         changed['R2']['pads']['1']['net']='NEW'
@@ -67,6 +67,45 @@ class FirstLayoutAreas(unittest.TestCase):
                              ('"SIG"','"OTHER"'),('(path "/aa")',''),('(end 45 32)','(end 46 32)')]:
             with self.subTest(change=after), self.assertRaises(ValueError):
                 check(sexpr.parse(saved.decode().replace(before,after)), parts)
+
+    def test_extension_keeps_complete_registered_track_records_on_both_faces(self):
+        board = sexpr.parse(BOARD)
+        board.extend([['version','20260206'],sexpr.parse(
+            '(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'),
+            sexpr.parse('(gr_rect(start 0 0)(end 45 32)(layer "Edge.Cuts")(fill no))')])
+        fp = sexpr.one(board,'footprint')
+        fp.extend([['at','12','15'],['path','"/aa"'],['layer','"F.Cu"']])
+        for i,pad in enumerate(sexpr.children(fp,'pad')):
+            pad.append(['at',str(i),'0'])
+        first = sexpr.one(board,'segment')
+        sexpr.one(first,'uuid')[1] = '"dda0000c-42fc-4682-a308-fab621ad16bf"'
+        back = sexpr.parse('(segment(start 3 4)(end 7 8)(width 0.25)(layer "B.Cu")(net "GND")'
+                           '(locked yes)(uuid "edf2e064-2bba-4df5-905b-84d8d51f28ea"))')
+        saved = sexpr.dump(board+[back])
+        live = board[:1]+[back]+board[1:]
+        def check(candidate):
+            transfer._addition_bounds(candidate)
+            return transfer._existing_positions(saved.encode(),candidate,{'R1':fp})
+        self.assertEqual(check(live)['R1']['2'],[13000000,15000000])
+        parts = {'R1':PART,'R2':dict(deepcopy(PART),path='/bb')}
+        rows, existing = transfer.census(live,parts)
+        transfer.admissible(rows,existing,board=live,parts=parts)
+        orphan = deepcopy(live)
+        sexpr.one(orphan[1],'net')[1] = '"OLD_NET"'
+        with self.assertRaisesRegex(ValueError,'no matching net'):
+            transfer.admissible(rows,existing,board=orphan,parts=parts)
+        with self.assertRaisesRegex(ValueError,'Tracks'):
+            check(board)
+        with self.assertRaisesRegex(ValueError,'unique identity'):
+            check(live+[first])
+        for before,after in [('(width 0.25)','(width 0.24)'), ('(locked yes)','(locked no)'),
+                             ('(net "SIG")','(net "GND")'), ('(start 3 4)','(start 4 5)'),
+                             ('edf2e064','edf2e065'), ('(layer "B.Cu")','(layer "F.Cu")'),
+                             ('(layer "B.Cu")','(layer "In1.Cu")'), ('(2 "B.Cu"', '(4 "In1.Cu" signal) (2 "B.Cu"')]:
+            changed = saved.replace(before,after)
+            self.assertNotEqual(saved,changed)
+            with self.subTest(field=before), self.assertRaises(ValueError):
+                check(sexpr.parse(changed))
 
     def test_original_areas_bind_authorization_and_exclude_pours_and_mixed_policies(self):
         original = b'''(kicad_pcb (zone (layer "F.Cu") (uuid "effed0e6-7f8a-4904-868e-dd328108cbc9")

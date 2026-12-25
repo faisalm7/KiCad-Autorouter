@@ -196,6 +196,11 @@ def _check_saved_routes(raw, *, back=False):
     layers = _verified_stack(board, {'20260206'}) if two_sided else _retained_copper_stack(board, tracks, vias)
     if layers == {'F.Cu'}:
         return board
+    _check_retained_items(board, layers, tracks, vias)
+    return board
+
+
+def _check_retained_items(board, layers, tracks, vias):
     codes = route._net_codes(board)
     identities = Counter(sx.unquote(row[1]) for row in route._walk(board)
                          if len(row) == 2 and row[0] == 'uuid' and type(row[1]) is str)
@@ -208,7 +213,6 @@ def _check_saved_routes(raw, *, back=False):
             _through_via(item)
         else:
             _straight_track(item, layers)
-    return board
 
 
 class _EdgeConflict(REFUSE):

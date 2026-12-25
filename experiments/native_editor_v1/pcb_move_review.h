@@ -1375,7 +1375,7 @@ public:
                 mechanics = *choice;
             }
             else if( !region.is_null() )
-                throw CAPTURE_REFUSAL( "A movement region applies when placing footprints on an empty PCB. Existing footprint positions are preserved here." );
+                throw CAPTURE_REFUSAL( "Choose a region for new parts only. Existing footprint positions stay fixed." );
             const auto now = m_capture( command );
             if( !now || !( now->revision == before->revision ) || !now->refusal.empty()
                 || bytes != ReadResult( file, 32 * 1024 ) )
@@ -2458,7 +2458,7 @@ private:
         if( transfer && !m_afterApply.empty() )
         {
             if( m_beforeApply->boardFootprints.value_or( 0 ) && !m_transferMechanics.is_null() )
-                m_appliedMessage += wxS( " Reopen the saved copy before routing so the new pads are checked with the existing ones." );
+                m_appliedMessage += wxS( " Preview remaining connections with Auto-route on this board. Copper needs separate approval." );
             const nlohmann::json receipt{ { "schema", 1 }, { "job", wxFileName( m_job ).GetFullName().ToStdString() },
                     { "result_sha256", transfer->resultHash }, { "snapshot_sha256", Sha256Hex( m_afterApply ) },
                     { "saved_sha256", nlohmann::json::parse( m_beforeApply->revision.saved ) },
