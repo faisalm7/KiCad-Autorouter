@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Route across a four-layer board · worker checked, desktop pending
+
+With one opposite-face pair left, show all four copper layers, tracks and vias. Choose the explicit through-via option. The [checked example](../evidence/native-four-layer-via-001.json) crosses an existing inner trace with a surface track and moves the drill clear. The lands span all layers. Check the drill with your fabricator. No pours, inner keepouts, added inner tracks or four-layer bridges in this option.
+
 ## Ask about bypass geometry · compiled, desktop pending
 
 Select a front VDD or VCC pad and ask “Check decoupling” or “How far is this pin from its bypass capacitor?” The [local command](../evidence/native-bypass-question-001.json) reports board geometry and flags unverified ownership separately. Requires a single VSS or GND contact and a readable front capacitor across the two nets. The operation cannot add parts or certify decoupling.

@@ -1,5 +1,7 @@
 # Current state
 
+[One through via across four layers](evidence/native-four-layer-via-001.json) closed the gap without touching six tracks or two existing holes. A conflicting midpoint failed KiCad checks. Separate file readback and both builds passed. Installed review and Undo are pending.
+
 [Ask about a bypass capacitor](evidence/native-bypass-question-001.json) compiled in the shared native pane. Wrong pad, stale revision and fresh reading verified through controlled workers. The running edition is unchanged.
 
 [Bypass inspection](evidence/native-bypass-001.json) measured 1.756 mm pad spacing and 1.899 mm along two VDD segments on the DAC. Ground fill changed slightly after native refill. All eight missing project links remain visible in one group. Worker only.

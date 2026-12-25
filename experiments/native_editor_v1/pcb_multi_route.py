@@ -1473,8 +1473,10 @@ def _via_pair(groups, objects, *, bridge=False):
 
 
 def _via_rules(board, project, ctx):
-    if _verified_stack(board, {'20260206'}) != {'F.Cu','B.Cu'}:
-        raise REFUSE('New through vias need a two-layer board.')
+    layers = _verified_stack(board, {'20260206'})
+    single = ctx.get('allow_vias') is True and 'via_count' not in ctx and ctx.get('layer') == 'outer'
+    if layers != {'F.Cu','B.Cu'} and not (single and layers == {'F.Cu','In1.Cu','In2.Cu','B.Cu'}):
+        raise REFUSE('Use two layers for a bridge. On four layers only one through via between opposite faces is supported.')
     _track_areas(board, None)  # Fail closed on pours and unsupported keepout policies.
     try:
         cls = project['net_settings']['classes'][0]
@@ -1492,7 +1494,7 @@ def _via_rules(board, project, ctx):
                     'annular_width','drill_out_of_range','via_diameter','hole_clearance',
                     'hole_near_hole','hole_to_hole','holes_co_located','via_dangling','too_many_vias'))):
             raise ValueError
-        return dia, drill, max(minimum('min_hole_clearance'),minimum('min_hole_to_hole'))
+        return dia, drill, max(minimum('min_hole_clearance'),minimum('min_hole_to_hole')), layers
     except (KeyError, ValueError, TypeError, IndexError) as exc:
         raise REFUSE('Check the Default via diameter, hole size, annular ring and drilling rules in Board Setup.') from exc
 
@@ -1551,7 +1553,7 @@ def _front_barrier(board, project, ctx, outline, groups, objects):
 
 def _solve_via(board, project, ctx, front, outline, current):
     """Route only the selected topology. Never add a drill as a fallback."""
-    dia, drill, hole_gap = _via_rules(board, project, ctx)
+    dia, drill, hole_gap, layers = _via_rules(board, project, ctx)
     budget = SearchBudget(current)
     budget.check()
     objects, ids, original, _, _, width, gap = front
@@ -1568,6 +1570,11 @@ def _solve_via(board, project, ctx, front, outline, current):
     expand = max(0, margin-half)
     walls = [(a-expand,b-expand,c+expand,d+expand) for view in (front,back)
              for wall in view[3] if not wall.area and not wall.uid.startswith('edge:') for a,b,c,d in (wall.box,)]
+    # Plated pads and retained barrels already obstruct both outer views.
+    # Inner tracks exclude only the through hole and its lands. Use the actual
+    # segment distance so an outer trace may still cross above a diagonal.
+    inner = [(*obj.points, (obj.width+1)//2 + max(radius + gap, (drill+1)//2 + hole_gap))
+             for obj in objects.values() if obj.kind == 'track' and not obj.layers & {'F.Cu','B.Cu'}]
     # The hole traverses both faces. Require the whole land clear of the
     # polygons, even where their policy only explicitly prohibits tracks.
     restricted = outline.track_keepouts + back_outline.track_keepouts
@@ -1585,6 +1592,7 @@ def _solve_via(board, project, ctx, front, outline, current):
         for point in dict.fromkeys(sites):
             budget.check()
             if (outline.contains(point) and back_outline.contains(point)
+                    and not any(_too_close(point, point, u, v, limit, inclusive=True) for u,v,limit in inner)
                     and not any(_hits_keepout(point, point, ring, radius + 1) for ring in restricted)
                     and not any(_too_close(point, point, u, v, outline.clearance + radius, inclusive=True)
                                 for u,v in outline.edges)
@@ -1608,7 +1616,7 @@ def _solve_via(board, project, ctx, front, outline, current):
             if vid in ids or vid in copper:
                 raise REFUSE('A proposed via identity already exists on this PCB.')
             vias.append(dict(net=net, uuid=vid, at=list(point), diameter=dia, drill=drill))
-            copper[vid] = route.Contact('via',net,None,frozenset({'F.Cu','B.Cu'}), (point,),dia,
+            copper[vid] = route.Contact('via',net,None,layers, (point,),dia,
                                         objects[start].net_atom,None,via_drill=drill)
         first = vias[0]['uuid']
         legs = [('F.Cu',start,first)]
@@ -2032,6 +2040,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
         x,y = map(route._mm,via['at'])
         via_note = (f"One new through via on {via['net']} at ({x}, {y}) mm · "
                     f"{route._mm(via['diameter'])} mm land · {route._mm(via['drill'])} mm drill.")
+        if len(_verified_stack(board, {'20260206'})) == 4:
+            via_note += ' The hole and copper lands span all four layers. New tracks stay on the outer faces.'
         if ctx.get('via_count') == 2:
             u,v = map(route._mm,proposal['stats']['return_via']['at'])
             via_note = (f"Two new through vias on {via['net']} at ({x}, {y}) and ({u}, {v}) mm · "

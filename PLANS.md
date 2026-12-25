@@ -11,7 +11,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 1. Resume the preserved IMU session when the screen is available. After normal close, deploy the checked modules and launcher. Verify the [keepout explanation](evidence/native-route-barrier-001.json), [bridge](evidence/native-front-bridge-001.json) preview and hole positions, rejection, stale state and Undo/Redo.
 2. In Map sheet signals verify [USB1](evidence/native-hub-signal-map-001.json), [linked pads](evidence/native-hub-pad-review-001.json), held /USB2_CC1 and [IC1.3 and IC1.5](evidence/native-pin-roles-001.json). Preserve all 20 holds and the separate project entry refusal.
 3. Verify [DAC wiring](evidence/native-dac-links-001.json) and [output estimates](evidence/native-output-target-001.json) through the installed chooser. Confirm 1552 at 3.30 V and 1.25 V, correct a full-rail request and retain the unresolved project links. Check [the compiled bypass question](evidence/native-bypass-question-001.json) on U2.1 then U2.3. Keep assembly and ownership cautions.
-4. Test the scope for additive routing through a verified four-layer stack. Require explicit hole review, independent inner-layer clearance and preservation, native refill and checks, and saved readback before extending support. Keep unsupported plane and manufacturing cases explicit.
+4. Verify [one four-layer via](evidence/native-four-layer-via-001.json) in the installed editor, including hidden inner copper, rejection, edit invalidation, rollback and Undo/Redo. Preserve the completed worker and delivery checks.
+5. Trace the current monitor on the unfamiliar BenchPod digital design. Verify actual shunt connections, component values and a scoped calculation against independent evidence. Hold uncertain topology and ratings.
 
 ### Retained editor acceptance checks
 

@@ -206,6 +206,43 @@ class CombinedRouteTest(unittest.TestCase):
         with self.assertRaises(batch.REFUSE):
             batch._via_rules(self.board,self.project,self.ctx)
 
+    def four_layer_transition(self):
+        self.single_transition()
+        sexpr.one(self.board, 'layers')[2:2] = [['4', '"In1.Cu"', 'signal'], ['6', '"In2.Cu"', 'signal']]
+        return sexpr.children(self.board, 'segment')[0]
+
+    def test_land_and_hole_clear_both_inners_but_traces_may_cross_above(self):
+        wall = self.four_layer_transition()
+        for side in ('In1.Cu', 'In2.Cu'):
+            sexpr.one(wall, 'layer')[1] = f'"{side}"'
+            for x, blocked in (('5.5',True), ('4.9',True), ('4.89',False)):
+                for end in ('start','end'):
+                    sexpr.one(wall, end)[1] = x
+                tracks, _, _, copper, stats = self.transition()
+                via = stats['via']
+                self.assertEqual(via['at'] != [5500000,2000000], blocked)
+                self.assertEqual(copper[via['uuid']].layers, {'F.Cu','B.Cu','In1.Cu','In2.Cu'})
+                self.assertEqual(copper[uid(7)].layers, {side})
+                self.assertEqual({t['layer'] for t in tracks}, {'F.Cu','B.Cu'})
+            with patch.dict(self.project['board']['design_settings']['rules'], min_hole_clearance=.4):
+                self.assertNotEqual(self.transition()[-1]['via']['at'], [5500000,2000000])
+        with self.assertRaisesRegex(batch.REFUSE,'cancelled'):
+            self.transition(lambda:False)
+
+    def test_four_layers_need_explicit_single_via_and_verified_stack(self):
+        self.four_layer_transition()
+        for changes in (dict(via_count=2), dict(allow_vias=False), dict(layer='F.Cu')):
+            with patch.dict(self.ctx,changes), self.assertRaisesRegex(batch.REFUSE,'one through via'):
+                batch._via_rules(self.board, self.project, self.ctx)
+        self.board.append(sexpr.parse('(setup (stackup (layer "F.Cu" (type "copper"))'
+                                      ' (layer "B.Cu" (type "copper"))))'))
+        with self.assertRaisesRegex(batch.REFUSE,'physical PCB stack'):
+            self.transition()
+        self.board.pop()
+        sexpr.one(self.board, 'layers')[4:4] = [['8','"In3.Cu"','signal'],['10','"In4.Cu"','signal']]
+        with self.assertRaisesRegex(batch.REFUSE,'one through via'):
+            self.transition()
+
     def bridge_context(self):
         self.single_transition()
         fp = sexpr.children(self.board, 'footprint')[1]

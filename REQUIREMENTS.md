@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Four-layer via.** [Saved readback](evidence/native-four-layer-via-001.json) includes protected inner copper, a blocked drill site and all twelve via lands. Verify hidden-layer refusal, approval, intervening edits, rollback and Undo/Redo in the installed editor.
+
 **Larger saved drawings.** The [read-only map](evidence/native-hub-signal-map-001.json) uses a separate stock export for large flat sheets and no-connect markers. Confirm the closed source, pin groups and tool identity. Keep single-pin questions separate from ERC and withhold assembly and PCB claims.
 
 **New holes.** [Two-hole case](evidence/native-front-bridge-001.json) requires a distinct routing choice, one isolated pair, both whole-land checks, no front bypass, both-face review and one reversible change. Worker readback and negative controls passed. Live rollback and Undo are pending.

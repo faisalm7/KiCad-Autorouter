@@ -1,0 +1,121 @@
+{
+  "before_after": {
+    "after": {
+      "Breakout.kicad_pcb": "6dfcc2ee5f9ab82a07c9945302402a7de60ed65e2727fd8cde0bcbfb7397e0ed",
+      "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+      "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+    },
+    "disabled_drc": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "review": "controlled separate output, not applied",
+    "source": {
+      "Breakout.kicad_pcb": "a1c34f84210e34eac8eb5289faec1175bffff7bdc088751840554e6a753f2629",
+      "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+      "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+    },
+    "via": {
+      "at": [
+        33175000,
+        25000000
+      ],
+      "diameter": 800000,
+      "drill": 400000,
+      "net": "/LINE",
+      "uuid": "ef884179-f303-5407-b496-3a138e4df0a3"
+    }
+  },
+  "controls": "Inner clearance, hole gap, tangency, cancellation, malformed layer table and unsupported stack or mode. Both modules compiled and assertion-enabled pane and approval controls passed.",
+  "delivery": {
+    "seconds": 4.790972374998091,
+    "sha": "988e17c699e18d17d72b5f0024d1fde1d0e4737ba401d7a3c8b72c167ea587ed"
+  },
+  "development": "First compile used BASE_SET for CuStack. Fixed the type. One assertion reached the bridge geometry refusal before stack policy. Retargeted to the actual admission function.",
+  "limits": "One open opposite-side two-pad net with no copper, one explicit Default through via. No inner routing, pours, inner keepouts, four-layer bridges, blind holes or custom rules.",
+  "minimum_land_to_inner_trace_mm": 2.243072,
+  "minimum_required_mm": 0.2,
+  "negative_control": {
+    "blocked": 4,
+    "midpoint_mm": [
+      37.175,
+      25
+    ],
+    "report": "cb00d2bc3bcabedeaaae080f1bd90843c706c2412f5c3e47708ace10affad04b",
+    "violations": [
+      "hole_clearance",
+      "hole_clearance",
+      "shorting_items",
+      "shorting_items"
+    ]
+  },
+  "open": "Verify installed menu, hidden-layer refusal, approval, edit invalidation, rollback and native Undo/Redo. No human or UI timing, physical manufacturing or electrical suitability claim.",
+  "output_checks": "Stock 10.0.8 confirmed full-span holes on four layers and both pad paths. Independent insertion gave identical serialization. All copper strokes, 12 via lands, plated drill map, outline and BOM checked. No source change.",
+  "paths": {
+    "/LINE": {
+      "mm": 17.498528137423857,
+      "pads": [
+        "R1.1",
+        "R2.1"
+      ],
+      "tracks": 6,
+      "via": 1
+    },
+    "/RETURN": {
+      "mm": 32.79482681718907,
+      "pads": [
+        "R1.2",
+        "R2.2"
+      ],
+      "tracks": 6,
+      "via": 2
+    }
+  },
+  "prepared": "41bd98c21b2858d04f3fd071d660d1f1e7a447b87c6f7a05864b45c7a1cee36b",
+  "prior_refusal": {
+    "reason": "New through vias need a two-layer board.",
+    "seconds": 0.012173874994914513
+  },
+  "proposal": {
+    "nets": [
+      "/LINE"
+    ],
+    "protected_routes": 8,
+    "remaining_opens": 0,
+    "schematic_erc": {
+      "error": 0,
+      "exclusion": 0,
+      "warning": 0
+    },
+    "search_paths": 2,
+    "source_opens": 1,
+    "visited": 33
+  },
+  "route": {
+    "seconds": 7.122196750002331,
+    "sha": "63b9ea4353099e1a2063ff30a1488cd28360dee104ad33a2574a6243a1cdb1e9"
+  },
+  "scope": "Owned four-layer layout derived from the two-face exercise. Separate output from production worker and controlled editor context. Software-test intent. Zero model calls.",
+  "tracks": 6,
+  "verified_outputs": {
+    "back": 2,
+    "bom": 2,
+    "drills": 3,
+    "front": 7,
+    "sha": "988e17c699e18d17d72b5f0024d1fde1d0e4737ba401d7a3c8b72c167ea587ed",
+    "summary": "11 Gerber layers \u00b7 3 drill hits \u00b7 2 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.",
+    "traces": {
+      "B.Cu": 2,
+      "F.Cu": 7,
+      "In1.Cu": 3,
+      "In2.Cu": 0
+    },
+    "via_lands": 12
+  }
+}

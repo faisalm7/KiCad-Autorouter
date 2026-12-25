@@ -82,6 +82,7 @@ struct PCB_CAPTURE
     bool offerOuter = false;
     bool offerVia = false;
     bool offerBridge = false;
+    bool fourLayerVia = false;
 };
 
 struct SELECTED_GAP_WITNESS
@@ -1366,6 +1367,8 @@ public:
                         const auto drill = Millimetres( via.at( "via_drill_iu" ).get<int>(), 1e6 );
                         if( bridge )
                             add( 6, wxS( "Bridge front pads on B.Cu · two new vias · " ) + drill + wxS( " mm drills" ) );
+                        else if( viaChoice->fourLayerVia )
+                            add( 5, wxS( "One via through all four layers · " ) + drill + wxS( " mm drill · outer tracks" ) );
                         else
                             add( 5, wxS( "Front and back · one new via · " ) + drill + wxS( " mm drill" ) );
                     }
@@ -1971,7 +1974,7 @@ private:
         catch( const std::exception& ) {}
         if( m_turn == turn && ticket == m_ticket )
             Retire( wxS( "Preview needs a fresh check" ),
-                    wxS( "Show both copper layers and run Auto-route again on the current board." ), true );
+                    wxS( "Show all copper layers, tracks and vias, then run Auto-route again." ), true );
     }
 
     void OnAction( CONVERSATION_VIEW::ID id, CONVERSATION_VIEW::ACTION action )

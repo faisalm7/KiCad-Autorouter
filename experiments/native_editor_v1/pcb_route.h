@@ -128,11 +128,44 @@ inline std::unique_ptr<PCB_TRACK> NewTrack( BOARD& board, NETINFO_ITEM& net,
     return track;
 }
 
+inline bool ThroughViaStack( const BOARD& board, bool bridge )
+{
+    const int n = board.GetCopperLayerCount();
+    return ( n == 2 || ( n == 4 && !bridge ) )
+           && ( board.GetEnabledLayers() & LSET::AllCuMask() ) == LSET::AllCuMask( n );
+}
+
+inline bool ThroughViaVisible( PCB_EDIT_FRAME& frame, const BOARD& board )
+{
+    if( !board.IsLayerVisible( F_Cu ) || !board.IsLayerVisible( B_Cu ) ) return false;
+    if( board.GetCopperLayerCount() == 2 ) return true;
+    auto* tools = frame.GetToolManager();
+    auto* view = frame.GetCanvas() ? frame.GetCanvas()->GetView() : nullptr;
+    const auto& options = frame.GetDisplayOptions();
+    if( !view || !tools || frame.GetBoard() != &board || tools->GetModel() != &board
+        || tools->GetView() != view || options.m_ContrastModeDisplay == HIGH_CONTRAST_MODE::HIDDEN
+        || !( options.m_TrackOpacity > 0 && options.m_ViaOpacity > 0 ) ) return false;
+    for( auto layer : { LAYER_TRACKS, LAYER_VIAS } )
+        if( !board.IsElementVisible( layer ) || !view->IsLayerVisible( layer ) ) return false;
+    for( auto layer : { F_Cu, In1_Cu, In2_Cu, B_Cu } )
+        if( !board.IsLayerVisible( layer ) || !view->IsLayerVisible( layer ) ) return false;
+    return true;
+}
+
 inline bool ThroughViaSite( const BOARD& board, const ROUTE_VIA& addition )
 {
-    if( board.GetCopperLayerCount() != 2 || !TrackRuleAreas( board )
+    if( !ThroughViaStack( board, false ) || !TrackRuleAreas( board )
         || addition.diameter <= 0 || addition.diameter > 10000000 ) return false;
     const VECTOR2I center( addition.at[0], addition.at[1] );
+    // Independent land overlap guard. The worker also checks net clearance,
+    // drilling rules and native DRC on the exact proposed file.
+    for( const auto* trace : board.Tracks() )
+    {
+        if( trace->Type() == PCB_VIA_T || trace->GetLayer() == F_Cu || trace->GetLayer() == B_Cu ) continue;
+        if( trace->Type() != PCB_TRACE_T ) return false;
+        const SHAPE_SEGMENT stroke( trace->GetStart(), trace->GetEnd(), trace->GetWidth() );
+        if( stroke.Collide( center, ( addition.diameter + 1 ) / 2 + 1 ) ) return false;
+    }
     // Both track ends meet this through via. Keep the whole land outside
     // either face's track restrictions, including exact tangency.
     for( const auto* area : board.Zones() )
@@ -1037,7 +1070,7 @@ struct VIA_ROUTE_PADS
 // from its physical component, independently of selection and worker ordering.
 inline std::optional<VIA_ROUTE_PADS> ThroughViaEnds( const BOARD& board, const PAD_GROUPS& groups, bool bridge )
 {
-    if( board.GetCopperLayerCount() != 2 || !PCB_ROUTE_DETAIL::TrackRuleAreas( board )
+    if( !PCB_ROUTE_DETAIL::ThroughViaStack( board, bridge ) || !PCB_ROUTE_DETAIL::TrackRuleAreas( board )
         || board.GetPads().size() + board.Tracks().size() > 64 ) return {};
     std::optional<VIA_ROUTE_PADS> ends;
     for( const auto& [name, parts] : groups )
@@ -1053,6 +1086,7 @@ inline std::optional<VIA_ROUTE_PADS> ThroughViaEnds( const BOARD& board, const P
             const auto* pad = dynamic_cast<const PAD*>( board.GetCachedItemById( KIID( part.front() ) ) );
             if( !pad || pad->GetNetname().ToStdString( wxConvUTF8 ) != name || !pad->GetParentFootprint()
                 || pad->GetAttribute() != PAD_ATTRIB::SMD || pad->Padstack().Mode() != PADSTACK::MODE::NORMAL
+                || ( pad->GetLayerSet() & LSET::AllCuMask() ).count() != 1
                 || pad->IsOnLayer( F_Cu ) == pad->IsOnLayer( B_Cu ) ) return {};
             const auto face = pad->IsOnLayer( F_Cu ) ? F_Cu : B_Cu;
             if( pad->GetParentFootprint()->GetLayer() != face || !pad->FlashLayer( face )
@@ -1140,8 +1174,10 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
                          && ( diameter - drill ) / 2 >= settings.m_ViasMinAnnularWidth;
     if( newVia )
     {
-        Require( board.GetCopperLayerCount() == 2 && TrackRuleAreas( board ),
-                 "A new through via needs two layers. Only track keepouts are supported, without pours." );
+        Require( ThroughViaStack( board, bridge ) && TrackRuleAreas( board ),
+                 "Use two layers for a bridge or two or four for one through via. Pours and inner keepouts need manual review." );
+        Require( ThroughViaVisible( frame, board ),
+                 "Show all copper layers, tracks and vias in normal contrast before reviewing the drill." );
         Require( viaSize, "Use the Default via size and check its diameter, drill and annular ring in Board Setup." );
     }
     // Captures are also used to inspect or Undo a previously approved route. New engineering
@@ -1268,10 +1304,11 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
                     : " needs a layer change. Use an existing plated pin or one ordinary via reached by a single pad-to-via track." );
             if( ( !outer || request == PCB_AUTO_ROUTE_VIA ) && !back && ThroughViaEnds( board, groups, false ) )
             {
-                const bool visible = board.IsLayerVisible( F_Cu ) && board.IsLayerVisible( B_Cu );
+                const bool visible = ThroughViaVisible( frame, board );
                 capture.offerVia = visible && viaSize;
+                capture.fourLayerVia = board.GetCopperLayerCount() == 4;
                 wholeRouteRefusal = RouteScopeNetName( *split ) + ( !visible
-                        ? " needs a layer change. Show F.Cu and B.Cu to review a new through via."
+                        ? " needs a layer change. Show all copper, tracks and vias in normal contrast to review the drill."
                         : !viaSize ? " needs a layer change. Check the Default via size and drill in Board Setup."
                                    : " needs a layer change. You can preview one new through via between the two pads." );
             }
@@ -1577,10 +1614,16 @@ inline bool ThroughViaContacts( BOARD& board, const ROUTE_VIA& addition )
         || via->GetPosition() != VECTOR2I( addition.at[0], addition.at[1] )
         || via->GetFrontWidth() != addition.diameter || via->GetDrillValue() != addition.drill
         || !graph->GetConnectedPads( via ).empty() ) return false;
+    const LSET layers = board.GetEnabledLayers() & LSET::AllCuMask();
+    if( ( via->GetLayerSet() & LSET::AllCuMask() ) != layers ) return false;
+    for( auto layer : layers.CuStack() )
+        if( !via->IsOnLayer( layer ) || !via->FlashLayer( layer ) || via->GetWidth( layer ) != addition.diameter )
+            return false;
     bool front = false, back = false;
     for( const auto* trace : graph->GetConnectedTracks( via ) )
     {
-        if( trace->Type() != PCB_TRACE_T || trace->GetNet() != via->GetNet() ) return false;
+        if( trace->Type() != PCB_TRACE_T || trace->GetNet() != via->GetNet()
+            || ( trace->GetLayer() != F_Cu && trace->GetLayer() != B_Cu ) ) return false;
         if( trace->GetStart() != via->GetPosition() && trace->GetEnd() != via->GetPosition() ) continue;
         front |= trace->GetLayer() == F_Cu;
         back |= trace->GetLayer() == B_Cu;
@@ -2056,6 +2099,7 @@ inline APPLY_RESULT ApplyPcbRoute( PCB_EDIT_FRAME& frame, const ROUTE& route,
                        && ( !route.via || NewViaContacts( *live, route ) );
             };
             return contactsMatch() && unchanged( expected, true ) && Indexed( *live )
+                    && ( !route.via || frame.IsContentModified() )
                     && frame.GetUndoCommandCount() == expectedUndo && frame.GetRedoCommandCount() == 0
                     && frame.GetUndoActionDescription() == label ? APPLY_RESULT::VERIFIED : APPLY_RESULT::UNCERTAIN;
         }
