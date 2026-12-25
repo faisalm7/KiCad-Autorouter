@@ -692,6 +692,36 @@ def _zone_intervals(a, b, contours, guard):
     return spans
 
 
+def _stored_fills(tree, codes, wanted, guard):
+    """Bound the stored polygons shared by all line observations."""
+    contours = {layer:[] for layer in wanted}
+    total = 0
+    for zone in sexpr.children(tree,'zone'):
+        if sexpr.one(zone,'keepout'):
+            continue
+        on = sexpr.one(zone,'layers') or sexpr.one(zone,'layer')
+        subjects = {sexpr.unquote(v) for v in on[1:]} & contours.keys()
+        for poly in sexpr.children(zone,'filled_polygon'):
+            near = pcb._value(poly,'layer')
+            if near not in contours:
+                continue
+            points = sexpr.one(poly,'pts')
+            name = _net_assignment(zone, codes)[0]
+            if sexpr.one(zone,'net_name') and pcb._value(zone,'net_name') != name:
+                raise ValueError('Conflicting zone net name.')
+            if (near not in subjects or not name or not name.isprintable() or len(name)>64
+                    or not points or len(points)<4 or sexpr.one(zone,'fill',[])[:2]!=['fill','yes']):
+                raise ValueError('Unsupported saved fill.')
+            total += len(points)-1
+            if total>60000 or len(contours[near])>=256:
+                raise ValueError('Unsupported saved fill.')
+            guard.charge(len(points))
+            if any(not isinstance(p,list) or len(p)!=3 or p[0]!='xy' for p in points[1:]):
+                raise ValueError('Unsupported saved fill.')
+            contours[near].append((name, [_xy(p) for p in points[1:]]))
+    return contours
+
+
 def _adjacent_fills(tree, strokes, layers, codes):
     """Observation only. Never infer a reference plane from the name of a net."""
     if len(layers) < 4 or not sexpr.children(tree, 'zone'):
@@ -710,29 +740,7 @@ def _adjacent_fills(tree, strokes, layers, codes):
                     runs[key] = max(runs.get(key,()),(length_pm(a,b),a,b))
         if not runs:
             return []
-        contours = {sides[side]:[] for net,side in runs}
-        total = 0
-        for zone in sexpr.children(tree,'zone'):
-            if sexpr.one(zone,'keepout'):
-                continue
-            on = sexpr.one(zone,'layers') or sexpr.one(zone,'layer')
-            subjects = {sexpr.unquote(v) for v in on[1:]} & contours.keys()
-            for poly in sexpr.children(zone,'filled_polygon'):
-                near = pcb._value(poly,'layer')
-                if near not in contours:
-                    continue
-                points = sexpr.one(poly,'pts')
-                name = _net_assignment(zone, codes)[0]
-                if (near not in subjects or not name or not name.isprintable() or len(name)>64
-                        or not points or len(points)<4 or sexpr.one(zone,'fill',[])[:2]!=['fill','yes']):
-                    return unavailable
-                total += len(points)-1
-                if total>60000 or len(contours[near])>=256:
-                    return unavailable
-                guard.charge(len(points))
-                if any(not isinstance(p,list) or len(p)!=3 or p[0]!='xy' for p in points[1:]):
-                    return unavailable
-                contours[near].append((name, [_xy(p) for p in points[1:]]))
+        contours = _stored_fills(tree, codes, {sides[side] for net,side in runs}, guard)
         if not any(contours.values()):
             return unavailable
         rows = ['Adjacent zone fill · longest straight run per outer layer, track centre only']
@@ -1683,6 +1691,116 @@ def _sheet_groups(tree, net, saved, root_name, baseline, selected=None):
             'Locations use the saved root sheet index. Physical connectivity remains unchecked.']
 
 
+def _fill_chord(tree, codes, net, a, b):
+    """Geometric sample line on the front face, never a model of return current."""
+    from autorouter.thermal_geometry import Guard
+    from .component_review import length_pm
+    try:
+        guard = Guard(seconds=1, operations=360000)
+        contours = _stored_fills(tree, codes, {'F.Cu'}, guard)['F.Cu']
+        if a != b and any(label == net for label,_ in contours):
+            spans = _zone_intervals(a, b, contours, guard)
+            fraction = sum(stop-start for start,stop,label in spans if label == net)
+            length = length_pm(a,b)
+            return (f'Stored F.Cu fill on {net} covers {_span_mm(int(fraction*length))} of '
+                    f'{_span_mm(length)} along that straight line. Refill before review.')
+    except (ValueError, IndexError, TypeError, AttributeError, ArithmeticError):
+        pass
+    return 'Front fill unverified. Refill and inspect the board in KiCad.'
+
+
+def _supply_pair(tree, pads, codes, selected_id, net):
+    """Locate a local two-pad capacitor candidate from the actual board, even without a sheet."""
+    from . import component_review as measure, pcb_multi_route as multi, signal_links
+    selected = [(fp,pad) for fp,pad,_ in pads if pcb._value(pad,'uuid') == selected_id]
+    if len(selected) != 1:
+        return []
+    ic, supply = selected[0]
+    def pin_name(p):
+        return pcb._value(p, 'pinfunction') if sexpr.one(p,'pinfunction') else ''
+
+    if (pin_name(supply) not in ('VDD','VCC') or pcb._value(supply,'pintype') != 'power_in'
+            or not re.fullmatch(r'(?:U|IC)[0-9]{1,8}', _footprint_reference(ic) or '')):
+        return []
+    if sexpr.children(tree,'variant') or sexpr.one(ic,'net_tie_pad_groups'):
+        return []
+    multi._verified_stack(tree, {'20241229','20260206'})
+    feet = sexpr.children(tree,'footprint')
+    refs = Counter((_footprint_reference(fp) or '').casefold() for fp in feet)
+    props = signal_links._assembly_fields(ic)
+    ground = [p for p in sexpr.children(ic,'pad') if pin_name(p) in ('GND','VSS')]
+    if not props or props['flags'] or len(ground) != 1:
+        return []
+    ground, = ground
+    other = _net_assignment(ground, codes)[0]
+    ground_type = pcb._value(ground, 'pintype')
+    if (not other or other == net or not other.isprintable() or len(other)>64
+            or ground_type not in ('power_in','power_out')):
+        return []
+    identities = signal_links._identities(tree)
+
+    def anchor(fp, pad):
+        ref = _footprint_reference(fp)
+        number = sexpr.unquote(pad[1])
+        if (refs[ref.casefold()] != 1 or not re.fullmatch('[A-Za-z0-9]{1,8}',number)
+                or sum(sexpr.unquote(p[1]) == number for p in sexpr.children(fp,'pad')) != 1
+                or pad[2] != 'smd' or sexpr.one(pad,'drill')
+                or [sexpr.unquote(v) for v in sexpr.one(pad,'layers')[1:] if sexpr.unquote(v).endswith('.Cu')] != ['F.Cu']):
+            raise ValueError('Check the supply pad geometry and references.')
+        for item in (fp,pad):
+            uid = pcb._value(item,'uuid').lower()
+            if identities[uid] != 1 or not validation.UUID.fullmatch(uid) or not uuid.UUID(uid).int:
+                raise ValueError('Check footprint and pad identities.')
+        return f'{ref}.{number}', _pad_position(fp, pad)
+
+    src, a = anchor(ic,supply)
+    ret, b = anchor(ic,ground)
+    caps = []
+    for fp, leg, _ in pads:
+        ref = _footprint_reference(fp)
+        if not re.fullmatch(r'C[0-9]{1,8}',ref or '') or sexpr.one(fp,'net_tie_pad_groups'):
+            continue
+        ends = sexpr.children(fp,'pad')
+        if (len(ends)!=2 or {sexpr.unquote(p[1]) for p in ends} != {'1','2'}
+                or any(pcb._value(p,'pintype') != 'passive' for p in ends)):
+            continue
+        peer, = [p for p in ends if p is not leg]
+        if _net_assignment(peer,codes)[0] != other:
+            continue
+        cap = signal_links._assembly_fields(fp)
+        if not cap or cap['flags'] or not measure.picofarads(cap['value']):
+            continue
+        if pcb._value(fp,'layer') != 'F.Cu' or any(p[2] != 'smd' for p in ends):
+            continue
+        start,c = anchor(fp,leg)
+        end,d = anchor(fp,peer)
+        caps.append((measure.length_pm(a,c), start, c, end, d, cap['value']))
+    if not caps:
+        return []
+    spacing,start,c,end,d,value = min(caps)
+    edges = measure._front_edges([s for s in sexpr.children(tree,'segment')
+                                  if _net_assignment(s,codes)[0] == net], codes=codes)
+    chain = measure._chain(edges, net, a,c)
+    feed = 'front track chain unverified'
+    if chain:
+        feed = f'{_span_mm(chain[0])} along {chain[1]} front segment' + ('s' if chain[1] != 1 else '')
+    rows = [f'PCB only · {src} {pin_name(supply)} to {start} ({value}) · {_span_mm(spacing)} between centres, {feed}.',
+            f'{ret} {pin_name(ground)} to {end} on {other} · {_span_mm(measure.length_pm(b,d))} between centres.',
+            _fill_chord(tree,codes,other,b,d),
+            'One front capacitor candidate across these nets. Check population and the return connection. '
+            'Gaps in this line do not establish an open circuit.']
+    if (props['value'] == 'MCP4725' and props['package'].split(':')[-1] in ('SOT23-6','SOT-23-6')
+            and sexpr.unquote(supply[1]) == '3' and pin_name(supply) == 'VDD'
+            and sexpr.unquote(ground[1]) == '2' and pin_name(ground) == 'VSS'
+            and len(sexpr.children(ic,'pad')) == 6):
+        rows.append('For an MCP4725, compare with Microchip DS22039D pp. 13, 34. Check for about 100 nF '
+                    'ceramic close to VDD and an additional 10 µF. The 4 mm guidance is for placement. '
+                    'Centre spacing alone cannot verify bypass performance.')
+    if ground_type == 'power_out':
+        rows.append(f'{ret} is marked power output. Check the device pin table.')
+    return rows
+
+
 def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=None, highlights=None, compare_snapshot=None,
                            pullups=None):
     """Display the captured pad labels locally, without adding fields to the shared geometry result."""
@@ -1787,6 +1905,14 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
                             highlights.insert(0, 'Check via drills below the saved minimum.')
             except (ValueError, KeyError, TypeError, AttributeError, IndexError):
                 findings.append('Check via drills against the saved limits in KiCad.')
+        if count == len(labels) and count <= 256 and not unnamed:
+            try:
+                bypass = _supply_pair(tree, pads, codes, selected_id, reading['net'])
+                if bypass and highlights is not None:
+                    highlights.append(bypass[0] + ' See return geometry in Details.')
+                findings.extend(bypass)
+            except (ValueError, KeyError, IndexError, TypeError, AttributeError, ArithmeticError):
+                findings.append('Supply pad comparison unavailable. Inspect the pad labels and layers in KiCad.')
         strokes = []
         paths = [] if reading['net'].endswith(('_P','_N')) else None
         try:

@@ -1,5 +1,7 @@
 # Current state
 
+[Bypass inspection](evidence/native-bypass-001.json) measured 1.756 mm pad spacing and 1.899 mm along two VDD segments on the DAC. Ground fill changed slightly after native refill. All eight missing project links remain visible in one group. Worker only.
+
 [Voltage target](evidence/native-output-target-001.json) on the SparkFun DAC found code 1552 for an ideal 1.25 V at 3.30 V. Worker and controlled Cocoa checks covered correction and stale state. Approval, device access and PCB ownership stay outside this estimate. Corrected ambiguous solder-jumper hints after skeptical review.
 
 [SparkFun Qwiic DAC](evidence/native-dac-links-001.json) read 43 numbered pins and 14 nets, including four no-connect contacts. Independent pin and pad names agree. All 14 project links withheld. Worker only.

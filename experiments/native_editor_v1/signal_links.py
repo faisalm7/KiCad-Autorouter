@@ -1160,15 +1160,26 @@ def compare(index, tree, baseline, net):
 
     blocked = [ref for ref, _ in index['nets'].get(net, []) if ref in index['unresolved']]
     if blocked:
-        refs = sorted(set(blocked))[:6]
-        rows = ['Check the saved symbol instances for ' + ', '.join(refs)
+        refs = sorted(set(blocked))
+        def show(items):
+            return ', '.join(items[:12]) + (f' and {len(items)-12} more' if len(items)>12 else '')
+        rows = ['Check the saved symbol instances for ' + show(refs)
                 + '. Their project or unit links could not be verified.']
+        groups = defaultdict(list)
         owners = index.get('project_issues', {})
         for ref in refs:
             if ref in owners:
-                name = f'“{owners[ref]}”' if owners[ref] else 'a blank project entry'
-                rows.append(f'{ref} has {name}. Check project ownership in KiCad before synchronizing.')
-        rows.append('Saved KiCad netlist only · ' + labels(index['nets'][net]) + '. No PCB pin match confirmed.')
+                groups[owners[ref]].append(ref)
+        if groups:
+            for owner, members in list(groups.items())[:6]:
+                name = f'“{owner}”' if owner else 'a blank project entry'
+                verb = 'has' if len(members) == 1 else 'have'
+                rows.append(f'{show(members)} {verb} {name}.')
+            if len(groups) > 6:
+                rows.append(f'{len(groups)-6} more project names need review.')
+            rows.append('Check project ownership in KiCad before synchronizing.')
+        saved = [f'{r}.{p}' for r,p in sorted(index['nets'][net])]
+        rows.append('Saved KiCad netlist only · ' + show(saved) + '. No PCB pin match confirmed.')
         return rows
     try:
         actual = _members(tree, net, index['components'])

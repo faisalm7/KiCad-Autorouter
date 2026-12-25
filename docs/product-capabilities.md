@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Compare a supply pin with a nearby capacitor · PCB worker
+
+Select a front SMD VDD or VCC pin on a supported IC, then inspect the net. With one ground pin and an identifiable two-pad capacitor on the same two nets, [compare the direct spacing with front copper](../evidence/native-bypass-001.json). A straight line between the ground pads samples the stored fill. Inspect refill and current flow separately. A gap along this line is not a connectivity verdict. No schematic ownership or installed part implied.
+
 ## Find an ideal converter code · worker and controlled Cocoa
 
 Map sheet signals → Estimate output on a closed sheet with one recognized MCP4725. Supply both voltages. [Example](../evidence/native-output-target-001.json) checked the nearest 12-bit code, quantization error, impossible full-rail request, preserved draft, adjustment and stale refusal. Normal-mode estimate only. Verify the part, symbol warnings, external load and actual supply separately. No device communication. Pending desktop check.

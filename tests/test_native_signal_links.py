@@ -287,6 +287,15 @@ class SignalLinks(unittest.TestCase):
             self.assertIn('No PCB pin match confirmed',result)
             self.assertNotIn('agree',result)
 
+    def test_repeat_project_issues_are_grouped_without_losing_unresolved_counts(self):
+        refs = [f'U{i}' for i in range(15)]
+        self.index.update(nets={'BUS':[[r,'1'] for r in refs]}, unresolved=refs,
+                          project_issues={r:'' for r in refs})
+        result = self.read(self.board)
+        self.assertEqual(result.count('a blank project entry'),1)
+        self.assertIn('and 3 more',result)
+        self.assertIn('No PCB pin match confirmed',result)
+
     def test_distinct_project_annotations_are_not_merged(self):
         path = '/' + uid(1) + '/' + uid(2)
         instance = (f'(symbol(unit 1)(instances(project "Panel"(path "{path}"(reference "U2")(unit 1)))'

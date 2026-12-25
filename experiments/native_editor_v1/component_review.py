@@ -1463,7 +1463,7 @@ def length_pm(a, b):
     return isqrt(((a[0]-b[0])**2 + (a[1]-b[1])**2) * 1_000_000)
 
 
-def _front_edges(segments):
+def _front_edges(segments, *, codes=None):
     """Index literal saved segment endpoints. No implied joins through fills or drill barrels."""
     from . import footprint_placement as placement
     if len(segments) > placement.MAX_COPPER:
@@ -1473,7 +1473,7 @@ def _front_edges(segments):
         for row in segments:
             if row[0] != 'segment' or fields._single(row, 'layer') != 'F.Cu':
                 continue
-            line = placement._copper(row, {})
+            line = placement._copper(row, codes or {})
             if not line.net:
                 continue
             a, b = line.start, line.end

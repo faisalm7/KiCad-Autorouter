@@ -1,0 +1,71 @@
+{
+  "capture": {
+    "reading": [
+      "Selected at inspection: 3.3V.",
+      "Objects at inspection: 49 footprints, 144 tracks.",
+      "B.Cu \u00b7 0.1778 mm \u00b7 11 drawn",
+      "B.Cu \u00b7 0.3048 mm \u00b7 1 drawn",
+      "F.Cu \u00b7 0.1778 mm \u00b7 2 drawn",
+      "F.Cu \u00b7 0.3048 mm \u00b7 16 drawn",
+      "Check the saved symbol instances for C1, J2, J3, J4, JP1, JP3, R1, U2. Their project or unit links could not be verified.",
+      "C1, J2, J3, J4, JP1, JP3, R1, U2 have a blank project entry.",
+      "Check project ownership in KiCad before synchronizing.",
+      "Saved KiCad netlist only \u00b7 C1.1, J2.2, J3.2, J4.2, JP1.2, JP3.2, R1.2, U2.3. No PCB pin match confirmed.",
+      "Pad labels \u00b7 C1.1, J2.2, J3.2, J4.2, JP1.2, JP3.2, R1.2, U2.3",
+      "PCB only \u00b7 U2.3 VDD to C1.1 (0.1uF) \u00b7 1.756 mm between centres, 1.899 mm along 2 front segments.",
+      "U2.2 VSS to C1.2 on GND \u00b7 2.665 mm between centres.",
+      "Stored F.Cu fill on GND covers 1.281 mm of 2.665 mm along that straight line. Refill before review.",
+      "One front capacitor candidate across these nets. Check population and the return connection. Gaps in this line do not establish an open circuit.",
+      "For an MCP4725, compare with Microchip DS22039D pp. 13, 34. Check for about 100 nF ceramic close to VDD and an additional 10 \u00b5F. The 4 mm guidance is for placement. Centre spacing alone cannot verify bypass performance.",
+      "U2.2 is marked power output. Check the device pin table.",
+      "Drawn segments \u00b7 B.Cu 18.245 mm \u00b7 F.Cu 33.180 mm",
+      "Layer totals count each segment, including branches and overlaps.",
+      "Check the drill and layer connections of J2.2 in KiCad."
+    ],
+    "seconds": 0.15840600000228733,
+    "sha": "26ef570eb14c45109d92c5086c580f600e48a3a433e75e370c4533b8313164ff",
+    "snapshot_only": true,
+    "source_hashes": {
+      "MCP4725_Breakout_Qwiic.kicad_pcb": "88c38f8ddd9c53e77a74655c5aa56d044e742e0f4be0c4f86291fd22788e7532",
+      "MCP4725_Breakout_Qwiic.kicad_pro": "3f00089f597e01fbfb0dc6a5360ef57cd3eaf14f9f1b22f98dd86e9751243dfc",
+      "MCP4725_Breakout_Qwiic.kicad_sch": "253681055c8029b91eb2cc0b9872f011d5d9e549631dcce85029f4eac3dca67f"
+    },
+    "summary": "Project pin list unavailable. Check footprint references and assigned pads in KiCad. Check the assembly variant and footprint fields in KiCad. Schematic identity unconfirmed. See the project links in Details. PCB only \u00b7 U2.3 VDD to C1.1 (0.1uF) \u00b7 1.756 mm between centres, 1.899 mm along 2 front segments. See return geometry in Details. 3.3V has 8 pads, 30 straight segments, 0 arcs and 6 vias. See findings for all 4 layer and width combinations."
+  },
+  "elapsed": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 1.0167338329993072
+  },
+  "limitations": "Eight project entries unresolved. PCB-only front surface candidates with literal supply and return names on pins, distinct net assignments and matching endpoint geometry. A printed value does not check populated parts or a BOM. The stored polygon is not a current refill. All source files unchanged.",
+  "method": "KiCad 10.0.8 library independently read centres and track lengths. HitTestFilledArea at 4001 midpoints between the ground pads, before and after an isolated native refill. Values in mm. Line coverage and pad distance only. No electrical, DRC, impedance or return-loop claim.",
+  "original": {
+    "chord": 2.6645423640843093,
+    "copper": 1.8985476826117185,
+    "covered": 1.2813245459880558,
+    "missing": 1.3832178180962535,
+    "samples": 4001,
+    "straight": 1.755840542304454,
+    "transitions": 4
+  },
+  "previous_worker_s": [
+    0.1564012089947937,
+    0.16026295900519472
+  ],
+  "refilled": {
+    "chord": 2.6645423640843093,
+    "copper": 1.8985476826117185,
+    "covered": 1.2853203605805341,
+    "missing": 1.3792220035037752,
+    "samples": 4001,
+    "straight": 1.755840542304454,
+    "transitions": 4
+  },
+  "scope": "Selected U2.3 on the unchanged SparkFun MCP4725 board. Copper snapshot via controlled launcher and selection in the bundled worker. No actual editor, placement, design edit, model request or bill."
+}

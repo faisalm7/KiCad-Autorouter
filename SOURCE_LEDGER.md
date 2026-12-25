@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+**MCP4725 bypass.** [Microchip DS22039D pp. 13 and 34](https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ProductDocuments/DataSheets/22039d.pdf#page=34) gives placement and capacitance guidance. [Measured pad-centre spacing](evidence/native-bypass-001.json) is a layout observation. Actual capacitor construction, content of the assembly and supply noise remain unchecked.
+
 **MCP4725.** [Microchip DS22039D](https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ProductDocuments/DataSheets/22039d.pdf), Table 3-1 and Eq. 5-1. Supply reference, 2.7–5.5 V range and 12-bit unipolar model for the [illustrative calculation](evidence/native-output-target-001.json). Treat the drawn AO spelling and VSS power-output role as review items. No address or installed part assumed.
 
 **SparkFun Qwiic DAC MCP4725 BOB-31206.** [Pinned sources](https://github.com/sparkfun/SparkFun_Qwiic_DAC_MCP4725/tree/c30a43e73336937f9e71cb3a0a6a7e099a615832/Hardware/MCP4725_Breakout_Qwiic). The README references an absent licence file. The PCB itself carries an explicit [Creative Commons Attribution ShareAlike 4.0](https://creativecommons.org/licenses/by-sa/4.0/) notice. Checked Git blob identities for the project, sheet, PCB and README. Local study only. [Results](evidence/native-dac-links-001.json). No source design redistributed.

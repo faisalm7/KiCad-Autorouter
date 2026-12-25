@@ -85,6 +85,38 @@ def finding(n, kind='track_dangling', a=(1, 1)):
 
 
 class NativeRoutePolicy(unittest.TestCase):
+    def test_bypass_advice_needs_two_actual_board_nodes_and_a_unique_selected_pin(self):
+        header = '(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+        def part(ref,n,at,value,supply,ground):
+            return (f'(footprint "Example:Test"(uuid "{uid(n)}")(layer "F.Cu")(at {at} 0)(attr smd)'
+                    f'(property "Reference" "{ref}")(property "Value" "{value}")'
+                    f'(pad "1" smd rect(size 1 1)(at 0 0)(layers "F.Cu")(net "/signal"){supply}(uuid "{uid(n+1)}"))'
+                    f'(pad "2" smd rect(size 1 1)(at 0 2)(layers "F.Cu")(net "R"){ground}(uuid "{uid(n+2)}")))')
+        ic = part('IC14',7,0,'Demo','(pinfunction "VCC")(pintype "power_in")','(pinfunction "GND")(pintype "power_in")')
+        cap = part('C20',30,4,'100nF','(pintype "passive")','(pintype "passive")')
+        fill = ('(zone(net "R")(layer "F.Cu")(fill yes)'
+                '(filled_polygon(layer "F.Cu")(pts(xy -1 1)(xy 3 1)(xy 3 4)(xy -1 4))))')
+        raw = header + ic + cap + line(50,(0,0),(4,0)) + fill + ')'
+        def inspect(text=raw, selected=8):
+            tree = sexpr.parse(text)
+            subject = route.inspect_net(tree,uid(selected),'/signal')
+            return '\n'.join(route.local_net_pad_findings(tree,subject,selected_id=uid(selected)))
+        result = inspect()
+        self.assertIn('IC14.1 VCC to C20.1 (100nF)',result)
+        self.assertIn('4.000 mm along 1 front segment',result)
+        self.assertIn('3.000 mm of 4.000 mm',result)
+        self.assertNotIn('See return',inspect(selected=31))
+        self.assertNotIn('PCB only',inspect(selected=50))
+        self.assertIn('fill unverified',inspect(raw.replace(fill,'')))
+        self.assertIn('fill unverified',inspect(raw.replace('(fill yes)','(net_name "X")(fill yes)')))
+        self.assertIn('chain unverified',inspect(raw.replace('(end 4 0)','(end 3 0)')))
+        for item in [cap.replace('"R"','"X"'),cap.replace('100nF','104'),cap.replace('attr smd','attr smd dnp'),
+                     cap.replace('layers "F.Cu"','layers "B.Cu"'),cap.replace(uid(32),uid(9)),
+                     cap+cap.replace(uid(31),uid(34))]:
+            self.assertNotIn('PCB only',inspect(raw.replace(cap,item)))
+        for k,v in [('VCC','SIGNAL'),('GND','CONTROL'),('power_in','input')]:
+            self.assertNotIn('PCB only',inspect(raw.replace(k,v)))
+
     def test_adjacent_fill_handles_voids_islands_and_reversed_diagonals(self):
         from fractions import Fraction
         from autorouter.thermal_geometry import Guard
