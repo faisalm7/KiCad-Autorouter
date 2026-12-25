@@ -13,6 +13,9 @@ static BOOL IsRegularDesignFile(NSURL *url)
 
 @interface EditorLauncher : NSObject <NSApplicationDelegate>
 @property(nonatomic, strong) NSTask *session;
+@property(nonatomic, weak) NSWindow *checkWindow;
+@property(nonatomic, strong) NSDictionary *checkResult;
+@property(nonatomic) BOOL choosingFilter;
 @property(nonatomic) BOOL opening;
 @property(nonatomic) BOOL busyNoticePending;
 @end
@@ -80,9 +83,201 @@ static BOOL IsRegularDesignFile(NSURL *url)
     }
 }
 
+// Only the launcher can exchange the local review and the decision with this worker.
+- (void)filterReady:(NSDictionary *)packet
+{
+    if (self.checkWindow && self.checkWindow == NSApp.modalWindow && packet[@"task"] == self.session) {
+        self.checkResult = packet;
+        [NSApp stopModalWithCode:NSModalResponseOK];
+    }
+}
+
+- (BOOL)send:(NSDictionary *)message to:(NSFileHandle *)pipe
+{
+    NSMutableData *data = [[NSJSONSerialization dataWithJSONObject:message options:0 error:nil] mutableCopy];
+    if (!data || data.length > 8191) return NO;
+    [data appendBytes:"\n" length:1];
+    return [pipe writeData:data error:nil];
+}
+
+- (BOOL)checkFilter:(NSDictionary *)request
+{
+    NSURL *contents = [NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:@"Contents"];
+    NSTask *worker = [NSTask new];
+    worker.executableURL = [contents URLByAppendingPathComponent:@"Resources/WorkerPython/bin/python3.11"];
+    NSURL *entry = [contents URLByAppendingPathComponent:@"Resources/Copperpath/experiments/native_editor_v1/installed_entry.py"];
+    worker.arguments = @[@"-I", @"-B", entry.path, @"--design-filter"];
+    worker.currentDirectoryURL = [NSURL fileURLWithPath:NSHomeDirectory() isDirectory:YES];
+    NSPipe *input = [NSPipe pipe], *result = [NSPipe pipe], *errors = [NSPipe pipe];
+    worker.standardInput = input;
+    worker.standardOutput = result;
+    worker.standardError = errors;
+    if (![worker launchAndReturnError:nil] || ![self send:request to:input.fileHandleForWriting]) {
+        [input.fileHandleForWriting closeFile];
+        [self notice:@"Could not check this design" detail:@"Use a complete installation and check the number fields."];
+        return NO;
+    }
+    self.session = worker;
+    NSAlert *wait = [NSAlert new];
+    wait.messageText = @"Checking your filter";
+    wait.informativeText = @"Comparing standard values, then checking connections and electrical rules in KiCad. No project has been saved.";
+    NSProgressIndicator *bar = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(0, 0, 320, 14)];
+    bar.indeterminate = YES;
+    [bar startAnimation:nil];
+    wait.accessoryView = bar;
+    [wait addButtonWithTitle:@"Cancel"].keyEquivalent = @"\033";
+    self.checkResult = nil;
+    self.checkWindow = wait.window;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSMutableData *line = [NSMutableData data];
+        while (line.length <= 8192) {
+            NSData *block = [result.fileHandleForReading availableData];
+            if (!block.length) break;
+            [line appendData:block];
+            if (((const char *)line.bytes)[line.length - 1] == '\n') break;
+        }
+        id review = [NSJSONSerialization JSONObjectWithData:line options:0 error:nil];
+        BOOL valid = line.length <= 8192 && [review isKindOfClass:NSDictionary.class] &&
+            [review[@"name"] isEqual:request[@"name"]] && [review[@"detail"] isKindOfClass:NSString.class] &&
+            [review[@"review"] isKindOfClass:NSString.class] && [review[@"review"] length] == 64;
+        NSString *error = nil;
+        if (!line.length)
+            error = [[NSString alloc] initWithData:[errors.fileHandleForReading readDataToEndOfFile]
+                                          encoding:NSUTF8StringEncoding];
+        NSDictionary *packet = @{@"task":worker, @"review":valid ? review : @{}, @"error":error ?: @""};
+        [self performSelectorOnMainThread:@selector(filterReady:) withObject:packet waitUntilDone:NO
+                                    modes:@[NSModalPanelRunLoopMode, NSDefaultRunLoopMode]];
+    });
+    NSModalResponse status = [wait runModal];
+    self.checkWindow = nil;
+    NSDictionary *review = self.checkResult[@"review"];
+    NSString *error = self.checkResult[@"error"];
+    self.checkResult = nil;
+    BOOL sent = NO;
+    if (status == NSModalResponseOK && !review.count) {
+        [self notice:@"Check the requirements" detail:error.length && error.length <= 480 ? error :
+            @"The local check did not finish. No project was created."];
+    } else if (status == NSModalResponseOK) {
+        NSAlert *decision = [NSAlert new];
+        decision.messageText = [@"Review " stringByAppendingString:review[@"name"]];
+        decision.informativeText = review[@"detail"];
+        [decision addButtonWithTitle:@"Choose folder…"];
+        [decision addButtonWithTitle:@"Edit requirements"].keyEquivalent = @"\033";
+        if ([decision runModal] == NSAlertFirstButtonReturn) {
+            NSOpenPanel *panel = [NSOpenPanel openPanel];
+            panel.canChooseDirectories = YES;
+            panel.canChooseFiles = NO;
+            panel.allowsMultipleSelection = NO;
+            panel.prompt = @"Create project";
+            panel.message = [NSString stringWithFormat:@"Create a new folder named “%@” here and open its schematic in Copperpath. Existing folders won’t be replaced.", review[@"name"]];
+            if ([panel runModal] == NSModalResponseOK) {
+                struct stat info;
+                const char *folder = panel.URL.fileSystemRepresentation;
+                struct stat existing;
+                if (folder && !lstat(folder, &info) && S_ISDIR(info.st_mode) &&
+                    lstat([panel.URL URLByAppendingPathComponent:review[@"name"]].fileSystemRepresentation, &existing) &&
+                    errno == ENOENT) {
+                    sent = [self send:@{@"create":review[@"review"], @"folder":panel.URL.path,
+                                      @"device":@(info.st_dev), @"inode":@(info.st_ino)} to:input.fileHandleForWriting];
+                }
+                if (!sent) [self notice:@"Choose another location" detail:@"Check that the folder exists and the project name is unused."];
+            }
+        }
+    }
+    [input.fileHandleForWriting closeFile];
+    if (!sent) {
+        self.session = nil;
+        return NO;
+    }
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSData *data = [errors.fileHandleForReading readDataToEndOfFile];
+        [worker waitUntilExit];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.session = nil;
+            if (worker.terminationStatus) {
+                NSString *detail = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+                [self notice:@"Check the project folder" detail:detail.length && detail.length <= 480 ? detail :
+                    @"The session stopped. Inspect the chosen folder before creating another design."];
+            }
+            [NSApp terminate:nil];
+        });
+    });
+    return YES;
+}
+
+- (void)designFilter
+{
+    NSArray *fields = @[
+        @[@"Project name", @"name"], @[@"Maximum input · V DC", @"volts"],
+        @[@"Source resistance · Ω", @"sourceMin", @"sourceMax"],
+        @[@"Load to return · kΩ", @"loadMin", @"loadMax"],
+        @[@"DC output / input · %", @"gainMin", @"gainMax"],
+        @[@"Pole frequency · Hz", @"poleMin", @"poleMax"],
+        @[@"Maximum draw · µA DC", @"draw"], @[@"Resistors · ± %", @"resistor"],
+        @[@"Effective capacitance · ± %", @"capacitor"]
+    ];
+    NSMutableDictionary *inputs = [NSMutableDictionary dictionary];
+    NSView *form = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 398, fields.count*31)];
+    CGFloat y = form.frame.size.height-26;
+    NSTextField *previous = nil;
+    for (NSArray *row in fields) {
+        NSTextField *caption = [NSTextField labelWithString:row[0]];
+        caption.frame = NSMakeRect(0, y+2, 194, 20);
+        [form addSubview:caption];
+        for (NSInteger i = 1; i < (NSInteger)row.count; i++) {
+            BOOL range = row.count == 3;
+            NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(196+(i-1)*104, y, range ? 98 : 202, 24)];
+            NSString *hint = range ? (i == 1 ? @"Minimum" : @"Maximum") : @"";
+            field.placeholderString = hint;
+            field.accessibilityLabel = [NSString stringWithFormat:@"%@ %@", row[0], hint];
+            if (previous) previous.nextKeyView = field;
+            previous = field;
+            [form addSubview:field];
+            inputs[row[i]] = field;
+        }
+        y -= 31;
+    }
+    for (;;) {
+        NSAlert *prompt = [NSAlert new];
+        prompt.messageText = @"Design a filtered input";
+        prompt.informativeText = @"A passive divider with a shared return. Use 0–12 V DC, resistive source and load, and operating tolerances. Compare E24 resistors (1–10 kΩ) and E12 capacitors (10–100 nF) locally.";
+        prompt.accessoryView = form;
+        [prompt addButtonWithTitle:@"Check design"];
+        [prompt addButtonWithTitle:@"Practice values"];
+        [prompt addButtonWithTitle:@"Cancel"].keyEquivalent = @"\033";
+        prompt.window.initialFirstResponder = inputs[@"name"];
+        NSModalResponse response = [prompt runModal];
+        if (response == NSAlertSecondButtonReturn) {
+            for (NSTextField *field in inputs.allValues) {
+                if (!field.stringValue.length) continue;
+                NSAlert *confirm = [NSAlert new];
+                confirm.messageText = @"Replace the values in this form?";
+                confirm.informativeText = @"The practice inputs are only an example. No project files will change.";
+                [confirm addButtonWithTitle:@"Keep editing"];
+                [confirm addButtonWithTitle:@"Use example"];
+                if ([confirm runModal] != NSAlertSecondButtonReturn) response = NSAlertFirstButtonReturn;
+                break;
+            }
+            if (response != NSAlertSecondButtonReturn) continue;
+            NSDictionary *sample = @{@"name":@"FilterPractice", @"volts":@"3.3", @"sourceMin":@"25", @"sourceMax":@"75",
+                @"loadMin":@"200", @"loadMax":@"500", @"gainMin":@"45", @"gainMax":@"50", @"poleMin":@"800",
+                @"poleMax":@"1200", @"draw":@"450", @"resistor":@"1", @"capacitor":@"10"};
+            for (NSString *key in inputs) [inputs[key] setStringValue:sample[key]];
+        } else if (response == NSAlertFirstButtonReturn) {
+            NSMutableDictionary *request = [NSMutableDictionary dictionary];
+            for (NSString *key in inputs)
+                request[key] = [[inputs[key] stringValue] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            if ([self checkFilter:request]) return;
+        } else {
+            [NSApp terminate:nil];
+            return;
+        }
+    }
+}
+
 - (void)application:(NSApplication *)application openFiles:(NSArray<NSString *> *)names
 {
-    if (self.session) {
+    if (self.session || self.choosingFilter) {
         [self showBusyNotice];
         [application replyToOpenOrPrint:NSApplicationDelegateReplyFailure];
         return;
@@ -145,11 +340,12 @@ static BOOL IsRegularDesignFile(NSURL *url)
         [NSApp activateIgnoringOtherApps:YES];
         NSAlert *welcome = [NSAlert new];
         welcome.messageText = @"Open a design in Copperpath";
-        welcome.informativeText = @"Choose an existing KiCad project to open its board or schematic. New schematic starts an empty project.";
+        welcome.informativeText = @"Choose an existing KiCad project to open its board or schematic. Start with a blank sheet or design a filtered input from your requirements.";
         [welcome addButtonWithTitle:@"Choose a design…"];
         [welcome addButtonWithTitle:@"New schematic"];
         [welcome addButtonWithTitle:@"Try the example"];
-        [welcome addButtonWithTitle:@"Cancel"];
+        [welcome addButtonWithTitle:@"Design a filtered input…"];
+        [welcome addButtonWithTitle:@"Cancel"].keyEquivalent = @"\033";
         NSModalResponse choice = [welcome runModal];
         if (choice == NSAlertFirstButtonReturn) {
             NSOpenPanel *panel = [NSOpenPanel openPanel];
@@ -165,6 +361,10 @@ static BOOL IsRegularDesignFile(NSURL *url)
             [self launch:nil blankSheet:YES];
         } else if (choice == NSAlertThirdButtonReturn) {
             [self launch:nil blankSheet:NO];
+        } else if (choice == NSAlertThirdButtonReturn + 1) {
+            self.choosingFilter = YES;
+            [self designFilter];
+            self.choosingFilter = NO;
         } else {
             [NSApp terminate:nil];
         }

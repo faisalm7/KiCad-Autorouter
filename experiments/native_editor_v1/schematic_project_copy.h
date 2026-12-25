@@ -122,6 +122,39 @@ inline std::string NoticeIdentity( const FILES& files )
     return hashes.dump();
 }
 
+inline void CheckSheetProfile( const std::string& profile, const std::string& saved,
+                               const fs::path& sheet, const std::string& id, const std::string& nilId )
+{
+    const std::string stem = sheet.stem().string(), project = stem + ".kicad_pro";
+    auto expected = json::parse( profile );
+    auto actual = json::parse( saved );
+    expected["meta"]["filename"] = project;
+    const auto& sheets = actual.at( "schematic" ).at( "top_level_sheets" );
+    Require( sheets.is_array() && sheets.size() == 1 && sheets.at(0).at("filename") == sheet.filename().string()
+             && ( sheets.at(0).at("uuid") == id || sheets.at(0).at("uuid") == nilId )
+             && sheets.at(0).at("name") == stem && sheets.at(0).size() == 3,
+             "The saved project must name this single root sheet. Check the project and schematic names." );
+    expected["schematic"]["top_level_sheets"] = sheets;
+    if( actual.contains( "sheets" ) && actual.at("sheets") == json::array({json::array({id, stem})}) )
+        expected["sheets"] = actual.at("sheets");
+    // A fresh sheet may specify KiCad's 6 mil wire width explicitly.
+    // Match both profiles without rewriting the project or permitting other overrides.
+    if( actual.contains( "net_settings" ) && actual.at( "net_settings" ) != expected.at( "net_settings" ) )
+    {
+        auto& classes = expected.at( "net_settings" ).at( "classes" );
+        const auto& savedClasses = actual.at( "net_settings" ).at( "classes" );
+        Require( classes.size() == 1 && classes.at(0).at("name") == "Default"
+                 && !classes.at(0).contains("wire_width") && savedClasses.size() == 1
+                 && savedClasses.at(0).contains("wire_width") && savedClasses.at(0).at("wire_width").is_number_integer()
+                 && savedClasses.at(0).at("wire_width") == 6,
+                 "The net classes differ from the supported new-sheet settings." );
+        classes.at(0)["wire_width"] = 6;
+    }
+    for( const auto& [section, content] : actual.items() )
+        Require( expected.contains( section ) && expected.at( section ) == content,
+                 "Checked schematic export supports the stock flat-project settings profile. This project has additional settings or a dependency that has not been verified." );
+}
+
 #ifndef COPPERPATH_SCHEMATIC_COPY_FILES_ONLY
 inline void CheckDependencies( const SCHEMATIC_TRANSACTION_DETAIL::ROOT& root,
                                const fs::path& sheet, const FILES& files )
@@ -150,21 +183,8 @@ inline void CheckDependencies( const SCHEMATIC_TRANSACTION_DETAIL::ROOT& root,
         auto profile = PROJECT_COPY::Read( directory.fd, "owned-placement-ordinary.kicad_pro" );
         Require( Sha256Hex( profile ) == "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
                  "The installed project settings profile could not be verified." );
-        auto expected = json::parse( profile );
-        auto actual = json::parse( files.at( project ) );
-        const auto id = root.sheet->m_Uuid.AsStdString();
-        expected["meta"]["filename"] = project;
-        const auto& sheets = actual.at( "schematic" ).at( "top_level_sheets" );
-        Require( sheets.is_array() && sheets.size() == 1 && sheets.at(0).at("filename") == sheet.filename().string()
-                 && ( sheets.at(0).at("uuid") == id || sheets.at(0).at("uuid") == niluuid.AsStdString() )
-                 && sheets.at(0).at("name") == stem && sheets.at(0).size() == 3,
-                 "The saved project must name this single root sheet. Check the project and schematic names." );
-        expected["schematic"]["top_level_sheets"] = sheets;
-        if( actual.contains( "sheets" ) && actual.at("sheets") == json::array({json::array({id, stem})}) )
-            expected["sheets"] = actual.at("sheets");
-        for( const auto& [section, content] : actual.items() )
-            Require( expected.contains( section ) && expected.at( section ) == content,
-                     "Checked schematic export supports the stock flat-project settings profile. This project has additional settings or a dependency that has not been verified." );
+        CheckSheetProfile( profile, files.at( project ), sheet, root.sheet->m_Uuid.AsStdString(),
+                           niluuid.AsStdString() );
     }
 
     // Source/candidate checks already prove every embedded symbol is used

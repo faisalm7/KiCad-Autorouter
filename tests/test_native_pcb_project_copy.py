@@ -65,6 +65,13 @@ int main(int argc, char** argv)
         }
 #endif
 #ifdef TEST_SCHEMATIC_COPY
+        if (mode == "profile") {
+            FD directory(open(source.parent_path().c_str(), O_DIRECTORY | O_RDONLY));
+            std::string saved(std::istreambuf_iterator<char>(std::cin), {});
+            COPPERPATH_NATIVE::SCHEMATIC_PROJECT_COPY::CheckSheetProfile(
+                Read(directory.fd, source.filename()), saved, choice, argv[4], "00000000-0000-0000-0000-000000000000");
+            return 0;
+        }
         if (mode == "sheet" || mode == "inspect-sheet") {
             namespace sheet = COPPERPATH_NATIVE::SCHEMATIC_PROJECT_COPY;
             nlohmann::json pins;
@@ -347,6 +354,36 @@ class CompleteProjectCopy(unittest.TestCase):
         rules.symlink_to(self.manual)
         self.assertEqual(self.call().returncode, 1)
         self.assertEqual(list(self.parent.iterdir()), [])
+
+    def test_new_sheet_profile_round_trip_and_dependency_limits(self):
+        if not self.has_schematic_headers:
+            self.skipTest('Requires the JSON headers from the pinned KiCad source.')
+        from experiments.native_editor_v1.installed_entry import blank_project
+        stock = ROOT / 'examples/owned-placement-routing/source/owned-placement-ordinary.kicad_pro'
+        sheet = self.root / 'New design.kicad_sch'
+        initial = blank_project(sheet, stock.read_bytes())
+        raw = initial['New design.kicad_pro']
+        project = json.loads(raw)
+        ident = project['sheets'][0][0]
+        def check(value, allowed):
+            reply = subprocess.run([self.exe, 'profile', stock, sheet, ident], input=json.dumps(value),
+                                   capture_output=True, text=True, timeout=5)
+            self.assertEqual(reply.returncode, 0 if allowed else 1, reply.stderr)
+        check(project, True)
+        netclass = project['net_settings']['classes'][0]
+        self.assertEqual(netclass.pop('wire_width'), 6)
+        check(project, True)
+        for width in (None, True, 6.0, 5, 7, '6'):
+            netclass['wire_width'] = width
+            check(project, False)
+        for replacement in ({'track_width': 0.2}, {'name': 'Custom'}, {'rule': 'external'}):
+            project = json.loads(raw)
+            project['net_settings']['classes'][0].update(replacement)
+            check(project, False)
+        project = json.loads(raw)
+        project['schematic']['top_level_sheets'][0]['uuid'] = 'different'
+        check(project, False)
+        check(dict(json.loads(raw), dependencies=['other']), False)
 
     def test_schematic_copy_keeps_exact_companions_and_refuses_changed_dependencies(self):
         if not self.has_schematic_headers:

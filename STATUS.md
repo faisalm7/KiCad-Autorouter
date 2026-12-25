@@ -1,5 +1,7 @@
 # Current state
 
+**From requirements to an editable sheet.** [A new 3.3 V task](evidence/native-filter-start-001.json) passed two KiCad netlists and 32 independent circuit corners. The launcher's controlled exchange reached a ready PCB handoff. Both modules and the launcher compiled. Installation still awaits safe close of the earlier session. The stock save gate now accepts the exact 6 mil new-sheet width and refuses changed routing settings.
+
 **Project libraries in Net details.** [The unchanged mixer](evidence/native-mixer-reader-001.json) passed the corrected local worker. Both editor modules compiled. Installation waits for the earlier open editor to close safely.
 
 **Tracing across sheets.** [Thirty-six pin assignments](evidence/native-sheet-paths-001.json) across three nets matched prior native exports. Air Max passed controlled inspection. The mixer passed the reader calculation but not the installed intake policy for large boards with library tables.

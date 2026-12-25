@@ -1,0 +1,112 @@
+{
+  "status": "compiled and staged worker. Installed desktop interaction pending",
+  "inputs": {
+    "name": "FilterPractice",
+    "volts": "3.3",
+    "sourceMin": "25",
+    "sourceMax": "75",
+    "loadMin": "200",
+    "loadMax": "500",
+    "gainMin": "45",
+    "gainMax": "50",
+    "poleMin": "800",
+    "poleMax": "1200",
+    "draw": "450",
+    "resistor": "1",
+    "capacitor": "10"
+  },
+  "checks": {
+    "bounds": {
+      "current_ua": [
+        276.619724160762,
+        285.52973169101114
+      ],
+      "gain_percent": [
+        45.98287789388439,
+        47.57452418332909
+      ],
+      "pole_hz": [
+        869.6855776156002,
+        1097.7706536114042
+      ]
+    },
+    "corners": 32,
+    "disabled": [
+      "single_global_label",
+      "four_way_junction",
+      "simulation_model_issue",
+      "footprint_filter"
+    ],
+    "nets": {
+      "/FILTERED": [
+        "C1.1",
+        "J2.1",
+        "R1.2",
+        "R2.1"
+      ],
+      "/INPUT": [
+        "J1.1",
+        "R1.1"
+      ],
+      "/RETURN": [
+        "C1.2",
+        "J1.2",
+        "J2.2",
+        "R2.2"
+      ]
+    },
+    "parts": {
+      "C1": "56n",
+      "J1": "Input",
+      "J2": "Output",
+      "R1": "6200",
+      "R2": "5600"
+    },
+    "pins": {
+      "FilterPractice.kicad_pro": "24ce0ffcaf5b2e6416877949c58f433cd593799596590a990aa072d44ea0089e",
+      "FilterPractice.kicad_sch": "8439c843face7558be099ca7b2bdd9ef810c7ea47acc2a8bf250b3a556f35759"
+    }
+  },
+  "sha": {
+    "FilterPractice.kicad_sch": "8439c843face7558be099ca7b2bdd9ef810c7ea47acc2a8bf250b3a556f35759",
+    "FilterPractice.kicad_pro": "24ce0ffcaf5b2e6416877949c58f433cd593799596590a990aa072d44ea0089e"
+  },
+  "holds": [
+    "stale review",
+    "changed device",
+    "changed inode",
+    "collision"
+  ],
+  "feasible": 12,
+  "scope": "Owned requirements variation. Shared return, DC and resistive termination, one pole. No sourcing, rating, time domain or ADC qualification.",
+  "failures": [
+    "The macOS editor build expanded a parameter called nil to nullptr. Renamed it nilId. Both modules compiled.",
+    "Independent isolated ERC first omitted stock library tables. Five symbol and five footprint link findings retained. Rechecked only ERC with pinned stock tables and identical inputs. Zero active findings."
+  ],
+  "transport": {
+    "mode": "Private pipes, bundled Python, staged new modules, application validation CLI. State folder, installation pins and opening replaced by controlled equivalents. No operator actions inferred.",
+    "held": [
+      "unsatisfiable 2 µA ceiling",
+      "cancel before checking",
+      "edit instead of creating",
+      "changed review",
+      "changed destination",
+      "concurrent empty folder"
+    ],
+    "files": {
+      "files": {
+        "FilterPractice.kicad_sch": "8332206918cecc5b9aabb9396a3947deaa15789be1869e9c899079fa6f0ebdbd",
+        "FilterPractice.kicad_pro": "15a1a3ab6daf0e1cc4f8b8fdea27a387ef7b1ffcf394712ee17ce417b77cc0ba"
+      },
+      "handoff": "prepare"
+    },
+    "timing": {
+      "check_seconds": 1.9531777500014869,
+      "elapsed": 1.9999529579981754,
+      "err": "",
+      "return_code": 0
+    }
+  },
+  "extra": "A second independent KiCad netlist and PDF came from the first saved project. All 32 endpoint combinations recomputed from actual values. No interactive timing or hardware evidence.",
+  "new_model_calls": 0
+}

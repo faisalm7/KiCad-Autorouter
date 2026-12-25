@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Requirements-based design start.** [Staged checks](evidence/native-filter-start-001.json) passed for a loaded passive divider. Require an installed Finder walkthrough including changed limits, cancellation, explicit creation, no overwrite, opening and continued schematic-to-PCB work. Preserve visible ignored checks and the limits of the circuit model.
+
 **Read-only project libraries.** [Mixer source and counts verified](evidence/native-mixer-reader-001.json). Enforce current byte and path checks without permitting member substitution, child reads, output generation, hosted turns or design changes. Native editor confirmation remains open.
 
 **Read larger live boards safely.** [Compiled, desktop pending](evidence/native-net-reader-001.json). Require current document and selection, explicit limits, changed-source refusal and cancellation. Verify the project and other unsaved changes stay intact. Never infer editing support from successful inspection.

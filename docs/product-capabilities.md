@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Design a filtered input · compiled, staged workflow
+
+The new launcher action **Design a filtered input…** takes a maximum source voltage (up to 12 V), resistive source and load ranges, acceptable DC gain and pole ranges, current ceiling and effective component tolerances. **Practice values** is an explicit example. Supply actual operating limits for real work. Use a decimal point. The local search checks 8,125 E24/E12 combinations, then KiCad reads the proposed sheet before the folder decision. **Edit requirements** returns to the form. **Create project** saves a new subfolder and requests the normal schematic working copy.
+
+[Staged verification](../evidence/native-filter-start-001.json) covers a real saved drawing, the private message exchange with controlled opening and a ready first-board handoff. Both editors compiled. Finder, keyboard, cancellation and the visible working copy still need an installed check. The first-order divider assumes a shared return and resistive terminations. Check DC ratings, bias and temperature dependence, drive and sampling separately. No placement, purchase or drawing changes to existing projects are authorized by that choice.
+
 ## Find the other end of a connection · worker verified
 
 For a net crossing into child sheets, **Net details** can group up to 64 labeled pads under their sheet instances. The [controlled checks](../evidence/native-sheet-paths-001.json) cover a repeated channel file and two bus nets. Copperpath checks open PCB assignments against saved ones, then consults the saved root sheet and its direct sheet declarations. Child contents and unsaved schematic edits remain unchecked. A changed assignment withholds the locations. The drawing measurements still describe the captured PCB.

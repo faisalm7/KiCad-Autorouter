@@ -1228,14 +1228,21 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--schematic-example',action='store_true')
     parser.add_argument('--new-sheet',action='store_true')
+    parser.add_argument('--design-filter', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--saved-board-handoff',type=Path,help=argparse.SUPPRESS)
     parser.add_argument('--controlled-replies',type=Path,help=argparse.SUPPRESS)
     parser.add_argument('--record-trial-states',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('project',nargs='?',type=Path)
     args=parser.parse_args()
-    if sum((args.schematic_example,args.new_sheet,args.project is not None,args.saved_board_handoff is not None)) != 1:
+    if sum((args.design_filter,args.schematic_example,args.new_sheet,args.project is not None,args.saved_board_handoff is not None)) != 1:
         parser.error('Choose a saved project, a new sheet, or the bundled schematic example.')
     try:
+        if args.design_filter:
+            if args.controlled_replies is not None or args.record_trial_states:
+                raise ValueError('Create the design without a trial session.')
+            from experiments.native_editor_v1 import filter_start
+            filter_start.launch()
+            return 0
         if args.saved_board_handoff is not None:
             continue_saved_copy(args.saved_board_handoff)
             return 0
