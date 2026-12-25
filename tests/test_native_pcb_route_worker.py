@@ -194,6 +194,34 @@ class NativeRoutePolicy(unittest.TestCase):
             self.assertIn('unavailable', str(rows))
             self.assertNotIn('mm',str(rows))
 
+    def test_via_looks_beyond_bend_on_both_faces_without_claiming_a_return(self):
+        tree = sexpr.parse('(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)'
+                           '(4 "In1.Cu" power)(6 "In2.Cu" power)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+                           '(zone(net "SUP")(layer "In1.Cu")(fill yes)'
+                           '(filled_polygon(layer "In1.Cu")(pts(xy 2 0)(xy 5 0)(xy 5 3)(xy 2 3))))'
+                           '(zone(net "CHASSIS")(layer "In2.Cu")(fill yes)'
+                           '(filled_polygon(layer "In2.Cu")(pts(xy 0 3)(xy 5 3)(xy 5 5)(xy 0 5)))))')
+        via = sexpr.parse('(via(at 1 1)(size 0.6)(drill 0.3)(layers "F.Cu" "B.Cu"))')
+        def track(side,x,y,u,v):
+            return side,tuple(point(x,y)),tuple(point(u,v)),200000
+        front = track('F.Cu',4,1,1,1)
+        back = track('B.Cu',1,1,2,2)
+        bend = track('B.Cu',2,4,2,2)
+        def trace(lines=(front,back,bend), vias=(via,), arcs=False):
+            return route._project_fill(tree, lines, {}, vias=vias, arcs=arcs)
+        msg,rows = trace()
+        self.assertIn('Different zone nets',msg)
+        self.assertIn('SUP after 1.000 mm / In2.Cu · CHASSIS after 2.414 mm',str(rows))
+        self.assertIn('does not determine the return path',str(rows))
+        self.assertIn('no fill before branch',str(trace((front,back,bend,track('B.Cu',2,2,1,2)))))
+        for args in (dict(vias=(via,via)), dict(arcs=True), dict(lines=(front,back,back)),
+                     dict(vias=(via+[['free','yes']],)), dict(lines=(front,bend)),
+                     dict(lines=(front,back,bend,track('B.Cu',0,1,4,1)))):
+            refusal,remaining = trace(**args)
+            self.assertNotIn('Different zone nets',refusal)
+            self.assertNotIn('after 1.000',str(remaining))
+            self.assertIn('Outer track centres',str(remaining))
+
     def test_projection_only_describes_the_captured_adjacent_layer(self):
         tree = sexpr.parse('(kicad_pcb(zone(net "N")(layer "In2.Cu")(fill yes)'
                            '(filled_polygon(layer "In2.Cu")(pts(xy 0 0)(xy 2 0)(xy 2 2)(xy 0 2)))))')

@@ -787,7 +787,69 @@ def _stored_fills(tree, codes, wanted, guard):
     return contours
 
 
-def _project_fill(tree, lines, codes):
+def _via_fill_rows(vias, lines, sides, partitions):
+    """Reuse centreline clips. A drawing junction does not establish an electrical return."""
+    from autorouter.thermal_geometry import on_segment
+    if not vias:
+        return '', []
+    if len(vias)>8:
+        return '', ['Via projections limited to eight vias. Inspect these transitions in KiCad.']
+    positions = [_measured_via(v)[0] for v in vias]
+    centres = set(positions)
+    if len(centres)!=len(positions):
+        return '', ['Via projections unavailable at coincident centres.']
+    incident = defaultdict(list)
+    for idx,(face,a,b,_) in enumerate(lines):
+        incident[a].append((idx,face,b))
+        incident[b].append((idx,face,a))
+
+    def next_fill(start, step):
+        visited = set()
+        travelled = 0
+        while True:
+            idx,face,end = step
+            if idx in visited:
+                return None,'loop'
+            visited.add(idx)
+            if any(p not in (start,end) and on_segment(p,start,end) for p in centres):
+                return None,'another via along segment'
+            length, spans = partitions[idx]
+            reverse = lines[idx][2]==start
+            for low,high,name in (reversed(spans) if reverse else spans):
+                if name is not None:
+                    delta = travelled + round(length*(1-high if reverse else low))
+                    distance = ('at centre' if not delta else 'after ' +
+                                (_span_mm(delta) if delta>=1_000_000 else 'under 0.001 mm'))
+                    return name,f'{name} {distance}'
+            travelled += length
+            if end in centres:
+                return None,'no fill before next via'
+            if len(incident[end])!=2:
+                return None,'no fill before branch or end'
+            step, = (entry for entry in incident[end] if entry[0]!=idx)
+            if step[1]!=face:
+                return None,'layer change without centred via'
+            start = end
+
+    rows, alert = [], ''
+    for point in sorted(positions):
+        edges = incident[point]
+        where = f'Via ({_mm(point[0])}, {_mm(point[1])}) mm'
+        if (len(edges)!=2 or {face for _,face,_ in edges}!=set(sides)
+                or any(point not in (a,b) and on_segment(point,a,b) for _,a,b,_ in lines)):
+            rows.append(f'{where} · unchecked. Need one centred front and one back track.')
+            continue
+        results = {step[1]:next_fill(point,step) for step in edges}
+        notes = [f'{sides[face]} · {results[face][1]}' for face in ('F.Cu','B.Cu')]
+        front,back = (results[face][0] for face in ('F.Cu','B.Cu'))
+        if front and back and front != back:
+            alert = 'Different zone nets near a via. Check the transition and nearby return connections.'
+        rows.append(where+' · '+' / '.join(notes))
+    return alert,['Layer changes · first adjacent fill along each outer track from the via centre',
+                  *rows, 'Follows drawn endpoints only. Check junctions, refill and inspect return connections in KiCad.']
+
+
+def _project_fill(tree, lines, codes, *, vias=(), arcs=False):
     """Partition every outer segment. Keep layer changes, signal roles and return currents separate."""
     from autorouter.thermal_geometry import Guard
     from . import component_review as measure, pcb_multi_route as multi
@@ -809,12 +871,15 @@ def _project_fill(tree, lines, codes):
         gaps = []
         def xy(a,b,t):
             return '('+', '.join(_mm(round(x+(y-x)*t)) for x,y in zip(a,b))+')'
-        for face,a,b,_ in lines:
+        partitions = {}
+        for idx,(face,a,b,_) in enumerate(lines):
             if face not in sides:
                 continue
             near = sides[face]
             length = measure.length_pm(a,b)
-            for start, stop, name in _zone_intervals(a,b,contours[near],guard):
+            spans = _zone_intervals(a,b,contours[near],guard)
+            partitions[idx] = length, spans
+            for start, stop, name in spans:
                 distance = round((stop-start)*length)
                 totals[face][name] += distance
                 if name is None:
@@ -830,9 +895,20 @@ def _project_fill(tree, lines, codes):
         alert = ''
         if gaps:
             size,face,a,b,start,stop = max(gaps)
-            alert = f'Check {sides[face]} in Details. Part of the track projects outside stored zone fill.'
+            alert = f'Check {sides[face]}. Part of the track projects outside stored zone fill.'
             rows.append(f'Longest such section within one {face} segment · {show(size)} on {sides[face]} '
                         f'from {xy(a,b,start)} to {xy(a,b,stop)} mm.')
+        if vias and arcs:
+            rows.append('Via projections unavailable on a net with arcs.')
+        elif vias:
+            try:
+                warning, extra = _via_fill_rows(vias,lines,sides,partitions)
+            except (ValueError, TypeError, KeyError, IndexError, AttributeError, ArithmeticError):
+                rows.append('Review via types and transitions in KiCad. Via projections unavailable.')
+            else:
+                if warning:
+                    alert = (alert+' '+warning).strip()
+                rows.extend(extra)
         rows.append('Counts each straight segment. Inner tracks, arcs, via barrels and other copper excluded. '
                     'Refill in KiCad. This does not determine the return path.')
         return alert, rows
@@ -1591,7 +1667,7 @@ def _repeated_length(lines, measure):
     return excess
 
 
-def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, measurements=None, strokes=None):
+def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, measurements=None, strokes=None, via_nodes=None):
     """Local measurements only. Keep the checked width record and provider payload unchanged."""
     from . import component_review as measure, pcb_multi_route as multi
     net = reading['net']
@@ -1600,6 +1676,8 @@ def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, mea
     def matching(kind):
         return [row for row in sexpr.children(tree, kind) if _net_assignment(row, codes)[0] == net]
     tracks, vias, curves = matching('segment'), matching('via'), matching('arc')
+    if via_nodes is not None:
+        via_nodes.extend(vias)
     # Local measurements accept older saved tables after checking physical IDs and stack order.
     # Editing and routing continue to require their own KiCad 10 geometry checks.
     layers = (multi._verified_stack(tree, {'20241229', '20250513', '20260206'}) if sexpr.one(tree, 'layers')
@@ -2240,14 +2318,16 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
                 findings.extend(bypass)
             except (ValueError, KeyError, IndexError, TypeError, AttributeError, ArithmeticError):
                 findings.append('Supply pad comparison unavailable. Inspect the pad labels and layers in KiCad.')
-        strokes = []
+        strokes, via_nodes = [], []
         paths = [] if reading['net'].endswith(('_P','_N')) else None
         try:
             findings.extend(_drawn_lengths(tree, reading, codes, selected_id, pads if count == len(labels) else [],
-                                           continuous=paths, strokes=strokes if project_fill or paths is not None else None))
+                                           continuous=paths, via_nodes=via_nodes if project_fill else None,
+                                           strokes=strokes if project_fill or paths is not None else None))
             if project_fill and reading['segments']:
                 if len(strokes) == reading['segments']:
-                    alert, projection = _project_fill(tree, strokes, codes)
+                    alert, projection = _project_fill(tree, strokes, codes, vias=via_nodes,
+                                                      arcs=bool(reading['arcs']))
                     if alert and highlights is not None:
                         highlights.append(alert)
                     findings.extend(projection)
