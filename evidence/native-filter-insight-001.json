@@ -1,0 +1,30 @@
+{
+  "Q": 0.5,
+  "attribution": "Myrto-Angeliki/analog-filter 6a34b221758fe32f33eca20d735e88028346753a, MIT. Existing example, first circuit analysis.",
+  "half_power_hz": 682.8747113030595,
+  "independent_nodal_half_power_hz": 682.874711303059,
+  "model": "TI SLOA024B section 4. Unity follower with zero source impedance, AC reference, nominal components and ideal amplifier. No loading, bandwidth, stability, rails or tolerances qualified.",
+  "natural_hz": 1061.032953945969,
+  "negatives": "Outside unit, missing pin, unreadable board, added ERC error, warning or exclusion. Synthetic extra branches, swapped inputs, changed values, aliases and cross-checks with other component values and identifiers.",
+  "preserved": {
+    "erc_disabled": 4,
+    "erc_errors": 0,
+    "erc_exclusions": 0,
+    "erc_warnings": 0,
+    "files": {
+      "analog_filter_module.kicad_pcb": "8867dc5ff9d80ba3789f40832454a6cb6085c4dcb0856e97008bfc43eeb03f34",
+      "analog_filter_module.kicad_pro": "13281fa714b165cec0239ba5891cab8984a0f026fdc067ac8fe209de44cea2dc",
+      "analog_filter_module.kicad_sch": "5afb13ba0dae7856b5a79cde0c7251a36a1d111cf9b1e568393c2fb6a1b0252d"
+    },
+    "pads": 38,
+    "stock": {
+      "erc": "d2a5881e0682c9264410d6905f7ccf575ae0871f6ddc882a8d4f49167ebf7b4d",
+      "netlist": "86438a696ce4c421f3ccc031bf2d2f8ed404b77028d5cd1324e1a0e81ba63b0a"
+    }
+  },
+  "replay_seconds": 0.10196162500142236,
+  "scope": "Current source in the installed WorkerPython 3.11 interpreter, reusing unchanged stock KiCad 10.0.8 artifacts. No new native run, installed pane test, model call, edit or certification.",
+  "task": "Explain a verified op amp section and distinguish ideal natural frequency from half power.",
+  "tests": "python -B -m unittest tests.test_native_filter_sections tests.test_native_component_review tests.test_native_schematic_worker tests.test_native_footprint_transfer",
+  "topology": "R2 and R3 10 k\u03a9 in series to U2.3. C3 15 nF from their junction to U2.1. C4 15 nF from U2.3 to GND. U2.2 on U2.1."
+}

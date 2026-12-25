@@ -1,5 +1,7 @@
 # Current state
 
+**Schematic circuit insight.** [Replaying the licensed analog filter](evidence/native-filter-insight-001.json) through the corrected worker identified U2A and distinguished the ideal natural frequency (1,061 Hz) from the half-power frequency (683 Hz). A separate nodal calculation agreed. The installed pane, nonideal behavior and hardware are unverified.
+
 **Repeated channels in the saved workspace.** [Mixer check](evidence/saved-channel-inspection-001.json) matched 280 terminals to the earlier KiCad netlist. A read-only component picker keeps inspection available above the placement size limit. Source and simulated widget checks passed. Interactive and native hierarchical support remain open. The second example retained its copper-layer refusal.
 
 **Assembly requirements in Outputs.** The [local dry run](evidence/native-filter-assembly-001.json) verified nine layers, four plated holes, 26 tracks, five BOM entries and three effective tolerance declarations. The original CSV omitted all three limits. The revised Review.txt and Verification.json carry them and identify their sources. This is an engineering review copy. The new pane summary has yet to be seen in the installed editor.

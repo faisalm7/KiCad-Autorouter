@@ -5,7 +5,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from fractions import Fraction
 from heapq import heappop, heappush
-from math import isqrt
+from math import isqrt, pi, sqrt
 import re
 
 from autorouter import sexpr as sx, schematic_classes as fields
@@ -47,6 +47,129 @@ def picofarads(text):
         number = whole + '.' + decimal
     result = Fraction(number) * {'p': 1, 'n': 1000, 'u': 1000000, 'µ': 1000000, 'μ': 1000000}[scale]
     return result or None
+
+
+def _ohms(text):
+    """Nominal schematic values on verified Device:R symbols, never SMD body codes."""
+    if not isinstance(text, str) or len(text) > 24:
+        return None
+    match = re.fullmatch(r'([0-9]{1,9}(?:\.[0-9]{1,9})?)([RkKM]?)(?: ?Ω)?', text)
+    if match:
+        number, scale = match.groups()
+    else:
+        match = re.fullmatch(r'([0-9]{1,9})([RkKM])([0-9]{1,9})', text)
+        if not match:
+            return None
+        left, scale, right = match.groups()
+        number = left + '.' + right
+    return Fraction(number) * {'': 1, 'R': 1, 'k': 1000, 'K': 1000, 'M': 1000000}[scale] or None
+
+
+def _unity_lowpass(r1, r2, feedback_pf, shunt_pf):
+    """Ideal Sallen-Key follower. TI SLOA024B §4. H(s)=1/(1+b*s+a*s²)."""
+    a = r1 * r2 * feedback_pf * shunt_pf / 10**24
+    b = (r1 + r2) * shunt_pf / 10**12
+    f0 = 1 / (2 * pi * sqrt(a))
+    q = sqrt(a) / float(b)
+    # Solve x² + (1/Q² - 2)x - 1 = 0 for x=(f/f0)² without cancellation.
+    k = 1 / q**2 - 2
+    root = sqrt(k*k + 4)
+    x = 2 / (root + k) if k >= 0 else (root - k) / 2
+    return f0, q, f0 * sqrt(x)
+
+
+def _lowpass_section(ref, letter, pins, parts, physical, libraries, values, nodes):
+    """Require exact internal junctions. External source and reference are assumptions."""
+    package = parts[ref]
+    symbol = physical[ref]
+    definition = libraries[symbol['key']]
+    terminals = {}
+    for number in pins:
+        pad = package['pads'][number]
+        name = pad['function'].removesuffix('_' + number)
+        kind = pad['type']
+        if kind == 'output':
+            role = 'out'
+        elif kind == 'input' and name in ('+', '-'):
+            role = name
+        else:
+            return ''
+        terminals[role] = _endpoint(package, definition, number, name, kind)
+    if set(terminals) != {'out', '+', '-'} or terminals['out'] != terminals['-']:
+        return ''
+    output, plus = terminals['out'], terminals['+']
+
+    def junction(net, exclude):
+        # The other two terminals must be one resistor and one capacitor.
+        if len(nodes[net]) != 3:
+            raise ValueError('Extra or missing branch')
+        branches = {}
+        for other, pin in nodes[net]:
+            if other == exclude:
+                continue
+            item, source = parts[other], physical[other]
+            kind = source['lib_id']
+            if (source['alias'] or kind not in ('Device:R', 'Device:C')
+                    or set(item['pads']) != {'1', '2'} or item['value'] != values.get(other)
+                    or not other.isprintable() or len(other) > 24):
+                raise ValueError('Unknown passive')
+            ends = {}
+            for n, pad in item['pads'].items():
+                if pad['function'] not in ('', '~'):
+                    raise ValueError('Unexpected passive pin')
+                ends[n] = _endpoint(item, libraries[source['key']], n, pad['function'], 'passive')
+            amount = (_ohms if kind == 'Device:R' else picofarads)(item['value'])
+            if not amount or ends['1'] == ends['2']:
+                raise ValueError('Unresolved passive')
+            branches[kind] = other, amount, ends['2' if pin == '1' else '1']
+        return branches['Device:R'], branches['Device:C']
+
+    (r2, ohm2, middle), (cg, shunt, common) = junction(plus, ref)
+    (r1, ohm1, source), (cf, feedback, back) = junction(middle, r2)
+    if (back != output or len({source, middle, plus, output, common}) != 5
+            or len(nodes[source]) < 2 or len(nodes[common]) < 2
+            or any(len(net) > 80 for net in (source, output, common))
+            or any(parts[r]['pads'][n]['type'] != 'input'
+                   for r, n in nodes[output] if r != cf and (r != ref or n not in pins))):
+        return ''
+    f0, q, half = _unity_lowpass(ohm1, ohm2, feedback, shunt)
+    return (f'{ref} unit {letter} · wiring matches a unity-gain Sallen-Key low-pass stage\n'
+            f'{source} → {r1} ({values[r1]}) → {r2} ({values[r2]}) → + input. '
+            f'{cf} ({values[cf]}) joins the resistor junction to {output}. '
+            f'{cg} ({values[cg]}) joins the + input to {common}. Output connects to the − input.\n'
+            f'Ideal estimate · natural frequency {f0:.4g} Hz · Q {q:.4g} · '
+            f'−3 dB relative to DC at {half:.4g} Hz.\n'
+            f'Assumes a zero-impedance drive at {source}, {common} as AC reference, nominal values '
+            'and an ideal follower. Check actual drive, loading, supply, bandwidth, stability and tolerances.')
+
+
+def filter_insight(focus, parts, physical, libraries, values):
+    """Explain only the requested amplifier unit(s) on a fully linked sheet."""
+    name, pin = focus
+    refs = [ref for ref in parts if ref.isascii() and ref.upper() == name]
+    if len(refs) != 1:
+        return ''
+    ref, = refs
+    symbol = physical[ref]
+    if (symbol['alias'] or not symbol['lib_id'].startswith('Amplifier_Operational:')
+            or values.get(ref) != parts[ref]['value']):
+        return ''
+    nodes = defaultdict(list)
+    for other, part in parts.items():
+        for number, pad in part['pads'].items():
+            nodes[pad['net']].append((other, number))
+    sections = []
+    for letter, unit in parts[ref].get('read_units', {}).items():
+        pins = unit['pins']
+        if len(pins) != 3 or (pin != 'pins' and pin not in pins):
+            continue
+        try:
+            note = _lowpass_section(ref, letter, pins, parts, physical, libraries, values, nodes)
+        except (ValueError, TypeError, IndexError, KeyError, AttributeError, ArithmeticError):
+            continue
+        if note:
+            sections.append(note)
+    return '\n\n'.join(sections)
 
 
 def _endpoint(part, definition, number, name, kind):

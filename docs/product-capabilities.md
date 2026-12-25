@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Recognizing an active low-pass section · source verified
+
+Ask “What connects to U2?” on the [analog filter](../evidence/native-filter-insight-001.json). In Details, look for the two series resistors, feedback capacitor, shunt capacitor and output connection to the inverting input. This one topology can support an **ideal** estimate. Its natural frequency is about 1,061 Hz but the gain is already down 3 dB at about 683 Hz. Check the drive, reference, loading, supplies, amplifier behavior and tolerances before relying on this result. Other topologies retain the ordinary connection list. No automatic changes.
+
 ## Repeated sheet inspection · saved workspace only
 
 Choose a component under **Schematic** on a read-only board to see which other instances use the same symbol and which pins share a PCB net. [Four-channel mixer](../evidence/saved-channel-inspection-001.json) checked against a retained KiCad export. This is source verification with controlled widgets. Native multi-sheet capture, actual routing continuity and circuit intent remain separate checks.

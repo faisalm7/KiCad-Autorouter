@@ -589,7 +589,8 @@ def _pin_answer(focus, parts, ambiguous):
     return more + '. See details.', title + '\n' + detail
 
 
-def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus, assignment_notes=None):
+def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus, assignment_notes=None,
+                       section_notes=None):
     """Require a complete, unambiguous census before offering any pin interpretation."""
     from . import component_review, fabrication, footprint_transfer, schematic_indicator as indicator
     unsupported = 'Physical supply pins could not be matched independently.'
@@ -620,6 +621,9 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
         if item[0] == 'symbol':
             props = indicator.fields._properties(item)
             values[props['Reference']] = props.get('Value')
+    if (section_notes is not None and focus and not ambiguous and not any(counts.values())
+            and not differs and (board_bytes is None or index)):
+        section_notes.append(component_review.filter_insight(focus, parts, physical, libraries, values))
     notes = ('Review the net labels and enable the multiple-name check before comparing components.'
              if ambiguous else component_review.application_notes(
                  parts, physical, libraries, values, board=index, segments=segments))
@@ -659,9 +663,9 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     erc = field.read_erc(sheet, raw_erc, '/' + sheet_id)
     _complete_erc(erc)
     counts, finding = describe_erc(erc)
-    assignment_notes = []
+    assignment_notes, sections = [], []
     advice, inventory, (board, comparison), (pin, peers) = _sheet_connections(
-        sheet, captured, netlist, erc, counts, board_bytes, focus, assignment_notes)
+        sheet, captured, netlist, erc, counts, board_bytes, focus, assignment_notes, sections)
     if not advice:
         active = [row for row in erc['sheets'][0]['violations']
                   if not row.get('excluded') and row['severity'] != 'exclusion']
@@ -677,10 +681,12 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
             advice = 'KiCad found no active electrical issues under the current checks.'
     from . import wire_review
     wire = wire_review.explain(sheet, captured, raw_erc, erc)
-    def explain(notes):
-        return '\n\n'.join(filter(None, (peers, wire, inventory, comparison, *notes, finding['details'],
+    def explain(notes, extra=()):
+        return '\n\n'.join(filter(None, (peers, *extra, wire, inventory, comparison, *notes, finding['details'],
             'This check uses the open schematic and project rules. Circuit operation and external wiring require separate verification.')))
-    details = explain(assignment_notes)
+    details = explain(assignment_notes, sections)
+    if len(details.encode()) > 24000 and sections:
+        details = explain(assignment_notes)
     if len(details.encode()) > 24000 and assignment_notes:
         details = explain(())  # Never displace the actual findings with optional guidance.
     if len(details.encode()) > 24000:
