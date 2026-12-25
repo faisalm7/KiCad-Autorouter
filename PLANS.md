@@ -8,6 +8,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
+The [assignment comparison](evidence/native-net-impact-001.json) distinguishes a renamed group from a changed set of peers using the sheet and saved PCB. Check the three saved peers of J1.1 in the next combined installation. The open, older installation checks names only.
+
 Keep the existing editor checks first when admitted. In parallel with lightweight work, use the new [filter brief](evidence/native-filtered-divider-001.json) to qualify requirement-driven design. Require all ten native terminals, the three named nets, effective tolerances, stock identities and complete ERC, plus refusal of a displaced capacitor. Inspect the drawing, then qualify joint placement, actual routing, Undo and saved-board readback. The parts screen found no verified operating range. Keep C1 generic and require bias, temperature and ageing evidence before selection. No design or production claims from a geometric route. Preserve the IMU session and preceding blocked checks.
 
 1. Finish **Check sheet** in the installed editor when resource admission passes. The [stock measurement and installed replay](evidence/native-sheet-diagnosis-001.json) identify a J1.1 conflict on the original MPU-6050 design. Confirm the rendered findings, including the distinction between capacitance and voltage rating. In the combined build check [saved F.Cu lengths](evidence/native-front-chain-001.json) against the separate centre spacing. The [detached trim](evidence/native-wire-trim-001.json) cleared only the wire warning. Reuse its geometry to explain the loose end. Keep a real edit gated on separate review, fresh checking and native Undo.

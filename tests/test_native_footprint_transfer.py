@@ -123,6 +123,38 @@ class Transfer(unittest.TestCase):
                 self.assertNotIn('assignments match', result)
                 self.assertIn(expected, details)
 
+    def test_compare_physical_groups_without_assuming_copper_or_approval(self):
+        board = BOARD.replace('(uuid "11")', '(uuid "11") (path "/aa")').replace(
+            '(kicad_pcb ', '(kicad_pcb (version 20260206) ')
+
+        def inspect(raw, part=PART):
+            notes = []
+            result = schematic._saved_pad_review(raw.encode(), {'R1': part}, assignment_notes=notes)
+            self.assertIn('excludes unsaved PCB edits', result[1])
+            return result, '\n'.join(notes)
+
+        self.assertFalse(inspect(board)[1])
+        renamed = board.replace('"SIG"', '"SIGNAL"')
+        message, text = inspect(renamed)
+        self.assertTrue(message[2])
+        self.assertIn('same physical pins', text)
+        self.assertIn('PCB SIGNAL → schematic SIG', message[1])
+        _, text = inspect(board.replace('"GND"', '"SIG"'))
+        self.assertIn('Saved PCB · R1.1', text)
+        self.assertIn('Open sheet · no other physical pin', text)
+        joined = deepcopy(PART)
+        joined['pads']['2']['net'] = 'SIG'
+        _, text = inspect(board, joined)
+        self.assertIn('Open sheet · R1.1', text)
+        self.assertIn('Saved PCB · no other physical pin', text)
+        for a, b in (('(net "GND")', ''), ('"/aa"', '"/elsewhere"'),
+                     ('(pad "2"', '(pad "3"'), ('R_0603', 'R_1206')):
+            result, notes = inspect(renamed.replace(a, b))
+            self.assertTrue(result[2])
+            self.assertFalse(notes)
+        self.assertNotIn('pin groups', schematic._saved_pad_review(
+            board.replace('"GND"', '"SIG"').encode(), {'R1': PART})[1])
+
     def test_selected_pad_compares_the_live_marking_with_its_own_saved_symbol(self):
         from tests.test_native_pcb_route_worker import uid
         footprint, first, second, symbol = [uid(n) for n in (21,22,23,24)]

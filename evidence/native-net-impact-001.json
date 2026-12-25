@@ -1,0 +1,31 @@
+{
+  "different": "J1.1",
+  "held_when_multiple_names_check_disabled": "Simulated ignored check withheld group explanation without suppressing pad difference.",
+  "impact": "\u00b7 J1 pin 1: PCB +5V \u2192 schematic +5VL\n\nThe names and pin groups differ. Verify the intended wiring before updating the PCB.\nJ1.1 shares an assigned net with\n  Saved PCB \u00b7 C1.1, R2.1, U2.1\n  Open sheet \u00b7 no other physical pin",
+  "matched_names": 62,
+  "native_findings_preserved": true,
+  "saved_pcb": {
+    "name": "+5V",
+    "other_pins": [
+      "C1.1",
+      "R2.1",
+      "U2.1"
+    ]
+  },
+  "scope": "Offline inspection using retained stock netlist, ERC and unmodified saved board. No inference, editor interaction, wiring claim or changes.",
+  "sheet": {
+    "name": "+5VL",
+    "other_pins": []
+  },
+  "source": {
+    "FIRST.kicad_pcb": "3b89271b9a2a6b5f5c31d95dab56051526cac0f0f7dee55f2377675e79a8cc3d",
+    "FIRST.kicad_pro": "f65f23a16a76c4fea500b610f9a7127b8f0a2e15a73028fce330bef12c37f663",
+    "FIRST.kicad_sch": "e8a1c8fb8179a7b13c9f78ca494049c767aa6c1ccba4b7652750842a952b70f4"
+  },
+  "stock": {
+    "erc": "0893ec02f304e6394635d2959bcffe1edde72e3a3a27aa120b021b1798efa02d",
+    "netlist": "e29f881bbb7496a2bb71c5e42417d60d707d9f1852d25d9b75782de15a295540"
+  },
+  "summary": "J1.1 \u00b7 +5VL on the open sheet \u00b7 no other physical pin on this net.\n3 errors \u00b7 1 warning \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no declared power output for +5V, +5VL, GND. Review the differences before declaring a source. A power flag cannot join separate nets.\nSaved PCB differs \u00b7 J1 pin 1: PCB +5V \u00b7 schematic +5VL",
+  "terminals": 63
+}

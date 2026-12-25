@@ -1,5 +1,7 @@
 # Current state
 
+**Reading a schematic before synchronizing.** With the unchanged IMU reports the [new review](evidence/native-net-impact-001.json) finds that J1.1 on the saved PCB shares +5V with C1.1, R2.1 and U2.1. No other physical pin shares +5VL with J1.1 on the sheet. This is an assignment difference. External wiring, intended rail and actual continuity remain unresolved. No edits. The comparison passed offline and awaits installed checks.
+
 **New circuit synthesis exercise.** The [loaded divider](evidence/native-filtered-divider-001.json) selects two resistor values and effective capacitance, builds a new five-symbol schematic proposal and places the three passives between fixed headers. The three layouts tied on estimated wire span. The first yielded a shorter geometric path. KiCad readback, ERC, physical PCB checks and installed approval remain open. This does not change the installed editor or authorize any edit.
 
 **Multi-unit reading in development.** The [analog filter](evidence/native-package-inspection-001.json) has 14 packages. The two amplifier sections and supply section of U2 share one physical part. Direct PCB inspection confirmed the cross-section link. Fresh native sheet verification and installed interaction are outstanding.

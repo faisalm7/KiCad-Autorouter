@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Before updating a PCB · source verification
+
+**Check sheet** can now explain whether the same physical pins still share a net when the names disagree. For a changed grouping, the report shows peers on each side. It compares the open root sheet with the saved board in the working copy. It cannot infer the intended connection or account for unsaved PCB changes. Names can affect rules even when terminal groups match. Ambiguous naming, missing assignments and different footprint links withhold this interpretation. [Verified on retained IMU reports](../evidence/native-net-impact-001.json). The installed pane has yet to show the new explanation.
+
 ## Passive input conditioning · proposed in development
 
 Given explicit source and load resistance ranges, input ceiling, gain band, maximum DC draw, pole band and effective tolerances, Copperpath can search a supplied list of resistors and capacitors for a resistive divider with a shunt capacitor. [The exercise](../evidence/native-filtered-divider-001.json) has 7 acceptable combinations out of 8,125. Independent corner calculations selected 5.6 kΩ, 7.5 kΩ and 33 nF. Across these assumptions the loaded DC ratio is approximately 0.548–0.575 and the pole is 1.416–1.649 kHz. The computed load, source and tolerance limits must be checked against real parts. The draft carries no assumed part numbers, voltage ratings, thermal margin or ADC settling guarantee.
