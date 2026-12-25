@@ -1,0 +1,146 @@
+{
+  "all_exported_nets": 13,
+  "assembly": "f4cf7ba8ac87fdba665cb1046e3ac58b21929fce208782a00704833222ab6985",
+  "baseline": "Nine shared symbols unresolved, all five header comparisons held. The first correction unblocked membership but refused assembly due to duplicate unassigned REF**. Value comparison exposed other literal order-field conflicts.",
+  "bom": 15,
+  "changed_field_text": {
+    "BOM-ACCEPTALTERNATIVES": [
+      "D1",
+      "U2"
+    ],
+    "BOM-MOUSERNO": [
+      "R3"
+    ],
+    "BOM-PACKAGE": [
+      "C4",
+      "U2"
+    ],
+    "BOM-RSNO": [
+      "D1",
+      "D4",
+      "D5",
+      "F1",
+      "J1",
+      "J2",
+      "R3",
+      "U1",
+      "U2"
+    ]
+  },
+  "corrections": "Skeptical review found the original single-project branch did not recheck unit selection. All snapshots now use the same active-path and unit test. First negative UUID fixture used a nonzero version nibble, corrected to a true nil UUID.",
+  "cost_usd": 0,
+  "export_sha256": {
+    "bom": "3328da65ade53736660cd36589af09e7941782a4c8d4bf18c45341a37a9c0b73",
+    "pos": "2f042433303cc3a8c6e1f402d8a5c7c194d8e1c6a04ae2fd004666bafcd1bdca"
+  },
+  "limits": "Controlled channel, normal source worker and real KiCad 10.0.8 exports. Earlier J2 checks cover membership. Reviewed and fields stages cover J2.2 on changed assembly reporting. Two unassigned holes counted, 16 free vias on regulator output, no physical path or sourcing guarantee. No auto-repair, editor transaction, or installed UX claim. Live approval and independent engineering review pending.",
+  "model_calls": 0,
+  "position_only": [
+    "FID1",
+    "FID2",
+    "FID3",
+    "JP1",
+    "TP1",
+    "TP2",
+    "TP3"
+  ],
+  "positions": 22,
+  "proof": "f33fa55b100a7c90c7a3387faa4f6d7dca2e1f77ffb4024e6d2075e2f84e7aa3",
+  "results": {
+    "assigned": {
+      "checks": {
+        "J2.1": {
+          "net": "/ldo/RegUSB5VIn",
+          "result": "514528b919a61635a73946747c0d93fa2dc927f2e39da4f767a9819962524e29",
+          "seconds": 0.15561187499406515,
+          "terminals": 5
+        },
+        "J2.2": {
+          "net": "/ldo/Reg3.3VOut",
+          "result": "5b0863bd3564e9bff1e8c6c5b2a2f64c2a58469b10c09408b37b9d028eea7430",
+          "seconds": 0.1168379580049077,
+          "terminals": 7
+        },
+        "J2.3": {
+          "net": "GND",
+          "result": "6685f9cbb9b1d847a0e242dddede1a9ef6f933142f66e6541931d107b2d35858",
+          "seconds": 0.12231299999984913,
+          "terminals": 18
+        },
+        "J2.4": {
+          "net": "USBDP1",
+          "result": "ab9e87e870c1ee08cf2b4d81217e0d53728f1d746f8661e0a77e08a7c5254063",
+          "seconds": 0.11065991700161248,
+          "terminals": 5
+        },
+        "J2.5": {
+          "net": "USBDN1",
+          "result": "9c41eb5a5784d4afa5b5a48d62cbc1e777d3bdc793e50121ab0037486696d274",
+          "seconds": 0.1062543750012992,
+          "terminals": 5
+        }
+      },
+      "worker": {
+        "controlled": [
+          "launcher process boundary",
+          "startup signature",
+          "state root",
+          "python and app locations",
+          "selected object"
+        ],
+        "original_unchanged": true,
+        "through_worker_seconds": 1.5381899159983732
+      }
+    },
+    "fields": {
+      "checks": {
+        "J2.2": {
+          "net": "/ldo/Reg3.3VOut",
+          "result": "3b8821e611d33b2a0cf1daa19294b5adfc817877d7b35694c1065cfd892d7859",
+          "seconds": 0.16850379099923884,
+          "terminals": 7
+        }
+      },
+      "worker": {
+        "controlled": [
+          "launcher process boundary",
+          "startup signature",
+          "state root",
+          "python and app locations",
+          "selected object"
+        ],
+        "original_unchanged": true,
+        "through_worker_seconds": 1.1570502079994185
+      }
+    },
+    "reviewed": {
+      "checks": {
+        "J2.2": {
+          "net": "/ldo/Reg3.3VOut",
+          "result": "348234360f28416f6ce0e56c0157551537cd21e189241e7f75bd3afa209b4820",
+          "seconds": 0.17987704199913424,
+          "terminals": 7
+        }
+      },
+      "worker": {
+        "controlled": [
+          "launcher process boundary",
+          "startup signature",
+          "state root",
+          "python and app locations",
+          "selected object"
+        ],
+        "original_unchanged": true,
+        "through_worker_seconds": 1.0805333749958663
+      }
+    }
+  },
+  "scope": "d9669e4bf91a0435424a346afeeace5695980e5b77a10a2fd64ebe51186b7e3e",
+  "source": "native-regulator-hierarchy-001.json",
+  "value_conflict": {
+    "R3": {
+      "pcb_position": "1K",
+      "schematic_bom": "470R"
+    }
+  }
+}

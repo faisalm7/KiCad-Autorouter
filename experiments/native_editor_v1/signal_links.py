@@ -75,11 +75,39 @@ def _export_flags(comp):
     return sorted(flags)
 
 
+def _order_fields(item, *, exported):
+    """Compare literal saved field text locally. Never interpret or repeat a supplier code."""
+    from .fabrication_readback import _ASSEMBLY_NAMES
+    values = {}
+    try:
+        fields = sx.one(item, 'fields', []) if exported else item
+        for row in sx.children(fields, 'field' if exported else 'property'):
+            key = single(row, 'name') if exported else sx.unquote(row[1])
+            if re.fullmatch(r'BOM-[A-Za-z0-9_-]{1,32}', key, re.I | re.ASCII):
+                name = key.upper()
+            else:
+                name = _ASSEMBLY_NAMES.get(key.casefold())
+            if not name:
+                continue
+            if name in values or len(values) >= 32:
+                return None
+            if exported and len(row) not in (2,3):
+                return None
+            value = '' if exported and len(row) == 2 else sx.unquote(row[2])
+            if not value.isprintable() or len(value) > 256 or '${' in value:
+                return None
+            values[name] = check.digest(value.encode()) if value else ''
+        return {key:value for key,value in values.items() if value}
+    except (ValueError, TypeError, IndexError, AttributeError):
+        return None
+
+
 def _assembly_source(comp, path):
     try:
         description = single(comp, 'description') if sx.one(comp, 'description') else ''
         return dict(path=path, package=single(comp, 'footprint'), value=single(comp, 'value'),
-                    flags=_export_flags(comp), description=check.digest(description.encode()))
+                    flags=_export_flags(comp), description=check.digest(description.encode()),
+                    order_fields=_order_fields(comp, exported=True))
     except (ValueError, TypeError, KeyError, IndexError):
         return None
 
@@ -102,7 +130,8 @@ def _assembly_fields(fp):
             aliases.append(check.digest(sx.unquote(field[2]).encode()))
     return dict(path=single(fp, 'path') if sx.one(fp, 'path') else '', package=sx.unquote(fp[1]),
                 value=props.get('Value'), flags=sorted(set(attrs).intersection(_ASSEMBLY)), aliases=aliases,
-                description=check.digest(props.get('Description','').encode()))
+                description=check.digest(props.get('Description','').encode()),
+                order_fields=_order_fields(fp, exported=False))
 
 
 def assembly_review(index, tree, baseline):
@@ -115,8 +144,17 @@ def assembly_review(index, tree, baseline):
         if sx.children(board, 'variant'):
             raise ValueError
         result, seen, anonymous = {}, set(), {}
+        identities = None
         for fp in sx.children(board, 'footprint'):
             ref = route._footprint_reference(fp)
+            if ref == 'REF**':
+                if identities is None:
+                    identities = _identities(board)
+                hole = _anonymous_hole(fp, identities)
+                if not hole or hole[0] in anonymous:
+                    raise ValueError
+                anonymous[hole[0]] = _assembly_fields(fp)
+                continue
             if ref is None or (ref and ref.casefold() in seen):
                 raise ValueError
             seen.add(ref.casefold())
@@ -135,12 +173,29 @@ def assembly_review(index, tree, baseline):
     except (ValueError, TypeError, KeyError, IndexError, AttributeError):
         return 'Check the assembly variant and footprint fields in KiCad.', []
 
-    conflicts, fields, partial, positions, symbol_only = [], [], [], [], []
+    conflicts, fields, partial, positions, symbol_only, values = [], [], [], [], [], []
+    ordering = defaultdict(list)
     for ref in sorted(exported):
         source = exported[ref]
         _, board = actual.get(ref, (None, None))
-        if not source or not board or any(source[k] != board[k] for k in ('path','package','value')):
+        if not source or not board or any(source[k] != board[k] for k in ('path','package')):
             partial.append(ref)
+            continue
+        left, right = source.get('order_fields'), board.get('order_fields')
+        if left is None or right is None:
+            ordering[None].append(ref)
+        else:
+            for key in sorted(left.keys() | right.keys()):
+                if left.get(key) != right.get(key):
+                    ordering[key].append(ref)
+        if source['value'] != board['value']:
+            partial.append(ref)
+            # Literal fields can disagree even when two spellings are electrically
+            # equivalent. Never infer a corrected value or trust a mismatched part.
+            def display(value):
+                return value if (isinstance(value, str) and value.isprintable()
+                                 and 0 < len(value) <= 48 and value.strip()) else '(inspect in KiCad)'
+            values.append(f"{ref} value · schematic {display(source['value'])} · PCB {display(board['value'])}.")
             continue
         left, right = source['flags'], board['flags']
         for key, yes, no in [('dnp', 'do not populate', 'no DNP flag'),
@@ -153,11 +208,27 @@ def assembly_review(index, tree, baseline):
             fields.append(ref + (' (check the separate, similarly named field too)' if board['aliases'] else ''))
         if 'exclude_from_pos_files' in left and 'exclude_from_pos_files' not in right:
             symbol_only.append(ref)
-    rows = [line for _, line in conflicts[:6]]
+    rows = values[:4]
     headline = ''
+    if values:
+        headline = values[0] + ' Confirm the intended value before ordering.'
+        if len(values) > 4:
+            rows.append(f'{len(values)-4} more value differences.')
+        rows.append('Compare the schematic parts list with the PCB placement file. '
+                    'Confirm the intended values before updating either design.')
+    if ordering:
+        for key, refs in list(ordering.items())[:8]:
+            label = f'{key} differs' if key else 'Assembly fields unverified'
+            rows.append(label + ' · ' + ', '.join(refs[:10]) + (f' and {len(refs)-10} more.' if len(refs)>10 else '.'))
+        if len(ordering)>8:
+            rows.append(f'Check {len(ordering)-8} additional assembly fields in KiCad.')
+        if not headline:
+            headline = 'Check assembly fields before ordering. See Details.'
     if conflicts:
+        rows.extend(line for _, line in conflicts[:6])
         refs = sorted({ref for ref, _ in conflicts})
-        headline = 'Review assembly flags on ' + ', '.join(refs[:4]) + (' and more.' if len(refs)>4 else '.')
+        headline += (' ' if headline else '') + 'Review assembly flags on ' + ', '.join(refs[:4]) + (
+            ' and more.' if len(refs)>4 else '.')
         if len(conflicts)>6:
             rows.append(f'{len(conflicts)-6} further assembly differences.')
         rows.append('Confirm the intended build in both editors before exporting the parts list and placement file.')
@@ -173,10 +244,21 @@ def assembly_review(index, tree, baseline):
     if unnamed:
         rows.append(f'{unnamed} unnamed footprints may produce blank references in the placement file. Check the CSV.')
     if partial:
-        rows.append(f'Assembly comparison incomplete for {len(partial)} references. Check ' + ', '.join(partial[:4]) + '.')
+        noun = 'reference' if len(partial) == 1 else 'references'
+        rows.append(f'Assembly comparison incomplete for {len(partial)} {noun}. Check ' + ', '.join(partial[:4]) + '.')
     if rows:
-        rows.append('Default assembly only. Compared matching references, paths, values and packages. Check project ownership separately.')
+        rows.append('Default assembly only. Compared fields on matching references, paths and packages. Check project ownership separately.')
     return headline, rows
+
+
+def _snapshot_bindings(symbol, project, instance):
+    """Keep a different project's annotations isolated from this PCB snapshot."""
+    rows, unnamed = hierarchy._read_symbol_paths(symbol, project, instance)
+    # The board needs a named, exact project and unit. A drawing trace alone
+    # can display a pin when only the complete instance path matches.
+    if unnamed or not project or rows[instance]['unit'] != '1' or single(symbol, 'unit') != '1':
+        raise ValueError(UNAVAILABLE)
+    return rows
 
 
 def _schematic_part(comp, symbol, project, paths, instance, ref):
@@ -260,7 +342,7 @@ def _index(staged, raw, closure):
             if single(symbol, 'lib_id') == 'Device:C' or re.match(r'Capacitors?\b', observed[0], re.I):
                 cap_symbols.add(ref)
         try:
-            bindings = hierarchy._instance_paths(symbol, project, ('reference', 'unit'))
+            bindings = _snapshot_bindings(symbol, project, '/' + root_id + ids[:-1])
         except ValueError:
             unresolved.append(ref)
             # The terminal list remains useful. A foreign or empty project
@@ -426,18 +508,45 @@ def _unlinked_artwork(fp, identities, repeated):
     return any(row[0] in ('fp_line', 'fp_circle') for row in fp[2:])
 
 
+def _identities(tree):
+    from . import pcb_route_worker as route
+    return Counter(sx.unquote(row[1]).casefold() for row in route._walk(tree)
+                   if len(row) == 2 and row[0] == 'uuid' and isinstance(row[1], str))
+
+
+def _anonymous_hole(fp, identities):
+    """Count an unassigned board hole separately. Never match it to a schematic pin."""
+    pads = sx.children(fp, 'pad')
+    if (len(pads) != 1 or sx.one(fp, 'attr') != ['attr','exclude_from_pos_files','exclude_from_bom']
+            or any(sx.one(fp,k) is not None for k in ('path','sheetfile','sheetname','net_tie_pad_groups','zone'))
+            or not sx.unquote(fp[1]).startswith('MountingHole:MountingHole_')):
+        return None
+    pad = pads[0]
+    if (pad[1:4] != ['"1"', 'thru_hole', 'circle'] or sx.one(pad,'layers') != ['layers','"*.Cu"','"*.Mask"']
+            or any(sx.one(pad,k) is not None for k in ('net','pinfunction','pintype','padstack'))
+            or len(sx.one(pad, 'drill', [])) != 2 or sx.coordinate_units(single(pad, 'drill'), 10**6) <= 0):
+        return None
+    ids = tuple(hierarchy.flat._uuid(single(row, 'uuid')).casefold() for row in (fp,pad))
+    if any(identities[uid] != 1 or not uuid.UUID(uid).int for uid in ids):
+        raise ValueError(UNAVAILABLE)
+    return ids
+
+
 def _member_sets(tree, names, components):
     """Every land of a shared pin must have one assignment on one linked footprint."""
     from . import pcb_route_worker as route
     codes = route._net_codes(tree)
-    identities = Counter(sx.unquote(row[1]).casefold() for row in route._walk(tree)
-                         if len(row) == 2 and row[0] == 'uuid' and isinstance(row[1], str))
+    identities = _identities(tree)
     paths = Counter(single(fp, 'path').casefold() for fp in sx.children(tree, 'footprint')
                     if sx.one(fp, 'path'))
     pads, refs, owners = defaultdict(list), set(), {}
     repeated = defaultdict(list)
     for fp in sx.children(tree, 'footprint'):
         ref = route._footprint_reference(fp)
+        if ref == 'REF**':
+            if not _anonymous_hole(fp, identities):
+                raise ValueError(UNAVAILABLE)
+            continue
         if ref == '' and _unlinked_artwork(fp, identities, repeated):
             continue
         if not ref or ref.casefold() in refs:
@@ -922,9 +1031,8 @@ def _pad_inventory(tree):
     result, seen, padless, ids = {}, set(), set(), set()
     pins = defaultdict(list)
     codes = route._net_codes(tree)
-    identities = Counter(sx.unquote(row[1]).casefold() for row in route._walk(tree)
-                         if len(row) == 2 and row[0] == 'uuid' and isinstance(row[1], str))
-    ambiguous = set()
+    identities = _identities(tree)
+    ambiguous, holes = set(), set()
 
     def identify(row):
         uid = hierarchy.flat._uuid(single(row, 'uuid')).casefold()
@@ -937,6 +1045,12 @@ def _pad_inventory(tree):
         reference = route._footprint_reference(fp)
         owner = identify(fp)
         lands = sx.children(fp, 'pad')
+        if reference == 'REF**':
+            hole = _anonymous_hole(fp, identities)
+            if not hole:
+                raise ValueError(UNAVAILABLE)
+            holes.add(hole)
+            continue
         if not reference and not lands:
             padless.add(owner)
             continue
@@ -960,13 +1074,13 @@ def _pad_inventory(tree):
     # Keep the literal pad number inventory available even when no
     # statement about individual assigned lands is supportable.
     assignments = {pin:sorted(items) for pin, items in pins.items()}
-    return result, padless, assignments, frozenset(ambiguous)
+    return result, padless, assignments, frozenset(ambiguous), holes
 
 
 def _checked_inventory(tree, baseline):
     values = _pad_inventory(tree)
     if values != _pad_inventory(baseline):
-        return None, None, None, True
+        return None, None, None, True, None
     return values
 
 
@@ -977,7 +1091,7 @@ def project_pins(index, tree, baseline, *, focus=None):
     include parts deliberately excluded from the board). No ownership or parity pass.
     """
     try:
-        actual, padless, assigned, ambiguous = _checked_inventory(tree, baseline)
+        actual, padless, assigned, ambiguous, holes = _checked_inventory(tree, baseline)
         if actual is None:
             return 'Pad assignments or footprints changed. Reopen a saved snapshot to compare pins.', []
     except (ValueError, IndexError, KeyError, TypeError, AttributeError):
@@ -1019,6 +1133,10 @@ def project_pins(index, tree, baseline, *, focus=None):
             counts.append(f'{len(refs)} {label}' if len(refs) != 1 else '1 ' + label.replace('references', 'reference'))
             details.append(label[0].upper() + label[1:] + ' · ' + ', '.join(refs[:8])
                            + (f' (+{len(refs)-8} more)' if len(refs) > 8 else ''))
+    if holes:
+        counts.append(f'{len(holes)} unassigned mounting hole' + ('s' if len(holes) > 1 else ''))
+        noun = 'hole' if len(holes) == 1 else 'holes'
+        details.append(f'Check {len(holes)} unnamed mounting {noun} separately. No assigned net or schematic link.')
     if padless:
         counts.append(f'{len(padless)} unreferenced footprints without pads')
         details.append(f'{len(padless)} unreferenced footprints have no terminals. Check their graphics and ownership in KiCad.')

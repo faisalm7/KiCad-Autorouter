@@ -81,6 +81,42 @@ def _instance_paths(node, project, fields):
     return result
 
 
+def _read_symbol_paths(item, project, path):
+    """Read-only instance selection. Unnamed paths are never proof of ownership."""
+    group = sx.one(item, 'instances', [])
+    blocks = sx.children(group, 'project')
+    if len(group) != len(blocks)+1 or not 1 <= len(blocks) <= 16:
+        raise ValueError('Check the saved project instances.')
+    # GetRef and GetUnitSelection both index on the path, not the project
+    # tag. A separate drawing opened alone can have an unrelated root entry.
+    # Validate each block with the original parser. Do not merge references.
+    seen, tags, matches = set(), set(), []
+    root = path.split('/')[1]
+    for block in blocks:
+        tag = flat._atom(block[1], 'project')
+        if tag.casefold() in tags:
+            raise ValueError('Ambiguous project instances.')
+        tags.add(tag.casefold())
+        locations = _instance_paths(['symbol', ['instances', block]], tag, ('reference', 'unit'))
+        for address in locations:
+            levels = address.split('/')
+            if levels[0] or len(levels) < 2 or address.lower() in seen:
+                raise ValueError('Ambiguous sheet path.')
+            for level in levels[1:]:
+                if flat._uuid(level).lower() != level or not int(level.replace('-', ''), 16):
+                    raise ValueError('Check the saved sheet path.')
+            seen.add(address)
+            if levels[1] != root and tag.casefold() == project.casefold():
+                raise ValueError('Active project points at a different root.')
+            if levels[1] == root and (tag not in (project, '') or (not tag and len(locations) != 1)):
+                raise ValueError('Check the active sheet instance.')
+        if path in locations:
+            matches.append((locations, not tag))
+    if len(matches) != 1:
+        raise ValueError('Check the active sheet instance.')
+    return matches[0]
+
+
 def _definition(node, *, inspected_global_power=None, electrical_read=False, drawing_only=False):
     """Prove pin membership from embedded common/unit/style definitions."""
     if drawing_only and (electrical_read or inspected_global_power is not None):

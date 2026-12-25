@@ -269,6 +269,43 @@ class SignalLinks(unittest.TestCase):
             self.assertIn('No PCB pin match confirmed',result)
             self.assertNotIn('agree',result)
 
+    def test_distinct_project_annotations_are_not_merged(self):
+        path = '/' + uid(1) + '/' + uid(2)
+        instance = (f'(symbol(unit 1)(instances(project "Panel"(path "{path}"(reference "U2")(unit 1)))'
+                    f'(project "Other"(path "/{uid(3)}/{uid(4)}"(reference "U5")(unit 1)))))')
+        def read(raw):
+            return links._snapshot_bindings(sx.parse(raw), 'Panel', path)
+        self.assertEqual(read(instance), {path:dict(reference='U2',unit='1')})
+        single = instance.split('(project "Other"')[0] + '))'
+        self.assertEqual(read(instance),read(single))
+        for text in [instance,single]:
+            with self.assertRaises(ValueError):
+                read(text.replace('"U2")(unit 1)', '"U2")(unit 2)'))
+            with self.assertRaises(ValueError):
+                read(text.replace('(symbol(unit 1)', '(symbol(unit 2)'))
+        for old,new in [(uid(3),uid(1)), ('"Other"','"pANEL"'), ('"Panel"','""'),
+                        ('"Panel"','"Moved"'), ('unit 1','unit 2'), (uid(3),'00000000-0000-0000-0000-000000000000')]:
+            with self.subTest(new=new), self.assertRaises(ValueError):
+                read(instance.replace(old,new))
+        with self.assertRaises(ValueError):
+            links.hierarchy._instance_paths(sx.parse(instance),'Panel',('reference','unit'))
+
+    def test_two_unassigned_holes_do_not_confer_signal_ownership(self):
+        def hole(n):
+            return (f'(footprint "MountingHole:MountingHole_M2" (uuid "{uid(n)}")'
+                    '(property "Reference" "REF**")(attr exclude_from_pos_files exclude_from_bom)'
+                    f'(pad "1" thru_hole circle (drill 2.2)(layers "*.Cu" "*.Mask")(uuid "{uid(n+1)}")))')
+        board = self.board[:-1]+hole(7)+hole(9)+')'
+        self.assertIn('all 2 terminals agree',self.read(board))
+        self.assertIn('2 unassigned mounting holes',links.project_pins(
+            self.index,sx.parse(board),sx.parse(board))[0])
+        self.assertIn('changed',links.project_pins(self.index,sx.parse(board),sx.parse(self.board))[0])
+        for old,new in [('(drill','(net "BUS")(drill'), ('(attr','(path "/other")(attr'),
+                        ('exclude_from_bom','dnp'), ('2.2','0'), (uid(7),uid(9)),
+                        (uid(8),uid(201)), ('circle','rect'), ('MountingHole:', 'Connector:')]:
+            with self.subTest(new=new):
+                self.assertNotIn('agree',self.read(board.replace(old,new,1)))
+
     def test_no_expansion_alias_or_uncontrolled_sheet_reads(self):
         for member in ['../file.kicad_sch', 'sch/../file.kicad_sch', '/file.kicad_sch', 'usr/file.kicad_sch',
                        'x.kicad_sym', '\n.kicad_sch', 'sch//A.kicad_sch', '$HOME/A.kicad_sch']:
@@ -369,6 +406,24 @@ class SignalLinks(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 links._export_flags(sx.parse(f'(comp {bad})'))
 
+    def test_supplier_field_differences_do_not_publish_untrusted_part_codes(self):
+        src = sx.parse('(comp (footprint "Demo:Land")(value "Z1")(fields'
+                       '(field(name "BOM-VENDOR") "literal-a")(field(name "MPN") "same")))')
+        source = links._assembly_source(src, '/'+uid(1))
+        self.index['assembly'] = {'U1':source}
+        def board(value):
+            fields = ('(property "Value" "Z2")(property "Manufacturer Part Number" "same")'
+                      f'(property "BOM-VENDOR" "{value}")')
+            return sx.parse('(kicad_pcb '+footprint(1,'BUS')[:-1]+fields+'))')
+        original = board('literal-b')
+        result = str(links.assembly_review(self.index, original, original))
+        self.assertIn('BOM-VENDOR differs · U1',result)
+        self.assertNotIn('MPN differs',result)
+        self.assertNotIn('literal-',result + str(source))
+        self.assertIn('Assembly data changed', links.assembly_review(self.index,board('other'),original)[0])
+        unknown = board('${SKU}')
+        self.assertIn('Assembly fields unverified',str(links.assembly_review(self.index,unknown,unknown)))
+
     def test_population_and_placement_exclusions_report_independently(self):
         expected = sx.parse('(comp (footprint "Demo:Land")(value "L1")(description "diode")'
                             '(property (name "dnp")))')
@@ -386,6 +441,9 @@ class SignalLinks(unittest.TestCase):
         for attr in ('(attr virtual)', '(attr board_only)', '(variant "new")','(attr dnp dnp)'):
             self.assertIn('incomplete',review(raw(attr)))
         self.assertIn('incomplete',review(raw(value='L2')))
+        self.assertIn('U1 value · schematic L1 · PCB L2.',review(raw(value='L2')))
+        self.assertNotIn('L2',review(raw(value='L2' + 'x'*60)))
+        self.assertNotIn('U1 value',review(sx.parse(sx.dump(raw(value='L2')).replace(uid(1),uid(5)))))
         self.assertIn('changed',links.assembly_review(self.index,raw('(attr dnp)'),a)[0])
         source['flags'] = []
         self.assertIn('position file exclusions',review(raw('(attr exclude_from_pos_files)')))

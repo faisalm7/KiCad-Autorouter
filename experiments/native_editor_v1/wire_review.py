@@ -201,38 +201,8 @@ def _wire_chain(graph, junctions, starts):
 def _drawing_instance(item, project, path):
     """Resolve a saved occurrence by full KiCad UUID path, for display only."""
     from autorouter import schematic_hierarchy as hierarchy
-    group = sx.one(item, 'instances', [])
-    blocks = sx.children(group, 'project')
-    if len(group) != len(blocks)+1 or not 1 <= len(blocks) <= 16:
-        raise ValueError('Check the saved project instances.')
-    # GetRef and GetUnitSelection both index on the path, not the project
-    # tag. A separate drawing opened alone can have an unrelated root entry.
-    # Validate each block with the original parser. Do not merge references.
-    seen, tags, matches = set(), set(), []
-    root = path.split('/')[1]
-    for block in blocks:
-        tag = fields._atom(block[1], 'project')
-        if tag.casefold() in tags:
-            raise ValueError('Ambiguous project instances.')
-        tags.add(tag.casefold())
-        locations = hierarchy._instance_paths(['symbol', ['instances', block]], tag, ('reference', 'unit'))
-        for address in locations:
-            levels = address.split('/')
-            if levels[0] or len(levels) < 2 or address.lower() in seen:
-                raise ValueError('Ambiguous sheet path.')
-            for level in levels[1:]:
-                if fields._uuid(level).lower() != level or not int(level.replace('-', ''), 16):
-                    raise ValueError('Check the saved sheet path.')
-            seen.add(address)
-            if levels[1] != root and tag.casefold() == project.casefold():
-                raise ValueError('Active project points at a different root.')
-            if levels[1] == root and (tag not in (project, '') or (not tag and len(locations) != 1)):
-                raise ValueError('Check the active sheet instance.')
-        if path in locations:
-            matches.append((locations[path], not tag))
-    if len(matches) != 1:
-        raise ValueError('Check the active sheet instance.')
-    return matches[0]
+    rows, unnamed = hierarchy._read_symbol_paths(item, project, path)
+    return rows[path], unnamed
 
 
 @dataclass(frozen=True)

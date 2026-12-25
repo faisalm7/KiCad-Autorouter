@@ -138,6 +138,8 @@ Auto-route checks the actual straight-sided contour and the full track width, in
 
 ## Assembly differences · worker tested
 
+On the [Protoworks regulator](../evidence/native-shared-symbol-001.json), **Check selected net assignments** on J2.2 compares the output across pages. The part list gives R3 as 470R, the PCB position file gives 1K and two supplier fields differ. Confirm the intended part with the designer before updating either file. Review assembly choices for the three test points and jumper. The same sheet can have annotations for another project. Copperpath checks the active project and exact sheet path for each pin.
+
 Net details on a saved copper snapshot checks the default assembly for matching single-symbol paths, values and packages. Review the do-not-populate choice in both editors. Omitting a part from placement can be intentional even if it belongs in the BOM. [Stock exports and limitations](../evidence/native-assembly-intent-001.json). This comparison cannot approve assembly or change a flag.
 
 ## Check the selected rail or net · compiled, worker tested
