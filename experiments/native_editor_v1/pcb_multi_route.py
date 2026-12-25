@@ -95,12 +95,18 @@ class Obstacle:
     uid: str
     net: str
     ends: tuple = ()
-    slope: tuple = ()  # edge endpoints and centerline clearance, never copper exits
+    slope: tuple = ()  # non-axis-aligned segment and centreline clearance
 
     def blocks(self, a, b):
         if self.slope:
-            return _too_close(a, b, *self.slope)
+            return _too_close(a, b, *self.slope, inclusive=bool(self.ends))
         return route._touches_box(a, b, self.box)
+
+
+def _track_wall(a, b, margin, uid, net):
+    """Keep the box for grid lines and quick rejection. Its free corners are usable."""
+    slope = (a, b, margin) if a[0] != b[0] and a[1] != b[1] else ()
+    return Obstacle(route._box(a, b, margin), uid, net, (a, b), slope)
 
 
 def _retained_copper_stack(board, tracks, vias):
@@ -226,14 +232,18 @@ class _Outline:
                 raise _EdgeConflict('A proposed track crosses or approaches a board edge or cutout. No copper was applied.')
 
 
-def _too_close(a, b, c, d, margin):
-    if geo.bbox_gap_sq(a, b, c, d) >= margin**2:
+def _too_close(a, b, c, d, margin, *, inclusive=False):
+    # Keep the existing boundary policies. A copper wall blocks equality,
+    # whereas a board edge allows a track exactly at its required clearance.
+    limit = margin**2
+    gap = geo.bbox_gap_sq(a, b, c, d)
+    if gap > limit or (gap == limit and not inclusive):
         return False
     if geo.intersects(a, b, c, d):
         return True
     for p, u, v in ((a, c, d), (b, c, d), (c, a, b), (d, a, b)):
         num, den = geo.point_segment_sq(p, u, v)
-        if num < margin**2 * den:
+        if num < limit * den or (inclusive and num == limit * den):
             return True
     return False
 
@@ -454,7 +464,7 @@ def _geometry(board, project, ctx, *, outline=None, outer=False):
         layer, a, b, old_width = _straight_track(track, layers)
         objects[uid] = replace(objects[uid], points=(a, b), width=old_width, layers=frozenset({layer}))
         if layer == side:
-            obstacles.append(Obstacle(route._box(a, b, half + gap + (old_width + 1) // 2), uid, objects[uid].net, (a, b)))
+            obstacles.append(_track_wall(a, b, half + gap + (old_width + 1) // 2, uid, objects[uid].net))
     if any(not obj.points for obj in objects.values()):
         raise REFUSE('Some retained copper is outside the supported board tracks, through vias and footprint pads.')
     if ctx['scope'] == 'selected_net' and any(uid not in objects or objects[uid].kind not in ('pad', 'track')
@@ -674,7 +684,7 @@ def _straighten_branches(geometry, ctx, solution, branches, budget, stop):
             for s in trial:
                 if s['uuid'] not in remove:
                     ends = tuple(map(tuple, (s['start'], s['end'])))
-                    walls.append(Obstacle(route._box(*ends, width + gap), s['uuid'], s['net'], ends))
+                    walls.append(_track_wall(*ends, width + gap, s['uuid'], s['net']))
             kept = {uid:item for uid,item in survivors.items() if uid not in remove}
             direct = route._direct_path(u, v)
             reverse = route._direct_path(v, u)[::-1]
@@ -892,7 +902,7 @@ def _shorten_tree(geometry, ctx, solution, budget):
         walls = list(obstacles)
         for s in remaining:
             pts = tuple(map(tuple,(s['start'],s['end'])))
-            walls.append(Obstacle(route._box(*pts,width+gap),s['uuid'],s['net'],pts))
+            walls.append(_track_wall(*pts, width + gap, s['uuid'], s['net']))
         path = _grid_path(u,v,walls,bounds,net,{pads[x] for x in (u,v) if x in pads},width,budget)
         if not path or len(path)-1 >= len(branch):
             continue
@@ -985,7 +995,7 @@ def _solve(geometry, ctx, current, *, check_alternative=None, budget=None):
                 s['net'] = net
                 uid = s['uuid']
                 pts = tuple(map(tuple, (s['start'], s['end'])))
-                walls.append(Obstacle(route._box(*pts, width + gap), uid, net, pts))
+                walls.append(_track_wall(*pts, width + gap, uid, net))
                 existing[uid] = replace(objects[a], kind='track', points=pts, width=width, layers=frozenset({ctx['layer']}))
             tracks.extend(new)
             left, right = [next(g for g in groups[net] if uid in g) for uid in (a, b)]

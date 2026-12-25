@@ -1,0 +1,61 @@
+{
+  "baseline": {
+    "head": "d0f18811c86d89f150193bd50dfb9274cfdf129e",
+    "outcome": "The bounded search could not complete the requested task or connect two missing pairs. All copper is preserved.",
+    "seconds": 5.802699084000778
+  },
+  "checks": "All prior board records unchanged. Each chain matched independent layer-specific endpoints. Every Gerber stroke and net, drill and BOM row matched. Observed front and back separately.",
+  "cost_usd": 0,
+  "drawings": {
+    "back": "684ea9d00f0d24efee94dcea99b00ad7c530d486bbdf5d16469e29d54d0552f1",
+    "front": "b55032a1bf2e405b214c973f99adb2e04b308984e0d6214e0c9246307c56d7de"
+  },
+  "findings": "This preview would close every requested gap. The board would go from 4 open connections to 0. The route would add 12 track segments on /LINE, /RETURN and preserve 3 existing tracks. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nOrange \u00b7 front: /LINE, /RETURN\nCyan \u00b7 back: /LINE, /RETURN\nBoth faces meet at existing plated pins on /LINE, /RETURN.",
+  "holds": "Search grid still conservative. Controlled capture and separate save. Installed approval and Undo outstanding. No new external board coverage or electrical or fabrication approval.",
+  "measured": "LanePair, owned geometric control derived from the plated join exercise. 36 x 20 mm. Two-face command. 0.30 mm tracks and 0.20 mm clearance. No extra holes. J1 (24,25), J2 (52,33), R1 (34,28.5) front, R2 (40,28) back. F.Cu /KEEP runs (24,27.54) to (28,27.54) to (36,35.54) to (52,35.54). Same request and capture. Source workers under the app Python and actual KiCad 10.0.8. Timing excludes setup and independent readback.",
+  "model_calls": 0,
+  "outputs": {
+    "seconds": 5.404701874998864,
+    "sha": "2861dd6ea1f5448d5fc2a6471a61ff8829d734be9b74c9c1e8c4bbaabe74a755"
+  },
+  "preview": {
+    "seconds": 6.66452808300528,
+    "sha": "47b75f0e609e9539ec77a2e8945ea27e39bfc8370e0495fd51cba4574ff1ab7d"
+  },
+  "question": "Can two front pads inside the rectangle around a protected diagonal be reached without crossing it?",
+  "readback": {
+    "after": {
+      "LanePair.kicad_pcb": "f0a9524dde44132056c83d9943488ec023fdc1b72007ff3703b640b3f32f22a3",
+      "LanePair.kicad_pro": "00150810c8c9c801c88138bf84f6a940025ad2d49cfe2717c61ccc607cb2dce2",
+      "LanePair.kicad_sch": "7d845651bedab6345d4e32966931cb21447d41dc9cfc7667a03dccff8cf79314"
+    },
+    "mm": 67.99705627484772,
+    "preserved": 3,
+    "segments": 12
+  },
+  "route": {
+    "nets": [
+      "/LINE",
+      "/RETURN"
+    ],
+    "protected_routes": 3,
+    "remaining_opens": 0,
+    "search_paths": 4,
+    "source_opens": 4,
+    "visited": 92
+  },
+  "scope": "76b697e1c77566df8fbf85b2f504c68560644ed530c049866f231224e3db5043",
+  "source": {
+    "LanePair.kicad_pcb": "3d22ff4395798535032ac870ef09c8e68a2eafbbd225227b81f07cb612b50b4e",
+    "LanePair.kicad_pro": "00150810c8c9c801c88138bf84f6a940025ad2d49cfe2717c61ccc607cb2dce2",
+    "LanePair.kicad_sch": "7d845651bedab6345d4e32966931cb21447d41dc9cfc7667a03dccff8cf79314"
+  },
+  "verified": {
+    "back": 6,
+    "bom": 4,
+    "drills": 4,
+    "front": 9,
+    "sha": "2861dd6ea1f5448d5fc2a6471a61ff8829d734be9b74c9c1e8c4bbaabe74a755",
+    "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 4 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  }
+}

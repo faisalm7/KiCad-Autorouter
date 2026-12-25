@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Route near an angled trace · worker checked
+
+**Auto-route** can reach pads beside a diagonal even when they lie inside its bounding rectangle. The search checks distance to the track and both ends, including proposed corners and copper added earlier in the search. Existing tracks stay in place. On [LanePair](../evidence/native-diagonal-clearance-001.json), both outer layers reached the original plated contacts. No new holes. A search refusal still leaves the board unchanged and does not prove physical infeasibility.
+
 ## Find a path between sheets · launcher compiled, worker checked
 
 From **Choose a design**, select a saved KiCad project and choose **Map sheet signals**. Search by signal, page or sheet name. On the [Antmicro design](../evidence/native-sheet-map-001.json), try VIN_PWR_ON. The path runs between the SoM power, Power and DCDC sheet blocks. Two output labels on another path raise a question about the drivers. Check the actual pin types before deciding whether that wiring is appropriate.

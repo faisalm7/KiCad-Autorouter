@@ -535,6 +535,31 @@ class CombinedRouteTest(unittest.TestCase):
         with self.assertRaisesRegex(batch.REFUSE, 'cross'):
             batch._routing_outline(self.board, rules)
 
+    def test_oblique_track_distance_includes_endcaps_and_exact_copper_boundary(self):
+        # 3:4:5 normal offset. Even the parallel test at equality is blocked.
+        for a, b in [((0, 0), (400, 300)), ((400, 300), (0, 0))]:
+            wall = batch._track_wall(a, b, 5, uid(7), 'Keep')
+            self.assertTrue(wall.blocks((0, 300), (400, 0)))
+            self.assertTrue(wall.blocks((77, 64), (157, 124)))
+            self.assertFalse(wall.blocks((77, 65), (157, 125)))
+            self.assertTrue(wall.blocks((405, 300), (409, 300)))
+            self.assertFalse(wall.blocks((406, 300), (409, 300)))
+            self.assertTrue(wall.blocks((-4, -3), (-8, -6)))
+            self.assertFalse(wall.blocks((-4, -4), (-8, -6)))
+
+    def test_grid_can_reach_free_triangle_but_cannot_cross_or_retrace_a_diagonal(self):
+        wall = batch._track_wall((0, 0), (100, 100), 5, uid(7), 'Keep')
+        def path(a, b, net='A'):
+            return batch._grid_path(a, b, [wall], (0, 0, 100, 100), net, set(), 4,
+                                    batch.SearchBudget(lambda: True))
+        self.assertEqual(path((20, 80), (60, 80)), [(20, 80), (60, 80)])
+        for net in ('A', 'Keep'):
+            self.assertIsNone(path((20, 80), (80, 20), net))
+            self.assertIsNone(path((0, 0), (50, 50), net))
+        separate = batch._track_wall((50, 50), (100, 100), 5, uid(8), 'A')
+        args = ([separate], (0, 0, 100, 100), 'A', set(), 4, batch.SearchBudget(lambda: True))
+        self.assertEqual(batch._grid_path((50, 50), (10, 50), *args), [(50, 50), (10, 50)])
+
     def test_diagonal_corner_clearance_keeps_exact_nm_threshold(self):
         # The diagonal x+y=50 is 7.071... nm away from the end of this edge.
         args = ((0, 50), (50, 0), (20, 20), (20, 0))
