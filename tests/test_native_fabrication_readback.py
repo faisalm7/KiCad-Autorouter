@@ -363,6 +363,17 @@ def power_sheet_report(name, markings=('GND', 'VDD')):
 
 
 class ElectricalRuleRefusals(unittest.TestCase):
+    def test_hidden_power_symbol_only_for_diagnosis_with_matching_pin(self):
+        sheet, report, _ = power_sheet_report(self.name)
+        item = report['sheets'][0]['violations'][0]['items'][0]
+        item['description'] = 'Symbol #PWR01 Hidden pin 1 [GND, Power input, Line]'
+        counts, _ = fabrication.schematic.describe_erc(report)
+        args = report, counts, self.name, sheet
+        self.assertFalse(fabrication._power_pin_targets(*args))
+        self.assertEqual(2, len(fabrication._power_pin_targets(*args, read_only_sheet=True)))
+        item['uuid'] = str(UUID(int=42))
+        self.assertFalse(fabrication._power_pin_targets(*args, read_only_sheet=True))
+
     def test_distinct_rail_names_remain_visible_without_loosening_output_policy(self):
         sheet, report, _ = power_sheet_report(self.name, ('GND', '+1V8', '+1V8A'))
         counts, _ = fabrication.schematic.describe_erc(report)

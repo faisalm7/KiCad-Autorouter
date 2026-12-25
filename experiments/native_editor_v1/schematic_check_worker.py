@@ -309,7 +309,7 @@ def describe_erc(erc):
     return counts, dict(summary=summary, details='\n'.join(lines))
 
 
-def _supply_paths(parts, physical, libraries):
+def _supply_paths(parts, physical, libraries, *, check_peers=False):
     """Describe physical nodes, without treating power labels as evidence of a supply."""
     fields = field.schematic_classes
     rails = {}
@@ -327,14 +327,22 @@ def _supply_paths(parts, physical, libraries):
         for number, node in sorted(part['pads'].items()):
             pin = pins[number]
             kind = node['type']
-            if not {kind, pin[1]} & {'power_in', 'power_out'}:
+            if check_peers and node.get('marked_open'):
+                if kind != pin[1] + '+no_connect':
+                    raise ValueError('Check the no-connect pin type.')
+                continue
+            rail = bool({kind, pin[1]} & {'power_in', 'power_out'})
+            if not rail and not check_peers:
                 continue
             label = fields._atom(sexpr.one(pin, 'name')[1], 'pin name')
             net = node['net']
             if (pin[1] != kind or not net.isprintable() or len(net) > 80 or
                     not label.isprintable() or len(label) > 48 or
-                    label not in ('', '~') and node['function'] not in (label, label + '_' + number)):
+                    node['function'] not in (label, label + '_' + number)
+                    and not (label in ('', '~') and (not check_peers or not node['function']))):
                 raise ValueError('The supply pin cannot be matched.')
+            if not rail:
+                continue
             pin_text = f'{ref}.{number}' + (f' ({label})' if label not in ('', '~') else '')
             rails.setdefault(net, {'power_in': [], 'power_out': []})[kind].append(pin_text)
     lines = []
@@ -664,11 +672,82 @@ def _driver_summary(groups, *, partial=False):
     return brief
 
 
+def _supply_answer(focus, parts, kinds, targets, *, drawing=False):
+    """Use the same terminal and drive checks as a single-pin question."""
+    from .component_review import supply_branches
+    name = focus[0]
+    matches = [r for r in parts if r.isascii() and r.upper() == name]
+    if len(matches) != 1:
+        return f'No unique {name} in this netlist. Check the symbol reference.', ''
+    ref, = matches
+    pads = parts[ref]['pads']
+    inputs = sorted(p for p, row in pads.items() if row['type'] in ('power_in','power_in+no_connect'))
+    if not inputs:
+        return f'{ref} has no verified power input pins here. Check the symbol and its other units.', ''
+    if len(inputs) > 16:
+        return f'{ref} has {len(inputs)} power inputs. Ask “What drives” with the reference and one pin number.', ''
+    details, notes, rails = [], [], {}
+    flagged = {(row['reference'],row['number']) for row in targets}
+    for pin in inputs:
+        net = pads[pin]['net']
+        brief, detail = _pin_answer((name,pin), parts, False, drivers=True, drawing=drawing)
+        if not detail:
+            return f'Cannot check every supply pin of {ref}. ' + brief, ''
+        if net not in rails:
+            details.extend([brief, detail])
+        rails.setdefault(net, []).append(pin)
+
+    for net, pins in rails.items():
+        title = ', '.join(f'{ref}.{p}' for p in pins) + ' · ' + net
+        warnings = [p for p in pins if (ref,p) in flagged]
+        if warnings:
+            title += ' · KiCad reports no power output'
+            if len(warnings) < len(pins):
+                title += ' at ' + ', '.join(f'{ref}.{p}' for p in warnings)
+        direct, connectors, upstream = [], [], []
+        for peer,part in sorted(parts.items()):
+            for p,item in sorted(part['pads'].items()):
+                if item['net'] != net:
+                    continue
+                if item['type'] == 'power_out':
+                    direct.append(f'{peer}.{p}')
+                    if peer != ref:
+                        for number,row in sorted(part['pads'].items()):
+                            if row['type'] == 'power_in' and row['net'] != net and row['net'].isprintable():
+                                upstream.append(f"{peer}.{number} on {row['net']}")
+                elif (item['type'] == 'passive' and
+                      kinds.get(peer,'').split(':')[0] in ('Connector','Connector_Generic')):
+                    connectors.append(f'{peer}.{p}')
+        if direct:
+            title += ' · power output ' + ', '.join(direct)
+        if connectors:
+            title += ' · connector ' + ', '.join(connectors)
+        notes.append(title)
+        if len(direct) == 1 and 0 < len(upstream) <= 4:
+            note = 'Check that part’s other supply pins · ' + ', '.join(upstream)
+            if len(note) <= 170 and note.isprintable():
+                notes.append(note)
+        hits = supply_branches(net, parts, kinds)
+        if hits and not direct:
+            notes.append(hits[0][0] if len(hits) == 1 else f'{len(hits)} passive paths. See Details.')
+        for note,rows in hits:
+            details.append('\n'.join((note,*rows)))
+    summary = '\n'.join(notes)
+    if len(summary.encode()) > 460 or len(inputs) > 3:
+        summary = f'{ref} · {len(inputs)} power inputs. See Details for pins and possible supply paths.'
+    if len('\n'.join(details).encode()) > 8000:
+        return f'Check one input at a time. Try “What drives {ref}.{inputs[0]}?”', ''
+    return (summary + '\nVerify the source and wiring. A power flag cannot supply power. See Details.',
+            '\n\n'.join(details))
+
+
 def _pin_answer(focus, parts, ambiguous, *, drivers=False, drawing=False):
     """Read membership from the verified export. Neither a pin nor a net name implies a driver."""
     if not focus:
         return '', ''
     name, pin = focus
+    if pin == 'supplies':
+        return f'Cannot verify power inputs for {name}. Check symbol links and conflicting net labels.', ''
     label = name if pin == 'pins' else name + '.' + pin
     if not parts:
         return f'{label} could not be verified. Check the sheet and symbol links.', ''
@@ -861,6 +940,8 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
     """Require a complete, unambiguous census before offering any pin interpretation."""
     from . import component_review, fabrication, footprint_transfer, schematic_indicator as indicator
     unsupported = 'Physical supply pins could not be matched independently.'
+    supplies = bool(focus and focus[1] == 'supplies')
+    targets = fabrication._power_pin_targets(erc, counts, sheet.name, captured, read_only_sheet=True) if supplies else None
     try:
         # Before the first save in KiCad, our own new sheets still carry
         # the generator ID of the project creator. Only this diagnostic
@@ -890,7 +971,11 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                 instances = signal_links.hierarchy._instance_index({sheet.name: tree}, sheet.name)
                 contacts = {}
                 signal_links._index(sheet, netlist, instances, drawing=True, drawing_contacts=contacts)
-                brief, detail = _pin_answer(focus, contacts, False, drivers=drivers, drawing=True)
+                if supplies:
+                    brief, detail = _supply_answer(focus, contacts, {r:c['library'] for r,c in contacts.items()},
+                                                   targets, drawing=True)
+                else:
+                    brief, detail = _pin_answer(focus, contacts, False, drivers=drivers, drawing=True)
                 answer = (brief + '\nDrawing only · footprint mapping and PCB connections unchecked.', detail)
             except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
                 pass
@@ -924,7 +1009,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
         if item[0] == 'symbol':
             props = indicator.fields._properties(item)
             values[props['Reference']] = props.get('Value')
-    if focus and not ambiguous and not pair and section_notes is not None and not drivers:
+    if focus and not ambiguous and not pair and section_notes is not None and not drivers and not supplies:
         other = _other_side(focus, parts, physical, values)
         if other:
             section_notes.append('\n'.join(other[1:]))
@@ -952,7 +1037,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
         brief_note, detail = filtered_sheet.check_operating_notes(items, parts, physical, libraries)
         if detail:
             section_notes.append(detail)
-    if can_model and focus:
+    if can_model and focus and not supplies:
         section_notes.append(component_review.filter_insight(focus, parts, physical, libraries, values))
         section_notes.append(component_review.resistance_insight(
             focus, parts, physical, libraries, values, {item.split(':', 1)[1] for item in power},
@@ -970,8 +1055,12 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
     if ambiguous:
         return '', 'Supply interpretation withheld because net names may conflict.', board, answer
     try:
-        paths = _supply_paths(parts, physical, libraries)
-        targets = fabrication._power_pin_targets(erc, counts, sheet.name, captured, read_only_sheet=True)
+        paths = _supply_paths(parts, physical, libraries, check_peers=supplies)
+        if supplies:
+            kinds = {r:p['lib_id'] for r,p in physical.items() if not p['alias']}
+            answer = _supply_answer(focus, parts, kinds, targets)
+        if targets is None:
+            targets = fabrication._power_pin_targets(erc, counts, sheet.name, captured, read_only_sheet=True)
         question, inventory = fabrication._rail_inventory(targets, parts, physical, power)
     except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
         return '', unsupported, board, answer

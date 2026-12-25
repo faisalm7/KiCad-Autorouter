@@ -26,7 +26,7 @@ class SignalLinks(unittest.TestCase):
         def check(raw, pin='3'):
             return links._drawing_contacts(sx.parse(raw), {'U7':'Demo:Probe'}, {'U7':('Probe','Sample')},
                                            {'U7':{pin:('SIG','sense','input')}})
-        self.assertEqual(check(sheet), {'U7':dict(value='Sample', pads={'3':dict(net='SIG', function='sense', type='input')})})
+        self.assertEqual(check(sheet), {'U7':dict(library='Demo:Probe', value='Sample', pads={'3':dict(net='SIG', function='sense', type='input')})})
         for before, after in [('pin input','pin output'), ('"sense"','"other"'),
                               ('(pin "3")','(pin "03")'), ('(number "3")','(number "1")'),
                               ('(pin "3")','(pin "3")(pin "3")'), ('(pin "3")','(pin "3"(alternate "test"))'),

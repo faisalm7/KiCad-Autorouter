@@ -1,0 +1,31 @@
+{
+  "controls": "Compiled both editors and exercised shared command gates and pane controls. Test physical no-connect, crossed pin roles, aliased or unknown passives, missing wires and misidentified bridge or winding. No authority to edit or waive an ERC error.",
+  "limitations": [
+    "Only unambiguous sheet inspection. No automatic fixes or claims about external wiring.",
+    "These are regressions, no new board coverage. Native UI pending."
+  ],
+  "original": {
+    "elapsed_seconds": 2.0631792089989176,
+    "erc": "28cdb43cdcde7ff4fbf874274e977942fde182616b1356ab9316ad33f78ad5a7",
+    "metrics": {
+      "cost_nano_usd": 0,
+      "request_count": 0,
+      "transport": "local"
+    },
+    "netlist": "c2b8571c42452da9f709d18742e06fee837c4f76e5c0f1a8a03b48fcb8194633",
+    "observed": [
+      "U1.3 \u00b7 /rect \u00b7 KiCad reports no power output",
+      "D1.1 is the bridge + pin. Its pins are passive in KiCad. The AC pins connect to T1.4 and T1.3 on the transformer."
+    ],
+    "reference": "KiCad 10.0.8 LM317 example, previously studied",
+    "sha256": "4a4a786039348e79a7a41aa3fa3b5267bb24da2fdbff22349fd0d6aa3fe9e22e",
+    "source": "d7c5fc0489d54f648e5c95ffc8e5118b6011df19c6288b19a0b99fcbbaa5a2b0",
+    "verified": "Independent membership and pin UUID checks, including #PWR01. Both errors, five warnings and four disabled ERC checks retained. No voltage or actual drive inferred."
+  },
+  "replay": {
+    "imu": "U1.13, U1.8 \u00b7 +3.3V \u00b7 power output U2.5\nCheck that part\u2019s other supply pins \u00b7 U2.1 on +5V, U2.2 on GND\nU1.18 \u00b7 GND \u00b7 connector J1.2\nVerify the source and wiring. A power flag cannot supply power. See Details.\n3 errors \u00b7 1 warning \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no declared power output for +5V, +5VL, GND. Review the differences before declaring a source. A power flag cannot join separate nets.\nSaved PCB differs \u00b7 J1 pin 1: PCB +5V \u00b7 schematic +5VL",
+    "method": "Preserved exports, updated neutral power-flag reminder and grouped physical contacts. No fresh editor timing or hosted inference.",
+    "sensor": "U1.1 \u00b7 GND \u00b7 connector J1.3\nU1.3 \u00b7 VDD \u00b7 connector J1.1\nVerify the source and wiring. A power flag cannot supply power. See Details.\n2 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no declared power output for GND, VDD. Does the cable supply J1.1 (VDD) and return through J1.3 (GND)? J1.2 connects to DQ. Check the pin map in Details.\nSaved PCB \u00b7 10 pad assignments match."
+  },
+  "work": "Resolve \u201cWhat powers this part?\u201d by current sheet terminals. Read-only. Controlled selection, native worker, desktop pending."
+}

@@ -403,8 +403,13 @@ def _power_pin_targets(erc, counts, sheet_name, sheet_bytes, *, read_only_sheet=
         targets = {}
         for row in active:
             item, = row['items']
+            # Old sheets may carry a hidden power-symbol pin. Match only for
+            # open-sheet diagnosis, never grant this spelling change authority.
+            label = item['description']
+            if read_only_sheet and re.match(r'Symbol #PWR[0-9]+ Hidden pin ', label):
+                label = label.replace(' Hidden pin ', ' Pin ', 1)
             match = re.fullmatch(r'Symbol (#?[A-Za-z][A-Za-z0-9_.+-]{0,31}) Pin ([A-Za-z0-9_.+-]{1,16}) '
-                                 r'\[(?:[A-Za-z0-9_.+-]{1,32}, )?Power input, [A-Za-z ]{1,32}\]', item['description'])
+                                 r'\[(?:[A-Za-z0-9_.+-]{1,32}, )?Power input, [A-Za-z ]{1,32}\]', label)
             if not match:
                 return []
             ref, number = match.groups()

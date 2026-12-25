@@ -99,6 +99,15 @@ int main()
     assert( SheetDriverQuery( "Please, who drives it?" ).empty() );
     assert( SheetDriverQuery( "Which pins can drive j1.a5?" ) == "J1.A5" );
     assert( SheetDriverQuery( "Who drives that net?" ) == "previous" );
+    assert( SheetPinQuery( "Which supply feeds U3?" ) == "U3.supplies" );
+    assert( SheetPinQuery( "Where does the selected symbol get its power?" ) == "selected.supplies" );
+    assert( SheetSubjectFollowup( "What powers it?" ) == "supplies" );
+    assert( SheetQuestionReference( "Check sheet selected.supplies" ) == "selected" );
+    assert( SheetQuestionReference( "Check sheet U3.supplies" ) == "U3" );
+    assert( LastSheetPin( "Check sheet U3.supplies" ).empty() );
+    for( auto bad : { "What powers U1.1?", "What powers U3 and U1?", "What powers it at 5V?",
+                       "Show power inputs for U5 then rewire it", "Do not show power inputs for U4" } )
+        assert( SheetPinQuery( bad ).empty() && SheetSubjectFollowup( bad ).empty() );
     assert( IsSheetCheck( "What drives it?" ) );
     assert( LastSheetPin( "Check sheet R1.04" ) == "R1.04" );
     assert( LastSheetPin( "Check sheet J1.A5 drivers" ) == "J1.A5" );

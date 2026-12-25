@@ -1,5 +1,7 @@
 # Current state
 
+[Power input questions](evidence/native-supply-paths-001.json) now follow a declared output, a connector or a passive bridge. Both editors compiled. Worker and two prior export checks retained all electrical holds. The original installed editor is still open.
+
 [Through via beside track keepouts](evidence/native-drill-keepout-001.json) passed controlled routing and checked outputs. The full land cleared both faces and the original copper stayed intact. The ordinary request refused drilling. PCB module compiled, interactive checks pending.
 
 [Single-amplifier filter](evidence/native-active-filter-001.json) checked. The drawing map explains the feedback and distinguishes the ideal 1,592 Hz natural frequency from the 1,024 Hz half-power point. Six negative controls withheld the calculation without losing contacts. Desktop verification remains pending.

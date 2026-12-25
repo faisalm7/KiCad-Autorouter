@@ -243,6 +243,8 @@ inline std::string SheetSubjectFollowup( const std::string& request )
 {
     const auto words = LocalRequestPhrase( request );
     if( words == "show its pins" || words == "show its connections" ) return "pins";
+    if( words == "what powers it" || words == "where does it get its power"
+        || words == "what supplies it" || words == "show its power inputs" ) return "supplies";
     if( words == "what sets its output voltage" || words == "what sets its output" ) return "setting";
     return {};
 }
@@ -251,6 +253,23 @@ inline std::string SheetPinQuery( const std::string& request )
 {
     if( request.size() > 128 ) return {};
     const std::string words = LocalRequestPhrase( request );
+    for( std::string_view prefix : { "what powers ", "what supplies ", "which supply feeds ",
+                                     "show power inputs for ", "where does " } )
+    {
+        std::string_view name( words );
+        if( !name.starts_with( prefix ) ) continue;
+        name.remove_prefix( prefix.size() );
+        if( prefix == "where does " )
+        {
+            constexpr std::string_view suffix = " get its power";
+            if( !name.ends_with( suffix ) ) return {};
+            name.remove_suffix( suffix.size() );
+        }
+        if( SelectedSheetSubject( name ) ) return "selected.supplies";
+        const auto part = SheetTerminal( name, true, true );
+        if( !part.empty() ) return part.substr( 0, part.size() - 5 ) + ".supplies";
+        return {};
+    }
     for( std::string_view prefix : { "which resistor would set ", "what resistor would set ",
                                      "what resistance would set " } )
     {
@@ -387,6 +406,8 @@ inline std::string SheetQuestionReference( const std::string& checked )
     const auto dot = target.find( '.' );
     if( dot == std::string::npos ) return {};
     const auto ref = target.substr( 0, dot );
+    if( target.ends_with( ".supplies" ) )
+        return target == "selected.supplies" || SheetPinQuery( "what powers " + ref ) == target ? ref : std::string();
     if( ref == "selected" )
     {
         if( target == "selected.pins" || target == "selected.setting" || !LastSheetPin( checked ).empty() )

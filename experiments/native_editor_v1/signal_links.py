@@ -534,7 +534,7 @@ def _drawing_contacts(tree, kinds, observations, terminals):
                 if pin[1] != kind or function not in (name, name + '_' + number) and not (
                         name in ('', '~') and not function):
                     raise ValueError(UNAVAILABLE)
-        parts[ref] = dict(value=observations[ref][1], pads={
+        parts[ref] = dict(library=key, value=observations[ref][1], pads={
             pin:dict(net=net, function=fn, type=kind) for pin,(net,fn,kind) in contacts.items()})
     if set(parts) != set(observations):
         raise ValueError(UNAVAILABLE)

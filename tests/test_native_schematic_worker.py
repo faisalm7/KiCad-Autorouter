@@ -72,6 +72,52 @@ def export_erc():
 
 
 class WorkerTests(unittest.TestCase):
+    def test_power_question_distinguishes_direct_and_remote_pins(self):
+        def pad(net, kind='passive', label=''):
+            return dict(net=net, type=kind, function=label)
+        parts = {'U2':dict(pads={'1':pad('input','power_in'), '2':pad('return','power_in')}),
+                 'F3':dict(pads={'1':pad('input'),'2':pad('adapter')}),
+                 'J4':dict(pads={'2':pad('adapter')}),
+                 'U8':dict(pads={'6':pad('return','power_out')})}
+        kinds = {'J4':'Connector_Generic:Conn_01x02', 'F3':'Device:Fuse'}
+        def ask():
+            return worker._supply_answer(('U2','supplies'), parts, kinds, [dict(reference='U2',number='1')])
+        summary, detail = ask()
+        self.assertIn('U2.1 · input · KiCad reports no power output', summary)
+        self.assertIn('U2.2 · return · power output U8.6', summary)
+        self.assertIn('F3.2 shares adapter with J4.2 (connector)', detail)
+        self.assertIn('Separate nets', detail)
+        for bad in ('Device:C', 'Clone:Fuse', ''):
+            kinds['F3'] = bad
+            self.assertNotIn('J4.2', str(ask()))
+        kinds['F3'] = 'Device:Fuse'
+        parts['F3']['pads']['2']['marked_open'] = True
+        self.assertNotIn('J4.2', str(ask()))
+        parts['U2']['pads']['1'].update(marked_open=True, type='power_in+no_connect')
+        self.assertIn('Cannot check every', ask()[0])
+        self.assertIn('U2.1 · marked no-connect', ask()[0])
+        self.assertNotIn('U8.6', str(ask()))
+
+    def test_power_bridge_requires_exact_winding_and_terminal_identities(self):
+        from experiments.native_editor_v1.component_review import supply_branches
+        def part(nets, names):
+            return dict(pads={str(i): dict(net=net, type='passive', function=name)
+                              for i,(net,name) in enumerate(zip(nets,names), 1)})
+        parts = {'BR8':part('pnab', ['+_1','-_2','','']), 'T5':part('xyba',['AA','AB','SA','SB'])}
+        kinds = {'BR8':'Device:D_Bridge_+-AA', 'T5':'Device:Transformer_1P_1S'}
+        def trace():
+            return supply_branches('n', parts, kinds)
+        self.assertIn('bridge −', trace()[0][0])
+        self.assertIn('T5.4 and T5.3', trace()[0][0])
+        self.assertEqual([], supply_branches('a', parts, kinds))
+        parts['T5']['pads']['3']['function'] = 'XA'
+        self.assertNotIn('transformer', str(trace()))
+        parts['BR8']['pads']['4']['net'] = 'a'
+        self.assertEqual([], trace())
+        parts['BR8']['pads']['4']['net'] = 'b'
+        parts['BR8']['pads']['2']['function'] = '+'
+        self.assertEqual([], trace())
+
     def test_driver_question_preserves_type_limits_and_ambiguity(self):
         parts = {'J1':dict(pads={'A1':dict(net='VOUT', type='passive')}),
                  'U1':dict(pads={'1':dict(net='VOUT', type='input'),
@@ -237,6 +283,8 @@ class WorkerTests(unittest.TestCase):
         self.assertIn('Power outputs · U7.1 (OUT)', regulated)
         self.assertIn('Power inputs · U8.1 (VIO)', regulated)
         self.assertNotIn('J4', regulated)
+        with patch.dict(parts['J4']['pads']['1'], type='output'), self.assertRaises(ValueError):
+            worker._supply_paths(parts, physical, libraries, check_peers=True)
         for mutation in (dict(function='VIN'), dict(type='passive'), dict(net='IN\nOUT')):
             with self.subTest(mutation=mutation), patch.dict(parts['U7']['pads']['1'], mutation), self.assertRaises(ValueError):
                 read()

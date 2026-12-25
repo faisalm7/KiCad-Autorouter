@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Trace a supply from the selected symbol · native worker verified
+
+Ask “Where does this part get its power?” or follow a pin question with “What powers it?” [Power input inspection](../evidence/native-supply-paths-001.json) groups shared rails and shows a supplying symbol’s other power pins for review. It can trace past a fuse, bead or inductor to a connector or declared power output and show the two AC connections on a supported bridge. It cannot establish that power is present. A no-connect on a supply input stops the interpretation. Compiled, awaiting the desktop walkthrough.
+
 ## Understand a low-pass stage · source worker verified
 
 The saved signal map explains an [exact unity-gain stage](../evidence/native-active-filter-001.json) at its output. It follows both resistors and capacitors and identifies the return used in the calculation. A single amplifier with separate supply pins can also qualify on the checked sheet path. Natural frequency and half-power frequency can differ. The estimate assumes ideal drive and amplification. Verify component choice, loading, power, bandwidth, stability and tolerances separately.

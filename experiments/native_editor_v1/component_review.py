@@ -13,6 +13,70 @@ from autorouter import sexpr as sx, schematic_classes as fields
 TWO_PIN_PASSIVES = frozenset(('Device:R', 'Device:C', 'Device:L', 'Device:Fuse', 'Device:FerriteBead'))
 
 
+def supply_branches(net, parts, kinds):
+    """First neighbours beyond a passive. Never merge nets or infer current direction."""
+    members = defaultdict(list)
+    for ref, part in parts.items():
+        for pin, item in part['pads'].items():
+            if not item.get('marked_open'):
+                members[item['net']].append((ref, pin, item['type']))
+
+    def simple(ref, roles):
+        pads = parts[ref]['pads']
+        if set(pads) != set(roles) or len({node['net'] for node in pads.values()}) != len(roles):
+            return False
+        for pin, name in roles.items():
+            node = pads[pin]
+            if (node['type'] != 'passive' or node.get('marked_open') or not node['net']
+                    or not node['net'].isprintable() or len(node['net']) > 80
+                    or node.get('function', '') not in ((name, name+'_'+pin) if name else ('', '~'))):
+                return False
+        return True
+
+    found = []
+    for ref, near, kind in sorted(members[net]):
+        if kind != 'passive':
+            continue
+        lib = kinds.get(ref, '')
+        pads = parts[ref]['pads']
+        if lib == 'Device:D_Bridge_+-AA' and near in ('1','2') and simple(ref, {'1':'+','2':'-','3':'','4':''}):
+            ends = [pads[p]['net'] for p in ('3','4')]
+            pairs = [sorted((r,p) for r,p,k in members[n] if r != ref) for n in ends]
+            if not all(pairs):
+                continue
+            side = '+' if near == '1' else '−'
+            note = f'{ref}.{near} is the bridge {side} pin. Its pins are passive in KiCad.'
+            if all(len(items) == 1 for items in pairs):
+                (a, first), (b, second) = pairs[0][0], pairs[1][0]
+                if (a == b and kinds.get(a) == 'Device:Transformer_1P_1S' and {first,second} == {'3','4'}
+                        and simple(a, {'1':'AA','2':'AB','3':'SA','4':'SB'})):
+                    note += f' The AC pins connect to {a}.{first} and {a}.{second} on the transformer.'
+            rows = [f'{ref}.{p} on {n} · ' + ', '.join(f'{r}.{pin}' for r,pin in items)
+                    for p,n,items in zip(('3','4'),ends,pairs)]
+            rows += [f'{ref}.1 (+) on ' + pads['1']['net'] + f' · {ref}.2 (−) on ' + pads['2']['net'],
+                     'Check the actual AC input, return, polarity and voltage under load.']
+            found.append((note, rows))
+        elif lib in {'Device:Fuse', 'Device:FerriteBead', 'Device:L'} and simple(ref, {'1':'','2':''}):
+            far = '1' if near == '2' else '2'
+            other = pads[far]['net']
+            candidates = []
+            for peer,pin,role in sorted(members[other]):
+                if peer == ref:
+                    continue
+                if role == 'power_out':
+                    candidates.append(f'{peer}.{pin} (power output)')
+                elif role == 'passive' and kinds.get(peer,'').split(':')[0] in ('Connector','Connector_Generic'):
+                    candidates.append(f'{peer}.{pin} (connector)')
+            if candidates:
+                found.append((f'Across {ref} · {ref}.{far} shares {other} with ' + ', '.join(candidates) + '.',
+                              ['Separate nets. Verify the part is fitted, its rating and the source wiring.']))
+        if len(found) > 4:
+            return []
+    if any(not line.isprintable() or len(line) > 240 for note,rows in found for line in [note, *rows]):
+        return []
+    return found
+
+
 def opposite_pin(ref, near, ends, value, peers):
     """Group other-side peers by verified sheet path. Distinct nets stay distinct."""
     if (near not in ('1','2') or len(ends) != 2 or ends[0] == ends[1]
