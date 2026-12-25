@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Native passive branches](../evidence/native-live-branches-001.json) · Ask “Trace from J7 pin 1 to J8 pin 1” in a supported open single sheet. Show a pin reaches both series and branch locations. An unrelated edit invalidated locations. Native Undo restored the original capture. Connector pairs are explicit. No inferred source, return or loaded response.
+
 **Follow a signal past the first resistor** · Choose a design → Map sheet signals. Try “What connects to U402.6?” or “What is between U102.6 and U103.3?” on the [four-channel example](../evidence/native-audio-ladders-001.json). The answer separates the immediate net, path through parts and side branches. It can show up to six series R, L or C parts with branches from at least two nodes to one shared net. Other topologies can give just net assignments. The declaration list works even without sheet ports. A lookup reads every supported saved sheet and exports a fresh KiCad netlist. Unsaved edits are outside this view.
 
 [From a selected gap to checked files](../evidence/native-via-through-files-001.json) · installed four-layer exercise. The second approval reached the existing return via with no further drilling. Both nets connected. Native Undo and Redo, separate project and 19 local review files verified. Two PCB and four ERC checks disabled. This is outer-face routing on an owned control, without zones or electrical performance claims.

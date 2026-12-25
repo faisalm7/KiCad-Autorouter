@@ -1,0 +1,56 @@
+{
+  "boundaries": "At most six intermediate pin locations. Fresh component and pin role evidence required. No general live hierarchy, transfer-function claim, board changes or new model use.",
+  "charges": 0,
+  "checks": {
+    "exit": {
+      "editor_exit": 0,
+      "layout_saved": true,
+      "source_files_preserved": true
+    },
+    "measurements": {
+      "pair": {
+        "pins": [
+          "J7.1",
+          "R88.1",
+          "L26.1",
+          "C15.1",
+          "C38.1",
+          "J8.1"
+        ],
+        "seconds": 4.937154769897461,
+        "snapshot": "868767723f508c32accb300da178d33896469355a23639bc75f486bb140ec204"
+      },
+      "reverse": {
+        "pins": [
+          "J8.1",
+          "L26.2",
+          "R88.2",
+          "C38.1",
+          "C15.1",
+          "J7.1"
+        ],
+        "seconds": 4.671378135681152,
+        "snapshot": "868767723f508c32accb300da178d33896469355a23639bc75f486bb140ec204"
+      }
+    },
+    "time": 1798242672.6232378,
+    "undo_equal": true
+  },
+  "edition": "6b9ab415f6779d0269b77e6c7804bc28a1aee0490fa4895038b90c5ac124b057",
+  "erc": "0 active errors, warnings or exclusions. Four checks disabled.",
+  "friction": "Accessibility reported -25204 opening a menu already open. No duplicate click. Pane says Details where the button actually says Show findings. Align those words in the next related change.",
+  "inference": 0,
+  "journey": "Choose a design, select project, Open schematic, Trace from J7 pin 1 to J8 pin 1, Send, Show a pin, C38.1. The native canvas framed the branch. Unrelated temporary title change withdrew pin actions and preserved draft. Undo Page Settings, replace question with reverse pair and send, Show findings. Closed only after snapshot equality.",
+  "launch_to_reverse_send_s": 47.137,
+  "manual_design_corrections": 0,
+  "scope": "Owned Resonator drawing, no packages, KiCad 10.0.8 at 1160 \u00d7 720. Regression on the previously untraced tap. Separate from the ML-HPA4 hierarchy.",
+  "screens": {
+    "edited": "4980051eada6e5e9dd1710343bbfc940e8fe3dde5f4c07b7e22db6f03891ff35",
+    "findings": "ac04862137372e03964b5b5db9dd681525f1cad55acb375e4bc1bfe0a65e0686",
+    "pair": "cfbee55bd8c5d19b89c7a57b9c55d59023b8aaf5c6f74c0ccb59d976dfe5e5c8",
+    "peer-pin": "5aba45c5f1dc9095ba64a8a8fdb711f9845f98a1f1ef0d3f7fba006a6f989450"
+  },
+  "source": "ceb20daf95b75e9ae74d3470cec208f3d56be2d2",
+  "through_exit_s": 82.021,
+  "timing": "Automated desktop. Intervals include test setup, capture, state inspection and pauses. No human effort estimate."
+}
