@@ -720,7 +720,26 @@ def _legend_improved(first, second, resolved):
     return bool(resolved) and second['source']['normalized'] == expected
 
 
-def prepare(job, files, name, captured, request, cli, current):
+def _first_layout_areas(saved, board):
+    from . import pcb_multi_route as routing
+    # A present, removed or edited saved area must never silently change
+    # the first layout. Treat B.Cu exclusions conservatively for through pins.
+    areas = sx.children(board, 'zone')
+    if saved is not None:
+        routing._keep_original_areas(routing.route.pcb._tree(saved), board)
+    elif areas:
+        raise ValueError('Save the board with its rule areas before requesting a layout.')
+    if areas:
+        routing._track_areas(board, None)
+        for area in areas:
+            policy = sx.one(area, 'keepout')
+            if any(sx.one(policy, field) != [field, 'not_allowed'] for field in ('pads', 'footprints')):
+                raise ValueError('First layout needs areas that exclude tracks, pads and footprints together. '
+                                 'Keep the existing rules and place parts in KiCad for this board.')
+    return len(areas)
+
+
+def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     from experiments.native_editor_v1 import footprint_placement, pcb_route_worker as route
     from experiments.native_editor_v1 import schematic_check_worker as schematic
     from autorouter import schematic_hierarchy
@@ -746,9 +765,10 @@ def prepare(job, files, name, captured, request, cli, current):
     if rows['additions']:
         if not isinstance(mechanics,dict):
             raise ValueError('Set the board outline, fixed interfaces and movement region before placing footprints.')
-        if any(sx.children(board,key) for key in ('segment','arc','via','zone','group','generated','gr_arc','gr_poly','gr_circle','gr_curve')):
+        if any(sx.children(board,key) for key in ('segment','arc','via','group','generated','gr_arc','gr_poly','gr_circle','gr_curve')):
             raise ValueError('This first layout supports an empty board or a straight-edged perimeter with cutouts. '
-                             'Existing copper, zones, curves and groups need separate placement review.')
+                             'Existing copper, curves and groups need separate placement review.')
+        area_count = _first_layout_areas(saved, board)
         edges = sx.children(board, 'gr_line') + sx.children(board, 'gr_rect')
         if edges:
             if any(sx.one(row, 'layer') != ['layer', '"Edge.Cuts"'] for row in edges):
@@ -845,6 +865,8 @@ def prepare(job, files, name, captured, request, cli, current):
     if count:
         title = f'Proposed layout adds {count} footprint{"s" if count != 1 else ""}'
         title += ' and the board outline.' if delta['outline'] else '. All existing board edges stay in place.'
+        if area_count:
+            title += f' Kept parts clear of {area_count} board keepout{"s" if area_count != 1 else ""} on either face.'
     else:
         refs = ', '.join(a['reference'] for a in delta['associations'])
         title = f'Proposed symbol-link repair for {refs}. All copper and component positions stay in place.'

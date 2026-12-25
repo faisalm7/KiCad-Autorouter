@@ -208,6 +208,28 @@ class FootprintPlacementTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'keepout'):
             self.solve()
 
+    def test_package_clearance_inside_a_recess_and_around_an_enclosed_exclusion(self):
+        ring = ((0, 0), (1000, 0), (1000, 1000), (600, 1000), (600, 100),
+                (400, 100), (400, 1000), (0, 1000))
+        def fits(box, gap=50):
+            return placement._clear_keepout(box, (placement._bounds(ring), ring), gap)
+        self.assertTrue(fits((450, 150, 550, 900)))
+        self.assertFalse(fits((449, 150, 550, 900)))
+        self.assertFalse(fits((-80, -30, 1200, 1100)))
+        self.assertFalse(fits((120, 120, 200, 200)))
+        self.assertFalse(fits((400, 200, 500, 400), 0))
+        ring = ((0, 0), (300, 400), (0, 400))
+        self.assertTrue(fits((190, 140, 300, 170)))  # 3:4 slope, normal offset (40,-30)
+        self.assertFalse(fits((189, 140, 300, 170)))
+
+    def test_fixed_connector_intersection_names_reference(self):
+        self.board.append(sexpr.parse('''(zone (layer "B.Cu")
+            (keepout (tracks not_allowed) (vias not_allowed) (pads not_allowed)
+                (copperpour allowed) (footprints not_allowed))
+            (polygon (pts (xy 3 5) (xy 3.1 5) (xy 3.1 5.1) (xy 3 5.1))))'''))
+        with self.assertRaisesRegex(ValueError, 'J1.*keepout'):
+            self.solve()
+
     def test_unknown_or_nonexact_mechanical_input_cannot_silently_default(self):
         for changes in (dict(clearance_nm=True), dict(clearance_nm=0.25),
                         dict(movable={'R1': [0, 180], 'C1': [0]}), dict(region_nm=[0, 0, 1, 0]),

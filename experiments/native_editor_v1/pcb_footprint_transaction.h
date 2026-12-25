@@ -225,6 +225,18 @@ inline bool AllObjectsIndexed( const BOARD& board )
     return exact;
 }
 
+inline bool FirstLayoutObstacles( const BOARD& board )
+{
+    if( !board.Tracks().empty() || !PCB_ROUTE_DETAIL::TrackRuleAreas( board ) )
+        return false;
+    for( const auto* zone : board.Zones() )
+    {
+        if( !zone->GetDoNotAllowPads() || !zone->GetDoNotAllowFootprints() )
+            return false;
+    }
+    return true;
+}
+
 inline void CheckScope( BOARD& board, BOARD& candidate, const DELTA& delta )
 {
     Require( board.Footprints().size() <= 64 && board.Tracks().size() <= 512
@@ -232,8 +244,13 @@ inline void CheckScope( BOARD& board, BOARD& candidate, const DELTA& delta )
              "The PCB exceeds the bounded footprint operation or its object index is inconsistent." );
     if( delta.outline || std::any_of( delta.parts.begin(), delta.parts.end(),
                                       []( const PART& p ){ return p.kind != CHANGE::ASSOCIATE; } ) )
-        Require( board.Tracks().empty() && board.Zones().empty(),
-                 "Footprint placement with existing tracks, vias, zones or rule areas needs separate review." );
+    {
+        // Stage never copies or edits a zone. Prove compares the entire replay
+        // with the donor, including every original rule and contour.
+        Require( FirstLayoutObstacles( board ) && FirstLayoutObstacles( candidate )
+                 && board.Zones().size() == candidate.Zones().size(),
+                 "First layout needs an unrouted board. Only outer-layer keepouts for tracks, pads and footprints are supported." );
+    }
 
     std::set<wxString> needed;
     for( const PART& part : delta.parts )

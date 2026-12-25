@@ -1,5 +1,7 @@
 # Current state
 
+[First layout with a keepout](evidence/native-keepout-placement-001.json) placed eight parts and closed eight gaps on a tapered board. R3 and R4 shifted from the unrestricted exercise. All connector anchors and the full exclusion survived. Printed J3 and J4 still need review. PCB module built, native interactions pending.
+
 **Routing into a recess.** [ShieldBay](evidence/native-angled-bay-001.json) closed four gaps on the same board the previous worker refused. Original tracks and the back rule area stayed intact. Independent plots, drills and BOM matched. KiCad rejected a connected control crossing that area. Installed review pending.
 
 **What drives this net?** [Driver questions](evidence/native-driver-questions-001.json) distinguished a declared power output, bidirectional connector and no-connect. A changed EN wire still surfaced the shutdown warning with zero active ERC violations. Four fresh checks took 1.83–2.34 s each, excluding GUI. Both editors compiled. Installed conversation and stale recovery pending.

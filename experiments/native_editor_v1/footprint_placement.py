@@ -251,7 +251,7 @@ def _read_shape(fp, *, stationary=False):
         _require(pcb._value(area, 'layer') == 'F.Cu'
                  and sexpr.one(area, 'layers') is None
                  and not sexpr.children(area, 'filled_polygon')
-                 and _contains(_box_at(box, source), _keepout(area)),
+                 and _contains(_box_at(box, source), _bounds(_keepout(area))),
                  'A footprint rule area extends beyond the verified front courtyard.')
     rows = sexpr.children(fp, 'pad')
     _require(1 <= len(rows) <= 32, 'Each footprint needs between one and 32 numbered pads.')
@@ -367,8 +367,7 @@ def _keepout(row, *, routing=False):
     vertices = [tuple(sexpr.coordinate_units(v, NM) for v in p[1:]) for p in points]
     if vertices[0] == vertices[-1]:
         vertices.pop()
-    ring = tuple(_simple_contour(list(geometry.edges(vertices))))
-    return ring if routing else _bounds(ring)
+    return tuple(_simple_contour(list(geometry.edges(vertices))))
 
 
 def _check_outline(edges, outline):
@@ -393,7 +392,11 @@ def _on_material(material, box, gap):
     center = ((box[0]+box[2])//2, (box[1]+box[3])//2)
     if not material.contains(center):
         return False
-    for a, b in material.edges:
+    return _clear_boundary(material.edges, box, gap)
+
+
+def _clear_boundary(edges, box, gap):
+    for a, b in edges:
         if _separated(box, route._box(a, b, 0), gap):
             continue
         if a[0] == b[0] or a[1] == b[1]:
@@ -405,6 +408,19 @@ def _on_material(material, box, gap):
                 or any(_too_close(a, b, u, v, max(1, gap)) for u, v in geometry.edges(_corners(box)))):
             return False
     return True
+
+
+def _clear_keepout(box, area, gap):
+    bounds, ring = area
+    # Retain at least one nm separation even for a zero-gap request.
+    margin = max(1, gap)
+    if _separated(box, bounds, margin):
+        return True
+    # Neither shape may enclose the other. The shared boundary test also
+    # handles an area entirely inside the package and narrow reentrant bays.
+    center = ((box[0]+box[2])//2, (box[1]+box[3])//2)
+    return (not geometry.inside(center, ring)
+            and _clear_boundary(geometry.edges(ring), box, margin))
 
 
 def _board_context(board, outline):
@@ -429,7 +445,8 @@ def _board_context(board, outline):
             copper.append(_copper(row, codes))
         elif kind == 'zone':
             _require(len(keepouts) < 32, 'Too many placement keepouts.')
-            keepouts.append(_keepout(row))
+            ring = _keepout(row)
+            keepouts.append((_bounds(ring), ring))
         elif kind.startswith('gr_') and pcb._value(row, 'layer') == 'Edge.Cuts':
             edges.append(row)
         else:
@@ -743,7 +760,7 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
     See the module docstring for the physical envelope and ranking. Board tracks
     and through vias stay protected on both sides. A routed/locked existing
     footprint stays at its original pose. Unselected neighboring footprints act
-    as fixed obstacles. Explicit pad/footprint keepouts use conservative boxes.
+    as fixed obstacles. Keepout contours exclude the entire package envelope on either side.
     A failed finite search does not prove there is no continuous solution.
     """
     outline, region, gap = _mechanics(footprints, mechanics, limit)
@@ -795,7 +812,7 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
             failures.append(f'{ref} would displace {protected[ref]}')
         if not original and any(not item.clears(target.box, gap) for item in copper):
             failures.append(f'{ref} would enter protected copper clearance')
-        if any(not _separated(target.box, box, gap) for box in keepouts):
+        if any(not _clear_keepout(target.box, area, gap) for area in keepouts):
             failures.append(f'{ref} would enter a placement keepout')
     baseline = {**static, **fixed}
     for ref, other in combinations(sorted(baseline), 2):
@@ -818,7 +835,7 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
         for choice in _proposals(shapes[ref], mechanics['movable'][ref], region, outline, gap):
             if (_on_material(material, choice.box, gap)
                     and all(_separated(choice.box, item.box, gap) for item in baseline.values())
-                    and all(_separated(choice.box, box, gap) for box in keepouts)
+                    and all(_clear_keepout(choice.box, area, gap) for area in keepouts)
                     and all(track.clears(choice.box, gap) for track in copper)):
                 valid.append(choice)
         _require(valid, f'No sampled {ref} pose fits the region, board edges, cutouts, keepouts and protected clearances. '

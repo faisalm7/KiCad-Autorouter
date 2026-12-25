@@ -20,6 +20,29 @@ BOARD='''(kicad_pcb (footprint "Resistor_SMD:R_0603_1608Metric" (uuid "11")
  (segment (start 1 2)(end 1 3)(width 0.4)(layer "F.Cu")(net "SIG")(uuid "22")))'''
 
 
+class FirstLayoutAreas(unittest.TestCase):
+    def test_original_areas_bind_authorization_and_exclude_pours_and_mixed_policies(self):
+        original = b'''(kicad_pcb (zone (layer "F.Cu") (uuid "effed0e6-7f8a-4904-868e-dd328108cbc9")
+            (keepout (tracks not_allowed) (vias allowed) (pads not_allowed)
+                     (copperpour allowed) (footprints not_allowed))
+            (polygon (pts (xy 3 4)(xy 7 5)(xy 5 9)))))'''
+        board = sexpr.parse(original.decode())
+        check = transfer._first_layout_areas
+        self.assertEqual(check(original, board), 1)
+        for saved, live in ((None, board), (original, ['kicad_pcb']), (b'(kicad_pcb)', board),
+                            (original.replace(b'7 5', b'7 6'), board)):
+            with self.assertRaisesRegex(ValueError, 'Save|differ'):
+                check(saved, live)
+        for old, new in ((b'tracks not_allowed', b'tracks allowed'), (b'pads not_allowed', b'pads allowed'),
+                         (b'footprints not_allowed', b'footprints allowed'), (b'keepout', b'other'),
+                         (b'F.Cu', b'In1.Cu'), (b'(polygon', b'(placement (enabled yes)) (polygon')):
+            saved = original.replace(old, new)
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                check(saved, sexpr.parse(saved.decode()))
+        with self.assertRaises(ValueError):
+            check(original[:-1]+original[11:], board+[board[1]])
+
+
 class FirstBoardLabels(unittest.TestCase):
     def setUp(self):
         self.board = sexpr.parse('''(kicad_pcb

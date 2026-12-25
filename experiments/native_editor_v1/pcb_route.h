@@ -28,8 +28,8 @@ inline void Require( bool condition, const char* reason )
         throw CAPTURE_REFUSAL( reason );
 }
 
-// Only the combined router models board-level track restrictions. Keep
-// single-gap, reference repair and footprint operations on their original policy.
+// Shared outer-layer admission. First placement additionally requires
+// explicit pad and footprint exclusions. Single-gap routing stays separate.
 inline bool TrackRuleAreas( const BOARD& board )
 {
     if( board.Zones().size() > 16 ) return false;

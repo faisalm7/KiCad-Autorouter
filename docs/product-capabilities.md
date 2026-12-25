@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Keep a mechanical area clear · worker verified
+
+Use **Review footprints** on an unrouted board with a saved, straight-sided rule area that prohibits pads, footprints and tracks together. The first layout keeps the entire package envelope outside each restricted contour, even for a back-only exclusion. Placement uses both faces conservatively. Routing uses the actual restricted layers. Changed areas require review and a fresh save. Copper pours, placement rooms and moving parts attached to existing traces remain outside this operation. [Placement, routing and output readback](../evidence/native-keepout-placement-001.json).
+
 ## Ask which pins can drive a line · native code compiled, worker checked
 
 On a supported single schematic sheet ask **What drives J2 pin 2?** Or ask **What connects to J1.A5?** followed immediately by **What drives that net?** Use a full pin again after changing the sheet, switching subjects or asking about a whole part.

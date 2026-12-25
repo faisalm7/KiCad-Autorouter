@@ -267,6 +267,8 @@ def _track_areas(board, side):
         raise REFUSE('Auto-route accepts up to 16 board track keepouts.')
     allowed = {'layer', 'layers', 'name', 'uuid', 'locked', 'hatch', 'connect_pads',
                'min_thickness', 'keepout', 'placement', 'fill', 'polygon'}
+    identities = Counter(sx.unquote(row[1]) for row in route._walk(board)
+                         if len(row) == 2 and row[0] == 'uuid' and type(row[1]) is str)
     rings = []
     for area in areas:
         try:
@@ -276,7 +278,7 @@ def _track_areas(board, side):
                     or len({field[0] for field in area[1:]}) != len(area)-1):
                 raise ValueError
             uid = route.pcb._value(area, 'uuid')
-            if not validation.UUID.fullmatch(uid) or uid == '00000000-0000-0000-0000-000000000000':
+            if not validation.UUID.fullmatch(uid) or uid == '00000000-0000-0000-0000-000000000000' or identities[uid] != 1:
                 raise ValueError
             layers = sx.one(area, 'layers') or sx.one(area, 'layer')
             if (not layers or sx.one(area, 'layer') and sx.one(area, 'layers')
@@ -301,7 +303,7 @@ def _track_areas(board, side):
             if len(polygon) != 2 or polygon[1][0] != 'pts':
                 raise ValueError
             ring = place._keepout(area, routing=True)
-            if side in enabled:
+            if side is None or side in enabled:
                 rings.append(ring)
         except REFUSE:
             raise
@@ -315,7 +317,7 @@ def _keep_original_areas(saved, board):
     # Do not normalize away an unrecognized saved restriction, or use a
     # changed live restriction as authorization to route through it.
     if sx.children(saved, 'zone') != sx.children(board, 'zone'):
-        raise REFUSE('The saved and open rule areas differ. Review the keepouts and save before routing.')
+        raise REFUSE('The saved and open rule areas differ. Review the keepouts and save the board first.')
 
 
 def _routing_outline(board, rules, layer='F.Cu'):

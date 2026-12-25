@@ -259,7 +259,8 @@ def check_pcb(job, config, document, cli, lane):
                     or context['revision_sha256'] != digest(captured) or not isinstance(context.get('selection'),list)):
                 raise native_action.SelectionRefusal('The footprint request belongs to another board state.')
             try:
-                result = transfer.prepare(job, support, document.name, captured, request, cli, current)
+                result = transfer.prepare(job, support, document.name, captured, request, cli, current,
+                                          saved=files[document.name])
             except ValueError as error:
                 if not current():
                     raise native_action.SelectionRefusal('The project changed before the footprint check finished.') from error

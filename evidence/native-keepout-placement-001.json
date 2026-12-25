@@ -1,0 +1,269 @@
+{
+  "after": {
+    "FanIn.kicad_pcb": "0103bd55638cacaad5396a3cf3d1fb448c184bec17604547e223c2df1494c994",
+    "FanIn.kicad_pro": "1a0cb9bad26e205716f073432ca39dff500b7327be7aa95fa436d5025b663a7e",
+    "FanIn.kicad_sch": "40186480a36fb5687dbde07d0a3ff931f8a4b981f984ea4527c81dab99f687f6"
+  },
+  "alternatives": 3,
+  "before": {
+    "checkpoint": "f931ece8a8c7fbf67091e6763889837fadbf9fa6",
+    "error": "This first layout supports an empty board or a straight-edged perimeter with cutouts. Existing copper, zones, curves and groups need separate placement review.",
+    "seconds": 2.2696762919949833
+  },
+  "changed_envelopes_nm": {
+    "R3": [
+      [
+        27000000,
+        35495000,
+        28510000,
+        38505000
+      ],
+      [
+        27000000,
+        38495000,
+        28510000,
+        41505000
+      ]
+    ],
+    "R4": [
+      [
+        27000000,
+        39245000,
+        30010000,
+        40755000
+      ],
+      [
+        27000000,
+        42245000,
+        30010000,
+        43755000
+      ]
+    ]
+  },
+  "distances": {
+    "pad_distances_mm": [
+      3.8134498816688285,
+      3.9590402877465136,
+      3.759075684260693,
+      3.7194085551334637
+    ],
+    "pins": 16,
+    "sha": "2daaa80557a3ca63a5ca99623c65360c29fceaf58ce3866a02788e754dd2177d"
+  },
+  "limitation": "Manual setup and review excluded. No installed interaction, Undo, model use or human evaluation. Two warnings at placement remained unchanged. J3 print clips the edge, J4 crowds the J3 outline. No fabrication approval.",
+  "method": "Controlled source-worker jobs in app Python and isolated native KiCad. Exact zone tree in original, placed and final design. Independent anchor, envelope and pin checks, net paths, front and back copper, board edges, drills and BOM readback.",
+  "output": {
+    "back": 0,
+    "bom": 8,
+    "drills": 8,
+    "front": 29,
+    "sha": "3cd1f5ce9e9e0339ba7cf59d6a1ceaf94b31f662eb242d3e0008da81990c98f8",
+    "summary": "9 Gerber layers \u00b7 8 drill hits \u00b7 8 BOM parts. 2 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  },
+  "placement": "Proposed layout adds 8 footprints. All existing board edges stay in place. Kept parts clear of 1 board keepout on either face. 4 pad distance limits met. Repositioned printed references: R4. 8 connections to route. 2 warnings to review.",
+  "readback": {
+    "after": 0,
+    "before": 8,
+    "board": "0103bd55638cacaad5396a3cf3d1fb448c184bec17604547e223c2df1494c994",
+    "ignored": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "length_mm": {
+      "/IN1": 4.0942135623730955,
+      "/IN2": 4.964264068711929,
+      "/IN3": 3.878743686707646,
+      "/IN4": 4.061837661840736,
+      "/OUT1": 24.318528137423858,
+      "/OUT2": 23.858528137423857,
+      "/OUT3": 25.068528137423854,
+      "/OUT4": 24.95426406871193
+    },
+    "nets": 8,
+    "pins": 16,
+    "seconds": 10.729925749998074,
+    "segments": 29,
+    "warnings": [
+      {
+        "description": "Silkscreen clipped by board edge",
+        "items": [
+          {
+            "description": "Segment on Edge.Cuts",
+            "pos": {
+              "x": 20.0,
+              "y": 20.0
+            },
+            "uuid": "e77eb846-b231-5bef-bafd-bbb8aa9a3f43"
+          },
+          {
+            "description": "Reference field of J3",
+            "pos": {
+              "x": 50.0,
+              "y": 26.62
+            },
+            "uuid": "67e7b8cd-4819-4a88-9208-547196a2a96a"
+          }
+        ],
+        "severity": "warning",
+        "type": "silk_edge_clearance"
+      },
+      {
+        "description": "Silkscreen clearance",
+        "items": [
+          {
+            "description": "Reference field of J4",
+            "pos": {
+              "x": 50.0,
+              "y": 33.62
+            },
+            "uuid": "44db2283-b50b-4bbb-aa38-40ef0eb89f6b"
+          },
+          {
+            "description": "Segment of J3 on F.Silkscreen",
+            "pos": {
+              "x": 48.62,
+              "y": 32.92
+            },
+            "uuid": "8978957a-34ea-4c45-ba60-ab7e27c58785"
+          }
+        ],
+        "severity": "warning",
+        "type": "silk_overlap"
+      }
+    ]
+  },
+  "route": "This preview would close every requested gap. The board would go from 8 open connections to 0. The route would add 29 front-layer segments on /IN1, /IN2, /IN3, /IN4, /OUT1, /OUT2, /OUT3, /OUT4 and preserve 0 existing tracks. 2 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project. Avoided 1 track keepout. A shorter path reduced the proposed track length from 115.609 mm to 115.199 mm. Electrical performance needs separate review.",
+  "scope": {
+    "mechanics": {
+      "clearance_nm": 300000,
+      "distances": [
+        {
+          "a": [
+            "R1",
+            "1"
+          ],
+          "b": [
+            "J1",
+            "1"
+          ],
+          "max_nm": 13000000
+        },
+        {
+          "a": [
+            "R2",
+            "1"
+          ],
+          "b": [
+            "J1",
+            "2"
+          ],
+          "max_nm": 13000000
+        },
+        {
+          "a": [
+            "R3",
+            "1"
+          ],
+          "b": [
+            "J2",
+            "1"
+          ],
+          "max_nm": 13000000
+        },
+        {
+          "a": [
+            "R4",
+            "1"
+          ],
+          "b": [
+            "J2",
+            "2"
+          ],
+          "max_nm": 13000000
+        }
+      ],
+      "fixed": {
+        "J1": {
+          "at_nm": [
+            24000000,
+            24000000
+          ],
+          "pad": "1",
+          "rotation_deg": 0
+        },
+        "J2": {
+          "at_nm": [
+            24000000,
+            41000000
+          ],
+          "pad": "1",
+          "rotation_deg": 0
+        },
+        "J3": {
+          "at_nm": [
+            50000000,
+            29000000
+          ],
+          "pad": "1",
+          "rotation_deg": 0
+        },
+        "J4": {
+          "at_nm": [
+            50000000,
+            36000000
+          ],
+          "pad": "1",
+          "rotation_deg": 0
+        }
+      },
+      "movable": {
+        "R1": [
+          0,
+          90
+        ],
+        "R2": [
+          0,
+          90
+        ],
+        "R3": [
+          0,
+          90
+        ],
+        "R4": [
+          0,
+          90
+        ]
+      },
+      "outline_nm": [
+        20000000,
+        20000000,
+        54000000,
+        48000000
+      ],
+      "region_nm": [
+        27000000,
+        22000000,
+        46000000,
+        46000000
+      ]
+    },
+    "pins": {
+      "FanIn.kicad_pcb": "8f04e15983fc04a46ad12ea33871c85caa4bd815e7ddf2665057b66d88e7ef71",
+      "FanIn.kicad_pro": "1a0cb9bad26e205716f073432ca39dff500b7327be7aa95fa436d5025b663a7e",
+      "FanIn.kicad_sch": "40186480a36fb5687dbde07d0a3ff931f8a4b981f984ea4527c81dab99f687f6"
+    },
+    "scope": "2bd4f6440f9025146474e0737679efc1ee06bfe6a2c86a512e0040576faa821f"
+  },
+  "seconds": {
+    "delivery": 6.365500625004643,
+    "placement": 10.050569708000694,
+    "route": 10.729925749998074
+  },
+  "task": "First placement on an unrouted taper with one locked six-edge exclusion for footprints, pads and tracks. Owned FanIn regression derivative. All four fixed pins, placement region and four pad limits unchanged. First alternative only."
+}
