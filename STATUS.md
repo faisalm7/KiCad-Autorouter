@@ -1,5 +1,7 @@
 # Current state
 
+[Flat saved drawings](evidence/native-flat-map-001.json) now have a read-only route through Map sheet signals. The Sallen–Key example matched all seven stock net groups and 19 pins. Project library transfer is still refused. The new launcher compiled, with desktop use pending.
+
 [Selected symbol questions](evidence/native-selected-symbol-001.json) compiled in both editors. Five local schematic reads retained checks, the LM317 power errors and the header pin match. The Sallen–Key demo refused opening because of its local library. The original editor remains open while locked. No installed interaction claim.
 
 [Retained via branch](evidence/native-existing-via-tap-001.json) resolved the service-header detour. With identical inputs, new tracks fell from 17 to 9 and 30.298 to 15.656 mm. Final routing took 10.85 s versus 7.01 s. Two terminal paths shortened and four were unchanged. No electrical or interactive result inferred.

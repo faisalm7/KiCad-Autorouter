@@ -336,13 +336,13 @@ static BOOL IsRegularDesignFile(NSURL *url)
         [result appendAttributedString:[[NSAttributedString alloc] initWithString:[rows stringByAppendingString:@"\n\n"] attributes:detail]];
     }
     if (matches != 1) self.traceIndex = NSNotFound;
-    if (matches > 1 && text.length)
+    if (matches > 1 && text.length && self.traceButton)
         [result insertAttributedString:[[NSAttributedString alloc] initWithString:
             [NSString stringWithFormat:@"%lu matches. Narrow to one path to trace pins. Try “Wire ” before a label.\n\n",
              (unsigned long)matches] attributes:detail] atIndex:0];
     self.traceButton.enabled = self.traceIndex != NSNotFound;
     if (!result.length)
-        [result appendAttributedString:[[NSAttributedString alloc] initWithString:@"No matching root ports. Try a shorter name or a sheet title." attributes:detail]];
+        [result appendAttributedString:[[NSAttributedString alloc] initWithString:@"No matches. Try a shorter name or a component reference." attributes:detail]];
     [self.sheetText.textStorage setAttributedString:result];
     [self.sheetText scrollRangeToVisible:NSMakeRange(0,0)];
 }
@@ -452,9 +452,12 @@ static BOOL IsRegularDesignFile(NSURL *url)
     NSMutableDictionary *limits = [NSMutableDictionary dictionary];
     while (YES) {
         NSDictionary *review = detail ?: root;
+        BOOL flat = [review[@"flat"] isEqual:@YES];
         NSAlert *map = [NSAlert new];
         map.messageText = [@"Sheet signals · " stringByAppendingString:project.lastPathComponent.stringByDeletingPathExtension];
-        map.informativeText = detail == drawing && limits.count ?
+        map.informativeText = flat ? [NSString stringWithFormat:
+            @"%@ pins on the saved sheet. Search by part, pin or signal. Drawing only. Library assignments, operation and PCB wiring are unchecked. Reopen to refresh.",
+            review[@"ports"]] : detail == drawing && limits.count ?
             @"Earlier saved trace. Draft limits kept. No current estimate. Reopen the map if the project has changed." : detail ?
             @"Partial drawing evidence from saved sheets. Pin types come from symbols. Check the full netlist and device data before changing a circuit." :
             [NSString stringWithFormat:
@@ -462,7 +465,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
             review[@"ports"],review[@"sheets"]];
         NSView *body = [[NSView alloc] initWithFrame:NSMakeRect(0,0,480,320)];
         NSSearchField *search = [[NSSearchField alloc] initWithFrame:NSMakeRect(0,292,480,26)];
-        search.placeholderString = @"Find a wire, port, bus member, sheet or page";
+        search.placeholderString = flat ? @"Find a component, pin or signal" : @"Find a wire, port, bus member, sheet or page";
         search.sendsSearchStringImmediately = YES;
         search.target = self;
         search.action = @selector(filterSheetMap:);
@@ -479,7 +482,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
         self.sheetGroups = review[@"groups"];
         map.accessoryView = body;
         if (!detail) {
-            self.traceButton = [map addButtonWithTitle:@"Trace child pins"];
+            if (!flat) self.traceButton = [map addButtonWithTitle:@"Trace child pins"];
             map.window.initialFirstResponder = search;
         }
         [map addButtonWithTitle:detail ? @"Back to signals" : @"Back to project"];
@@ -526,6 +529,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
             continue;
         }
         self.sheetGroups = nil;
+        if (flat) return action == NSAlertFirstButtonReturn;
         if (detail) {
             if (action != NSAlertFirstButtonReturn) return NO;
             [limits removeAllObjects];
@@ -561,7 +565,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
             editors.messageText = projectName.stringByDeletingPathExtension;
             editors.informativeText = hasBoard ?
                 @"Open the board or a schematic working copy. For a read-only look, inspect saved copper and pad assignments, or map the root sheet’s signal paths." :
-                @"Open a schematic working copy, or map signals between sheet blocks in the saved root drawing.";
+                @"Open a schematic working copy, or search the saved drawing for connected pins and sheet signals.";
             if (hasBoard) [editors addButtonWithTitle:@"Open PCB"];
             [editors addButtonWithTitle:@"Open schematic"];
             editors.buttons.firstObject.keyEquivalent = @"\r";

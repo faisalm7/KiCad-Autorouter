@@ -183,6 +183,8 @@ def root_ports(raw, project, *, paths=None, project_bytes=0):
 
     root_id = identify(root)
     sheets, wires = sx.children(root, 'sheet'), sx.children(root, 'wire')
+    if not sheets:
+        return _flat_signals(root, raw, project, '/' + root_id, identify)
     if not 1 <= len(sheets) <= 64 or len(wires) > 2048:
         raise ValueError('Use a hierarchical root with at most 64 sheet blocks and 2048 wires.')
     nodes, disputed, names = {}, set(), set()
@@ -449,24 +451,28 @@ class _Contact:
     resistance: components.DrawnResistance | None = None
 
 
-def _power_mark(item, lib, project, path):
+def _power_mark(item, lib, project, path, *, include_flags=False):
     """Only identify the displayed power marker at a proven zero-offset pin."""
     props = fields._properties(item)
     placement, _ = _drawing_instance(item, project, path)
     pins = [p for block in sx.children(lib, 'symbol') for p in sx.children(block, 'pin')]
-    if (len(pins) != 1 or pins[0][1] != 'power_in' or _position(pins[0]) != (0, 0)
+    flag = (include_flags and props['Value'] == 'PWR_FLAG'
+            and fields._single(item, 'lib_id').endswith(':PWR_FLAG'))
+    prefix = '#FLG' if flag else '#PWR'
+    if (len(pins) != 1 or pins[0][1] != ('power_out' if flag else 'power_in') or _position(pins[0]) != (0, 0)
             or sx.one(lib, 'power') != ['power'] or sx.one(item, 'lib_name')
             or sx.one(item, 'dnp') not in (None, ['dnp','no']) or sx.one(item, 'convert')
             or sx.one(item, 'body_style') not in (None, ['body_style','1'])
-            or placement['unit'] != '1' or not placement['reference'].startswith('#PWR')
-            or not props['Reference'].startswith('#PWR')):
+            or placement['unit'] != '1' or not placement['reference'].startswith(prefix)
+            or not props['Reference'].startswith(prefix)):
         return None
     pin, = sx.children(item, 'pin')
     if (sx.one(pin, 'alternate') or sx.one(pins[0], 'number')[1] != pin[1]
             or not int(fields._uuid(fields._single(pin, 'uuid')).replace('-', ''), 16)
             or not re.fullmatch(r'[a-zA-Z0-9+._/-]{1,48}', props['Value'])):
         return None
-    return _position(item), props['Value']
+    # A flag declares a source to ERC. Two flags never join wires.
+    return _position(item), '' if flag else props['Value']
 
 
 def _other_ends(pairs, pins, markers, graph, junctions, points, opens, branches=None, blocked=()):
@@ -607,7 +613,7 @@ def _symbol_contacts(item, lib, project, path):
     return hits, pair
 
 
-def _page_symbols(tree, project, path):
+def _page_symbols(tree, project, path, *, include_flags=False):
     """Use the same placed-unit, library and identity checks on both ends of a sheet port."""
     parts, markers, held = [], [], []
     libs = sx.children(sx.one(tree, 'lib_symbols'), 'symbol')
@@ -641,7 +647,7 @@ def _page_symbols(tree, project, path):
             lib = definitions[key]
             if sx.one(lib, 'power') is not None:
                 power = True
-                mark = _power_mark(item, lib, project, path)
+                mark = _power_mark(item, lib, project, path, include_flags=include_flags)
                 if mark is None:
                     raise ValueError('Check the power symbol.')
                 markers.append(mark)
@@ -655,6 +661,93 @@ def _page_symbols(tree, project, path):
             except (ValueError, KeyError, IndexError, TypeError, AttributeError):
                 held.append('?')
     return parts, markers, held
+
+
+def _flat_signals(root, raw, project, path, identify):
+    """Map only explicit drawing contacts. No library, simulation or board lookup."""
+    if (len(sx.children(root, 'wire')) > 2048 or len(sx.children(root, 'symbol')) > 256
+            or any(sx.children(root, key) for key in ('bus', 'bus_entry', 'hierarchical_label',
+                                                      'global_label', 'no_connect', 'sheet', 'variant'))):
+        raise ValueError('Check buses, ports or no-connect markers in KiCad.')
+    for kind in ('wire', 'label', 'junction', 'symbol'):
+        for item in sx.children(root, kind):
+            identify(item)
+            if kind == 'symbol':
+                for pin in sx.children(item, 'pin'):
+                    identify(pin)
+    parts, markers, held = _page_symbols(root, project, path, include_flags=True)
+    if held or not parts or any(name is None for _,name in markers):
+        raise ValueError('Check unresolved symbol pins in KiCad.')
+    graph = _drawing_graph(root, 'wire')
+    junctions = {_position(j) for j in sx.children(root, 'junction')}
+    names, pins, flags = defaultdict(set), defaultdict(list), set()
+    for point, name in markers:
+        if name:
+            names[point].add(('Power', name))
+        else:
+            flags.add(point)
+    for label in sx.children(root, 'label'):
+        name = fields._atom(label[1], 'label')
+        if not re.fullmatch(r'[a-zA-Z0-9+._-]{1,64}', name):
+            raise ValueError('Check nonliteral net names in KiCad.')
+        names[_position(label)].add(('Label', name))
+    counted = set()
+    for contacts, _ in parts:
+        for pin in contacts:
+            key = pin.ref.casefold(), pin.pin.casefold()
+            if key in counted or len(counted) >= 512:
+                raise ValueError('Check repeated or numerous symbol pins in KiCad.')
+            counted.add(key)
+            pins[pin.point].append(pin)
+    # Label namespaces stay separate. A name on two wires is a link only
+    # within the same namespace, and a flag is never a name.
+    positions = set(graph) | set(names) | flags | set(pins)
+    if not junctions <= set(graph) or len(positions) > 4096:
+        raise ValueError('Check junctions and drawing size in KiCad.')
+    # Wires must split at contacts. Do not decide a T-junction, overlap or
+    # crossing from proximity. Bare crossings without endpoints stay separate.
+    from bisect import bisect_right
+    ordered = sorted(positions)
+    by_row = sorted((y,x) for x,y in positions)
+    for a, b in (indicator.wire_points(w) for w in sx.children(root, 'wire')):
+        if a[0] == b[0]:
+            axis = ordered
+        elif a[1] == b[1]:
+            axis, a, b = by_row, a[::-1], b[::-1]
+        else:
+            raise ValueError('Check diagonal wiring in KiCad.')
+        first, last = sorted((a, b))
+        if axis[bisect_right(axis, first)] != last:
+            raise ValueError('Check a contact inside an unsplit wire in KiCad.')
+    visited, groups, marked = set(), defaultdict(list), set()
+    for seed in ordered:
+        if seed in visited:
+            continue
+        points = _wire_chain(graph, junctions, [seed], annotation=True)
+        visited.update(points)
+        labels = {entry for p in points for entry in names[p]}
+        if len(labels) > 1 or any(len(graph[p])+len(pins[p]) > 2 and p not in junctions for p in points):
+            raise ValueError('Check competing labels or junctions in KiCad.')
+        key = next(iter(labels)) if labels else ('Wire', seed)
+        groups[key].extend(pin for p in points for pin in pins[p])
+        if flags & points:
+            marked.add(key)
+    rows = []
+    for key, contacts in groups.items():
+        if not contacts:
+            raise ValueError('Check untraced wires in KiCad.')
+        contacts.sort(key=lambda c:(c.ref, c.pin))
+        kind, name = key
+        first = contacts[0]
+        title = f'Wire at {first.ref}.{first.pin}' if kind == 'Wire' else f'{kind} {name}'
+        note = 'One pin traced · check the other end in KiCad.' if len(contacts) == 1 else f'{len(contacts)} pins traced'
+        if key in marked:
+            note += ' · Power flag present. Verify the source.'
+        lines = [re.sub(r'\$\{[^}]*\}', 'field unresolved', c.text)
+                 + (' · Do not populate' if c.dnp else '') for c in contacts]
+        rows.append(dict(title=title, note=note, rows=lines, joined=False))
+    return dict(sheets=1, ports=len(counted), source=check.digest(raw), flat=True,
+                groups=sorted(rows,key=lambda row:row['title'].casefold()))
 
 
 def _forwarded_port(tree, project, path, label, points):
@@ -924,6 +1017,8 @@ def saved_port_map(project, trace=None):
     result = root_ports(source[1], project.stem, paths=paths, project_bytes=len(source[0]))
     result['snapshot'] = check.digest((check.digest(source[0])+result['source']).encode())
     if trace is not None:
+        if result.get('flat'):
+            raise ValueError('Single-sheet readings have no child pages to trace.')
         pin, idx = trace.split(':')
         if pin != result['snapshot'] or not re.fullmatch('[0-9]{1,3}', idx):
             raise ValueError('Reopen the saved map before following a signal.')

@@ -1,0 +1,17 @@
+{
+  "chooser": "5b11fec818c565fcd2bfa7dfd4fcf501da0c541baf05364ded2fa0f71df0f8d7",
+  "comparison": "Independent sandboxed stock KiCad netlist using embedded symbols. Compared exact reference and pin sets for every net and labels where present. 19 of 19 pins, 7 of 7 groups, three power flags. No simulation or project library execution.",
+  "development": "Reversed row/column indexing in the initial interior-contact guard falsely held the filter. Corrected and tested both directions, crossings, ambiguous labels, stale state and held parts. 46 map and entry tests passed.",
+  "limits": "Flat saved sheets, ordinary orthogonal wire endpoints, verified symbol units, local labels and explicit power markers. No buses on this path. No child trace, changes or stale refresh.",
+  "local_read_seconds": 0.00823,
+  "map_digest": "bcc878add60a1bb6470711878dc454b7610008c1885e458b9df08e98d7a8c53c",
+  "model_requests": 0,
+  "observation": "lowpass joins C1.1, U1.2 (negative input) and U1.5 (output). V1 unresolved expression withheld. No circuit performance, ERC, library, PCB or mapping claim beyond drawing membership.",
+  "origins": {
+    "sallen_key.kicad_pro": "b36a2ba16886600b51077d39a940b364aeb0fdf240d8f1ad0f9816780056194c",
+    "sallen_key.kicad_sch": "0991269e591379b8a1b1434a5f550b53ad3d427e6c7d34bc0c4d75265fe9c64a"
+  },
+  "outcome": "Compiled ordinary project chooser and ran the shared local saved map in bundled Python. No desktop approval, task timing, human correction or installed claim. Opening an editable library-backed copy remains refused.",
+  "reference_netlist": "b2efbcb98827ea001cac4a35dc4b09eaeca871ae510d65ef034d30ec216ba119",
+  "subject": "KiCad 10.0.8 demo simulation/sallen_key, unchanged. First admitted saved drawing task after 173 project library refusal. See source ledger."
+}

@@ -1287,8 +1287,9 @@ def print_sheet_map(project, trace=None, *, estimate=False):
             if trace is not None:
                 raise ValueError('Could not follow this path. Reopen the saved map and check child names, labels '
                                  'and junctions in KiCad. Use up to six ports on closed, local sheets.') from None
-            raise ValueError('Choose a closed, saved project with matching filenames and a hierarchical root '
-                             'sheet totalling up to 1 MiB. Check the page numbers and sheet pins in KiCad.') from None
+            raise ValueError('Choose a closed project with matching project and sheet names, up to 1 MiB combined. '
+                             'Check page links or, on one sheet, symbol references, wire ends and junctions. '
+                             'Use KiCad for flat sheets with buses or no-connect marks.') from None
         if estimate:
             readings = wire_review.check_drawn_load(result, request)
             group, = result['groups']

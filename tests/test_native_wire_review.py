@@ -17,6 +17,43 @@ def uid(n):
 
 
 class RootSignals(unittest.TestCase):
+    def flat(self):
+        return (f'(kicad_sch(version 20250114)(uuid "{uid(1)}")'
+                '(lib_symbols(symbol "Test:Pin"(symbol "Pin_1_1"'
+                '(pin passive line(at 0 0 0)(name "~")(number "1")))))'
+                f'(wire(pts(xy 4 1)(xy 0 1))(uuid "{uid(2)}"))'
+                f'(wire(pts(xy 2 4)(xy 2 0))(uuid "{uid(3)}"))'
+                f'(label "SIG"(at 0 1 0)(uuid "{uid(4)}"))'
+                + ''.join(f'(symbol(lib_id "Test:Pin")(at {pos} 0)(unit 1)(uuid "{uid(10+n)}")'
+                          f'(property "Reference" "J{n}")(property "Value" "Link")(pin "1"(uuid "{uid(20+n)}"))'
+                          f'(instances(project "Test"(path "/{uid(1)}"(reference "J{n}")(unit 1)))))'
+                          for n,pos in enumerate(['0 1','4 1','2 0','2 4'],1)) + ')')
+
+    def test_flat_groups_are_searchable_without_crossing_or_child_authority(self):
+        with tempfile.TemporaryDirectory() as temp:
+            p = Path(temp).resolve()/'Test.kicad_pro'
+            p.write_text('{"meta":{"filename":"Test.kicad_pro"}}')
+            p.with_suffix('.kicad_sch').write_text(self.flat())
+            answer = review.saved_port_map(p)
+            self.assertTrue(answer['flat'])
+            self.assertEqual(answer['ports'], 4)
+            self.assertEqual([[line.split()[0] for line in g['rows']] for g in answer['groups']],
+                             [['J1.1','J2.1'], ['J3.1','J4.1']])
+            self.assertFalse(any(g['joined'] for g in answer['groups']))
+            with self.assertRaisesRegex(ValueError, 'no child'):
+                review.saved_port_map(p, answer['snapshot']+':0')
+            p.with_suffix('.kicad_sch').write_text(self.flat().replace('SIG','CLK'))
+            self.assertNotEqual(review.saved_port_map(p)['snapshot'], answer['snapshot'])
+
+    def test_flat_refuses_unresolved_or_ambiguous_links(self):
+        for before, after in [('(xy 4 1)','(xy 2 1)'), ('(xy 2 4)','(xy 2 1)'),
+                              ('(label', '(no_connect)(label'), ('(wire', '(bus'),
+                              ('(at 0 1 0)', '(at 1 1 0)'), ('"J4"', '"J2"'),
+                              ('(label', f'(label "CLK"(at 4 1 0)(uuid "{uid(99)}"))(label'),
+                              ('(reference "J3")', '(reference "J8")'), ('"SIG"', '"${UNKNOWN}"')]:
+            with self.subTest(after=after), self.assertRaises(ValueError):
+                review.root_ports(self.flat().replace(before,after).encode(),'Test')
+
     def drawing(self):
         def block(page, label, point, port):
             return (f'(sheet (uuid "{uid(10+page)}")(property "Sheetname" "Page {page}")'

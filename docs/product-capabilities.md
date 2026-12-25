@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Find connected pins on one saved sheet · launcher compiled
+
+In the project chooser use **Map sheet signals** and search by reference, pin or signal. The [single-sheet view](../evidence/native-flat-map-001.json) follows orthogonal wires, local labels and power symbols. It distinguishes power flags and leaves unresolved fields unevaluated. Results describe the closed saved drawing. Reopen to refresh. KiCad remains necessary for buses on flat sheets, no-connect marks, alternative variants, library validation and electrical checks.
+
 ## Ask about the selected symbol · compiled, editor walkthrough pending
 
 Select one component body on a flat schematic and ask “What connects to this part?” Then ask “And pin 3?” or “What drives it?” Copperpath reads the current sheet again. A different drawing or selection requires a fresh question. No remote request, change or approval is involved.
