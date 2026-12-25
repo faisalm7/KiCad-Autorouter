@@ -1,5 +1,7 @@
 # Current state
 
+[What powers U3?](evidence/native-supply-trace-001.json) · traced the inductor, conditional setpoint, VIN, fuse and connector pins on Smart PSU. Verified upstream warnings in worker and compact offscreen rendering. Desktop pending.
+
 [Smart PSU switch layout](evidence/native-switch-layout-001.json) · independent KiCad readback confirmed feedback copper on the opposite face below the switching pad. Review the stack and return path. No interference finding. Desktop pending.
 
 [Single-sheet follow-ups](evidence/native-flat-questions-001.json) verified through the worker and offscreen controls. Pin pair, conditional setting, power and ERC checked on Smart PSU. Seven warnings retained. Draft preserved after refusal. Desktop pending.

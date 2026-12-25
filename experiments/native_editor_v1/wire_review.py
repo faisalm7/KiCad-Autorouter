@@ -1375,9 +1375,9 @@ def _saved_question(text):
                      or re.fullmatch(rf"HOW IS {ref}(?:'S)? (?:OUTPUT )?VOLTAGE SET",query)
                      or re.fullmatch(rf"WHAT SETS THE (?:OUTPUT )?VOLTAGE (?:ON|OF) {ref}",query)):
             return ('divider',found[1])
-        if found := re.fullmatch(rf'(?:WHAT POWERS|SHOW POWER INPUTS ON) {ref}',query):
+        if found := re.fullmatch(rf'(?:WHAT POWERS|WHAT SUPPLIES|SHOW POWER INPUTS ON) {ref}',query):
             return ('supply',found[1],None)
-        if found := re.fullmatch(rf'WHAT DRIVES {terminal}',query):
+        if found := re.fullmatch(rf'(?:WHAT DRIVES|WHAT POWERS|WHAT SUPPLIES) {terminal}',query):
             return ('supply',*found.groups())
         pair = re.fullmatch(rf'(?:IS {terminal} (?:DIRECTLY )?CONNECTED TO {terminal}|'
                             rf'ARE {terminal} AND {terminal} (?:ON THE SAME NET|CONNECTED))', query)
@@ -1456,6 +1456,84 @@ def _saved_erc(staged, raw, closure, focus, locations):
     return result
 
 
+def _rail_roles(index, parts, roles, net, ref, targets):
+    summary = {k:[] for k in check.DRIVER_TYPES}
+    warnings, details, unknown = [], [], []
+    review_role = False
+    for key, number in sorted(index['nets'][net]):
+        label = f'{key}.{number}'
+        contact = roles(key).get(number)
+        if not contact or contact[1] not in summary:
+            unknown.append(label)
+            continue
+        name, role = contact
+        summary[role].append(label)
+        if role == 'power_out' and name.upper() in ('GND','VSS','AGND','DGND','PGND'):
+            review_role = True
+            warnings.append(f'{label} is named {name} but declared a power output. Check its datasheet and symbol.')
+            lib, value, _ = parts[key]
+            if all(v.isprintable() and len(v)<=80 for v in (lib,value)):
+                details.append(f'{key} · value {value} · symbol {lib}')
+        if role in check.DECLARED_OUTPUTS or key == ref and number in targets:
+            location = index['components'][key]['sheet']
+            details.append(f'{label} · {name} · {role.replace("_"," ")} · {location}')
+    if unknown:
+        warnings.append(f'{len(unknown)} contact{"s" if len(unknown)!=1 else ""} unconfirmed or marked open · '+', '.join(unknown[:5])
+                        + (' …' if len(unknown)>5 else ''))
+    return summary, warnings, details, review_role
+
+
+def _saved_feed(index, parts, pins, roles, net):
+    """One verified converter and one series protection part. Never merge nets."""
+    notes, rows, checks = [], [], []
+    sources = [stage for stage in index.get('dividers', {}).values() if stage['output'] == net]
+    if len(sources) > 1:
+        return [], [], ['Multiple switching stages share this net. Check each input and enable in KiCad.']
+    if sources:
+        stage, = sources
+        if not all(roles(key) for key in stage['refs']):
+            return [], [], ['Possible switching stage. Check the symbol pin functions and fit options before tracing it.']
+        ic, coil = stage['refs'][:2]
+        supply = pins[ic]['2'][0]
+        if (roles(ic)['2'][1] != 'power_in' or roles(ic)['10'][1] != 'output'
+                or not supply.isprintable() or len(supply) > 80):
+            return [], [], ['Check VIN and PH declarations on the switching stage.']
+        notes.extend([f'{ic}.10 PH → {coil} → {net} · {stage["nominal"]}',
+                      f'Input · {ic}.2 VIN on {supply}. Check {ic}.3 EN and input headroom.'])
+        incoming, issues, evidence, _ = _rail_roles(index, parts, roles, supply, ic, ('2',))
+        checks.extend(f'{supply} · {issue}' for issue in issues)
+        if any(incoming[k] for k in check.DECLARED_OUTPUTS + check.CONDITIONAL_PINS):
+            checks.append(f'{supply} · check the source on the input side. Ask “What drives {ic}.2?”')
+            rows.extend(evidence)
+            rows.append(check._driver_summary(incoming, partial=True))
+        checks.extend(stage['checks'])
+        net = supply
+
+    fuses = [(key, pin) for key, pin in index['nets'][net]
+             if key in parts and parts[key][0] == 'Device:Fuse']
+    if len(fuses) > 1:
+        checks.append('Several fuses touch this net. Review the branches in KiCad.')
+    elif fuses:
+        fuse, near = fuses[0]
+        ends = index.get('two_pin', {}).get(fuse)
+        contacts = roles(fuse)
+        if (not ends or near not in ('1','2') or set(contacts) != {'1','2'} or any(k != 'passive' for _,k in contacts.values())
+                or ends[int(near)-1] != net):
+            checks.append(f'Check {fuse} pin mapping and assembly before following this branch.')
+        else:
+            far = ends[0 if near == '2' else 1]
+            peers = [(index['components'][key]['sheet'], key, n)
+                     for key,n in index['nets'][far] if key != fuse and key in index['components']
+                     and key not in index['unresolved'] and roles(key).get(n, ('',''))[1] in check.DRIVER_TYPES]
+            path = components.opposite_pin(fuse, near, ends, parts[fuse][1], peers)
+            if not path or len(peers) != len(index['nets'][far])-1:
+                checks.append(f'Check {fuse} and the unconfirmed contacts on its other side.')
+            else:
+                rows.append(f'{net} · fuse {fuse}.{near} ↔ {fuse}.{3-int(near)} · {far}')
+                rows.extend(path[1:])
+    return notes, rows, checks
+
+
 def _saved_power(index, parts, pins, trees, ref, focus=None):
     """Cross-sheet observations of declared pin roles, without inferring actual drive."""
     from autorouter import schematic_hierarchy as hierarchy
@@ -1477,7 +1555,7 @@ def _saved_power(index, parts, pins, trees, ref, focus=None):
             lib, = libraries[part['file'],library]
             declared = index['assembly'][key]
             contact = pins[key]
-            if (not declared or {'dnp','exclude_from_bom'}.intersection(declared['flags'])
+            if (not declared or declared.get('fit_review') or {'dnp','exclude_from_bom'}.intersection(declared['flags'])
                     or part['path'] != declared['path'] or part['path'].split('/')[-1] != uid
                     or sx.one(symbol,'lib_name') or sx.one(symbol,'variant')
                     or fields._single(symbol,'lib_id') != library
@@ -1522,36 +1600,25 @@ def _saved_power(index, parts, pins, trees, ref, focus=None):
     for net, targets in rails.items():
         if len(targets)>24:
             raise ValueError(f'Ask “What drives {ref}.{targets[0]}?” to focus on one terminal.')
-        summary = {k:[] for k in check.DRIVER_TYPES}
-        warnings, details, unknown = [], [], []
-        review_role = False
-        for key, number in sorted(index['nets'][net]):
-            label = f'{key}.{number}'
-            contact = roles(key).get(number)
-            if not contact or contact[1] not in summary:
-                unknown.append(label)
-                continue
-            name, role = contact
-            summary[role].append(label)
-            if role == 'power_out' and name.upper() in ('GND','VSS','AGND','DGND','PGND'):
-                review_role = True
-                warnings.append(f'{label} is named {name} but declared a power output. Check its datasheet and symbol.')
-                lib, value, _ = parts[key]
-                if all(v.isprintable() and len(v)<=80 for v in (lib,value)):
-                    details.append(f'{key} · value {value} · symbol {lib}')
-            if role in check.DECLARED_OUTPUTS or key == ref and number in targets:
-                location = index['components'][key]['sheet']
-                details.append(f'{label} · {name} · {role.replace("_"," ")} · {location}')
-        if unknown:
-            warnings.append(f'{len(unknown)} contact{"s" if len(unknown)!=1 else ""} unconfirmed or marked open · '+', '.join(unknown[:5])
-                            + (' …' if len(unknown)>5 else ''))
+        summary, warnings, details, review_role = _rail_roles(index, parts, roles, net, ref, targets)
         if any(selected[n][1] not in summary for n in targets):
             warnings.append('Selected contact marked open or role unavailable. Check its no-connect marker.')
+        feed = []
+        if any(selected[n][1] in check.DRIVER_TYPES for n in targets):
+            feed, route, cautions = _saved_feed(index, parts, pins, roles, net)
+            if feed and any(summary[k] for k in check.DECLARED_OUTPUTS + check.CONDITIONAL_PINS):
+                cautions.append('Also connected to a declared or conditional output. Verify source sharing.')
+            details.extend(route)
+            warnings.extend(cautions)
         if not details:
             details.append('No verified input or output contact to display.')
         if len(details)>24 or len(warnings)>12:
             raise ValueError('Too many output pins or warnings. Review the full pin list in KiCad.')
-        note = [', '.join(ref+'.'+n for n in targets), *warnings, check._driver_summary(summary,partial=True)]
+        direct = check._driver_summary(summary, partial=True)
+        if feed and not any(summary[k] for k in check.DECLARED_OUTPUTS + check.CONDITIONAL_PINS
+                            + ('unspecified', 'free')):
+            direct = 'No directly connected output identified. Check the supply under load.'
+        note = [', '.join(ref+'.'+n for n in targets), *feed, *warnings, direct]
         group = dict(title=net, note='\n'.join(note), checks=warnings, rows=details, joined=False)
         reports.append((not review_role, group))
     return [group for _,group in sorted(reports,key=lambda row:row[0])]

@@ -1113,7 +1113,8 @@ def buck_divider(ref, kinds, values, pins, nets):
     # TI SLVSA86D, electrical characteristics (25 °C junction) and Eq. 1.
     target, draw, bounds = _fixed_divider(values[top], values[bottom], Fraction(4,5),
                                           Fraction(792,1000), Fraction(808,1000))
-    rows = [f'{ref} · {output} · nominal {float(target):.4f} V if regulating. Saved schematic only.',
+    nominal = f'{float(target):.4f} V if regulating'
+    rows = [f'{ref} · {output} · nominal {nominal}. Saved schematic only.',
             f'{ref}.10 → {coil} → {output}. {top} ({values[top]}) to {ref}.7 VSENSE, '
             f'{bottom} ({values[bottom]}) to {ground}.',
             f'0.8 V × (1 + {top}/{bottom}). Nominal divider current {float(draw*10**6):.2f} µA.']
@@ -1137,7 +1138,7 @@ def buck_divider(ref, kinds, values, pins, nets):
         number, = [k for k,row in pins[part].items() if row[0] == net]
         return [part,number]
 
-    return dict(output=output, feedback=fb, switch=sw, nodes=[output, fb, sw, ground, boot], checks=checks,
+    return dict(output=output, feedback=fb, switch=sw, nominal=nominal, nodes=[output, fb, sw, ground, boot], checks=checks,
                 anchors=[terminal(r,sw) for r in (ref,diode,coil)] + [terminal(r,fb) for r in (ref,top,bottom)],
                 functions={str(i):f for i,f in enumerate(roles, 1)},
                 refs=[ref, coil, top, bottom, diode, switch['cap']], rows=rows)

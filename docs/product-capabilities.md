@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Follow a supply · worker and offscreen Mac controls
+
+In **Map sheet signals** ask “What powers U3?” or “What supplies U4 pin 1?” A verified TPS54260 stage can explain why there is no direct power output on the net. Check its enable, VIN contacts and the opposite side of a fuse. [Example](../evidence/native-supply-trace-001.json) shows a conditional setpoint. Copperpath does not establish actual operation, current direction or fuse suitability.
+
 ## Inspect a switching supply · worker verified
 
 From **Copper snapshot**, ask about the regulator setting on a TPS54260DGQ PH, feedback or output net. Check the diode and inductor locations and any highlighted projection on a different layer. [Smart PSU example](../evidence/native-switch-layout-001.json) uses six pad centres. This checks a positive overlap inside a pad. It can miss near-edge projections, curves and fills. Check the stack and current paths before deciding to reroute.

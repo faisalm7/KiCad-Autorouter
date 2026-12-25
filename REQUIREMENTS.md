@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Supply trace](evidence/native-supply-trace-001.json) keeps regulator and fuse boundaries distinct. Show unresolved input contacts and possible competing drivers. A custom fit field warrants review and cannot change a KiCad exclusion flag.
+
 [Switch-node review](evidence/native-switch-layout-001.json) needs fresh pad identities and straight tracks on known nets. Report projected overlap separately from same-face spacing. Never claim absence of coupling or compliance from a geometric screen.
 
 [Saved questions](evidence/native-flat-questions-001.json) require fresh sheet and project identity and a matching PCB when present. Never use earlier answers to authorize another operation. Verify the deployed keyboard path, failed draft and return to signals.

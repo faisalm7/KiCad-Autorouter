@@ -28,6 +28,7 @@ class RootSignals(unittest.TestCase):
             self.assertEqual(ask(text), (('IC7','12'),('J3','A1')))
         for wording in ("What sets IC9's voltage?", "How is IC9 output voltage set?", "What sets the voltage on IC9?"):
             self.assertEqual(ask(wording), ('divider', 'IC9'))
+        self.assertEqual(ask('What supplies IC8 pin 2?'), ('supply','IC8','2'))
         self.assertEqual(ask('What powers U12?'), ('supply','U12',None))
         self.assertEqual(ask('What drives ic7 pin A1?'), ('supply','IC7','A1'))
         for text in ('Set IC9 to 5V', 'What sets the voltage on U1 if R7 is absent?', 'Change what powers U1', 'What powers U1 and U2?', 'Show power inputs on J3.2',
@@ -75,6 +76,37 @@ class RootSignals(unittest.TestCase):
             check(export_erc())
         with self.assertRaises(ValueError):
             review.check.field.read_erc(Path(report['source']),json.dumps(report).encode(),root['uuid_path'])
+
+    def test_saved_feed_keeps_regulator_and_fuse_nets_separate(self):
+        stage = dict(output='VOUT', refs=['IC7','L1','R1'], checks=['Check fitted part.'],
+                     nominal='3.2000 V if regulating')
+        index = dict(nets={'VOUT': [], 'VIN':[['F7','2']], 'EXT':[['F7','1'],['P1','2']]},
+                     dividers={'FB':stage}, two_pin={'F7':['EXT','VIN']}, unresolved=[],
+                     components={'P1':dict(sheet='/Input/')})
+        parts = {'F7':('Device:Fuse','0.5A','f')}
+        pins = {'IC7':{'2':('VIN','VIN','power_in')}}
+        roles = {'IC7':{'2':('VIN','power_in'),'10':('PH','output')},
+                 'L1':{'1':('~','passive')}, 'R1':{'1':('~','passive')},
+                 'P1':{'2':('VBUS','passive')}, 'F7':{'1':('~','passive'),'2':('~','passive')}}
+        def read():
+            return review._saved_feed(index, parts, pins, lambda ref:roles.get(ref, {}), 'VOUT')
+        info, rows, alerts = read()
+        self.assertIn('3.2000 V if regulating', str(info))
+        self.assertEqual(alerts, stage['checks'])
+        self.assertIn('/Input/ · P1.2',rows)
+        self.assertIn('Two distinct nets',str(rows))
+        index['nets']['VIN'].append(['TP2','1'])
+        self.assertIn('TP2.1', str(read()[2]))
+        index['unresolved'].append('P1')
+        self.assertNotIn('P1.2',str(read()))
+        index['unresolved'].clear()
+        del roles['F7']
+        self.assertNotIn('P1.2',str(read()))
+        del roles['L1']
+        self.assertNotIn('3.2000',str(read()))
+        index['dividers']['other'] = stage
+        self.assertIn('Multiple switching stages',str(read()))
+        self.assertNotIn('3.2000',str(read()))
 
     def test_saved_power_requires_embedded_roles_and_export_agreement(self):
         sheet = sx.parse(f'''(kicad_sch

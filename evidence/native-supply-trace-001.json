@@ -1,0 +1,23 @@
+{
+  "boundary": "Real KiCad netlist, controlled state directory, signature and executable paths. No model calls, no new editor or installation, no ERC or fabrication change.",
+  "cautions": "Preserved TP3.1, TP1.1 and D5 mismatch in both downstream answers. Earlier direct-only summary missed upstream warnings. Ambiguous user fit annotations now hold the affected path without setting actual DNP flags.",
+  "controls": "Checked stock XML node lists. Held filter on JLC_DNF injected in memory into U2, L1, R7 and F1 separately. Multiple sources, missing peer and missing role tested. No source edits.",
+  "experience": "Initial rendering placed connector pins below fold. Condensed answer, verified revised prompts and return in five offscreen Cocoa states with controlled responses from the real worker. No interactive laptop or human timing.",
+  "questions": [
+    "What powers U3?",
+    "What supplies U4 pin 1?",
+    "What drives U2.2?"
+  ],
+  "result": "U3.6 and U4.1 share 3V3_LOGIC with L1.2. L1.1 connects to PH at U2.10. Conditional 3.2727 V. VIN U2.2 shares VBUS_PD with F1.2. Across the fuse, F1.1 shares /VBUS_IN with J1.A4/A9/B4/B9. No assumption about fitted components, drive, negotiation, operating voltage, PCB or current direction.",
+  "source": "native-psu-001",
+  "stage": "Map sheet signals on a closed project \u00b7 deterministic local questions",
+  "study": "Previously exposed Smart PSU \u00b7 saved sheet only, through verified roles and component boundaries",
+  "worker_seconds": {
+    "input": 0.6602412499996717,
+    "input-compact": 0.7314492920049815,
+    "radio": 0.6605021249997662,
+    "radio-compact": 0.6694925839983625,
+    "sensor": 1.0267728329999954,
+    "sensor-compact": 0.9033092919999035
+  }
+}

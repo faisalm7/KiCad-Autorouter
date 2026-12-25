@@ -19,6 +19,14 @@ def footprint(n, net, shared=''):
 
 
 class SignalLinks(unittest.TestCase):
+    def test_fit_annotation_is_a_hold_not_a_kicad_exclusion(self):
+        for name in ('JLC_DNF',' DnP ','not fitted'):
+            self.assertTrue(links._uncertain_fit(sx.parse(f'(symbol(property "{name}" "yes"))')))
+            comp = sx.parse(f'(comp(fields(field(name "{name}")"0")))')
+            self.assertTrue(links._uncertain_fit(comp, exported=True))
+            self.assertEqual(links._export_flags(comp), [])
+        self.assertFalse(links._uncertain_fit(sx.parse('(symbol(property "DNF" ""))')))
+
     def test_order_identity_uses_exact_export_and_source_with_no_alias_conflict(self):
         comp = '(comp(footprint "Lib:P")(fields(field(name "LCSC")"C300")(field(name "MPN")"A-3")))'
         sym = '(symbol(property "Footprint" "Lib:P")(property "LCSC" "C300")(property "MPN" "A-3"))'

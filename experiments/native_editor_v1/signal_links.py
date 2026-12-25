@@ -364,6 +364,17 @@ def _part_fields(node, *, exported):
     return data
 
 
+def _uncertain_fit(node, *, exported=False):
+    """Nonempty custom fit fields are ambiguous, never reinterpret them as KiCad flags."""
+    fields = sx.one(node, 'fields', []) if exported else node
+    for row in sx.children(fields, 'field' if exported else 'property'):
+        name = single(row, 'name') if exported else sx.unquote(row[1])
+        if name.strip().casefold() in {'jlc_dnf','dnf','dnp','dnil','not fitted','do not populate'}:
+            if len(row) != 2 and (type(row[2]) is not str or sx.unquote(row[2])):
+                return True
+    return False
+
+
 def _verified_order(comp, symbol):
     try:
         fields = _part_fields(comp, exported=True)
@@ -385,7 +396,7 @@ def parts_review(index, records):
             skipped.append(ref)
             continue
         fields = records.get(ref)
-        if (not part or ref not in index['components'] or fields is None or 'JLC_DNF' in fields
+        if (not part or part.get('fit_review') or ref not in index['components'] or fields is None or 'JLC_DNF' in fields
                 or not all(0 < len(x) <= 128 and x.isprintable() and '${' not in x
                            for x in (part['package'],part['value'],index['components'][ref]['sheet']))):
             held.append(ref)
@@ -507,6 +518,8 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
             if export_stamps is not None:
                 export_stamps[ref] = stamp
             assembly[ref] = _assembly_source(comp, ids + stamp)
+            if assembly[ref] and (_uncertain_fit(symbol) or _uncertain_fit(comp, exported=True)):
+                assembly[ref]['fit_review'] = True
         observed = _schematic_part(comp, symbol, project, paths[filename], '/' + root_id + ids[:-1], ref)
         if observed and single(link, 'names') == name:
             if export_parts is not None:
@@ -593,7 +606,8 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                 and all(row[2] == 'passive' for row in pins.values())):
             capacitors[ref] = [pins[n][0] for n in ('1', '2')]
     from .component_review import type_c_input, TYPE_C_RECEPTACLES, power_stage, buck_divider
-    trusted = {r: kinds[r] for r in observations if r in components and assembly[r]}
+    trusted = {r: kinds[r] for r in observations
+               if r in components and assembly[r] and not assembly[r].get('fit_review')}
     values = {r: observations[r][1] for r in trusted}
     dividers = {}
     for ref in trusted:
@@ -1359,7 +1373,7 @@ def feedback_review(index, tree, baseline, net, *, requested=False):
                     fp = parts[ref]
                     fields = _assembly_fields(fp)
                     source = index['assembly'][ref]
-                    if (not fields or not source or sx.one(fp, 'net_tie_pad_groups')
+                    if (not fields or not source or _uncertain_fit(fp) or sx.one(fp, 'net_tie_pad_groups')
                             or fields['order_fields'] is None or source['order_fields'] is None
                             or set(fields['flags']) - {'exclude_from_pos_files'}
                             or any(fields[key] != source[key] for key in ('path','package','value','flags','order_fields'))):

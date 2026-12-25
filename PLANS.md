@@ -22,7 +22,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 12. Verify [Smart PSU](evidence/native-psu-001.json) in the installed launcher and PCB snapshot at U2.7 and R7.1. Preserve the D5 caution and library findings.
 13. Check [flat questions](evidence/native-flat-questions-001.json) from the installed keyboard. Verify retained draft and answer after cancellation, then return to the initial search.
 14. [Switch layout](evidence/native-switch-layout-001.json) checked offscreen and by independent KiCad. Verify the PH and feedback answers from the installed pane.
-15. Trace the source of a downstream supply through a verified buck stage. Show the intermediate coil, conditional setpoint and remaining driver ambiguity with saved contacts.
+15. [Saved supply trace](evidence/native-supply-trace-001.json) verified through one converter and fuse. Confirm the compact view on desktop.
+16. Current sensing beyond direct inputs. Check the sense legs and shunt identity first, expose supported single-sheet calculations and distinguish nominal drop, limits and unsupported assumptions.
 
 ### Retained editor acceptance checks
 
