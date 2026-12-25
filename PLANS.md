@@ -8,7 +8,7 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
-1. [IMU review and close](evidence/native-imu-installed-readback-001.json) passed. Deploy the checked modules and launcher. Verify the [keepout explanation](evidence/native-route-barrier-001.json), [bridge](evidence/native-front-bridge-001.json) preview and hole positions, rejection, stale state and Undo/Redo.
+1. [IMU review and close](evidence/native-imu-installed-readback-001.json) passed. Edition 3d52025e7 installed and read back. Verify the [keepout explanation](evidence/native-route-barrier-001.json), [bridge](evidence/native-front-bridge-001.json) preview and hole positions, rejection, stale state and Undo/Redo.
 2. In Map sheet signals verify [USB1](evidence/native-hub-signal-map-001.json), [linked pads](evidence/native-hub-pad-review-001.json), held /USB2_CC1 and [IC1.3 and IC1.5](evidence/native-pin-roles-001.json). Preserve all 20 holds and the separate project entry refusal.
 3. Verify [DAC wiring](evidence/native-dac-links-001.json) and [output estimates](evidence/native-output-target-001.json) through the installed chooser. Confirm 1552 at 3.30 V and 1.25 V, correct a full-rail request and retain the unresolved project links. Check [the compiled bypass question](evidence/native-bypass-question-001.json) on U2.1 then U2.3. Keep assembly and ownership cautions.
 4. Verify [one four-layer via](evidence/native-four-layer-via-001.json) in the installed editor, including hidden inner copper, rejection, edit invalidation, rollback and Undo/Redo. Preserve the completed worker and delivery checks.
@@ -30,7 +30,7 @@ The checked indicator repair and full preview framing passed. The first sensor s
 20. [Inner plane](evidence/native-inner-planes-001.json) · protected outer route, independent KiCad reload, stale refusal and fabrication readback passed. Verify [read-only preview](evidence/native-plane-preview-001.json) on the installed canvas. Keep writes gated until delayed refill, unrelated edits and Undo/Redo have separate evidence.
 21. [Crystal network](evidence/native-crystal-network-001.json) · saved lookup, scenario, new question and PCB lengths verified. [Selected signals](evidence/native-crystal-selection-001.json) now use the same explanation with branch and part checks. Verify the actual pane after deployment.
 22. [Net questions](evidence/native-net-dialogue-001.json) and local inspection now retain the same evidence. [Offline repair](evidence/native-measured-repair-001.json) closed the measured gap and preserved 13 segments. Verify the native selection, approval, Undo and recovery on desktop.
-23. [Passive response](evidence/native-passive-gain-001.json) · nine independent numerical checks passed. Verify normal project opening, change the load through the form and the open editor, invalidate the follow-up on a real edit, inspect and Undo. Then test the new pin locations and measured-width route on the installed build.
+23. [Passive response](evidence/native-passive-gain-001.json) · nine independent numerical checks passed. [Installed gain review](evidence/native-gain-installed-001.json) passed on both paths. Warn when an estimate conflicts with visible operating notes. Verify new pin locations and measured-width routing in edition 3d52025e7.
 
 ### Retained editor acceptance checks
 

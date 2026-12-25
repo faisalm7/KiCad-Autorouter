@@ -1,10 +1,10 @@
 # Copperpath from design brief to delivery
 
-## What signal reaches the next stage?
+## What signal reaches the next stage? · installed macOS
 
-On a saved flat sheet use **Map sheet signals → Check gain**. Enter an input pin, output pin and shared return, frequency, series source resistance and load to return. Use positive values. Change the load to see its effect. In the editor, try “What is the gain from J7.1 to J8.1 return J7.2 at 1500 Hz source 220 ohms load 8200 ohms?” followed by “What if the load is 4700 ohms?” These values describe the two-stage exercise only. Restate the full question after a design change.
+Launch Copperpath and use **Choose a design → select the project → Map sheet signals → Check gain**. Opening the schematic directly takes you to the editor. Enter an input pin, output pin and shared return, frequency, series source resistance and load to return. Use positive values. Change the load to see its effect. In the editor, try “What is the gain from J7.1 to J8.1 return J7.2 at 1500 Hz source 220 ohms load 8200 ohms?” followed by “What if the load is 4700 ohms?” These values describe the two-stage exercise only. Restate the full question after a design change.
 
-The answer is relative to the unloaded source voltage. It includes phase and samples one decade either side. Ideal Device:R, Device:C and single-row Connector_Generic only, up to 32 parts and 16 nets. Unassigned footprints are allowed for this calculation. Other external ports are open. Use a simulator with appropriate models for active circuits or nonideal behavior. [Reference checks and limitations](../evidence/native-passive-gain-001.json) · worker and controlled interface evidence.
+The answer is relative to the unloaded source voltage. It includes phase and samples one decade either side. Ideal Device:R, Device:C and single-row Connector_Generic only, up to 32 parts and 16 nets. Unassigned footprints are allowed for this calculation. Other external ports are open. Use a simulator with appropriate models for active circuits or nonideal behavior. [Reference checks and limitations](../evidence/native-passive-gain-001.json) · worker and controlled interface evidence. [Installed check](../evidence/native-gain-installed-001.json) confirmed both loads, cancellation, stale refusal and recovery. Treat input values as hypothetical. Verify sheet requirements separately.
 
 ## Match a measured width · compiled, checked copy
 

@@ -1,0 +1,69 @@
+{
+  "application": {
+    "actions": [
+      "Open project with Copperpath",
+      "Enter request and Send",
+      "Enter revision and Send",
+      "Expand and collapse findings",
+      "Page Settings title edit",
+      "Enter 9400 ohm follow-up and Send",
+      "Enter full 4700 ohm question and Send",
+      "Undo Page Settings",
+      "Check sheet",
+      "Close and dismiss verified unchanged copy"
+    ],
+    "follow_up": "What if I use a load of 4700 ohms? Yielded 0.4457 V/V, -44.7 degrees",
+    "initial": "J7.1 to J8.1, J7.2 return, 1500 Hz, 220 ohm source and 8200 ohm load yielded 0.4926 V/V, -50.2 degrees",
+    "seconds": {
+      "ask": 5.423046350479126,
+      "respecify": 4.64818811416626,
+      "revise": 4.597545146942139,
+      "stale": 1.4681189169932622,
+      "undo-check": 4.998431921005249
+    },
+    "stale": "Title edit invalidated the question, kept draft, no new job. Explicit question worked on the unsaved sheet. Native Undo restored exact original capture.",
+    "wall_including_operator_and_inspection": 77.27162313461304
+  },
+  "calls": 0,
+  "cost_usd": 0,
+  "edition": "3d52025e740037c0516c7dfdf1c63eac431c2a2154cec9d4bc5d0d1faa76e57d",
+  "gaps": [
+    "Fixture inherited the earlier exercise text. The requested what-if source and loads are outside its notes. Calculation only, no operating requirement or acceptance claim.",
+    "Stale guidance shows generic references. The gain question reaches beyond the visible search field.",
+    "Saved modal uses a generic application icon.",
+    "No manufacturing or actual circuit validation."
+  ],
+  "modules": {
+    "eeschema": "efc62fa2535ccffed03ff9611fa8d0cf801d0b7e48820c0fa346983530ab65d5",
+    "pcbnew": "8db807443e3dadc9e5a117a368f1523d98f96b2435ab9873852fb9313207cdeb"
+  },
+  "previous": "native-passive-gain-001",
+  "role": "Ordinary installed macOS Copperpath 10.0.8 editors on owned schematic-only ladder. 1160 by 720. Exact-window automation, no human timing or new design coverage.",
+  "saved": {
+    "cancel": "Draft dismissal preserved checked result.",
+    "control_friction": "Helper appended digits once. Caught before dispatch and replaced through the field, no electrical correction. Needed exact alert layer for captures.",
+    "elapsed_to_last_click_including_automation": 93.17110800743103,
+    "inputs": "Choose owned project, six fields then load only. Direct file opening goes to the editor. Saved map through Choose a design.",
+    "steps": [
+      "Choose a design\u2026",
+      "Map sheet signals\u2026",
+      "Check gain\u2026",
+      "Check gain",
+      "Change load or pins\u2026",
+      "Check gain",
+      "Change load or pins\u2026",
+      "Cancel",
+      "Back to signals",
+      "Back to project",
+      "Cancel"
+    ]
+  },
+  "snapshot_sha256": {
+    "ask": "ad75e663cefca3cb44892252d7096358941e792c16f7a81ca81552c0a0f5395b",
+    "respecify": "cdf984625e4583e73cf912f7e81ffee4deb515c0b18c9e7772045499b903cb35",
+    "revise": "ad75e663cefca3cb44892252d7096358941e792c16f7a81ca81552c0a0f5395b",
+    "undo-check": "ad75e663cefca3cb44892252d7096358941e792c16f7a81ca81552c0a0f5395b"
+  },
+  "source": "46e74caad354444a933c20a58fa79ae5df5fa678",
+  "verified": "Fresh exports contain all 12 terminals and four expected groups. Compared magnitudes and phases at all three frequencies with independent series-parallel impedances. Zero errors, warnings or exclusions. Four disabled checks. No design correction or automatic edits."
+}

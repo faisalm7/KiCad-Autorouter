@@ -1,6 +1,8 @@
 # Current state
 
-[Loaded gain](evidence/native-passive-gain-001.json) · a saved sheet and a schematic-only ladder now support explicit source, return, load and frequency questions. Controlled worker captures show that changing an unsaved capacitor changes the answer. Offscreen form and native electrical check verified separately. Installed checks pending.
+[Installed gain review](evidence/native-gain-installed-001.json) · verified the same two loads through the project chooser and open sheet. Native Undo restored the original capture after a stale refusal and recovery. The hypothetical source and loads differ from inherited notes. No requirement or hardware sign-off.
+
+[Loaded gain](evidence/native-passive-gain-001.json) · a saved sheet and a schematic-only ladder now support explicit source, return, load and frequency questions. Controlled worker captures show that changing an unsaved capacitor changes the answer. Offscreen form and native electrical check verified separately. Installed result recorded above.
 
 [Installed IMU verification](evidence/native-imu-installed-readback-001.json) · the preserved session finished, including findings, cancellation, unsaved title and byte-identical Undo. Three power errors and one warning remain. The session closed normally.
 
