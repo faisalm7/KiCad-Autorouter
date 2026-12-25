@@ -682,6 +682,47 @@ class PlacementGuiTests(unittest.TestCase):
                                    'other project': 'different project', 'missing': 'missing from the saved board'}[mode],
                                   window.message.call_args.args[0])
 
+    def test_large_saved_project_keeps_read_only_pin_lookup_without_movement_authority(self):
+        from experiments.placement_native_proposal_v1 import ordinary_fixture
+        with tempfile.TemporaryDirectory() as temp:
+            board = ordinary_fixture.write_project(Path(temp).resolve() / 'owned')
+            with board.open('ab') as stream:
+                stream.write(b' ' * pg.intent.contract.MAX_BYTES)
+            original = gui.source_inventory(board)
+            window = self.window()
+            window.board = Mock()
+            window.board.GetValue.return_value = str(board)
+            window.start = Mock()
+            window.saved_route_context = None
+            window.browse_part = Mock()
+            window.browse_part.GetSelection.return_value = 0
+            window.schematic_text = Mock()
+            for method in ('current_schematic_readout', 'update_schematic_view'):
+                setattr(window, method, MethodType(window_method(method), window))
+            window_method('inspect_project')(window, None)
+            _, inspect, adopt = window.start.call_args.args
+            job = Mock()
+            adopt(inspect(job, threading.Event()))
+            job.run.assert_not_called()
+            self.assertIsNone(window.inspection)
+            self.assertIsNone(window.gate.review)
+            self.assertIn('placement limit', window.saved_route_context['reason'])
+            self.assertIn('J1', window.browse_part.Set.call_args.args[0])
+            window.browse_part.GetSelection.return_value = 1
+            window.browse_part.GetStringSelection.return_value = 'J1'
+            window.update_schematic_view()
+            text = window.schematic_text.ChangeValue.call_args.args[0]
+            self.assertIn('J1  ·  Root sheet', text)
+            self.assertIn('Pin ', text)
+            window.parts.Check.assert_not_called()
+            self.assertEqual(original, gui.source_inventory(board))
+            with board.open('ab') as stream:
+                stream.write(b'\n')
+            window.update_schematic_view()
+            self.assertIsNone(window.schematic)
+            window.browse_part.Show.assert_called_with(False)
+            self.assertIn('fresh inspection', window.schematic_text.ChangeValue.call_args.args[0])
+
     def test_real_inspection_refuses_non_PCB_identity_before_inventory_geometry_or_native(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()

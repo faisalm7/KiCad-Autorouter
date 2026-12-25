@@ -1,0 +1,45 @@
+{
+  "controls": [
+    "complete multi-unit matching",
+    "partial sharing",
+    "mismatched unit or path",
+    "missing family member",
+    "changed source",
+    "no placement or execution authority"
+  ],
+  "limitations": "No electrical interpretation, no live editor support for child sheets, no new family coverage or timed human task.",
+  "mixer": {
+    "board_bytes": 2000139,
+    "changed_inputs": 0,
+    "components": 114,
+    "controlled_lookup_seconds": 0.0058,
+    "controlled_open_seconds": 0.9368,
+    "example": "IC2, IC3, IC4 and IC5. Pins 3 and 5 share vbias, 4 GND and 8 +12V. Pins 1, 2, 6 and 7 each have a different net per instance.",
+    "four_instance_groups": 26,
+    "historical_limits": "24 clearance errors, 206 warnings and seven ignored checks on the earlier observation. No recheck or correction.",
+    "inputs_match_export_copy": true,
+    "instances": 5,
+    "kicad": "10.0.7",
+    "netlist_partitions_equal": true,
+    "netlist_sha256": "c083aa89cd7911262838eb97e9a35f9e9376428cbbdd087f48f3bc35735efcb8",
+    "nets": 80,
+    "pads_without_net": 47,
+    "physical_terminals": 280,
+    "pin_positions_all_different": 53,
+    "pin_positions_all_shared": 10,
+    "pin_positions_some_shared": 0,
+    "placement_limit_bytes": 1048576,
+    "placement_refused": true,
+    "reused_from": "runtime035-hierarchy-observation-001",
+    "route_approved": false,
+    "source": "multichannel_mixer"
+  },
+  "scope": "Saved workspace, source and controlled widget checks only. No new routing or editor interaction. Exposed KiCad examples, CC-BY-SA-4.0. See SOURCE_LEDGER.md.",
+  "second_design": {
+    "components": 68,
+    "no_edit": true,
+    "refusal": "unqualified copper layer type or alias",
+    "source": "complex_hierarchy"
+  },
+  "summary": "The same symbol across repeated sheets has matching file and complete unit UUIDs, a verified instance per path, identical library identity and pin set. Net sharing refers only to saved PCB assignments."
+}

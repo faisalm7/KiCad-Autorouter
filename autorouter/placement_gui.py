@@ -1267,6 +1267,10 @@ def window_type(wx, *, board='', output_hint=None, on_closed=None, conversation_
             assistant_page.SetSizer(assistant_split)
             self.pages.AddPage(assistant_page, 'Request')
             schematic_page = wx.Panel(self.pages); schematic_layout = wx.BoxSizer(wx.VERTICAL)
+            self.browse_part = wx.Choice(schematic_page, name='Inspect saved component')
+            self.browse_part.Hide()
+            self.browse_part.Bind(wx.EVT_CHOICE, lambda event: self.update_schematic_view())
+            schematic_layout.Add(self.browse_part, 0, wx.EXPAND | wx.BOTTOM, 6)
             self.schematic_text = wx.TextCtrl(schematic_page, style=wx.TE_MULTILINE | wx.TE_READONLY,
                                              name='Saved schematic context')
             schematic_layout.Add(self.schematic_text, 1, wx.EXPAND)
@@ -1500,12 +1504,24 @@ def window_type(wx, *, board='', output_hint=None, on_closed=None, conversation_
 
         def update_schematic_view(self):
             note = ''
+            # Saved inspection remains useful when placement cannot run. This
+            # selector never feeds movable parts, model context or route scope.
+            browse = self.schematic is not None and self.inspection is None
+            if browse and getattr(self, '_browsing', None) is not self.schematic:
+                self._browsing = self.schematic
+                self.browse_part.Set(['Inspect a component…', *self.schematic['components']])
+                self.browse_part.SetSelection(0)
             if self.schematic is None:
                 text = self.schematic_refusal or 'Choose a saved project to see its schematic context.'
                 if self.schematic_refusal.startswith('Schematic context needs a fresh inspection.'):
                     note = 'Refresh inspection to update saved schematic context.'
             else:
                 text, note = self.current_schematic_readout()
+            if not browse or self.schematic is None:
+                self._browsing = None
+                self.browse_part.Clear()
+            if self.browse_part.Show(self._browsing is not None):
+                self.browse_part.GetParent().Layout()
             self.schematic_text.ChangeValue(text)
             if hasattr(self, 'assistant_context'):
                 self.assistant_context.SetLabel(note)
@@ -1526,7 +1542,8 @@ def window_type(wx, *, board='', output_hint=None, on_closed=None, conversation_
                              if self.parts.IsChecked(index)]
                     prefix = ''
                 else:
-                    names, prefix = [], ''
+                    names = [self.browse_part.GetStringSelection()] if self.browse_part.GetSelection() > 0 else []
+                    return schematic_context.describe(self.schematic, names, browse=True), ''
                 return (prefix + schematic_context.describe(self.schematic, names),
                         schematic_context.selection_summary(self.schematic, names, proposed=bool(prefix)))
             except (OSError, ValueError, Rejected) as exc:
@@ -2784,6 +2801,8 @@ def window_type(wx, *, board='', output_hint=None, on_closed=None, conversation_
                     else:
                         details = ['Placement is unavailable for this saved project.', read_only['reason'],
                                    'Choose Route saved board and preview your intended routing scope.']
+                        if context is not None:
+                            details.insert(2, 'Choose a component under Schematic to inspect its saved connections.')
                         tie = findings.get('fixed_net_tie')
                         if tie is not None:
                             details.append(f"Keep fixed tie {tie['reference']} and its bridge. Choose Selected nets and leave "

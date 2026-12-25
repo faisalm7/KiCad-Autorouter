@@ -1,5 +1,7 @@
 # Current state
 
+**Repeated channels in the saved workspace.** [Mixer check](evidence/saved-channel-inspection-001.json) matched 280 terminals to the earlier KiCad netlist. A read-only component picker keeps inspection available above the placement size limit. Source and simulated widget checks passed. Interactive and native hierarchical support remain open. The second example retained its copper-layer refusal.
+
 **Assembly requirements in Outputs.** The [local dry run](evidence/native-filter-assembly-001.json) verified nine layers, four plated holes, 26 tracks, five BOM entries and three effective tolerance declarations. The original CSV omitted all three limits. The revised Review.txt and Verification.json carry them and identify their sources. This is an engineering review copy. The new pane summary has yet to be seen in the installed editor.
 
 **Before suggesting routing.** The editor’s populated-board flag alone cannot verify footprint links. [Local advice](evidence/native-live-links-001.json) compared the captured board against its saved sheet. R1 showed 5K1 versus 4K7 on the real retained sensor. That discrepancy disappeared on the corrected capture. This was replay with the app worker interpreter and current source. The normal edition still awaits installation.

@@ -48,6 +48,33 @@ class SavedSchematicContextTests(unittest.TestCase):
         self.assertEqual(schematic_context.selection_summary(context, []), '')
         self.assertIn('no verified schematic link', schematic_context.selection_summary(context, ['UNKNOWN']))
 
+    def test_compare_all_units_and_distinguish_shared_from_different_nets(self):
+        context = schematic_context.capture(self.board, self.hashes)
+        display = schematic_context.describe(context, ['U1', 'U2', 'X1'])
+        self.assertEqual(display.count('Same symbol in repeated sheets'), 1)
+        self.assertIn('A · U1, B · U2', display)
+        self.assertIn('Pin 3 shares GND across all 2 instances', display)
+        self.assertIn('Pins 1, 2 · different PCB nets in each instance', display)
+        self.assertNotIn('X1', schematic_context.repeated_symbols(context))
+        # A shared first unit alone does not establish the package identity.
+        context['components']['U2']['units'][1]['uuid'] = context['components']['X1']['units'][0]['uuid']
+        self.assertNotIn('U1', schematic_context.repeated_symbols(context))
+        del context['components']['J2']
+        self.assertEqual(schematic_context.repeated_symbols(context), {})
+
+    def test_ambiguous_instance_and_partial_net_sharing_are_not_reported_as_global(self):
+        context = schematic_context.capture(self.board, self.hashes)
+        first = context['components']['J1']
+        second = context['components']['J2']
+        third = dict(first, pin_nets={'T': 'Other', 'R': 'OtherSignal'})
+        text = '\n'.join(schematic_context._comparison(
+            {'J1': first, 'J2': second, 'J3': third}, ('J1', 'J2', 'J3')))
+        self.assertIn('some instances: GND (J1, J2)', text)
+        self.assertNotIn('across all', text)
+        second['units'][0]['path'] = first['units'][0]['path']
+        with self.assertRaisesRegex(ValueError, 'sheet path'):
+            schematic_context.repeated_symbols(context)
+
     def test_changed_or_missing_child_cannot_reuse_earlier_context(self):
         context = schematic_context.capture(self.board, self.hashes)
         child = self.root / fixture.CHILD_SCH

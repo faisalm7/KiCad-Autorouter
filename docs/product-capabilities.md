@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Repeated sheet inspection · saved workspace only
+
+Choose a component under **Schematic** on a read-only board to see which other instances use the same symbol and which pins share a PCB net. [Four-channel mixer](../evidence/saved-channel-inspection-001.json) checked against a retained KiCad export. This is source verification with controlled widgets. Native multi-sheet capture, actual routing continuity and circuit intent remain separate checks.
+
 ## Before updating a PCB · source verification
 
 **Check sheet** can now explain whether the same physical pins still share a net when the names disagree. For a changed grouping, the report shows peers on each side. It compares the open root sheet with the saved board in the working copy. It cannot infer the intended connection or account for unsaved PCB changes. Names can affect rules even when terminal groups match. Ambiguous naming, missing assignments and different footprint links withhold this interpretation. [Verified on retained IMU reports](../evidence/native-net-impact-001.json). The installed pane has yet to show the new explanation.

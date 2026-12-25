@@ -202,6 +202,10 @@ def inspect_saved(board, *, native_context=None):
     """Return bounded actual saved-file facts, never inferred electrical intent."""
     static = design_intent.inspect_project(board)
     source = Path(static['source'])
+    if source.stat().st_size > contract.MAX_BYTES:
+        raise contract.UnsupportedPlacement(
+            f'The PCB exceeds the {contract.MAX_BYTES // 1024} KiB placement limit. '
+            'Routing checks its own limits.')
     raw = pc.read_bytes(source, contract.MAX_BYTES)
     if native_context is not None:
         descriptor, annotations, original_native = _native_context(source, static['source_hashes'], native_context)

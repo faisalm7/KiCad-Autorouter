@@ -8,6 +8,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
+Keep the original IMU session intact while locked. Verify the [saved workspace](evidence/saved-channel-inspection-001.json) separately. Select IC2 on the mixer without enabling movement, inspect the four instances and clear the view on a changed child. Native child-sheet support needs complete capture and freshness before integration.
+
 Include [assembly fields](evidence/native-filter-assembly-001.json) in the pending normal update. On the filter, verify the three extra declarations in Outputs alongside the original findings, saved-project identities and explicit choice to save files. Keep physical testing and actual part ratings separate.
 
 Finish the open older IMU session when the screen is available. The next normal update combines the two compiled modules with the worker changes through [live package advice](evidence/native-live-links-001.json). Check board guidance with a swapped symbol path, an unsaved value change, the corrected live state and a stale saved sheet. No automatic repair or new hosted request.
