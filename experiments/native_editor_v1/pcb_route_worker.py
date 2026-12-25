@@ -522,6 +522,77 @@ def _drill_comparison(tree, names, codes, settings):
             'Check the drill entries and run KiCad DRC. This comparison does not resolve rule overrides or exclusions.']
 
 
+def _straight_runs(lines):
+    """Join adjoining collinear strokes only when both widths and layers match."""
+    from math import gcd
+    groups = defaultdict(list)
+    for layer, a, b, width in lines:
+        a,b = sorted((a,b))
+        dx,dy = b[0]-a[0], b[1]-a[1]
+        div = gcd(dx,dy)
+        if not div or width <= 0:
+            raise ValueError('Invalid straight stroke.')
+        dx,dy = dx//div, dy//div
+        groups[layer, width, dx, dy, dx*a[1]-dy*a[0]].append((a,b))
+    for (layer,width,*_), spans in groups.items():
+        spans.sort()
+        a,b = spans[0]
+        for c,d in spans[1:]:
+            if b < c:
+                yield layer, a, b, width
+                a = c
+            b = max(b,d)
+        yield layer, a, b, width
+
+
+def _straight_spacing(left, right):
+    """Round-ended stroke distances, in nm. Compare at displayed micrometre precision."""
+    from autorouter.thermal_geometry import orient, point_segment_sq
+    if not left or not right or max(len(left), len(right)) > 256:
+        return []
+    best = {}
+    peers = defaultdict(list)
+    for layer, c, d, width in _straight_runs(right):
+        peers[layer].append((c,d,width))
+    for layer, a, b, width in _straight_runs(left):
+        dx,dy = b[0]-a[0], b[1]-a[1]
+        length2 = dx*dx + dy*dy
+        for c,d,other in peers[layer]:
+            if intersects(a,b,c,d):
+                best[layer] = (-1,0)
+                break
+            # The minimum for disjoint segments is attained by an endpoint.
+            # Keep half-nm radii. Distinguish a true contact from a tiny gap.
+            distances = (point_segment_sq(p,u,v) for p,u,v in ((a,c,d),(b,c,d),(c,a,b),(d,a,b)))
+            diameters = width+other
+            gap = min(-1 if 4*n <= diameters**2 * den else
+                      (isqrt(4*n//den)-diameters+1000)//2000 for n,den in distances)
+            along = 0
+            if gap >= 0 and orient(a,b,c) == orient(a,b,d):
+                # Both strokes are ordered lexicographically and parallel.
+                lo = max(0, dx*(c[0]-a[0]) + dy*(c[1]-a[1]))
+                hi = min(length2, dx*(d[0]-a[0]) + dy*(d[1]-a[1]))
+                along = isqrt(max(0,hi-lo)**2 * 10**6 // length2)  # picometres
+            entry = gap, -along
+            best[layer] = min(best.get(layer, entry), entry)
+    if not best:
+        return []
+    rows = ['Narrowest gap between straight track edges · rounded to 0.001 mm']
+    for layer, (gap, negative_span) in sorted(best.items())[:6]:
+        if gap < 0:
+            rows.append(f'{layer} · straight tracks touch or overlap. Check in KiCad.')
+            continue
+        shown = _span_mm(gap*10**6) if gap else 'under 0.001 mm'
+        if negative_span:
+            span = _span_mm(-negative_span) if negative_span <= -500000 else 'under 0.001 mm'
+            shown += f' · longest parallel run at this displayed gap {span}'
+        rows.append(f'{layer} · {shown}')
+    if len(best) > 6:
+        rows.append(f'{len(best)-6} other shared layers omitted.')
+    rows.append('Excludes arcs, pads, vias and fills. Check clearances with DRC. Coupling is unverified.')
+    return rows
+
+
 def _surface_comparison(tree, selected, net, codes, project, compared):
     """Candidate pair based on saved assignments and explicit signed pin roles.
 
@@ -593,7 +664,7 @@ def _surface_comparison(tree, selected, net, codes, project, compared):
     if any(_net_assignment(arc, codes)[0] in names and pcb._value(arc,'layer') == side
            for arc in sexpr.children(tree, 'arc')):
         return [f'Paired path comparison unavailable. {side} contains arcs.']
-    entries = []
+    entries, strokes = [], []
     for name in names:
         start, _, point = pads[origin,role,name][0]
         lines = [multi._straight_track(s, layers) for s in sexpr.children(tree, 'segment')
@@ -611,6 +682,9 @@ def _surface_comparison(tree, selected, net, codes, project, compared):
         for label,_,end in sorted(targets):
             length = measure._chain(edges, name, (side,point), (side,end))
             paths[label] = length[0] if length else None
+            if (len(targets) == 1 and length and length[1] == len(edges)-1
+                    and all(len(v) <= 2 for v in edges.values())):
+                strokes.append(lines)
         entries.append((start, paths))
 
     rows = [f'Compare {names[0]} and {names[1]} · {side} only',
@@ -622,6 +696,8 @@ def _surface_comparison(tree, selected, net, codes, project, compared):
         a,b = (next(iter(paths.values())) for _,paths in entries)
         if a and b:
             rows.append('Drawn length difference · ' + _span_mm(abs(a-b)))
+            if len(strokes) == 2:
+                rows.extend(_straight_spacing(*strokes))
     else:
         rows.append('Multiple endpoints. Compare the intended terminals before judging any length difference.')
     rows.append('Shortest drawn paths on this face only. Other layers, vias and fills excluded. '
@@ -822,7 +898,7 @@ def _repeated_length(lines, measure):
     return excess
 
 
-def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, measurements=None):
+def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, measurements=None, strokes=None):
     """Local measurements only. Keep the checked width record and provider payload unchanged."""
     from . import component_review as measure, pcb_multi_route as multi
     net = reading['net']
@@ -836,6 +912,8 @@ def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, mea
     layers = (multi._verified_stack(tree, {'20241229', '20250513', '20260206'}) if sexpr.one(tree, 'layers')
               else multi._retained_copper_stack(tree, tracks + curves, vias))
     lines = [multi._straight_track(row, layers) for row in tracks]
+    if strokes is not None and len(lines) <= 256:
+        strokes.extend(lines)
     sums = Counter()
     for layer, a, b, _ in lines:
         sums[layer] += measure.length_pm(a, b)
@@ -869,7 +947,7 @@ def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, mea
         return totals + ['Pad paths need supported pads and through vias. Check this net in KiCad.']
 
 
-def _opposed_paths(tree, codes, net, pads, continuous):
+def _opposed_paths(tree, codes, net, pads, continuous, strokes):
     """Compare labelled centre lines only. Never infer an electrical rule from a suffix."""
     if not continuous or not re.fullmatch(r'[\w./+ -]{1,78}_[PN]', net):
         return []
@@ -918,12 +996,14 @@ def _opposed_paths(tree, codes, net, pads, continuous):
     reading = inspect_net(tree, first[1], peer, related_endpoints=(*siblings, last[1]))
     if reading['segments'] + reading['arcs'] > 256 or reading['vias'] > 64:
         return []
-    _drawn_lengths(tree, reading, codes, first[1], other, continuous=result)
+    opposing = []
+    _drawn_lengths(tree, reading, codes, first[1], other, continuous=result, strokes=opposing)
     if not result or result[0][:2] != (first[0],last[0]):
         return []
     rows = ['Opposite pin labels · drawn paths across layers']
     for name,(a,b,length,count) in ((net,continuous[0]), (peer,result[0])):
         rows.append(f'{name} · {a} → {b} · {_span_mm(length)} · {count} via' + ('s' if count != 1 else ''))
+    rows.extend(_straight_spacing(strokes, opposing))
     rows.append('Planar difference · ' + _span_mm(abs(continuous[0][2]-result[0][2])))
     rows.append('Difference calculated before rounding. Excludes vertical travel and fills. '
                 'Check intended polarity, timing and impedance separately.')
@@ -1339,15 +1419,16 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
                             highlights.insert(0, 'Check via drills below the saved minimum.')
             except (ValueError, KeyError, TypeError, AttributeError, IndexError):
                 findings.append('Check via drills against the saved limits in KiCad.')
+        strokes = []
         paths = [] if reading['net'].endswith(('_P','_N')) else None
         try:
             findings.extend(_drawn_lengths(tree, reading, codes, selected_id, pads if count == len(labels) else [],
-                                           continuous=paths))
+                                           continuous=paths, strokes=strokes if paths is not None else None))
         except (ValueError, TypeError, AttributeError, KeyError, IndexError):
             findings.append('Length unavailable. Check track geometry and the copper layer stack in KiCad.')
         if paths:
             try:
-                pair = _opposed_paths(tree, codes, reading['net'], pads, paths)
+                pair = _opposed_paths(tree, codes, reading['net'], pads, paths, strokes)
                 findings.extend(pair)
                 if pair and highlights is not None:
                     highlights.append(pair[-2] + ' between oppositely labelled paths. See endpoint details.')

@@ -1,5 +1,7 @@
 # Current state
 
+[Straight track spacing](evidence/native-straight-spacing-001.json) matched eight independent layer readings on four previously studied Ethernet pairs. The Teensy Ethernet Adapter has no explicit shared class assignment for the automatic comparison. Worker checks only.
+
 [PCB value protection](evidence/native-part-binding-001.json) stopped an R1 suggestion that would have left a conflicting order code. A generic 0603 preview cleared only the value mismatch. Two supply errors and one print warning remain. Both editors compiled and the native pane checks passed. The active installed session still uses the earlier code.
 
 [Connector wiring](evidence/native-connector-wiring-001.json) mapped the three sensor cable contacts and the pull-up across the live sheet capture and PCB output hold. A 10K unsaved test exposed the saved 4K7 difference. Both supply errors remain. Also restored USB-C two-pin comparison after an inventory change. Worker and replay evidence only.

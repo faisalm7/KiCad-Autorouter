@@ -1,0 +1,140 @@
+{
+  "additional_admission": {
+    "board": "8ce5486955da617c5b90c7a7c0a12be76326e1684d5e40987b36b6c27e1bf342",
+    "result": "No explicit shared class assignment. Read-only comparison held. No claim about controlled impedance, classes assigned by rules, or routing eligibility.",
+    "signed_pins": {
+      "RD+": [
+        [
+          "U1",
+          "6"
+        ]
+      ],
+      "RX+": [
+        [
+          "U1",
+          "11"
+        ]
+      ],
+      "TD+": [
+        [
+          "U1",
+          "1"
+        ]
+      ],
+      "TX+": [
+        [
+          "U1",
+          "16"
+        ]
+      ]
+    }
+  },
+  "independent_plot_readback": {
+    "/CM5/ETH_PI.TRD0_P": {
+      "B.Cu": {
+        "closest_mm": 0.2499992,
+        "parallel_at_displayed_gap_mm": 15.164954
+      },
+      "F.Cu": {
+        "closest_mm": 0.25,
+        "parallel_at_displayed_gap_mm": 0.625373
+      }
+    },
+    "/CM5/ETH_PI.TRD1_P": {
+      "B.Cu": {
+        "closest_mm": 0.25,
+        "parallel_at_displayed_gap_mm": 16.954954
+      },
+      "F.Cu": {
+        "closest_mm": 0.25,
+        "parallel_at_displayed_gap_mm": 0.640364
+      }
+    },
+    "/CM5/ETH_PI.TRD2_P": {
+      "B.Cu": {
+        "closest_mm": 0.2499992,
+        "parallel_at_displayed_gap_mm": 17.832454
+      },
+      "F.Cu": {
+        "closest_mm": 0.25,
+        "parallel_at_displayed_gap_mm": 0.598422
+      }
+    },
+    "/CM5/ETH_PI.TRD3_P": {
+      "B.Cu": {
+        "closest_mm": 0.25,
+        "parallel_at_displayed_gap_mm": 19.132454
+      },
+      "F.Cu": {
+        "closest_mm": 0.25,
+        "parallel_at_displayed_gap_mm": 0.645002
+      }
+    }
+  },
+  "limits": "Project ownership and pin match still held. No changes to prior routing refusals. No arcs, pads, vias, planes, clearance verdict, timing, impedance, physical or installed UI qualification. No hosted inference.",
+  "method": "Compare round-ended strokes with actual widths. Also report the longest overlapping parallel projection at the displayed minimum, after merging adjoining straight strokes of equal width. Compare independently from Gerber aperture diameters and complex-coordinate projections, one micrometre display precision.",
+  "plots": {
+    "pins": {
+      "CM5_MINIMA_3.kicad_pcb": "123e209e6245cbcc344c1c70b425dcb44a12cd0a2d05f00a39d3f2e7ff307ffa"
+    },
+    "plots": {
+      "CM5_MINIMA_3-B_Cu.gbr": "afdede7b682a27241a407d14a708e0ea14af452ee4a14e3765c2ae6962b008be",
+      "CM5_MINIMA_3-F_Cu.gbr": "513c860c50c810ef7fb99cf22de46e6bf5e793466231215a851fb38fd6b32452",
+      "CM5_MINIMA_3-job.gbrjob": "3d5bab8694cac6a8f6f4d792c396dd260188b59eb0db24d816363fd3817bc266"
+    }
+  },
+  "scope": "Read-only Net details, four previously studied CM5 Minima Ethernet layouts. Compare straight strokes on shared layers only after endpoint checks.",
+  "session": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 5.391153292002855
+  },
+  "worker": {
+    "/CM5/ETH_PI.TRD0_P": {
+      "seconds": 0.9668767920011305,
+      "sha": "bf20faea809efb86f4eac6681e77ad603b14076e309afd3f380c1e0c17fae333",
+      "snapshot_only": true,
+      "source_hashes": {
+        "CM5_MINIMA_3.kicad_pcb": "123e209e6245cbcc344c1c70b425dcb44a12cd0a2d05f00a39d3f2e7ff307ffa",
+        "CM5_MINIMA_3.kicad_pro": "aa5b004bb45d70028612f6591b2cd5fa4754095e7542dbbca974753e4399526a",
+        "CM5_MINIMA_3.kicad_sch": "b40a486994138c07a45d20e08e6f42405e4b99a88e82a3d55f23704ca9ddc0e7"
+      }
+    },
+    "/CM5/ETH_PI.TRD1_P": {
+      "seconds": 0.9383822500021779,
+      "sha": "3374b3f48a537c59bb623b54a15024a155ebd834f0fe227161b99f9481349014",
+      "snapshot_only": true,
+      "source_hashes": {
+        "CM5_MINIMA_3.kicad_pcb": "123e209e6245cbcc344c1c70b425dcb44a12cd0a2d05f00a39d3f2e7ff307ffa",
+        "CM5_MINIMA_3.kicad_pro": "aa5b004bb45d70028612f6591b2cd5fa4754095e7542dbbca974753e4399526a",
+        "CM5_MINIMA_3.kicad_sch": "b40a486994138c07a45d20e08e6f42405e4b99a88e82a3d55f23704ca9ddc0e7"
+      }
+    },
+    "/CM5/ETH_PI.TRD2_P": {
+      "seconds": 0.9812112090003211,
+      "sha": "0bf32de89dca1bd49f8a78cb6dfa8270feec6a2e896e2fabe456591f36c1de73",
+      "snapshot_only": true,
+      "source_hashes": {
+        "CM5_MINIMA_3.kicad_pcb": "123e209e6245cbcc344c1c70b425dcb44a12cd0a2d05f00a39d3f2e7ff307ffa",
+        "CM5_MINIMA_3.kicad_pro": "aa5b004bb45d70028612f6591b2cd5fa4754095e7542dbbca974753e4399526a",
+        "CM5_MINIMA_3.kicad_sch": "b40a486994138c07a45d20e08e6f42405e4b99a88e82a3d55f23704ca9ddc0e7"
+      }
+    },
+    "/CM5/ETH_PI.TRD3_P": {
+      "seconds": 0.9382830419999664,
+      "sha": "0414173795535cd8668a1478a6498d9de742d4ea55301fb5bd608a4718887c51",
+      "snapshot_only": true,
+      "source_hashes": {
+        "CM5_MINIMA_3.kicad_pcb": "123e209e6245cbcc344c1c70b425dcb44a12cd0a2d05f00a39d3f2e7ff307ffa",
+        "CM5_MINIMA_3.kicad_pro": "aa5b004bb45d70028612f6591b2cd5fa4754095e7542dbbca974753e4399526a",
+        "CM5_MINIMA_3.kicad_sch": "b40a486994138c07a45d20e08e6f42405e4b99a88e82a3d55f23704ca9ddc0e7"
+      }
+    }
+  }
+}

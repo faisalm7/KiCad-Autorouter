@@ -451,6 +451,9 @@ class NativeRoutePolicy(unittest.TestCase):
                         selected_id=selection, sheet_context=lambda: (files, 'test.kicad_sch')))
 
         self.assertIn('Drawn length difference · 1.000 mm', text())
+        self.assertIn('F.Cu · 0.700 mm · longest parallel run at this displayed gap 6.000 mm', text())
+        self.assertNotIn('Narrowest gap', text(classes={}))
+        self.assertNotIn('Narrowest gap', text(raw.replace(other, other + line(54,(2,2),(3,3),'"DATA-"'))))
         self.assertIn('U1.2 → J2.2 · 7.000 mm', text())
         self.assertNotIn('Drawn length difference', text(classes={}))
         self.assertNotIn('Drawn length difference', text(classes={'DATA+':['Link'], 'DATA-':['Other']}))
@@ -465,6 +468,34 @@ class NativeRoutePolicy(unittest.TestCase):
             f'(pinfunction "TX+") (net "DATA+") (uuid "{uid(23)}"))')
         self.assertIn('Multiple endpoints', text(two))
         self.assertNotIn('Drawn length difference', text(two))
+
+    def test_spacing_uses_round_caps_physical_width_and_same_face_only(self):
+        def track(a,b,width=200000,layer='F.Cu'):
+            return layer,a,b,width
+        primary = [track((0,0),(4000000,0))]
+        def report(*args):
+            return '\n'.join(route._straight_spacing(primary, args))
+        self.assertEqual(report(track((0,0),(4000000,0),layer='B.Cu')), '')
+        self.assertIn('touch or overlap', report(track((2000000,-1),(2000000,1))))
+        self.assertIn('touch or overlap', report(track((500000,200000),(1000000,200000))))
+        self.assertIn('under 0.001 mm', report(track((0,200000),(4000000,200000),199999)))
+        self.assertIn('0.300 mm', report(track((4300000,400000),(6000000,400000))))
+        self.assertNotIn('parallel run', report(track((0,300000),(4000000,300001))))
+        strokes = [track((1000000,600000),(2500000,600000),400000),
+                   track((5000000,600000),(2500000,600000),400000)]
+        self.assertIn('0.300 mm · longest parallel run at this displayed gap 3.000 mm', report(*strokes))
+        closer = report(*strokes,track((2000000,300000),(2000000,600000)))
+        self.assertIn('0.100 mm',closer)
+        self.assertNotIn('parallel run',closer)
+        self.assertEqual(route._straight_spacing(primary * 257,strokes),[])
+
+    def test_diagonal_spacing_excludes_breaks_and_is_order_independent(self):
+        a = [('F.Cu',(0,0),(4000000,4000000),200000)]
+        b = [('F.Cu',(0,1000000),(1000000,2000000),200000),
+             ('F.Cu',(3500000,4500000),(2000000,3000000),200000)]
+        self.assertEqual(route._straight_spacing(a,b), route._straight_spacing(b,a))
+        self.assertIn('0.507 mm · longest parallel run at this displayed gap 2.121 mm',
+                      route._straight_spacing(a,b)[1])
 
     def test_full_opposite_paths_need_agreement_at_both_ends_and_every_edge(self):
         raw = ('(kicad_pcb (version 20260206) (layers (0 "F.Cu" signal) (2 "B.Cu" signal)'
@@ -489,6 +520,7 @@ class NativeRoutePolicy(unittest.TestCase):
             return '\n'.join(route.local_net_pad_findings(tree, route.inspect_net(tree, uid(selection), net),
                                                       selected_id=uid(selection)))
         self.assertIn('Planar difference · 0.000 mm', inspect(raw))
+        self.assertEqual(inspect(raw).count('0.700 mm · longest parallel run at this displayed gap 3.000 mm'),2)
         self.assertIn('U1.2 → J2.2 · 6.000 mm · 1 via', inspect(raw))
         self.assertIn('J2.1 → U1.1',inspect(raw,8,'DATA_N'))
         for held in (raw.replace('"D-"','"Z-"'), raw.replace('Output_N','Output_P'),
