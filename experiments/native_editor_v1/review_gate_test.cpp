@@ -28,6 +28,12 @@ int main()
     for( const auto* prompt : { "Could you compare the selected net with the schematic?",
                                 "Which pins disagree?", "Does this net match the saved schematic?" } )
         assert( IsPcbNetInspectionRequest( prompt ) && SnapshotQuestion( prompt ) == PCB_NET_LINKS );
+    for( const auto* prompt : { "Which sheet is this pad on?", "Where does the selected pin go on the schematic?",
+                                "What sheet is this pin on?", "Where is the selected pad on the schematic?" } )
+        assert( IsPcbNetInspectionRequest( prompt ) && SnapshotQuestion( prompt ) == PCB_PIN_SHEETS );
+    for( const auto* prompt : { "Move this pad to the other sheet", "Which sheet is this pin on and reroute it",
+                                "Don't check which sheet this pin is on", "Which sheet is U3 on?" } )
+        assert( !IsPcbNetInspectionRequest( prompt ) );
     for( const auto* prompt : { "Do the board and schematic agree on part values?",
                                 "What should I check before ordering parts?", "Please check parts before ordering.",
                                 "Could you compare the schematic and PCB values?" } )

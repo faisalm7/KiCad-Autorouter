@@ -46,6 +46,44 @@ class SignalLinks(unittest.TestCase):
     def read(self, board, saved=None):
         return '\n'.join(links.compare(self.index, sx.parse(board), sx.parse(saved or board), 'BUS'))
 
+    def test_find_selected_land_across_reused_nested_page(self):
+        tree = sx.parse(self.board)
+        for i in (1, 2):
+            sheet = f'/Sensors/Channel {i}/'
+            path = '/' + uid(44) + '/' + uid(44+i) + '/' + uid(i)
+            self.index['components'][f'U{i}'].update(sheet=sheet, file='sch/Cell.kicad_sch', path=path)
+            for key, value in [('path', path), ('sheetname', sheet), ('sheetfile', 'sch/Cell.kicad_sch')]:
+                sx.one(tree[i], key)[1] = f'"{value}"'
+        def locate(selected=202, live=tree):
+            return links.compare(self.index, live, tree, 'BUS', locate_pad=uid(selected))
+        rows = locate()
+        self.assertIn('U2.1 is on /Sensors/Channel 2/', rows[0])
+        self.assertIn('2 sheets', rows[0])
+        self.assertEqual(rows[1:3], ['/Sensors/Channel 2/ · sch/Cell.kicad_sch · U2.1',
+                                     '/Sensors/Channel 1/ · sch/Cell.kicad_sch · U1.1'])
+        self.assertIn('U1.1 is on', locate(201)[0])
+        self.assertIn('Select one numbered', locate(203)[0])
+        for key in ('path', 'sheetname', 'sheetfile', 'uuid'):
+            changed = sx.clone(tree)
+            sx.one(changed[1],key)[1] = '"Other.kicad_sch"' if key == "sheetfile" else sx.one(changed[2],key)[1]
+            self.assertNotIn('Cell.kicad_sch', str(locate(live=changed)))
+        self.index['components']['U2']['sheet'] = '/Sensors/\u202eChannel 2/'
+        sx.one(tree[2], 'sheetname')[1] = '"/Sensors/\u202eChannel 2/"'
+        self.assertIn('No reliable', locate()[0])
+
+    def test_page_lookup_keeps_pin_holds_and_counts_shared_lands_once(self):
+        tree = sx.parse(self.board.replace(footprint(1,'BUS'), footprint(1,'BUS','BUS')))
+        def locate():
+            return links.compare(self.index, tree, tree, 'BUS', locate_pad=uid(301))
+        self.assertIn('U1.1 is on the root sheet', locate()[0])
+        self.assertIn('2 terminals agree across 3 assigned pads', str(locate()))
+        self.index['nets']['BUS'].pop()
+        self.assertIn('disagree', locate()[0])
+        self.assertNotIn('root sheet', str(locate()))
+        self.index['unresolved'] = ['U1']
+        self.assertIn('Check the saved symbol instances', locate()[0])
+        self.assertNotIn('root sheet', str(locate()))
+
     def test_follow_a_passive_from_either_end_and_check_the_far_assignment(self):
         part = sx.parse(footprint(1, 'BUS'))
         part[-1].append(['pintype','"passive"'])
@@ -347,6 +385,26 @@ class SignalLinks(unittest.TestCase):
                 raw = board.replace(before,after,1)
                 self.assertNotIn('agree',self.read(raw))
                 self.assertIn('unavailable',links.project_pins(self.index,sx.parse(raw),tree)[0])
+
+    def test_unlinked_silk_never_hides_duplicate_pads_or_certifies_a_match(self):
+        mark = (f'(footprint "Art" (layer "F.Cu")(uuid "{uid(20)}")(descr "Mark")(tags "Logo")'
+                f'(property "Reference" "REF**" (layer "F.Fab")(uuid "{uid(21)}"))'
+                '(attr exclude_from_pos_files exclude_from_bom allow_missing_courtyard)'
+                f'(fp_poly (layer "F.SilkS")(uuid "{uid(22)}")))')
+        board = self.board[:-1]+mark+')'
+        self.assertNotIn('agree', self.read(board))
+        tree = sx.parse(board.replace(uid(203), uid(201)))
+        summary, rows = links.project_pins(self.index, tree, tree)
+        self.assertIn('assignments unavailable', summary)
+        self.assertIn('unlinked artwork', summary)
+        self.assertIn('U1.1', str(rows))
+        for before, after in [('(tags', '(pad "1")(tags'), ('F.SilkS','F.Cu'), ('F.Fab','F.Mask'),
+                              (uid(22),uid(21)), ('(tags','(path "/other")(tags'),
+                              ('(tags','(zone)(tags'), ('exclude_from_bom','dnp'),
+                              ('(fp_poly','(fp_poly(net "BUS")')]:
+            with self.subTest(after=after):
+                changed = sx.parse(board.replace(before,after))
+                self.assertIn('list unavailable',links.project_pins(self.index, changed, changed)[0])
 
     def test_export_groups_need_exact_members_and_links_even_with_mechanical_marks(self):
         index = dict(self.index, sheets=1)

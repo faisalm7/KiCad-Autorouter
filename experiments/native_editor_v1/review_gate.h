@@ -584,6 +584,7 @@ inline std::string PullupRequest( const std::string& references, const std::arra
 // Focus a read on the selected object. Never send an arbitrary clause to the snapshot worker.
 inline constexpr char PCB_RAIL_SETTING[] = "Explain the selected voltage setting";
 inline constexpr char PCB_NET_LINKS[] = "Check selected net assignments";
+inline constexpr char PCB_PIN_SHEETS[] = "Locate selected pad in saved sheets";
 
 inline constexpr char PCB_ASSEMBLY_REVIEW[] = "Compare saved assembly fields";
 
@@ -617,6 +618,15 @@ inline std::string SnapshotQuestion( const std::string& request )
     }
     if( phrase == "check pin assignments" || phrase == "which pins disagree" )
         return PCB_NET_LINKS;
+    for( std::string_view subject : { "this pad", "this pin", "the selected pin", "the selected pad" } )
+    {
+        const std::string target( subject );
+        if( phrase == "which sheet is " + target + " on" || phrase == "what sheet is " + target + " on"
+            || phrase == "where is " + target + " on the schematic"
+            || phrase == "where does " + target + " go on the schematic"
+            || phrase == "which schematic sheet is " + target + " on" )
+            return PCB_PIN_SHEETS;
+    }
     return {};
 }
 

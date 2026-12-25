@@ -1,0 +1,38 @@
+{
+  "compiled": {
+    "eeschema": "a7bda6e47c222855c0e7d96120b8608dded6cada1a45f07df5966c0816401728",
+    "pcbnew": "5dedefe7e25f692763949992a8fe6da0daaf77b9761cc5d279367402112284cf"
+  },
+  "development": "First harness assumed one U2.2 land. Corrected selection by identity. Final regulator post-run helper used CM5 manifest by mistake. Checked 149 hashes separately. A padless REF** logo hid project diagnostics on CM5. Rechecked the affected holds after bounding a read-only inventory case to excluded silkscreen marks.",
+  "holds": "CM5 J1 blank, Module301 and U401 linked to CM5_CB. No page claim. GND inspection retains ambiguous identifiers on J101.1, SW501.4, SW501.5, USB701.1. No continuity or assembly approval.",
+  "independent": "Regulator netlist nodes equal both reported page groups. J2.2 on root, U2.2 and five others on /ldo/. Both U2.2 lands tested. Stale capture refused. Original inputs verified.",
+  "mode": "Two exposed projects. Bundled Python, KiCad 10.0.8 netlist export and read-only pane worker. Launch boundary and pad selection controlled. No model, installation, editor actions or human timings.",
+  "results": {
+    "ambiguous": {
+      "seconds": 0.8558,
+      "sha": "03f7664b4c86796830ad8e60171685dc5b9f26a2e1f06601adffcab665f0023b",
+      "summary": "Check the saved symbol instances for J1, Module301, U401. Their project or unit links could not be verified.\nOpening snapshot \u00b7 reopen to refresh. Copper continuity unchecked.\nProject-wide pad assignments unavailable. Check repeated or empty identifiers in KiCad. 4 missing pad numbers on J701, 1 unlinked artwork item.\nCheck the assembly variant and footprint fields in KiCad."
+    },
+    "ground": {
+      "seconds": 0.7961,
+      "sha": "0fa8b1e2f32df3b047c8fbce2b5ec0693e05a4a05721dbaee2f1bc973dc6ad2a",
+      "summary": "Check the saved symbol instances for C101, C102, C401, C501, C502, C601, C701, C702, C703, C704, C705, C706 and 43 more. Their project or unit links could not be verified.\nOpening snapshot \u00b7 reopen to refresh. Copper continuity unchecked.\nProject-wide pad assignments unavailable. Check repeated or empty identifiers in KiCad. 4 missing pad numbers on J701, 1 unlinked artwork item.\nCheck the assembly variant and footprint fields in KiCad."
+    },
+    "header": {
+      "seconds": 0.1335,
+      "sha": "8a4fcfa5008a588ac475f88e770695e3f09582aa6af6750eb150e9f7f32aabd9",
+      "summary": "J2.2 is on the root sheet. 6 other terminals on this net across 2 sheets. Also check /ldo/.\nOpening snapshot \u00b7 reopen to refresh. Copper continuity unchecked.\nProject check \u00b7 2 unassigned mounting holes.\nR3 value \u00b7 schematic 470R \u00b7 PCB 1K. Confirm the intended value before ordering. Review assembly flags on JP1, TP1, TP2, TP3."
+    },
+    "regulator": {
+      "seconds": 0.108,
+      "sha": "451d3087a9880efd6e30f53fc185b054e0f9c2c3e5de4a20abc1e6adf0ae6e5e",
+      "summary": "U2.2 is on /ldo/. 6 other terminals on this net across 2 sheets. Also check the root sheet.\nOpening snapshot \u00b7 reopen to refresh. Copper continuity unchecked.\nProject check \u00b7 2 unassigned mounting holes.\nR3 value \u00b7 schematic 470R \u00b7 PCB 1K. Confirm the intended value before ordering. Review assembly flags on JP1, TP1, TP2, TP3."
+    },
+    "shared": {
+      "seconds": 0.1052,
+      "sha": "a14b0b401f5f557be1ac8ee442308ed2d4799a0f55e722344bb5c269632b6100",
+      "summary": "U2.2 is on /ldo/. 6 other terminals on this net across 2 sheets. Also check the root sheet.\nOpening snapshot \u00b7 reopen to refresh. Copper continuity unchecked.\nProject check \u00b7 2 unassigned mounting holes.\nR3 value \u00b7 schematic 470R \u00b7 PCB 1K. Confirm the intended value before ordering. Review assembly flags on JP1, TP1, TP2, TP3."
+    }
+  },
+  "scope": "1307dbbb350ddc1c47dc8a99700c9a16fb150f49cb3311437753c70f96e9e9b8"
+}

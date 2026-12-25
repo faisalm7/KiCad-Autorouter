@@ -635,7 +635,7 @@ def _graphic_labels(tree):
             and re.fullmatch(r'[a-z]{1,8}\*{2,3}', ref)}
 
 
-def _board_graphic(tree, fp, ref, identities, *, export_mark=False):
+def _board_graphic(tree, fp, ref, identities, *, export_mark=False, unlinked_silk=False):
     """Only for read-only pin and assembly counts. Mask artwork still needs review."""
     if (len(fp) < 2 or not isinstance(fp[1], str) or not sx.unquote(fp[1])
             or sx.children(fp, 'pad') or sx.children(fp, 'path')):
@@ -648,7 +648,15 @@ def _board_graphic(tree, fp, ref, identities, *, export_mark=False):
             raise ValueError(UNAVAILABLE)
         items = items[3:]
     expected = ['attr','exclude_from_pos_files','exclude_from_bom']
-    if not export_mark:
+    if unlinked_silk:
+        # Some excluded drawings lack the board_only flag. Keep these in the
+        # read-only problem list, never as evidence for a terminal match.
+        expected.append('allow_missing_courtyard')
+        for key in ('descr', 'tags'):
+            if sx.children(fp, key):
+                single(fp, key)
+        items = [v for v in items if not (isinstance(v, list) and v and v[0] in ('descr', 'tags'))]
+    elif not export_mark:
         expected.insert(1, 'board_only')
     if (sx.one(fp,'attr') != expected
             or single(fp,'layer') not in ('F.Cu','B.Cu') or not sx.children(fp,'fp_poly')
@@ -662,6 +670,9 @@ def _board_graphic(tree, fp, ref, identities, *, export_mark=False):
             raise ValueError(UNAVAILABLE)
         if item is not fp:
             layer = single(item,'layer')
+            if unlinked_silk and (layer not in ('F.SilkS','B.SilkS','F.Fab','B.Fab')
+                                  or item[0] == 'fp_poly' and layer not in ('F.SilkS','B.SilkS')):
+                raise ValueError(UNAVAILABLE)
             if layer not in ('F.SilkS','B.SilkS','F.Fab','B.Fab','F.Mask','B.Mask') or sx.one(item,'net'):
                 raise ValueError(UNAVAILABLE)
             if item[0] == 'fp_poly':
@@ -1153,7 +1164,53 @@ def feedback_review(index, tree, baseline, net, *, requested=False):
         return ['Check the output and feedback pad assignments against the saved snapshot first.'] if requested else []
 
 
-def compare(index, tree, baseline, net):
+def _pad_pages(components, actual, selected):
+    """Use only verified membership. An instance path, not a filename, identifies the page."""
+    picks = [key for key, (_, pads) in actual.items() if selected in pads]
+    if len(picks) != 1:
+        return ['Select one numbered PCB pad on this net to locate it on the saved schematic.']
+    ref, pin = picks[0]
+    source = components[ref]['sheet']
+    pages = defaultdict(list)
+    files = {}
+    for other, number in sorted(actual):
+        part = components[other]
+        page, file = part['sheet'], part['file']
+        if (len(page) > 120 or not re.fullmatch(r'/(?:[\w .+()#-]{1,60}/)*', page)
+                or not re.fullmatch(r'(?:sch/)?[\w .+-]{1,92}\.kicad_sch', file)
+                or files.setdefault(page, file) != file):
+            return ['Open the schematic in KiCad to check the sheet paths. No reliable page labels to show.']
+        pages[page].append(f'{other}.{number}')
+    def title(page):
+        return 'the root sheet' if page == '/' else page
+
+    peers = len(actual) - 1
+    summary = f'{ref}.{pin} is on {title(source)}.'
+    if not peers:
+        summary += ' No other terminal on this saved net.'
+    else:
+        summary += f' {peers} other terminal{"s" if peers > 1 else ""}'
+        if len(pages) == 1:
+            summary += ' on the same sheet.'
+        else:
+            others = ', '.join(title(page) for page in sorted(pages) if page != source)
+            summary += f' on this net across {len(pages)} sheets.'
+            if len(others) <= 90:
+                summary += f' Also check {others}.'
+    rows = []
+    for page in sorted(pages, key=lambda name: (name != source, name)):
+        names = pages[page]
+        if page == source:
+            names.remove(f'{ref}.{pin}')
+            names.insert(0, f'{ref}.{pin}')
+        row = f'{title(page)} · {files[page]} · ' + ', '.join(names)
+        if len(rows) >= 12 or len(row.encode()) > 512 or sum(len(r.encode()) for r in rows) + len(row.encode()) > 2400:
+            return [summary, f'Open {files[source]} in KiCad. The full list is too long to display here.']
+        rows.append(row)
+    return [summary, *rows]
+
+
+def compare(index, tree, baseline, net, *, locate_pad=None):
     """Report only exact membership. An identical terminal set does not confer net-name equality."""
     def labels(keys):
         return ', '.join(f'{r}.{p}' for r, p in sorted(keys)[:6]) + (' …' if len(keys) > 6 else '')
@@ -1206,7 +1263,8 @@ def compare(index, tree, baseline, net):
         return rows
     count = sum(len(pads) for _, pads in actual.values())
     terminals = '1 terminal agrees' if len(members) == 1 else f'all {len(members)} terminals agree'
-    return [f'Snapshot netlist · {terminals} across {count} assigned pad{"s" if count != 1 else ""}.',
+    pages = [] if locate_pad is None else _pad_pages(index['components'], actual, locate_pad)
+    return [*pages, f'Snapshot netlist · {terminals} across {count} assigned pad{"s" if count != 1 else ""}.',
             'Compared with KiCad’s saved schematic at opening. Wiring quality and electrical rules are unchecked.']
 
 
@@ -1401,6 +1459,9 @@ def _pad_inventory(tree, *, numbered_only=False, export_marks=False):
             padless.add(_board_graphic(tree,fp,reference,identities))
             continue
         if reference == 'REF**':
+            if not numbered_only and not lands:
+                padless.add(_board_graphic(tree, fp, reference, identities, unlinked_silk=True))
+                continue
             if export_marks and numbered_only and not lands:
                 padless.add(_board_graphic(tree, fp, reference, identities, export_mark=True))
                 continue
@@ -1495,8 +1556,12 @@ def project_pins(index, tree, baseline, *, focus=None):
         counts.append(f'{len(holes)} unassigned mounting hole' + ('s' if len(holes) > 1 else ''))
         noun = 'hole' if len(holes) == 1 else 'holes'
         details.append(f'Check {len(holes)} unnamed mounting {noun} separately. No assigned net or schematic link.')
-    graphics = [row for row in padless if isinstance(row,tuple)]
-    unnamed = len(padless) - len(graphics)
+    graphics = [row for row in padless if isinstance(row,tuple) and row[1] != 'REF**']
+    marks = [row for row in padless if isinstance(row,tuple) and row[1] == 'REF**']
+    unnamed = len(padless) - len(graphics) - len(marks)
+    if marks:
+        counts.append(f'{len(marks)} unlinked artwork item' + ('s' if len(marks) > 1 else ''))
+        details.append('REF** silkscreen artwork has no pads or symbol path. Check ownership separately.')
     if unnamed:
         counts.append(f'{unnamed} unreferenced footprints without pads')
         details.append(f'{unnamed} unreferenced footprints have no terminals. Check their graphics and ownership in KiCad.')
@@ -1509,8 +1574,8 @@ def project_pins(index, tree, baseline, *, focus=None):
         details.append('Compared labels and pad assignments only. Check footprint ownership and board-only items. '
                        'Run KiCad DRC with schematic parity before making changes.')
     if ambiguous:
-        if not focus and not counts:
-            return details[0], details
+        if not focus:
+            return details[0] + (' ' + ', '.join(counts) + '.' if counts else ''), details
         if focus:
             # A renamed group can reach terminals outside the literal net.
             # Never give that interpretation under a partial identity hold.

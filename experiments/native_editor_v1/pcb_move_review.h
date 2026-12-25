@@ -1833,8 +1833,8 @@ private:
     wxString SelectionGuidance() const
     {
         if( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
-            return wxS( "Saved copy · reopen to refresh. Select a front VDD pad and ask “Check decoupling”. Try "
-                        "“Check parts before ordering” or “Measure spacing to GND”." );
+            return wxS( "Saved copy · reopen to refresh. Select a pad and ask “Which sheet is this pad on?” "
+                        "Try “Check decoupling” on a front VDD pad or “Measure spacing to GND”." );
         if( m_netReader )
             return wxS( "Select a pad and choose Net details to see paths to other pads. Select a track for widths and layer totals. "
                         "This project exceeds Copperpath’s editing limit. These local readings include unsaved PCB changes." );
@@ -5404,6 +5404,7 @@ private:
                                  : dispatched.at( "message" ) == PCB_RAIL_SETTING ? wxS( "Saved voltage setting" )
                                  : dispatched.at( "message" ) == PCB_ASSEMBLY_REVIEW ? wxS( "Parts review · saved project" )
                                  : dispatched.at( "message" ) == PCB_NET_LINKS ? wxS( "Saved pin assignments" )
+                                 : dispatched.at( "message" ) == PCB_PIN_SHEETS ? wxS( "Saved schematic sheets" )
                                  : wxS( "Selected net details" ), m_understood, m_intentDetails,
                                  compare ? CONVERSATION_VIEW::COMPARE_PAD : 0 );
             }

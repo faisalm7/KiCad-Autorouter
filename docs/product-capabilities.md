@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Locate a PCB pad across sheets · compiled pane and worker
+
+In **Inspect copper snapshot**, select a numbered pad and ask “Which sheet is this pad on?” The local answer uses the schematic saved at opening. Expand Details for the paths, filenames and terminal groups. [Regulator and CM5 checks](../evidence/native-pad-pages-001.json) cover multiple lands per pin, unresolved ownership and changed context. Reopen after saving changes. This checks assignments only. Run DRC separately for physical connectivity.
+
 ## Find a part across sheets · compiled chooser
 
 **Map sheet signals** starts with a local search of root ports. In a closed hierarchical project try “Where does U35 pin 3 go?” and choose **Find part or pin**. Enter a new question and use **Look up again** to compare two contacts. [Example](../evidence/native-hierarchy-part-001.json) from BenchPod digital. Try a part reference alone for up to 96 pins. A unique matching wire keeps its original trace action. Use “Show U35” for the part.

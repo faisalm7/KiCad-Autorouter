@@ -963,6 +963,24 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         decision['summary'], decision['facts'] = signal_links.order_review(index, tree, baseline)
                         return publish(dict(result, provider='local', decision=decision,
                                             metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
+                    if request['message'] == native_intent.PIN_SHEETS:
+                        # The ordinary net inventory uses only the root sheet. A
+                        # page answer needs the full opening export and exact links.
+                        if index is None:
+                            decision['summary'] = signal_links.UNAVAILABLE
+                        else:
+                            baseline = sexpr.parse(saved_inputs()[document.name].decode())
+                            net = decision['parameters']['net']
+                            pages = signal_links.compare(index, tree, baseline, net,
+                                                         locate_pad=request['identity']['target'])
+                            hold, pins = signal_links.project_pins(index, tree, baseline)
+                            warning, assembly = signal_links.assembly_review(index, tree, baseline)
+                            decision['facts'][:0] = [*pages, *pins, *assembly]
+                            decision['summary'] = '\n'.join(row for row in (
+                                pages[0], 'Opening snapshot · reopen to refresh. Copper continuity unchecked.',
+                                hold, warning) if row)
+                        return publish(dict(result, provider='local', decision=decision,
+                                            metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
                     def compare_snapshot(baseline):
                         if index is None or baseline is None:
                             if focused:

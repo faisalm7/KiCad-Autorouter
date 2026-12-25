@@ -1,5 +1,7 @@
 # Current state
 
+[Selected pad to saved sheets](evidence/native-pad-pages-001.json) traced both U2.2 lands to J2.2 and five other terminals. The CM5 ownership refusal retained four ambiguous pads and four missing numbers. Compiled editors and worker. Installation awaits the open IMU session.
+
 [Find a part or pin](evidence/native-hierarchy-part-001.json) traced U35.3 from USB to the MCU page, including R245.2 and U5.63. Confirmed the distinct U33.3 net and preserved all unverified roles. Compiled launcher, controlled Cocoa and native netlist. Desktop pending.
 
 [Monitor addresses](evidence/native-sense-bus-001.json) verified 0x40, 0x44 and 0x41 directly against the same board pins. Inspect without a test current, then revise if needed. Worker and controlled Cocoa.
