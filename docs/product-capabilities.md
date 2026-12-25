@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Compare direct paths · worker verified
+
+Select a pad and ask “Check direct paths within 1 mm” to compare other two-pad nets between the same parts, or “Check length within 1 mm of /QSPI_SD0” for one peer. Choose the limit from your own requirements. [The flash example](../evidence/native-path-budget-001.json) uses a practice tolerance.
+
+The answer shows pin numbers, straight track lengths in the board plane, via counts and differences from the selected path. A group needs two to eight direct nets. Branches, arcs and uncertain endpoints can prevent measurement. The check excludes vertical travel, fills and teardrops. It cannot establish timing, impedance or electrical suitability.
+
 ## Extend an already wired layout · worker verified
 
 [Add a header without redrawing the board](../evidence/native-retain-layout-001.json). The same placement limits now include up to 256 straight tracks on a linked two-layer PCB. Existing copper on either face is protected. Vias and pours are outside this placement scope. A track without a matching schematic pad blocks addition.

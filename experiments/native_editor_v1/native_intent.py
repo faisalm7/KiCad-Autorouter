@@ -2139,10 +2139,24 @@ def spacing_target(message):
     return None
 
 
+def length_target(message):
+    """Canonical local length tolerance. Preserve the exact net spelling."""
+    if isinstance(message,str):
+        mm = r'((?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,3})?) mm'
+        group = re.fullmatch('Check direct paths within '+mm, message)
+        if group:
+            return None, sexpr.coordinate_units(group[1], 1_000_000)
+        match = re.fullmatch('Check length within '+mm+r' of (\S+)',message)
+        if match and (name := spacing_target('Measure spacing to '+match[2])):
+            return name, sexpr.coordinate_units(match[1], 1_000_000)
+    return None
+
+
 def local_net_question(message):
     from .component_review import pullup_budget
     return (message in ('Inspect the selected net', *SNAPSHOT_QUESTIONS)
-            or spacing_target(message) is not None or pullup_budget(message) is not None)
+            or spacing_target(message) is not None or length_target(message) is not None
+            or pullup_budget(message) is not None)
 
 
 def receive(context, text, name, args, previous=None, *, inspect_net=None, local_net_read=False,

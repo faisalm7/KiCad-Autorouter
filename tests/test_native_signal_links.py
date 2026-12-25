@@ -290,6 +290,37 @@ class SignalLinks(unittest.TestCase):
         with self.assertRaises(ValueError):
             links.hierarchy._instance_paths(sx.parse(instance),'Panel',('reference','unit'))
 
+    def test_single_placeholder_still_counts_as_an_unmatched_part(self):
+        board = self.board[:-1]+footprint(4,'OTHER').replace('"U4"', '"TP**"')+')'
+        self.assertIn('all 2 terminals agree', self.read(board))
+        tree = sx.parse(board)
+        summary, rows = links.project_pins(self.index, tree, tree)
+        self.assertIn('TP**', ' '.join(rows))
+        self.assertIn('1 PCB reference outside', summary)
+
+    def test_repeated_board_graphics_are_neither_pins_nor_schematic_evidence(self):
+        def artwork(n,layer):
+            return (f'(footprint "Art" (layer "B.Cu")(uuid "{uid(n)}")'
+                    f'(property "Reference" "ART***" (layer "B.SilkS")(uuid "{uid(n+1)}"))'
+                    '(attr board_only exclude_from_pos_files exclude_from_bom)'
+                    f'(fp_poly (layer "{layer}")(uuid "{uid(n+2)}")))')
+        board = self.board[:-1]+artwork(20,'B.Mask')+artwork(24,'B.SilkS')+')'
+        self.assertIn('all 2 terminals agree',self.read(board))
+        tree = sx.parse(board)
+        summary, rows = links.project_pins(self.index,tree,tree)
+        self.assertIn('2 board-only graphics',summary)
+        self.assertIn('mask openings',' '.join(rows))
+        self.assertIn('changed',links.project_pins(self.index,sx.parse(board.replace('B.Mask','B.SilkS')),tree)[0])
+        for before,after in [('(fp_poly','(pad "1" smd rect)(fp_poly'),('B.Mask','B.Cu'),
+                             ('"Art"',f'(pad "8" (net "BUS") (uuid "{uid(28)}"))'),
+                             ('"Art"','(path "/a")'), ('"Art"','""'),
+                             ('board_only','dnp'),(uid(22),uid(21)),('(fp_poly','(path "/a")(fp_poly'),
+                             ('(layer "B.Mask")','(net "BUS")(layer "B.Mask")')]:
+            with self.subTest(change=after):
+                raw = board.replace(before,after,1)
+                self.assertNotIn('agree',self.read(raw))
+                self.assertIn('unavailable',links.project_pins(self.index,sx.parse(raw),tree)[0])
+
     def test_two_unassigned_holes_do_not_confer_signal_ownership(self):
         def hole(n):
             return (f'(footprint "MountingHole:MountingHole_M2" (uuid "{uid(n)}")'

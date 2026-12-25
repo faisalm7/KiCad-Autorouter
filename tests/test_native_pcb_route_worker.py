@@ -469,6 +469,20 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertIn('Multiple endpoints', text(two))
         self.assertNotIn('Drawn length difference', text(two))
 
+    def test_teardrop_read_is_limited_to_the_path_ruler(self):
+        from experiments.native_editor_v1 import pcb_multi_route as multi
+        raw = ('(via (at 2 3)(size 0.4)(drill 0.2)(layers "F.Cu" "B.Cu")'
+               '(teardrops(enabled yes)(max_length 1)(curved_edges yes)))')
+        item = sexpr.parse(raw)
+        self.assertEqual(route._measured_via(item),((2000000,3000000),400000,200000))
+        self.assertEqual(item,sexpr.parse(raw))
+        for reader in (multi._through_via,route._via_measurements):
+            with self.assertRaises(ValueError):
+                reader(item)
+        for bad in ('(offset 1 2)','(enabled no)','(max_length -1)','(mystery 0)'):
+            with self.assertRaises(ValueError):
+                route._measured_via(sexpr.parse(raw.replace('(max_length 1)',bad)))
+
     def test_spacing_request_binds_exact_names_and_has_no_provider_or_edit_phase(self):
         from experiments.native_editor_v1 import native_intent as intent, assistant_job
         request = dict(schema=assistant_job.SCHEMA, phase='inspect', message='Measure spacing to /ETH/Td-',

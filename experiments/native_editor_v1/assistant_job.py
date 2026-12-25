@@ -488,6 +488,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
         raise ValueError('Invalid assistant request.')
     phase = request['phase']
     spacing = native_intent.spacing_target(request['message'])
+    length = native_intent.length_target(request['message'])
+    if length is not None and (config['editor'] != 'pcbnew' or not local_net_request(request)):
+        raise native_action.SelectionRefusal('Use a fresh local inspection to compare track lengths.')
     if spacing is not None and (config['editor'] != 'pcbnew' or not local_net_request(request)):
         raise native_action.SelectionRefusal('Use a fresh local inspection to measure track spacing.')
     focused = request['message'] in native_intent.SNAPSHOT_QUESTIONS
@@ -968,9 +971,11 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 else:
                     compare_snapshot = None
                 highlights = []
-                if spacing is not None:
-                    from .pcb_route_worker import named_spacing
-                    summary, rows = named_spacing(tree, decision['parameters']['net'], spacing)
+                if spacing is not None or length is not None:
+                    from .pcb_route_worker import named_spacing, named_length
+                    net = decision['parameters']['net']
+                    summary, rows = (named_length(tree, net, *length) if length is not None
+                                     else named_spacing(tree, net, spacing))
                     decision['facts'][:0] = rows
                     decision['summary'] = summary
                 decision['facts'].extend(local_net_pad_findings(
@@ -980,7 +985,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     pullups=pullup_budget(request['message'])))
                 if highlights:
                     notes = ' '.join(highlights)
-                    if spacing is not None:
+                    if spacing is not None or length is not None:
                         decision['summary'] += '\n' + notes
                     else:
                         decision['summary'] = notes + ' ' + decision['summary']

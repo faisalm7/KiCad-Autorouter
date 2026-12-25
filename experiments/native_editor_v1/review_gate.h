@@ -480,9 +480,33 @@ inline std::string SnapshotQuestion( const std::string& request )
 }
 
 // Only the question words use case folding. A net name is a literal board identifier.
-inline std::string SpacingQuestion( const std::string& request )
+inline std::string LengthLimit( const std::string& phrase, std::string_view prefix, std::string_view suffix )
+{
+    if( !phrase.starts_with( prefix ) || !phrase.ends_with( suffix )
+        || phrase.size() <= prefix.size() + suffix.size() ) return {};
+    auto limit = phrase.substr( prefix.size(), phrase.size() - prefix.size() - suffix.size() );
+    if( limit.back() == ' ' ) limit.pop_back();
+    const auto dot = limit.find( '.' );
+    const auto whole = limit.substr( 0, dot );
+    if( whole.empty() || whole.size() > 3 || ( whole.size() > 1 && whole[0] == '0' )
+        || whole.find_first_not_of( "0123456789" ) != whole.npos )
+        return {};
+    if( dot != limit.npos && ( limit.size() == dot + 1 || limit.size() > dot + 4
+        || limit.find_first_not_of( "0123456789", dot + 1 ) != limit.npos ) )
+        return {};
+    return limit;
+}
+
+inline std::string TrackQuestion( const std::string& request )
 {
     if( request.size() > 128 ) return {};
+    const auto prompt = LocalRequestPhrase( request );
+    for( std::string_view prefix : { "check direct paths within ", "compare direct paths within ",
+                                     "are the other direct paths within " } )
+    {
+        const auto limit = LengthLimit( prompt, prefix, "mm" );
+        if( !limit.empty() ) return "Check direct paths within " + limit + " mm";
+    }
     const auto last = request.find_last_not_of( " \t\r\n" );
     if( last == request.npos ) return {};
     auto end = last + 1;
@@ -490,21 +514,27 @@ inline std::string SpacingQuestion( const std::string& request )
     const auto split = request.find_last_of( " \t", end - 1 );
     if( split == request.npos || split + 1 >= end ) return {};
     const auto phrase = LocalRequestPhrase( request.substr( 0, split ) );
-    if( phrase != "measure spacing to" && phrase != "measure the gap to"
-        && phrase != "how close is this net to" && phrase != "how close are these tracks to" )
-        return {};
     const auto name = request.substr( split + 1, end - split - 1 );
     if( name.size() > 80 || name.back() == '.' || name.find_first_of( "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz" ) == name.npos
         || name.find_first_not_of( "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz._+-/[]()" ) != name.npos )
         return {};
-    return "Measure spacing to " + name;
+    if( phrase == "measure spacing to" || phrase == "measure the gap to"
+        || phrase == "how close is this net to" || phrase == "how close are these tracks to" )
+        return "Measure spacing to " + name;
+    for( std::string_view prefix : { "check length within ", "is this length within ",
+                                     "is this trace length within ", "is this net's length within " } )
+    {
+        const auto limit = LengthLimit( phrase, prefix, "mm of" );
+        if( !limit.empty() ) return "Check length within " + limit + " mm of " + name;
+    }
+    return {};
 }
 
 inline bool IsPcbNetInspectionRequest( const std::string& request )
 {
     if( request.size() > 128 ) return false;
     const auto phrase = LocalRequestPhrase( request );
-    if( !SnapshotQuestion( request ).empty() || !SpacingQuestion( request ).empty() ) return true;
+    if( !SnapshotQuestion( request ).empty() || !TrackQuestion( request ).empty() ) return true;
     // Match the whole request. Additional clauses, named nets and edits need their own review.
     for( std::string_view fixed : { "net details", "selected net details", "show net details",
                                     "show selected net details", "show details for the selected net", "show details for this net",

@@ -1,0 +1,116 @@
+{
+  "after_review": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "correction": "Malformed graphic fields held. Unique placeholder references still counted. Unchanged measurements, pin cautions and input hashes.",
+    "original_unchanged": true,
+    "result": "205f1c5114ba75e03c40ce726b99b780f9c294fdd462c3360ed2ea48eb82315b",
+    "through_worker_seconds": 1.7334863750002114,
+    "worker_seconds": 0.5033039999980247
+  },
+  "audit": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 1.669232332998945
+  },
+  "comparison": {
+    "four_individual_worker_seconds": 2.0001527080021333,
+    "limits": "Same stock serialization and controlled current capture. Separate runs, no installed interaction, user timings or general speedup inferred.",
+    "through_worker_seconds": 3.1577971250007977
+  },
+  "group": {
+    "reading": [
+      "/QSPI_SCLK · U1.6 → U3.52 · 16.359 mm · 2 vias",
+      "/QSPI_SD0 · U1.5 → U3.53 · 17.154 mm · 2 vias · Within limit · Δ ≈ 0.795 mm",
+      "/QSPI_SD1 · U1.2 → U3.55 · 9.752 mm · 2 vias · Over limit · Δ ≈ 6.607 mm",
+      "/QSPI_SD2 · U1.3 → U3.54 · 10.093 mm · 2 vias · Over limit · Δ ≈ 6.265 mm",
+      "/QSPI_SD3 · U1.7 → U3.51 · 14.395 mm · 2 vias · Over limit · Δ ≈ 1.964 mm",
+      "Only two-pad nets between these parts. No electrical grouping assumed.",
+      "Compared before rounding. Each straight segment contributes less than 1 pm of rounding uncertainty.",
+      "Planar track centres only. Excludes vertical travel, teardrops and fills. No timing, impedance, polarity or connectivity approval."
+    ],
+    "seconds": 0.5129329580013291,
+    "sha": "110a8fb331196f70d471f121b3529ee7c9bb17aff4223b231e91c7a96acdf112",
+    "snapshot_only": true,
+    "source_hashes": {
+      "Mitayi-Pico-D1.kicad_pcb": "52dc529d6caf77d947c25f8b7f68d2c8a43f0ee5f05bff3ceaec1c7d0698aa5c",
+      "Mitayi-Pico-D1.kicad_prl": "f133f9cd7a7a1d15368b0881198f4806a94da5975e7929e709592e1d41c27e4a",
+      "Mitayi-Pico-D1.kicad_pro": "c8bd3909f11916aad6b412a94fa4a0ac9223b5cc251b5ee2d64ffd8778430c99",
+      "Mitayi-Pico-D1.kicad_sch": "5b1fa60d4533faeab9e57619577a4fa6d3f2dc7ae45bac338610bd9e82635808"
+    },
+    "summary": "Direct paths · U1 ↔ U3\nAgainst /QSPI_SCLK · 1.000 mm limit · 1 within · 3 over · 0 unresolved\nProject check · 6 PCB references outside the schematic export, 2 board-only graphics. Schematic identity unconfirmed. See the project links in Details."
+  },
+  "independent_stock_walk": {
+    "/QSPI_SCLK": {
+      "mm": 16.358916565073283,
+      "pads": [
+        "U1.6",
+        "U3.52"
+      ],
+      "tracks": 7,
+      "via": 2
+    },
+    "/QSPI_SD0": {
+      "mm": 17.153927483683688,
+      "pads": [
+        "U1.5",
+        "U3.53"
+      ],
+      "tracks": 8,
+      "via": 2
+    },
+    "/QSPI_SD1": {
+      "mm": 9.752318714529833,
+      "pads": [
+        "U1.2",
+        "U3.55"
+      ],
+      "tracks": 8,
+      "via": 2
+    },
+    "/QSPI_SD2": {
+      "mm": 10.093465004500315,
+      "pads": [
+        "U1.3",
+        "U3.54"
+      ],
+      "tracks": 8,
+      "via": 2
+    },
+    "/QSPI_SD3": {
+      "mm": 14.39464249456123,
+      "pads": [
+        "U1.7",
+        "U3.51"
+      ],
+      "tracks": 7,
+      "via": 2
+    }
+  },
+  "remaining": [
+    "Installed editor selection, readable results, cancel and stale state",
+    "No vertical length, delay, plane or electrical validation"
+  ],
+  "request": "Check direct paths within 1 mm",
+  "retained": [
+    "Initially all five paths held for via teardrop settings. Centreline reading supported now. Full routing comparison unavailable.",
+    "Two board-only graphics include mask content. Six unmatched PCB references. Different project name in schematic instances. 55 unresolved links. No schematic binding inferred."
+  ],
+  "scope": "Read-only worker on KiCad 10.0.8 with controlled editor boundaries. No model, design change, clock requirement or signal integrity claim.",
+  "screen": {
+    "Antmicro/video-latency-testing-probe@11b064b07e9aaab68bd64044f42839bb530be62c": "Metadata only. PCB 7187670 bytes over 4194304 byte cap.",
+    "CIRCUITSTATE/Mitayi-Pico-D1@8411224b5795dd74843ff87e8ead096f1e13e11d": "MIT, previous static screening. Initial raw acquisition failure preserved. Pinned file identities verified with upstream Git tree. Original rule and zone routing limits stand."
+  },
+  "selected": "U3.52"
+}

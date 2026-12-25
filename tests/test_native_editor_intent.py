@@ -2588,6 +2588,57 @@ class ControlledAssistantJob(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'library tables'):
                 installed_worker.source_files(self.document, net_reading=True)
 
+    def test_checked_length_budget_uses_current_two_terminal_paths_without_a_model(self):
+        from tests.test_native_pcb_route_worker import line, uid
+        from experiments.native_editor_v1 import pcb_route_worker as route
+        self.select_test_net()
+        self.operation = native.NET_INFO
+        message = 'Check length within 1 mm of Tx-'
+        def capture(end, extra=''):
+            def terminals(ref,x,y,i):
+                return (f'(footprint "L" (layer "F.Cu")(at 0 0)(property "Reference" "{ref}")'
+                        f'(pad "1" smd rect (size 0.4 0.4)(at {x} 0)(layers "F.Cu")(net "/signal")(uuid "{uid(i)}"))'
+                        f'(pad "2" smd rect (size 0.4 0.4)(at {y} 2)(layers "F.Cu")(net "Tx-")(uuid "{uid(i+1)}")))')
+            return ('(kicad_pcb (version 20260206)(layers (0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+                    +terminals('U1',0,0,10)+terminals('U2',5,end,12)+line(3,(0,0),(5,0))
+                    +line(4,(0,2),(end,2),'"Tx-"')+extra+')').encode()
+        for width,expected in [(6,'Within limit'),(6.000001,'Over limit')]:
+            _, result = self.step('inspect',message,snapshot=capture(width))
+            self.assertEqual(result['metrics']['request_count'],0)
+            answer = result['decision']
+            self.assertIn(expected,answer['summary'])
+            self.assertIsNone(answer['command'])
+            self.assertFalse(answer['requires_editor_approval'])
+        with self.assertRaisesRegex(ValueError,'fresh local'):
+            self.step('prepare',message,snapshot=capture(6))
+        branch = line(7,(4,2),(4,4),'"Tx-"')
+        for edit in (branch,line(7,(1,2),(2,2),'"Tx-"'),
+                     line(7,(9,8),(8,8),'"Tx-"')):
+            with self.assertRaisesRegex(ValueError,'continuous'):
+                self.step('inspect',message,snapshot=capture(6,edit))
+        group = 'Check direct paths within 1 mm'
+        _, good = self.step('inspect',group,snapshot=capture(6))
+        self.assertIn('1 within · 0 over · 0 unresolved',good['decision']['summary'])
+        _, partial = self.step('inspect',group,snapshot=capture(6,branch))
+        self.assertIn('0 within · 0 over · 1 unresolved',partial['decision']['summary'])
+        self.assertIn('Tx- · not measured',partial['decision']['facts'][1])
+        self.assertEqual(partial['metrics']['request_count'],0)
+        self.assertIsNone(partial['decision']['command'])
+        # A third package is outside this question even if the net name looks related.
+        third = f'(footprint "L"(property "Reference" "R3")(pad "1" smd rect(net "Tx-")(uuid "{uid(88)}")))'
+        with self.assertRaisesRegex(ValueError,'direct two-pad'):
+            self.step('inspect',group,snapshot=capture(6,third))
+        for request in (message+' then fix it',message.replace('1 mm','0.0001 mm'),message.replace(' mm',' mil')):
+            self.assertFalse(native.local_net_question(request))
+        original = route.named_length
+        def changed(*args):
+            result = original(*args)
+            (self.jobs/f'{self.job_number:032x}'/'cancel').touch()
+            return result
+        with patch.object(route,'named_length',side_effect=changed),self.assertRaisesRegex(ValueError,'changed'):
+            self.step('inspect',message,snapshot=capture(6))
+        self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+
     def test_named_measurement_uses_the_capture_without_disclosing_or_writing(self):
         from tests.test_native_pcb_route_worker import line, uid
         from experiments.native_editor_v1 import pcb_route_worker as route

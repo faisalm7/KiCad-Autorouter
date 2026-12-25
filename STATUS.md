@@ -1,5 +1,7 @@
 # Current state
 
+[Direct track comparison](evidence/native-path-budget-001.json) measured all four data paths against one selected clock on the previously screened Mitayi board. One fell within the example 1 mm limit. Three exceeded it. Stock KiCad geometry agreed. Both modules compiled. Schematic ownership remains unresolved. No timing result or new installation.
+
 [Retained wiring](evidence/native-retain-layout-001.json) verified through native workers. Placement and routing used the current capture without reopening. The two-face request was refused and recommended front routing. Front routing connected the two new terminals, keeping all 29 existing tracks. Both native modules compiled. The active IMU session remains open pending desktop access.
 
 [Existing-layout addition](evidence/native-existing-addition-001.json) passed worker review on a new revision of the owned header exercise. Added only J5, connected all ten gaps and independently checked manufacturing output. Two printing warnings remain. Both modules compiled. Installation, editor timing and Undo remain pending.

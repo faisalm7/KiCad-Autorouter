@@ -467,6 +467,23 @@ def _via_measurements(node):
 
 
 def _measured_via(node):
+    # The teardrop controls describe extra fill, not the via centre.
+    # Only the read-only centreline walker can project away these fields.
+    # Neither change detection nor the router uses this projection.
+    drop = sexpr.one(node, 'teardrops')
+    if drop:
+        switches = {'enabled', 'curved_edges', 'allow_two_segments', 'prefer_zone_connections'}
+        values = {'best_length_ratio', 'max_length', 'best_width_ratio', 'max_width', 'filter_ratio'}
+        seen = set()
+        for item in drop[1:]:
+            if (not isinstance(item,list) or len(item) != 2 or not all(isinstance(s,str) for s in item)
+                    or item[0] in seen or not (item[0] in switches and item[1] in ('yes','no')
+                        or item[0] in values and re.fullmatch(r'[0-9]{1,4}(?:\.[0-9]{1,9})?',item[1]))):
+                raise REFUSE('Check the via teardrop settings in KiCad.')
+            seen.add(item[0])
+        if 'enabled' not in seen:
+            raise REFUSE('Check the via teardrop settings in KiCad.')
+        node = [field for field in node if field is not drop]
     return _via_measurements(node)[0]
 
 
@@ -591,6 +608,121 @@ def _straight_spacing(left, right):
         rows.append(f'{len(best)-6} other shared layers omitted.')
     rows.append('Excludes arcs, pads, vias and fills. Check clearances with DRC. Coupling is unverified.')
     return rows
+
+
+def named_length(tree, selected, peer, limit_nm):
+    """Compare unbranched paths between the same packages, measured in the current capture."""
+    from . import component_review as measure, pcb_multi_route as multi
+    if selected == peer or type(limit_nm) is not int or not 0 <= limit_nm < 1000_000_000:
+        raise REFUSE('Name a different net and a maximum length difference in mm.')
+    layers = multi._verified_stack(tree, {'20241229', '20250513', '20260206'})
+    codes = _net_codes(tree)
+    feet = sexpr.children(tree,'footprint')
+    refs = Counter((_footprint_reference(fp) or '').casefold() for fp in feet)
+    by_net = defaultdict(list)
+    for fp in feet:
+        for pad in sexpr.children(fp, 'pad'):
+            name = _net_assignment(pad, codes)[0]
+            if name:
+                by_net[name].append((fp, pad))
+
+    def packages(name):
+        return frozenset(_footprint_reference(fp) for fp, _ in by_net.get(name, ()))
+
+    endpoints = packages(selected)
+    if len(endpoints) != 2 or None in endpoints or len(by_net[selected]) != 2:
+        raise REFUSE('Select a two-pad net between two distinct components. Use Net details for branches.')
+    if peer is None:
+        peers = sorted(n for n, group in by_net.items()
+                       if n != selected and len(group) == 2 and packages(n) == endpoints)
+        if not 1 <= len(peers) <= 7:
+            raise REFUSE('This comparison needs 2–8 direct two-pad nets between the parts. Name one peer to compare.')
+    else:
+        peers = [peer]
+    if any(not name.isprintable() or len(name) > 80 for name in [selected, *peers]):
+        raise REFUSE('Check long or nonprinting net labels in KiCad before comparing routes.')
+    # One inventory for the whole question. The ordinary inspection already
+    # bound the selection. Check the endpoint identities of every peer too.
+    identities = Counter(sexpr.unquote(v[1]).casefold() for v in _walk(tree)
+                         if len(v) == 2 and v[0] == 'uuid' and isinstance(v[1], str))
+    routes = {name: defaultdict(list) for name in [selected, *peers]}
+    for kind in ('segment', 'arc', 'via'):
+        for item in sexpr.children(tree, kind):
+            net = _net_assignment(item, codes)[0]
+            if net in routes:
+                routes[net][kind].append(item)
+
+    def path(name):
+        if packages(name) != endpoints or len(by_net[name]) != 2:
+            raise REFUSE(f'Check {name} and its spelling. Both nets need two pads on the same two components.')
+        pads = []
+        for fp, pad in by_net[name]:
+            ref, pin = _footprint_reference(fp), sexpr.unquote(pad[1])
+            uid = pcb._value(pad, 'uuid')
+            if (not ref or refs[ref.casefold()] != 1 or not re.fullmatch(r'[\w+-]{1,32}', ref)
+                    or not re.fullmatch(r'[\w+-]{1,32}', pin)
+                    or not validation.UUID.fullmatch(uid) or not uuid.UUID(uid).int or identities[uid.lower()] != 1
+                    or sum(sexpr.unquote(p[1]) == pin for p in sexpr.children(fp,'pad')) != 1):
+                raise REFUSE('Length comparison needs uniquely identified component pins.')
+            pads.append((fp, pad, f'{ref}.{pin}'))
+        pads.sort(key=lambda item:item[2])
+        vias = routes[name]['via']
+        tracks = routes[name]['segment']
+        if routes[name]['arc'] or not 1 <= len(tracks) <= 256 or len(vias) > 64:
+            raise REFUSE('Use Net details. This check needs straight tracks and ordinary through vias.')
+        lines = [multi._straight_track(t,layers) for t in tracks]
+        chain_reading = []
+        _pad_paths(name, pcb._value(pads[0][1], 'uuid'), pads, lines, vias, continuous=chain_reading)
+        if not chain_reading or _repeated_length(lines, measure):
+            raise REFUSE(f'{name} needs one continuous path between pad centres. Check branches, offsets and gaps in KiCad.')
+        a,b,length,count = chain_reading[0]
+        # Use bounds on the actual segment sum, not the rounded display.
+        # Refuse hidden splits and same-face self crossings.
+        minimum = uncertainty = 0
+        for i,(layer,p,q,_) in enumerate(lines):
+            for other,x,y,_ in lines[:i]:
+                if layer == other and intersects(p,q,x,y) and not {p,q}.intersection((x,y)):
+                    raise REFUSE(f'{name} has an ambiguous junction. Check its bends in KiCad.')
+            pm = measure.length_pm(p,q)
+            minimum += pm
+            uncertainty += pm*pm != ((p[0]-q[0])**2+(p[1]-q[1])**2)*1_000_000
+        if minimum != length:
+            raise REFUSE(f'Check the split track ends on {name} in KiCad.')
+        row = f'{name} · {a} → {b} · {_span_mm(length)} · {count} via' + ('s' if count != 1 else '')
+        return minimum, minimum+uncertainty, row
+
+    a,b,anchor = path(selected)
+    rows, counts = [anchor], Counter()
+    limit = limit_nm*1000
+    for other in peers:
+        try:
+            c,d,row = path(other)
+        except REFUSE as exc:
+            if peer is not None:
+                raise
+            rows.append(f'{other} · not measured · {exc}')
+            counts['unknown'] += 1
+            continue
+        low, high = max(0,a-d,c-b), max(b-c,d-a)
+        verdict = 'Within limit' if high <= limit else 'Over limit' if low > limit else 'Too close to resolve'
+        difference = _span_mm(abs(a-c))
+        if abs(abs(a-c)-limit) <= 500000:
+            difference = f'{abs(a-c)/1e9:.9f} mm'
+        if peer is None:
+            counts[verdict] += 1
+            rows.append(f'{row} · {verdict} · Δ ≈ {difference}')
+        else:
+            rows.append(row)
+            summary = f'{verdict} · {selected} vs {peer}\nPlanar difference ≈ {difference} · limit {_span_mm(limit)}'
+    if peer is None:
+        unknown = counts['unknown'] + counts['Too close to resolve']
+        summary = (f'Direct paths · {" ↔ ".join(sorted(endpoints))}\nAgainst {selected} · {_span_mm(limit)} limit'
+                   f' · {counts["Within limit"]} within · {counts["Over limit"]} over · {unknown} unresolved')
+        rows.append('Only two-pad nets between these parts. No electrical grouping assumed.')
+    rows += ['Compared before rounding. Each straight segment contributes less than 1 pm of rounding uncertainty.',
+             'Planar track centres only. Excludes vertical travel, teardrops and fills. '
+             'No timing, impedance, polarity or connectivity approval.']
+    return summary, rows
 
 
 def named_spacing(tree, selected, peer):

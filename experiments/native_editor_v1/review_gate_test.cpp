@@ -32,8 +32,17 @@ int main()
         assert( !IsPcbNetInspectionRequest( prompt ) );
     for( const auto* prompt : { "How close is this net to Tx-?", "Measure spacing to Tx-",
                                 "Could you measure the gap to Tx-?" } )
-        assert( IsPcbNetInspectionRequest( prompt ) && SpacingQuestion( prompt ) == "Measure spacing to Tx-" );
-    assert( SpacingQuestion( "Measure spacing to /USB/Lane[1]+" ) == "Measure spacing to /USB/Lane[1]+" );
+        assert( IsPcbNetInspectionRequest( prompt ) && TrackQuestion( prompt ) == "Measure spacing to Tx-" );
+    assert( TrackQuestion( "Measure spacing to /USB/Lane[1]+" ) == "Measure spacing to /USB/Lane[1]+" );
+    assert( TrackQuestion( "Are the other direct paths within 1mm?" ) == "Check direct paths within 1 mm" );
+    assert( !IsPcbNetInspectionRequest( "Do not compare direct paths within 1 mm" ) );
+    assert( !IsPcbNetInspectionRequest( "Check direct paths within 1 mm except clock" ) );
+    for( const auto* prompt : { "Is this trace length within 0.125 mm of Tx-?", "Check length within 0.125mm of Tx-" } )
+        assert( IsPcbNetInspectionRequest( prompt ) && TrackQuestion( prompt ) == "Check length within 0.125 mm of Tx-" );
+    for( const auto* prompt : { "Check length within -1mm of A", "Is this length within 1 mil of A?",
+                                "Check length within . mm of A", "Check length within 2 mm of A and tune it",
+                                "Don't check length within 1 mm of B", "Check length within 0.0001 mm of A" } )
+        assert( !IsPcbNetInspectionRequest( prompt ) );
     for( const auto* prompt : { "Measure spacing to Tx- and move it", "Don't measure spacing to Tx-",
                                 "Measure spacing to", "How close is this net to A or B?", "Measure spacing to Tx-." } )
         assert( !IsPcbNetInspectionRequest( prompt ) );

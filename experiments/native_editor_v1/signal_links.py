@@ -146,8 +146,17 @@ def assembly_review(index, tree, baseline):
             raise ValueError
         result, seen, anonymous = {}, set(), {}
         identities = None
+        graphic_labels = _graphic_labels(board)
         for fp in sx.children(board, 'footprint'):
             ref = route._footprint_reference(fp)
+            if ref and ref.casefold() in graphic_labels:
+                if identities is None:
+                    identities = _identities(board)
+                graphic = _board_graphic(board, fp, ref, identities)
+                if ref in exported or ref in index.get('unresolved', ()):
+                    raise ValueError
+                anonymous[graphic] = None
+                continue
             if ref == 'REF**':
                 if identities is None:
                     identities = _identities(board)
@@ -542,6 +551,46 @@ def _identities(tree):
                    if len(row) == 2 and row[0] == 'uuid' and isinstance(row[1], str))
 
 
+def _graphic_labels(tree):
+    """Only repeated placeholders need an exception. Preserve single unannotated parts."""
+    from . import pcb_route_worker as route
+    refs = (route._footprint_reference(fp) for fp in sx.children(tree, 'footprint'))
+    counts = Counter(ref.casefold() for ref in refs if ref)
+    return {ref for ref, count in counts.items() if count > 1 and ref != 'ref**'
+            and re.fullmatch(r'[a-z]{1,8}\*{2,3}', ref)}
+
+
+def _board_graphic(tree, fp, ref, identities):
+    """Only for read-only pin and assembly counts. Mask artwork still needs review."""
+    if (len(fp) < 2 or not isinstance(fp[1], str) or not sx.unquote(fp[1])
+            or sx.children(fp, 'pad') or sx.children(fp, 'path')):
+        raise ValueError(UNAVAILABLE)
+    layers = set()
+    items = fp[2:]
+    if sx.children(fp,'version'):
+        headers = [sx.one(tree,k) for k in ('version','generator','generator_version')]
+        if not all(headers) or items[:3] != headers:
+            raise ValueError(UNAVAILABLE)
+        items = items[3:]
+    if (sx.one(fp,'attr') != ['attr','board_only','exclude_from_pos_files','exclude_from_bom']
+            or single(fp,'layer') not in ('F.Cu','B.Cu') or not sx.children(fp,'fp_poly')
+            or any(not isinstance(v,list) or not v or (v[0] not in
+                   ('layer','uuid','property','at','locked','embedded_fonts','attr','fp_poly')
+                   and v != ['duplicate_pad_numbers_are_jumpers','no']) for v in items)):
+        raise ValueError(UNAVAILABLE)
+    for item in [fp, *sx.children(fp,'property'), *sx.children(fp,'fp_poly')]:
+        uid = hierarchy.flat._uuid(single(item,'uuid')).casefold()
+        if not uuid.UUID(uid).int or identities[uid] != 1:
+            raise ValueError(UNAVAILABLE)
+        if item is not fp:
+            layer = single(item,'layer')
+            if layer not in ('F.SilkS','B.SilkS','F.Fab','B.Fab','F.Mask','B.Mask') or sx.one(item,'net'):
+                raise ValueError(UNAVAILABLE)
+            if item[0] == 'fp_poly':
+                layers.add(layer)
+    return single(fp,'uuid'), ref, tuple(sorted(layers))
+
+
 def _anonymous_hole(fp, identities):
     """Count an unassigned board hole separately. Never match it to a schematic pin."""
     pads = sx.children(fp, 'pad')
@@ -569,8 +618,14 @@ def _member_sets(tree, names, components):
                     if sx.one(fp, 'path'))
     pads, refs, owners = defaultdict(list), set(), {}
     repeated = defaultdict(list)
+    graphic_labels = _graphic_labels(tree)
     for fp in sx.children(tree, 'footprint'):
         ref = route._footprint_reference(fp)
+        if ref and ref.casefold() in graphic_labels:
+            _board_graphic(tree,fp,ref,identities)
+            if ref in components:
+                raise ValueError(UNAVAILABLE)
+            continue
         if ref == 'REF**':
             if not _anonymous_hole(fp, identities):
                 raise ValueError(UNAVAILABLE)
@@ -1069,10 +1124,14 @@ def _pad_inventory(tree):
         ids.add(uid)
         return uid
 
+    graphic_labels = _graphic_labels(tree)
     for fp in sx.children(tree, 'footprint'):
         reference = route._footprint_reference(fp)
         owner = identify(fp)
         lands = sx.children(fp, 'pad')
+        if reference and reference.casefold() in graphic_labels:
+            padless.add(_board_graphic(tree,fp,reference,identities))
+            continue
         if reference == 'REF**':
             hole = _anonymous_hole(fp, identities)
             if not hole:
@@ -1165,9 +1224,16 @@ def project_pins(index, tree, baseline, *, focus=None):
         counts.append(f'{len(holes)} unassigned mounting hole' + ('s' if len(holes) > 1 else ''))
         noun = 'hole' if len(holes) == 1 else 'holes'
         details.append(f'Check {len(holes)} unnamed mounting {noun} separately. No assigned net or schematic link.')
-    if padless:
-        counts.append(f'{len(padless)} unreferenced footprints without pads')
-        details.append(f'{len(padless)} unreferenced footprints have no terminals. Check their graphics and ownership in KiCad.')
+    graphics = [row for row in padless if isinstance(row,tuple)]
+    unnamed = len(padless) - len(graphics)
+    if unnamed:
+        counts.append(f'{unnamed} unreferenced footprints without pads')
+        details.append(f'{unnamed} unreferenced footprints have no terminals. Check their graphics and ownership in KiCad.')
+    if graphics:
+        layers = ', '.join(sorted({layer for _,_,items in graphics for layer in items}))
+        details.append(f'Board-only graphics · {len(graphics)} on {layers}. No pads or symbol links. '
+                       'Check artwork and mask openings separately before fabrication.')
+        counts.append(f'{len(graphics)} board-only graphics')
     if counts:
         details.append('Compared labels and pad assignments only. Check footprint ownership and board-only items. '
                        'Run KiCad DRC with schematic parity before making changes.')
