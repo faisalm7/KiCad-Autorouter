@@ -274,6 +274,7 @@ static void CheckPadComparison()
             { "disabled_erc", json::array( { "pin_to_pin" } ) }, { "erc_details", "Warning · finding\nExcluded error · another finding" } };
     const auto text = CheckedPadComparison( live, reading );
     assert( text.onlyValueDiffers && text.details.Contains( wxS( "R1’s Footprint Properties" ) ) );
+    assert( !text.valueChange && text.body.Contains( wxS( "order code" ) ) );
     auto matching = reading;
     matching["schematic"]["value"] = board.at( "value" );
     assert( !CheckedPadComparison( live, matching ).onlyValueDiffers );

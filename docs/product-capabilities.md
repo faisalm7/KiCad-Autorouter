@@ -86,6 +86,8 @@ A first layout and the combined route worker can follow straight sloping Edge.Cu
 
 ## Carry a saved value to the PCB · compiled and worker checked
 
+For a stock 0603 resistor, compare the PCB pad with the saved symbol. Check the order code and ratings before changing a value. The [new guard](../evidence/native-part-binding-001.json) leaves purchasing fields, assembly exclusions and unverified part notes read-only. An eligible preview shows only the Value change and keeps other findings visible. Resolve specified parts in KiCad before comparing again. The earlier installed resistor trial below predates this guard.
+
 Select a pad and compare it with the saved sheet. **Review PCB value** can now offer a single front fabrication marking for an unpolarized Device:C with a stock 0603 assignment. Both passive pins must match. Use a positive literal with a p, n or u prefix, optionally followed by F. A longer marking, a specified part number, active ERC findings or unverified sheet notes leave the capacitor read-only. For Copperpath’s filter brief, both resistor and capacitor review check the written operating limits and the rest of the PCB against the sheet. This copies a value you already chose. Confirm the physical part, voltage and tolerance independently. [Worker delivery and controls](../evidence/native-passive-sync-001.json)
 
 ## Try a load before changing the circuit · compiled and worker checked

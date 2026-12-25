@@ -1,0 +1,60 @@
+{
+  "cases": {
+    "corrected": {
+      "pin": "794ca441bd45a8dd4f2bac1ba742e8ba6c8b2a8043e517aa0f026fc44d93ece3",
+      "review_offered": false,
+      "seconds": 2.88969408399862
+    },
+    "direct": {
+      "reason": "Compare a supported resistor or capacitor with two verified pads.",
+      "seconds": 2.558737207997183
+    },
+    "generic": {
+      "reason": "The source DRC did not complete within the validation limits (nonzero_exit).",
+      "seconds": 3.6159812080004485
+    },
+    "plain-preview": {
+      "pin": "e7522f8f7c619a93ef2ba4a94ae4d76d9610978567d42276bb28101e4490c2ba",
+      "review_offered": true,
+      "seconds": 10.122473874995194
+    },
+    "prior": {
+      "pin": "4da9e22371030bcce36c636fadac27fe0c5768be50645adb89caacb17518b95c",
+      "review_offered": true,
+      "seconds": 3.2006589169977815
+    }
+  },
+  "disabled_drc": [
+    "missing_courtyard",
+    "track_not_centered_on_via",
+    "tuning_profile_track_geometries",
+    "footprint_filters_mismatch",
+    "pth_inside_courtyard",
+    "npth_inside_courtyard",
+    "footprint_type_mismatch"
+  ],
+  "disabled_erc": [
+    "footprint_filter",
+    "four_way_junction",
+    "single_global_label",
+    "simulation_model_issue"
+  ],
+  "drc_warnings": [
+    "silk_edge_clearance"
+  ],
+  "erc_errors": 2,
+  "field_delta": "Only the R1 PCB Value literal, 5K1 to 4K7. One parity finding cleared.",
+  "interpretation": "Same issued input offered a review before the guard, now read-only. Direct preview refused. Generic and generic resolved to the same directory on this Mac, so the protected source boundary prevented DRC. A separate job directory with identical input passed.",
+  "limits": "No supply assumptions, no acceptance of electrical or physical suitability. Installed interaction pending.",
+  "preview": {
+    "candidate_drc_sha256": "45f3e122946f9083d807a35c3887190403c0203fd842298c2049b2724ba265a1",
+    "candidate_sha256": "5451a9c621d5dbdbc750668d505fc5404db3b026a729b0679cb41047e72dfe65",
+    "protected_artwork": null,
+    "schema": "copperpath.pcb-value-preview/2",
+    "source_drc_sha256": "50ab12b7b646c15435f4935c81f5484698540e166fe82d152824edd803ffded9",
+    "source_sha256": "382ce9d9021b067381858c88a5c5d2cc842db9072e57bd0d19b3ddf22571fed1",
+    "verify_physical_partition": false
+  },
+  "scope": "Disposable R1 mismatch on the previously studied D18BS20. Synthetic purchasing field in Issued only. Native workers with bundled Python. No application, ordering or external inference.",
+  "source_pins_unchanged": true
+}

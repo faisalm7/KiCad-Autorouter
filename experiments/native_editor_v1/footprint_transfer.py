@@ -279,13 +279,11 @@ def _passive_board_witness(board, reading, observed, library):
             or sx.children(board, 'variants')
             or any(row[1] in ('value','reference') for row in sx.children(fp, 'fp_text'))):
         return None
-    if library == 'Device:C':
-        # A different orderable part may require more than changing the nominal marking.
-        if (props.keys() - {'Reference', 'Value', 'Footprint', 'Description', 'Datasheet',
-                            'Effective tolerance', 'ki_fp_filters', 'KiLib_Generator'}
-                or props.get('Datasheet') or props.get('Description')
-                or props.get('Effective tolerance') != observed['fields'].get('Effective tolerance')):
-            return None
+    # A part number or rating can bind a nominal value on either side of
+    # the comparison. An unrelated literal change cannot update that contract.
+    if (not _generic_passive_fields(props, library, pcb=True)
+            or props.get('Effective tolerance') != observed['fields'].get('Effective tolerance')):
+        return None
     field, = (row for row in sx.children(fp, 'property') if sx.unquote(row[1]) == 'Value')
     # Modern KiCad fields are visible by default. Admit the ordinary explicit size and stroke
     # form with no hide, lock, knockout, cached outline, substitution or explicit font face.
@@ -360,6 +358,18 @@ def capacitor_markings(old, new):
                                          and picofarads(value) is not None for value in (old, new)))
 
 
+def _generic_passive_fields(props, library, *, pcb=False):
+    allowed = {'Value','Reference','Footprint','Datasheet','Description','Effective tolerance'}
+    if pcb:
+        allowed.update({'ki_fp_filters','KiLib_Generator'})
+    # Stock resistors can carry the legacy empty datasheet marker and
+    # the symbol's generic description. Other text needs explicit review.
+    resistor = library == 'Device:R'
+    return (not (props.keys() - allowed)
+            and props.get('Datasheet', '') in (('', '~') if resistor else ('',))
+            and props.get('Description', '') in (('', 'Resistor') if resistor else ('',)))
+
+
 def _plain_component(reading, observations, symbol, props):
     """Don't offer a value-only update for a specified part or an unverified filter requirement."""
     if (any(reading[key] != 0 for key in ('errors', 'warnings', 'exclusions'))
@@ -384,7 +394,13 @@ def _within_sheet_limits(reading, observations, models, placed, definitions, sym
         note.startswith(('Input divider and low-pass filter', 'Required gain ', 'Operating tolerances:'))
         for note in notes))
     if library == 'Device:R' and not constrained:
-        return True  # Existing generic resistor comparison.
+        # The existing sensor repair may retain its original ERC findings.
+        # It must never copy a bare marking onto a specified or excluded part.
+        expected = observations[reading['reference']]['fields']
+        return (not notes and not sx.children(symbol, 'variant')
+                and all(sx.one(symbol,k) == [k,v] for k,v in (('dnp','no'),('in_bom','yes'),('on_board','yes')))
+                and _generic_passive_fields(props, library)
+                and expected.keys() <= {'Description','Datasheet'} and _generic_passive_fields(expected, library))
     if not _plain_component(reading, observations, symbol, props):
         return False
     if not constrained:
@@ -435,6 +451,8 @@ def qualify_passive_value(reading, board, observations, source, board_name, *, s
             return
         from . import schematic_indicator as indicator
         sheet_tree = sx.parse(raw.decode())
+        if sx.children(sheet_tree, 'variant') or sx.children(sheet_tree, 'variants'):
+            return
         placed, definitions, _ = indicator.members(sheet_tree, inspect_junctions=True)
         # The pinned native parser turns "~" into the empty pin name only before 20250318.
         unnamed = ('""','"~"') if single(sheet_tree, 'version') == '20250114' else ('""',)

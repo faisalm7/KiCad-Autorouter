@@ -635,6 +635,12 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
     }
     else if( out.onlyValueDiffers && pad.footprint.starts_with( "Capacitor_SMD:" ) )
         out.body += wxS( "\nRead only. Check the sheet limits, findings and part fields. Value review needs an unpolarized 0603 with explicit units and a marking no longer than the original." );
+    else if( out.onlyValueDiffers && pad.footprint.starts_with( "Resistor_SMD:" ) )
+    {
+        out.body += wxS( "\nRead only. Check the resistor’s order code, ratings and assembly notes on both sides before changing its value." );
+        out.details += wxS( "\n\nCompare " ) + ref
+                       + wxS( "’s Footprint Properties with the saved symbol. A value change alone cannot update a specified part. Resolve the difference in KiCad and compare again." );
+    }
     else if( out.onlyValueDiffers )
         out.details += wxS( "\n\nCheck which value your design requires. To change the PCB, edit Value in " )
                        + ref + wxS( "’s Footprint Properties. Compare the pad again after editing." );

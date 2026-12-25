@@ -1,5 +1,7 @@
 # Current state
 
+[PCB value protection](evidence/native-part-binding-001.json) stopped an R1 suggestion that would have left a conflicting order code. A generic 0603 preview cleared only the value mismatch. Two supply errors and one print warning remain. Both editors compiled and the native pane checks passed. The active installed session still uses the earlier code.
+
 [Connector wiring](evidence/native-connector-wiring-001.json) mapped the three sensor cable contacts and the pull-up across the live sheet capture and PCB output hold. A 10K unsaved test exposed the saved 4K7 difference. Both supply errors remain. Also restored USB-C two-pin comparison after an inventory change. Worker and replay evidence only.
 
 [J3 print recovery](evidence/native-print-guide-001.json) cleared the inherited edge warning on a separate copy by moving only the label. The worker preserved all 24 tracks and the disabled checks. A lone warning now explains which marking to select and how to review a repair. Installed desktop pending.

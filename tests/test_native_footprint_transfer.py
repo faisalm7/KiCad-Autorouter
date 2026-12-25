@@ -466,6 +466,14 @@ class SavedResistorValue(unittest.TestCase):
         sheet = sexpr.parse(candidate(BLANK)[0].decode())
         symbol, = (fp for fp in sexpr.children(sheet, 'symbol') if transfer.single(fp, 'lib_id') == 'Device:R')
         next(row for row in sexpr.children(symbol, 'property') if row[1] == '"Value"')[2] = '"4K7"'
+        # The generator specifies an actual orderable resistor and notes.
+        # Preserve that mismatched case and use a plain part for positive reads.
+        self.specified = sexpr.dump(sheet).encode()
+        for row in sexpr.children(symbol, 'property'):
+            if row[1] not in ('"Reference"', '"Value"', '"Footprint"'):
+                symbol.remove(row)
+        for note in sexpr.children(sheet, 'text'):
+            sheet.remove(note)
         self.raw_sheet = sexpr.dump(sheet).encode()
         self.first, self.second, self.field, self.fp = map(uid, (20,21,22,23))
         path = '/' + transfer.single(symbol, 'uuid')
@@ -478,7 +486,7 @@ class SavedResistorValue(unittest.TestCase):
                 (effects (font (size 1 1) (thickness 0.15))))
             (pad "1" smd rect (at -1 0) (size 1 1) (layers "F.Cu") (uuid "{self.first}") (net "VDD") (pintype "passive"))
             (pad "2" smd rect (at 1 0) (size 1 1) (layers "F.Cu") (uuid "{self.second}") (net "/SIG") (pintype "passive"))))'''
-        self.native = {'R1':dict(sheet=self.sheet.name,path=path,library=self.assignment,value='4K7',
+        self.native = {'R1':dict(sheet=self.sheet.name,path=path,library=self.assignment,value='4K7',fields={},
                         pads={'1':dict(net='VDD',type='passive',function=''),'2':dict(net='/SIG',type='passive',function='')})}
 
     def read(self, *, selected='1', original=None, live=None, sheet=None, native=None, extra=None):
@@ -494,6 +502,30 @@ class SavedResistorValue(unittest.TestCase):
         ordinary = deepcopy(result)
         transfer.qualify_passive_value(result, board, observations, source, source_name)
         return ordinary, result
+
+    def test_generic_resistor_cannot_inherit_a_stale_rating_or_sourcing_field(self):
+        self.assertIn(b'Manufacturer Part Number', self.specified)
+        self.assertEqual(*self.read(sheet=self.specified))
+        incomplete = deepcopy(self.native)
+        del incomplete['R1']['fields']
+        self.assertEqual(*self.read(native=incomplete))
+        for key in ('Manufacturer Part Number', 'BOM-code', 'Power rating', 'MPN', 'tolerance', 'part'):
+            issued = self.body.replace('(attr smd)', f'(attr smd) (property "{key}" "old")')
+            for kw in ({'original':issued}, {'live':issued}, {'live':issued,'original':issued}):
+                with self.subTest(key=key,side=list(kw)):
+                    self.assertEqual(*self.read(**kw))
+            observed = deepcopy(self.native)
+            observed['R1']['fields'] = {key:'selected'}
+            self.assertEqual(*self.read(native=observed))
+            placed = sexpr.parse(self.raw_sheet.decode())
+            symbol, = [s for s in sexpr.children(placed, 'symbol') if transfer.single(s,'lib_id') == 'Device:R']
+            symbol.append(['property', '"'+key+'"','"selected"'])
+            self.assertEqual(*self.read(sheet=sexpr.dump(placed).encode()))
+        for key in ('dnp','on_board','in_bom'):
+            placed = sexpr.parse(self.raw_sheet.decode())
+            symbol, = [s for s in sexpr.children(placed, 'symbol') if transfer.single(s,'lib_id') == 'Device:R']
+            sexpr.one(symbol,key)[1] = 'yes' if key == 'dnp' else 'no'
+            self.assertEqual(*self.read(sheet=sexpr.dump(placed).encode()))
 
     def test_value_candidate_keeps_native_layout_comments_and_other_identical_markings(self):
         from experiments.native_editor_v1.pcb_label_action import passive_value_candidate
