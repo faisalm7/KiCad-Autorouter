@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Follow up on electrical warnings · compiled launcher
+
+In **Map sheet signals** on a closed hierarchy, enter “Check ERC” or use **Check ERC** after a part question. Enter “Check ERC U52” and choose **Look up again** to see [six named findings in the example](../evidence/native-hierarchy-erc-001.json). The top line always counts the full report. A symbol can be affected indirectly even when its name never appears.
+
+KiCad checks the saved sheets using bundled libraries. The overview groups repeated findings and shows an example. Review all locations, exclusions and project-specific libraries in KiCad before editing. An ERC group can differ from the symbol’s page. Copperpath adds a symbol location only when it can also match the project, sheet instance, reference and symbol ID.
+
 ## Check declared supplies · compiled launcher
 
 In **Map sheet signals** on a closed hierarchy, enter “What powers U31?” then “What drives U31 pin 2?” with **Look up again**. See the exported nets, sheet locations and output declarations. [BenchPod U2.4](../evidence/native-supply-pages-001.json) shows why to verify a suspicious declaration against the part and circuit. A saved input with no known driver needs investigation. The tool cannot infer a supply through passive parts, validate return current or verify actual voltage. It does not run ERC or change a symbol.

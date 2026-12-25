@@ -1,5 +1,7 @@
 # Current state
 
+[Saved hierarchy ERC](evidence/native-hierarchy-erc-001.json) checked 14 sheets and followed six U52 findings. KiCad grouped two library warnings under root. The symbol itself is on /Power/Regulators/. Corrected and checked with compiled offscreen controls. Desktop still pending.
+
 [Saved supply lookup](evidence/native-supply-pages-001.json) identifies a GND pin declared as a power output on BenchPod U2. KiCad reported one new undriven power input in a separate role control. No changes to the design. Worker and offscreen controls checked. Installed walkthrough pending.
 
 [Check parts](evidence/native-parts-consistency-001.json) identified inconsistent secondary fields under C96446 across the CAN and regulator sheets. Independent BOM verified 13 assignments. No substitutions. Compiled launcher and controlled Cocoa.

@@ -256,18 +256,19 @@ def _complete_erc(erc):
     for row in erc['ignored_checks']:
         if type(row) is not dict or not all(isinstance(row.get(k), str) and row[k] for k in ('key', 'description')):
             raise ValueError('Incomplete ignored ERC check.')
-    for finding in erc['sheets'][0]['violations']:
-        if 'excluded' in finding and type(finding['excluded']) is not bool:
-            raise ValueError('Malformed ERC exclusion.')
-        if 'comment' in finding and not isinstance(finding['comment'], str):
-            raise ValueError('Malformed ERC exclusion comment.')
-        for item in finding['items']:
-            if (type(item) is not dict or not isinstance(item.get('description'), str)
-                    or not isinstance(item.get('uuid'), str)
-                    or not re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', item['uuid'], re.I)
-                    or type(item.get('pos')) is not dict or set(item['pos']) != {'x', 'y'}
-                    or not all(type(v) in (float, int) and math.isfinite(v) for v in item['pos'].values())):
-                raise ValueError('Malformed ERC affected item or position.')
+    for sheet in erc['sheets']:
+        for finding in sheet['violations']:
+            if 'excluded' in finding and type(finding['excluded']) is not bool:
+                raise ValueError('Malformed ERC exclusion.')
+            if 'comment' in finding and not isinstance(finding['comment'], str):
+                raise ValueError('Malformed ERC exclusion comment.')
+            for item in finding['items']:
+                if (type(item) is not dict or not isinstance(item.get('description'), str)
+                        or not isinstance(item.get('uuid'), str)
+                        or not re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', item['uuid'], re.I)
+                        or type(item.get('pos')) is not dict or set(item['pos']) != {'x', 'y'}
+                        or not all(type(v) in (float, int) and math.isfinite(v) for v in item['pos'].values())):
+                    raise ValueError('Malformed ERC affected item or position.')
 
 
 def _count(number, noun):
@@ -1331,10 +1332,10 @@ def _native(work, files, before, after, current, *, cli=CLI, installed_profile=F
     original_project = library_sources[2] if library_sources else None
     nested = set()
     if signal_origin is not None:
-        if (not source_only or library_sources is not None or allow_source_erc
+        if (not source_only or library_sources is not None
                 or project_pin_sources is not None or source_artifacts != {}
                 or Path(sheet_name).name != sheet_name or sheet_name in files):
-            raise ValueError('Snapshot signal comparison requires an isolated netlist read.')
+            raise ValueError('Snapshot signal comparison requires an isolated source read.')
         from .signal_links import check_member
         for filename in files:
             if filename != Path(sheet_name).with_suffix('.kicad_pro').name:

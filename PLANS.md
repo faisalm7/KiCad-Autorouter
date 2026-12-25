@@ -16,7 +16,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 6. Verify [the two-hole bridge](evidence/native-stack-bridge-001.json) in the installed four-layer editor. Check hidden layers, approval, cancellation, rollback and Undo/Redo.
 7. Verify [Check parts](evidence/native-parts-consistency-001.json) in the installed chooser. Follow C106.1 to GND and return to the search without changing the project.
 8. Check [saved supply declarations](evidence/native-supply-pages-001.json) in the installed chooser with U31 and U31 pin 2. Preserve all unknowns and hold changed sheets.
-9. Make actual saved hierarchy ERC available alongside the trace. Show inherited errors, warnings, disabled checks and affected sheets. Check one unchanged multi-sheet design, an existing failure, and stale input. No changes to the design.
+9. Verify [Check ERC](evidence/native-hierarchy-erc-001.json) after the U31 lookup and ask about U52. Keep saved results distinct from live editor state.
+10. Investigate an explicit pad choice for one new through via while other pairs remain open. Retain all other airwires and copper. Require the exact selected endpoints, native source and candidate checks, visible limits and full rollback. No implied permission for drilling.
 
 ### Retained editor acceptance checks
 

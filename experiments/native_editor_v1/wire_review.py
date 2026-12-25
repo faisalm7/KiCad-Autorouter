@@ -1357,6 +1357,8 @@ def _saved_question(text):
         if query in ('CHECK PARTS BEFORE ORDERING', 'CHECK ORDER FIELDS', 'COMPARE BOM FIELDS'):
             return 'orders'
         ref = r'([A-Z]{1,6}[0-9]{1,6})'
+        if found := re.fullmatch(rf'(?:CHECK ERC|CHECK ELECTRICAL RULES)(?: (?:ON )?{ref})?', query):
+            return ('erc', found[1])
         terminal = ref + r'(?:[.:]| PIN #?)([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
         if found := re.fullmatch(rf'(?:WHAT POWERS|SHOW POWER INPUTS ON) {ref}',query):
             return ('supply',found[1],None)
@@ -1375,6 +1377,68 @@ def _saved_question(text):
         if found := re.fullmatch(rf'(?:(?:SHOW|PINOUT OF|SHOW PINS ON|WHAT CONNECTS TO) )?{ref}',query):
             return ((found[1],None),)
     raise ValueError('Enter a reference like U2, a pin like U2.3, or ask “Is U2.3 connected to R1.2?”')
+
+
+def _saved_erc(staged, raw, closure, focus, locations):
+    """Read findings, never confer approval. Focus matches the reported item text only."""
+    _, instances, _, root, _ = closure
+    expected = {'/'+'/'.join((root,*i['ids'])):'/'+''.join(n+'/' for n in i['names']) for i in instances}
+    if len(expected) != len(instances):
+        raise ValueError('Duplicate sheet identity. Review the hierarchy in KiCad.')
+    report = check.field.read_sheet_erc(staged,raw,expected)
+    check._complete_erc(report)
+    counts, display = check.describe_erc(report)
+    categories = ('error','warning','exclusion')
+    groups = defaultdict(list)
+    for sheet in report['sheets']:
+        for row in sheet['violations']:
+            if focus and not any(item['description'].startswith('Symbol '+focus+' ') for item in row['items']):
+                continue
+            kind = 'exclusion' if row.get('excluded') else row['severity']
+            groups[categories.index(kind),row['type']].append((sheet['path'],row))
+
+    def text(value):
+        return ''.join(c if c.isprintable() else ascii(c)[1:-1] for c in value)
+
+    def block(title, label, lines):
+        return dict(title=title,note=label,rows=lines,joined=False)
+
+    ignored = report['ignored_checks']
+    total = sum(map(len,groups.values()))
+    if not focus and total != sum(counts.values()):
+        raise ValueError('Electrical finding totals changed. Recheck in KiCad.')
+    hint = (f'{total} findings explicitly naming symbol {focus}. Other affected nets may be missing.'
+            if focus else 'Type “Check ERC U2” to find reports that name a particular symbol.')
+    result = [block('All sheets', str(len(expected))+' checked',[display['summary'],hint])]
+    names = {'pin_to_pin':'Pin compatibility', 'power_pin_not_driven':'Power input without a declared source',
+             'pin_not_driven':'Input without a declared source', 'pin_not_connected':'Unconnected pin',
+             'lib_symbol_issues':'Symbol library', 'footprint_link_issues':'Footprint library',
+             'multiple_net_names':'Conflicting net names'}
+    for (rank, code), rows in sorted(groups.items(),key=lambda x:(x[0][0],-len(x[1]),x[0][1])):
+        paths = sorted(set(path for path,_ in rows))
+        label = text(names.get(code,code.replace('_',' ').capitalize()))
+        title = check._count(len(rows),categories[rank]).capitalize()
+        lines = []
+        if not focus and len(rows)>1:
+            lines.append(check._count(len(paths),'ERC group')+' · one example shown')
+        for path,row in rows if focus else rows[:1]:
+            lines.append('ERC group '+(text(path) if path!='/' else 'root')+' · '+text(row['description']))
+            for item in row['items']:
+                pos = item['pos']
+                # Library findings can be filed on the root even for symbols on a child sheet.
+                named = re.match(r'Symbol ([^ ]+) ',item['description'])
+                page = locations.get((named[1], item['uuid'])) if named else None
+                suffix = ' · symbol on '+text(page) if page else ''
+                lines.append(f"{text(item['description'])} · ({pos['x']}, {pos['y']}) mm{suffix}")
+            if row.get('comment'):
+                lines.append('Comment · '+text(row['comment']))
+        if not focus and len(paths)>1:
+            lines.append('ERC groups · '+', '.join(text(p) if p!='/' else 'root' for p in paths))
+        result.append(block(title+' · '+label, text(code), lines))
+    if ignored:
+        result.append(block('Disabled checks', 'Project settings',
+                            [text(item['description'])+' · '+text(item['key']) for item in ignored]))
+    return result
 
 
 def _saved_power(index, parts, pins, trees, ref, focus=None):
@@ -1570,7 +1634,21 @@ def check_hierarchy(project, result, request, job, cli, *, part=False):
                     or provenance.read_bytes(member,check.OUTPUT_LIMIT) != content):
                 raise ValueError('A sheet changed or opened. Close the project and reopen the map.')
 
-    def read(staged, report):
+    electrical = part and question[0] == 'erc'
+
+    def read(staged, report, read_erc=None):
+        if electrical:
+            try:
+                linked = sl._index(staged, report, closure)
+            except (KeyError, TypeError, IndexError, ValueError, AttributeError):
+                # A multi-unit or unassigned symbol can prevent component linking.
+                # Still require the same native export identity for a report-only view.
+                sl._export_sheets(staged, report, closure[1])
+                locations = {}
+            else:
+                locations = {(r,c['path'].rsplit('/',1)[1]):c['sheet']
+                             for r,c in linked['components'].items() if r not in linked['unresolved']}
+            return _saved_erc(staged,read_erc(),closure,question[1],locations)
         parts, functions = {}, {}
         if part and question == 'orders':
             records = {}
@@ -1596,14 +1674,17 @@ def check_hierarchy(project, result, request, job, cli, *, part=False):
     current()
     checked = check._native(job/('component' if part else 'sensing'), {k:v for k,v in members.items() if k != sheet.name},
                             raw, None, current, cli=cli, installed_profile=True, sheet_name=sheet.name,
-                            read_source_netlist=read, source_artifacts={}, signal_origin=sheet.parent)
+                            read_source_netlist=read, source_artifacts={}, signal_origin=sheet.parent,
+                            allow_source_erc=electrical)
     if check.tool_identity(cli) != tools:
         raise ValueError('The KiCad checker changed. Reopen Copperpath.')
     current()
     groups = checked['source']['observation']
     if part:
         result.update(groups=groups, lookup=fingerprint, question=request['question'])
-        if question == 'orders':
+        if electrical:
+            result['erc_review'] = True
+        elif question == 'orders':
             result['order_review'] = True
         elif question[0] == 'supply':
             result['supply_review'] = True

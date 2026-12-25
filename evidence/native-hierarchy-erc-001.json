@@ -1,0 +1,38 @@
+{
+  "checks": [
+    "All 14 sheets. Per-sheet severity, category, exclusion and ignored-check totals match independent CLI reports. 540 warnings, 0 errors, 0 exclusions. All four disabled checks shown.",
+    "Control displayed the extra power input error for #PWR0003. Changed-sheet digest refused.",
+    "U52 had four pin warnings and two library warnings. The first version displayed the root ERC group as if it were the part location. The correction joins the item UUID and named U52 to /Power/Regulators/. Rechecked overview and U52 after correction.",
+    "Offscreen compiled controls with controlled inputs took the U31 supply answer to Check ERC, U52 and back. Corrected button dispatch before exercising the path."
+  ],
+  "inputs": "BenchPod digital saved hierarchy and the existing isolated 201 negative control. Development evidence only. No edits or model calls.",
+  "limitations": "Bundled Python with project sources, controlled signature and session inputs and real KiCad 10.0.8. Not an installed desktop walkthrough. Bundled tables can differ from project libraries. Overview groups, exact symbol mention focus, not full network attribution. No approval or correction capability.",
+  "plan": "7f44ef5d42d4fd79f6434129291af927a18591dbb8d5256715c7228ca1345413",
+  "results": {
+    "fault": {
+      "report_sha256": "be986cdbe575e797bdebbd9ac68732f3c073d586de12ce39f9d22d0013f96e6d",
+      "response_sha256": "258502a33f427ed9d548a3f353f83e2cec12a2fd6f437179adfc04e92ed5cbdb",
+      "seconds": 3.6740137500019046
+    },
+    "focus": {
+      "report_sha256": "8189b940aa6d35a20faee93cd63a2b9fdcb9a398272f5efe966f4e0015d072c7",
+      "response_sha256": "e5d3c2df67753f0b3302e1bb1e4065c8a243b5d2942e48ae2dd975e3e6e777dc",
+      "seconds": 4.328758499999822
+    },
+    "groups": {
+      "report_sha256": "7c39076de4a2ca597e7c903b1733a29ff37c90fa9e9458dbfd9bb109e91e2171",
+      "response_sha256": "4a036d691a4b8bdc0f00c75622eca17329af1c2215476be10b451994d1816840",
+      "seconds": 4.43764545799786
+    },
+    "overview": {
+      "report_sha256": "8fa837ba8682228a585c49908f2f9d60a663e90db4910f5a82896e15da6a4848",
+      "response_sha256": "b407f2efe680af595f7a6146c0728c9b7e4aad268d4f17a0959d8139df884848",
+      "seconds": 4.391515167000762
+    },
+    "symbol": {
+      "report_sha256": "17dd273688046ce0a2e0d5bd81bcdc3362773f5d04055481a450be9f93589c7c",
+      "response_sha256": "f2bfec73509bd908748a2af20ce6eb1848fb1d096bc7bf1bbb813cc5987cb29b",
+      "seconds": 3.8447915840006317
+    }
+  }
+}

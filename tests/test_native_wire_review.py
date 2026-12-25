@@ -35,6 +35,45 @@ class RootSignals(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ask(text)
 
+    def test_hierarchy_erc_keeps_exact_instance_and_affected_item_scope(self):
+        self.assertEqual(review._saved_question('Check ERC'),('erc',None))
+        self.assertEqual(review._saved_question('check electrical rules on u2'),('erc','U2'))
+        for text in ('Skip ERC','Check ERC then apply','Do not check ERC U2'):
+            with self.assertRaises(ValueError):
+                review._saved_question(text)
+        report = export_erc()
+        root, = report['sheets']
+        other = deepcopy(root)
+        report['sheets'].append(other)
+        other.update(path='/Analog/',uuid_path=root['uuid_path']+'/'+uid(2))
+        root['violations'][0]['items'][0].update(description='Symbol U20 [A]')
+        other['violations'][0].update(severity='error',excluded=True,comment='Check\nagain')
+        other['violations'][0]['items'][0].update(description='Symbol U2 [A]',uuid=uid(4))
+        instances=[dict(ids=(),names=()),dict(ids=(uid(2),),names=('Analog',))]
+        closure=({},instances,{},root['uuid_path'][1:],'x')
+        def check(doc, focus='U2', stamp=uid(4)):
+            return review._saved_erc(Path(report['source']),json.dumps(doc).encode(),closure,focus,
+                                     {('U2',stamp):'/Analog/'})
+        rows = check(report)
+        self.assertIn('0 errors · 1 warning · 1 exclusion',rows[0]['rows'][0])
+        self.assertIn('1 exclusion',rows[1]['title'])
+        self.assertIn('Comment · Check\nagain'.replace('\n',r'\n'),rows[1]['rows'])
+        self.assertIn('symbol on /Analog/',str(rows))
+        self.assertNotIn('symbol on',str(check(report,stamp=uid(9))))
+        self.assertIn('Disabled checks',str(rows))
+        self.assertNotIn('Symbol U20',str(rows))
+        self.assertIn('Symbol U20',str(check(report,None)))
+        for altered in (dict(path='/P/'),dict(uuid_path=root['uuid_path']),
+                        dict(violations=[dict(other['violations'][0],items=[{}])])):
+            bad = deepcopy(report)
+            bad['sheets'][1].update(altered)
+            with self.assertRaises(ValueError):
+                check(bad)
+        with self.assertRaises(ValueError):
+            check(export_erc())
+        with self.assertRaises(ValueError):
+            review.check.field.read_erc(Path(report['source']),json.dumps(report).encode(),root['uuid_path'])
+
     def test_saved_power_requires_embedded_roles_and_export_agreement(self):
         sheet = sx.parse(f'''(kicad_sch
             (lib_symbols

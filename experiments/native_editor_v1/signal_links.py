@@ -451,10 +451,8 @@ def parts_review(index, records):
     return issues
 
 
-def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contacts=None, export_pins=None,
-           export_stamps=None, export_parts=None, order_records=None, role_sources=None):
-    """Follow one-unit symbols by sheet instance and UUID, never by label alone."""
-    trees, instances, paths, root_id, project = closure
+def _export_sheets(staged, raw, instances):
+    """Check the staged root and the complete census before reading any design findings."""
     doc = sx.parse(raw.decode())
     design = sx.one(doc, 'design')
     if (doc[:1] != ['export'] or single(doc, 'version') != 'E' or single(design, 'source') != str(staged)
@@ -469,6 +467,14 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
     if (len(observed) != len(by_id) or len(by_id) != len(instances)
             or sorted(observed) != sorted((k, v[0]) for k, v in by_id.items())):
         raise ValueError(UNAVAILABLE)
+    return doc, by_id
+
+
+def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contacts=None, export_pins=None,
+           export_stamps=None, export_parts=None, order_records=None, role_sources=None):
+    """Follow one-unit symbols by sheet instance and UUID, never by label alone."""
+    trees, instances, paths, root_id, project = closure
+    doc, by_id = _export_sheets(staged, raw, instances)
     definitions = {}
     for filename, tree in trees.items():
         for symbol in sx.children(tree, 'symbol'):

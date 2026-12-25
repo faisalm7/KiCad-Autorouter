@@ -189,26 +189,36 @@ def native_observation(sheet, source_path, netlist, erc):
 
 def read_erc(source, erc, sheet_path):
     """Read the complete pinned native report for one known root sheet."""
+    return read_sheet_erc(source, erc, {sheet_path: None})
+
+
+def read_sheet_erc(source, erc, expected):
+    """One report per captured instance. Names are required on a hierarchy."""
     report = json.loads(schematic_classes._raw(erc, "native ERC"), object_pairs_hook=provenance._strict_object)
     if (type(report) is not dict or report.get("$schema") != "https://schemas.kicad.org/erc.v1.json"
             or report.get("kicad_version") != "10.0.8" or report.get("source") != source.name
             or report.get("coordinate_units") != "mm" or not isinstance(report.get("date"), str)
             or report.get("included_severities") != ["error", "warning", "exclusion"]
             or type(report.get("ignored_checks")) is not list or type(report.get("sheets")) is not list
-            or len(report["sheets"]) != 1):
+            or not expected or len(report["sheets"]) != len(expected)):
         raise ValueError("Missing or unexpected complete KiCad 10.0.8 electrical-rule report.")
-    root = report["sheets"][0]
-    if (type(root) is not dict or root.get("uuid_path") != sheet_path
-            or type(root.get("violations")) is not list or not isinstance(root.get("path"), str)):
-        raise ValueError("Electrical-rule report identifies a different or incomplete sheet.")
-    for finding in root["violations"]:
-        if (type(finding) is not dict or not isinstance(finding.get("type"), str)
-                or not isinstance(finding.get("description"), str) or type(finding.get("items")) is not list
-                or finding.get("severity") not in ("error", "warning", "exclusion")):
-            raise ValueError("Incomplete electrical-rule finding.")
+    remaining = dict(expected)
+    for root in report["sheets"]:
+        if (type(root) is not dict or not isinstance(root.get("uuid_path"), str) or root["uuid_path"] not in remaining
+                or type(root.get("violations")) is not list or not isinstance(root.get("path"), str)):
+            raise ValueError("Electrical-rule report identifies a different or incomplete sheet.")
+        name = remaining.pop(root["uuid_path"])
+        if name is not None and name != root["path"]:
+            raise ValueError("Electrical-rule report names a different sheet.")
+        for finding in root["violations"]:
+            if (type(finding) is not dict or not isinstance(finding.get("type"), str)
+                    or not isinstance(finding.get("description"), str) or type(finding.get("items")) is not list
+                    or finding.get("severity") not in ("error", "warning", "exclusion")):
+                raise ValueError("Incomplete electrical-rule finding.")
     # Two independent exports can visit findings in a different order. Keep every
     # item, location, exclusion, project-ignored check and repeated finding.
     del report["date"]
-    root["violations"].sort(key=lambda row: json.dumps(row, sort_keys=True))
+    for root in report["sheets"]:
+        root["violations"].sort(key=lambda row: json.dumps(row, sort_keys=True))
     report["ignored_checks"].sort(key=lambda row: json.dumps(row, sort_keys=True))
     return report
