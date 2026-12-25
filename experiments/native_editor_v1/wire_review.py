@@ -168,6 +168,43 @@ def _wired_points(tree, label, role):
     return starts, seen
 
 
+def _drawing_instance(item, project, path):
+    """Resolve a saved occurrence by full KiCad UUID path, for display only."""
+    from autorouter import schematic_hierarchy as hierarchy
+    group = sx.one(item, 'instances', [])
+    blocks = sx.children(group, 'project')
+    if len(group) != len(blocks)+1 or not 1 <= len(blocks) <= 16:
+        raise ValueError('Check the saved project instances.')
+    # GetRef and GetUnitSelection both index on the path, not the project
+    # tag. A separate drawing opened alone can have an unrelated root entry.
+    # Validate each block with the original parser. Do not merge references.
+    seen, tags, matches = set(), set(), []
+    root = path.split('/')[1]
+    for block in blocks:
+        tag = fields._atom(block[1], 'project')
+        if tag.casefold() in tags:
+            raise ValueError('Ambiguous project instances.')
+        tags.add(tag.casefold())
+        locations = hierarchy._instance_paths(['symbol', ['instances', block]], tag, ('reference', 'unit'))
+        for address in locations:
+            levels = address.split('/')
+            if levels[0] or len(levels) < 2 or address.lower() in seen:
+                raise ValueError('Ambiguous sheet path.')
+            for level in levels[1:]:
+                if fields._uuid(level).lower() != level or not int(level.replace('-', ''), 16):
+                    raise ValueError('Check the saved sheet path.')
+            seen.add(address)
+            if levels[1] != root and tag.casefold() == project.casefold():
+                raise ValueError('Active project points at a different root.')
+            if levels[1] == root and (tag not in (project, '') or (not tag and len(locations) != 1)):
+                raise ValueError('Check the active sheet instance.')
+        if path in locations:
+            matches.append((locations[path], not tag))
+    if len(matches) != 1:
+        raise ValueError('Check the active sheet instance.')
+    return matches[0]
+
+
 def _symbol_contacts(item, lib, points, project, path):
     """Resolve only explicit unit, pin, default style and instance identities."""
     from autorouter import schematic_hierarchy as hierarchy
@@ -179,15 +216,7 @@ def _symbol_contacts(item, lib, points, project, path):
         raise ValueError('Check alternate symbol orientation or body.')
     props = fields._properties(item)
     unit = fields._single(item, 'unit')
-    # KiCad 10.0.8 SCH_SYMBOL::GetRef indexes by the full UUID path.
-    # Display a blank project tag only for one unambiguous path. Never
-    # substitute the field alone or use this drawing evidence for an edit.
-    instance, = sx.children(sx.one(item, 'instances'), 'project')
-    unnamed = fields._atom(instance[1], 'project') == ''
-    locations = hierarchy._instance_paths(item, '' if unnamed else project, ('reference', 'unit'))
-    if unnamed and len(locations) != 1:
-        raise ValueError('Ambiguous unnamed project instance.')
-    placement = locations[path]
+    placement, unnamed = _drawing_instance(item, project, path)
     ref = hierarchy._ref(props['Reference'])
     if placement != dict(reference=ref, unit=unit):
         raise ValueError('Check the symbol instance.')
@@ -196,10 +225,14 @@ def _symbol_contacts(item, lib, points, project, path):
     pins = sx.children(item, 'pin')
     # The saved symbol can carry all pin IDs of a multi-unit part.
     # Geometry below comes exclusively from the unit drawn at this location.
-    if (len(pins) != len(symbol['pins']) or any(sx.one(p,'alternate') for p in pins)
+    if (len(pins) != len(symbol['pins'])
             or {fields._atom(p[1],'pin') for p in pins} != symbol['pins']
             or len({fields._uuid(fields._single(p,'uuid')).lower() for p in pins}) != len(pins)):
         raise ValueError('Check the symbol pins.')
+    alternates = {fields._atom(p[1], 'pin'): fields._single(p, 'alternate') for p in pins
+                  if sx.one(p, 'alternate') is not None}
+    if not alternates.keys() <= numbers:
+        raise ValueError('Alternate outside the selected unit.')
     x, y = _position(item)
     angle, = sx.one(item,'at')[3:]
     turns = ('0', '90', '180', '270').index(angle)
@@ -224,13 +257,27 @@ def _symbol_contacts(item, lib, points, project, path):
                     dy = -dy
                 else:
                     dx = -dx
+            if number in alternates:
+                # SCH_PIN::GetType changes with the active alternate. The
+                # contact and physical pin number remain those of the pin.
+                name = alternates[number]
+                alt, = [v for v in sx.children(pin, 'alternate')
+                        if fields._atom(v[1], 'alternate') == name]
+                if (not name or len(alt) != 4 or alt[2] not in {
+                        'input', 'output', 'bidirectional', 'tri_state', 'passive', 'free',
+                        'unspecified', 'power_in', 'power_out', 'open_collector', 'open_emitter', 'no_connect'}):
+                    raise ValueError('Unknown pin alternate.')
+                kind = alt[2]
+            else:
+                name = fields._atom(sx.one(pin, 'name')[1], 'pin name')
+                kind = pin[1]
             if (x+dx, y-dy) not in points:
                 continue
-            name = fields._atom(sx.one(pin, 'name')[1], 'pin name')
-            kind = pin[1]
             if not name.isprintable() or len(name)>64 or not re.fullmatch('[a-z_]{1,24}',kind):
                 raise ValueError('Check pin name and type.')
             suffix = '' if name in ('~', number) else ' · ' + name
+            if number in alternates:
+                suffix = ' · alternate ' + name
             caution = ' · sheet path matched, project name blank' if unnamed else ''
             hits.append(f'{ref}.{number}{suffix} · {kind.replace("_"," ")} · {value}{caution}')
     if found != numbers:

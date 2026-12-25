@@ -1,0 +1,88 @@
+{
+  "finding": "82 symbols in one child had multiple project records. One 699-pin symbol in another had four selected CAN alternates. Resolve only unambiguous full UUID paths and validate alternate definitions. No authorization for edits.",
+  "limits": "Only one design. Two paths have other page symbols outside parser scope despite matching all stock terminals. Matching endpoints does not prove signal direction, electrical compatibility, ERC status or whole-sheet support. No installed walkthrough, cloud model or operator measurements.",
+  "measured": {
+    "after": {
+      "held_symbols_visible_on": [
+        "CARRIER_PWR_ON",
+        "~{PEWAKE} / ~{PEX_WAKE} / ~{RESET}"
+      ],
+      "median_s": 0.1689266250032233,
+      "paths_with_all_contacts": 25,
+      "seconds": 4.626031083003909,
+      "source": "6fc17c2566f5bc60080befd3162d068c71496ae1a8405ad3eca51d789d58bd6a",
+      "terminals": 95
+    },
+    "before": {
+      "held_symbols_visible_on": [
+        "CARRIER_PWR_ON",
+        "FAN_PWM",
+        "FAN_TACH",
+        "FMC_PG_C2M",
+        "FMC_PG_M2C",
+        "FMC_PRESENT",
+        "FMC_PRSNT_M2C_L",
+        "GPIO_EXP_IRQ",
+        "MOD_ABS",
+        "SFP_LEDG",
+        "SFP_LEDY",
+        "USBC1_5V_PEN",
+        "USBC1_CTL0",
+        "USBC1_CTL1",
+        "USBC1_FLG",
+        "USBC1_FLIP",
+        "USBC2_ID",
+        "USBC2_PEN",
+        "USBC2_VBUS_DET",
+        "USBC_HPD",
+        "USBPD2_HV",
+        "~{PDC_I2C1_IRQ}",
+        "~{PEWAKE} / ~{PEX_WAKE} / ~{RESET}",
+        "~{USBC2_INT}"
+      ],
+      "median_s": 0.17133137500059092,
+      "paths_with_all_contacts": 15,
+      "seconds": 4.613874582995777,
+      "source": "39640ec93ac94287c7d0aa1a12c00e93d3c530a224dc789a5a3f860d26fe418c",
+      "terminals": 82
+    }
+  },
+  "missing_before": {
+    "FAN_PWM": [
+      "J1.K62"
+    ],
+    "FAN_TACH": [
+      "J1.E54"
+    ],
+    "USBC1_5V_PEN": [
+      "U30.49"
+    ],
+    "USBC1_CTL0": [
+      "U30.17"
+    ],
+    "USBC1_CTL1": [
+      "U30.18"
+    ],
+    "USBC1_FLIP": [
+      "U30.16"
+    ],
+    "USBC_HPD": [
+      "R106.1"
+    ],
+    "USBPD2_HV": [
+      "C143.1",
+      "C146.1",
+      "U30.11"
+    ],
+    "~{PDC_I2C1_IRQ}": [
+      "R110.1"
+    ],
+    "~{PEWAKE} / ~{PEX_WAKE} / ~{RESET}": [
+      "Q3.1",
+      "R286.2"
+    ]
+  },
+  "netlist": "9a87a1ca5d4b0ed2ac2f0d63032d2aa7a3171c4a918e185ca0be5c32c323b6bb",
+  "standard": "Saved map requests via the chooser worker under bundled Python with controlled startup verification. Timings exclude startup, comparison and operator time. Reused native 10.0.8 full netlist with all 16 project member hashes checked. Each unique reference + pin must be on one matching named net per path, with correct KiCad type and component value.",
+  "task": "All other joined groups on the exposed Apache-2.0 Antmicro Jetson AGX Thor demo. Excluded only the two previously checked paths VIN_PWR_ON and VDDIN_PWR_BAD. First census of these 25 paths, then the same development sample after correction."
+}

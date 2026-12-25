@@ -1,5 +1,7 @@
 # Current state
 
+[Saved child contacts](evidence/native-sheet-census-001.json) matched all 95 stock terminals on the other 25 drawn paths in the Jetson example. Before correction 13 contacts on ten paths were missing. Two pages still report skipped symbols. Analysis only.
+
 [First-layout lettering](evidence/native-first-legend-001.json) cleared three initial print warnings before routing, including the two left by the earlier adjustment. Unchanged package poses and copper. Eight gaps closed and output matched. Two PCB and four ERC checks disabled. Installed preview and Undo pending.
 
 [First layout with a keepout](evidence/native-keepout-placement-001.json) placed eight parts and closed eight gaps on a tapered board. R3 and R4 shifted from the unrestricted exercise. All connector anchors and the full exclusion survived. Printed J3 and J4 still need review. PCB module built, native interactions pending.

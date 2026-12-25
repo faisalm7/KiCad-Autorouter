@@ -123,6 +123,30 @@ class RootSignals(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     review.saved_port_map(pro, token())
 
+    def test_other_project_is_distinct_from_the_active_hierarchy(self):
+        def contacts(data):
+            return ' '.join(review._child_contacts(data, 'Panel', f'/{uid(1)}/{uid(12)}', 'ENABLE', 'output'))
+        raw = self.child(2)
+        other = f'(project "Standalone" (path "/{uid(91)}"(reference "R?")(unit 2)))'.encode()
+        for name in (b'"Panel"', b'""'):
+            with_other = raw.replace(b'(project "Panel"', other+b'(project '+name)
+            self.assertIn('R2.1', contacts(with_other))
+            for substitute in (uid(1), uid(1)+'/'+uid(12), 'bad'):
+                self.assertNotIn('R2.1', contacts(with_other.replace(uid(91).encode(), substitute.encode())))
+            self.assertNotIn('R2.1', contacts(with_other.replace(b'Standalone', b'Panel')))
+            self.assertNotIn('R2.1', contacts(with_other.replace(uid(12).encode(), uid(13).encode())))
+
+    def test_selected_alternate_uses_exact_library_name_and_electrical_type(self):
+        def contacts(data):
+            return ' '.join(review._child_contacts(data, 'Panel', f'/{uid(1)}/{uid(12)}', 'ENABLE', 'output'))
+        alt = b'(alternate "SYNC" input line)'
+        raw = self.child(2).replace(b'(number "1")', b'(number "1")'+alt)
+        self.assertIn('R2.1 · passive', contacts(raw))
+        chosen = raw.replace(b'(pin "1"', b'(pin "1"(alternate "SYNC")')
+        self.assertIn('R2.1 · alternate SYNC · input', contacts(chosen))
+        for invalid in (b'', alt+alt, alt.replace(b'SYNC',b'sync'), alt.replace(b'input',b'guess')):
+            self.assertNotIn('R2.1', contacts(chosen.replace(alt, invalid)))
+
     def test_unmatched_contacts_and_ambiguous_identities(self):
         raw = self.child(2)
         def contacts(data):
