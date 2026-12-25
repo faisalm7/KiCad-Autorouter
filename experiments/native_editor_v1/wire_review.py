@@ -677,6 +677,53 @@ def _page_symbols(tree, project, path, *, flat_sheet=False):
     return parts, markers, held
 
 
+def _flat_contacts(graph, positions, junctions, names, pins, flags):
+    """Split the in-memory drawing at explicit taps, never infer a join at a crossing."""
+    from bisect import bisect_right
+    ordered = sorted(positions)
+    by_row = sorted((y, x) for x, y in positions)
+    splits, interior = [], set()
+    for start, ends in graph.items():
+        for end in ends:
+            if start >= end:
+                continue
+            if start[0] == end[0]:
+                axis, first, last, horizontal = ordered, start, end, False
+            elif start[1] == end[1]:
+                axis, first, last, horizontal = by_row, start[::-1], end[::-1], True
+            else:
+                raise ValueError('Check diagonal wiring in KiCad.')
+            index = bisect_right(axis, first)
+            points = [start]
+            while axis[index] != last:
+                pos = axis[index][::-1] if horizontal else axis[index]
+                index += 1
+                neighbors = graph.get(pos, ())
+                # The junction dot must belong to a perpendicular branch.
+                # Allow a literal label alone on a single span. No guesses
+                # about overlapping lines, power symbols or pins on a wire.
+                tap = (pos in junctions and neighbors and
+                       all((peer[1] != pos[1] if horizontal else peer[0] != pos[0])
+                           for peer in neighbors))
+                label = (not neighbors and pos in names and
+                         all(kind in ('Label', 'Global') for kind, _ in names[pos]))
+                if (pos in interior or pos in pins or pos in flags or
+                        not (tap or label)):
+                    raise ValueError('Check a crossing or unsplit contact at '
+                                     f'{_mm(pos[0])}, {_mm(pos[1])} mm in KiCad.')
+                interior.add(pos)
+                points.append(pos)
+            if len(points) > 1:
+                splits.append(points + [end])
+    for points in splits:
+        graph[points[0]].remove(points[-1])
+        graph[points[-1]].remove(points[0])
+        for a, b in zip(points, points[1:]):
+            graph[a].add(b)
+            graph[b].add(a)
+    return ordered
+
+
 def _flat_signals(root, raw, project, path, identify, drawing=None):
     """Map only explicit drawing contacts. No library, simulation or board lookup."""
     if (len(sx.children(root, 'wire')) > 2048 or len(sx.children(root, 'symbol')) > 256
@@ -722,21 +769,7 @@ def _flat_signals(root, raw, project, path, identify, drawing=None):
     positions = set(graph) | set(names) | flags | set(pins)
     if not junctions <= set(graph) or len(positions) > 4096:
         raise ValueError('Check junctions and drawing size in KiCad.')
-    # Wires must split at contacts. Do not decide a T-junction, overlap or
-    # crossing from proximity. Bare crossings without endpoints stay separate.
-    from bisect import bisect_right
-    ordered = sorted(positions)
-    by_row = sorted((y,x) for x,y in positions)
-    for a, b in (indicator.wire_points(w) for w in sx.children(root, 'wire')):
-        if a[0] == b[0]:
-            axis = ordered
-        elif a[1] == b[1]:
-            axis, a, b = by_row, a[::-1], b[::-1]
-        else:
-            raise ValueError('Check diagonal wiring in KiCad.')
-        first, last = sorted((a, b))
-        if axis[bisect_right(axis, first)] != last:
-            raise ValueError('Check a contact inside an unsplit wire in KiCad.')
+    ordered = _flat_contacts(graph, positions, junctions, names, pins, flags)
     visited, groups, marked = set(), defaultdict(list), set()
     for seed in ordered:
         if seed in visited:

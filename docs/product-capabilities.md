@@ -2,6 +2,8 @@
 
 ## Compare schematic pins with saved pads
 
+[Explicit junctions and labels along continuous wires](../evidence/native-wire-contacts-001.json) are included. A crossing label or ambiguous branch stops the trace and shows the position.
+
 In **Map sheet signals**, search for a part, pin or signal. A matching saved board adds a [numbered-pad comparison](../evidence/native-map-pad-links-001.json). For example, a swapped data pin shows both assigned signals and which groups now split or join. Reopen after saving. Check actual copper with KiCad. Verified in the worker and rendered search control only.
 
 ## Check a peripheral before connecting it · saved-map worker and offscreen view

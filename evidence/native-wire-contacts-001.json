@@ -1,0 +1,53 @@
+{
+  "after": "Each pin partition and literal signal name matched preserved KiCad 10.0.8 exports, including 12 individual open pins on the IMU. Times exclude loading the app and user decisions.",
+  "before": "Both drawings refused for unsplit contacts. Eight interior junctions on the IMU. One interior signal label on the temperature sensor.",
+  "limits": "No authorization to connect +5VL to +5V or declare external power. Missing named project link withholds temperature sensor pad comparison. Physical connectivity, intent and live edits unchecked.",
+  "measurements": [
+    {
+      "board": "Saved PCB differs \u00b7 PCB +5V joins distinct schematic nets \u00b7 C1.1 (Power +5V) and J1.1 (Power +5VL).",
+      "disabled": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "findings": [
+        "power_pin_not_driven",
+        "power_pin_not_driven",
+        "power_pin_not_driven",
+        "unconnected_wire_endpoint"
+      ],
+      "groups": 26,
+      "map_seconds": 0.0279,
+      "netlist": "e29f881bbb7496a2bb71c5e42417d60d707d9f1852d25d9b75782de15a295540",
+      "pins": 63,
+      "sheet": "FIRST.kicad_sch",
+      "snapshot": "4119c12e2e4ac38951662a526b32f54fa30983869d12ab4eba1e6717c5120546"
+    },
+    {
+      "board": "PCB not compared. J1 has no named project link. Verify the sheet belongs to this project in KiCad.",
+      "disabled": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "findings": [
+        "power_pin_not_driven",
+        "power_pin_not_driven"
+      ],
+      "groups": 3,
+      "map_seconds": 0.0079,
+      "netlist": "d36e87ddbd95224f103c6b1c48fe44cfb4bc6043869f94b880d35c8fc30c8ec8",
+      "pins": 10,
+      "sheet": "D18BS20.kicad_sch",
+      "snapshot": "e9f585ea0d28dfc2bc6bd190409f2af210f120e82a3d75e9ee4b310763704d96"
+    }
+  ],
+  "scope": "Read-only saved signal map, development worker in the application Python. No new installation, model use, edit or fresh CAD run.",
+  "sources": [
+    "native-sheet-diagnosis-001",
+    "native-connector-wiring-001"
+  ],
+  "verification": "85 focused tests, including two taps, unlabeled crossings, missing junction, overlapping segments, label on crossing and pin on span. Corrected J4 versus J3 in the new moved-pin test after reading the fixture."
+}

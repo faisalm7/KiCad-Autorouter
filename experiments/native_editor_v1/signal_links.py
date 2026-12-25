@@ -1202,7 +1202,10 @@ def saved_drawing_pads(raw, root, groups, project, labels):
         if ref not in required:
             continue
         instances, unnamed = hierarchy._read_symbol_paths(item, project, path)
-        if (unnamed or instances[path]['reference'] != ref or ref in symbols or sx.one(item,'lib_name')
+        if unnamed:
+            return (f'PCB not compared. {ref} has no named project link. '
+                    'Verify the sheet belongs to this project in KiCad.'), {}
+        if (instances[path]['reference'] != ref or ref in symbols or sx.one(item,'lib_name')
                 or sx.one(item,'unit') != ['unit','1'] or sx.one(item,'variant')):
             raise ValueError(UNAVAILABLE)
         symbols[ref] = (item, props)

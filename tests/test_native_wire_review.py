@@ -139,6 +139,27 @@ class RootSignals(unittest.TestCase):
             p.with_suffix('.kicad_sch').write_text(self.flat().replace('SIG','CLK'))
             self.assertNotEqual(review.saved_port_map(p)['snapshot'], answer['snapshot'])
 
+    def test_continuous_wire_accepts_label_or_marked_perpendicular_tap_only(self):
+        base = self.flat()
+        def add(extra, source=base):
+            return review.root_ports((source[:-1]+extra+')').encode(),'Test')
+        label = base.replace('(label "SIG"(at 0 1', '(label "SIG"(at 1 1')
+        self.assertEqual(add('', label)['groups'],add('')['groups'])
+        at = f'(junction(at 1 1)(uuid "{uid(31)}"))'
+        tap = f'(wire(pts(xy 1 1)(xy 1 4))(uuid "{uid(32)}"))'
+        second = f'(junction(at 3 1)(uuid "{uid(33)}"))(wire(pts(xy 3 1)(xy 3 4))(uuid "{uid(34)}"))'
+        moved = base.replace('(at 2 4 0)', '(at 1 4 0)')
+        result = add(at+tap+second, moved)
+        self.assertEqual([line.split()[0] for line in result['groups'][0]['rows']],['J1.1','J2.1','J4.1'])
+        for extra,source in [
+                (tap,moved),
+                (at+tap.replace('1 4','3 1')+second,moved),
+                ('',label.replace('SIG"(at 1 1','SIG"(at 2 1')),
+                ('',label.replace('(at 2 4 0)','(at 1 1 0)')),
+                (at+tap+f'(wire(pts(xy 1 1)(xy 0 1))(uuid "{uid(98)}"))',moved)]:
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError,'crossing or unsplit'):
+                add(extra,source)
+
     def test_flat_refuses_unresolved_or_ambiguous_links(self):
         for before, after in [('(xy 4 1)','(xy 2 1)'), ('(xy 2 4)','(xy 2 1)'),
                               ('(label', '(no_connect)(label'), ('(wire', '(bus'),

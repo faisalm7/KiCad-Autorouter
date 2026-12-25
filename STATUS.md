@@ -1,5 +1,7 @@
 # Current state
 
+[Continuous wire contacts](evidence/native-wire-contacts-001.json) now trace both earlier refusals. All 73 pins agree with the stored exports. Search J1.1 on the IMU for the +5VL and +5V conflict. The temperature sensor shows SIG with no pad claim for its unnamed project instance. All electrical findings remain. Worker only.
+
 [Saved drawing and PCB comparison](evidence/native-map-pad-links-001.json) found 49 matching pins across 15 groups. Controlled variants exposed an incorrect join and split, renamed net, missing pad and broken symbol link. Worker and offscreen native view checked. Installed review pending.
 
 [SparkFun saved bus review](evidence/native-sensor-buses-001.json) matched all 49 pins and 15 groups to the stock export. It exposed a four-pin versus six-position J3 marking discrepancy, two separate sensor wires and conditional resistor paths. The compiled Cocoa search was rendered offscreen. Original routing holds remain.
