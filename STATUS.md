@@ -1,5 +1,7 @@
 # Current state
 
+[Monitor addresses](evidence/native-sense-bus-001.json) verified 0x40, 0x44 and 0x41 directly against the same board pins. Inspect without a test current, then revise if needed. Worker and controlled Cocoa.
+
 [BenchPod digital](evidence/native-benchpod-001.json) exposed three IC symbol/value differences and two shunt fields suggesting different parts. Reviewed test currents in both directions. All 36 target pad assignments agreed independently. Worker and controlled offscreen chooser verified. Installation remains pending.
 
 [One through via across four layers](evidence/native-four-layer-via-001.json) closed the gap without touching six tracks or two existing holes. A conflicting midpoint failed KiCad checks. Separate file readback and both builds passed. Installed review and Undo are pending.

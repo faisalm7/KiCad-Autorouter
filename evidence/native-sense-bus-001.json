@@ -1,0 +1,28 @@
+{
+  "controls": "All 16 direct address combinations with misleading names. Unknown, shorted, separate bus and shared address controls. Blank now explicitly means inspect only. Updated former blank-input negative control to test malformed whitespace separately.",
+  "interface": "Native exporter, application code and bundled Python with controlled state and startup. Compiled chooser, controlled offscreen trace, cancel, revise, failed input, retained draft and return. Installed interaction pending.",
+  "map": "5dec63552918948a69bdcadeddbf65818ba440b5c8b8da69cc001857e5698c48",
+  "pad_proof": "6094e49d4e6b7c78ed10e34a6ebfb2c755a5cb7de70b9210de2723ee5de817a0",
+  "plan": "958af9426b77c74e2b0fa238b3900651a5e2d614849df9590b32ba2b8ccb5739",
+  "readings": [
+    {
+      "part": "U29",
+      "straps": "I\u00b2C 0x40   \u00b7   A1 \u2192 GND    A0 \u2192 GND"
+    },
+    {
+      "part": "U33",
+      "straps": "I\u00b2C 0x44   \u00b7   A1 \u2192 VS    A0 \u2192 GND"
+    },
+    {
+      "part": "U35",
+      "straps": "I\u00b2C 0x41   \u00b7   A1 \u2192 GND    A0 \u2192 VS"
+    }
+  ],
+  "scope": "Saved hierarchy. Recognized INA226 and INA238 monitors. No hardware or complete bus claims. Same exposed BenchPod revision as native-benchpod-001. Local calculation only.",
+  "timing": {
+    "estimate_s": 1.375283582994598,
+    "model_calls": 0,
+    "wiring_s": 1.6871100830030628
+  },
+  "verified": "Direct A1 and A0 bindings to the supply, ground, data or clock pins on that IC. Same data and clock nets. Checked each of three addresses against independent stock board readback. No duplicate among those three. Other devices not assessed."
+}

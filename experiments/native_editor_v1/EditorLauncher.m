@@ -427,7 +427,8 @@ static BOOL IsRegularDesignFile(NSURL *url)
     NSAlert *wait = [NSAlert new];
     wait.messageText = sensing ? @"Checking sense pins and shunt values" :
         load ? @"Rechecking the path and limits" : @"Tracing sheet signals";
-    wait.informativeText = trace ? @"Following wires in the linked child sheets on this Mac. No changes will be made." :
+    wait.informativeText = sensing ? @"Reading the saved hierarchy locally. No changes will be made." :
+        trace ? @"Following wires in the linked child sheets on this Mac. No changes will be made." :
         @"Reading the saved drawing locally. Larger sheets and no-connect marks use KiCad netlist export. No changes will be made.";
     [wait addButtonWithTitle:@"Cancel"].keyEquivalent = @"\033";
     self.checkWindow = wait.window;
@@ -521,6 +522,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
     NSDictionary *drawing = nil;
     NSString *token = nil;
     NSString *amps = @"";
+    NSString *ampDraft = @"";
     NSString *senseSource = @"";
     NSMutableDictionary *limits = [NSMutableDictionary dictionary];
     while (YES) {
@@ -530,9 +532,11 @@ static BOOL IsRegularDesignFile(NSURL *url)
         map.messageText = [@"Sheet signals · " stringByAppendingString:project.lastPathComponent.stringByDeletingPathExtension];
         BOOL sensing = detail[@"sensing"] != nil;
         map.informativeText = sensing ? [NSString stringWithFormat:
-            @"Estimated %@ of %lu recognized monitors. Other parts may be missing. Current is assumed per resistor. "
-             "Ideal voltage drop and dissipation only. Check the fitted parts, ratings and PCB.",
-            review[@"estimated"],(unsigned long)[review[@"groups"] count]] :
+            @"%@ Saved INA226 and INA238 connections only. Addresses are 7-bit. Other devices may be missing. "
+             "Verify the fitted parts, ratings and PCB.",
+            !amps.length ? @"Choose a current to estimate drop and dissipation." :
+            [NSString stringWithFormat:@"Estimated %@ of %lu monitors at %@ A per shunt.",
+                review[@"estimated"],(unsigned long)[review[@"groups"] count],amps]] :
             flat && review[@"netlist"] ? [NSString stringWithFormat:
             @"%@\n%@ Copper, ERC and unsaved edits unchecked. Reopen to refresh.",
             review[@"netlist"],review[@"pcb"] ?: @"Saved sheet only."] :
@@ -570,8 +574,11 @@ static BOOL IsRegularDesignFile(NSURL *url)
         }
         [map addButtonWithTitle:detail ? @"Back to signals" : @"Back to project"];
         NSButton *sense = nil;
-        if (sensing || (!detail && !flat))
-            sense = [map addButtonWithTitle:sensing ? @"Change current…" : @"Check shunts…"];
+        if (sensing || (!detail && !flat)) {
+            sense = [map addButtonWithTitle:sensing ? (amps.length ? @"Change current…" : @"Test a current…")
+                                                    : @"Trace monitors…"];
+            sense.toolTip = @"Read all linked local sheets for INA226 and INA238 current monitors.";
+        }
         NSDictionary *converter = review[@"converter"];
         if (converter) [map addButtonWithTitle:detail ? @"Adjust voltages…" :
             [NSString stringWithFormat:@"Estimate %@ output…", converter[@"ref"]]];
@@ -583,19 +590,27 @@ static BOOL IsRegularDesignFile(NSURL *url)
         self.sheetText = nil;
         self.traceButton = nil;
         if (sense && action == NSAlertFirstButtonReturn + (NSInteger)[map.buttons indexOfObjectIdenticalTo:sense]) {
-            if (!detail) query = search.stringValue;
+            if (!detail) {
+                query = search.stringValue;
+                amps = @"";
+                detail = [self readSheetMap:project trace:nil load:@{@"identity":root[@"snapshot"],
+                    @"previous":senseSource, @"amps":amps}];
+                if (detail) senseSource = detail[@"sensing"];
+                continue;
+            }
             NSAlert *prompt = [NSAlert new];
             prompt.messageText = @"Check current sensing";
             prompt.informativeText = @"Trace INA226 and INA238 sense pins on the closed local sheets. "
-                "Enter a test current per shunt, positive from IN+ to IN−. No changes or external requests.";
+                "Enter a current per shunt, positive from IN+ to IN−. Clear it to show wiring only.";
             NSMutableDictionary *inputs = [NSMutableDictionary dictionary];
             prompt.accessoryView = [self numberForm:@[@[@"Current per shunt · A", @"amps"]] inputs:inputs];
-            [inputs[@"amps"] setStringValue:amps];
+            [inputs[@"amps"] setStringValue:ampDraft];
             prompt.window.initialFirstResponder = inputs[@"amps"];
             [prompt addButtonWithTitle:@"Trace and calculate"];
             [prompt addButtonWithTitle:@"Cancel"].keyEquivalent = @"\033";
             if ([prompt runModal] == NSAlertFirstButtonReturn) {
                 amps = [[inputs[@"amps"] stringValue] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+                ampDraft = amps;
                 detail = [self readSheetMap:project trace:nil load:@{@"identity":root[@"snapshot"],
                     @"previous":senseSource, @"amps":amps}];
                 if (detail) senseSource = detail[@"sensing"];

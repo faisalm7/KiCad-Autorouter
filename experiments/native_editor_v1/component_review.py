@@ -176,6 +176,8 @@ _SHUNT_MOHM = {
 
 
 def shunt_current(text):
+    if type(text) is str and not text:
+        return None  # Inspect wiring without inventing a test current.
     if type(text) is str and re.fullmatch(r'-?[0-9]{1,3}(?:\.[0-9]{1,6})?', text):
         return Fraction(text)
     raise ValueError('Enter the current through each resistor in A, for example 2 or -0.25.')
@@ -187,6 +189,19 @@ def _shunt_resistance(value):
     return resistance if resistance and resistance <= 1 else None
 
 
+def _monitor_address(pins):
+    """INA226 and INA238, DGS. Both Table 6-2 definitions use this exact order."""
+    choices = ('GND','VS','SDA','SCL')
+    domains = [pins[k][0] for k in ('7','6','4','5')]
+    straps = [pins[k][0] for k in ('1','2')]
+    if (len(set(domains)) != 4 or not set(straps) <= set(domains)
+            or any(not name or len(name)>80 or not name.isascii() or not name.isprintable()
+                   for name in domains)):
+        return None
+    hi,lo = (domains.index(net) for net in straps)
+    return (domains[2],domains[3],0x40 + 4*hi + lo), (choices[hi],choices[lo])
+
+
 def current_sensors(index, parts, pins, properties, amps):
     """Display per-resistor scenarios, never infer branch current or installed parts."""
     def fmt(q):
@@ -195,6 +210,7 @@ def current_sensors(index, parts, pins, properties, amps):
     def effect(milliohms):
         return f'{fmt(amps*milliohms)} mV · {fmt(amps*amps*milliohms)} mW'
 
+    buses = defaultdict(list)
     def review(ref, family, library):
         location = index['components'][ref]['sheet']
         label = f'{ref} · {family}'
@@ -203,7 +219,7 @@ def current_sensors(index, parts, pins, properties, amps):
         def finish(issue=''):
             if issue:
                 alerts.append(issue)
-            return dict(title=label, joined=False, rows=notes, checks=alerts, estimated=not issue,
+            return dict(title=label, joined=False, rows=notes, checks=alerts, estimated=amps is not None and not issue,
                         note='\n'.join([location, *estimates, *alerts]))
 
         if library != family:
@@ -213,6 +229,14 @@ def current_sensors(index, parts, pins, properties, amps):
                 or set(roles) != set(pins[ref])
                 or any(pins[ref][k][1] not in (role, role+'_'+k) for k,role in roles.items())):
             return finish('Check the ten DGS pin functions in KiCad. No estimate.')
+        address = _monitor_address(pins[ref])
+        if address:
+            (data,clock,number),(hi,lo) = address
+            buses[data,clock,number].append((ref,len(rows)))
+            estimates.append(f'I²C 0x{number:02X}   ·   A1 → {hi}    A0 → {lo}')
+            notes.append(f'SDA → {data}     SCL → {clock}')
+        else:
+            alerts.append(f'{ref} address unclear. Check A1, A0, supply and bus connections.')
         plus,minus,bus = (pins[ref][p][0] for p in ('10','9','8'))
         if any(len(n)>80 or not n.isascii() or not n.isprintable() for n in (plus,minus,bus)):
             return finish('Check the sense net names in KiCad.')
@@ -235,7 +259,8 @@ def current_sensors(index, parts, pins, properties, amps):
         if not resistance:
             return finish(f'Check {r} in KiCad. Use an explicit shunt value up to 1 Ω.')
         label += f'   ·   {r} {fmt(resistance*1000)} mΩ'
-        estimates.append(f'At {fmt(amps)} A   {effect(resistance*1000)}')
+        if amps is not None:
+            estimates.append(f'At {fmt(amps)} A   {effect(resistance*1000)}')
         # The part number in an order field can refer to a different nominal.
         facts = {}
         for k,v in properties[r].items():
@@ -251,7 +276,8 @@ def current_sensors(index, parts, pins, properties, amps):
         for code,nominal in sorted(facts.items()):
             if nominal != resistance*1000:
                 alerts.append(f'{r} field {code} suggests {nominal} mΩ. Check the BOM.')
-                estimates.append(f'If {nominal} mΩ instead   {effect(nominal)}')
+                if amps is not None:
+                    estimates.append(f'If {nominal} mΩ instead   {effect(nominal)}')
         if not facts:
             notes.append('Part number not independently checked.')
         return finish()
@@ -271,6 +297,14 @@ def current_sensors(index, parts, pins, properties, amps):
         raise ValueError('No supported INA226 or INA238 found in the saved netlist. Check the device and its sheet.')
     if len(rows)>12:
         raise ValueError('More than twelve monitors. Inspect one section in KiCad.')
+    for (_,_,address), devices in buses.items():
+        if len(devices) < 2:
+            continue
+        for ref,i in devices:
+            peers = ', '.join(r for r,_ in devices if r != ref)
+            alert = f'{ref} and {peers} share 0x{address:02X} on the same bus. Review the address pins.'
+            rows[i]['checks'].append(alert)
+            rows[i]['note'] += '\n' + alert
     return rows
 
 

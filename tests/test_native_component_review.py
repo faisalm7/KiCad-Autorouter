@@ -32,9 +32,48 @@ class ComponentReview(unittest.TestCase):
         self.assertIn('999.999999 A',inspect('999.999999')['note'])
         parts['R5'] = ('Device:R','5m','resistor-id')
         self.assertIn('10 mV · 20 mW',inspect('2')['note'])
-        for value in ('2 A', '1e3', 'NaN', 1, True, '', '0.1234567'):
+        for value in ('2 A', '1e3', 'NaN', 1, True, ' ', '0.1234567'):
             with self.assertRaises(ValueError):
                 inspect(value)
+
+    def test_address_straps_follow_pin_connections_not_net_labels(self):
+        inspect, pins, parts, props, index = self.sense()
+        # Arbitrary net names, including misleading labels.
+        nets = ['SCL','SDA','GND','VS']
+        p = pins['IC6']
+        def connect(number, net):
+            p[number] = (net,*p[number][1:])
+        for k,n in zip(('7','6','4','5'),nets):
+            connect(k,n)
+        for value in range(16):
+            connect('1',nets[value//4])
+            connect('2',nets[value%4])
+            row = inspect('')
+            self.assertIn(f'0x{64+value:02X} ', row['note'])
+            self.assertNotIn('mV',row['note'])
+            self.assertFalse(row['estimated'])
+        connect('2','link through a resistor')
+        self.assertIn('address unclear',inspect()['note'])
+        connect('2',nets[0])
+        connect('7',nets[1])
+        self.assertNotIn('0x',inspect()['note'])
+
+    def test_same_address_requires_both_bus_wires_and_visible_warning_on_each_part(self):
+        _, pins, parts, props, index = self.sense()
+        p = pins['IC6']
+        for k in ('1','2'):
+            p[k] = ('GND',*p[k][1:])
+        for d in (pins,parts,index['assembly'],index['components']):
+            d['IC8'] = d['IC6'].copy() if isinstance(d['IC6'],dict) else d['IC6']
+        def check():
+            return review.current_sensors(index,parts,pins,props,None)
+        for row in check():
+            self.assertIn('share 0x40',row['note'])
+            self.assertTrue(any('share 0x40' in s for s in row['checks']))
+        for pin in ('4','5'):
+            pins['IC8'][pin] = ('Other',*p[pin][1:])
+            self.assertFalse(any('share 0x40' in row['note'] for row in check()))
+            pins['IC8'][pin] = p[pin]
 
     def test_shunt_holds_ambiguous_branches_bad_roles_and_unavailable_parts(self):
         inspect, pins, parts, props, index = self.sense()

@@ -2,7 +2,7 @@
 
 ## Check current sensing · compiled chooser and worker
 
-On a closed hierarchical project, **Map sheet signals → Check shunts** reads the linked local sheets. Enter an illustrative current through each direct sense resistor in amperes. Positive goes from IN+ to IN−. Revise it to see the signed drop and dissipation. [BenchPod](../evidence/native-benchpod-001.json) shows why a part discrepancy matters. At 2 A, a 30 mΩ part drops 60 mV. A 10 mΩ substitute drops 20 mV. Verify the assembly and calibration first.
+On a closed hierarchical project, **Map sheet signals → Trace monitors** reads the linked local sheets. [Check the 7-bit addresses](../evidence/native-sense-bus-001.json) from A1 and A0. A duplicate needs the same clock and data nets. Other devices and indirect connections are outside this check. Choose **Test a current** if needed. Enter an illustrative current through each direct sense resistor in amperes. Positive goes from IN+ to IN−. Revise it to see the signed drop and dissipation. [BenchPod](../evidence/native-benchpod-001.json) shows why a part discrepancy matters. At 2 A, a 30 mΩ part drops 60 mV. A 10 mΩ substitute drops 20 mV. Verify the assembly and calibration first.
 
 Scope is recognized INA226 and INA238 DGS pin functions and a single direct Device:R. Filter networks and ambiguous paths require review. Only a small set of catalog entries is compared. This check cannot determine actual current, ratings, PCB wiring or hardware safety.
 
