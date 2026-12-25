@@ -233,7 +233,7 @@ def _index(staged, raw, closure):
             definitions[key] = symbol
 
     components, folded, owners, unresolved = {}, set(), set(), []
-    assembly = {}
+    assembly, cap_symbols = {}, set()
     project_issues, observations, terminals_by_part = {}, {}, defaultdict(dict)
     for comp in sx.children(sx.one(doc, 'components'), 'comp'):
         ref = hierarchy._ref(single(comp, 'ref'))
@@ -255,6 +255,8 @@ def _index(staged, raw, closure):
         observed = _schematic_part(comp, symbol, project, paths[filename], '/' + root_id + ids[:-1], ref)
         if observed and single(link, 'names') == name:
             observations[ref] = observed
+            if single(symbol, 'lib_id') == 'Device:C' or re.match(r'Capacitors?\b', observed[0], re.I):
+                cap_symbols.add(ref)
         try:
             bindings = hierarchy._instance_paths(symbol, project, ('reference', 'unit'))
         except ValueError:
@@ -304,8 +306,17 @@ def _index(staged, raw, closure):
     for ref, pins in terminals_by_part.items():
         if ref in observations and '3' in pins and '9' in pins and pins['9'][0] in feedback:
             rails[pins['3'][0]].append(pins['9'][0])
+    # Keep only explicit capacitor symbols or capacitor-labelled library parts
+    # with two independently exported passive pins. An SI value alone is ambiguous.
+    capacitors = {}
+    for ref in sorted(cap_symbols.intersection(observations)):
+        pins = terminals_by_part[ref]
+        if (ref in components and assembly[ref] and set(pins) == {'1', '2'}
+                and re.fullmatch(r'C[0-9]{1,8}', ref)
+                and all(row[2] == 'passive' for row in pins.values())):
+            capacitors[ref] = [pins[n][0] for n in ('1', '2')]
     return dict(nets=nets, components=components, sheets=len(instances), unresolved=unresolved,
-                feedback=feedback, rails=dict(rails), assembly=assembly,
+                feedback=feedback, rails=dict(rails), assembly=assembly, capacitors=capacitors,
                 project_issues=project_issues)
 
 
@@ -460,6 +471,69 @@ def _link_mark(index, fp, saved, ref):
     if 'exclude_from_bom' in source['flags']:
         status += ', excluded from BOM'
     return f'marked {source["value"]} · {status}'
+
+
+def capacitor_bank(index, tree, baseline, net, selected):
+    """Require both nodes, both revisions and the selected land before comparing distances."""
+    from . import pcb_route_worker as route
+    from .component_review import bank_summary, _spacing
+    try:
+        branches = defaultdict(dict)
+        for ref, ends in index.get('capacitors', {}).items():
+            if net in ends and len(set(ends)) == 2:
+                other = ends[1 - ends.index(net)]
+                branches[other][ref] = str(ends.index(net) + 1)
+        banks = [(other, refs) for other, refs in branches.items() if 2 <= len(refs) <= 24]
+        if not banks or len(banks) > 3:
+            return []
+        if sx.children(tree, 'variant') or sx.children(baseline, 'variant'):
+            raise ValueError
+        names = {net, *(name for name, _ in banks)}
+        actual = _member_sets(tree, names, index['components'])
+        if actual != _member_sets(baseline, names, index['components']):
+            raise ValueError
+        for name in names:
+            expected = {tuple(k) for k in index['nets'][name]}
+            if expected != actual[name].keys() or any(ref in index['unresolved'] for ref, _ in expected):
+                raise ValueError
+        (part, pin), = [key for key, (_, ids) in actual[net].items() if selected in ids and len(ids) == 1]
+        live, saved = [{route._footprint_reference(fp):fp for fp in sx.children(b, 'footprint')}
+                       for b in (tree, baseline)]
+        def locate(ref, number):
+            fp = live[ref]
+            pad, = [row for row in sx.children(fp, 'pad') if sx.unquote(row[1]) == number]
+            return route._anchor_position(fp, pad)
+        source = locate(part, pin)
+        result = []
+        for other, refs in sorted(banks):
+            labels, positions = {}, []
+            for ref, number in refs.items():
+                fp = live[ref]
+                fields = _assembly_fields(fp)
+                schematic = index['assembly'][ref]
+                if (not fields or not schematic or fields != _assembly_fields(saved[ref])
+                        or any(fields[k] != schematic[k] for k in ('path', 'package', 'value', 'flags'))
+                        or set(fields['flags']) - {'exclude_from_pos_files'}
+                        or sx.one(fp, 'net_tie_pad_groups') or len(sx.children(fp, 'pad')) != 2
+                        or set(index['components'][ref]['pins']) != {'1', '2'}
+                        or len(actual[net][ref, number][1]) != 1
+                        or len(actual[other][ref, '2' if number == '1' else '1'][1]) != 1):
+                    raise ValueError
+                labels[ref] = fields['value']
+                point = locate(ref, number)
+                positions.append((sum((a-b)**2 for a,b in zip(point,source)), ref, number, point))
+            notes = bank_summary((net, other), labels)
+            if not notes:
+                raise ValueError
+            result.extend(notes)
+            if part not in refs:
+                nearest = sorted(positions)[:3]
+                places = ', '.join(f'{ref}.{number} {_spacing(source, point)}' for _, ref, number, point in nearest)
+                result.append(f'Closest listed pads to {part}.{pin} on {net} · {places}. '
+                              'PCB anchor spacing in plan view, not a routed path or a return loop.')
+        return result
+    except (ValueError, TypeError, AttributeError, IndexError, KeyError, ArithmeticError):
+        return ['Capacitor comparison unavailable. Check the selected pad, both nets, values and population in KiCad.']
 
 
 def related_links(index, tree, baseline, net):

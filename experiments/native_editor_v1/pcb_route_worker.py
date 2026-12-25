@@ -373,16 +373,28 @@ def _read_arc(arc, layers):
     return layer, a, b, round(diameter * sweep * 500)
 
 
-def _measured_via(node):
-    """Some saved boards spell out unset surface treatments. Never normalize editing inputs."""
+def _via_measurements(node):
+    """Surface options do not move a drill. Keep explicit overrides distinct from inherited ones."""
     from . import pcb_multi_route as multi
-    fields = list(node)
+    fields, overrides = list(node), []
     for key in ('tenting', 'covering', 'plugging', 'capping', 'filling'):
-        expected = ([key, 'none'] if key in ('capping', 'filling')
-                    else [key, ['front', 'none'], ['back', 'none']])
-        if sexpr.one(node, key) == expected:
-            fields.remove(expected)
-    return multi._through_via(fields)
+        setting = sexpr.one(node, key)
+        if setting is None:
+            continue
+        for mode in ('none', 'no'):
+            expected = ([key, mode] if key in ('capping', 'filling')
+                        else [key, ['front', mode], ['back', mode]])
+            if setting == expected:
+                fields.remove(setting)
+                if mode == 'no':
+                    overrides.append(key)
+                break
+        # Other records remain in fields and the strict through-via reader refuses them.
+    return multi._through_via(fields), tuple(overrides)
+
+
+def _measured_via(node):
+    return _via_measurements(node)[0]
 
 
 def _trace_graph(lines, *, net, terminals, centers, arcs=()):
@@ -673,6 +685,14 @@ def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, mea
               'Layer totals count each segment, including branches and overlaps.']
     if arcs:
         totals.append('Arcs join only at their endpoints. Check any intermediate connections in KiCad.')
+    free = sum(sexpr.one(row, 'free') == ['free', 'yes'] for row in vias)
+    if free:
+        totals.append(f'{free} free via' + ('s' if free != 1 else '') +
+                      ' on this net. KiCad does not automatically update their net assignments. '
+                      'Check their connections in KiCad before relying on a path.')
+        if len(pads) > 16:
+            totals.append('Individual paths also need at most 16 pads.')
+        return totals
     try:
         return totals + _pad_paths(net, selected, pads, lines, vias, arcs, continuous=continuous,
                                   measurements=measurements)
@@ -834,7 +854,11 @@ def _trace_snapshot(tree, net):
         if lock not in (None, ['locked','yes'], ['locked','no']):
             raise ValueError('Unknown lock state.')
         if row[0] == 'via':
-            shape = _measured_via(row)
+            # Compare the explicit net assignment even for free vias. This
+            # does not make them eligible as path joins or editable copper.
+            free = sexpr.one(row, 'free') == ['free', 'yes']
+            fields = [x for x in row if x != ['free', 'yes']] if free else row
+            shape = (*_via_measurements(fields), free)
         else:
             layer, a, b, width = multi._straight_track(row, layers)
             shape = (layer, min(a,b), max(a,b), width)
@@ -862,7 +886,14 @@ def _routing_changes(saved, current, net):
         else:
             if before[uid][2] != after[uid][2]:
                 events[kind, 'locked' if after[uid][2] else 'unlocked'] += 1
-            if before[uid][1] == after[uid][1]:
+            left, right = before[uid][1], after[uid][1]
+            if kind == 'via':
+                if left[2] != right[2]:
+                    events[kind, 'with changed free-via setting'] += 1
+                if left[1] != right[1]:
+                    events[kind, 'with changed surface settings'] += 1
+                left, right = left[0], right[0]
+            if left == right:
                 continue
             change = 'reshaped or moved'
         events[kind, change] += 1
@@ -876,7 +907,7 @@ def _routing_changes(saved, current, net):
     result = ['Open vs saved · this net’s routing', *notes]
     if start != end:
         result.append(f'Drawn track length · {_span_mm(start)} → {_span_mm(end)}')
-    result.append('Compared track, arc and through-via geometry and locks only. '
+    result.append('Compared track, arc and through-via geometry, locks, free-via and supported surface settings. '
                   'Pads, fills and connectivity need separate checks.')
     return result
 

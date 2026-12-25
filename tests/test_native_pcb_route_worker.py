@@ -131,6 +131,13 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertEqual(route._measured_via(sexpr.parse(via))[0],(2000000,0))
         with self.assertRaises(ValueError):
             multi._through_via(sexpr.parse(via))
+        explicit = sexpr.parse(via.replace('none','no'))
+        baseline = sexpr.clone(explicit)
+        self.assertEqual(route._measured_via(explicit),route._measured_via(sexpr.parse(via)))
+        self.assertEqual(route._via_measurements(explicit)[1], ('covering','filling'))
+        self.assertEqual(explicit, baseline)
+        with self.assertRaises(ValueError):
+            multi._through_via(explicit)
         for bad in (via.replace('front none','front yes'),via.replace('B.Cu','In1.Cu'),
                     via.replace('filling none','filling none)(filling none')):
             with self.assertRaises(ValueError):
@@ -151,6 +158,20 @@ class NativeRoutePolicy(unittest.TestCase):
             return '\n'.join(route._routing_changes(source, board(*rows), '/signal'))
         self.assertNotIn('reshaped', diff(second, reverse, via))
         self.assertIn('1 via reshaped or moved', diff(second, first, via.replace('0.3','0.4',1)))
+        updated = via.replace('(at 2 0)', '(at 2 0)(capping no)(plugging (front no)(back no))')
+        self.assertIn('1 via with changed surface settings', diff(second, first, updated))
+        self.assertNotIn('reshaped', diff(second, first, updated))
+        self.assertIn('reshaped', diff(second, first, updated.replace('(at 2 0)', '(at 3 0)')))
+        free = updated.replace('(via ', '(via (free yes)')
+        self.assertIn('1 via with changed free-via setting', diff(second, first, free))
+        self.assertIn('1 via with changed surface settings', diff(second, first, free))
+        self.assertNotIn('reshaped', diff(second, first, free))
+        with self.assertRaises(ValueError):
+            route._measured_via(sexpr.parse(free))
+        with self.assertRaises(ValueError):
+            diff(second, first, free.replace('(via ', '(via (free no)'))
+        with self.assertRaises(ValueError):
+            diff(second, first, free.replace('capping no','capping yes'))
         self.assertIn('1 via removed', diff(second, first))
         self.assertIn('1 segment reshaped or moved', diff(second, first.replace('F.Cu','B.Cu'), via))
         self.assertIn('1 segment locked', diff(second, first.replace('(start','(locked yes) (start'), via))

@@ -925,6 +925,11 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         if warning:
                             highlights.append(warning)
                         if compare_pins:
+                            bank = signal_links.capacitor_bank(index, tree, baseline, net, request['identity']['target'])
+                            if bank:
+                                highlights.append(bank[0] + (' See pad spacing in Details.' if any(
+                                    row.startswith('Closest listed pads') for row in bank) else ''))
+                                details.extend(bank)
                             related = signal_links.related_links(index, tree, baseline, net)
                             if related:
                                 highlights.append(related[0] + ' See paths in Details.')

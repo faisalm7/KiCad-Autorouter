@@ -6,6 +6,14 @@ from experiments.native_editor_v1 import component_review as review
 
 
 class ComponentReview(unittest.TestCase):
+    def test_bank_summary_requires_unambiguous_units_and_a_shared_pair(self):
+        labels = {'C1': '4.7uF', 'C2': '100n', 'C3':'200nF'}
+        self.assertIn('5 µF nominal if fitted', review.bank_summary(('A','B'), labels)[0])
+        self.assertFalse(review.bank_summary(('A','A'), labels))
+        self.assertFalse(review.bank_summary(('A','B'), dict(labels, C4='104')))
+        self.assertFalse(review.bank_summary(('A','B'), dict(labels, c2='1u')))
+        self.assertFalse(review.bank_summary(('A','B'), {'C3':'200nF'}))
+
     def test_pullup_load_and_guaranteed_driver_limits_are_separate_extremes(self):
         spec = "Check pull-ups R7 R8: 100 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%"
         parts = [('R7','10k','X','rail','main'), ('R8','10K','rail','X','sub')]

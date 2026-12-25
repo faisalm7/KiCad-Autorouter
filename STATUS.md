@@ -1,5 +1,7 @@
 # Current state
 
+**Inspect marked capacitors from a supply pad.** [RP2350A rails](evidence/native-rail-bank-001.json) matched 5 µF across four parts and 25.5 µF across eleven in a saved snapshot. All six closest pad distances agreed independently. Explicit via surface fields and four free vias initially held routing comparison. The corrected reader detects setting changes and keeps paths through free vias unverified. Local workers only.
+
 **One preview for front and back.** [Crossover](evidence/native-both-faces-001.json) closed four gaps in one worker proposal. All eight track geometries matched the earlier three jobs. Worker checks took 7.09 s versus 19.00 s across those jobs. This is a single development observation. Output review took another 5.46 s. No active findings, two PCB and four schematic checks disabled. Chooser and approval guards compiled and tested. Live editor pending.
 
 **FanIn marking recovery.** [Separate checked copy](evidence/native-taper-legend-001.json) cleared J3’s edge warning and J4’s overlap one at a time. Only the two reference positions changed. No active ERC or DRC findings, four ERC and two DRC checks disabled. The two-warning original remains below. The live window check is pending.

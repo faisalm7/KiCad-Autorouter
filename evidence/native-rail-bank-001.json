@@ -1,0 +1,124 @@
+{
+  "administration": "Initial unit runner named a nonexistent intent test module. Used the actual editor intent and schematic modules. No product rerun required for this.",
+  "after_free_via_reader": {
+    "execution": {
+      "controlled": [
+        "launcher process boundary",
+        "startup signature",
+        "state root",
+        "python and app locations",
+        "selected object"
+      ],
+      "original_unchanged": true,
+      "through_worker_seconds": 1.5393791669994243
+    },
+    "measured": {
+      "+1V1": {
+        "land": "U1.6",
+        "nominal": "4 capacitors, 5 \u00b5F nominal if fitted.",
+        "receipt": "2619c4ce680bed2f1346844806264ae8f9466158b424b021179aaf2f5d8845dc",
+        "routing_diff_unavailable": false,
+        "seconds": 0.32433387499986566,
+        "three_nearest": "C8.1 2.563 mm, C7.1 6.850 mm, C10.1 8.365 mm"
+      },
+      "+3V3": {
+        "land": "U1.1",
+        "nominal": "11 capacitors, 25.5 \u00b5F nominal if fitted.",
+        "receipt": "31c701f8f71846208c00e12980b66d6cbb185b5d9d45846f2c7a2296da2c1a40",
+        "routing_diff_unavailable": false,
+        "seconds": 0.2838071250007488,
+        "three_nearest": "C13.1 2.629 mm, C12.1 4.340 mm, C15.1 4.919 mm"
+      }
+    },
+    "pins": {
+      "LICENSE.txt": "b01f852b57e955edeb4001c02fb3a204bd7309a19d8185a6312598f977d656cc",
+      "RPI-RP2350A-MINIMAL_R4-S1.kicad_pcb": "cde2b7e54bf25b443972b8b31214f7880428c40be70d9df9dbd3d0a41fc50b86",
+      "RPI-RP2350A-MINIMAL_R4-S1.kicad_pro": "a31b337317d1f2bbe674de7596d916d2b6ef179342ea06d0a199599fa60d4ec5",
+      "RPI-RP2350A-MINIMAL_R4-S1.kicad_sch": "b3d882e4a193d693a1d08dcd8f05d93dfc2e4aefd0218714d4459480f68ee9df"
+    },
+    "source_netlist": "85e155b4e89eccd7b3a1e40a14f13371e756942e322fb0234e502673ee5893b9"
+  },
+  "after_surface_reader": {
+    "execution": {
+      "controlled": [
+        "launcher process boundary",
+        "startup signature",
+        "state root",
+        "python and app locations",
+        "selected object"
+      ],
+      "original_unchanged": true,
+      "through_worker_seconds": 1.6124679579988879
+    },
+    "measured": {
+      "+1V1": {
+        "land": "U1.6",
+        "nominal": "4 capacitors, 5 \u00b5F nominal if fitted.",
+        "receipt": "e9093953b5991fb99b714a811e7fccf173bec5e62e852f4b4090c221a81eab31",
+        "routing_diff_unavailable": true,
+        "seconds": 0.3198670830024639,
+        "three_nearest": "C8.1 2.563 mm, C7.1 6.850 mm, C10.1 8.365 mm"
+      },
+      "+3V3": {
+        "land": "U1.1",
+        "nominal": "11 capacitors, 25.5 \u00b5F nominal if fitted.",
+        "receipt": "03f87d535219654f607ef2799bfa4b0fec656072752840ba787ba2d3cb62a25d",
+        "routing_diff_unavailable": true,
+        "seconds": 0.27228787499916507,
+        "three_nearest": "C13.1 2.629 mm, C12.1 4.340 mm, C15.1 4.919 mm"
+      }
+    },
+    "pins": {
+      "LICENSE.txt": "b01f852b57e955edeb4001c02fb3a204bd7309a19d8185a6312598f977d656cc",
+      "RPI-RP2350A-MINIMAL_R4-S1.kicad_pcb": "cde2b7e54bf25b443972b8b31214f7880428c40be70d9df9dbd3d0a41fc50b86",
+      "RPI-RP2350A-MINIMAL_R4-S1.kicad_pro": "a31b337317d1f2bbe674de7596d916d2b6ef179342ea06d0a199599fa60d4ec5",
+      "RPI-RP2350A-MINIMAL_R4-S1.kicad_sch": "b3d882e4a193d693a1d08dcd8f05d93dfc2e4aefd0218714d4459480f68ee9df"
+    },
+    "source_netlist": "4a4f4c19847985acdd6c85e411b633a2604279a96995ced7a253e2a8c350755b"
+  },
+  "cost_usd": 0,
+  "diagnosis": "Surface options expressly off in 10.0.8. Initial correction alone still held. Each rail also had two manually assigned vias. Captured geometry and explicit settings separately in comparison. Single-flag changes detected. Retained no-join and edit restrictions. See KiCad pcb_track.h GetIsFree and PCB_IO_KICAD_SEXPR_PARSER via settings.",
+  "initial": {
+    "execution": {
+      "controlled": [
+        "launcher process boundary",
+        "startup signature",
+        "state root",
+        "python and app locations",
+        "selected object"
+      ],
+      "original_unchanged": true,
+      "through_worker_seconds": 1.582087541999499
+    },
+    "measured": {
+      "+1V1": {
+        "land": "U1.6",
+        "nominal": "4 capacitors, 5 \u00b5F nominal if fitted.",
+        "receipt": "71c3ff5c9cc6362b397f41b3382bfe0e16d820e653c7317b3f16e9883ea02208",
+        "routing_diff_unavailable": true,
+        "seconds": 0.3097825410004589,
+        "three_nearest": "C8.1 2.563 mm, C7.1 6.850 mm, C10.1 8.365 mm"
+      },
+      "+3V3": {
+        "land": "U1.1",
+        "nominal": "11 capacitors, 25.5 \u00b5F nominal if fitted.",
+        "receipt": "31c66acd6048e65f6ebaf6f2c109384a3ce5af3b97f4d940a00aef7af103bcb7",
+        "routing_diff_unavailable": true,
+        "seconds": 0.27523795799788786,
+        "three_nearest": "C13.1 2.629 mm, C12.1 4.340 mm, C15.1 4.919 mm"
+      }
+    },
+    "pins": {
+      "LICENSE.txt": "b01f852b57e955edeb4001c02fb3a204bd7309a19d8185a6312598f977d656cc",
+      "RPI-RP2350A-MINIMAL_R4-S1.kicad_pcb": "cde2b7e54bf25b443972b8b31214f7880428c40be70d9df9dbd3d0a41fc50b86",
+      "RPI-RP2350A-MINIMAL_R4-S1.kicad_pro": "a31b337317d1f2bbe674de7596d916d2b6ef179342ea06d0a199599fa60d4ec5",
+      "RPI-RP2350A-MINIMAL_R4-S1.kicad_sch": "b3d882e4a193d693a1d08dcd8f05d93dfc2e4aefd0218714d4459480f68ee9df"
+    },
+    "source_netlist": "559baa6a4ecf48bb07a83a994158736137aa85917338c10593762563b515b4db"
+  },
+  "limitations": "Marked components in the default assembly only. Bias, tolerance, board impedance, path through free vias, bypass quality, schematic ownership, actual population and continuity are unproven. No ERC or DRC run in this read-only task.",
+  "model_requests": 0,
+  "scope": "Same licensed Raspberry Pi development input, new selection task. Two local assistant decisions from a saved copper snapshot with real stock KiCad netlist. No hosted data, model, PCB approval, GUI or user timings.",
+  "source": "native-reference-flash-001",
+  "verification": "Independent export node enumeration against actual PCB terminal keys for all three nets. Recalculated capacitance with Decimal, nearest pads with complex rotation, distance and separate rounding. No document edits."
+}

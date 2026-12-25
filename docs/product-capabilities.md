@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Inspect a capacitor bank · local worker checked
+
+In a saved copper snapshot, select one numbered pad and check its net assignments. For a supported bank, Details shows which marked parts share **both** nodes and gives up to three nearby pad distances. On the [RP2350A](../evidence/native-rail-bank-001.json), selecting U1.6 found C8.1 at 2.563 mm. This is straight-line spacing in plan view. Actual bypass effectiveness also depends on the current loop, stackup, component properties and operating conditions. Copperpath withholds individual path readings on nets with free vias because KiCad does not automatically update those assignments.
+
+A checked schematic pin question can also group standard two-pin capacitors by the same two nets. Read nominal totals as conditional on the listed parts being fitted. The snapshot and open schematic operate on separate revisions. Installed interaction remains to be checked.
+
 ## Finish both faces together · compiled and worker checked
 
 When a net needs back copper, show both F.Cu and B.Cu and choose **Auto-route → Finish the board**. Orange marks proposed front tracks and cyan marks back tracks. Each net stays on one face, preferring the front wherever all disconnected pad groups are reachable there. The whole proposal must close every gap inside one shared budget. If a net needs a layer change, review it manually. Existing tracks and holes stay in place. Separate selected-net and front-only commands are unchanged. [Controlled cross-check](../evidence/native-both-faces-001.json). Verify the installed transaction before use.

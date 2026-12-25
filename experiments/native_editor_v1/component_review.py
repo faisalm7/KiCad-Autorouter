@@ -190,6 +190,23 @@ def parallel_notes(branches, *, pcb=False):
     return result
 
 
+def bank_summary(pair, labels):
+    """Nominal sum only of the named capacitors proven between both terminals."""
+    if (len(pair) != 2 or len(set(pair)) != 2 or not 2 <= len(labels) <= 24
+            or len({ref.casefold() for ref in labels}) != len(labels)
+            or not all(re.fullmatch(r'[A-Za-z]+[0-9]{1,8}', ref) for ref in labels)
+            or not all(n.isprintable() and 0 < len(n) <= 64 for n in pair)):
+        return []
+    values = [picofarads(value) for value in labels.values()]
+    if not all(values):
+        return []
+    total = sum(values)
+    scale, unit = (1000000, 'µF') if total >= 1000000 else (1000, 'nF') if total >= 1000 else (1, 'pF')
+    return [f'{pair[0]} ↔ {pair[1]} · {len(labels)} capacitors, {float(total / scale):.8g} {unit} nominal if fitted.',
+            ' + '.join(f'{ref} ({value})' for ref, value in sorted(labels.items())),
+            'Listed parts only. Actual capacitance depends on bias, temperature and tolerance. No impedance or bypass check.']
+
+
 def _resistive_port(branches, port, fixed):
     """Eliminate floating junctions by KCL, leaving conductances to fixed voltages."""
     nodes = {n for a, b, _ in branches for n in (a, b)}
@@ -356,25 +373,38 @@ def parallel_insight(focus, parts, physical, libraries, values):
     if len(matches) != 1:
         return ''
     nets = {p['net'] for n, p in parts[matches[0]]['pads'].items() if pin == 'pins' or n == pin}
+    resistors = _parallel_parts('Device:R', nets, parts, physical, libraries, values)
+    result = parallel_notes(resistors)
+    banks = defaultdict(dict)
+    for ref, value, a, b, _ in _parallel_parts('Device:C', nets, parts, physical, libraries, values):
+        banks[tuple(sorted((a, b)))][ref] = value
+    for pair, labels in sorted(banks.items()):
+        if len(result) >= 9:
+            break
+        result.extend(bank_summary(pair, labels))
+    return '\n'.join(result)
+
+
+def _parallel_parts(kind, nets, parts, physical, libraries, values):
     branches = []
     for ref, part in parts.items():
         symbol = physical[ref]
-        if symbol['lib_id'] != 'Device:R' or symbol['alias'] or set(part['pads']) != {'1', '2'}:
+        if symbol['lib_id'] != kind or symbol['alias'] or set(part['pads']) != {'1', '2'}:
             continue
         if not any(p['net'] in nets for p in part['pads'].values()):
             continue
         if values.get(ref) != part['value'] or not re.fullmatch(r'[A-Za-z]+[0-9]{1,8}', ref):
-            return ''
+            return []
         try:
             ends = []
             for number, pad in part['pads'].items():
                 if pad['function'] not in ('', '~'):
-                    return ''
+                    return []
                 ends.append(_endpoint(part, libraries[symbol['key']], number, pad['function'], 'passive'))
         except (ValueError, TypeError, AttributeError, IndexError, KeyError):
-            return ''
+            return []
         branches.append((ref, part['value'], *ends, ''))
-    return '\n'.join(parallel_notes(branches))
+    return branches
 
 
 # Only the external feedback modes shared by the two TI tables. Their

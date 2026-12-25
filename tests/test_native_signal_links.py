@@ -28,6 +28,40 @@ class SignalLinks(unittest.TestCase):
     def read(self, board, saved=None):
         return '\n'.join(links.compare(self.index, sx.parse(board), sx.parse(saved or board), 'BUS'))
 
+    def test_bank_needs_both_assignments_and_current_fields(self):
+        index = dict(components={}, unresolved=[], nets={}, assembly={}, capacitors={})
+        tree = ['kicad_pcb']
+        for i, (ref, names, value) in enumerate([('U1',['BUS'], 'IC'), ('C2',['BUS','REF'], '100n'),
+                                                ('C3',['REF','BUS'], '4u7'), ('C4',['BUS','OTHER'], '1u')], 1):
+            fp = sx.parse(footprint(i, names[0]).replace(f'"U{i}"', f'"{ref}"'))
+            fp.pop()
+            fp.extend([['layer','"F.Cu"'], ['at', str(2*i), '0'], ['property','"Value"',f'"{value}"']])
+            pins = [str(n+1) for n in range(len(names))]
+            index['components'][ref] = dict(path='/'+uid(i), sheet='/', file='A.kicad_sch',
+                                            footprint='Demo:Land', pins=pins)
+            for pin, name in zip(pins, names):
+                fp.append(sx.parse(f'(pad "{pin}" smd rect (at {pin} 0) (net "{name}") (uuid "{uid(i*10+int(pin))}"))'))
+                index['nets'].setdefault(name, []).append([ref,pin])
+            if i > 1:
+                index['capacitors'][ref] = names
+            index['assembly'][ref] = links._assembly_fields(fp)
+            tree.append(fp)
+        def show(board, selected=uid(11)):
+            return '\n'.join(links.capacitor_bank(index, board, tree, 'BUS', selected))
+        self.assertIn('4.8 µF nominal if fitted', show(tree))
+        self.assertIn('C2.1 2.000 mm, C3.2 5.000 mm', show(tree))
+        self.assertNotIn('C4', show(tree))
+        self.assertNotIn('nominal', show(tree, uid(999)))
+        for extra in ('(attr smd dnp)', '(property "Value" "1u")', '(net_tie_pad_groups "1,2")'):
+            change = sx.clone(tree)
+            change[2].append(sx.parse(extra))
+            self.assertIn('unavailable', show(change))
+        change = sx.clone(tree)
+        sx.one(sx.children(change[2], 'pad')[1], 'net')[1] = '"OTHER"'
+        self.assertIn('unavailable', show(change))
+        index['assembly']['C2']['value'] = '104'
+        self.assertNotIn('nominal', show(tree))
+
     def test_related_assignment_paths_need_verified_membership_and_live_assembly_fields(self):
         # Net names deliberately have no common prefix. A third device separates two nets.
         nets = {'U1': ['CLOCK', 'REQUEST', 'READY', 'SOURCE'],
