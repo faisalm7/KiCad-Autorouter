@@ -1564,12 +1564,22 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertEqual(package['metrics']['request_count'], 0)
             self.assertEqual(package['provider'], 'local')
             self.assertNotIn('decision', package)
-            for invalid in ('Check sheet IC72.04 then edit', 'Check sheet IC72', 'Check sheet R3.4 U6.7',
+            def compare(*args, pair):
+                self.assertEqual(pair, (('IC72', '04'), ('R3', '4')))
+                return inspect(*args)
+            local.side_effect = compare
+            _, pair = self.step('inspect', 'Check sheet IC72.04 vs R3.4', stock_cli=Path('/test/cli'), snapshot=live)
+            self.assertEqual(pair['provider'], 'local')
+            self.assertEqual(pair['metrics']['request_count'], 0)
+            self.assertNotIn('decision', pair)
+            for invalid in ('Check sheet IC72.pins vs R3.4', 'Check sheet IC72.04 vs R3.4 and fix',
+                            'Check sheet IC72.04 then edit', 'Check sheet IC72', 'Check sheet R3.4 U6.7',
                             'Check sheet IC72.pins then route', 'Check sheet IC72.pins.4'):
                 with self.assertRaises(ValueError):
                     self.step('inspect', invalid, stock_cli=Path('/test/cli'), snapshot=live)
-            self.assertEqual(3, local.call_count)
-            def interrupt(job, files, document, captured, cli, current, pins):
+            self.assertEqual(4, local.call_count)
+            def interrupt(job, files, document, captured, cli, current, pins, *, pair=None):
+                self.assertEqual(pair, expected_pair)
                 if stopped:
                     (job/'cancel').touch()
                 else:
@@ -1577,10 +1587,14 @@ class ControlledAssistantJob(unittest.TestCase):
                 current()
                 self.fail('An interrupted check reached publication.')
             local.side_effect = interrupt
-            for stopped in (False, True):
-                with self.subTest(cancelled=stopped), self.assertRaises(ValueError):
-                    run()
-                self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+            for expected_pair in (None, (('IC72', '04'), ('R3', '4'))):
+                for stopped in (False, True):
+                    with self.subTest(pair=expected_pair, cancelled=stopped), self.assertRaises(ValueError):
+                        if expected_pair:
+                            self.step('inspect', 'Check sheet IC72.04 vs R3.4', stock_cli=Path('/test/cli'), snapshot=live)
+                        else:
+                            run()
+                    self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
 
     def test_next_board_step_is_bound_to_the_answer_selection_and_live_revision(self):
         job = self.jobs / ('b' * 32)

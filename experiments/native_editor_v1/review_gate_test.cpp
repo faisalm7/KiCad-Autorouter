@@ -36,6 +36,16 @@ int main()
         assert( PullupRequest( "R1", inputs ).empty() );
     }
     assert( !IsPcbNetInspectionRequest( "Measure this net and make it shorter" ) );
+    for( auto question : { "Are U2.1 and J1 pin 04 connected?", "Are U2 pin 1 and j1.04 on the same net?",
+                           "Does u2.1 connect to J1.04?", "Is U2.1 connected to J1.04?", "Do U2.1 and J1.04 share a net?" } )
+    {
+        assert( SheetPinQuery( question ) == "U2.1 vs J1.04" && IsSheetCheck( question ) );
+    }
+    assert( SheetQuestionReference( "Check sheet U2.1 vs J1.04" ).empty() );
+    for( auto question : { "Are U2 and J1 connected?", "Is U2.1 not connected to J1.04?", "Connect U2.1 to J1.04",
+                           "Does U2.1 connect to J1.04 and route?", "Are A1.1 and B2.2 and C3.3 connected?",
+                           "Are these connected?", "Is U2.1 connected to J1.04 if R7 is shorted?" } )
+        assert( !IsSheetCheck( question ) );
     assert( SheetPinQuery( "Could you please tell me what to do?" ).empty() );
     assert( SheetPinQuery( "What’s connected to j11 pin 3?" ) == "J11.3" );
     assert( SheetPinQuery( "Could you trace  IC72.04?" ) == "IC72.04" );

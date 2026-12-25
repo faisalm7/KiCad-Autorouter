@@ -388,7 +388,7 @@ def _inspection_links(board, parts):
     return view
 
 
-def _assignment_impact(parts, existing):
+def _assignment_impact(parts, existing, saved=None):
     """Compare partitions by linked physical terminal, independently of net spelling.
 
     Called only after the reference, footprint and association census. Require
@@ -418,6 +418,8 @@ def _assignment_impact(parts, existing):
             pcb.setdefault(prior, set()).add(terminal)
             sheet.setdefault(current, set()).add(terminal)
             old[terminal], new[terminal] = prior, current
+    if saved is not None:
+        saved.update(old)
     changed = sorted(p for p in old if old[p] != new[p])
     if not changed:
         return ''
@@ -446,7 +448,7 @@ def _assignment_impact(parts, existing):
 
 
 def _saved_pad_review(board_bytes, parts, *, footprint_index=None, segments=None, assignment_notes=None,
-                      saved_values=None):
+                      saved_values=None, saved_nets=None):
     """Compare the working copy's saved assignments. This does not establish routed continuity."""
     from . import footprint_transfer
     if board_bytes is None:
@@ -490,7 +492,7 @@ def _saved_pad_review(board_bytes, parts, *, footprint_index=None, segments=None
             return brief, scope + ' Use KiCad’s Update PCB from Schematic review for the full list before applying anything.', True
         details = '\n'.join([scope, *mismatches])
         if assignment_notes is not None and len(mismatches) == len(differences['net_changes']):
-            impact = _assignment_impact(parts, existing)
+            impact = _assignment_impact(parts, existing, None if sexpr.children(board, 'variants') else saved_nets)
             if impact and len(details.encode()) + len(impact.encode()) < 4096:
                 assignment_notes.append(impact)
         return brief, details, True
@@ -502,6 +504,8 @@ def _saved_pad_review(board_bytes, parts, *, footprint_index=None, segments=None
     paths = [footprint_transfer.single(fp, 'path') for fp in existing.values()]
     if not all(paths) or len(set(paths)) != len(paths) or sexpr.children(board, 'variants'):
         return brief, scope + ' Component values were not compared.', False
+    if saved_nets is not None:
+        _assignment_impact(parts, existing, saved_nets)
     values = {r: field.schematic_classes._properties(fp).get('Value') for r,fp in existing.items()}
     if any(not isinstance(v, str) or not v.isprintable() or len(v) > 100 or '${' in v
            for r in values for v in (r, values[r], parts[r]['value'])):
@@ -610,8 +614,58 @@ def _pin_answer(focus, parts, ambiguous):
     return more + '. See details.', title + '\n' + detail
 
 
+def _compare_pins(pair, parts, ambiguous, physical, saved, has_board):
+    """Compare only membership. Resistive or other indirect paths are not shared nets."""
+    left, right = pair
+    if left == right:
+        return 'You named the same pin twice. Enter two different pins to compare.', ''
+    if ambiguous:
+        return 'Check the net labels and the multiple-name rule before comparing pins.', ''
+    endpoints, names = [], []
+    for name, number in pair:
+        matches = [r for r in parts if r.isascii() and r.upper() == name]
+        if len(matches) != 1 or number not in parts[matches[0]]['pads']:
+            return f'Cannot verify {name}.{number}. Check the reference and pin number on this sheet.', ''
+        ref, = matches
+        net = parts[ref]['pads'][number]['net']
+        if not net or not net.isprintable() or len(net) > 80:
+            return f'Check the net name on {ref}.{number} before comparing these pins.', ''
+        names.append(net)
+        endpoints.append(f'{ref}.{number}')
+
+    def describe(nets):
+        a, b = nets
+        return f'same net · {a}' if a == b else f'different nets · {a} and {b}'
+
+    title = ' and '.join(endpoints) + ' on the open sheet\n' + describe(names)
+    if all(pin in saved for pin in endpoints):
+        prior = [saved[pin] for pin in endpoints]
+        title += '\nSaved PCB pads · ' + describe(prior)
+        if (prior[0] == prior[1]) != (names[0] == names[1]):
+            title += '\nThe grouping changed. Verify the intended wiring before updating the board.'
+    elif has_board:
+        title += '\nSaved pad comparison unavailable. Check the footprint links and assignments.'
+    else:
+        title += '\nNo saved PCB in this check.'
+    if names[0] != names[1]:
+        bridges = []
+        for ref, part in sorted(parts.items()):
+            symbol = physical[ref]
+            pads = part['pads']
+            if (symbol['lib_id'] in ('Device:R', 'Device:C', 'Device:L') and not symbol['alias']
+                    and set(pads) == {'1', '2'} and all(p['type'] == 'passive' for p in pads.values())
+                    and {p['net'] for p in pads.values()} == set(names)
+                    and re.fullmatch(r'[A-Za-z]{1,6}[0-9]{1,6}', ref)):
+                bridges.append(ref)
+        if bridges:
+            link = ', '.join(bridges[:4]) + (f' and {len(bridges)-4} more' if len(bridges) > 4 else '')
+            title += f'\nOpen sheet · drawn between {names[0]} and {names[1]} · {link}.'
+    return title, ('This compares net assignments. It does not verify current flow, fitted parts, routed '
+                   'continuity or unsaved PCB edits.')
+
+
 def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus, assignment_notes=None,
-                       section_notes=None):
+                       section_notes=None, pair=None):
     """Require a complete, unambiguous census before offering any pin interpretation."""
     from . import component_review, fabrication, footprint_transfer, schematic_indicator as indicator
     unsupported = 'Physical supply pins could not be matched independently.'
@@ -630,7 +684,8 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                 if indicator.fields._properties(placed).get('Value') != part['value']:
                     raise ValueError('Different values on the same package.')
     except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
-        return '', unsupported, _saved_pad_review(board_bytes, {})[:2], _pin_answer(focus, {}, False)
+        answer = ('Cannot verify both pins. Check the symbol links and pin numbers.', '') if pair else _pin_answer(focus, {}, False)
+        return '', unsupported, _saved_pad_review(board_bytes, {})[:2], answer
     ambiguous = fabrication.ambiguous_power_names(erc)
     answer = _pin_answer(focus, parts, ambiguous)
     if focus and not ambiguous:
@@ -639,9 +694,12 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                 links = component_review.package_connections(ref, part, libraries[physical[ref]['key']])
                 answer = (answer[0], '\n\n'.join(filter(None, (answer[1], links))))
     index, segments, saved_values = {}, [], {}
+    saved_nets = {} if pair else None
     headline, comparison, differs = _saved_pad_review(
         board_bytes, parts, footprint_index=index, segments=segments, saved_values=saved_values,
-        assignment_notes=None if ambiguous else assignment_notes)
+        assignment_notes=None if ambiguous else assignment_notes, saved_nets=saved_nets)
+    if pair:
+        answer = _compare_pins(pair, parts, ambiguous, physical, saved_nets, board_bytes is not None)
     values = {}
     for item in items.values():
         if item[0] == 'symbol':
@@ -691,7 +749,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                      'connection. Run Check sheet again after edits.' + ('\n\n' + paths if paths else '')), board, answer
 
 
-def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None):
+def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None, pair=None):
     """Keep the complete ERC visible even when topology cannot support a diagnosis."""
     root = field.schematic_classes._tree(captured, 'live schematic', 'kicad_sch')
     sheet_id = field.schematic_classes._uuid(field.schematic_classes._single(root, 'uuid'))
@@ -702,7 +760,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     counts, finding = describe_erc(erc)
     assignment_notes, sections = [], []
     advice, inventory, (board, comparison), (pin, peers) = _sheet_connections(
-        sheet, captured, netlist, erc, counts, board_bytes, focus, assignment_notes, sections)
+        sheet, captured, netlist, erc, counts, board_bytes, focus, assignment_notes, sections, pair)
     if not advice:
         active = [row for row in erc['sheets'][0]['violations']
                   if not row.get('excluded') and row['severity'] != 'exclusion']
@@ -736,7 +794,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     return dict(summary='\n'.join(filter(None, (pin, finding['summary'], advice, board))), details=details)
 
 
-def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=None):
+def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=None, pair=None):
     from . import schematic_indicator as indicator
     tools = signed_tools(cli)
     tree = field.schematic_classes._tree(captured, 'live schematic', 'kicad_sch')
@@ -746,7 +804,7 @@ def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=N
 
     def read(sheet, netlist, read_erc):
         return sheet_diagnosis(sheet, captured, netlist, read_erc(), files.get(document.with_suffix('.kicad_pcb').name),
-                               focus=focus)
+                               focus=focus, pair=pair)
 
     checked = _native(job/'native', files, captured, None, current, cli=cli, installed_profile=True,
                       sheet_name=document.name, read_source_netlist=read, allow_source_erc=True)['source']

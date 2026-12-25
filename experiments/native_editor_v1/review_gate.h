@@ -161,10 +161,58 @@ inline std::string LocalRequestPhrase( const std::string& request )
 }
 
 // Canonicalise only a complete, read-only question. A pin is not an edit target.
+inline std::string SheetTerminal( std::string_view target, bool allowPackage, bool packageOnly )
+{
+    const auto letters = target.find_first_not_of( "abcdefghijklmnopqrstuvwxyz" );
+    if( letters < 1 || letters > 6 ) return {};
+    const auto separator = target.find_first_not_of( "0123456789", letters );
+    const auto end = separator == target.npos ? target.size() : separator;
+    if( end <= letters || end > letters + 6 ) return {};
+    std::string ref( target.substr( 0, end ) );
+    for( size_t i = 0; i < letters; ++i ) ref[i] = char( ref[i] - 'a' + 'A' );
+    if( separator == target.npos )
+    {
+        if( !allowPackage ) return {};
+        return ref + ".pins";
+    }
+    if( packageOnly ) return {};
+    auto pin = target.substr( end );
+    if( pin.starts_with( " pin " ) ) pin.remove_prefix( 5 );
+    else if( pin.starts_with( "." ) ) pin.remove_prefix( 1 );
+    else return {};
+    if( pin.empty() || pin.size() > 6 || pin.find_first_not_of( "0123456789" ) != pin.npos )
+        return {};
+    return ref + "." + std::string( pin );
+}
+
+// Ask about two pins without resolving either from a previous question.
 inline std::string SheetPinQuery( const std::string& request )
 {
     if( request.size() > 128 ) return {};
     const std::string words = LocalRequestPhrase( request );
+    auto compare = [&]( std::string_view prefix, std::string_view between,
+                        std::string_view suffix ) -> std::string
+    {
+        std::string_view pair( words );
+        if( !pair.starts_with( prefix ) || !pair.ends_with( suffix )
+            || pair.size() <= prefix.size() + suffix.size() ) return {};
+        pair.remove_prefix( prefix.size() );
+        pair.remove_suffix( suffix.size() );
+        const auto split = pair.find( between );
+        if( split == pair.npos ) return {};
+        const auto first = SheetTerminal( pair.substr( 0, split ), false, false );
+        const auto second = SheetTerminal( pair.substr( split + between.size() ), false, false );
+        if( first.empty() || second.empty() ) return {};
+        return first + " vs " + second;
+    };
+    if( words.starts_with( "are " ) )
+    {
+        auto result = compare( "are ", " and ", " connected" );
+        return result.empty() ? compare( "are ", " and ", " on the same net" ) : result;
+    }
+    if( words.starts_with( "is " ) ) return compare( "is ", " connected to ", "" );
+    if( words.starts_with( "does " ) ) return compare( "does ", " connect to ", "" );
+    if( words.starts_with( "do " ) ) return compare( "do ", " and ", " share a net" );
     std::string_view target;
     bool packageOnly = false;
     for( std::string_view prefix : { "show the pinout of ", "show pins for ", "show the connections for ",
@@ -181,26 +229,8 @@ inline std::string SheetPinQuery( const std::string& request )
         }
         break;
     }
-    const auto letters = target.find_first_not_of( "abcdefghijklmnopqrstuvwxyz" );
-    if( letters < 1 || letters > 6 ) return {};
-    const auto separator = target.find_first_not_of( "0123456789", letters );
-    const auto end = separator == target.npos ? target.size() : separator;
-    if( end <= letters || end > letters + 6 ) return {};
-    std::string ref( target.substr( 0, end ) );
-    for( size_t i = 0; i < letters; ++i ) ref[i] = char( ref[i] - 'a' + 'A' );
-    if( separator == target.npos )
-    {
-        if( words.starts_with( "trace " ) || words.starts_with( "which net is " ) ) return {};
-        return ref + ".pins";
-    }
-    if( packageOnly ) return {};
-    auto pin = target.substr( end );
-    if( pin.starts_with( " pin " ) ) pin.remove_prefix( 5 );
-    else if( pin.starts_with( "." ) ) pin.remove_prefix( 1 );
-    else return {};
-    if( pin.empty() || pin.size() > 6 || pin.find_first_not_of( "0123456789" ) != pin.npos )
-        return {};
-    return ref + "." + std::string( pin );
+    return SheetTerminal( target, !words.starts_with( "trace " ) && !words.starts_with( "which net is " ),
+                          packageOnly );
 }
 
 inline std::string SheetQuestionReference( const std::string& checked )

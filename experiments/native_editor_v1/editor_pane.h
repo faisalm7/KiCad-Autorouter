@@ -308,7 +308,7 @@ public:
         if( sheet && !projectView && aCapture )
         {
             auto* check = new wxButton( this, wxID_ANY, wxS( "Check sheet" ), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
-            check->SetToolTip( wxS( "Check the open sheet, including unsaved edits. Ask about a part or pin, for example “What connects to U1 pin 3?”" ) );
+            check->SetToolTip( wxS( "Check the open sheet, including unsaved edits. Try “What connects to U1?” or “Are J1.1 and U2.1 on the same net?”" ) );
             header->Add( check, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 4 ) );
             check->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ if( m_move ) m_move->CheckSheet(); } );
         }

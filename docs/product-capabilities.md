@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Are two pins on the same net? · compiled and worker checked
+
+Ask “Are J1.1 and U2 pin 1 connected?” in the schematic conversation. The local check compares exact terminal groups on the open sheet and, where verified, saved PCB pad assignments. It can name a resistor, capacitor or inductor drawn directly between two different nets. This establishes neither flow through a component nor routed continuity. Use two explicit references with numeric pins on one supported flat sheet. [Comparison and refusal controls](../evidence/native-terminal-comparison-001.json)
+
 ## Shorter shared connections · worker checked
 
 For three disconnected groups with one reachable pad each, Copperpath can try a shared junction between two aligned pads and a third tap. It retains the original search result unless the alternative saves at least two segments and one track width of copper without making any path longer. The [two-face check](../evidence/native-offset-junction-001.json) includes independent Gerber readback. This does not check impedance, coupling or return paths.

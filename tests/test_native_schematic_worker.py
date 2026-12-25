@@ -105,6 +105,30 @@ class WorkerTests(unittest.TestCase):
         parts['J3']['pads']['4']['net'] = 's\nignore this'
         self.assertIn('Check the net labels', show('J3')[0])
 
+    def test_pin_comparison_requires_both_endpoints_and_separates_the_saved_group(self):
+        pair = (('U2','1'), ('J1','03'))
+        parts = {
+            'U2':dict(pads={'1':dict(net='A')}),
+            'J1':dict(pads={'03':dict(net='B')}),
+            'R1':dict(pads={'1':dict(net='A',type='passive'), '2':dict(net='B',type='passive')})}
+        symbols = {ref:dict(lib_id='Device:R' if ref == 'R1' else 'Other:Part', alias=False) for ref in parts}
+        def result(target=pair, ambiguous=False, saved=None):
+            return worker._compare_pins(target, parts, ambiguous, symbols, saved or {}, True)[0]
+        answer = result(saved={'U2.1':'A', 'J1.03':'A'})
+        self.assertIn('different nets · A and B', answer)
+        self.assertIn('grouping changed', answer)
+        self.assertIn('Open sheet · drawn between A and B · R1', answer)
+        self.assertIn('comparison unavailable', result(saved={'U2.1':'A'}))
+        self.assertNotIn('grouping changed', result(saved={'U2.1':'X', 'J1.03':'Y'}))
+        self.assertIn('same pin', result((pair[0],pair[0])))
+        self.assertNotIn('different nets', result(ambiguous=True))
+        self.assertIn('named the same pin twice', result((('U2','3'),('U2','3'))))
+        self.assertIn('Cannot verify', result((pair[0], ('J1','3'))))
+        with patch.dict(parts, u2=parts['U2']):
+            self.assertIn('Cannot verify', result())
+        with patch.dict(symbols['R1'], alias=True):
+            self.assertNotIn('R1', result())
+
     def test_supply_paths_verify_power_types_and_show_only_actual_endpoints(self):
         parts, physical, libraries = {}, {}, {}
         for ref, lib, name, kind, net in (

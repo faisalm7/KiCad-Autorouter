@@ -1,0 +1,124 @@
+{
+  "checks": [
+    {
+      "assignment": [
+        "+5VL",
+        "+5V",
+        "+5V",
+        "+5V"
+      ],
+      "checked_summary": "J1.1 and U2.1 on the open sheet\ndifferent nets \u00b7 +5VL and +5V\nSaved PCB pads \u00b7 same net \u00b7 +5V\nThe grouping changed. Verify the intended wiring before updating the board.\n3 errors \u00b7 1 warning \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no declared power output for +5V, +5VL, GND. Review the differences before declaring a source. A power flag cannot join separate nets.\nSaved PCB differs \u00b7 J1 pin 1: PCB +5V \u00b7 schematic +5VL",
+      "endpoints": [
+        [
+          "J1",
+          "1"
+        ],
+        [
+          "U2",
+          "1"
+        ]
+      ],
+      "independent_pin_count": 63,
+      "pins": {
+        "FIRST.kicad_pcb": "3b89271b9a2a6b5f5c31d95dab56051526cac0f0f7dee55f2377675e79a8cc3d",
+        "FIRST.kicad_pro": "f65f23a16a76c4fea500b610f9a7127b8f0a2e15a73028fce330bef12c37f663",
+        "FIRST.kicad_sch": "e8a1c8fb8179a7b13c9f78ca494049c767aa6c1ccba4b7652750842a952b70f4",
+        "source-erc.json": "0893ec02f304e6394635d2959bcffe1edde72e3a3a27aa120b021b1798efa02d",
+        "source-netlist.net": "e29f881bbb7496a2bb71c5e42417d60d707d9f1852d25d9b75782de15a295540"
+      }
+    },
+    {
+      "assignment": [
+        "/SCL",
+        "/SCL",
+        "/SCL",
+        "/SCL"
+      ],
+      "checked_summary": "J1.3 and U1.23 on the open sheet\nsame net \u00b7 /SCL\nSaved PCB pads \u00b7 same net \u00b7 /SCL\n3 errors \u00b7 1 warning \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no declared power output for +5V, +5VL, GND. Review the differences before declaring a source. A power flag cannot join separate nets.\nSaved PCB differs \u00b7 J1 pin 1: PCB +5V \u00b7 schematic +5VL",
+      "endpoints": [
+        [
+          "J1",
+          "3"
+        ],
+        [
+          "U1",
+          "23"
+        ]
+      ],
+      "independent_pin_count": 63,
+      "pins": {
+        "FIRST.kicad_pcb": "3b89271b9a2a6b5f5c31d95dab56051526cac0f0f7dee55f2377675e79a8cc3d",
+        "FIRST.kicad_pro": "f65f23a16a76c4fea500b610f9a7127b8f0a2e15a73028fce330bef12c37f663",
+        "FIRST.kicad_sch": "e8a1c8fb8179a7b13c9f78ca494049c767aa6c1ccba4b7652750842a952b70f4",
+        "source-erc.json": "0893ec02f304e6394635d2959bcffe1edde72e3a3a27aa120b021b1798efa02d",
+        "source-netlist.net": "e29f881bbb7496a2bb71c5e42417d60d707d9f1852d25d9b75782de15a295540"
+      }
+    },
+    {
+      "assignment": [
+        "/D2",
+        "/OUT",
+        "/D2",
+        "/OUT"
+      ],
+      "checked_summary": "J1.1 and J3.1 on the open sheet\ndifferent nets \u00b7 /D2 and /OUT\nSaved PCB pads \u00b7 different nets \u00b7 /D2 and /OUT\nOpen sheet \u00b7 drawn between /D2 and /OUT \u00b7 R1.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nSaved PCB \u00b7 18 pad assignments match.",
+      "controlled_worker": {
+        "pin": "6628fd0c486dfaaa0a3bd2249538df87d081826cb1037b178c7de55485bb02e1",
+        "seconds": 2.351275249999162
+      },
+      "endpoints": [
+        [
+          "J1",
+          "1"
+        ],
+        [
+          "J3",
+          "1"
+        ]
+      ],
+      "first_wording": "J1.1 and J3.1 on the open sheet\ndifferent nets \u00b7 /D2 and /OUT\nSaved PCB pads \u00b7 different nets \u00b7 /D2 and /OUT\nDrawn between these nets \u00b7 R1.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nSaved PCB \u00b7 18 pad assignments match.",
+      "independent_pin_count": 18,
+      "pins": {
+        "Ladder.kicad_pcb": "d9f78ae04ab1f915e4d35782df58992667aac61681ae2765249e781a80c48c07",
+        "Ladder.kicad_pro": "e8de86b797ee009e612737edaf833f46de87f5d8047d6ddcb6b6a5d948cabf2a",
+        "Ladder.kicad_sch": "226801189a1247b7637fefb45cab03931547feea1d1dee0da6ca85c2214e56ae",
+        "source-erc.json": "0f0bd9686239542c7b83f1c455b918a83793709f17014296f40138323d5ea242",
+        "source-netlist.net": "c7003aa8bed152abedc8cea7f6bd0eab69473bf8b598e5bc1a4d6274e0bfd567"
+      }
+    },
+    {
+      "assignment": [
+        "/OUT",
+        "/OUT",
+        "/D2",
+        "/OUT"
+      ],
+      "checked_summary": "J1.1 and J3.1 on the open sheet\nsame net \u00b7 /OUT\nSaved PCB pads \u00b7 different nets \u00b7 /D2 and /OUT\nThe grouping changed. Verify the intended wiring before updating the board.\n0 errors \u00b7 1 warning \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nLabel connected to only one pin \u2014 Label 'D2'\nSaved PCB differs \u00b7 J1 pin 1: PCB /D2 \u00b7 schematic /OUT",
+      "controlled_worker": {
+        "pin": "9aa6dcd17588a8b9259cdfc6502835683da64a0631a56d10bc68c56cf2f6c297",
+        "seconds": 1.6936327500006882
+      },
+      "endpoints": [
+        [
+          "J1",
+          "1"
+        ],
+        [
+          "J3",
+          "1"
+        ]
+      ],
+      "first_wording": "J1.1 and J3.1 on the open sheet\nsame net \u00b7 /OUT\nSaved PCB pads \u00b7 different nets \u00b7 /D2 and /OUT\nThe grouping changed. Verify the intended wiring before updating the board.\n0 errors \u00b7 1 warning \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nLabel connected to only one pin \u2014 Label 'D2'\nSaved PCB differs \u00b7 J1 pin 1: PCB /D2 \u00b7 schematic /OUT",
+      "independent_pin_count": 18,
+      "pins": {
+        "Ladder.kicad_pcb": "d9f78ae04ab1f915e4d35782df58992667aac61681ae2765249e781a80c48c07",
+        "Ladder.kicad_pro": "e8de86b797ee009e612737edaf833f46de87f5d8047d6ddcb6b6a5d948cabf2a",
+        "Ladder.kicad_sch": "9a09bc50be67134a02602a6129a4bdb9461ea8fc2dc85da6164118987b841e07",
+        "source-erc.json": "980e44bb4573edebb513752e4ca506ff0aab8157b81ecabb09cb081c147c6da4",
+        "source-netlist.net": "5d699c0da07302ab028c1145bc4a78dc84ed45874253deb9009152701bdc471f"
+      }
+    }
+  ],
+  "holds": "A broken symbol link withheld saved membership. A disabled label conflict check withheld the comparison. Controlled cancellation and stale capture prevent publication.",
+  "scope": "Numeric pins on an open flat schematic. Compare declared groups, not physical continuity. Two IMU checks replayed existing native reports. Two ladder checks used captured worker inputs and new stock exports. Final wording and variant guard checked by replay. No editor interaction, model requests or design changes."
+}
