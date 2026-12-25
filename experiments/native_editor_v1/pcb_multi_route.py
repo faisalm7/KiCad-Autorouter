@@ -1497,6 +1497,58 @@ def _via_rules(board, project, ctx):
         raise REFUSE('Check the Default via diameter, hole size, annular ring and drilling rules in Board Setup.') from exc
 
 
+def _separating_edge(outline, a, b):
+    """Certify a straight keepout edge cuts every in-board path between two centres.
+
+    The PCB is inside its bounding box. For endpoints strictly inside it, a
+    proper crossing of a segment with both ends outside the open box implies
+    that the *entire* chord of its supporting line is forbidden. A keepout
+    merely blocking the direct trace cannot establish this.
+    """
+    xs, ys = zip(*outline.outer)
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+
+    def interior(p):
+        return x0 < p[0] < x1 and y0 < p[1] < y1
+
+    if not all(interior(p) and outline.contains(p) for p in (a,b)):
+        return None
+    for ring in outline.track_keepouts:
+        for u,v in geo.edges(ring):
+            if (not interior(u) and not interior(v) and geo.orient(u,v,a) * geo.orient(u,v,b) < 0
+                    and geo.orient(a,b,u) * geo.orient(a,b,v) < 0):
+                return u,v
+    return None
+
+
+def _front_barrier(board, project, ctx, outline, groups, objects):
+    """Explain a cut only for isolated targets. Never start a second routing task."""
+    if ctx['layer'] != 'F.Cu' or not outline.track_keepouts:
+        return None
+    try:
+        net, ends = _via_pair(groups, objects, bridge=True)
+    except REFUSE:
+        return None
+    if ctx['nets'] and net not in ctx['nets']:
+        return None
+    edge = _separating_edge(outline, *(objects[k].points[0] for k in ends))
+    if not edge:
+        return None
+    u,v = edge
+    where = (' at X=' + route._mm(u[0]) + ' mm' if u[0] == v[0] else
+             ' at Y=' + route._mm(u[1]) + ' mm' if u[1] == v[1] else '')
+    label = net if re.fullmatch(r'/?[A-Za-z0-9_.+~-]{1,24}', net) else 'the open net'
+    why = f'An F.Cu keepout{where} separates the pad centres on {label}.'
+    try:
+        cls = project['net_settings']['classes'][0]
+        mm = netclass._millimetres_to_nm
+        _via_rules(board, project, dict(ctx, via_diameter_iu=mm(cls['via_diameter']),
+                                       via_drill_iu=mm(cls['via_drill'])))
+    except (REFUSE, KeyError, ValueError, TypeError, IndexError):
+        return why + ' Review other layers in KiCad. No change made.'
+    return why + ' If drilling is allowed, show both faces and check Auto-route > Bridge front pads.'
+
+
 def _solve_via(board, project, ctx, front, outline, current):
     """Route only the selected topology. Never add a drill as a fallback."""
     dia, drill, hole_gap = _via_rules(board, project, ctx)
@@ -1853,6 +1905,11 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
         validation._check_policy(source, project)
         _report(source, original, objects)
         _verified_via_warnings(source, exits, objects)
+        barrier = _front_barrier(board, project, ctx, outline, original, objects)
+        if barrier:
+            if not fresh():
+                raise REFUSE('The board changed or the route was cancelled. No copper was applied.')
+            raise REFUSE(barrier)
 
         def check_alternative(result):
             nonlocal alternative_note

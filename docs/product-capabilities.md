@@ -2,6 +2,8 @@
 
 ## Bridge a front-layer obstruction · checked worker and compiled editor
 
+When one straight keepout boundary spans the board between isolated pad centres, [the explanation](../evidence/native-route-barrier-001.json) points to that boundary. A short obstruction or an exhausted search does not prove the board is divided.
+
 The new **Auto-route** option **Bridge front pads on B.Cu** proposes two new plated holes. Use it only if the fabrication process permits both holes and the signal can change layers. Review the land and drill sizes, both locations and both faces before applying. Front-only routing never switches to drilling by itself.
 
 [The checked example](../evidence/native-front-bridge-001.json) has one open connection between two isolated front surface pads on a two-layer board, no copper yet on that net and uniform Default rules. Supported track keepouts can differ on each face. Copper pours, other open connections and more general via placement are outside this option. The bounded search can miss a feasible route. Desktop verification remains open.

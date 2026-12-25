@@ -1,5 +1,7 @@
 # Current state
 
+[Keepout advice](evidence/native-route-barrier-001.json) now names the separating edge at X=39 mm and /LINE on the original failed request. Worker check only, no extra holes requested.
+
 [Two-via bridge](evidence/native-front-bridge-001.json) closed an edge-to-edge front obstruction in the routing worker. Both existing holes and all four existing tracks survived. KiCad reconstructed the checked board exactly and the fabrication files matched. Both modules compiled. Normal deployment and live approval still await desktop access.
 
 [Adjacent fill](evidence/native-adjacent-fill-001.json) explains why the front and back USB sections merit different checks. Independent KiCad samples match the source and a fresh project-bound refill. No return-current claim. Normal app still awaits desktop access.

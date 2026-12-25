@@ -1,0 +1,16 @@
+{
+  "base": "native-front-bridge-001",
+  "case": {
+    "message": "An F.Cu keepout at X=39 mm separates the pad centres on /LINE. If drilling is allowed, show both faces and check Auto-route > Bridge front pads.",
+    "original": {
+      "reason": "No route found around the track keepouts. Inspect the open connections and available space on the requested layers in KiCad. No copper was applied.",
+      "seconds": 5.001859333002358
+    },
+    "request": "3d3f8d4ac71a0025e9d42fcf2d6a2c69101d58a07d677c8ec1d52764fc504a60",
+    "seconds": 4.49211487499997,
+    "unmodified": true
+  },
+  "controls": "Partial edges, edge extensions outside the board, same side, other nets, opposite layers, disabled via checks and multiple openings withhold the bridge advice.",
+  "method": "Stock source policy and pad partitions first. A proper crossing of an edge that spans the board bounding box separates both isolated centres. The opposite side remains unproven until independently routed.",
+  "scope": "Same owned full-span F.Cu keepout. Original request and snapshot rechecked on the corrected refusal path only. No model, drill attempt or UI claim."
+}

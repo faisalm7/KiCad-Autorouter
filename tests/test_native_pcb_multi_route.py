@@ -213,6 +213,42 @@ class CombinedRouteTest(unittest.TestCase):
         sexpr.one(sexpr.one(fp, 'pad'), 'layers')[1] = '"F.Cu"'
         self.ctx['via_count'] = 2
 
+    def test_keepout_separation_requires_a_complete_cut_not_just_a_crossing(self):
+        def edge(u, v, a=(2,2), b=(9,2)):
+            outline = batch._Outline(((0,0),(12,0),(12,10),(0,10)), (), (), 0, ((u,v,(6,5)),))
+            return batch._separating_edge(outline, a, b)
+        for u,v in (((6,0),(6,10)), ((6,-1),(6,11)), ((4,0),(8,10)), ((3,10),(10,-1))):
+            self.assertEqual(edge(u,v), (u,v))
+            self.assertEqual(edge(v,u), (v,u))
+        self.assertIsNotNone(edge((0,5),(12,5),(2,2),(2,8)))
+        for u,v in (((6,0),(6,9)), ((6,1),(6,10)), ((6,1),(6,3)),
+                    ((6,11),(6,12)), ((0,0),(0,10)), ((2,0),(2,10))):
+            self.assertIsNone(edge(u,v))
+        self.assertIsNone(edge((6,0),(6,10),(8,2),(9,2)))
+        self.assertIsNone(edge((6,0),(6,10),(-3,2),(9,2)))
+
+    def test_front_keepout_guidance_respects_scope_and_drill_rules(self):
+        self.bridge_context()
+        self.board.append(sexpr.parse(f'''(zone (layer "F.Cu") (uuid "{uid(840)}")
+            (keepout (tracks not_allowed)(vias not_allowed)(pads allowed)(copperpour allowed)(footprints allowed))
+            (polygon (pts (xy 6 0)(xy 7 0)(xy 7 10)(xy 6 10))))'''))
+        settings = self.project['board']['design_settings']
+        outline = batch._routing_outline(self.board, settings['rules'])
+        ctx = dict(self.ctx, layer='F.Cu', allow_vias=False)
+        for k in ('via_count','via_drill_iu','via_diameter_iu'):
+            del ctx[k]
+        objects,_,groups,*_ = batch._geometry(self.board, self.project, ctx, outline=outline)
+        def notice(**kw):
+            return batch._front_barrier(self.board, self.project, dict(ctx,**kw), outline, groups, objects)
+        self.assertIn('Bridge front pads', notice())
+        self.assertIsNone(notice(layer='outer'))
+        self.assertIsNone(notice(scope='selected_net', nets=['B']))
+        with patch.dict(settings['rule_severities'], via_dangling='ignore'):
+            self.assertIn('other layers', notice())
+            self.assertNotIn('Bridge', notice())
+        groups['B'] = [[uid(3)], [uid(4)]]
+        self.assertIsNone(notice())
+
     def test_bridge_must_be_requested_and_both_holes_confirmed(self):
         self.bridge_context()
         def capture(command, **changes):
