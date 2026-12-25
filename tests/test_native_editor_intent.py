@@ -1536,6 +1536,37 @@ class NativeIntent(unittest.TestCase):
 
 
 class ControlledAssistantJob(unittest.TestCase):
+    def test_symbol_subject_uses_current_body_and_instance_without_edit_authority(self):
+        from experiments.native_editor_v1 import schematic_check_worker as checks, resources
+        self.select_test_resistor()
+        self.operation, self.reference = 'schematic.electrical.inspect', ''
+        root, signature = self.target.split('@')
+        lane = self.root/'unused-engineering-lane'
+        lane.touch(mode=0o600)
+        def run(question='selected.pins', **kw):
+            return self.step('inspect', 'Check sheet ' + question, stock_cli=Path('/test/cli'), **kw)[1]
+        with patch.object(resources, 'measure', return_value=dict(passed=True)), \
+                patch.object(checks, 'inspect_sheet', return_value=dict(summary='Controlled', details='')) as local:
+            for question, options in (
+                ('selected.pins', dict(focus=('R1','pins'))),
+                ('selected.1', dict(focus=('R1','1'))),
+                ('selected.1 drivers', dict(focus=('R1','1'), drivers=True)),
+                ('selected.setting 5V', dict(focus=('R1','setting 5V'))),
+            ):
+                answer = run(question)
+                self.assertEqual(local.call_args.kwargs, options)
+                self.assertEqual(answer['metrics']['request_count'], 0)
+                self.assertNotIn('decision', answer)
+            local.reset_mock()
+            for opts in (dict(target=root), dict(target=root+'@'+native._digest([signature,signature])),
+                         dict(question='selected.1 vs R1.2'), dict(question='selected.pins change R1'),
+                         dict(snapshot=self.board.replace(b'(reference "R1")', b'(reference "R8")')),
+                         dict(snapshot=self.board.replace(b'"Reference" "R1"', b'"Reference" "J1"')),
+                         dict(previous={'job':'old'})):
+                with self.subTest(opts=list(opts)), self.assertRaises(ValueError):
+                    run(**opts)
+            local.assert_not_called()
+
     def test_live_sheet_inspection_is_local_and_cannot_authorize_an_edit(self):
         from experiments.native_editor_v1 import schematic_check_worker as checks, resources
         self.operation = 'schematic.electrical.inspect'

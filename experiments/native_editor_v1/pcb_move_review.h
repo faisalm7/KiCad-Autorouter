@@ -70,6 +70,7 @@ struct PCB_CAPTURE
     std::string proposedSheet{};
     std::string sourceNotices{};
     std::string selectedResistor{};
+    bool selectedSheetSymbol = false;
     bool schematicInspectionOnly = false;
     std::optional<size_t> boardFootprints;
     std::string singleGapLayer{};
@@ -1763,8 +1764,8 @@ private:
             if( m_hasResistor )
                 return wxS( "Choose Resistor details to read the selected resistor’s value and pin connections." );
             if( m_schematicPcbGuidance )
-                return m_schematicPcbGuidance( false ) + wxS( "\n\nAsk locally with a reference from the sheet. "
-                                                              "Try “What connects to U1?” or “Trace U1 pin 3”." );
+                return m_schematicPcbGuidance( false ) + wxS( "\n\nSelect a symbol and ask “What connects to this part?” "
+                                                              "Then try “And pin 3?”" );
             if( m_indicator )
                 return wxS( "Choose Indicator… to preview a power indicator for your working copy. "
                             "If the sheet already has a resistor, select its body to see its value and connections." );
@@ -4389,9 +4390,13 @@ private:
     {
         const auto& revision = captured.revision;
         if( IsSchematic() && m_phase == "inspect" && m_command == SHEET_CHECK )
+        {
+            if( m_sheetQuestion.starts_with( "Check sheet selected." ) && !captured.selectedSheetSymbol )
+                throw CAPTURE_REFUSAL( "Select one component body on the open sheet, or ask by reference." );
             return { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
                      { "identity", AssistantIdentity( revision, "schematic.electrical.inspect", "" ) },
                      { "message", m_sheetQuestion }, { "previous", nullptr }, { "preparation", nullptr } };
+        }
         std::string operation = IsSchematic() ? ( ( m_phase == "inspect" || captured.schematicInspectionOnly )
                                                   ? "schematic.resistor.inspect" : "schematic.indicator.insert" )
                                 : IsPcbSelectionInspection( m_command ) ? "pcb.net.inspect"
@@ -4574,16 +4579,18 @@ private:
                 sheetTarget = load.terminals + " load " + load.resistance;
             }
             const auto pin = SheetPinFollowup( question );
-            if( !pin.empty() )
+            const auto subject = SheetSubjectFollowup( question );
+            if( !pin.empty() || !subject.empty() )
             {
                 if( !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn
                     || m_lastPart.empty() || m_lastSheet.is_null() )
                 {
-                    ShowEntryNotice( wxS( "Which part? Include its reference, for example “What connects to U1 pin " )
+                    ShowEntryNotice( pin.empty() ? wxS( "Which part? Select its body and ask “What connects to this part?”" )
+                                     : wxS( "Which part? Include its reference, for example “What connects to U1 pin " )
                                      + wxString::FromUTF8( pin ) + wxS( "?”" ) );
                     return;
                 }
-                sheetTarget = m_lastPart + "." + pin;
+                sheetTarget = m_lastPart + "." + ( pin.empty() ? subject : pin );
                 expectedSelection = m_lastSheet;
             }
         }
@@ -4694,7 +4701,7 @@ private:
             }
             if( !expectedSelection.is_null() && expectedSelection != identity )
             {
-                RefuseTurn( sheetCheck ? wxS( "The sheet changed. Ask again with the full references and pin numbers." )
+                RefuseTurn( sheetCheck ? wxS( "The drawing or selection changed. Ask again about the selected part or name the reference and pin." )
                                         : wxS( "The selection changed before inspection. Choose Net details for the current pad or track." ) );
                 return;
             }

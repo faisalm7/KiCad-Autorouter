@@ -231,6 +231,22 @@ inline std::string SettingFollowup( const std::string& request )
     return {};
 }
 
+// "selected" is a read-only subject. Never accept it as a reference in a
+// comparison, edit, or load calculation. Resolve it from the captured sheet.
+inline bool SelectedSheetSubject( std::string_view name )
+{
+    return name == "this part" || name == "this component" || name == "this symbol"
+        || name == "the selected part" || name == "the selected symbol" || name == "the selected component";
+}
+
+inline std::string SheetSubjectFollowup( const std::string& request )
+{
+    const auto words = LocalRequestPhrase( request );
+    if( words == "show its pins" || words == "show its connections" ) return "pins";
+    if( words == "what sets its output voltage" || words == "what sets its output" ) return "setting";
+    return {};
+}
+
 inline std::string SheetPinQuery( const std::string& request )
 {
     if( request.size() > 128 ) return {};
@@ -241,7 +257,8 @@ inline std::string SheetPinQuery( const std::string& request )
         if( !words.starts_with( prefix ) ) continue;
         auto split = words.find( " to ", prefix.size() );
         if( split == words.npos ) return {};
-        auto part = SheetTerminal( words.substr( prefix.size(), split - prefix.size() ), true, true );
+        auto name = words.substr( prefix.size(), split - prefix.size() );
+        auto part = SelectedSheetSubject( name ) ? "selected.pins" : SheetTerminal( name, true, true );
         const auto volts = SettingVoltage( words.substr( split + 4 ) );
         if( part.empty() || volts.empty() ) return {};
         return part.substr( 0, part.size() - 5 ) + ".setting " + volts;
@@ -266,6 +283,7 @@ inline std::string SheetPinQuery( const std::string& request )
                 }
             if( !found ) return {};
         }
+        if( SelectedSheetSubject( name ) ) return "selected.setting";
         auto part = SheetTerminal( name, true, true );
         if( !part.empty() ) return part.substr( 0, part.size() - 5 ) + ".setting";
         return {};
@@ -297,7 +315,8 @@ inline std::string SheetPinQuery( const std::string& request )
     bool packageOnly = false;
     for( std::string_view prefix : { "show the pinout of ", "show pins for ", "show the connections for ",
                                      "what connects to ", "what is connected to ", "what's connected to ",
-                                     "what’s connected to ", "show connections for ", "trace ", "which net is " } )
+                                     "what’s connected to ", "show connections for ", "which nets touch ",
+                                     "tell me about ", "trace ", "which net is " } )
     {
         if( !words.starts_with( prefix ) ) continue;
         target = std::string_view( words ).substr( prefix.size() );
@@ -309,8 +328,18 @@ inline std::string SheetPinQuery( const std::string& request )
         }
         break;
     }
-    return SheetTerminal( target, !words.starts_with( "trace " ) && !words.starts_with( "which net is " ),
-                          packageOnly );
+    const bool allowPackage = !words.starts_with( "trace " ) && !words.starts_with( "which net is " );
+    if( allowPackage && SelectedSheetSubject( target ) ) return "selected.pins";
+    if( !packageOnly && target.starts_with( "pin " ) )
+    {
+        const auto on = target.find( " on " );
+        if( on != target.npos && SelectedSheetSubject( target.substr( on + 4 ) ) )
+        {
+            const auto pin = SheetPinNumber( target.substr( 4, on - 4 ) );
+            if( !pin.empty() ) return "selected." + pin;
+        }
+    }
+    return SheetTerminal( target, allowPackage, packageOnly );
 }
 
 // Only a single explicit pin can be the subject of a question about drivers.
@@ -337,6 +366,11 @@ inline std::string LastSheetPin( const std::string& checked )
     if( !checked.starts_with( prefix ) ) return {};
     auto target = checked.substr( prefix.size() );
     if( target.ends_with( " drivers" ) ) target.resize( target.size() - 8 );
+    if( target.starts_with( "selected." ) )
+    {
+        const auto pin = target.substr( 9 );
+        return !pin.empty() && SheetPinNumber( LocalRequestPhrase( pin ) ) == pin ? target : std::string();
+    }
     return SheetPinQuery( "trace " + target ) == target ? target : std::string();
 }
 
@@ -353,6 +387,15 @@ inline std::string SheetQuestionReference( const std::string& checked )
     const auto dot = target.find( '.' );
     if( dot == std::string::npos ) return {};
     const auto ref = target.substr( 0, dot );
+    if( ref == "selected" )
+    {
+        if( target == "selected.pins" || target == "selected.setting" || !LastSheetPin( checked ).empty() )
+            return ref;
+        if( target.substr( dot ).starts_with( ".setting " ) )
+            return SheetPinQuery( "which resistor would set this part to " + target.substr( dot + 9 ) ) == target
+                    ? ref : std::string();
+        return {};
+    }
     if( target.substr( dot ).starts_with( ".setting " ) )
         return SheetPinQuery( "which resistor would set " + ref + " to " + target.substr( dot + 9 ) ) == target
                 ? ref : std::string();
@@ -436,6 +479,7 @@ inline bool IsSheetCheck( const std::string& request )
 {
     if( request.size() > 128 ) return false;
     if( !SettingFollowup( request ).empty() || !SheetDriverQuery( request ).empty() ) return true;
+    if( !SheetSubjectFollowup( request ).empty() ) return true;
     if( !SheetLoad( request ).resistance.empty() ) return true;
     if( !SheetPinQuery( request ).empty() || !SheetPinFollowup( request ).empty() ) return true;
     const auto phrase = LocalRequestPhrase( request );

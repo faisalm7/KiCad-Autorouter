@@ -138,6 +138,20 @@ int main()
     assert( SheetPinQuery( "What sets the output of U1 and change R1" ).empty() );
     assert( SheetPinQuery( "What sets U1.1's output?" ).empty() );
     assert( SheetPinQuery( "What connects to U2?" ) == "U2.pins" );
+    assert( SheetPinQuery( "What’s connected to this part?" ) == "selected.pins" );
+    assert( SheetPinQuery( "Which nets touch the selected symbol?" ) == "selected.pins" );
+    assert( SheetPinQuery( "Trace pin aa13 on this component" ) == "selected.AA13" );
+    assert( SheetQuestionReference( "Check sheet selected.pins" ) == "selected" );
+    assert( SheetQuestionReference( "Check sheet selected.3 drivers" ) == "selected" );
+    assert( SheetQuestionReference( "Check sheet selected.setting 5V" ) == "selected" );
+    assert( SheetQuestionReference( "Check sheet selected.setting 5V change" ).empty() );
+    assert( LastSheetPin( "Check sheet selected.AA13" ) == "selected.AA13" );
+    assert( LastSheetPin( "Check sheet selected.pins" ).empty() );
+    assert( SheetSubjectFollowup( "What sets its output voltage?" ) == "setting" );
+    assert( IsSheetCheck( "Show its pins" ) );
+    for( const auto* bad : { "What connects to this part and change R1?", "Trace selected.3",
+                             "Do not show its pins", "Trace pin 3 on this part if connected" } )
+        assert( !IsSheetCheck( bad ) );
     assert( SheetPinQuery( "Please show the pinout of j14" ) == "J14.pins" );
     assert( SheetPinQuery( "Could you show the connections for C01?" ) == "C01.pins" );
     for( auto bad : { "show pins for C1.1", "show pins for U", "which net is U2 on", "trace U3",

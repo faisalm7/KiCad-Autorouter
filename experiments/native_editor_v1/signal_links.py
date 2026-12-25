@@ -326,7 +326,7 @@ def _schematic_part(comp, symbol, project, paths, instance, ref):
         return None
 
 
-def _index(staged, raw, closure, *, drawing=False, setting=None):
+def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contacts=None):
     """Follow one-unit symbols by sheet instance and UUID, never by label alone."""
     trees, instances, paths, root_id, project = closure
     doc = sx.parse(raw.decode())
@@ -472,6 +472,12 @@ def _index(staged, raw, closure, *, drawing=False, setting=None):
         assigned = {r:kinds[r] for r in observations if r in drawing_pins
                     and set(terminals_by_part[r]) == drawing_pins[r]}
         markings = {r:observations[r][1] for r in assigned}
+        if drawing_contacts is not None:
+            # For an open sheet before footprint assignment. No board identity,
+            # partial census, substitutions or fabricated package information.
+            if len(trees) != 1 or set(observations) != set(assembly) or not unresolved:
+                raise ValueError(UNAVAILABLE)
+            drawing_contacts.update(_drawing_contacts(trees[staged.name], kinds, observations, terminals_by_part))
         for ref, kind in assigned.items():
             if kind.startswith('Regulator_Linear:') and ref not in regulators:
                 target_v = setting[1] if setting and ref.upper() == setting[0] else None
@@ -494,6 +500,45 @@ def _index(staged, raw, closure, *, drawing=False, setting=None):
     return dict(nets=nets, components=components, sheets=len(instances), unresolved=unresolved, two_pin=two_pin,
                 feedback=feedback, rails=dict(rails), assembly=assembly, capacitors=capacitors,
                 project_issues=project_issues, type_c=type_c, regulators=regulators, limited=sorted(limited))
+
+
+def _drawing_contacts(tree, kinds, observations, terminals):
+    """Require a full agreement of embedded, placed and exported single-unit contacts."""
+    if any(sx.children(tree, key) for key in ('variant', 'sheet', 'no_connect')):
+        raise ValueError(UNAVAILABLE)
+    embedded = {}
+    for lib in sx.children(sx.one(tree, 'lib_symbols'), 'symbol'):
+        key = sx.unquote(lib[1])
+        if key in embedded:
+            raise ValueError(UNAVAILABLE)
+        embedded[key] = lib
+    parts = {}
+    for symbol in sx.children(tree, 'symbol'):
+        ref = hierarchy.flat._properties(symbol)['Reference']
+        key = single(symbol, 'lib_id')
+        if ref.startswith('#') and key.startswith('power:') and sx.one(embedded[key], 'power'):
+            continue
+        if (ref in parts or ref not in observations or kinds.get(ref) != key or sx.one(symbol, 'lib_name')
+                or sx.one(symbol, 'body_style') or any(sx.one(pin, 'alternate') for pin in sx.children(symbol,'pin'))):
+            raise ValueError(UNAVAILABLE)
+        units = hierarchy._definition(embedded[key], drawing_only=True)['units']
+        contacts = terminals[ref]
+        placed = [sx.unquote(row[1]) for row in sx.children(symbol, 'pin')]
+        if units != {1:set(contacts)} or sorted(placed) != sorted(contacts):
+            raise ValueError(UNAVAILABLE)
+        for unit in sx.children(embedded[key], 'symbol'):
+            for pin in sx.children(unit, 'pin'):
+                number = sx.unquote(sx.one(pin, 'number')[1])
+                name = sx.unquote(sx.one(pin, 'name')[1])
+                _, function, kind = contacts[number]
+                if pin[1] != kind or function not in (name, name + '_' + number) and not (
+                        name in ('', '~') and not function):
+                    raise ValueError(UNAVAILABLE)
+        parts[ref] = dict(value=observations[ref][1], pads={
+            pin:dict(net=net, function=fn, type=kind) for pin,(net,fn,kind) in contacts.items()})
+    if set(parts) != set(observations):
+        raise ValueError(UNAVAILABLE)
+    return parts
 
 
 def freeze(session, board, files, cli, child_pins):

@@ -296,6 +296,35 @@ def checked_indicator_review(session, link, identity, pins, *, decision=None, re
     return requirements, preview
 
 
+def _selected_sheet_reference(tree, document, target):
+    """Resolve one current symbol, never a label, hover hint or prior answer."""
+    from autorouter import schematic_classes as fields, schematic_hierarchy as hierarchy
+    try:
+        root = fields._uuid(fields._single(tree, 'uuid'))
+        if sexpr.children(tree, 'sheet') or sexpr.children(tree, 'variant'):
+            raise ValueError
+        names = []
+        found = None
+        for symbol in sexpr.children(tree, 'symbol'):
+            uid = fields._uuid(fields._single(symbol, 'uuid'))
+            ref = fields._properties(symbol)['Reference']
+            names.append(ref.upper())
+            if target != root + '@' + native_intent._digest([uid]):
+                continue
+            path = '/' + root
+            rows, _ = hierarchy._read_symbol_paths(symbol, document.stem, path)
+            if (found or not re.fullmatch('[A-Za-z]{1,6}[0-9]{1,6}', ref)
+                    or rows[path] != dict(reference=ref, unit=fields._single(symbol, 'unit'))):
+                raise ValueError
+            found = ref.upper()
+        if found and names.count(found) == 1:
+            return found
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+        pass
+    raise native_action.SelectionRefusal(
+        'Select one component body on a flat sheet with a unique reference, or ask by reference and pin.')
+
+
 def context_for(identity, captured, config, document, message='', *, tree=None):
     if (type(identity) is not dict or set(identity) - {'reference_selection_id','indicator_source_sha256','resistor_source_sha256','board_work'} != {'instance', 'document', 'revision_sha256',
             'saved_sha256', 'operation', 'target', 'reference'} or identity['document'] != str(document)
@@ -509,8 +538,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     # Keep with SheetPinNumber. Lettered contacts are read-only, never load inputs.
     pin = r'(?:[0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
     ref = r'([A-Z]{1,6}[0-9]{1,6})'
-    sheet_read = re.fullmatch(rf'Check sheet(?: {ref}[.]({pin}|pins|setting(?: [0-9]{{1,3}}(?:[.][0-9]{{1,3}})?V)?))?', request['message'])
-    driver = re.fullmatch(rf'Check sheet {ref}[.]({pin}) drivers', request['message'])
+    subject = r'([A-Z]{1,6}[0-9]{1,6}|selected)'
+    sheet_read = re.fullmatch(rf'Check sheet(?: {subject}[.]({pin}|pins|setting(?: [0-9]{{1,3}}(?:[.][0-9]{{1,3}})?V)?))?', request['message'])
+    driver = re.fullmatch(rf'Check sheet {subject}[.]({pin}) drivers', request['message'])
     sheet_pair = re.fullmatch(
         rf'Check sheet {ref}[.]({pin}) vs {ref}[.]({pin})'
         r'(?: load ((?=[0-9.]*[1-9])[0-9]{1,9}(?:[.][0-9]{1,9})?k?Ω))?', request['message'])
@@ -755,6 +785,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 focus = {'focus': sheet_read.groups()} if sheet_read and sheet_read[1] else {}
                 if driver:
                     focus = {'focus': driver.groups(), 'drivers': True}
+                if focus and focus['focus'][0] == 'selected':
+                    ref = _selected_sheet_reference(tree, document, request['identity']['target'])
+                    focus['focus'] = (ref, focus['focus'][1])
                 if sheet_pair:
                     focus = {'pair': (sheet_pair.group(1, 2), sheet_pair.group(3, 4))}
                     if sheet_pair[5]:

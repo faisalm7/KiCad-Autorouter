@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Ask about the selected symbol · compiled, editor walkthrough pending
+
+Select one component body on a flat schematic and ask “What connects to this part?” Then ask “And pin 3?” or “What drives it?” Copperpath reads the current sheet again. A different drawing or selection requires a fresh question. No remote request, change or approval is involved.
+
+[Worker evidence](../evidence/native-selected-symbol-001.json) covers an existing header and a simulated supply. Without a full physical match, only matching embedded, placed and exported contacts support a drawing answer. Pin types describe symbols. They do not establish actual drive, footprint correspondence or electrical adequacy.
+
 ## Reuse an existing through via · worker verified
 
 When a new pad needs to join a trace running between two surface pads on opposite faces, Auto-route can compare the route to a pad with a direct branch at the existing via. It identifies the via in the review. The change requires separate approval and leaves existing tracks and holes intact.

@@ -638,6 +638,8 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         PCB_CAPTURE captured{ {root.Identity(),selection,std::move(*live),saved.dump(),request},
                               "Schematic sheet", {0,0} };
         captured.selectedResistor = resistor.ToStdString( wxConvUTF8 );
+        captured.selectedSheetSymbol = electrical && ids.size() == 1 && tool && !tool->GetSelection().IsHover()
+                && dynamic_cast<const SCH_SYMBOL*>( tool->GetSelection().Front() );
         const std::filesystem::path working( root.document.ToStdString( wxConvUTF8 ) );
         try
         {

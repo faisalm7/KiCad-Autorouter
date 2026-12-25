@@ -556,7 +556,7 @@ def _literal_pin(pads, pin):
     return pin in pads and sum(k.upper() == pin for k in pads) == 1
 
 
-def _package_answer(ref, parts):
+def _package_answer(ref, parts, *, drawing=False):
     """A focused pinout from this netlist, never from a label guess or the last saved PCB."""
     part = parts[ref]
     pins = part['pads']
@@ -573,6 +573,9 @@ def _package_answer(ref, parts):
     def order(pin):
         return (owner.get(pin, ''), int(pin) if pin.isascii() and pin.isdigit() else -1, pin)
     title = f'{ref} · ' + _count(len(pins), 'pin') + ' on the open sheet'
+    value = part.get('value', '')
+    if value and value != '~' and len(value) <= 48 and value.isprintable():
+        title += f' · {value}'
     rows = []
     section = None
     for pin in sorted(pins, key=order):
@@ -587,7 +590,7 @@ def _package_answer(ref, parts):
             continue
         others = [label for label in peers[net] if label != f'{ref}.{pin}']
         if not others:
-            linked = 'no other physical pin'
+            linked = 'no other exported pin' if drawing else 'no other physical pin'
         elif len(others) > 4:
             linked = _count(len(others), 'other pin')
         else:
@@ -607,7 +610,7 @@ CONDITIONAL_PINS = ('open_collector', 'open_emitter', 'tri_state', 'bidirectiona
 DRIVER_TYPES = DECLARED_OUTPUTS + CONDITIONAL_PINS + ('power_in', 'input', 'passive', 'unspecified', 'free')
 
 
-def _driver_answer(title, net, parts):
+def _driver_answer(title, net, parts, *, drawing=False):
     """Report physical pin declarations. Never infer a driven state, voltage or permission to tie outputs."""
     groups = {k: [] for k in DRIVER_TYPES}
     rows = []
@@ -625,9 +628,9 @@ def _driver_answer(title, net, parts):
             suffix = ' · ' + function if function and len(function) <= 48 and function.isprintable() else ''
             rows.append(f'{label} · {kind.replace("_", " ")}{suffix}')
 
-    brief = _driver_summary(groups)
+    brief = _driver_summary(groups, partial=drawing)
     return (title + '\n' + brief + '\nSymbol declarations only. Actual drive and power are unverified.',
-            'Physical pins on the open sheet\n' + '\n'.join(rows))
+            ('Exported pins' if drawing else 'Physical pins') + ' on the open sheet\n' + '\n'.join(rows))
 
 
 def _driver_summary(groups, *, partial=False):
@@ -661,7 +664,7 @@ def _driver_summary(groups, *, partial=False):
     return brief
 
 
-def _pin_answer(focus, parts, ambiguous, *, drivers=False):
+def _pin_answer(focus, parts, ambiguous, *, drivers=False, drawing=False):
     """Read membership from the verified export. Neither a pin nor a net name implies a driver."""
     if not focus:
         return '', ''
@@ -675,7 +678,7 @@ def _pin_answer(focus, parts, ambiguous, *, drivers=False):
             return f'No unique {label} in the netlist. Check the component reference.', ''
         if ambiguous:
             return f'Check the net labels before tracing {label}.', ''
-        return _package_answer(refs[0], parts)
+        return _package_answer(refs[0], parts, drawing=drawing)
     if len(refs) != 1 or not _literal_pin(parts[refs[0]]['pads'], pin):
         return f'No unique {label} in the netlist. Check the reference and pin number.', ''
     ref, = refs
@@ -701,9 +704,9 @@ def _pin_answer(focus, parts, ambiguous, *, drivers=False):
         return f'{ref}.{pin}{section} · marked no-connect on the open sheet. No other physical pin shares this net.', ''
     title = f'{ref}.{pin}{section} · {net} on the open sheet'
     if drivers:
-        return _driver_answer(title, net, parts)
+        return _driver_answer(title, net, parts, drawing=drawing)
     if not peers:
-        return title + ' · no other physical pin on this net.', ''
+        return title + (' · no other exported pin on this net.' if drawing else ' · no other physical pin on this net.'), ''
     detail = ', '.join(peers)
     if len(detail) <= 98:
         return title + ' · also ' + detail, ''
@@ -878,6 +881,19 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                     raise ValueError('Different values on the same package.')
     except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
         answer = ('Cannot verify both pins. Check the symbol links and pin numbers.', '') if pair else _pin_answer(focus, {}, False)
+        if focus and not pair and not load and not fabrication.ambiguous_power_names(erc):
+            # A drawing-only pin list cannot stand in for a physical match.
+            # Leave the inventory and saved PCB refusal unchanged.
+            from . import signal_links
+            try:
+                tree = sexpr.parse(captured.decode())
+                instances = signal_links.hierarchy._instance_index({sheet.name: tree}, sheet.name)
+                contacts = {}
+                signal_links._index(sheet, netlist, instances, drawing=True, drawing_contacts=contacts)
+                brief, detail = _pin_answer(focus, contacts, False, drivers=drivers, drawing=True)
+                answer = (brief + '\nDrawing only · footprint mapping and PCB connections unchecked.', detail)
+            except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
+                pass
         if load:
             answer = ('Load estimate unavailable. ' + answer[0], '')
         return '', unsupported, _saved_pad_review(board_bytes, {})[:2], answer

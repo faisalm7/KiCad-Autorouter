@@ -19,6 +19,24 @@ def footprint(n, net, shared=''):
 
 
 class SignalLinks(unittest.TestCase):
+    def test_drawing_contacts_require_three_identical_pin_sets(self):
+        sheet = ('(kicad_sch (lib_symbols (symbol "Demo:Probe" (symbol "Probe_1_1" '
+                 '(pin input line (name "sense") (number "3"))))) (symbol (lib_id "Demo:Probe") '
+                 '(property "Reference" "U7")(pin "3")))')
+        def check(raw, pin='3'):
+            return links._drawing_contacts(sx.parse(raw), {'U7':'Demo:Probe'}, {'U7':('Probe','Sample')},
+                                           {'U7':{pin:('SIG','sense','input')}})
+        self.assertEqual(check(sheet), {'U7':dict(value='Sample', pads={'3':dict(net='SIG', function='sense', type='input')})})
+        for before, after in [('pin input','pin output'), ('"sense"','"other"'),
+                              ('(pin "3")','(pin "03")'), ('(number "3")','(number "1")'),
+                              ('(pin "3")','(pin "3")(pin "3")'), ('(pin "3")','(pin "3"(alternate "test"))'),
+                              ('(lib_id','(lib_name "Other")(lib_id'), ('(lib_symbols','(no_connect)(lib_symbols'),
+                              ('(lib_symbols','(variant "Alt")(lib_symbols')]:
+            with self.subTest(after=after), self.assertRaises(ValueError):
+                check(sheet.replace(before, after))
+        with self.assertRaises(ValueError):
+            check(sheet, '4')
+
     def setUp(self):
         self.index = dict(components={f'U{i}':dict(path='/'+uid(i), sheet='/', file='A.kicad_sch',
                         footprint='Demo:Land', pins=['1']) for i in range(1, 4)},

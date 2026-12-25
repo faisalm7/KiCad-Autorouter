@@ -1,0 +1,55 @@
+{
+  "controls": "169 passed across tests.test_native_editor_intent, tests.test_native_schematic_worker and tests.test_native_signal_links, including changed instance, no selection, mixed command, copied history and mismatched pin type.",
+  "cost_usd": 0,
+  "operation": "Local selection-bound schematic questions, flat sheet, explicit single symbol. No previous answer used for pin membership.",
+  "pending": "Installed explicit selection, hover, changed sheet and keyboard follow-up after the earlier session closes.",
+  "reads": {
+    "drive": {
+      "erc": "6bd7b7c43cd1aee8ba9d4c3364f0f7c2600b8e0b14658c3f02c05136afd73115",
+      "netlist": "ae5d186851070caaa750279b16c478143ad5a0a4e1165132f86357f492e1272f",
+      "result": "c21353ee93d1225559c8dbdbfa1e2eedae8f459a6292b099e554e8e56911f8b6",
+      "seconds": 1.996,
+      "snapshot": "d7c5fc0489d54f648e5c95ffc8e5118b6011df19c6288b19a0b99fcbbaa5a2b0"
+    },
+    "header": {
+      "erc": "c4689df976e2cf7d2252d0e12ebc6cd8160cb4258964a5950a12ef13bd6d2e48",
+      "netlist": "b874b35037766c0fca89fb2fd6ebafae66cfb1df99c31a30b2fac48bd22bb5e3",
+      "result": "f9a7ef61238e108f07381a6fd048d189c18fa2f455b34da9b9c08518264d8930",
+      "seconds": 1.876,
+      "snapshot": "d2f02035855b3cdc9f4718379b2ed5f4057cc48dd94ae3fe509a85704f81c25f"
+    },
+    "overview": {
+      "erc": "ad6da8a8e1ebcb34e0977b7d567d31eeb9f846f72f0780fa4dc709352cf03878",
+      "netlist": "17ce928aacde1750712b376fafe5b01d66dd4c740d6709ef8dcf9c48825da7b7",
+      "result": "09919608f94796072f83f8e00adb6b51690373552c621da4f0259f93a75e55c3",
+      "seconds": 2.357,
+      "snapshot": "d7c5fc0489d54f648e5c95ffc8e5118b6011df19c6288b19a0b99fcbbaa5a2b0"
+    },
+    "pin": {
+      "erc": "ca8e1a045c611ce8363f9da439f57d16e942de4d86d6d3d26256efe1f769d890",
+      "netlist": "45b7c2425938dc738bef813b3ffd2c479de0cda6b68ee7a5dc30f8fcf5028829",
+      "result": "801d1160d5715c69410a00700c05561ef0c8416cecfd43bae597fe73a79a72ca",
+      "seconds": 1.935,
+      "snapshot": "d7c5fc0489d54f648e5c95ffc8e5118b6011df19c6288b19a0b99fcbbaa5a2b0"
+    },
+    "setting": {
+      "erc": "73d6f3f30abbdf6553a1d67c001b4e2831cf341a3285bfca7cba0b5720e6573b",
+      "netlist": "afbf690f3576d8de6489e2e88ad1927c12d9cf1437dc696f98bea2af6c609f10",
+      "result": "53979e7815de826be156a8db12f5ff3089ff9415c8681c7f653b39e7af0692b1",
+      "seconds": 1.745,
+      "snapshot": "d7c5fc0489d54f648e5c95ffc8e5118b6011df19c6288b19a0b99fcbbaa5a2b0"
+    }
+  },
+  "requests": 0,
+  "results": "Read back native artifacts and hashes. Five unchanged replies on replay after independent review tightened type and function agreement and isolated selected reference uniqueness.",
+  "scope": "Compiled both editor modules, standalone C++ grammar, review and panel controls. Controlled selection digests sent to shared source assistant via installed WorkerPython, stock KiCad 10.0.8. No desktop, human task-time or live model result.",
+  "subjects": {
+    "header": "Exposed service header J1, LINE to R1.1 R2.1 and RETURN to R1.2 R2.2. Six saved pad assignments matched. No errors or warnings, four checks disabled.",
+    "supply": "Exposed LM317 demo U1. Three pins. Pin 3 /rect also C1.1 D1.1 D2.1. No declared output in this group. Setting review retained. Two errors, five warnings and four checks disabled. Drawing evidence only."
+  },
+  "unfamiliar": {
+    "name": "KiCad simulation/sallen_key",
+    "result": "Opening refused by project library policy. Standalone library check refused V1 Sim.Type. No changes or successful selection claim.",
+    "schematic": "0991269e591379b8a1b1434a5f550b53ad3d427e6c7d34bc0c4d75265fe9c64a"
+  }
+}
