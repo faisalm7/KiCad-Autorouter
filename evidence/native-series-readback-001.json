@@ -1,0 +1,129 @@
+{
+  "chains": {
+    "bench": "U1.2 is drawn in unit C. FB5 then R81. Six previously included resistors with uncertain fit remain excluded from bridging. All 356 prior exported net memberships agree.",
+    "limits": "Initially refused physical comparison for a power-symbol form. The first drawing check could not prove a rotated no-connect position using the wire edit guard. The drawing now verifies the actual rotation and corroborates the mark against the export. Physical comparison still refused. Wire edits keep the earlier limits. No inferred DC path or electrical suitability.",
+    "outputs": [
+      {
+        "path": {
+          "joined": false,
+          "note": "Pin order only. Other paths, current flow, continuity and fitted parts are unchecked.",
+          "rows": [
+            "VBUS_PD \u00b7 R1.1 \u2192 R1.2 (R) \u00b7 /VHV_MID",
+            "/VHV_MID \u00b7 R2.1 \u2192 R2.2 (R) \u00b7 /CH224_VHV"
+          ],
+          "title": "Drawn through R1 \u2192 R2"
+        },
+        "request": "Are C2.1 and U1.1 on the same net?",
+        "reverse": "Drawn through R2 \u2192 R1",
+        "source": "79704dc1bbe1a1491e6674fa15771f2fa5f78598f6678e746e7af7545097c834"
+      },
+      {
+        "path": {
+          "joined": false,
+          "note": "Pin order only. Other paths, current flow, continuity and fitted parts are unchecked.",
+          "rows": [
+            "/Module link, bridge power/MOD_DAC_DIN \u00b7 FB5.2 \u2192 FB5.1 (FerriteBead) \u00b7 /DAC_DIN_R",
+            "/DAC_DIN_R \u00b7 R81.2 \u2192 R81.1 (R) \u00b7 /FPGA iCE40UP5K/DAC_DIN"
+          ],
+          "title": "Drawn through FB5 \u2192 R81"
+        },
+        "request": "Is CN1.8 connected to U1.2?",
+        "reverse": "Drawn through R81 \u2192 FB5",
+        "source": "f62de77ee5e877c073d57b8aa4cb561c0e133efd463a055396a03ff24a65ec4c"
+      }
+    ],
+    "psu": "Drawing only \u00b7 Different schematic nets\nC2.1 \u2192 VBUS_PD \u00b7 U1.1 \u2192 /CH224_VHV\nDrawn through R1 \u2192 R2. See findings for pin order. PCB unchecked.\n0 errors \u00b7 7 warnings \u00b7 0 exclusions \u00b7 2 ERC checks disabled in project\nThe current configuration does not include the footprint library 'usbc_pd_smart_psu' \u2014 Symbol J1 [USB_C_Receptacle_USB2.0_16P_S1]\nSaved PCB comparison unavailable.",
+    "scope": "Replays of original KiCad exports in both directions. Single explicit package per reference. Every section of a multi-unit endpoint must match its placement and exported pins. No change to assembly, PCB or connection authority."
+  },
+  "imu": {
+    "edition": "3d52025e740037c0516c7dfdf1c63eac431c2a2154cec9d4bc5d0d1faa76e57d",
+    "message": "Compare J1.1 and U2.1. They share a net only on the saved PCB. 3 errors \u00b7 1 warning \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project KiCad found no declared power output for +5V, +5VL, GND. Review the differences before declaring a source. A power flag cannot join separate nets. U2 \u00b7 VIN \u00b7 no verified 1 \u00b5F marking to return. Check wiring, values and population. See Details for the open sheet. Saved PCB differs \u00b7 J1 pin 1: PCB +5V \u00b7 schematic +5VL",
+    "navigation": "J1.1 and U2.1 moved the crosshair to the intended pins. Full-page scale hinders reading. A title edit invalidated navigation and retained the draft.",
+    "seconds": 11.136675119400024
+  },
+  "probe": {
+    "scope": "Native KiCad 10.0.8 readback of planar straight tracks. No via depth, skew, USB or timing verdict. Predeclared exercise difference exceeds 1 mm.",
+    "stock": {
+      "U1_DM_MCU": {
+        "per_layer_mm": {
+          "F.Cu": 6.3705798579917925
+        },
+        "pins": [
+          "R3.2",
+          "U1.46"
+        ],
+        "planar_mm": 6.3705798579917925,
+        "segments": 6,
+        "vias": 0
+      },
+      "U1_DP_MCU": {
+        "per_layer_mm": {
+          "B.Cu": 4.603369675170629,
+          "F.Cu": 2.098994211521661,
+          "In1.Cu": 4.126511404702937
+        },
+        "pins": [
+          "R2.2",
+          "U1.47"
+        ],
+        "planar_mm": 10.828875291395226,
+        "segments": 8,
+        "vias": 3
+      }
+    },
+    "worker": {
+      "attempted_reference": true,
+      "per_layer": {
+        "U1_DM_MCU": {
+          "F.Cu": 6.3705798579917765
+        },
+        "U1_DP_MCU": {
+          "B.Cu": 4.603369675170618,
+          "F.Cu": 2.0989942115216556,
+          "In1.Cu": 4.126511404702945
+        }
+      },
+      "refusal": "Check USB_DM. Compare two unbranched, two-pad nets sharing at least one component.",
+      "source": "681f82e9cc13718da961987ab3c10319524e56dee62be57f5590716daab334bc"
+    }
+  },
+  "resonance": {
+    "gain": [
+      {
+        "erc": [
+          "0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+          "Assigned footprint doesn't match footprint filters \u00b7 footprint_filter",
+          "Four connection points are joined together \u00b7 four_way_junction",
+          "Global label only appears once in the schematic \u00b7 single_global_label",
+          "SPICE model issue \u00b7 simulation_model_issue"
+        ],
+        "result": [
+          "15915 Hz   \u00b7   9.091 V/V   \u00b7   +19.17 dB   \u00b7   -89.5\u00b0",
+          "Drive J7.1 through 8 \u03a9   \u00b7   Load J8.1 with 10000 \u03a9",
+          "Both use J7.2 as return. Gain is relative to the unloaded source voltage.",
+          "Ideal inductors. Resonance can raise voltage without power gain. Check losses and ratings."
+        ],
+        "seconds": 11.704299042001367
+      },
+      {
+        "erc": [
+          "0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+          "Assigned footprint doesn't match footprint filters \u00b7 footprint_filter",
+          "Four connection points are joined together \u00b7 four_way_junction",
+          "Global label only appears once in the schematic \u00b7 single_global_label",
+          "SPICE model issue \u00b7 simulation_model_issue"
+        ],
+        "result": [
+          "15915 Hz   \u00b7   0.9055 V/V   \u00b7   -0.86 dB   \u00b7   -84.9\u00b0",
+          "Drive J7.1 through 8 \u03a9   \u00b7   Load J8.1 with 100 \u03a9",
+          "Both use J7.2 as return. Gain is relative to the unloaded source voltage.",
+          "Ideal inductors. Resonance can raise voltage without power gain. Check losses and ratings."
+        ],
+        "seconds": 5.73085516699939
+      }
+    ],
+    "max_complex_delta": 4.5630166312093934e-14,
+    "verification": "Guarded KiCad export, development workers in the bundled interpreter with controlled entry. Six complex comparisons with ngspice 45.2. Installation pending. Ideal small-signal exercise only."
+  },
+  "scope": "No paid requests, design edits or new board coverage. The IMU control used a temporary title in an owned copy. Its final equality check after Undo still awaits admission."
+}

@@ -1693,23 +1693,171 @@ def _saved_power(index, parts, pins, trees, ref, focus=None):
     return [group for _,group in sorted(reports,key=lambda row:row[0])]
 
 
-def _saved_component(index, pins, question):
+def _pin_sections(closure, comp, ref, exported):
+    """Bind disjoint sections to this drawing for display, never for board or assembly decisions."""
+    from . import signal_links as sl
+    trees, instances, paths, root, project = closure
+    link = sx.one(comp,'sheetpath')
+    ids = sl.single(link,'tstamps')
+    page = sl.single(link,'names')
+    file, = [i['file'] for i in instances if ids == '/' + ''.join(s+'/' for s in i['ids'])
+             and page == '/' + ''.join(s+'/' for s in i['names'])]
+    tree = trees[file]
+    path = '/'+root+ids[:-1]
+    lib = sx.one(comp,'libsource')
+    key = sl.single(lib,'lib')+':'+sl.single(lib,'part')
+    embedded, = [s for s in sx.children(sx.one(tree,'lib_symbols'),'symbol') if sx.unquote(s[1])==key]
+    definition = sl.hierarchy._definition(embedded,drawing_only=True)
+    stamps = sl.hierarchy._atoms(comp,'tstamps')
+    # Leave ordinary single units, including DNP notices, to the existing
+    # saved-pin lookup. A lone stamp is insufficient to establish this.
+    if len(stamps)==1 and set(definition['units'])=={1}:
+        return None
+    if (not project or not 1<=len(stamps)<=26 or len(stamps)!=len(set(stamps)) or len(stamps)!=len(definition['units'])
+            or sl.single(comp,'ref')!=ref or sl._export_flags(comp) or sl._uncertain_fit(comp,exported=True)):
+        raise ValueError(sl.UNAVAILABLE)
+    units, positions = {}, {}
+    for row in sx.children(sx.one(comp,'units'),'unit'):
+        label = sl.single(row,'name')
+        if not re.fullmatch('[A-Z]',label) or label in units:
+            raise ValueError(sl.UNAVAILABLE)
+        numbers = [sl.single(p,'num') for p in sx.children(sx.one(row,'pins'),'pin')]
+        if len(numbers)!=len(set(numbers)) or set(numbers)!=definition['units'].get(ord(label)-64):
+            raise ValueError(sl.UNAVAILABLE)
+        units[label] = set(numbers)
+    for symbol in sx.children(tree,'symbol'):
+        stamp = sl.single(symbol,'uuid')
+        if stamp not in stamps:
+            continue
+        bindings, unnamed = sl.hierarchy._read_symbol_paths(symbol,project,path)
+        unit = sl.single(symbol,'unit')
+        label = chr(64+int(unit)) if re.fullmatch('[1-9][0-9]?',unit) else ''
+        if (unnamed or set(bindings)!=paths[file] or bindings[path]!=dict(reference=ref,unit=unit)
+                or label not in units or label in positions or sl.single(symbol,'lib_id')!=key
+                or any(sx.one(symbol,k) for k in ('lib_name','variant'))
+                or sl.single(symbol,'on_board')!='yes' or sl.single(symbol,'in_bom')!='yes'
+                or sl.single(symbol,'dnp')!='no' or sl._uncertain_fit(symbol)
+                or any(fields._properties(symbol)[field]!=sl.single(comp,field.lower())
+                       for field in ('Value','Footprint'))):
+            raise ValueError(sl.UNAVAILABLE)
+        contacts,_ = _symbol_contacts(symbol,embedded,project,path)
+        if {p.pin for p in contacts}!=units[label] or any(p.ref!=ref for p in contacts):
+            raise ValueError(sl.UNAVAILABLE)
+        positions[label] = stamp
+    if (set(positions.values())!=set(stamps) or positions.keys()!=units.keys()
+            or set(exported)!=definition['pins']):
+        raise ValueError(sl.UNAVAILABLE)
+    return dict(file=file,sheet=page,pins={number:label for label,pins in units.items() for number in pins})
+
+
+def _series_link(index, parts, pins, trees, pair):
+    """Describe a drawn chain, never merge nets or treat a part as a wire."""
+    contacts = index['nets']
+    candidates = index.get('two_pin', {})
+    start, stop = (pins[r][p][0] for r,p in pair)
+    if start == stop or any((r,p) not in map(tuple,contacts[n])
+                            for (r,p),n in zip(pair,(start,stop))):
+        return None
+    # A unique exit at each internal node keeps this linear in the number
+    # of contacts on the starting net, even for a supply plane.
+    found = []
+    for ref,number in contacts[start]:
+        net, seen, chain = start, {start}, []
+        while ref in candidates and number in ('1','2') and len(chain)<6:
+            near = int(number)-1
+            ends = candidates[ref]
+            other = ends[1-near]
+            if ends[near]!=net or other in seen:
+                break
+            far = str(2-near)
+            chain.append((ref,number,far,net,other))
+            if other == stop:
+                if found:
+                    return None  # Parallel paths, including a direct branch.
+                found = chain
+                break
+            if len(contacts[other]) != 2:
+                break
+            exits = [(r,p) for r,p in contacts[other] if (r,p)!=(ref,far)]
+            if len(exits)!=1:
+                break
+            ref,number = exits[0]
+            seen.add(other)
+            net = other
+    if len(found)<2:
+        return None
+    roles = _verified_roles(index,parts,pins,trees)
+    steps, rows = [], []
+    for ref,near,far,a,b in found:
+        verified = roles(ref)
+        if (not verified or set(verified)!={'1','2'} or any(k!='passive' for _,k in verified.values())
+                or parts[ref][0] not in components.TWO_PIN_PASSIVES
+                or not re.fullmatch(r'[A-Za-z]{1,6}[0-9]{1,6}',ref)
+                or any(pins[ref][p][0]!=n or (ref,p) not in map(tuple,contacts[n])
+                       for p,n in ((near,a),(far,b)))):
+            return None
+        steps.append(ref)
+        part = parts[ref][0].split(':')[1]
+        rows.append(f'{a} · {ref}.{near} → {ref}.{far} ({part}) · {b}')
+    return dict(title='Drawn through ' + ' → '.join(steps),
+                note='Pin order only. Other paths, current flow, continuity and fitted parts are unchecked.',
+                rows=rows,joined=False)
+
+
+def pin_pair_review(staged, report, closure, question, *, expected=None, flat_drawing=None):
+    """Reuse the exported document for both questions. No additional CAD process or edit authority."""
+    from . import signal_links as sl
+    units = {r:None for r,_ in question}
+    parts, functions, pins = {}, {}, defaultdict(dict)
+    index = sl._index(staged, report, closure, export_pins=functions, export_parts=parts, comparison_units=units)
+    for net,ends in index['nets'].items():
+        for ref,pin in ends:
+            pins[ref][pin] = (net,*functions[ref,pin])
+    if flat_drawing is not None:
+        census = {r:dict(pads={p:dict(net=n, type=k) for p,(n,_,k) in rows.items()})
+                  for r,rows in pins.items()}
+        check._marked_pins(*flat_drawing, census, drawing_instance=(closure[4], '/'+closure[3]))
+    if any(pins[r][n][2].endswith('no_connect') for r,n in question if n in pins[r]):
+        raise ValueError('Check the no-connect pin in KiCad before comparing these pins.')
+    if expected is not None and [pins[r][n][0] for r,n in question]!=expected:
+        raise ValueError(sl.UNAVAILABLE)
+    sections = {}
+    for name,comp in units.items():
+        if comp is not None:
+            try:
+                package = _pin_sections(closure,comp,name,pins[name])
+                if package is not None:
+                    sections[name] = package
+            except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+                raise ValueError(f'Cannot verify every section of {name}. Check its units and pin numbers in KiCad.') from None
+    groups = _saved_component(index,pins,question,sections=sections)
+    series = _series_link(index,parts,pins,closure[0],question)
+    if series:
+        groups[0]['note'] = 'One path through parts is shown below.'
+        groups.insert(1,series)
+    return groups,series
+
+
+def _saved_component(index, pins, question, *, sections=None):
     """Report exported membership. Never equate matching names across pages without a native group."""
+    sections = sections or {}
     def locate(ref,pin):
-        component = index['components'].get(ref)
-        if not component or ref in index['unresolved']:
+        component = sections.get(ref) or index['components'].get(ref)
+        if not component or (ref in index['unresolved'] and ref not in sections):
             raise ValueError(f'No unique single-unit entry for {ref}. Check the reference, project and units in KiCad.')
         if pin and (not check._literal_pin(component['pins'],pin) or pin not in pins.get(ref,{})):
             raise ValueError(f'No unique exported contact for {ref}.{pin}. Check its pin number in KiCad.')
         return component
 
     def place(ref):
-        comp = index['components'].get(ref)
+        comp = sections.get(ref) or index['components'].get(ref)
         if not comp:
             return 'sheet assignment unresolved'
         return (comp['sheet'] if comp['sheet']!='/' else 'Root') + ' · ' + comp['file']
 
     def display(ref,pin):
+        if ref in sections:
+            return f"{ref}.{pin} · section {sections[ref]['pins'][pin]} · drawing only"
         role = pins[ref][pin][1]
         label = ref+'.'+pin + ('  '+role if role and role!='~' and len(role)<=48 and role.isprintable() else '')
         part = index['assembly'].get(ref)
@@ -1735,7 +1883,7 @@ def _saved_component(index, pins, question):
         locate(other,num)
         a,b = pins[ref][pin][0],pins[other][num][0]
         return [dict(title='Same schematic net' if a == b else 'Different schematic nets',
-                     note='Paths through parts are outside this check.',
+                     note='Net assignments only.',
                      rows=[a] if a == b else [f'{ref}.{pin} → {a}', f'{other}.{num} → {b}'],joined=False),
                 *(dict(title=display(r,n),note='Location',rows=[place(r)],joined=False)
                   for r,n in ((ref,pin),(other,num)))]
@@ -1839,6 +1987,8 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
         component = part and len(question) == 1 and question[0][1] is None
         orders = {} if crystal or component else None
         power = part and question[0] == 'supply'
+        if part and len(question)==2 and isinstance(question[0],tuple):
+            return pin_pair_review(staged, report, closure, question)[0]
         index = sl._index(staged, report, closure, export_pins=functions,
                           role_sources=parts if power else None, export_parts=None if power else parts,
                           order_records=orders)
@@ -2073,7 +2223,7 @@ def label_conflict(tree, erc):
     return ''
 
 
-def _pins(items, libraries):
+def _pins(items, libraries, *, drawing_instance=None):
     """Only unrotated, unmirrored physical pins can anchor a trim. Overbound other possible contacts."""
     for item in items.values():
         if item[0] != 'symbol':
@@ -2085,6 +2235,13 @@ def _pins(items, libraries):
         ordinary = sx.one(item,'at')[3:] == ['0'] and sx.one(item,'mirror') is None
         lib = libraries[fields._single(item,'lib_id')]
         ref = fields._properties(item)['Reference']
+        if drawing_instance and not ordinary and sx.one(lib, 'power') is None:
+            # A drawing-only question has a verified instance and a native
+            # export to corroborate its marks. Trim keeps the conservative box.
+            contacts, _ = _symbol_contacts(item, lib, *drawing_instance)
+            for contact in contacts:
+                yield contact.point, (contact.ref, contact.pin)
+            continue
         for unit in sx.children(lib, 'symbol'):
             for pin in sx.children(unit, 'pin'):
                 dx, dy = _position(pin)

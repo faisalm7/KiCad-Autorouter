@@ -8,9 +8,7 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
-**One coordinated update** · [inductor response](evidence/native-resonance-001.json), operating warnings and explicit split routing sections. Before installation compare the six new complex responses to ngspice, read back the two loads from actual KiCad exports, verify the compact chooser and ProbeLab measurements. Keep the original app for pending pin checks until closed. Verify updated launcher, worker hashes, direct pane and saved chooser before claiming installed support.
-
-**Next in the editor** · finish pin navigation on the two preserved drawings. Verify [split endpoints](evidence/native-scenario-and-sections-001.json) against KiCad and install the worker changes with signatures checked. Require the operating warning before both gain values, then exercise the measured-width edit with native recovery. The installed reference stays at 3d52025e7 until readback.
+**Current editor work** · [Readback and series paths](evidence/native-series-readback-001.json). ProbeLab and the six ngspice comparisons passed. Finish the IMU title Undo comparison before closing the owned editor. Confirm both series paths through fresh guarded exports. Install the verified chooser and workers together, check the two loads, the operating warning and the cross-sheet path. Make pin navigation legible at laptop size, then verify on the sensor while keeping its ERC failures visible. Do not infer continuity through parts.
 
 1. [IMU review and close](evidence/native-imu-installed-readback-001.json) passed. Edition 3d52025e7 installed and read back. Verify the [keepout explanation](evidence/native-route-barrier-001.json), [bridge](evidence/native-front-bridge-001.json) preview and hole positions, rejection, stale state and Undo/Redo.
 2. In Map sheet signals verify [USB1](evidence/native-hub-signal-map-001.json), [linked pads](evidence/native-hub-pad-review-001.json), held /USB2_CC1 and [IC1.3 and IC1.5](evidence/native-pin-roles-001.json). Preserve all 20 holds and the separate project entry refusal.

@@ -17,6 +17,61 @@ def uid(n):
 
 
 class RootSignals(unittest.TestCase):
+    def test_saved_pair_requires_the_complete_placed_and_exported_package(self):
+        root = uid(1)
+        lib = '(symbol "Chip:X"'+''.join(
+            f'(symbol "X_{i}_1"(pin input line(at 0 0 0)(name "A")(number "{i}")))'
+            for i in (1,2))+')'
+        symbols = ''.join(f'''(symbol(lib_id "Chip:X")(at 10 10 0)(unit {i})(uuid "{uid(i+1)}")
+            (on_board yes)(in_bom yes)(dnp no)(property "Reference" "U4")
+            (property "Value" "X")(property "Footprint" "P:X")
+            (pin "1"(uuid "{uid(10*i)}"))(pin "2"(uuid "{uid(10*i+1)}"))
+            (instances(project "demo"(path "/{root}"(reference "U4")(unit {i})))))''' for i in (1,2))
+        package = f'''(comp(ref "U4")(libsource(lib "Chip")(part "X"))(footprint "P:X")(value "X")
+            (sheetpath(names "/")(tstamps "/"))(tstamps "{uid(3)}" "{uid(2)}")
+            (units(unit(name "A")(pins(pin(num "1"))))(unit(name "B")(pins(pin(num "2"))))))'''
+        def locate(raw=package,placed=symbols):
+            tree = sx.parse(f'(kicad_sch(lib_symbols {lib}){placed})')
+            closure = ({'x':tree},[dict(file='x',ids=[],names=[])],{'x':{'/'+root}},root,'demo')
+            return review._pin_sections(closure,sx.parse(raw),'U4',{'1','2'})
+        self.assertEqual(locate()['pins'],{'1':'A','2':'B'})
+        for raw in (package.replace(uid(2),uid(3)),package.replace(' "'+uid(2)+'"',''),
+                    package.replace('num "2"','num "1"'),package.replace('name "B"','name "A"')):
+            with self.assertRaises(ValueError):
+                locate(raw)
+        for altered in (symbols.replace(root,uid(6)),symbols.replace('unit 2','unit 1'),
+                        symbols.replace('in_bom yes','in_bom no'),symbols.replace('P:X','P:Y')):
+            with self.assertRaises(ValueError):
+                locate(placed=altered)
+
+    def test_series_explanation_stops_at_taps_parallel_paths_and_uncertain_fit(self):
+        from unittest.mock import patch
+        ix = dict(nets={'a':[['U1','1'],['R8','2']], 'b':[['R8','1'],['C3','2']],
+                        'c':[['C3','1'],['J2','4']]},
+                  two_pin={'R8':['b','a'],'C3':['c','b']})
+        pins = {r:{} for r in ('R8','C3','U1','J2')}
+        for net, ends in ix['nets'].items():
+            for r,p in ends:
+                pins[r][p]=(net,)
+        parts = {'R8':('Device:R',),'C3':('Device:C',)}
+        pair = (('U1','1'),('J2','4'))
+        def link(index=ix, endpoints=pair, held=''):
+            def roles(ref):
+                return {} if ref==held else {p:('','passive') for p in pins[ref]}
+            with patch.object(review,'_verified_roles',return_value=roles):
+                return review._series_link(index,parts,pins,{},endpoints)
+        self.assertIn('R8.2 → R8.1',link()['rows'][0])
+        self.assertIn('C3.1 → C3.2',link(endpoints=pair[::-1])['rows'][0])
+        self.assertIsNone(link(held='C3'))
+        tapped = deepcopy(ix)
+        tapped['nets']['b'].append(['J7','3'])
+        self.assertIsNone(link(tapped))
+        parallel = deepcopy(ix)
+        parallel['nets']['a'].append(['R9','1'])
+        parallel['nets']['c'].append(['R9','2'])
+        parallel['two_pin']['R9']=['a','c']
+        self.assertIsNone(link(parallel))
+
     def test_gain_requires_explicit_external_values_and_shared_reference(self):
         ask = review._saved_question
         q = 'What is the gain from J7.1 to J8.1 return J7.2 at 1500 Hz source 220 ohms load 8200 ohms?'
@@ -258,6 +313,27 @@ class RootSignals(unittest.TestCase):
                           f'(property "Reference" "J{n}")(property "Value" "Link")(pin "1"(uuid "{uid(20+n)}"))'
                           f'(instances(project "Test"(path "/{uid(1)}"(reference "J{n}")(unit 1)))))'
                           for n,pos in enumerate(['0 1','4 1','2 0','2 4'],1)) + ')')
+
+    def test_drawing_only_rotated_no_connect_requires_exact_exported_pin(self):
+        drawing = self.flat().replace('(at 0 1 0)(unit', '(at 0 1 90)(unit').replace(
+            '(at 0 0 0)(name', '(at 2 0 0)(name')
+        root = sx.parse(drawing)
+        symbol = sx.children(root,'symbol')[0]
+        libs = {'Test:Pin':sx.children(sx.one(root,'lib_symbols'),'symbol')[0]}
+        mark = sx.parse(f'(no_connect(at 0 -1)(uuid "{uid(70)}"))')
+        items = {'part':symbol,'mark':mark}
+        part = dict(pads={'1':dict(net='open',type='passive+no_connect')})
+        def inspect(parts):
+            return review.check._marked_pins(items,libs,parts,drawing_instance=('Test','/'+uid(1)))
+        self.assertEqual(inspect({'J1':part}),{('J1','1')})
+        with self.assertRaises(ValueError):
+            review.check._marked_pins(items,libs,{'J1':part})  # unchanged physical guard
+        for bad in ({'J2':part},{'J1':part,'J2':dict(pads={'1':dict(net='open',type='input')})}):
+            with self.assertRaises(ValueError):
+                inspect(bad)
+        sx.one(mark,'at')[2] = '3'
+        with self.assertRaises(ValueError):
+            inspect({'J1':part})
 
     def test_small_monitor_sheets_choose_native_export_before_tracing(self):
         for key in ('Sensor_Energy:INA226', 'Demo:INA238AIDGSR'):

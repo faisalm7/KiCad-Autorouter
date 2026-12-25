@@ -482,7 +482,8 @@ def _export_sheets(staged, raw, instances):
 
 
 def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contacts=None, export_pins=None,
-           export_stamps=None, export_parts=None, order_records=None, role_sources=None, snapshot=False, passive_only=False):
+           export_stamps=None, export_parts=None, order_records=None, role_sources=None, snapshot=False, passive_only=False,
+           comparison_units=None):
     """Follow one-unit symbols by sheet instance and UUID, never by label alone."""
     trees, instances, paths, root_id, project = closure
     doc, by_id = _export_sheets(staged, raw, instances)
@@ -508,6 +509,10 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
         folded.add(ref.casefold())
         stamps = hierarchy._atoms(comp, 'tstamps')
         assembly[ref] = None
+        # Only explicit saved-pin comparisons examine these records. A
+        # partially placed multi-unit package can also have a single stamp.
+        if comparison_units is not None and ref in comparison_units:
+            comparison_units[ref] = comp
         if len(stamps) != 1:
             unresolved.append(ref)
             continue  # An unverified package with multiple symbol units cannot corroborate a net.

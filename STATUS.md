@@ -1,5 +1,7 @@
 # Current state
 
+[Follow a pin through parts](evidence/native-series-readback-001.json) · the saved BenchPod replay locates FPGA unit C through FB5 and R81. The Smart PSU drawing explains R1 and R2 and still refuses physical matching. Both preserve different net names. Guarded KiCad confirmed the ProbeLab section lengths. Six new complex responses agree with ngspice within 4.6 × 10⁻¹⁴ in this ideal exercise. Updated installation pending. The installed IMU pin jumps work, though labels remain small at full-page scale.
+
 [Loaded resonance](evidence/native-resonance-001.json) · source and controlled inspection. The solver accepts ideal inductance, and the gain question accepts kHz and kΩ. Six closed-form comparisons and nine earlier RC reference points agree. An extreme parallel-resonance failure is preserved. The numerical screen now refuses it. Native and installed RLC evidence remains open.
 
 [Operating notes and signal sections](evidence/native-scenario-and-sections-001.json) · source checks passed. The inspected gain example uses external values outside both written limits. Both paths now say so. ProbeLab’s U1 to R2 and R3 sections differ by 4.458 mm in planar length. The application update and independent KiCad geometry check are pending.

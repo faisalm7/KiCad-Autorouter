@@ -532,7 +532,7 @@ def _saved_pad_review(board_bytes, parts, *, footprint_index=None, segments=None
     return brief, scope, False
 
 
-def _marked_pins(items, libraries, parts):
+def _marked_pins(items, libraries, parts, *, drawing_instance=None):
     """Prove each no-connect flag at an exact physical endpoint using the fresh stock export."""
     from collections import Counter, defaultdict
     from . import wire_review
@@ -544,7 +544,7 @@ def _marked_pins(items, libraries, parts):
     if len(markers) != len(flagged):
         raise ValueError('Drawing and exported no-connect counts differ.')
     positions = defaultdict(list)
-    for pos, key in wire_review._pins(items, libraries):
+    for pos, key in wire_review._pins(items, libraries, drawing_instance=drawing_instance):
         positions[pos].append(key)
     counts = Counter(node['net'] for node in nodes.values())
     verified = set()
@@ -937,7 +937,7 @@ def _wiring_conflict(parts, saved):
     return pair, f'Compare {left} and {right}. They share a net only on the {where}.'
 
 
-def _compare_pins(pair, parts, ambiguous, physical, saved, has_board):
+def _compare_pins(pair, parts, ambiguous, physical, saved, has_board, *, trace=None):
     """Compare only membership. Resistive or other indirect paths are not shared nets."""
     left, right = pair
     if left == right:
@@ -972,6 +972,7 @@ def _compare_pins(pair, parts, ambiguous, physical, saved, has_board):
         title += '\nSaved pad comparison unavailable. Check the footprint links and assignments.'
     else:
         title += '\nNo saved PCB in this check.'
+    detail = ''
     if names[0] != names[1]:
         bridges = []
         for ref, part in sorted(parts.items()):
@@ -985,7 +986,17 @@ def _compare_pins(pair, parts, ambiguous, physical, saved, has_board):
         if bridges:
             link = ', '.join(bridges[:4]) + (f' and {len(bridges)-4} more' if len(bridges) > 4 else '')
             title += f'\nOpen sheet · drawn between {names[0]} and {names[1]} · {link}.'
-    return title, ('This compares net assignments. It does not verify current flow, fitted parts, routed '
+        elif trace:
+            try:
+                series = trace(names)
+            except (ValueError, KeyError, IndexError, AttributeError, TypeError):
+                # A second projection can fail on an unsupported symbol. The
+                # direct pin and saved-pad evidence above remains independent.
+                series = None
+            if series:
+                title += '\nOpen sheet · ' + series['title'] + '. See findings for pin order.'
+                detail = '\n'.join([*series['rows'],series['note'],''])
+    return title, detail + ('This compares net assignments. It does not verify current flow, fitted parts, routed '
                    'continuity or unsaved PCB edits.')
 
 
@@ -996,6 +1007,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
     unsupported = 'Physical supply pins could not be matched independently.'
     supplies = bool(focus and focus[1] == 'supplies')
     targets = fabrication._power_pin_targets(erc, counts, sheet.name, captured, read_only_sheet=True) if supplies else None
+    drawing = None
     try:
         # Before the first save in KiCad, our own new sheets still carry
         # the generator ID of the project creator. Only this diagnostic
@@ -1004,7 +1016,9 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                                                generated_diagnosis=True)
         items, libraries, _ = indicator.members(
             closure[0][sheet.name], inspect_junctions=True, electrical_read=True, pin_inspection=True)
+        drawing = (items, libraries)
         physical, power = indicator._flat_inspection_parts(closure, items, libraries, sheet, electrical_read=True)
+        drawing = None
         parts = footprint_transfer.observations(netlist, sheet, physical, closure[1], electrical_read=True)
         markers = _marked_pins(items, libraries, parts)
         for ref, number in markers:
@@ -1016,6 +1030,19 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                     raise ValueError('Different values on the same package.')
     except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
         answer = ('Cannot verify both pins. Check the symbol links and pin numbers.', '') if pair else _pin_answer(focus, {}, False)
+        if drawing and pair and not load and not fabrication.ambiguous_power_names(erc):
+            # Physical part recognition stopped before pad matching. Only
+            # describe an independently verified chain on the drawing.
+            from . import wire_review
+            try:
+                if not wire_review.label_conflict(closure[0][sheet.name], erc):
+                    groups, chain = wire_review.pin_pair_review(sheet, netlist, closure, pair, flat_drawing=drawing)
+                    if chain:
+                        answer = ('Drawing only · ' + groups[0]['title'] + '\n' + ' · '.join(groups[0]['rows'])
+                                  + '\n' + chain['title'] + '. See findings for pin order. PCB unchecked.',
+                                  '\n'.join([*chain['rows'], chain['note']]))
+            except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
+                pass
         if focus and not pair and not load and not fabrication.ambiguous_power_names(erc):
             # A drawing-only pin list cannot stand in for a physical match.
             # Leave the inventory and saved PCB refusal unchanged.
@@ -1062,7 +1089,11 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
             if saved_nets:
                 headline = ('Saved comparison covers only these two pads. Unnumbered mounting holes or repeated '
                             'no-connect pads prevent a full match.')
-        answer = _compare_pins(pair, parts, ambiguous, physical, saved_nets, board_bytes is not None)
+        def trace(names):
+            from .wire_review import pin_pair_review
+            return pin_pair_review(sheet,netlist,closure,pair,expected=names)[1]
+        answer = _compare_pins(pair, parts, ambiguous, physical, saved_nets, board_bytes is not None,
+                               trace=None if load else trace)
     values = {}
     for item in items.values():
         if item[0] == 'symbol':

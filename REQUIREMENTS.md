@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Tracing through parts](evidence/native-series-readback-001.json) · preserve distinct nets. Show ordered pads through two to six verified two-terminal parts only on a chain without intermediate taps. Multi-unit endpoints need matching definitions, sheet, placements and export for every section. A drawing answer confers no physical mapping or change authority. Reject conflicting no-connect marks.
+
 [Inductor estimates](evidence/native-resonance-001.json) require an explicit inductance unit, ordinary passive symbol and a resolved sheet. Distinguish voltage magnification from power gain. Refuse unstable numerical results. Keep the prior RC, loading and metadata checks. Spot frequencies cannot locate a peak or qualify ratings.
 
 [Measurement boundaries](evidence/native-scenario-and-sections-001.json) · surface conflicting written loads before gain results. On the PCB, require an explicit peer when the far ends differ. Include enabled inner layers and keep timing, vertical distance and downstream circuitry separate.

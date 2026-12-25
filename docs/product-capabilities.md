@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Where a wire goes · development
+
+“Is CN1.8 connected to U1.2?” on the [BenchPod drawing](../evidence/native-series-readback-001.json) now explains both the different nets and a path through FB5 and R81 to section C of U1. The order describes how to follow the schematic. A capacitor in such a path does not establish DC continuity. Check fitted parts, other paths and the board separately.
+
 ## Resonant circuits · development only
 
 Try “Gain J7.1 to J8.1 return J7.2 at 15.915 kHz source 8 ohms load 10 kΩ” on a resolved single sheet. [Calculation checks](../evidence/native-resonance-001.json) cover ideal uncoupled Device:L in addition to R and C. Use explicit values such as 1mH. Enter megaohms in ohms because the conversation normalizes letter case. The result is a voltage ratio at three frequencies. Check losses, saturation and ratings separately. The installed reference below still covers R and C only.
