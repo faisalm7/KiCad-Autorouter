@@ -1,0 +1,97 @@
+{
+  "attempted": "The direct download returned HTTP 503. Used pinned GitHub blobs and verified Git IDs. Normal project admission refused a local footprint name conflict. The initial drawn-length comparison separately refused an offset pad contact.",
+  "controls": "First controlled entry closed with source unchanged. Its audit script mistook a metadata key for a filename. Verified all original hashes separately and corrected the audit for the final width and gap view. User action counts unavailable.",
+  "original_admission": {
+    "error": "Check the local project library tables and files. The project footprint name inside UM_Hub.pretty/VREG_NCP167BMX330TBG.kicad_mod differs from its assignment."
+  },
+  "original_measurement": {
+    "reason": "/USB1+ needs one continuous path between pad centres. Check branches, offsets and gaps in KiCad."
+  },
+  "outcome": "Over the declared planar limit. USB1+ reaches a solid SMD land off centre and crosses the stack twice. The full outer foil estimate reverses the ordering. The drawn width differs from the project README. Finish thickness and manufactured geometry have not been measured.",
+  "remaining": "Saved snapshot only. Project pin list unavailable. Check assembly variant. No propagation delay, impedance, return path, copper clearance, polarity or electrical approval.",
+  "result": {
+    "check_seconds": 1.0081552500050748,
+    "document_width_mm": 0.1545,
+    "foil_to_foil_mm": 1.58,
+    "measured_gap_mm": 0.232,
+    "native": {
+      "/USB1+": {
+        "mm": 18.963441871546266,
+        "offsets": {
+          "U2.19": 0.0,
+          "U4.14": 0.028284271247461905
+        },
+        "pads": [
+          "U2.19",
+          "U4.14"
+        ],
+        "tracks": 8,
+        "via": 2
+      },
+      "/USB1-": {
+        "mm": 20.69950776850888,
+        "offsets": {
+          "U2.18": 0.0,
+          "U4.13": 0.0
+        },
+        "pads": [
+          "U2.18",
+          "U4.13"
+        ],
+        "tracks": 7,
+        "via": 0
+      }
+    },
+    "offset_change_mm": 1.4239341030373858,
+    "original_preserved": true,
+    "planar_difference_mm": 1.7360658969626144,
+    "planar_test_limit_mm": 0.25,
+    "receipt": "1682329c9741d116b311c55b1a0fbd1fbc4b490add1943a7422db2f1dfe29651",
+    "source_width_mm": 0.1554
+  },
+  "scope": "First recorded Copperpath development review of this hardware. Predeclared USB1 on the original board with a hypothetical 0.25 mm planar limit. No optimization or design changes. Not held out.",
+  "snapshot": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 2.3535553330002585
+  },
+  "source": {
+    "commit": "ad38d1a1a99937b9bb671e9f4a2f4cab64c2f1db",
+    "files": [
+      {
+        "git_blob": "0f1092207caa645ff426e0cc40b7eaad69caecb1",
+        "path": "hardware/LICENSE",
+        "sha256": "253ad3f89603e728abfa60c36fbcaf8225cf55c1eab12725f19fb3d74d647f3a",
+        "size": 13419
+      },
+      {
+        "git_blob": "c4ae4f8f38c304f020ea219098b0ea3cb03ad665",
+        "path": "hardware/README.md",
+        "sha256": "d011843ceed6c379f97979856eb0dc8fa1cb584b29faacf7b9d19667a46208e8",
+        "size": 2434
+      },
+      {
+        "git_blob": "a9492ffd49f513ce7d20194c7dad621ea6957597",
+        "path": "hardware/UM 6 Port USB HUB R3/UM 6 Port USB HUB R3.kicad_pro",
+        "sha256": "79af01fe1b49e4835082078ce7a4cb79d72af9e835f2705d05c5ce7d264c951c",
+        "size": 30226
+      },
+      {
+        "git_blob": "f81bd62c5d09812f1503e5a8aab1c9cd8a38a35b",
+        "path": "hardware/UM 6 Port USB HUB R3/UM 6 Port USB HUB R3.kicad_pcb",
+        "sha256": "5b95159debc4072b853864012fe967055f0a1d16efefc28aa2bbb29b5d0bcf82",
+        "size": 3478774
+      }
+    ],
+    "license": "CERN-OHL-S-2.0",
+    "repo": "UnexpectedMaker/um_smart_usb_hub_6",
+    "use": "Local read-only inspection of the hardware source. No redistribution of design files."
+  },
+  "verification": "Independent isolated KiCad 10.0.8 board load, track walk, actual pad hit tests, then snapshot answer reproduced from native save. Checked straight run spacing and stack separately. 69 relevant regression checks. No live GUI, model, editor changes or human timing."
+}

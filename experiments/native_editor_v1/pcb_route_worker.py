@@ -610,6 +610,45 @@ def _straight_spacing(left, right):
     return rows
 
 
+def _outer_layer_span(tree, layers):
+    """Explicit simple stack only. F.Cu to B.Cu includes both copper foils, excludes masks."""
+    try:
+        stack = sexpr.one(sexpr.one(tree, 'setup'), 'stackup')
+        rows = sexpr.children(stack, 'layer')
+        names = [sexpr.unquote(item[1]) for item in rows]
+        first, last = names.index('F.Cu'), names.index('B.Cu')
+        if last-first != 2*(len(layers)-1) or len(set(names)) != len(rows):
+            return None
+        total = 0
+        for i, row in enumerate(rows[first:last+1]):
+            kind = pcb._value(row, 'type')
+            name = sexpr.unquote(row[1])
+            if i % 2:
+                if kind not in ('prepreg','core') or name != f'dielectric {i//2+1}':
+                    return None
+            elif kind != 'copper' or name not in layers:
+                return None
+            field = sexpr.one(row, 'thickness')
+            if ('addsublayer' in row or sexpr.children(row, 'addsublayer') or not field
+                    or len(field) != 2 or not 0 < (thickness := _nm(field[1])) <= 10_000_000):
+                return None
+            total += thickness
+        return total * 1000 if total else None
+    except (ValueError, IndexError, TypeError, AttributeError):
+        return None
+
+
+def _outer_transitions(lines, vias, pads):
+    """Require exactly one incident stroke on each outer layer at every via."""
+    if any(pad[2] != 'smd' for _,pad,_ in pads):
+        return False
+    for via in vias:
+        point = _measured_via(via)[0]
+        if sorted(layer for layer,a,b,_ in lines if point in (a,b)) != ['B.Cu','F.Cu']:
+            return False
+    return True
+
+
 def named_length(tree, selected, peer, limit_nm):
     """Compare unbranched paths between the same packages, measured in the current capture."""
     from . import component_review as measure, pcb_multi_route as multi
@@ -652,6 +691,8 @@ def named_length(tree, selected, peer, limit_nm):
             if net in routes:
                 routes[net][kind].append(item)
 
+    drawn, transitions, strokes = set(), {}, {}
+    span = _outer_layer_span(tree, layers) if peer is not None else None
     def path(name):
         if packages(name) != endpoints or len(by_net[name]) != 2:
             raise REFUSE(f'Check {name} and its spelling. Both nets need two pads on the same two components.')
@@ -671,10 +712,11 @@ def named_length(tree, selected, peer, limit_nm):
         if routes[name]['arc'] or not 1 <= len(tracks) <= 256 or len(vias) > 64:
             raise REFUSE('Use Net details. This check needs straight tracks and ordinary through vias.')
         lines = [multi._straight_track(t,layers) for t in tracks]
-        chain_reading = []
-        _pad_paths(name, pcb._value(pads[0][1], 'uuid'), pads, lines, vias, continuous=chain_reading)
+        chain_reading, offsets = [], {}
+        _pad_paths(name, pcb._value(pads[0][1], 'uuid'), pads, lines, vias,
+                   continuous=chain_reading, drawn_ends=offsets)
         if not chain_reading or _repeated_length(lines, measure):
-            raise REFUSE(f'{name} needs one continuous path between pad centres. Check branches, offsets and gaps in KiCad.')
+            raise REFUSE(f'{name} needs one continuous route. Check branches, pad contacts and gaps in KiCad.')
         a,b,length,count = chain_reading[0]
         # Use bounds on the actual segment sum, not the rounded display.
         # Refuse hidden splits and same-face self crossings.
@@ -689,11 +731,21 @@ def named_length(tree, selected, peer, limit_nm):
         if minimum != length:
             raise REFUSE(f'Check the split track ends on {name} in KiCad.')
         row = f'{name} · {a} → {b} · {_span_mm(length)} · {count} via' + ('s' if count != 1 else '')
+        if offsets:
+            row += ' · ' + ', '.join(f'{k} ends {delta} off centre' for k,delta in offsets.items())
+            drawn.add(name)
+        if peer is not None:
+            widths = sorted({stroke for _, _, _, stroke in lines})
+            row += ' · ' + (_mm(widths[0]) if len(widths)==1 else
+                            _mm(widths[0])+'–'+_mm(widths[-1])) + ' mm wide'
+            strokes[name] = lines
+        transitions[name] = count, _outer_transitions(lines, vias, pads) if span else False
         return minimum, minimum+uncertainty, row
 
     a,b,anchor = path(selected)
     rows, counts = [anchor], Counter()
     limit = limit_nm*1000
+    shown_limit = _span_mm(limit) if limit_nm % 1000 == 0 else f'{_mm(limit_nm)} mm'
     for other in peers:
         try:
             c,d,row = path(other)
@@ -713,14 +765,28 @@ def named_length(tree, selected, peer, limit_nm):
             rows.append(f'{row} · {verdict} · Δ ≈ {difference}')
         else:
             rows.append(row)
-            summary = f'{verdict} · {selected} vs {peer}\nPlanar difference ≈ {difference} · limit {_span_mm(limit)}'
+            summary = f'{verdict} · {selected} vs {peer}\nPlanar difference ≈ {difference} · limit {shown_limit}'
     if peer is None:
         unknown = counts['unknown'] + counts['Too close to resolve']
-        summary = (f'Direct paths · {" ↔ ".join(sorted(endpoints))}\nAgainst {selected} · {_span_mm(limit)} limit'
+        summary = (f'Direct paths · {" ↔ ".join(sorted(endpoints))}\nAgainst {selected} · {shown_limit} limit'
                    f' · {counts["Within limit"]} within · {counts["Over limit"]} over · {unknown} unresolved')
         rows.append('Only two-pad nets between these parts. No electrical grouping assumed.')
-    rows += ['Compared before rounding. Each straight segment contributes less than 1 pm of rounding uncertainty.',
-             'Planar track centres only. Excludes vertical travel, teardrops and fills. '
+    if drawn:
+        summary += '\nMeasured to drawn ends inside the pads, without extending to pad centres.'
+    if len({count for count, _ in transitions.values()}) > 1:
+        summary += '\nDifferent via counts. The limit above is planar only.'
+        if span and all(known for _, known in transitions.values()):
+            first = a + transitions[selected][0] * span
+            second = c + transitions[peer][0] * span
+            rows.extend([f'With outer layer changes · {_span_mm(span)} per through via, including both outer foils.',
+                         f'{selected} ≈ {_span_mm(first)} · {peer} ≈ {_span_mm(second)}',
+                         f'Estimated difference ≈ {_span_mm(abs(first-second))}. No timing model.'])
+            if (a > d and first + (b-a) < second) or (b < c and first > second + (d-c)):
+                summary += ' In the stack estimate the other path is longer.'
+    if peer is not None:
+        rows.extend(_straight_spacing(strokes[selected], strokes[peer]))
+    rows += ['Lengths compared before rounding. Each straight segment contributes less than 1 pm of rounding uncertainty.',
+             'Planar lengths exclude vertical travel, teardrops and fills. '
              'No timing, impedance, polarity or connectivity approval.']
     return summary, rows
 
@@ -913,7 +979,35 @@ def _bore_tip(pad, center, lines, centers):
     return (next(iter(sides)), tip) if count == len(local) else None
 
 
-def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, measurements=None):
+def _offset_terminal(pad, center, side, tip, lines, centers):
+    """Only a single straight stroke ending fully inside a plain rectangular SMD."""
+    if (pad[2:4] != ['smd','rect'] or tip in centers
+            or any(sexpr.children(pad, k) for k in ('rect_delta','padstack','drill','offset','chamfer','chamfer_ratio'))):
+        return False
+    # _ends_in_pad has already established the face, size and cardinal angle.
+    at = sexpr.one(pad,'at')
+    width, height = _xy(sexpr.one(pad,'size'))
+    if len(at) == 4 and _nm(at[3]) % 180_000_000:
+        width, height = height, width
+    x, y = center
+    if any(2*abs(u-x) <= width and 2*abs(v-y) <= height for u,v in centers):
+        return False
+    seen = 0
+    for layer, a, b, stroke in lines:
+        if layer != side:
+            continue
+        if tip in (a,b):
+            if (2*abs(tip[0]-x)+stroke >= width or 2*abs(tip[1]-y)+stroke >= height):
+                return False
+            seen += 1
+        else:
+            dx, dy = (width+stroke+1)//2, (height+stroke+1)//2
+            if _touches_box(a,b,(x-dx,y-dy,x+dx,y+dy)):
+                return False
+    return seen == 1
+
+
+def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, measurements=None, drawn_ends=None):
     """Walk drawn centre lines through known joins. Ignore widths, pours and airwires."""
     from . import component_review as measure
     # Bound the point/line split and number of shortest-path queries on the UI's read path.
@@ -971,7 +1065,8 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
             if bend:
                 bends.add(label)
             if bend or ends[side][vertex] == 1:
-                offsets[label] = _span_mm(measure.length_pm(point, vertex))
+                delta = measure.length_pm(point, vertex)
+                offsets[label] = _span_mm(delta) if delta >= 1_000_000 else 'under 0.001 mm'
                 point = vertex
         labels[label] = side, point
         if pcb._value(pad, 'uuid') == selected:
@@ -992,7 +1087,11 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
     # A comparison may span faces only when every drawn edge belongs
     # to one chain. No dangling branches, islands or inferred pad jumps.
     chain_end = None
-    if continuous is not None and not tips and not offsets and not hole_anchors and distinct_vias:
+    eligible = not offsets
+    if offsets and drawn_ends is not None and not (arcs or bends or contacts) and len(pads) == 2:
+        eligible = all(_offset_terminal(pad, _anchor_position(fp,pad), *labels[label], lines, centers)
+                       for fp,pad,label in pads if label in offsets)
+    if continuous is not None and not tips and eligible and not hole_anchors and distinct_vias:
         chain_tips = {point for (_, point), links in edges.items() if len(links) == 1}
         if (origin in chain_tips and len(chain_tips) == 2 and all(len(v) <= 2 for v in edges.values())
                 and all((net, ('*.Cu', p)) in edges for p in centers)
@@ -1011,6 +1110,8 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
             measurements[name] = found[0], {k: offsets[k] for k in (source, name) if k in offsets}
         if name == chain_end and found and found[1] == len(edges) - 1:
             continuous.append((source, name, found[0], len(vias)))
+            if drawn_ends is not None:
+                drawn_ends.update(offsets)
         length = _span_mm(found[0]) if found else _split_at_pad(edges, net, origin, target, contacts, measure)
         if not found and len(pads) == 2 and not (arcs or vias or contacts or offsets):
             cap = _endcap_path(pads, labels, lines, ends, edges, net, measure)

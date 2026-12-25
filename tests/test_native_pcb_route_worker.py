@@ -85,6 +85,45 @@ def finding(n, kind='track_dangling', a=(1, 1)):
 
 
 class NativeRoutePolicy(unittest.TestCase):
+    def test_track_end_and_vertical_estimate_remain_distinct_from_planar_limit(self):
+        def package(ref,x,i):
+            return (f'(footprint "L" (layer "F.Cu")(at {x} 0)(property "Reference" "{ref}")'
+                    f'(pad "1" smd rect(size 0.6 0.6)(at 0 0)(layers "F.Cu")(net "/signal")(uuid "{uid(i)}"))'
+                    f'(pad "2" smd rect(size 0.6 0.6)(at 0 2)(layers "F.Cu")(net "B")(uuid "{uid(i+1)}")))')
+        header = ('(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+                  '(setup(stackup(layer "F.Cu"(type "copper")(thickness 0.035))'
+                  '(layer "dielectric 1"(type "core")(thickness 1.5))'
+                  '(layer "B.Cu"(type "copper")(thickness 0.035))))')
+        def via(i,x):
+            return f'(via(at {x} 0)(size 0.5)(drill 0.25)(layers "F.Cu" "B.Cu")(net "/signal")(uuid "{uid(i)}"))'
+        raw = (header + package('U1',0,30)+package('U2',5,40)+line(1,(0,0),(1,0))+
+               line(2,(1,0),(4,0)).replace('F.Cu','B.Cu')+line(3,(4,0),(4.9,0))+
+               via(6,1)+via(7,4)+line(4,(0,2),(5,2),'"B"')+')')
+        def read(text):
+            return route.named_length(sexpr.parse(text),'/signal','B',99999)
+        summary,rows = read(raw)
+        self.assertIn('Over limit',summary)
+        self.assertIn('other path is longer',summary)
+        self.assertIn('0.099999 mm',summary)
+        self.assertIn('both outer foils',str(rows))
+        self.assertIn('under 0.001 mm off centre',read(raw.replace('4.9 0','4.999999 0'))[1][0])
+        self.assertIn('drawn ends',summary)
+        self.assertIn('4.900 mm', rows[0])
+        self.assertIn('U2.1 ends 0.100 mm off centre',rows[0])
+        self.assertIn('8.040 mm',str(rows))
+        self.assertIn('0.3 mm wide',rows[0])
+        self.assertIn('F.Cu · 1.700 mm',str(rows))
+        for bad in [raw.replace('4.9 0','4.85 0'),raw.replace('4.9 0','4.69 0'),
+                    raw.replace('smd rect','smd oval'),raw.replace('(at 4 0)','(at 4.9 0)'),
+                    raw[:-1]+line(9,(4.9,0),(4.9,1))+')']:
+            with self.subTest(bad=bad), self.assertRaises(route.REFUSE):
+                read(bad)
+        for bad in ['(thickness 0)','(thickness 1.4)(addsublayer)','(thickness 1.4 locked)','']:
+            prompt,lines = read(raw.replace('(thickness 1.5)',bad))
+            self.assertIn('planar only',prompt)
+            self.assertNotIn('other path is longer',prompt)
+            self.assertNotIn('Estimated difference',str(lines))
+
     def test_arc_length_path_uses_sweep_no_inferred_chord_and_keeps_midpoint_in_comparison(self):
         header = ('(kicad_pcb (version 20250513) (layers (0 "F.Cu" signal) (2 "B.Cu" signal)'
                   ' (25 "Edge.Cuts" user))')

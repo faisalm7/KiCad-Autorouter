@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Measure two routed paths · checked worker
+
+In **Copper snapshot**, select a terminal and ask “Is this trace length within 0.25 mm of /USB1-?” using the exact other net name. The limit applies to straight track centres in the board plane. Details show widths, the narrowest same-layer track gap and any supported off-centre rectangular land contact. A separate estimate can include full front-to-back changes on an explicit stack.
+
+On the [six-port hub](../evidence/native-smart-hub-001.json), USB1+ is 18.963 mm and USB1− is 20.700 mm in the board plane. Adding two 1.580 mm via spans puts USB1+ at about 22.123 mm. Check fabrication dimensions and delay before tuning. Normal project admission remains blocked by a mismatched local regulator footprint name. The read-only workflow has no editing or library approval.
+
 ## Where to look first · native worker and compiled pane
 
 Ask “Check for wiring issues” or press **Check sheet**. For a verified change in pin grouping, [Copperpath names two pins](../evidence/native-wiring-guide-001.json) and says which version joins them. Use **Show a pin** to inspect either end. A matching simple sensor connection can instead point to the supply and return contacts. Confirm the external wiring separately. No power source is declared. Canvas focus still needs installed verification.

@@ -1,5 +1,7 @@
 # Current state
 
+[USB hub](evidence/native-smart-hub-001.json) measured in the read-only snapshot worker and independently re-read in KiCad. Two through vias reverse the planar length ordering in the explicit stack estimate. The mismatched project footprint still blocks ordinary admission. The installed editor remains unchanged.
+
 [Check sheet](evidence/native-wiring-guide-001.json) picked J1.1 and U2.1 at the IMU split, and J1.1 and J1.3 to check the sensor cable. Both editor modules compiled. The worker checked every target against KiCad, with the on-screen test still pending.
 
 [Continuous wire contacts](evidence/native-wire-contacts-001.json) now trace both earlier refusals. All 73 pins agree with the stored exports. Search J1.1 on the IMU for the +5VL and +5V conflict. The temperature sensor shows SIG with no pad claim for its unnamed project instance. All electrical findings remain. Worker only.
