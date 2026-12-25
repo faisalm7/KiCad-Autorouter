@@ -1,5 +1,7 @@
 # Current state
 
+[Adjacent fill](evidence/native-adjacent-fill-001.json) explains why the front and back USB sections merit different checks. Independent KiCad samples match the source and a fresh project-bound refill. No return-current claim. Normal app still awaits desktop access.
+
 [USB hub](evidence/native-smart-hub-001.json) measured in the read-only snapshot worker and independently re-read in KiCad. Two through vias reverse the planar length ordering in the explicit stack estimate. The mismatched project footprint still blocks ordinary admission. The installed editor remains unchanged.
 
 [Check sheet](evidence/native-wiring-guide-001.json) picked J1.1 and U2.1 at the IMU split, and J1.1 and J1.3 to check the sensor cable. Both editor modules compiled. The worker checked every target against KiCad, with the on-screen test still pending.

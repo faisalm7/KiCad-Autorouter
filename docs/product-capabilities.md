@@ -4,6 +4,8 @@
 
 In **Copper snapshot**, select a terminal and ask “Is this trace length within 0.25 mm of /USB1-?” using the exact other net name. The limit applies to straight track centres in the board plane. Details show widths, the narrowest same-layer track gap and any supported off-centre rectangular land contact. A separate estimate can include full front-to-back changes on an explicit stack.
 
+On a multilayer board, Details can also show [which saved fills lie beside the longest straight runs](../evidence/native-adjacent-fill-001.json). Read each line from the printed start point along the track centre. A gap means no zone fill in the captured projection. Other copper may be present. Check the actual return connections after a fresh zone fill.
+
 On the [six-port hub](../evidence/native-smart-hub-001.json), USB1+ is 18.963 mm and USB1− is 20.700 mm in the board plane. Adding two 1.580 mm via spans puts USB1+ at about 22.123 mm. Check fabrication dimensions and delay before tuning. Normal project admission remains blocked by a mismatched local regulator footprint name. The read-only workflow has no editing or library approval.
 
 ## Where to look first · native worker and compiled pane

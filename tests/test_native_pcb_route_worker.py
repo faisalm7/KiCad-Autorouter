@@ -85,6 +85,39 @@ def finding(n, kind='track_dangling', a=(1, 1)):
 
 
 class NativeRoutePolicy(unittest.TestCase):
+    def test_adjacent_fill_handles_voids_islands_and_reversed_diagonals(self):
+        from fractions import Fraction
+        from autorouter.thermal_geometry import Guard
+        square = [(1,1),(9,1),(9,9),(1,9)]
+        # A fractured polygon walks to a cutout and returns by the same bridge.
+        hole = square + [(1,1),(3,3),(3,6),(6,6),(6,3),(3,3),(1,1)]
+        def observe(a,b,contours):
+            return [(x*10,y*10,n) for x,y,n in route._zone_intervals(a,b,contours,Guard())]
+        self.assertEqual(observe((0,4),(10,4),[('G',hole)]),
+                         [(0,1,None),(1,3,'G'),(3,6,None),(6,9,'G'),(9,10,None)])
+        self.assertEqual(observe((10,4),(0,4),[('G',hole[::-1])]),
+                         [(0,1,None),(1,4,'G'),(4,7,None),(7,9,'G'),(9,10,None)])
+        self.assertEqual(observe((10,10),(0,0),[('G',square),('G',square)]),
+                         [(0,1,None),(1,9,'G'),(9,10,None)])
+        self.assertEqual(observe((0,5),(7,5),[('G',square)]),
+                         [(0,Fraction(10,7),None),(Fraction(10,7),10,'G')])
+        with self.assertRaises(ValueError):
+            observe((0,5),(9,5),[('G',square),('P',square)])
+        with self.assertRaises(ValueError):
+            observe((0,1),(10,1),[('G',square)])
+
+    def test_projection_only_describes_the_captured_adjacent_layer(self):
+        tree = sexpr.parse('(kicad_pcb(zone(net "N")(layer "In2.Cu")(fill yes)'
+                           '(filled_polygon(layer "In2.Cu")(pts(xy 0 0)(xy 2 0)(xy 2 2)(xy 0 2)))))')
+        strokes={'D':[('B.Cu',(-1000000,1000000),(1000000,1000000),100000)]}
+        layers={'F.Cu','In1.Cu','In2.Cu','B.Cu'}
+        self.assertFalse(route._adjacent_fills(tree,strokes,{'F.Cu','B.Cu'},{}))
+        result = route._adjacent_fills(tree,strokes,layers,{})
+        self.assertIn('no zone fill 1.000 mm / N 1.000 mm',str(result))
+        self.assertIn('current flow',str(result))
+        sexpr.one(sexpr.one(tree,'zone'),'fill')[1]='no'
+        self.assertIn('unavailable',str(route._adjacent_fills(tree,strokes,layers,{})))
+
     def test_track_end_and_vertical_estimate_remain_distinct_from_planar_limit(self):
         def package(ref,x,i):
             return (f'(footprint "L" (layer "F.Cu")(at {x} 0)(property "Reference" "{ref}")'

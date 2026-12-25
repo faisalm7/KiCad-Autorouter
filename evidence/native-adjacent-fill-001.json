@@ -1,0 +1,41 @@
+{
+  "data": {
+    "checked_points_per_state": 3003,
+    "controlled_entry": {
+      "controlled": [
+        "launcher process boundary",
+        "startup signature",
+        "state root",
+        "python and app locations",
+        "selected object"
+      ],
+      "original_unchanged": true,
+      "through_worker_seconds": 2.4403745000017807
+    },
+    "fill_result": {
+      "rules_nm": [
+        150000,
+        115000,
+        400000
+      ],
+      "status": true,
+      "zones": 37
+    },
+    "probe_point_differences": 2,
+    "reported": [
+      "/USB1+ \u00b7 F.Cu \u2192 In1.Cu \u00b7 from (73.648799, 65.7663) mm \u00b7 GND 15.033 mm / no zone fill 0.273 mm",
+      "/USB1+ \u00b7 B.Cu \u2192 In2.Cu \u00b7 from (89.09, 65.64) mm \u00b7 no zone fill 0.420 mm / +3V3_ESP 0.547 mm / no zone fill 0.394 mm",
+      "/USB1- \u00b7 F.Cu \u2192 In1.Cu \u00b7 from (73.648799, 66.1537) mm \u00b7 GND 15.628 mm",
+      "Different zone nets beside these runs. Check layer changes and return connections.",
+      "Captured fill only. Refill and check the return path in KiCad. Other copper and current flow are unchecked.",
+      "Lengths compared before rounding. Each straight segment contributes less than 1 pm of rounding uncertainty."
+    ],
+    "request": "e7960bfc3af1b7ef8a8ffa5d6129415213820cdf5f519b573163ac3ddbd67600",
+    "seconds": 1.155314957999508
+  },
+  "limits": "The application shows captured fill and does not refill during a question. Zone geometry may be stale. The independent refill is experiment evidence. No complete return path, copper continuity, clearance, impedance, electrical or manufacturing judgment.",
+  "method": "Rational scanline with even-odd crossings through saved fill contours. Longest straight centreline per outer side per net. Independently checked 1001 positions per run using KiCad 10.0.8 HitTestFilledArea, before and after successful isolated fill with original project. Confirmed clearance, minimum width and via size against the project. All three runs matched. Withheld with missing fill.",
+  "retained": "The first local intersection formula reversed a sign, caught by the independent samples. A board-only fill differed at two points. The first project harness tried an unavailable SWIG project-name method, then the corrected check read the actual three settings. The stock runtime logged a date formatting assertion and substituted Verdana for SF UI Display. No rendering claims.",
+  "scope": "Same development hub and explicit pair. No new board claim or routing. Controlled worker entry and independent native CAD readback. No installed GUI, human or hosted inference.",
+  "source": "evidence/native-smart-hub-001.json"
+}

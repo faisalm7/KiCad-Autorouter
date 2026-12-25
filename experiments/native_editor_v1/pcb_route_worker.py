@@ -649,6 +649,113 @@ def _outer_transitions(lines, vias, pads):
     return True
 
 
+def _zone_intervals(a, b, contours, guard):
+    """Clip the straight centreline to the adjacent layer's stored fill outlines.
+
+    Use half-open scanline crossings and rational positions along a→b. The
+    coincident edges KiCad uses to bridge holes have even parity. A line on
+    a boundary is ambiguous. Never count overlap between two nets twice.
+    """
+    from fractions import Fraction
+    from autorouter.thermal_geometry import edges, orient
+    events = defaultdict(Counter)
+    events[0], events[1] = Counter(), Counter()
+    for net, polygon in contours:
+        guard.charge(len(polygon))
+        cuts = []
+        for c,d in edges(polygon):
+            u, v = orient(a,b,c), orient(a,b,d)
+            if u == v == 0 and intersects(a,b,c,d):
+                raise ValueError('Centreline coincides with fill boundary.')
+            if (u > 0) != (v > 0):
+                cuts.append(Fraction(orient(c,d,a), v-u))
+                if len(cuts) > 2048:
+                    raise ValueError('Too many crossings.')
+        if len(cuts) % 2:
+            raise ValueError('Incomplete polygon.')
+        cuts.sort()
+        for start, stop in zip(cuts[::2],cuts[1::2]):
+            left, right = max(start,0), min(stop,1)
+            if left < right:
+                events[left][net] += 1
+                events[right][net] -= 1
+    active, spans = Counter(), []
+    points = sorted(events)
+    for start, stop in zip(points, points[1:]):
+        active += events[start]
+        if len(active) > 1:
+            raise ValueError('Overlapping zone assignments.')
+        name = next(iter(active), None)
+        if spans and name == spans[-1][2]:
+            start = spans.pop()[0]
+        spans.append((start,stop,name))
+    return spans
+
+
+def _adjacent_fills(tree, strokes, layers, codes):
+    """Observation only. Never infer a reference plane from the name of a net."""
+    if len(layers) < 4 or not sexpr.children(tree, 'zone'):
+        return []
+    from autorouter.thermal_geometry import Guard
+    from .component_review import length_pm
+    unavailable = ['Adjacent fill unavailable. Refill zones and inspect the neighbouring layers in KiCad.']
+    try:
+        guard = Guard(seconds=1, operations=360000)
+        sides = {'F.Cu':'In1.Cu', 'B.Cu':f'In{len(layers)-2}.Cu'}
+        runs, observed = {}, set()
+        for net, group in strokes.items():
+            for side,a,b,_ in _straight_runs(group):
+                if side in sides:
+                    key = net,side
+                    runs[key] = max(runs.get(key,()),(length_pm(a,b),a,b))
+        if not runs:
+            return []
+        contours = {sides[side]:[] for net,side in runs}
+        total = 0
+        for zone in sexpr.children(tree,'zone'):
+            if sexpr.one(zone,'keepout'):
+                continue
+            on = sexpr.one(zone,'layers') or sexpr.one(zone,'layer')
+            subjects = {sexpr.unquote(v) for v in on[1:]} & contours.keys()
+            for poly in sexpr.children(zone,'filled_polygon'):
+                near = pcb._value(poly,'layer')
+                if near not in contours:
+                    continue
+                points = sexpr.one(poly,'pts')
+                name = _net_assignment(zone, codes)[0]
+                if (near not in subjects or not name or not name.isprintable() or len(name)>64
+                        or not points or len(points)<4 or sexpr.one(zone,'fill',[])[:2]!=['fill','yes']):
+                    return unavailable
+                total += len(points)-1
+                if total>60000 or len(contours[near])>=256:
+                    return unavailable
+                guard.charge(len(points))
+                if any(not isinstance(p,list) or len(p)!=3 or p[0]!='xy' for p in points[1:]):
+                    return unavailable
+                contours[near].append((name, [_xy(p) for p in points[1:]]))
+        if not any(contours.values()):
+            return unavailable
+        rows = ['Adjacent zone fill · longest straight run per outer layer, track centre only']
+        for (net,side),(length,a,b) in runs.items():
+            near = sides[side]
+            spans = _zone_intervals(a,b,contours[near],guard)
+            if not contours[near] or len(spans)>6:
+                return unavailable
+            parts = []
+            observed.update(name for _,_,name in spans if name)
+            for start, stop, name in spans:
+                distance = int((stop-start)*length)
+                value = _span_mm(distance) if distance>=1_000_000 else 'under 0.001 mm'
+                parts.append(f'{name if name else "no zone fill"} {value}')
+            rows.append(f'{net} · {side} → {near} · from ({_mm(a[0])}, {_mm(a[1])}) mm · ' + ' / '.join(parts))
+        if len(observed) > 1:
+            rows.append('Different zone nets beside these runs. Check layer changes and return connections.')
+        rows.append('Captured fill only. Refill and check the return path in KiCad. Other copper and current flow are unchecked.')
+        return rows
+    except (ValueError, IndexError, TypeError, AttributeError, ArithmeticError):
+        return unavailable
+
+
 def named_length(tree, selected, peer, limit_nm):
     """Compare unbranched paths between the same packages, measured in the current capture."""
     from . import component_review as measure, pcb_multi_route as multi
@@ -785,6 +892,7 @@ def named_length(tree, selected, peer, limit_nm):
                 summary += ' In the stack estimate the other path is longer.'
     if peer is not None:
         rows.extend(_straight_spacing(strokes[selected], strokes[peer]))
+        rows.extend(_adjacent_fills(tree, strokes, layers, codes))
     rows += ['Lengths compared before rounding. Each straight segment contributes less than 1 pm of rounding uncertainty.',
              'Planar lengths exclude vertical travel, teardrops and fills. '
              'No timing, impedance, polarity or connectivity approval.']
