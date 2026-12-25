@@ -81,8 +81,10 @@ def _instance_paths(node, project, fields):
     return result
 
 
-def _definition(node, *, inspected_global_power=None, electrical_read=False):
+def _definition(node, *, inspected_global_power=None, electrical_read=False, drawing_only=False):
     """Prove pin membership from embedded common/unit/style definitions."""
+    if drawing_only and (electrical_read or inspected_global_power is not None):
+        _fail('drawing evidence cannot authorize an electrical check')
     if len(node) < 2:
         _fail('embedded definition key missing')
     key = flat._atom(node[1], 'embedded key')
@@ -100,7 +102,8 @@ def _definition(node, *, inspected_global_power=None, electrical_read=False):
         if len(sub) < 2:
             _fail('embedded unit key missing')
         name = flat._atom(sub[1], 'embedded unit')
-        match = re.fullmatch(r'(.+)_([0123])_([012])' if electrical_read else r'(.+)_([012])_([012])', name)
+        allowed_unit = r'0|[1-9][0-9]?' if drawing_only else ('[0123]' if electrical_read else '[012]')
+        match = re.fullmatch(rf'(.+)_({allowed_unit})_([012])', name)
         if match is None:
             _fail('unqualified embedded unit/style')
         # Unit drawing names may omit the embedded key's library prefix. This
@@ -133,7 +136,10 @@ def _definition(node, *, inspected_global_power=None, electrical_read=False):
     # placed unit1/export A in that encoding; never invent a second unit.
     if not units:
         units = {1}
-    if (units not in ({1}, {1, 2}) and not (electrical_read and units == {1, 2, 3})) or not styles:
+    if drawing_only:
+        if len(units) > 32 or units != set(range(1, len(units)+1)) or styles != {1}:
+            _fail('expected consecutive drawing units with one default style')
+    elif (units not in ({1}, {1, 2}) and not (electrical_read and units == {1, 2, 3})) or not styles:
         _fail('one or two embedded units required')
     memberships = {}; common_sets = []
     for style in sorted(styles):
@@ -152,7 +158,8 @@ def _definition(node, *, inspected_global_power=None, electrical_read=False):
     if any(common != common_sets[0] for common in common_sets):
         _fail('drawing style changes common pins')
     common = common_sets[0]
-    if electrical_read and len(units) > 1 and (common or sum(map(len, memberships.values())) != len(set().union(*memberships.values()))):
+    if (electrical_read or drawing_only) and len(units) > 1 and (
+            common or sum(map(len, memberships.values())) != len(set().union(*memberships.values()))):
         _fail('pin ownership across physical units is ambiguous')
     if units == {1, 2} and memberships[1] & memberships[2] != common:
         _fail('shared pins lack explicit common-unit definition')

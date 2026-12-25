@@ -8,7 +8,11 @@
 
 From **Choose a design**, select a saved KiCad project and choose **Map sheet signals**. Search by signal, page or sheet name. On the [Antmicro design](../evidence/native-sheet-map-001.json), try VIN_PWR_ON. The path runs between the SoM power, Power and DCDC sheet blocks. Two output labels on another path raise a question about the drivers. Check the actual pin types before deciding whether that wiring is appropriate.
 
-This read-only map uses the saved root drawing, even before a PCB exists. Reopen after saving changes. It traces exact wire endpoints with explicit junctions at branches. It does not follow label aliases, bus members, child files or interior crossings. Separate locations can still be electrically connected. Check the full netlist and ERC in KiCad. The root and project must each fit within 512 KiB.
+The initial map uses the saved root drawing, even before a PCB exists. Reopen after saving changes. It traces exact wire endpoints with explicit junctions at branches. It does not follow label aliases, bus members, child files or interior crossings. Separate locations can still be electrically connected. Check the full netlist and ERC in KiCad. The root and project must each fit within 512 KiB.
+
+Narrow the search to one wired path and choose **Trace child pins**. This reads only the selected saved pages and rechecks the project and root. **Back to signals** keeps your search. On the [two traced paths](../evidence/native-port-contacts-001.json), both regulator status pins are on page 23 even though pages 5 and 23 each mark a sheet output. Check pin type against the actual device documentation before deciding whether drivers can share a line.
+
+This is a partial drawing trace, limited to six ports, 2 MiB per child and 4 MiB combined. It follows exact hierarchical label anchors and wires to default-style symbol pins. The view lists omitted symbols and marks blank project names when the full sheet path agrees. It cannot show every alias, hidden supply or nested path. Use KiCad for full connectivity and ERC.
 
 ## See the other end of a part · worker checked
 

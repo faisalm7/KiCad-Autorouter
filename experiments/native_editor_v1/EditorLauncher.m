@@ -17,6 +17,8 @@ static BOOL IsRegularDesignFile(NSURL *url)
 @property(nonatomic, strong) NSDictionary *checkResult;
 @property(nonatomic, strong) NSArray *sheetGroups;
 @property(nonatomic, weak) NSTextView *sheetText;
+@property(nonatomic, weak) NSButton *traceButton;
+@property(nonatomic) NSUInteger traceIndex;
 @property(nonatomic) BOOL choosingFilter;
 @property(nonatomic) BOOL opening;
 @property(nonatomic) BOOL busyNoticePending;
@@ -314,27 +316,35 @@ static BOOL IsRegularDesignFile(NSURL *url)
     NSDictionary *title = @{NSFontAttributeName:[NSFont boldSystemFontOfSize:14], NSForegroundColorAttributeName:NSColor.labelColor};
     NSDictionary *detail = @{NSFontAttributeName:[NSFont systemFontOfSize:13], NSForegroundColorAttributeName:NSColor.labelColor};
     NSDictionary *muted = @{NSFontAttributeName:[NSFont systemFontOfSize:12], NSForegroundColorAttributeName:NSColor.secondaryLabelColor};
+    NSUInteger matches = 0;
+    self.traceIndex = NSNotFound;
     for (NSDictionary *item in self.sheetGroups) {
         NSString *rows = [item[@"rows"] componentsJoinedByString:@"\n"];
         if (text.length && ![item[@"title"] localizedCaseInsensitiveContainsString:text] &&
             ![rows localizedCaseInsensitiveContainsString:text]) continue;
+        ++matches;
+        if ([item[@"joined"] boolValue] && [item[@"rows"] count] <= 6)
+            self.traceIndex = [self.sheetGroups indexOfObjectIdenticalTo:item];
         [result appendAttributedString:[[NSAttributedString alloc] initWithString:[item[@"title"] stringByAppendingString:@"\n"] attributes:title]];
         [result appendAttributedString:[[NSAttributedString alloc] initWithString:[item[@"note"] stringByAppendingString:@"\n"] attributes:muted]];
         [result appendAttributedString:[[NSAttributedString alloc] initWithString:[rows stringByAppendingString:@"\n\n"] attributes:detail]];
     }
+    if (matches != 1) self.traceIndex = NSNotFound;
+    self.traceButton.enabled = self.traceIndex != NSNotFound;
     if (!result.length)
         [result appendAttributedString:[[NSAttributedString alloc] initWithString:@"No matching root ports. Try a shorter name or a sheet title." attributes:detail]];
     [self.sheetText.textStorage setAttributedString:result];
     [self.sheetText scrollRangeToVisible:NSMakeRange(0,0)];
 }
 
-- (BOOL)showSheetMap:(NSURL *)project
+- (NSDictionary *)readSheetMap:(NSURL *)project trace:(NSString *)trace
 {
     NSURL *contents = [NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:@"Contents"];
     NSTask *worker = [NSTask new];
     worker.executableURL = [contents URLByAppendingPathComponent:@"Resources/WorkerPython/bin/python3.11"];
     NSURL *entry = [contents URLByAppendingPathComponent:@"Resources/Copperpath/experiments/native_editor_v1/installed_entry.py"];
     worker.arguments = @[@"-I", @"-B", entry.path, @"--sheet-map", @"--", project.path];
+    if (trace) worker.arguments = @[@"-I", @"-B", entry.path, @"--sheet-map", @"--trace-ports", trace, @"--", project.path];
     worker.environment = @{@"HOME":NSHomeDirectory(), @"PATH":@"/usr/bin:/bin:/usr/sbin:/sbin"};
     worker.currentDirectoryURL = [NSURL fileURLWithPath:NSHomeDirectory() isDirectory:YES];
     NSPipe *result = [NSPipe pipe];
@@ -343,12 +353,13 @@ static BOOL IsRegularDesignFile(NSURL *url)
     worker.standardError = result;
     if (![worker launchAndReturnError:nil]) {
         [self notice:@"Could not open the map" detail:@"Check the Copperpath installation."];
-        return YES;
+        return nil;
     }
     self.session = worker;
     NSAlert *wait = [NSAlert new];
     wait.messageText = @"Tracing sheet signals";
-    wait.informativeText = @"Reading the saved root drawing locally. No changes will be made.";
+    wait.informativeText = trace ? @"Following wires in the linked child sheets on this Mac. No changes will be made." :
+        @"Reading the saved root drawing locally. No changes will be made.";
     [wait addButtonWithTitle:@"Cancel"].keyEquivalent = @"\033";
     self.checkWindow = wait.window;
     self.checkResult = nil;
@@ -359,7 +370,17 @@ static BOOL IsRegularDesignFile(NSURL *url)
             [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
         BOOL valid = [review isKindOfClass:NSDictionary.class] && [review[@"groups"] isKindOfClass:NSArray.class]
                      && [review[@"groups"] count] && [review[@"ports"] isKindOfClass:NSNumber.class]
-                     && [review[@"sheets"] isKindOfClass:NSNumber.class];
+                     && [review[@"sheets"] isKindOfClass:NSNumber.class]
+                     && [review[@"snapshot"] isKindOfClass:NSString.class] && [review[@"snapshot"] length] == 64;
+        if (valid) {
+            for (id group in review[@"groups"]) {
+                if (![group isKindOfClass:NSDictionary.class] || ![group[@"title"] isKindOfClass:NSString.class]
+                    || ![group[@"rows"] isKindOfClass:NSArray.class] || ![group[@"note"] isKindOfClass:NSString.class]
+                    || ![group[@"joined"] isKindOfClass:NSNumber.class]) { valid = NO; break; }
+                for (id row in group[@"rows"])
+                    if (![row isKindOfClass:NSString.class]) { valid = NO; break; }
+            }
+        }
         NSString *error = worker.terminationStatus == 1 && data.length <= 480 ?
             [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
         NSDictionary *packet = @{@"task":worker, @"review":valid ? review : @{}, @"error":error ?: @""};
@@ -378,40 +399,72 @@ static BOOL IsRegularDesignFile(NSURL *url)
     NSString *error = self.checkResult[@"error"];
     self.checkResult = nil;
     self.session = nil;
-    if (status != NSModalResponseOK) return YES;
+    if (status != NSModalResponseOK) return nil;
     if (!review.count) {
         [self notice:@"Map unavailable" detail:error.length ? error : @"Check the saved root sheet in KiCad."];
-        return YES;
+        return nil;
     }
 
-    NSAlert *map = [NSAlert new];
-    map.messageText = [@"Sheet signals · " stringByAppendingString:project.lastPathComponent.stringByDeletingPathExtension];
-    map.informativeText = [NSString stringWithFormat:
-        @"%@ ports on %@ blocks in the saved root drawing. Directions are labels. Buses, child sheets and electrical connectivity are unchecked. Reopen to refresh.",
-        review[@"ports"],review[@"sheets"]];
-    NSView *body = [[NSView alloc] initWithFrame:NSMakeRect(0,0,480,320)];
-    NSSearchField *search = [[NSSearchField alloc] initWithFrame:NSMakeRect(0,292,480,26)];
-    search.placeholderString = @"Find a signal, sheet or page";
-    search.sendsSearchStringImmediately = YES;
-    search.target = self;
-    search.action = @selector(filterSheetMap:);
-    [body addSubview:search];
-    NSScrollView *scroll = [NSTextView scrollableTextView];
-    scroll.frame = NSMakeRect(0,0,480,280);
-    [body addSubview:scroll];
-    self.sheetText = scroll.documentView;
-    self.sheetText.editable = NO;
-    self.sheetText.textContainerInset = NSMakeSize(8,8);
-    self.sheetGroups = review[@"groups"];
-    [self filterSheetMap:search];
-    map.accessoryView = body;
-    [map addButtonWithTitle:@"Back to project"];
-    [map addButtonWithTitle:@"Done"].keyEquivalent = @"\033";
-    map.window.initialFirstResponder = search;
-    BOOL back = [map runModal] == NSAlertFirstButtonReturn;
-    self.sheetGroups = nil;
-    self.sheetText = nil;
-    return back;
+    return review;
+}
+
+- (BOOL)showSheetMap:(NSURL *)project
+{
+    NSDictionary *root = [self readSheetMap:project trace:nil];
+    if (!root) return YES;
+    NSString *query = @"";
+    NSDictionary *detail = nil;
+    while (YES) {
+        NSDictionary *review = detail ?: root;
+        NSAlert *map = [NSAlert new];
+        map.messageText = [@"Sheet signals · " stringByAppendingString:project.lastPathComponent.stringByDeletingPathExtension];
+        map.informativeText = detail ?
+            @"Partial drawing evidence from saved sheets. Pin types come from symbols. Check the full netlist and device data before changing a circuit." :
+            [NSString stringWithFormat:
+            @"%@ ports on %@ blocks in the saved root drawing. Narrow the search to one wired path with up to six ports to inspect local child sheets. No bus or electrical checks. Reopen to refresh.",
+            review[@"ports"],review[@"sheets"]];
+        NSView *body = [[NSView alloc] initWithFrame:NSMakeRect(0,0,480,320)];
+        NSSearchField *search = [[NSSearchField alloc] initWithFrame:NSMakeRect(0,292,480,26)];
+        search.placeholderString = @"Find a signal, sheet or page";
+        search.sendsSearchStringImmediately = YES;
+        search.target = self;
+        search.action = @selector(filterSheetMap:);
+        if (!detail) {
+            search.stringValue = query;
+            [body addSubview:search];
+        }
+        NSScrollView *scroll = [NSTextView scrollableTextView];
+        scroll.frame = NSMakeRect(0,0,480,detail ? 320 : 280);
+        [body addSubview:scroll];
+        self.sheetText = scroll.documentView;
+        self.sheetText.editable = NO;
+        self.sheetText.textContainerInset = NSMakeSize(8,8);
+        self.sheetGroups = review[@"groups"];
+        map.accessoryView = body;
+        if (!detail) {
+            self.traceButton = [map addButtonWithTitle:@"Trace child pins"];
+            map.window.initialFirstResponder = search;
+        }
+        [map addButtonWithTitle:detail ? @"Back to signals" : @"Back to project"];
+        [map addButtonWithTitle:@"Done"].keyEquivalent = @"\033";
+        [self filterSheetMap:search];
+        NSModalResponse action = [map runModal];
+        if (!detail) [self filterSheetMap:search];
+        self.sheetGroups = nil;
+        self.sheetText = nil;
+        self.traceButton = nil;
+        if (detail) {
+            if (action != NSAlertFirstButtonReturn) return NO;
+            detail = nil;
+            continue;
+        }
+        if (action != NSAlertFirstButtonReturn) return action == NSAlertSecondButtonReturn;
+        query = search.stringValue;
+        if (self.traceIndex != NSNotFound) {
+            NSString *token = [NSString stringWithFormat:@"%@:%lu", root[@"snapshot"], (unsigned long)self.traceIndex];
+            detail = [self readSheetMap:project trace:token];
+        }
+    }
 }
 
 - (void)openInteractiveDesign:(NSURL *)document

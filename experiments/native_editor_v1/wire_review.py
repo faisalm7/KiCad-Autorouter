@@ -40,7 +40,7 @@ def _location(point):
     return f'({_mm(point[0])}, {_mm(point[1])}) mm'
 
 
-def root_ports(raw, project):
+def root_ports(raw, project, *, paths=None):
     """Trace only drawn paths meeting at exact wire endpoints on the root page."""
     from autorouter import schematic_hierarchy as hierarchy
     if len(raw) > check.SHEET_LIMIT:
@@ -63,8 +63,9 @@ def root_ports(raw, project):
     if not 1 <= len(sheets) <= 64 or len(wires) > 2048:
         raise ValueError('Use a hierarchical root with at most 64 sheet blocks and 2048 wires.')
     nodes, pages, names = {}, set(), set()
+    pages_by_number = {}
     for page in sheets:
-        identify(page)
+        uid = identify(page)
         props = fields._properties(page)
         title = props['Sheetname']
         where = hierarchy._instance_paths(page, project, ('page',))
@@ -74,6 +75,7 @@ def root_ports(raw, project):
             raise ValueError('Check the sheet names and project page numbers.')
         names.add(title.casefold())
         pages.add(number)
+        pages_by_number[int(number)] = (page, f"/{root_id}/{uid}")
         labels = set()
         for pin in sx.children(page, 'pin'):
             identify(pin)
@@ -124,18 +126,205 @@ def root_ports(raw, project):
             note = f'{len(group)} ports joined by drawn wires.'
             if sum(role == 'output' for _, _, _, role, _ in group) > 1:
                 note += ' Multiple outputs marked. Can the drivers share this line? Check their pin types and datasheets.'
+        ordered = sorted(group, key=lambda row: row[1])
         rows = [f'p. {page} · {title} · {role} · {_location(pos)}' +
                 (' · ' + label if len(labels) > 1 else '')
-                for label, page, title, role, pos in sorted(group, key=lambda row: row[1])]
+                for label, page, title, role, pos in ordered]
         groups.append(dict(title=' / '.join(labels), note=note, rows=rows, joined=not uncertain and len(group) > 1))
+        if paths is not None:
+            paths[id(groups[-1])] = [(*pages_by_number[page], label, role) for label, page, _, role, _ in ordered]
     if not groups:
         raise ValueError('No sheet pins to trace.')
     return dict(sheets=len(sheets), ports=len(nodes), source=check.digest(raw),
                 groups=sorted(groups, key=lambda g: (not g['joined'], g['title'].casefold())))
 
 
-def saved_port_map(project):
-    """No child file access, editor load, or reusable edit authority."""
+def _wired_points(tree, label, role):
+    """Only endpoints reachable from an exact child label. No alias expansion."""
+    graph = defaultdict(set)
+    for wire in sx.children(tree, 'wire'):
+        a, b = indicator.wire_points(wire)
+        if a == b or b in graph[a] or len(sx.one(wire, 'pts')) != 3:
+            raise ValueError('Ambiguous child wire.')
+        graph[a].add(b)
+        graph[b].add(a)
+    junctions = {_position(j) for j in sx.children(tree, 'junction')}
+    labels = [row for row in sx.children(tree, 'hierarchical_label')
+              if fields._atom(row[1], 'port') == label]
+    if not labels or any(fields._single(row, 'shape') != role for row in labels):
+        raise ValueError('Check the child label name and direction.')
+    starts = {_position(row) for row in labels}
+    if len(starts) != len(labels):
+        raise ValueError('Overlapping child labels.')
+    seen, todo = set(), list(starts)
+    while todo:
+        pos = todo.pop()
+        if pos in seen:
+            continue
+        seen.add(pos)
+        if len(graph[pos]) + (pos in starts) > 2 and pos not in junctions:
+            raise ValueError('Check the child wire junctions.')
+        todo.extend(graph[pos] - seen)
+    return starts, seen
+
+
+def _symbol_contacts(item, lib, points, project, path):
+    """Resolve only explicit unit, pin, default style and instance identities."""
+    from autorouter import schematic_hierarchy as hierarchy
+    mirror = sx.one(item, 'mirror')
+    if (mirror not in (None, ['mirror','x'], ['mirror','y'])
+            or mirror and item.index(mirror) < item.index(sx.one(item, 'at'))
+            or sx.one(item, 'lib_name') or sx.one(item, 'convert')
+            or sx.one(item, 'body_style') not in (None, ['body_style', '1'])):
+        raise ValueError('Check alternate symbol orientation or body.')
+    props = fields._properties(item)
+    unit = fields._single(item, 'unit')
+    # KiCad 10.0.8 SCH_SYMBOL::GetRef indexes by the full UUID path.
+    # Display a blank project tag only for one unambiguous path. Never
+    # substitute the field alone or use this drawing evidence for an edit.
+    instance, = sx.children(sx.one(item, 'instances'), 'project')
+    unnamed = fields._atom(instance[1], 'project') == ''
+    locations = hierarchy._instance_paths(item, '' if unnamed else project, ('reference', 'unit'))
+    if unnamed and len(locations) != 1:
+        raise ValueError('Ambiguous unnamed project instance.')
+    placement = locations[path]
+    ref = hierarchy._ref(props['Reference'])
+    if placement != dict(reference=ref, unit=unit):
+        raise ValueError('Check the symbol instance.')
+    symbol = hierarchy._definition(lib, drawing_only=True)
+    numbers = symbol['units'][int(unit)]
+    pins = sx.children(item, 'pin')
+    # The saved symbol can carry all pin IDs of a multi-unit part.
+    # Geometry below comes exclusively from the unit drawn at this location.
+    if (len(pins) != len(symbol['pins']) or any(sx.one(p,'alternate') for p in pins)
+            or {fields._atom(p[1],'pin') for p in pins} != symbol['pins']
+            or len({fields._uuid(fields._single(p,'uuid')).lower() for p in pins}) != len(pins)):
+        raise ValueError('Check the symbol pins.')
+    x, y = _position(item)
+    angle, = sx.one(item,'at')[3:]
+    turns = ('0', '90', '180', '270').index(angle)
+    value = props['Value']
+    if not value.isprintable() or len(value) > 96:
+        raise ValueError('Check the component value.')
+    hits, found = [], set()
+    for part in sx.children(lib, 'symbol'):
+        _, block, style = fields._atom(part[1], 'unit').rsplit('_',2)
+        if block not in ('0', unit) or style not in ('0','1'):
+            continue
+        for pin in sx.children(part,'pin'):
+            number = fields._atom(sx.one(pin,'number')[1],'pin')
+            if number in found:
+                raise ValueError('Ambiguous pin position.')
+            found.add(number)
+            dx, dy = _position(pin)
+            for _ in range(turns):
+                dx, dy = -dy, dx
+            if mirror:
+                if mirror[1] == 'x':
+                    dy = -dy
+                else:
+                    dx = -dx
+            if (x+dx, y-dy) not in points:
+                continue
+            name = fields._atom(sx.one(pin, 'name')[1], 'pin name')
+            kind = pin[1]
+            if not name.isprintable() or len(name)>64 or not re.fullmatch('[a-z_]{1,24}',kind):
+                raise ValueError('Check pin name and type.')
+            suffix = '' if name in ('~', number) else ' · ' + name
+            caution = ' · sheet path matched, project name blank' if unnamed else ''
+            hits.append(f'{ref}.{number}{suffix} · {kind.replace("_"," ")} · {value}{caution}')
+    if found != numbers:
+        raise ValueError('Check symbol body style.')
+    return hits
+
+
+def _child_contacts(raw, project, path, label, role):
+    tree = sx.parse(raw.decode())
+    if (tree[:1] != ['kicad_sch'] or fields._single(tree,'version') not in ('20250114','20250610','20260306')
+            or sx.children(tree, 'variant')):
+        raise ValueError('Unsupported child sheet.')
+    starts, points = _wired_points(tree, label, role)
+    libs = sx.children(sx.one(tree, 'lib_symbols'), 'symbol')
+    definitions = {fields._atom(row[1], 'symbol'):row for row in libs}
+    if len(definitions) != len(libs):
+        raise ValueError('Ambiguous child symbols.')
+    hits, held, identities, references = [], [], set(), set()
+    for item in sx.children(tree,'symbol'):
+        ident = fields._uuid(fields._single(item,'uuid')).lower()
+        if ident in identities or not int(ident.replace('-', ''), 16):
+            raise ValueError('Duplicate child symbol.')
+        identities.add(ident)
+        # Check off-path symbols too. A second instance of the same unit
+        # makes the reference ambiguous even if only one reaches the wire.
+        names = {(fields._properties(item)['Reference'], fields._single(item, 'unit'))}
+        instances = sx.one(item, 'instances', ['instances'])
+        for block in sx.children(instances, 'project'):
+            for entry in sx.children(block, 'path'):
+                if fields._atom(entry[1], 'instance path') == path:
+                    names.add((fields._single(entry, 'reference'), fields._single(entry, 'unit')))
+        if references.intersection(names):
+            raise ValueError('Duplicate symbol reference and unit.')
+        references.update(names)
+        try:
+            lib = definitions[fields._single(item,'lib_id')]
+            if sx.one(lib, 'power') is not None:
+                continue
+            hits.extend(_symbol_contacts(item, lib, points, project, path))
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+            ref = fields._properties(item)['Reference']
+            held.append(ref if re.fullmatch(r'[A-Za-z#][A-Za-z0-9_#]{0,63}', ref) else '?')
+    where = ', '.join(_location(p) for p in sorted(starts))
+    rows = [f'  Child label at {where}']
+    rows.extend('  ' + hit for hit in sorted(hits))
+    if not hits:
+        rows.append('  No direct pin confirmed. Check labels and branches in KiCad.')
+    if held:
+        noun = 'symbol' if len(held) == 1 else 'symbols'
+        names = ', '.join(sorted(held)[:4]) + (' …' if len(held)>4 else '')
+        rows.append(f'  Outside this check on this page · {len(held)} {noun} ({names})')
+    return rows
+
+
+def _detail(project, result, paths, index):
+    from .signal_links import check_member, LIMIT
+    import os
+    group = result['groups'][index]
+    records = paths[id(group)]
+    if not group['joined'] or len(records)>6:
+        raise ValueError('Select one verified path of up to six ports.')
+    children, rows = {}, []
+    root = project.with_suffix('.kicad_sch')
+    names = {root.name.casefold()}
+
+    def capture(p):
+        if os.path.lexists(p.with_name('~'+p.name+'.lck')):
+            raise ValueError('Close the child sheets first.')
+        return provenance.read_bytes(p, check.OUTPUT_LIMIT)
+
+    for row, (page, path, name, role) in zip(group['rows'], records, strict=True):
+        props = fields._properties(page)
+        if any(k != 'Sheetfile' and ''.join(k.lower().split()) == 'sheetfile' for k in props):
+            raise ValueError('Ambiguous sheet file.')
+        member = check_member(props['Sheetfile'])
+        target = project.parent / member
+        if target not in children:
+            key = str(member).casefold()
+            if key in names or provenance.canonical(target).samefile(root):
+                raise ValueError('Ambiguous or recursive sheet.')
+            names.add(key)
+            children[target] = capture(target)
+            if sum(map(len, children.values())) > LIMIT:
+                raise ValueError('Selected sheets exceed the local limit.')
+        rows.append(row)
+        rows.extend(_child_contacts(children[target], project.stem, path, name, role))
+    if any(capture(p) != data for p,data in children.items()):
+        raise ValueError('A child drawing changed.')
+    result.update(groups=[dict(group, rows=rows)], children={str(p.relative_to(project.parent)): check.digest(data)
+                                                            for p,data in children.items()})
+
+
+def saved_port_map(project, trace=None):
+    """Child files need a specific path in a fresh map. No editor or edit authority."""
     import json
     import os
     project = provenance.canonical(project)
@@ -152,7 +341,14 @@ def saved_port_map(project):
     meta = json.loads(source[0], object_pairs_hook=provenance._strict_object)['meta']
     if meta['filename'] != project.name:
         raise ValueError('Confirm the saved project name in KiCad.')
-    result = root_ports(source[1], project.stem)
+    paths = {}
+    result = root_ports(source[1], project.stem, paths=paths)
+    result['snapshot'] = check.digest((check.digest(source[0])+result['source']).encode())
+    if trace is not None:
+        pin, idx = trace.split(':')
+        if pin != result['snapshot'] or not re.fullmatch('[0-9]{1,3}', idx):
+            raise ValueError('Reopen the saved map before following a signal.')
+        _detail(project, result, paths, int(idx))
     if capture() != source:
         raise ValueError('The saved project changed. Open the map again.')
     return result

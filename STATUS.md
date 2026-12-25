@@ -1,5 +1,7 @@
 # Current state
 
+**Follow a sheet signal to the actual pins.** [Child pin trace](evidence/native-port-contacts-001.json) matched 14 of 14 contacts across two signals against an independent KiCad 10.0.8 netlist. Both regulator outputs were on the same sheet. The drawing labels alone cannot establish a drive conflict. Worker verified, native launcher compiled, interaction pending.
+
 **Routing beside diagonal tracks.** [LanePair](evidence/native-diagonal-clearance-001.json) went from a search refusal to four connections completed with three original tracks preserved. Both outer faces, four drill hits and the BOM matched the saved board. Two PCB and four schematic checks disabled. Worker delivery on a controlled variant. Installation and Undo pending.
 
 **Map an unfamiliar hierarchical design.** The [Jetson root map](evidence/native-sheet-map-001.json) indexed 151 ports on 14 sheet blocks. Direct wire chains linked VIN_PWR_ON across pages 4, 5 and 23 and USBC1_FLIP across 8 and 9. A 0.01 mm break split the second path despite identical labels. The project chooser compiled. Its interaction and the combined update remain pending. No electrical or full board validation claim.

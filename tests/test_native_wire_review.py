@@ -72,6 +72,108 @@ class RootSignals(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'Close'):
                 review.saved_port_map(pro)
 
+    def child(self, page):
+        role = 'output' if page == 2 else 'input'
+        return (f'(kicad_sch(version 20250114)(uuid "{uid(40+page)}")'
+                f'(lib_symbols(symbol "Device:R"(symbol "R_1_1"'
+                f'(pin passive line(at 1 0 0)(name "~")(number "1")))))'
+                f'(hierarchical_label "ENABLE"(shape {role})(at 0 1 0))'
+                '(wire(pts(xy 0 1)(xy 2 1)))'
+                f'(symbol(lib_id "Device:R")(at 2 2 90)(unit 1)(uuid "{uid(50+page)}")'
+                f'(property "Reference" "R{page}")(property "Value" "1k")(pin "1"(uuid "{uid(70+page)}"))'
+                f'(instances(project "Panel"(path "/{uid(1)}/{uid(10+page)}"(reference "R{page}")(unit 1))))))').encode()
+
+    def test_path_uses_only_matching_pages_and_current_drawing(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            pro = Path(temp).resolve()/'Panel.kicad_pro'
+            pro.write_text('{"meta":{"filename":"Panel.kicad_pro"}}')
+            sheet = pro.with_suffix('.kicad_sch')
+            # Missing page 4 is outside the selected path.
+            raw = self.drawing()
+            for page in (2,3):
+                child = pro.parent / f'Part{page}.kicad_sch'
+                raw = raw.replace(b'ignored.kicad_sch', child.name.encode(), 1)
+                child.write_bytes(self.child(page))
+            sheet.write_bytes(raw)
+            def token():
+                return review.saved_port_map(pro)['snapshot']+':0'
+            trace = token()
+            result = review.saved_port_map(pro, trace)
+            self.assertEqual(set(result['children']), {'Part2.kicad_sch','Part3.kicad_sch'})
+            self.assertIn('  R2.1 · passive · 1k', result['groups'][0]['rows'])
+            self.assertIn('  R3.1 · passive · 1k', result['groups'][0]['rows'])
+            original = review.provenance.read_bytes
+            count = []
+            def read(p,n):
+                if p == child:
+                    count.append(p)
+                return original(p,n) + (b' ' if p == child and len(count)>1 else b'')
+            with patch.object(review.provenance,'read_bytes',side_effect=read):
+                with self.assertRaisesRegex(ValueError, 'changed'):
+                    review.saved_port_map(pro, trace)
+            pro.write_text('{"meta":{"filename":"Panel.kicad_pro"},"changed":true}')
+            with self.assertRaisesRegex(ValueError,'Reopen'):
+                review.saved_port_map(pro, trace)
+            fresh = token()
+            for substitute in (b'panel.kicad_sch', b'../Part2.kicad_sch', b'Part2.kicad_sch'):
+                sheet.write_bytes(raw.replace(b'Part3.kicad_sch', substitute))
+                with self.assertRaisesRegex(ValueError,'Reopen'):
+                    review.saved_port_map(pro, fresh)
+                with self.assertRaises(ValueError):
+                    review.saved_port_map(pro, token())
+
+    def test_unmatched_contacts_and_ambiguous_identities(self):
+        raw = self.child(2)
+        def contacts(data):
+            return ' '.join(review._child_contacts(data, 'Panel', f'/{uid(1)}/{uid(12)}', 'ENABLE','output'))
+        self.assertIn('R2.1', contacts(raw))
+        mirrored = raw.replace(b'(at 2 2 90)', b'(at 2 0 90)(mirror x)')
+        self.assertIn('R2.1', contacts(mirrored))
+        self.assertNotIn('R2.1', contacts(mirrored.replace(b'mirror x', b'mirror y')))
+        self.assertIn('R2.1', contacts(raw.replace(b'(at 2 2 90)', b'(at 3 1 0)(mirror y)')))
+        unnamed = raw.replace(b'"Panel"', b'""')
+        self.assertIn('sheet path matched, project name blank', contacts(unnamed))
+        self.assertNotIn('R2.1', contacts(unnamed.replace(uid(12).encode(), uid(11).encode())))
+        extra = f'(path "/{uid(1)}/{uid(13)}"(reference "R2")(unit 1))'.encode()
+        self.assertNotIn('R2.1', contacts(unnamed.replace(b'(project ""',b'(project ""'+extra)))
+        for a,b in [(b'2 1)', b'2 1.0001)'), (b'(unit 1)', b'(unit 2)'), (b'"Panel"', b'"Other"'),
+                    (b'(unit 1)', b'(unit 1)(mirror x)'),
+                    (b'(symbol "R_1_1"', b'(symbol "R_1_0"(pin passive line(at 2 0 0)(name "~")(number "1")))(symbol "R_1_1"')]:
+            self.assertNotIn('R2.1', contacts(raw.replace(a,b)))
+        with self.assertRaises(ValueError):
+            contacts(raw.replace(b'shape output',b'shape input'))
+        duplicate = sx.parse(raw.decode())
+        copy = deepcopy(sx.one(duplicate,'symbol'))
+        sx.one(copy,'at')[1] = '12'
+        sx.one(copy,'uuid')[1] = '"'+uid(99)+'"'
+        duplicate.append(copy)
+        with self.assertRaisesRegex(ValueError,'Duplicate'):
+            contacts(sx.dump(duplicate).encode())
+
+    def test_large_connector_uses_only_the_drawn_unit(self):
+        from autorouter import schematic_hierarchy
+        tree = sx.parse(self.child(2).decode())
+        item = sx.one(tree, 'symbol')
+        lib = sx.one(sx.one(tree, 'lib_symbols'), 'symbol')
+        for i in range(2,12):
+            lib.append(sx.parse(f'(symbol "R_{i}_1"(pin input line(at 1 0 0)(name "A")(number "L{i}")))'))
+            item.append(sx.parse(f'(pin "L{i}"(uuid "{uid(100+i)}"))'))
+        for mode in ({}, {'electrical_read':True}, {'drawing_only':True, 'electrical_read':True}):
+            with self.assertRaises(ValueError):
+                schematic_hierarchy._definition(lib, **mode)
+        def matches():
+            return ' '.join(review._child_contacts(sx.dump(tree).encode(), 'Panel',
+                            f'/{uid(1)}/{uid(12)}', 'ENABLE', 'output'))
+        self.assertIn('R2.1 ·', matches())
+        self.assertNotIn('R2.L', matches())
+        sx.one(item,'unit')[1] = '11'
+        sx.one(sx.one(sx.one(sx.one(item,'instances'),'project'),'path'),'unit')[1] = '11'
+        self.assertIn('R2.L11 · A · input', matches())
+        self.assertNotIn('R2.1 ·', matches())
+        sx.one(sx.one(lib[-1],'pin'),'number')[1] = '"1"'
+        self.assertNotIn('R2.', matches())
+
 
 class WireReview(unittest.TestCase):
     def setUp(self):

@@ -1,0 +1,119 @@
+{
+  "calls": 0,
+  "cost_usd": 0,
+  "exercise": "Application Python, isolated session state and controlled startup verifier. Same worker entry as Finder. The chooser compiled. Timing excludes startup verification and UI. Only three child files read twice per selection along with root and project. No AI.",
+  "independent": {
+    "child_pins": {
+      "dcdc.kicad_sch": "fee1d255a97df42a699818deece36980f6d8bb2f0f1bf48fe799e6652d92067f",
+      "power.kicad_sch": "ef8f96b6faffbbae1407e8f05056aa8f98b061b2d0a15ec1e1698bc189d5f600",
+      "som_power.kicad_sch": "adbc3997093bc617abfe23e03d06f8085ce9662636f039a42e808513a46a33d3"
+    },
+    "hierarchy_members": 16,
+    "method": "Source blobs matched upstream. Initial test fixture counted two unreferenced files and stopped before launch. Checked 14 linked children plus root and project instead. One sandboxed stock KiCad 10.0.8 netlist export. Compared exact reference, number, pin type and component value on each named net. Included every terminal on both. No ERC or DRC run.",
+    "netlist": "9a87a1ca5d4b0ed2ac2f0d63032d2aa7a3171c4a918e185ca0be5c32c323b6bb",
+    "stock_max_rss_bytes": 656769024,
+    "stock_seconds": 2.223501541004225
+  },
+  "observations": "Both PGOOD terminals live on the DCDC sheet despite two output port marks. Check open-drain characteristics, bias, timing and attached loads before judging compatibility. A3 has no pins. J1 and Q20 have empty instance project names. No general rule inferred from symbol directions.",
+  "previous": [
+    {
+      "missing": [
+        [
+          "J1.L55"
+        ],
+        [
+          "C404.2",
+          "Q20.1",
+          "R24.1"
+        ]
+      ],
+      "reason": "Mirror, unnamed tag and unsupported unit count"
+    },
+    {
+      "missing": [
+        [
+          "J1.L55"
+        ],
+        []
+      ],
+      "reason": "11 units on one shared connector"
+    }
+  ],
+  "questions": [
+    {
+      "additional_netlist_contacts": [],
+      "child_count": 3,
+      "evidence": {
+        "joined": true,
+        "note": "3 ports joined by drawn wires. Multiple outputs marked. Can the drivers share this line? Check their pin types and datasheets.",
+        "rows": [
+          "p. 4 \u00b7 SoM_Power \u00b7 input \u00b7 (177.8, 246.38) mm",
+          "  Child label at (185.42, 198.12) mm, (193.04, 85.09) mm",
+          "  J1.L55 \u00b7 VDDIN_PWR_BAD_N \u00b7 bidirectional \u00b7 Hermaphroditic_Molex_203456-0003_CUSTOM_Jetson_AGX_Thor_H8mm \u00b7 sheet path matched, project name blank",
+          "  TP85.1 \u00b7 passive \u00b7 TP_0.75mm_SMD",
+          "  U74.1 \u00b7 1A \u00b7 input \u00b7 SN74LVC2G07DCKR",
+          "  Outside this check on this page \u00b7 1 symbol (A3)",
+          "p. 5 \u00b7 Power \u00b7 output \u00b7 (100.33, 246.38) mm",
+          "  Child label at (133.35, 210.82) mm",
+          "  C236.2 \u00b7 passive \u00b7 C_100n_0402",
+          "  R19.1 \u00b7 passive \u00b7 R_499k_0402",
+          "p. 23 \u00b7 DCDC \u00b7 output \u00b7 (100.33, 231.14) mm",
+          "  Child label at (91.44, 59.69) mm, (91.44, 191.77) mm",
+          "  U11.14 \u00b7 P_{GOOD} \u00b7 output \u00b7 SIC431AED-T1-GE3",
+          "  U75.14 \u00b7 P_{GOOD} \u00b7 output \u00b7 SIC431AED-T1-GE3"
+        ],
+        "title": "~{VDDIN_PWR_BAD}"
+      },
+      "pins_found": {
+        "C236.2": "passive",
+        "J1.L55": "bidirectional",
+        "R19.1": "passive",
+        "TP85.1": "passive",
+        "U11.14": "output",
+        "U74.1": "input",
+        "U75.14": "output"
+      },
+      "seconds": 0.33305908300098963,
+      "signal": "~{VDDIN_PWR_BAD}"
+    },
+    {
+      "additional_netlist_contacts": [],
+      "child_count": 3,
+      "evidence": {
+        "joined": true,
+        "note": "3 ports joined by drawn wires.",
+        "rows": [
+          "p. 4 \u00b7 SoM_Power \u00b7 output \u00b7 (177.8, 243.84) mm",
+          "  Child label at (238.76, 219.71) mm, (273.05, 189.23) mm",
+          "  C404.2 \u00b7 passive \u00b7 C_1u_25V_0402",
+          "  Q20.1 \u00b7 G \u00b7 input \u00b7 DMG1012T-7 \u00b7 sheet path matched, project name blank",
+          "  Q7.1 \u00b7 G \u00b7 input \u00b7 DMG1012T-7",
+          "  R24.1 \u00b7 passive \u00b7 R_10k_0402",
+          "  R296.1 \u00b7 passive \u00b7 R_49k9_0402",
+          "  Outside this check on this page \u00b7 1 symbol (A3)",
+          "p. 5 \u00b7 Power \u00b7 input \u00b7 (100.33, 243.84) mm",
+          "  Child label at (67.31, 77.47) mm",
+          "  Q6.1 \u00b7 G \u00b7 input \u00b7 DMG1012T-7",
+          "p. 23 \u00b7 DCDC \u00b7 input \u00b7 (100.33, 233.68) mm",
+          "  Child label at (86.36, 36.83) mm",
+          "  U11.19 \u00b7 EN \u00b7 input \u00b7 SIC431AED-T1-GE3"
+        ],
+        "title": "VIN_PWR_ON"
+      },
+      "pins_found": {
+        "C404.2": "passive",
+        "Q20.1": "input",
+        "Q6.1": "input",
+        "Q7.1": "input",
+        "R24.1": "passive",
+        "R296.1": "passive",
+        "U11.19": "input"
+      },
+      "seconds": 0.31981379100034246,
+      "signal": "VIN_PWR_ON"
+    }
+  ],
+  "review": "Verified alternate spelling and path alias refusals, detached wires, instance changes, duplicate units and duplicate pin definitions. Only explicit drawing inspection accepts up to 32 default-style, consecutive, disjoint units. Blank project tag needs one exact instance UUID path and is disclosed. Electrical and board parity checks unchanged.",
+  "root_seconds": 0.06847329100128263,
+  "scope": "Antmicro Jetson AGX Thor baseboard, exposed KiCad demo in native-sheet-map-001. Trace two parent path groups to exact child label and wire endpoints in saved drawings. No PCB, ERC, live editor, design change or electrical approval."
+}
