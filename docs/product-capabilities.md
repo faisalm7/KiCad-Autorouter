@@ -1,8 +1,8 @@
 # Copperpath from design brief to delivery
 
-## Close a gap above a filled plane · worker verified
+## Close a gap above a filled plane · worker verified, preview compiled
 
-[Four-layer exercise](../evidence/native-inner-planes-001.json) joined a pad to the existing via. Both return contacts and the signal clearance opening survived an independent refill and saved readback. The PCB Editor still refuses pours. Do not infer an adequate return path from unchanged polygons.
+[Four-layer exercise](../evidence/native-inner-planes-001.json) joined a pad to the existing via. Both return contacts and the signal clearance opening survived an independent refill and saved readback. The installed PCB Editor still refuses pours. The [compiled preview](../evidence/native-plane-preview-001.json) offers outer tracks only, with no Apply action. It requires connections that do not depend on a plane to join separated pad groups. Do not infer an adequate return path from unchanged polygons.
 
 ## Find close drills · worker verified
 

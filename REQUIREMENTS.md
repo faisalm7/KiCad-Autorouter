@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Preview with inner pours](evidence/native-plane-preview-001.json) requires closed non-plane paths on pour nets, visible copper and a fresh live capture. No transaction authority. Desktop and live change qualification separate.
+
 [Track-only routing above an inner pour](evidence/native-inner-planes-001.json) needs exact saved and refilled copper before and after, original rules and no plane-net or drill edits. Separate output passed. Require editor capture, stale-state refusal and Undo/Redo before live support.
 
 [Hole spacing](evidence/native-hole-separation-001.json) compares round through vias across all nets against the saved minimum. Surface the affected coordinates and saved severity without overriding the native report.

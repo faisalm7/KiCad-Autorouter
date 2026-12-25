@@ -1,5 +1,7 @@
 # Current state
 
+[Inner pour preview](evidence/native-plane-preview-001.json) · compiled in both editors. Review and approval controls passed, canvas test pending. The earlier native session remains open.
+
 [Inner plane](evidence/native-inner-planes-001.json) · one open connection finished with five front segments and no drilling. Stock zone refill, via contacts, saved readback and 19 files verified on an owned development fixture. Stale fill refused. Native application remains gated.
 
 [Drill spacing](evidence/native-hole-separation-001.json) · the saved worker showed the 0.4688 mm USB_DM and VBUS gap from both sides. Stock DRC confirms the same warning. No board edits. Installed check pending.

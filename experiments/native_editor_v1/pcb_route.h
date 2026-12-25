@@ -31,17 +31,32 @@ inline void Require( bool condition, const char* reason )
 
 // Shared outer-layer admission. First placement additionally requires
 // explicit pad and footprint exclusions. Single-gap routing stays separate.
-inline bool TrackRuleAreas( const BOARD& board )
+inline bool TrackRuleAreas( const BOARD& board, bool previewPlanes = false )
 {
     if( board.Zones().size() > 16 ) return false;
+    std::set<PCB_LAYER_ID> inner;
     for( const auto* zone : board.Zones() )
     {
-        if( !zone || !zone->GetIsRuleArea() || !zone->GetDoNotAllowTracks()
-            || zone->GetPlacementAreaEnabled() || zone->GetBoard() != &board
+        if( !zone || zone->GetBoard() != &board
             || zone->m_Uuid == niluuid || board.GetCachedItemById( zone->m_Uuid ) != zone )
             return false;
         auto layers = zone->GetLayerSet();
         if( layers.none() || ( layers & board.GetEnabledLayers() ) != layers ) return false;
+        if( !zone->GetIsRuleArea() )
+        {
+            if( !previewPlanes || board.GetCopperLayerCount() != 4 || layers.count() != 1
+                || ( board.GetEnabledLayers() & LSET::AllCuMask() ) != LSET::AllCuMask( 4 )
+                || zone->GetNetCode() <= 0 || !zone->GetNet() || zone->GetNetname().empty()
+                || board.FindNet( zone->GetNetCode() ) != zone->GetNet()
+                || !zone->IsFilled() || zone->NeedRefill() ) return false;
+            const auto layer = zone->GetFirstLayer();
+            if( ( layer != In1_Cu && layer != In2_Cu ) || !inner.insert( layer ).second
+                || !zone->HasFilledPolysForLayer( layer ) ) return false;
+            const auto polys = zone->GetFilledPolysList( layer );
+            if( !polys || !polys->OutlineCount() ) return false;
+            continue;
+        }
+        if( !zone->GetDoNotAllowTracks() || zone->GetPlacementAreaEnabled() ) return false;
         layers.reset( F_Cu );
         layers.reset( B_Cu );
         if( layers.any() ) return false;
@@ -49,7 +64,14 @@ inline bool TrackRuleAreas( const BOARD& board )
     return true;
 }
 
-inline void CheckRules( PCB_EDIT_FRAME& frame, bool combined = false )
+inline bool HasCopperPour( const BOARD& board )
+{
+    for( const auto* zone : board.Zones() )
+        if( zone && !zone->GetIsRuleArea() ) return true;
+    return false;
+}
+
+inline void CheckRules( PCB_EDIT_FRAME& frame, bool combined = false, bool previewPlanes = false )
 {
     auto& board = *frame.GetBoard();
     auto& settings = board.GetDesignSettings();
@@ -57,9 +79,9 @@ inline void CheckRules( PCB_EDIT_FRAME& frame, bool combined = false )
              "Finish gaps needs the saved Default netclass and the rules loaded with this PCB. Check Board Setup and reopen the saved project." );
     Require( settings.UseNetClassTrack() && !settings.m_TempOverrideTrackWidth,
              "Finish gaps supports the netclass width and automatic connected-track width. Clear a custom track size before checking this net." );
-    Require( combined ? TrackRuleAreas( board ) : board.Zones().empty(),
-             "Auto-route supports up to 16 board track keepouts on outer copper layers. "
-             "Use the saved-project workflow for copper pours and other rule areas." );
+    Require( combined ? TrackRuleAreas( board, previewPlanes ) : board.Zones().empty(),
+             "Check the pours and rule areas. Refill and save before previewing surface tracks above "
+             "inner pours. Outer pours and other rule areas need a different routing workflow." );
     Require( !settings.GetTeadropParamsList()->GetParameters( TARGET_TRACK )->m_Enabled,
              "Track-to-track teardrops require a routing workflow that can preview their changes." );
     for( const FOOTPRINT* fp : board.Footprints() )
@@ -253,11 +275,12 @@ struct COPPER_PARTITION
     bool operator==( const COPPER_PARTITION& ) const = default;
 };
 
-inline COPPER_PARTITION PhysicalPartition( BOARD& board, size_t maximum, bool combined = false )
+inline COPPER_PARTITION PhysicalPartition( BOARD& board, size_t maximum, bool combined = false,
+                                            bool previewPlanes = false )
 {
     const auto pads = board.GetPads();
     const auto graph = board.GetConnectivity();
-    Require( graph && ( combined ? TrackRuleAreas( board ) : board.Zones().empty() ) && board.Footprints().size() <= 64
+    Require( graph && ( combined ? TrackRuleAreas( board, previewPlanes ) : board.Zones().empty() ) && board.Footprints().size() <= 64
              && !pads.empty() && pads.size() + board.Tracks().size() <= maximum && Indexed( board ),
              "The PCB exceeds the verified Auto-route scope or contains unindexed objects or zones." );
     for( const FOOTPRINT* footprint : board.Footprints() )
@@ -315,8 +338,18 @@ inline COPPER_PARTITION PhysicalPartition( BOARD& board, size_t maximum, bool co
         for( const auto& id : members )
             Require( result.terminals.emplace( id, group ).second, "A copper object has ambiguous terminal membership." );
     }
+    if( previewPlanes )
+    {
+        for( const auto* zone : board.Zones() )
+        {
+            if( zone->GetIsRuleArea() ) continue;
+            const auto found = result.pads.find( zone->GetNetname().ToStdString( wxConvUTF8 ) );
+            Require( found != result.pads.end() && found->second.size() == 1,
+                     "This preview cannot trace connections that depend on pours. Review them in KiCad." );
+        }
+    }
     Require( objects.size() == result.terminals.size(),
-             "Some existing copper is disconnected from every pad. Review that island before Auto-route." );
+             "Some copper has no verified path to a pad through tracks and vias. Check for islands or paths through pours." );
     for( auto& [name, groups] : result.pads )
     {
         std::sort( groups.begin(), groups.end() );
@@ -1122,7 +1155,16 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
     project.SetExt( wxS( "kicad_pro" ) );
     Require( frame.Prj().GetProjectFullName() == project.GetFullPath(),
              "Open the PCB with its matching saved KiCad project before Auto-route." );
-    CheckRules( frame, true );
+    const bool planePreview = HasCopperPour( board );
+    CheckRules( frame, true, request == PCB_AUTO_ROUTE || request == PCB_AUTO_ROUTE_OUTER );
+    if( planePreview )
+    {
+        const auto& display = frame.GetDisplayOptions();
+        Require( ThroughViaVisible( frame, board ) && board.IsElementVisible( LAYER_ZONES )
+                 && frame.GetCanvas()->GetView()->IsLayerVisible( LAYER_ZONES )
+                 && display.m_ZoneOpacity > 0 && display.m_ZoneDisplayMode == ZONE_DISPLAY_MODE::SHOW_FILLED,
+                 "Show filled zones, all copper layers, tracks and vias before previewing a surface route." );
+    }
     const bool back = request == PCB_AUTO_ROUTE_BACK;
     const bool bridge = request == PCB_AUTO_ROUTE_BRIDGE;
     const bool selectedVia = request == PCB_AUTO_ROUTE_SELECTED_VIA;
@@ -1190,7 +1232,7 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
     // Captures are also used to inspect or Undo a previously approved route. New engineering
     // requests have the stricter 64-original-object limit at source admission and before preview.
     const PAD_GROUPS groups = stagedGroups ? *stagedGroups
-            : PhysicalPartition( board, 64 + ROUTE::MAX_COMBINED_SEGMENTS + newVia + bridge, true ).pads;
+            : PhysicalPartition( board, 64 + ROUTE::MAX_COMBINED_SEGMENTS + newVia + bridge, true, planePreview ).pads;
     std::string wholeRouteRefusal;
     for( const auto& [name, components] : groups )
     {
@@ -1368,6 +1410,16 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
         Require( bridge ? capture.offerBridge : capture.offerVia,
                  bridge ? "A bridge needs one open connection between two unrouted front surface pads."
                         : "A new via needs one open connection between two unrouted surface pads on opposite faces." );
+    if( planePreview )
+    {
+        capture.planePreview = true;
+        capture.singleGapLayer.clear();
+        if( wholeRouteRefusal.empty() )
+        {
+            capture.offerOuter = true;
+            wholeRouteRefusal = "Only the outer faces can receive new tracks. Inner pours stay in place.";
+        }
+    }
     capture.wholeRouteRefusal = std::move( wholeRouteRefusal );
     return capture;
 }
@@ -1720,8 +1772,22 @@ inline bool MatchesCombinedConnectivity( BOARD& before, BOARD& after, const nloh
         || !before.BuildConnectivity() || !after.BuildConnectivity()
         || sourceBytes != SerializePcb( before ) || candidateBytes != SerializePcb( after ) )
         return false;
-    const auto old = PhysicalPartition( before, 64, true );
-    auto fresh = PhysicalPartition( after, CombinedLimit( route ), true );
+    if( route.planePreview != HasCopperPour( before ) || route.planePreview != HasCopperPour( after ) )
+        return false;
+    const auto old = PhysicalPartition( before, 64, true, route.planePreview );
+    auto fresh = PhysicalPartition( after, CombinedLimit( route ), true, route.planePreview );
+    if( route.planePreview )
+    {
+        if( !route.outerFaces || route.via || route.returnVia || !live
+            || PhysicalPartition( *live, 64, true, true ) != old ) return false;
+        for( const auto* zone : before.Zones() )
+        {
+            if( zone->GetIsRuleArea() ) continue;
+            const auto name = zone->GetNetname().ToStdString( wxConvUTF8 );
+            if( std::find( route.affectedNets.begin(), route.affectedNets.end(), name ) != route.affectedNets.end() )
+                return false;
+        }
+    }
     const auto nets = context.at( "nets" ).get<std::vector<std::string>>();
     if( context.at( "scope" ) != ( nets.empty() ? "all_missing" : "selected_net" )
         || context.at( "pad_groups" ) != nlohmann::json( old.pads )
@@ -1909,13 +1975,13 @@ inline bool VerifyRouteContacts( const CHECKED_PCB& checked, const ROUTE& route,
         const auto command = request.at( "request" ).get<std::string>();
         const auto side = command == PCB_AUTO_ROUTE_BACK ? B_Cu : F_Cu;
         if( !route.MatchesViaRequest( command ) ) return false;
-        if( route.via )
+        if( route.via || route.planePreview )
         {
             if( !frame ) return false;
             const auto current = CapturePcbRoute( *frame, command );
             auto sourceRequest = request;
             sourceRequest.at( "context" ).erase( "required_copper" );
-            if( !current || !HasRoutingChoice( command, &*current )
+            if( !current || !HasRoutingChoice( command, &*current ) || current->planePreview != route.planePreview
                 || current->structuredRequest != sourceRequest.dump()
                 || !SameDetachedPcb( SerializePcb( *before ), current->revision.live ) ) return false;
         }
@@ -1940,7 +2006,7 @@ inline std::shared_ptr<KIGFX::VIEW_OVERLAY> DrawPcbRoute( KIGFX::VIEW& view, con
                                                          const CHECKED_PCB* contactCheck, PCB_EDIT_FRAME* frame = nullptr )
 {
     if( !route.IsAdditiveCopper() || ( route.combined && !contactCheck )
-        || ( ( route.via || ( contactCheck && contactCheck->retainedContacts ) )
+        || ( ( route.planePreview || route.via || ( contactCheck && contactCheck->retainedContacts ) )
              && ( !frame || !frame->GetCanvas() || frame->GetCanvas()->GetView() != &view ) )
         || ( contactCheck && !VerifyRouteContacts( *contactCheck, route, frame ) ) )
         return {};
@@ -1978,8 +2044,11 @@ inline APPLY_RESULT ApplyPcbRoute( PCB_EDIT_FRAME& frame, const ROUTE& route,
                                   const PCB_CAPTURE& captured, const CHECKED_PCB& checked )
 {
     using namespace PCB_ROUTE_DETAIL;
-    if( route.preview != ROUTE_VIEW::BOTH ) return APPLY_RESULT::REFUSED;
     BOARD* live = frame.GetBoard();
+    // A preview of tracks over a pour has no transaction authority, including
+    // after face changes or when called independently of the conversation UI.
+    if( !live || route.planePreview || captured.planePreview || !TrackRuleAreas( *live )
+        || route.preview != ROUTE_VIEW::BOTH ) return APPLY_RESULT::REFUSED;
     NETINFO_ITEM* net = nullptr;
     std::string expected;
     std::vector<std::unique_ptr<PCB_TRACK>> pending;

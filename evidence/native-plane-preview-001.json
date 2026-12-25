@@ -1,0 +1,17 @@
+{
+  "basis": "native-inner-planes-001, owner exercise. No additional board, inference, editor application or desktop actions.",
+  "checks": "Native approval gate refused before and after switching faces. Compiled pane tests suppressed Apply and Revise in all views. Separate transaction veto. Common headers built for both editor modules.",
+  "held": "Locked desktop with earlier schematic open. Do not update in place. Verify Auto-route on a disposable project after normal close and installation. Require visible fill, no new holes, no Apply, review both faces, stale rejection, cancellation and no document changes. Automatic live application remains disabled pending separate proof.",
+  "modules": {
+    "eeschema": {
+      "sha256": "82eaca5581ce8cf539f5ebd77e5e8385a6b7a4d034feab9d289a26be249a0d63",
+      "warning_lines": 17
+    },
+    "pcbnew": {
+      "sha256": "7252e113152458e33c72d06bee26627ce0b2e5c475ee0f1f55dacc20942fe5df",
+      "warning_lines": 26
+    }
+  },
+  "purpose": "Inspect a surface route over saved inner pours without altering a live document. Whole-board outer tracks, no drilling. Live partition must close each pour net independently of fill.",
+  "review": "Initial compilation followed by stricter live capture and view visibility, plus guidance for zone-dependent connections. Counts include compiler warnings. No additional desktop evidence."
+}

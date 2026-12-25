@@ -833,6 +833,7 @@ struct ROUTE
     std::optional<ROUTE_VIA> returnVia{};
 
     bool selectedVia = false;
+    bool planePreview = false;  // Set by the editor capture, never by the worker or a model.
 
     bool MatchesViaRequest( const std::string& command ) const
     {
@@ -1179,6 +1180,7 @@ public:
                                    && route->selection == aNow.selection && route->IsAdditiveCopper()
                                    && route->outerFaces == IsOuterRouteRequest( aNow.request )
                                    && route->MatchesViaRequest( aNow.request )
+                                   && ( !route->planePreview || aNow.request == PCB_AUTO_ROUTE_OUTER )
                                    && ( !route->combined || route->outerFaces || route->segments.front().layer
                                            == ( aNow.request == PCB_AUTO_ROUTE_BACK ? "B.Cu" : "F.Cu" ) ) )
                               || ( circuit && indicatorRequest && circuit->selection == aNow.selection
@@ -1217,7 +1219,7 @@ public:
         std::optional<EDIT> result;
 
         const auto* route = m_checked ? std::get_if<ROUTE>( &*m_checked ) : nullptr;
-        if( m_capture && *m_capture == aNow && m_checked && ( !route || route->preview == ROUTE_VIEW::BOTH ) )
+        if( m_capture && *m_capture == aNow && m_checked && ( !route || ( !route->planePreview && route->preview == ROUTE_VIEW::BOTH ) ) )
             result = std::move( m_checked );
 
         Invalidate();

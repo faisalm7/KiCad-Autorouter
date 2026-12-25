@@ -504,6 +504,19 @@ int main()
         reject( []( ROUTE& r ){ r.sourceOpens = 2; } );
         reject( []( ROUTE& r ){ r.padGroups.at( "/SIG" ).front().push_back( "pad-c" ); } );
     }
+    {
+        auto preview = linked;
+        preview.planePreview = true;
+        ticket = review.Begin( both );
+        assert( review.Receive( ticket, both, preview ) );
+        assert( !review.ApproveEdit( both ) );
+        ticket = review.Begin( both );
+        assert( review.Receive( ticket, both, preview ) );
+        const auto face = review.InspectFace( ticket, both, ROUTE_VIEW::BACK );
+        assert( face && face->planePreview );
+        const auto restoredPreview = review.InspectFace( ticket, both, ROUTE_VIEW::BOTH );
+        assert( restoredPreview && restoredPreview->planePreview && !review.ApproveEdit( both ) );
+    }
     ticket = review.Begin( both );
     assert( review.Receive( ticket, both, linked ) );
     const auto frontOnly = review.InspectFace( ticket, both, ROUTE_VIEW::FRONT );

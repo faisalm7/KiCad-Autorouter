@@ -61,6 +61,16 @@ static void CheckSelectedRouteText()
         const auto other = view == ROUTE_VIEW::FRONT ? UI::ROUTE_BACK : UI::ROUTE_FRONT;
         assert( RouteReviewActions( outerRoute ) == ( UI::DISCARD | UI::ROUTE_BOTH | other ) );
     }
+    auto plane = outerRoute;
+    plane.planePreview = true;
+    for( auto view : { ROUTE_VIEW::FRONT, ROUTE_VIEW::BACK, ROUTE_VIEW::BOTH } )
+    {
+        plane.preview = view;
+        const auto text = CombinedRouteText( plane, PCB_AUTO_ROUTE_OUTER );
+        assert( text.heading.Contains( wxS( "Preview only" ) ) && text.apply.empty() && text.applied.empty() );
+        const auto actions = RouteReviewActions( plane );
+        assert( ( actions & UI::DISCARD ) && !( actions & ( UI::APPLY | UI::REVISE ) ) );
+    }
     for( const auto& change : { nlohmann::json{ { "scope_complete", false } },
                                 nlohmann::json{ { "remaining_net_opens", { { "/SIG", 1 } } } },
                                 nlohmann::json{ { "source_net_opens", { { "/SIG", 2 } } } } } )

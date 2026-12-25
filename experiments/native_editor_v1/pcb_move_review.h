@@ -84,6 +84,7 @@ struct PCB_CAPTURE
     bool offerBridge = false;
     bool fourLayerVia = false;
     bool offerSelectedVia = false;
+    bool planePreview = false;
 };
 
 struct SELECTED_GAP_WITNESS
@@ -258,11 +259,17 @@ inline CONVERSATION_VIEW::ACTION_MASK RouteReviewActions( const ROUTE& route )
     using UI = CONVERSATION_VIEW;
     if( route.preview == ROUTE_VIEW::FRONT ) return UI::ROUTE_BOTH | UI::ROUTE_BACK | UI::DISCARD;
     if( route.preview == ROUTE_VIEW::BACK ) return UI::ROUTE_BOTH | UI::ROUTE_FRONT | UI::DISCARD;
+    if( route.planePreview )
+        return UI::DISCARD | ( route.HasBothFaces() ? UI::ROUTE_FRONT | UI::ROUTE_BACK : 0 );
     return UI::APPLY | UI::DISCARD | UI::REVISE | ( route.HasBothFaces() ? UI::ROUTE_FRONT | UI::ROUTE_BACK : 0 );
 }
 
 inline ROUTE_RESULT_TEXT CombinedRouteText( const ROUTE& route, const std::string& request )
 {
+    if( route.planePreview )
+        return { route.preview == ROUTE_VIEW::FRONT ? wxS( "Preview only · front copper" )
+                 : route.preview == ROUTE_VIEW::BACK ? wxS( "Preview only · back copper" )
+                 : wxS( "Preview only · inner pours protected" ), {}, {} };
     if( route.preview != ROUTE_VIEW::BOTH )
         return { route.preview == ROUTE_VIEW::FRONT ? wxS( "Front proposal only · show both to apply" )
                                                      : wxS( "Back proposal only · show both to apply" ), {}, {} };
@@ -1375,7 +1382,8 @@ public:
                         && before->revision.document == outerChoice->revision.document
                         && before->revision.live == outerChoice->revision.live && before->revision.saved == outerChoice->revision.saved
                         && before->revision.selection == outerChoice->revision.selection )
-                        add( 4, wxS( "Finish the board · front and back" ) );
+                        add( 4, before->planePreview ? wxS( "Preview surface tracks · keep inner pours" )
+                                                      : wxS( "Finish the board · front and back" ) );
                 }
                 if( before->offerVia || before->offerBridge || before->offerSelectedVia )
                 {
@@ -1449,14 +1457,18 @@ public:
                                       : wxS( "One gap on the selected net, using the active copper layer" ) );
             if( choices.empty() )
             {
-                ShowEntryNotice( wxString::FromUTF8( description ) + wxS( "\nSelect a pad or track on another open net." ), true );
+                ShowEntryNotice( wxString::FromUTF8( description ) + ( before->planePreview
+                        ? wxS( "\nCheck layer visibility and review this connection manually in KiCad." )
+                        : wxS( "\nSelect a pad or track on another open net." ) ), true );
                 return;
             }
             if( viaChoice && before->offerBridge )
                 description += "\n\nOnly the bridge adds two holes. Check the drill size against your fabrication limits.";
             else if( viaChoice ) description += "\n\nKeep existing copper. Check the new drill against your fabrication limits.";
             else if( combined ) description += "\n\nKeep existing copper. No new vias.";
-            description += "\nReview the proposed copper before applying it.";
+            description += before->planePreview
+                    ? "\nPreview only. Route manually in KiCad to change this board."
+                    : "\nReview the proposed copper before applying it.";
             wxSingleChoiceDialog dialog( this, wxString::FromUTF8( description ),
                                          wxS( "Auto-route" ), names );
             const auto previous = std::find( choices.begin(), choices.end(), m_routeChoice );
@@ -5559,6 +5571,7 @@ private:
         if( combined )
         {
             route.combined = true;
+            route.planePreview = aFresh.planePreview;
             route.outerFaces = IsOuterRouteRequest( m_command );
             route.sourceOpens = plan.at( "source_opens" ).get<int>();
             route.remainingOpens = plan.at( "remaining_opens" ).get<int>();
@@ -5591,7 +5604,7 @@ private:
                     segment.at( "layer" ).get<std::string>(), Position( segment.at( "start" ) ),
                     Position( segment.at( "end" ) ), width.get<int>(), combined ? segment.at( "net" ).get<std::string>() : std::string() } );
         }
-        const auto summary = wxString::FromUTF8( aResult.at( "findings" ).at( "summary" ).get<std::string>() );
+        auto summary = wxString::FromUTF8( aResult.at( "findings" ).at( "summary" ).get<std::string>() );
         const bool throughVias = !combined && context.at( "target_kind" ) == "via";
         const bool checkContacts = throughVias || plan.value( "verify_contact_anchors", false );
         if( throughVias || plan.contains( "verify_retained_contacts" ) )
@@ -5643,7 +5656,10 @@ private:
         m_details = WithIntentDetails( aDetails );
         const auto text = combined ? CombinedRouteText( route, m_command )
                                    : ROUTE_RESULT_TEXT{ wxString::Format( wxS( "Preview copper on %s" ), m_target ), wxS( "Apply copper" ), {} };
-        m_thread->SetApplyLabel( m_turn, text.apply );
+        if( route.planePreview )
+            summary += wxS( "\nNo copper applied. Review the path, then dismiss it to route manually in KiCad." );
+        else
+            m_thread->SetApplyLabel( m_turn, text.apply );
         m_thread->Reply( m_turn, text.heading,
                          WithIntent( summary + BridgeLocations( route ) ), m_details, RouteReviewActions( route ) );
         UpdateComposer();
