@@ -775,6 +775,13 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
             elif (advice := native_intent.local_board_advice(
                     message, context, continuing=request['previous'] is not None)) is not None:
                 step = advice
+                if (context['board_work']['footprint_mode'] == 'available'
+                        and context['object_counts']['footprints']):
+                    from . import footprint_transfer
+                    sheet = document.with_suffix('.kicad_sch')
+                    warning = footprint_transfer.link_advice(tree, sheet, saved_inputs()[sheet.name])
+                    if warning:
+                        step['summary'] = warning
             elif native_intent.PCB_MOVE in context['offered']:
                 try:
                     native_action.local_intent(message, selected['name'])

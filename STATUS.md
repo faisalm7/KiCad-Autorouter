@@ -1,5 +1,7 @@
 # Current state
 
+**Before suggesting routing.** The editor’s populated-board flag alone cannot verify footprint links. [Local advice](evidence/native-live-links-001.json) compared the captured board against its saved sheet. R1 showed 5K1 versus 4K7 on the real retained sensor. That discrepancy disappeared on the corrected capture. This was replay with the app worker interpreter and current source. The normal edition still awaits installation.
+
 **Routing repeatability.** Six equal-geometry inputs yielded two different routes under the old search. [Ranking endpoints by coordinates](evidence/native-route-order-001.json) yielded one route across all six and kept the sensor control connected, with more search visits. The fresh filter has 26 segments and zero active PCB findings. It uses 0.176 mm more copper than the earlier corrected drawing. This improves repeatability on the tested layouts. It does not establish higher completion or electrical quality.
 
 **Visible schematic and editable filter exercise.** A stock PDF exposed effectively invisible wires and an overlapping R1 reference despite passing ERC. The [corrected detached project](evidence/native-filter-drawing-001.json) has readable wires and fields, identical terminal sets and the same positions. The blank input lacked an outline and five footprints. Placement supplied both, then routing closed seven gaps with 28 front segments and zero active PCB findings. The first trial used 27. Both remain recorded. The normal app still needs its pending installation and walkthrough.

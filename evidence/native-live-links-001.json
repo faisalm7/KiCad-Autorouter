@@ -1,0 +1,21 @@
+{
+  "controls": "A populated handoff with swapped links, an unsaved value change, a long untrusted value, original capture and then changed saved sheet. Advice had no engineering command. Changed input rejected. 150 affected controls passed on the normal app worker Python.",
+  "five_advice_answers_match": true,
+  "limits": "Advisory check only. No claim of electrical equivalence, pin or routing eligibility. Native engineering checks remain required. No additional access or model calls.",
+  "python": "3.11.9",
+  "roles": [
+    {
+      "link_warning": "R1 has different values (PCB \u201c5K1\u201d, schematic \u201c4K7\u201d). Check which value is intended before routing. No values have changed.",
+      "role": "initial",
+      "sheet": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a",
+      "snapshot": "2b59d4e25f08d9009a091c95c9f90c58d93a6a108d504d5d2dfb0ceeea268772"
+    },
+    {
+      "link_warning": "",
+      "role": "corrected",
+      "sheet": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a",
+      "snapshot": "4fe6843bd74638b57557bc11ba7a5c476ece20f521a798a36984f0e7f293d5ef"
+    }
+  ],
+  "scope": "Preserved live sensor captures, replayed read-only against their pinned schematics. Source modules under the app worker Python, not installed UI or live inference."
+}

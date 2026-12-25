@@ -48,6 +48,50 @@ def sheet_parts(raw, document):
     return instances, parts, set()
 
 
+def link_advice(board, sheet, raw):
+    """Compare live package identities before suggesting routing. Never qualify an edit here."""
+    unknown = ('I cannot match this layout to the saved schematic. Check the symbol links in KiCad '
+               'before planning a route.')
+    try:
+        _, parts, _ = sheet_parts(raw, sheet)
+        values = {single(sym, 'uuid'): fields._properties(sym)['Value']
+                  for sym in sx.children(sx.parse(raw.decode()), 'symbol')}
+        packages = {}
+        for fp in sx.children(board, 'footprint'):
+            props = fields._properties(fp)
+            ref = props['Reference']
+            if ref in packages or not re.fullmatch(r'[A-Za-z]{1,12}[0-9]{1,8}', ref):
+                return unknown
+            packages[ref] = fp, props
+        if packages.keys() != parts.keys():
+            return ('The open PCB and saved schematic list different components. '
+                    'Compare their references in KiCad before routing.')
+        links = []
+        for ref in sorted(packages):
+            fp, props = packages[ref]
+            part = parts[ref]
+            paths = {'/' + '/'.join((*part['ids'], u['uuid'])) for u in part['units'].values()}
+            if single(fp, 'path') not in paths:
+                links.append(ref)
+                continue
+            if sx.unquote(fp[1]) != part['footprint']:
+                return f'{ref} uses a different footprint on the open PCB. Check the saved schematic assignment before routing.'
+            for unit in part['units'].values():
+                actual, expected = props['Value'], values[unit['uuid']]
+                if actual != expected:
+                    detail = (f' (PCB “{actual}”, schematic “{expected}”)'
+                              if all(re.fullmatch(r'[\w.+%/µΩ-]{1,24}', v) for v in (actual, expected)) else '')
+                    return (f'{ref} has different values{detail}. Check which value is intended before routing. '
+                            'No values have changed.')
+        if links:
+            names = ', '.join(links[:4]) + (f' and {len(links)-4} more' if len(links) > 4 else '')
+            return (f'Check symbol links for {names}. The open board does not point to the matching saved symbols. '
+                    'Ask “Review footprints” to check whether a link-only repair is possible before routing.')
+    except (KeyError, TypeError, IndexError, ValueError, RecursionError):
+        return unknown
+    return ''
+
+
 def observations(netlist, staged_sheet, parts, instances, *, project_symbol_table=None, electrical_read=False):
     """Use the shared stock-source, UUID, unit, pin census and net membership checks first."""
     from autorouter import schematic_hierarchy as hierarchy
