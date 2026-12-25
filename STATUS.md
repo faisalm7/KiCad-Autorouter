@@ -1,5 +1,7 @@
 # Current state
 
+**Net details across layers.** [Selected-pad check](evidence/native-net-paths-001.json) measured three explicit paths on a four-layer capture. Removing one via in memory erased only the two paths that depended on it. This is a local worker result. The earlier installed edition remains intact.
+
 **Four-layer output review.** [Real KiCad dry run](evidence/native-multiunit-outputs-001.json) retained both original holds. The new reader binds all three amplifier units to one package for Outputs only. A separate refilled snapshot matched the drawings and all 19 review files. Four drills centered on surface pads need manufacturer review. Five PCB checks and four ERC checks remain disabled by the project.
 
 **Schematic circuit insight.** [Replaying the licensed analog filter](evidence/native-filter-insight-001.json) through the corrected worker identified U2A and distinguished the ideal natural frequency (1,061 Hz) from the half-power frequency (683 Hz). A separate nodal calculation agreed. The installed pane, nonideal behavior and hardware are unverified.

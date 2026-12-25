@@ -1,0 +1,23 @@
+{
+  "capture": "7995c7ec68f5f2e6297292634aa7ca9f3c1a6d55ff2ee0bdce4fa70237052303",
+  "controls": "python -B -m unittest tests.test_native_pcb_route_worker tests.test_native_editor_intent tests.test_native_component_review",
+  "independent": "Summed decimal endpoint distances and the two exact via junctions. One diagonal terminates on a straight segment interior. Total branch lengths exceed the selected paths.",
+  "layer_totals_mm": {
+    "B.Cu": "17.99143540581756105181422978",
+    "F.Cu": "1.93"
+  },
+  "limitations": "Explicit straight centers, through pads and vias only. Overlaps and branches count in totals. Width overlap, pours and vertical lengths excluded. No connectivity, timing or impedance guarantee. Original validation and routing limits unchanged.",
+  "negative": "An in-memory capture without the first via retained the 1.270 mm same-layer path only. No manufactured data changed.",
+  "net": "/FILTER_OUT",
+  "path_mm": {
+    "C3.2": "19.006",
+    "U2.2": "1.270",
+    "U2.5": "7.272"
+  },
+  "question": "How much drawn track belongs to this net on each layer and which explicit paths connect the selected pad to its peers?",
+  "requests": 0,
+  "scope": "WorkerPython 3.11 and current production local Net details handler. Controlled capture, no on-screen claim, no model or edits.",
+  "seconds": 0.03871616599826666,
+  "selected": "U2.1",
+  "source": "MIT analog-filter module on a private 10.0.8 refill, see native-multiunit-outputs-001. Previously exposed."
+}

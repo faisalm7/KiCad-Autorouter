@@ -863,7 +863,8 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                 from .pcb_route_worker import local_net_pad_findings
                 decision = native_intent.receive(context,request['message'],native_intent.TOOLS[native_intent.NET_INFO],
                                                  {'net':context['selection']['name']},inspect_net=inspect_net,local_net_read=True)
-                decision['facts'].extend(local_net_pad_findings(tree, decision['parameters']))
+                decision['facts'].extend(local_net_pad_findings(
+                    tree, decision['parameters'], selected_id=request['identity']['target']))
             else:
                 raise ValueError('Select a supported pad or track on the PCB, or one resistor on the schematic.')
             return publish(dict(result, provider='local', decision=decision,

@@ -265,6 +265,11 @@ def _spacing(a, b):
     return f'{um // 1000}.{um % 1000:03d} mm'
 
 
+def length_pm(a, b):
+    """Guard three extra decimal places below the board's integer nanometres."""
+    return isqrt(((a[0]-b[0])**2 + (a[1]-b[1])**2) * 1_000_000)
+
+
 def _front_edges(segments):
     """Index literal saved segment endpoints. No implied joins through fills or drill barrels."""
     from . import footprint_placement as placement
@@ -280,7 +285,7 @@ def _front_edges(segments):
                 continue
             a, b = line.start, line.end
             # Keep picometres until the display rounding step.
-            length = isqrt(((a[0]-b[0])**2 + (a[1]-b[1])**2) * 1_000_000)
+            length = length_pm(a, b)
             edges[line.net, a].append((b, length))
             edges[line.net, b].append((a, length))
     except (ValueError, TypeError, IndexError, AttributeError, KeyError, OverflowError):
@@ -289,7 +294,7 @@ def _front_edges(segments):
 
 
 def _chain(edges, net, start, end):
-    """Length and segment count for one explicit front-layer chain between pad centres."""
+    """Shortest explicit chain length and edge count. Callers supply permitted joins."""
     if start == end:
         return None
     pending = [(0, 0, start)]

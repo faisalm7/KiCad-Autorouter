@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Drawn length on the current PCB · worker verified
+
+Select one pad and use **Net details**. Layer totals count every straight segment on that net. The pad list shows shortest explicit centre paths to the other pads. [U2.1 to C3.2](../evidence/native-net-paths-001.json) used 19.006 mm across two layers. Vertical travel, fills and contacts through width alone are excluded. A missing measured chain can still connect through a pour. Use DRC for connectivity. These distances do not establish timing, matching or impedance. Individual paths cover 2–16 pads on cardinal front footprints, at most 256 straight tracks and 64 ordinary through vias.
+
 ## Multi-unit packages in Outputs · source tested with stock KiCad
 
 On a flat schematic, a package split across amplifier and supply units can now be checked as a single physical device. Outputs checks the unit and pin map against the board before delivery. A saved fill that differs from the copper artwork still holds the output. Review **Fill All Zones** on a working copy before choosing **Check current PCB** again.

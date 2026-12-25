@@ -85,6 +85,39 @@ def finding(n, kind='track_dangling', a=(1, 1)):
 
 
 class NativeRoutePolicy(unittest.TestCase):
+    def test_pad_measurement_splits_junctions_but_never_bridges_layers_without_a_bore(self):
+        header = ('(kicad_pcb (version 20260206) (layers (0 "F.Cu" signal) (4 "In1.Cu" power)'
+                  ' (6 "In2.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))')
+
+        def terminal(n, x):
+            return (f'(footprint "Owned" (layer "F.Cu") (at {x} 0 90) (property "Reference" "J{n}")'
+                    f'(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu")'
+                    f'(net "/signal") (uuid "{uid(n)}")))')
+
+        def hole(n, x):
+            return (f'(via (at {x} 0) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu")'
+                    f'(net "/signal") (uuid "{uid(n)}"))')
+
+        main = (header + terminal(1, 0) + terminal(2, 9) + line(3, (0, 0), (3, 0)) +
+                line(4, (3, 0), (8, 0)).replace('F.Cu', 'In2.Cu') +
+                line(5, (7, 0), (9, 0)) + line(6, (1, 0), (1, 4)) + hole(7, 3))
+
+        def measure(raw):
+            tree = sexpr.parse(raw + ')')
+            info = route.inspect_net(tree, uid(1), '/signal')
+            return '\n'.join(route.local_net_pad_findings(tree, info, selected_id=uid(1)))
+
+        text = measure(main + hole(8, 7))
+        self.assertIn('F.Cu 9.000 mm · In2.Cu 5.000 mm', text)
+        self.assertIn('J2.1 · 9.000 mm', text)
+        self.assertIn('Excludes vertical', text)
+        self.assertIn('no measured chain', measure(main))
+        self.assertIn('no measured chain', measure(main + hole(8, 6)))
+        self.assertIn('no measured chain', measure(main + '(zone (net "/signal") (layer "F.Cu"))'))
+        self.assertNotIn('J2.1 · 9.000 mm', measure(main + hole(8, 7).replace('B.Cu', 'In1.Cu')))
+        self.assertIn('Length unavailable', measure((main + hole(8, 7)).replace('(6 "In2.Cu"', '(7 "In2.Cu"')))
+        self.assertIn('Length unavailable', measure(main + line(8, (3, 0), (9, 0)).replace('segment', 'arc')))
+
     def setUp(self):
         self.headers = '(version 20260206) (generator "pcbnew") (generator_version "10.0")'
         self.footprint = (f'(footprint "Test:R" (layer "F.Cu") (uuid "{uid(1)}") (at 1 1 90) '

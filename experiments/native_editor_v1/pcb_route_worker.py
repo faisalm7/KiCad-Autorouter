@@ -240,10 +240,96 @@ def inspect_net(tree, selected_id, net):
                         for (layer, width), count in sorted(widths.items())])
 
 
-def local_net_pad_findings(tree, reading):
+def _span_mm(pm):
+    um = (pm + 500_000) // 1_000_000
+    return f'{um // 1000}.{um % 1000:03d} mm'
+
+
+def _pad_paths(net, selected, pads, lines, vias):
+    """Walk drawn centre lines through known joins. Ignore widths, pours and airwires."""
+    from . import component_review as measure, pcb_multi_route as multi
+    # Bound the point/line split and number of shortest-path queries on the UI's read path.
+    if not any(pcb._value(pad, 'uuid') == selected for _, pad, _ in pads):
+        return []
+    if len(lines) > 256 or len(vias) > 64 or not 2 <= len(pads) <= 16:
+        return ['Individual paths need 2–16 pads, at most 256 straight segments and 64 through vias.']
+    centers = {multi._through_via(node)[0] for node in vias}
+    labels = {}
+    source = None
+    refs = {}
+    for fp, pad, label in pads:
+        if refs.setdefault(label.split('.')[0].casefold(), fp) is not fp:
+            return ['Pad paths need unique footprint references.']
+        point = _pad_position(fp, pad)
+        copper = {sexpr.unquote(v) for v in sexpr.one(pad, 'layers', [])[1:]
+                  if sexpr.unquote(v).endswith('.Cu')}
+        if pad[2] == 'thru_hole' and copper == {'*.Cu'}:
+            drill = sexpr.one(pad, 'drill', [])
+            if (len(drill) != 2 or _nm(drill[1]) <= 0 or sexpr.one(pad, 'zone_layer_connections')
+                    or sexpr.one(pad, 'remove_unused_layers') not in (None, ['remove_unused_layers', 'no'])):
+                return []
+            centers.add(point)
+        elif pad[2] != 'smd' or copper != {'F.Cu'}:
+            return []
+        labels[label] = point
+        if pcb._value(pad, 'uuid') == selected:
+            source = label
+    def vertex(layer, point):
+        return ('*.Cu' if point in centers else layer, point)
+
+    points = defaultdict(set)
+    points['F.Cu'].update(labels.values())
+    for layer, a, b, _ in lines:
+        points[layer].update((a, b))
+    edges = defaultdict(list)
+    for layer, a, b, _ in lines:
+        # A T junction can terminate inside a longer line. Align only explicit,
+        # collinear centres and endpoints on this layer. Never bridge an XY crossing.
+        cuts = sorted(p for p in points[layer] | centers if _on_line(p, a, b))
+        for p, q in zip(cuts, cuts[1:]):
+            u, v = vertex(layer, p), vertex(layer, q)
+            length = measure.length_pm(p, q)
+            edges[net, u].append((v, length))
+            edges[net, v].append((u, length))
+    origin = vertex('F.Cu', labels[source])
+    result = []
+    for name, point in sorted(labels.items()):
+        if name == source:
+            continue
+        found = measure._chain(edges, net, origin, vertex('F.Cu', point))
+        result.append(f'{name} · ' + (_span_mm(found[0]) if found else 'no measured chain'))
+    return [f'From {source} along drawn track centres', *result,
+            'Shortest explicit chains only. Excludes vertical travel and fills. '
+            'Use KiCad DRC to check connections. Timing needs a separate analysis.']
+
+
+def _drawn_lengths(tree, reading, codes, selected, pads):
+    """Local measurements only. Keep the checked width record and provider payload unchanged."""
+    from . import component_review as measure, pcb_multi_route as multi
+    net = reading['net']
+    if not reading['segments'] or reading['arcs']:
+        return ['Length unavailable for nets with arcs.'] if reading['arcs'] else []
+    def matching(kind):
+        return [row for row in sexpr.children(tree, kind) if _net_assignment(row, codes)[0] == net]
+    tracks, vias = matching('segment'), matching('via')
+    layers = multi._retained_copper_stack(tree, tracks, vias)
+    lines = [multi._straight_track(row, layers) for row in tracks]
+    sums = Counter()
+    for layer, a, b, _ in lines:
+        sums[layer] += measure.length_pm(a, b)
+    totals = ['Drawn segments · ' + ' · '.join(f'{layer} {_span_mm(length)}' for layer, length in sorted(sums.items())),
+              'Layer totals count each segment, including branches and overlaps.']
+    try:
+        return totals + _pad_paths(net, selected, pads, lines, vias)
+    except (ValueError, TypeError, AttributeError, KeyError, IndexError):
+        return totals + ['Pad paths need supported pads and through vias. Check this net in KiCad.']
+
+
+def local_net_pad_findings(tree, reading, *, selected_id=None):
     """Display the captured pad labels locally, without adding fields to the shared geometry result."""
     codes = _net_codes(tree)
     labels = set()
+    pads = []
     count = unnamed = 0
     for fp in sexpr.children(tree, 'footprint'):
         refs = [sexpr.unquote(row[2]) for row in sexpr.children(fp, 'property')
@@ -257,6 +343,7 @@ def local_net_pad_findings(tree, reading):
             number = sexpr.unquote(pad[1]) if len(pad) >= 2 and isinstance(pad[1], str) else ''
             if re.fullmatch(r'[\w+#/-]{1,32}', ref) and re.fullmatch(r'[\w+#/-]{1,32}', number):
                 labels.add((ref, number))
+                pads.append((fp, pad, ref + '.' + number))
             else:
                 unnamed += 1
     if count != reading['pads']:
@@ -269,6 +356,11 @@ def local_net_pad_findings(tree, reading):
                         + (f' (+{others} more)' if others else ''))
     if unnamed:
         findings.append(f'{unnamed} {"pad has" if unnamed == 1 else "pads have"} no unambiguous short label to show.')
+    if selected_id is not None:
+        try:
+            findings.extend(_drawn_lengths(tree, reading, codes, selected_id, pads if count == len(labels) else []))
+        except (ValueError, TypeError, AttributeError, KeyError, IndexError):
+            findings.append('Length unavailable. Check track geometry and the copper layer stack in KiCad.')
     return findings
 
 
