@@ -8,7 +8,7 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
-**Current editor work** · [BenchPod follow-up](evidence/native-benchpod-followup-001.json) passed. [Check libraries](evidence/native-library-readiness-001.json) detected the six missing footprint files without changing either Smart PSU input. Verify the installed handoff question, then resume the multilayer selected-via journey in the native editor.
+**Current editor work** · [Check libraries](evidence/native-library-installed-001.json) verified in the installed Mac app with both incomplete and complete input sets. Next, select one gap on the four-layer control, review the through via on the PCB canvas, test refusal, explicit application, Undo and Redo and independently check saved copper. Then address the next real-design limitation.
 
 1. [IMU review and close](evidence/native-imu-installed-readback-001.json) passed. Edition 3d52025e7 installed and read back. Verify the [keepout explanation](evidence/native-route-barrier-001.json), [bridge](evidence/native-front-bridge-001.json) preview and hole positions, rejection, stale state and Undo/Redo.
 2. In Map sheet signals verify [USB1](evidence/native-hub-signal-map-001.json), [linked pads](evidence/native-hub-pad-review-001.json), held /USB2_CC1 and [IC1.3 and IC1.5](evidence/native-pin-roles-001.json). Preserve all 20 holds and the separate project entry refusal.

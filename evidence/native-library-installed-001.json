@@ -1,0 +1,27 @@
+{
+  "edition": "73af7a529ec32715984b00f7eac0904e4f8de58b54f09f1787e9abc1e417bb36",
+  "friction": "Long names wrap in the list and the sharing limits need scrolling. Global bindings, footprint geometry, D5 ordering, design rules and manufacturing remain separate checks.",
+  "full": {
+    "launch_to_result_s": 20.19672417640686,
+    "lookup_s": 2.2614228330057813,
+    "result": "Local sources found    Include these files with the design and tables.\nusbc_pd_smart_psu.kicad_sym \u00b7 2 local symbol IDs checked against the sheet\nU4 \u00b7 usbc_pd_smart_psu.pretty/ESP32-C3-WROOM-02_D0.3.kicad_mod\nFID1, FID2, FID3 \u00b7 usbc_pd_smart_psu.pretty/Fiducial_1mm_Mask2mm.kicad_mod\nU2 \u00b7 usbc_pd_smart_psu.pretty/MSOP-10-1EP_3x3mm_P0.5mm_EP1.68x1.88mm_ThermalVias_D0.3.kicad_mod\nU3 \u00b7 usbc_pd_smart_psu.pretty/MSOP-10_3x3mm_P0.5mm_JLC.kicad_mod\nJ2 \u00b7 usbc_pd_smart_psu.pretty/PinSocket_1x04_P2.54mm_Vertical_OLED.kicad_mod\nJ1 \u00b7 usbc_pd_smart_psu.pretty/USB_C_Receptacle_HRO_TYPE-C-31-M-12_S1.kicad_mod\n\nBefore sharing    Include fp-lib-table and sym-lib-table.\n27 KiCad 10 paths declared. No global libraries checked.\nInclude any .kicad_dru rule file. Only assigned local footprints and the registered symbol file were inventoried.\nFootprint names only. Geometry, custom rules, models and fabrication are unchecked.\n\n",
+    "screen": "e222b74579597efcc37a90a6861b07cd27ca5e2c84dbee6949de42b62b67b4a5",
+    "source_files": 14,
+    "through_close_s": 22.02384924888611,
+    "typed": "Check libraries"
+  },
+  "incomplete": {
+    "launch_to_result_s": 20.999067068099976,
+    "lookup_s": 2.409900667000329,
+    "result": "Missing local files \u00b7 6    Restore these paths from the project source, then check again.\nU4 \u00b7 usbc_pd_smart_psu.pretty/ESP32-C3-WROOM-02_D0.3.kicad_mod\nFID1, FID2, FID3 \u00b7 usbc_pd_smart_psu.pretty/Fiducial_1mm_Mask2mm.kicad_mod\nU2 \u00b7 usbc_pd_smart_psu.pretty/MSOP-10-1EP_3x3mm_P0.5mm_EP1.68x1.88mm_ThermalVias_D0.3.kicad_mod\nU3 \u00b7 usbc_pd_smart_psu.pretty/MSOP-10_3x3mm_P0.5mm_JLC.kicad_mod\nJ2 \u00b7 usbc_pd_smart_psu.pretty/PinSocket_1x04_P2.54mm_Vertical_OLED.kicad_mod\nJ1 \u00b7 usbc_pd_smart_psu.pretty/USB_C_Receptacle_HRO_TYPE-C-31-M-12_S1.kicad_mod\n\nLocal sources found    Include these files with the design and tables.\nusbc_pd_smart_psu.kicad_sym \u00b7 2 local symbol IDs checked against the sheet\n\nBefore sharing    Include fp-lib-table and sym-lib-table.\n27 KiCad 10 paths declared. No global libraries checked.\nInclude any .kicad_dru rule file. Only assigned local footprints and the registered symbol file were inventoried.\nFootprint names only. Geometry, custom rules, models and fabrication are unchecked.\n\n",
+    "screen": "8c23f245e98658e966950a1b0dffa5f17ef7d7867697315bba11b0459e08a485",
+    "source_files": 8,
+    "through_close_s": 26.606755018234253,
+    "typed": "Which local library files are missing?"
+  },
+  "installation": "First launcher-only update correctly changed just the launcher. Worker equality check failed. Separate worker update completed and verified before either walkthrough. Both native modules unchanged.",
+  "manual_design_changes": 0,
+  "method": "Mac normal application, exact-window automation. No inference or editing. Same design in both cases, no new family.",
+  "source": "e9af09b72ca06c7f61639836c8fcbfe7d8d053e8",
+  "workflow": "Choose a design, select project, Map sheet signals, type question, Ask about this sheet, Done. Launch times include file-dialog handling, deliberate waits and automation overhead."
+}

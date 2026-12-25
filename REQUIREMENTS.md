@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Installed handoff](evidence/native-library-installed-001.json) passed for two source inventories of one Smart PSU revision. Global dependencies, footprint geometry, custom rules and edits remain separate checks.
+
 [Local library handoff](evidence/native-library-readiness-001.json) · identify missing assigned sources without resolving global paths. Reject changed, linked or ambiguous members. Preserve existing production and editor admission requirements. Verify the installed question before claiming availability.
 
 [Drawing and hierarchy walkthrough](evidence/native-drawing-installed-001.json) · Require a complete, unique unit and pin mapping for the requested endpoint. Keep ambiguous neighbours marked unresolved. No whole-package editing or board authority follows from this check.
