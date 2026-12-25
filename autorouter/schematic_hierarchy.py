@@ -137,6 +137,10 @@ def _definition(node, *, inspected_global_power=None, electrical_read=False, dra
     if not units:
         units = {1}
     if drawing_only:
+        # A lone common body has no style-specific block. Only inspection
+        # may project its explicit pins onto the single placed default unit.
+        if set(blocks) == {(0, 0)}:
+            styles = {1}
         if len(units) > 32 or units != set(range(1, len(units)+1)) or styles != {1}:
             _fail('expected consecutive drawing units with one default style')
     elif (units not in ({1}, {1, 2}) and not (electrical_read and units == {1, 2, 3})) or not styles:

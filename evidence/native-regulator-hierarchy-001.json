@@ -1,0 +1,144 @@
+{
+  "baseline": "ad21374be. Root connector absent, only the two-port USB5V group traceable. Child J1 unresolved. Reg3.3VOut refused. Prior placement exclusion unchanged.",
+  "checks": "Unmodified published files. 10.0.8 native netlist and independent saved-board check of reference, symbol instance path, footprint ID, assigned pad names, nets and electrical types. Initial harness stopped on REF**. Two anonymous unassigned M2 mounting holes counted separately. 121 prior Jetson root groups unchanged.",
+  "cost_usd": 0,
+  "intake": {
+    "commit": "054590bb212bb47cafb39a4931217b76e9e3763b",
+    "pins": {
+      "3-3V-Regulator.kicad_pcb": "37e2dee5a0e1f463560eefb0bbec308301b211f9b5f134740b88f50e3f34e5c6",
+      "3-3V-Regulator.kicad_pro": "f234d8c3a77c16ade63b03fdedb70c82dd705a7bd27ea14d70fdf6a14f21498f",
+      "3-3V-Regulator.kicad_sch": "dba93e858b53217819960a4ad139dd4aad508bbafe5fa61f21a6b27696337411",
+      "LICENCE.txt": "4b6a7717ef4fcd145eabb577de44d84ffdc893532177b67479dad42f6c4e355e",
+      "ldo.kicad_sch": "dc2a52a39a1b5379300a1c9190cc3e251191aba39cdeb0b05c82dbf13dd122d6",
+      "usbinput.kicad_sch": "4e754209c0374e8963d8951ac0cf5ca1e68c16d2afc33aabb25fd47cba707a0e"
+    },
+    "scope": "4683afa25ce9862fbec9c9b3fd669672e32d366c5fd22edea44d2a2444d284bd",
+    "source": "johnktaylor/protoworks-kicad-3-3v-regulator"
+  },
+  "license": "CERN-OHL-W-2.0",
+  "result": {
+    "all_pins": 57,
+    "pad_count": 58,
+    "paths": [
+      {
+        "members": [
+          "C2.1",
+          "C3.1",
+          "C4.1",
+          "J2.2",
+          "JP1.1",
+          "TP3.1",
+          "U2.2"
+        ],
+        "other_side": {
+          "C2.2": [
+            "C1.2",
+            "C4.2",
+            "U2.1"
+          ],
+          "C3.2": [],
+          "C4.2": [
+            "C1.2",
+            "C2.2",
+            "U2.1"
+          ],
+          "JP1.2": [
+            "R3.1"
+          ]
+        },
+        "seconds": 0.02141908399789827,
+        "signal": "Reg3.3VOut",
+        "stock_net": "/ldo/Reg3.3VOut",
+        "untraced": []
+      },
+      {
+        "members": [
+          "D4.2",
+          "F1.2",
+          "J2.1",
+          "TP1.1",
+          "U1.5"
+        ],
+        "other_side": {
+          "D4.1": [
+            "C1.1",
+            "U2.3"
+          ],
+          "F1.1": [
+            "D1.1",
+            "J1.A4B9",
+            "J1.B4A9"
+          ]
+        },
+        "seconds": 0.02360820800095098,
+        "signal": "RegUSB5VIn / USB5V",
+        "stock_net": "/ldo/RegUSB5VIn",
+        "untraced": []
+      },
+      {
+        "members": [
+          "J2.5"
+        ],
+        "other_side": {},
+        "seconds": 0.016330792001099326,
+        "signal": "USBDN",
+        "stock_net": "USBDN1",
+        "untraced": [
+          "J1.A7",
+          "J1.B7",
+          "U1.3",
+          "U1.4"
+        ]
+      },
+      {
+        "members": [
+          "J2.4"
+        ],
+        "other_side": {},
+        "seconds": 0.016395416998420842,
+        "signal": "USBDP",
+        "stock_net": "USBDP1",
+        "untraced": [
+          "J1.A6",
+          "J1.B6",
+          "U1.1",
+          "U1.6"
+        ]
+      },
+      {
+        "members": [
+          "J1.A1B12",
+          "J1.B1A12",
+          "J1.SH1",
+          "J1.SH2",
+          "J1.SH3",
+          "J1.SH4",
+          "J2.3",
+          "TP2.1"
+        ],
+        "other_side": {},
+        "seconds": 0.015968125000654254,
+        "signal": "USBGND",
+        "stock_net": "GND",
+        "untraced": [
+          "C1.2",
+          "C2.2",
+          "C3.2",
+          "C4.2",
+          "D1.2",
+          "D5.1",
+          "R1.1",
+          "R2.1",
+          "U1.2",
+          "U2.1"
+        ]
+      }
+    ],
+    "unlinked_hole_pads": [
+      "e2c3450e-0b4a-4c15-acc9-c2206744f4bc",
+      "ef23fd46-9bd4-46c6-ab50-e9a230913aa0"
+    ]
+  },
+  "scope": "Saved drawing inspection. Real source dispatcher with startup identity substituted and separate session root under application Python. Seconds per lookup exclude opening and verification. No installed UI result, project edit, electrical or routing qualification. No data inferred from names. Three fiducials outside root interpretation. USB data and return are partial. Independent physical readback does not authorize the application snapshot, which still holds nine symbol instances.",
+  "stock_netlist": "8e76c6ce98e3afb5760d4810f01d39deafd7c32c6b97d9be3373450a23406b85"
+}

@@ -100,13 +100,29 @@ def root_ports(raw, project, *, paths=None):
         identify(junction)
         junctions.add(_position(junction))
 
+    # Root symbols can terminate a child signal without a second sheet block.
+    # Read only exact endpoints, never a pin merely sitting on a wire interior.
+    root_pins = defaultdict(list)
+    symbols = sx.children(root, 'symbol')
+    if symbols:
+        if len(symbols) > 512:
+            raise ValueError('Too many symbols to check on the root page.')
+        for item in symbols:
+            identify(item)
+        parts, _, held = _page_symbols(root, project, '/' + root_id)
+        opens = {_position(n) for n in sx.children(root, 'no_connect')}
+        for local, _ in parts:
+            for pin in local:
+                if pin.point in graph and pin.point not in opens:
+                    root_pins[pin.point].append(pin)
+
     # No inference from matching labels, buses, crossings or interior points.
     # A branch needs an explicit junction, including a branch at a port.
     groups, seen = [], set()
     for point in sorted(nodes):
         if point in seen:
             continue
-        group, todo, uncertain = [], [point], False
+        group, todo, uncertain, pins = [], [point], False, []
         while todo:
             pos = todo.pop()
             if pos in seen:
@@ -114,14 +130,15 @@ def root_ports(raw, project, *, paths=None):
             seen.add(pos)
             if pos in nodes:
                 group.append((*nodes[pos], pos))
-            if len(graph[pos]) + (pos in nodes) > 2 and pos not in junctions:
+            pins.extend(root_pins.get(pos, ()))
+            if len(graph[pos]) + (pos in nodes) + len(root_pins.get(pos, ())) > 2 and pos not in junctions:
                 uncertain = True
             todo.extend(graph[pos] - seen)
         labels = sorted({port[0] for port in group})
         if uncertain:
             note = 'Check the junctions in KiCad. Branch held.'
         elif len(group) == 1:
-            note = 'No second port verified by wires alone.'
+            note = ('Wire to a root symbol.' if pins else 'No second port verified by wires alone.')
         else:
             note = f'{len(group)} ports joined by drawn wires.'
             if sum(role == 'output' for _, _, _, role, _ in group) > 1:
@@ -130,9 +147,18 @@ def root_ports(raw, project, *, paths=None):
         rows = [f'p. {page} · {title} · {role} · {_location(pos)}' +
                 (' · ' + label if len(labels) > 1 else '')
                 for label, page, title, role, pos in ordered]
-        groups.append(dict(title=' / '.join(labels), note=note, rows=rows, joined=not uncertain and len(group) > 1))
+        if not uncertain and pins:
+            if len(pins) > 24:
+                raise ValueError('Review this large root connection in the complete netlist.')
+            for pin in sorted(pins, key=lambda p:p.text):
+                rows[-1] += '\n  Root · ' + pin.text + (' · Do not populate' if pin.dnp else '')
+            if held:
+                note += f' Root symbols outside this check · {len(held)}.'
+        groups.append(dict(title=' / '.join(labels), note=note, rows=rows,
+                           joined=not uncertain and (len(group) > 1 or bool(pins))))
         if paths is not None:
-            paths[id(groups[-1])] = [(page, *pages_by_number[page], label, role) for label, page, _, role, _ in ordered]
+            records = [(page, *pages_by_number[page], label, role) for label, page, _, role, _ in ordered]
+            paths[id(groups[-1])] = records, pins
     if not groups:
         raise ValueError('No sheet pins to trace.')
     return dict(sheets=len(sheets), ports=len(nodes), source=check.digest(raw),
@@ -337,7 +363,7 @@ def _symbol_contacts(item, lib, project, path):
                 kind = pin[1]
             if not name.isprintable() or len(name)>64 or not re.fullmatch('[a-z_]{1,24}',kind):
                 raise ValueError('Check pin name and type.')
-            suffix = '' if name in ('~', number) else ' · ' + name
+            suffix = '' if name in ('', '~', number) else ' · ' + name
             if number in alternates:
                 suffix = ' · alternate ' + name
             caution = ' · sheet path matched, project name blank' if unnamed else ''
@@ -349,23 +375,18 @@ def _symbol_contacts(item, lib, project, path):
     return hits, pair
 
 
-def _child_contacts(raw, project, path, label, role, *, contacts=None):
-    tree = sx.parse(raw.decode())
-    if (tree[:1] != ['kicad_sch'] or fields._single(tree,'version') not in ('20250114','20250610','20260306')
-            or sx.children(tree, 'variant')):
-        raise ValueError('Unsupported child sheet.')
-    starts, points, graph, junctions = _wired_points(tree, label, role)
-    opens = {_position(n) for n in sx.children(tree, 'no_connect')}
-    pairs, pins, markers = [], [], []
+def _page_symbols(tree, project, path):
+    """Use the same placed-unit, library and identity checks on both ends of a sheet port."""
+    parts, markers, held = [], [], []
     libs = sx.children(sx.one(tree, 'lib_symbols'), 'symbol')
     definitions = {fields._atom(row[1], 'symbol'):row for row in libs}
     if len(definitions) != len(libs):
-        raise ValueError('Ambiguous child symbols.')
-    hits, held, identities, references = [], [], set(), set()
+        raise ValueError('Ambiguous symbol definitions.')
+    identities, references = set(), set()
     for item in sx.children(tree,'symbol'):
         ident = fields._uuid(fields._single(item,'uuid')).lower()
         if ident in identities or not int(ident.replace('-', ''), 16):
-            raise ValueError('Duplicate child symbol.')
+            raise ValueError('Duplicate symbol identity.')
         identities.add(ident)
         # Check off-path symbols too. A second instance of the same unit
         # makes the reference ambiguous even if only one reaches the wire.
@@ -385,15 +406,28 @@ def _child_contacts(raw, project, path, label, role, *, contacts=None):
                 if mark:
                     markers.append(mark)
                 continue
-            local, pair = _symbol_contacts(item, lib, project, path)
-            pins.extend(local)
-            direct = [pin for pin in local if pin.point in points]
-            hits.extend(direct)
-            if pair and len(direct) == 1:
-                pairs.append((direct[0], next(p for p in local if p != direct[0])))
+            parts.append(_symbol_contacts(item, lib, project, path))
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
             ref = fields._properties(item)['Reference']
             held.append(ref if re.fullmatch(r'[A-Za-z#][A-Za-z0-9_#]{0,63}', ref) else '?')
+    return parts, markers, held
+
+
+def _child_contacts(raw, project, path, label, role, *, contacts=None):
+    tree = sx.parse(raw.decode())
+    if (tree[:1] != ['kicad_sch'] or fields._single(tree,'version') not in ('20250114','20250610','20260306')
+            or sx.children(tree, 'variant')):
+        raise ValueError('Unsupported child sheet.')
+    starts, points, graph, junctions = _wired_points(tree, label, role)
+    opens = {_position(n) for n in sx.children(tree, 'no_connect')}
+    parts, markers, held = _page_symbols(tree, project, path)
+    hits, pairs, pins = [], [], []
+    for local, pair in parts:
+        pins.extend(local)
+        direct = [pin for pin in local if pin.point in points]
+        hits.extend(direct)
+        if pair and len(direct) == 1:
+            pairs.append((direct[0], next(p for p in local if p != direct[0])))
     where = ', '.join(_location(p) for p in sorted(starts))
     rows = [f'  Child label at {where}']
     others = {} if points & opens else _other_ends(pairs, pins, markers, graph, junctions, points, opens)
@@ -428,7 +462,8 @@ def _path_roles(contacts):
         if (ref, number) in seen or kind not in groups:
             return 'Check repeated pins, alternate functions or unknown roles in the complete netlist.'
         seen.add((ref, number))
-        groups[kind].append(f'{ref}.{number} on p. {page}')
+        where = f'p. {page}' if page is not None else 'root sheet'
+        groups[kind].append(f'{ref}.{number} on {where}')
     return ('Traced pins only. Sheet arrows describe ports. Actual drive is unverified.\n'
             + check._driver_summary(groups, partial=True))
 
@@ -437,10 +472,11 @@ def _detail(project, result, paths, index):
     from .signal_links import check_member, LIMIT
     import os
     group = result['groups'][index]
-    records = paths[id(group)]
+    records, root_pins = paths[id(group)]
     if not group['joined'] or len(records)>6:
         raise ValueError('Select one verified path of up to six ports.')
-    children, rows, contacts = {}, [], []
+    children, rows = {}, []
+    contacts = [(None, p.ref, p.pin, p.kind) for p in root_pins]
     root = project.with_suffix('.kicad_sch')
     names = {root.name.casefold()}
 

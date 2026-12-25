@@ -124,6 +124,50 @@ class RootSignals(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     review.saved_port_map(pro, token())
 
+    def test_single_child_wire_to_root_symbol_requires_exact_drawn_contact(self):
+        source = sx.parse(self.child(2).decode())
+        lib = sx.one(source, 'lib_symbols')
+        block = sx.one(sx.one(lib, 'symbol'), 'symbol')
+        block[1] = '"R_0_0"'
+        item = sx.one(source, 'symbol')
+        sx.one(item,'at')[1:3] = ['1','1']
+        root = sx.parse(self.drawing().decode())
+        root.extend([lib, sx.parse(sx.dump(item).replace('/'+uid(12)+'"', '"'))])
+        with tempfile.TemporaryDirectory() as temp:
+            pro = Path(temp).resolve()/'Panel.kicad_pro'
+            pro.write_text('{"meta":{"filename":"Panel.kicad_pro"}}')
+            sheet = pro.with_suffix('.kicad_sch')
+            sheet.write_text(sx.dump(root))
+            child = pro.parent/'ignored.kicad_sch'
+            child.write_bytes(self.child(4))
+            data = review.saved_port_map(pro)
+            row, = [g for g in data['groups'] if 'Root ·' in g['rows'][0]]
+            self.assertTrue(row['joined'])
+            self.assertIn('Page 4',row['rows'][0])
+            token = data['snapshot'] + ':' + str(data['groups'].index(row))
+            answer = review.saved_port_map(pro, token)
+            self.assertEqual(set(answer['children']), {child.name})
+            rows = '\n'.join(answer['groups'][0]['rows'])
+            self.assertIn('Root · R2.1 · passive',rows)
+            self.assertIn('R4.1 · passive',rows)
+            sheet.write_text(sx.dump(root).replace('(at 1 1 90)', '(at 1 2 90)'))
+            with self.assertRaisesRegex(ValueError,'Reopen'):
+                review.saved_port_map(pro,token)
+            # Neither crossing interiors nor matching labels confer authority.
+            self.assertFalse(review.saved_port_map(pro)['groups'][1]['joined'])
+            root.append(sx.parse('(no_connect(at 1 0))'))
+            sheet.write_text(sx.dump(root))
+            self.assertFalse(review.saved_port_map(pro)['groups'][1]['joined'])
+
+    def test_common_body_does_not_expand_electrical_or_edit_scope(self):
+        from autorouter import schematic_hierarchy
+        lib = sx.one(sx.one(sx.parse(self.child(2).decode()), 'lib_symbols'), 'symbol')
+        sx.one(lib,'symbol')[1] = '"R_0_0"'
+        self.assertEqual(schematic_hierarchy._definition(lib, drawing_only=True)['units'], {1:{'1'}})
+        for mode in ({}, {'electrical_read':True}):
+            with self.assertRaises(ValueError):
+                schematic_hierarchy._definition(lib, **mode)
+
     def test_far_side_stays_outside_the_driver_list(self):
         child = sx.parse(self.child(2).decode())
         resistor = sx.one(child, 'symbol')
