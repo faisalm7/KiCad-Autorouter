@@ -1,0 +1,102 @@
+{
+  "baseline": {
+    "head": "b4dd85797a2b923fe9e596b762ad34b9ce94779b",
+    "outcome": "/LINE needs a layer change. Joining both faces requires one plated pin and separate, unrouted surface pads. Review this net in KiCad. No vias were added.",
+    "seconds": 0.020392332997289486
+  },
+  "checks": "Original records retained. Per-face trees reached all expected contacts with a single shared plated contact per rail. Both plotted track sets matched coordinates and nets. Six drills and seven BOM records agreed. Gate and pane controls ran. Both editors compiled.",
+  "cost_usd": 0,
+  "drawings": {
+    "back": "8ef7e781a20c779e6627456dc8dbf74bba9898376ae2f4e93617b6db1773d4f6",
+    "front": "a4006b8b0404b82193b76fa87d39ee87c5c00aa1cea4a2ea4d1318b5f437abba"
+  },
+  "findings": "This preview would close every requested gap. The board would go from 10 open connections to 0. The route would add 21 track segments on /LINE, /RETURN and preserve 3 existing tracks. 1 inherited PCB warning. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nOrange \u00b7 front: /LINE, /RETURN\nCyan \u00b7 back: /LINE, /RETURN\nFront and back would meet through existing pins \u00b7 /LINE at J1 pin 1, /RETURN at J3 pin 2. No new holes.",
+  "holds": "Inherited J3 print clips the top edge. Two PCB checks and four ERC checks disabled by project. Only isolated pads, no existing routing on split net, one shared plated endpoint, no new vias. No installed application, Undo, electrical approval or independent engineer result.",
+  "measured": "Owned synthetic FeedThrough. Two 1k loads per face, both rails at J3, three protected tracks on KEEP. All missing outer with one existing join per net. Same request and capture. Controlled source workers on bundled Python and actual KiCad 10.0.8. Worker times exclude board authoring, additional readback and GUI.",
+  "model_calls": 0,
+  "negative": "Second land or hidden junction held. Review found two-end chains skipped the crossing check. Corrected before new route with regression. First gate fixture had a local variable name collision. Post-route script reused a source-pin variable for hole positions. Corrected readback only, no reroute.",
+  "outputs": {
+    "seconds": 5.902937458995439,
+    "sha": "1719a7f3c81f96508e97d0eca1e77b0c09ec547cd60fc78c1f8043ba7608e1bf"
+  },
+  "poses": {
+    "J1": [
+      24,
+      25
+    ],
+    "J2": [
+      52,
+      33
+    ],
+    "J3": [
+      52,
+      23
+    ],
+    "R1": [
+      38,
+      25
+    ],
+    "R2": [
+      38,
+      23
+    ],
+    "R3": [
+      38,
+      31
+    ],
+    "R4": [
+      38,
+      29
+    ]
+  },
+  "preview": {
+    "seconds": 7.346519375001662,
+    "sha": "2e2adb8f7a8126dff700dfbd60f0ae938e9bea00532b723bc27b2cef5bd232f4"
+  },
+  "question": "Can feeds with more than one plated terminal reach surface loads on both sides without new holes?",
+  "readback": {
+    "after": {
+      "FeedThrough.kicad_pcb": "1c409b8aace59d952ffa5b5c5b3ff3466de21a1413fbac80ca70ea39481a1360",
+      "FeedThrough.kicad_pro": "5d0a049afd68ae804cc6f29b9d0512042c423099368aed149c1dedc498476513",
+      "FeedThrough.kicad_sch": "305bc11a90f4a3e1d34ded65a4b1920ffc2d89aea548cddd4d240142a3e45b62"
+    },
+    "bridge_nm": {
+      "/LINE": [
+        24000000,
+        25000000
+      ],
+      "/RETURN": [
+        52000000,
+        25540000
+      ]
+    },
+    "mm": 105.03632034355967,
+    "preserved": 3,
+    "segments": 21
+  },
+  "route": {
+    "nets": [
+      "/LINE",
+      "/RETURN"
+    ],
+    "protected_routes": 3,
+    "remaining_opens": 0,
+    "search_paths": 10,
+    "source_opens": 10,
+    "visited": 233
+  },
+  "scope": "20f40a223c4598b16fbf65e9178052dfef7cbb2b3e9fc03502a0a2f69575374e",
+  "source": {
+    "FeedThrough.kicad_pcb": "b9858197071f7a0a7124f9ece0f3f85cd91a80c5696a81595cefd9509c66af7a",
+    "FeedThrough.kicad_pro": "5d0a049afd68ae804cc6f29b9d0512042c423099368aed149c1dedc498476513",
+    "FeedThrough.kicad_sch": "305bc11a90f4a3e1d34ded65a4b1920ffc2d89aea548cddd4d240142a3e45b62"
+  },
+  "verified": {
+    "back": 15,
+    "bom": 7,
+    "drills": 6,
+    "front": 9,
+    "sha": "1719a7f3c81f96508e97d0eca1e77b0c09ec547cd60fc78c1f8043ba7608e1bf",
+    "summary": "9 Gerber layers \u00b7 6 drill hits \u00b7 7 BOM parts. 1 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  }
+}

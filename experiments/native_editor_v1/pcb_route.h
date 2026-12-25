@@ -6,6 +6,7 @@
 #include <connectivity/connectivity_data.h>
 #include <drc/drc_engine.h>
 #include <gal/painter.h>
+#include <geometry/shape_segment.h>
 #include <ratsnest/ratsnest_data.h>
 #include <teardrop/teardrop_parameters.h>
 #include <tool/actions.h>
@@ -1071,7 +1072,9 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
                     for( const auto& uid : idsForJoin )
                     {
                         const auto* pad = dynamic_cast<PAD*>( board.GetCachedItemById( KIID( uid ) ) );
-                        if( !pad ) return true;
+                        if( !pad || pad->Padstack().Mode() != PADSTACK::MODE::NORMAL
+                            || pad->GetAttribute() != ( frontPads.contains( uid ) && backPads.contains( uid )
+                                                       ? PAD_ATTRIB::PTH : PAD_ATTRIB::SMD ) ) return true;
                         const auto pt = pad->GetPosition();
                         if( !centers.emplace( pt.x, pt.y ).second )
                         {
@@ -1086,7 +1089,7 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
         if( split != backRequired.end() )
             wholeRouteRefusal = RouteScopeNetName( *split ) + ( stacked
                     ? " has stacked pads. Review the layer change manually in KiCad."
-                    : " needs a layer change. Joining faces requires one plated pin and separate, unrouted surface pads." );
+                    : " needs a layer change. Use separate, unrouted pads with at least one plated pin to connect both faces." );
         else
         {
             capture.offerOuter = board.GetEnabledLayers().test( B_Cu ) && board.IsLayerVisible( F_Cu )
@@ -1421,24 +1424,40 @@ inline bool MatchesCombinedConnectivity( BOARD& before, BOARD& after, const nloh
             for( size_t i = 0; i < ids.size(); ++i )
             {
                 const auto* pad = dynamic_cast<PAD*>( before.GetCachedItemById( KIID( ids[i] ) ) );
+                const bool plated = front.contains( ids[i] ) && back.contains( ids[i] );
                 if( !pad || pad->GetNetname().ToStdString( wxConvUTF8 ) != net
                     || pad->Padstack().Mode() != PADSTACK::MODE::NORMAL
-                    || pad->GetAttribute() != ( i == 0 ? PAD_ATTRIB::PTH : PAD_ATTRIB::SMD ) )
+                    || pad->GetAttribute() != ( plated ? PAD_ATTRIB::PTH : PAD_ATTRIB::SMD ) )
                     return false;
                 const auto pos = pad->GetPosition();
                 const ROUTE::POINT_IU center{ pos.x, pos.y };
                 if( !centers.insert( center ).second || ( points && ( *points )[i] != center ) )
                     return false;
-                if( front.contains( ids[i] ) )
+                bool served = false;
+                for( PCB_LAYER_ID side : { F_Cu, B_Cu } )
                 {
-                    if( pad->ShapePos( F_Cu ) != pos ) return false;
-                    lands.front().insert( center );
+                    if( !( side == F_Cu ? front : back ).contains( ids[i] ) ) continue;
+                    if( pad->ShapePos( side ) != pos ) return false;
+                    const std::string layer = side == F_Cu ? "F.Cu" : "B.Cu";
+                    if( route.HasTrackEnd( net, layer, center ) )
+                    {
+                        lands[side == F_Cu ? 0 : 1].insert( center );
+                        served = true;
+                        continue;
+                    }
+                    // An unvisited land must not hide a second layer change.
+                    if( !plated ) return false;
+                    const auto shape = pad->GetEffectiveShape( side );
+                    if( !shape ) return false;
+                    for( const auto& s : route.segments )
+                    {
+                        if( s.net != net || s.layer != layer ) continue;
+                        const SHAPE_SEGMENT stroke( VECTOR2I( s.start[0], s.start[1] ),
+                                                    VECTOR2I( s.end[0], s.end[1] ), s.width );
+                        if( shape->Collide( &stroke, 1 ) ) return false;
+                    }
                 }
-                if( back.contains( ids[i] ) )
-                {
-                    if( pad->ShapePos( B_Cu ) != pos ) return false;
-                    lands.back().insert( center );
-                }
+                if( !served ) return false;
             }
             if( !route.PlatedTrees( net, &lands ) ) return false;
         }

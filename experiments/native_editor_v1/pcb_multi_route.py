@@ -389,9 +389,9 @@ def _routing_faces(groups, objects):
             # Surface terminals on both faces may share one existing plated pin.
             # No hidden group joins or old track/via may stand in for this pin.
             lands = [frozenset(objects[g[0]].layers & {'F.Cu','B.Cu'}) for g in parts if len(g) == 1]
-            if (len(lands) != len(parts) or not all(lands) or lands.count({'F.Cu','B.Cu'}) != 1
+            if (len(lands) != len(parts) or not all(lands) or {'F.Cu','B.Cu'} not in lands
                     or any(o.net == net and o.kind != 'pad' for o in objects.values())):
-                raise REFUSE(f'{net} needs a layer change. Joining both faces requires one plated pin and '
+                raise REFUSE(f'{net} needs a layer change. Joining both faces requires at least one plated pin and '
                              'separate, unrouted surface pads. Review this net in KiCad. No vias were added.')
             if len({objects[g[0]].points[0] for g in parts}) != len(parts):
                 raise REFUSE(f'{net} has stacked pads. Review the layer change manually in KiCad.')
@@ -1092,8 +1092,71 @@ def _solve(geometry, ctx, current, *, check_alternative=None, budget=None):
     return tracks, joins, groups, existing, stats
 
 
-def _plated_endpoints(parts, objects, side):
-    return [g for g in parts if side in objects[g[0]].layers]
+def _plated_plan(parts, objects):
+    """Connect all headers on one face. Only one of them may serve both trees.
+
+    Rank the two choices of common face and each possible bridge by the
+    Manhattan spanning tree cost before spending the shared obstacle budget.
+    Every omitted land remains a wall on the other face.
+    """
+    sides = ('F.Cu', 'B.Cu')
+    headers = [g[0] for g in parts if all(side in objects[g[0]].layers for side in sides)]
+    if len(headers) == 1:
+        return {side: [g for g in parts if side in objects[g[0]].layers] for side in sides}
+
+    def estimate(groups):
+        points = {objects[g[0]].points[0] for g in groups}
+        last = min(points)
+        points.remove(last)
+        costs = {}
+        total = 0
+        while points:
+            for pt in points:
+                distance = abs(pt[0]-last[0]) + abs(pt[1]-last[1])
+                costs[pt] = min(costs.get(pt, distance), distance)
+            step, last = min((costs[pt], pt) for pt in points)
+            total += step
+            points.remove(last)
+        return total
+
+    def choices():
+        for i, side in enumerate(sides):
+            other = sides[1-i]
+            main = [g for g in parts if side in objects[g[0]].layers]
+            length = estimate(main)
+            for pin in headers:
+                branch = [g for g in parts if g[0] == pin or side not in objects[g[0]].layers]
+                yield (length + estimate(branch), i, objects[pin].points[0]), {side: main, other: branch}
+
+    return min(choices(), key=lambda item: item[0])[1]
+
+
+def _bridge_label(board, segments, objects, net):
+    """Name the one existing hole actually reached by both sets of tracks."""
+    ends = [{tuple(t[k]) for t in segments if t['net'] == net and t['layer'] == side
+             for k in ('start', 'end')} for side in ('F.Cu', 'B.Cu')]
+    shared = ends[0] & ends[1]
+    pins = []
+    for fp in sx.children(board, 'footprint'):
+        for pad in sx.children(fp, 'pad'):
+            obj = objects[route.pcb._value(pad, 'uuid')]
+            if (obj.net == net and {'F.Cu','B.Cu'} <= obj.layers and obj.points[0] in shared):
+                pins.append((route._footprint_reference(fp), sx.unquote(pad[1])))
+    if len(pins) != 1:
+        raise REFUSE(f'Could not identify one plated pin joining both faces of {net}.')
+    ref, number = pins[0]
+    if not all(re.fullmatch(r'[A-Za-z0-9_+-]{1,32}', part or '') for part in (ref, number)):
+        return net
+    return f'{net} at {ref} pin {number}'
+
+
+def _check_unused_lands(tracks, net, endpoints, original, walls):
+    used = {g[0] for g in endpoints}
+    unused = {g[0] for g in original} - used
+    for wall in walls:
+        if wall.uid in unused and any(t['net'] == net and wall.blocks(tuple(t['start']), tuple(t['end']))
+                                      for t in tracks):
+            raise REFUSE(f'{net} approaches a second plated contact outside the planned tree.')
 
 
 def _check_plated_leg(tracks, net, endpoints, objects, side):
@@ -1103,22 +1166,21 @@ def _check_plated_leg(tracks, net, endpoints, objects, side):
         if (len(expected) != len(endpoints) or any(t['layer'] != side for t in leg)
                 or _tree_measurements(net, leg, expected) is None):
             raise REFUSE(f'{net} needs a complete tree to the existing plated pin on {side}.')
-        # The graph only counts explicit endpoints. A hidden contact or an
-        # overlapping continuation would make its topology ambiguous.
-        edges = [(tuple(t['start']), tuple(t['end'])) for t in leg]
-        for (a,b),(c,d) in combinations(edges, 2):
-            if not geo.intersects(a,b,c,d):
-                continue
-            if (not {a,b}.intersection((c,d))
-                    or any(route._on_line(p,a,b) and route._on_line(p,c,d)
-                           for p in {a,b}.symmetric_difference((c,d)))):
-                raise REFUSE(f'{net} has an unverified track junction on {side}.')
-        return
-    if (not leg or len(expected) != 2 or any(t['layer'] != side for t in leg)
+    elif (not leg or len(expected) != 2 or any(t['layer'] != side for t in leg)
             or any(a['end'] != b['start'] for a,b in zip(leg, leg[1:]))
             or {tuple(leg[0]['start']), tuple(leg[-1]['end'])} != expected
             or len({tuple(t['start']) for t in leg} | {tuple(leg[-1]['end'])}) != len(leg)+1):
         raise REFUSE(f'{net} needs one complete path to the existing plated pin on {side}.')
+    # The graph only counts explicit endpoints. A hidden contact or an
+    # overlapping continuation would make its topology ambiguous.
+    edges = [(tuple(t['start']), tuple(t['end'])) for t in leg]
+    for (a,b),(c,d) in combinations(edges, 2):
+        if not geo.intersects(a,b,c,d):
+            continue
+        if (not {a,b}.intersection((c,d))
+                or any(route._on_line(p,a,b) and route._on_line(p,c,d)
+                       for p in {a,b}.symmetric_difference((c,d)))):
+            raise REFUSE(f'{net} has an unverified track junction on {side}.')
 
 
 def _solve_outer(board, project, ctx, front, front_outline, current):
@@ -1132,7 +1194,7 @@ def _solve_outer(board, project, ctx, front, front_outline, current):
         raise REFUSE('The board exceeds this bounded routing task. Select an individual net.')
     budget = SearchBudget(current)
     all_tracks, joins = [], []
-    bridged = {net for net, face in faces.items() if face == 'plated'}
+    bridged = {net: _plated_plan(original[net], objects) for net, face in faces.items() if face == 'plated'}
     result, copper = dict(original), dict(objects)
     rules = project['board']['design_settings']['rules']
     for side in ('F.Cu', 'B.Cu'):
@@ -1149,11 +1211,12 @@ def _solve_outer(board, project, ctx, front, front_outline, current):
                 raise REFUSE('The two copper views disagree. Inspect the board before routing.')
         projected = dict(original)
         for net in bridged:
-            projected[net] = _plated_endpoints(original[net], objects, side)
+            projected[net] = bridged[net][side]
         geometry = (*geometry[:2], projected, *geometry[3:])
         tracks, links, groups, updated, stats = _solve(geometry, dict(leg, nets=nets), current, budget=budget)
         for net in bridged:
             _check_plated_leg(tracks, net, projected[net], objects, side)
+            _check_unused_lands(tracks, net, projected[net], original[net], geometry[3])
         if (any(len(groups[n]) != 1 for n in nets) or {n for n, _, _ in links} != set(nets)
                 or len(all_tracks) + len(tracks) > MAX_SEGMENTS):
             raise REFUSE(f'Could not finish {side} within this search. Select a smaller task. No tracks were applied.')
@@ -1383,7 +1446,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                 findings['summary'] += '\n' + color + ': ' + ', '.join(names)
         shared = sorted(n for n,face in _routing_faces(original, objects).items() if face == 'plated')
         if shared:
-            findings['summary'] += '\nBoth faces meet at existing plated pins on ' + ', '.join(shared) + '.'
+            labels = [_bridge_label(board, segments, objects, net) for net in shared]
+            findings['summary'] += '\nFront and back would meet through existing pins · ' + ', '.join(labels) + '. No new holes.'
         if sx.children(board, 'zone'):
             findings['summary'] += '\nTrack keepouts checked separately on each face.'
     elif outline.track_keepouts:

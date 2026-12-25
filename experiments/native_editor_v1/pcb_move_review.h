@@ -1266,7 +1266,7 @@ public:
                     if( count && !before->needsBackPad ) add( 1, wxS( "Selected net on the front (F.Cu)" ) );
                     if( count && before->needsBackPad && before->needsFrontPad )
                         description += before->offerOuter
-                                ? "\nChoose Finish the board to connect both sides at the plated pin."
+                                ? "\nChoose Finish the board to connect both sides at an existing plated pin."
                                 : "\nNo single face reaches every group. Review layer changes in KiCad.";
                     else if( count && !before->needsFrontPad && before->singleGapLayer == "B.Cu" )
                     {

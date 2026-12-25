@@ -556,7 +556,7 @@ struct ROUTE_SEGMENT
 
 using PAD_GROUPS = std::map<std::string, std::vector<std::vector<std::string>>>;
 
-// One existing plated pin followed by surface pads, front then back.
+// Existing plated pins followed by surface pads, front then back.
 // Each must be a distinct isolated island in the editor's original capture.
 inline std::vector<std::string> PlatedJoinPads( const std::vector<std::vector<std::string>>& groups,
                                                 const std::set<std::string>& front,
@@ -573,7 +573,7 @@ inline std::vector<std::string> PlatedJoinPads( const std::vector<std::vector<st
         if( f && b ) result.push_back( id );
         else ( f ? top : bottom ).push_back( id );
     }
-    if( result.size() != 1 || top.empty() || bottom.empty() ) return {};
+    if( result.empty() || top.empty() || bottom.empty() ) return {};
     result.insert( result.end(), top.begin(), top.end() );
     result.insert( result.end(), bottom.begin(), bottom.end() );
     return result;
@@ -646,6 +646,15 @@ struct ROUTE
     }
 
     using CONTACTS = std::array<std::set<POINT_IU>, 2>;
+
+    // A through-hole terminal can be reached on just one face. The other
+    // face is still an obstacle. Only count explicit ends of proposed tracks.
+    bool HasTrackEnd( const std::string& name, const std::string& layer, const POINT_IU& center ) const
+    {
+        return std::any_of( segments.begin(), segments.end(), [&]( const auto& s ){
+            return s.net == name && s.layer == layer && ( s.start == center || s.end == center );
+        } );
+    }
 
     // Multi-load connections require a connected acyclic graph on each face.
     // Only the board can tell us which vertices are actual pad centres.

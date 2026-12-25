@@ -217,7 +217,7 @@ class CombinedRouteTest(unittest.TestCase):
                    'right':contact(right, front), 'back':contact((1,3), back)}
         parts = [[name] for name in objects]
         self.assertEqual(batch._routing_faces({'A':parts}, objects), {'A':'plated'})
-        ends = batch._plated_endpoints(parts, objects, 'F.Cu')
+        ends = batch._plated_plan(parts, objects)['F.Cu']
         self.assertEqual(ends, parts[:3])
         def leg(a,b):
             return dict(start=a, end=b, layer='F.Cu', net='A')
@@ -235,13 +235,37 @@ class CombinedRouteTest(unittest.TestCase):
                 check(bad)
         with self.assertRaisesRegex(batch.REFUSE,'junction'):
             check([leg(pin,right), leg(left,(2,-2)), leg((2,-2),(4,-2)), leg((4,-2),right)])
+        crossing = [leg(pin,right),leg(right,(4,2)),leg((4,2),left),leg(left,(2,-2))]
+        with self.assertRaisesRegex(batch.REFUSE,'junction'):
+            batch._check_plated_leg(crossing, 'A', [['pin'],['end']],
+                                    objects | {'end':contact((2,-2),front)}, 'F.Cu')
         # A group that already bridges two sides can be reached without a new join.
         self.assertEqual(batch._routing_faces({'A':parts[:2]+[['right','back']]}, objects), {'A':'F.Cu'})
-        for groups,extra in ((parts+[['other']], {'other':contact((5,0),front|back)}),
+        for groups,extra in ((parts[1:], {}),
                              ([['pin'],['left','right'],['back']], {}),
                              (parts, {'back':contact(left,back)})):
             with self.assertRaises(batch.REFUSE):
                 batch._routing_faces({'A':groups}, objects|extra)
+
+    def test_header_distribution_uses_one_layer_change_and_keeps_other_lands_clear(self):
+        def pad_at(x, layers):
+            return batch.route.Contact('pad', 'A', None, frozenset(layers), ((x,0),), None, None, None)
+        sides = {'F.Cu','B.Cu'}
+        for side in sides:
+            other, = sides - {side}
+            objects = {'near': pad_at(1, sides), 'far': pad_at(10, sides),
+                       'middle': pad_at(7, {side}), 'load': pad_at(0, {other})}
+            parts = [[uid] for uid in objects]
+            self.assertEqual(batch._routing_faces({'A':parts}, objects), {'A':'plated'})
+            for ordered in (parts, parts[::-1]):
+                plan = batch._plated_plan(ordered, objects)
+                self.assertEqual({g[0] for g in plan[side]}, {'near','far','middle'})
+                self.assertEqual({g[0] for g in plan[other]}, {'near','load'})
+            wall = batch.Obstacle((9,-1,11,1), 'far', 'A')
+            for end in [(10,0), (9,1), (14,0)]:
+                with self.assertRaisesRegex(batch.REFUSE, 'second plated'):
+                    batch._check_unused_lands([dict(net='A', start=(1,0), end=end)],
+                                              'A', plan[other], parts, [wall])
 
     def test_two_faces_share_limits_and_return_one_complete_plan_or_nothing(self):
         self.add_through_vias()

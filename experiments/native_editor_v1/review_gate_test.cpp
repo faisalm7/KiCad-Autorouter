@@ -352,7 +352,10 @@ int main()
     assert( PlatedJoinPads( {{ "a" },{ "b" },{ "d" }}, top, bottom ).empty() );
     assert( PlatedJoinPads( {{ "a" },{ "b", "c" }}, top, bottom ).empty() );
     assert( PlatedJoinPads( {{ "a" },{ "b" },{ "c" },{ "c" }}, top, bottom ).empty() );
-    assert( PlatedJoinPads( {{ "a" },{ "b" },{ "c" },{ "d" }}, { "a","c","d" }, { "b","c","d" } ).empty() );
+    const auto headers = PlatedJoinPads( {{ "a" },{ "b" },{ "c" },{ "d" }},
+                                         { "a","c","d" }, { "b","c","d" } );
+    assert( ( headers == std::vector<std::string>{ "c", "d", "a", "b" } ) );
+    assert( PlatedJoinPads( {{ "a" },{ "b" }}, { "a" }, { "b" } ).empty() );
     const auto branchPins = PlatedJoinPads( {{ "a" },{ "b" },{ "c" },{ "d" }},
                                             { "a","c","d" }, bottom );
     assert( branchPins.size() == 4 && branchPins.front() == "c" && branchPins.back() == "b" );
@@ -366,6 +369,15 @@ int main()
     contacts[0] = { { 0,1000 }, { 500,1000 }, { 500,1500 } };
     contacts[1] = { { 0,0 }, { 0,1000 } };
     assert( branch.IsCombinedCopper() && branch.PlatedTrees( "/SIG", &contacts ) );
+    assert( branch.HasTrackEnd( "/SIG", "F.Cu", { 500,1500 } ) );
+    assert( !branch.HasTrackEnd( "/SIG", "B.Cu", { 500,1500 } ) );
+    assert( !branch.HasTrackEnd( "/other", "F.Cu", { 500,1500 } ) );
+    auto cycle = branch;
+    cycle.segments.push_back( { "d5001dd2-f4d4-415d-bbba-9186df62afc2", "B.Cu",
+                                { 0,1000 }, { 500,1500 }, 200000, "/SIG" } );
+    auto twoBridges = contacts;
+    twoBridges.back().insert( { 500,1500 } );
+    assert( !cycle.PlatedTrees( "/SIG", &twoBridges ) );
     ticket = review.Begin( both );
     assert( review.Receive( ticket, both, branch ) );
     assert( review.InspectFace( ticket, both, ROUTE_VIEW::BACK ) && !review.ApproveEdit( both ) );
