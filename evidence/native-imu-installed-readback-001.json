@@ -1,0 +1,40 @@
+{
+  "earlier": "native-sheet-diagnosis-001",
+  "installed_edition": "74659925a6340f73bd344b614f3019b05b0092db73ece3576b4a3b15155f4223",
+  "limits": "No inferred supply, no power flag insertion or design repair. The earlier locked and memory-blocked periods and the original handoff confusion remain. Tool initially looked for Undo instead of Undo Page Settings and expected the earlier answer after Stop. No manual circuit correction. Spanning an overnight pause, this is not a setup-to-delivery timing.",
+  "operations": [
+    "Check sheet with a draft",
+    "Show findings",
+    "Hide findings",
+    "Check sheet and stop",
+    "Set a disposable title",
+    "Ask for ERC by message",
+    "Undo Page Settings",
+    "Check sheet again because the window remained marked modified",
+    "Close verified disposable copy normally"
+  ],
+  "results": {
+    "cancelled_result_absent": true,
+    "difference": "J1.1 on +5VL schematic and +5V PCB. Only J1.1 on +5VL. U2.1 on +5V. J1.2 on GND. U1.8 and U1.13 share +3.3V with U2.5.",
+    "disabled_checks": 4,
+    "draft_preserved_when_stopped": true,
+    "exclusions": 0,
+    "matched_assignments": 62,
+    "model_calls": 0,
+    "originals_preserved": true,
+    "power_errors": 3,
+    "total": 63,
+    "undo_exact_snapshot": true,
+    "unsaved_title_only_change": true,
+    "verified_against_stock": true,
+    "warnings": 1
+  },
+  "schematic": "FIRST",
+  "scope": "Continuation on the previously opened MIT IMU. Ordinary Copperpath.app, 1160 \u00d7 720 editor, exact-window automation. Not a new board or a human study.",
+  "seconds_from_action": {
+    "button": 7.686579942703247,
+    "cancel": 1.159811019897461,
+    "message": 6.49560809135437,
+    "undo-check": 6.586594820022583
+  }
+}
