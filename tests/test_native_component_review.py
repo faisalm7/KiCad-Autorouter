@@ -6,6 +6,46 @@ from experiments.native_editor_v1 import component_review as review
 
 
 class ComponentReview(unittest.TestCase):
+    def test_passive_type_c_reference_needs_two_distinct_legs_and_a_return(self):
+        ref = 'J9'
+        kinds = {ref:'Connector:USB_C_Receptacle_USB2.0_16P', 'R7':'Device:R','R8':'Device:R'}
+        values = {'R7':'5K1', 'R8':'5100'}
+        pins = {pin:('low', 'GND_'+pin, 'passive') for pin in ('A1','A12','B1','B12')}
+        pins.update({pin:('high','VBUS','passive') for pin in ('A4','A9','B4','B9')})
+        pins.update(A5=('first','CC1','bidirectional'), B5=('second','CC2_B5','bidirectional'))
+        low = ('low','','passive')
+        parts = {ref:pins, 'R7':{'1':('first','','passive'), '2':low},
+                 'R8':{'2':('second','','passive'),'1':low}}
+        groups = {'first':[(ref,'A5'),('R7','1')], 'second':[(ref,'B5'),('R8','2')]}
+        def answer():
+            case = review.type_c_input(ref, kinds, values, parts, groups)
+            return '\n'.join(case['rows']) if case else ''
+        self.assertIn('Two separate 5.1 kΩ',answer())
+        self.assertIn('J9.B5 (CC2) → R8.2',answer())
+        values['R7']='51K'
+        self.assertIn('R7 differs',answer())
+        values['R7']='5.1k'
+        parts['R8']['1']=('elsewhere','','passive')
+        self.assertIn('does not reach', answer())
+        parts['R8']['1']=low
+        groups['second'].append(('IC1','3'))
+        self.assertIn('extra branches',answer())
+        groups['second'].pop()
+        groups['second'].pop()
+        self.assertIn('missing connection',answer())
+        groups['second'].append(('R8','2'))
+        kinds.pop('R8')
+        self.assertIn('population',answer())
+        pins['B5']=('first','CC2','bidirectional')
+        self.assertIn('share one net',answer())
+        pins['B5']=('high','CC2','bidirectional')
+        self.assertIn('Review VBUS',answer())
+        pins['B5']=('second','CC1','bidirectional')
+        self.assertEqual(answer(),'')
+        kinds[ref]='Other:USB_C_Receptacle_USB2.0_16P'
+        pins['B5']=('second','CC2','bidirectional')
+        self.assertEqual(answer(),'')
+
     def test_bank_summary_requires_unambiguous_units_and_a_shared_pair(self):
         labels = {'C1': '4.7uF', 'C2': '100n', 'C3':'200nF'}
         self.assertIn('5 µF nominal if fitted', review.bank_summary(('A','B'), labels)[0])

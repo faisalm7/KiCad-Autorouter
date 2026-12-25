@@ -766,6 +766,38 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                      'connection. Run Check sheet again after edits.' + ('\n\n' + paths if paths else '')), board, answer
 
 
+def _type_c_notes(sheet, root, netlist, erc, focus, board_bytes):
+    """Inspect only the captured sheet and its own just-exported netlist. Never infer saved PCB state."""
+    from . import component_review, fabrication, signal_links
+    try:
+        if (fabrication.ambiguous_power_names(erc) or sexpr.children(root, 'variant')
+                or not any(signal_links.single(row, 'lib_id') in component_review.TYPE_C_RECEPTACLES
+                           for row in sexpr.children(root, 'symbol'))):
+            return []
+        closure = signal_links.hierarchy._instance_index({sheet.name:root}, sheet.name)
+        index = signal_links._index(sheet, netlist, closure)
+        answers = []
+        for ref, case in index['type_c'].items():
+            if focus and (ref.upper() != focus[0] or focus[1] not in ('pins','A5','B5')):
+                continue
+            rows = list(case['rows'])
+            if board_bytes:
+                try:
+                    board = sexpr.parse(board_bytes.decode())
+                    signal_links._type_c_members(index, board, board, case)
+                    rows.append('Saved PCB · CC, return and VBUS assignments and listed part values agree. '
+                                'Other pins and routed continuity require separate checks.')
+                except (ValueError, TypeError, KeyError, AttributeError, IndexError, RecursionError):
+                    rows.append('Saved PCB · check the connector and resistor links, values and population. '
+                                'The open sheet does not establish the board configuration.')
+            answers.append(rows)
+            if len(answers) == 3:
+                break
+        return answers
+    except (ValueError, TypeError, KeyError, AttributeError, IndexError, RecursionError):
+        return []  # Optional cross-checks never displace ERC findings.
+
+
 def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None, pair=None, load=None):
     """Keep the complete ERC visible even when topology cannot support a diagnosis."""
     root = field.schematic_classes._tree(captured, 'live schematic', 'kicad_sch')
@@ -799,7 +831,14 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     def explain(notes, extra=()):
         return '\n\n'.join(filter(None, (peers, *extra, wire, inventory, comparison, *notes, finding['details'],
             'This check uses the open schematic and project rules. Circuit operation and external wiring require separate verification.')))
+    ports = [] if pair or conflict else _type_c_notes(sheet, root, netlist, erc, focus, board_bytes)
+    for rows in ports:
+        sections.append('Open schematic · USB-C\n' + '\n'.join(rows))
     details = explain(assignment_notes, sections)
+    if ports and len(details.encode()) <= 24000:
+        advice += '\n' + ports[0][0] + ' See Details for the open sheet.'
+        if board_bytes and board == 'Saved PCB comparison unavailable.':
+            board = 'Full PCB comparison unavailable. See Details for the separate USB-C check.'
     if len(details.encode()) <= 24000 and any(row.startswith('Unloaded DC estimate') for row in sections if row):
         pin += '\nSee Details for an unloaded DC estimate and its assumptions.'
     if len(details.encode()) > 24000 and sections:

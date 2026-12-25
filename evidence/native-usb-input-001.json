@@ -1,0 +1,93 @@
+{
+  "controls": "Changed second-leg assignment, contact, tie, value, population and stale selection withheld matching. Split VBUS control first entered the peer scan with a missing test net. Now hold before scanning. Missing resistor, extra peer and shared CC controls retained.",
+  "cost_usd": 0,
+  "limitations": "Full project comparison remains unavailable, including a reported split in the repeated connector SH label. No measured centreline chain at the selected pad. No fabricated result, declaration of safety or editable project handoff.",
+  "method": "Source workspace with bundled Python. PCB channel interception and controlled selection. Detached KiCad 10.0.8 ERC on the unmodified and unsaved-change captures. Source DRC and parity on the original only. Cross-editor wording and PCB cross-check replayed from those pinned exports after integration. No installed interaction or operator timing.",
+  "model_requests": 0,
+  "observations": "Both labelled contacts reach distinct 5.1k resistors per exported and assigned pins. R1 pin 2 and R2 pin 1 join the connector ground pins. Controlled R1 1k substitution held the passive interpretation while active ERC stayed clear. No file edits. Independently enumerated component values, nodes and pad labels.",
+  "origin": {
+    "commit": "1e98523f83584bc7cd881afb0048587fa7ef3cc2",
+    "pins": {
+      "LICENSE": "5dc264a12973e2f223f2a987507a31e8e358644a7e422b86d8c002dea9d0b0c8",
+      "README.md": "6255167b7d411f36d2e46a0918ea44c8db9983741143e4fb1959a78a8da2c19e",
+      "usbc-breakout.kicad_pcb": "e2e6293645aea041c05adc2d1e8096a876710195099eaa316a80d491d1448e83",
+      "usbc-breakout.kicad_pro": "228d878c77a70349f2217e3bb1d297387186250975b740a5b66c0febb889137d",
+      "usbc-breakout.kicad_sch": "e657a22dee92706034fafb236ce1f7a6a41b6d22c46abaa3c94763505253d361"
+    },
+    "scope": "36a1641d71f31b31ece5a0bd039512d7e190b630c908e7fbea3430242db855c3",
+    "source": "hundfeyr-web/usbc-breakout"
+  },
+  "reference": "ST AN5225 p10 table 6. Simple passive sink only. Nominal comparison. No role identification, current capability, USB compliance, thermal or hardware claim.",
+  "results": {
+    "compared": {
+      "sha": "0cb41f584f486fbd19f2e9569d0e83a39aae455881db4f77ccbd3b512de9d52b",
+      "summary": "2 matching terminal labels on Net-(J1-CC1). Check project ownership separately. J1 \u00b7 Two separate 5.1 k\u03a9 markings to the connector return, consistent with a passive USB-C sink. Net-(J1-CC1) has 2 pads, 3 straight segments, 0 arcs and 0 vias. Drawn track width is 0.40 mm on F.Cu.",
+      "timing": {
+        "controlled": [
+          "launcher process boundary",
+          "startup signature",
+          "state root",
+          "python and app locations",
+          "selected object"
+        ],
+        "original_unchanged": true,
+        "through_worker_seconds": 0.9295474579994334
+      },
+      "worker_seconds": 0.07474237499991432
+    },
+    "drc": {
+      "active": 0,
+      "ignored": [
+        "footprint_type_mismatch",
+        "footprint_filters_mismatch",
+        "missing_courtyard",
+        "track_not_centered_on_via",
+        "tuning_profile_track_geometries"
+      ],
+      "opens": 0,
+      "parity": 0,
+      "seconds": 4.284804499999154
+    },
+    "initial": {
+      "active_erc": 0,
+      "ignored": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "rechecked": "0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nJ1 \u00b7 Two separate 5.1 k\u03a9 markings to the connector return, consistent with a passive USB-C sink. See Details for the open sheet.\nFull PCB comparison unavailable. See Details for the separate USB-C check.",
+      "seconds": 2.532311334001861,
+      "sha": "8d67a24e338e1fa09efe490b86b5427d4c599c426e2e2fc8f6082f8b585b9bf1"
+    },
+    "prior": {
+      "sha": "862fd9ff777aa63f9c5b08c54f2d2269c29e390c8e55126541b2696e03a28a0c",
+      "summary": "2 matching terminal labels on Net-(J1-CC1). Check project ownership separately. Net-(J1-CC1) has 2 pads, 3 straight segments, 0 arcs and 0 vias. Drawn track width is 0.40 mm on F.Cu.",
+      "timing": {
+        "controlled": [
+          "launcher process boundary",
+          "startup signature",
+          "state root",
+          "python and app locations",
+          "selected object"
+        ],
+        "original_unchanged": true,
+        "through_worker_seconds": 0.9633077909966232
+      },
+      "worker_seconds": 0.07944191700153169
+    },
+    "wrong": {
+      "active_erc": 0,
+      "ignored": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "rechecked": "0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nJ1 \u00b7 Check the USB-C configuration. R1 differs from the 5.1 k\u03a9 nominal reference. Check the intended role and part. See Details for the open sheet.\nFull PCB comparison unavailable. See Details for the separate USB-C check.",
+      "seconds": 1.8761160839967488,
+      "sha": "92c5ef13cec14cd5db972e1ce37e8113eba8db0f91ddeb0b9a1fb060560bb31a"
+    }
+  },
+  "task": "Inspect both CC paths on a newly studied licensed design. The author describes 5.1 k\u03a9 and the role in the public README. This is exposed development evidence."
+}

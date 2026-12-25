@@ -190,6 +190,81 @@ def parallel_notes(branches, *, pcb=False):
     return result
 
 
+# Application check, not a USB role detector. Require the library identity
+# and independently exported contact functions, never a connector's value.
+TYPE_C_RECEPTACLES = frozenset({'Connector:USB_C_Receptacle_USB2.0_16P',
+                                'Connector:USB_C_Receptacle_USB2.0'})
+
+
+def type_c_input(ref, kinds, values, terminals, nets):
+    """Describe a passive sink pattern. A controller or extra circuitry needs separate review."""
+    if kinds.get(ref) not in TYPE_C_RECEPTACLES or not re.fullmatch(r'[A-Za-z]+[0-9]{1,8}', ref):
+        return None
+    pins = terminals[ref]
+    cc = ('A5', 'B5')
+    returns = ('A1', 'A12', 'B1', 'B12')
+    power = ('A4', 'A9', 'B4', 'B9')
+    expected = {'A5': 'CC1', 'B5': 'CC2', **dict.fromkeys(returns, 'GND'), **dict.fromkeys(power, 'VBUS')}
+    if any(number not in pins or pins[number][1] not in (name, name+'_'+number)
+           or pins[number][2].split('+')[0] != ('bidirectional' if number in cc else 'passive')
+           for number, name in expected.items()):
+        return None
+    a, b = (pins[number][0] for number in cc)
+    ground = {pins[number][0] for number in returns}
+    bus = {pins[number][0] for number in power}
+    if any(not n.isprintable() or not 0 < len(n) <= 72 for n in {a, b, *ground, *bus}):
+        return None
+    rows = []
+    refs = [ref]
+    nodes = {a, b, *ground, *bus}
+    issues = []
+    if len(bus) != 1 or bus.intersection(ground | {a, b}):
+        issues.append('Review VBUS. Its pins need a separate common supply connection for this comparison.')
+    if len(ground) != 1:
+        issues.append('The ground contacts do not share one return.')
+    if a == b:
+        issues.append('CC1 and CC2 share one net. A passive sink needs separate terminations.')
+    elif ground.intersection({a, b}):
+        issues.append('A CC contact is assigned directly to a ground contact.')
+    elif not issues:
+        for pin in cc:
+            label = f'{ref}.{pin} ({expected[pin]})'
+            net = pins[pin][0]
+            others = [(r, n) for r, n in nets[net] if (r, n) != (ref, pin)]
+            if not others:
+                issues.append(f'{label} has no other exported terminal. Check for a missing connection.')
+                continue
+            if len(others) != 1:
+                issues.append(f'{label} has {len(others)} peers. Inspect the extra branches or controller.')
+                continue
+            resistor, contact = others[0]
+            ends = terminals.get(resistor, {})
+            if (kinds.get(resistor) != 'Device:R' or not re.fullmatch(r'[A-Za-z]+[0-9]{1,8}', resistor)
+                    or set(ends) != {'1', '2'} or contact not in ends or ends[contact][0] != net
+                    or any(row[2] != 'passive' for row in ends.values()) or resistor in refs):
+                issues.append(f'{label} needs a separate resistor check. Verify type, pin wiring and population.')
+                continue
+            refs.append(resistor)
+            other = '2' if contact == '1' else '1'
+            value = values[resistor]
+            nodes.add(ends[other][0])
+            if {ends[other][0]} != ground:
+                issues.append(f'{label} via {resistor} does not reach the common ground contacts.')
+            elif not _ohms(value):
+                issues.append(f'Confirm the resistance marking on {resistor} for {label}.')
+            else:
+                rows.append(f'{label} → {resistor}.{contact} ({value}) → {ends[other][0]} via {resistor}.{other}.')
+                if _ohms(value) != 5100:
+                    issues.append(f'{resistor} differs from the 5.1 kΩ nominal reference. Check the intended role and part.')
+    headline = (f'{ref} · Check the USB-C configuration. ' + issues[0] if issues else
+                f'{ref} · Two separate 5.1 kΩ markings to the connector return, consistent with a passive USB-C sink.')
+    return dict(contacts=[a, b], nodes=sorted(nodes), refs=refs, functions=expected, rows=[
+        headline, *issues[1:], *rows,
+        'For a simple passive sink, check each CC pin for its own 5.1 kΩ pull-down to ground '
+        '(ST AN5225, table 6). Confirm the port role, fitted parts and tolerance. '
+        'This does not establish power availability, negotiated current or USB compliance.'])
+
+
 def bank_summary(pair, labels):
     """Nominal sum only of the named capacitors proven between both terminals."""
     if (len(pair) != 2 or len(set(pair)) != 2 or not 2 <= len(labels) <= 24

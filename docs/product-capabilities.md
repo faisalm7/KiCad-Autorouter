@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Check both USB-C configuration pins · worker checked
+
+On supported USB 2.0 receptacle symbols, **Check sheet** compares both configuration pins against the simple passive input case. **Check selected net assignments** on a saved CC pad compares the two branches, VBUS and connector return against the schematic. Review each resistor and confirm the port role. A controller or extra branch needs its own analysis. Copperpath cannot establish charging current or USB compliance from these connections. [Licensed case and unsaved error](../evidence/native-usb-input-001.json) · [ST AN5225 table 6](https://www.st.com/resource/en/application_note/an5225-usb-typec-and-power-delivery-technology-stmicroelectronics.pdf#page=10).
+
 ## Inspect a capacitor bank · local worker checked
 
 In a saved copper snapshot, select one numbered pad and check its net assignments. For a supported bank, Details shows which marked parts share **both** nodes and gives up to three nearby pad distances. On the [RP2350A](../evidence/native-rail-bank-001.json), selecting U1.6 found C8.1 at 2.563 mm. This is straight-line spacing in plan view. Actual bypass effectiveness also depends on the current loop, stackup, component properties and operating conditions. Copperpath withholds individual path readings on nets with free vias because KiCad does not automatically update those assignments.

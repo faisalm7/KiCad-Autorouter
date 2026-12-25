@@ -233,7 +233,7 @@ def _index(staged, raw, closure):
             definitions[key] = symbol
 
     components, folded, owners, unresolved = {}, set(), set(), []
-    assembly, cap_symbols = {}, set()
+    assembly, cap_symbols, kinds = {}, set(), {}
     project_issues, observations, terminals_by_part = {}, {}, defaultdict(dict)
     for comp in sx.children(sx.one(doc, 'components'), 'comp'):
         ref = hierarchy._ref(single(comp, 'ref'))
@@ -255,6 +255,7 @@ def _index(staged, raw, closure):
         observed = _schematic_part(comp, symbol, project, paths[filename], '/' + root_id + ids[:-1], ref)
         if observed and single(link, 'names') == name:
             observations[ref] = observed
+            kinds[ref] = single(symbol, 'lib_id')
             if single(symbol, 'lib_id') == 'Device:C' or re.match(r'Capacitors?\b', observed[0], re.I):
                 cap_symbols.add(ref)
         try:
@@ -315,9 +316,18 @@ def _index(staged, raw, closure):
                 and re.fullmatch(r'C[0-9]{1,8}', ref)
                 and all(row[2] == 'passive' for row in pins.values())):
             capacitors[ref] = [pins[n][0] for n in ('1', '2')]
+    from .component_review import type_c_input, TYPE_C_RECEPTACLES
+    trusted = {r: kinds[r] for r in observations if r in components and assembly[r]}
+    values = {r: observations[r][1] for r in trusted}
+    type_c = {}
+    for ref, kind in trusted.items():
+        if kind in TYPE_C_RECEPTACLES and len(type_c) < 8:
+            case = type_c_input(ref, trusted, values, terminals_by_part, nets)
+            if case:
+                type_c[ref] = case
     return dict(nets=nets, components=components, sheets=len(instances), unresolved=unresolved,
                 feedback=feedback, rails=dict(rails), assembly=assembly, capacitors=capacitors,
-                project_issues=project_issues)
+                project_issues=project_issues, type_c=type_c)
 
 
 def freeze(session, board, files, cli, child_pins):
@@ -471,6 +481,54 @@ def _link_mark(index, fp, saved, ref):
     if 'exclude_from_bom' in source['flags']:
         status += ', excluded from BOM'
     return f'marked {source["value"]} · {status}'
+
+
+def _type_c_members(index, tree, baseline, case):
+    from . import pcb_route_worker as route
+    names = set(case['nodes'])
+    current = _member_sets(tree, names, index['components'])
+    boards = (tree,) if tree is baseline else (tree, baseline)
+    if (any(sx.children(b, 'variant') for b in boards)
+            or tree is not baseline and current != _member_sets(baseline, names, index['components'])):
+        raise ValueError
+    for name in names:
+        if {tuple(k) for k in index['nets'][name]} != current[name].keys():
+            raise ValueError
+    for board in boards:
+        by_ref = {route._footprint_reference(fp):fp for fp in sx.children(board, 'footprint')}
+        for ref in case['refs']:
+            fp = by_ref[ref]
+            fields = _assembly_fields(fp)
+            source = index['assembly'][ref]
+            if (not fields or not source or sx.one(fp, 'net_tie_pad_groups')
+                    or any(fields[k] != source[k] for k in ('path','package','value','flags'))
+                    or set(fields['flags']) - {'exclude_from_pos_files'}
+                    or any(len(ids) != 1 for pads in current.values()
+                           for (r, _), (_, ids) in pads.items() if r == ref)):
+                raise ValueError
+            if ref == case['refs'][0]:
+                for number, function in case['functions'].items():
+                    pad, = [p for p in sx.children(fp, 'pad') if sx.unquote(p[1]) == number]
+                    if single(pad, 'pinfunction') not in (function, function+'_'+number):
+                        raise ValueError
+            elif len(sx.children(fp, 'pad')) != 2:
+                raise ValueError
+    return current
+
+
+def type_c_review(index, tree, baseline, net, selected):
+    """A stale or ambiguous second CC leg must not inherit the selected pin's match."""
+    cases = [case for case in index.get('type_c', {}).values() if net in case['contacts']]
+    if not cases:
+        return []
+    try:
+        case, = cases
+        current = _type_c_members(index, tree, baseline, case)
+        if not any(ids == [selected] for _, ids in current[net].values()):
+            raise ValueError
+        return [*case['rows'], 'Saved schematic compared to pad assignments only. Check copper continuity independently.']
+    except (ValueError, TypeError, AttributeError, KeyError, IndexError):
+        return ['USB-C comparison held. Verify both CC pins, return connections and assembly fields in KiCad.']
 
 
 def capacitor_bank(index, tree, baseline, net, selected):
