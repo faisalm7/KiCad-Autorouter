@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Operating limits and routing sections · source checks
+
+The [next worker](../evidence/native-scenario-and-sections-001.json) marks a gain estimate outside a recognized drawing’s stated source or load range. Other notes still need review. For a route that stops at a separate resistor, select one net and ask “Is this trace length within 1 mm of U1_DP_MCU?” Use the actual peer name and your own limit. Copperpath lists the two endpoints and copper by layer when the tracks span layers. The comparison ends at the pads. Branches, timing and the rest of the signal chain need their own review.
+
 ## What signal reaches the next stage? · installed macOS
 
 Launch Copperpath and use **Choose a design → select the project → Map sheet signals → Check gain**. Opening the schematic directly takes you to the editor. Enter an input pin, output pin and shared return, frequency, series source resistance and load to return. Use positive values. Change the load to see its effect. In the editor, try “What is the gain from J7.1 to J8.1 return J7.2 at 1500 Hz source 220 ohms load 8200 ohms?” followed by “What if the load is 4700 ohms?” These values describe the two-stage exercise only. Restate the full question after a design change.

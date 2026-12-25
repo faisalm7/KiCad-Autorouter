@@ -883,7 +883,7 @@ def _adjacent_fills(tree, strokes, layers, codes):
 
 
 def named_length(tree, selected, peer, limit_nm):
-    """Compare unbranched paths between the same packages, measured in the current capture."""
+    """Compare direct routes. Only an explicit pair can terminate at different parts."""
     from . import component_review as measure, pcb_multi_route as multi
     if selected == peer or type(limit_nm) is not int or not 0 <= limit_nm < 1000_000_000:
         raise REFUSE('Name a different net and a maximum length difference in mm.')
@@ -924,10 +924,19 @@ def named_length(tree, selected, peer, limit_nm):
             if net in routes:
                 routes[net][kind].append(item)
 
-    drawn, transitions, strokes = set(), {}, {}
+    # Separate series parts, terminations and fan-out legs may share only one
+    # package. Never infer such a pair from names or include it in a bus scan.
+    split = None
+    if peer is not None and packages(peer) != endpoints:
+        other = packages(peer)
+        shared = endpoints & other
+        if None in other or len(other) != 2 or len(by_net[peer]) != 2 or len(shared) != 1:
+            raise REFUSE(f'Check {peer}. Compare two unbranched, two-pad nets sharing at least one component.')
+        split = next(iter(shared)), next(iter(endpoints-other)), next(iter(other-endpoints))
+    drawn, transitions, strokes, layer_totals = set(), {}, {}, {}
     span = _outer_layer_span(tree, layers) if peer is not None else None
     def path(name):
-        if packages(name) != endpoints or len(by_net[name]) != 2:
+        if (not split and packages(name) != endpoints) or len(by_net[name]) != 2:
             raise REFUSE(f'Check {name} and its spelling. Both nets need two pads on the same two components.')
         pads = []
         for fp, pad in by_net[name]:
@@ -954,12 +963,14 @@ def named_length(tree, selected, peer, limit_nm):
         # Use bounds on the actual segment sum, not the rounded display.
         # Refuse hidden splits and same-face self crossings.
         minimum = uncertainty = 0
+        per_layer = Counter()
         for i,(layer,p,q,_) in enumerate(lines):
             for other,x,y,_ in lines[:i]:
                 if layer == other and intersects(p,q,x,y) and not {p,q}.intersection((x,y)):
                     raise REFUSE(f'{name} has an ambiguous junction. Check its bends in KiCad.')
             pm = measure.length_pm(p,q)
             minimum += pm
+            per_layer[layer] += pm
             uncertainty += pm*pm != ((p[0]-q[0])**2+(p[1]-q[1])**2)*1_000_000
         if minimum != length:
             raise REFUSE(f'Check the split track ends on {name} in KiCad.')
@@ -972,6 +983,7 @@ def named_length(tree, selected, peer, limit_nm):
             row += ' · ' + (_mm(widths[0]) if len(widths)==1 else
                             _mm(widths[0])+'–'+_mm(widths[-1])) + ' mm wide'
             strokes[name] = lines
+            layer_totals[name] = per_layer
         transitions[name] = count, _outer_transitions(lines, vias, pads) if span else False
         return minimum, minimum+uncertainty, row
 
@@ -1004,6 +1016,9 @@ def named_length(tree, selected, peer, limit_nm):
         summary = (f'Direct paths · {" ↔ ".join(sorted(endpoints))}\nAgainst {selected} · {shown_limit} limit'
                    f' · {counts["Within limit"]} within · {counts["Over limit"]} over · {unknown} unresolved')
         rows.append('Only two-pad nets between these parts. No electrical grouping assumed.')
+    if split:
+        common, left, right = split
+        summary += f'\nSections only · {common} to {left} and {right}. Excludes any continuation beyond those pads.'
     if drawn:
         summary += '\nMeasured to drawn ends inside the pads, without extending to pad centres.'
     if len({count for count, _ in transitions.values()}) > 1:
@@ -1017,6 +1032,18 @@ def named_length(tree, selected, peer, limit_nm):
             if (a > d and first + (b-a) < second) or (b < c and first > second + (d-c)):
                 summary += ' In the stack estimate the other path is longer.'
     if peer is not None:
+        # Use the same verified segments and unrounded sums as the verdict.
+        # Inner routing can make a full board-thickness estimate misleading.
+        used = set(layer_totals[selected]) | set(layer_totals[peer])
+        if len(used) > 1:
+            rows.append('Planar length by layer · vertical travel excluded')
+            for entry in sexpr.one(tree,'layers')[1:1+len(layers)]:
+                layer = sexpr.unquote(entry[1])
+                if layer not in used:
+                    continue
+                rows.append(layer + ' · ' + ' · '.join(
+                    f'{name} {_span_mm(totals[layer])}' for name, totals in layer_totals.items()
+                    if layer in totals))
         rows.extend(_straight_spacing(strokes[selected], strokes[peer]))
         rows.extend(_adjacent_fills(tree, strokes, layers, codes))
     rows += ['Lengths compared before rounding. Each straight segment contributes less than 1 pm of rounding uncertainty.',

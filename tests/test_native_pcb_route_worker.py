@@ -239,6 +239,35 @@ class NativeRoutePolicy(unittest.TestCase):
                     raw[:-1]+line(9,(4.9,0),(4.9,1))+')']:
             with self.subTest(bad=bad), self.assertRaises(route.REFUSE):
                 read(bad)
+        # An explicit comparison may end at separate parts. Group discovery
+        # must still find only the original two shared packages.
+        def split_end(text, ref, x, i):
+            tree = sexpr.parse(text)
+            fp, = [f for f in sexpr.children(tree,'footprint') if route._footprint_reference(f)==ref]
+            pad = sexpr.children(fp,'pad')[1]
+            fp.remove(pad)
+            other = sexpr.parse(package('R'+str(i),x,i))
+            for old in sexpr.children(other,'pad'):
+                other.remove(old)
+            other.append(pad)
+            tree.append(other)
+            return sexpr.dump(tree)
+        changed = split_end(raw,'U2',5,60)
+        note,details = read(changed)
+        self.assertIn('Sections only · U1 to U2 and R60',note)
+        self.assertIn('Over limit',note)
+        self.assertIn('R60.2',details[1])
+        self.assertIn('F.Cu · /signal 1.900 mm · B 5.000 mm',details)
+        self.assertIn('B.Cu · /signal 3.000 mm',details)
+        self.assertNotIn('Planar length by layer',str(read(raw.replace(
+            line(2,(1,0),(4,0)).replace('F.Cu','B.Cu'), line(2,(1,0),(4,0)))
+            .replace(via(6,1)+via(7,4),''))[1]))
+        with self.assertRaises(route.REFUSE):
+            route.named_length(sexpr.parse(changed),'/signal',None,99999)
+        with self.assertRaises(route.REFUSE):
+            read(split_end(changed,'U1',0,70))
+        with self.assertRaises(route.REFUSE):
+            read(changed.replace('"R60"', '"U2"'))
         for bad in ['(thickness 0)','(thickness 1.4)(addsublayer)','(thickness 1.4 locked)','']:
             prompt,lines = read(raw.replace('(thickness 1.5)',bad))
             self.assertIn('planar only',prompt)

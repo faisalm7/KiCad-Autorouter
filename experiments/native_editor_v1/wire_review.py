@@ -1451,8 +1451,12 @@ def passive_groups(staged, report, closure, erc, question):
     for net,ends in index['nets'].items():
         for ref,pin in ends:
             pins[ref][pin] = (net,*functions[ref,pin])
-    return components.passive_response(index,parts,pins,_verified_roles(index,parts,pins,closure[0]),
-                                       *question[1:])
+    from .filtered_sheet import scenario_note
+    answer = components.passive_response(index,parts,pins,_verified_roles(index,parts,pins,closure[0]),
+                                         *question[1:])
+    if note := scenario_note(closure[0][staged.name], *question[-2:]):
+        answer[0]['rows'].insert(0,note)
+    return answer
 
 
 def _saved_erc(staged, raw, closure, focus, locations):

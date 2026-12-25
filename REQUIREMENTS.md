@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Measurement boundaries](evidence/native-scenario-and-sections-001.json) · surface conflicting written loads before gain results. On the PCB, require an explicit peer when the far ends differ. Include enabled inner layers and keep timing, vertical distance and downstream circuitry separate.
+
 [AC estimate](evidence/native-passive-gain-001.json) · complete passive flat drawing with matched symbol and pin declarations, three distinct nets, explicit source and load. No gain with unresolved ERC findings or exclusions. Keep ignored checks visible. Revisions require the preceding question and the same live revision. No package-free PCB or edit authority.
 
 [Offline measured-width repair](evidence/native-measured-repair-001.json) requires one current width, matching prior limits and recapture of the same routing scope. A width is a requirement for the native preview, never permission to relax project rules or apply a change. Desktop acceptance and Undo remain open.

@@ -110,6 +110,28 @@ def _operating_brief(notes):
     return brief
 
 
+def scenario_note(tree, source, load):
+    """Compare external resistances only. A note cannot establish circuit topology or intent."""
+    notes = [sx.unquote(t[1]) for t in sx.children(tree,'text')]
+    if not notes and not sx.children(tree,'text_box'):
+        return ''
+    unknown = 'What-if only. Check the drawing notes separately.'
+    if sx.children(tree,'text_box'):
+        return unknown
+    try:
+        b = _operating_brief(notes)
+    except (ValueError, ArithmeticError):
+        return unknown
+    exceptions = []
+    if not b.series_min_ohm <= source <= b.series_max_ohm:
+        exceptions.append(f'source {b.series_min_ohm}–{b.series_max_ohm} Ω')
+    if not b.load_min_ohm <= load <= b.load_max_ohm:
+        exceptions.append(f'load {b.load_min_ohm}–{b.load_max_ohm} Ω')
+    if exceptions:
+        return 'What-if outside the written ranges · ' + ', '.join(exceptions) + '.'
+    return 'What-if only. The two resistances fall inside the notes. DC gain and pole limits are separate checks.'
+
+
 def _measured(brief, parts, physical, libraries, items):
     """Match roles by both verified terminals, independent of reference and symbol position."""
     from . import component_review as reader

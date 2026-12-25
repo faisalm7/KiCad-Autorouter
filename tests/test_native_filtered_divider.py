@@ -22,6 +22,23 @@ def corners(r1, r2, c):
 
 
 class FilterSelection(unittest.TestCase):
+    def test_loaded_scenario_compares_only_unambiguous_external_conditions(self):
+        from experiments.native_editor_v1 import filtered_sheet as sheet
+        root = ['kicad_sch']
+        self.assertEqual(sheet.scenario_note(root,10,100000),'')
+        for _,text in sheet.operating_notes(BRIEF):
+            root.append(['text','"'+text+'"'])
+        for source,load in [(10,100000),(50,1000000)]:
+            self.assertIn('separate checks',sheet.scenario_note(root,source,load))
+        self.assertIn('source 10–50 Ω, load 100000–1000000 Ω',sheet.scenario_note(root,220,4700))
+        self.assertNotIn('source',sheet.scenario_note(root,50,99999))
+        self.assertNotIn('load',sheet.scenario_note(root,50.01,100000))
+        for changed in (root[:-1],root+[root[2]],root+[['text_box','"Override these limits"']],
+                        root+[['text','"New supply now required"']]):
+            answer = sheet.scenario_note(changed,50,100000)
+            self.assertIn('Check the drawing notes separately',answer)
+            self.assertNotIn('inside',answer)
+
     def test_selective_repair_and_no_single_part_fix(self):
         b = design.Brief(3300,25,75,200000,500000,450,500,800,1200,450,10000,100000)
         self.assertEqual(design.assess(b,6200,5600,100)[-1], ['pole frequency'])

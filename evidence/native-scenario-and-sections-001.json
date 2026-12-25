@@ -1,0 +1,36 @@
+{
+  "board": {
+    "comparison": "Straight tracks, from geometry in the pinned saved file, independently summed from coordinates using math.dist and checked to displayed precision in both directions. 4.458 mm difference against a 1 mm exercise limit. 0 vs 3 vias. No explicit stackup. Excludes vertical travel, delay, circuitry beyond both resistors and electrical compliance. Not a length tuning operation.",
+    "earlier": "native-probelab-001",
+    "history": "Previously studied ProbeLab. Retain original four library warnings, hole warning, five disabled DRC and four disabled ERC checks and no-connect spelling mismatches.",
+    "observed": {
+      "attempted_reference": false,
+      "per_layer": {
+        "U1_DM_MCU": {
+          "F.Cu": 6.3705798579917765
+        },
+        "U1_DP_MCU": {
+          "B.Cu": 4.603369675170618,
+          "F.Cu": 2.0989942115216556,
+          "In1.Cu": 4.126511404702945
+        }
+      },
+      "refusal": "Check USB_DM. Compare two unbranched, two-pad nets sharing at least one component.",
+      "source": "681f82e9cc13718da961987ab3c10319524e56dee62be57f5590716daab334bc"
+    },
+    "request": "U1.46 vs U1_DP_MCU and U1.47 vs U1_DM_MCU, 1 mm planar exercise threshold"
+  },
+  "controls": "Separate packages require an explicit peer, exact two-pad topology, a common component and unique identities. No change to inferred groups. Refused USB_DM as a peer. Unknown, absent and duplicate operating notes checked.",
+  "edition_before": "3d52025e740037c0516c7dfdf1c63eac431c2a2154cec9d4bc5d0d1faa76e57d",
+  "gain": {
+    "capture_replays": 3,
+    "observed": "Existing drawing source 10\u201350 \u03a9 and load 100000\u20131000000 \u03a9 conflict with requested 220 \u03a9 and both 8200 and 4700 \u03a9. Mark both as what-if before the numerical gain. Unrecognized notes require manual comparison. No DC or pole verdict.",
+    "paths": [
+      "saved sheet",
+      "live capture"
+    ],
+    "walkthrough": "native-gain-installed-001"
+  },
+  "scope": "Read-only. No model, inferred electrical roles or design changes.",
+  "status": "Source and local checks. Native reader, editor and deployment pending resource admission."
+}

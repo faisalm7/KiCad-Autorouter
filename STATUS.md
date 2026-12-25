@@ -1,5 +1,7 @@
 # Current state
 
+[Operating notes and signal sections](evidence/native-scenario-and-sections-001.json) · source checks passed. The inspected gain example uses external values outside both written limits. Both paths now say so. ProbeLab’s U1 to R2 and R3 sections differ by 4.458 mm in planar length. The application update and independent KiCad geometry check are pending.
+
 [Installed gain review](evidence/native-gain-installed-001.json) · verified the same two loads through the project chooser and open sheet. Native Undo restored the original capture after a stale refusal and recovery. The hypothetical source and loads differ from inherited notes. No requirement or hardware sign-off.
 
 [Loaded gain](evidence/native-passive-gain-001.json) · a saved sheet and a schematic-only ladder now support explicit source, return, load and frequency questions. Controlled worker captures show that changing an unsaved capacitor changes the answer. Offscreen form and native electrical check verified separately. Installed result recorded above.
