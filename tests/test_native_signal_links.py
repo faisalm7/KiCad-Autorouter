@@ -28,6 +28,30 @@ class SignalLinks(unittest.TestCase):
     def read(self, board, saved=None):
         return '\n'.join(links.compare(self.index, sx.parse(board), sx.parse(saved or board), 'BUS'))
 
+    def test_whole_project_checks_unselectable_pins_without_approving_or_repairing(self):
+        def check(raw=None):
+            return links.project_pins(self.index, sx.parse(raw or self.board), sx.parse(self.board))
+        self.assertEqual(check(), ('', []))
+        self.index['unresolved'] = ['U1']
+        self.index['nets']['BUS'].extend([['U1','M1'],['U2','M1']])
+        self.index['nets']['RETURN'] = [['U2','M2']]
+        attention, notes = check()
+        self.assertIn('3 missing pad numbers on 2 footprints',attention)
+        self.assertIn('M1 (BUS), M2 (RETURN)',notes[1])
+        self.assertIn('only',notes[-1])
+        self.assertIn('changed',check(self.board.replace('pad "1"','pad "M1"',1))[0])
+        self.assertIn('unavailable',check(self.board.replace('"U3"','"u2"'))[0])
+
+    def test_project_inventory_distinguishes_board_only_from_bom_and_fit_status(self):
+        self.index['components']['C4'] = {}
+        for attr in ('smd dnp','exclude_from_pos_files exclude_from_bom','board_only'):
+            b=sx.parse(self.board[:-1]+footprint(8,'X','X')[:-1]+f'(attr {attr})))')
+            attention, rows = links.project_pins(self.index, b, b)
+            self.assertIn('without a footprint',attention)
+            self.assertIn('C4',str(rows))
+            self.assertEqual('U8' in str(rows),attr != 'board_only')
+            self.assertNotIn('missing pad',attention)
+
     def test_membership_and_unrelated_changes(self):
         self.assertIn('2 terminals agree', self.read(self.board))
         self.assertIn('2 terminals agree', self.read(self.board.replace('OTHER', 'ELSE'), self.board))

@@ -4,6 +4,8 @@
 
 Select the source pad and choose **Net details**. For a large library project choose **Inspect copper snapshot** first. Track totals include the actual arc sweep. An arc joins only at its endpoints. Where two track ends stop inside a rectangular surface pad, the reader can show the separate sections and excluded distance. Vertical barrel length, fills and delay are outside this measurement. [CM5 carrier and independent plot checks](../evidence/native-carrier-curves-001.json).
 
+The [whole snapshot check](../evidence/native-carrier-pin-audit-001.json) surfaces schematic pin numbers missing on the PCB even if the affected pad cannot be selected. Use Details to identify the reference and pins. Check intentional off-board items, the actual component drawings and the native parity report before changing a footprint.
+
 Check project links before synchronizing. A saved netlist can list the right pins even if symbol owners do not match the project. Copperpath shows this distinction and withholds identity confirmation.
 
 ## Check a pull-up network · compiled and worker checked

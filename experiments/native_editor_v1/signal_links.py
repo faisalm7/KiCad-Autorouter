@@ -279,3 +279,66 @@ def compare(index, tree, baseline, net):
     terminals = '1 terminal agrees' if len(members) == 1 else f'all {len(members)} terminals agree'
     return [f'Snapshot netlist · {terminals} across {count} assigned pad{"s" if count != 1 else ""}.',
             'Compared with KiCad’s saved schematic at opening. Wiring quality and electrical rules are unchecked.']
+
+
+def _pad_inventory(tree):
+    """Reference and literal pad-number census. Multiple lands may share a terminal."""
+    from . import pcb_route_worker as route
+    if not tree or tree[0] != 'kicad_pcb':
+        raise ValueError(UNAVAILABLE)
+    result, seen = {}, set()
+    for fp in sx.children(tree, 'footprint'):
+        reference = route._footprint_reference(fp)
+        if (not reference or len(reference) > 64 or not reference.isprintable()
+                or reference.casefold() in seen):
+            raise ValueError(UNAVAILABLE)
+        seen.add(reference.casefold())
+        pads = frozenset(sx.unquote(p[1]) for p in sx.children(fp, 'pad'))
+        attrs = sx.one(fp, 'attr', [])
+        result[reference] = (single(fp, 'uuid'), pads, 'board_only' in attrs)
+    return result
+
+
+def project_pins(index, tree, baseline):
+    """A missing number may have no PCB object to select. Include the project view on any net.
+
+    Inspect the export for PCB synchronization, not every symbol in XML (which can
+    include parts deliberately excluded from the board). No ownership or parity pass.
+    """
+    try:
+        actual = _pad_inventory(tree)
+        if actual != _pad_inventory(baseline):
+            return 'Pad numbers or footprints changed. Reopen a saved snapshot to compare pins.', []
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        return 'Project pin list unavailable. Check duplicate or missing references in KiCad.', []
+    declared = set(index['components']).union(index['unresolved'])
+    missing = defaultdict(list)
+    for name, terminals in index['nets'].items():
+        for ref, pin in terminals:
+            if ref in actual and pin not in actual[ref][1]:
+                missing[ref].append((pin, name))
+    extra = sorted(ref for ref in actual.keys() - declared if not actual[ref][2])
+    absent = sorted(declared - actual.keys())
+    details, counts = [], []
+    if missing:
+        total = sum(map(len, missing.values()))
+        first = sorted(missing)[0]
+        counts.append(f'{total} missing pad number{"s" if total != 1 else ""} on '
+                      + (first if len(missing) == 1 else f'{len(missing)} footprints'))
+        for ref, rows in sorted(missing.items())[:6]:
+            shown = ', '.join(f'{pin} ({net})' if len(net) <= 40 else pin for pin, net in sorted(rows)[:6])
+            details.append(f'{ref} · schematic pins with no matching pad number · {shown}'
+                           + (f' (+{len(rows)-6} more)' if len(rows) > 6 else ''))
+        if len(missing) > 6:
+            details.append(f'Check {len(missing)-6} more footprints in KiCad.')
+    for refs, label in ((absent, 'schematic references without a footprint'),
+                        (extra, 'PCB references outside the schematic export')):
+        if refs:
+            counts.append(f'{len(refs)} {label}' if len(refs) != 1 else '1 ' + label.replace('references', 'reference'))
+            details.append(label[0].upper() + label[1:] + ' · ' + ', '.join(refs[:8])
+                           + (f' (+{len(refs)-8} more)' if len(refs) > 8 else ''))
+    if not counts:
+        return '', []
+    details.append('Whole snapshot · compared reference text and pad numbers only. Check symbol and footprint '
+                   'drawings and board-only items before updating the PCB. Run KiCad DRC with schematic parity.')
+    return 'Project check · ' + ', '.join(counts) + '.', details

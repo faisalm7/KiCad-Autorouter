@@ -899,7 +899,11 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     def compare_snapshot(baseline):
                         if index is None or baseline is None:
                             return [signal_links.UNAVAILABLE]
-                        return signal_links.compare(index, tree, baseline, decision['parameters']['net'])
+                        selected_rows = signal_links.compare(index, tree, baseline, decision['parameters']['net'])
+                        attention, pin_notes = signal_links.project_pins(index, tree, baseline)
+                        if attention:
+                            highlights.append(attention)
+                        return selected_rows + pin_notes
                 else:
                     compare_snapshot = None
                 highlights = []

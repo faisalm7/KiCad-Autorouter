@@ -1,0 +1,80 @@
+{
+  "case": "Same unchanged CM5 MINIMA as native-carrier-curves-001. Compare the whole snapshot from an unrelated USB selection. Read-only. No project files distributed.",
+  "controlled": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 2.229623499999434
+  },
+  "disabled": [
+    "missing_courtyard",
+    "track_not_centered_on_via",
+    "tuning_profile_track_geometries",
+    "footprint_filters_mismatch",
+    "pth_inside_courtyard",
+    "npth_inside_courtyard",
+    "footprint_type_mismatch"
+  ],
+  "limits": "The local pin comparison uses reference and pad numbers from the PCB-specific netlist. Not a replacement for DRC or identity checks. No GUI, model calls, repair or connectivity approval.",
+  "native_report": "132a52955a2c2c6ea537cf69d8d44ae1d64db18613416aa1e394979e929d2d05",
+  "native_warnings": [
+    {
+      "message": "No pad found for pin M1 (GND) in schematic",
+      "reference": "Footprint J701"
+    },
+    {
+      "message": "No pad found for pin M2 in schematic",
+      "reference": "Footprint J701"
+    },
+    {
+      "message": "No pad found for pin M3 in schematic",
+      "reference": "Footprint J701"
+    },
+    {
+      "message": "No pad found for pin M4 in schematic",
+      "reference": "Footprint J701"
+    },
+    {
+      "message": "Extra footprint",
+      "reference": "Footprint REF**"
+    }
+  ],
+  "opens": 0,
+  "other_rows": {
+    "error": 2,
+    "excluded error": 2,
+    "excluded warning": 3,
+    "warning": 281
+  },
+  "question": "Which of the raw inventory differences require attention under native schematic parity? Keep parts intentionally left off the board out of the warning.",
+  "result": "Four missing J701 pad numbers and REF** outside the export were visible. R601, SW601 and TP701 are deliberately excluded from board and DNP. Schematic-only XML data would have been misleading here.",
+  "source": {
+    "CM5.kicad_sch": "adf319d48ed84d685e3660995650cf30a7998b05930c51655fb759c5945bce4f",
+    "CM5_MINIMA_3.kicad_pcb": "123e209e6245cbcc344c1c70b425dcb44a12cd0a2d05f00a39d3f2e7ff307ffa",
+    "CM5_MINIMA_3.kicad_pro": "aa5b004bb45d70028612f6591b2cd5fa4754095e7542dbbca974753e4399526a",
+    "CM5_MINIMA_3.kicad_sch": "b40a486994138c07a45d20e08e6f42405e4b99a88e82a3d55f23704ca9ddc0e7",
+    "DSI_CSI.kicad_sch": "87c70624b7ef5d5e920cf3fb961bcbdf84d7a9e209fbfbee7240251b7cd26cd6",
+    "Ethernet.kicad_sch": "c9558c21e63bda58d6893943c54ebbe9372d37373449cfab5c546f20db19293c",
+    "HDMI.kicad_sch": "57adc114d891f568263b153a0b72bb0c3c99dcec0d1d40f7d2ca991038561afd",
+    "IO.kicad_sch": "745b39eb73b97ae3d655921ac36fd38a5622b1b62de9eee23f2a2f8720074e0e",
+    "PCIe-M2.kicad_sch": "62c448d1135746caba304569459e0a39ab4851b29b1eeef57859e2315b816ca3",
+    "USB.kicad_sch": "16cacf7bd02b47c8247e5d62c855d8ba76d9e7f97bb58508118f57bfc50d199e"
+  },
+  "stock": "Detached 10.0.8 PCB DRC with zone refill and schematic parity on the PCB, original project settings and eight sheets. Custom library tables excluded. Same library limitations as 105.",
+  "visible_summary": "Project check \u00b7 4 missing pad numbers on J701, 1 PCB reference outside the schematic export. Schematic identity unconfirmed. See the project links in Details. /USB_C.D_P has 4 pads, 22 straight segments, 0 arcs and 2 vias. See findings for all 2 layer and width combinations.",
+  "worker": {
+    "seconds": 0.8007326660008403,
+    "sha": "d63f8b7b0c8f79fe1805cde13259822e658860184f52fafe86c6d667f6a39ea5",
+    "snapshot_only": true,
+    "source_hashes": {
+      "CM5_MINIMA_3.kicad_pcb": "123e209e6245cbcc344c1c70b425dcb44a12cd0a2d05f00a39d3f2e7ff307ffa",
+      "CM5_MINIMA_3.kicad_pro": "aa5b004bb45d70028612f6591b2cd5fa4754095e7542dbbca974753e4399526a",
+      "CM5_MINIMA_3.kicad_sch": "b40a486994138c07a45d20e08e6f42405e4b99a88e82a3d55f23704ca9ddc0e7"
+    }
+  }
+}
