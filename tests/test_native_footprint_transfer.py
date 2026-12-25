@@ -54,6 +54,13 @@ class Transfer(unittest.TestCase):
         def check(raw):
             return schematic._saved_pad_review(raw.encode(), {'R1': part})[0]
         self.assertIn('2 pad assignments match', check(board))
+        transfer._check_output_packages(sexpr.parse(board), {'R1': part})
+        for before, after in [('"/bb"', '"/cc"'), ('(net "SIG")', '(net "GND")'),
+                              ('(pins "2")', '(pins "1")'), ('10k', '1k'),
+                              ('(pintype "passive")', '(pintype "input")'),
+                              ('(net "SIG")', '(net "SIG")(pinfunction "unrelated")')]:
+            with self.subTest(after=after), self.assertRaises(ValueError):
+                transfer._check_output_packages(sexpr.parse(board.replace(before, after)), {'R1': part})
         self.assertEqual(part['path'], '/aa')
         self.assertTrue(transfer.census(sexpr.parse(board), {'R1': part})[0]['associations'])
         self.assertIn('difference', check(board.replace('"/bb"', '"/cc"')))

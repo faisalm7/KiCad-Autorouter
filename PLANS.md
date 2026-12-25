@@ -8,6 +8,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
+For [the four-layer analog filter](evidence/native-multiunit-outputs-001.json), check the original empty-fill hold and the separate 10.0.8 refilled copy in normal Outputs. Require exact U1 and U2 pad guidance, all inherited settings, normal approval and independent file checks. No broadening multi-unit placement or automatic fill.
+
 When checking U2 in the combined native editor, require the [conditional circuit explanation](evidence/native-filter-insight-001.json) for the whole package and unit A only. Check that asking about unit B or the power unit does not repeat that estimate. Keep the four disabled checks visible.
 
 Keep the original IMU session intact while locked. Verify the [saved workspace](evidence/saved-channel-inspection-001.json) separately. Select IC2 on the mixer without enabling movement, inspect the four instances and clear the view on a changed child. Native child-sheet support needs complete capture and freshness before integration.

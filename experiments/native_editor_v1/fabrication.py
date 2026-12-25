@@ -641,6 +641,53 @@ def _assembly_review(bom):
             '\n'.join(lines))
 
 
+def _centered_holes(captured):
+    """Advisory only. Match full-span drill and surface-pad centres at board resolution."""
+    board = flat._tree(captured, 'board', 'kicad_pcb')
+    vias = sexpr.children(board, 'via')
+    if not vias:
+        return []
+    reader = fabrication_readback
+    copper, _ = reader._layers(board)
+    pads, _ = reader._source_pad_flashes(board, copper, reader._net_names(board))
+    bores = {}
+    for via in vias:
+        center, _, drill = pcb_multi_route._through_via(via)
+        if center in bores:
+            raise ValueError('Multiple drills share a via location.')
+        bores[center] = drill
+    findings = []
+    for layer in ('F.Cu', 'B.Cu'):
+        for (identity, net, center, role, _), count in pads[layer].items():
+            if role != 'SMDPad,CuDef' or center not in bores:
+                continue
+            ref, number, _ = identity
+            if count != 1 or max(len(ref), len(number)) > 48:
+                raise ValueError('Ambiguous surface pad identity.')
+            findings.append(dict(reference=ref, pin=number, layer=layer, center_nm=list(center),
+                                 drill_nm=bores[center]))
+    return sorted(findings, key=lambda item: (item['reference'], item['pin'], item['layer']))
+
+
+def _via_note(captured):
+    try:
+        rows = _centered_holes(captured)
+    except (ValueError, TypeError, AttributeError, KeyError, IndexError, ArithmeticError):
+        return '', 'Via-in-pad check unavailable. Inspect drill positions and assembly requirements in KiCad.', None
+    if not rows:
+        return '', '', []
+    text = ['Assembly review · through-via drills centered on surface pads']
+    for row in rows[:16]:
+        text.append(f"{row['reference']} pad {row['pin']} · {row['layer']} · "
+                    f"{Decimal(row['drill_nm']) / 1000000} mm drill")
+    if len(rows) > 16:
+        text.append(f'{len(rows) - 16} more pad locations. Inspect the drill map.')
+    text.append('Open holes can draw solder away from pads. Confirm the via fill and cap process with the '
+                'manufacturer or move the vias before ordering. This checks exact centers only, '
+                'not partial overlaps or actual hole treatment.')
+    return '\nReview via-in-pad assembly requirements before ordering.', '\n'.join(text), rows
+
+
 def review(job, support, board_name, captured, raw, request, cli, current):
     context = request['context']
     if (request['request'] != native_action.FABRICATION_REVIEW_COMMAND or
@@ -679,6 +726,9 @@ def review(job, support, board_name, captured, raw, request, cli, current):
         if any(result[key] != value for key, value in pcb._normalized(drc, board_name).items()):
             raise ValueError('The design-rule findings differ from the stock report. Review the current PCB again.')
         observations.append('PCB design rules and schematic parity\n' + pcb._details(result))
+        via_summary, via_detail, centered = _via_note(captured)
+        if via_detail:
+            observations.append(via_detail)
         if result['unconnected_items']:
             # Preserve the exact decimal positions written by KiCad when comparing to integer board coordinates.
             rows = json.loads(drc, parse_float=Decimal)['unconnected_items']
@@ -694,7 +744,7 @@ def review(job, support, board_name, captured, raw, request, cli, current):
         power_digest = native.get('shipped_libraries_sha256', {}).get('symbols/power.kicad_sym')
         evidence = {} if not footprint_files and power_digest == schematic_indicator.POWER_LIBRARY_SHA256 else None
         parts = footprint_transfer.read_parts(job / 'schematic', support, board_name, cli, lambda: bool(check()),
-                                              source_erc=erc, evidence_pins=evidence,
+                                              source_erc=erc, evidence_pins=evidence, output_board=captured,
                                               fabrication_footprints=(captured, footprint_files, original_project) if footprint_files else None)
         counts, finding = schematic.describe_erc(erc)
         observations.append('Schematic electrical rules\n' + finding['details'])
@@ -736,6 +786,8 @@ def review(job, support, board_name, captured, raw, request, cli, current):
         diagnostics = dict(outputs=inventory, board_sha256=pcb._digest(captured), saved_sha256=context['saved_sha256'],
                            tools=native['tool_sha256'], drc_sha256=pcb._digest(drc), erc_sha256=pcb._digest(erc_bytes),
                            output_sha256={k: pcb._digest(v) for k, v in plotted.items()})
+        if centered:
+            diagnostics['via_centers_on_surface_pads'] = centered
         if 'project_footprints' in native:
             diagnostics['project_footprints'] = native['project_footprints']
         if 'project_symbols' in native:
@@ -763,6 +815,7 @@ def review(job, support, board_name, captured, raw, request, cli, current):
         if assembly_detail:
             summary += assembly_summary
             details.insert(2, assembly_detail)
+        summary += via_summary
         if 'project_footprints' in native:
             details.append('The saved project footprint table and its referenced files were checked. '
                            'Project footprints: ' + ', '.join(native['project_footprints']['assignments']) + '.')

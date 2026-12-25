@@ -1,5 +1,7 @@
 # Current state
 
+**Four-layer output review.** [Real KiCad dry run](evidence/native-multiunit-outputs-001.json) retained both original holds. The new reader binds all three amplifier units to one package for Outputs only. A separate refilled snapshot matched the drawings and all 19 review files. Four drills centered on surface pads need manufacturer review. Five PCB checks and four ERC checks remain disabled by the project.
+
 **Schematic circuit insight.** [Replaying the licensed analog filter](evidence/native-filter-insight-001.json) through the corrected worker identified U2A and distinguished the ideal natural frequency (1,061 Hz) from the half-power frequency (683 Hz). A separate nodal calculation agreed. The installed pane, nonideal behavior and hardware are unverified.
 
 **Repeated channels in the saved workspace.** [Mixer check](evidence/saved-channel-inspection-001.json) matched 280 terminals to the earlier KiCad netlist. A read-only component picker keeps inspection available above the placement size limit. Source and simulated widget checks passed. Interactive and native hierarchical support remain open. The second example retained its copper-layer refusal.

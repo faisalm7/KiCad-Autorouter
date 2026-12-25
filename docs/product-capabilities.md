@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Multi-unit packages in Outputs · source tested with stock KiCad
+
+On a flat schematic, a package split across amplifier and supply units can now be checked as a single physical device. Outputs checks the unit and pin map against the board before delivery. A saved fill that differs from the copper artwork still holds the output. Review **Fill All Zones** on a working copy before choosing **Check current PCB** again.
+
+[Four-layer example](../evidence/native-multiunit-outputs-001.json) shows why assembly review matters even with no active DRC findings. Four ordinary through-via drills are centered on surface pads. Confirm acceptable hole treatment before ordering. This check does not detect every overlap. Native movement and transfer of these packages are unqualified.
+
 ## Recognizing an active low-pass section · source verified
 
 Ask “What connects to U2?” on the [analog filter](../evidence/native-filter-insight-001.json). In Details, look for the two series resistors, feedback capacitor, shunt capacitor and output connection to the inverting input. This one topology can support an **ideal** estimate. Its natural frequency is about 1,061 Hz but the gain is already down 3 dB at about 683 Hz. Check the drive, reference, loading, supplies, amplifier behavior and tolerances before relying on this result. Other topologies retain the ordinary connection list. No automatic changes.

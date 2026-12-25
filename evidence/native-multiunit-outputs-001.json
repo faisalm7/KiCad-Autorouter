@@ -1,0 +1,57 @@
+{
+  "attribution": "Myrto-Angeliki/analog-filter 6a34b221758fe32f33eca20d735e88028346753a, MIT. Previously exposed board.",
+  "caveats": "Read-only flat stock symbol packages only. No live edit, automatic refill, user timing, orderability, operating qualification or hidden findings waiver. No model calls. Local runner times exclude development and separate readback.",
+  "checked": {
+    "erc_disabled": 4,
+    "erc_findings": 0,
+    "external_pad_flashes": 63,
+    "internal_pad_positions": 50,
+    "open": 0,
+    "parity": 0,
+    "pcb_disabled": 5,
+    "pcb_violations": 0,
+    "plated_drills": 29
+  },
+  "controls": "python -B -m unittest tests.test_native_fabrication_readback tests.test_native_footprint_transfer tests.test_native_schematic_worker",
+  "original_sha256": {
+    "analog_filter_module.kicad_pcb": "8867dc5ff9d80ba3789f40832454a6cb6085c4dcb0856e97008bfc43eeb03f34",
+    "analog_filter_module.kicad_pro": "13281fa714b165cec0239ba5891cab8984a0f026fdc067ac8fe209de44cea2dc",
+    "analog_filter_module.kicad_sch": "5afb13ba0dae7856b5a79cde0c7251a36a1d111cf9b1e568393c2fb6a1b0252d"
+  },
+  "outcomes": [
+    {
+      "result": "Refused. Unit style unsupported. No files delivered.",
+      "seconds": 4.04
+    },
+    {
+      "result": "Revised mapping passed. Captured board had no saved fill polygons. Plot contained additional F.Cu region. No files delivered.",
+      "seconds": 8.04
+    },
+    {
+      "result": "Negative control. Earlier filled variant differed from the current Gerber contour. No substitution."
+    },
+    {
+      "result": "Stock KiCad refill on a private copy. Only fill state and two polygons changed. Remaining nodes identical in order. Matched retained 10.0.8 artwork, BOM and drills.",
+      "seconds": 2.790123124999809,
+      "snapshot_sha256": "7995c7ec68f5f2e6297292634aa7ca9f3c1a6d55ff2ee0bdce4fa70237052303"
+    },
+    {
+      "independent": {
+        "bom": 14,
+        "drill_rounding_um_max": 0.5,
+        "via_in_pad": 4
+      },
+      "layers": 11,
+      "package": "15b9730b8e568bf735a94fa8286f565d34508d577949f31d328d2cfe9fe9dc16",
+      "result": "Fresh Outputs review on the distinct refilled copy. 19 staged members. Operator approval and manufacture remain separate.",
+      "seconds": 7.99,
+      "segments": 43,
+      "source_unchanged": true,
+      "via_lands": 16
+    }
+  ],
+  "preserved": true,
+  "question": "Can a saved four-layer design with three units per amplifier package pass the original checks and disclose drill centers on SMD pads?",
+  "scope": "Current source using the installed Python and stock KiCad 10.0.8 sandboxed validator. Development dry run. No on-screen check or manufacturing authorization.",
+  "via_centers": "Four 0.3 mm drill centers on U1.1, U1.3, U2.2 and U2.5. Positions independently compared with X2 flashes and Excellon within 0.5 \u00b5m per coordinate. Check fill/cap with manufacturer before ordering. No offset overlap assessment."
+}

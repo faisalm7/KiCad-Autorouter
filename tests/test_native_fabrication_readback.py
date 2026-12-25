@@ -623,6 +623,19 @@ class ElectricalRuleRefusals(unittest.TestCase):
 
 
 class ManufacturingReadback(unittest.TestCase):
+    def test_exact_via_drill_centres_on_surface_pads_only(self):
+        def report(point, raw=BOARD):
+            return fabrication._via_note(raw.replace('(via (at 15 16)', '(via (at ' + point + ')').encode())
+        self.assertEqual(report('2.000001 2'), ('', '', []))
+        self.assertEqual(report('12 19'), ('', '', []))  # A plated pin, not an SMD land.
+        summary, details, rows = report('2 2')
+        self.assertIn('via-in-pad', summary)
+        self.assertIn('R1 pad 1 · F.Cu · 0.4 mm drill', details)
+        self.assertEqual(rows[0]['center_nm'], [2000000, 2000000])
+        self.assertIn('MH1 pad 1 · B.Cu', report('5 3')[1])
+        self.assertIn('R1 pad 1', report('1 1', BOARD.replace('(at 1 2) (attr', '(at 1 2 90) (attr'))[1])
+        self.assertIsNone(report('2 2', BOARD.replace('(via (at', '(via micro (at'))[2])
+
     def test_project_footprint_comparison_must_run_and_match(self):
         report = dict(violations=[dict(type='silk_overlap', items=[])], ignored_checks=[])
         fabrication.check_project_footprint_findings(report)

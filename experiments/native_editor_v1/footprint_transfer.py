@@ -136,12 +136,44 @@ def observations(netlist, staged_sheet, parts, instances, *, project_symbol_tabl
     return result
 
 
+def _output_packages(raw, sheet):
+    """Only Outputs may use the flat multi-unit reader. No transfer or placement."""
+    from . import schematic_indicator as indicator
+    tree = fields._tree(raw, 'saved schematic', 'kicad_sch')
+    if not any(single(item, 'unit') in ('2', '3') for item in sx.children(tree, 'symbol')):
+        return None
+    closure = indicator.hierarchy._closure({sheet.name: raw}, sheet.name, read_only_current_flat=True)
+    items, libraries, _ = indicator.members(closure[0][sheet.name], inspect_junctions=True, electrical_read=True)
+    parts, power = indicator._flat_inspection_parts(closure, items, libraries, sheet, electrical_read=True)
+    return closure[1], parts, power
+
+
+def _check_output_packages(board, parts):
+    """Require all sheet units and their PCB identities, including every pin label."""
+    from . import schematic_check_worker as sch
+    linked = sch._inspection_links(board, parts)
+    differences, footprints = census(board, linked)
+    if any(differences[k] for k in CATEGORIES):
+        raise ValueError('The PCB and schematic package links, values, fields or pins differ. '
+                         'Review Update PCB from Schematic in KiCad before creating files.')
+    for ref, fp in footprints.items():
+        for pad in sx.children(fp, 'pad'):
+            pin = sx.unquote(pad[1])
+            if single(pad, 'pinfunction') != parts[ref]['pads'][pin]['function']:
+                raise ValueError(f'Check the pin label for {ref} pad {pin} before creating files.')
+
+
 def read_parts(folder, project_files, board_name, cli, current, *, source_erc=None, fabrication_footprints=None,
-               evidence_pins=None):
+               evidence_pins=None, output_board=None):
     from experiments.native_editor_v1 import schematic_check_worker as sch, schematic_indicator as indicator
     sheet = Path(board_name).with_suffix('.kicad_sch')
     raw = project_files[sheet.name]
-    instances, parts, power = sheet_parts(raw, sheet)
+    package_read = None
+    if output_board is not None and fabrication_footprints is None:
+        if source_erc is None:
+            raise ValueError('Outputs requires a current electrical check.')
+        package_read = _output_packages(raw, sheet)
+    instances, parts, power = package_read or sheet_parts(raw, sheet)
     tools = sch.signed_tools(cli)
     library_pins = indicator._inspection_power_pins(cli, power)
     if evidence_pins is not None:
@@ -159,12 +191,15 @@ def read_parts(folder, project_files, board_name, cli, current, *, source_erc=No
 
     def read(path, report, read_erc=None):
         table = fabrication_footprints[1].get('sym-lib-table') if fabrication_footprints else None
-        result = observations(report, path, parts, instances, project_symbol_table=table)
+        result = observations(report, path, parts, instances, project_symbol_table=table,
+                              electrical_read=package_read is not None)
         if read_erc is not None:
             root_id = single(sx.parse(raw.decode()), 'uuid')
             erc = sch.field.read_erc(path, read_erc(), '/' + root_id)
             sch._complete_erc(erc)
             source_erc.update(erc)
+        if package_read is not None:
+            _check_output_packages(fields._tree(output_board, 'output board', 'kicad_pcb'), result)
         return result
 
     result = sch._native(folder, project_files, raw, None, check, cli=cli, installed_profile=True,
