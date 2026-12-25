@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from itertools import combinations, product
+from math import isqrt
 
 from autorouter import sexpr, thermal_geometry as geometry
 from experiments.native_editor_v1 import pcb_label_action as pcb, pcb_route_worker as route
@@ -469,6 +470,55 @@ def _distance_ok(placed, distances):
                if a[0] in placed and b[0] in placed)
 
 
+def _distance_label(a, b, maximum):
+    return f'{".".join(a)} to {".".join(b)} ≤ {route._mm(isqrt(maximum))} mm'
+
+
+def _distance_failure(a, b, maximum, squared):
+    # Report a lower bound that is provably above the limit, even for a
+    # sub-nanometre overrun. Never round a failing pair down to a passing one.
+    floor = isqrt(squared)
+    comparison = 'at least' if floor*floor == squared else 'more than'
+    return f'{_distance_label(a, b, maximum)} requested, {comparison} {route._mm(floor)} mm apart'
+
+
+def _limit_options(ref, options, baseline, distances):
+    """Filter static-to-moving and intra-part pairs before joint search.
+
+    Only measure poses that fit the original envelope and protected geometry.
+    A minimum here is over the sampled poses, never a proof about all placements.
+    """
+    known = set(baseline) | {ref}
+    relevant = [(a, b, maximum) for a, b, maximum in distances
+                if ref in (a[0], b[0]) and a[0] in known and b[0] in known]
+    if not relevant or not options:
+        return options
+    valid = []
+    nearest = [None] * len(relevant)
+    for choice in options:
+        placed = {**baseline, ref: choice}
+        fits = True
+        for i, (a, b, maximum) in enumerate(relevant):
+            squared = _measure(placed, a, b)
+            if nearest[i] is None or squared < nearest[i]:
+                nearest[i] = squared
+            if squared > maximum:
+                fits = False
+        if fits:
+            valid.append(choice)
+    if valid:
+        return valid
+    conflicts = [_distance_failure(a, b, maximum, best)
+                 for (a, b, maximum), best in zip(relevant, nearest, strict=True) if best > maximum]
+    if conflicts:
+        raise ValueError(f'No sampled {ref} position meets this pad-distance limit. {conflicts[0]}.'
+                         + '\nClosest eligible positions, measured between pad centres:\n'
+                         + '\n'.join(conflicts) + '\nCheck the chosen pads, region and orientations.')
+    raise ValueError(f'No sampled {ref} position meets all pad-distance limits together.'
+                     + '\nEach limit fits separately. Review the region and orientations for these pairs:\n'
+                     + '\n'.join(_distance_label(*row) for row in relevant))
+
+
 def _anchor(ref, shape, anchor):
     pad, target, rotation = anchor['pad'], anchor['at_nm'], anchor['rotation_deg']
     _require(pad in shape.pads, f'{ref} has no pad {pad} for the requested anchor.')
@@ -677,8 +727,11 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
         if ref in fixed or other in fixed:
             if not _separated(baseline[ref].box, baseline[other].box, gap):
                 failures.append(f'{ref} and {other} lack the required envelope clearance')
-    if not _distance_ok(baseline, distances):
-        failures.append('a maximum pad distance is exceeded at the fixed poses')
+    for a, b, maximum in distances:
+        if a[0] in baseline and b[0] in baseline:
+            actual = _measure(baseline, a, b)
+            if actual > maximum:
+                failures.append('fixed pad-distance limit: ' + _distance_failure(a, b, maximum, actual))
     if failures:
         raise ValueError('The requested fixed placement cannot fit. ' + '. '.join(failures) + '.')
 
@@ -690,11 +743,11 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
         for choice in _proposals(shapes[ref], mechanics['movable'][ref], region, outline, gap):
             if (all(_separated(choice.box, item.box, gap) for item in baseline.values())
                     and all(_separated(choice.box, box, gap) for box in keepouts)
-                    and all(track.clears(choice.box, gap) for track in copper)
-                    and _distance_ok({**baseline, ref: choice}, distances)):
+                    and all(track.clears(choice.box, gap) for track in copper)):
                 valid.append(choice)
-        _require(valid, f'No sampled {ref} pose fits the movement region, pad-distance, keepout and protected clearance constraints.')
-        options.append(valid)
+        _require(valid, f'No sampled {ref} pose fits the region, keepouts and protected clearances. '
+                 'Check the footprint size, region and allowed orientations.')
+        options.append(_limit_options(ref, valid, baseline, distances))
 
     # Only nets touching a movable pad can contribute a varying cost. Keep the
     # same fixed-net contribution in the reported full HPWL for every alternative.
@@ -704,7 +757,10 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
             (active_nets if any(ref in moving for ref, _ in members) else fixed_nets).append(members)
     constant = _hpwl(baseline, fixed_nets)
     best = _joint_choices(moving, options, baseline, distances, gap, active_nets, limit)
-    _require(best, 'No joint placement on the sampled grid meets every clearance and pad distance.')
+    if not best:
+        detail = ('\nReview the movement region, orientations and these pad-centre limits:\n'
+                  + '\n'.join(_distance_label(*row) for row in distances)) if distances else ''
+        raise ValueError('No joint placement on the sampled grid meets every clearance and pad distance.' + detail)
     result = []
     for (score, _), placed in best:
         rows = {ref: placed[ref] for ref in sorted(footprints)}

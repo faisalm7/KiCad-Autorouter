@@ -1,5 +1,7 @@
 # Current state
 
+**Auto-place distances in development.** The form source supports multiple limits. The solver matched an independent five-package grid and the proposed readback caught a failing fourth pair on the unchanged IMU. [Controls and remaining editor checks](evidence/native-placement-limits-001.json). The installed edition still has a single distance row.
+
 **Reading a schematic before synchronizing.** With the unchanged IMU reports the [new review](evidence/native-net-impact-001.json) finds that J1.1 on the saved PCB shares +5V with C1.1, R2.1 and U2.1. No other physical pin shares +5VL with J1.1 on the sheet. This is an assignment difference. External wiring, intended rail and actual continuity remain unresolved. No edits. The comparison passed offline and awaits installed checks.
 
 **New circuit synthesis exercise.** The [loaded divider](evidence/native-filtered-divider-001.json) selects two resistor values and effective capacitance, builds a new five-symbol schematic proposal and places the three passives between fixed headers. The three layouts tied on estimated wire span. The first yielded a shorter geometric path. KiCad readback, ERC, physical PCB checks and installed approval remain open. This does not change the installed editor or authorize any edit.

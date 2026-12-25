@@ -8,10 +8,12 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 #include <nlohmann/json.hpp>
 #include <wx/button.h>
 #include <wx/checkbox.h>
+#include <wx/panel.h>
 #include <wx/choice.h>
 #include <wx/dialog.h>
 #include <wx/display.h>
@@ -27,6 +29,7 @@ namespace PLACEMENT_FORM
 {
 using json = nlohmann::json;
 using NM = std::int64_t;
+constexpr size_t MAX_DISTANCES = 16;
 constexpr NM COORD_LIMIT = 2'000'000'000;
 
 inline std::optional<NM> Nanometres( wxString input, NM limit = COORD_LIMIT )
@@ -185,7 +188,7 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
         Require( previous.is_object() && previous.size() == 6 && previous.at( "fixed" ).is_object()
                  && previous.at( "movable" ).is_object()
                  && previous.at( "fixed" ).size() + previous.at( "movable" ).size() == pinsByReference.size()
-                 && previous.at( "distances" ).is_array() && previous.at( "distances" ).size() <= 1 );
+                 && previous.at( "distances" ).is_array() && previous.at( "distances" ).size() <= MAX_DISTANCES );
 
     wxDialog dialog( &owner, wxID_ANY, wxS( "Footprint placement" ), wxDefaultPosition, wxDefaultSize,
                      wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER );
@@ -323,39 +326,93 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
     }
     content->Add( grid, 0, wxALL, pad );
 
-    auto* distance = new wxBoxSizer( wxHORIZONTAL );
-    auto* restrictDistance = new wxCheckBox( page, wxID_ANY, wxS( "Limit pad distance" ) );
-    restrictDistance->SetName( wxS( "Limit pad distance" ) );
-    auto* first = choice( wxS( "First distance pad" ) );
-    auto* second = choice( wxS( "Second distance pad" ) );
-    auto* maximum = field( wxS( "Maximum pad distance (mm)" ) );
-    for( auto* picker : { first, second } )
+    // Only create editors for requested limits. The visible rows are the
+    // complete list submitted for review, including on a restored proposal.
+    struct PAIR_ROW
     {
-        picker->Append( terminalNames );
-        picker->SetSelection( wxNOT_FOUND );
-    }
-    if( restore && !previous.at( "distances" ).empty() )
-    {
-        const auto& item = previous.at( "distances" ).at( 0 );
-        Require( item.is_object() && item.size() == 3 );
-        auto a = std::find( terminals.begin(), terminals.end(), item.at( "a" ) );
-        auto b = std::find( terminals.begin(), terminals.end(), item.at( "b" ) );
-        Require( a != terminals.end() && b != terminals.end() && a != b );
-        first->SetSelection( static_cast<int>( a - terminals.begin() ) );
-        second->SetSelection( static_cast<int>( b - terminals.begin() ) );
-        maximum->SetValue( Millimetres( Stored( item.at( "max_nm" ) ) ) );
-        restrictDistance->SetValue( true );
-    }
-    auto distanceState = [&]{
-        for( wxWindow* input : std::array<wxWindow*,3>{ first, second, maximum } )
-            input->Enable( restrictDistance->GetValue() );
+        wxPanel* panel;
+        wxChoice* first;
+        wxChoice* second;
+        wxTextCtrl* maximum;
     };
-    restrictDistance->Bind( wxEVT_CHECKBOX, [&]( wxCommandEvent& ){ distanceState(); } );
-    distanceState();
-    for( wxWindow* control : std::array<wxWindow*,7>{ restrictDistance, first, label( wxS( "to" ) ), second,
-                                                       label( wxS( "≤" ) ), maximum, label( wxS( "mm" ) ) } )
-        distance->Add( control, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, pad / 2 );
-    content->Add( distance, 0, wxALL, pad );
+    std::vector<PAIR_ROW> pairs;
+    auto* distanceHeader = new wxBoxSizer( wxHORIZONTAL );
+    auto* addPair = new wxButton( page, wxID_ANY, wxS( "Add pad distance limit" ) );
+    addPair->SetName( wxS( "Add pad distance limit" ) );
+    distanceHeader->Add( addPair, 0, wxRIGHT, pad );
+    distanceHeader->Add( label( wxS( "Centre to centre in mm. All limits must hold." ) ), 0, wxALIGN_CENTER_VERTICAL );
+    content->Add( distanceHeader, 0, wxLEFT | wxRIGHT | wxBOTTOM, pad );
+    auto* distances = new wxBoxSizer( wxVERTICAL );
+    content->Add( distances, 0, wxEXPAND | wxLEFT | wxRIGHT, pad );
+    auto addLimit = [&]( const json& saved ){
+        Require( pairs.size() < MAX_DISTANCES );
+        auto* panel = new wxPanel( page );
+        auto* line = new wxBoxSizer( wxHORIZONTAL );
+        auto* first = new wxChoice( panel, wxID_ANY );
+        auto* second = new wxChoice( panel, wxID_ANY );
+        auto* maximum = new wxTextCtrl( panel, wxID_ANY, wxEmptyString, wxDefaultPosition,
+                                        dialog.FromDIP( wxSize( 88, -1 ) ) );
+        auto* remove = new wxButton( panel, wxID_ANY, wxS( "Remove" ), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
+        first->SetName( wxS( "First distance pad" ) );
+        second->SetName( wxS( "Second distance pad" ) );
+        maximum->SetName( wxS( "Maximum pad distance (mm)" ) );
+        maximum->SetMaxLength( 24 );
+        remove->SetName( wxS( "Remove pad distance limit" ) );
+        for( auto* picker : { first, second } )
+        {
+            picker->Append( terminalNames );
+            picker->SetSelection( wxNOT_FOUND );
+            picker->SetMinSize( dialog.FromDIP( wxSize( 108, -1 ) ) );
+        }
+        if( !saved.is_null() )
+        {
+            Require( saved.is_object() && saved.size() == 3 );
+            auto a = std::find( terminals.begin(), terminals.end(), saved.at( "a" ) );
+            auto b = std::find( terminals.begin(), terminals.end(), saved.at( "b" ) );
+            Require( a != terminals.end() && b != terminals.end() && a != b );
+            const NM limit = Stored( saved.at( "max_nm" ) );
+            Require( limit >= 0 );
+            first->SetSelection( static_cast<int>( a - terminals.begin() ) );
+            second->SetSelection( static_cast<int>( b - terminals.begin() ) );
+            maximum->ChangeValue( Millimetres( limit ) );
+        }
+        auto caption = [&]( const wxString& text ){ return new wxStaticText( panel, wxID_ANY, text ); };
+        for( wxWindow* control : std::array<wxWindow*,7>{ first, caption( wxS( "to" ) ), second,
+                caption( wxS( "≤" ) ), maximum, caption( wxS( "mm" ) ), remove } )
+            line->Add( control, ( control == first || control == second ) ? 1 : 0,
+                       wxALIGN_CENTER_VERTICAL | wxRIGHT, pad / 2 );
+        panel->SetSizer( line );
+        distances->Add( panel, 0, wxEXPAND | wxBOTTOM, pad );
+        pairs.push_back( { panel, first, second, maximum } );
+        addPair->Enable( pairs.size() < MAX_DISTANCES );
+        remove->Bind( wxEVT_BUTTON, [&, panel]( wxCommandEvent& ){
+            auto row = std::find_if( pairs.begin(), pairs.end(), [panel]( const PAIR_ROW& r ){ return r.panel == panel; } );
+            if( row == pairs.end() ) return;
+            pairs.erase( row );
+            distances->Detach( panel );
+            panel->Hide();
+            panel->Destroy();
+            addPair->Enable();
+            page->FitInside();
+            page->Layout();
+            addPair->SetFocus();
+        } );
+    };
+    if( restore )
+        for( const auto& saved : previous.at( "distances" ) )
+        {
+            Require( saved.is_object() );
+            addLimit( saved );
+        }
+    addPair->Bind( wxEVT_BUTTON, [&]( wxCommandEvent& ){
+        if( pairs.size() >= MAX_DISTANCES ) return;
+        addLimit( nullptr );
+        page->FitInside();
+        page->Layout();
+        const int overflow = page->GetVirtualSize().y - page->GetClientSize().y;
+        if( overflow > 0 ) page->Scroll( -1, ( overflow + pad - 1 ) / pad );
+        pairs.back().first->SetFocus();
+    } );
     page->SetSizer( content );
     const auto natural = content->CalcMin();
     const auto screen = wxDisplay( &owner ).GetClientArea();
@@ -433,15 +490,19 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
                     moving[row.ref] = angle == 2 ? json::array( { 0, 90 } ) : json::array( { angle == 0 ? 0 : 90 } );
                 }
             }
-            if( restrictDistance->GetValue() )
+            std::set<std::pair<int, int>> seenPairs;
+            for( const auto& row : pairs )
             {
-                int a = first->GetSelection(), b = second->GetSelection();
+                const int a = row.first->GetSelection(), b = row.second->GetSelection();
                 if( a == wxNOT_FOUND || b == wxNOT_FOUND || a == b )
-                    throw FIELD_ERROR{ a == wxNOT_FOUND ? first : second, wxS( "Select two distinct numbered pads." ) };
-                const NM max = Read( maximum );
-                if( max < 0 )
-                    throw FIELD_ERROR{ maximum, wxS( "Enter a nonnegative maximum pad distance." ) };
-                limits.push_back( { { "a", terminals.at( a ) }, { "b", terminals.at( b ) }, { "max_nm", max } } );
+                    throw FIELD_ERROR{ a == wxNOT_FOUND ? row.first : row.second,
+                                       wxS( "Select two distinct numbered pads or remove this limit." ) };
+                if( !seenPairs.emplace( std::min( a, b ), std::max( a, b ) ).second )
+                    throw FIELD_ERROR{ row.second, wxS( "This pair already has a limit. Keep one limit for the pair." ) };
+                const NM maximum = Read( row.maximum );
+                if( maximum < 0 )
+                    throw FIELD_ERROR{ row.maximum, wxS( "Enter a nonnegative maximum pad distance." ) };
+                limits.push_back( { { "a", terminals.at( a ) }, { "b", terminals.at( b ) }, { "max_nm", maximum } } );
             }
             result = json{ { "outline_nm", boardBox }, { "region_nm", area }, { "clearance_nm", gap },
                            { "fixed", fixed }, { "movable", moving }, { "distances", limits } };

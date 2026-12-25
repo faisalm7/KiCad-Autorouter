@@ -481,6 +481,32 @@ def stock_instances(folder, cli, parts, poses, libraries, current):
     return objects
 
 
+def _measured_limits(constraints, planned, pads):
+    """Report requested limits only after measuring the stock footprint instances."""
+    from . import pcb_route_worker as route
+    if len(planned) != len(constraints):
+        raise ValueError('The placement result does not include every requested pad distance.')
+    lines = []
+    for constraint, expected in zip(constraints, planned, strict=True):
+        a, b = constraint['a'], constraint['b']
+        try:
+            x, y = pads[a[0]][a[1]]
+            u, v = pads[b[0]][b[1]]
+        except KeyError as error:
+            raise ValueError('A pad needed for a distance limit is missing in the proposed PCB.') from error
+        squared = (x-u)**2 + (y-v)**2
+        limit = constraint['max_nm']
+        if squared != expected or squared > limit**2:
+            raise ValueError(f"Review {'.'.join(a)} and {'.'.join(b)}. The measured pad distance differs from the plan or exceeds the limit.")
+        distance = squared**0.5 / 1_000_000
+        # Keep tiny distances nonzero and never round the display above an exact limit.
+        rounded = f'{distance:.3f}'
+        if (squared and rounded == '0.000') or sx.coordinate_units(rounded, 1_000_000) > limit:
+            rounded = f'{distance:.6f}'
+        lines.append(f"{'.'.join(a)} to {'.'.join(b)} · {rounded} mm apart (limit {route._mm(limit)} mm)")
+    return lines
+
+
 def prepare(job, files, name, captured, request, cli, current):
     from experiments.native_editor_v1 import footprint_placement, pcb_route_worker as route
     from experiments.native_editor_v1 import schematic_check_worker as schematic
@@ -498,6 +524,7 @@ def prepare(job, files, name, captured, request, cli, current):
                associations=[{k:v for k,v in a.items() if k!='before'} for a in rows['associations']],
                placements=[],outline=None,nets=[])
     placement=None
+    measurements=[]
     choices=[]
     pick=0
     library_pins={}
@@ -522,6 +549,7 @@ def prepare(job, files, name, captured, request, cli, current):
             raise ValueError('The requested placement alternative is unavailable. Review the first layout.')
         placement=choices[pick]
         footprints=stock_instances(job/'footprints',cli,parts,placement['poses'],libraries,current)
+        pad_positions = {}
         for ref,fp in sorted(footprints.items()):
             pose=placement['poses'][ref]
             point=sx.one(fp,'at')
@@ -530,9 +558,11 @@ def prepare(job, files, name, captured, request, cli, current):
             actual={sx.unquote(p[1]):list(route._pad_position(fp,p)) for p in sx.children(fp,'pad')}
             if actual!=placement['pads_nm'][ref]:
                 raise ValueError(f'The stock pad locations for {ref} differ from the placement calculation.')
+            pad_positions[ref] = actual
             after.append(fp)
             delta['additions'].append(dict(reference=ref,uuid=single(fp,'uuid'),library=parts[ref]['library'],
                                           path=parts[ref]['path'],at_iu=pose['at_nm'],angle_deg=pose['rotation_deg']))
+        measurements = _measured_limits(mechanics['distances'], placement['distances_squared_nm2'], pad_positions)
         corners=mechanics['outline_nm']
         mm=lambda n: route._mm(n)
         after.append(['gr_rect',['start',mm(corners[0]),mm(corners[1])],['end',mm(corners[2]),mm(corners[3])],
@@ -569,6 +599,8 @@ def prepare(job, files, name, captured, request, cli, current):
     else:
         refs = ', '.join(a['reference'] for a in delta['associations'])
         title = f'Proposed symbol-link repair for {refs}. All copper and component positions stay in place.'
+    if measurements:
+        title += f' {len(measurements)} pad distance limit{"s" if len(measurements) != 1 else ""} met.'
     report = validation.review_findings(native)
     opens, warnings = report['opens'], report['warnings']
     title += f' {opens} connection{"s" if opens != 1 else ""} to route.' if opens else ' KiCad reports no open connections.'
@@ -595,10 +627,8 @@ def prepare(job, files, name, captured, request, cli, current):
             else:
                 details += f'\n{ref} proposed origin {point(pose["at_nm"])}'
             details += f' · {pose["rotation_deg"]}° front'
-        for constraint, squared in zip(mechanics['distances'], placement['distances_squared_nm2'], strict=True):
-            a, b = ('.'.join(constraint[key]) for key in ('a', 'b'))
-            measured_mm = squared ** 0.5 / 1_000_000
-            details += f'\n{a} to {b} · {measured_mm:.3f} mm apart (limit {mm(constraint["max_nm"])} mm)'
+        if measurements:
+            details += '\nPad centres · straight-line distance, not routed length\n' + '\n'.join(measurements)
     for label, role in [('Stock KiCad', native)] + ([('Stored artwork outlines', native['protected_artwork'])]
                                                   if 'protected_artwork' in native else []):
         source, proposed = (role[key]['normalized'] for key in ('source', 'candidate'))

@@ -21,6 +21,30 @@ BOARD='''(kicad_pcb (footprint "Resistor_SMD:R_0603_1608Metric" (uuid "11")
 
 
 class Transfer(unittest.TestCase):
+    def test_all_distances_remeasured_from_actual_pad_coordinates(self):
+        pads = {'IC1': {'1': [0, 0], '2': [100, 101]},
+                'C1': {'1': [3000000, 4000000]}, 'C2': {'2': [101, 103]}}
+        limits = [dict(a=['IC1','1'], b=['C1','1'], max_nm=5000000),
+                  dict(a=['IC1','2'], b=['C2','2'], max_nm=3)]
+        planned = [5000000**2, 5]
+        result = transfer._measured_limits(limits, planned, pads)
+        self.assertEqual(len(result), 2)
+        self.assertIn('5.000 mm apart', result[0])
+        self.assertIn('IC1.2 to C2.2 · 0.000002 mm apart', result[1])
+        for wrong in (planned[:1], planned[::-1]):
+            with self.assertRaises(ValueError):
+                transfer._measured_limits(limits, wrong, pads)
+        limits[1]['max_nm'] = 2
+        with self.assertRaisesRegex(ValueError, 'exceeds the limit'):
+            transfer._measured_limits(limits, planned, pads)
+        limits[1]['max_nm'] = 3
+        pads['C2']['2'][0] += 1
+        with self.assertRaisesRegex(ValueError, 'differs from the plan'):
+            transfer._measured_limits(limits, planned, pads)
+        del pads['C2']
+        with self.assertRaisesRegex(ValueError, 'missing'):
+            transfer._measured_limits(limits, planned, pads)
+
     def test_inspection_links_siblings_only_with_confirmed_pin_ownership(self):
         part = dict(PART, read_units={'A': dict(path='/aa', pins={'1'}),
                                       'B': dict(path='/bb', pins={'2'})})

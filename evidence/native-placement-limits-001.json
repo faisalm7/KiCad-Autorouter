@@ -1,0 +1,31 @@
+{
+  "bundled_interpreter": "3.11.9",
+  "count": 4,
+  "last_limit_1mm": "Review U1.8 and C4.2. The measured pad distance differs from the plan or exceeds the limit.",
+  "reported": [
+    "U1.10 to C6.1 · 2.578 mm apart (limit 12 mm)",
+    "U1.13 to C3.1 · 10.893 mm apart (limit 12 mm)",
+    "U1.20 to C7.1 · 1.934 mm apart (limit 12 mm)",
+    "U1.8 to C4.2 · 1.897 mm apart (limit 12 mm)"
+  ],
+  "scope": "Grouped coordinate check against a previously studied IMU. Limits here test software only. No PCB update, placement or new KiCad execution.",
+  "source": "3b89271b9a2a6b5f5c31d95dab56051526cac0f0f7dee55f2377675e79a8cc3d",
+  "mode": "Bundled interpreter on new checkout code. No installation, C++ compilation or UI proof.",
+  "search": "Five synthetic packages. Two fixed anchors, three moving parts. Three simultaneous limits checked against all 35^3 grid arrangements. All three best feasible scores and poses agreed.",
+  "controls": [
+    "Missing pad",
+    "Two limits feasible individually but incompatible together",
+    "Only final limit fails",
+    "16 accepted, 17 refused",
+    "Reordered, incomplete or displaced pad measurements refused"
+  ],
+  "commands": [
+    "python -B -m unittest tests.test_native_footprint_placement",
+    "python -B -m unittest tests.test_native_footprint_transfer.Transfer.test_all_distances_remeasured_from_actual_pad_coordinates"
+  ],
+  "pending": [
+    "Native C++ build",
+    "Restore, revise and remove rows in installed form",
+    "Approve, Undo, Redo and independently read the saved PCB"
+  ]
+}

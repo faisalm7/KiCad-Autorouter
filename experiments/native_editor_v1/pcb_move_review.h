@@ -2902,6 +2902,12 @@ private:
 
     void Dispatch( const PCB_CAPTURE& captured, const std::string& record, const std::string* key = nullptr )
     {
+        if( m_phase.empty() && IsFootprintTransferRequest( m_command ) && record.size() > 8192 )
+        {
+            RefuseTurn( wxS( "The placement request exceeds the editor’s size limit. All constraints are retained. "
+                             "Review the placement in KiCad. Nothing was applied." ) );
+            return;
+        }
         m_jobRequest = record;
         wxString id = KIID().AsString();
         id.Replace( wxS( "-" ), wxEmptyString );

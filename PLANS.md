@@ -8,6 +8,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
+The pending combined editor build includes [several pad limits](evidence/native-placement-limits-001.json). Check adding two or more limits, removal, keyboard navigation, refusal, reopening all previous pairs and the resulting approved pad positions. Retain the original one-limit filter as a separate trial.
+
 The [assignment comparison](evidence/native-net-impact-001.json) distinguishes a renamed group from a changed set of peers using the sheet and saved PCB. Check the three saved peers of J1.1 in the next combined installation. The open, older installation checks names only.
 
 Keep the existing editor checks first when admitted. In parallel with lightweight work, use the new [filter brief](evidence/native-filtered-divider-001.json) to qualify requirement-driven design. Require all ten native terminals, the three named nets, effective tolerances, stock identities and complete ERC, plus refusal of a displaced capacitor. Inspect the drawing, then qualify joint placement, actual routing, Undo and saved-board readback. The parts screen found no verified operating range. Keep C1 generic and require bias, temperature and ageing evidence before selection. No design or production claims from a geometric route. Preserve the IMU session and preceding blocked checks.

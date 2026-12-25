@@ -247,6 +247,91 @@ class GroupSearchTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'No joint placement'):
             placement.solve_placement(parts,request,board=['kicad_pcb'])
 
+    def test_multiple_placement_limits_against_independent_five_package_grid(self):
+        from itertools import combinations, product
+        # Hand-derived origins for the 2.05 x 1.25 mm test courtyard.
+        refs = ('C1', 'C2', 'R1')
+        parts = {r: fp(r) for r in (*refs, 'J1', 'J2')}
+        limits = [dict(a=['C1', '1'], b=['J1', '2'], max_nm=4*NM),
+                  dict(a=['C2', '2'], b=['J2', '1'], max_nm=4*NM),
+                  dict(a=['R1', '2'], b=['C2', '1'], max_nm=2*NM)]
+        request = dict(outline_nm=mm(0,0,20,16), region_nm=mm(6,3,14,6), clearance_nm=200000,
+                       fixed={'J1':anchor('1',3,4), 'J2':anchor('1',16,5)},
+                       movable={r:[0] for r in refs}, distances=limits)
+        rows = placement.solve_placement(parts, request, board=['kicad_pcb'])
+        options = list(product([7025000, 8*NM, 9*NM, 10*NM, 11*NM, 12*NM, 12975000],
+                               [3625000, 4*NM, 4500000, 5*NM, 5375000]))
+        def endpoints(xy):
+            x, y = xy
+            return {'1': (x-500000, y), '2': (x+500000, y)}
+        expected = []
+        for origins in product(options, repeat=3):
+            if any(abs(x-u) < 2250000 and abs(y-v) < 1450000
+                   for (x, y), (u, v) in combinations(origins, 2)):
+                continue
+            pads = dict(zip(refs, map(endpoints, origins)))
+            pads.update(J1=endpoints((3500000, 4*NM)), J2=endpoints((16500000, 5*NM)))
+            def squared(a, b):
+                x, y = pads[a[0]][a[1]]
+                u, v = pads[b[0]][b[1]]
+                return (x-u)**2 + (y-v)**2
+            if any(squared(row['a'], row['b']) > row['max_nm']**2 for row in limits):
+                continue
+            total = sum(max(axis)-min(axis) for key in ('1', '2')
+                        for axis in zip(*(p[key] for p in pads.values())))
+            expected.append((total, origins))
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(sorted(expected)[:3],
+                         [(r['wirelength_nm'], tuple(tuple(r['poses'][ref]['at_nm']) for ref in refs))
+                          for r in rows])
+        for row in rows:
+            self.assertEqual(len(row['distances_squared_nm2']), 3)
+            self.assertTrue(all(d <= limit['max_nm']**2
+                                for d,limit in zip(row['distances_squared_nm2'], limits)))
+        request['distances'][-1]['max_nm'] = 0
+        with self.assertRaisesRegex(ValueError, r'(?s)No joint placement.*R1.2 to C2.1'):
+            placement.solve_placement(parts, request, board=['kicad_pcb'])
+
+    def test_pair_diagnostics_distinguish_conflicts_and_absolute_limits(self):
+        parts = {r:fp(r) for r in ('J1','J2','C1')}
+        limits = [dict(a=['C1','1'], b=['J1','2'], max_nm=4*NM),
+                  dict(a=['C1','2'], b=['J2','1'], max_nm=4*NM)]
+        request = dict(outline_nm=mm(0,0,20,16), region_nm=mm(6,3,14,7), clearance_nm=200000,
+                       fixed={'J1':anchor('1',3,4), 'J2':anchor('1',16,4)},
+                       movable={'C1':[0]}, distances=limits)
+        def attempt():
+            return placement.solve_placement(parts,request,board=['kicad_pcb'])
+        with self.assertRaisesRegex(ValueError, r'(?s)Each limit fits separately.*C1.1 to J1.2.*C1.2 to J2.1'):
+            attempt()
+        limits[-1]['max_nm'] = 2*NM
+        with self.assertRaisesRegex(ValueError, 'C1.2 to J2.1 ≤ 2 mm requested, at least 2.525 mm'):
+            attempt()
+        limits.append(dict(a=['J1','1'], b=['J2','1'], max_nm=12*NM))
+        with self.assertRaisesRegex(ValueError, 'fixed pad-distance limit: J1.1 to J2.1.*13 mm'):
+            attempt()
+        limits[-1]['b'][1] = '9'
+        with self.assertRaisesRegex(ValueError, 'missing footprint or numbered pad'):
+            attempt()
+        self.assertIn('more than 2 mm', placement._distance_failure(('A','1'),('B','1'),(2*NM)**2,(2*NM)**2+1))
+
+    def test_all_sixteen_limits_remain_active(self):
+        from itertools import combinations
+        refs = ('C1','J1','J2','R1')
+        parts = {r:fp(r) for r in refs}
+        terminals = [[r,p] for r in refs for p in ('1','2')]
+        pairs = [dict(a=a, b=b, max_nm=20*NM) for a,b in combinations(terminals, 2) if a[0]!=b[0]]
+        request = dict(outline_nm=mm(0,0,20,16), region_nm=mm(6,3,14,7), clearance_nm=200000,
+                       fixed={'J1':anchor('1',3,4),'J2':anchor('1',16,5),'R1':anchor('1',8,10)},
+                       movable={'C1':[0]}, distances=pairs[:16])
+        rows = placement.solve_placement(parts,request,board=['kicad_pcb'])
+        self.assertTrue(all(len(r['distances_squared_nm2']) == 16 for r in rows))
+        request['distances'][-1]['max_nm'] = 1
+        with self.assertRaisesRegex(ValueError, 'fixed pad-distance limit'):
+            placement.solve_placement(parts,request,board=['kicad_pcb'])
+        request['distances'] = pairs[:17]
+        with self.assertRaisesRegex(ValueError, '16 explicit'):
+            placement.solve_placement(parts,request,board=['kicad_pcb'])
+
     def test_large_domain_pruning_and_exhaustion_after_incumbent(self):
         from unittest.mock import patch
         refs = list('ABCD')
