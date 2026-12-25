@@ -675,7 +675,13 @@ class ManufacturingReadback(unittest.TestCase):
         location = dict(reference_text=dict(field='id1', footprint='parent', reference='D1'))
         info = fabrication.common_marking_guidance
         self.assertIn('All 2 PCB warnings involve the printed reference D1', info([issue, other], [location]*2))
-        for rows, locations in (([issue], [location]), ([issue, other], [location]),
+        for kind, reason in (('silk_edge_clearance', 'board edge'), ('silk_overlap', 'other printing'),
+                             ('silk_over_copper', 'mask opening')):
+            explanation = info([dict(issue, type=kind)], [location])
+            self.assertIn('printed reference D1', explanation)
+            self.assertIn(reason, explanation)
+            self.assertIn('Outputs again', explanation)
+        for rows, locations in (([], []), ([issue], [{}]), ([issue, other], [location]),
                                 ([issue, other], [location, {}]),
                                 ([issue, other], [location, dict(reference_text=dict(location['reference_text'], field='id2'))]),
                                 ([issue, dict(other, type='text_height')], [location]*2),

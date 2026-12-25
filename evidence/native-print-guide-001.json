@@ -1,0 +1,72 @@
+{
+  "checks": {
+    "back": 15,
+    "bom": 7,
+    "drills": 6,
+    "front": 9,
+    "sha": "cfc9bc8ab7d87ed8febb22cebd1840c2ea3ed4d93c34306fced0fedd94765906",
+    "summary": "9 Gerber layers \u00b7 6 drill hits \u00b7 7 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  },
+  "delivery": {
+    "seconds": 6.098331041997881,
+    "sha": "cfc9bc8ab7d87ed8febb22cebd1840c2ea3ed4d93c34306fced0fedd94765906"
+  },
+  "final_J3": {
+    "at": [
+      49477857,
+      21620000
+    ],
+    "bounds": [
+      48495714,
+      20771750,
+      50460000,
+      22468250
+    ]
+  },
+  "first_J3": {
+    "at": [
+      52000000,
+      20620000
+    ],
+    "bounds": [
+      51017857,
+      19771750,
+      52982143,
+      21468250
+    ]
+  },
+  "guidance": "The printed reference J3 is too close to the board edge. Choose Show finding on board, then Select reference text. Preview a position if offered or edit in KiCad. After any change, choose Outputs again.",
+  "holds": "Live field selection, approval and Undo for FeedThrough pending. Two PCB and four electrical checks disabled. No electrical or manufacturing suitability claim.",
+  "initial_drc_sha256": "6f5afb9f775174e24f80acaaddf08867869302b57257a33e386f593bf96091ef",
+  "model_calls": 0,
+  "observation": "All serialized PCB nodes except the two J3 reference coordinates unchanged. Front print inside the edge. Independent Gerber comparison matched all 24 tracks, six holes and seven parts. Original finding retained independently.",
+  "plots": {
+    "back": "1a81629aca1c49f2c65502125af30091a0b6c482cc54d716e9ee16ad7136818a",
+    "front": "3ef69a599f41c8653a21021c647c6d0e94bd74639c977279a3407a87b80e4459"
+  },
+  "preview": {
+    "before": "1c409b8aace59d952ffa5b5c5b3ff3466de21a1413fbac80ca70ea39481a1360",
+    "plan": {
+      "from_nm": [
+        52000000,
+        20620000
+      ],
+      "ref": "J3",
+      "to_nm": [
+        49477857,
+        21620000
+      ],
+      "uid": "34923b00-458a-8e09-9d27-afec917fbb95"
+    },
+    "seconds": 4.207119665996288,
+    "sha": "4dcfca605b9af41595f35413d81da702f23a11497cc1e5b6ac197ba9b60e4212",
+    "warnings": 0
+  },
+  "saved_sha256": {
+    "FeedThrough.kicad_pcb": "4dcfca605b9af41595f35413d81da702f23a11497cc1e5b6ac197ba9b60e4212",
+    "FeedThrough.kicad_pro": "5d0a049afd68ae804cc6f29b9d0512042c423099368aed149c1dedc498476513",
+    "FeedThrough.kicad_sch": "305bc11a90f4a3e1d34ded65a4b1920ffc2d89aea548cddd4d240142a3e45b62"
+  },
+  "scope": "Worker-level recovery on a separate copy with KiCad 10.0.8. Existing report replayed using the corrected output summary. No live editor or model.",
+  "source": "native-feedthrough-001"
+}

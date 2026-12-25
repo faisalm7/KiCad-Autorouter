@@ -1,5 +1,7 @@
 # Current state
 
+[J3 print recovery](evidence/native-print-guide-001.json) cleared the inherited edge warning on a separate copy by moving only the label. The worker preserved all 24 tracks and the disabled checks. A lone warning now explains which marking to select and how to review a repair. Installed desktop pending.
+
 [FeedThrough](evidence/native-feedthrough-001.json) closed ten gaps on two faces with two plated terminals per rail and retained three existing tracks. Six drill hits, all 24 plotted tracks and seven BOM rows matched the checked project. One J3 print warning remains. Controlled native checks. Installation awaits normal close of the original IMU session.
 
 [Check parts before ordering](evidence/native-order-question-001.json) now returns the project-wide R3 disagreement and the four BOM exclusions from either tested pad. Compiled in both editors and checked through the local worker. The original editor remains open behind a locked desktop. Deployment and visual review are pending.

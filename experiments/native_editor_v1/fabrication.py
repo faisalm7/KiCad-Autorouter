@@ -94,7 +94,7 @@ def finding_locations(result, captured=None):
 
 def common_marking_guidance(violations, locations):
     """Explain one shared editing target only when every PCB finding resolves to that field."""
-    if len(locations) < 2 or len(locations) != len(violations):
+    if not locations or len(locations) != len(violations):
         return ''
     marking = locations[0].get('reference_text')
     if not marking or any(item.get('reference_text') != marking for item in locations):
@@ -103,9 +103,15 @@ def common_marking_guidance(violations, locations):
         if (row.get('type') not in {'silk_overlap', 'silk_over_copper', 'silk_edge_clearance'}
                 or row.get('severity') != 'warning' or row.get('excluded')):
             return ''
-    return (f"All {len(locations)} PCB warnings involve the printed reference {marking['reference']}. "
-            "Choose Show finding on board, then Select reference text to inspect its position. "
-            "After editing it in KiCad, choose Outputs again.")
+    if len(locations) == 1:
+        why = {'silk_edge_clearance': 'is too close to the board edge',
+               'silk_overlap': 'is too close to other printing',
+               'silk_over_copper': 'is clipped by a solder mask opening'}
+        summary = f"The printed reference {marking['reference']} {why[violations[0]['type']]}."
+    else:
+        summary = f"All {len(locations)} PCB warnings involve the printed reference {marking['reference']}."
+    return (summary + ' Choose Show finding on board, then Select reference text. '
+            'Preview a position if offered or edit in KiCad. After any change, choose Outputs again.')
 
 
 def _uuid_counts(tree):
@@ -795,7 +801,8 @@ def review(job, support, board_name, captured, raw, request, cli, current):
         holes = sum(row['hits'] for row in inventory['drills'].values())
         summary = (f"{len(inventory['gerbers'])} Gerber layers · {holes} drill hits · "
                    f"{inventory['bom']['quantity']} BOM parts. "
-                   f"{len(result['violations'])} PCB findings, {len(result['ignored_checks'])} PCB checks disabled. "
+                   f"{len(result['violations'])} PCB finding{'s' if len(result['violations']) != 1 else ''}, "
+                   f"{len(result['ignored_checks'])} PCB checks disabled. "
                    f"Schematic: {finding['summary']}.")
         locations = finding_locations(result, captured)
         marking_guidance = common_marking_guidance(result['violations'], locations)

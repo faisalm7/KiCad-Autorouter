@@ -6,6 +6,8 @@ Choose Inspect copper snapshot and select a connected pad or track. Ask “Check
 
 ## First-layout printing · worker checked
 
+For a single eligible marking warning, use **Show finding on board → Select reference text** and then **Preview marking position** if offered. Check the print, approve the move if appropriate, save and run Outputs again. [J3 print recovery](../evidence/native-print-guide-001.json) moved the label clear of the edge on a separate checked copy.
+
 When a new upright reference clips a board edge or crowds a footprint line, Copperpath can propose a nearby position outside the package. It uses the original size and one fresh KiCad check. If the alternative fails to clear exactly the targeted findings, the checked original retains its warnings. Review the changed references by name and inspect actual printed sizes before ordering. [Readback](../evidence/native-first-legend-001.json) covers a tapered outline and a keepout. The compiled preview now uses the proposed KiCad text shapes for visible new front references. Desktop verification remains open.
 
 ## Keep a mechanical area clear · worker verified
