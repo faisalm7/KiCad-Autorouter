@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Close a gap above a filled plane · worker verified
+
+[Four-layer exercise](../evidence/native-inner-planes-001.json) joined a pad to the existing via. Both return contacts and the signal clearance opening survived an independent refill and saved readback. The PCB Editor still refuses pours. Do not infer an adequate return path from unchanged polygons.
+
 ## Find close drills · worker verified
 
 Select either net in **Copper snapshot**. Check **Details** for both via locations, drill sizes and the saved hole-to-hole setting. [ProbeLab](../evidence/native-hole-separation-001.json) found a below-minimum gap on USB_DM and VBUS. Check the full DRC including pads, special drill types, custom rules and exclusions before moving anything.

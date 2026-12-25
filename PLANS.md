@@ -27,7 +27,7 @@ The checked indicator repair and full preview framing passed. The first sensor s
 17. [Sense taps](evidence/native-shunt-taps-001.json) checked through stock readback. Require both lengths after revising the current on desktop.
 18. [ProbeLab](evidence/native-probelab-001.json) four saved USB nets checked. Verify selected-net details on desktop. Keep the two no-connect spelling differences visible.
 19. [Drill spacing](evidence/native-hole-separation-001.json) on both USB_DM and VBUS matched DRC. Verify desktop.
-20. Assess additive four-layer routing with preserved inner-layer pours. Require actual stock zone refill and unchanged connectivity and geometry. Hold live use without native fill and Undo proof.
+20. [Inner plane](evidence/native-inner-planes-001.json) · protected outer route, independent KiCad reload, stale refusal and fabrication readback passed. Next qualify a read-only native preview. Keep writes gated until delayed refill, unrelated edits and Undo/Redo have separate evidence.
 
 ### Retained editor acceptance checks
 

@@ -1,5 +1,7 @@
 # Current state
 
+[Inner plane](evidence/native-inner-planes-001.json) · one open connection finished with five front segments and no drilling. Stock zone refill, via contacts, saved readback and 19 files verified on an owned development fixture. Stale fill refused. Native application remains gated.
+
 [Drill spacing](evidence/native-hole-separation-001.json) · the saved worker showed the 0.4688 mm USB_DM and VBUS gap from both sides. Stock DRC confirms the same warning. No board edits. Installed check pending.
 
 [ProbeLab](evidence/native-probelab-001.json) · checked all four USB sections in the saved board worker. KiCad confirmed the 144 sampled fill classifications. Five DRC warnings include a hole-spacing conflict. No editor, human or electrical performance result.

@@ -329,6 +329,45 @@ def _track_areas(board, side):
     return tuple(rings)
 
 
+def _outer_search_board(saved, board, ctx):
+    """An existing inner plane cannot obstruct surface tracks. Never project away drills or keepouts."""
+    areas = sx.children(board, 'zone')
+    pours = [z for z in areas if not sx.children(z, 'keepout')]
+    if not pours:
+        return board, {}
+    if (ctx['layer'] != 'outer' or ctx['allow_vias'] or ctx['scope'] != 'all_missing'
+            or len(areas) > 16 or len(pours) > 2):
+        raise REFUSE('Use both faces without new holes. Auto-route can preserve up to two filled inner zones.')
+    layers = {'F.Cu', 'In1.Cu', 'In2.Cu', 'B.Cu'}
+    if any(_verified_stack(tree, {'20260206'}) != layers for tree in (saved, board)):
+        raise REFUSE('Inner pours require the same four copper layers on the saved and open boards.')
+    codes = route._net_codes(board)
+    identities = Counter(sx.unquote(row[1]).lower() for row in route._walk(board)
+                         if len(row) == 2 and row[0] == 'uuid' and type(row[1]) is str)
+    planes = {}
+    allowed = {'net', 'layer', 'uuid', 'hatch', 'connect_pads', 'min_thickness', 'fill', 'polygon',
+               'filled_polygon', 'name', 'locked', 'priority'}
+    for zone in pours:
+        keys = [field[0] for field in zone[1:] if isinstance(field, list) and field]
+        if (len(keys) != len(zone)-1 or not set(keys) <= allowed
+                or any(n > 1 and k != 'filled_polygon' for k, n in Counter(keys).items())):
+            raise REFUSE('Use a single-layer inner copper zone with one outline. Other pours need a separate review.')
+        layer = route.pcb._value(zone, 'layer')
+        net = route._net_assignment(zone, codes)[0]
+        uid = route.pcb._value(zone, 'uuid')
+        polygons = sx.children(zone, 'filled_polygon')
+        if (layer not in ('In1.Cu', 'In2.Cu') or layer in planes or not net
+                or not validation.UUID.fullmatch(uid) or not uuid.UUID(uid).int or identities[uid.lower()] != 1
+                or not sx.one(zone, 'polygon') or sx.one(zone, 'fill', [])[:2] != ['fill', 'yes']
+                or not polygons or any(route.pcb._value(poly, 'layer') != layer
+                                       or len(sx.one(poly, 'pts', [])) < 4 for poly in polygons)):
+            raise REFUSE('Refill and save the board. Use one named-net pour per inner layer and no outer pours.')
+        planes[layer] = net
+    # Only the 2D search sees this view. Both KiCad checks and the additive edit
+    # always consume the complete board, with explicit refill readback.
+    return [board[0], *(v for v in board[1:] if not any(v is z for z in pours))], planes
+
+
 def _registered_area(area):
     # KiCad 10.0.8 parseZONE initializes ALWAYS (0) and format always
     # writes it. Compare a copy only, never rewrite live or saved content.
@@ -1897,6 +1936,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     before = (sx.dump(board)+'\n').encode()
     project = validation._json(project_files[Path(board_name).with_suffix('.kicad_pro').name])
     route._rules(project, ctx)
+    board, planes = _outer_search_board(saved_board, board, ctx)
     drill = ctx['allow_vias']
     if drill:
         _via_rules(board, project, ctx)
@@ -1904,6 +1944,9 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     outline = _routing_outline(board, project['board']['design_settings']['rules'], first['layer'])
     geometry = _geometry(board, project, first, outline=outline, outer=outer)
     objects, ids, original, *_ = geometry
+    for layer, net in planes.items():
+        if len(original.get(net, ())) != 1:
+            raise REFUSE(f'{layer} carries {net}. Finish the plane connections before routing other signals.')
     selected_via = drill and ctx['scope'] == 'selected_net'
     # Only the explicit existing-via operation can resolve its dangling warnings.
     exits = _via_ends(original, objects) if outer and not drill else {}
@@ -1934,6 +1977,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             return _candidate(before, objects, segments, ctx['layer'])
         # Both the original and optional combined search checked each face's
         # outline and layer-specific keepouts separately.
+        if planes and any(s['layer'] not in ('F.Cu', 'B.Cu') or s['net'] in planes.values() for s in segments):
+            raise REFUSE('The proposed tracks would change a protected plane net or inner layer.')
         candidate = before
         for side in ('F.Cu', 'B.Cu'):
             tracks = [t for t in segments if t['layer'] == side]
@@ -2007,7 +2052,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
         proposal.update(segments=segments, joins=joins, groups=groups, objects=including_new, candidate=candidate, stats=stats)
         return candidate
 
-    native = validation.observe_pcb_reports(job, project_files, board_name, before, build, cli=cli, current=fresh)
+    native = validation.observe_pcb_reports(job, project_files, board_name, before, build, cli=cli, current=fresh,
+                                            prove_zone_fills=bool(planes))
     for role in validation.report_roles(native):
         source, after = (role[stage]['normalized'] for stage in ('source', 'candidate'))
         remaining_pairs = _verify_reports(source, after, project, original, proposal['groups'], objects, proposal['objects'], exits=exits)
@@ -2050,6 +2096,9 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
         if shared:
             labels = [_bridge_label(board, segments, objects, net) for net in shared]
             findings['summary'] += '\nFront and back would meet through existing pins · ' + ', '.join(labels) + '. No new holes.'
+        if planes:
+            labels = ', '.join(f'{layer} ({net})' for layer, net in sorted(planes.items()))
+            findings['summary'] += f'\nInner copper unchanged after KiCad refill · {labels}.'
         if sx.children(board, 'zone'):
             findings['summary'] += '\nTrack keepouts checked separately on each face.'
             if drill:

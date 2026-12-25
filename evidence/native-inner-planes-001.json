@@ -1,0 +1,71 @@
+{
+  "boundary": "Current source worker on bundled Python with controlled editor capture and software review. Pinned stock KiCad 10.0.8. Separate result, not an installed walkthrough, live approval, manufacturing release or Undo proof. No model calls.",
+  "correction": "The save operation also creates a local KiCad preferences file. Bind the exact generated sidecar name, version and hash in scratch. Preserve supplied files. Two unavailable library notices in initial fixture creation without tables. Actual controlled DRC checks used verified libraries.",
+  "decision": "This preview would close every requested gap. The board would go from 1 open connection to 0. The route would add 5 track segments on /LINE and preserve 7 existing tracks and 3 through vias. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nOrange \u00b7 front: /LINE\nFinish at existing through vias \u00b7 /LINE. No new holes.\nInner copper unchanged after KiCad refill \u00b7 In2.Cu (/RETURN).",
+  "first_attempt": {
+    "reason": "The isolated zone refill and board check disagree. Review the board in KiCad.",
+    "seconds": 6.0480915419975645
+  },
+  "input": {
+    "Breakout.kicad_pcb": "1a635c8d9300d4e246e5a14df10f5363ec2533c5c1b44fecdd75c931fedcb08f",
+    "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+    "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+  },
+  "interrupted": {
+    "message": "The captured PCB or its project inputs changed during validation.",
+    "seconds": 6.057135249997373
+  },
+  "limits": "Whole-board outer tracks only. Each plane needs a closed net and matching refill. Editor still refuses pours until separate capture, approval, event-loop, connectivity, rejection and Undo/Redo checks. No impedance or return-quality qualification.",
+  "manufacturing": "11 Gerber layers \u00b7 3 drill hits \u00b7 2 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.",
+  "native": {
+    "candidate": {
+      "drc": "f86c04eee742432493323e14c2ac000cfa785cde49c9708798884080f48590c8",
+      "opens": 0,
+      "refill_board": "bc0d5df33593faf15c82debb389c54f30eead77fa2a56f88cc3a229d076d0bf4"
+    },
+    "source": {
+      "drc": "ebea878c0f4caf7ba5af5cbc98035a9f85f54706f95dfb55561880a75e78a3c4",
+      "opens": 1,
+      "refill_board": "1a635c8d9300d4e246e5a14df10f5363ec2533c5c1b44fecdd75c931fedcb08f"
+    }
+  },
+  "output": {
+    "Breakout.kicad_pcb": "d63608b61445406dc4dd3718810a07a7cdfa8d6f273d6b73e1dd789efc5491c6",
+    "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+    "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+  },
+  "scope": "New owned four-layer exercise derived from native-four-layer-via-001. Earlier /LINE stage with its existing through via and back escape. In2.Cu return pour with two existing through contacts. No new board coverage.",
+  "seconds": {
+    "delivery": 5.457595166997635,
+    "scoped": 9.241928625000583
+  },
+  "stale_fill": "The copper pour changed during refill. Refill and save the board in KiCad, then review the connections again.",
+  "stock_reader": {
+    "/LINE": {
+      "mm": 17.498528137423857,
+      "pads": [
+        "R1.1",
+        "R2.1"
+      ],
+      "tracks": 6,
+      "via": 1
+    },
+    "/RETURN": {
+      "mm": 32.79482681718907,
+      "pads": [
+        "R1.2",
+        "R2.2"
+      ],
+      "tracks": 6,
+      "via": 2
+    },
+    "plane": {
+      "(31125000, 31000000)": true,
+      "(33175000, 25000000)": false,
+      "(46825000, 31000000)": true
+    }
+  },
+  "task": "Close the remaining gap using both outer faces, protect existing tracks, vias, plane and schematic. No new drill or plane net edits.",
+  "timing": "Worker wall times only, excluding fixture, independent readback, negative controls and desktop.",
+  "verification_sha256": "38248bbbdadae58f01404250f661c048b9d4a0300b438e27dce6013dca46692b"
+}

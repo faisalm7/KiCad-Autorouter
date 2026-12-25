@@ -266,6 +266,47 @@ class CombinedRouteTest(unittest.TestCase):
         with self.assertRaisesRegex(batch.REFUSE,'cancelled'):
             self.transition(lambda:False)
 
+    def test_outer_plane_preservation_is_not_blanket_zone_admission(self):
+        self.four_layer_transition()
+        self.ctx['allow_vias'] = False
+        zone = sexpr.parse(f'(zone (net "Keep") (uuid "{uid(45)}") (layer "In1.Cu") (fill yes) '
+                           '(polygon (pts (xy 1 1) (xy 1 2) (xy 2 1))) '
+                           '(filled_polygon (layer "In1.Cu") (pts (xy 1 1) (xy 1 2) (xy 2 1))))')
+        self.board.append(zone)
+        saved = deepcopy(self.board)
+        surfaces, planes = batch._outer_search_board(saved, self.board, self.ctx)
+        self.assertEqual(planes, {'In1.Cu':'Keep'})
+        self.assertEqual(surfaces, saved[:-1])
+        self.assertEqual(self.board, saved)
+        with self.assertRaises(batch.REFUSE):
+            batch._track_areas(self.board, None)
+        for update in (dict(allow_vias=True), dict(layer='F.Cu'), dict(scope='selected_net')):
+            with self.assertRaises(batch.REFUSE):
+                batch._outer_search_board(saved, self.board, dict(self.ctx, **update))
+        for key, value in (('layer','"B.Cu"'), ('net','""'), ('fill','no'), ('uuid',f'"{uid(7)}"')):
+            bad = deepcopy(self.board)
+            sexpr.one(bad[-1], key)[1] = value
+            with self.subTest(key=key), self.assertRaises(batch.REFUSE):
+                batch._outer_search_board(bad, bad, self.ctx)
+        for replacement in ([], [['layers','"In1.Cu"','"In2.Cu"']], [['filled_polygon',['layer','"B.Cu"']]]):
+            bad = deepcopy(self.board)
+            bad[-1][-1:] = replacement
+            with self.assertRaises(batch.REFUSE):
+                batch._outer_search_board(bad, bad, self.ctx)
+        bad = deepcopy(saved)
+        sexpr.one(bad, 'layers').pop(2)
+        with self.assertRaises(batch.REFUSE):
+            batch._outer_search_board(bad, self.board, self.ctx)
+
+    def test_refill_preserves_every_ring_and_rejects_stale_polygon(self):
+        zone = '(zone (net "R") (layer "In1.Cu") (filled_polygon (pts (xy 1 1) (xy 2 1) (xy 2 2))))'
+        raw = f'(kicad_pcb {zone})'.encode()
+        batch.validation._same_zone_fill(raw, f'(kicad_pcb (segment) {zone})'.encode())
+        for after in (b'(kicad_pcb)', raw.replace(b'1 1', b'1.000001 1'), raw.replace(b'In1', b'In2'),
+                      raw.replace(b'"R"',b'"L"'), f'(kicad_pcb {zone} {zone})'.encode()):
+            with self.assertRaisesRegex(batch.REFUSE, 'refill'):
+                batch.validation._same_zone_fill(raw, after)
+
     def test_four_layers_need_explicit_via_policy_and_verified_stack(self):
         self.four_layer_transition()
         with patch.dict(self.ctx, via_count=2), self.assertRaisesRegex(batch.REFUSE, 'front surface pads'):

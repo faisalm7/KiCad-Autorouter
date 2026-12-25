@@ -645,9 +645,63 @@ class PCBCheckDeadline(ValueError):
     """Isolated wall deadline. No validation result and no worker left running."""
 
 
+def _prove_zone_refill(root, files, board_name, raw, command, env, expected, remaining, bindings):
+    """Save only a disposable copy. The DRC inputs and private profile stay write-denied."""
+    folder = root / 'refill'
+    folder.mkdir(mode=0o700)
+    output = folder / board_name
+    report, log = folder / 'check.json', folder / 'check.log'
+    for name, data in {**files, board_name: raw}.items():
+        _new(folder / name, data)
+    argv = [*command, *FLAGS, '--save-board', '--output', str(report), str(output)]
+    receipt = runner.run(argv, cwd=root, log=log, timeout=min(40, remaining()), env=env,
+                         max_log_bytes=LOG_LIMIT, max_group_rss_bytes=2 * 1024**3, max_workdir_bytes=128 * 1024**2)
+    remaining()
+    if (receipt['status'] not in ('success', 'nonzero_exit') or receipt['cleanup_complete'] is not True
+            or receipt['exit_code'] != (5 if any(expected[k] for k in SECTIONS) else 0)
+            or receipt['log_truncated'] is not False or receipt['argv'] != argv
+            or receipt['cwd'] != str(root) or receipt['log'] != str(log)):
+        raise ValueError('KiCad could not save a verified check copy of the copper pours.')
+    log_raw = provenance.read_bytes(log, LOG_LIMIT)
+    report_raw = provenance.read_bytes(report, REPORT_LIMIT)
+    after = provenance.read_bytes(output, INPUT_LIMIT)
+    result = _normalized(report_raw, board_name)
+    result['font_diagnostics'] = _font_diagnostics(log_raw)
+    drc_report.check_parity_log(log_raw, len(result['schematic_parity']))
+    expected_names = {*files, board_name, log.name, report.name}
+    # Saving a board can also create KiCad's local view preferences. Never
+    # export them, and never exempt a supplied sidecar from the equality check.
+    local = output.with_suffix('.kicad_prl')
+    if local.name not in files and os.path.lexists(local):
+        data = provenance.read_bytes(local, INPUT_LIMIT)
+        prefs = _json(data)
+        if type(prefs) is not dict or prefs.get('meta') != dict(filename=local.name, version=5):
+            raise ValueError('Unexpected local settings from the isolated zone refill.')
+        bindings[local] = (_digest(data), INPUT_LIMIT)
+        expected_names.add(local.name)
+    if (len(log_raw) != receipt['log_bytes'] or log_raw.splitlines().count(b'Saved board') != 1
+            or result != expected or after == raw or set(os.listdir(folder)) != expected_names
+            or any(provenance.read_bytes(folder / k, INPUT_LIMIT) != data for k, data in files.items())):
+        raise ValueError('The isolated zone refill and board check disagree. Review the board in KiCad.')
+    _same_zone_fill(raw, after)
+    for k, data in files.items():
+        bindings[folder / k] = (_digest(data), INPUT_LIMIT)
+    for path, data, limit in ((output, after, INPUT_LIMIT), (report, report_raw, REPORT_LIMIT), (log, log_raw, LOG_LIMIT)):
+        bindings[path] = (_digest(data), limit)
+    return dict(board_sha256=_digest(after), report_sha256=_digest(report_raw), log_sha256=_digest(log_raw),
+                process=receipt)
+
+
+def _same_zone_fill(raw, after):
+    original = sexpr.children(sexpr.parse(raw.decode()), 'zone')
+    if not original or original != sexpr.children(sexpr.parse(after.decode()), 'zone'):
+        raise native_action.SelectionRefusal(
+            'The copper pour changed during refill. Refill and save the board in KiCad, then review the connections again.')
+
+
 def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate, *, cli: Path, current,
                         installed_stock_cli=None, missing_source_footprints=(), source_only=False,
-                        footprint_files=None, original_project=None, wall_seconds=90):
+                        footprint_files=None, original_project=None, wall_seconds=90, prove_zone_fills=False):
     """Check the captured board and one candidate under one lane and deadline.
 
     A callable may construct the candidate from the actual source observations.
@@ -755,8 +809,9 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
             env['COPPERPATH_NATIVE_OPERATION'] = 'pcb.reference.translate'
         report = root / 'drc.json'
         log = root / 'drc.log'
-        argv = ['/usr/bin/sandbox-exec', '-D', 'PHASE=' + str(root), '-D', 'INPUT=' + str(root / 'inputs'),
-                '-D', 'CONFIG=' + str(root / 'config'), *sandbox_options, '-p', sandbox_profile, str(executable), *FLAGS,
+        command = ['/usr/bin/sandbox-exec', '-D', 'PHASE=' + str(root), '-D', 'INPUT=' + str(root / 'inputs'),
+                '-D', 'CONFIG=' + str(root / 'config'), *sandbox_options, '-p', sandbox_profile, str(executable)]
+        argv = [*command, *FLAGS,
                 '--output', str(report), str(root / 'inputs' / board_name)]
         limit = min(40, remaining())
         if (os.path.lexists(report) or os.path.lexists(log) or provenance.read_bytes(fontconfig, INPUT_LIMIT) != FONT_CONFIG
@@ -800,6 +855,9 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
         role[phase] = dict(board_sha256=_digest(raw), report_sha256=_digest(report_raw), log_sha256=_digest(log_raw),
                            process_sha256=_digest(process_raw), process=receipt, normalized=result)
         remaining()
+        if prove_zone_fills and role is native:
+            role[phase]['refill'] = _prove_zone_refill(
+                root, files, board_name, raw, command, env, result, remaining, bindings)
         if role is not native:
             role[phase]['stored_text_count'] = len(source_caches)
 

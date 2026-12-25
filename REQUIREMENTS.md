@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Track-only routing above an inner pour](evidence/native-inner-planes-001.json) needs exact saved and refilled copper before and after, original rules and no plane-net or drill edits. Separate output passed. Require editor capture, stale-state refusal and Undo/Redo before live support.
+
 [Hole spacing](evidence/native-hole-separation-001.json) compares round through vias across all nets against the saved minimum. Surface the affected coordinates and saved severity without overriding the native report.
 
 [Adjacent zone review](evidence/native-probelab-001.json) measures straight outer-layer centrelines against the next physical layer. Preserve unfilled intervals and explicit holds for missing or ambiguous polygons. Keep drill and library findings separate.
