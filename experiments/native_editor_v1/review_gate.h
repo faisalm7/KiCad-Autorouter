@@ -536,6 +536,8 @@ inline std::array<std::string, 3> PlatedJoinPads( const std::vector<std::vector<
     return pads;
 }
 
+enum class ROUTE_VIEW { BOTH, FRONT, BACK };
+
 struct ROUTE
 {
     static constexpr std::size_t MAX_SEGMENTS = 5;
@@ -547,6 +549,25 @@ struct ROUTE
     std::vector<std::string> affectedNets{};
     PAD_GROUPS padGroups{};
     bool outerFaces = false;
+    ROUTE_VIEW preview = ROUTE_VIEW::BOTH;
+
+    bool HasBothFaces() const
+    {
+        if( !outerFaces || !combined ) return false;
+        bool front = false, back = false;
+        for( const auto& track : segments )
+        {
+            front |= track.layer == "F.Cu";
+            back |= track.layer == "B.Cu";
+        }
+        return front && back;
+    }
+
+    bool Shows( const ROUTE_SEGMENT& track ) const
+    {
+        return preview == ROUTE_VIEW::BOTH || ( preview == ROUTE_VIEW::FRONT && track.layer == "F.Cu" )
+                || ( preview == ROUTE_VIEW::BACK && track.layer == "B.Cu" );
+    }
 
     bool WidthAllowed( int width, int effectiveDefault, bool inherit ) const
     {
@@ -726,7 +747,8 @@ public:
                                 && !IsSheetCheck( aNow.request ) && !IsPcbSelectionInspection( aNow.request )
                                 && PadComparisonRequest( aNow.request ) == PAD_COMPARISON_REQUEST::OTHER
                                 && move->selection == aNow.selection && move->FitsRequest( aNow.request ) )
-                              || ( route && routeRequest && route->combined == IsPcbAutoRouteRequest( aNow.request )
+                              || ( route && routeRequest && route->preview == ROUTE_VIEW::BOTH
+                                   && route->combined == IsPcbAutoRouteRequest( aNow.request )
                                    && route->selection == aNow.selection && route->IsAdditiveCopper()
                                    && route->outerFaces == ( aNow.request == PCB_AUTO_ROUTE_OUTER )
                                    && ( !route->combined || route->outerFaces || route->segments.front().layer
@@ -747,11 +769,27 @@ public:
         return true;
     }
 
+    // Only the overlay changes. The full, checked route stays together for
+    // contact replay on every redraw and for the single native transaction.
+    std::optional<ROUTE> InspectFace( TICKET ticket, const REVISION& now, ROUTE_VIEW view )
+    {
+        if( ticket != m_ticket ) return {};
+        auto* route = m_checked ? std::get_if<ROUTE>( &*m_checked ) : nullptr;
+        if( !IsCurrent( ticket, now ) || !route || !route->HasBothFaces() )
+        {
+            Invalidate();
+            return {};
+        }
+        route->preview = view;
+        return *route;
+    }
+
     std::optional<EDIT> ApproveEdit( const REVISION& aNow )
     {
         std::optional<EDIT> result;
 
-        if( m_capture && *m_capture == aNow && m_checked )
+        const auto* route = m_checked ? std::get_if<ROUTE>( &*m_checked ) : nullptr;
+        if( m_capture && *m_capture == aNow && m_checked && ( !route || route->preview == ROUTE_VIEW::BOTH ) )
             result = std::move( m_checked );
 
         Invalidate();

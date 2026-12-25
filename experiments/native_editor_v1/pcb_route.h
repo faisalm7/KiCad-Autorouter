@@ -1530,6 +1530,7 @@ inline std::shared_ptr<KIGFX::VIEW_OVERLAY> DrawPcbRoute( KIGFX::VIEW& view, con
     overlay->SetIsStroke( true );
     for( const auto& segment : route.segments )
     {
+        if( !route.Shows( segment ) ) continue;
         overlay->SetStrokeColor( segment.layer == "F.Cu" ? KIGFX::COLOR4D( 1.0, 0.66, 0.18, 1.0 )
                                                           : KIGFX::COLOR4D( 0.20, 0.84, 1.0, 1.0 ) );
         overlay->Segment( VECTOR2D( segment.start[0], segment.start[1] ),
@@ -1543,6 +1544,7 @@ inline APPLY_RESULT ApplyPcbRoute( PCB_EDIT_FRAME& frame, const ROUTE& route,
                                   const PCB_CAPTURE& captured, const CHECKED_PCB& checked )
 {
     using namespace PCB_ROUTE_DETAIL;
+    if( route.preview != ROUTE_VIEW::BOTH ) return APPLY_RESULT::REFUSED;
     BOARD* live = frame.GetBoard();
     NETINFO_ITEM* net = nullptr;
     std::string expected;

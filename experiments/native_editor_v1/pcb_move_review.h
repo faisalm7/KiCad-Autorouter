@@ -242,8 +242,19 @@ struct ROUTE_RESULT_TEXT
     wxString heading, apply, applied;
 };
 
+inline CONVERSATION_VIEW::ACTION_MASK RouteReviewActions( const ROUTE& route )
+{
+    using UI = CONVERSATION_VIEW;
+    if( route.preview == ROUTE_VIEW::FRONT ) return UI::ROUTE_BOTH | UI::ROUTE_BACK | UI::DISCARD;
+    if( route.preview == ROUTE_VIEW::BACK ) return UI::ROUTE_BOTH | UI::ROUTE_FRONT | UI::DISCARD;
+    return UI::APPLY | UI::DISCARD | UI::REVISE | ( route.HasBothFaces() ? UI::ROUTE_FRONT | UI::ROUTE_BACK : 0 );
+}
+
 inline ROUTE_RESULT_TEXT CombinedRouteText( const ROUTE& route, const std::string& request )
 {
+    if( route.preview != ROUTE_VIEW::BOTH )
+        return { route.preview == ROUTE_VIEW::FRONT ? wxS( "Front proposal only · show both to apply" )
+                                                     : wxS( "Back proposal only · show both to apply" ), {}, {} };
     const wxString boardOpens = wxString::Format( route.remainingOpens == 1
             ? wxS( "%d connection remains open on the board." ) : wxS( "%d connections remain open on the board." ),
             route.remainingOpens );
@@ -1795,6 +1806,37 @@ private:
         UpdateComposer();
     }
 
+    void InspectRouteFace( ROUTE_VIEW view )
+    {
+        if( !m_checked || !m_planVisible || m_command != PCB_AUTO_ROUTE_OUTER ) return;
+        const auto ticket = m_ticket;
+        const auto turn = m_turn;
+        try
+        {
+            const auto current = [&]() -> std::optional<PCB_CAPTURE> {
+                auto now = m_capture( m_command );
+                if( !now || !now->refusal.empty() || !m_planVisible || !m_checked || m_turn != turn
+                    || !m_gate.IsCurrent( ticket, now->revision ) || RequestRecord( *now ) != m_checked->request )
+                    return {};
+                return now;
+            };
+            const auto now = current();
+            if( now )
+            {
+                const auto route = m_gate.InspectFace( ticket, now->revision, view );
+                if( route && m_routePreview( *route, &*m_checked ) && current() )
+                {
+                    m_thread->SetActions( turn, RouteReviewActions( *route ), CombinedRouteText( *route, m_command ).heading );
+                    return;
+                }
+            }
+        }
+        catch( const std::exception& ) {}
+        if( m_turn == turn && ticket == m_ticket )
+            Retire( wxS( "Preview needs a fresh check" ),
+                    wxS( "Show both copper layers and run Auto-route again on the current board." ), true );
+    }
+
     void OnAction( CONVERSATION_VIEW::ID id, CONVERSATION_VIEW::ACTION action )
     {
         if( !m_thread->HasAction( id, action ) )
@@ -1921,6 +1963,10 @@ private:
             }
             else if( action == CONVERSATION_VIEW::CONSENT && m_planVisible && !m_prepared.is_null() )
                 SendConsented();
+            else if( action == CONVERSATION_VIEW::ROUTE_FRONT || action == CONVERSATION_VIEW::ROUTE_BACK
+                     || action == CONVERSATION_VIEW::ROUTE_BOTH )
+                InspectRouteFace( action == CONVERSATION_VIEW::ROUTE_FRONT ? ROUTE_VIEW::FRONT :
+                                  action == CONVERSATION_VIEW::ROUTE_BACK ? ROUTE_VIEW::BACK : ROUTE_VIEW::BOTH );
             else if( action == CONVERSATION_VIEW::APPLY )
                 Apply();
             else if( action == CONVERSATION_VIEW::NEXT_LAYOUT && m_transferCount > 1 && m_checked
@@ -5309,7 +5355,7 @@ private:
                                    : ROUTE_RESULT_TEXT{ wxString::Format( wxS( "Preview copper on %s" ), m_target ), wxS( "Apply copper" ), {} };
         m_thread->SetApplyLabel( m_turn, text.apply );
         m_thread->Reply( m_turn, text.heading,
-                         WithIntent( summary ), m_details, CONVERSATION_VIEW::APPLY | CONVERSATION_VIEW::DISCARD | CONVERSATION_VIEW::REVISE );
+                         WithIntent( summary ), m_details, RouteReviewActions( route ) );
         UpdateComposer();
     }
 

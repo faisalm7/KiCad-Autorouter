@@ -1,0 +1,19 @@
+{
+  "case": "LoadBank, same checked output. Rendered front and back separately with KiCad 10.0.8, same orientation. R1 on the front, R2 and the retained pass-through on the back. Shared projections obscure both added paths in the combined drawing.",
+  "limits": "The plots are independent layer exports of a saved board. Installed view switching, stale refusal, keyboard flow, native application and Undo on this edition await desktop access.",
+  "model_calls": 0,
+  "plots": {
+    "pins": {
+      "LoadBank.kicad_pcb": "c38839717183d454dbdb5beb63016b9ac0cf5bc34b3d2aeda14200e840c90429",
+      "LoadBank.kicad_pro": "30b5699f1ea9f84ec307eca989a3d0176acb5a3334f90364208e3bcd0024fab8",
+      "LoadBank.kicad_sch": "634bcf078058854a0d163c00d2bc37732ea83223340b54569cbb70b6852522b0"
+    },
+    "results": {
+      "back": "fdb66ee420ca9896a1a26765ca05a851b8b514d9113ae0225c5b41e6552ef24a",
+      "front": "efb0e0f851722ec545c5460c1c9acd3b14822c22cbd4820ee14cd5e923d02847"
+    }
+  },
+  "scope": "Display the front or back proposal in the native preview. Existing board copper, visibility settings and the full checked track list stay unchanged.",
+  "source": "native-plated-join-001",
+  "verified": "PCB and schematic modules compiled. Native gate and pane controls checked stale revision, changed ticket, isolated approval refusal, single use, labels, masks and recovery of the complete proposal. Switching faces uses local board replay, no new search or model."
+}

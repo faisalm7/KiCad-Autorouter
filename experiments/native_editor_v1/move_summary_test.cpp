@@ -38,6 +38,21 @@ static void CheckSelectedRouteText()
     outerRoute.remainingOpens = 0;
     const auto outerText = CombinedRouteText( outerRoute, PCB_AUTO_ROUTE_OUTER );
     assert( outerText.heading.Contains( wxS( "cyan back" ) ) && outerText.applied.Contains( wxS( "Undo once" ) ) );
+    using UI = CONVERSATION_VIEW;
+    const auto baseActions = UI::APPLY | UI::DISCARD | UI::REVISE;
+    assert( RouteReviewActions( route ) == baseActions );
+    outerRoute.segments.push_back( ROUTE_SEGMENT{ "1", "B.Cu", { 0,0 }, { 1,0 }, 1 } );
+    assert( RouteReviewActions( outerRoute ) == baseActions );
+    outerRoute.segments.push_back( ROUTE_SEGMENT{ "2", "F.Cu", { 0,0 }, { 1,0 }, 1 } );
+    assert( RouteReviewActions( outerRoute ) == ( baseActions | UI::ROUTE_FRONT | UI::ROUTE_BACK ) );
+    for( const auto view : { ROUTE_VIEW::FRONT, ROUTE_VIEW::BACK } )
+    {
+        outerRoute.preview = view;
+        const auto isolated = CombinedRouteText( outerRoute, PCB_AUTO_ROUTE_OUTER );
+        assert( isolated.heading.Contains( wxS( "show both" ) ) && isolated.apply.empty() && isolated.applied.empty() );
+        const auto other = view == ROUTE_VIEW::FRONT ? UI::ROUTE_BACK : UI::ROUTE_FRONT;
+        assert( RouteReviewActions( outerRoute ) == ( UI::DISCARD | UI::ROUTE_BOTH | other ) );
+    }
     for( const auto& change : { nlohmann::json{ { "scope_complete", false } },
                                 nlohmann::json{ { "remaining_net_opens", { { "/SIG", 1 } } } },
                                 nlohmann::json{ { "source_net_opens", { { "/SIG", 2 } } } } } )
