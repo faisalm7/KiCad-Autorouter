@@ -1,0 +1,71 @@
+{
+  "checks": "Preserved complete source tree. Independent endpoint graphs for four nets. Prior comparison including IDs failed. Geometry, layers, widths and nets matched. Seven newly generated UUIDs differ between the separate trials because identity includes input revision. All eight unique. Matched both plotted layers, board outline count, drill positions and BOM. No new holes.",
+  "cost_usd": 0,
+  "drawing": "e2b786b4c2a0cda084f3266c250cfa6951c2e5193450c091df5f0864b14ff763",
+  "findings": "This preview would close every requested gap. The board would go from 4 open connections to 0. The route would add 8 track segments on /A_IN, /A_OUT, /B_IN, /B_OUT and preserve 0 existing tracks. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nOrange \u00b7 front: /A_IN, /A_OUT\nCyan \u00b7 back: /B_IN, /B_OUT",
+  "holds": "Whole board only. Each open net must have one face reachable from every pad group. Use back only where front cannot reach. No new via, layer transition or partial result. No electrical, manufacturing approval or new design coverage.",
+  "measured": "Source worker using the normal bundled Python and actual KiCad 10.0.8 checks. Controlled capture and save. No live editor action or user timing. Sequential development observations on the same input, not a benchmark.",
+  "model_calls": 0,
+  "outputs": {
+    "seconds": 5.460189124998578,
+    "sha": "cf93ba5bc5895000713e368a10402c7f4b026371727bec7c39fe8f027f2f4cc8"
+  },
+  "preview": {
+    "seconds": 7.086305541997717,
+    "sha": "6a2228f8f8fb6b33134668de08908d4aab4dea8f77fcb30b1a2dffb4697bfcd7"
+  },
+  "prior": "native-surface-routing-001",
+  "prior_routing": [
+    {
+      "seconds": 7.052291833002528,
+      "sha": "7d6902cb8a99bcac57fc8eca0fb3e49c584b4e9d50c374bf830e1aa7a5f42a53"
+    },
+    {
+      "seconds": 6.299470875001134,
+      "sha": "30f38131502abfb3a1d738b65fb75e3fc2a0d7ad46b2c77fc8e9808c9216fe55"
+    },
+    {
+      "seconds": 5.643538791999163,
+      "sha": "e91ad9f5315c28337711d6a162b1f0d807e336cb40bd63e8c91acd7512453e31"
+    }
+  ],
+  "prior_worker_seconds": 18.995301500002824,
+  "question": "Can a single opt-in checked preview cover both faces of the owned Crossover regression without changing any track geometry?",
+  "readback": {
+    "after": {
+      "Crossover.kicad_pcb": "022404280ea7895cc1cbdaeb530560e036e84c8f0f7832d25e654a26915e38bc",
+      "Crossover.kicad_pro": "fc895e59a76d3f54111892b271105ddf48fb34af76eaaeee966e86f5a8248b72",
+      "Crossover.kicad_sch": "18a8730417d54ca83fe36277eaa9c20f24495b674ab9c326a8f3837f0209e874"
+    },
+    "mm": 57.428528137423854,
+    "preserved": 0,
+    "segments": 8
+  },
+  "review": "Code review found that an exact typed command or mismatched assistant operation could omit layer choice. Added a chooser capture requirement and restricted gap commands before deployment. Compiled native controls for wrong command, changed context, wrong face, partial plan, split net and approval. Shared limits, blocked back and cancellation tested in the worker. Installed walkthrough and Undo remain open.",
+  "route": {
+    "nets": [
+      "/A_IN",
+      "/A_OUT",
+      "/B_IN",
+      "/B_OUT"
+    ],
+    "protected_routes": 0,
+    "remaining_opens": 0,
+    "search_paths": 4,
+    "source_opens": 4,
+    "visited": 43
+  },
+  "source": {
+    "Crossover.kicad_pcb": "c61379e708971c6dc926755278aaceb5a869614058fc4c83d9f1d16b516a1a25",
+    "Crossover.kicad_pro": "fc895e59a76d3f54111892b271105ddf48fb34af76eaaeee966e86f5a8248b72",
+    "Crossover.kicad_sch": "18a8730417d54ca83fe36277eaa9c20f24495b674ab9c326a8f3837f0209e874"
+  },
+  "verified": {
+    "back": 4,
+    "bom": 4,
+    "drills": 4,
+    "front": 4,
+    "sha": "cf93ba5bc5895000713e368a10402c7f4b026371727bec7c39fe8f027f2f4cc8",
+    "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 4 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  }
+}

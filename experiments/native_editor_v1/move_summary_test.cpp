@@ -33,6 +33,11 @@ static void CheckSelectedRouteText()
             && selected.applied == wxS( "Connected /SIG. 3 connections remain open on the board." ) );
     const auto all = CombinedRouteText( route, PCB_AUTO_ROUTE );
     assert( all.heading == wxS( "Partial routing preview" ) && all.apply == wxS( "Apply partial routing" ) );
+    auto outerRoute = route;
+    outerRoute.outerFaces = true;
+    outerRoute.remainingOpens = 0;
+    const auto outerText = CombinedRouteText( outerRoute, PCB_AUTO_ROUTE_OUTER );
+    assert( outerText.heading.Contains( wxS( "cyan back" ) ) && outerText.applied.Contains( wxS( "Undo once" ) ) );
     for( const auto& change : { nlohmann::json{ { "scope_complete", false } },
                                 nlohmann::json{ { "remaining_net_opens", { { "/SIG", 1 } } } },
                                 nlohmann::json{ { "source_net_opens", { { "/SIG", 2 } } } } } )
@@ -381,6 +386,18 @@ int main( int argc, char** argv )
     context["scope"] = "all_missing";
     context["nets"] = nlohmann::json::array();
     board.structuredRequest = nlohmann::json{ { "context", context } }.dump();
+    auto chosenOuter = board;
+    chosenOuter.revision.request = PCB_AUTO_ROUTE_OUTER;
+    chosenOuter.offerOuter = true;
+    assert( !HasRoutingChoice( PCB_AUTO_ROUTE_OUTER, nullptr ) && !HasRoutingChoice( PCB_AUTO_ROUTE_BACK, nullptr ) );
+    assert( !HasRoutingChoice( PCB_AUTO_ROUTE_OUTER, &board ) && HasRoutingChoice( PCB_AUTO_ROUTE_OUTER, &chosenOuter ) );
+    assert( !IsSingleGapCommand( PCB_AUTO_ROUTE_OUTER ) && !IsSingleGapCommand( PCB_AUTO_ROUTE_BACK )
+            && IsSingleGapCommand( "Finish gaps on the selected net" ) );
+    auto changedOuter = chosenOuter;
+    changedOuter.revision.live += "edited";
+    assert( !SameRoutingScope( chosenOuter, changedOuter ) );
+    chosenOuter.offerOuter = false;
+    assert( !HasRoutingChoice( PCB_AUTO_ROUTE_OUTER, &chosenOuter ) );
     assert( SameRoutingScope( selected, selected ) && SameRoutingScope( selected, board ) );
     context["pad_groups"]["/RETURN"] = { { "r1", "r2" } };
     board.structuredRequest = nlohmann::json{ { "context", context } }.dump();

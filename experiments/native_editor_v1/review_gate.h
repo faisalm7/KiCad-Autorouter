@@ -120,6 +120,7 @@ inline std::string PcbCommandName( std::string aRequest )
     return aRequest;
 }
 
+inline constexpr char PCB_AUTO_ROUTE_OUTER[] = "Auto-route remaining connections on both faces";
 inline constexpr char PCB_AUTO_ROUTE_BACK[] = "Auto-route selected net on B.Cu";
 
 inline bool SelectedAutoRoute( const std::string& request )
@@ -129,7 +130,7 @@ inline bool SelectedAutoRoute( const std::string& request )
 
 inline bool IsPcbAutoRouteRequest( const std::string& request )
 {
-    return request == PCB_AUTO_ROUTE || SelectedAutoRoute( request );
+    return request == PCB_AUTO_ROUTE || request == PCB_AUTO_ROUTE_OUTER || SelectedAutoRoute( request );
 }
 
 inline bool IsPcbRouteRequest( const std::string& request )
@@ -509,6 +510,7 @@ struct ROUTE
     int sourceOpens = 0, remainingOpens = 0;
     std::vector<std::string> affectedNets{};
     PAD_GROUPS padGroups{};
+    bool outerFaces = false;
 
     bool WidthAllowed( int width, int effectiveDefault, bool inherit ) const
     {
@@ -523,6 +525,8 @@ struct ROUTE
             || !std::is_sorted( affectedNets.begin(), affectedNets.end() )
             || std::adjacent_find( affectedNets.begin(), affectedNets.end() ) != affectedNets.end() )
             return false;
+        if( outerFaces && remainingOpens != 0 ) return false;
+        std::map<std::string, std::string> faces;
         std::set<std::string> ids, routed;
         for( const auto& s : segments )
         {
@@ -530,7 +534,8 @@ struct ROUTE
             const auto dy = std::abs( std::int64_t( s.end[1] ) - s.start[1] );
             if( s.net.empty() || !padGroups.contains( s.net ) || s.uuid.size() != 36
                 || !ids.insert( s.uuid ).second || ( s.layer != "F.Cu" && s.layer != "B.Cu" )
-                || s.layer != segments.front().layer || s.width <= 0
+                || ( !outerFaces && s.layer != segments.front().layer ) || s.width <= 0
+                || faces.emplace( s.net, s.layer ).first->second != s.layer
                 || s.start == s.end || ( dx && dy && dx != dy ) )
                 return false;
             routed.insert( s.net );
@@ -542,7 +547,7 @@ struct ROUTE
     {
         if( combined )
             return IsCombinedCopper();
-        if( selection.empty() || net.empty() || segments.empty() || segments.size() > MAX_SEGMENTS )
+        if( outerFaces || selection.empty() || net.empty() || segments.empty() || segments.size() > MAX_SEGMENTS )
             return false;
         std::set<std::string> ids;
         std::set<std::array<int, 2>> vertices{ segments.front().start };
@@ -649,7 +654,8 @@ public:
                                 && move->selection == aNow.selection && move->FitsRequest( aNow.request ) )
                               || ( route && routeRequest && route->combined == IsPcbAutoRouteRequest( aNow.request )
                                    && route->selection == aNow.selection && route->IsAdditiveCopper()
-                                   && ( !route->combined || route->segments.front().layer
+                                   && route->outerFaces == ( aNow.request == PCB_AUTO_ROUTE_OUTER )
+                                   && ( !route->combined || route->outerFaces || route->segments.front().layer
                                            == ( aNow.request == PCB_AUTO_ROUTE_BACK ? "B.Cu" : "F.Cu" ) ) )
                               || ( circuit && indicatorRequest && circuit->selection == aNow.selection
                                    && circuit->IsCheckedCircuit() )

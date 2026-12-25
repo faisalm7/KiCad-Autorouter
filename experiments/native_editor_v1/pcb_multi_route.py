@@ -2,7 +2,7 @@
 
 The editor supplies KiCad's actual pad partitions and independently reads them
 back in the proposed board. A small rectilinear visibility grid searches only
-within one explicitly requested outer copper layer and around retained geometry. Stock KiCad
+on one outer copper layer per net and around retained geometry. Stock KiCad
 rules, findings and schematic parity are checked on the entire result.
 """
 from __future__ import annotations
@@ -47,8 +47,10 @@ def _context(files, name, captured, saved, request):
         raise REFUSE('Review the routing scope in the current PCB Editor.')
     scope = ctx['scope']
     back = request['request'] == native_action.AUTO_ROUTE_BACK
-    if (scope not in COMMANDS or (scope != 'selected_net' if back else request['request'] != COMMANDS[scope])
-            or ctx['layer'] != ('B.Cu' if back else 'F.Cu')):
+    outer = request['request'] == native_action.AUTO_ROUTE_OUTER
+    command = (back and scope == 'selected_net' or outer and scope == 'all_missing'
+               or scope in COMMANDS and request['request'] == COMMANDS[scope])
+    if not command or ctx['layer'] != ('outer' if outer else 'B.Cu' if back else 'F.Cu'):
         raise REFUSE('The requested command and visible routing scope differ. Choose the scope again.')
     doc = ctx['document']
     if (type(doc) is not str or not Path(doc).is_absolute() or '..' in Path(doc).parts or Path(doc).name != name
@@ -66,7 +68,7 @@ def _context(files, name, captured, saved, request):
             or ctx['allow_vias'] is not False or ctx['preserve_existing'] is not True
             or ctx['netclass'] != 'Default' or type(ctx['inherit_connected_width']) is not bool
             or any(key.endswith('.kicad_dru') for key in files)):
-        raise REFUSE('Auto-route currently needs one Default netclass, one outer layer, no new vias and all existing copper protected.')
+        raise REFUSE('Auto-route currently needs one Default netclass, one outer layer per net, no new vias and all existing copper protected.')
     return ctx
 
 
@@ -351,11 +353,29 @@ def _straight_outline(rows, gap):
     return _Outline(outer, tuple(rings), tuple(lines), gap)
 
 
-def _geometry(board, project, ctx, *, outline=None):
+def _routing_faces(groups, objects):
+    """Use the front whenever every disconnected group exposes a front contact."""
+    faces = {}
+    for net, parts in groups.items():
+        if len(parts) <= 1:
+            continue
+        for side in ('F.Cu', 'B.Cu'):
+            if all(any(side in objects[uid].layers for uid in group) for group in parts):
+                faces[net] = side
+                break
+        else:
+            raise REFUSE(f'{net} needs a layer change. Review this connection in KiCad. No vias were added.')
+    return faces
+
+
+def _geometry(board, project, ctx, *, outline=None, outer=False):
     from . import footprint_placement as place
     side = ctx['layer']
     back = side == 'B.Cu'
-    if back and (ctx['scope'] != 'selected_net' or len(ctx['nets']) != 1 or len(ctx['selection']) != 1):
+    if outer and (ctx['scope'] != 'all_missing' or ctx['nets']):
+        raise REFUSE('Choose the whole board to plan tracks on both faces.')
+    selected_back = back and not outer
+    if selected_back and (ctx['scope'] != 'selected_net' or len(ctx['nets']) != 1 or len(ctx['selection']) != 1):
         raise REFUSE('Choose one open net and a pad on B.Cu.')
     rules = project['board']['design_settings']['rules']
     if outline is None:
@@ -430,12 +450,14 @@ def _geometry(board, project, ctx, *, outline=None):
     if ctx['scope'] == 'selected_net' and any(uid not in objects or objects[uid].kind not in ('pad', 'track')
             or objects[uid].net != ctx['nets'][0] for uid in ctx['selection']):
         raise REFUSE('Select pads or tracks on one net before requesting a selected-net route.')
-    if back and objects[ctx['selection'][0]].kind != 'pad':
+    if selected_back and objects[ctx['selection'][0]].kind != 'pad':
         raise REFUSE('Select a pad on the net to connect on B.Cu.')
     groups = _groups(ctx['pad_groups'], objects)
     if any(obj.net not in groups for obj in objects.values()) or any(net not in groups for net in ctx['nets']):
         raise REFUSE('Every retained net needs a captured pad group. Inspect disconnected copper before routing.')
     chosen = {net for net in (ctx['nets'] or groups) if len(groups[net]) > 1}
+    if outer:
+        chosen = {net for net, face in _routing_faces(groups, objects).items() if face == side}
     for net in sorted(chosen):
         # KiCad already joined every pad in each group. An inaccessible land
         # may stay in its group, but it must never supply a route endpoint.
@@ -445,7 +467,7 @@ def _geometry(board, project, ctx, *, outline=None):
             raise REFUSE(f'{net} has isolated pins on opposite faces. Review layer changes in KiCad before routing.')
         mount = 'front-only' if back else 'back-only'
         raise REFUSE(f'A group on {net} is {mount}. Choose its copper layer or plan the layer changes in KiCad.')
-    if back and side not in objects[ctx['selection'][0]].layers:
+    if selected_back and side not in objects[ctx['selection'][0]].layers:
         raise REFUSE('Select a pad with a land on B.Cu.')
     if ctx['inherit_connected_width'] and any(o.net in chosen and o.kind == 'track' and o.width != width for o in objects.values()):
         raise REFUSE('This selection has retained widths different from the Default width. Review the connected-width setting in KiCad.')
@@ -880,7 +902,7 @@ def _shorten_tree(geometry, ctx, solution, budget):
             or _shorten_bridge(geometry, ctx, solution, budget, stop))
 
 
-def _solve(geometry, ctx, current, *, check_alternative=None):
+def _solve(geometry, ctx, current, *, check_alternative=None, budget=None):
     objects, ids, original, obstacles, bounds, width, gap = geometry
     requested = sorted(n for n in (ctx['nets'] or original) if len(original[n]) > 1)
     total = sum(len(original[n]) - 1 for n in requested)
@@ -888,7 +910,8 @@ def _solve(geometry, ctx, current, *, check_alternative=None):
         raise REFUSE('The requested pads are already connected. No new copper is needed.')
     if total > MAX_GAPS:
         raise REFUSE('The board exceeds this bounded routing task. Select an individual net.')
-    budget = SearchBudget(current)
+    if budget is None:
+        budget = SearchBudget(current)
     budget.check()
 
     # KiCad partitions are sorted by UUID for identity checks. Searching
@@ -950,7 +973,7 @@ def _solve(geometry, ctx, current, *, check_alternative=None):
                 uid = s['uuid']
                 pts = tuple(map(tuple, (s['start'], s['end'])))
                 walls.append(Obstacle(route._box(*pts, width + gap), uid, net, pts))
-                existing[uid] = replace(objects[a], kind='track', points=pts, width=width)
+                existing[uid] = replace(objects[a], kind='track', points=pts, width=width, layers=frozenset({ctx['layer']}))
             tracks.extend(new)
             left, right = [next(g for g in groups[net] if uid in g) for uid in (a, b)]
             groups[net] = sorted([g for g in groups[net] if g not in (left, right)] + [sorted(left + right)])
@@ -1020,6 +1043,48 @@ def _solve(geometry, ctx, current, *, check_alternative=None):
     if reduction:
         stats['new_copper_pm'] = list(reduction)
     return tracks, joins, groups, existing, stats
+
+
+def _solve_outer(board, project, ctx, front, front_outline, current):
+    # The layers share no new drills. Solve disjoint net sets against the same
+    # original board, then check the assembled candidate once with stock KiCad.
+    objects, ids, original = front[:3]
+    faces = _routing_faces(original, objects)
+    if 'B.Cu' not in faces.values():
+        raise REFUSE('No connection needs the back. Choose front routing for this board.')
+    if sum(len(original[n])-1 for n in faces) > MAX_GAPS:
+        raise REFUSE('The board exceeds this bounded routing task. Select an individual net.')
+    budget = SearchBudget(current)
+    all_tracks, joins = [], []
+    result, copper = dict(original), dict(objects)
+    rules = project['board']['design_settings']['rules']
+    for side in ('F.Cu', 'B.Cu'):
+        budget.check()
+        nets = sorted(n for n, face in faces.items() if face == side)
+        if not nets:
+            continue  # An empty list would request every net.
+        leg = dict(ctx, layer=side)
+        outline, geometry = front_outline, front
+        if side == 'B.Cu':
+            outline = _routing_outline(board, rules, side)
+            geometry = _geometry(board, project, leg, outline=outline, outer=True)
+            if geometry[:3] != front[:3]:
+                raise REFUSE('The two copper views disagree. Inspect the board before routing.')
+        tracks, links, groups, updated, stats = _solve(geometry, dict(leg, nets=nets), current, budget=budget)
+        if (any(len(groups[n]) != 1 for n in nets) or {n for n, _, _ in links} != set(nets)
+                or len(all_tracks) + len(tracks) > MAX_SEGMENTS):
+            raise REFUSE(f'Could not finish {side} within this search. Select a smaller task. No tracks were applied.')
+        outline.verify(tracks)
+        for track in tracks:
+            uid = track['uuid']
+            if uid in copper or uid in ids or track['layer'] != side or track['net'] not in nets:
+                raise REFUSE('A proposed segment differs from its assigned net, layer or identity.')
+            copper[uid] = updated[uid]
+        result.update({net: groups[net] for net in nets})
+        all_tracks.extend(tracks)
+        joins.extend(links)
+    budget.check()
+    return all_tracks, joins, result, copper, stats
 
 
 def _report(report, groups, objects):
@@ -1102,7 +1167,7 @@ def _copper_summary(start, remaining, added, nets, tracks, vias, layer='F.Cu'):
     def quantity(number, noun):
         return f'{number} {noun}' + ('' if number == 1 else 's')
 
-    side = 'back-layer' if layer == 'B.Cu' else 'front-layer'
+    side = 'track' if layer == 'outer' else 'back-layer' if layer == 'B.Cu' else 'front-layer'
     retained = quantity(tracks, 'existing track')
     if vias:
         retained += ' and ' + quantity(vias, 'through via')
@@ -1115,14 +1180,16 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     from experiments.native_editor_v1 import footprint_transfer as transfer, schematic_check_worker as sch
     started = time.monotonic()
     ctx = _context(project_files, board_name, captured, saved_pcb, request)
-    saved_board = _check_saved_routes(saved_pcb, back=ctx['layer'] == 'B.Cu')
+    outer = ctx['layer'] == 'outer'
+    saved_board = _check_saved_routes(saved_pcb, back=outer or ctx['layer'] == 'B.Cu')
     board = route._standard_board(captured)
     _keep_original_areas(saved_board, board)
     before = (sx.dump(board)+'\n').encode()
     project = validation._json(project_files[Path(board_name).with_suffix('.kicad_pro').name])
     route._rules(project, ctx)
-    outline = _routing_outline(board, project['board']['design_settings']['rules'], ctx['layer'])
-    geometry = _geometry(board, project, ctx, outline=outline)
+    first = dict(ctx, layer='F.Cu') if outer else ctx
+    outline = _routing_outline(board, project['board']['design_settings']['rules'], first['layer'])
+    geometry = _geometry(board, project, first, outline=outline, outer=outer)
     objects, ids, original, *_ = geometry
     if any(uid not in ids for uid in ctx['selection']):
         raise REFUSE('A selected item is missing from the captured board. Select it again.')
@@ -1186,9 +1253,17 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                 alternative_note = 'KiCad found a copper violation on another path. The displayed route was checked separately.'
             return not rejected
 
-        segments, joins, groups, including_new, stats = _solve(geometry, ctx, fresh, check_alternative=check_alternative)
-        outline.verify(segments)
-        candidate = _candidate(before, objects, segments, ctx['layer'])
+        if outer:
+            segments, joins, groups, including_new, stats = _solve_outer(board, project, ctx, geometry, outline, fresh)
+            candidate = before
+            for side in ('F.Cu', 'B.Cu'):
+                tracks = [t for t in segments if t['layer'] == side]
+                if tracks:
+                    candidate = _candidate(candidate, objects, tracks, side)
+        else:
+            segments, joins, groups, including_new, stats = _solve(geometry, ctx, fresh, check_alternative=check_alternative)
+            outline.verify(segments)
+            candidate = _candidate(before, objects, segments, ctx['layer'])
         proposal.update(segments=segments, joins=joins, groups=groups, objects=including_new, candidate=candidate, stats=stats)
         return candidate
 
@@ -1201,7 +1276,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     source, after = (native[stage]['normalized'] for stage in ('source', 'candidate'))
     joins, segments, groups = (proposal[key] for key in ('joins', 'segments', 'groups'))
     start, remaining = source['opens'], after['opens']
-    if start - remaining != len(joins) or fresh() is False:
+    if (outer and remaining) or start - remaining != len(joins) or fresh() is False:
         raise REFUSE('The routing result changed or could not be verified. Inspect the board again.')
     counts, sheet = sch.describe_erc(erc)
     tracks = sum(o.kind == 'track' for o in objects.values())
@@ -1214,10 +1289,17 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     warning_word = 'warning' if findings['warnings'] == 1 else 'warnings'
     findings['summary'] = (f'{status} {_copper_summary(start, remaining, len(segments), finished, tracks, vias, ctx["layer"])} '
                            f'{findings["warnings"]} inherited PCB {warning_word}. Saved schematic: {sheet["summary"]}.')
-    if outline.track_keepouts:
+    if outer:
+        for side, color in (('F.Cu', 'Orange · front'), ('B.Cu', 'Cyan · back')):
+            names = sorted({s['net'] for s in segments if s['layer'] == side})
+            if names:
+                findings['summary'] += '\n' + color + ': ' + ', '.join(names)
+        if sx.children(board, 'zone'):
+            findings['summary'] += '\nTrack keepouts checked separately on each face.'
+    elif outline.track_keepouts:
         count = len(outline.track_keepouts)
         findings['summary'] += f' Avoided {count} track keepout' + ('s.' if count > 1 else '.')
-    if any(o.kind == 'pad' and o.net in finished and ctx['layer'] not in o.layers for o in objects.values()):
+    if not outer and any(o.kind == 'pad' and o.net in finished and ctx['layer'] not in o.layers for o in objects.values()):
         findings['summary'] += (' Existing connections reach the other face. New tracks stay on '
                                 + ctx['layer'] + '.')
     if 'new_copper_pm' in proposal['stats']:

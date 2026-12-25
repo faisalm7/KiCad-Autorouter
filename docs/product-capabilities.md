@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Finish both faces together · compiled and worker checked
+
+When a net needs back copper, show both F.Cu and B.Cu and choose **Auto-route → Finish the board**. Orange marks proposed front tracks and cyan marks back tracks. Each net stays on one face, preferring the front wherever all disconnected pad groups are reachable there. The whole proposal must close every gap inside one shared budget. If a net needs a layer change, review it manually. Existing tracks and holes stay in place. Separate selected-net and front-only commands are unchanged. [Controlled cross-check](../evidence/native-both-faces-001.json). Verify the installed transaction before use.
+
 ## Clear a label on a sloped board · worker checked
 
 Select the visible front reference on an unrotated footprint. Where the board uses straight lines, Copperpath can fit the measured text beside a straight-line printed outline while avoiding cutouts. Review each move separately. The check must remove the selected warning without introducing or suppressing other findings. [FanIn before and after](../evidence/native-taper-legend-001.json)

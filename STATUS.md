@@ -1,5 +1,7 @@
 # Current state
 
+**One preview for front and back.** [Crossover](evidence/native-both-faces-001.json) closed four gaps in one worker proposal. All eight track geometries matched the earlier three jobs. Worker checks took 7.09 s versus 19.00 s across those jobs. This is a single development observation. Output review took another 5.46 s. No active findings, two PCB and four schematic checks disabled. Chooser and approval guards compiled and tested. Live editor pending.
+
 **FanIn marking recovery.** [Separate checked copy](evidence/native-taper-legend-001.json) cleared J3’s edge warning and J4’s overlap one at a time. Only the two reference positions changed. No active ERC or DRC findings, four ERC and two DRC checks disabled. The two-warning original remains below. The live window check is pending.
 
 **First tapered board.** [FanIn](evidence/native-taper-001.json) placed four resistors between four fixed connectors. The first search exhausted its budget. Accounting for the rigid distance between each resistor’s pins yielded three layouts with unchanged limits. The first route closed eight gaps. Copper, edge cuts, drilling and BOM matched. J3 and J4 silkscreen warnings remain visible. This is a worker exercise on an owned design.

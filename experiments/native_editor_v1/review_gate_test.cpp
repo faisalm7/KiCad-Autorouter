@@ -276,6 +276,28 @@ int main()
     ticket = review.Begin( automatic );
     assert( review.Receive( ticket, automatic, backRoute ) && review.ApproveEdit( automatic ) );
 
+    auto both = automatic;
+    both.request = PCB_AUTO_ROUTE_OUTER;
+    ticket = review.Begin( both );
+    assert( !review.Receive( ticket, both, backRoute ) );
+    mixed.outerFaces = true;
+    assert( !mixed.IsAdditiveCopper() ); // Two new faces for the same net.
+    mixed.segments.back().net = "/TOP";
+    mixed.affectedNets.push_back( "/TOP" );
+    mixed.padGroups["/TOP"] = { { "pad-c", "pad-d" } };
+    mixed.sourceOpens = 2;
+    ticket = review.Begin( automatic );
+    assert( !review.Receive( ticket, automatic, mixed ) );
+    mixed.remainingOpens = 1;
+    assert( !mixed.IsAdditiveCopper() );
+    mixed.remainingOpens = 0;
+    ticket = review.Begin( both );
+    assert( review.Receive( ticket, both, mixed ) && !review.ApproveEdit( automatic ) );
+    ticket = review.Begin( both );
+    assert( review.Receive( ticket, both, mixed ) && review.ApproveEdit( both ) );
+    mixed.segments.back().layer = "In1.Cu";
+    assert( !mixed.IsAdditiveCopper() );
+
     REVISION layout = captured;
     layout.selection = "[]";
     layout.request = "Review footprints";

@@ -78,6 +78,7 @@ struct PCB_CAPTURE
     bool needsFrontPad = false;
     bool hasOffFrontPad = false;
     std::optional<PCB_PAD_SOURCE> selectedPad{};
+    bool offerOuter = false;
 };
 
 struct SELECTED_GAP_WITNESS
@@ -132,6 +133,19 @@ inline std::string RouteScopeNetName( const std::string& name )
         }
     }
     return label.ToStdString( wxConvUTF8 );
+}
+
+inline bool HasRoutingChoice( const std::string& request, const PCB_CAPTURE* choice )
+{
+    if( request != PCB_AUTO_ROUTE_BACK && request != PCB_AUTO_ROUTE_OUTER )
+        return true;
+    return choice && choice->revision.request == request && choice->refusal.empty()
+           && !choice->structuredRequest.empty() && ( request != PCB_AUTO_ROUTE_OUTER || choice->offerOuter );
+}
+
+inline bool IsSingleGapCommand( const std::string& command )
+{
+    return IsPcbRouteRequest( command ) && !IsPcbAutoRouteRequest( command );
 }
 
 inline bool SameRoutingScope( const PCB_CAPTURE& shown, const PCB_CAPTURE& chosen )
@@ -246,6 +260,9 @@ inline ROUTE_RESULT_TEXT CombinedRouteText( const ROUTE& route, const std::strin
                                                   : wxS( "Applied a partial route on %s. %d connections remain open on this net. " ),
                                    name, remaining ) + boardOpens };
     }
+    if( route.outerFaces && !route.remainingOpens )
+        return { wxS( "Preview · orange front, cyan back" ), wxS( "Apply all tracks" ),
+                 wxS( "Closed all connections. Undo once to remove the entire route." ) };
     if( route.remainingOpens )
         return { wxS( "Partial routing preview" ), wxS( "Apply partial routing" ), wxS( "Applied a partial route. " ) + boardOpens };
     return { wxS( "Routing preview · all gaps closed" ), wxS( "Apply copper" ), wxS( "Closed all open connections on the board." ) };
@@ -1199,7 +1216,7 @@ public:
 
             wxArrayString names;
             std::vector<int> choices;
-            std::optional<PCB_CAPTURE> backChoice;
+            std::optional<PCB_CAPTURE> backChoice, outerChoice;
             auto add = [&]( int scope, const wxString& label ){ choices.push_back( scope ); names.Add( label ); };
             bool offerSingle = m_hasRouteSelection && ( !combined || !before->singleGapLayer.empty() );
             if( combined )
@@ -1217,6 +1234,15 @@ public:
                     add( 0, wxS( "Remaining connections on the board (F.Cu)" ) );
                 else
                     description += "\n\n" + before->wholeRouteRefusal;
+                if( before->offerOuter )
+                {
+                    outerChoice = m_capture( PCB_AUTO_ROUTE_OUTER );
+                    if( outerChoice && outerChoice->refusal.empty() && outerChoice->offerOuter
+                        && before->revision.document == outerChoice->revision.document
+                        && before->revision.live == outerChoice->revision.live && before->revision.saved == outerChoice->revision.saved
+                        && before->revision.selection == outerChoice->revision.selection )
+                        add( 4, wxS( "Finish the board · front and back, one face per net" ) );
+                }
                 if( selectedCombined )
                 {
                     const auto& parts = groups.at( before->reference );
@@ -1253,7 +1279,7 @@ public:
                 ShowEntryNotice( wxString::FromUTF8( description ) + wxS( "\nSelect a pad or track on another open net." ), true );
                 return;
             }
-            if( combined ) description += "\n\nKeep existing copper. No new vias. For back routing, select a pad with B.Cu active.";
+            if( combined ) description += "\n\nKeep existing copper. No new vias.";
             description += "\nReview the proposed copper before applying it.";
             wxSingleChoiceDialog dialog( this, wxString::FromUTF8( description ),
                                          wxS( "Auto-route" ), names );
@@ -1262,6 +1288,11 @@ public:
             wxWeakRef<PCB_MOVE_REVIEW> alive( this );
             if( dialog.ShowModal() != wxID_OK || !alive || IsBeingDeleted() ) return;
             m_routeChoice = choices.at( dialog.GetSelection() );
+            if( m_routeChoice == 4 && outerChoice )
+            {
+                Begin( wxString::FromUTF8( PCB_AUTO_ROUTE_OUTER ), nullptr, {}, {}, &*outerChoice );
+                return;
+            }
             if( m_routeChoice == 3 && backChoice )
             {
                 Begin( wxString::FromUTF8( PCB_AUTO_ROUTE_BACK ), nullptr, {}, {}, &*backChoice );
@@ -2354,7 +2385,7 @@ private:
                     circuit && m_circuitSave ? wxS( "Save a project copy to keep this checked sheet with its original project settings." )
                     : m_save ? wxS( "Save a project copy to keep your changes." )
                            : wxS( "Use KiCad’s Save to keep this working sheet. Show working folder opens its project in Finder." ) );
-        if( route && route->combined && route->remainingOpens == 0 && m_command == PCB_AUTO_ROUTE )
+        if( route && route->combined && route->remainingOpens == 0 && !SelectedAutoRoute( m_command ) )
             m_appliedMessage += wxS( " Choose Outputs… here to check manufacturing files from the routed PCB." );
         if( transfer && !m_afterApply.empty() )
         {
@@ -3000,6 +3031,11 @@ private:
     void StartEngineering( const std::string& expectedSheet = {}, const std::string& expectedRequest = {},
                            const PCB_CAPTURE* routingScope = nullptr )
     {
+        if( !HasRoutingChoice( m_command, routingScope ) )
+        {
+            RefuseTurn( wxS( "Choose Auto-route… and select the copper faces to preview." ) );
+            return;
+        }
         std::optional<PCB_CAPTURE> captured;
 
         try
@@ -4691,8 +4727,8 @@ private:
         }
         if( IsPcbAutoRouteRequest( command ) )
         {
-            if( command == PCB_AUTO_ROUTE_BACK )
-                throw std::runtime_error( "Choose back routing in Auto-route to confirm the active layer." );
+            if( command == PCB_AUTO_ROUTE_BACK || command == PCB_AUTO_ROUTE_OUTER )
+                throw std::runtime_error( "Confirm back copper in Auto-route." );
             const bool one = command == PCB_AUTO_ROUTE_SELECTED;
             if( params.size() != 4 || params.at( "scope" ) != ( one ? "selected_net" : "all_missing" )
                 || params.at( "layer" ) != "F.Cu" || params.at( "preserve_existing" ) != true
@@ -5095,7 +5131,7 @@ private:
         m_command = decision.at( "command" ).get<std::string>();
         if( m_command.empty() || m_command.size() > 128 ||
             !( ( IsSchematic() && op == "schematic.indicator.insert" && IsIndicatorRequest( m_command ) )
-               || ( !IsSchematic() && op == "pcb.route.finish_gaps" && IsPcbRouteRequest( m_command ) )
+               || ( !IsSchematic() && op == "pcb.route.finish_gaps" && IsSingleGapCommand( m_command ) )
                || ( op == ( IsSchematic() ? "schematic.reference.translate" : "pcb.reference.translate" )
                     && !IsIndicatorRequest( m_command ) && !IsPcbRouteRequest( m_command )
                     && !IsFootprintTransferRequest( m_command ) ) ) )
@@ -5186,11 +5222,12 @@ private:
         if( combined )
         {
             route.combined = true;
+            route.outerFaces = m_command == PCB_AUTO_ROUTE_OUTER;
             route.sourceOpens = plan.at( "source_opens" ).get<int>();
             route.remainingOpens = plan.at( "remaining_opens" ).get<int>();
             route.affectedNets = plan.at( "nets" ).get<std::vector<std::string>>();
             route.padGroups = plan.at( "pad_groups" ).get<decltype( route.padGroups )>();
-            if( context.at( "layer" ) != ( m_command == PCB_AUTO_ROUTE_BACK ? "B.Cu" : "F.Cu" ) || context.at( "allow_vias" ) != false ||
+            if( context.at( "layer" ) != ( route.outerFaces ? "outer" : m_command == PCB_AUTO_ROUTE_BACK ? "B.Cu" : "F.Cu" ) || context.at( "allow_vias" ) != false ||
                 context.at( "preserve_existing" ) != true || plan.at( "complete" ) != ( route.remainingOpens == 0 )
                 || route.remainingOpens < 0 || route.sourceOpens <= route.remainingOpens ||
                 ( SelectedAutoRoute( m_command ) && context.at( "nets" ) != plan.at( "nets" ) ) )
@@ -5201,13 +5238,13 @@ private:
         if( context.value( "required_copper", nlohmann::json::object() ) != m_requiredCopper )
             throw std::runtime_error( "the requested copper dimensions changed" );
         const auto& segments = action.at( "segments" );
-        if( !segments.is_array() || segments.empty()
+        if( !segments.is_array() || segments.empty() || ( combined && plan.at( "segments" ) != segments )
             || segments.size() > ( combined ? ROUTE::MAX_COMBINED_SEGMENTS : ROUTE::MAX_SEGMENTS ) )
             throw std::runtime_error( "no bounded additive route" );
         for( const auto& segment : segments )
         {
             const auto& width = segment.at( "width" );
-            if( ( combined && segment.at( "layer" ) != context.at( "layer" ) )
+            if( ( combined && !route.outerFaces && segment.at( "layer" ) != context.at( "layer" ) )
                 || !width.is_number_integer() || width <= 0 || width > std::numeric_limits<int>::max()
                 || ( m_requiredCopper.contains( "width_nm" ) && m_requiredCopper.at( "width_nm" ) != width )
                 || ( m_requiredCopper.contains( "layer" ) && m_requiredCopper.at( "layer" ) != segment.at( "layer" ) ) )

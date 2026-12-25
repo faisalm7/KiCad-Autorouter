@@ -129,6 +129,61 @@ class CombinedRouteTest(unittest.TestCase):
         with self.assertRaisesRegex(batch.REFUSE, 'plated holes'):
             self.geometry(ctx)
 
+    def test_both_faces_need_separate_whole_board_choice(self):
+        outer = batch.native_action.AUTO_ROUTE_OUTER
+        self.assertNotIn(outer, batch.COMMANDS.values())
+        self.assertEqual(batch.native_action.pcb_request_kind(outer), batch.OPERATION)
+        def check(ctx, command=outer):
+            request = dict(schema='copperpath.editor-request/1', context=ctx, request=command)
+            return batch._context({}, 'Board.kicad_pcb', self.raw, self.raw, request)
+        ctx = dict(self.ctx, layer='outer')
+        self.assertEqual(check(ctx), ctx)
+        for change in (dict(layer='F.Cu'), dict(layer='B.Cu'), dict(allow_vias=True), dict(preserve_existing=False),
+                       dict(revision_sha256='0'*64), dict(scope='selected_net', nets=['B'], selection=[uid(3)])):
+            with self.assertRaises(batch.REFUSE):
+                check(dict(ctx, **change))
+        for cmd in [*batch.COMMANDS.values(), batch.native_action.AUTO_ROUTE_BACK]:
+            with self.assertRaises(batch.REFUSE):
+                check(ctx, cmd)
+
+    def test_two_faces_share_limits_and_return_one_complete_plan_or_nothing(self):
+        self.add_through_vias()
+        def solve(current=lambda: True):
+            outline = batch._routing_outline(self.board, self.project['board']['design_settings']['rules'])
+            front = batch._geometry(self.board, self.project, self.ctx, outline=outline, outer=True)
+            return batch._solve_outer(self.board, self.project, dict(self.ctx, layer='outer'), front, outline, current)
+        with self.assertRaisesRegex(batch.REFUSE, 'front routing'):
+            solve()
+        parts = sexpr.children(self.board, 'footprint')
+        for i in (2, 3):
+            sexpr.one(parts[i], 'layer')[1] = '"B.Cu"'
+            sexpr.one(sexpr.one(parts[i], 'pad'), 'layers')[1] = '"B.Cu"'
+            if i == 2:
+                with self.assertRaisesRegex(batch.REFUSE, 'B needs a layer change'):
+                    solve()
+        snapshot = deepcopy(self.board)
+        tracks, links, groups, objects, stats = solve()
+        self.assertEqual({(s['net'], s['layer']) for s in tracks}, {('A','F.Cu'), ('B','B.Cu')})
+        self.assertEqual(groups['Keep'], self.ctx['pad_groups']['Keep'])
+        self.assertEqual(objects[uid(7)].layers, {'In1.Cu'})
+        self.assertEqual(len(links), 2)
+        self.assertEqual(stats['search_paths'], 2)
+        for bound in ('MAX_GAPS', 'MAX_PATHS', 'MAX_SEGMENTS'):
+            with patch.object(batch, bound, 1), self.assertRaises(batch.REFUSE):
+                solve()
+        calls = []
+        def cancel():
+            calls.append(1)
+            return len(calls) < 6
+        with self.assertRaisesRegex(batch.REFUSE, 'cancelled'):
+            solve(cancel)
+        self.assertEqual(snapshot, self.board)
+        self.board.append(sexpr.parse(f'''(zone (layer "B.Cu") (uuid "{uid(701)}")
+            (keepout (tracks not_allowed)(vias allowed)(pads allowed)(copperpour allowed)(footprints allowed))
+            (polygon (pts (xy 6 0)(xy 7 0)(xy 7 10)(xy 6 10))))'''))
+        with self.assertRaisesRegex(batch.REFUSE, 'keepout'):
+            solve()
+
     def test_opposite_surface_pads_explain_layer_change_on_either_request(self):
         self.add_through_vias(track_layer='F.Cu')
         fp = sexpr.children(self.board, 'footprint')[0]
