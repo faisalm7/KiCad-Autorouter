@@ -772,6 +772,9 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
                             parameters={}, command=None)
             elif task is not None:
                 step = native_intent.board_step(context, task)
+            elif (advice := native_intent.local_board_advice(
+                    message, context, continuing=request['previous'] is not None)) is not None:
+                step = advice
             elif native_intent.PCB_MOVE in context['offered']:
                 try:
                     native_action.local_intent(message, selected['name'])

@@ -2182,6 +2182,40 @@ class ControlledAssistantJob(unittest.TestCase):
         self.hashes = {n:assistant_job.digest(raw) for n,raw in installed_worker.source_files(self.document).items()}
         self.config = dict(editor='pcbnew',saved_sha256=self.hashes)
 
+    def test_board_priorities_stay_advisory_and_local_even_with_interpretation_enabled(self):
+        self.select_test_net()
+        self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
+        cases = [('prepare', 0, 'Next, choose Auto-place', 'No open connections'),
+                 ('repair', 5, 'Review footprints', 'choose Auto-route'),
+                 ('available', 1, 'Next, choose Auto-route', 'connections across'),
+                 ('available', 0, 'No open connections', 'choose Auto-route'),
+                 ('unavailable', None, 'inspect unconnected items', 'No open connections')]
+        for mode, count, positive, negative in cases:
+            work = dict(open_pad_connections=count, footprint_mode=mode)
+            for allow, wording in [(False, 'Help me finish this board'), (True, 'What should we do next on our PCB?'),
+                                   (True, 'How can I continue this layout?')]:
+                with self.subTest(mode=mode, count=count, text=wording), patch.object(native, 'prepare', side_effect=self.fail):
+                    _, answer = self.step('prepare', wording, board_work=work, allow_interpretation=allow)
+                    self.assertEqual(answer['metrics'], dict(request_count=0, cost_nano_usd=0, transport='local'))
+                    step = answer['board_step']
+                    self.assertEqual((step['status'], step['parameters'], step['command']), ('answered', {}, None))
+                    self.assertIn(positive, step['summary'])
+                    self.assertNotIn(negative, step['summary'])
+        work = dict(open_pad_connections=5, footprint_mode='repair')
+        facts = dict(editor='pcb', document='/example/Owned.kicad_pcb', instance='owned',
+                     revision_sha256='b'*64, offered=[native.BOARD_WORK, native.PLACEMENT, native.AUTO_ROUTE],
+                     selection=None, board_work=work)
+        controlled = native.receive(facts, 'Help me finish this board', native.TOOLS[native.AUTO_ROUTE], {'scope':'all_missing'})
+        self.assertIsNone(controlled['command'])
+        self.assertNotIn('Review footprints', native.local_board_advice('What’s next?', facts, continuing=True)['summary'])
+        for msg in ('Help me finish this board except for the power rail', 'What next if we keep J1 fixed?',
+                    'Do not start this board', 'What is next on my PCB after moving J1?'):
+            self.assertIsNone(native.local_board_advice(msg, facts, continuing=False))
+        _, answer = self.step('prepare', 'Review footprints', board_work=work, allow_interpretation=False)
+        self.assertEqual(answer['board_step']['command'], 'Review footprints')
+        self.assertIn('No parts or tracks will move', answer['board_step']['summary'])
+        self.assertEqual(self.hashes, {n:assistant_job.digest(raw) for n,raw in installed_worker.source_files(self.document).items()})
+
     def test_board_wide_fabrication_review_is_local_and_keeps_the_saved_files(self):
         self.select_test_net()
         self.operation, self.reference, self.target = native.BOARD_WORK, '', ''

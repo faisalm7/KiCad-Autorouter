@@ -2018,12 +2018,33 @@ def next_board_task(text, facts):
                          r'(?:my|this|the|our)\s+(?:pcb|board|layout|board design)', words)
     if not broad:
         return None
-    work = facts['board_work']
-    if work['footprint_mode'] == 'prepare':
+    return _board_priority(facts['board_work'])
+
+
+def _board_priority(work):
+    if work['footprint_mode'] in ('prepare', 'repair'):
         return {'operation': PLACEMENT}
     if work['open_pad_connections']:
         return {'operation': AUTO_ROUTE, 'scope': 'all_missing'}
     return {'operation': BOARD_WORK}
+
+
+def local_board_advice(text, facts, *, continuing):
+    """A question about progress is never a request for an engineering command."""
+    words = ' '.join(text.casefold().split()).rstrip('.?!')
+    if re.fullmatch(r"(?:what(?:'s|’s| is) next|what (?:should|can) (?:i|we) do next)"
+                    r"(?: (?:on|for|with) (?:my|this|the|our) (?:pcb|board|layout))?", words):
+        suggestion = _board_priority(facts['board_work'])
+    else:
+        suggestion = next_board_task(text, facts)
+        if not suggestion or suggestion['operation'] == FABRICATION_REVIEW:
+            return None
+    step = board_step(facts, {'operation': BOARD_WORK})
+    if continuing:
+        step['summary'] += ' Review the earlier requirements before choosing a new step. No changes requested.'
+    else:
+        step['summary'] = board_guidance(facts, suggestion)
+    return step
 
 
 def board_guidance(facts, suggestion):
@@ -2031,12 +2052,16 @@ def board_guidance(facts, suggestion):
     if suggestion is None:
         return observation + ' Which requirement should guide the next step? Your complete request remains in this conversation.'
     if suggestion['operation'] == PLACEMENT:
+        if facts['board_work']['footprint_mode'] == 'repair':
+            return observation + ' Ask “Review footprints” to check the symbol links before routing. Parts and copper stay in place.'
         return observation + ' Next, choose Auto-place to identify fixed anchors and a movement region for the reviewed footprints.'
     if suggestion['operation'] == AUTO_ROUTE:
         return observation + ' Next, choose Auto-route to review front-layer additions. Every existing track and footprint is protected.'
     if suggestion['operation'] == FABRICATION_REVIEW:
         return observation + ' Choose Review fabrication files to check the Gerbers, drill files and bill of materials locally.'
-    return observation + ' Review board findings and outstanding engineering requirements before delivery.'
+    if facts['board_work']['open_pad_connections'] is None:
+        return observation + ' Run KiCad’s Design Rules Checker to inspect unconnected items before choosing a route.'
+    return observation + ' Run KiCad’s Design Rules Checker and review the electrical requirements before delivery.'
 
 
 def board_step(facts, task):
@@ -2051,12 +2076,15 @@ def board_step(facts, task):
     if op == BOARD_WORK:
         count = work['open_pad_connections']
         copper = ('Board-wide pad connectivity is unavailable for this design.' if count is None else
-                  f'KiCad sees {count} missing pad connection(s) across the named nets.')
+                  'No open connections between named pads in this capture.' if not count else
+                  f'KiCad sees {count} missing pad connection{"s" if count != 1 else ""} across the named nets.')
         placement = {'prepare': 'Auto-place can review the schematic footprints for this empty PCB.',
-                     'repair': 'The schematic links need a footprint review.',
+                     'repair': 'The saved handoff flagged schematic links for review.',
                      'available': 'The populated PCB keeps its current footprint positions.',
                      'unavailable': 'No verified schematic footprint transfer is available.'}[work['footprint_mode']]
-        return reply('answered', copper + ' ' + placement + ' Final routing findings require a checked copper preview.')
+        if work['footprint_mode'] == 'prepare':
+            return reply('answered', placement + ' Routing can be assessed after placement.')
+        return reply('answered', copper + ' ' + placement)
     if op not in facts['offered']:
         return reply('unsupported', 'This operation is unavailable on this board. Inspect board readiness for the supported choices.')
     if op == FABRICATION_REVIEW:
@@ -2070,6 +2098,9 @@ def board_step(facts, task):
     if op == PLACEMENT:
         if ('region_nm' in task or 'after_scope' in task) and work['footprint_mode'] != 'prepare':
             return reply('unsupported', 'Auto-place adds newly reviewed footprints on an empty PCB. This populated board keeps its placements.')
+        if work['footprint_mode'] == 'repair':
+            return reply('proposed', 'Check the footprint links against the saved schematic. No parts or tracks will move.',
+                         command='Review footprints')
         return reply('proposed', 'Review the footprint targets and mechanical requirements before checking alternatives.',
                      params={k: v for k, v in task.items() if k in ('region_nm', 'after_scope')}, command='Review footprints')
     if op != AUTO_ROUTE or task.get('scope') not in native_action.AUTO_ROUTE_COMMANDS:

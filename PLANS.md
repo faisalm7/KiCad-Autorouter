@@ -8,6 +8,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
+Verify “What should we do next on this PCB?” in the normal combined editor. The local answer must use live pad counts, distinguish an empty board from a finished layout and prioritize footprint links flagged at handoff. Require advice without a model call, preview command or authority to apply. Retain constrained requests for explicit review. The first rendered filter also exposed missing wires and an overlapping label. Check a fresh drawing against the same electrical requirements.
+
 Both [native modules compiled](evidence/native-combined-checks-001.json). Finish the still-open older IMU review before replacing the normal edition. The next editor build includes [several pad limits](evidence/native-placement-limits-001.json). Check adding two or more limits, removal, keyboard navigation, refusal, reopening all previous pairs and the resulting approved pad positions. Retain the original one-limit filter as a separate trial.
 
 The [assignment comparison](evidence/native-net-impact-001.json) distinguishes a renamed group from a changed set of peers using the sheet and saved PCB. Check the three saved peers of J1.1 in the next combined installation. The open, older installation checks names only.
