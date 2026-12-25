@@ -128,10 +128,10 @@ inline std::unique_ptr<PCB_TRACK> NewTrack( BOARD& board, NETINFO_ITEM& net,
     return track;
 }
 
-inline bool ThroughViaStack( const BOARD& board, bool bridge )
+inline bool ThroughViaStack( const BOARD& board )
 {
     const int n = board.GetCopperLayerCount();
-    return ( n == 2 || ( n == 4 && !bridge ) )
+    return ( n == 2 || n == 4 )
            && ( board.GetEnabledLayers() & LSET::AllCuMask() ) == LSET::AllCuMask( n );
 }
 
@@ -154,7 +154,7 @@ inline bool ThroughViaVisible( PCB_EDIT_FRAME& frame, const BOARD& board )
 
 inline bool ThroughViaSite( const BOARD& board, const ROUTE_VIA& addition )
 {
-    if( !ThroughViaStack( board, false ) || !TrackRuleAreas( board )
+    if( !ThroughViaStack( board ) || !TrackRuleAreas( board )
         || addition.diameter <= 0 || addition.diameter > 10000000 ) return false;
     const VECTOR2I center( addition.at[0], addition.at[1] );
     // Independent land overlap guard. The worker also checks net clearance,
@@ -1070,7 +1070,7 @@ struct VIA_ROUTE_PADS
 // from its physical component, independently of selection and worker ordering.
 inline std::optional<VIA_ROUTE_PADS> ThroughViaEnds( const BOARD& board, const PAD_GROUPS& groups, bool bridge )
 {
-    if( !PCB_ROUTE_DETAIL::ThroughViaStack( board, bridge ) || !PCB_ROUTE_DETAIL::TrackRuleAreas( board )
+    if( !PCB_ROUTE_DETAIL::ThroughViaStack( board ) || !PCB_ROUTE_DETAIL::TrackRuleAreas( board )
         || board.GetPads().size() + board.Tracks().size() > 64 ) return {};
     std::optional<VIA_ROUTE_PADS> ends;
     for( const auto& [name, parts] : groups )
@@ -1174,8 +1174,8 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
                          && ( diameter - drill ) / 2 >= settings.m_ViasMinAnnularWidth;
     if( newVia )
     {
-        Require( ThroughViaStack( board, bridge ) && TrackRuleAreas( board ),
-                 "Use two layers for a bridge or two or four for one through via. Pours and inner keepouts need manual review." );
+        Require( ThroughViaStack( board ) && TrackRuleAreas( board ),
+                 "Through vias need a two or four layer stack. Pours and inner keepouts need manual review." );
         Require( ThroughViaVisible( frame, board ),
                  "Show all copper layers, tracks and vias in normal contrast before reviewing the drill." );
         Require( viaSize, "Use the Default via size and check its diameter, drill and annular ring in Board Setup." );
@@ -1325,8 +1325,10 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
     // A bridge is an explicit alternative to a front-only route. Never infer
     // approval to drill from a failed attempt to finish the board on F.Cu.
     capture.offerBridge = ( !outer || bridge ) && !back && wholeRouteRefusal.empty() && viaSize
-                          && board.GetEnabledLayers().test( B_Cu ) && board.IsLayerVisible( F_Cu )
-                          && board.IsLayerVisible( B_Cu ) && ThroughViaEnds( board, groups, true ).has_value();
+                          && ThroughViaEnds( board, groups, true ).has_value()
+                          && ThroughViaVisible( frame, board );
+    if( capture.offerBridge )
+        capture.fourLayerVia = board.GetCopperLayerCount() == 4;
     // A committed board (including Redo) must remain readable without offering more holes.
     if( newVia && std::any_of( groups.begin(), groups.end(), []( const auto& entry ){ return entry.second.size() > 1; } ) )
         Require( bridge ? capture.offerBridge : capture.offerVia,

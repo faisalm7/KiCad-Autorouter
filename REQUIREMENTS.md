@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Four-layer front pair.** [Native control](evidence/native-stack-bridge-001.json) placed both old sites on inner traces. The corrected search avoided both. Check all layers visible at review and application, with two new vias and all three prior vias preserved through native Undo/Redo.
+
 **Four-layer via.** [Saved readback](evidence/native-four-layer-via-001.json) includes protected inner copper, a blocked drill site and all twelve via lands. Verify hidden-layer refusal, approval, intervening edits, rollback and Undo/Redo in the installed editor.
 
 **Larger saved drawings.** The [read-only map](evidence/native-hub-signal-map-001.json) uses a separate stock export for large flat sheets and no-connect markers. Confirm the closed source, pin groups and tool identity. Keep single-pin questions separate from ERC and withhold assembly and PCB claims.

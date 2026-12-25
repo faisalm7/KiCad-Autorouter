@@ -13,7 +13,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 3. Verify [DAC wiring](evidence/native-dac-links-001.json) and [output estimates](evidence/native-output-target-001.json) through the installed chooser. Confirm 1552 at 3.30 V and 1.25 V, correct a full-rail request and retain the unresolved project links. Check [the compiled bypass question](evidence/native-bypass-question-001.json) on U2.1 then U2.3. Keep assembly and ownership cautions.
 4. Verify [one four-layer via](evidence/native-four-layer-via-001.json) in the installed editor, including hidden inner copper, rejection, edit invalidation, rollback and Undo/Redo. Preserve the completed worker and delivery checks.
 5. Check [BenchPod digital](evidence/native-benchpod-001.json) in the installed chooser. Keep the confirmed 36 pad assignments separate from full board eligibility. Verify [the address view](evidence/native-sense-bus-001.json) before entering a test current. Verify [direct pin search](evidence/native-hierarchy-part-001.json) and both follow-ups. Verify [selected pad sheets](evidence/native-pad-pages-001.json) and the CM5 ownership holds in the installed PCB snapshot.
-6. Extend the existing front bridge to a verified four-layer stack. Require two safe through sites despite protected inner tracks, preserved rule areas, native negative controls and an independent fabrication readback before a live trial.
+6. Verify [the two-hole bridge](evidence/native-stack-bridge-001.json) in the installed four-layer editor. Check hidden layers, approval, cancellation, rollback and Undo/Redo.
+7. Find conflicting part assignments across schematic sheets. Require the same scoped supplier or maker identity and incompatible saved fields. Show the exact parts and provenance. Keep variants and uncertain matches separate.
 
 ### Retained editor acceptance checks
 

@@ -229,9 +229,11 @@ class CombinedRouteTest(unittest.TestCase):
         with self.assertRaisesRegex(batch.REFUSE,'cancelled'):
             self.transition(lambda:False)
 
-    def test_four_layers_need_explicit_single_via_and_verified_stack(self):
+    def test_four_layers_need_explicit_via_policy_and_verified_stack(self):
         self.four_layer_transition()
-        for changes in (dict(via_count=2), dict(allow_vias=False), dict(layer='F.Cu')):
+        with patch.dict(self.ctx, via_count=2), self.assertRaisesRegex(batch.REFUSE, 'front surface pads'):
+            self.transition()
+        for changes in (dict(via_count=2.0), dict(via_count=3), dict(allow_vias=False), dict(layer='F.Cu')):
             with patch.dict(self.ctx,changes), self.assertRaisesRegex(batch.REFUSE,'one through via'):
                 batch._via_rules(self.board, self.project, self.ctx)
         self.board.append(sexpr.parse('(setup (stackup (layer "F.Cu" (type "copper"))'
@@ -241,6 +243,31 @@ class CombinedRouteTest(unittest.TestCase):
         self.board.pop()
         sexpr.one(self.board, 'layers')[4:4] = [['8','"In3.Cu"','signal'],['10','"In4.Cu"','signal']]
         with self.assertRaisesRegex(batch.REFUSE,'one through via'):
+            self.transition()
+
+    def test_both_bridge_holes_avoid_protected_inner_tracks(self):
+        self.bridge_context()
+        sexpr.one(self.board, 'layers')[2:2] = [['4', '"In1.Cu"', 'signal'], ['6', '"In2.Cu"', 'signal']]
+        walls = sexpr.children(self.board, 'segment')
+        for side, x, wall in zip(('In1.Cu','In2.Cu'), ('3.75','7.25'), walls):
+            sexpr.one(wall, 'layer')[1] = f'"{side}"'
+            sexpr.one(wall, 'start')[1:] = [x, '1']
+            sexpr.one(wall, 'end')[1:] = [x, '3']
+        original = sexpr.clone(self.board)
+        tracks, _, groups, objects, stats = self.transition()
+        self.assertEqual(self.board, original)
+        self.assertEqual(groups['A'], [[uid(1),uid(2)]])
+        self.assertEqual({t['layer'] for t in tracks}, {'F.Cu','B.Cu'})
+        for key in ('via', 'return_via'):
+            via = stats[key]
+            self.assertEqual(objects[via['uuid']].layers, {'F.Cu','B.Cu','In1.Cu','In2.Cu'})
+            self.assertTrue(all(abs(via['at'][0]-x) > 600000 for x in (3750000,7250000)))
+        with self.assertRaisesRegex(batch.REFUSE, 'cancelled'):
+            self.transition(lambda:False)
+        self.board.append(sexpr.parse(f'''(zone (layer "In1.Cu") (uuid "{uid(840)}")
+            (keepout (tracks not_allowed)(vias not_allowed)(pads allowed)(copperpour allowed)(footprints allowed))
+            (polygon (pts (xy 6 0)(xy 7 0)(xy 7 10)(xy 6 10))))'''))
+        with self.assertRaises(batch.REFUSE):
             self.transition()
 
     def bridge_context(self):
@@ -306,6 +333,20 @@ class CombinedRouteTest(unittest.TestCase):
             capture(bridge)
         with self.assertRaisesRegex(batch.REFUSE, 'opposite'):
             self.transition()
+
+    def test_bridge_agrees_on_unrelated_through_pad_even_without_back_tracks(self):
+        self.bridge_context()
+        hole = sexpr.one(sexpr.children(self.board,'footprint')[2], 'pad')
+        hole[2:4] = ['thru_hole', 'circle']
+        sexpr.one(hole,'layers')[1] = '"*.Cu"'
+        hole.append(['drill','0.3'])
+        for count in (2, 4):
+            if count == 4:
+                sexpr.one(self.board,'layers')[2:2] = [['4','"In1.Cu"','signal'],['6','"In2.Cu"','signal']]
+            _, _, groups, copper, _ = self.transition()
+            self.assertEqual(len(copper[uid(3)].layers), count)
+            self.assertIn('B.Cu', copper[uid(3)].layers)
+            self.assertEqual(groups['B'], self.ctx['pad_groups']['B'])
 
     def test_bridge_two_front_legs_and_back_link_keep_original_copper(self):
         self.bridge_context()

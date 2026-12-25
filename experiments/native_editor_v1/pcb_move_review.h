@@ -1365,7 +1365,10 @@ public:
                     {
                         const auto via = nlohmann::json::parse( viaChoice->structuredRequest ).at( "context" );
                         const auto drill = Millimetres( via.at( "via_drill_iu" ).get<int>(), 1e6 );
-                        if( bridge )
+                        if( bridge && viaChoice->fourLayerVia )
+                            add( 6, wxS( "Bridge front pads on B.Cu · two vias through all four layers · " )
+                                    + drill + wxS( " mm drills" ) );
+                        else if( bridge )
                             add( 6, wxS( "Bridge front pads on B.Cu · two new vias · " ) + drill + wxS( " mm drills" ) );
                         else if( viaChoice->fourLayerVia )
                             add( 5, wxS( "One via through all four layers · " ) + drill + wxS( " mm drill · outer tracks" ) );

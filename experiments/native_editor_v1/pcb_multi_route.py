@@ -505,7 +505,9 @@ def _geometry(board, project, ctx, *, outline=None, outer=False):
     half = (width + 1) // 2
     gap = max(ctx['clearance_iu'], ctx['min_clearance_iu'])
     tracks, vias = sx.children(board, 'segment'), sx.children(board, 'via')
-    two_sided = back or any(route.pcb._value(fp, 'layer') == 'B.Cu' for fp in sx.children(board, 'footprint'))
+    # Both outer views must give unrelated plated pads their full stack,
+    # even if all retained footprints and tracks are on the front.
+    two_sided = outer or back or any(route.pcb._value(fp, 'layer') == 'B.Cu' for fp in sx.children(board, 'footprint'))
     layers = _verified_stack(board, {'20260206'}) if two_sided else _retained_copper_stack(board, tracks, vias)
     if side not in layers or side not in ('F.Cu', 'B.Cu'):
         raise REFUSE('Choose an enabled outer copper layer.')
@@ -1474,9 +1476,11 @@ def _via_pair(groups, objects, *, bridge=False):
 
 def _via_rules(board, project, ctx):
     layers = _verified_stack(board, {'20260206'})
-    single = ctx.get('allow_vias') is True and 'via_count' not in ctx and ctx.get('layer') == 'outer'
-    if layers != {'F.Cu','B.Cu'} and not (single and layers == {'F.Cu','In1.Cu','In2.Cu','B.Cu'}):
-        raise REFUSE('Use two layers for a bridge. On four layers only one through via between opposite faces is supported.')
+    bridge = type(ctx.get('via_count')) is int and ctx['via_count'] == 2
+    if (layers not in ({'F.Cu','B.Cu'}, {'F.Cu','In1.Cu','In2.Cu','B.Cu'})
+            or ctx.get('allow_vias') is not True or ctx.get('layer') != 'outer'
+            or ('via_count' in ctx and not bridge)):
+        raise REFUSE('Choose one through via or the two-via bridge on a verified two- or four-layer board.')
     _track_areas(board, None)  # Fail closed on pours and unsupported keepout policies.
     try:
         cls = project['net_settings']['classes'][0]
@@ -1544,11 +1548,13 @@ def _front_barrier(board, project, ctx, outline, groups, objects):
     try:
         cls = project['net_settings']['classes'][0]
         mm = netclass._millimetres_to_nm
-        _via_rules(board, project, dict(ctx, via_diameter_iu=mm(cls['via_diameter']),
+        # Evaluate eligibility for guidance only. Never dispatch this hypothetical request.
+        _via_rules(board, project, dict(ctx, layer='outer', allow_vias=True, via_count=2,
+                                       via_diameter_iu=mm(cls['via_diameter']),
                                        via_drill_iu=mm(cls['via_drill'])))
     except (REFUSE, KeyError, ValueError, TypeError, IndexError):
         return why + ' Review other layers in KiCad. No change made.'
-    return why + ' If drilling is allowed, show both faces and check Auto-route > Bridge front pads.'
+    return why + ' If drilling is allowed, show all copper layers, tracks and vias and check Auto-route > Bridge front pads.'
 
 
 def _solve_via(board, project, ctx, front, outline, current):
@@ -2040,15 +2046,18 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
         x,y = map(route._mm,via['at'])
         via_note = (f"One new through via on {via['net']} at ({x}, {y}) mm · "
                     f"{route._mm(via['diameter'])} mm land · {route._mm(via['drill'])} mm drill.")
-        if len(_verified_stack(board, {'20260206'})) == 4:
-            via_note += ' The hole and copper lands span all four layers. New tracks stay on the outer faces.'
+        summary = via_note
         if ctx.get('via_count') == 2:
             u,v = map(route._mm,proposal['stats']['return_via']['at'])
             via_note = (f"Two new through vias on {via['net']} at ({x}, {y}) and ({u}, {v}) mm · "
                         f"{route._mm(via['diameter'])} mm land · {route._mm(via['drill'])} mm drill each.")
-        findings['summary'] += '\n' + (f"Two new through vias on {via['net']} · "
-                                         f"{route._mm(via['diameter'])} mm land · {route._mm(via['drill'])} mm drill each."
-                                         if ctx.get('via_count') == 2 else via_note)
+            summary = (f"Two new through vias on {via['net']} · "
+                       f"{route._mm(via['diameter'])} mm land · {route._mm(via['drill'])} mm drill each.")
+        if len(_verified_stack(board, {'20260206'})) == 4:
+            span = ' Drills and copper lands span all four layers. New tracks stay on the outer faces.'
+            via_note += span
+            summary += span
+        findings['summary'] += '\n' + summary
     findings['details'] = ('Requested routing: '+(', '.join(ctx['nets']) or 'all missing connections')
                            +'\nChanged nets: '+', '.join(finished)
                            +'\n'+via_note+' Existing copper, footprint positions and design rules are preserved.'

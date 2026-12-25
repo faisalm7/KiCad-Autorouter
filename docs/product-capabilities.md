@@ -18,7 +18,7 @@ Scope is recognized INA226 and INA238 DGS pin functions and a single direct Devi
 
 ## Route across a four-layer board · worker checked, desktop pending
 
-With one opposite-face pair left, show all four copper layers, tracks and vias. Choose the explicit through-via option. The [checked example](../evidence/native-four-layer-via-001.json) crosses an existing inner trace with a surface track and moves the drill clear. The lands span all layers. Check the drill with your fabricator. No pours, inner keepouts, added inner tracks or four-layer bridges in this option.
+With one opposite-face pair left, show all four copper layers, tracks and vias. Choose the explicit through-via option. The [checked example](../evidence/native-four-layer-via-001.json) crosses an existing inner trace with a surface track and moves the drill clear. The lands span all layers. Check the drill with your fabricator. No pours, inner keepouts or added inner tracks. For a front pair use the separate bridge choice.
 
 ## Ask about bypass geometry · compiled, desktop pending
 
@@ -47,6 +47,8 @@ In Map sheet signals, search for a reference or a terminal like IC1.3. Large net
 Choose **Map sheet signals** with the project closed. Single sheets with no-connect marks or over 256 symbol instances use the local KiCad netlist exporter. Search for a pin, a signal or “One pin to review”. On the [six-port hub](../evidence/native-hub-signal-map-001.json), USB1 shows both pin pairs and their exported functions. A single-pin net may be intentional. Confirm it against the symbol and design requirements. This view cannot authorize an edit or establish PCB, assembly or ERC status.
 
 ## Bridge a front-layer obstruction · checked worker and compiled editor
+
+On [four layers](../evidence/native-stack-bridge-001.json), show all four copper layers, tracks and vias in normal contrast. Check both drill sites against inner traces as well as the two outside paths. Each hole carries a copper land on every layer. There is no calculation of impedance or return path quality.
 
 When one straight keepout boundary spans the board between isolated pad centres, [the explanation](../evidence/native-route-barrier-001.json) points to that boundary. A short obstruction or an exhausted search does not prove the board is divided.
 

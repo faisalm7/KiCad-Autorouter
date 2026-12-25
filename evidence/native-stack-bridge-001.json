@@ -1,0 +1,129 @@
+{
+  "bridge": {
+    "seconds": 5.072520207999332,
+    "sha": "a4b5d3d3c5478f5f18e4be984216c7c80955bdc9ef8a0a35ea3b1a9a707707a0"
+  },
+  "checks": [
+    "Same original board structure and identities followed only by 11 segments and two holes on /LINE.",
+    "KiCad contact graph confirms two front legs without direct bypass and both faces at each via. Rebuilding from the plan gives identical KiCad serialization.",
+    "Compared individual Gerber segments and twenty via lands and five plated drill positions. Both rule areas retained.",
+    "Worker checks for opposite sides, blocked return sites and cancellation. Follow-up for the front-only board with a retained plated pad fixed a view mismatch in local tests. The protected inner tracks in this native case already forced both views to read all four layers."
+  ],
+  "environment": "Local workers with installed Python and pinned KiCad. Controlled capture and separate saved copy. Both editor modules compiled. No live operator, on-screen timing or manual correction measurement.",
+  "front_only": {
+    "reason": "An F.Cu keepout at X=39 mm separates the pad centres on /LINE. If drilling is allowed, show all copper layers, tracks and vias and check Auto-route > Bridge front pads.",
+    "seconds": 5.097083542001201
+  },
+  "layout": {
+    "after": {
+      "Breakout.kicad_pcb": "742757feb4456749ff14f3be84b34ec75c4906031fe43cb5f1774ba173c6872c",
+      "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+      "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+    },
+    "disabled_drc": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "other": {
+      "at": [
+        41175000,
+        24000000
+      ],
+      "diameter": 800000,
+      "drill": 400000,
+      "net": "/LINE",
+      "uuid": "3b29b28b-3108-537b-aab9-428a7b09ee26"
+    },
+    "review": "controlled separate output, not applied",
+    "source": {
+      "Breakout.kicad_pcb": "f7e75ae851ae038e7ad94abc80913180aafd6166a2e2222a9584ca5f34ceb3c5",
+      "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+      "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+    },
+    "via": {
+      "at": [
+        33175000,
+        24000000
+      ],
+      "diameter": 800000,
+      "drill": 400000,
+      "net": "/LINE",
+      "uuid": "e1f86f62-d53c-501c-be5c-e7251725b8b8"
+    }
+  },
+  "old_sites": {
+    "hole_clearance": 4,
+    "shorting_items": 4
+  },
+  "old_stack_hold": {
+    "reason": "Use two layers for a bridge. On four layers only one through via between opposite faces is supported.",
+    "seconds": 0.011089500003436115
+  },
+  "opens": [
+    1,
+    0
+  ],
+  "output": {
+    "back": 5,
+    "bom": 2,
+    "drills": 5,
+    "front": 9,
+    "sha": "4e3506432a5be4490dcea10b809832cae81db783635c49051f1a255090bf39c0",
+    "summary": "11 Gerber layers \u00b7 5 drill hits \u00b7 2 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.",
+    "traces": {
+      "B.Cu": 5,
+      "F.Cu": 9,
+      "In1.Cu": 4,
+      "In2.Cu": 4
+    },
+    "via_lands": 20
+  },
+  "output_seconds": 5.027121333994728,
+  "pending": "Normal installed chooser, live preview and approval, staged rollback, unrelated edit preservation and native Undo/Redo. No SI, fabrication suitability or general search claim.",
+  "plots": {
+    "back": "29b8d11077c78ea228428a8465202c5c25b49c8d4ac4ba0c8d834e82f3b4dfe1",
+    "front": "5103656ecb56de842160977af4368dcbdc2762eddffaf7c2f2d6c757be469b3e",
+    "inner1": "44c0b92323d7c1b2ea1493e4bd90298c389716c7e6b8b5827274d2f20cb28d9c",
+    "inner2": "f784aa91be6411173a44ccaed72217986d3f9747098e044f6902fda4a94220c8"
+  },
+  "preview": "This preview would close every requested gap. The board would go from 1 open connection to 0. The route would add 11 track segments on /LINE and preserve 11 existing tracks and 3 through vias. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nOrange \u00b7 front: /LINE\nCyan \u00b7 back: /LINE\nTrack keepouts checked separately on each face. New via lands clear keepouts on both sides.\nTwo new through vias on /LINE \u00b7 0.8 mm land \u00b7 0.4 mm drill each. Drills and copper lands span all four layers. New tracks stay on the outer faces.",
+  "protocol": "One front-only attempt and one explicitly requested two-hole attempt on identical sources. Stock KiCad 10.0.8 DRC with refill, ERC, independent contact walk and reconstruction, fabrication review and exported layer and drill comparison.",
+  "reconstruction_sha256": "36b115962a077696835f2318931ffe90f6abbcf2979bf4506658d56bd5691def",
+  "schematic": {
+    "error": 0,
+    "exclusion": 0,
+    "warning": 0
+  },
+  "scope": "Owned four-layer extension of an exposed layout. One open connection. A locked track barrier runs edge to edge on F.Cu and a second keepout obstructs the direct back path. Preserve the routed return on both inner layers, connected to the front pads through three existing vias. No model call.",
+  "scope_hash": "addb2763322b81ff340d7a2afdcfa28185855883adb3bf37c1060ee80b8c9b4d",
+  "search": {
+    "paths": 3,
+    "visits": 71
+  },
+  "traces": {
+    "/LINE": {
+      "mm": 18.002081528017133,
+      "pads": [
+        "R1.1",
+        "R2.1"
+      ],
+      "tracks": 11,
+      "via": 2
+    },
+    "/RETURN": {
+      "mm": 38.97056274847714,
+      "pads": [
+        "R1.2",
+        "R2.2"
+      ],
+      "tracks": 11,
+      "via": 3
+    }
+  }
+}
