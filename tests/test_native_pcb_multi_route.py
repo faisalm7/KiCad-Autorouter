@@ -138,6 +138,30 @@ class CombinedRouteTest(unittest.TestCase):
             with self.assertRaisesRegex(batch.REFUSE, 'opposite faces'):
                 self.geometry(dict(self.ctx, scope='selected_net', layer=layer, nets=['A'], selection=[uid(1)]))
 
+    def test_only_the_reachable_pad_can_extend_a_connected_group(self):
+        self.add_through_vias()
+        # A back pad is closer to the loose front pad than its plated
+        # neighbour. It is not a legal target for a new front segment.
+        lead = sexpr.children(self.board,'footprint')[0]
+        sexpr.one(lead,'layer')[1] = '"B.Cu"'
+        sexpr.one(sexpr.one(lead,'pad'),'layers')[1] = '"B.Cu"'
+        hole = pad(10, 'A', 2, 8).replace('smd rect','thru_hole circle').replace(
+            '(layers "F.Cu")','(drill 0.3) (layers "*.Cu" "*.Mask")')
+        self.board.extend([sexpr.parse(hole), sexpr.parse(
+            f'(segment (start 2 2) (end 2 8) (width 0.2) (net "A") (layer "B.Cu") (uuid "{uid(11)}"))')])
+        ctx = dict(self.ctx,scope='selected_net',selection=[uid(2)],nets=['A'])
+        ctx['pad_groups']['A'] = [[uid(1),uid(10)],[uid(2)]]
+        geo = self.geometry(ctx)
+        segments, joins, groups, *_ = batch._solve(geo,ctx,lambda:True)
+        self.assertEqual(joins,[('A',uid(10),uid(2))])
+        self.assertEqual(groups['A'],[[uid(1),uid(2),uid(10)]])
+        self.assertTrue(segments and all(s['layer']=='F.Cu' for s in segments))
+        with self.assertRaisesRegex(batch.REFUSE, 'opposite faces'):
+            self.geometry(dict(ctx, layer='B.Cu',selection=[uid(1)]))
+        ctx['pad_groups']['A'] = [[uid(1)],[uid(2)],[uid(10)]]
+        with self.assertRaisesRegex(batch.REFUSE, 'opposite faces'):
+            self.geometry(ctx)
+
     def test_rotated_back_surface_pads_only_take_routes_on_their_face(self):
         self.add_through_vias(track_layer='F.Cu')
         first, second = sexpr.children(self.board, 'footprint')[:2]

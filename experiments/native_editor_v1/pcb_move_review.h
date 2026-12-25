@@ -76,6 +76,7 @@ struct PCB_CAPTURE
     std::string wholeRouteRefusal{};
     bool needsBackPad = false;
     bool needsFrontPad = false;
+    bool hasOffFrontPad = false;
     std::optional<PCB_PAD_SOURCE> selectedPad{};
 };
 
@@ -1213,10 +1214,12 @@ public:
                     const auto count = parts.size() - 1;
                     description += "\n\nSelected net " + RouteScopeNetName( before->reference )
                                    + "   ·   " + std::to_string( count ) + ( count == 1 ? " open connection" : " open connections" );
-                    offerSingle = offerSingle && count != 0 && !before->needsBackPad;
+                    offerSingle = offerSingle && count != 0 && !before->hasOffFrontPad;
+                    if( count && before->hasOffFrontPad && !before->needsBackPad )
+                        description += "\nExisting copper reaches the back pads. You can finish on the front.";
                     if( count && !before->needsBackPad ) add( 1, wxS( "Selected net on the front (F.Cu)" ) );
                     if( count && before->needsBackPad && before->needsFrontPad )
-                        description += "\nThis net has surface pads on opposite faces. Review layer changes in KiCad.";
+                        description += "\nNo single face reaches every group. Plan a layer change in KiCad.";
                     else if( count && !before->needsFrontPad && before->singleGapLayer == "B.Cu" )
                     {
                         backChoice = m_capture( PCB_AUTO_ROUTE_BACK );

@@ -430,13 +430,17 @@ def _geometry(board, project, ctx, *, outline=None):
     if any(obj.net not in groups for obj in objects.values()) or any(net not in groups for net in ctx['nets']):
         raise REFUSE('Every retained net needs a captured pad group. Inspect disconnected copper before routing.')
     chosen = {net for net in (ctx['nets'] or groups) if len(groups[net]) > 1}
-    for obj in objects.values():
-        if obj.kind == 'pad' and obj.net in chosen and side not in obj.layers:
-            if any(other.kind == 'pad' and other.net == obj.net and side in other.layers and len(other.layers) == 1
-                   and len(layers) > 1 for other in objects.values()):
-                raise REFUSE(f'{obj.net} has pins on opposite faces. Review layer changes in KiCad before routing.')
-            mount = 'front-only' if back else 'back-only'
-            raise REFUSE(f'A pin on {obj.net} is {mount}. Choose its copper layer or plan the layer changes in KiCad.')
+    for net in sorted(chosen):
+        # KiCad already joined every pad in each group. An inaccessible land
+        # may stay in its group, but it must never supply a route endpoint.
+        if all(any(side in objects[uid].layers for uid in group) for group in groups[net]):
+            continue
+        if any(o.kind == 'pad' and o.net == net and o.layers == {side} for o in objects.values()):
+            raise REFUSE(f'{net} has isolated pins on opposite faces. Review layer changes in KiCad before routing.')
+        mount = 'front-only' if back else 'back-only'
+        raise REFUSE(f'A group on {net} is {mount}. Choose its copper layer or plan the layer changes in KiCad.')
+    if back and side not in objects[ctx['selection'][0]].layers:
+        raise REFUSE('Select a pad with a land on B.Cu.')
     if ctx['inherit_connected_width'] and any(o.net in chosen and o.kind == 'track' and o.width != width for o in objects.values()):
         raise REFUSE('This selection has retained widths different from the Default width. Review the connected-width setting in KiCad.')
     if any(not outline.contains(o.points[0]) or not bounds[0] <= o.points[0][0] <= bounds[2] or not bounds[1] <= o.points[0][1] <= bounds[3]
@@ -797,11 +801,14 @@ def _solve(geometry, ctx, current, *, check_alternative=None):
     # KiCad partitions are sorted by UUID for identity checks. Searching
     # from the opposite end of the same join can change which bends win.
     # Keep connectivity by ID, but rank and orient pairs by pad centres.
-    centers = {uid: objects[uid].points[0] for net in requested for group in original[net] for uid in group}
+    centers = {uid: objects[uid].points[0] for net in requested for group in original[net] for uid in group
+               if ctx['layer'] in objects[uid].layers}
 
     def pairs(partitions):
         for left, right in combinations(partitions, 2):
             for a, b in product(left, right):
+                if a not in centers or b not in centers:
+                    continue
                 if (centers[b], b) < (centers[a], a):
                     a, b = b, a
                 start, end = centers[a], centers[b]
@@ -1117,6 +1124,9 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     if outline.track_keepouts:
         count = len(outline.track_keepouts)
         findings['summary'] += f' Avoided {count} track keepout' + ('s.' if count > 1 else '.')
+    if any(o.kind == 'pad' and o.net in finished and ctx['layer'] not in o.layers for o in objects.values()):
+        findings['summary'] += (' Existing connections reach the other face. New tracks stay on '
+                                + ctx['layer'] + '.')
     if 'new_copper_pm' in proposal['stats']:
         initial, final = proposal['stats']['new_copper_pm']
         alternative_note = (f'A shorter path reduced the proposed track length from {route._span_mm(initial)} '

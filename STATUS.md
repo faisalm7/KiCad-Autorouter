@@ -1,5 +1,7 @@
 # Current state
 
+**Plated access.** [Two-sided load exercise](evidence/native-plated-access-001.json) closed four opens in two worker previews, retaining two locked tracks. Independent graph, copper plots, drill and BOM checks passed. Both editors compiled. A detour and stacked runs remain visible in the combined drawing.
+
 **Pin labels and identity.** [CM5 snapshot](evidence/native-assignment-context-001.json) identified four groups with ambiguous pad IDs on GND. The Ethernet selection showed four matching terminal labels only. Ownership, GND, J701 and project-wide checks remain held. Worker evidence only.
 
 **Cross-layer paths.** [CM5 Ethernet](evidence/native-opposed-paths-001.json) compares four oppositely labelled paths in a previously studied design. Eight lengths agreed with independent Gerber measurements within 0.002 mm. Only the board graph joined exactly. Seven plotted paths had small arc endpoint offsets. Project ownership and links remain unresolved. Tiny Tapeout exceeded the existing snapshot limit. No UI or model trial.

@@ -1,0 +1,166 @@
+{
+  "delivery": {
+    "seconds": 5.306275167000422,
+    "sha": "cf82525570eee2361be8b68056eae3195582598556e0f4424e154dd11309358d"
+  },
+  "independently_reached_groups": [
+    [
+      0,
+      "/A",
+      [
+        [
+          "J1",
+          "R1"
+        ],
+        [
+          "J2"
+        ],
+        [
+          "R2"
+        ]
+      ]
+    ],
+    [
+      0,
+      "/B",
+      [
+        [
+          "J1"
+        ],
+        [
+          "J2",
+          "R2"
+        ],
+        [
+          "R1"
+        ]
+      ]
+    ],
+    [
+      1,
+      "/A",
+      [
+        [
+          "J1",
+          "J2",
+          "R1",
+          "R2"
+        ]
+      ]
+    ],
+    [
+      1,
+      "/B",
+      [
+        [
+          "J1"
+        ],
+        [
+          "J2",
+          "R2"
+        ],
+        [
+          "R1"
+        ]
+      ]
+    ],
+    [
+      2,
+      "/A",
+      [
+        [
+          "J1",
+          "J2",
+          "R1",
+          "R2"
+        ]
+      ]
+    ],
+    [
+      2,
+      "/B",
+      [
+        [
+          "J1",
+          "J2",
+          "R1",
+          "R2"
+        ]
+      ]
+    ]
+  ],
+  "limitations": "No new vias. Each open group already reaches the chosen layer. The combined drawing shows a return bend by R2 and opposing segments stacked across layers. No coupling, thermal, power or hardware test.",
+  "original_hold": {
+    "reason": "/A has pins on opposite faces. Review layer changes in KiCad before routing."
+  },
+  "outputs": {
+    "back": 8,
+    "bom": 4,
+    "drills": 4,
+    "front": 9,
+    "sha": "cf82525570eee2361be8b68056eae3195582598556e0f4424e154dd11309358d",
+    "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 4 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  },
+  "route": [
+    {
+      "after": {
+        "LoadTap.kicad_pcb": "a8c356d674612ad166a6b0dac96af7364744da93edf84322a64ef9fc6b8cac50",
+        "LoadTap.kicad_pro": "ffda2057934c2b65769496d6424543938515b7089e276f32f151b9dce59656c7",
+        "LoadTap.kicad_sch": "57c70070fba4c72ab77d63bc6e0d84eb1a1530845bdbdbd4ee70a191d25ef231"
+      },
+      "mm": 32.72852813742386,
+      "preserved": 2,
+      "preview": "This preview would close every requested gap. The board would go from 4 open connections to 2. The route would add 7 back-layer segments on /A and preserve 2 existing tracks. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project. Existing connections reach the other face. New tracks stay on B.Cu.",
+      "seconds": 7.472222749998764,
+      "segments": 7,
+      "sha": "e5bd632449a04f2e6d0ae2ecb6f1856a340b18c3989088345d1517b7bc822bf0"
+    },
+    {
+      "after": {
+        "LoadTap.kicad_pcb": "f82cd47bc59ef51fb9ad72c31f8628322c138e1d18bd9e75577f187cbad39503",
+        "LoadTap.kicad_pro": "ffda2057934c2b65769496d6424543938515b7089e276f32f151b9dce59656c7",
+        "LoadTap.kicad_sch": "57c70070fba4c72ab77d63bc6e0d84eb1a1530845bdbdbd4ee70a191d25ef231"
+      },
+      "mm": 32.552792206135784,
+      "preserved": 9,
+      "preview": "This preview would close every requested gap. The board would go from 2 open connections to 0. The route would add 8 front-layer segments on /B and preserve 9 existing tracks. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project. Existing connections reach the other face. New tracks stay on F.Cu.",
+      "seconds": 5.97689087499748,
+      "segments": 8,
+      "sha": "67cce274011e717c00c2a810fe5067524542505379317db46c9edd0f0529b6f5"
+    }
+  ],
+  "scope": "Owned parallel load exercise with 2 k\u03a9 nominal resistors. Native worker, controlled selections and captures with exact group readback. No actual editor, model or human approval.",
+  "task": {
+    "order": [
+      "/A",
+      "all_missing"
+    ],
+    "pins": {
+      "LoadTap.kicad_pcb": "cabe45df71cd1302881b57237da1d5d8eb927f05d22ffeae35fb49e694db2983",
+      "LoadTap.kicad_pro": "ffda2057934c2b65769496d6424543938515b7089e276f32f151b9dce59656c7",
+      "LoadTap.kicad_sch": "57c70070fba4c72ab77d63bc6e0d84eb1a1530845bdbdbd4ee70a191d25ef231"
+    },
+    "poses": {
+      "J1": [
+        24,
+        27
+      ],
+      "J2": [
+        52,
+        27
+      ],
+      "R1": [
+        36,
+        27
+      ],
+      "R2": [
+        40,
+        29.54
+      ]
+    },
+    "scope": "30cb6002a3e1265eb7de58f0a32f83adb0b67a06b78bcb0e3ad395607cf31225"
+  },
+  "wrong_layer": {
+    "reason": "/A has isolated pins on opposite faces. Review layer changes in KiCad before routing."
+  }
+}

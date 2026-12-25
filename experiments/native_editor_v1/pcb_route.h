@@ -954,14 +954,9 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
             if( back )
             {
                 Require( copper->Type() == PCB_PAD_T, "Select a back surface pad or plated through-hole pad on B.Cu." );
-                for( const auto* pad : board.GetPads() )
-                    if( pad->GetNet() == copper->GetNet() )
-                        Require( ( pad->GetAttribute() == PAD_ATTRIB::PTH
-                                   || ( pad->GetAttribute() == PAD_ATTRIB::SMD && pad->GetParentFootprint()
-                                        && pad->GetParentFootprint()->GetLayer() == B_Cu && !pad->IsOnLayer( F_Cu ) ) )
-                                 && pad->IsOnLayer( B_Cu ) && pad->FlashLayer( B_Cu )
-                                 && pad->Padstack().Mode() == PADSTACK::MODE::NORMAL,
-                                 "Every selected-net pad must have a back copper land. Layer changes need separate review." );
+                const auto* pad = static_cast<const PAD*>( copper );
+                Require( pad->IsOnLayer( B_Cu ) && pad->FlashLayer( B_Cu ),
+                         "Select a pad with copper on B.Cu." );
             }
             nets.push_back( copper->GetNetname().ToStdString( wxConvUTF8 ) );
         }
@@ -1018,19 +1013,47 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
                 capture.singleGapLayer = Layer( frame.GetActiveLayer() );
         }
     }
-    std::set<std::string> frontRequired, backRequired;
+    std::set<std::string> frontRequired, backRequired, frontPads, backPads;
     for( const auto* pad : board.GetPads() )
     {
         const auto key = pad->GetNetname().ToStdString( wxConvUTF8 );
         const auto found = groups.find( key );
         if( found == groups.end() || found->second.size() < 2 ) continue;
-        if( !pad->IsOnLayer( F_Cu ) ) backRequired.insert( key );
-        if( !pad->IsOnLayer( B_Cu ) ) frontRequired.insert( key );
+        const auto id = pad->m_Uuid.AsStdString();
+        for( auto face : { F_Cu, B_Cu } )
+        {
+            if( !pad->IsOnLayer( face ) ) continue;
+            const bool surface = pad->GetAttribute() == PAD_ATTRIB::SMD && pad->GetParentFootprint()
+                    && pad->GetParentFootprint()->GetLayer() == face
+                    && !pad->IsOnLayer( face == F_Cu ? B_Cu : F_Cu );
+            const bool eligible = ( surface || pad->GetAttribute() == PAD_ATTRIB::PTH )
+                    && pad->FlashLayer( face ) && pad->Padstack().Mode() == PADSTACK::MODE::NORMAL;
+            if( back && key == capture.reference )
+                Require( eligible, "Check the pad type and copper layers on the selected net." );
+            if( eligible ) ( face == F_Cu ? frontPads : backPads ).insert( id );
+        }
+        if( selectedNet && key == capture.reference && !frontPads.contains( id ) )
+            capture.hasOffFrontPad = true;
+    }
+    // A retained connection can expose a group on the other face. Require
+    // a real contact in each disconnected group, never just one per net.
+    for( const auto& [key, parts] : groups )
+    {
+        if( parts.size() < 2 ) continue;
+        for( const auto& part : parts )
+        {
+            if( std::none_of( part.begin(), part.end(), [&]( const auto& id ){ return frontPads.contains( id ); } ) )
+                backRequired.insert( key );
+            if( std::none_of( part.begin(), part.end(), [&]( const auto& id ){ return backPads.contains( id ); } ) )
+                frontRequired.insert( key );
+        }
     }
     if( selectedNet )
     {
         capture.needsBackPad = backRequired.contains( capture.reference );
         capture.needsFrontPad = frontRequired.contains( capture.reference );
+        Require( !back || !capture.needsFrontPad,
+                 "Each disconnected group needs a pad on B.Cu. Review layer changes in KiCad." );
     }
     if( wholeRouteRefusal.empty() && !backRequired.empty() )
     {

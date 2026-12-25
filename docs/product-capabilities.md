@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Routing a net with pads on both faces · compiled and worker tested
+
+Copperpath can use an existing plated connection when each disconnected group already has a pad on the requested layer. Select a back pad with B.Cu visible and active to finish that net on the back. Finish front connections separately. A group with no reachable pad still requires manual layer planning. No new vias are created. [Two-sided exercise](../evidence/native-plated-access-001.json)
+
 ## Which pins disagree? · worker checked
 
 Select a net on the snapshot and ask **Which pins disagree?** A conflict elsewhere no longer hides an independent comparison of terminal labels. Copperpath identifies the affected pads and keeps the project-wide hold. This does not authorize synchronization. [CM5 readback](../evidence/native-assignment-context-001.json)
