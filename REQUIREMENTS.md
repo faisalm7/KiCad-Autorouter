@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Saved pin comparison.** [Compare linked numbered contacts](evidence/native-map-pad-links-001.json) on closed single-sheet designs. Identify inconsistent groups, labels and missing pads. Withhold agreement for ambiguous identities or changed sources. Physical continuity and unsaved editor state require separate checks.
+
 **Power questions need actual input pins.** [Checked schematic examples](evidence/native-supply-paths-001.json) retain supply errors and PCB differences. In the editor verify current selection and follow-up, refusal after an edit, both passive AC contacts and absence of any repair action.
 
 **A new drill needs a separate choice.** [Worker and stock readback](evidence/native-through-hole-001.json) cover exactly one isolated opposite-side pair. [Keepout control](evidence/native-drill-keepout-001.json) also requires the entire land to clear both faces. No ordinary command or model can request a hole implicitly. Check the visible drill size, both copper faces, rejection, changed dimensions, rollback, Undo and saved output in the installed editor.

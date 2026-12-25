@@ -1,0 +1,37 @@
+{
+  "controls": "Disposable copies only. Moved J3.3 to SCL, renamed SDA to CTRL, removed U2.2, and broke R4 path separately. First join diagnostic raised NameError. Fixed the peer lookup and checked every notice against the final identity checks.",
+  "coverage": "All 49 pins, 15 groups identical to prior stock netlist comparison. Active path, reference, symbol UUID, footprint name and numbered pad assignments checked. Unnamed groups compared by partition.",
+  "limits": "No assertion about physical routing, pad shape, electrical behavior, live edits or manufacturing. Unavailable comparison leaves drawing accessible. Rerun the map to refresh.",
+  "observed": {
+    "label": {
+      "notice": "Saved PCB differs \u00b7 J1.3 \u00b7 PCB CTRL, drawing SDA.",
+      "seconds": 0.0985,
+      "snapshot": "3c3bb93ec2ac655c296bda280b3fe4f74bc8f78544f434f92c1d1cca183370a0"
+    },
+    "missing": {
+      "notice": "Saved PCB differs \u00b7 U2.2 \u00b7 missing on saved PCB.",
+      "seconds": 0.0768,
+      "snapshot": "039927eb7a5d395f84fff6c034656aa5070cf061024a72991a6904fb2a65b3be"
+    },
+    "original": {
+      "notice": "Saved PCB \u00b7 49 pins match across 15 groups.",
+      "seconds": 0.1095,
+      "snapshot": "f1f935eb14e61a0a1bc08e80af5c8b488785c7ee6007938885b3361a98fc13d4"
+    },
+    "short": {
+      "notice": "Saved PCB differs \u00b7 Schematic Global SDA splits on the PCB \u00b7 J3.3 (SCL) and J1.3 (SDA).",
+      "seconds": 0.1121,
+      "snapshot": "ccd0bc7449c57e4abba8827f915450b1331bcd7bc6623173c822eb61efa5a940"
+    },
+    "stale_path": {
+      "notice": "Check R4 \u00b7 footprint name or symbol link differs. Compare in KiCad.",
+      "seconds": 0.0767,
+      "snapshot": "ea9547bf117d0f25234b78baf7295cf0043a65225b713513c618758cd1cf5b99"
+    }
+  },
+  "prior": "evidence/native-sensor-buses-001.json",
+  "scope": "Saved single-sheet search. Read-only worker and compiled offscreen Cocoa control. No new installation, CAD edits, routing, model or live editor trial.",
+  "source": "data/development-stcc4-001.json",
+  "timing": "Entry with controlled startup and state. Excludes launch, CAD and user time.",
+  "verification": "84 focused tests including changed source, open board and duplicate identities. Native search for J3.3 at 480 by 320 showed the conflicting assignment, join, split and original connector value caution."
+}

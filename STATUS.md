@@ -1,5 +1,7 @@
 # Current state
 
+[Saved drawing and PCB comparison](evidence/native-map-pad-links-001.json) found 49 matching pins across 15 groups. Controlled variants exposed an incorrect join and split, renamed net, missing pad and broken symbol link. Worker and offscreen native view checked. Installed review pending.
+
 [SparkFun saved bus review](evidence/native-sensor-buses-001.json) matched all 49 pins and 15 groups to the stock export. It exposed a four-pin versus six-position J3 marking discrepancy, two separate sensor wires and conditional resistor paths. The compiled Cocoa search was rendered offscreen. Original routing holds remain.
 
 [Locate checked pins](evidence/native-sheet-locate-001.json) compiled. A new KiCad export matched all four targets on the regulator input. Three earlier sheets supplied the power-navigation controls. The editor highlight itself remains unobserved.

@@ -414,6 +414,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
         id review = !worker.terminationStatus && data.length && data.length <= 65536 ?
             [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
         BOOL valid = [review isKindOfClass:NSDictionary.class] && [review[@"groups"] isKindOfClass:NSArray.class]
+                     && (!review[@"pcb"] || [review[@"pcb"] isKindOfClass:NSString.class])
                      && [review[@"groups"] count] && [review[@"ports"] isKindOfClass:NSNumber.class]
                      && [review[@"sheets"] isKindOfClass:NSNumber.class]
                      && [review[@"snapshot"] isKindOfClass:NSString.class] && [review[@"snapshot"] length] == 64;
@@ -477,7 +478,9 @@ static BOOL IsRegularDesignFile(NSURL *url)
         BOOL flat = [review[@"flat"] isEqual:@YES];
         NSAlert *map = [NSAlert new];
         map.messageText = [@"Sheet signals · " stringByAppendingString:project.lastPathComponent.stringByDeletingPathExtension];
-        map.informativeText = flat ? [NSString stringWithFormat:
+        map.informativeText = flat && review[@"pcb"] ? [review[@"pcb"] stringByAppendingString:
+            @" Saved pin groups only. Copper, circuit operation and unsaved edits are unchecked. Reopen to refresh."] :
+            flat ? [NSString stringWithFormat:
             @"%@ pins on the saved sheet. Search by part, pin or signal. Drawing only. Library assignments, operation and PCB wiring are unchecked. Reopen to refresh.",
             review[@"ports"]] : detail == drawing && limits.count ?
             @"Earlier saved trace. Draft limits kept. No current estimate. Reopen the map if the project has changed." : detail ?

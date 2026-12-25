@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Compare schematic pins with saved pads
+
+In **Map sheet signals**, search for a part, pin or signal. A matching saved board adds a [numbered-pad comparison](../evidence/native-map-pad-links-001.json). For example, a swapped data pin shows both assigned signals and which groups now split or join. Reopen after saving. Check actual copper with KiCad. Verified in the worker and rendered search control only.
+
 ## Check a peripheral before connecting it · saved-map worker and offscreen view
 
 In **Map sheet signals**, search for a signal or jumper. On the [STCC4 module](../evidence/native-sensor-buses-001.json), searching for JP2 shows the two resistors and the two different jumper contacts to check. Searching for SDA also shows a separate wire between the two sensor chips. The map preserves the distinction between wires and possible links across a jumper. Check the actual hardware and host before changing any straps.

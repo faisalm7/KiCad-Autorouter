@@ -29,6 +29,49 @@ class RootSignals(unittest.TestCase):
                           f'(instances(project "Test"(path "/{uid(1)}"(reference "J{n}")(unit 1)))))'
                           for n,pos in enumerate(['0 1','4 1','2 0','2 4'],1)) + ')')
 
+    def test_saved_pads_distinguish_assignment_errors_from_unverifiable_sources(self):
+        from unittest.mock import patch
+        sheet = self.flat().replace('(property "Value" "Link")',
+                                    '(property "Footprint" "Test:Pad")(on_board yes)(property "Value" "Link")')
+        board = ('(kicad_pcb(version 20260206)' + ''.join(
+            f'(footprint "Test:Pad"(uuid "{uid(100+n)}")(property "Reference" "J{n}")(path "/{uid(10+n)}")'
+            f'(pad "1"(net "{name}")(uuid "{uid(200+n)}")))'
+            for n,name in enumerate(['/SIG','/SIG','OTHER','OTHER'],1)) + ')')
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder).resolve() / 'Test.kicad_pro'
+            project.write_text(json.dumps({'meta':{'filename':project.name}}))
+            project.with_suffix('.kicad_sch').write_text(sheet)
+            pcb = project.with_suffix('.kicad_pcb')
+            before = review.saved_port_map(project)
+            self.assertNotIn('pcb',before)
+            pcb.write_text(board)
+            ok = review.saved_port_map(project)
+            self.assertIn('4 pins match',ok['pcb'])
+            self.assertNotEqual(ok['snapshot'],before['snapshot'])
+            self.assertEqual(ok['groups'],before['groups'])
+            original = review.provenance.read_bytes
+            def late(target, limit):
+                result = original(target,limit)
+                if target == pcb:
+                    pcb.write_text(board+' ')
+                return result
+            with patch.object(review.provenance,'read_bytes',side_effect=late):
+                with self.assertRaisesRegex(ValueError,'changed'):
+                    review.saved_port_map(project)
+            pcb.write_text(board.replace('"/SIG"','"OTHER"',1))
+            changed = review.saved_port_map(project)
+            self.assertIn('splits on the PCB',changed['pcb'])
+            self.assertIn('J1.1 · PCB OTHER, drawing /SIG',str(changed))
+            self.assertTrue(all('Check the join' in row['note'] for row in changed['groups']))
+            for other in (board.replace(uid(11),uid(12)),board.replace('Test:Pad','Other:Pad',1)):
+                pcb.write_text(other)
+                self.assertIn('Check J1',review.saved_port_map(project)['pcb'])
+            pcb.write_text(board.replace(uid(201),uid(202)))
+            self.assertIn('not compared',review.saved_port_map(project)['pcb'])
+            pcb.write_text(board)
+            pcb.with_name('~'+pcb.name+'.lck').touch()
+            self.assertIn('not compared',review.saved_port_map(project)['pcb'])
+
     def test_flat_global_labels_join_only_their_explicit_namespace(self):
         other = f'(global_label "SIG"(at 2 0 0)(uuid "{uid(88)}"))'
         mixed = self.flat()[:-1] + other + ')'

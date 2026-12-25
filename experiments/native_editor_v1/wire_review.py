@@ -161,7 +161,7 @@ def _root_buses(root, nodes, wires, identify, power):
         yield ends, members, path
 
 
-def root_ports(raw, project, *, paths=None, project_bytes=0):
+def root_ports(raw, project, *, paths=None, project_bytes=0, drawing=None):
     """Trace explicit root wires and individual members of matching named buses."""
     from autorouter import schematic_hierarchy as hierarchy
     # Saved map only. Share the same two 512 KiB input allowances. Live
@@ -184,7 +184,7 @@ def root_ports(raw, project, *, paths=None, project_bytes=0):
     root_id = identify(root)
     sheets, wires = sx.children(root, 'sheet'), sx.children(root, 'wire')
     if not sheets:
-        return _flat_signals(root, raw, project, '/' + root_id, identify)
+        return _flat_signals(root, raw, project, '/' + root_id, identify, drawing)
     if not 1 <= len(sheets) <= 64 or len(wires) > 2048:
         raise ValueError('Use a hierarchical root with at most 64 sheet blocks and 2048 wires.')
     nodes, disputed, names = {}, set(), set()
@@ -677,7 +677,7 @@ def _page_symbols(tree, project, path, *, flat_sheet=False):
     return parts, markers, held
 
 
-def _flat_signals(root, raw, project, path, identify):
+def _flat_signals(root, raw, project, path, identify, drawing=None):
     """Map only explicit drawing contacts. No library, simulation or board lookup."""
     if (len(sx.children(root, 'wire')) > 2048 or len(sx.children(root, 'symbol')) > 256
             or any(sx.children(root, key) for key in ('bus', 'bus_entry', 'hierarchical_label',
@@ -750,7 +750,7 @@ def _flat_signals(root, raw, project, path, identify):
         groups[key].extend(pin for p in points for pin in pins[p])
         if flags & points:
             marked.add(key)
-    rows, by_title = [], {}
+    rows, by_title, labels = [], {}, {}
     for key, contacts in groups.items():
         if not contacts:
             raise ValueError('Check untraced wires in KiCad.')
@@ -761,6 +761,8 @@ def _flat_signals(root, raw, project, path, identify):
         if title in by_title:
             raise ValueError('Check ambiguous pin labels in KiCad.')
         by_title[title] = contacts
+        if kind != 'Wire':
+            labels[title] = '/' + name if kind == 'Label' else name
         note = 'One pin traced · check the other end in KiCad.' if len(contacts) == 1 else f'{len(contacts)} pins traced'
         if key in marked:
             note += ' · Power flag present. Verify the source.'
@@ -784,6 +786,8 @@ def _flat_signals(root, raw, project, path, identify):
             row['note'] += '\n' + '\n'.join(branches[title])
         if title in notes:
             row['note'] += '\n' + notes[title]
+    if drawing is not None:
+        drawing.update(root=root, groups=by_title, project=project, labels=labels)
     return dict(sheets=1, ports=len(counted), source=check.digest(raw), flat=True,
                 groups=sorted(rows,key=lambda row:row['title'].casefold()))
 
@@ -1051,9 +1055,33 @@ def saved_port_map(project, trace=None):
     meta = json.loads(source[0], object_pairs_hook=provenance._strict_object)['meta']
     if meta['filename'] != project.name:
         raise ValueError('Confirm the saved project name in KiCad.')
-    paths = {}
-    result = root_ports(source[1], project.stem, paths=paths, project_bytes=len(source[0]))
-    result['snapshot'] = check.digest((check.digest(source[0])+result['source']).encode())
+    paths, drawing = {}, {}
+    result = root_ports(source[1], project.stem, paths=paths, project_bytes=len(source[0]), drawing=drawing)
+    board_evidence = None
+    identity = check.digest(source[0]) + result['source']
+    if drawing:
+        from . import signal_links
+        board = project.with_suffix('.kicad_pcb')
+        lock = board.with_name('~' + board.name + '.lck')
+        if os.path.lexists(board):
+            try:
+                if os.path.lexists(lock):
+                    raise ValueError('Board in use.')
+                raw = provenance.read_bytes(board, check.OUTPUT_LIMIT)
+                summary, notes = signal_links.saved_drawing_pads(raw, **drawing)
+                if (len(summary) > 300 or sum(len(t.encode()) for rows in notes.values() for t in rows) > 8192):
+                    summary, notes = 'Many PCB differences. Compare the complete design in KiCad.', {}
+            except (OSError, ValueError, LookupError, TypeError, AttributeError, RecursionError):
+                result['pcb'] = 'PCB not compared. Check its links, size and open editors.'
+            else:
+                board_evidence = raw
+                identity += check.digest(raw)
+                result['pcb'] = summary
+                for row in result['groups']:
+                    if issues := notes.get(row['title']):
+                        row.setdefault('checks',[]).extend(issues)
+                        row['note'] += '\n' + '\n'.join(issues)
+    result['snapshot'] = check.digest(identity.encode())
     if trace is not None:
         if result.get('flat'):
             raise ValueError('Single-sheet readings have no child pages to trace.')
@@ -1061,7 +1089,8 @@ def saved_port_map(project, trace=None):
         if pin != result['snapshot'] or not re.fullmatch('[0-9]{1,3}', idx):
             raise ValueError('Reopen the saved map before following a signal.')
         _detail(project, result, paths, int(idx))
-    if capture() != source:
+    if capture() != source or (board_evidence is not None and
+                              (os.path.lexists(lock) or provenance.read_bytes(board, check.OUTPUT_LIMIT) != board_evidence)):
         raise ValueError('The saved project changed. Open the map again.')
     return result
 

@@ -1055,7 +1055,7 @@ def _assignments(index, actual):
     return expected, live
 
 
-def _partitions(expected, live):
+def _partitions(expected, live, *, issues=None):
     """Compare joined terminal groups independently of net naming and drawing geometry."""
     pcb_groups, sch_groups = defaultdict(dict), defaultdict(dict)
     for key in sorted(live.keys() & expected.keys()):
@@ -1077,6 +1077,13 @@ def _partitions(expected, live):
                 rows.append(f'Schematic {name} splits on the PCB · {example(first)} and {example(other)}.')
             else:
                 rows.append(f'PCB {name} joins distinct schematic nets · {example(first)} and {example(other)}.')
+            if issues is not None:
+                if split:
+                    issues[name].append('This group splits across PCB nets. Compare the pad assignments.')
+                else:
+                    for group in parts:
+                        peer = other if group == first else first
+                        issues[group].append(f'PCB {name} also includes {peer}. Check the join.')
     return rows
 
 
@@ -1176,7 +1183,84 @@ def compare(index, tree, baseline, net):
             'Compared with KiCad’s saved schematic at opening. Wiring quality and electrical rules are unchecked.']
 
 
-def _pad_inventory(tree):
+def saved_drawing_pads(raw, root, groups, project, labels):
+    """Compare numbered-pad assignments to a closed flat drawing. No live or copper authority."""
+    from . import pcb_route_worker as route
+    tree = sx.parse(raw.decode())
+    if (tree[:1] != ['kicad_pcb'] or sx.one(tree,'version') != ['version','20260206']
+            or sx.children(tree,'variant')):
+        raise ValueError(UNAVAILABLE)
+    inventory, _, pads, ambiguous, _ = _pad_inventory(tree, numbered_only=True)
+    if ambiguous or not pads:
+        raise ValueError(UNAVAILABLE)
+    symbols = {}
+    required = {c.ref for contacts in groups.values() for c in contacts}
+    path = '/' + single(root,'uuid')
+    for item in sx.children(root,'symbol'):
+        props = hierarchy.flat._properties(item)
+        ref = props['Reference']
+        if ref not in required:
+            continue
+        instances, unnamed = hierarchy._read_symbol_paths(item, project, path)
+        if (unnamed or instances[path]['reference'] != ref or ref in symbols or sx.one(item,'lib_name')
+                or sx.one(item,'unit') != ['unit','1'] or sx.one(item,'variant')):
+            raise ValueError(UNAVAILABLE)
+        symbols[ref] = (item, props)
+    if set(symbols) != required:
+        raise ValueError(UNAVAILABLE)
+    footprints, paths = {}, Counter()
+    identities = _identities(root)
+    for fp in sx.children(tree,'footprint'):
+        if sx.children(fp, 'path'):
+            paths[single(fp, 'path').casefold()] += 1
+        ref = route._footprint_reference(fp)
+        if ref in inventory:
+            if ref in footprints:
+                raise ValueError(UNAVAILABLE)
+            footprints[ref] = fp
+    expected, named = {}, {}
+    for title,contacts in groups.items():
+        label = labels.get(title)
+        for pin in contacts:
+            key = pin.ref,pin.pin
+            if key in expected:
+                raise ValueError(UNAVAILABLE)
+            expected[key] = title
+            if label:
+                named[key] = label
+    if not expected or len(pads) > 2048:
+        raise ValueError(UNAVAILABLE)
+    for ref in sorted({r for r,p in expected} & set(inventory)):
+        symbol, props = symbols[ref]
+        fp = footprints[ref]
+        identity = single(symbol,'uuid')
+        if (identities[identity.casefold()] != 1 or paths['/' + identity.casefold()] != 1
+                or inventory[ref][2] or sx.one(symbol,'on_board') != ['on_board','yes']
+                or not props.get('Footprint') or sx.unquote(fp[1]) != props['Footprint']
+                or sx.one(fp,'path') is None or single(fp,'path') != '/' + identity):
+            return f'Check {ref} · footprint name or symbol link differs. Compare in KiCad.', {}
+    live = {pin:{label for _, _, label in items} for pin, items in pads.items()}
+    notes = defaultdict(list)
+    for key,title in expected.items():
+        ref,pin = key
+        names = live.get(key)
+        if not names:
+            notes[title].append(f'{ref}.{pin} · missing on saved PCB.')
+        elif len(names) != 1 or '' in names:
+            notes[title].append(f'{ref}.{pin} · conflicting or empty pad assignment.')
+        elif key in named and named[key] not in names:
+            notes[title].append(f'{ref}.{pin} · PCB {next(iter(names))}, drawing {named[key]}.')
+    extra = sorted(set(live) - set(expected))
+    differences = _partitions(expected, live, issues=notes)
+    if notes or differences or extra:
+        first = next(iter(differences), '') or next((v[0] for v in notes.values()),'')
+        if extra:
+            first += f' PCB only · {extra[0][0]}.{extra[0][1]} ({len(extra)} extra).'
+        return 'Saved PCB differs · ' + first.strip(), dict(notes)
+    return f'Saved PCB · {len(expected)} pins match across {len(groups)} groups.', {}
+
+
+def _pad_inventory(tree, *, numbered_only=False):
     """Keep conflicting identities localizable, including collisions with non-pad items."""
     from . import pcb_route_worker as route
     if not tree or tree[0] != 'kicad_pcb':
@@ -1199,6 +1283,12 @@ def _pad_inventory(tree):
         reference = route._footprint_reference(fp)
         owner = identify(fp)
         lands = sx.children(fp, 'pad')
+        if (numbered_only and not lands and not sx.children(fp,'path')
+                and 'board_only' in sx.one(fp,'attr',[])):
+            # Logo-only footprints have no terminal in this comparison.
+            # Keep their identities in the full-board collision check.
+            padless.add(owner)
+            continue
         if reference and reference.casefold() in graphic_labels:
             padless.add(_board_graphic(tree,fp,reference,identities))
             continue
