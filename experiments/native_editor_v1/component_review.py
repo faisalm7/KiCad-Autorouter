@@ -190,6 +190,112 @@ def parallel_notes(branches, *, pcb=False):
     return result
 
 
+def _resistive_port(branches, port, fixed):
+    """Eliminate floating junctions by KCL, leaving conductances to fixed voltages."""
+    nodes = {n for a, b, _ in branches for n in (a, b)}
+    if (not 2 <= len(branches) <= 12 or not 1 <= len(fixed) <= 5
+            or port in fixed or not (fixed | {port}) <= nodes):
+        raise ValueError('Unbounded resistance network.')
+    graph = {n: defaultdict(Fraction) for n in nodes}
+    for a, b, ohms in branches:
+        if a == b or not ohms or ohms <= 0:
+            raise ValueError('Ambiguous resistor.')
+        graph[a][b] += Fraction(1, ohms)
+        graph[b][a] += Fraction(1, ohms)
+    for node in sorted(nodes - fixed - {port}):
+        neighbors = list(graph.pop(node).items())
+        total = sum(g for _, g in neighbors)
+        if len(neighbors) < 2:
+            raise ValueError('Unverified floating junction.')
+        for a, ga in neighbors:
+            del graph[a][node]
+            for b, gb in neighbors:
+                if a != b:
+                    graph[a][b] += ga * gb / total
+    conductance = graph[port]
+    if set(conductance) != fixed:
+        raise ValueError('Missing voltage boundary.')
+    total = sum(conductance.values())
+    return {n: g / total for n, g in conductance.items()}, 1 / total
+
+
+def resistance_insight(focus, parts, physical, libraries, values, power_names):
+    """Conditional, unloaded DC model for one uniquely identified terminal on a checked sheet."""
+    try:
+        name, pin = focus
+        ref, = [r for r in parts if r.isascii() and r.upper() == name]
+        port = parts[ref]['pads'][pin]['net']
+        if port in power_names or parts[ref]['pads'][pin]['type'] not in ('input', 'passive'):
+            return ''
+        nodes = defaultdict(list)
+        for key, part in parts.items():
+            for number, pad in part['pads'].items():
+                nodes[pad['net']].append((key, number))
+        todo, visited, fixed = [port], set(), set()
+        branches, capacitors = {}, set()
+        while todo:
+            net = todo.pop()
+            if net in visited:
+                continue
+            if not net or not net.isprintable() or len(net) > 48 or len(visited) >= 13:
+                return ''
+            visited.add(net)
+            passive, other = [], []
+            for key, num in nodes[net]:
+                symbol = physical[key]
+                if symbol['lib_id'] in ('Device:R', 'Device:C'):
+                    passive.append(key)
+                else:
+                    # Only an external terminal or an explicit signal or
+                    # supply pin can delimit the model. In particular, do
+                    # not classify an unknown passive by its reference.
+                    kind = parts[key]['pads'][num]['type']
+                    connector = symbol['lib_id'].startswith(('Connector_Generic:', 'Connector:'))
+                    if symbol['alias'] or (kind not in ('input', 'output', 'power_out', 'power_in')
+                                           and not (kind == 'passive' and connector)):
+                        return ''
+                    other.append((key, num))
+            if net != port and (other or net in power_names):
+                fixed.add(net)
+                continue
+            if other and other != [(ref, pin)]:
+                return ''
+            for key in passive:
+                symbol, part = physical[key], parts[key]
+                if (symbol['alias'] or set(part['pads']) != {'1', '2'} or values.get(key) != part['value']
+                        or not re.fullmatch(r'[A-Za-z]+[0-9]{1,8}', key)):
+                    return ''
+                ends = []
+                for num, pad in part['pads'].items():
+                    if pad['function'] not in ('', '~'):
+                        return ''
+                    ends.append(_endpoint(part, libraries[symbol['key']], num, pad['function'], 'passive'))
+                if ends[0] == ends[1]:
+                    return ''
+                if symbol['lib_id'] == 'Device:C':
+                    capacitors.add(key)
+                    continue
+                if key not in branches:
+                    branches[key] = (*ends, _ohms(part['value']))
+                    if len(branches) > 12:
+                        return ''
+                    todo.extend(ends)
+        if len(capacitors) > 8 or (len(fixed) == 1 and len(visited) == 2):
+            return ''  # parallel-only pins have their own simpler explanation
+        weights, resistance = _resistive_port(list(branches.values()), port, fixed)
+        terms = ' + '.join(f'{float(w):.6g} × V({n})' for n, w in sorted(weights.items()))
+        members = ', '.join(f'{r} ({values[r]})' for r in sorted(branches))
+        opened = ' Treat ' + ', '.join(sorted(capacitors)) + ' as open at DC.' if capacitors else ''
+        return (f'Unloaded DC estimate at {ref}.{pin} · {port}\n'
+                f'Holding {", ".join(sorted(fixed))} fixed gives V({port}) ≈ {terms}. '
+                f'Equivalent source resistance ≈ {float(resistance):.6g} Ω.\n'
+                f'Nominal resistors only · {members}.{opened} '
+                'Assumes an open load and ideal voltage sources at the listed boundaries. '
+                'Check actual drivers, input current, tolerances and leakage before using these values.')
+    except (ValueError, KeyError, TypeError, AttributeError, IndexError, ArithmeticError):
+        return ''
+
+
 def parallel_insight(focus, parts, physical, libraries, values):
     """Only on a checked sheet. Pin questions restrict the groups to that terminal's net."""
     name, pin = focus

@@ -53,6 +53,56 @@ class ComponentReview(unittest.TestCase):
         parts['R2']['value']=values['R2']='DNP'
         self.assertEqual(note(),'')
 
+    def test_passive_bridge_uses_actual_branch_values_and_all_paths(self):
+        from fractions import Fraction
+        # Unknown nodes out and tap. With one volt at hi and zero at lo,
+        # 5*out - 2*tap = 2 and 5*tap - 2*out = 1 in 0.5 mS units.
+        branches = [('hi','out',1000),('lo','out',2000),('out','tap',1000),
+                    ('hi','tap',2000),('lo','tap',1000)]
+        for edges in (branches, [(b,a,r) for a,b,r in reversed(branches)]):
+            w, r = review._resistive_port(edges, 'out', {'hi','lo'})
+            self.assertEqual(w, {'hi':Fraction(12,21),'lo':Fraction(9,21)})
+            self.assertEqual(r, Fraction(10000,21))
+        for bad in (branches + [('out','out',100)], branches+[('tap','X',0)],
+                    branches + [('out','tap',None)], branches*3, branches + [('tap','X',333)]):
+            with self.assertRaises(ValueError):
+                review._resistive_port(bad,'out',{'hi','lo'})
+
+    def test_unloaded_estimate_requires_verified_parts_and_an_open_port(self):
+        def pin(net, kind='passive'):
+            return dict(net=net,type=kind,function='')
+        parts = {r:dict(pads={'1':pin('A'),'2':pin(other)},value=value)
+                 for r,other,value in [('R6','high','1K'),('R7','ref','2k')]}
+        parts['J9'] = dict(pads={'1':pin('A'),'2':pin('high'),'3':pin('ref')})
+        symbols = {r:dict(lib_id='Device:R',key='Device:R',alias=False) for r in parts}
+        symbols['J9']['lib_id'] = 'Connector_Generic:Conn_01x03'
+        definitions = {'Device:R':sx.parse('(symbol "Device:R" (symbol "R_1_1"'
+                      ' (pin passive line (name "") (number "1")) (pin passive line (name "") (number "2"))))')}
+        values = {'R6':'1K','R7':'2k'}
+        def note(focus=('J9','1'),rails=()):
+            return review.resistance_insight(focus,parts,symbols,definitions,values,rails)
+        self.assertIn('0.666667 × V(high)',note())
+        self.assertIn('666.667 Ω',note())
+        self.assertEqual(note(rails={'A'}),'')
+        self.assertEqual(note(('J9','pins')),'')
+        self.assertEqual(note(('R6','1')),'')  # the other port could load this net
+        parts['J9']['pads']['4'] = pin('A')
+        self.assertEqual(note(),'')
+        del parts['J9']['pads']['4']
+        symbols['J9']['lib_id'] = 'Custom:Unknown'
+        self.assertEqual(note(),'')
+        symbols['J9']['lib_id'] = 'Connector_Generic:Conn_01x03'
+        parts['R7']['pads']['2']['type'] = 'input'
+        self.assertEqual(note(),'')
+        parts['R7']['pads']['2']['type'] = 'passive'
+        symbols['R7']['alias'] = True
+        self.assertEqual(note(),'')
+        symbols['R7']['alias'] = False
+        values['R7'] = '3k'
+        self.assertEqual(note(),'')
+        parts['R7']['value'] = values['R7'] = '0R'
+        self.assertEqual(note(),'')
+
     def test_markings_are_exact_and_do_not_guess_digits_or_ratings(self):
         for value in ('2n2', '2.2 nF', '2200pF', '0.0022μF', '0.0022µF', '0.0022u'):
             self.assertEqual(review.picofarads(value), 2200)

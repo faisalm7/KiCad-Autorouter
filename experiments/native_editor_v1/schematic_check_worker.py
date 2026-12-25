@@ -635,6 +635,8 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
     if (section_notes is not None and focus and not ambiguous and not any(counts.values())
             and not differs and (board_bytes is None or index)):
         section_notes.append(component_review.filter_insight(focus, parts, physical, libraries, values))
+        section_notes.append(component_review.resistance_insight(
+            focus, parts, physical, libraries, values, {item.split(':', 1)[1] for item in power}))
         section_notes.append(component_review.parallel_insight(focus, parts, physical, libraries, values))
     notes = ('Review the net labels and enable the multiple-name check before comparing components.'
              if ambiguous else component_review.application_notes(
@@ -697,6 +699,8 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         return '\n\n'.join(filter(None, (peers, *extra, wire, inventory, comparison, *notes, finding['details'],
             'This check uses the open schematic and project rules. Circuit operation and external wiring require separate verification.')))
     details = explain(assignment_notes, sections)
+    if len(details.encode()) <= 24000 and any(row.startswith('Unloaded DC estimate') for row in sections if row):
+        pin += '\nSee Details for an unloaded DC estimate and its assumptions.'
     if len(details.encode()) > 24000 and sections:
         details = explain(assignment_notes)
     if len(details.encode()) > 24000 and assignment_notes:

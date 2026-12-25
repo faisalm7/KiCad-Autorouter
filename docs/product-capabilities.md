@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## What sets this pin voltage? · worker tested
+
+Ask “What connects to J3 pin 1?” on a flat sheet. Details can show the effect of each input on an unloaded pin and the nominal resistance seen there. The calculation uses up to twelve verified resistors and one to five fixed voltage boundaries. It treats capacitors as open and does not determine whether anything actually supplies those voltages. Verify drive, loading and ratings. Active findings or mismatched PCB information hold the estimate. [Three-bit ladder, failure and revision](../evidence/native-resistive-port-001.json).
+
 ## Simpler two-pad connections · worker tested
 
 On an untouched two-pad net, Auto-route can compare a shorter diagonal exit before review. The alternative needs fewer bends, at least one track width of length savings and no increased centreline overlap with any retained track on another layer. [Same-input comparison and cost](../evidence/native-pair-paths-001.json). Review return paths and signal requirements separately.

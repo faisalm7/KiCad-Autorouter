@@ -1,0 +1,66 @@
+{
+  "checks": [
+    {
+      "erc": "606aabd435ea1006cc292c6f54ec6086a5b1647ca7a493ec953b34cb65c99632",
+      "netlist": "d26ece0f6e41741d5ad79f8d10a8be9e64ac274b85edbda17d92fa6c00af33f6",
+      "pin": "e2f1264be2a7c5324ad68d2704a5ffee24c75f6d4c8b859969daebe20f1ca62e",
+      "refused": "multiple_net_names",
+      "seconds": 2.5680479999973613,
+      "snapshot": "e80f4ad427d49cdd82fc7686f7ffb4f7315518d96a7556e87b365d47b9c74a5e",
+      "source": "e80f4ad427d49cdd82fc7686f7ffb4f7315518d96a7556e87b365d47b9c74a5e"
+    },
+    {
+      "erc": "d94dc10076f826e7f46ebc5c235a411ddd307bc85e69b5cd9982885ff47a5631",
+      "max_rounding_residual": 0.0,
+      "netlist": "4dbec391dbba42fa693836ef10248ba3b71f9c37cde67784a43ece97425d1362",
+      "ohms": 10000.0,
+      "pin": "c4f4bb2158b7c088e8cc84e66ff1e50df4846b7eb49c800918a684eeff8adef3",
+      "seconds": 2.2168054590001702,
+      "snapshot": "226801189a1247b7637fefb45cab03931547feea1d1dee0da6ca85c2214e56ae",
+      "source": "226801189a1247b7637fefb45cab03931547feea1d1dee0da6ca85c2214e56ae",
+      "unit_excitation_patterns": 16,
+      "weights": {
+        "BASE": 0.125,
+        "D0": 0.125,
+        "D1": 0.25,
+        "D2": 0.5
+      }
+    },
+    {
+      "erc": "cf04cc50b1c6e3c5cd91fc29dd69089913d9ee443a67ce9dcf7fcf93fee9c160",
+      "max_rounding_residual": 8.181818180741374e-07,
+      "netlist": "bf5e1c832ebb5039b40e995c6c3934cc1a9daa49d1f7d60ab9288f6ecb5a529a",
+      "ohms": 9090.91,
+      "pin": "a50527abe4ee8328640fe37c73593667cefdd43f0345186a5f3a5be9773afcf2",
+      "seconds": 1.9076241659968218,
+      "snapshot": "106b55b0ee2bd93e7c5b94766661edbed76f671992f5222159426ee34d0fc849",
+      "source": "226801189a1247b7637fefb45cab03931547feea1d1dee0da6ca85c2214e56ae",
+      "unit_excitation_patterns": 16,
+      "weights": {
+        "BASE": 0.0909091,
+        "D0": 0.0909091,
+        "D1": 0.363636,
+        "D2": 0.454545
+      }
+    }
+  ],
+  "ignored": [
+    "footprint_filter",
+    "four_way_junction",
+    "simulation_model_issue",
+    "single_global_label"
+  ],
+  "independent": "Exact exported terminal sets for all nine components. Independent tail-first equivalent-source recurrence at 16 normalized boundary combinations for each variant. Later report hint checked by replaying the same receipts.",
+  "limits": "Conditional linear DC relationship only. Verify sources, loading, tolerance, temperature, leakage and ratings. No hardware approval, signal analysis, or PCB edit.",
+  "model_calls": 0,
+  "order": [
+    "conflicting original",
+    "separate copy with J3 wiring moved",
+    "unsaved R3 20k to 10k in controlled snapshot"
+  ],
+  "other_replays": [
+    "Previously measured analog filter U2.3 gives 20 k\u03a9 nominal with capacitors open",
+    "Earlier parallel-path exercise J2.1 gives 1590.68 \u03a9. R2.1 withheld because J2.1 could impose a load."
+  ],
+  "scope": "Owned three-bit ladder on a flat sheet. Controlled assistant requests through the local inspect path. Real 10.0.8 netlist and ERC. No interactive editor or model calls."
+}
