@@ -8,7 +8,7 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
-**Current editor work** · [Drawing and hierarchy walkthrough](evidence/native-drawing-installed-001.json). R88 complete. Finish the corrected installed BenchPod follow-up from the connector path to U1.2. Then tackle the real boundary for project libraries and custom rules in read-only inspection. Keep the operating warning and all design requirements.
+**Current editor work** · [BenchPod follow-up](evidence/native-benchpod-followup-001.json) passed in the installed app. Next, make missing local footprint and symbol sources visible before sharing a project with mixed libraries. Contrast incomplete and complete Smart PSU inputs. Keep stock resolution, copied symbols, board rules and eligibility separate. Then resume the native multilayer routing journey.
 
 1. [IMU review and close](evidence/native-imu-installed-readback-001.json) passed. Edition 3d52025e7 installed and read back. Verify the [keepout explanation](evidence/native-route-barrier-001.json), [bridge](evidence/native-front-bridge-001.json) preview and hole positions, rejection, stale state and Undo/Redo.
 2. In Map sheet signals verify [USB1](evidence/native-hub-signal-map-001.json), [linked pads](evidence/native-hub-pad-review-001.json), held /USB2_CC1 and [IC1.3 and IC1.5](evidence/native-pin-roles-001.json). Preserve all 20 holds and the separate project entry refusal.

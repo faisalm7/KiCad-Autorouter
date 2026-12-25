@@ -1,0 +1,19 @@
+{
+  "actions": "Choose design, select project, map signals, type question, find part or pin, revise, look up again, Done. Includes automation delays. The operator still needs to type the pin again.",
+  "answer": "U1.2 \u00b7 section C \u00b7 drawing only    /FPGA iCE40UP5K/ \u00b7 fpga.kicad_sch\n/FPGA iCE40UP5K/DAC_DIN\n1 other exported pin\n\n/FPGA iCE40UP5K/ \u00b7 fpga.kicad_sch    1 on this page\nR81.1",
+  "coverage": "Exposed BenchPod. Repeat only to verify corrected follow-up. Automated Mac controls, ordinary installed app. No manual board changes. No model.",
+  "edition": "5f9e874356f463293f0520460235b4a2ebb32cd4e7f9d7d1a3c5d5b1b0dae44d",
+  "first": "Trace from CN1 pin 8 to U1 pin 2",
+  "first_unchanged_from": "native-drawing-installed-001.json",
+  "followup": "What connects to U1.2?",
+  "limits": "Drawing only. Not a PCB pad, component order, assembly or signal integrity check. Named pins need unambiguous sections. Other ambiguous packages stay unresolved.",
+  "originals_preserved": true,
+  "screen": "316616d0dabea2e2f6129555758c5de648e9f8d3375801577540a089e2c12c3a",
+  "seconds": {
+    "followup": 3.3543795830046292,
+    "launch_through_answer": 26.654363870620728,
+    "launch_through_close": 32.27854061126709,
+    "lookup": 3.4188396249955986
+  },
+  "source": "da30b2b5a353e46b14bf1ec938263e340d7e5c16"
+}

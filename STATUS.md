@@ -1,5 +1,7 @@
 # Current state
 
+[BenchPod follow-up](evidence/native-benchpod-followup-001.json) · the same two questions now locate U1.2 on the FPGA page and identify R81.1 on its net. The original refusal remains below.
+
 [Drawing and hierarchy walkthrough](evidence/native-drawing-installed-001.json) · The installed schematic pane highlighted R88 before footprint assignment. BenchPod’s saved cross-page trace found FPGA unit C through FB5 and R81. Its next single-pin question was refused.
 
 [Drawing before footprints](evidence/native-drawing-before-packages-001.json) · edition 644392939 verified the sensor pin zoom, stale refusal and Undo, plus the 10 kΩ to 100 Ω gain revision in the open schematic. The same drawing failed a two-pin question before package assignment. The worker correction passes the captured example. Installed acceptance still pending.
