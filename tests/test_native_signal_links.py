@@ -424,6 +424,26 @@ class SignalLinks(unittest.TestCase):
         unknown = board('${SKU}')
         self.assertIn('Assembly fields unverified',str(links.assembly_review(self.index,unknown,unknown)))
 
+    def test_order_question_includes_simultaneous_value_population_and_ownership_holds(self):
+        expected = sx.parse('(comp (footprint "Demo:Land")(value "22R")(property (name "dnp")))')
+        self.index['assembly'] = {'U1': links._assembly_source(expected, '/'+uid(1))}
+        self.index['unresolved'] = ['U1']
+        del self.index['components']['U1']
+        raw = self.board.replace('(path', '(property "Value" "33R")(path', 1)
+        board = sx.parse(raw)
+        headline, rows = links.order_review(self.index, board, board)
+        self.assertIn('schematic 22R · PCB 33R', headline)
+        self.assertIn('Review assembly flags on U1', headline)
+        self.assertIn('Unconfirmed schematic ownership · U1', str(rows))
+        self.assertIn('schematic do not populate · PCB no DNP flag', str(rows))
+        self.assertIn('Unsaved source edits', rows[0])
+        self.assertIn('unverified', rows[-1])
+        self.assertEqual(links.order_review(None, board, board)[0], links.UNAVAILABLE)
+        changed = sx.parse(raw.replace('33R', '47R'))
+        held, notes = links.order_review(self.index, changed, board)
+        self.assertIn('changed', held)
+        self.assertNotIn('33R', str(notes))
+
     def test_population_and_placement_exclusions_report_independently(self):
         expected = sx.parse('(comp (footprint "Demo:Land")(value "L1")(description "diode")'
                             '(property (name "dnp")))')

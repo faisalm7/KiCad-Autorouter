@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Check parts before ordering · compiled and worker checked
+
+Choose Inspect copper snapshot and select a connected pad or track. Ask “Check parts before ordering”. Copperpath compares default assembly values, population flags and selected supplier fields across the saved project. A different spelling is a reason to verify intent. Reopen after edits. The [regulator check](../evidence/native-order-question-001.json) identified a 470R versus 1K difference and four BOM exclusions. Confirm part choice, variant and electrical requirements separately.
+
 ## First-layout printing · worker checked
 
 When a new upright reference clips a board edge or crowds a footprint line, Copperpath can propose a nearby position outside the package. It uses the original size and one fresh KiCad check. If the alternative fails to clear exactly the targeted findings, the checked original retains its warnings. Review the changed references by name and inspect actual printed sizes before ordering. [Readback](../evidence/native-first-legend-001.json) covers a tapered outline and a keepout. The compiled preview now uses the proposed KiCad text shapes for visible new front references. Desktop verification remains open.

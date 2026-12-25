@@ -20,7 +20,13 @@ int main()
     for( const auto* prompt : { "Could you compare the selected net with the schematic?",
                                 "Which pins disagree?", "Does this net match the saved schematic?" } )
         assert( IsPcbNetInspectionRequest( prompt ) && SnapshotQuestion( prompt ) == PCB_NET_LINKS );
-    for( const auto* prompt : { "Does this net match the schematic and can you fix it?", "Set this rail to 5V",
+    for( const auto* prompt : { "Do the board and schematic agree on part values?",
+                                "What should I check before ordering parts?", "Please check parts before ordering.",
+                                "Could you compare the schematic and PCB values?" } )
+        assert( IsPcbNetInspectionRequest( prompt ) && SnapshotQuestion( prompt ) == PCB_ASSEMBLY_REVIEW );
+    for( const auto* prompt : { "Check parts before ordering and change R3", "Order these parts",
+                                "Do not check assembly fields", "Check parts before ordering unless R1 is missing",
+                                "Does this net match the schematic and can you fix it?", "Set this rail to 5V",
                                 "Do not check pin assignments", "What sets the voltage on VCC?",
                                 "Please explain this feedback divider if R7 is fitted", "Check pin assignments then save" } )
         assert( !IsPcbNetInspectionRequest( prompt ) );

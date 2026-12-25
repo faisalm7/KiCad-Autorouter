@@ -1,5 +1,7 @@
 # Current state
 
+[Check parts before ordering](evidence/native-order-question-001.json) now returns the project-wide R3 disagreement and the four BOM exclusions from either tested pad. Compiled in both editors and checked through the local worker. The original editor remains open behind a locked desktop. Deployment and visual review are pending.
+
 [Header trace lengths](evidence/native-terminal-tip-001.json) now account for two off-centre ends and identify 0.725 mm of overlapping tracks. Both data nets compared with KiCad artwork and drills. Keep the two sections at U1.1 separate. The unchanged regulator has no opens and 22 warnings, including R3 and the mounting holes. Five checks disabled.
 
 [Regulator assignments](evidence/native-shared-symbol-001.json) matched 40 terminals across 41 assigned pads on five header nets. KiCad exported 470R for R3 in the BOM and 1K in positions. Copperpath identifies the discrepancy, flags four assembly exclusions and groups differing order fields. No source changed. Controlled worker result, desktop pending.

@@ -487,7 +487,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
             or type(request['message']) is not str or not 0 < len(request['message'].encode()) <= 2048):
         raise ValueError('Invalid assistant request.')
     phase = request['phase']
-    focused = request['message'] in (native_intent.RAIL_SETTING, native_intent.NET_LINKS)
+    focused = request['message'] in native_intent.SNAPSHOT_QUESTIONS
     if focused and not (net_reader and 'signal_snapshot' in config):
         raise native_action.SelectionRefusal('Choose Inspect copper snapshot for this saved schematic check.')
     profile = hosted_profiles.profile(request.get('assistant_model', hosted_profiles.SOL))
@@ -914,6 +914,13 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                 raise native_action.SelectionRefusal(signal_links.UNAVAILABLE)
                             evidence_pins[session/'signals'/name] = (MAX_REVIEW, pin)
                         current()
+                    if request['message'] == native_intent.ASSEMBLY_REVIEW:
+                        # Keep the selection and its capture binding. The question concerns
+                        # every part, so do not bury the answer under selected track lengths.
+                        baseline = sexpr.parse(saved_inputs()[document.name].decode())
+                        decision['summary'], decision['facts'] = signal_links.order_review(index, tree, baseline)
+                        return publish(dict(result, provider='local', decision=decision,
+                                            metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
                     def compare_snapshot(baseline):
                         if index is None or baseline is None:
                             if focused:

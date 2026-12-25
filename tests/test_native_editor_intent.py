@@ -2525,7 +2525,7 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertFalse(result['decision']['requires_editor_approval'])
             self.assertEqual(channel.snapshot_limit((self.jobs/link['job']/'request.json').read_bytes()),
                              installed_worker.NET_READING_BYTES)
-            for focus in (native.RAIL_SETTING, native.NET_LINKS):
+            for focus in native.SNAPSHOT_QUESTIONS:
                 with self.assertRaisesRegex(ValueError, 'Inspect copper snapshot'):
                     self.step('inspect',focus)
                 with self.assertRaisesRegex(ValueError, 'inspection only'):
@@ -2556,6 +2556,19 @@ class ControlledAssistantJob(unittest.TestCase):
                 with patch.object(route, 'local_net_pad_findings', side_effect=interrupt), self.assertRaisesRegex(ValueError, 'changed'):
                     self.step('inspect', message)
                 self.assertFalse((job/'checked-result.json').exists())
+            from experiments.native_editor_v1 import signal_links
+            self.config['signal_snapshot'] = None
+            _, missing = self.step('inspect', native.ASSEMBLY_REVIEW)
+            self.assertEqual(missing['decision']['summary'], signal_links.UNAVAILABLE)
+            for interrupted in ('cancel', 'snapshot.kicad_pcb'):
+                job = self.jobs/f'{self.job_number + 1:032x}'
+                def interrupt_review(*args):
+                    (job/interrupted).write_bytes(b'changed')
+                    return 'Parts reviewed', []
+                with patch.object(signal_links, 'order_review', side_effect=interrupt_review), self.assertRaisesRegex(ValueError, 'changed'):
+                    self.step('inspect', native.ASSEMBLY_REVIEW)
+                self.assertFalse((job/'checked-result.json').exists())
+            del self.config['signal_snapshot']
             self.document.with_suffix('.kicad_sch').write_bytes(b'(kicad_sch)')
             with self.assertRaisesRegex(ValueError, 'changed'):
                 self.step('inspect', message)

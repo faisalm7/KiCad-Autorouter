@@ -444,10 +444,18 @@ inline std::string PullupRequest( const std::string& references, const std::arra
 inline constexpr char PCB_RAIL_SETTING[] = "Explain the selected voltage setting";
 inline constexpr char PCB_NET_LINKS[] = "Check selected net assignments";
 
+inline constexpr char PCB_ASSEMBLY_REVIEW[] = "Compare saved assembly fields";
+
 inline std::string SnapshotQuestion( const std::string& request )
 {
     if( request.size() > 128 ) return {};
     const auto phrase = LocalRequestPhrase( request );
+    if( phrase == "check parts before ordering" || phrase == "what should i check before ordering parts"
+        || phrase == "do the board and schematic agree on part values"
+        || phrase == "do the pcb and schematic values match"
+        || phrase == "compare the schematic and pcb values"
+        || phrase == "compare saved assembly fields" || phrase == "check assembly fields" )
+        return PCB_ASSEMBLY_REVIEW;
     for( std::string_view subject : { "this rail", "the selected rail", "this output", "this net" } )
     {
         const std::string target( subject );

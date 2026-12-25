@@ -196,7 +196,7 @@ def assembly_review(index, tree, baseline):
                 return value if (isinstance(value, str) and value.isprintable()
                                  and 0 < len(value) <= 48 and value.strip()) else '(inspect in KiCad)'
             values.append(f"{ref} value · schematic {display(source['value'])} · PCB {display(board['value'])}.")
-            continue
+            # Population disagreements remain important even on a value mismatch.
         left, right = source['flags'], board['flags']
         for key, yes, no in [('dnp', 'do not populate', 'no DNP flag'),
                              ('exclude_from_bom', 'excluded from BOM', 'no BOM exclusion')]:
@@ -249,6 +249,33 @@ def assembly_review(index, tree, baseline):
     if rows:
         rows.append('Default assembly only. Compared fields on matching references, paths and packages. Check project ownership separately.')
     return headline, rows
+
+
+def order_review(index, tree, baseline):
+    """Read the saved project's ordering risks without approving a part or an order."""
+    if not index or not index.get('assembly'):
+        return UNAVAILABLE, ['Reopen a saved project with the matching schematic.']
+    headline, rows = assembly_review(index, tree, baseline)
+    if headline and not rows:
+        return headline, ['Reopen the saved project and check the build variant in KiCad.']
+    pin_issue, pins = project_pins(index, tree, baseline)
+    unknown = sorted(index['unresolved'])
+    if unknown:
+        more = f' and {len(unknown)-6} more' if len(unknown) > 6 else ''
+        rows.insert(0, 'Unconfirmed schematic ownership · ' + ', '.join(unknown[:6]) + more + '.')
+    if not headline:
+        headline = ('Check the assembly differences and incomplete comparisons in Details.' if rows
+                    else 'No difference found in the matched default assembly fields.')
+    if pin_issue:
+        rows.append(pin_issue)
+    if unknown or pin_issue or pins:
+        headline += ' Review project links in Details.'
+    return headline, [
+        'Project-wide · saved snapshot. Reopen after changes. Unsaved source edits are outside this check.',
+        *rows, *pins,
+        'Verify the intended build, package and manufacturer part numbers before ordering. '
+        'Supplier data, availability and electrical suitability are unverified.'
+    ]
 
 
 def _snapshot_bindings(symbol, project, instance):

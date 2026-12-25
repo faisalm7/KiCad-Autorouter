@@ -1,0 +1,77 @@
+{
+  "basis": "Compiled C++ recognition and separate controlled worker jobs with bundled Python. No rendered pane or live model.",
+  "boundary": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 1.2546590000056312
+  },
+  "controls": [
+    "No order or compound edit via snapshot question",
+    "Simultaneous value and population disagreement",
+    "No credential use or edit",
+    "Refuse outside saved snapshot",
+    "Changed capture and cancellation prevent publication",
+    "Missing index held"
+  ],
+  "details": [
+    "Project-wide \u00b7 saved snapshot. Reopen after changes. Unsaved source edits are outside this check.",
+    "R3 value \u00b7 schematic 470R \u00b7 PCB 1K.",
+    "Compare the schematic parts list with the PCB placement file. Confirm the intended values before updating either design.",
+    "BOM-PACKAGE differs \u00b7 C4, U2.",
+    "BOM-ACCEPTALTERNATIVES differs \u00b7 D1, U2.",
+    "BOM-RSNO differs \u00b7 D1, D4, D5, F1, J1, J2, R3, U1, U2.",
+    "BOM-MOUSERNO differs \u00b7 R3.",
+    "JP1 \u00b7 schematic excluded from BOM \u00b7 PCB no BOM exclusion.",
+    "TP1 \u00b7 schematic excluded from BOM \u00b7 PCB no BOM exclusion.",
+    "TP2 \u00b7 schematic excluded from BOM \u00b7 PCB no BOM exclusion.",
+    "TP3 \u00b7 schematic excluded from BOM \u00b7 PCB no BOM exclusion.",
+    "Confirm the intended build in both editors before exporting the parts list and placement file.",
+    "Assembly comparison incomplete for 1 reference. Check R3.",
+    "Default assembly only. Compared fields on matching references, paths and packages. Check project ownership separately.",
+    "Project check \u00b7 2 unassigned mounting holes.",
+    "Check 2 unnamed mounting holes separately. No assigned net or schematic link.",
+    "Compared labels and pad assignments only. Check footprint ownership and board-only items. Run KiCad DRC with schematic parity before making changes.",
+    "Verify the intended build, package and manufacturer part numbers before ordering. Supplier data, availability and electrical suitability are unverified."
+  ],
+  "installed": false,
+  "jobs": {
+    "/ldo/Reg3.3VOut": {
+      "seconds": 0.13186366699665086,
+      "sha": "2de74d3a87cd96c907f12cc8759217d9338b2827b7815bfd3019d75b7d668c18",
+      "snapshot_only": true,
+      "source_hashes": {
+        "3-3V-Regulator.kicad_pcb": "37e2dee5a0e1f463560eefb0bbec308301b211f9b5f134740b88f50e3f34e5c6",
+        "3-3V-Regulator.kicad_pro": "f234d8c3a77c16ade63b03fdedb70c82dd705a7bd27ea14d70fdf6a14f21498f",
+        "3-3V-Regulator.kicad_sch": "dba93e858b53217819960a4ad139dd4aad508bbafe5fa61f21a6b27696337411"
+      }
+    },
+    "Net-(JP1-B)": {
+      "seconds": 0.10022541600483237,
+      "sha": "044adceab6a7a04f0486c67399bbdd11e9e57dab94fe5627f48ea0ebcc1da916",
+      "snapshot_only": true,
+      "source_hashes": {
+        "3-3V-Regulator.kicad_pcb": "37e2dee5a0e1f463560eefb0bbec308301b211f9b5f134740b88f50e3f34e5c6",
+        "3-3V-Regulator.kicad_pro": "f234d8c3a77c16ade63b03fdedb70c82dd705a7bd27ea14d70fdf6a14f21498f",
+        "3-3V-Regulator.kicad_sch": "dba93e858b53217819960a4ad139dd4aad508bbafe5fa61f21a6b27696337411"
+      }
+    }
+  },
+  "model_requests": 0,
+  "observed": "R3 value \u00b7 schematic 470R \u00b7 PCB 1K. Confirm the intended value before ordering. Review assembly flags on JP1, TP1, TP2, TP3. Review project links in Details.",
+  "recognition": [
+    "Do the board and schematic agree on part values?",
+    "What should I check before ordering parts?"
+  ],
+  "reference": "native-shared-symbol-001",
+  "scope": "Saved copper snapshot, default assembly. One selected connected pad or track anchors a project-wide read. No part choice or ordering authority.",
+  "selected": [
+    "J2.2",
+    "R3.1"
+  ]
+}
