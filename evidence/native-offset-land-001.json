@@ -1,0 +1,34 @@
+{
+  "export": {
+    "pins": {
+      "ampli_ht.kicad_sch": "ef6f503f39f79a94ad6550268565d7418dde96b296f5f2971c97383603da18a3",
+      "complex_hierarchy.kicad_pcb": "d5f4162d4c766448832723d139f9e0fcb88a17c82340f10f6f6dc6c2042f0d69",
+      "complex_hierarchy.kicad_pro": "55438416ca7fd46b5bad22da2693e9c43240060977d06daabcba084aa17e2804",
+      "complex_hierarchy.kicad_sch": "4344cf98eac9e48262bc6092add7c0dffe27b560627d0658e5129250e7226e9e"
+    },
+    "results": {
+      "points": "01f942689a16ff7f6221d28425c341c2ffe93a252bcf86f266d72ef57c2a3558"
+    }
+  },
+  "limits": "Drawn track centres only. Does not include plating, fills or package paths. No continuity, electrical or manufacturing inference. Routing still refuses offset lands. No editor run or inference.",
+  "result": {
+    "Q201.2": {
+      "distances_mm": {
+        "D202.1": 7.887980438749054,
+        "R205.1": 13.939345335604358
+      },
+      "worker_seconds": 0.5033175419994222
+    },
+    "Q301.2": {
+      "distances_mm": {
+        "D302.1": 5.079999999999998,
+        "R305.1": 22.33175879506285
+      },
+      "worker_seconds": 0.453996249998454
+    }
+  },
+  "scope": "Read-only worker job, controlled snapshot in bundled Python. Plated circular drill within a conservative inscribed capsule, exact shaft coordinate. No editing entitlement.",
+  "source": "Pinned KiCad 10.0.8 pcb_io_kicad_sexpr.cpp shapeoffset serialization, pad.cpp PAD::ShapePos and hole construction, exporters/export_d356.cpp pad->GetPosition()",
+  "task": "Read individual paths from Q201.2 and Q301.2 on the unmodified KiCad complex_hierarchy demo. Prior assigned-pad comparison could not measure these paths.",
+  "verification": "All six native IPC-D-356 contacts matched individual trace vertices within 2 micrometres of a rounded export. Independent endpoint graph traversals matched all four displayed lengths."
+}

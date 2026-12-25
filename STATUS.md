@@ -1,5 +1,7 @@
 # Current state
 
+**Offset copper.** [Independent drill and path readback](evidence/native-offset-land-001.json) resolved the amplifier measurement refusal. Four individual track paths matched. This was a worker check, with no change to routing eligibility.
+
 **Troubleshoot repeated channels.** [Net details](evidence/native-channel-peers-001.json) located the matching transistor connection in the other amplifier channel and flagged one different resistor assignment on a controlled capture. A shared mixer bias net matched across four instances. Checked against independent KiCad netlists. No installed UI or electrical-equivalence claim.
 
 **Shorter new branches.** [On the unchanged placement](evidence/native-branch-sharing-001.json), seven gaps closed with 38 segments instead of 43. Four of 13 terminal paths shortened, none lengthened. Route and proof took 10.74 s versus 6.70 s. An injected optional timeout returned the separately checked original. Worker checks only, no new editor transaction.

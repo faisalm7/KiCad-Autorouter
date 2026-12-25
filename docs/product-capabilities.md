@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Reading asymmetric through pads · worker verified
+
+For a supported offset land, **Net details** anchors the path at the plated hole. [Measured example](../evidence/native-offset-land-001.json). A bore outside the conservative interior, an unsupported padstack or a slot cannot establish this path. No new routing authority.
+
 ## Compare repeated channels · worker verified
 
 Choose a pad and open **Net details**. For two to eight direct instances of the same saved sheet, compare only the local pad assignments in each instance. Copperpath flags differences from the saved board. [The comparison](../evidence/native-channel-peers-001.json) uses sheet and symbol links, not similarities in net names. It needs a complete unambiguous set of mapped PCB terminals. Use KiCad to check the schematic, continuity and intentional differences.

@@ -234,6 +234,28 @@ class NativeRoutePolicy(unittest.TestCase):
             with self.assertRaises(route.REFUSE):
                 route._pad_position(fp, sexpr.one(fp, 'pad'))
 
+    def test_offset_land_uses_plated_hole_only_for_reading(self):
+        a = (f'(footprint "A" (layer "F.Cu") (at 1 2 90) (property "Reference" "Q1")'
+             f'(pad "2" thru_hole roundrect (at 1 0 90) (size 1.1 1.8) (roundrect_rratio 0.25)'
+             f' (drill 0.75 (offset 0 -0.4)) (layers "*.Cu") (net "/signal") (uuid "{uid(1)}")))')
+        b = (f'(footprint "B" (layer "F.Cu") (at 4 1) (property "Reference" "R1")'
+             f'(pad "1" smd rect (at 0 0) (layers "F.Cu") (net "/signal") (uuid "{uid(2)}")))')
+        def text(footprint):
+            tree = sexpr.parse('(kicad_pcb ' + footprint + b + line(3, (1, 1), (4, 1)) + ')')
+            info = route.inspect_net(tree, uid(1), '/signal')
+            return '\n'.join(route.local_net_pad_findings(tree, info, selected_id=uid(1)))
+        self.assertIn('R1.1 · 3.000 mm', text(a))
+        self.assertIn('plated hole', text(a))
+        fp = sexpr.parse(a)
+        with self.assertRaises(route.REFUSE):
+            route._pad_position(fp, sexpr.one(fp, 'pad'))
+        for bad in (a.replace('-0.4', '-0.525'), a.replace('0 -0.4', '0.15 -0.48'),
+                    a.replace('0.75', 'oval 0.75 0.8'), a.replace('thru_hole', 'np_thru_hole'),
+                    a.replace('roundrect ', 'custom '), a.replace('(size', '(padstack) (size'),
+                    a.replace('(size', '(remove_unused_layers yes) (size')):
+            with self.subTest(bad=bad):
+                self.assertNotIn('R1.1 · 3.000 mm', text(bad))
+
     def test_pad_measurement_splits_junctions_but_never_bridges_layers_without_a_bore(self):
         header = ('(kicad_pcb (version 20260206) (layers (0 "F.Cu" signal) (4 "In1.Cu" power)'
                   ' (6 "In2.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))')

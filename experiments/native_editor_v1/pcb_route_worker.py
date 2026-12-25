@@ -133,7 +133,7 @@ def _pad_position(fp, pad):
     return _anchor_position(fp, pad)
 
 
-def _anchor_position(fp, pad):
+def _anchor_position(fp, pad, *, measured_hole=False):
     # As in KiCad BOARD_ITEM::SetFPRelativePosition, the saved footprint-local
     # offset already includes any flip. Rotate and translate it only once.
     pose = sexpr.one(fp, 'at')
@@ -143,7 +143,7 @@ def _anchor_position(fp, pad):
     rotations = {0: (x, y), 90_000_000: (y, -x), 180_000_000: (-x, -y), 270_000_000: (-y, x)}
     if (angle not in rotations or pcb._value(fp, 'layer') not in ('F.Cu', 'B.Cu')
             or sexpr.one(pad, 'padstack') is not None or sexpr.one(pad, 'offset') is not None
-            or sexpr.one(sexpr.one(pad, 'drill', []), 'offset') is not None):
+            or (not measured_hole and sexpr.one(sexpr.one(pad, 'drill', []), 'offset') is not None)):
         raise REFUSE('This connection needs supported centered pads on front footprints at right-angle rotations.')
     dx, dy = rotations[angle]
     pos = cx + dx, cy + dy
@@ -269,6 +269,28 @@ def _trace_end_in_pad(pad, point, ends):
     return matches[0] if len(matches) == 1 else None
 
 
+def _offset_land(pad, drill):
+    """Read-only D356 position. KiCad stores the land offset inside the drill field."""
+    offset = sexpr.one(drill, 'offset')
+    if offset is None:
+        return False
+    size = sexpr.one(pad, 'size', [])
+    if (pad[2] != 'thru_hole' or pad[3] not in ('oval', 'circle', 'rect', 'roundrect')
+            or len(drill) != 3 or drill[2] != offset or len(offset) != 3 or len(size) != 3
+            or sexpr.one(pad, 'chamfer') or sexpr.one(pad, 'chamfer_ratio')):
+        raise REFUSE('Inspect the offset pad and its drill in KiCad.')
+    w, h = _xy(size)
+    hole = _nm(drill[1])
+    x, y = map(abs, _xy(offset))
+    # A capsule inscribed in this land must contain the full bore with room to spare.
+    # Do all work in doubled local coordinates; land and hole rotate together.
+    dx, dy = max(0, 2*x - max(0, w-h)), max(0, 2*y - max(0, h-w))
+    if (not 0 < hole < min(w, h) or (pad[3] == 'circle' and w != h)
+            or dx*dx + dy*dy >= (min(w, h)-hole)**2):
+        raise REFUSE('Check the drill position and surrounding copper in KiCad.')
+    return True
+
+
 def _pad_paths(net, selected, pads, lines, vias):
     """Walk drawn centre lines through known joins. Ignore widths, pours and airwires."""
     from . import component_review as measure, pcb_multi_route as multi
@@ -281,13 +303,17 @@ def _pad_paths(net, selected, pads, lines, vias):
     ends = defaultdict(Counter)
     for layer, a, b, _ in lines:
         ends[layer].update((a, b))
-    labels, offsets = {}, {}
+    labels, offsets, hole_anchors = {}, {}, []
     source = None
     refs = {}
     for fp, pad, label in pads:
         if refs.setdefault(label.split('.')[0].casefold(), fp) is not fp:
             return ['Pad paths need unique footprint references.']
-        point = _anchor_position(fp, pad)
+        drill = sexpr.one(pad, 'drill', [])
+        offset_land = _offset_land(pad, drill)
+        point = _anchor_position(fp, pad, measured_hole=offset_land)
+        if offset_land:
+            hole_anchors.append(label)
         side = pcb._value(fp, 'layer')
         copper = {sexpr.unquote(v) for v in sexpr.one(pad, 'layers', [])[1:]
                   if sexpr.unquote(v).endswith('.Cu')}
@@ -300,8 +326,7 @@ def _pad_paths(net, selected, pads, lines, vias):
         elif pad[3] not in ('rect', 'circle', 'roundrect', 'oval'):
             return [f'Check the shape of {label} in KiCad before measuring paths.']
         if pad[2] == 'thru_hole' and copper == {'*.Cu'}:
-            drill = sexpr.one(pad, 'drill', [])
-            if (len(drill) != 2 or _nm(drill[1]) <= 0 or sexpr.one(pad, 'zone_layer_connections')
+            if (len(drill) != (3 if offset_land else 2) or _nm(drill[1]) <= 0 or sexpr.one(pad, 'zone_layer_connections')
                     or sexpr.one(pad, 'remove_unused_layers') not in (None, ['remove_unused_layers', 'no'])):
                 return [f'Check the drill and layer connections of {label} in KiCad.']
             centers.add(point)
@@ -346,6 +371,8 @@ def _pad_paths(net, selected, pads, lines, vias):
         result.append(f'{name} · ' + (_span_mm(found[0]) if found else 'no measured chain'))
     notes = [f'{name} · track end {delta} off centre inside the pad. No extra length added.'
              for name, delta in sorted(offsets.items())]
+    if hole_anchors:
+        notes.append('Measured at the plated hole, not the offset copper centre · ' + ', '.join(sorted(hole_anchors)))
     return [f'From {source} along drawn track centres', *result, *notes,
             'Shortest explicit chains only. Excludes vertical travel and fills. '
             'Use KiCad DRC to check connections. Timing needs a separate analysis.']
