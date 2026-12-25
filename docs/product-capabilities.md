@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Check the cable before declaring a power source · worker verified
+
+Ask “What connects to J1?” in the schematic or use Check sheet. With two undriven rails on a small direct interface, Details can match connector contacts to device pins and identify resistors and capacitors across them. A matching saved PCB can show the same guidance in Outputs. Compare the connector orientation and wiring diagram. A passive pin cannot establish a source.
+
+On the [sensor](../evidence/native-connector-wiring-001.json), pin 1 of J1 reaches VDD, pin 2 reaches DQ and pin 3 reaches GND. Confirm where power enters before adding a declaration. [Analog Devices DS18B20 Rev 6](https://www.analog.com/media/en/technical-documentation/data-sheets/ds18b20.pdf#page=4) describes a different VDD connection for parasite power. Both original errors still prevent delivery.
+
 ## Check parts before ordering · compiled and worker checked
 
 Choose Inspect copper snapshot and select a connected pad or track. Ask “Check parts before ordering”. Copperpath compares default assembly values, population flags and selected supplier fields across the saved project. A different spelling is a reason to verify intent. Reopen after edits. The [regulator check](../evidence/native-order-question-001.json) identified a 470R versus 1K difference and four BOM exclusions. Confirm part choice, variant and electrical requirements separately.

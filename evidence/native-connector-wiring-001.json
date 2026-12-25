@@ -1,0 +1,54 @@
+{
+  "checks": {
+    "hold": {
+      "seconds": 6.00805795800261,
+      "sha": "80efdc31a585105f7961aa276baf2d7a51c5aa5eaf8951a1b75226bad148ea82"
+    },
+    "refusal": "KiCad reports undriven power inputs on D18BS20.kicad_sch. Inspect #PWR01 pin 1 (symbol value GND) and #PWR02 pin 1 (symbol value VDD) in Schematic Editor\u2019s Electrical Rules Checker.",
+    "turns": [
+      {
+        "board": "26f8165f29b18dee24245feb651daff15ed84d46db83ef62e2637efc13551c55",
+        "erc": "070cb1cf1406e9205bb5ec41b0cadc6788aea52a9238a29f5ede5567f8202dc4",
+        "netlist": "d36e87ddbd95224f103c6b1c48fe44cfb4bc6043869f94b880d35c8fc30c8ec8",
+        "pin": "ebeb77a6c674c77ad7f96fb9fb341fab3cd9839f1f4216dd9e8d6a165273edaf",
+        "seconds": 2.3973058749979828,
+        "sheet": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a",
+        "summary": "J1 \u00b7 3 pins on the open sheet\nPin 1 \u00b7 VDD \u00b7 C1.1, R1.1, U1.3\nPin 2 \u00b7 /SIG \u00b7 R1.2, U1.2\nPin 3 \u00b7 GND \u00b7 C1.2, U1.1\n2 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no declared power output for GND, VDD. Does the cable supply J1.1 (VDD) and return through J1.3 (GND)? J1.2 connects to DQ. Check the pin map in Details.\nSaved PCB \u00b7 10 pad assignments match."
+      },
+      {
+        "board": "26f8165f29b18dee24245feb651daff15ed84d46db83ef62e2637efc13551c55",
+        "erc": "b86b20f27bfb0a4e502a98ed746ad22c52b9882ed05ae9d43f4564e9c866c909",
+        "netlist": "44ff8aef8efa6d4efb9c186bfde10333f56a28e4fddf521d1e9671aa4bfd9109",
+        "pin": "7ed08b3355c0de21f91f297335ba8dde193879dc488b3e3a3af5297447cd0318",
+        "seconds": 2.2111338330068975,
+        "sheet": "9e5fc854ea4b86c20140914a5236da64ad4b7ee099575244d069bf3606fb6602",
+        "summary": "J1 \u00b7 3 pins on the open sheet\nPin 1 \u00b7 VDD \u00b7 C1.1, R1.1, U1.3\nPin 2 \u00b7 /SIG \u00b7 R1.2, U1.2\nPin 3 \u00b7 GND \u00b7 C1.2, U1.1\n2 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no declared power output for GND, VDD. Does the cable supply J1.1 (VDD) and return through J1.3 (GND)? J1.2 connects to DQ. Check the pin map in Details.\nSaved PCB \u00b7 10 pad assignments match.\nR1 \u00b7 PCB '4K7' \u2192 sheet '10K'"
+      }
+    ],
+    "usb": {
+      "answer": "J1.A5 and J1.B5 on the open sheet\ndifferent nets \u00b7 Net-(J1-CC1) and Net-(J1-CC2)\nSaved PCB pads \u00b7 different nets \u00b7 Net-(J1-CC1) and Net-(J1-CC2)\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nSaved comparison covers only these two pads. Unnumbered mounting holes or repeated no-connect pads prevent a full match.",
+      "board": "e2e6293645aea041c05adc2d1e8096a876710195099eaa316a80d491d1448e83",
+      "changed": "J1.A5 and J1.B5 on the open sheet\ndifferent nets \u00b7 Net-(J1-CC1) and Net-(J1-CC2)\nSaved pad comparison unavailable. Check the footprint links and assignments.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nSaved PCB comparison unavailable.",
+      "erc": "b21c0844782e7526b1c2e74ff0ddb30ea0aeb0f1d30cc202b569eeca55662bbb",
+      "netlist": "d10ec05bb24b3bebd2cee28ad80acbef9f2c40ee15a408dcf74730104d76731b",
+      "sheet": "e657a22dee92706034fafb236ce1f7a6a41b6d22c46abaa3c94763505253d361"
+    }
+  },
+  "controls": "Renamed nets, alternative connector, different package, no-connect, stale pin metadata, duplicate network and unfitted component. No unrestricted interpretation.",
+  "cost_usd": 0,
+  "evidence": "Two fresh schematic inspections and one PCB Outputs check, through source workers with installed Python and KiCad 10.0.8. Controlled request and unsaved revision. Both final summaries replayed from original KiCad reports after wording changes. No user edits, no new installation.",
+  "model_calls": 0,
+  "objective": "Match one passive connector and one peer by actual symbol, contact types and physical net membership. Explain the branches when a source is undeclared. Do not clear electrical errors.",
+  "reference": "native-sensor-marking-clearance-001 and native-usb-input-001, both previously exposed",
+  "regression": "An extra pad inventory result had silently suppressed two-pin reads. Updated the caller and retained the hold for separate unassigned holes. Replayed USB-C connector with original stock netlist and a changed pin function. First replay used an unstaged name and an absent CC1 spelling. The corrected check uses the exact staged file and actual CC1_A5 field.",
+  "sensor": {
+    "contact_map": [
+      "J1.1 to U1.3 (VDD)",
+      "J1.2 to U1.2 (DQ)",
+      "J1.3 to U1.1 (GND)"
+    ],
+    "limited": "Rev 6, pages 2, 4 and 7. TO-92 pin roles, operating range and example only. No supply, timing, voltage compatibility, package authenticity or cable confirmed.",
+    "observations": "R1 between DQ and VDD, C1 between VDD and GND. The 4K7 marking agrees with the example. The unsaved 10K test differs. Both undriven inputs remain. No files delivered.",
+    "source": "https://www.analog.com/media/en/technical-documentation/data-sheets/ds18b20.pdf"
+  }
+}

@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+**Sensor wiring check.** Analog Devices [DS18B20 datasheet, 19-7487 Rev 6](https://www.analog.com/media/en/technical-documentation/data-sheets/ds18b20.pdf), pp. 2, 4 and 7. Checked TO-92 pin mapping, local supply range, parasite connection and pull-up example. Reference facts only. No document distributed. Existing ampnics development case below.
+
 **Shared child instances.** The 25-path check reuses the Antmicro Apache-2.0 design and stock netlist below. [KiCad sheet path resolution](https://github.com/KiCad/kicad-source-mirror/blob/e432beac2668303194ba2040274f9e5efe773fc0/eeschema/sch_symbol.cpp#L647) and [active alternate type](https://github.com/KiCad/kicad-source-mirror/blob/e432beac2668303194ba2040274f9e5efe773fc0/eeschema/sch_pin.cpp#L311) inspected in the pinned local source. StickHub remains deferred under the licence decision in docs/netclass-and-corpus-next.md.
 
 **Trace a shared power status line.** The selected children and complete independent netlist input matched the pinned Antmicro demo below. [Vishay SiC431, page 2](https://www.vishay.com/docs/74589/sic431.pdf#page=2) lists SiC431AED-T1-GE3 and identifies pin 14 as open drain. This manual check informs the review question only. [KiCad 10.0.8 symbol instance lookup](https://github.com/KiCad/kicad-source-mirror/blob/e432beac2668303194ba2040274f9e5efe773fc0/eeschema/sch_symbol.cpp#L647) uses sheet path. Checked the pinned parser and orientation handling, then compared the pin assignments with stock export. No vendor files distributed.

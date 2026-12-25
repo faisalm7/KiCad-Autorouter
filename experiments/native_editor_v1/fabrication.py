@@ -518,6 +518,12 @@ def _power_net_details(targets, parts, captured, sheet, sheet_bytes, evidence, p
                             or not any(layer.endswith('.Cu') for layer in schematic_hierarchy._atoms(pad, 'layers'))):
                         return ''
         question, details = _rail_inventory(targets, parts, physical, global_power)
+        if question:
+            from .component_review import connector_wiring
+            title, mapping = connector_wiring(sexpr.parse(sheet_bytes.decode()), parts, physical, rails, question)
+            if mapping:
+                details = mapping + '\n\n' + details
+                question = title
         return '\n'.join(filter(None, (question, details)))
     except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, RecursionError):
         return ''

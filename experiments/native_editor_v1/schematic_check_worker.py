@@ -744,8 +744,8 @@ def _connector_pin_scope(board_bytes, parts, pair):
         if (sexpr.one(board, 'version') != ['version','20260206'] or sexpr.children(board,'variants')
                 or sexpr.children(board,'variant')):
             return {}
-        inventory, padless, assigned, ambiguous = signal_links._pad_inventory(board)
-        if padless or ambiguous or inventory.keys() != parts.keys():
+        inventory, padless, assigned, ambiguous, holes = signal_links._pad_inventory(board)
+        if padless or holes or ambiguous or inventory.keys() != parts.keys():
             return {}
         # A split no-connect number cannot establish a bridge. Keep these lands
         # out of the question and leave the ordinary all-pad hold in force.
@@ -962,6 +962,11 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
     if not inventory:
         return brief_note, paths, board, answer
     names = sorted({p['value'] for p in targets})
+    if question and not markers and not counts['warning'] and (board_bytes is None or index) and not differs:
+        title, mapping = component_review.connector_wiring(closure[0][sheet.name], parts, physical, set(names), question)
+        if mapping:
+            inventory = mapping + '\n\n' + inventory
+            question = title
     summary = 'KiCad found no declared power output for ' + ', '.join(names) + '.'
     if differs:
         summary += ' Review the differences before declaring a source. A power flag cannot join separate nets.'

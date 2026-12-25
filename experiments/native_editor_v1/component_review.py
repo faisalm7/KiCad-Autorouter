@@ -811,6 +811,101 @@ def filter_insight(focus, parts, physical, libraries, values):
     return '\n\n'.join(sections)
 
 
+def connector_wiring(root, parts, physical, rails, question):
+    """Describe a small direct interface, even when ERC holds the supply declaration.
+
+    Match the exported contacts back to the active symbol pins. Only a single
+    passive connector, a single peer and their parallel R/C branches qualify.
+    Off-sheet wiring, supply polarity and fitted values need independent review.
+    """
+    if not question or not 2 <= len(parts) <= 10 or len(rails) != 2 or set(parts) != set(physical):
+        return '', ''
+    try:
+        symbols = {fields._properties(s)['Reference']: s for s in sx.children(root, 'symbol')}
+        definitions = sx.children(sx.one(root, 'lib_symbols'), 'symbol')
+        if (len(symbols) != len(sx.children(root, 'symbol')) or sx.children(root, 'variant')
+                or sx.children(root, 'no_connect') or sx.children(root, 'sheet')):
+            return '', ''
+        kinds, contacts = {}, {}
+        for ref, part in parts.items():
+            placed, binding = symbols[ref], physical[ref]
+            key = binding['lib_id']
+            if (binding['alias'] or part.get('read_units') or sx.children(placed, 'variant')
+                    or sx.one(placed, 'dnp') != ['dnp','no'] or sx.one(placed, 'in_bom') != ['in_bom','yes']
+                    or sx.one(placed, 'on_board') != ['on_board','yes']
+                    or fields._single(placed, 'lib_id') != key or fields._properties(placed)['Value'] != part['value']
+                    or fields._properties(placed)['Footprint'] != part['library']):
+                return '', ''
+            definition, = [s for s in definitions if sx.unquote(s[1]) == key]
+            pins = {}
+            for unit in sx.children(definition, 'symbol'):
+                for pin in sx.children(unit, 'pin'):
+                    number = fields._atom(sx.one(pin, 'number')[1], 'number')
+                    name = fields._atom(sx.one(pin, 'name')[1], 'name')
+                    node = part['pads'][number]
+                    net = node['net']
+                    if (not re.fullmatch(r'[A-Za-z0-9]{1,8}', number)
+                            or node.get('marked_open') or node['type'] != pin[1]
+                            or node['function'] not in (name, name+'_'+number, '' if name == '~' else name)
+                            or not name.isprintable() or len(name) > 32 or not net.isprintable()
+                            or not 0 < len(net) <= 64 or net in pins):
+                        return '', ''
+                    pins[net] = (number, name, pin[1])
+            if len(pins) != len(part['pads']) or {v[0] for v in pins.values()} != set(part['pads']):
+                return '', ''
+            kinds[ref] = key
+            contacts[ref] = pins
+        plug, = [r for r, key in kinds.items() if key.startswith(('Connector:', 'Connector_Generic:'))]
+        peer, = [r for r, key in kinds.items() if r != plug and key not in ('Device:R','Device:C')]
+        external, device = contacts[plug], contacts[peer]
+        if (not 3 <= len(device) <= 8 or external.keys() != device.keys()
+                or any(t != 'passive' for _, _, t in external.values())
+                or {n for n, v in device.items() if v[2] == 'power_in'} != rails
+                or any(v[2] not in ('power_in','input','output','bidirectional','open_collector') or v[1] in ('~','')
+                       for v in device.values())):
+            return '', ''
+        labels = {net: f'{plug}.{pin}' for net, (pin, _, _) in external.items()}
+        lines = []
+        for n, (p, name, _) in sorted(device.items(), key=lambda item: external[item[0]][0]):
+            label = 'VDD' if name == 'V_{DD}' else name
+            lines.append(f'{labels[n]} → {peer}.{p} ({label}) · {n}')
+        pulls = []
+        for ref in sorted(set(parts) - {peer, plug}):
+            pins, value = contacts[ref], parts[ref]['value']
+            if (len(pins) != 2 or not pins.keys() <= device.keys() or any(t != 'passive' for _,_,t in pins.values())
+                    or not (_ohms(value) if kinds[ref] == 'Device:R' else picofarads(value))):
+                return '', ''
+            a, b = sorted(pins)
+            lines.append(f'{ref} ({value}) between {labels[a]} and {labels[b]}.')
+            if kinds[ref] == 'Device:R':
+                pulls.append((ref, {a,b}, _ohms(value)))
+        title = question + f' Compare {plug} to {peer} in Details.'
+        # ADI DS18B20 Rev 6, pp. 2, 4 and Fig. 7. Never select a power mode from a net name.
+        if (kinds[peer] == 'Sensor_Temperature:DS18B20' and parts[peer]['value'] == 'DS18B20'
+                and parts[peer]['library'] in ('Package_TO_SOT_THT:TO-92_W4.0mm_StaggerEven_Horizontal_FlatSideUp',
+                                                'Package_TO_SOT_THT:TO-92_Inline', 'Package_TO_SOT_THT:TO-92_HandSolder')
+                and set(device.values()) == {('1','GND','power_in'), ('2','DQ','bidirectional'),
+                                             ('3','V_{DD}','power_in')}):
+            wires = {pin: n for n,(pin,_,_) in device.items()}
+            ground, data, supply = (wires[i] for i in ('1','2','3'))
+            title = (f'Does the cable supply {labels[supply]} (VDD) and return through {labels[ground]} (GND)? '
+                     f'{labels[data]} connects to DQ. Check the pin map in Details.')
+            lines += ['DS18B20 · TO-92 · Analog Devices Rev 6, pp. 2, 4 and 7',
+                      'VDD and GND are separate here. Parasite power requires VDD tied to GND. '
+                      'For local power, confirm 3.0–5.5 V at the device and check host logic levels.']
+            if len(pulls) == 1 and pulls[0][1] == {data, supply}:
+                ref, _, ohms = pulls[0]
+                comparison = 'matches' if ohms == 4700 else 'differs from'
+                lines.append(f'{ref} connects DQ to VDD. Its nominal resistance {comparison} the 4.7 kΩ example '
+                             'in Figure 7. Verify total pull-up, cable loading and timing separately.')
+            else:
+                lines.append('Check how DQ is pulled high. Figure 7 shows a 4.7 kΩ example.')
+        lines.append('Sheet connections only. Verify the connector orientation and actual cable before declaring a power source.')
+        return title, '\n'.join(lines)
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError, ArithmeticError):
+        return '', ''
+
+
 def _endpoint(part, definition, number, name, kind):
     nodes = [pin for block in sx.children(definition, 'symbol') for pin in sx.children(block, 'pin')
              if fields._atom(sx.one(pin, 'number')[1], 'pin number') == number]

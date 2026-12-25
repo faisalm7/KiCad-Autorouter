@@ -6,6 +6,70 @@ from experiments.native_editor_v1 import component_review as review
 
 
 class ComponentReview(unittest.TestCase):
+    def test_connector_map_follows_numbered_contacts_not_net_names_or_reference_conventions(self):
+        from copy import deepcopy
+        def interface(thermometer=False):
+            lib = 'Sensor_Temperature:DS18B20' if thermometer else 'Demo:Device'
+            value = 'DS18B20' if thermometer else 'Peripheral'
+            root = sx.parse('(kicad_sch (lib_symbols))')
+            physical, parts = {}, {}
+            def add(ref, kind, value, package, pins):
+                physical[ref] = dict(alias=False, lib_id=kind)
+                parts[ref] = dict(value=value, library=package, pads={})
+                root.append(sx.parse(f'(symbol (lib_id "{kind}") (on_board yes) (in_bom yes) (dnp no)'
+                                     f'(property "Reference" "{ref}")(property "Value" "{value}")'
+                                     f'(property "Footprint" "{package}"))'))
+                unit = ['symbol', '"unit"']
+                root[1].append(['symbol', '"'+kind+'"', unit])
+                for number, net, name, role in pins:
+                    unit.append(sx.parse(f'(pin {role} (number "{number}")(name "{name}"))'))
+                    parts[ref]['pads'][number] = dict(net=net, type=role, function=name+'_'+number)
+            add('X8', 'Connector_Generic:Conn_01x03', 'Plug', 'Header', [
+                ('1','B','Pin_1','passive'), ('2','A','Pin_2','passive'), ('3','OUT','Pin_3','passive')])
+            add('A5', lib, value, 'Package_TO_SOT_THT:TO-92_Inline', [
+                ('1','B','GND','power_in'), ('3','A','V_{DD}','power_in'), ('2','OUT','DQ','bidirectional')])
+            add('R7', 'Device:R', '4K7', 'R_0805', [('1','A','~','passive'), ('2','OUT','~','passive')])
+            return root, parts, physical
+
+        def review_map(items):
+            return review.connector_wiring(*items, {'A','B'}, 'Verify cable.')
+        ordinary = interface()
+        title, details = review_map(ordinary)
+        self.assertIn('Verify cable.', title)
+        self.assertIn('X8.2 → A5.3 (VDD) · A', details)
+        self.assertIn('R7 (4K7) between X8.2 and X8.3', details)
+        self.assertNotIn('DS18B20', details)
+        specific = interface(True)
+        title, details = review_map(specific)
+        self.assertIn('X8.2 (VDD)', title)
+        self.assertIn('X8.1 (GND)', title)
+        self.assertIn('matches the 4.7 kΩ example', details)
+        for change in ('dnp', 'alias', 'pin_role', 'ambiguous', 'open', 'stale', 'extra'):
+            root, parts, physical = deepcopy(specific)
+            if change == 'dnp':
+                sx.one(root[-1],'dnp')[1] = 'yes'
+            elif change == 'alias':
+                physical['A5']['alias'] = True
+            elif change == 'pin_role':
+                parts['A5']['pads']['3']['type'] = 'output'
+            elif change == 'ambiguous':
+                parts['X8']['pads']['1']['net'] = 'A'
+            elif change == 'open':
+                parts['X8']['pads']['1']['marked_open'] = True
+            elif change == 'stale':
+                parts['R7']['value'] = '10K'
+            else:
+                parts['X7'] = parts['X8']
+            with self.subTest(change=change):
+                self.assertEqual(review_map((root, parts, physical)), ('', ''))
+        root, parts, physical = specific
+        sx.children(root[-2], 'property')[2][2] = '"Other"'
+        parts['A5']['library'] = 'Other'
+        title, details = review_map(specific)
+        self.assertIn('X8.1', details)
+        self.assertNotIn('3.0–5.5', details)
+        self.assertNotIn('Figure 7', details)
+
     def test_linear_stage_uses_real_pin_roles_not_rail_names(self):
         name = 'AP2112K-3.3'
         kinds = {'A7':'Regulator_Linear:'+name, 'C8':'Device:C', 'C7':'Device:C'}

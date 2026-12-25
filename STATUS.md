@@ -1,5 +1,7 @@
 # Current state
 
+[Connector wiring](evidence/native-connector-wiring-001.json) mapped the three sensor cable contacts and the pull-up across the live sheet capture and PCB output hold. A 10K unsaved test exposed the saved 4K7 difference. Both supply errors remain. Also restored USB-C two-pin comparison after an inventory change. Worker and replay evidence only.
+
 [J3 print recovery](evidence/native-print-guide-001.json) cleared the inherited edge warning on a separate copy by moving only the label. The worker preserved all 24 tracks and the disabled checks. A lone warning now explains which marking to select and how to review a repair. Installed desktop pending.
 
 [FeedThrough](evidence/native-feedthrough-001.json) closed ten gaps on two faces with two plated terminals per rail and retained three existing tracks. Six drill hits, all 24 plotted tracks and seven BOM rows matched the checked project. One J3 print warning remains. Controlled native checks. Installation awaits normal close of the original IMU session.
