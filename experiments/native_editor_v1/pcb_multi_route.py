@@ -948,8 +948,136 @@ def _shorten_bridge(geometry, ctx, solution, budget, stop):
     return best[1], joins, groups, survivors
 
 
-def _shorten_tree(geometry, ctx, solution, budget):
-    """Reconnect one new branch at existing vertices. Original copper never supplies junctions."""
+def _unchanged_vias(saved, board):
+    """Only explicitly unlocked chains with the original drill and track records."""
+    def records(tree):
+        nets, locked, vias = defaultdict(Counter), set(), {}
+        codes = route._net_codes(tree)
+        for item in sx.children(tree,'via') + sx.children(tree,'segment'):
+            net, _ = route._net_assignment(item, codes)
+            nets[net][sx.dump(item)] += 1
+            if 'locked' in item or sx.one(item,'locked') not in (None, ['locked','no']):
+                locked.add(net)
+            if item[0] == 'via':
+                vias[route.pcb._value(item,'uuid')] = net
+        return nets, locked, vias
+    if not sx.children(board,'via'):
+        return set()
+    registered, _, _ = records(saved)
+    live, locked, vias = records(board)
+    return {uid for uid, net in vias.items() if net not in locked and registered[net] == live[net]}
+
+
+def _explicit_junctions(tracks):
+    # The graph only counts explicit endpoints. A hidden contact or an
+    # overlapping continuation would make its topology ambiguous.
+    edges = [(tuple(t['start']), tuple(t['end'])) for t in tracks]
+    for (a,b),(c,d) in combinations(edges, 2):
+        if not geo.intersects(a,b,c,d):
+            continue
+        if (not {a,b}.intersection((c,d))
+                or any(route._on_line(p,a,b) and route._on_line(p,c,d)
+                       for p in {a,b}.symmetric_difference((c,d)))):
+            return False
+    return True
+
+
+def _via_branch(geometry, ctx, solution, budget, stop, eligible):
+    """Replace one whole pad-to-pad branch by an approach to an existing via.
+
+    Each side must have a simple centreline path from its own pad to the
+    same via. No guessed contacts through crossings or nearest-net labels.
+    """
+    from .component_review import length_pm
+    objects, ids, original, obstacles, bounds, width, gap = geometry
+    tracks, joins, groups, existing = solution
+    side = ctx['layer']
+    for net, _, _ in joins:
+        parts = original[net]
+        if sorted(map(len, parts)) != [1, 2]:
+            continue
+        single, pair = sorted(parts, key=len)
+        target = single[0]
+        via_ids = [uid for uid,o in objects.items() if o.net == net and o.kind == 'via']
+        if (len(via_ids) != 1 or via_ids[0] not in eligible or side not in objects[target].layers
+                or objects[via_ids[0]].layers != {'F.Cu','B.Cu'}
+                or {objects[p].layers for p in pair} != {frozenset({'F.Cu'}),frozenset({'B.Cu'})}):
+            continue
+        via = via_ids[0]
+        start, end = objects[via].points[0], objects[target].points[0]
+        if not (bounds[0] <= start[0] <= bounds[2] and bounds[1] <= start[1] <= bounds[3]):
+            continue
+        contacts = {objects[p].points[0] for p in pair + single}
+        if len(contacts | {start}) != 4:
+            continue
+        old = [s for s in tracks if s['net'] == net]
+        budget.check()
+        if len(old) < 3 or not _explicit_junctions(old):
+            continue
+        existing_tracks = [o for o in objects.values() if o.kind == 'track' and o.net == net]
+        distances = {}
+        for p in pair:
+            point = objects[p].points[0]
+            lines = [dict(net=net,start=o.points[0],end=o.points[1])
+                     for o in existing_tracks if o.layers == objects[p].layers]
+            budget.check()
+            if not _explicit_junctions(lines):
+                break
+            chain = _tree_measurements(net, lines, {point, start})
+            if chain:
+                distances[p] = chain[0]
+        if len(distances) != 2:
+            continue
+        attached = next(p for p in pair if side in objects[p].layers)
+        direct = objects[attached].points[0]
+        prior = _tree_measurements(net, old, {direct, end})
+        if not prior or length_pm(start, end) + distances[attached] > prior[0]:
+            continue
+        # All other new tracks remain obstacles, including those planned
+        # later than this net. Only the exact two terminals can be entered.
+        kept = [s for s in tracks if s['net'] != net]
+        walls = obstacles + [_track_wall(tuple(t['start']),tuple(t['end']),width+gap,t['uuid'],t['net'])
+                             for t in kept]
+        opposite = [o for o in objects.values() if o.kind == 'track' and side not in o.layers]
+        before = _stacked_length([(tuple(t['start']),tuple(t['end'])) for t in old], opposite)
+        for path in (route._direct_path(start,end), route._direct_path(end,start)[::-1]):
+            if budget.paths >= stop:
+                return None
+            budget.check()
+            budget.paths += 1
+            legs = list(zip(path,path[1:]))
+            # At the via leave into the opposite half-plane from its one
+            # retained trace. Keep every other trace, pad and area as a wall.
+            def obstructs(ob):
+                if ob.uid in (via,target):
+                    return False
+                if ob.net == net and start in ob.ends:
+                    far = next(q for q in ob.ends if q != start)
+                    if all((x-start[0])*(far[0]-start[0]) + (y-start[1])*(far[1]-start[1]) <= 0
+                           for x,y in path):
+                        return False
+                return any(ob.blocks(a,b) for a,b in legs)
+            length = sum(length_pm(a,b) for a,b in legs)
+            if (length + distances[attached] > prior[0] or length*10 > prior[0]*9
+                    or any(obstructs(ob) for ob in walls)
+                    or any(a>b for a,b in zip(_stacked_length(legs,opposite),before))):
+                continue
+            removed = {s['uuid'] for s in old}
+            survivors = {k:o for k,o in existing.items() if k not in removed}
+            try:
+                extra = route._segments(path,width,survivors,ids | survivors.keys(),dict(ctx,net=net))
+            except route.RetracedCopper:
+                continue
+            for s in extra:
+                s['net'] = net
+                points = tuple(map(tuple,(s['start'],s['end'])))
+                survivors[s['uuid']] = replace(existing[old[0]['uuid']],points=points)
+            return kept+extra, joins, groups, survivors
+    return None
+
+
+def _shorten_tree(geometry, ctx, solution, budget, *, eligible=()):
+    """Reconnect one new branch at existing vertices. Only verified through vias can supply retained junctions."""
     from .component_review import length_pm
     objects, ids, original, obstacles, bounds, width, gap = geometry
     tracks, joins, groups, existing = solution
@@ -1037,11 +1165,14 @@ def _shorten_tree(geometry, ctx, solution, budget):
             pts = tuple(map(tuple,(s['start'],s['end'])))
             survivors[s['uuid']] = replace(existing[branch[0]['uuid']], points=pts)
         return remaining+extra, joins, groups, survivors
-    return (_straighten_branches(geometry, ctx, solution, branches, budget, stop)
-            or _shorten_bridge(geometry, ctx, solution, budget, stop))
+    result = (_straighten_branches(geometry, ctx, solution, branches, budget, stop)
+              or _shorten_bridge(geometry, ctx, solution, budget, stop))
+    if result or not eligible:
+        return result
+    return _via_branch(geometry, ctx, solution, budget, stop, eligible)
 
 
-def _solve(geometry, ctx, current, *, check_alternative=None, budget=None):
+def _solve(geometry, ctx, current, *, check_alternative=None, budget=None, eligible=()):
     objects, ids, original, obstacles, bounds, width, gap = geometry
     requested = sorted(n for n in (ctx['nets'] or original) if len(original[n]) > 1)
     total = sum(len(original[n]) - 1 for n in requested)
@@ -1140,7 +1271,7 @@ def _solve(geometry, ctx, current, *, check_alternative=None, budget=None):
         budget.optional = True
         try:
             budget.check()
-            improved = _shorten_tree(geometry,ctx,best,budget) or best
+            improved = _shorten_tree(geometry,ctx,best,budget,eligible=eligible) or best
             budget.check()
         except _EndAlternateSearch:
             improved = best
@@ -1263,16 +1394,8 @@ def _check_plated_leg(tracks, net, endpoints, objects, side):
             or {tuple(leg[0]['start']), tuple(leg[-1]['end'])} != expected
             or len({tuple(t['start']) for t in leg} | {tuple(leg[-1]['end'])}) != len(leg)+1):
         raise REFUSE(f'{net} needs one complete path to the existing plated pin on {side}.')
-    # The graph only counts explicit endpoints. A hidden contact or an
-    # overlapping continuation would make its topology ambiguous.
-    edges = [(tuple(t['start']), tuple(t['end'])) for t in leg]
-    for (a,b),(c,d) in combinations(edges, 2):
-        if not geo.intersects(a,b,c,d):
-            continue
-        if (not {a,b}.intersection((c,d))
-                or any(route._on_line(p,a,b) and route._on_line(p,c,d)
-                       for p in {a,b}.symmetric_difference((c,d)))):
-            raise REFUSE(f'{net} has an unverified track junction on {side}.')
+    if not _explicit_junctions(leg):
+        raise REFUSE(f'{net} has an unverified track junction on {side}.')
 
 
 def _shorten_faces(views, ctx, solution, budget):
@@ -1638,6 +1761,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     exits = _via_ends(original, objects) if outer else {}
     if any(uid not in ids for uid in ctx['selection']):
         raise REFUSE('A selected item is missing from the captured board. Select it again.')
+    via_taps = _unchanged_vias(saved_board, board) if not outer else set()
     deadline = time.monotonic() + 90
 
     def fresh():
@@ -1721,7 +1845,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             segments, joins, groups, including_new, stats = _solve_outer(
                 board, project, ctx, geometry, outline, fresh, check_alternative=check_alternative)
         else:
-            segments, joins, groups, including_new, stats = _solve(geometry, ctx, fresh, check_alternative=check_alternative)
+            segments, joins, groups, including_new, stats = _solve(geometry, ctx, fresh, check_alternative=check_alternative, eligible=via_taps)
         candidate = materialize(segments)
         if drill:
             candidate = _with_via(candidate, objects, stats['via'])
@@ -1779,6 +1903,12 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                             f'to {route._span_mm(final)}. Electrical performance needs separate review.')
     if alternative_note:
         findings['summary'] += ' ' + alternative_note
+    for uid in sorted(via_taps):
+        via = objects[uid]
+        x,y = via.points[0]
+        if any(t['net'] == via.net and [x,y] in (t['start'],t['end']) for t in segments):
+            findings['summary'] += (f' {via.net} joins the existing via at '
+                                    f'({route._mm(x)}, {route._mm(y)}) mm. No new hole.')
     via_note = 'No new vias.'
     if drill:
         via = proposal['stats']['via']

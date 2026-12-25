@@ -1,5 +1,7 @@
 # Current state
 
+[Retained via branch](evidence/native-existing-via-tap-001.json) resolved the service-header detour. With identical inputs, new tracks fell from 17 to 9 and 30.298 to 15.656 mm. Final routing took 10.85 s versus 7.01 s. Two terminal paths shortened and four were unchanged. No electrical or interactive result inferred.
+
 [Adding a service header](evidence/native-service-header-001.json) on an already routed two-sided board now retains two ordinary through vias, ten tracks, a fixed back component and an unrelated title edit. The worker closed both new gaps and checked all 17 outputs. The 30.30 mm of new traces take a visible detour to existing pad centres. PCB module compiled. No live application claim.
 
 [Adjustable supply](evidence/native-adjustable-supply-001.json) traced U1 to R4 and R1 on a new KiCad demo. A local 5 V question calculated the ideal resistance and two E24 alternatives without changing the drawing. Two power errors, five library warnings and four disabled checks remain. Compiled editors await the open IMU session.

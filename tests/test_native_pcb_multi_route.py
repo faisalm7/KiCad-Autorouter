@@ -619,6 +619,71 @@ class CombinedRouteTest(unittest.TestCase):
         trial = tracks, old[1], old[2], existing
         self.assertIsNone(batch._shorten_tree(geo,ctx,trial,batch.SearchBudget(lambda:True)))
 
+    def test_via_branch_requires_identical_unlocked_copper_on_disk(self):
+        board = sexpr.parse('(kicad_pcb(via(net "A")(uuid "v")(drill 0.4))'
+                            '(segment(net "A")(start 1 2)(end 1 3)))')
+        self.assertEqual(batch._unchanged_vias(board,board),{'v'})
+        named = sexpr.parse('(kicad_pcb(net 1 "A")(via(net 1 "A")(uuid "v")(drill 0.4)))')
+        self.assertEqual(batch._unchanged_vias(named,named),{'v'})
+        self.assertFalse(batch._unchanged_vias(named,board))
+        for key in ('via','segment'):
+            changed = deepcopy(board)
+            sexpr.one(changed,key).append(['locked','yes'])
+            self.assertFalse(batch._unchanged_vias(changed,changed))
+        for key in ('via','segment'):
+            changed = deepcopy(board)
+            sexpr.one(changed,key)[-1][1]='4'
+            self.assertFalse(batch._unchanged_vias(board,changed))
+
+    def test_via_paths_with_interior_contacts_do_not_prove_a_chain(self):
+        def unique(*points):
+            return batch._explicit_junctions([dict(start=a,end=b) for a,b in zip(points,points[1:])])
+        self.assertTrue(unique((0,0),(3,3),(4,3),(5,2)))
+        self.assertFalse(unique((0,0),(4,4),(0,4),(4,0)))
+        self.assertFalse(unique((0,0),(4,0),(2,0)))
+        self.assertFalse(unique((0,0),(4,0),(2,2),(2,0)))
+
+    def test_existing_via_tap_proves_both_arms_and_never_lengthens_a_terminal_path(self):
+        pt = lambda x,y: (x*1000000,y*1000000)
+        a,v,b,c = pt(1,1),pt(5,1),pt(8,1),pt(5,3)
+        f,r = frozenset({'F.Cu'}),frozenset({'B.Cu'})
+        pad = batch.route.Contact('pad','A',None,f,(a,),None,'"A"',0)
+        track = batch.replace(pad,kind='track',width=200000,points=(a,v))
+        objects = {'a':pad,'b':batch.replace(pad,layers=r,points=(b,)),'c':batch.replace(pad,points=(c,)),
+                   'v':batch.replace(pad,kind='via',layers=f|r,points=(v,)),
+                   'top':track, 'bottom':batch.replace(track,layers=r,points=(b,v))}
+        groups = {'A':[['a','b'],['c']]}
+        walls = [batch._track_wall(a,v,400000,'top','A')]
+        geo = objects,set(objects),groups,walls,(0,0,*pt(10,10)),200000,200000
+        def trial(path, allowed=('v',), run=lambda:True):
+            copper = dict(objects)
+            added = batch.route._segments(path,geo[5],objects,set(objects),dict(self.ctx,net='A'))
+            for t in added:
+                t['net']='A'
+                copper[t['uuid']] = batch.replace(track,points=tuple(map(tuple,(t['start'],t['end']))))
+            witness = added,[('A','a','c')],{'A':[['a','b','c']]},copper
+            old = deepcopy(witness)
+            result = batch._shorten_tree(geo,self.ctx,witness,batch.SearchBudget(run),eligible=allowed)
+            self.assertEqual(old,witness)
+            return result
+        path = [a,pt(1,6),pt(5,6),c]
+        short = trial(path)
+        self.assertEqual([(t['start'],t['end']) for t in short[0]],[(list(v),list(c))])
+        self.assertFalse(trial(path,()))
+        with self.assertRaisesRegex(ValueError,'cancelled'):
+            trial(path,run=lambda:False)
+        walls.append(batch.Obstacle((4500000,1500000,5500000,2300000),'stop','Keep'))
+        self.assertFalse(trial(path))
+        walls.pop()
+        objects['bottom'] = batch.replace(track,layers=r,points=(b,pt(6,1)))
+        self.assertFalse(trial(path))
+        objects['bottom'] = batch.replace(track,layers=r,points=(b,v))
+        objects['top'] = batch.replace(track,points=(a,pt(1,0)))
+        objects['more'] = batch.replace(track,points=(pt(1,0),pt(9,0)))
+        objects['corner'] = batch.replace(track,points=(pt(9,0),pt(9,1)))
+        objects['last'] = batch.replace(track,points=(pt(9,1),v))
+        self.assertFalse(trial(path))
+
     def test_three_arm_bridge_must_save_every_path_and_respect_protected_objects(self):
         pt = lambda x, y: (x * 1_000_000, y * 1_000_000)
         a, b, tap, back = pt(1, 1), pt(15, 1), pt(7, 4), pt(1, 5)

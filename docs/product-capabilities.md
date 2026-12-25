@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Reuse an existing through via · worker verified
+
+When a new pad needs to join a trace running between two surface pads on opposite faces, Auto-route can compare the route to a pad with a direct branch at the existing via. It identifies the via in the review. The change requires separate approval and leaves existing tracks and holes intact.
+
+On the [service-header comparison](../evidence/native-existing-via-tap-001.json), the extra native check cost several seconds. The shorter branch is optional and requires checked contacts and no longer planar path between any of those three pads. Layer changes, signal quality and component ratings need separate engineering review. Native walkthrough pending.
+
 ## Add parts around existing vias · compiled and worker checked
 
 On a linked two-layer board, **Review footprints** can add front parts on existing nets while protecting stationary back parts, straight tracks and ordinary through vias. Review the region, clearance, allowed rotations and any pad distances before placing. **Auto-route** checks the live layout separately. If every disconnected group already reaches a front contact, the front option can finish the gaps without new vias.

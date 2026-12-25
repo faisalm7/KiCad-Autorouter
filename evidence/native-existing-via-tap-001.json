@@ -1,0 +1,127 @@
+{
+  "branch": {
+    "delivery": {
+      "seconds": 6.0254902910019155,
+      "sha": "ddc35487d10df7f68aa780965a0cc65c0cdd33d9221728db8b372fd912bc1d3f"
+    },
+    "metrics": {
+      "after": 0,
+      "before": 2,
+      "board": "fe634ce566ff31ffb15c3289b1a569dfe500d274467709cb963df34cfdf388d6",
+      "ignored": [
+        {
+          "description": "Track endpoint not centered on via",
+          "key": "track_not_centered_on_via"
+        },
+        {
+          "description": "Tuning profile track geometries",
+          "key": "tuning_profile_track_geometries"
+        }
+      ],
+      "kept": 12,
+      "length_mm": {
+        "/LINE": 3.985828278447966,
+        "/RETURN": 11.67066017177982
+      },
+      "nets": 2,
+      "pins": 6,
+      "seconds": 11.961337332999392,
+      "segments": 9
+    },
+    "output": {
+      "back": 2,
+      "bom": 3,
+      "drills": 4,
+      "front": 17,
+      "sha": "ddc35487d10df7f68aa780965a0cc65c0cdd33d9221728db8b372fd912bc1d3f",
+      "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 3 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+    },
+    "routing": {
+      "seconds": 11.961337332999392,
+      "sha": "f977d299b56cec72c5aebfd5e714985fd6dffb1df90fceee1d3c25e4745a7e1d"
+    }
+  },
+  "case": "Previously exposed 171 service header. Same board capture and all-missing command bytes, width, layer, 10 original tracks and 2 via records, title and user constraints. Reused the first placement. Local controlled worker, not installed interaction.",
+  "command_sha256": "5a181634501ee551ac44cf96b7b341d677ad5a1edfecf63c7de4645b64bbd4f0",
+  "decision": "Enable a single optional through-via branch after complete routing. Only on a checked unlocked chain between two opposite surface pads plus one isolated pad. No new vias or changes to existing tracks. Both optional and final native validation required. Keep the ordinary route on a geometric failure. Cancellation and staleness remain blocking.",
+  "final": {
+    "seconds": 10.851944375004678,
+    "sha": "85cb73280ae9218fcc7bf3f8c5709143dc42dae7a26a77fff3d45f888c3b27b7"
+  },
+  "limitations": "Times per check, not cumulative user time. Adds one stock alternate proof. No human UX, fabrication or signal integrity claim. Editor replay and Undo pending.",
+  "model_calls": 0,
+  "original": {
+    "delivery": {
+      "seconds": 6.245725834000041,
+      "sha": "bf113532bae15d75efaa15d1189a6414192f9b5ac2af6e1a7b915981c40a26e4"
+    },
+    "metrics": {
+      "after": 0,
+      "before": 2,
+      "board": "ba4b254970b7d5831a00c5540205a155059e855d4edbd1a33f6580a52d0ec2b5",
+      "ignored": [
+        {
+          "description": "Track endpoint not centered on via",
+          "key": "track_not_centered_on_via"
+        },
+        {
+          "description": "Tuning profile track geometries",
+          "key": "tuning_profile_track_geometries"
+        }
+      ],
+      "kept": 12,
+      "length_mm": {
+        "/LINE": 18.62705627484771,
+        "/RETURN": 11.67066017177982
+      },
+      "nets": 2,
+      "pins": 6,
+      "seconds": 7.009508999995887,
+      "segments": 17
+    },
+    "output": {
+      "back": 2,
+      "bom": 3,
+      "drills": 4,
+      "front": 25,
+      "sha": "bf113532bae15d75efaa15d1189a6414192f9b5ac2af6e1a7b915981c40a26e4",
+      "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 3 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+    },
+    "routing": {
+      "seconds": 7.009508999995887,
+      "sha": "ec82575d60cc5b415ef0e87d4661b63000f39da2c30331e55d05a6a7e7a7c06b"
+    }
+  },
+  "readback": {
+    "changed_checks": [
+      "hidden overlap and intersection refusal",
+      "numeric net mapping"
+    ],
+    "same_action": true,
+    "same_board": true,
+    "same_request": true
+  },
+  "retained_failures": "A test fixture retraced retained copper and was corrected. Two local comparison startup name collisions before dispatch. A skeptical review identified hidden same-net crossing and numeric alias risks. Added refusal and net resolution controls, 45 module tests passed. New final worker proof checked the same exact input and confirmed the same board and requested action. Reused independent outputs for identical bytes.",
+  "saved_contact_planar_lengths_mm": {
+    "after": {
+      "J1.1 to R1.1": 13.484356415871822,
+      "J1.1 to R2.1": 11.985828278447967,
+      "J1.2 to R1.2": 11.670660171779822,
+      "J1.2 to R2.2": 39.49492424049175,
+      "R1.1 to R2.1": 17.498528137423857,
+      "R1.2 to R2.2": 27.824264068711926
+    },
+    "before": {
+      "J1.1 to R1.1": 18.627056274847718,
+      "J1.1 to R2.1": 36.12558441227157,
+      "J1.2 to R1.2": 11.670660171779822,
+      "J1.2 to R2.2": 39.49492424049175,
+      "R1.1 to R2.1": 17.498528137423857,
+      "R1.2 to R2.2": 27.824264068711926
+    }
+  },
+  "saving_mm": 14.641227996399746,
+  "scope_sha256": "7036a1774d52c082c50e7dd5ed84a7cf5c3fa17d0a0d5d37e559d88dba21f0a4",
+  "snapshot_sha256": "75b0d5f9aaae42cfeed453fd744a8383d1b79784c91084a16e371af0de97ac6f",
+  "stock": "KiCad 10.0.8 reloaded both separate routed projects and rebuilt connectivity with zero opens. Independent layer-aware centreline trees from pad and track coordinates verified all six pair lengths excluding vertical travel. The Python reader logged 12 duplicate image-handler messages and wx date-format warnings. No exit failure. All Gerber paths, plated holes, outline, BOM and output hashes checked. Both plots inspected."
+}
