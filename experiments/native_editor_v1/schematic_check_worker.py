@@ -672,7 +672,7 @@ def _driver_summary(groups, *, partial=False):
     return brief
 
 
-def _supply_answer(focus, parts, kinds, targets, *, drawing=False):
+def _supply_answer(focus, parts, kinds, targets, *, drawing=False, terminals=None):
     """Use the same terminal and drive checks as a single-pin question."""
     from .component_review import supply_branches
     name = focus[0]
@@ -697,6 +697,7 @@ def _supply_answer(focus, parts, kinds, targets, *, drawing=False):
             details.extend([brief, detail])
         rails.setdefault(net, []).append(pin)
 
+    choices = []
     for net, pins in rails.items():
         title = ', '.join(f'{ref}.{p}' for p in pins) + ' · ' + net
         warnings = [p for p in pins if (ref,p) in flagged]
@@ -722,6 +723,17 @@ def _supply_answer(focus, parts, kinds, targets, *, drawing=False):
             title += ' · power output ' + ', '.join(direct)
         if connectors:
             title += ' · connector ' + ', '.join(connectors)
+        if terminals is not None:
+            choices.extend((ref,p) for p in pins)
+            for peer,part in sorted(parts.items()):
+                if peer == ref:
+                    continue
+                for p,item in sorted(part['pads'].items()):
+                    lib = kinds.get(peer,'')
+                    if item['net'] == net and (item['type'] == 'power_out' or
+                            (item['type'] == 'passive' and (lib == 'Device:D_Bridge_+-AA' or
+                             lib.split(':')[0] in ('Connector','Connector_Generic')))):
+                        choices.append((peer,p))
         notes.append(title)
         if len(direct) == 1 and 0 < len(upstream) <= 4:
             note = 'Check that part’s other supply pins · ' + ', '.join(upstream)
@@ -737,11 +749,13 @@ def _supply_answer(focus, parts, kinds, targets, *, drawing=False):
         summary = f'{ref} · {len(inputs)} power inputs. See Details for pins and possible supply paths.'
     if len('\n'.join(details).encode()) > 8000:
         return f'Check one input at a time. Try “What drives {ref}.{inputs[0]}?”', ''
+    if terminals is not None:
+        terminals.extend(choices)
     return (summary + '\nVerify the source and wiring. A power flag cannot supply power. See Details.',
             '\n\n'.join(details))
 
 
-def _pin_answer(focus, parts, ambiguous, *, drivers=False, drawing=False):
+def _pin_answer(focus, parts, ambiguous, *, drivers=False, drawing=False, terminals=None):
     """Read membership from the verified export. Neither a pin nor a net name implies a driver."""
     if not focus:
         return '', ''
@@ -783,7 +797,16 @@ def _pin_answer(focus, parts, ambiguous, *, drivers=False, drawing=False):
         return f'{ref}.{pin}{section} · marked no-connect on the open sheet. No other physical pin shares this net.', ''
     title = f'{ref}.{pin}{section} · {net} on the open sheet'
     if drivers:
-        return _driver_answer(title, net, parts, drawing=drawing)
+        result = _driver_answer(title, net, parts, drawing=drawing)
+        if not result[1]:
+            return result
+    if terminals is not None:
+        terminals.append((ref,pin))
+        terminals.extend((other, pad) for other, part in sorted(parts.items())
+                         for pad,node in sorted(part['pads'].items())
+                         if node['net'] == net and (ref,pin) != (other,pad))
+    if drivers:
+        return result
     if not peers:
         return title + (' · no other exported pin on this net.' if drawing else ' · no other physical pin on this net.'), ''
     detail = ', '.join(peers)
@@ -936,7 +959,7 @@ def _compare_pins(pair, parts, ambiguous, physical, saved, has_board):
 
 
 def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus, assignment_notes=None,
-                       section_notes=None, pair=None, load=None, drivers=False):
+                       section_notes=None, pair=None, load=None, drivers=False, terminals=None):
     """Require a complete, unambiguous census before offering any pin interpretation."""
     from . import component_review, fabrication, footprint_transfer, schematic_indicator as indicator
     unsupported = 'Physical supply pins could not be matched independently.'
@@ -973,9 +996,9 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                 signal_links._index(sheet, netlist, instances, drawing=True, drawing_contacts=contacts)
                 if supplies:
                     brief, detail = _supply_answer(focus, contacts, {r:c['library'] for r,c in contacts.items()},
-                                                   targets, drawing=True)
+                                                   targets, drawing=True, terminals=terminals)
                 else:
-                    brief, detail = _pin_answer(focus, contacts, False, drivers=drivers, drawing=True)
+                    brief, detail = _pin_answer(focus, contacts, False, drivers=drivers, drawing=True, terminals=terminals)
                 answer = (brief + '\nDrawing only · footprint mapping and PCB connections unchecked.', detail)
             except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
                 pass
@@ -983,7 +1006,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
             answer = ('Load estimate unavailable. ' + answer[0], '')
         return '', unsupported, _saved_pad_review(board_bytes, {})[:2], answer
     ambiguous = fabrication.ambiguous_power_names(erc)
-    answer = _pin_answer(focus, parts, ambiguous, drivers=drivers)
+    answer = _pin_answer(focus, parts, ambiguous, drivers=drivers, terminals=terminals)
     if drivers and answer[1] and section_notes is not None:
         section_notes.append(answer[1])
         answer = answer[0], ''
@@ -1058,7 +1081,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
         paths = _supply_paths(parts, physical, libraries, check_peers=supplies)
         if supplies:
             kinds = {r:p['lib_id'] for r,p in physical.items() if not p['alias']}
-            answer = _supply_answer(focus, parts, kinds, targets)
+            answer = _supply_answer(focus, parts, kinds, targets, terminals=terminals)
         if targets is None:
             targets = fabrication._power_pin_targets(erc, counts, sheet.name, captured, read_only_sheet=True)
         question, inventory = fabrication._rail_inventory(targets, parts, physical, power)
@@ -1152,7 +1175,7 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
         return []  # Optional cross-checks never displace ERC findings.
 
 
-def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None, pair=None, load=None, drivers=False):
+def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None, pair=None, load=None, drivers=False, locate=False):
     """Keep the complete ERC visible even when topology cannot support a diagnosis."""
     root = field.schematic_classes._tree(captured, 'live schematic', 'kicad_sch')
     sheet_id = field.schematic_classes._uuid(field.schematic_classes._single(root, 'uuid'))
@@ -1163,8 +1186,9 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     counts, finding = describe_erc(erc)
     assignment_notes, sections = [], []
     setting = _setting_query(focus)
+    terminals = [] if locate and focus and not (pair or setting or load) else None
     advice, inventory, (board, comparison), (pin, peers) = _sheet_connections(
-        sheet, captured, netlist, erc, counts, board_bytes, None if setting else focus, assignment_notes, sections, pair, load, drivers)
+        sheet, captured, netlist, erc, counts, board_bytes, None if setting else focus, assignment_notes, sections, pair, load, drivers, terminals)
     if not advice:
         active = [row for row in erc['sheets'][0]['violations']
                   if not row.get('excluded') and row['severity'] != 'exclusion']
@@ -1207,7 +1231,13 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         details = explain(())  # Never displace the actual findings with optional guidance.
     if len(details.encode()) > 24000:
         raise ValueError('This sheet has too many findings for the pane. Open KiCad’s Electrical Rules Checker for the full report.')
-    return dict(summary='\n'.join(filter(None, (pin, finding['summary'], advice, board))), details=details)
+    result = dict(summary='\n'.join(filter(None, (pin, finding['summary'], advice, board))), details=details)
+    if terminals and not conflict:
+        from .schematic_indicator import reading_locations
+        locations = reading_locations(root, sheet, terminals)
+        if locations:
+            result['locations'] = locations
+    return result
 
 
 def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=None, pair=None, load=None, drivers=False):
@@ -1220,7 +1250,7 @@ def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=N
 
     def read(sheet, netlist, read_erc):
         return sheet_diagnosis(sheet, captured, netlist, read_erc(), files.get(document.with_suffix('.kicad_pcb').name),
-                               focus=focus, pair=pair, load=load, drivers=drivers)
+                               focus=focus, pair=pair, load=load, drivers=drivers, locate=True)
 
     checked = _native(job/'native', files, captured, None, current, cli=cli, installed_profile=True,
                       sheet_name=document.name, read_source_netlist=read, allow_source_erc=True)['source']

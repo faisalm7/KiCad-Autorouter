@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Go from a reply to a pin · compiled, desktop pending
+
+After a specific pin or driver question use **Show on schematic** or **Show a pin…**. [The reply](../evidence/native-sheet-locate-001.json) can point to the selected terminal and others sharing the net. Supply questions include input pins and nearby output, connector or bridge contacts. One to eight unambiguous contacts on single-unit symbols qualify. A fresh check of the current sheet, selection and saved inputs protects against showing an old location. Hidden or uncertain targets can leave the explanation without navigation.
+
 ## Trace a supply from the selected symbol · native worker verified
 
 Ask “Where does this part get its power?” or follow a pin question with “What powers it?” [Power input inspection](../evidence/native-supply-paths-001.json) groups shared rails and shows a supplying symbol’s other power pins for review. It can trace past a fuse, bead or inductor to a connector or declared power output and show the two AC connections on a supported bridge. It cannot establish that power is present. A no-connect on a supply input stops the interpretation. Compiled, awaiting the desktop walkthrough.

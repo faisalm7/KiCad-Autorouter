@@ -447,7 +447,7 @@ private:
     inline static constexpr std::array<const char*, ACTIONS.size()> LABELS{
         "Apply move", "Show both", "Inspect front", "Inspect back", "Check circuit locally", "Review my limits…", "Edit request", "Save working copy…", "Discard", "Show in Finder", "Save project copy…",
         "Verify after Undo or Redo", "Review request…", "Show working folder", "Inspect selected net", "Preview circuit again",
-        "Show on schematic", "Choose a connected pin…", "Continue to PCB", "Next layout", "Preview remaining routes", "Save reviewed files…", "Show finding on board", "Select reference text", "Select start pad on F.Cu", "View Gerbers and drills", "Compare with schematic", "Show on saved schematic", "Footprint Properties…", "Show power symbol…", "Check current PCB", "Open saved schematic", "Show value on board", "Review PCB value…", "Apply PCB value…", "Cancel value change", "Preview marking position" };
+        "Show on schematic", "Show a pin…", "Continue to PCB", "Next layout", "Preview remaining routes", "Save reviewed files…", "Show finding on board", "Select reference text", "Select start pad on F.Cu", "View Gerbers and drills", "Compare with schematic", "Show on saved schematic", "Footprint Properties…", "Show power symbol…", "Check current PCB", "Open saved schematic", "Show value on board", "Review PCB value…", "Apply PCB value…", "Cancel value change", "Preview marking position" };
 
     struct TURN
     {

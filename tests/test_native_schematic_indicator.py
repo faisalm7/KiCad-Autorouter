@@ -154,6 +154,17 @@ class IndicatorTests(unittest.TestCase):
         expected = dict(reference='D1', source_pin='1', number='2', symbol_uuid=indicator.object_id(placed),
                         pin_uuid=indicator.object_id(pin_two(placed)))
         self.assertEqual(indicator.resistor_peer_locations(tree, DOC, [terminal]), [expected])
+        self.assertEqual(indicator.reading_locations(tree, DOC, [('D1','2')]),
+                         [{k:v for k,v in expected.items() if k != 'source_pin'}])
+        for invalid in [[('D1','2')]*2, [('D1','1'),('D1','03')], [('D1','2'),('D2','2')]]:
+            self.assertEqual(indicator.reading_locations(tree, DOC, invalid), [])
+        hidden = copy.deepcopy(tree)
+        key = indicator.fields._single(placed,'lib_id')
+        lib, = [s for s in sexpr.children(sexpr.one(hidden,'lib_symbols'),'symbol') if sexpr.unquote(s[1]) == key]
+        drawing, = [p for u in sexpr.children(lib,'symbol') for p in sexpr.children(u,'pin')
+                    if sexpr.unquote(sexpr.one(p,'number')[1]) == '2']
+        drawing.append(['hide','yes'])
+        self.assertEqual(indicator.reading_locations(hidden, DOC, [('D1','2')]), [])
         for wrong in (('3','D1','2'), ('1','D2','2'), ('1','D1','3')):
             self.assertEqual(indicator.resistor_peer_locations(tree, DOC, [wrong]), [])
         for condition in ('cross-sheet', 'wrong bound reference', 'wrong unit', 'nil pin', 'duplicate UUID', 'ambiguous unit'):
@@ -177,6 +188,7 @@ class IndicatorTests(unittest.TestCase):
                         sexpr.one(item, 'uuid')[1] = json.dumps(indicator.fresh_id('other unit', indicator.object_id(item)))
                     other.append(duplicate)
                 self.assertEqual(indicator.resistor_peer_locations(other, DOC, [terminal]), [])
+                self.assertEqual(indicator.reading_locations(other, DOC, [('D1','2')]), [])
 
     def test_peer_choices_resolve_complete_distinct_pins_in_one_sheet_census(self):
         raw, _ = candidate(BLANK)

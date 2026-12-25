@@ -239,6 +239,27 @@ static void CheckPowerSymbolChoices()
     const json pin{ { "reference", "#PWR07" }, { "number", "1" }, { "value", "VCC" },
                     { "symbol_uuid", "b0000000-0000-4000-8000-000000000031" },
                     { "pin_uuid", "b0000000-0000-4000-8000-000000000032" } };
+    auto terminal = pin;
+    terminal.erase( "value" );
+    terminal["reference"] = "U8";
+    json sheet{ { "locations", json::array( { terminal } ) } };
+    const auto focused = SheetPinLocations( sheet );
+    assert( focused.size() == 1 && focused[0].sheetReading && focused[0].sourceReference.empty() );
+    terminal["pin_uuid"] = "b0000000-0000-4000-8000-000000000033";
+    terminal["number"] = "2";
+    sheet["locations"].push_back( terminal );
+    assert( SheetPinLocations( sheet ).size() == 2 );
+    for( const auto& [key, bad] : std::vector<std::pair<std::string, json>>{
+            { "number", "1" }, { "number", "2\n" }, { "reference", "U2" }, { "reference", "&U8" },
+            { "pin_uuid", pin.at( "pin_uuid" ) }, { "pin_uuid", pin.at( "symbol_uuid" ) },
+            { "symbol_uuid", "missing" }, { "apply", true } } )
+    {
+        auto changed = sheet;
+        changed["locations"][1][key] = bad;
+        bool refused = false;
+        try { SheetPinLocations( changed ); } catch( const std::exception& ) { refused = true; }
+        assert( refused );
+    }
     const json review{ { "can_save", false }, { "members", json::object() },
                        { "power_inputs", { { "erc_sha256", std::string( 64, 'c' ) },
                                            { "pins", json::array( { pin } ) } } } };

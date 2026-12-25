@@ -72,6 +72,24 @@ def export_erc():
 
 
 class WorkerTests(unittest.TestCase):
+    def test_navigation_only_for_complete_checked_answers(self):
+        def row(net, role):
+            return dict(net=net, type=role, function='x'*40)
+        inputs = {str(i):row(str(i),'power_in') for i in range(8)}
+        parts = {'U7':dict(pads=inputs)}
+        choices = []
+        def ask():
+            return worker._supply_answer(('U7','supplies'), parts, {}, [], terminals=choices)
+        self.assertTrue(ask()[1])
+        self.assertEqual(8, len(choices))
+        choices.clear()
+        for i in range(20):
+            parts[f'R{i}'] = dict(pads={k:row(k,'passive') for k in inputs})
+        self.assertIn('one input at a time', ask()[0])
+        self.assertFalse(choices)
+        worker._pin_answer(('U7','1'), parts, True, terminals=choices)
+        self.assertFalse(choices)
+
     def test_power_question_distinguishes_direct_and_remote_pins(self):
         def pad(net, kind='passive', label=''):
             return dict(net=net, type=kind, function=label)

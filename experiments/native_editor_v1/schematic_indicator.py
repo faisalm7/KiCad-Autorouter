@@ -454,6 +454,51 @@ def selected_resistor(sheet_bytes, document: Path, target: str, reference: str):
     return _resistor_context(sheet_bytes, document, target, reference)[0]
 
 
+def reading_locations(tree, document, terminals):
+    """Match checked root-sheet endpoints to visible, unambiguous symbol pins."""
+    from . import fabrication
+    try:
+        if not 1 <= len(terminals) <= native_intent.RESISTOR_PEER_CHOICE_LIMIT or len(set(terminals)) != len(terminals):
+            return []
+        if sexpr.children(tree, 'sheet') or sexpr.children(tree, 'variant'):
+            return []
+        counts = fabrication._uuid_counts(tree)
+        path = '/' + fabrication._owned_uuid(tree, counts)
+        placed = {}
+        for sym in sexpr.children(tree, 'symbol'):
+            ref = fields._properties(sym)['Reference']
+            placed.setdefault(ref.casefold(), []).append(sym)
+        libraries = {}
+        for lib in sexpr.children(sexpr.one(tree,'lib_symbols'), 'symbol'):
+            libraries.setdefault(fields._atom(lib[1],'symbol library'), []).append(lib)
+        result = []
+        for ref, number in terminals:
+            if not re.fullmatch('[A-Za-z0-9_+-]{1,32}',ref) or not re.fullmatch('[A-Za-z0-9_+-]{1,16}',number):
+                return []
+            symbol, = placed[ref.casefold()]
+            if (fields._properties(symbol)['Reference'] != ref or sexpr.one(symbol, 'lib_name')
+                    or fields._single(symbol,'unit') != '1' or sexpr.one(symbol,'body_style') not in (None,['body_style','1'])):
+                return []
+            rows, _ = hierarchy._read_symbol_paths(symbol, document.stem, path)
+            if rows[path] != dict(reference=ref, unit='1'):
+                return []
+            lib, = libraries[fields._single(symbol,'lib_id')]
+            definition = hierarchy._definition(lib, drawing_only=True)
+            if definition['power'] or set(definition['units']) != {1} or number not in definition['units'][1]:
+                return []
+            pin, = [p for p in sexpr.children(symbol,'pin') if fields._atom(p[1],'pin') == number]
+            drawing, = [p for unit in sexpr.children(lib,'symbol') for p in sexpr.children(unit,'pin')
+                        if fields._atom(sexpr.one(p,'number')[1],'number') == number]
+            if (sexpr.one(pin,'alternate') or sexpr.one(drawing,'hide') not in (None,['hide','no'])
+                    or 'hide' in drawing):
+                return []
+            result.append(dict(reference=ref, number=number, symbol_uuid=fabrication._owned_uuid(symbol,counts),
+                               pin_uuid=fabrication._owned_uuid(pin,counts)))
+        return result
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError):
+        return []  # Never replace findings with a navigation error.
+
+
 def resistor_peer_locations(tree, document, terminals):
     """Resolve every requested terminal in one census of the verified flat sheet, or omit navigation."""
     try:

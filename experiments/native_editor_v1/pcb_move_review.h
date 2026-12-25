@@ -103,6 +103,7 @@ struct CHECKED_PCB
 struct SCHEMATIC_PEER_PIN
 {
     std::string sourceReference, sourcePin, reference, number, symbolUuid, pinUuid;
+    bool sheetReading = false;
     bool operator==( const SCHEMATIC_PEER_PIN& ) const = default;
 };
 
@@ -449,6 +450,35 @@ inline bool CanonicalPcbId( const std::string& id )
     return id.size() == 36 && id != "00000000-0000-0000-0000-000000000000"
            && id[8] == '-' && id[13] == '-' && id[18] == '-' && id[23] == '-'
            && std::count( id.begin(), id.end(), '-' ) == 4 && id.find_first_not_of( "0123456789abcdef-" ) == id.npos;
+}
+
+// Navigation comes only from the local inspection receipt, never from prose.
+inline std::vector<SCHEMATIC_PEER_PIN> SheetPinLocations( const nlohmann::json& review )
+{
+    if( !review.contains( "locations" ) ) return {};
+    const auto& rows = review.at( "locations" );
+    if( !rows.is_array() || rows.empty() || rows.size() > 8 )
+        throw std::runtime_error( "invalid pin choices" );
+    std::vector<SCHEMATIC_PEER_PIN> result;
+    for( const auto& row : rows )
+    {
+        if( !row.is_object() || row.size() != 4 ) throw std::runtime_error( "invalid pin target" );
+        SCHEMATIC_PEER_PIN pin{ {}, {}, row.at( "reference" ).get<std::string>(),
+                                row.at( "number" ).get<std::string>(), row.at( "symbol_uuid" ).get<std::string>(),
+                                row.at( "pin_uuid" ).get<std::string>(), true };
+        if( !CanonicalPcbId( pin.symbolUuid ) || !CanonicalPcbId( pin.pinUuid ) || pin.symbolUuid == pin.pinUuid
+            || pin.reference.empty() || pin.reference.size() > 32 || pin.number.empty() || pin.number.size() > 16
+            || pin.reference.find_first_not_of( "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_+-" ) != pin.reference.npos
+            || pin.number.find_first_not_of( "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_+-" ) != pin.number.npos )
+            throw std::runtime_error( "ambiguous sheet terminal" );
+        for( const auto& prev : result )
+            if( prev.pinUuid == pin.pinUuid || prev.pinUuid == pin.symbolUuid || prev.symbolUuid == pin.pinUuid
+                || ( prev.reference == pin.reference ) != ( prev.symbolUuid == pin.symbolUuid )
+                || ( prev.reference == pin.reference && prev.number == pin.number ) )
+                throw std::runtime_error( "repeated sheet terminal" );
+        result.push_back( std::move( pin ) );
+    }
+    return result;
 }
 
 struct POWER_SYMBOL_CHOICE
@@ -1982,7 +2012,7 @@ private:
                      && id == m_valueReadyTurn && !m_projectFootprints && !m_planVisible && !m_inPadProperties )
                 DecideValueReview( id, action == CONVERSATION_VIEW::APPLY_PCB_VALUE );
             else if( ( action == CONVERSATION_VIEW::LOCATE_PIN || action == CONVERSATION_VIEW::CHOOSE_PIN )
-                     && id == m_resistorReadTurn )
+                     && ( id == m_resistorReadTurn || id == m_electricalTurn ) )
                 ShowPeerPin( id, action );
             else if( action == CONVERSATION_VIEW::REVIEW_LIMITS && m_formLimits )
                 OpenIndicatorForm();
@@ -3789,9 +3819,10 @@ private:
 
     void ShowPeerPin( CONVERSATION_VIEW::ID id, CONVERSATION_VIEW::ACTION action )
     {
+        const bool electrical = id && id == m_electricalTurn;
         if( !m_focusPin || m_peerLocations.empty() || !IsSchematic() || m_planVisible
             || ( action == CONVERSATION_VIEW::CHOOSE_PIN ) != ( m_peerLocations.size() > 1 )
-            || id != m_turn || id != m_resistorReadTurn ) return;
+            || id != m_turn || id != ( electrical ? m_electricalTurn : m_resistorReadTurn ) ) return;
         const auto offered = m_peerLocations;
         const auto receipts = m_peerReceipts;
         size_t index = 0; // The direct shortcut has exactly one target.
@@ -3799,17 +3830,49 @@ private:
         {
             std::vector<wxString> labels;
             for( const auto& pin : offered )
-                labels.push_back( wxString::FromUTF8( pin.sourceReference ) + wxS( " pin " ) + wxString::FromUTF8( pin.sourcePin )
+                labels.push_back( electrical ? wxString::FromUTF8( pin.reference ) + wxS( " pin " ) + wxString::FromUTF8( pin.number )
+                                  : wxString::FromUTF8( pin.sourceReference ) + wxS( " pin " ) + wxString::FromUTF8( pin.sourcePin )
                                   + wxS( " → " ) + wxString::FromUTF8( pin.reference ) + wxS( " pin " ) + wxString::FromUTF8( pin.number ) );
             wxWeakRef<PCB_MOVE_REVIEW> self( this );
             const int chosen = m_thread->ChoosePin( id, labels );
             // The native popup processes events, including editor changes and closing the pane.
             if( !self || chosen < 0 || static_cast<size_t>( chosen ) >= offered.size()
                 || m_peerLocations != offered || m_peerReceipts != receipts
-                || id != m_turn || id != m_resistorReadTurn ) return;
+                || id != m_turn || id != ( electrical ? m_electricalTurn : m_resistorReadTurn ) ) return;
             index = static_cast<size_t>( chosen );
         }
         const auto& pin = offered[index];
+        if( electrical )
+        {
+            try
+            {
+                if( receipts.size() != 1 || m_lastSheet.is_null() || !pin.sheetReading )
+                    throw std::runtime_error( "missing sheet reading" );
+                const auto& [job, digest] = receipts.front();
+                const auto result = PinnedPadReceipt( job, digest, 2 * 1024 * 1024 );
+                VerifyPadReports( job / "native", result );
+                const auto& review = result.at( "sheet_review" );
+                const auto fresh = m_capture( SHEET_CHECK );
+                if( !fresh || !fresh->refusal.empty() || !fresh->schematicInspectionOnly
+                    || ( m_sheetQuestion.starts_with( "Check sheet selected." ) && !fresh->selectedSheetSymbol )
+                    || AssistantIdentity( fresh->revision, "schematic.electrical.inspect", "" ) != m_lastSheet
+                    || SheetPinLocations( review ) != offered || m_peerLocations != offered
+                    || receipts != m_peerReceipts || id != m_turn || id != m_electricalTurn
+                    || !m_thread->HasAction( id, action ) || !m_focusPin( pin ) )
+                    throw std::runtime_error( "sheet pin unavailable" );
+                if( id != m_turn || id != m_electricalTurn || m_peerLocations != offered ) return;
+                m_thread->Reply( id, wxS( "Showing " ) + wxString::FromUTF8( pin.reference ) + wxS( " pin " )
+                                + wxString::FromUTF8( pin.number ), wxString::FromUTF8( review.at( "summary" ).get<std::string>() ),
+                                wxString::FromUTF8( review.at( "details" ).get<std::string>() ), action );
+            }
+            catch( const std::exception& )
+            {
+                if( id != m_turn || id != m_electricalTurn ) return;
+                RetireResistorReading();
+                ShowEntryNotice( wxS( "This pin is hidden or the sheet or reading changed. Ask again on the current sheet." ) );
+            }
+            return;
+        }
         try
         {
             const auto fresh = m_capture( "Inspect selected resistor context" );
@@ -4904,7 +4967,7 @@ private:
                 || dispatched != AssistantRecord( fresh ) || value.size() != 9 || value.at( "metrics" ) != metrics )
                 throw std::runtime_error( "the electrical review no longer matches the sheet" );
             const auto& review = value.at( "sheet_review" );
-            if( review.size() != 2 || review.at( "summary" ).get_ref<const std::string&>().empty()
+            if( review.size() != ( review.contains( "locations" ) ? 3u : 2u ) || review.at( "summary" ).get_ref<const std::string&>().empty()
                 || review.at( "details" ).get_ref<const std::string&>().empty() )
                 throw std::runtime_error( "incomplete electrical report" );
             VerifyPadReports( std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ) / "native", value );
@@ -4924,9 +4987,17 @@ private:
             }
             if( !m_lastPart.empty() || !m_lastLoad.empty() )
                 m_lastSheet = dispatched.at( "identity" );
-            m_thread->Reply( m_turn, wxS( "Electrical check · open sheet" ),
-                             wxString::FromUTF8( review.at( "summary" ).get<std::string>() ),
-                             wxString::FromUTF8( review.at( "details" ).get<std::string>() ) );
+            unsigned actions = 0;
+            if( m_focusPin && !m_lastPart.empty() && review.contains( "locations" ) )
+            {
+                m_peerLocations = SheetPinLocations( review );
+                m_peerReceipts.emplace_back( std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), hash );
+                actions = m_peerLocations.size() == 1 ? CONVERSATION_VIEW::LOCATE_PIN : CONVERSATION_VIEW::CHOOSE_PIN;
+            }
+            const auto title = m_sheetQuestion.ends_with( ".supplies" ) ? wxS( "Power inputs · open sheet" )
+                    : actions ? wxS( "Pin connections · open sheet" ) : wxS( "Electrical check · open sheet" );
+            m_thread->Reply( m_turn, title, wxString::FromUTF8( review.at( "summary" ).get<std::string>() ),
+                             wxString::FromUTF8( review.at( "details" ).get<std::string>() ), actions );
             UpdateComposer();
             return;
         }

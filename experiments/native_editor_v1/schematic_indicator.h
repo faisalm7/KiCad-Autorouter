@@ -690,17 +690,24 @@ inline bool FocusSchematicPeerPin( SCH_EDIT_FRAME& frame, const SCHEMATIC_PEER_P
     const auto root = Root( frame, false );
     const auto& path = frame.GetCurrentSheet();
     auto* tool = frame.GetToolManager()->GetTool<SCH_SELECTION_TOOL>();
-    if( !tool || !frame.GetCanvas() || SelectedResistor( *tool ).ToStdString( wxConvUTF8 ) != peer.sourceReference )
-        return false;
+    if( !tool || !frame.GetCanvas() ) return false;
     const auto selection = Selection( frame );
-    auto* source = dynamic_cast<SCH_SYMBOL*>( tool->GetSelection().Front() );
-    if( !source || source->GetRef( &path, false ).ToStdString( wxConvUTF8 ) != peer.sourceReference )
-        return false;
-
-    const auto sourcePins = source->GetPins( &path );
-    if( std::count_if( sourcePins.begin(), sourcePins.end(), [&]( const SCH_PIN* pin ){
-                return pin && pin->GetNumber().ToStdString( wxConvUTF8 ) == peer.sourcePin;
-            } ) != 1 ) return false;
+    SCH_SYMBOL* source = nullptr;
+    if( peer.sheetReading )
+    {
+        if( !peer.sourceReference.empty() || !peer.sourcePin.empty() ) return false;
+    }
+    else
+    {
+        if( SelectedResistor( *tool ).ToStdString( wxConvUTF8 ) != peer.sourceReference ) return false;
+        source = dynamic_cast<SCH_SYMBOL*>( tool->GetSelection().Front() );
+        if( !source || source->GetRef( &path, false ).ToStdString( wxConvUTF8 ) != peer.sourceReference )
+            return false;
+        const auto sourcePins = source->GetPins( &path );
+        if( std::count_if( sourcePins.begin(), sourcePins.end(), [&]( const SCH_PIN* pin ){
+                    return pin && pin->GetNumber().ToStdString( wxConvUTF8 ) == peer.sourcePin;
+                } ) != 1 ) return false;
+    }
 
     SCH_SYMBOL* symbol = nullptr;
     for( SCH_ITEM* item : root.screen->Items().OfType( SCH_SYMBOL_T ) )
