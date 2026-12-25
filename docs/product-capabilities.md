@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Match a measured width · compiled, checked copy
+
+With a track selected on its active layer, ask “How wide are the tracks on this net?” Then ask “Repair this gap using that width.” Or ask “If widths match, complete the selected gap using that measured width. Otherwise list the widths.” A mixed result stops before routing. Keep the same selection. Inspect the proposed path before applying. The existing width policy must allow the measured value. [Native check and independent reload](../evidence/native-measured-repair-001.json) used a controlled capture on a two-layer board. The desktop interaction is pending.
+
 ## Carry a measurement into a repair · controlled worker
 
 [Net details](../evidence/native-net-dialogue-001.json) and a conversational net reading now show the same local evidence on editable boards. A follow-up can cite the measured width on that selection. Copperpath rechecks the reading and keeps the underlying geometry and local findings off the model request. The model and actual desktop interaction remain untested for this change.

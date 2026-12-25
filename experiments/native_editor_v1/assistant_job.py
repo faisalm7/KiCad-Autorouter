@@ -884,6 +884,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             parameters={}, command=None)
             elif task is not None:
                 step = native_intent.board_step(context, task)
+            elif (measured := native_intent.measured_gap_step(context, message, inspect_net)) is not None:
+                step = measured
             elif (advice := native_intent.local_board_advice(
                     message, context, continuing=request['previous'] is not None)) is not None:
                 step = advice
@@ -916,7 +918,12 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         preceding_answer, _ = current_board_turn(session, request['previous'], request['identity'], captured, evidence_pins)
                     previous = preceding_answer['decision']['conversation']
                     prior = previous['requirements']
-                    if previous['pending_reason'] or prior and prior != step['parameters']:
+                    limits = step['parameters']
+                    if (step['command'] == 'Finish gaps on the selected net' and set(limits) == {'net','width_nm'}
+                            and previous['operation'] == native_intent.GAP and previous['selection'] == selected
+                            and selected == {'kind':'net','name':limits['net']}):
+                        limits = {'width_nm':limits['width_nm']}
+                    if previous['pending_reason'] or prior and prior != limits:
                         step = dict(status='clarification', summary='The earlier conversation has limits that this command does not carry. '
                                     'Review those limits or start a fresh request for the new task.',
                                     parameters={}, command=None)

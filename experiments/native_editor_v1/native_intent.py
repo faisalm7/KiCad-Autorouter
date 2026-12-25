@@ -2035,6 +2035,39 @@ def _board_priority(work):
     return {'operation': BOARD_WORK}
 
 
+def measured_gap_step(context, text, inspect_net):
+    """Resolve a complete follow-up locally. Repeat the measurement before proposing copper."""
+    words = ' '.join(text.split())
+    if not (_WIDTH_BRANCHES.fullmatch(words) or re.fullmatch(
+            r'(?:(?:can|could|would) you )?(?:please )?(?:finish|close|repair|complete) '
+            r'(?:the selected|this) gap (?:at|using) '
+            r'(?:that (?:measured )?width|the measured width|the width you (?:just )?(?:measured|reported|showed))'
+            r'[.?!]?', words, re.I)):
+        return None
+    def hold(reason):
+        return dict(status='clarification', summary=reason, command=None, parameters={})
+    if GAP not in context['offered']:
+        return hold('Select a routable pad or straight track and choose Net details before matching its width.')
+    net = context['selection']['name']
+    result = receive(context, text, TOOLS[GAP], {'net':net}, inspect_net=inspect_net)
+    summary = result['summary']
+    if result['status'] == 'answered' and result['operation'] == NET_INFO:
+        sizes = sorted({row['width_nm'] for row in result['parameters']['widths']})
+        if len(sizes) > 1:
+            samples = ', '.join(_dimension(x) for x in sizes[:4])
+            return hold(f'{net} uses different widths ({samples}' + (', …' if len(sizes)>4 else '') +
+                        '). No route proposed. Review Net details and choose a width.')
+    if result['status'] != 'proposed':
+        return hold(summary)
+    limits = result['requirements']
+    if (result['operation'] != GAP or result['command'] != 'Finish gaps on the selected net'
+            or not result['requires_editor_approval'] or set(limits) != {'width_nm'}
+            or result['parameters'] != dict(net=net, **limits)
+            or context.get('reviewed_net_observation', {}).get('width_nm') != limits['width_nm']):
+        return hold('Inspect the selected net again to verify a single width for this gap.')
+    return dict(status='proposed', summary=summary, command=result['command'], parameters=result['parameters'])
+
+
 def local_board_advice(text, facts, *, continuing):
     """A question about progress is never a request for an engineering command."""
     words = ' '.join(text.casefold().split()).rstrip('.?!')

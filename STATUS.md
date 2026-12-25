@@ -1,5 +1,7 @@
 # Current state
 
+[Measured gap repair](evidence/native-measured-repair-001.json) · native checked copy and independent reload. One new B.Cu segment, all 13 existing segments preserved. Built both editor modules. The open IMU session still holds the installed update.
+
 [Selection to conversation](evidence/native-net-dialogue-001.json) · fixed two worker defects. The board readiness added by the pane no longer makes an unchanged Net details reading stale. Conversation now includes the same drill warning and pad findings. Controlled replies only.
 
 [Selected oscillator signals](evidence/native-crystal-selection-001.json) · working in the local worker. All three signal selections identified the same crystal. The unrelated USB check retained its warnings. The installed editor has not changed.

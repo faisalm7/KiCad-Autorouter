@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Offline measured-width repair](evidence/native-measured-repair-001.json) requires one current width, matching prior limits and recapture of the same routing scope. A width is a requirement for the native preview, never permission to relax project rules or apply a change. Desktop acceptance and Undo remain open.
+
 [Width follow-up](evidence/native-net-dialogue-001.json) needs the same instance, document, saved state, capture, target and net plus a verified reproduction of the visible findings. Never treat readiness, consent or a measurement as permission to apply copper.
 
 [Crystal comparison](evidence/native-crystal-selection-001.json) needs matching identities, fitted parts, purchasing fields, branch pads, assignments and unchanged signal routing. Do not treat a wire total or nominal load as an oscillator performance check.

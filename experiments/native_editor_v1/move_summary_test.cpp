@@ -472,8 +472,37 @@ static void CheckPadComparison()
     }
 }
 
+static void CheckMeasuredGap()
+{
+    using nlohmann::json;
+    PCB_CAPTURE fresh{};
+    fresh.reference = "LINE";
+    fresh.revision.request = "Finish gaps on the selected net";
+    const json proof = { { "job", std::string( 32, 'a' ) }, { "sha256", std::string( 64, '3' ) } };
+    const json valid = { { "net", "LINE" }, { "width_nm", 300000 } };
+    assert( MeasuredGapLimit( valid, fresh, proof ) == json( { { "width_nm", 300000 } } ) );
+    auto blocked = [&]( json args, json previous ){
+        try { MeasuredGapLimit( args, fresh, previous ); }
+        catch( const std::exception& ) { return true; }
+        return false;
+    };
+    for( auto invalid : { json( 0 ), json( 1.5 ), json( -1 ), json( true ), json( 2000000001 ) } )
+        assert( blocked( { { "net", "LINE" }, { "width_nm", invalid } }, proof ) );
+    assert( blocked( valid, nullptr ) );
+    assert( blocked( valid, { { "job", "a" }, { "sha256", "abc" } } ) );
+    auto changed = valid;
+    changed["layer"] = "F.Cu";
+    assert( blocked( changed, proof ) );
+    fresh.reference = "OTHER";
+    assert( blocked( valid, proof ) );
+    fresh.reference = "LINE";
+    fresh.revision.request = PCB_NET_INSPECTION;
+    assert( blocked( valid, proof ) );
+}
+
 int main( int argc, char** argv )
 {
+    CheckMeasuredGap();
     assert( MoveSummary( "D1", MOVE{ "field", { 0, 0 }, { 1000000, -2000000 } } )
             .Contains( "right by 1 mm and up by 2 mm" ) );
 

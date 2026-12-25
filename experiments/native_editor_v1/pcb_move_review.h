@@ -158,6 +158,24 @@ inline bool IsSingleGapCommand( const std::string& command )
     return IsPcbRouteRequest( command ) && !IsPcbAutoRouteRequest( command );
 }
 
+inline nlohmann::json MeasuredGapLimit( const nlohmann::json& params, const PCB_CAPTURE& fresh,
+                                       const nlohmann::json& observation )
+{
+    auto digest = []( const nlohmann::json& value, size_t size ) {
+        if( !value.is_string() ) return false;
+        const auto& text = value.get_ref<const std::string&>();
+        return text.size() == size && text.find_first_not_of( "0123456789abcdef" ) == std::string::npos;
+    };
+    if( !observation.is_object() || observation.size() != 2 || !digest( observation.at( "job" ), 32 )
+        || !digest( observation.at( "sha256" ), 64 )
+        || fresh.revision.request != "Finish gaps on the selected net" || fresh.reference.empty()
+        || !params.is_object() || params.size() != 2 || params.at( "net" ) != fresh.reference
+        || !params.at( "width_nm" ).is_number_integer() || params.at( "width_nm" ) <= 0
+        || params.at( "width_nm" ) > 2000000000 )
+        throw std::runtime_error( "Inspect the selected net again before matching its width." );
+    return { { "width_nm", params.at( "width_nm" ) } };
+}
+
 inline bool SameRoutingScope( const PCB_CAPTURE& shown, const PCB_CAPTURE& chosen )
 {
     const auto& a = shown.revision;
@@ -5015,7 +5033,7 @@ private:
         return result.Trim();
     }
 
-    void RunBoardStep( const nlohmann::json& step )
+    void RunBoardStep( const nlohmann::json& step, const PCB_CAPTURE& fresh )
     {
         const auto status = step.at( "status" ).get<std::string>();
         const auto& params = step.at( "parameters" );
@@ -5065,12 +5083,16 @@ private:
                 throw std::runtime_error( "routing scope or protections changed" );
             m_routeChoice = one ? 1 : 0;
         }
-        else if( command == "Finish gaps on the selected net" && m_hasRouteSelection && !step.contains( "operation" ) && params.empty() )
+        else if( command == "Finish gaps on the selected net" && m_hasRouteSelection && !step.contains( "operation" ) )
+        {
+            if( !params.empty() )
+                m_requiredCopper = MeasuredGapLimit( params, fresh, m_turnNetRead );
             m_routeChoice = 2;
+        }
         else if( step.contains( "operation" ) || !params.empty() || command != m_displayRequest.ToStdString( wxConvUTF8 ) )
             throw std::runtime_error( "unavailable local PCB command" );
         m_command = command;
-        StartEngineering();
+        StartEngineering( {}, {}, m_requiredCopper.empty() ? nullptr : &fresh );
     }
 
     void FinishAssistant( const PCB_CAPTURE& fresh, const nlohmann::json& value, const std::string& hash )
@@ -5220,6 +5242,8 @@ private:
             const auto current = AssistantRecord( fresh );
             if( current.at( "identity" ) != dispatched.at( "identity" ) || current.at( "previous" ) != dispatched.at( "previous" )
                 || current.value( "allow_interpretation", false ) != dispatched.value( "allow_interpretation", false )
+                || current.value( "net_observation", nlohmann::json( nullptr ) )
+                   != dispatched.value( "net_observation", nlohmann::json( nullptr ) )
                 || current.value( "resistor_observation", nlohmann::json( nullptr ) )
                    != dispatched.value( "resistor_observation", nlohmann::json( nullptr ) )
                 || current.value( "current_question", false ) != dispatched.value( "current_question", false )
@@ -5238,7 +5262,7 @@ private:
                     throw std::runtime_error( "the PCB task has no current capture" );
                 ReleaseProposal();
                 m_phase.clear();
-                RunBoardStep( value.at( "board_step" ) );
+                RunBoardStep( value.at( "board_step" ), fresh );
                 return;
             }
             if( value.contains( "local_current" ) || value.contains( "local_supply" ) )
@@ -5395,7 +5419,7 @@ private:
         if( !localRead && m_provider == wxS( "controlled" ) ) m_understood.Prepend( wxS( "Controlled reply · " ) );
         if( boardTask )
         {
-            RunBoardStep( decision );
+            RunBoardStep( decision, fresh );
             return;
         }
         if( answered )
@@ -5443,6 +5467,10 @@ private:
             {
                 m_netRead = link;
                 m_netReadTurn = m_turn;
+                if( !m_netReader && m_routeApply && ( !localRead || dispatched.at( "message" ) == PCB_NET_INSPECTION )
+                    && decision.at( "parameters" ).at( "widths" ).size() == 1 )
+                    m_intentDetails += wxS( "\n\nIf a gap remains, keep this selection and ask "
+                                             "“Repair this gap using that width.” Review the preview before applying." );
                 const bool compare = localRead && !IsSchematic() && !m_netReader && !m_projectFootprints && fresh.selectedPad
                         && m_command == PCB_NET_INSPECTION && dispatched.at( "message" ) == PCB_NET_INSPECTION
                         && AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) == dispatched.at( "identity" );

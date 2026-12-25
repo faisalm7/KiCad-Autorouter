@@ -2790,7 +2790,7 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertEqual(reply['decision']['facts'],seen['facts'])
         self.assertNotIn('/other',view['disclosure'])
         self.assertIsNone(reply['decision']['command'])
-        repair = 'Finish the selected gap at the width you just measured.'
+        repair = 'Finish the selected gap at the width you just measured on F.Cu.'
         for previous,link in ((None,receipt),(prior,prior)):
             args = dict(options,previous=previous,observation=link)
             _,p = self.step('prepare',repair,**args)
@@ -2803,7 +2803,7 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertEqual(json.loads(p['disclosure'])['editor_facts']['reviewed_net_observation'],{'status':'stale'})
         consent,_ = self.step('prepare',repair,previous=prior,observation=prior,**options)
         _,answer = self.step('send',repair,previous=prior,observation=prior,prep=consent,**options)
-        self.assertEqual(answer['decision']['parameters'],{'net':self.reference,'width_nm':300000})
+        self.assertEqual(answer['decision']['parameters'],{'net':self.reference,'width_nm':300000,'layer':'F.Cu'})
         self.assertTrue(answer['decision']['requires_editor_approval'])
         (assistant_job.linked_file(self.root,prior).parent/'cancel').touch()
         with self.assertRaisesRegex(ValueError,'cancelled'):
@@ -2813,6 +2813,58 @@ class ControlledAssistantJob(unittest.TestCase):
         file.write_text(json.dumps(inspection))
         with self.assertRaisesRegex(ValueError,'does not match'):
             self.step('prepare',repair,observation=dict(receipt,sha256=assistant_job.digest(file.read_bytes())),**options)
+
+    def test_measured_gap_is_local_and_needs_an_adjacent_verified_width(self):
+        self.select_test_net()
+        work = dict(open_pad_connections=1,footprint_mode='available')
+        follow = 'Close the selected gap at the width you just showed.'
+        condition = 'If widths match, complete the selected gap using that measured width; otherwise, list the widths.'
+        for uniform in (True,False):
+            capture = self.board if uniform else self.board.replace(b'(width 0.3)',b'(width 0.40)',1)
+            self.operation = native.NET_INFO
+            receipt,_ = self.step('inspect','Inspect the selected net',snapshot=capture)
+            self.operation = native.GAP
+            for ai in (True,False):
+                def ask(message, earlier=receipt, snapshot=capture):
+                    _,result=self.step('prepare',message,board_work=work,allow_interpretation=ai,
+                                       observation=earlier,snapshot=snapshot)
+                    self.assertEqual(result['metrics'],dict(request_count=0,cost_nano_usd=0,transport='local'))
+                    self.assertNotIn('disclosure',result)
+                    return result['board_step']
+                for request in (follow,condition,'Repair this gap using that width.'):
+                    decision=ask(request)
+                    if uniform:
+                        self.assertEqual(decision['command'],'Finish gaps on the selected net',decision)
+                        self.assertEqual(decision['parameters'],{'net':'/signal','width_nm':300000})
+                    else:
+                        self.assertIsNone(decision['command'])
+                        self.assertIn('different',decision['summary'])
+                for held in (ask(follow,None),ask(condition,snapshot=capture+b'\n')):
+                    self.assertEqual(held['status'],'clarification')
+                    self.assertIsNone(held['command'])
+                if not ai:
+                    for bad in ('Do not '+follow,follow+' Also move the connector.',follow+' Unless it crosses GND.',
+                                'Close the selected gap at the width you just showed except on the bottom layer.'):
+                        self.assertIsNone(ask(bad)['command'])
+        self.assertFalse((self.root/'assistant-ledgers').exists())
+
+    def test_measured_width_keeps_matching_prior_limits_and_blocks_a_lost_layer(self):
+        self.select_test_net()
+        (self.root/'controlled-replies.json').write_text(json.dumps([
+            dict(tool='check_selected_gap',arguments={'net':self.reference})]))
+        options = dict(board_work=dict(open_pad_connections=1,footprint_mode='available'), allow_interpretation=True)
+        for qualifier,accepted in [('0.30 mm',True),('0.40 mm',False),('0.30 mm on B.Cu',False)]:
+            message = 'Repair the selected gap at a width of ' + qualifier
+            prep,_ = self.step('prepare',message,**options)
+            prior,answer = self.step('send',message,prep=prep,**options)
+            self.assertEqual(answer['decision']['status'],'proposed',answer)
+            self.operation = native.NET_INFO
+            receipt,_ = self.step('inspect','Inspect the selected net')
+            self.operation = native.GAP
+            _,local = self.step('prepare','Close the selected gap at the width you just showed.',
+                                previous=prior,observation=receipt,**options)
+            self.assertEqual(local['board_step']['command'] is not None,accepted)
+            self.assertEqual(local['provider'],'local')
 
     def test_conditional_width_uses_the_same_inspected_net_and_entire_request(self):
         self.select_test_net()

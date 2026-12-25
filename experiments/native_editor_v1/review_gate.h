@@ -714,6 +714,14 @@ inline bool IsPcbNetInspectionRequest( const std::string& request )
     const auto phrase = LocalRequestPhrase( request );
     if( BypassQuestion( request ) || !SnapshotQuestion( request ).empty() || !TrackQuestion( request ).empty() ) return true;
     // Match the whole request. Additional clauses, named nets and edits need their own review.
+    for( std::string_view subject : { "this net", "the selected net" } )
+    {
+        const std::string target( subject );
+        if( phrase == "what widths are used on " + target || phrase == "which layers does " + target + " use"
+            || phrase == "how wide are the tracks on " + target || phrase == "how wide are the traces on " + target
+            || phrase == "show the track widths on " + target || phrase == "do the widths match on " + target )
+            return true;
+    }
     for( std::string_view fixed : { "net details", "selected net details", "show net details",
                                     "show selected net details", "show details for the selected net", "show details for this net",
                                     "what is on the selected net", "what is on this net", "what's on this net",

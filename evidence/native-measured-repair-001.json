@@ -1,0 +1,57 @@
+{
+  "ai_calls": 0,
+  "binaries": {
+    "eeschema": "d45396cb0e3be8ae70e099fc3649b356a4f74fbd7beb56eca553308b19265789",
+    "pcbnew": "9f2dadc63cfd79ce404737f9ca12fcd40dcfd2371a14595254b92d5b51c6b418"
+  },
+  "candidate": "97ccdbef1d2c65887a1b079a376775610b6361964c4f8e4a6397e74b01916f95",
+  "cleared": "Two dangling-track warnings. No remaining DRC or parity findings.",
+  "cost_usd": 0,
+  "findings": "Kept the ordinary width policy. A mismatch with the requested value still blocks delivery. Prior dimensions were initially compared with a net label on one side only. Matching dimensions now checked separately after identity and net checks.",
+  "ignored_checks": [
+    {
+      "description": "Track endpoint not centered on via",
+      "key": "track_not_centered_on_via"
+    },
+    {
+      "description": "Tuning profile track geometries",
+      "key": "tuning_profile_track_geometries"
+    }
+  ],
+  "instruction": "How wide are the tracks on this net? \u2192 Close the selected gap at the width you just showed.",
+  "preview_record": "0a3ddef4796d877b650d8f314e7bc3bf19b18439d16bc7790389f7fd747fe975",
+  "proposal_digest": "ea81b009e11a9149fc4f28ca678bde6fcb584ddd2aeba5a055aad5a9e2468dee",
+  "remaining_opens": 0,
+  "requires_approval": true,
+  "result": {
+    "extra": "0cb92bae-18c1-5f57-bb59-02f3ed8dc57a",
+    "retained": 13,
+    "segment": [
+      "/BRANCH",
+      "B.Cu",
+      300000,
+      28000000,
+      27000000,
+      33000000,
+      27000000
+    ]
+  },
+  "scope": "Native C++ entry and limit controls tested separately. Both editor modules compiled. Controlled capture and pane dispatch to real workers and independent KiCad 10.0.8 file reload. No installed walkthrough, user timing, application, Undo or electrical claim.",
+  "seconds": {
+    "checked": 5.227541583997663,
+    "inspect": 0.0931411669953377,
+    "prepare": 0.011859040998388082,
+    "sequence": 5.334645833005197
+  },
+  "source_opens": 1,
+  "stops": [
+    "missing reading",
+    "cancelled reading",
+    "different selection or live capture",
+    "mixed widths",
+    "conflicting earlier width",
+    "earlier layer not carried forward",
+    "additional instruction"
+  ],
+  "task": "One 5 mm B.Cu gap introduced in a disposable copy of the already studied three-header design, between x = 28 and 33 mm on the first leg. No claim of new board coverage."
+}

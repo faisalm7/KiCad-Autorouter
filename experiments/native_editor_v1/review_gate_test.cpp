@@ -7,6 +7,12 @@ using namespace COPPERPATH_NATIVE;
 
 int main()
 {
+    for( const auto* request : { "How wide are the tracks on this net?", "Which layers does the selected net use?",
+                                 "Could you please show the track widths on this net?", "Do the widths match on this net?" } )
+        assert( IsPcbNetInspectionRequest( request ) );
+    for( const auto* request : { "How wide are the traces on this net if I add another layer?",
+                                 "Show the track widths on this net and change to 0.5 mm", "What widths are used on data?" } )
+        assert( !IsPcbNetInspectionRequest( request ) );
 #if defined( __APPLE__ )
     const std::string page( NET_READING_BYTES, 'a' );
     assert( Sha256Hex( page ).empty() && Sha256Hex( page, true ).size() == 64 );
