@@ -1,0 +1,242 @@
+{
+  "after": [
+    {
+      "alternatives": [],
+      "geometry": "50bec03438b7ab15189d1ce3c77bf6503f857db51d80c72c71e996096392c4c7",
+      "joins": 7,
+      "length_nm": 59661981,
+      "remaining": 0,
+      "search_paths": 7,
+      "seconds": 0.004560458000923973,
+      "segments": 26,
+      "visited": 707
+    },
+    {
+      "alternatives": [],
+      "geometry": "50bec03438b7ab15189d1ce3c77bf6503f857db51d80c72c71e996096392c4c7",
+      "joins": 7,
+      "length_nm": 59661981,
+      "remaining": 0,
+      "search_paths": 7,
+      "seconds": 0.004199666000204161,
+      "segments": 26,
+      "visited": 707
+    },
+    {
+      "alternatives": [],
+      "geometry": "50bec03438b7ab15189d1ce3c77bf6503f857db51d80c72c71e996096392c4c7",
+      "joins": 7,
+      "length_nm": 59661981,
+      "remaining": 0,
+      "search_paths": 7,
+      "seconds": 0.004109041999981855,
+      "segments": 26,
+      "visited": 707
+    },
+    {
+      "alternatives": [],
+      "geometry": "50bec03438b7ab15189d1ce3c77bf6503f857db51d80c72c71e996096392c4c7",
+      "joins": 7,
+      "length_nm": 59661981,
+      "remaining": 0,
+      "search_paths": 7,
+      "seconds": 0.004053291999298381,
+      "segments": 26,
+      "visited": 707
+    },
+    {
+      "alternatives": [],
+      "geometry": "50bec03438b7ab15189d1ce3c77bf6503f857db51d80c72c71e996096392c4c7",
+      "joins": 7,
+      "length_nm": 59661981,
+      "remaining": 0,
+      "search_paths": 7,
+      "seconds": 0.004062457999680191,
+      "segments": 26,
+      "visited": 707
+    },
+    {
+      "alternatives": [],
+      "geometry": "50bec03438b7ab15189d1ce3c77bf6503f857db51d80c72c71e996096392c4c7",
+      "joins": 7,
+      "length_nm": 59661981,
+      "remaining": 0,
+      "search_paths": 7,
+      "seconds": 0.004044333998535876,
+      "segments": 26,
+      "visited": 707
+    },
+    {
+      "alternatives": [
+        3
+      ],
+      "geometry": "f766933962c97d25dd0d6f5246086bd787afda283461fe9fe4d83e1a32f6dc37",
+      "joins": 3,
+      "length_nm": 62607006,
+      "remaining": 0,
+      "search_paths": 46,
+      "seconds": 0.30592875000002095,
+      "segments": 23,
+      "visited": 55216
+    }
+  ],
+  "baseline": "c8ce5d09f",
+  "before": [
+    {
+      "alternatives": [],
+      "geometry": "3cf657185155cccccc90e39fa32b861aecabd1837d44e4266633cb62479d31e2",
+      "joins": 7,
+      "length_nm": 59574113,
+      "remaining": 0,
+      "search_paths": 7,
+      "seconds": 0.0037587080005323514,
+      "segments": 27,
+      "visited": 509
+    },
+    {
+      "alternatives": [],
+      "geometry": "252e5ffafd8268148388d7e58ab633f458854b450ca3e096de2f12e437f1afb3",
+      "joins": 7,
+      "length_nm": 59486245,
+      "remaining": 0,
+      "search_paths": 7,
+      "seconds": 0.003876124999806052,
+      "segments": 28,
+      "visited": 464
+    },
+    {
+      "alternatives": [],
+      "geometry": "00b826b0f3ae70814133c6d4100aba798ff080ea00b93313688e840bab4e5824",
+      "joins": 7,
+      "length_nm": 59574113,
+      "remaining": 0,
+      "search_paths": 7,
+      "seconds": 0.0038135419999889564,
+      "segments": 27,
+      "visited": 541
+    },
+    {
+      "alternatives": [],
+      "geometry": "1e8daa400510f1bed2745eca737d1bcd5a54046c1f8ff5a2a31f9ba052fb9b4c",
+      "joins": 7,
+      "length_nm": 59574113,
+      "remaining": 0,
+      "search_paths": 7,
+      "seconds": 0.004378665998956421,
+      "segments": 27,
+      "visited": 665
+    },
+    {
+      "alternatives": [],
+      "geometry": "3cf657185155cccccc90e39fa32b861aecabd1837d44e4266633cb62479d31e2",
+      "joins": 7,
+      "length_nm": 59574113,
+      "remaining": 0,
+      "search_paths": 7,
+      "seconds": 0.0034183329989900813,
+      "segments": 27,
+      "visited": 515
+    },
+    {
+      "alternatives": [],
+      "geometry": "31ab2687ac34fe5b7138ae0889d3d9fd36b6734fa0c2dcbc3e1f87f43344aa79",
+      "joins": 7,
+      "length_nm": 59574113,
+      "remaining": 0,
+      "search_paths": 7,
+      "seconds": 0.0054633750005450565,
+      "segments": 27,
+      "visited": 633
+    },
+    {
+      "alternatives": [
+        3
+      ],
+      "geometry": "f766933962c97d25dd0d6f5246086bd787afda283461fe9fe4d83e1a32f6dc37",
+      "joins": 3,
+      "length_nm": 62607006,
+      "remaining": 0,
+      "search_paths": 46,
+      "seconds": 0.2463062919996446,
+      "segments": 23,
+      "visited": 39033
+    }
+  ],
+  "cases": [
+    "first filter",
+    "corrected drawing",
+    "corrected drawing, shuffled IDs seed 2",
+    "corrected drawing, shuffled IDs seed 3",
+    "corrected drawing, shuffled IDs seed 4",
+    "corrected drawing, shuffled IDs seed 5",
+    "sensor development corridor 050"
+  ],
+  "change": "Tie-break and orient joins by pad centres before IDs. Keep actual membership, fresh candidate IDs and acceptance gates.",
+  "limits": "No claim of better electrical performance or increased completion. Compared with the corrected drawing, total length rose by 0.176 mm. The sensor search expanded more nodes. Overlapping centres can still require an ID tie-break.",
+  "scope": "Same geometry under distinct IDs. Six filter replays and one retained sensor control per policy. Search only, with no alternate-path DRC in these replays. One independent actual stock KiCad check of the revised filter route follows.",
+  "stock_10_0_8": {
+    "details": "This preview would close every requested gap. The board would go from 7 open connections to 0. The route would add 26 front-layer segments on /FILTERED, /INPUT, /RETURN and preserve 0 existing tracks. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.",
+    "drc_sha": "02228d64956c266e125977b05e5a8894be68bfef80710fcb96cbf6c3a6ca4ddf",
+    "ignored": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "readback": {
+      "pads_nm": {
+        "C1.1": [
+          43225000,
+          29000000
+        ],
+        "C1.2": [
+          44775000,
+          29000000
+        ],
+        "J1.1": [
+          24000000,
+          29000000
+        ],
+        "J1.2": [
+          24000000,
+          31540000
+        ],
+        "J2.1": [
+          50000000,
+          29000000
+        ],
+        "J2.2": [
+          50000000,
+          31540000
+        ],
+        "R1.1": [
+          30680000,
+          29000000
+        ],
+        "R1.2": [
+          32330000,
+          29000000
+        ],
+        "R2.1": [
+          35175000,
+          29000000
+        ],
+        "R2.2": [
+          36825000,
+          29000000
+        ]
+      },
+      "sha": "6488032e52d0b492ab05a69579cf27d2889f7cb467026e2df39ae14cbdd4438f",
+      "spacing_nm": 6775000.0,
+      "trace_mm": {
+        "/FILTERED": 20.667056,
+        "/INPUT": 6.68,
+        "/RETURN": 32.314924
+      }
+    },
+    "seconds": 6.939004042000306,
+    "sha": {
+      "FilteredInput.kicad_pcb": "6488032e52d0b492ab05a69579cf27d2889f7cb467026e2df39ae14cbdd4438f",
+      "FilteredInput.kicad_pro": "5242138dc609b7081e9852ba3997c30462a82212cb75a284869e215a1af63384",
+      "FilteredInput.kicad_sch": "d55e0175d5d9e99efa80a3ac8f4ba2306962419994a0ff10a2ed8d68fe4f7c25"
+    }
+  }
+}

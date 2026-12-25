@@ -234,6 +234,33 @@ class CombinedRouteTest(unittest.TestCase):
         self.assertEqual([sexpr.unquote(sexpr.one(node, 'net')[1]) for node in candidate[len(self.board):]],
                          [s['net'] for s in segments])
 
+    def test_pad_identifiers_dont_choose_the_corridor_or_break_distance_ties(self):
+        # The retained vertical track obstructs the lower horizontal join.
+        raw = self.raw.replace(b'(net "B")', b'(net "A")')
+        # Use the four corners as individual partitions, two equal short edges.
+        ctx = deepcopy(self.ctx)
+        del ctx['pad_groups']['B']
+        ctx['pad_groups']['A'] = [[uid(i)] for i in range(1, 5)]
+
+        def solve(data):
+            request = dict(ctx, revision_sha256=batch.validation._digest(data))
+            geo = batch._geometry(batch.route.pcb._tree(data), self.project, request)
+            traces, joins, groups, _, stats = batch._solve(geo, request, lambda: True)
+            self.assertEqual(len(joins), 3)
+            self.assertEqual(groups['Keep'], [[uid(5), uid(6)]])
+            self.assertEqual(groups['A'], [[uid(i) for i in range(1, 5)]])
+            path = [(t['net'], t['start'], t['end'], t['width'], t['layer']) for t in traces]
+            return path, stats, {t['uuid'] for t in traces}
+
+        renumbered = raw
+        for i in range(1, 5):
+            renumbered = renumbered.replace(uid(i).encode(), uid(10 + i).encode())
+        for i in range(1, 5):
+            renumbered = renumbered.replace(uid(10 + i).encode(), uid(5 - i).encode())
+        original, renumber = solve(raw), solve(renumbered)
+        self.assertEqual(original[:2], renumber[:2])
+        self.assertTrue(original[2].isdisjoint(renumber[2]))
+
     def test_one_selected_net_preserves_other_unfinished_net(self):
         ctx = dict(self.ctx, scope='selected_net', nets=['A'], selection=[uid(1)])
         objects, ids, original, *rest = self.geometry(ctx)

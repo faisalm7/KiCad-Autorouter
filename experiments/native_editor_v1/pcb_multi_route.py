@@ -363,11 +363,19 @@ def _solve(geometry, ctx, current, *, check_alternative=None):
     budget = SearchBudget(current)
     budget.check()
 
+    # KiCad partitions are sorted by UUID for identity checks. Searching
+    # from the opposite end of the same join can change which bends win.
+    # Keep connectivity by ID, but rank and orient pairs by pad centres.
+    centers = {uid: objects[uid].points[0] for net in requested for group in original[net] for uid in group}
+
     def pairs(partitions):
         for left, right in combinations(partitions, 2):
             for a, b in product(left, right):
-                distance = sum(abs(i - j) for i, j in zip(objects[a].points[0], objects[b].points[0]))
-                yield distance, a, b
+                if (centers[b], b) < (centers[a], a):
+                    a, b = b, a
+                start, end = centers[a], centers[b]
+                distance = abs(start[0] - end[0]) + abs(start[1] - end[1])
+                yield distance, start, end, a, b
 
     # Near pairs often need less copper. Trying long pairs first can preserve
     # access to distant pads. Every ordering starts from the same original
@@ -382,13 +390,13 @@ def _solve(geometry, ctx, current, *, check_alternative=None):
         tracks, joins = [], []
         existing = dict(objects)
         while budget.visits < MAX_VISITS and budget.paths < MAX_PATHS:
-            choices = ((ranks.get(net, 0), -distance if distant else distance, net, a, b)
-                       for net in requested for distance, a, b in pairs(groups[net]) if (net, a, b) not in failed)
+            choices = ((ranks.get(net, 0), -distance if distant else distance, net, start, end, a, b)
+                       for net in requested for distance, start, end, a, b in pairs(groups[net])
+                       if (net, a, b) not in failed)
             next_pair = min(choices, default=None)
             if next_pair is None:
                 break
-            _, _, net, a, b = next_pair
-            start, end = objects[a].points[0], objects[b].points[0]
+            _, _, net, start, end, a, b = next_pair
             first = not joins
             interior = [] if record_first and first else None
             avoid = first_corridor.get((net, a, b), ()) if first else ()
