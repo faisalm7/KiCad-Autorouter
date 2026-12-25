@@ -156,6 +156,10 @@ def _wired_points(tree, label, role):
     starts = {_position(row) for row in labels}
     if len(starts) != len(labels):
         raise ValueError('Overlapping child labels.')
+    return starts, _wire_chain(graph, junctions, starts), graph, junctions
+
+
+def _wire_chain(graph, junctions, starts):
     seen, todo = set(), list(starts)
     while todo:
         pos = todo.pop()
@@ -165,7 +169,7 @@ def _wired_points(tree, label, role):
         if len(graph[pos]) + (pos in starts) > 2 and pos not in junctions:
             raise ValueError('Check the child wire junctions.')
         todo.extend(graph[pos] - seen)
-    return starts, seen
+    return seen
 
 
 def _drawing_instance(item, project, path):
@@ -205,7 +209,69 @@ def _drawing_instance(item, project, path):
     return matches[0]
 
 
-def _symbol_contacts(item, lib, points, project, path):
+@dataclass(frozen=True)
+class _Contact:
+    ref: str
+    pin: str
+    kind: str
+    point: tuple[int, int]
+    text: str
+    dnp: bool
+
+
+def _power_mark(item, lib, project, path):
+    """Only identify the displayed power marker at a proven zero-offset pin."""
+    props = fields._properties(item)
+    placement, _ = _drawing_instance(item, project, path)
+    pins = [p for block in sx.children(lib, 'symbol') for p in sx.children(block, 'pin')]
+    if (len(pins) != 1 or pins[0][1] != 'power_in' or _position(pins[0]) != (0, 0)
+            or sx.one(lib, 'power') != ['power'] or sx.one(item, 'lib_name')
+            or sx.one(item, 'dnp') not in (None, ['dnp','no']) or sx.one(item, 'convert')
+            or sx.one(item, 'body_style') not in (None, ['body_style','1'])
+            or placement != dict(reference=props['Reference'], unit='1')
+            or fields._single(item, 'unit') != '1' or not props['Reference'].startswith('#PWR')):
+        return None
+    pin, = sx.children(item, 'pin')
+    if (sx.one(pin, 'alternate') or sx.one(pins[0], 'number')[1] != pin[1]
+            or not int(fields._uuid(fields._single(pin, 'uuid')).replace('-', ''), 16)
+            or not re.fullmatch(r'[a-zA-Z0-9+._/-]{1,48}', props['Value'])):
+        return None
+    return _position(item), props['Value']
+
+
+def _other_ends(pairs, pins, markers, graph, junctions, points, opens):
+    """One drawn hop. No inference of continuity, function, population or label aliases."""
+    result = {}
+    by_point = defaultdict(list)
+    for pin in pins:
+        by_point[pin.point].append(pin)
+    for near, far in pairs[:16]:
+        if near.point in opens or far.point in points or far.point in opens:
+            continue
+        try:
+            reached = _wire_chain(graph, junctions, {far.point})
+        except ValueError:
+            continue
+        if points & reached or opens & reached:
+            continue
+        peers = sorted(f'{p.ref}.{p.pin} ({p.kind.replace("_"," ")}{", DNP" if p.dnp else ""})'
+                       for point in reached for p in by_point[point]
+                       if p.ref != near.ref and p.kind in check.DRIVER_TYPES)
+        labels = sorted({name for point, name in markers if point in reached})
+        if len(labels) > 1:
+            continue
+        if labels:
+            peers.insert(0, 'power symbol ' + labels[0])
+        lead = f'    Other pin {far.ref}.{far.pin} at {_location(far.point)}'
+        if peers:
+            lead += ' · ' + ', '.join(peers[:4]) + (' …' if len(peers)>4 else '')
+        else:
+            lead += ' · check the continuation in KiCad'
+        result[near] = lead
+    return result
+
+
+def _symbol_contacts(item, lib, project, path):
     """Resolve only explicit unit, pin, default style and instance identities."""
     from autorouter import schematic_hierarchy as hierarchy
     mirror = sx.one(item, 'mirror')
@@ -269,8 +335,6 @@ def _symbol_contacts(item, lib, points, project, path):
             else:
                 name = fields._atom(sx.one(pin, 'name')[1], 'pin name')
                 kind = pin[1]
-            if (x+dx, y-dy) not in points:
-                continue
             if not name.isprintable() or len(name)>64 or not re.fullmatch('[a-z_]{1,24}',kind):
                 raise ValueError('Check pin name and type.')
             suffix = '' if name in ('~', number) else ' · ' + name
@@ -278,10 +342,11 @@ def _symbol_contacts(item, lib, points, project, path):
                 suffix = ' · alternate ' + name
             caution = ' · sheet path matched, project name blank' if unnamed else ''
             text = f'{ref}.{number}{suffix} · {kind.replace("_"," ")} · {value}{caution}'
-            hits.append((text, ref, number, kind))
+            hits.append(_Contact(ref, number, kind, (x+dx, y-dy), text, sx.one(item, 'dnp') == ['dnp','yes']))
     if found != numbers:
         raise ValueError('Check symbol body style.')
-    return hits
+    pair = set(symbol['pins']) == {'1', '2'} and len(hits) == 2 and all(p.kind == 'passive' for p in hits)
+    return hits, pair
 
 
 def _child_contacts(raw, project, path, label, role, *, contacts=None):
@@ -289,7 +354,9 @@ def _child_contacts(raw, project, path, label, role, *, contacts=None):
     if (tree[:1] != ['kicad_sch'] or fields._single(tree,'version') not in ('20250114','20250610','20260306')
             or sx.children(tree, 'variant')):
         raise ValueError('Unsupported child sheet.')
-    starts, points = _wired_points(tree, label, role)
+    starts, points, graph, junctions = _wired_points(tree, label, role)
+    opens = {_position(n) for n in sx.children(tree, 'no_connect')}
+    pairs, pins, markers = [], [], []
     libs = sx.children(sx.one(tree, 'lib_symbols'), 'symbol')
     definitions = {fields._atom(row[1], 'symbol'):row for row in libs}
     if len(definitions) != len(libs):
@@ -314,17 +381,34 @@ def _child_contacts(raw, project, path, label, role, *, contacts=None):
         try:
             lib = definitions[fields._single(item,'lib_id')]
             if sx.one(lib, 'power') is not None:
+                mark = _power_mark(item, lib, project, path)
+                if mark:
+                    markers.append(mark)
                 continue
-            hits.extend(_symbol_contacts(item, lib, points, project, path))
+            local, pair = _symbol_contacts(item, lib, project, path)
+            pins.extend(local)
+            direct = [pin for pin in local if pin.point in points]
+            hits.extend(direct)
+            if pair and len(direct) == 1:
+                pairs.append((direct[0], next(p for p in local if p != direct[0])))
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
             ref = fields._properties(item)['Reference']
             held.append(ref if re.fullmatch(r'[A-Za-z#][A-Za-z0-9_#]{0,63}', ref) else '?')
     where = ', '.join(_location(p) for p in sorted(starts))
     rows = [f'  Child label at {where}']
-    for text, ref, number, kind in sorted(hits):
-        rows.append('  ' + text)
+    others = {} if points & opens else _other_ends(pairs, pins, markers, graph, junctions, points, opens)
+    for pin in sorted(hits, key=lambda p:p.text):
+        rows.append('  ' + pin.text + (' · Do not populate' if pin.dnp else ''))
+        if pin in others:
+            rows.append(others[pin])
         if contacts is not None:
-            contacts.append((ref, number, kind))
+            contacts.append((pin.ref, pin.pin, pin.kind if pin.point not in opens else 'no_connect'))
+    if any(pin.dnp for pin in hits):
+        rows.append('  Check population before treating a marked part as present.')
+    if others:
+        rows.append('  Other pins are shown separately. No continuity or assembly assumed.')
+    if len(pairs) > 16:
+        rows.append('  Other-pin details limited to the first 16 pairs.')
     if not hits:
         rows.append('  No direct pin confirmed. Check labels and branches in KiCad.')
     if held:

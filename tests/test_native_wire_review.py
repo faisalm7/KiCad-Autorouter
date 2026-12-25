@@ -124,6 +124,36 @@ class RootSignals(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     review.saved_port_map(pro, token())
 
+    def test_far_side_stays_outside_the_driver_list(self):
+        child = sx.parse(self.child(2).decode())
+        resistor = sx.one(child, 'symbol')
+        block = sx.one(sx.one(sx.one(child, 'lib_symbols'), 'symbol'), 'symbol')
+        block.append(sx.parse('(pin passive line(at -1 0 0)(name "~")(number "2"))'))
+        resistor.extend([['dnp','yes'], sx.parse(f'(pin "2"(uuid "{uid(90)}"))')])
+        peer = deepcopy(resistor)
+        sx.one(peer,'uuid')[1] = '"'+uid(91)+'"'
+        sx.one(peer,'at')[2] = '4'
+        for i, pin in enumerate(sx.children(peer,'pin')):
+            sx.one(pin,'uuid')[1] = '"'+uid(92+i)+'"'
+        child.append(sx.parse(sx.dump(peer).replace('"R2"','"R3"').replace('(dnp yes)','(dnp no)')))
+        def ask(*additional):
+            contacts = []
+            rows = review._child_contacts(sx.dump(child).encode(), 'Panel', f'/{uid(1)}/{uid(12)}',
+                                          'ENABLE','output', contacts=contacts)
+            self.assertEqual(contacts, [('R2','1','passive'), *additional])
+            return ' '.join(rows)
+        self.assertIn('R2.1 · passive · 1k · Do not populate', ask())
+        self.assertIn('Other pin R2.2 at (2, 3) mm · R3.1 (passive)', ask())
+        child.append(sx.parse('(no_connect (at 2 3))'))
+        self.assertNotIn('Other pin', ask())
+        child[-1] = sx.parse('(wire(pts(xy 2 3)(xy 2 1)))')
+        self.assertNotIn('Other pin R2', ask(('R2','2','passive'), ('R3','1','passive')))
+        child[-1] = sx.parse('(wire(pts(xy 2 3)(xy 3 3)))')
+        child.append(sx.parse('(wire(pts(xy 2 3)(xy 2 6)))'))
+        self.assertNotIn('Other pin', ask())
+        child.append(sx.parse('(junction(at 2 3))'))
+        self.assertIn('Other pin R2.2', ask())
+
     def test_saved_roles_distinguish_physical_types_from_sheet_directions(self):
         answer = review._path_roles
         direct = (9, 'U7', '4', 'output')

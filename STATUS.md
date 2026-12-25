@@ -1,5 +1,7 @@
 # Current state
 
+[Other pin](evidence/native-child-peer-001.json) now shows nearby page contacts beyond a two-terminal part. R24.2 reached open-collector U74.4 and R296.2 reached the +3V3_AON symbol. R122 is marked do not populate. Its opposite net was held in the drawing view.
+
 [Saved signal roles](evidence/native-sheet-roles-001.json) now distinguishes port arrows from physical pin declarations and shows the output pages. Checked on four saved paths. No inference of actual state.
 
 [Saved child contacts](evidence/native-sheet-census-001.json) matched all 95 stock terminals on the other 25 drawn paths in the Jetson example. Before correction 13 contacts on ten paths were missing. Two pages still report skipped symbols. Analysis only.

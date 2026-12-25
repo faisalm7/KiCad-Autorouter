@@ -1,0 +1,55 @@
+{
+  "checks": {
+    "C236.1": {
+      "dnp": false,
+      "near": "C236.2",
+      "observation": "power symbol GND",
+      "signal": "~{VDDIN_PWR_BAD}",
+      "stock_net": "GND"
+    },
+    "C404.1": {
+      "dnp": false,
+      "near": "C404.2",
+      "observation": "power symbol GND",
+      "signal": "VIN_PWR_ON",
+      "stock_net": "GND"
+    },
+    "R122.2": {
+      "dnp": true,
+      "near": "R122.1",
+      "observation": "check the continuation in KiCad",
+      "signal": "USBC1_FLIP",
+      "stock_net": "/I2C_{SYS}.SCL"
+    },
+    "R19.2": {
+      "dnp": false,
+      "near": "R19.1",
+      "observation": "power symbol +5V_SOM",
+      "signal": "~{VDDIN_PWR_BAD}",
+      "stock_net": "+5V_SOM"
+    },
+    "R24.2": {
+      "dnp": false,
+      "near": "R24.1",
+      "observation": "U74.4 (open collector)",
+      "signal": "VIN_PWR_ON",
+      "stock_net": "Net-(U74-2Y)"
+    },
+    "R296.2": {
+      "dnp": false,
+      "near": "R296.1",
+      "observation": "power symbol +3V3_AON",
+      "signal": "VIN_PWR_ON",
+      "stock_net": "+3V3_AON"
+    }
+  },
+  "limit": "R122.2 remains unresolved in the partial drawing even though the full export identifies the net. This does not prove physical population, continuity, voltage or electrical behavior. Desktop check pending.",
+  "method": "Exposed Jetson design. Three new questions about opposite contacts. Bundled Python and native chooser worker with controlled startup. Compared every surfaced connection and DNP against existing 10.0.8 stock netlist, unchanged 16 inputs. No model calls or operator trial.",
+  "scope": "2f09b16e011558066fc7bcd76cad503db88a1ba7b96046e4f8d23c0e3f3cd88a",
+  "seconds": {
+    "USBC1_FLIP": 0.17555887500202516,
+    "VIN_PWR_ON": 0.3397989160002908,
+    "~{VDDIN_PWR_BAD}": 0.3442854169989005
+  },
+  "source_netlist": "9a87a1ca5d4b0ed2ac2f0d63032d2aa7a3171c4a918e185ca0be5c32c323b6bb"
+}
