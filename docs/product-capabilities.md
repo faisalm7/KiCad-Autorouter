@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Recheck the written filter limits · worker verified
+
+Use **Check sheet** after changing a value. On the five-part divider the reader matches both terminals of each passive to the actual exported connector nets and compares the effective tolerances with the written operating notes. Reference numbers can change. [Two edits](../evidence/native-operating-review-001.json) passed ERC but missed independent limits. If one component can bring the circuit back into range, details suggest a value. Verify the real component and recheck after a manual edit. Additional components, nonstandard notes, conflicting pin information and unverified values cannot establish compliance. Editing the brief changes the comparison, without approving the new limits or the design.
+
 ## Design a filtered input · compiled, staged workflow
 
 The new launcher action **Design a filtered input…** takes a maximum source voltage (up to 12 V), resistive source and load ranges, acceptable DC gain and pole ranges, current ceiling and effective component tolerances. **Practice values** is an explicit example. Supply actual operating limits for real work. Use a decimal point. The local search checks 8,125 E24/E12 combinations, then KiCad reads the proposed sheet before the folder decision. **Edit requirements** returns to the form. **Create project** saves a new subfolder and requests the normal schematic working copy.

@@ -625,6 +625,13 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
         if item[0] == 'symbol':
             props = indicator.fields._properties(item)
             values[props['Reference']] = props.get('Value')
+    brief_note = ''
+    if (section_notes is not None and not ambiguous and not any(counts.values())
+            and not differs and (board_bytes is None or index)):
+        from . import filtered_sheet
+        brief_note, detail = filtered_sheet.check_operating_notes(items, parts, physical, libraries)
+        if detail:
+            section_notes.append(detail)
     if (section_notes is not None and focus and not ambiguous and not any(counts.values())
             and not differs and (board_bytes is None or index)):
         section_notes.append(component_review.filter_insight(focus, parts, physical, libraries, values))
@@ -647,7 +654,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
     except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
         return '', unsupported, board, answer
     if not inventory:
-        return '', paths, board, answer
+        return brief_note, paths, board, answer
     names = sorted({p['value'] for p in targets})
     summary = 'KiCad found no declared power output for ' + ', '.join(names) + '.'
     if differs:

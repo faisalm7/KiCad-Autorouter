@@ -75,6 +75,121 @@ def footprints(support, choice):
     return parts
 
 
+def operating_notes(brief):
+    b = brief
+    def scaled(value, digits):
+        return format(Decimal(value).scaleb(-digits).normalize(), 'f')
+
+    return (
+        (39, 'Input divider and low-pass filter  /  design proposal'),
+        (45, f'Source 0–{scaled(b.source_max_mv, 3)} V DC through {b.series_min_ohm}–{b.series_max_ohm} Ω'
+             f'    |    Load {scaled(b.load_min_ohm, 3)}–{scaled(b.load_max_ohm, 3)} kΩ to RETURN'),
+        (96, f'Required gain {scaled(b.gain_min_permille, 3)}–{scaled(b.gain_max_permille, 3)}'
+             f'    |    Pole {b.pole_min_hz}–{b.pole_max_hz} Hz    |    DC draw up to {b.draw_max_ua} µA'),
+        (101, f'Operating tolerances: resistors ±{scaled(b.resistor_ppm, 4)}%, effective capacitance ±{scaled(b.capacitor_ppm, 4)}%'),
+        (106, 'Verify ratings, source drive and load behavior before use. No manufacturer parts selected.'),
+    )
+
+
+def _operating_brief(notes):
+    """Read only the explicit on-sheet limits. Text has no authority to request edits."""
+    from fractions import Fraction
+    # Re-render to check the complete grammar, including units, direction and any extra notes.
+    numbers = []
+    for prefix in ('Source ', 'Required gain ', 'Operating tolerances:'):
+        line, = (s for s in notes if s.startswith(prefix))
+        if len(line) > 200:
+            raise ValueError('Unexpected note length.')
+        numbers.extend(Fraction(n) for n in re.findall(r'[0-9]+(?:\.[0-9]+)?', line))
+    if len(numbers) != 13 or numbers[0] != 0:
+        raise ValueError('Incomplete operating notes.')
+    scale = (1000, 1, 1, 1000, 1000, 1000, 1000, 1, 1, 1, 10000, 10000)
+    brief = filtered_divider.Brief(*(int(n*s) for n, s in zip(numbers[1:], scale)))
+    if sorted(notes) != sorted(note for _, note in operating_notes(brief)):
+        raise ValueError('Operating notes have changed format or conflict.')
+    return brief
+
+
+def _measured(brief, parts, physical, libraries, items):
+    """Match roles by both verified terminals, independent of reference and symbol position."""
+    from . import component_review as reader
+    ports, devices = {}, []
+    if len(parts) != 5 or len([row for row in items.values() if row[0] == 'symbol']) != len(parts):
+        raise ValueError('Unexpected component count.')
+    for ref, part in parts.items():
+        symbol = physical[ref]
+        placed = items[symbol['units'][1]['uuid']]
+        key = symbol['lib_id']
+        props = indicator.fields._properties(placed)
+        header = key == 'Connector_Generic:Conn_01x02'
+        if (symbol['alias'] or set(part['pads']) != {'1', '2'} or props.get('Value') != part['value']
+                or not re.fullmatch(r'[A-Za-z]+[0-9]{1,8}', ref) or props['Reference'] != ref
+                or sx.one(placed, 'dnp') != ['dnp', 'no'] or sx.one(placed, 'in_bom') != ['in_bom','yes']
+                or sx.one(placed, 'on_board') != ['on_board', 'yes']):
+            raise ValueError('Check component population and pin assignments.')
+        pins = tuple(reader._endpoint(part, libraries[symbol['key']], n, 'Pin_'+n if header else '', 'passive')
+                     for n in ('1', '2'))
+        if header:
+            ports[part['value']] = pins
+            continue
+        if key not in ('Device:R', 'Device:C'):
+            raise ValueError('Unexpected circuit element.')
+        ppm = brief.resistor_ppm if key == 'Device:R' else brief.capacitor_ppm
+        tolerance = f'+/-{ppm} ppm'
+        if (props.get('Effective tolerance') != tolerance
+                or part['fields'].get('Effective tolerance') != tolerance):
+            raise ValueError('Check the effective tolerance.')
+        value = reader._ohms(part['value']) if key == 'Device:R' else reader.picofarads(part['value']) / 1000
+        if value is None or value.denominator != 1 or value <= 0:
+            raise ValueError('Check the value and units.')
+        devices.append((key, frozenset(pins), ref, int(value)))
+    source, common = ports['Input']
+    output, other = ports['Output']
+    if common != other or common != '/RETURN' or len({source, common, output}) != 3:
+        raise ValueError('Check the connector assignments.')
+    matched = []
+    for kind, first, last in [('Device:R',source,output), ('Device:R',output,common), ('Device:C',output,common)]:
+        row, = ((ref, value) for key, ends, ref, value in devices if key == kind and ends == {first, last})
+        matched.append(row)
+    return tuple(zip(*matched))
+
+
+def check_operating_notes(items, parts, physical, libraries):
+    """An optional local explanation. Never treat clean ERC as compliance with the brief."""
+    notes = [sx.unquote(obj[1]) for obj in items.values() if obj[0] == 'text']
+    if 'Input divider and low-pass filter  /  design proposal' not in notes:
+        return '', ''
+    try:
+        brief = _operating_brief(notes)
+    except (ValueError, ArithmeticError):
+        return 'Filter limits unchecked. Review the source, load and tolerance notes.', ''
+    try:
+        refs, vals = _measured(brief, parts, physical, libraries, items)
+        gain, pole, draw, missed = filtered_divider.assess(brief, *vals)
+    except (ValueError, TypeError, IndexError, KeyError, AttributeError, ArithmeticError):
+        return 'Filter limits unchecked. Review the wiring, values, population and effective tolerances.', ''
+    from .filtered_divider import bound
+    headline = ('Outside the sheet limits · ' + ', '.join(missed) + '. See details.' if missed else
+                'The divider meets the written DC and pole limits under the stated assumptions.')
+    details = [
+        f'From the open sheet · {refs[0]} {vals[0]} Ω in series, {refs[1]} {vals[1]} Ω and {refs[2]} {vals[2]} nF to return.',
+        *(note for _, note in operating_notes(brief)[1:4]),
+        f'DC gain {bound(gain[0]*100, False)}–{bound(gain[1]*100)}% · '
+        f'pole {bound(pole[0], False)}–{bound(pole[1])} Hz · draw up to {bound(draw)} µA.',
+    ]
+    if missed:
+        option = filtered_divider.substitution(brief, vals)
+        if option:
+            index, value = option
+            units = 'nF' if index == 2 else 'Ω'
+            details.append(f'With the same tolerances, {refs[index]} at {value} {units} would meet all three '
+                           'limits with the other values unchanged. Review the actual part and recheck after editing.')
+        else:
+            details.append('No single E24 1–10 kΩ or E12 10–100 nF substitution meets all three limits.')
+    details.append('Conditional calculation only. Confirm external wiring, drive, bias and ratings. No changes made.')
+    return headline, '\n'.join(details)
+
+
 def _body(root, project, brief, choice):
     def uid(name):
         return f'(uuid "{indicator.fresh_id(root, name)}")'
@@ -122,20 +237,7 @@ def _body(root, project, brief, choice):
             yield sx.parse(f'(junction (at {p})(diameter 0)(color 0 0 0 0){uid(p)})')
             yield sx.parse(f'(wire (pts (xy {p})(xy {x} {tap})) (stroke (width 0)(type default)) {uid(p+tap)})')
 
-    b = brief
-    def scaled(value, digits):
-        return format(Decimal(value).scaleb(-digits).normalize(), 'f')
-
-    notes = (
-        (39, 'Input divider and low-pass filter  /  design proposal'),
-        (45, f'Source 0–{scaled(b.source_max_mv, 3)} V DC through {b.series_min_ohm}–{b.series_max_ohm} Ω'
-             f'    |    Load {scaled(b.load_min_ohm, 3)}–{scaled(b.load_max_ohm, 3)} kΩ to RETURN'),
-        (96, f'Required gain {scaled(b.gain_min_permille, 3)}–{scaled(b.gain_max_permille, 3)}'
-             f'    |    Pole {b.pole_min_hz}–{b.pole_max_hz} Hz    |    DC draw up to {b.draw_max_ua} µA'),
-        (101, f'Operating tolerances: resistors ±{scaled(b.resistor_ppm, 4)}%, effective capacitance ±{scaled(b.capacitor_ppm, 4)}%'),
-        (106, 'Verify ratings, source drive and load behavior before use. No manufacturer parts selected.'),
-    )
-    for y, note in notes:
+    for y, note in operating_notes(brief):
         yield sx.parse(f'(text "{note}" (exclude_from_sim no) (at 105 {y} 0) {font} {uid(str(y))})')
 
 

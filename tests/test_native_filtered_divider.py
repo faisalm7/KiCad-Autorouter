@@ -22,6 +22,18 @@ def corners(r1, r2, c):
 
 
 class FilterSelection(unittest.TestCase):
+    def test_selective_repair_and_no_single_part_fix(self):
+        b = design.Brief(3300,25,75,200000,500000,450,500,800,1200,450,10000,100000)
+        self.assertEqual(design.assess(b,6200,5600,100)[-1], ['pole frequency'])
+        self.assertEqual(design.substitution(b,(6200,5600,100)), (2,56))
+        self.assertEqual(design.assess(b,6200,5600,56)[-1], [])
+        strict = replace(b,draw_max_ua=200)
+        self.assertEqual(design.assess(strict,6200,5600,56)[-1], ['DC draw'])
+        self.assertIsNone(design.substitution(strict,(6200,5600,56)))
+        self.assertIn('DC gain',design.assess(b,4700,5600,56)[-1])
+        with self.assertRaises(ValueError):
+            design.assess(b,6200,5600,0)
+
     def test_independent_exhaustive_admittance(self):
         expected = []
         for a, b, c in itertools.product(RS, RS, CS):
@@ -83,6 +95,54 @@ class FilterSheet(unittest.TestCase):
         files, cls.choice, _ = sheet.propose(cls.doc, cls.template, cls.support, BRIEF, RS, CS)
         cls.files = files
         cls.raw = files[cls.doc.name]
+
+    def test_inspected_topology_and_notes_use_actual_tolerances_and_values(self):
+        from autorouter import sexpr as sx
+        sheet = self.sheet
+        tree = sx.parse(self.raw.decode())
+        items, libraries, _ = sheet.indicator.members(tree, inspect_junctions=True)
+        physical, parts = {}, {}
+        # Vary references and passive pin order to avoid using labels as an electrical proof.
+        for uid, obj in items.items():
+            if obj[0] != 'symbol':
+                continue
+            props = sheet.indicator.fields._properties(obj)
+            ref = props['Reference']
+            name = ref[0]+str(int(ref[1:])+12)
+            sx.children(obj, 'property')[0][2] = '"'+name+'"'
+            key = sx.unquote(sx.one(obj, 'lib_id')[1])
+            physical[name] = dict(key=key, lib_id=key, alias=False, units={1:dict(uuid=uid)})
+            pads = {}
+            for net, pins in sheet.NETS.items():
+                for r, pin in pins:
+                    if r == ref:
+                        if r.startswith('R'):
+                            pin = str(3-int(pin))
+                        function = 'Pin_'+pin+'_'+pin if r.startswith('J') else ''
+                        pads[pin] = dict(net=net, type='passive', function=function)
+            parts[name] = dict(pads=pads, value=props['Value'], fields=props)
+        def inspect():
+            return sheet.check_operating_notes(items, parts, physical, libraries)
+        self.assertIn('meets the written', inspect()[0])
+        self.assertIn('C13', inspect()[1])
+        parts['C13']['pads']['2']['net'] = '/INPUT'
+        self.assertIn('unchecked', inspect()[0])
+        parts['C13']['pads']['2']['net'] = '/RETURN'
+        parts['C13']['fields']['Effective tolerance'] = '+/-90000 ppm'
+        self.assertIn('unchecked', inspect()[0])
+        parts['C13']['fields']['Effective tolerance'] = '+/-50000 ppm'
+        parts['C13']['value'] = '100n'
+        self.assertIn('unchecked', inspect()[0])  # Export and drawing disagree.
+        placed = items[physical['C13']['units'][1]['uuid']]
+        sx.children(placed, 'property')[1][2] = '"100n"'
+        self.assertIn('pole frequency', inspect()[0])
+        self.assertIn('C13 at', inspect()[1])
+        sx.one(placed, 'dnp')[1] = 'yes'
+        self.assertIn('unchecked', inspect()[0])
+        sx.one(placed, 'dnp')[1] = 'no'
+        note = next(x for x in items.values() if x[0] == 'text' and 'Required gain' in x[1])
+        note[1] = note[1].replace('Hz', 'kHz')
+        self.assertIn('unchecked', inspect()[0])
 
     def test_field_orientation_compensates_for_symbol_turn_and_notes_use_operating_units(self):
         from autorouter import sexpr as sx

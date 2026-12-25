@@ -53,12 +53,6 @@ def parse(request):
     return Path(name+'.kicad_sch'), divider.Brief(*values)
 
 
-def _bound(x, upper=True):
-    # Round outwards, never disguise a limiting corner.
-    units = -((-x*1000)//1) if upper else (x*1000)//1
-    return format(Decimal(units).scaleb(-3).normalize(), 'f')
-
-
 def summary(choice, count, erc, brief):
     if any(s['violations'] for s in erc['sheets']):
         raise ValueError('KiCad reported a finding on this new sheet. Creation stopped. ' +
@@ -70,9 +64,9 @@ def summary(choice, count, erc, brief):
             f'Resistors ±{brief.resistor_ppm/10000:g}% · effective capacitance ±{brief.capacitor_ppm/10000:g}%\n\n'
             f'R1  {choice.r1_ohm} Ω series     R2  {choice.r2_ohm} Ω to return     C1  {choice.c_nf} nF across R2\n'
             f'{count} combinations fit. This choice balances gain and pole margins.\n\n'
-            f'DC gain  {_bound(g[0]*100, False)}–{_bound(g[1]*100)}%     '
-            f'Pole  {_bound(p[0], False)}–{_bound(p[1])} Hz\n'
-            f'Output up to {_bound(choice.output_mv/1000)} V     DC draw up to {_bound(choice.draw_ua)} µA\n\n'
+            f'DC gain  {divider.bound(g[0]*100, False)}–{divider.bound(g[1]*100)}%     '
+            f'Pole  {divider.bound(p[0], False)}–{divider.bound(p[1])} Hz\n'
+            f'Output up to {divider.bound(choice.output_mv/1000)} V     DC draw up to {divider.bound(choice.draw_ua)} µA\n\n'
             'KiCad checked 5 symbols, 10 pins and 3 nets. No ERC findings. '
             f'Disabled checks: {skipped}.\n\n'
             '0603 passives and two 2.54 mm headers. Check effective tolerances, ratings and load behavior '

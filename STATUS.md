@@ -1,5 +1,7 @@
 # Current state
 
+**Catching electrical drift.** [The controlled checks](evidence/native-operating-review-001.json) caught a 100 nF substitution below the pole target and an independently tightened current limit despite zero active ERC findings. Restoring 56 nF reproduced the previously checked bytes. No preferred single-part change met the tighter limit. No automatic edits.
+
 **From requirements to an editable sheet.** [A new 3.3 V task](evidence/native-filter-start-001.json) passed two KiCad netlists and 32 independent circuit corners. The launcher's controlled exchange reached a ready PCB handoff. Both modules and the launcher compiled. Installation still awaits safe close of the earlier session. The stock save gate now accepts the exact 6 mil new-sheet width and refuses changed routing settings.
 
 **Project libraries in Net details.** [The unchanged mixer](evidence/native-mixer-reader-001.json) passed the corrected local worker. Both editor modules compiled. Installation waits for the earlier open editor to close safely.

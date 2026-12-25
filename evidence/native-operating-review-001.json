@@ -1,0 +1,26 @@
+{
+  "changed_capacitor": {
+    "range_hz": [
+      487.02392346473613,
+      614.7515660223862
+    ],
+    "restored_exact_checked_bytes": true,
+    "seconds": 2.0112703329978103,
+    "substitution_nf": 56,
+    "too_low": true
+  },
+  "changed_draw": {
+    "limit_ua": 200,
+    "met": 0,
+    "one_part_alternatives": 60,
+    "seconds": 1.629994541999622
+  },
+  "corner_count": 32,
+  "erc_active": 0,
+  "erc_disabled": 4,
+  "parent": {
+    "FilterPractice.kicad_pro": "24ce0ffcaf5b2e6416877949c58f433cd593799596590a990aa072d44ea0089e",
+    "FilterPractice.kicad_sch": "8439c843face7558be099ca7b2bdd9ef810c7ea47acc2a8bf250b3a556f35759"
+  },
+  "scope": "Controlled open-sheet captures. KiCad 10.0.8 netlist and ERC under application Python. Advice only. No model, installed UI or physical test."
+}

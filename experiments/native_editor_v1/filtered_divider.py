@@ -5,6 +5,7 @@ the common return. Bounds cover independent closed operating intervals.
 No part ratings, transient response or ADC behavior are inferred.
 """
 from dataclasses import dataclass
+from decimal import Decimal
 from fractions import Fraction as F
 from itertools import product
 
@@ -15,6 +16,12 @@ E24_1K_10K = tuple(100*n for n in (10, 11, 12, 13, 15, 16, 18, 20, 22, 24,
                                      27, 30, 33, 36, 39, 43, 47, 51, 56, 62,
                                      68, 75, 82, 91, 100))
 E12_10N_100N = (10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82, 100)
+
+
+def bound(x, upper=True):
+    # Round outwards, never disguise a limiting corner.
+    units = -((-x*1000)//1) if upper else (x*1000)//1
+    return format(Decimal(units).scaleb(-3).normalize(), 'f')
 
 
 def _integer(n, low=1, high=10**12):
@@ -79,6 +86,55 @@ def _menu(values, units):
     return sorted(values)
 
 
+def _dc(b, r1, r2):
+    r1_min, r1_max = _range(r1, b.resistor_ppm)
+    r2_min, r2_max = _range(r2, b.resistor_ppm)
+    a_min, a_max = r1_min + b.series_min_ohm, r1_max + b.series_max_ohm
+    b_min = 1 / (1/r2_min + F(1, b.load_min_ohm))
+    b_max = 1 / (1/r2_max + F(1, b.load_max_ohm))
+    gain = b_min / (a_max+b_min), b_max / (a_min+b_max)
+    draw = b.source_max_mv * 1000 / (a_min+b_min)
+    return (a_min, a_max, b_min, b_max), gain, draw
+
+
+def _pole(b, legs, c):
+    a_min, a_max, b_min, b_max = legs
+    c_min, c_max = _range(c, b.capacitor_ppm)
+    pole = ((1/a_max + 1/b_max) * 10**9 / (2*PI_HIGH*c_max),
+            (1/a_min + 1/b_min) * 10**9 / (2*PI_LOW*c_min))
+    return pole
+
+
+def assess(brief, r1, r2, c):
+    """Check a measured choice, including one that the design search would reject."""
+    if not isinstance(brief, Brief) or not all(_integer(x) for x in (r1, r2, c)):
+        raise ValueError('Use positive whole ohms and nF for the circuit check.')
+    legs, gain, draw = _dc(brief, r1, r2)
+    pole = _pole(brief, legs, c)
+    missed = []
+    if gain[0]*1000 < brief.gain_min_permille or gain[1]*1000 > brief.gain_max_permille:
+        missed.append('DC gain')
+    if pole[0] < brief.pole_min_hz or pole[1] > brief.pole_max_hz:
+        missed.append('pole frequency')
+    if draw > brief.draw_max_ua:
+        missed.append('DC draw')
+    return gain, pole, draw, missed
+
+
+def substitution(brief, current):
+    """Prefer the smallest fractional one-part change within the same preferred series."""
+    options = []
+    for index, series in enumerate((E24_1K_10K, E24_1K_10K, E12_10N_100N)):
+        for value in series:
+            if value == current[index]:
+                continue
+            changed = list(current)
+            changed[index] = value
+            if not assess(brief, *changed)[-1]:
+                options.append((abs(F(value, current[index])-1), index, value))
+    return min(options)[1:] if options else None
+
+
 def select(brief, resistors_ohm, capacitors_nf):
     """Return the minimax choice and number of feasible triples. Never relax a brief."""
     if not isinstance(brief, Brief):
@@ -92,20 +148,12 @@ def select(brief, resistors_ohm, capacitors_nf):
     best = best_key = None
     count = 0
     for r1, r2 in product(resistors, repeat=2):
-        r1_min, r1_max = _range(r1, b.resistor_ppm)
-        r2_min, r2_max = _range(r2, b.resistor_ppm)
-        a_min, a_max = r1_min + b.series_min_ohm, r1_max + b.series_max_ohm
-        b_min = 1 / (1/r2_min + F(1, b.load_min_ohm))
-        b_max = 1 / (1/r2_max + F(1, b.load_max_ohm))
-        gain = b_min / (a_max+b_min), b_max / (a_min+b_max)
-        draw = b.source_max_mv * 1000 / (a_min+b_min)
+        legs, gain, draw = _dc(b, r1, r2)
         if gain[0] < gain_limits[0] or gain[1] > gain_limits[1] or draw > b.draw_max_ua:
             continue
         deviation = _deviation(gain, *gain_limits)
         for c in capacitors:
-            c_min, c_max = _range(c, b.capacitor_ppm)
-            pole = ((1/a_max + 1/b_max) * 10**9 / (2*PI_HIGH*c_max),
-                    (1/a_min + 1/b_min) * 10**9 / (2*PI_LOW*c_min))
+            pole = _pole(b, legs, c)
             if pole[0] < b.pole_min_hz or pole[1] > b.pole_max_hz:
                 continue
             count += 1
@@ -114,7 +162,7 @@ def select(brief, resistors_ohm, capacitors_nf):
             if best_key is None or key < best_key:
                 out = gain[1] * b.source_max_mv
                 best = Choice(r1, r2, c, gain, pole, draw, out,
-                              b.source_max_mv**2 / r1_min, out**2 / r2_min, worst)
+                              b.source_max_mv**2 / _range(r1, b.resistor_ppm)[0], out**2 / _range(r2, b.resistor_ppm)[0], worst)
                 best_key = key
     if best is None:
         raise ValueError('No listed combination meets all limits. Review the part list and requirements.')
