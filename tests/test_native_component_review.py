@@ -75,8 +75,62 @@ class ComponentReview(unittest.TestCase):
             self.assertFalse(any('share 0x40' in row['note'] for row in check()))
             pins['IC8'][pin] = p[pin]
 
+    def test_two_sense_resistors_do_not_add_to_the_shunt_or_hide_range_warning(self):
+        _, pins, parts, props, index = self.sense()
+        parts['IC6'] = ('Sensor_Energy:INA226', 'INA226AIDGSR', 'id')
+        parts['R5'] = ('Device:R', '20mR 1% 1W', 'id')
+        props['R5'] = {'LCSC':'C105360', 'MPN':'FMF25FPJR020-LH'}
+        roles = {}
+        for p, role in [('8','Vbus'), ('10','Vin+'), ('9','Vin-'), ('3','~{Alert}')]:
+            pins['IC6'][p] = (pins['IC6'][p][0], role+'_'+p, 'input')
+        for i, key in enumerate(('RA', 'RB'), 1):
+            net = 'IN-' if i == 1 else 'IN+'
+            far = 'shunt'+str(i)
+            parts[key] = ('Device:R', '10R', 'part')
+            pins[key] = {'1':(net, '', 'passive'), '2':(far, '', 'passive')}
+            pins['R5'][str(i)] = (far, '', 'passive')
+            index['assembly'][key] = dict(flags=[])
+            index['two_pin'][key] = [net,far]
+            index['two_pin']['R5'][i-1] = far
+        index['nets'] = {'IN-':[['IC6','9'],['RA','1']], 'IN+':[['IC6','10'],['RB','1']]}
+        def calc(test='5'):
+            row, = review.current_sensors(index,parts,pins,props,review.shunt_current(test),roles=roles.get)
+            return row
+        self.assertFalse(calc()['estimated'])
+        roles.update({k: {n:row[1:] for n,row in p.items()} for k,p in pins.items()})
+        self.assertIn('100 mV · 500 mW',calc()['note'])
+        self.assertIn('exceeds',calc()['note'])
+        self.assertEqual(calc()['note'].count('lists 2 W'), 1)
+        self.assertIn('tolerance can cross',calc('4.06')['note'])
+        self.assertIn('-40 mV · 80 mW',calc('-2')['note'])
+        self.assertIn('-40.4 to -39.6 mV',calc('-2')['note'])
+        self.assertIn('R5.2 → R5.1',str(calc()['rows']))
+        self.assertIn('marked power',calc('8')['note'])
+        for bad in ('0001','001','20MR 1% 1W','0mR','20mR 0% 1W','20mR 1% 0W','20mR 1W or 2W'):
+            self.assertIsNone(review._shunt_mark(bad))
+        parts['RC'] = ('Device:R','0R47','id')
+        index['assembly']['RC'] = dict(flags=[])
+        index['two_pin']['RC'] = ['IN+','IN-']
+        pins['RC'] = {'1':('IN+','','passive'), '2':('IN-','','passive')}
+        roles['RC'] = {n:row[1:] for n,row in pins['RC'].items()}
+        self.assertFalse(calc()['estimated'])
+        del pins['RC']
+        index['nets']['IN-'].append(['C1','1'])
+        self.assertFalse(calc()['estimated'])
+        index['nets']['IN-'].pop()
+        pins['parallel'] = pins['R5']
+        self.assertFalse(calc()['estimated'])
+        del pins['parallel']
+        index['assembly']['RB']['fit_review'] = True
+        self.assertFalse(calc()['estimated'])
+        del index['assembly']['RB']['fit_review']
+        parts['RB'] = ('Device:R','9R','id')
+        self.assertFalse(calc()['estimated'])
+
     def test_shunt_holds_ambiguous_branches_bad_roles_and_unavailable_parts(self):
         inspect, pins, parts, props, index = self.sense()
+        row, = review.current_sensors(index, parts, pins, props, 2, roles=lambda key: {})
+        self.assertFalse(row['estimated'])
         pins['custom'] = pins['R5']
         self.assertFalse(inspect()['estimated'])
         del pins['custom']

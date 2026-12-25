@@ -190,7 +190,8 @@ def root_ports(raw, project, *, paths=None, project_bytes=0, drawing=None, expor
         # without a cross on the sheet. The drawing tracer cannot verify
         # those pins. Choose the netlist before attempting a geometric trace.
         if export_flat and (sx.children(root, 'no_connect') or len(sx.children(root, 'symbol')) > 256
-                or any(sx.unquote(lib[1]).endswith(':MCP4725') for lib in sx.children(sx.one(root,'lib_symbols', []), 'symbol'))
+                or any(sx.unquote(lib[1]).endswith(':MCP4725') or components.monitor_symbol(sx.unquote(lib[1]))
+                       for lib in sx.children(sx.one(root,'lib_symbols', []), 'symbol'))
                 or any(pin[1] == 'no_connect'
                        for lib in sx.children(sx.one(root, 'lib_symbols', []), 'symbol')
                        for unit in sx.children(lib, 'symbol') for pin in sx.children(unit, 'pin'))):
@@ -1329,6 +1330,8 @@ def _export_map(staged, report, root, raw, link=None):
     result = dict(sheets=1, ports=len(contacts), source=check.digest(raw), flat=True, groups=groups, netlist=summary)
     if converter:
         result['converter'] = converter
+    if any(components.monitor_symbol(lib) for lib, _, _ in observed.values()):
+        result['monitors'] = True
     return result
 
 
@@ -1534,8 +1537,8 @@ def _saved_feed(index, parts, pins, roles, net):
     return notes, rows, checks
 
 
-def _saved_power(index, parts, pins, trees, ref, focus=None):
-    """Cross-sheet observations of declared pin roles, without inferring actual drive."""
+def _verified_roles(index, parts, pins, trees):
+    """Compare placed, embedded and exported pin declarations once per requested part."""
     from autorouter import schematic_hierarchy as hierarchy
     instances, libraries = defaultdict(list), defaultdict(list)
     for filename, sheet in trees.items():
@@ -1582,6 +1585,12 @@ def _saved_power(index, parts, pins, trees, ref, focus=None):
             verified[key] = {}
         return verified[key]
 
+    return roles
+
+
+def _saved_power(index, parts, pins, trees, ref, focus=None):
+    """Cross-sheet observations of declared pin roles, without inferring actual drive."""
+    roles = _verified_roles(index, parts, pins, trees)
     selected = roles(ref)
     if not selected:
         raise ValueError(f'Check {ref} in KiCad. Need one populated unit with matching saved and exported pins.')
@@ -1700,7 +1709,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
     import os
     from . import signal_links as sl
     field = 'question' if part else 'amps'
-    if ((result.get('flat') and not part) or type(request) is not dict or set(request) != {'identity',field,'previous'}
+    if (type(request) is not dict or set(request) != {'identity',field,'previous'}
             or request['identity'] != result['snapshot'] or type(request['previous']) is not str):
         raise ValueError('Reopen the saved map to check the current connections.')
     if part:
@@ -1774,12 +1783,13 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                    for s in sx.children(t,'symbol')}
         props = {ref:fields._properties(symbols[item['file'],parts[ref][2]])
                  for ref,item in index['components'].items() if ref in index['two_pin'] and ref in parts}
-        return components.current_sensors(index,parts,pins,props,amps)
+        return components.current_sensors(index, parts, pins, props, amps,
+                                          roles=_verified_roles(index, parts, pins, closure[0]))
 
     current()
     if exported:
         (staged, report, erc), = exported
-        if not part or not result.get('flat') or (erc is not None) != electrical:
+        if not result.get('flat') or (erc is not None) != electrical:
             raise ValueError('Reopen the saved map to refresh the report.')
         groups = read(staged, report, lambda: erc)
     else:
@@ -1791,11 +1801,10 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
     if check.tool_identity(cli) != tools:
         raise ValueError('The KiCad checker changed. Reopen Copperpath.')
     current()
+    # A fresh answer carries no prior calculation controls or board verdict.
+    for key in ('converter', 'branch', 'pcb', 'netlist', 'flat', 'monitors'):
+        result.pop(key, None)
     if part:
-        # A question result replaces the displayed groups. Never forward
-        # calculation controls or a board verdict from the previous view.
-        for key in ('converter','branch','pcb','netlist','flat'):
-            result.pop(key,None)
         result.update(groups=groups, lookup=fingerprint, question=request['question'])
         if electrical:
             result['erc_review'] = True
@@ -1808,7 +1817,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
     result.update(groups=groups, sensing=fingerprint, estimated=count, calculated=count > 0)
 
 
-def saved_port_map(project, trace=None, *, native=None, question=None):
+def saved_port_map(project, trace=None, *, native=None, question=None, sensing=None):
     """Child files need a specific path in a fresh map. No editor or edit authority."""
     import json
     import os
@@ -1829,11 +1838,13 @@ def saved_port_map(project, trace=None, *, native=None, question=None):
         raise ValueError('Confirm the saved project name in KiCad.')
     paths, drawing, exported = {}, {}, {}
     lookup, electrical = None, False
-    if question is not None:
-        if not native or trace is not None or type(question) is not dict:
+    request = question if sensing is None else sensing
+    if request is not None:
+        if (not native or trace is not None or type(request) is not dict
+                or question is not None and sensing is not None):
             raise ValueError('Open a saved map before asking a question.')
         lookup = []
-        electrical = _saved_question(question.get('question'))[0] == 'erc'
+        electrical = question is not None and _saved_question(question.get('question'))[0] == 'erc'
 
     def export_flat(root):
         job, cli = native
@@ -1883,8 +1894,9 @@ def saved_port_map(project, trace=None, *, native=None, question=None):
         if pin != result['snapshot'] or not re.fullmatch('[0-9]{1,3}', idx):
             raise ValueError('Reopen the saved map before following a signal.')
         _detail(project, result, paths, int(idx))
-    if question is not None:
-        check_hierarchy(project, result, question, *native, part=True, board_evidence=board_evidence, exported=lookup)
+    if request is not None:
+        check_hierarchy(project, result, request, *native, part=question is not None,
+                        board_evidence=board_evidence, exported=lookup)
     if capture() != source or (board_evidence is not None and
                               (os.path.lexists(lock) or provenance.read_bytes(board, board_limit) != board_evidence)):
         raise ValueError('The saved project changed. Open the map again.')

@@ -567,7 +567,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
             @"%@ Saved INA226 and INA238 connections only. Addresses are 7-bit. Other devices may be missing. "
              "Verify the fitted parts, ratings and PCB.",
             !amps.length ? @"Choose a current to estimate drop and dissipation." :
-            [NSString stringWithFormat:@"Estimated %@ of %lu monitors at %@ A per shunt.",
+            [NSString stringWithFormat:@"Checked %@ of %lu shunts at %@ A each. Review limits below.",
                 review[@"estimated"],(unsigned long)[review[@"groups"] count],amps]] :
             flat && review[@"netlist"] ? [NSString stringWithFormat:
             @"%@\n%@ Copper, ERC and unsaved edits unchecked. Reopen to refresh.",
@@ -620,10 +620,10 @@ static BOOL IsRegularDesignFile(NSURL *url)
         }
         NSButton *back = [map addButtonWithTitle:detail ? @"Back to signals" : @"Back to project"];
         NSButton *sense = nil;
-        if (sensing || (!detail && !flat)) {
+        if (sensing || (!detail && (!flat || [review[@"monitors"] isEqual:@YES]))) {
             sense = [map addButtonWithTitle:sensing ? (amps.length ? @"Change current…" : @"Test a current…")
                                                     : @"Trace monitors…"];
-            sense.toolTip = @"Read all linked local sheets for INA226 and INA238 current monitors.";
+            sense.toolTip = @"Follow INA226 and INA238 inputs on the saved schematic. Test a current without changing the design.";
         }
         NSButton *rules = nil;
         if (lookup && !erc) {
@@ -682,7 +682,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
             }
             NSAlert *prompt = [NSAlert new];
             prompt.messageText = @"Check current sensing";
-            prompt.informativeText = @"Trace INA226 and INA238 sense pins on the closed local sheets. "
+            prompt.informativeText = @"Estimate voltage drop and heating without driving the hardware. "
                 "Enter a current per shunt, positive from IN+ to IN−. Clear it to show wiring only.";
             NSMutableDictionary *inputs = [NSMutableDictionary dictionary];
             prompt.accessoryView = [self numberForm:@[@[@"Current per shunt · A", @"amps"]] inputs:inputs];

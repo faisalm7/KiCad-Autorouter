@@ -1,5 +1,7 @@
 # Current state
 
+[Trace monitors](evidence/native-sense-limits-001.json) · one sheet, two sense resistors and shunt tolerance. Confirmed nominal and possible overrange separately. Compiled, controlled Mac states and worker verified. Installer and interactive check remain pending behind the open editor.
+
 [What powers U3?](evidence/native-supply-trace-001.json) · traced the inductor, conditional setpoint, VIN, fuse and connector pins on Smart PSU. Verified upstream warnings in worker and compact offscreen rendering. Desktop pending.
 
 [Smart PSU switch layout](evidence/native-switch-layout-001.json) · independent KiCad readback confirmed feedback copper on the opposite face below the switching pad. Review the stack and return path. No interference finding. Desktop pending.

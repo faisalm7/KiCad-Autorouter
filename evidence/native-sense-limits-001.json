@@ -1,0 +1,51 @@
+{
+  "compiled": {
+    "build": "97aff550c6469808deb5ae3e1ba39262a7580cd905c5744e79d63b1f0325b5b5",
+    "source": "1ab61f27907f3e9dad21440d9dc90a9b78c625ab775e1843ed650fdca2b6da93"
+  },
+  "controls": "Invalid current, previous identity and changed map held. Reviewed first implementation, fixed alternate shunt, padded value, failed embedded pin check and hidden small-sheet control. Corrected worker also retained three BenchPod scenarios with fit warnings. UI draft recovery, cancellation and return tested offscreen.",
+  "evidence": "Fresh stock netlists through the source entry under bundled Python, controlled start and state location. Compared both resistor orientations against separate stock XML. Independent decimal calculations. Controlled Cocoa with real answers. Desktop pending.",
+  "limitations": "No user timing, operating guarantee or model calls. Previous library warnings and disabled checks remain. The failed local test invocation named a nonexistent test_native_installed_entry module, corrected with actual example entry plus worker trial.",
+  "nominal": [
+    {
+      "A": 5,
+      "mV": 100,
+      "mW": 500,
+      "warning": "range"
+    },
+    {
+      "A": 4.06,
+      "mV": 81.2,
+      "mW": 329.672,
+      "tolerance_only_mV": [
+        80.388,
+        82.012
+      ],
+      "warning": "possible range crossing"
+    },
+    {
+      "A": -2,
+      "mV": -40,
+      "mW": 80
+    }
+  ],
+  "observed": "U3.10 via R29 to R24.1 and U3.9 via R30 to R24.2. Equal 10 \u03a9 series resistors. Separate U3.8 VBUS. R24 20 m\u03a9 1% 1 W. LCSC C105360 lists 2 W, check derating. No fitted-part assumption.",
+  "screen": "Smaller magnitude endpoint 81.9175 mV for either polarity. Excludes bias, board drop, calibration, thermal, common mode, transients and measurement error. No physical measurement.",
+  "task": "Saved Smart PSU. Inspect INA226, hypothetical shunt current 5 A, change to 4.06 A then \u22122 A. No operating requirement inferred.",
+  "worker_seconds": {
+    "checked-direct": 1.4259459160020924,
+    "checked-edge": 0.662952624996251,
+    "checked-map": 0.8214331249982934,
+    "checked-over": 0.652010457997676,
+    "checked-reverse": 0.6589084589941194,
+    "checked-wiring": 0.6615093750006054,
+    "edge": 0.6505994589970214,
+    "entry": 0.5189019999961602,
+    "expired": 0.5193312499977765,
+    "history": 0.5429076660002465,
+    "map": 0.8899271249974845,
+    "over": 0.6474753340007737,
+    "reverse": 0.7123917920034728,
+    "wiring": 0.6553407089959364
+  }
+}

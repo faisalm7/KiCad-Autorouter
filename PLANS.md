@@ -23,7 +23,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 13. Check [flat questions](evidence/native-flat-questions-001.json) from the installed keyboard. Verify retained draft and answer after cancellation, then return to the initial search.
 14. [Switch layout](evidence/native-switch-layout-001.json) checked offscreen and by independent KiCad. Verify the PH and feedback answers from the installed pane.
 15. [Saved supply trace](evidence/native-supply-trace-001.json) verified through one converter and fuse. Confirm the compact view on desktop.
-16. Current sensing beyond direct inputs. Check the sense legs and shunt identity first, expose supported single-sheet calculations and distinguish nominal drop, limits and unsupported assumptions.
+16. [Sense limits](evidence/native-sense-limits-001.json) verified with fresh exports and offscreen controls. Desktop must check recovery after bad current and reverse sign.
+17. Follow sense inputs onto the saved board. Identify actual copper and any shared high-current path using existing geometry. Withhold topology claims on ambiguous routes, layers and fills.
 
 ### Retained editor acceptance checks
 

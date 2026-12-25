@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Test current sensing · compiled and checked offscreen
+
+Choose **Map sheet signals** and **Trace monitors** on a closed INA226 or INA238 project. Review the pins before choosing **Test a current**. Enter amperes per shunt. Positive means IN+ to IN−. **Change current** revises the estimate. On an INA226 with two equal, unbranched input resistors up to 10 Ω, Copperpath can now follow them to the shunt. [Example](../evidence/native-sense-limits-001.json) compares drop with the smaller magnitude endpoint of the INA226 range. Check the sense taps, common mode, derating, fitted part and actual current separately.
+
 ## Follow a supply · worker and offscreen Mac controls
 
 In **Map sheet signals** ask “What powers U3?” or “What supplies U4 pin 1?” A verified TPS54260 stage can explain why there is no direct power output on the net. Check its enable, VIN contacts and the opposite side of a fuse. [Example](../evidence/native-supply-trace-001.json) shows a conditional setpoint. Copperpath does not establish actual operation, current direction or fuse suitability.

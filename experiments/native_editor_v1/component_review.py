@@ -170,8 +170,8 @@ _MONITOR = re.compile(r'INA(?:226|238)(?:AIDGS[RT]?)?')
 # Exact public order-code observations only (SOURCE_LEDGER.md). Never decode
 # a resistance from digits in a part number or open a URL from a project.
 _SHUNT_MOHM = {
-    'lcsc': {'C2941066':30, 'C105366':10},
-    'part': {'LR122WF300MT4E':30, 'FMF25FPJR010-LH':10},
+    'lcsc': {'C2941066':30, 'C105366':10, 'C105360':20},
+    'part': {'LR122WF300MT4E':30, 'FMF25FPJR010-LH':10, 'FMF25FPJR020-LH':20},
 }
 
 
@@ -184,9 +184,97 @@ def shunt_current(text):
 
 
 def _shunt_resistance(value):
-    milli = re.fullmatch(r'([0-9]{1,4}(?:\.[0-9]{1,6})?) ?m(?:Ω)?', value)
+    milli = re.fullmatch(r'([0-9]{1,4}(?:\.[0-9]{1,6})?) ?m(?:Ω|R)?', value)
     resistance = Fraction(milli[1])/1000 if milli else _ohms(value)
     return resistance if resistance and resistance <= 1 else None
+
+
+def _shunt_mark(value):
+    """Return ohms, fractional tolerance and watts. Never take a rating from a package."""
+    match = re.fullmatch(r'([0-9]{1,4}(?:[.][0-9]{1,6})? ?m(?:Ω|R)?|[^ ]{1,24})'
+                         r'(?: (?:±)?([0-9]{1,2}(?:[.][0-9]{1,4})?)%)?'
+                         r'(?: ([0-9]{1,3}(?:[.][0-9]{1,4})?)W)?', value)
+    if not match:
+        return None
+    token, tolerance, power = match.groups()
+    if re.fullmatch(r'0[0-9]+', token):
+        return None
+    resistance = _shunt_resistance(token)
+    spread = Fraction(tolerance)/100 if tolerance else None
+    watts = Fraction(power) if power else None
+    if not resistance or watts == 0 or spread is not None and not 0 < spread <= Fraction(1,5):
+        return None
+    return resistance, spread, watts
+
+
+def _sense_pair(index, parts, pins, ref, plus, minus):
+    """At most one unbranched resistor per input. Never bridge a parallel path."""
+    def across(a, b):
+        return [r for r, terminals in pins.items()
+                if len(terminals) == 2 and {p[0] for p in terminals.values()} == {a, b}]
+
+    def resistor(key):
+        item = index['assembly'].get(key)
+        return (item and not item['flags'] and not item.get('fit_review')
+                and parts.get(key, ('',))[0] == 'Device:R' and key in index['two_pin'])
+
+    legs = []
+    span = across(plus, minus)
+    if not span:
+        for contact in (plus, minus):
+            peers = [(key, n) for key, n in index.get('nets',{}).get(contact,()) if key != ref]
+            if len(peers) != 1 or sum(t[0] == contact for t in pins[ref].values()) != 1:
+                return
+            key, near = peers[0]
+            if not resistor(key) or near not in ('1','2'):
+                return
+            ends = index['two_pin'][key]
+            mark = parts[key][1]
+            if not re.fullmatch(r'[0-9]{1,3}(?:[.][0-9]{1,4})? ?(?:R|Ω)', mark):
+                return
+            ohms = _ohms(mark.replace(' ', ''))
+            if not ohms or ohms > 10:
+                return
+            legs.append((key, ohms, ends[0 if near == '2' else 1]))
+        (p, a, left), (n, b, right) = legs
+        if (a != b or len({plus,minus,left,right}) != 4 or
+                any(not x.isprintable() or len(x)>80 for x in (left,right))):
+            return
+        plus, minus = left, right
+        span = across(plus, minus)
+    if len(span) != 1 or not resistor(span[0]):
+        return
+    key, = span
+    # A low resistor directly across the inputs can coexist with a
+    # second shunt behind a pair of sense resistors. Do not pick one.
+    edges = [tuple(p[0] for p in pair.values()) for part, pair in pins.items()
+             if part != key and len(pair) == 2 and parts.get(part, ('',))[0] == 'Device:R']
+    def neighbours(net):
+        return {b if a == net else a for a,b in edges if net in (a,b)}
+    left, right = neighbours(plus), neighbours(minus)
+    if left & right or any((a in left and b in right) or (b in left and a in right) for a,b in edges):
+        return
+    return key, index['two_pin'][key].index(plus)+1, legs
+
+
+def _sense_limits(amps, mark, ina226, estimates, alerts):
+    """Bounds cover only declared resistor tolerance. No inference of an ADC reading."""
+    resistance, tolerance, watts = mark
+    drop = amps * resistance * 1000
+    high = 1 + (tolerance or 0)
+    if tolerance:
+        lower, upper = sorted((drop * (1-tolerance), drop * high))
+        estimates.append(f'Resistor tolerance only · {float(lower):.8g} to {float(upper):.8g} mV')
+    if ina226:
+        # TI §5.5 and §7.1.2. Use the smaller endpoint for either polarity.
+        limit = Fraction(32767, 400)
+        if abs(drop) > limit:
+            alerts.append('Nominal drop exceeds the INA226 shunt range screen. Review current and shunt value.')
+        elif abs(drop) * high > limit:
+            alerts.append('Shunt tolerance can cross the INA226 measurement limit. Check headroom.')
+        estimates.append('INA226 · compare |drop| with 81.9175 mV (conservative for both polarities).')
+    if watts is not None and amps**2 * resistance * high >= watts:
+        alerts.append('Dissipation can reach or exceed the marked power. Check part rating and derating.')
 
 
 def _monitor_address(pins):
@@ -202,7 +290,11 @@ def _monitor_address(pins):
     return (domains[2],domains[3],0x40 + 4*hi + lo), (choices[hi],choices[lo])
 
 
-def current_sensors(index, parts, pins, properties, amps):
+def monitor_symbol(lib):
+    return bool(_MONITOR.fullmatch(lib.rsplit(':',1)[-1]))
+
+
+def current_sensors(index, parts, pins, properties, amps, *, roles=None):
     """Display per-resistor scenarios, never infer branch current or installed parts."""
     def fmt(q):
         return f'{float(q):.10g}'
@@ -222,12 +314,20 @@ def current_sensors(index, parts, pins, properties, amps):
             return dict(title=label, joined=False, rows=notes, checks=alerts, estimated=amps is not None and not issue,
                         note='\n'.join([location, *estimates, *alerts]))
 
-        if library != family:
+        ina226 = library.startswith('INA226') and family.startswith('INA226')
+        if library[:6] != family[:6]:
             alerts.append(f'{ref} symbol says {library}. Verify the fitted IC.')
-        roles = {str(i):role for i,role in enumerate(_SENSE_PINS, 1)}
-        if (sorted(roles) != index['components'][ref]['pins']
-                or set(roles) != set(pins[ref])
-                or any(pins[ref][k][1] not in (role, role+'_'+k) for k,role in roles.items())):
+        expected = {str(i):[role] for i,role in enumerate(_SENSE_PINS, 1)}
+        if roles is not None and not roles(ref):
+            return finish('Check the monitor pin declarations against the saved symbol. No estimate.')
+        if ina226 and roles is not None:
+            for pin, name in {'3':'~{Alert}', '8':'Vbus', '9':'Vin-', '10':'Vin+'}.items():
+                expected[pin].append(name)
+        if (sorted(expected) != index['components'][ref]['pins']
+                or set(expected) != set(pins[ref])
+                or any(not any(pins[ref][k][1] in (name, name+'_'+k) for name in names)
+                       for k,names in expected.items())
+                or any('no_connect' in pins[ref][k][2] for k in ('9','10'))):
             return finish('Check the ten DGS pin functions in KiCad. No estimate.')
         address = _monitor_address(pins[ref])
         if address:
@@ -243,24 +343,29 @@ def current_sensors(index, parts, pins, properties, amps):
         notes.extend([f'10 IN+ → {plus}     9 IN− → {minus}', f'8 VBUS → {bus}'])
         if plus == minus:
             return finish('Both sense inputs share one net. Check for a bypassed shunt.')
-        across = {r for r,terminals in pins.items()
-                  if len(terminals)==2 and {p[0] for p in terminals.values()}=={plus,minus}}
-        if len(across) != 1:
-            return finish('Need one direct two-pin shunt across IN+ and IN−. Review filters or parallel paths.')
-        r, = across
-        if (r not in index['two_pin'] or parts.get(r, ('',))[0]!='Device:R'
-                or not index['assembly'].get(r) or index['assembly'][r]['flags']):
-            return finish('Check shunt symbol and assembly. Need one populated Device:R across the sense pins.')
+        pair = _sense_pair(index, parts, pins, ref, plus, minus)
+        if not pair:
+            return finish('Check shunt and sense wiring. Need one populated shunt, direct or via two equal '
+                          'input resistors up to 10 Ω without branches.')
+        r, a, legs = pair
+        if roles is not None and not roles(r):
+            return finish(f'Check {r} pin mapping and assembly. No estimate.')
+        if legs:
+            if not ina226 or not roles or not all(roles(k) for k,_,_ in legs):
+                return finish('Verify INA226 pins and sense resistors in the schematic before estimating.')
+            for side, (part, ohms, net) in zip(('IN+', 'IN−'), legs):
+                notes.append(f'{side} → {part} ({fmt(ohms)} Ω) → {net}')
+            notes.append('Shunt only. Bias, series errors, filtering and PCB sense taps unchecked.')
         _,value,_ = parts[r]
-        ends = index['two_pin'][r]
-        a = ends.index(plus)+1
         notes.append(f'Positive direction   {r}.{a} → {r}.{3-a}')
-        resistance = _shunt_resistance(value)
-        if not resistance:
+        mark = _shunt_mark(value)
+        if not mark:
             return finish(f'Check {r} in KiCad. Use an explicit shunt value up to 1 Ω.')
-        label += f'   ·   {r} {fmt(resistance*1000)} mΩ'
+        resistance = mark[0]
+        label += f'   ·   {r} {value}'
         if amps is not None:
             estimates.append(f'At {fmt(amps)} A   {effect(resistance*1000)}')
+            _sense_limits(amps, mark, ina226, estimates, alerts)
         # The part number in an order field can refer to a different nominal.
         facts = {}
         for k,v in properties[r].items():
@@ -274,6 +379,10 @@ def current_sensors(index, parts, pins, properties, amps):
             if v in catalog:
                 facts[v] = catalog[v]
         for code,nominal in sorted(facts.items()):
+            if code in ('C105360','FMF25FPJR020-LH') and mark[2] and mark[2] != 2:
+                alert = f'{r} marked {fmt(mark[2])} W. LCSC C105360 lists 2 W. Verify the exact part and derating.'
+                if alert not in alerts:
+                    alerts.append(alert)
             if nominal != resistance*1000:
                 alerts.append(f'{r} field {code} suggests {nominal} mΩ. Check the BOM.')
                 if amps is not None:
@@ -290,7 +399,7 @@ def current_sensors(index, parts, pins, properties, amps):
             continue
         if (not _MONITOR.fullmatch(value) or not _MONITOR.fullmatch(symbol)
                 or ref not in index['components'] or not index['assembly'].get(ref)
-                or index['assembly'][ref]['flags']):
+                or index['assembly'][ref]['flags'] or index['assembly'][ref].get('fit_review')):
             raise ValueError('Check the monitor part number, sheet ownership and assembly flags before tracing.')
         rows.append(review(ref,value,symbol))
     if not rows:

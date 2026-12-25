@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+[TI INA226 Rev C](https://www.ti.com/lit/ds/symlink/ina226.pdf) pp. 5, 14 and 24. Use the smaller absolute endpoint of the range, 81.9175 mV, in both directions. The signed register has 2.5 µV steps. §6.4.2 covers input resistors. [PSA / LCSC listing](https://www.lcsc.com/brand/1199-1167.html) for C105360 / FMF25FPJR020-LH shows 20 mΩ ±1%, 2 W. The Smart PSU marks 1 W. Neither establishes in-circuit dissipation limits.
+
 [TI TPS54260 layout guidelines](https://www.ti.com/lit/ds/symlink/tps54260.pdf#page=41) §10.1. Review PH conductor area and proximity of the inductor and catch diode. These guidelines do not give a universal pad-spacing threshold.
 
 [Smart PSU](https://github.com/deenqtt/usbc-pd-smart-psu/tree/e84bf5858e8b63d67b22b91e788fdaebde074c61/hardware) by Deden / Antigravity Engineering, [CERN-OHL-S v2](https://github.com/deenqtt/usbc-pd-smart-psu/blob/e84bf5858e8b63d67b22b91e788fdaebde074c61/LICENSE). Git blob checks for eight local files. [TI SLVSA86D](https://www.ti.com/lit/ds/symlink/tps54260.pdf) pp. 3, 5 and 35 for pin roles, the reference limits at 25 °C junction and the feedback relationship. The schematic uses pin 11 for the thermal pad.

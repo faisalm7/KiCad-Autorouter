@@ -220,6 +220,11 @@ class RootSignals(unittest.TestCase):
                           f'(instances(project "Test"(path "/{uid(1)}"(reference "J{n}")(unit 1)))))'
                           for n,pos in enumerate(['0 1','4 1','2 0','2 4'],1)) + ')')
 
+    def test_small_monitor_sheets_choose_native_export_before_tracing(self):
+        for key in ('Sensor_Energy:INA226', 'Demo:INA238AIDGSR'):
+            raw = self.flat().replace('Test:Pin', key).encode()
+            self.assertEqual(review.root_ports(raw, 'Test', export_flat=lambda root:'export'), 'export')
+
     def test_conflicting_pin_types_require_the_placed_unit_and_exported_contact(self):
         item = self.flat()
         text = item.replace('Pin_1_1','Pin_2_1').replace('(symbol "Test:Pin"', '(symbol "Test:Pin"'
@@ -326,6 +331,9 @@ class RootSignals(unittest.TestCase):
                 board.write_bytes(b'revised')
                 with self.assertRaisesRegex(ValueError, 'Reopen'):
                     review.saved_port_map(project,native=native,question=request)
+                measure = dict(amps='2', identity=opened['snapshot'], previous='')
+                with self.assertRaisesRegex(ValueError, 'Reopen'):
+                    review.saved_port_map(project,native=native,sensing=measure)
                 board.write_bytes(b'pcb')
                 def observe(*args, **kwargs):
                     board.write_bytes(b'changed during lookup')
