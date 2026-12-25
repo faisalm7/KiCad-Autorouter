@@ -1,5 +1,7 @@
 # Current state
 
+[Adding a service header](evidence/native-service-header-001.json) on an already routed two-sided board now retains two ordinary through vias, ten tracks, a fixed back component and an unrelated title edit. The worker closed both new gaps and checked all 17 outputs. The 30.30 mm of new traces take a visible detour to existing pad centres. PCB module compiled. No live application claim.
+
 [Adjustable supply](evidence/native-adjustable-supply-001.json) traced U1 to R4 and R1 on a new KiCad demo. A local 5 V question calculated the ideal resistance and two E24 alternatives without changing the drawing. Two power errors, five library warnings and four disabled checks remain. Compiled editors await the open IMU session.
 
 [New via](evidence/native-through-hole-001.json) connected two opposite-face pads on the owned two-layer exercise. Protected the existing via and four tracks. Stock KiCad reconstruction matched exactly. Both editors compiled. The open IMU still blocks installation and the live transaction test.

@@ -234,9 +234,19 @@ inline bool PlacementObstacles( const BOARD& board, bool extend )
         if( !extend || board.GetCopperLayerCount() != 2 || board.Tracks().size() > 256 )
             return false;
         for( const auto* item : board.Tracks() )
-            if( !item || item->Type() != PCB_TRACE_T || item->GetNetCode() <= 0
-                || ( item->GetLayer() != F_Cu && item->GetLayer() != B_Cu ) )
+        {
+            if( !item || item->GetNetCode() <= 0 ) return false;
+            if( item->Type() == PCB_VIA_T )
+            {
+                const auto& via = *static_cast<const PCB_VIA*>( item );
+                if( !OrdinaryThroughVia( via ) || via.GetIsFree()
+                    || !board.GetEnabledLayers().test( F_Cu ) || !board.GetEnabledLayers().test( B_Cu )
+                    || !via.FlashLayer( F_Cu ) || !via.FlashLayer( B_Cu ) )
+                    return false;
+            }
+            else if( item->Type() != PCB_TRACE_T || ( item->GetLayer() != F_Cu && item->GetLayer() != B_Cu ) )
                 return false;
+        }
     }
     for( const auto* zone : board.Zones() )
     {
@@ -261,7 +271,7 @@ inline void CheckScope( BOARD& board, BOARD& candidate, const DELTA& delta )
         Require( PlacementObstacles( board, extend ) && PlacementObstacles( candidate, extend )
                  && board.Zones().size() == candidate.Zones().size()
                  && board.Tracks().size() == candidate.Tracks().size(),
-                 "Only additions to a linked two-layer layout can retain straight tracks. "
+                 "Only additions to a linked two-layer layout can retain straight tracks and ordinary through vias. "
                  "Keepouts must exclude tracks, pads and footprints." );
     }
 

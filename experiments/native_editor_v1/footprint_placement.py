@@ -173,7 +173,7 @@ def _fields(node, start, allowed, what):
                  f'Unsupported {what} field {str(child[0] if isinstance(child, list) and child else child)[:64]}.')
 
 
-def _pad(pad, source_angle):
+def _pad(pad, source_angle, face='F'):
     _require(len(pad) > 4 and isinstance(pad[1], str), 'A KiCad pad number is required.')
     name = sexpr.unquote(pad[1])
     _require(_identifier(name), 'Each supported pad needs a nonempty pad number.')
@@ -194,8 +194,9 @@ def _pad(pad, source_angle):
         _require(drill and len(drill) == 2 and 0 < sexpr.coordinate_units(drill[1], NM) <= min(w, h),
                  f'Pad {name} needs a centered round drill within its copper.')
     else:
-        _require('F.Cu' in sides and sides <= {'F.Cu', 'F.Mask', 'F.Paste'} and sexpr.one(pad, 'drill') is None,
-                 f'Pad {name} needs front-side surface copper.')
+        _require(face+'.Cu' in sides and sides <= {face+'.Cu', face+'.Mask', face+'.Paste'}
+                 and sexpr.one(pad, 'drill') is None,
+                 f'Pad {name} needs surface copper on its footprint side ({face}.Cu).')
     if shape == 'roundrect':
         ratio = sexpr.coordinate_units(pcb._value(pad, 'roundrect_rratio'), NM)
         _require(0 <= ratio <= NM // 2, f'Invalid rounded corner on pad {name}.')
@@ -215,9 +216,12 @@ class _Shape:
     locked: bool
 
 
-def _read_shape(fp, *, stationary=False):
+def _read_shape(fp, *, stationary=False, retained=False):
     _require(isinstance(fp, list) and 2 <= len(fp) <= 2048 and fp[0] == 'footprint'
-             and pcb._value(fp, 'layer') == 'F.Cu', 'A bounded front-side KiCad footprint is required.')
+             and (pcb._value(fp, 'layer') == 'F.Cu' or retained and pcb._value(fp, 'layer') == 'B.Cu'),
+             'A bounded front-side KiCad footprint is required. Back-side parts can only stay fixed.')
+    # KiCad stores the flip in the footprint-local geometry. Never mirror it again.
+    face = pcb._value(fp, 'layer')[0]
     source = _point(fp, 'at', angle=True) if sexpr.one(fp, 'at') is not None else None
     courts = []
     locked = _locked(fp)
@@ -242,7 +246,7 @@ def _read_shape(fp, *, stationary=False):
             _require(not kind.startswith('fp_'), 'A footprint drawing has no verifiable layer.')
             continue
         layer = pcb._value(child, 'layer')
-        if layer == 'F.CrtYd':
+        if layer == face+'.CrtYd':
             courts.append(child)
         else:
             _require(layer in PASSIVE_LAYERS, f'Unsupported footprint geometry on {layer}.')
@@ -258,7 +262,7 @@ def _read_shape(fp, *, stationary=False):
     pads = {}
     points = [box[:2], box[2:]]
     for pad in rows:
-        name, center, copper = _pad(pad, source[2] if source else 0)
+        name, center, copper = _pad(pad, source[2] if source else 0, face)
         _require(name not in pads, f'Pad {name} is repeated on one footprint.')
         pads[name] = center
         points.extend((copper[:2], copper[2:]))
@@ -773,7 +777,7 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
         _require(ref not in existing or fp == existing[ref],
                  f'The reviewed {ref} differs from its existing board footprint.')
     all_parts = {**existing, **footprints}
-    shapes = {ref: _read_shape(fp) for ref, fp in all_parts.items()}
+    shapes = {ref: _read_shape(fp, retained=ref not in footprints) for ref, fp in all_parts.items()}
     distances = _distances(mechanics['distances'], shapes)
     tracked_nets = {c.net for c in copper if c.net}
     protected, static, net_pads = {}, {}, defaultdict(list)

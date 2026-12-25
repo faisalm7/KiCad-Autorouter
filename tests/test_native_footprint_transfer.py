@@ -55,9 +55,11 @@ class FirstLayoutAreas(unittest.TestCase):
         legacy = sexpr.parse('(model "${KICAD9_3DMODEL_DIR}/part.step")')
         with self.assertRaisesRegex(ValueError,'legacy 3D'):
             check(board+[legacy],parts)
-        for extra in (['via'],['gr_arc'],['group']):
-            with self.assertRaisesRegex(ValueError,'without vias'):
+        for extra in (['gr_arc'],['group']):
+            with self.assertRaisesRegex(ValueError,'without arcs'):
                 check(board+[extra],parts)
+        with self.assertRaises(ValueError):
+            check(board+[['via']],parts)
         changed = deepcopy(parts)
         changed['R2']['pads']['1']['net']='NEW'
         with self.assertRaisesRegex(ValueError,'additional nets'):
@@ -106,6 +108,38 @@ class FirstLayoutAreas(unittest.TestCase):
             self.assertNotEqual(saved,changed)
             with self.subTest(field=before), self.assertRaises(ValueError):
                 check(sexpr.parse(changed))
+
+        via = sexpr.parse('(via(at 3 4)(size 0.8)(drill 0.4)(layers "F.Cu" "B.Cu")(locked yes)'
+                          '(net "GND")(uuid "194603b6-9251-46ca-bfa4-434a49bd55c3"))')
+        live.append(via)
+        saved = sexpr.dump(board+[via,back])
+        self.assertEqual(check(live)['R1']['2'],[13000000,15000000])
+        transfer.admissible(rows,existing,board=live,parts=parts)
+        for before, after in [('drill 0.4','drill 0.401'),('size 0.8','size 0.85'),('at 3 4','at 3 4.01'),
+                              ('194603b6','194603bd'),('locked yes','locked no'),('net "GND"','net "SIG"'),
+                              ('"F.Cu" "B.Cu"','"In1.Cu" "B.Cu"'),('via ','via (free yes) ')]:
+            with self.subTest(field=before), self.assertRaises(ValueError):
+                check(sexpr.parse(saved.replace(before,after)))
+        with self.assertRaisesRegex(ValueError,'Tracks'):
+            check(live[:-1])
+        sexpr.one(via,'net')[1]='"ORPHAN"'
+        with self.assertRaisesRegex(ValueError,'via has no matching'):
+            transfer.admissible(rows,existing,board=live,parts=parts)
+
+    def test_back_silk_order_and_coordinate_zero_only(self):
+        def part(first,second,y):
+            return sexpr.parse(f'(footprint "A" (layer "B.Cu") (pad "2" smd rect(at 3 {y})) '
+                               f'(fp_line (layer "B.SilkS")(uuid "{first}")(start {first} 2)) '
+                               f'(fp_line (layer "B.SilkS")(uuid "{second}")(start {second} 2)))')
+        saved,live = part(1,2,'-0.0'),part(2,1,'0')
+        unchanged = deepcopy(saved)
+        compare = transfer._retained_part
+        self.assertEqual(compare(saved),compare(live))
+        self.assertEqual(saved,unchanged)
+        for changed in (part(2,2,'0'),part(1,2,'0.000001'),part(2,3,'0')):
+            self.assertNotEqual(compare(saved),compare(changed))
+        sexpr.one(live[-1],'start')[2]='3'
+        self.assertNotEqual(compare(saved),compare(live))
 
     def test_original_areas_bind_authorization_and_exclude_pours_and_mixed_policies(self):
         original = b'''(kicad_pcb (zone (layer "F.Cu") (uuid "effed0e6-7f8a-4904-868e-dd328108cbc9")

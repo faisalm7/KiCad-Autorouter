@@ -554,18 +554,19 @@ def _addition_bounds(board):
         raise ValueError('The project uses legacy 3D references. Update PCB from Schematic in KiCad '
                          'to keep the existing model paths safe when adding parts.')
     if (single(board, 'version') != '20260206'
-            or any(sx.children(board,k) for k in ('net','arc','via','group','generated',
+            or any(sx.children(board,k) for k in ('net','arc','group','generated',
                                                    'gr_arc','gr_poly','gr_circle','gr_curve'))):
-        raise ValueError('Adding parts needs a straight-edged KiCad 10 board without vias, arcs or groups. '
+        raise ValueError('Adding parts needs a straight-edged KiCad 10 board without arcs or groups. '
                          'Keep existing copper. Use Update PCB from Schematic for this design.')
     tracks = sx.children(board,'segment')
-    if tracks:
+    vias = sx.children(board,'via')
+    if tracks or vias:
         layers = multi._verified_stack(board, {'20260206'})
-        if layers != {'F.Cu', 'B.Cu'} or len(tracks) > place.MAX_COPPER:
-            raise ValueError('Adding parts around tracks supports two copper layers and up to 256 straight tracks.')
-        multi._check_retained_items(board, layers, tracks, [])
-        for track in tracks:
-            place._copper(track, {})
+        if layers != {'F.Cu', 'B.Cu'} or len(tracks) + len(vias) > place.MAX_COPPER:
+            raise ValueError('Adding parts supports two copper layers and up to 256 straight tracks and through vias combined.')
+        multi._check_retained_items(board, layers, tracks, vias)
+        for item in tracks + vias:
+            place._copper(item, {})
     edges = sx.children(board, 'gr_line') + sx.children(board, 'gr_rect')
     return list(place._bounds(multi._straight_outline(edges, 0).outer))
 
@@ -600,9 +601,10 @@ def admissible(rows, existing, *, board=None, parts=None):
                              'Resolve any missing symbol links in KiCad first.\n'+summary(rows))
         _addition_bounds(board)
         original = {pin['net'] for ref in existing for pin in parts[ref]['pads'].values()}
-        for track in sx.children(board, 'segment'):
-            if single(track, 'net') not in original:
-                raise ValueError('A track has no matching net on the linked pads. Check the PCB nets in KiCad '
+        for item in sx.children(board, 'segment') + sx.children(board, 'via'):
+            if single(item, 'net') not in original:
+                label = 'track' if item[0] == 'segment' else 'via'
+                raise ValueError(f'A {label} has no matching net on the linked pads. Check the PCB nets in KiCad '
                                  'before adding parts. All existing copper stays in place.')
         added = {pin['net'] for ref in rows['additions'] for pin in parts[ref]['pads'].values()}
         if not added or not all(added) or not added <= original:
@@ -651,6 +653,27 @@ def _board_by_ref(board):
     return objects, {fields._properties(fp)['Reference']:fp for fp in objects}
 
 
+def _retained_part(fp):
+    """Compare complete records without changing the captured or registered PCB."""
+    if single(fp, 'layer') != 'B.Cu':
+        return fp
+    # KiCad 10 writes flipped zero coordinates as 0 and reorders silk lines.
+    # Only compare these equivalent representations on a fixed back part.
+    copy = sx.clone(fp)
+    lines = []
+    for row in copy[2:]:
+        if isinstance(row, list) and row[0] in ('property','pad','fp_text'):
+            at = sx.one(row, 'at')
+            if at:
+                for i in range(1,min(3,len(at))):
+                    if at[i] == '-0.0':
+                        at[i] = '0'
+        if isinstance(row, list) and row[0] == 'fp_line' and single(row, 'layer') == 'B.SilkS':
+            lines.append(sx.dump(row))
+            row[:] = ['fp_line']
+    return copy, Counter(lines)
+
+
 def _existing_positions(saved, board, existing):
     """Keep both the registered board and its live footprint anchors in scope."""
     from . import pcb_route_worker as route
@@ -665,15 +688,16 @@ def _existing_positions(saved, board, existing):
         # KiCad sorts drawings when saving. Preserve multiplicity and every
         # field (including identity) independently of that storage order.
         return Counter(sx.dump(row) for row in tree[1:] if row[0] in ('gr_line', 'gr_rect'))
-    if len(old) != len(objects) or old != existing or edges(original) != edges(board):
+    if (len(old) != len(objects) or old.keys() != existing.keys() or edges(original) != edges(board)
+            or any(_retained_part(old[k]) != _retained_part(existing[k]) for k in old)):
         raise ValueError('The existing parts, pads or edges differ from the saved board. '
                          'Review those changes and reopen a saved copy first.')
     def tracks(tree):
-        return Counter(map(sx.dump, sx.children(tree,'segment')))
+        return Counter(map(sx.dump, sx.children(tree,'segment') + sx.children(tree,'via')))
     if (tracks(original) != tracks(board) or sx.one(original,'layers') != sx.one(board,'layers')
             or sx.one(sx.one(original,'setup',[]),'stackup') != sx.one(sx.one(board,'setup',[]),'stackup')):
-        raise ValueError('Tracks or layer settings have changed. Review and save those changes before adding parts.')
-    return {ref:{sx.unquote(p[1]):list(route._pad_position(fp,p)) for p in sx.children(fp,'pad')}
+        raise ValueError('Tracks, through vias or layer settings have changed. Review and save those changes before adding parts.')
+    return {ref:{sx.unquote(p[1]):list(route._pad_position(fp,p,both_faces=True)) for p in sx.children(fp,'pad')}
             for ref,fp in existing.items()}
 
 
@@ -915,8 +939,8 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     if rows['additions']:
         if not isinstance(mechanics,dict):
             raise ValueError('Set the board outline, fixed interfaces and movement region before placing footprints.')
-        if ((not existing and sx.children(board,'segment'))
-                or any(sx.children(board,key) for key in ('arc','via','group','generated','gr_arc','gr_poly','gr_circle','gr_curve'))):
+        if ((not existing and (sx.children(board,'segment') or sx.children(board,'via')))
+                or any(sx.children(board,key) for key in ('arc','group','generated','gr_arc','gr_poly','gr_circle','gr_curve'))):
             raise ValueError('This first layout supports an empty board or a straight-edged perimeter with cutouts. '
                              'Existing copper, curves and groups need separate placement review.')
         area_count = _first_layout_areas(saved, board)
@@ -950,7 +974,7 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
             point=sx.one(fp,'at')
             if [sx.coordinate_units(p,1_000_000) for p in point[1:3]]!=pose['at_nm'] or (float(point[3]) if len(point)==4 else 0)%360!=pose['rotation_deg']%360:
                 raise ValueError(f'The stock footprint transform differs at {ref}.')
-            actual={sx.unquote(p[1]):list(route._pad_position(fp,p)) for p in sx.children(fp,'pad')}
+            actual={sx.unquote(p[1]):list(route._pad_position(fp,p,both_faces=True)) for p in sx.children(fp,'pad')}
             if actual!=placement['pads_nm'][ref]:
                 raise ValueError(f'The stock pad locations for {ref} differ from the placement calculation.')
             pad_positions[ref] = actual
@@ -1026,6 +1050,9 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
             tracks = len(sx.children(board, 'segment'))
             if tracks:
                 title += f' Protected {tracks} existing track{"s" if tracks != 1 else ""} on both faces.'
+            holes = len(sx.children(board, 'via'))
+            if holes:
+                title += f' Kept {holes} through via{"s" if holes != 1 else ""} and their drill sizes.'
         if area_count:
             title += f' Kept parts clear of {area_count} board keepout{"s" if area_count != 1 else ""} on either face.'
     else:

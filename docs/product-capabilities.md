@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Add parts around existing vias · compiled and worker checked
+
+On a linked two-layer board, **Review footprints** can add front parts on existing nets while protecting stationary back parts, straight tracks and ordinary through vias. Review the region, clearance, allowed rotations and any pad distances before placing. **Auto-route** checks the live layout separately. If every disconnected group already reaches a front contact, the front option can finish the gaps without new vias.
+
+[Service header example](../evidence/native-service-header-001.json) verified both faces and the new plated holes. The path still detours. Keep back components fixed. Free, blind, buried and custom vias, new nets, changed holes, pours and arcs remain outside this operation. Desktop verification pending.
+
 ## Explain an adjustable supply · compiled and worker verified
 
 Ask **What sets U1’s output voltage?** or **Which resistor would set U1 to 5 V?** The second question keeps the resistor between OUT and ADJ unchanged. Details show the return node, assumptions and nearby E24 values where available. **What about 3.3 V?** requires the preceding regulator question and a fresh sheet. Re-enter the reference after an edit.

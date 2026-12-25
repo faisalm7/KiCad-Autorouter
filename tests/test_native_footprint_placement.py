@@ -39,6 +39,26 @@ class FootprintPlacementTests(unittest.TestCase):
     def solve(self, limit=3):
         return placement.solve_placement(self.parts, self.request, board=self.board, limit=limit)
 
+    def test_back_neighbors_are_stationary_and_offsets_are_already_flipped(self):
+        body = fp('U8',origin='12 9 90',pads=[('1','1 -2','.4 .5','signal')])
+        back = sexpr.parse(sexpr.dump(body).replace('"F.', '"B.'))
+        self.board.append(back)
+        self.parts = {'J1':fp('J1')}
+        self.request.update(movable={},distances=[dict(a=['U8','1'],b=['J1','1'],max_nm=8*NM)])
+        before = deepcopy(back)
+        choice, = self.solve()
+        self.assertEqual(choice['distances_squared_nm2'],[58*NM**2])
+        self.assertEqual(self.board[-1],before)
+        self.assertNotIn('U8',choice['poses'])
+        self.request['fixed']['J1']=anchor('1',10,8)
+        with self.assertRaises(ValueError):
+            self.solve()
+        with self.assertRaisesRegex(ValueError,'Back-side parts'):
+            placement.pose_geometry(back,at_nm=mm(12,9),rotation_deg=0)
+        sexpr.one(sexpr.one(back,'pad'),'layers')[1]='"F.Cu"'
+        with self.assertRaisesRegex(ValueError,'footprint side'):
+            self.solve()
+
     def test_negative_ninety_anchors_a_nonzero_local_pad_not_the_footprint_origin(self):
         self.parts = {'J1': fp('J1', pads=[('1', '1 2', '.5 .5', 'S'), ('2', '-1 0', '.5 .5', 'G')])}
         self.request.update(fixed={'J1': anchor('1', 4, 5, -90)}, movable={}, distances=[])

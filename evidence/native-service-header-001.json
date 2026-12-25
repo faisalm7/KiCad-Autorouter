@@ -1,0 +1,127 @@
+{
+  "admission": "First generated fixture repeated an embedded connector and was rejected. Reused the identical definition already present. Before the correction, the worker refused through vias. Original and temporary files retained.",
+  "alternatives": 3,
+  "before": {
+    "Breakout.kicad_pcb": "4cbf6c80bc682d3bd47c09f38918ca8ed562a8d7356fd0aa0efd76b432c40f1e",
+    "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+    "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+  },
+  "checked_files": 17,
+  "handoff": "extend",
+  "limitations": "Stage times only. First choice met the two mechanical limits and closed two gaps but detoured to the original front pads. Front route because every group exposes a front contact. No new vias. No ratings, suitability or fabricated-board evidence. Title edit was simulated. No operator time measured.",
+  "model_calls": 0,
+  "outputs": {
+    "back": 2,
+    "bom": 3,
+    "drills": 4,
+    "front": 25,
+    "sha": "bf113532bae15d75efaa15d1189a6414192f9b5ac2af6e1a7b915981c40a26e4",
+    "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 3 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  },
+  "pcb_module": "a15d957891ea6162c715b8fa23ad81dd748f8dd1634a3aa6ba3ad4b621201552",
+  "placement": {
+    "pad_distances_mm": [
+      6.370588669816943,
+      9.952894051480705
+    ],
+    "pins": 6,
+    "sha": "82ff0ad00ed697e5406c9bcc042c38acb7e39a4782465856f987b4ffbb7d40b6"
+  },
+  "readback": "First raw stock save differed. Verified all tracks and vias, back silk line reordering and signed zeros on back footprint placements. First comparison helper missed a property without coordinates. Corrected before acceptance. Back copper, field contents, local pad positions and layer identities must still match. Controlled unrelated title change retained.",
+  "request": {
+    "mechanics": {
+      "clearance_nm": 300000,
+      "distances": [
+        {
+          "a": [
+            "J1",
+            "1"
+          ],
+          "b": [
+            "R1",
+            "1"
+          ],
+          "max_nm": 12000000
+        },
+        {
+          "a": [
+            "J1",
+            "2"
+          ],
+          "b": [
+            "R2",
+            "2"
+          ],
+          "max_nm": 12000000
+        }
+      ],
+      "fixed": {},
+      "movable": {
+        "J1": [
+          0,
+          90
+        ]
+      },
+      "outline_nm": [
+        20000000,
+        20000000,
+        56000000,
+        40000000
+      ],
+      "region_nm": [
+        33000000,
+        23000000,
+        43000000,
+        33000000
+      ]
+    },
+    "original": {
+      "Breakout.kicad_pcb": "4cbf6c80bc682d3bd47c09f38918ca8ed562a8d7356fd0aa0efd76b432c40f1e",
+      "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+      "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+    },
+    "pins": {
+      "Breakout.kicad_pcb": "4cbf6c80bc682d3bd47c09f38918ca8ed562a8d7356fd0aa0efd76b432c40f1e",
+      "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+      "Breakout.kicad_sch": "d2f02035855b3cdc9f4718379b2ed5f4057cc48dd94ae3fe509a85704f81c25f"
+    },
+    "scope": "4e4e5004d9f1924d0ad4c5fc08209a70ea756169566eefd1aac41873e6479f4a"
+  },
+  "result": {
+    "Breakout.kicad_pcb": "ba4b254970b7d5831a00c5540205a155059e855d4edbd1a33f6580a52d0ec2b5",
+    "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+    "Breakout.kicad_sch": "d2f02035855b3cdc9f4718379b2ed5f4057cc48dd94ae3fe509a85704f81c25f"
+  },
+  "route": {
+    "after": 0,
+    "before": 2,
+    "board": "ba4b254970b7d5831a00c5540205a155059e855d4edbd1a33f6580a52d0ec2b5",
+    "ignored": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "kept": 12,
+    "length_mm": {
+      "/LINE": 18.62705627484771,
+      "/RETURN": 11.67066017177982
+    },
+    "nets": 2,
+    "pins": 6,
+    "seconds": 7.009508999995887,
+    "segments": 17
+  },
+  "scope": "Controlled revision of the owned through-via exercise. Add a two-contact header on existing nets. No unfamiliar coverage, human review, interactive session, live Undo or production claims.",
+  "seconds": {
+    "entry": 0.5304507909968379,
+    "outputs": 6.245725834000041,
+    "placement": 8.189425042000948,
+    "routing": 7.009508999995887
+  },
+  "tests": "53 controls and actual stock KiCad 10.0.8 source and final checks. Independent six pin graph from netlist, geometry, registered source equality, both Gerber paths and outline, PTH/NPTH files, BOM and manifest. Stale board held. Controlled worker path only. Two DRC checks and four ERC checks disabled remain visible."
+}
