@@ -51,9 +51,9 @@ class SignalLinks(unittest.TestCase):
         def show():
             return '\n'.join(links.related_links(index, tree, base, 'CLOCK'))
         self.assertIn('3 two-terminal nets', show())
-        self.assertIn('U1.4 on SOURCE to U3.1', show())
+        self.assertIn('SOURCE · U1.4 to U3.1', show())
         self.assertIn('do not populate', show())
-        self.assertEqual(show().count('path unmeasured'), 3)
+        self.assertEqual(show().count('path unmeasured'), 5)
         option[-1].pop()
         self.assertIn('check value and population', show())
         self.assertNotIn('no DNP flag', show())

@@ -487,31 +487,46 @@ def related_links(index, tree, baseline, net):
         saved = {route._footprint_reference(fp):fp for fp in sx.children(baseline, 'footprint')}
         rows = [f'{ends[0]} and {ends[1]} share {len(direct)} two-terminal nets.']
         codes = route._net_codes(tree)
-        for name in sorted(direct, key=lambda n: (n != net, n)):
-            pins = direct[name]
-            pads = [(by_ref[ref], next(p for p in sx.children(by_ref[ref], 'pad') if sx.unquote(p[1]) == pin),
-                     ref + '.' + pin) for ref, pin in pins]
-            first, last = [actual[name][pin][1][0] for pin in pins]
+        pad_rows = defaultdict(list)
+        for ref, fp in by_ref.items():
+            for pad in sx.children(fp, 'pad'):
+                name = route._net_assignment(pad, codes)[0]
+                if name in names:
+                    pad_rows[name].append((fp, pad, ref + '.' + sx.unquote(pad[1])))
+
+        def distance(name, start, end):
             lengths = {}
+            first, last = (actual[name][pin][1][0] for pin in (start, end))
             try:
                 reading = route.inspect_net(tree, first, name, related_endpoints=(last,))
-                route._drawn_lengths(tree, reading, codes, first, pads, centre_paths=lengths)
+                route._drawn_lengths(tree, reading, codes, first, pad_rows[name], measurements=lengths)
             except (ValueError, IndexError, TypeError, AttributeError, KeyError):
-                lengths.clear()
-            a, b = (label for _, _, label in pads)
-            distance = route._span_mm(lengths[b]) if b in lengths else 'path unmeasured'
-            rows.append(f'{name} · {a} to {b} · {distance}')
-        rows.append('Shortest drawn paths between pad centres in plan. Excludes vertical travel, fills and stubs. '
-                    'No timing or continuity check.')
+                return 'path unmeasured'
+            label = '.'.join(end)
+            if label not in lengths:
+                return 'path unmeasured'
+            length, offsets = lengths[label]
+            note = ', '.join(f'{ref} {delta} off centre' for ref, delta in offsets.items())
+            return route._span_mm(length) + (' · ' + note if note else '')
+
+        for name in sorted(direct, key=lambda n: (n != net, n)):
+            start, end = direct[name]
+            a, b = '.'.join(start), '.'.join(end)
+            rows.append(f'{name} · {a} to {b} · {distance(name, start, end)}')
         if links:
             rows.append('Separate nets at two-pin parts · default assembly fields')
-        for ref, ((a, p, n, i), (b, q, m, j)) in sorted(links.items()):
+        for ref, pieces in sorted(links.items()):
+            i, j = (piece[3] for piece in pieces)
             if sorted(sx.unquote(p[1]) for p in sx.children(by_ref[ref], 'pad')) != sorted((i, j)):
                 return []
-            rows.append(f'{a}.{p} on {n} to {ref}.{i}   /   {ref}.{j} on {m} to {b}.{q}')
             rows.append(f'{ref} · ' + _link_mark(index, by_ref[ref], saved[ref], ref))
+            for owner, pin, name, terminal in pieces:
+                span = distance(name, (owner, pin), (ref, terminal))
+                rows.append(f'{name} · {owner}.{pin} to {ref}.{terminal} · {span}')
         if links:
             rows.append('Check the part and actual population. No path through a component is assumed.')
+        rows.append('Shortest drawn paths in plan. Off-centre measurements end at the marked track point inside '
+                    'the pad. Excludes vertical travel, fills and stubs. No timing or continuity check.')
         return rows
     except (ValueError, LookupError, TypeError, AttributeError, StopIteration):
         return []  # The selected net and its own findings remain available.

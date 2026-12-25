@@ -1,0 +1,51 @@
+{
+  "elapsed": 1.412951250000333,
+  "readback": [
+    {
+      "independent_mm": 20.086774157225243,
+      "result": "/QSPI_SS \u00b7 U1.60 to R10.1 \u00b7 20.087 mm \u00b7 R10.1 0.035 mm off centre"
+    },
+    {
+      "independent_mm": 2.686568542494924,
+      "result": "/FLASH_SS \u00b7 U3.1 to R10.2 \u00b7 2.687 mm \u00b7 R10.2 0.035 mm off centre"
+    }
+  ],
+  "result": [
+    "Selected at inspection: /QSPI_SCLK.",
+    "Objects at inspection: 43 footprints, 392 tracks.",
+    "F.Cu \u00b7 0.15 mm \u00b7 7 drawn",
+    "Snapshot netlist \u00b7 all 2 terminals agree across 2 assigned pads.",
+    "Compared with KiCad\u2019s saved schematic at opening. Wiring quality and electrical rules are unchecked.",
+    "U1 and U3 share 5 two-terminal nets.",
+    "/QSPI_SCLK \u00b7 U1.56 to U3.6 \u00b7 11.018 mm",
+    "/QSPI_SD0 \u00b7 U1.57 to U3.5 \u00b7 8.633 mm",
+    "/QSPI_SD1 \u00b7 U1.59 to U3.2 \u00b7 16.657 mm",
+    "/QSPI_SD2 \u00b7 U1.58 to U3.3 \u00b7 13.037 mm",
+    "/QSPI_SD3 \u00b7 U1.55 to U3.7 \u00b7 12.472 mm",
+    "Separate nets at two-pin parts \u00b7 default assembly fields",
+    "R10 \u00b7 marked 0 \u00b7 no DNP flag",
+    "/QSPI_SS \u00b7 U1.60 to R10.1 \u00b7 20.087 mm \u00b7 R10.1 0.035 mm off centre",
+    "/FLASH_SS \u00b7 U3.1 to R10.2 \u00b7 2.687 mm \u00b7 R10.2 0.035 mm off centre",
+    "R9 \u00b7 marked 0 \u00b7 do not populate",
+    "/GPIO0 \u00b7 U1.2 to R9.1 \u00b7 path unmeasured",
+    "/FLASH_SS \u00b7 U3.1 to R9.2 \u00b7 path unmeasured",
+    "Check the part and actual population. No path through a component is assumed.",
+    "Shortest drawn paths in plan. Off-centre measurements end at the marked track point inside the pad. Excludes vertical travel, fills and stubs. No timing or continuity check.",
+    "2 matching terminal labels on /QSPI_SCLK. Check project ownership separately.",
+    "Pad labels \u00b7 U1.56, U3.6",
+    "Drawn segments \u00b7 F.Cu 11.031 mm",
+    "Layer totals count each segment, including branches and overlaps.",
+    "From U1.56 along drawn track centres",
+    "U3.6 \u00b7 11.018 mm",
+    "Shortest explicit chains only. Excludes vertical travel and fills. Use KiCad DRC to check connections. Timing needs a separate analysis."
+  ],
+  "scope": "Controlled selection, saved project and actual stock netlist, no editor launch, inference, rework, or measured electrical delay. Five direct lengths unchanged. R9 still withheld.",
+  "sha": "aed012e71682bd7d55ae25928731be54c92591be05ed270adb922796fd96f009",
+  "source": {
+    "LICENSE.txt": "b01f852b57e955edeb4001c02fb3a204bd7309a19d8185a6312598f977d656cc",
+    "RPI-RP2350A-MINIMAL_R4-S1.kicad_pcb": "cde2b7e54bf25b443972b8b31214f7880428c40be70d9df9dbd3d0a41fc50b86",
+    "RPI-RP2350A-MINIMAL_R4-S1.kicad_pro": "a31b337317d1f2bbe674de7596d916d2b6ef179342ea06d0a199599fa60d4ec5",
+    "RPI-RP2350A-MINIMAL_R4-S1.kicad_sch": "b3d882e4a193d693a1d08dcd8f05d93dfc2e4aefd0218714d4459480f68ee9df"
+  },
+  "worker_seconds": 0.43456033400070737
+}

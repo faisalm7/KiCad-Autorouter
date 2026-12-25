@@ -2,7 +2,7 @@
 
 ## Which connections run between these chips? · worker checked
 
-In a saved copper snapshot select a direct link and ask “Compare this net with the schematic.” Where two parts share three to eight two-terminal nets, Details can list them with measured planar paths. A two-pin part separating other nets is shown with its default assembly flags when verified. No path through a component is assumed. Ambiguous endpoints, unmatched assignments or unresolved component links withhold the group. [RP2350A reference result](../evidence/native-reference-flash-001.json)
+In a saved copper snapshot select a direct link and ask “Compare this net with the schematic.” Where two parts share three to eight two-terminal nets, Details can list them with measured planar paths. A two-pin part separating other nets is shown with its default assembly flags when verified. No path through a component is assumed. A [well-defined bend](../evidence/native-land-bend-001.json) inside a rectangular pad can serve as a measurement endpoint. The reported offset is excluded from the path length. Ambiguous endpoints, unmatched assignments or unresolved component links withhold the group. [RP2350A reference result](../evidence/native-reference-flash-001.json)
 
 ## Are two pins on the same net? · compiled and worker checked
 

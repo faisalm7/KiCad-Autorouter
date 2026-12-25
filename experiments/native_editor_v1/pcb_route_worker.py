@@ -278,6 +278,35 @@ def _ends_in_pad(pad, point, ends):
             if 2 * abs(end[0] - point[0]) < w and 2 * abs(end[1] - point[1]) < h]
 
 
+def _land_bend(pad, center, side, joint, lines, arcs, centers):
+    """A shared vertex, not an assumed electrical jump through a pad.
+
+    Called only for a single interior point returned by _ends_in_pad.
+    Both segment end caps must fit in the central inscribed disc.
+    """
+    if pad[3] != 'rect' or arcs:
+        return False
+    w, h = _xy(sexpr.one(pad, 'size'))
+    dx, dy = joint[0] - center[0], joint[1] - center[1]
+    box = _box(center, center, (max(w, h) + 1) // 2)
+    if any(_touches_box(p, p, box) for p in centers):
+        return False
+    directions = []
+    for layer, a, b, width in lines:
+        if layer != side:
+            continue
+        if joint not in (a, b):
+            if _touches_box(a, b, _box(center, center, (max(w, h) + width + 1) // 2)):
+                return False
+            continue
+        margin = min(w, h) - width
+        other = b if a == joint else a
+        if (margin <= 0 or 4 * (dx*dx + dy*dy) >= margin*margin or _touches_box(other, other, box)):
+            return False
+        directions.append((other[0]-joint[0], other[1]-joint[1]))
+    return len(directions) == 2 and sum(x*y for x,y in zip(*directions)) <= 0
+
+
 def _split_at_pad(edges, net, origin, target, contacts, measure):
     """Describe two disconnected drawn chains. No inferred edge through a land."""
     splits = []
@@ -516,7 +545,7 @@ def _surface_comparison(tree, selected, net, codes, project, compared):
     return rows
 
 
-def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, centre_paths=None):
+def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, measurements=None):
     """Walk drawn centre lines through known joins. Ignore widths, pours and airwires."""
     from . import component_review as measure
     # Bound the point/line split and number of shortest-path queries on the UI's read path.
@@ -530,6 +559,7 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, ce
     for layer, a, b, _ in chain(lines, arcs):
         ends[layer].update((a, b))
     labels, offsets, hole_anchors, contacts = {}, {}, [], []
+    bends = set()
     source = None
     refs = {}
     for fp, pad, label in pads:
@@ -564,11 +594,17 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, ce
         if (len(inside) == 2 and point in inside and not centers.intersection(inside)
                 and all(ends[side][p] == 1 for p in inside)):
             contacts.append((label, (side, inside[0]), (side, inside[1])))
-        if (len(inside) == 1 and ends[side][inside[0]] == 1 and point not in centers
+        if (len(inside) == 1 and point not in centers
                 and point not in ends[side] and not any(layer == side and _on_line(point, a, b)
                                                         for layer, a, b, _ in lines)):
-            offsets[label] = _span_mm(measure.length_pm(point, inside[0]))
-            point = inside[0]
+            vertex = inside[0]
+            bend = (ends[side][vertex] == 2
+                    and _land_bend(pad, point, side, vertex, lines, arcs, centers))
+            if bend:
+                bends.add(label)
+            if bend or ends[side][vertex] == 1:
+                offsets[label] = _span_mm(measure.length_pm(point, vertex))
+                point = vertex
         labels[label] = side, point
         if pcb._value(pad, 'uuid') == selected:
             source = label
@@ -592,14 +628,16 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, ce
             continue
         target = _vertex(*terminal, centers)
         found = measure._chain(edges, net, origin, target)
-        if centre_paths is not None and found and not offsets and not hole_anchors and distinct_vias:
-            centre_paths[name] = found[0]
+        if measurements is not None and found and not hole_anchors and distinct_vias:
+            measurements[name] = found[0], {k: offsets[k] for k in (source, name) if k in offsets}
         if name == chain_end and found and found[1] == len(edges) - 1:
             continuous.append((source, name, found[0], len(vias)))
         length = _span_mm(found[0]) if found else _split_at_pad(edges, net, origin, target, contacts, measure)
         result.append(f'{name} · {length}')
-    notes = [f'{name} · track end {delta} off centre inside the pad. No extra length added.'
-             for name, delta in sorted(offsets.items())]
+    notes = []
+    for name, delta in sorted(offsets.items()):
+        kind = 'bend' if name in bends else 'track end'
+        notes.append(f'{name} · {kind} {delta} off centre inside the pad. No extra length added.')
     if hole_anchors:
         notes.append('Measured at the plated hole, not the offset copper centre · ' + ', '.join(sorted(hole_anchors)))
     return [f'From {source} along drawn track centres', *result, *notes,
@@ -607,7 +645,7 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, ce
             'Use KiCad DRC to check connections. Timing needs a separate analysis.']
 
 
-def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, centre_paths=None):
+def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, measurements=None):
     """Local measurements only. Keep the checked width record and provider payload unchanged."""
     from . import component_review as measure, pcb_multi_route as multi
     net = reading['net']
@@ -637,7 +675,7 @@ def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, cen
         totals.append('Arcs join only at their endpoints. Check any intermediate connections in KiCad.')
     try:
         return totals + _pad_paths(net, selected, pads, lines, vias, arcs, continuous=continuous,
-                                  centre_paths=centre_paths)
+                                  measurements=measurements)
     except (ValueError, TypeError, AttributeError, KeyError, IndexError):
         return totals + ['Pad paths need supported pads and through vias. Check this net in KiCad.']
 

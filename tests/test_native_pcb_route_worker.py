@@ -257,6 +257,26 @@ class NativeRoutePolicy(unittest.TestCase):
             self.assertNotIn('in parallel', inspect(part))
             self.assertNotIn('Worst rise',inspect(part,budget))
 
+    def test_inside_bend_uses_shared_vertex_only_with_two_clear_exits(self):
+        p = sexpr.parse('(pad "1" smd rect (at 0 0) (size 0.6 0.6) (layers "F.Cu"))')
+        joint = (40_000, 0)
+        span = ('F.Cu', joint, (2_000_000, 0), 120_000)
+        upright = ('F.Cu', joint, (40_000, 1_000_000), 120_000)
+        def read(rows, arcs=(), holes=()):
+            return route._land_bend(p, (0,0), 'F.Cu', joint, rows, arcs, holes)
+        lines = [span, upright]
+        self.assertTrue(read(lines))
+        self.assertFalse(read(lines, arcs=[object()]))
+        self.assertFalse(read(lines, holes=[joint]))
+        for rows in ([span], [span,span], [span, upright, upright],
+                     [span, (*upright[:3],520_000)], [span, ('B.Cu',*upright[1:])],
+                     [span, ('F.Cu', joint, (40_000,100_000), 120_000)],
+                     [*lines, ('F.Cu',(-500_000,50_000),(500_000,50_000),120_000)]):
+            with self.subTest(rows=rows):
+                self.assertFalse(read(rows))
+        p[3] = 'roundrect'
+        self.assertFalse(read(lines))
+
     def test_back_anchors_are_read_only_and_do_not_join_an_opposite_face(self):
         from experiments.native_editor_v1 import pcb_multi_route as multi
         header = ('(kicad_pcb (version 20241229) (layers (0 "F.Cu" signal) (4 "In1.Cu" power "PWR")'
