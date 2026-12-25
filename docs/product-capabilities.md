@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Measure curved tracks · worker checked
+
+Select the source pad and choose **Net details**. For a large library project choose **Inspect copper snapshot** first. Track totals include the actual arc sweep. An arc joins only at its endpoints. Where two track ends stop inside a rectangular surface pad, the reader can show the separate sections and excluded distance. Vertical barrel length, fills and delay are outside this measurement. [CM5 carrier and independent plot checks](../evidence/native-carrier-curves-001.json).
+
+Check project links before synchronizing. A saved netlist can list the right pins even if symbol owners do not match the project. Copperpath shows this distinction and withholds identity confirmation.
+
 ## Check a pull-up network · compiled and worker checked
 
 Select a signal pad and ask **Check pull-ups**. The local form requests the fitted resistors to one rail, total load, 30–70% rise limit, supply voltage, maximum guaranteed low level, sink current at that level and total resistance spread. Obtain these from the design and driver data. Check the assumed rail shown in the result. Details include the limiting resistance range and maximum load.

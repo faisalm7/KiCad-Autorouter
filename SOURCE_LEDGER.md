@@ -772,3 +772,5 @@ in Flux. The sources support interaction design choices. No vendor runtime
 or paid calls were exercised. The official KiCad add-on documentation
 describes the pinned generation's online PCB IPC boundary.
 [Cursor selection](https://cursor.com/docs/agent/design-mode) · [Cursor plan](https://cursor.com/docs/agent/plan-mode) · [Flux editor](https://docs.flux.ai/reference/reference-pcb-editor) · [Flux routing](https://docs.flux.ai/reference/route-with-flux) · [KiCad API](https://dev-docs.kicad.org/en/apis-and-binding/ipc-api/for-addon-developers/index.html)
+
+**CM5 MINIMA rev 3.1.** Local KiCad 10.0.8 [demo tree](https://gitlab.com/kicad/code/kicad/-/tree/10.0.8/demos/cm5_minima), Pierluigi Colangeli. Checked directory LICENSE.txt (CERN-OHL-S v2) and embedded notices including Apache-2.0 in CM5.kicad_sch. [Hashes and selected signal checks](evidence/native-carrier-curves-001.json). Read-only local analysis of existing CAD files. No model, library, 3D asset or design redistribution. Prior inventory exclusion as a benchmark remains.

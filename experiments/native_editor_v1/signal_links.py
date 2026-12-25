@@ -32,7 +32,7 @@ def _capture(sheet, raw):
     while len(trees) < len(sheets):
         name = next(k for k in sheets if k not in trees)
         tree = sx.parse(sheets[name].decode())
-        if (tree[:1] != ['kicad_sch'] or single(tree, 'version') not in ('20250114', '20260306')
+        if (tree[:1] != ['kicad_sch'] or single(tree, 'version') not in ('20250114', '20250610', '20260306')
                 or sx.children(tree, 'variant')):
             raise ValueError(UNAVAILABLE)
         trees[name] = tree
@@ -82,6 +82,7 @@ def _index(staged, raw, closure):
             definitions[key] = symbol
 
     components, folded, owners, unresolved = {}, set(), set(), []
+    project_issues = {}
     for comp in sx.children(sx.one(doc, 'components'), 'comp'):
         ref = hierarchy._ref(single(comp, 'ref'))
         if ref.casefold() in folded:
@@ -100,6 +101,15 @@ def _index(staged, raw, closure):
             bindings = hierarchy._instance_paths(symbol, project, ('reference', 'unit'))
         except ValueError:
             unresolved.append(ref)
+            # The terminal list remains useful. A foreign or empty project
+            # name never establishes the saved symbol's ownership.
+            groups = sx.children(symbol, 'instances')
+            if len(groups) == 1:
+                projects = sx.children(groups[0], 'project')
+                if len(projects) == 1 and len(projects[0]) >= 2 and type(projects[0][1]) is str:
+                    owner = sx.unquote(projects[0][1])
+                    if owner != project and re.fullmatch(r'[a-zA-Z0-9_ .-]{0,64}', owner):
+                        project_issues[ref] = owner
             continue
         if (ids + stamp in owners or single(link, 'names') != name or set(bindings) != paths[filename]
                 or bindings['/' + root_id + ids[:-1]]['reference'] != ref):
@@ -124,7 +134,8 @@ def _index(staged, raw, closure):
         if not terminals:
             raise ValueError(UNAVAILABLE)
         nets[label] = sorted(terminals)
-    return dict(nets=nets, components=components, sheets=len(instances), unresolved=unresolved)
+    return dict(nets=nets, components=components, sheets=len(instances), unresolved=unresolved,
+                project_issues=project_issues)
 
 
 def freeze(session, board, files, cli, child_pins):
@@ -231,8 +242,16 @@ def compare(index, tree, baseline, net):
 
     blocked = [ref for ref, _ in index['nets'].get(net, []) if ref in index['unresolved']]
     if blocked:
-        return ['Check the saved symbol instances for ' + ', '.join(sorted(set(blocked))[:6])
+        refs = sorted(set(blocked))[:6]
+        rows = ['Check the saved symbol instances for ' + ', '.join(refs)
                 + '. Their project or unit links could not be verified.']
+        owners = index.get('project_issues', {})
+        for ref in refs:
+            if ref in owners:
+                name = f'“{owners[ref]}”' if owners[ref] else 'a blank project entry'
+                rows.append(f'{ref} has {name}. Check project ownership in KiCad before synchronizing.')
+        rows.append('Saved KiCad netlist only · ' + labels(index['nets'][net]) + '. No PCB pin match confirmed.')
+        return rows
     try:
         actual = _members(tree, net, index['components'])
         if actual != _members(baseline, net, index['components']):

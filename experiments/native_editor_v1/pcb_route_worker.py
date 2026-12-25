@@ -253,20 +253,44 @@ def _span_mm(pm):
     return f'{um // 1000}.{um % 1000:03d} mm'
 
 
-def _trace_end_in_pad(pad, point, ends):
-    """Measure to an actual track end inside a solid rectangle, never across the pad."""
-    if pad[2:4] != ['smd', 'rect'] or sexpr.one(pad, 'drill') is not None:
-        return None
+def _ends_in_pad(pad, point, ends):
+    """Use only the solid interior. A roundrect contains its central inscribed disc."""
+    if (pad[2] != 'smd' or pad[3] not in ('rect', 'roundrect') or sexpr.one(pad, 'drill') is not None
+            or sexpr.one(pad, 'chamfer') is not None or sexpr.one(pad, 'chamfer_ratio') is not None):
+        return []
     pose, size = sexpr.one(pad, 'at'), sexpr.one(pad, 'size', [])
     rotation = _nm(pose[3]) % 180_000_000 if len(pose) == 4 else 0
     if len(size) != 3 or rotation not in (0, 90_000_000):
-        return None
+        return []
     w, h = _xy(size)
+    if min(w, h) <= 0:
+        return []
     if rotation:
         w, h = h, w
-    matches = [end for end in ends
-               if 2 * abs(end[0] - point[0]) < w and 2 * abs(end[1] - point[1]) < h]
-    return matches[0] if len(matches) == 1 else None
+    if pad[3] == 'roundrect':
+        if not 0 <= _nm(pcb._value(pad, 'roundrect_rratio')) <= 500000:
+            return []
+        return [end for end in ends if 4 * ((end[0]-point[0])**2 + (end[1]-point[1])**2) < min(w,h)**2]
+    return [end for end in ends
+            if 2 * abs(end[0] - point[0]) < w and 2 * abs(end[1] - point[1]) < h]
+
+
+def _split_at_pad(edges, net, origin, target, contacts, measure):
+    """Describe two disconnected drawn chains. No inferred edge through a land."""
+    splits = []
+    for label, a, b in contacts:
+        for near, far in ((a, b), (b, a)):
+            if origin in (a, b) or target in (a, b):
+                continue
+            first = measure._chain(edges, net, origin, near)
+            if not first:
+                continue
+            second = measure._chain(edges, net, far, target)
+            if second:
+                splits.append(f'{_span_mm(first[0])} + {_span_mm(second[0])} in two sections. '
+                              f'Ends inside {label} are {_span_mm(measure.length_pm(a[1], b[1]))} apart. '
+                              'Pad transit excluded.')
+    return splits[0] if len(splits) == 1 else 'no measured chain'
 
 
 def _offset_land(pad, drill):
@@ -295,12 +319,46 @@ def _vertex(layer, point, centers):
     return ('*.Cu' if point in centers else layer, point)
 
 
-def _trace_graph(lines, *, net, terminals, centers):
+def _read_arc(arc, layers):
+    """Length of the circular path through three points. Do not add its chord as copper."""
+    from math import atan2
+    from . import pcb_multi_route as multi
+    layer, a, b, _ = multi._straight_track(arc, layers)
+    mid = sexpr.one(arc, 'mid', [])
+    if len(mid) != 3:
+        raise ValueError('Missing midpoint.')
+    x, y = _xy(mid)
+    u, v = (a[0]-x, a[1]-y), (b[0]-x, b[1]-y)
+    cross = abs(u[0]*v[1] - u[1]*v[0])
+    if not cross:
+        raise ValueError('Collinear arc points.')
+    # The inscribed angle at mid subtends the *other* arc. Taking the supplement
+    # inside atan2 preserves very small turns and sweeps greater than 180°.
+    sweep = 2 * atan2(cross, -(u[0]*v[0] + u[1]*v[1]))
+    diameter = hypot(*u) * hypot(*v) * hypot(a[0]-b[0], a[1]-b[1]) / cross
+    if diameter > 4_000_000_000:
+        raise ValueError('Unresolved curvature.')
+    return layer, a, b, round(diameter * sweep * 500)
+
+
+def _measured_via(node):
+    """Some saved boards spell out unset surface treatments. Never normalize editing inputs."""
+    from . import pcb_multi_route as multi
+    fields = list(node)
+    for key in ('tenting', 'covering', 'plugging', 'capping', 'filling'):
+        expected = ([key, 'none'] if key in ('capping', 'filling')
+                    else [key, ['front', 'none'], ['back', 'none']])
+        if sexpr.one(node, key) == expected:
+            fields.remove(expected)
+    return multi._through_via(fields)
+
+
+def _trace_graph(lines, *, net, terminals, centers, arcs=()):
     from . import component_review as measure
     points = defaultdict(set)
     for side, point in terminals:
         points[side].add(point)
-    for layer, a, b, _ in lines:
+    for layer, a, b, _ in chain(lines, arcs):
         points[layer].update((a,b))
     edges = defaultdict(list)
     for layer, a, b, _ in lines:
@@ -312,6 +370,10 @@ def _trace_graph(lines, *, net, terminals, centers):
             length = measure.length_pm(p, q)
             edges[net, u].append((v, length))
             edges[net, v].append((u, length))
+    for layer, a, b, length in arcs:
+        u, v = _vertex(layer, a, centers), _vertex(layer, b, centers)
+        edges[net, u].append((v, length))
+        edges[net, v].append((u, length))
     return edges
 
 
@@ -451,19 +513,19 @@ def _surface_comparison(tree, selected, net, codes, project, compared):
     return rows
 
 
-def _pad_paths(net, selected, pads, lines, vias):
+def _pad_paths(net, selected, pads, lines, vias, arcs=()):
     """Walk drawn centre lines through known joins. Ignore widths, pours and airwires."""
-    from . import component_review as measure, pcb_multi_route as multi
+    from . import component_review as measure
     # Bound the point/line split and number of shortest-path queries on the UI's read path.
     if not any(pcb._value(pad, 'uuid') == selected for _, pad, _ in pads):
         return []
-    if len(lines) > 256 or len(vias) > 64 or not 2 <= len(pads) <= 16:
-        return ['Individual paths need 2–16 pads, at most 256 straight segments and 64 through vias.']
-    centers = {multi._through_via(node)[0] for node in vias}
+    if len(lines) + len(arcs) > 256 or len(vias) > 64 or not 2 <= len(pads) <= 16:
+        return ['Individual paths need 2–16 pads, at most 256 tracks and arcs and 64 through vias.']
+    centers = {_measured_via(node)[0] for node in vias}
     ends = defaultdict(Counter)
-    for layer, a, b, _ in lines:
+    for layer, a, b, _ in chain(lines, arcs):
         ends[layer].update((a, b))
-    labels, offsets, hole_anchors = {}, {}, []
+    labels, offsets, hole_anchors, contacts = {}, {}, [], []
     source = None
     refs = {}
     for fp, pad, label in pads:
@@ -492,26 +554,30 @@ def _pad_paths(net, selected, pads, lines, vias):
             centers.add(point)
         elif pad[2] != 'smd' or copper != {side}:
             return [f'Check the pad layers of {label} in KiCad.']
-        # An exact anchor always takes precedence, including on a T junction.
-        # A dead end strictly inside a rectangular pad can be measured to
-        # that endpoint. Do not insert a shortcut or link disconnected traces.
-        if point not in centers and not any(layer == side and _on_line(point, a, b)
-                                            for layer, a, b, _ in lines):
-            end = _trace_end_in_pad(pad, point, ends[side])
-            if end is not None and ends[side][end] == 1:
-                offsets[label] = _span_mm(measure.length_pm(point, end))
-                point = end
+        # Prefer the exact anchor. Two real dead ends in one solid land are
+        # reported separately and never added as an edge in the trace graph.
+        inside = _ends_in_pad(pad, point, ends[side])
+        if (len(inside) == 2 and point in inside and not centers.intersection(inside)
+                and all(ends[side][p] == 1 for p in inside)):
+            contacts.append((label, (side, inside[0]), (side, inside[1])))
+        if (len(inside) == 1 and ends[side][inside[0]] == 1 and point not in centers
+                and point not in ends[side] and not any(layer == side and _on_line(point, a, b)
+                                                        for layer, a, b, _ in lines)):
+            offsets[label] = _span_mm(measure.length_pm(point, inside[0]))
+            point = inside[0]
         labels[label] = side, point
         if pcb._value(pad, 'uuid') == selected:
             source = label
-    edges = _trace_graph(lines, net=net, terminals=labels.values(), centers=centers)
+    edges = _trace_graph(lines, net=net, terminals=labels.values(), centers=centers, arcs=arcs)
     origin = _vertex(*labels[source], centers)
     result = []
     for name, terminal in sorted(labels.items()):
         if name == source:
             continue
-        found = measure._chain(edges, net, origin, _vertex(*terminal, centers))
-        result.append(f'{name} · ' + (_span_mm(found[0]) if found else 'no measured chain'))
+        target = _vertex(*terminal, centers)
+        found = measure._chain(edges, net, origin, target)
+        length = _span_mm(found[0]) if found else _split_at_pad(edges, net, origin, target, contacts, measure)
+        result.append(f'{name} · {length}')
     notes = [f'{name} · track end {delta} off centre inside the pad. No extra length added.'
              for name, delta in sorted(offsets.items())]
     if hole_anchors:
@@ -525,23 +591,32 @@ def _drawn_lengths(tree, reading, codes, selected, pads):
     """Local measurements only. Keep the checked width record and provider payload unchanged."""
     from . import component_review as measure, pcb_multi_route as multi
     net = reading['net']
-    if not reading['segments'] or reading['arcs']:
-        return ['Length unavailable for nets with arcs.'] if reading['arcs'] else []
+    if not reading['segments'] and not reading['arcs']:
+        return []
     def matching(kind):
         return [row for row in sexpr.children(tree, kind) if _net_assignment(row, codes)[0] == net]
-    tracks, vias = matching('segment'), matching('via')
-    # Local measurement accepts the KiCad 9 table as well. Editing and
-    # routing continue to require their own KiCad 10 geometry checks.
-    layers = (multi._verified_stack(tree, {'20241229', '20260206'}) if sexpr.one(tree, 'layers')
-              else multi._retained_copper_stack(tree, tracks, vias))
+    tracks, vias, curves = matching('segment'), matching('via'), matching('arc')
+    # Local measurements accept older saved tables after checking physical IDs and stack order.
+    # Editing and routing continue to require their own KiCad 10 geometry checks.
+    layers = (multi._verified_stack(tree, {'20241229', '20250513', '20260206'}) if sexpr.one(tree, 'layers')
+              else multi._retained_copper_stack(tree, tracks + curves, vias))
     lines = [multi._straight_track(row, layers) for row in tracks]
     sums = Counter()
     for layer, a, b, _ in lines:
         sums[layer] += measure.length_pm(a, b)
-    totals = ['Drawn segments · ' + ' · '.join(f'{layer} {_span_mm(length)}' for layer, length in sorted(sums.items())),
-              'Layer totals count each segment, including branches and overlaps.']
     try:
-        return totals + _pad_paths(net, selected, pads, lines, vias)
+        arcs = [_read_arc(row, layers) for row in curves]
+    except (ValueError, TypeError, AttributeError, IndexError):
+        return ['Length unavailable. Check the arc endpoints, midpoint, layer and curvature in KiCad.']
+    for layer, _, _, length in arcs:
+        sums[layer] += length
+    title = 'Drawn tracks including arcs' if arcs else 'Drawn segments'
+    totals = [title + ' · ' + ' · '.join(f'{layer} {_span_mm(length)}' for layer, length in sorted(sums.items())),
+              'Layer totals count each segment, including branches and overlaps.']
+    if arcs:
+        totals.append('Arcs join only at their endpoints. Check any intermediate connections in KiCad.')
+    try:
+        return totals + _pad_paths(net, selected, pads, lines, vias, arcs)
     except (ValueError, TypeError, AttributeError, KeyError, IndexError):
         return totals + ['Pad paths need supported pads and through vias. Check this net in KiCad.']
 
@@ -627,13 +702,11 @@ def _trace_snapshot(tree, net):
         assigned[uid] = (_net_assignment(obj, codes)[0], obj[0])
         if assigned[uid][0] == net:
             selected[uid] = obj
-    if any(obj[0] == 'arc' for obj in selected.values()):
-        raise ValueError('Arc.')
     if not selected:
         return assigned, {}, identities
-    tracks = [row for row in selected.values() if row[0] == 'segment']
+    tracks = [row for row in selected.values() if row[0] != 'via']
     vias = [row for row in selected.values() if row[0] == 'via']
-    layers = (multi._verified_stack(tree, {'20241229','20260206'}) if sexpr.one(tree, 'layers')
+    layers = (multi._verified_stack(tree, {'20241229','20250513','20260206'}) if sexpr.one(tree, 'layers')
               else multi._retained_copper_stack(tree, tracks, vias))
     geometry = {}
     for uid, row in selected.items():
@@ -641,10 +714,12 @@ def _trace_snapshot(tree, net):
         if lock not in (None, ['locked','yes'], ['locked','no']):
             raise ValueError('Unknown lock state.')
         if row[0] == 'via':
-            shape = multi._through_via(row)
+            shape = _measured_via(row)
         else:
             layer, a, b, width = multi._straight_track(row, layers)
             shape = (layer, min(a,b), max(a,b), width)
+            if row[0] == 'arc':
+                shape += (_xy(sexpr.one(row, 'mid')), _read_arc(row, layers)[3])
         geometry[uid] = (row[0], shape, lock == ['locked','yes'])
     return assigned, geometry, identities
 
@@ -674,13 +749,14 @@ def _routing_changes(saved, current, net):
     if not events:
         return []
     def lengths(items):
-        return sum(length_pm(*shape[1:3]) for kind, shape, _ in items.values() if kind == 'segment')
+        return sum(shape[-1] if kind == 'arc' else length_pm(*shape[1:3])
+                   for kind, shape, _ in items.values() if kind != 'via')
     start, end = lengths(before), lengths(after)
     notes = [f'{count} {kind}{"s" if count > 1 else ""} {change}' for (kind,change),count in sorted(events.items())]
     result = ['Open vs saved · this net’s routing', *notes]
     if start != end:
         result.append(f'Drawn track length · {_span_mm(start)} → {_span_mm(end)}')
-    result.append('Compared straight track and through-via geometry and locks only. '
+    result.append('Compared track, arc and through-via geometry and locks only. '
                   'Pads, fills and connectivity need separate checks.')
     return result
 
@@ -879,6 +955,8 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
             findings.append('Routing comparison unavailable. Inspect both revisions in KiCad.')
         if compare_snapshot:
             findings[:0] = compare_snapshot(baseline)
+            if highlights is not None and findings and findings[0].startswith('Check the saved symbol instances'):
+                highlights.append('Schematic identity unconfirmed. See the project links in Details.')
     if (sheet_context and linked
             and any(any(len(row) == 2 and isinstance(row[1], str) and row[1].count('/') > 1
                         for row in sexpr.children(fp, 'path')) for fp, _, _ in pads)):

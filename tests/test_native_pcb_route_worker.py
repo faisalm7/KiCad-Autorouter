@@ -85,6 +85,57 @@ def finding(n, kind='track_dangling', a=(1, 1)):
 
 
 class NativeRoutePolicy(unittest.TestCase):
+    def test_arc_length_path_uses_sweep_no_inferred_chord_and_keeps_midpoint_in_comparison(self):
+        header = ('(kicad_pcb (version 20250513) (layers (0 "F.Cu" signal) (2 "B.Cu" signal)'
+                  ' (25 "Edge.Cuts" user))')
+        for ref, x, y in [('U1',0,0),('U2',2,0),('U3',1,0)]:
+            header += (f'(footprint "A" (at {x} {y})(layer "F.Cu")(property "Reference" "{ref}")'
+                       f'(pad "1" smd rect (at 0 0)(size 0.2 0.2)(layers "F.Cu")'
+                       f'(net "/signal")(uuid "{uid(int(ref[-1]))}")))')
+        arc = line(8,(0,0),(2,0)).replace('segment','arc').replace('(end','(mid 1 1)(end')
+        def board(value):
+            return sexpr.parse(header + value + ')')
+        def text(value):
+            b = board(value)
+            return '\n'.join(route.local_net_pad_findings(b,route.inspect_net(b,uid(1),'/signal'),selected_id=uid(1)))
+        self.assertIn('U2.1 · 3.142 mm',text(arc))
+        self.assertIn('U3.1 · no measured chain',text(arc))
+        self.assertIn('Length unavailable',text(arc.replace('mid 1 1','mid 1 0')))
+        self.assertIn('Length unavailable',text(arc.replace('F.Cu','In1.Cu')))
+        self.assertIn('U2.1 · 5.536 mm',text(arc.replace('mid 1 1','mid 1 2')))
+        self.assertIn('1 arc reshaped or moved',route._routing_changes(
+            board(arc),board(arc.replace('mid 1 1','mid 1 -1')),'/signal'))
+        self.assertIn('Drawn track length · 3.142 mm → 5.536 mm',route._routing_changes(
+            board(arc),board(arc.replace('mid 1 1','mid 1 2')),'/signal'))
+
+    def test_distinct_dead_ends_in_a_solid_pad_never_grant_a_connected_path(self):
+        raw = '(kicad_pcb'
+        for n, x in [(1,0),(2,2),(3,4)]:
+            raw += (f'(footprint "A" (at {x} 0)(layer "F.Cu")(property "Reference" "J{n}")'
+                    f'(pad "1" smd rect (at 0 0)(size 1 1)(layers "F.Cu")'
+                    f'(net "/signal")(uuid "{uid(n)}")))')
+        def inspect(first, second):
+            b=sexpr.parse(raw+line(4,(0,0),(first,0))+line(5,(second,0),(4,0))+')')
+            return '\n'.join(route.local_net_pad_findings(b,route.inspect_net(b,uid(1),'/signal'),selected_id=uid(1)))
+        self.assertIn('J3.1 · 2.000 mm + 1.600 mm in two sections',inspect(2,2.4))
+        self.assertIn('J3.1 · no measured chain',inspect(2,2.5))
+        self.assertIn('J3.1 · no measured chain',inspect(1.9,2.4))
+        self.assertIn('J3.1 · 4.000 mm',inspect(2,2))
+        p=sexpr.parse('(pad "1" smd roundrect (at 0 0)(size 2 2)(roundrect_rratio 0.5))')
+        self.assertEqual(route._ends_in_pad(p,(0,0),[(900000,900000),(0,1)]),[(0,1)])
+
+    def test_explicit_unset_via_surface_options_are_measurement_only(self):
+        from experiments.native_editor_v1 import pcb_multi_route as multi
+        via = ('(via (at 2 0) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu")'
+               '(covering (front none) (back none))(filling none))')
+        self.assertEqual(route._measured_via(sexpr.parse(via))[0],(2000000,0))
+        with self.assertRaises(ValueError):
+            multi._through_via(sexpr.parse(via))
+        for bad in (via.replace('front none','front yes'),via.replace('B.Cu','In1.Cu'),
+                    via.replace('filling none','filling none)(filling none')):
+            with self.assertRaises(ValueError):
+                route._measured_via(sexpr.parse(bad))
+
     def test_saved_comparison_distinguishes_geometry_assignment_and_lock(self):
         header = ('(kicad_pcb (version 20260206) (layers (0 "F.Cu" signal) (4 "In1.Cu" power)'
                   ' (6 "In2.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))')

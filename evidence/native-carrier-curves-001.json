@@ -1,0 +1,125 @@
+{
+  "admission": {
+    "decision": "Check the local project library tables and files. The project library inventory exceeds the supported member count or lacks its table.",
+    "footprints": 112,
+    "nets": 221,
+    "pins": {
+      "CM5.kicad_sch": "adf319d48ed84d685e3660995650cf30a7998b05930c51655fb759c5945bce4f",
+      "CM5_MINIMA_3.kicad_pcb": "123e209e6245cbcc344c1c70b425dcb44a12cd0a2d05f00a39d3f2e7ff307ffa",
+      "CM5_MINIMA_3.kicad_pro": "aa5b004bb45d70028612f6591b2cd5fa4754095e7542dbbca974753e4399526a",
+      "CM5_MINIMA_3.kicad_sch": "b40a486994138c07a45d20e08e6f42405e4b99a88e82a3d55f23704ca9ddc0e7",
+      "DSI_CSI.kicad_sch": "87c70624b7ef5d5e920cf3fb961bcbdf84d7a9e209fbfbee7240251b7cd26cd6",
+      "Ethernet.kicad_sch": "c9558c21e63bda58d6893943c54ebbe9372d37373449cfab5c546f20db19293c",
+      "HDMI.kicad_sch": "57adc114d891f568263b153a0b72bb0c3c99dcec0d1d40f7d2ca991038561afd",
+      "IO.kicad_sch": "745b39eb73b97ae3d655921ac36fd38a5622b1b62de9eee23f2a2f8720074e0e",
+      "PCIe-M2.kicad_sch": "62c448d1135746caba304569459e0a39ab4851b29b1eeef57859e2315b816ca3",
+      "USB.kicad_sch": "16cacf7bd02b47c8247e5d62c855d8ba76d9e7f97bb58508118f57bfc50d199e",
+      "fp-lib-table": "7546c2f069c301d990137482b1d5e4742b5c8c6c40fe61333e931e3a28a97c19",
+      "sym-lib-table": "54b29def17e4b8d2750a108d980211cc05b2f77a613de01317568791ee7ac87c"
+    },
+    "seconds": 0.5788785829972767,
+    "terminal_count": 633
+  },
+  "before": "No arc measurements. Saved board and sheet interim formats and explicit unset surface treatments on through vias prevented checks.",
+  "blocked": "USB terminal names and memberships agree in the independent KiCad XML and PCB census, but J101 and D101 use CM5_CB and Module302 a blank project entry. Instance binding withheld. No parity claim. Investigate remaining project discrepancies separately.",
+  "drc": {
+    "conditions": "Stock 10.0.8 on detached PCB and project, refill, no schematic parity or custom libraries. 112 active footprint library notices. Excluded dangling via on P marked testpoint. No manufacturing release.",
+    "disabled": [
+      "missing_courtyard",
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries",
+      "footprint_filters_mismatch",
+      "pth_inside_courtyard",
+      "npth_inside_courtyard",
+      "footprint_type_mismatch"
+    ],
+    "findings": {
+      "error copper_edge_clearance": 2,
+      "excluded error courtyards_overlap": 2,
+      "excluded warning via_dangling": 3,
+      "warning holes_co_located": 2,
+      "warning isolated_copper": 1,
+      "warning lib_footprint_issues": 112,
+      "warning silk_edge_clearance": 17,
+      "warning silk_over_copper": 11,
+      "warning silk_overlap": 30,
+      "warning solder_mask_bridge": 54,
+      "warning text_height": 27,
+      "warning text_thickness": 27
+    },
+    "opens": 0,
+    "sha256": "9ca90bbb9faaad6880c8b220b42a64d380e3dd3a79d17debb3fb0da1a5d7973c"
+  },
+  "independent": "Front and back Gerber all-pairs walks. Arcs reconstructed from I/J and direction. Plated locations on both faces counted against IPC-D-356. Compared each length at 0.001 mm resolution. Plot parser initially tried the job metadata as a layer and used filename underscores instead of KiCad dots. Both corrected offline.",
+  "ipc": "c592f352f608a392bb7c6fe9a5dd671067f5c5e6f632d14f1842acef7b9bac16",
+  "limits": "Source worker with actual native exports. No GUI, operator timing, human review or automatic edits. Other KiCad formats and manufacturing overrides remain restricted.",
+  "model_calls": 0,
+  "netlist": "63622e98ef5cb05c3c828bcd275a9303278966ecab65032f3593ea198e7b7117",
+  "outcome": "On the saved snapshot measured three continuous paths on N, one continuous path on P and two split paths via J101.B6. Two ends inside B6 are 0.454 mm apart. Track lengths exclude pad transit, vertical travel and fills. Not a pair skew, impedance, timing, repair or connectivity claim.",
+  "paths": {
+    "/USB_C.D_N": {
+      "arc_count": 8,
+      "layer_mm": {
+        "B.Cu": 7.161438469236968,
+        "F.Cu": 16.99397416149744
+      },
+      "lengths": {
+        "D101.2": [
+          21.827537175404828
+        ],
+        "J101.A7": [
+          21.3071208698014
+        ],
+        "J101.B7": [
+          17.78534208246371
+        ]
+      },
+      "pieces": 41,
+      "via_count": 3
+    },
+    "/USB_C.D_P": {
+      "arc_count": 0,
+      "layer_mm": {
+        "B.Cu": 3.9860159459934943,
+        "F.Cu": 17.201319683511652
+      },
+      "lengths": {
+        "D101.1": [
+          17.44753837273548,
+          3.739797256769669
+        ],
+        "J101.A6": [
+          17.44753837273548,
+          1.5359494936611648
+        ],
+        "J101.B6": [
+          17.44753837273548
+        ]
+      },
+      "pieces": 22,
+      "via_count": 2
+    }
+  },
+  "plots": {
+    "CM5_MINIMA_3-B_Cu.gbr": "afdede7b682a27241a407d14a708e0ea14af452ee4a14e3765c2ae6962b008be",
+    "CM5_MINIMA_3-F_Cu.gbr": "513c860c50c810ef7fb99cf22de46e6bf5e793466231215a851fb38fd6b32452",
+    "CM5_MINIMA_3-job.gbrjob": "3d5bab8694cac6a8f6f4d792c396dd260188b59eb0db24d816363fd3817bc266"
+  },
+  "request": "Read Module302.105 and .103 to both contacts of J101 and D101 on existing USB tracks. Six copper layers. No edits. Retain the ordinary project library refusal.",
+  "source": "Pierluigi Colangeli, CM5 MINIMA rev 3.1 in KiCad 10.0.8 demos/cm5_minima. CERN-OHL-S 2.0 directory, embedded symbol notices retained locally. Previously inventoried. First selected signal exercise found. Development only.",
+  "worker_seconds": {
+    "/USB_C.D_N": 0.7671210830012569,
+    "/USB_C.D_P": 0.8169300000008661
+  },
+  "workflow": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 3.050838000002841
+  }
+}

@@ -54,6 +54,13 @@ class SignalLinks(unittest.TestCase):
             self.assertNotIn('agree', self.read(self.board.replace(a,b)))
         self.index['unresolved'] = ['U2']
         self.assertIn('instances for U2', self.read(self.board))
+        for owner, wording in [('Previous','“Previous”'), ('','blank project entry')]:
+            self.index['project_issues'] = {'U2':owner}
+            result = self.read(self.board)
+            self.assertIn(wording,result)
+            self.assertIn('Saved KiCad netlist only · U1.1, U2.1',result)
+            self.assertIn('No PCB pin match confirmed',result)
+            self.assertNotIn('agree',result)
 
     def test_no_expansion_alias_or_uncontrolled_sheet_reads(self):
         for member in ['../file.kicad_sch', 'sch/../file.kicad_sch', '/file.kicad_sch', 'usr/file.kicad_sch',
