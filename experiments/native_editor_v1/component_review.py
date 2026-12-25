@@ -162,6 +162,118 @@ def _ohms(text):
     return Fraction(number) * {'': 1, 'R': 1, 'k': 1000, 'K': 1000, 'M': 1000000}[scale] or None
 
 
+
+# DGS ten-pin package, TI INA226 and INA238 table 4-1. The shared pin
+# functions support tracing even when the symbol and Value disagree.
+_SENSE_PINS = ('A1','A0','ALERT','SDA','SCL','VS','GND','VBUS','IN-','IN+')
+_MONITOR = re.compile(r'INA(?:226|238)(?:AIDGS[RT]?)?')
+# Exact public order-code observations only (SOURCE_LEDGER.md). Never decode
+# a resistance from digits in a part number or open a URL from a project.
+_SHUNT_MOHM = {
+    'lcsc': {'C2941066':30, 'C105366':10},
+    'part': {'LR122WF300MT4E':30, 'FMF25FPJR010-LH':10},
+}
+
+
+def shunt_current(text):
+    if type(text) is str and re.fullmatch(r'-?[0-9]{1,3}(?:\.[0-9]{1,6})?', text):
+        return Fraction(text)
+    raise ValueError('Enter the current through each resistor in A, for example 2 or -0.25.')
+
+
+def _shunt_resistance(value):
+    milli = re.fullmatch(r'([0-9]{1,4}(?:\.[0-9]{1,6})?) ?m(?:Ω)?', value)
+    resistance = Fraction(milli[1])/1000 if milli else _ohms(value)
+    return resistance if resistance and resistance <= 1 else None
+
+
+def current_sensors(index, parts, pins, properties, amps):
+    """Display per-resistor scenarios, never infer branch current or installed parts."""
+    def fmt(q):
+        return f'{float(q):.10g}'
+
+    def effect(milliohms):
+        return f'{fmt(amps*milliohms)} mV · {fmt(amps*amps*milliohms)} mW'
+
+    def review(ref, family, library):
+        location = index['components'][ref]['sheet']
+        label = f'{ref} · {family}'
+        notes, alerts, estimates = [], [], []
+
+        def finish(issue=''):
+            if issue:
+                alerts.append(issue)
+            return dict(title=label, joined=False, rows=notes, checks=alerts, estimated=not issue,
+                        note='\n'.join([location, *estimates, *alerts]))
+
+        if library != family:
+            alerts.append(f'{ref} symbol says {library}. Verify the fitted IC.')
+        roles = {str(i):role for i,role in enumerate(_SENSE_PINS, 1)}
+        if (sorted(roles) != index['components'][ref]['pins']
+                or set(roles) != set(pins[ref])
+                or any(pins[ref][k][1] not in (role, role+'_'+k) for k,role in roles.items())):
+            return finish('Check the ten DGS pin functions in KiCad. No estimate.')
+        plus,minus,bus = (pins[ref][p][0] for p in ('10','9','8'))
+        if any(len(n)>80 or not n.isascii() or not n.isprintable() for n in (plus,minus,bus)):
+            return finish('Check the sense net names in KiCad.')
+        notes.extend([f'10 IN+ → {plus}     9 IN− → {minus}', f'8 VBUS → {bus}'])
+        if plus == minus:
+            return finish('Both sense inputs share one net. Check for a bypassed shunt.')
+        across = {r for r,terminals in pins.items()
+                  if len(terminals)==2 and {p[0] for p in terminals.values()}=={plus,minus}}
+        if len(across) != 1:
+            return finish('Need one direct two-pin shunt across IN+ and IN−. Review filters or parallel paths.')
+        r, = across
+        if (r not in index['two_pin'] or parts.get(r, ('',))[0]!='Device:R'
+                or not index['assembly'].get(r) or index['assembly'][r]['flags']):
+            return finish('Check shunt symbol and assembly. Need one populated Device:R across the sense pins.')
+        _,value,_ = parts[r]
+        ends = index['two_pin'][r]
+        a = ends.index(plus)+1
+        notes.append(f'Positive direction   {r}.{a} → {r}.{3-a}')
+        resistance = _shunt_resistance(value)
+        if not resistance:
+            return finish(f'Check {r} in KiCad. Use an explicit shunt value up to 1 Ω.')
+        label += f'   ·   {r} {fmt(resistance*1000)} mΩ'
+        estimates.append(f'At {fmt(amps)} A   {effect(resistance*1000)}')
+        # The part number in an order field can refer to a different nominal.
+        facts = {}
+        for k,v in properties[r].items():
+            field = k.casefold()
+            if field in ('lcsc','lcsc part'):
+                catalog = _SHUNT_MOHM['lcsc']
+            elif field in ('mfr','mpn','manufacturer_part_number','manufacturer part number'):
+                catalog = _SHUNT_MOHM['part']
+            else:
+                continue
+            if v in catalog:
+                facts[v] = catalog[v]
+        for code,nominal in sorted(facts.items()):
+            if nominal != resistance*1000:
+                alerts.append(f'{r} field {code} suggests {nominal} mΩ. Check the BOM.')
+                estimates.append(f'If {nominal} mΩ instead   {effect(nominal)}')
+        if not facts:
+            notes.append('Part number not independently checked.')
+        return finish()
+
+    rows = []
+    for ref in sorted(parts):
+        lib, value, _ = parts[ref]
+        symbol = lib.rsplit(':',1)[-1]
+        if not (_MONITOR.fullmatch(value) or _MONITOR.fullmatch(symbol)):
+            continue
+        if (not _MONITOR.fullmatch(value) or not _MONITOR.fullmatch(symbol)
+                or ref not in index['components'] or not index['assembly'].get(ref)
+                or index['assembly'][ref]['flags']):
+            raise ValueError('Check the monitor part number, sheet ownership and assembly flags before tracing.')
+        rows.append(review(ref,value,symbol))
+    if not rows:
+        raise ValueError('No supported INA226 or INA238 found in the saved netlist. Check the device and its sheet.')
+    if len(rows)>12:
+        raise ValueError('More than twelve monitors. Inspect one section in KiCad.')
+    return rows
+
+
 @dataclass(frozen=True)
 class PullupBudget:
     refs: tuple[str, ...]

@@ -1268,11 +1268,11 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
         open_reviewed_board(original,source,data)
 
 
-def print_sheet_map(project, trace=None, *, estimate=False, voltage=False):
+def print_sheet_map(project, trace=None, *, estimate=False, voltage=False, sensing=False):
     """Bounded, read-only saved drawing for the project chooser. No editor session."""
     from experiments.native_editor_v1 import wire_review
     verify_startup('eeschema')
-    if voltage or estimate:
+    if voltage or estimate or sensing:
         raw = sys.stdin.buffer.readline(1025)
         if len(raw) > 1024 or not raw.endswith(b'\n'):
             raise ValueError('Check the size of the supplied limits.')
@@ -1291,7 +1291,9 @@ def print_sheet_map(project, trace=None, *, estimate=False, voltage=False):
             raise ValueError('Choose a closed project with matching project and sheet names, up to 1 MiB combined. '
                              'Check page links or, on one sheet, symbol references, wire ends and junctions. '
                              'For a large sheet or no-connect marks, check KiCad netlist export.') from None
-        if voltage:
+        if sensing:
+            wire_review.check_current_sensing(project,result,request,job,cli)
+        elif voltage:
             wire_review.check_output(result, request)
         elif estimate:
             readings = wire_review.check_drawn_load(result, request)
@@ -1313,6 +1315,7 @@ def main():
     parser.add_argument('--sheet-map', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--trace-ports', help=argparse.SUPPRESS)
     parser.add_argument('--estimate-output',action='store_true',help=argparse.SUPPRESS)
+    parser.add_argument('--check-shunts',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--check-drawn-load', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--design-filter', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--saved-board-handoff',type=Path,help=argparse.SUPPRESS)
@@ -1324,6 +1327,9 @@ def main():
         parser.error('Open the saved map first.')
     if args.estimate_output and (not args.sheet_map or args.trace_ports is not None or args.check_drawn_load):
         parser.error('Use a fresh single-sheet map for output estimates.')
+    if args.check_shunts and (not args.sheet_map or args.trace_ports is not None
+                              or args.check_drawn_load or args.estimate_output):
+        parser.error('Open the saved hierarchy to check current sensors.')
     if args.check_drawn_load and not args.trace_ports:
         parser.error('Trace one saved signal first.')
     if args.sheet_map and (args.project is None or args.copper_snapshot or args.controlled_replies is not None
@@ -1335,7 +1341,8 @@ def main():
         parser.error('Choose a saved project, a new sheet, or the bundled schematic example.')
     try:
         if args.sheet_map:
-            print_sheet_map(args.project, args.trace_ports, estimate=args.check_drawn_load, voltage=args.estimate_output)
+            print_sheet_map(args.project, args.trace_ports, estimate=args.check_drawn_load,
+                            voltage=args.estimate_output, sensing=args.check_shunts)
             return 0
         if args.design_filter:
             if args.controlled_replies is not None or args.record_trial_states:

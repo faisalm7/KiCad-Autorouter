@@ -12,7 +12,7 @@ The checked indicator repair and full preview framing passed. The first sensor s
 2. In Map sheet signals verify [USB1](evidence/native-hub-signal-map-001.json), [linked pads](evidence/native-hub-pad-review-001.json), held /USB2_CC1 and [IC1.3 and IC1.5](evidence/native-pin-roles-001.json). Preserve all 20 holds and the separate project entry refusal.
 3. Verify [DAC wiring](evidence/native-dac-links-001.json) and [output estimates](evidence/native-output-target-001.json) through the installed chooser. Confirm 1552 at 3.30 V and 1.25 V, correct a full-rail request and retain the unresolved project links. Check [the compiled bypass question](evidence/native-bypass-question-001.json) on U2.1 then U2.3. Keep assembly and ownership cautions.
 4. Verify [one four-layer via](evidence/native-four-layer-via-001.json) in the installed editor, including hidden inner copper, rejection, edit invalidation, rollback and Undo/Redo. Preserve the completed worker and delivery checks.
-5. Trace the current monitor on the unfamiliar BenchPod digital design. Verify actual shunt connections, component values and a scoped calculation against independent evidence. Hold uncertain topology and ratings.
+5. Check [BenchPod digital](evidence/native-benchpod-001.json) in the installed chooser. Keep the confirmed 36 pad assignments separate from full board eligibility. Next, use the actual SDA, SCL, VS and GND connections to test address selection and detect conflicts without relying on net names.
 
 ### Retained editor acceptance checks
 

@@ -1,5 +1,7 @@
 # Current state
 
+[BenchPod digital](evidence/native-benchpod-001.json) exposed three IC symbol/value differences and two shunt fields suggesting different parts. Reviewed test currents in both directions. All 36 target pad assignments agreed independently. Worker and controlled offscreen chooser verified. Installation remains pending.
+
 [One through via across four layers](evidence/native-four-layer-via-001.json) closed the gap without touching six tracks or two existing holes. A conflicting midpoint failed KiCad checks. Separate file readback and both builds passed. Installed review and Undo are pending.
 
 [Ask about a bypass capacitor](evidence/native-bypass-question-001.json) compiled in the shared native pane. Wrong pad, stale revision and fresh reading verified through controlled workers. The running edition is unchanged.

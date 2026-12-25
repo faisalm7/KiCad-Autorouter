@@ -1350,6 +1350,59 @@ def _read_export(project, source, root, job, cli, capture, link):
     return checked['source']['observation']
 
 
+def check_current_sensing(project, result, request, job, cli):
+    """Explicit closed-hierarchy trace. The root map never reads children for this automatically."""
+    import os
+    from . import signal_links as sl
+    if (result.get('flat') or type(request) is not dict or set(request) != {'identity','amps','previous'}
+            or request['identity'] != result['snapshot'] or type(request['previous']) is not str):
+        raise ValueError('Reopen the saved hierarchy before checking current sensors.')
+    amps = components.shunt_current(request['amps'])
+    project = provenance.canonical(project)
+    sheet = project.with_suffix('.kicad_sch')
+    raw = provenance.read_bytes(sheet, check.OUTPUT_LIMIT)
+    manifest = provenance.read_bytes(project, check.SHEET_LIMIT)
+    if check.digest((check.digest(manifest)+check.digest(raw)).encode()) != result['snapshot']:
+        raise ValueError('The saved project changed. Reopen the map.')
+    sheets, closure = sl._capture(sheet, raw)
+    members = {project.name:manifest, **sheets}
+    fingerprint = check.digest(check._json(sorted((k,check.digest(v)) for k,v in members.items())))
+    if request['previous'] and request['previous'] != fingerprint:
+        raise ValueError('A sheet changed. Reopen the map and review the new wiring.')
+    tools = check.signed_tools(cli)
+
+    def current():
+        for name,content in members.items():
+            member = project.parent/name
+            if (os.path.lexists(member.with_name('~'+member.name+'.lck'))
+                    or provenance.read_bytes(member,check.OUTPUT_LIMIT) != content):
+                raise ValueError('A sheet changed or opened. Close the project and reopen the map.')
+
+    def read(staged, report):
+        parts, functions = {}, {}
+        index = sl._index(staged, report, closure, export_parts=parts, export_pins=functions)
+        pins = defaultdict(dict)
+        for net,ends in index['nets'].items():
+            for ref,pin in ends:
+                pins[ref][pin] = (net,*functions[ref,pin])
+        symbols = {(file,sl.single(s,'uuid')):s for file,t in closure[0].items()
+                   for s in sx.children(t,'symbol')}
+        props = {ref:fields._properties(symbols[item['file'],parts[ref][2]])
+                 for ref,item in index['components'].items() if ref in index['two_pin'] and ref in parts}
+        return components.current_sensors(index,parts,pins,props,amps)
+
+    current()
+    checked = check._native(job/'sensing', {k:v for k,v in members.items() if k != sheet.name},
+                            raw, None, current, cli=cli, installed_profile=True, sheet_name=sheet.name,
+                            read_source_netlist=read, source_artifacts={}, signal_origin=sheet.parent)
+    if check.tool_identity(cli) != tools:
+        raise ValueError('The KiCad checker changed. Reopen Copperpath.')
+    current()
+    groups = checked['source']['observation']
+    count = sum(g['estimated'] for g in groups)
+    result.update(groups=groups, sensing=fingerprint, estimated=count, calculated=count > 0)
+
+
 def saved_port_map(project, trace=None, *, native=None):
     """Child files need a specific path in a fresh map. No editor or edit authority."""
     import json

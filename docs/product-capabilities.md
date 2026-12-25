@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Check current sensing · compiled chooser and worker
+
+On a closed hierarchical project, **Map sheet signals → Check shunts** reads the linked local sheets. Enter an illustrative current through each direct sense resistor in amperes. Positive goes from IN+ to IN−. Revise it to see the signed drop and dissipation. [BenchPod](../evidence/native-benchpod-001.json) shows why a part discrepancy matters. At 2 A, a 30 mΩ part drops 60 mV. A 10 mΩ substitute drops 20 mV. Verify the assembly and calibration first.
+
+Scope is recognized INA226 and INA238 DGS pin functions and a single direct Device:R. Filter networks and ambiguous paths require review. Only a small set of catalog entries is compared. This check cannot determine actual current, ratings, PCB wiring or hardware safety.
+
 ## Route across a four-layer board · worker checked, desktop pending
 
 With one opposite-face pair left, show all four copper layers, tracks and vias. Choose the explicit through-via option. The [checked example](../evidence/native-four-layer-via-001.json) crosses an existing inner trace with a surface track and moves the drill clear. The lands span all layers. Check the drill with your fabricator. No pours, inner keepouts, added inner tracks or four-layer bridges in this option.

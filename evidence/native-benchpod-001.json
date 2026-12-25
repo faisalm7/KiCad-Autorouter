@@ -1,0 +1,78 @@
+{
+  "caution": "All three symbols use INA238 identifiers and INA226 values. R83 and R138 marked 30 m\u03a9 have supplier and MFR fields suggesting different parts. A 10 m\u03a9 alternative would give 20 mV and 40 mW at 2 A. No fitted part, current capability or calibration assumed.",
+  "current": {
+    "example_amperes": [
+      2,
+      -0.25
+    ],
+    "monitor_order": [
+      "U29",
+      "U33",
+      "U35"
+    ],
+    "positive": "3fb94576874002496de89e9ead943c6fbd8d2bf6edeb0272516f4660ae21287e",
+    "positive_mV": [
+      60,
+      40,
+      60
+    ],
+    "positive_mW": [
+      120,
+      80,
+      120
+    ],
+    "reverse": "2430ec377c54855398395374b68efadfabbb7081c6dc8d741c9dc38b18206a40",
+    "reverse_mV": [
+      -7.5,
+      -5,
+      -7.5
+    ],
+    "reverse_mW": [
+      1.875,
+      1.25,
+      1.875
+    ],
+    "seconds": [
+      1.5788747080005123,
+      1.536498000001302
+    ],
+    "shunt_order": [
+      "R83",
+      "R84",
+      "R138"
+    ]
+  },
+  "interface": "Compiled launcher. Controlled ten-state Cocoa walkthrough with rendered results, edit, cancel, failed input, retained prior identity and draft recovery. Stale root and child fingerprints refused in worker. First test setup missing local lock. Corrected before export. First display repeated warnings without part context. Updated result binds each warning to its part. Initial suite selection had one wrong test module name, corrected.",
+  "limits": "One explicit local hierarchy scan. No customer designs or library downloads. No installed acceptance, real operator time, physical observations or electrical sign-off.",
+  "map": {
+    "identified": 426,
+    "map_pin": "b92d644b57cf7ca8d6675c8b4eb0921e616f740836c990220fe36ccf69e454ad",
+    "nets": 356,
+    "root_seconds": 0.03772074999869801,
+    "sheets": 14,
+    "unresolved": [
+      "U1"
+    ]
+  },
+  "pins": {
+    "checked": "Unique reference, path, package, value and numbered pad nets on these six components only. No whole-board, continuity, ERC or DRC check. The regular PCB comparison limit is 4 MiB, below this board size.",
+    "components": [
+      "R138",
+      "R83",
+      "R84",
+      "U29",
+      "U33",
+      "U35"
+    ],
+    "independent_stock_readback": "6094e49d4e6b7c78ed10e34a6ebfb2c755a5cb7de70b9210de2723ee5de817a0",
+    "numbered_contacts": 36
+  },
+  "scope": "First Copperpath development read of this BenchPod digital revision. Closed hierarchical drawing, controlled desktop startup and state directory. Real bundled Python and signed KiCad 10.0.8 exporter. No model use, no editor or authority to make changes.",
+  "source": {
+    "declaration": "1bfd21cbb0fb7304a501b25568693d9d12bb6348b2ee78bd6b4c3eb17214acc3",
+    "license": "CERN-OHL-W-2.0",
+    "members": "17b1bc4a9ad09555877a7ed3910b429f25ca653ccfa7ca65871007256208e20c",
+    "repo": "embeddedci-com/benchpod",
+    "revision": "a2f87392ac30b67d4cc493c99015ea467af5e146"
+  }
+}

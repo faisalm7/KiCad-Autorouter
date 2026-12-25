@@ -6,6 +6,56 @@ from experiments.native_editor_v1 import component_review as review
 
 
 class ComponentReview(unittest.TestCase):
+    def sense(self):
+        pins = {'IC6':{str(i):(name,name,'unspecified') for i,name in enumerate(
+            ('A1','A0','ALERT','SDA','SCL','VS','GND','VBUS','IN-','IN+'),1)},
+                'R5':{'1':('IN-','','passive'), '2':('IN+','','passive')}}
+        parts = {'R5':('Device:R','0R025','resistor-id'),
+                 'IC6':('TI:INA238AIDGSR','INA226AIDGSR','sensor-id')}
+        props = {'R5':{'MFR':'FMF25FPJR010-LH'}}
+        index = dict(components={'IC6':{'sheet':'/Load/', 'pins':sorted(pins['IC6'])}},
+                     two_pin={'R5':['IN-','IN+']}, assembly={r:dict(flags=[]) for r in parts})
+        def inspect(amps='-2'):
+            row, = review.current_sensors(index,parts,pins,props,review.shunt_current(amps))
+            return row
+        return inspect,pins,parts,props,index
+
+    def test_shunt_revision_sign_and_order_fields_are_distinct(self):
+        inspect, pins, parts, props, index = self.sense()
+        row = inspect()
+        self.assertIn('R5.2 → R5.1', row['rows'][-1])
+        self.assertIn('-50 mV · 100 mW',row['note'])
+        self.assertIn('10 mΩ instead   -20 mV · 40 mW',row['note'])
+        self.assertIn('INA238', row['note'])
+        props['R5'] = {'mfr':'C105366', 'LCSC':'FMF25FPJR010-LH'}
+        self.assertNotIn('instead',inspect()['note'])
+        self.assertIn('999.999999 A',inspect('999.999999')['note'])
+        parts['R5'] = ('Device:R','5m','resistor-id')
+        self.assertIn('10 mV · 20 mW',inspect('2')['note'])
+        for value in ('2 A', '1e3', 'NaN', 1, True, '', '0.1234567'):
+            with self.assertRaises(ValueError):
+                inspect(value)
+
+    def test_shunt_holds_ambiguous_branches_bad_roles_and_unavailable_parts(self):
+        inspect, pins, parts, props, index = self.sense()
+        pins['custom'] = pins['R5']
+        self.assertFalse(inspect()['estimated'])
+        del pins['custom']
+        for value in ('0302', '2M', '0', 'DNP'):
+            parts['R5'] = ('Device:R',value,'resistor-id')
+            self.assertFalse(inspect()['estimated'])
+        parts['R5'] = ('Device:R','30m','resistor-id')
+        index['assembly']['R5']['flags'] = ['dnp']
+        self.assertFalse(inspect()['estimated'])
+        index['assembly']['R5']['flags'] = []
+        pins['IC6']['10'] = ('IN+','IN-','input')
+        self.assertFalse(inspect()['estimated'])
+        pins['IC6']['10'] = ('IN-','IN+_10','input')
+        self.assertIn('share one net',inspect()['note'])
+        parts['IC6'] = ('IC:Other','INA226','sensor-id')
+        with self.assertRaises(ValueError):
+            inspect()
+
     def test_adjustment_uses_roles_and_returns_not_part_numbers_or_ground_labels(self):
         kinds = {'IC8':'Regulator_Linear:LM317_TO-220','RA1':'Device:R','R12':'Device:R','D8':'Device:D'}
         values = {'IC8':'LM317','RA1':'240','R12':'1k5'}
