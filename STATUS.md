@@ -1,5 +1,7 @@
 # Current state
 
+[Installed selected via](evidence/native-selected-via-installed-001.json) · corrected editor preview, selection change, approval, Undo, Redo and saved readback passed. /RETURN still has one open connection and the existing via warning.
+
 [Four-layer contact](evidence/native-via-contact-001.json) · the second selected-via preview was refused. Same boards and request. KiCad named either R2 pad 2 or its protected B.Cu track at that same point. Corrected on stored reports, desktop continuation pending.
 
 [Check libraries](evidence/native-library-installed-001.json) · ordinary installed Mac app identified six missing footprints affecting eight PCB references and verified their presence with the original project directory. Two local symbol IDs matched the drawing. No design edits.

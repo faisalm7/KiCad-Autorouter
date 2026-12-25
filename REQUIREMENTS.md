@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Four-layer selected scope](evidence/native-selected-via-installed-001.json) · real track-to-pad alternative reproduced during successful approval. Exact saved design compared with independent KiCad. Scope completion leaves the other net open. Hidden-layer controls and interrupted staging remain separate gates.
+
 [Contact preservation](evidence/native-via-contact-001.json) · a retained pad and single track starting at its exact centre can name the same gap to the other pad on a two-pad escape. Require unique geometry, net, face, description, address, position, via warning, unchanged peer and partition, same report order and unchanged copper. Different positions, via labels, extra tracks and altered findings still refuse.
 
 [Installed handoff](evidence/native-library-installed-001.json) passed for two source inventories of one Smart PSU revision. Global dependencies, footprint geometry, custom rules and edits remain separate checks.

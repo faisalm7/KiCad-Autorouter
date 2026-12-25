@@ -8,7 +8,7 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
-**Current editor work** · [Selected via](evidence/native-via-contact-001.json) preview and discard passed. The next proposal exposed two KiCad descriptions of one retained contact. Verify the corrected installed worker on the preserved input, invalidate selection and require explicit application, Undo, Redo and separate-copy readback.
+**Current editor work** · [Installed selected via](evidence/native-selected-via-installed-001.json) passed with one intentionally retained gap. Finish the other net in the same live design using its existing via without further drilling. Keep the first saved copy. Check native Undo and independent readback. Then take one unfamiliar open hardware project through a scoped design review.
 
 1. [IMU review and close](evidence/native-imu-installed-readback-001.json) passed. Edition 3d52025e7 installed and read back. Verify the [keepout explanation](evidence/native-route-barrier-001.json), [bridge](evidence/native-front-bridge-001.json) preview and hole positions, rejection, stale state and Undo/Redo.
 2. In Map sheet signals verify [USB1](evidence/native-hub-signal-map-001.json), [linked pads](evidence/native-hub-pad-review-001.json), held /USB2_CC1 and [IC1.3 and IC1.5](evidence/native-pin-roles-001.json). Preserve all 20 holds and the separate project entry refusal.
@@ -19,7 +19,7 @@ The checked indicator repair and full preview framing passed. The first sensor s
 7. Verify [Check parts](evidence/native-parts-consistency-001.json) in the installed chooser. Follow C106.1 to GND and return to the search without changing the project.
 8. Check [saved supply declarations](evidence/native-supply-pages-001.json) in the installed chooser with U31 and U31 pin 2. Preserve all unknowns and hold changed sheets.
 9. Verify [Check ERC](evidence/native-hierarchy-erc-001.json) after the U31 lookup and ask about U52. Keep saved results distinct from live editor state.
-10. Verify [selected through via](evidence/native-selected-via-001.json) on a disposable copy of the four-layer source. Test hidden tracks, hidden layers, changed selection, rejection, staging failure, approval and Undo/Redo, partial working copy and final output. Separate requests for the new drill and existing via.
+10. [Selected through via](evidence/native-selected-via-installed-001.json) passed in the editor. Remaining controls cover hidden tracks, hidden layers and staging failure.
 11. Verify [Four-layer connector](evidence/native-stack-addition-001.json) in the editor after worker delivery. Require visibility, refusal after an intervening change, approval, Undo and Redo.
 12. Verify [Smart PSU](evidence/native-psu-001.json) in the installed launcher and PCB snapshot at U2.7 and R7.1. Preserve the D5 caution and library findings.
 13. Check [flat questions](evidence/native-flat-questions-001.json) from the installed keyboard. Verify retained draft and answer after cancellation, then return to the initial search.

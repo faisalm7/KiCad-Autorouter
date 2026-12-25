@@ -1,0 +1,137 @@
+{
+  "controls": "Prior single faces suppressed Apply. Both faces restored it and Discard left copper unchanged. This build withdrew the preview after deselection. The final approval actually exercised the track-to-pad diagnostic change.",
+  "descriptions": [
+    {
+      "description": "Track [/RETURN] on B.Cu, length 6.0000 mm",
+      "pos": {
+        "x": 46.825,
+        "y": 25.0
+      },
+      "uuid": "171ea46b-c6ef-847b-a405-18a60b8c5f25"
+    },
+    {
+      "description": "Pad 2 [/RETURN] of R2 on B.Cu",
+      "pos": {
+        "x": 46.825,
+        "y": 25.0
+      },
+      "uuid": "c04cc127-9162-85a1-892e-77bd78425255"
+    }
+  ],
+  "edition": "3933f03eb0a0f0e10baac3f64dcd75a7b01f11277abe062cbc6ab9654152484a",
+  "erc": {
+    "error": 0,
+    "exclusion": 0,
+    "warning": 0
+  },
+  "erc_disabled": 4,
+  "operator": "Open, select R1.1, Auto-route, choose one via on LINE, preview, test deselection, reselect and preview again, Apply tracks and via, native Undo, Redo, Save working copy, select folder, Done. No manual routing. Includes automation and inspection pauses.",
+  "pending": "Explicit KiCad layer visibility and staged failure controls remain separate from single-face preview checks.",
+  "redo": [
+    "Applied in this editor",
+    "Connected /LINE with one through via. 1 connection remains open on the board. Undo once to remove this route. Save a working copy to keep these changes."
+  ],
+  "scope": "Six new outer-face segments and one 0.4 mm drill with 0.8 mm lands on all four layers. Existing track and via unchanged. RETURN still open. No inner routing, pours, differential pairs, automatic placement or electrical suitability claim.",
+  "screens": {
+    "Redo": "7c522de202e29af495fbb0d32e25458ffb90b9b134538772acec2a98e56b0835",
+    "Undo": "2aeab14fb4eb345ae288f204b1118a6f4d2b3f232605f96854a0d36f4ec8bcaf",
+    "applied": "aefaaf5ce0a65080ac7092c3225882699b67f72cbfecc3069109ddef807bee70",
+    "deselected": "a2a31787db6657900c157d0e653a109afed5ad6bcc198a8721d793604c199df2",
+    "final": "cb2f5217b62e1fe2f474ea317716e6d096e57cf7a17f560c427e0ae32831145a"
+  },
+  "serialization": {
+    "all_items_match": true,
+    "loader": "bd9f4a060010ac30478e8909ce5ce9de85a1002ac2bbf4e54bdc2b462ce3f472",
+    "notes": "KiCad reordered footprint lines and serialized -0.0 as 0 on opening R2. Stock serialization matches the actual pre-approval capture and delivered file in every top-level record. Reader stderr wx date and duplicate image handler diagnostics retained.",
+    "saved": "a1837b877a40b108d11d49f67ef52399085073de8038ccd2f5250375981fb58d"
+  },
+  "source": "7d558cda7778fe665fc302e813db37d8e6710415",
+  "stock": {
+    "blocked_drc": 0,
+    "checked_job": "56634cf61c3561a2510a72b475717c35a0326001a09b173c9ed4a418dabed689",
+    "delivered_groups": {
+      "/LINE": [
+        [
+          "R1.1",
+          "R2.1"
+        ]
+      ],
+      "/RETURN": [
+        [
+          "R1.2"
+        ],
+        [
+          "R2.2"
+        ]
+      ]
+    },
+    "disabled_pcb_checks": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "native_version": "10.0.8",
+    "new_signal_tracks": 6,
+    "original_tracks_preserved": 1,
+    "original_vias_preserved": 1,
+    "output": "a1837b877a40b108d11d49f67ef52399085073de8038ccd2f5250375981fb58d",
+    "seconds": 10.040407458000118,
+    "source_and_member_identity_unchanged": true,
+    "source_groups": {
+      "/LINE": [
+        [
+          "R1.1"
+        ],
+        [
+          "R2.1"
+        ]
+      ],
+      "/RETURN": [
+        [
+          "R1.2"
+        ],
+        [
+          "R2.2"
+        ]
+      ]
+    },
+    "through_vias_added": 1,
+    "warnings": [
+      {
+        "description": "Via is not connected or connected on only one layer",
+        "items": [
+          {
+            "description": "Via [/RETURN] on F.Cu - B.Cu",
+            "pos": {
+              "x": 46.825,
+              "y": 31.0
+            },
+            "uuid": "855a238b-260f-8528-808d-44415158622f"
+          }
+        ],
+        "severity": "warning",
+        "type": "via_dangling"
+      }
+    ],
+    "whole_board_opens": [
+      2,
+      1
+    ]
+  },
+  "task": "Owned, exposed four-layer Breakout, 1160 \u00d7 720. Exact-window automation of the installed editor. Explicit software-test approval. No model or human review.",
+  "timings_s": {
+    "freshness_control": 11.75232283299556,
+    "independent": 10.040407458000118,
+    "launch_to_separate_copy": 103.56916499137878,
+    "review": 11.924237500003073
+  },
+  "undo": [
+    "Original copper restored",
+    "Verified the complete design from before approval, including edits that were already present."
+  ]
+}
