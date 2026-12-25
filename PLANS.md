@@ -29,7 +29,7 @@ The checked indicator repair and full preview framing passed. The first sensor s
 19. [Drill spacing](evidence/native-hole-separation-001.json) on both USB_DM and VBUS matched DRC. Verify desktop.
 20. [Inner plane](evidence/native-inner-planes-001.json) · protected outer route, independent KiCad reload, stale refusal and fabrication readback passed. Verify [read-only preview](evidence/native-plane-preview-001.json) on the installed canvas. Keep writes gated until delayed refill, unrelated edits and Undo/Redo have separate evidence.
 21. [Crystal network](evidence/native-crystal-network-001.json) · saved lookup, scenario, new question and PCB lengths verified. [Selected signals](evidence/native-crystal-selection-001.json) now use the same explanation with branch and part checks. Verify the actual pane after deployment.
-22. Unify engineering findings for ordinary selection and conversational questions. Require local evidence, no extra model call, stale refusal and no editing authority.
+22. [Net questions](evidence/native-net-dialogue-001.json) and local inspection now retain the same evidence. Next make explicit measured-width gap requests work offline in the native pane. Test mixed widths, lost selection and the actual copper constraint through a checked preview.
 
 ### Retained editor acceptance checks
 

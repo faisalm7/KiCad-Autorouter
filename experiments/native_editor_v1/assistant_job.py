@@ -64,7 +64,17 @@ def pinned_bytes(path, limit, expected, pins, refusal):
     return data
 
 
-def reviewed_net_width(session, link, identity, previous, pins):
+def _net_evidence(tree, measured, target, saved, document):
+    """Local-only evidence for a general net question, also replayed on a width follow-up."""
+    from .pcb_route_worker import local_net_pad_findings
+    summary, widths = native_intent._net_observations(measured)
+    highlights = []
+    rows = local_net_pad_findings(tree, measured, selected_id=target, highlights=highlights, project_fill=True,
+                                  sheet_context=lambda: (saved, document.with_suffix('.kicad_sch').name))
+    return ' '.join([*highlights, summary]), widths, rows
+
+
+def reviewed_net_width(session, link, identity, previous, pins, saved, document):
     """Reconstruct the visible read from its pinned capture, independently of any paid turn."""
     from .pcb_route_worker import inspect_net
     refusal = 'The earlier net reading does not match its captured board. Inspect the selected net again.'
@@ -85,13 +95,25 @@ def reviewed_net_width(session, link, identity, previous, pins):
                 or decision['conversation']['selection'] != {'kind':'net','name':earlier['reference']}):
             raise ValueError(refusal)
         capture = pinned_bytes(receipt.parent/'snapshot.kicad_pcb',512*1024,result['snapshot_sha256'],pins,refusal)
-        measured = inspect_net(sexpr.parse(capture.decode('utf-8')),earlier['target'],earlier['reference'])
-        if (native_intent._digest(measured) != native_intent._digest(decision['parameters'])
-                or native_intent._net_observations(measured)[0] != decision['summary']):
+        tree = sexpr.parse(capture.decode('utf-8'))
+        measured = inspect_net(tree, earlier['target'], earlier['reference'])
+        if native_intent._digest(measured) != native_intent._digest(decision['parameters']):
             raise ValueError(refusal)
-        # Net details can inspect a net without first qualifying it for routing.
-        if identity['operation'] not in (native_intent.GAP,native_intent.NET_INFO) or earlier != dict(identity,operation=earlier['operation']):
+        # The pane adds readiness only on conversational prepare/send. The reading
+        # binds to the document, revision, instance, saved files, net AND object.
+        # The new readiness is still part of the current consent and preview.
+        expected = dict(identity, operation=earlier['operation'])
+        if original['phase'] == 'inspect':
+            if original['message'] != 'Inspect the selected net':
+                return {'status':'stale'}  # No implicit width from another kind of answer.
+            expected.pop('board_work', None)
+        if identity['operation'] not in (native_intent.GAP,native_intent.NET_INFO) or earlier != expected:
             return {'status':'stale'}
+        summary, widths, rows = _net_evidence(tree, measured, earlier['target'], saved, document)
+        shown = widths + rows
+        if (summary != decision['summary'] or not isinstance(decision['facts'], list)
+                or (shown and decision['facts'][-len(shown):] != shown)):
+            raise ValueError(refusal)
         return native_intent.width_observation(measured)
     except (KeyError,TypeError,ValueError,OSError,AttributeError):
         raise native_action.SelectionRefusal(refusal) from None
@@ -636,11 +658,11 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
         inspect_handoff = native_intent.board_transfer_question(request['message'])
         if inspect_handoff:
             bindings.append('inspectable_handoff')
+    net_job = None
     if 'net_observation' in request:
         if config['editor'] != 'pcbnew' or phase == 'inspect':
             raise ValueError('A width reading can be used only in a PCB conversation.')
-        context['reviewed_net_observation'] = reviewed_net_width(session,request['net_observation'],request['identity'],
-                                                                 request['previous'],evidence_pins)
+        net_job = linked_file(session,request['net_observation']).parent
         bindings.append(request['net_observation'])
     resistor_job = None
     if 'resistor_observation' in request:
@@ -699,6 +721,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 raise native_action.SelectionRefusal('The indicator check was cancelled. Review a fresh preview.')
             if question_job and os.path.lexists(question_job/'cancel'):
                 raise native_action.SelectionRefusal('The preceding indicator question was cancelled. Review fresh settings in Indicator.')
+            if net_job and os.path.lexists(net_job/'cancel'):
+                raise native_action.SelectionRefusal('That net reading was cancelled. Inspect the selected net again.')
             if resistor_job and os.path.lexists(resistor_job/'cancel'):
                 raise native_action.SelectionRefusal(RESISTOR_MISMATCH)
             for evidence_path, (limit, expected) in evidence_pins.items():
@@ -754,6 +778,13 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 if report in evidence_pins:
                     result[f'inspected_{kind}_sha256'] = evidence_pins[report][1]
             decision = result.get('decision', {})
+            if (decision.get('operation') == native_intent.NET_INFO and decision.get('status') == 'answered'
+                    and not net_reader and (phase == 'send' or request['message'] == 'Inspect the selected net')):
+                # Add local details after interpretation. Only the width observation
+                # may enter a later consent preview, never these findings or pad labels.
+                decision['summary'], _, rows = _net_evidence(
+                    tree, decision['parameters'], request['identity']['target'], saved_inputs(), document)
+                decision['facts'].extend(rows)
             if decision.get('operation') == native_intent.RESISTOR_INFO and decision.get('status') == 'answered':
                 if prior_reading is not None:
                     result['reviewed_resistor'] = request['resistor_observation']
@@ -776,6 +807,10 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
             return digest(output)
 
         current()
+        if net_job:
+            context['reviewed_net_observation'] = reviewed_net_width(
+                session,request['net_observation'],request['identity'],request['previous'],evidence_pins,
+                saved_inputs(),document)
         if resistor_job:
             prior_reading = reviewed_resistor(session, request['resistor_observation'], request['previous'], request['identity'],
                                               saved_inputs(), document, captured, stock_cli, current, evidence_pins)
@@ -941,6 +976,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 from .pcb_route_worker import local_net_pad_findings
                 decision = native_intent.receive(context,request['message'],native_intent.TOOLS[native_intent.NET_INFO],
                                                  {'net':context['selection']['name']},inspect_net=inspect_net,local_net_read=True)
+                if not net_reader and request['message'] == 'Inspect the selected net':
+                    return publish(dict(result,provider='local',decision=decision,
+                                        metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
                 if net_reader and 'signal_snapshot' in config:
                     from . import signal_links
                     index = None

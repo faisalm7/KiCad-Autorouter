@@ -2761,6 +2761,59 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertEqual(bounded['parameters']['pads'], 11)
         self.assertEqual(self.document.read_bytes(), self.board)
 
+    def test_native_width_followup_carries_local_findings_without_sharing(self):
+        from tests.test_native_pcb_route_worker import uid
+        self.select_test_net()
+        settings = dict(board=dict(design_settings=dict(
+            rules=dict(min_hole_to_hole=0.50),rule_severities=dict(hole_to_hole='warning'))))
+        self.document.with_suffix('.kicad_pro').write_text(json.dumps(settings))
+        self.hashes = {n:assistant_job.digest(raw) for n,raw in installed_worker.source_files(self.document).items()}
+        self.config.update(saved_sha256=self.hashes)
+        holes = ''.join(f'(via (at {x} 0)(size 0.6)(drill 0.30)(layers "F.Cu" "B.Cu")'
+                        f'(net "{net}")(uuid "{uid(i)}"))'
+                        for i,x,net in [(5,0,'/signal'),(6,0.7,'/other')])
+        capture = self.board[:-1] + holes.encode() + b')'
+        work = dict(open_pad_connections=1,footprint_mode='available')
+        options = dict(board_work=work,allow_interpretation=True,snapshot=capture)
+        self.operation = native.NET_INFO
+        receipt, inspection = self.step('inspect','Inspect the selected net',snapshot=capture)
+        seen = inspection['decision']
+        self.assertIn('0.4000 mm',seen['summary'])
+        self.operation = native.GAP
+        (self.root/'controlled-replies.json').write_text(json.dumps([
+            dict(tool='inspect_selected_net',arguments={'net':self.reference}),
+            dict(tool='check_selected_gap',arguments={'net':self.reference})]))
+        question = 'Could you list the drawn widths and layers here?'
+        prep, view = self.step('prepare',question,**options)
+        prior,reply = self.step('send',question,prep=prep,**options)
+        self.assertEqual(reply['decision']['summary'],seen['summary'])
+        self.assertEqual(reply['decision']['facts'],seen['facts'])
+        self.assertNotIn('/other',view['disclosure'])
+        self.assertIsNone(reply['decision']['command'])
+        repair = 'Finish the selected gap at the width you just measured.'
+        for previous,link in ((None,receipt),(prior,prior)):
+            args = dict(options,previous=previous,observation=link)
+            _,p = self.step('prepare',repair,**args)
+            disclosure = json.loads(p['disclosure'])['editor_facts']
+            self.assertEqual(disclosure['reviewed_net_observation']['width_nm'],300000)
+            for private in ('/other','0.4000 mm',uid(5)):
+                self.assertNotIn(private,p['disclosure'])
+        for changes in (dict(instance=101),dict(snapshot=capture+b'\n')):
+            _,p = self.step('prepare',repair,observation=receipt,**dict(options,**changes))
+            self.assertEqual(json.loads(p['disclosure'])['editor_facts']['reviewed_net_observation'],{'status':'stale'})
+        consent,_ = self.step('prepare',repair,previous=prior,observation=prior,**options)
+        _,answer = self.step('send',repair,previous=prior,observation=prior,prep=consent,**options)
+        self.assertEqual(answer['decision']['parameters'],{'net':self.reference,'width_nm':300000})
+        self.assertTrue(answer['decision']['requires_editor_approval'])
+        (assistant_job.linked_file(self.root,prior).parent/'cancel').touch()
+        with self.assertRaisesRegex(ValueError,'cancelled'):
+            self.step('prepare',repair,previous=prior,observation=prior,**options)
+        file = assistant_job.linked_file(self.root,receipt)
+        seen['summary'] = native._net_observations(seen['parameters'])[0]
+        file.write_text(json.dumps(inspection))
+        with self.assertRaisesRegex(ValueError,'does not match'):
+            self.step('prepare',repair,observation=dict(receipt,sha256=assistant_job.digest(file.read_bytes())),**options)
+
     def test_conditional_width_uses_the_same_inspected_net_and_entire_request(self):
         self.select_test_net()
         message = ('If the measured widths are uniform, repair the selected gap at the width you just measured; '

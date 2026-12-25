@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Carry a measurement into a repair · controlled worker
+
+[Net details](../evidence/native-net-dialogue-001.json) and a conversational net reading now show the same local evidence on editable boards. A follow-up can cite the measured width on that selection. Copperpath rechecks the reading and keeps the underlying geometry and local findings off the model request. The model and actual desktop interaction remain untested for this change.
+
 ## Understand a selected oscillator signal · worker checked
 
 In Copper snapshot, select a signal pad or track and inspect the net. A matching single-sheet crystal circuit adds the load capacitors, driver pins and routed lengths to Details. Contradictory part fields or changed copper hold the circuit comparison. [Controlled selections](../evidence/native-crystal-selection-001.json) used real net assignments, without clicking the installed pane.

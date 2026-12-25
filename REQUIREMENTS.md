@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Width follow-up](evidence/native-net-dialogue-001.json) needs the same instance, document, saved state, capture, target and net plus a verified reproduction of the visible findings. Never treat readiness, consent or a measurement as permission to apply copper.
+
 [Crystal comparison](evidence/native-crystal-selection-001.json) needs matching identities, fitted parts, purchasing fields, branch pads, assignments and unchanged signal routing. Do not treat a wire total or nominal load as an oscillator performance check.
 
 [Crystal calculation](evidence/native-crystal-network-001.json) needs passive terminal and return matching, known capacitor units and distinct verified oscillator pins. Use an explicit scenario for stray, conditional target and a separate saved-copper cross-check. No startup or frequency claim.

@@ -1,0 +1,36 @@
+{
+  "after": {
+    "findings": "Both routes to the net tool now show the same drill warning and details. The next consent preview contains the compact measurement only.",
+    "observation": {
+      "distinct_widths": 1,
+      "drawn_tracks": 2,
+      "status": "measured",
+      "width_nm": 300000
+    },
+    "proposal": "0.30 mm subject to independent preview and approval"
+  },
+  "before": {
+    "observation": {
+      "status": "stale"
+    },
+    "omitted": "0.4 mm via spacing vs 0.5 mm rule"
+  },
+  "checksums": {
+    "accessory.log": "0864773428f7a12a19d6260f1d3ff72ed5a8167444090fa526e1c6d48c8b3a48",
+    "integration.log": "1610de2b03d46f58d7f1960b584993d6295a245e32ed7da84f96d15bccbd02da",
+    "resolved.log": "c01c0386d6f32ff06012b90782d7b2dee17e97f6291126fde7658f0d1d021608",
+    "scope.md": "c5f452e16dcd924331555ba8f0ee921ef56d43487e5be8f3f5beed8b3fb1930c"
+  },
+  "cost_usd": 0,
+  "inference": 0,
+  "refusal": [
+    "cancelled receipt",
+    "altered warning",
+    "changed instance",
+    "changed live capture",
+    "changed target",
+    "forged width",
+    "mixed widths return measurements"
+  ],
+  "scope": "Worker with controlled replies, owned synthetic captures, editor-shaped inspection and board readiness. No live provider, GUI, routing, application or hardware evidence."
+}
