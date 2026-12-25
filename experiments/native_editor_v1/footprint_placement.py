@@ -367,7 +367,8 @@ def _keepout(row, *, routing=False):
     vertices = [tuple(sexpr.coordinate_units(v, NM) for v in p[1:]) for p in points]
     if vertices[0] == vertices[-1]:
         vertices.pop()
-    return _bounds(_simple_contour(list(geometry.edges(vertices))))
+    ring = tuple(_simple_contour(list(geometry.edges(vertices))))
+    return ring if routing else _bounds(ring)
 
 
 def _check_outline(edges, outline):

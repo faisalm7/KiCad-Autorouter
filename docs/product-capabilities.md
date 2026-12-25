@@ -124,7 +124,7 @@ Activate B.Cu, select a pad and choose Auto-route on the back. Every pad on that
 
 ## Route around a track keepout · worker verified
 
-Auto-route plans around the entire bounding box of a straight-sided rule area, including half the track width. Up to 16 explicit board track keepouts on F.Cu, B.Cu or both. If the saved and open areas differ, review them in KiCad first. Pours, footprint zones and new vias remain separate. [Protected header test and negative control](../evidence/native-track-keepout-001.json).
+Auto-route checks the actual straight-sided contour and the full track width, including turns and ends. A pad inside a recess can be reachable. [Two-sided worker check](../evidence/native-angled-bay-001.json) with a crossing control. Installed test pending. Up to 16 explicit board track keepouts on F.Cu, B.Cu or both. If the saved and open areas differ, review them in KiCad first. Pours, footprint zones and new vias remain separate. [Protected header test and negative control](../evidence/native-track-keepout-001.json).
 
 ## Assembly differences · worker tested
 

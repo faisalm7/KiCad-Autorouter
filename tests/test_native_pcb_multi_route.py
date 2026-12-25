@@ -52,6 +52,21 @@ class CombinedRouteTest(unittest.TestCase):
         self.source = dict(unconnected_items=[self.a, self.b], violations=[], schematic_parity=[], ignored_checks=[],
                            included_severities=['error', 'exclusion', 'warning'], opens=2, blocking=0, warnings=0, exclusions=0)
 
+    def test_keepout_concavity_and_round_cap_on_slanted_edge(self):
+        # From (0,0) to (3,4) the lower side of this triangle is a 3:4 slope.
+        ring = ((0, 0), (3000, 4000), (0, 4000))
+        for shape in (ring, ring[::-1]):
+            hit = batch._hits_keepout
+            self.assertTrue(hit((50, 500), (50, 600), shape, 1))  # fully inside
+            self.assertTrue(hit((-1, 10), (1000, 10), shape, 1))
+            self.assertTrue(hit((1504, 1997), (1704, 1997), shape, 5))
+            self.assertFalse(hit((1505, 1997), (1704, 1997), shape, 5))
+            self.assertTrue(hit((-3, -4), (-30, -40), shape, 5))
+            self.assertFalse(hit((-4, -4), (-30, -40), shape, 5))
+        bay = ((0, 0), (9, 0), (9, 10), (7, 10), (7, 3), (2, 3), (2, 10), (0, 10))
+        self.assertFalse(hit((4, 6), (4, 12), bay, 1))
+        self.assertTrue(hit((4, 6), (8, 12), bay, 1))
+
     def test_track_rule_areas_bind_saved_layers_envelopes_and_final_width(self):
         area = sexpr.parse(f'''(zone (layer "F.Cu") (uuid "{uid(701)}")
             (keepout (tracks not_allowed)(vias allowed)(pads allowed)(copperpour allowed)(footprints allowed))
@@ -59,7 +74,9 @@ class CombinedRouteTest(unittest.TestCase):
         rules = self.project['board']['design_settings']['rules']
         self.board.append(area)
         mask = batch._routing_outline(self.board,rules)
-        self.assertEqual(mask.track_keepouts, ((6000000,4000000,7000000,7000000),))
+        self.assertEqual(len(mask.track_keepouts), 1)
+        self.assertEqual(set(mask.track_keepouts[0]),
+                         {(6000000,4000000),(7000000,4000000),(7000000,7000000),(6000000,7000000)})
         self.assertFalse(batch._routing_outline(self.board,rules,'B.Cu').track_keepouts)
         def line(y):
             return dict(start=(4000000,y),end=(9000000,y),width=200000)

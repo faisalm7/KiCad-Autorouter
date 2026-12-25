@@ -1,5 +1,7 @@
 # Current state
 
+**Routing into a recess.** [ShieldBay](evidence/native-angled-bay-001.json) closed four gaps on the same board the previous worker refused. Original tracks and the back rule area stayed intact. Independent plots, drills and BOM matched. KiCad rejected a connected control crossing that area. Installed review pending.
+
 **What drives this net?** [Driver questions](evidence/native-driver-questions-001.json) distinguished a declared power output, bidirectional connector and no-connect. A changed EN wire still surfaced the shutdown warning with zero active ERC violations. Four fresh checks took 1.83–2.34 s each, excluding GUI. Both editors compiled. Installed conversation and stale recovery pending.
 
 **Follow a sheet signal to the actual pins.** [Child pin trace](evidence/native-port-contacts-001.json) matched 14 of 14 contacts across two signals against an independent KiCad 10.0.8 netlist. Both regulator outputs were on the same sheet. The drawing labels alone cannot establish a drive conflict. Worker verified, native launcher compiled, interaction pending.

@@ -89,6 +89,13 @@ def _groups(value, objects):
     return {net: [group.copy() for group in parts] for net, parts in value.items()}
 
 
+def _hits_keepout(a, b, ring, radius):
+    # A trace can lie wholly inside, cross a side, or just graze a corner.
+    # The open exterior must contain its full width, including both caps.
+    return (geo.inside(a, ring) or geo.inside(b, ring)
+            or any(not geo.farther_segments(a, b, u, v, radius) for u, v in geo.edges(ring)))
+
+
 @dataclass(frozen=True)
 class Obstacle:
     box: tuple
@@ -96,8 +103,11 @@ class Obstacle:
     net: str
     ends: tuple = ()
     slope: tuple = ()  # non-axis-aligned segment and centreline clearance
+    area: tuple = ()  # (simple ring, half track width)
 
     def blocks(self, a, b):
+        if self.area:
+            return _hits_keepout(a, b, *self.area)
         if self.slope:
             return _too_close(a, b, *self.slope, inclusive=bool(self.ends))
         return route._touches_box(a, b, self.box)
@@ -222,8 +232,7 @@ class _Outline:
             a, b = tuple(segment['start']), tuple(segment['end'])
             margin = self.clearance + (segment['width'] + 1) // 2
             half = (segment['width'] + 1) // 2
-            if any(route._touches_box(a, b, route._box(box[:2], box[2:], half))
-                   for box in self.track_keepouts):
+            if any(_hits_keepout(a, b, ring, half) for ring in self.track_keepouts):
                 raise _EdgeConflict('A proposed track touches a track keepout. No copper was applied.')
             # Corner chamfers can be diagonal. Compare rational squared
             # distances without rounding, accepting the exact rule boundary.
@@ -258,7 +267,7 @@ def _track_areas(board, side):
         raise REFUSE('Auto-route accepts up to 16 board track keepouts.')
     allowed = {'layer', 'layers', 'name', 'uuid', 'locked', 'hatch', 'connect_pads',
                'min_thickness', 'keepout', 'placement', 'fill', 'polygon'}
-    boxes = []
+    rings = []
     for area in areas:
         try:
             if not sx.one(area, 'keepout'):
@@ -291,15 +300,15 @@ def _track_areas(board, side):
             polygon = sx.one(area, 'polygon', [])
             if len(polygon) != 2 or polygon[1][0] != 'pts':
                 raise ValueError
-            box = place._keepout(area, routing=True)
+            ring = place._keepout(area, routing=True)
             if side in enabled:
-                boxes.append(box)
+                rings.append(ring)
         except REFUSE:
             raise
         except (ValueError, TypeError, IndexError, KeyError, AttributeError) as error:
             raise REFUSE('Check the rule area in KiCad. Auto-route supports one straight-sided board contour '
                          'per track keepout on F.Cu, B.Cu or both, without placement rules.') from error
-    return tuple(boxes)
+    return tuple(rings)
 
 
 def _keep_original_areas(saved, board):
@@ -311,7 +320,7 @@ def _keep_original_areas(saved, board):
 
 def _routing_outline(board, rules, layer='F.Cu'):
     """One straight-sided perimeter and disjoint, strictly internal cutouts."""
-    boxes = _track_areas(board, layer)
+    rings = _track_areas(board, layer)
     # Feed just the edge reader a view without the separately checked
     # rule areas. Geometry, candidate and native proof use the whole board.
     boundary = [board[0], *(v for v in board[1:] if not isinstance(v, list) or v[:1] != ['zone'])]
@@ -320,7 +329,7 @@ def _routing_outline(board, rules, layer='F.Cu'):
         raise REFUSE('Auto-route needs one closed Edge.Cuts perimeter with up to 32 straight edges including cutouts. '
                      'Check for arcs, footprint edges or unsupported copper on the requested layer.')
     gap = netclass._millimetres_to_nm(rules['min_copper_edge_clearance'], allow_zero=True)
-    return replace(_straight_outline(rows, gap), track_keepouts=boxes)
+    return replace(_straight_outline(rows, gap), track_keepouts=rings)
 
 
 def _straight_outline(rows, gap):
@@ -420,8 +429,8 @@ def _geometry(board, project, ctx, *, outline=None, outer=False):
     if bounds[0] >= bounds[2] or bounds[1] >= bounds[3]:
         raise REFUSE('The track width and edge clearance leave no routing room.')
     hole = netclass._millimetres_to_nm(rules['min_hole_clearance'], allow_zero=True)
-    obstacles = [Obstacle(route._box(box[:2], box[2:], half), f'keepout:{i}', '')
-                 for i, box in enumerate(outline.track_keepouts)]
+    obstacles = [Obstacle(place._bounds(ring, half), f'keepout:{i}', '', area=(ring, half))
+                 for i, ring in enumerate(outline.track_keepouts)]
     # Bounds alone enforce a rectangle, but a four-sided taper still needs walls.
     if len(outline.outer) != 4 or outline.holes or any(x != u and y != v for (x,y),(u,v) in outline.edges):
         for i, (a, b) in enumerate(outline.edges):
@@ -540,18 +549,31 @@ def _grid_path(source, target, obstacles, bounds, net, endpoints, width, budget,
     xs = {source[0], target[0], bounds[0], bounds[2]}
     ys = {source[1], target[1], bounds[1], bounds[3]}
     walls = []
+    extra_x, extra_y = set(), set()
     for ob in obstacles:
         if ob.uid in endpoints:
             continue
         left, top, right, bottom = ob.box
         xs.update(x for x in (left - margin, right + margin) if bounds[0] <= x <= bounds[2])
         ys.update(y for y in (top - margin, bottom + margin) if bounds[1] <= y <= bounds[3])
+        if ob.area:
+            ring, half = ob.area
+            # Offer turns inside concavities without displacing the original grid.
+            for x, y in ring:
+                for offset in (-half - margin, half + margin):
+                    if left + half < x < right - half and bounds[0] <= x + offset <= bounds[2]:
+                        extra_x.add(x + offset)
+                    if top + half < y < bottom - half and bounds[1] <= y + offset <= bounds[3]:
+                        extra_y.add(y + offset)
         exits = []
         if ob.net == net and ob.ends:
             for a, q in (ob.ends, ob.ends[::-1]):
                 if a in (source, target):
                     exits.append((a[0], a[1], q[0] - a[0], q[1] - a[1]))
         walls.append((ob, exits))
+    if len(xs | extra_x) * len(ys | extra_y) <= MAX_GRID:
+        xs.update(extra_x)
+        ys.update(extra_y)
     xs, ys = sorted(xs), sorted(ys)
     if len(xs) * len(ys) > MAX_GRID:
         return None
@@ -569,7 +591,7 @@ def _grid_path(source, target, obstacles, bounds, net, endpoints, width, budget,
                 left, top, right, bottom = wall.box
                 if x_max < left or y_max < top or x_min > right or y_min > bottom:
                     continue
-                if wall.slope and not wall.blocks((ax, ay), (bx, by)):
+                if (wall.slope or wall.area) and not wall.blocks((ax, ay), (bx, by)):
                     continue
                 # A pad already connected to a track can leave on its other side.
                 # An edge in the outward half-plane may still be inside that
@@ -606,8 +628,8 @@ def _grid_path(source, target, obstacles, bounds, net, endpoints, width, budget,
             if interior is not None:
                 interior[:] = _compress(points[1:-1])
             path = _compress(reversed(points))
-            return route._bend_path(path, width, [ob.box for ob, _ in walls if not ob.slope],
-                                    sloped=[ob for ob, _ in walls if ob.slope])
+            return route._bend_path(path, width, [ob.box for ob, _ in walls if not (ob.slope or ob.area)],
+                                    sloped=[ob for ob, _ in walls if ob.slope or ob.area])
         for nx, ny, side in ((x+1, y, 1), (x-1, y, 1), (x, y+1, 2), (x, y-1, 2)):
             if not 0 <= nx < len(xs) or not 0 <= ny < len(ys) or not clear((x, y), (nx, ny)):
                 continue
@@ -1059,8 +1081,8 @@ def _solve(geometry, ctx, current, *, check_alternative=None, budget=None):
     tracks, joins, groups, existing = best
     if not joins or len(joins) < total and len(joins) < 2:
         if any(ob.uid.startswith('keepout:') for ob in obstacles):
-            raise REFUSE('No usable route found with the track keepouts. This search avoids the entire bounding '
-                         'rectangle of each area. Inspect the open connections in KiCad. No copper was applied.')
+            raise REFUSE('No route found around the track keepouts. Inspect the open connections and '
+                         'available space on the requested layers in KiCad. No copper was applied.')
         raise REFUSE('The bounded search could not complete the requested task or connect two missing pairs. All copper is preserved.')
     stats = dict(search_paths=budget.paths, visited=budget.visits)
     if reduction:
