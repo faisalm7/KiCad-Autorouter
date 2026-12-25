@@ -1133,7 +1133,12 @@ def buck_divider(ref, kinds, values, pins, nets):
     rows.extend(checks)
     rows.append('TI TPS54260 SLVSA86D §6.5 and §8.2.1.2.10. Assumes parts as marked. '
                 'Input headroom, leakage, losses, stability and measured voltage are unchecked.')
-    return dict(output=output, feedback=fb, nodes=[output, fb, sw, ground, boot], checks=checks,
+    def terminal(part, net):
+        number, = [k for k,row in pins[part].items() if row[0] == net]
+        return [part,number]
+
+    return dict(output=output, feedback=fb, switch=sw, nodes=[output, fb, sw, ground, boot], checks=checks,
+                anchors=[terminal(r,sw) for r in (ref,diode,coil)] + [terminal(r,fb) for r in (ref,top,bottom)],
                 functions={str(i):f for i,f in enumerate(roles, 1)},
                 refs=[ref, coil, top, bottom, diode, switch['cap']], rows=rows)
 

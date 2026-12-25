@@ -907,6 +907,101 @@ def named_length(tree, selected, peer, limit_nm):
     return summary, rows
 
 
+def _inspection_ratio(pad):
+    """KiCad can serialize dimensionless ratios with more digits than mm coordinates."""
+    from fractions import Fraction
+    atom = pcb._value(pad, 'roundrect_rratio')
+    if not re.fullmatch(r'0(?:[.][0-9]{1,16})?', atom or '') or (ratio := Fraction(atom)) > Fraction(1, 2):
+        raise ValueError
+    return ratio
+
+
+def _pad_interior(pad, point):
+    """Interior witness only. Never treat a rounded corner's bounding box as solid copper."""
+    width, height = _xy(sexpr.one(pad, 'size'))
+    pose = sexpr.one(pad, 'at')
+    angle = _nm(pose[3]) % 180_000_000 if len(pose) == 4 else 0
+    if (pad[2] != 'smd' or pad[3] not in ('rect', 'roundrect') or angle not in (0,90_000_000)
+            or min(width,height) < 10_000 or max(width,height) > 100_000_000):
+        raise ValueError
+    if angle:
+        width, height = height, width
+    # Inset by a full corner radius. Even at the maximum radius, a
+    # centred square with half this side length is inside the pad.
+    from math import ceil
+    small = min(width, height)
+    inset = ceil(_inspection_ratio(pad)*small) if pad[3] == 'roundrect' else 0
+    a, b = max(small//4,width//2-inset-1), max(small//4,height//2-inset-1)
+    x,y = point
+    return x-a, y-b, x+a, y+b
+
+
+def switch_layout(board, stage):
+    """Observe pad spacing and a possible track under a switching pad, without electrical verdicts."""
+    from . import footprint_placement as place, pcb_multi_route as multi
+    from .component_review import _spacing
+    layers = multi._verified_stack(board, {'20260206'})
+    codes = _net_codes(board)
+    footprints = {_footprint_reference(fp): fp for fp in sexpr.children(board,'footprint')}
+
+    signature = {}
+    def bind(obj, data):
+        key = str(uuid.UUID(pcb._value(obj, 'uuid')))
+        if key in signature:
+            raise ValueError
+        signature[key] = data
+
+    def anchor(label, net):
+        ref, pin = label
+        fp = footprints[ref]
+        pad, = [p for p in sexpr.children(fp, 'pad') if sexpr.unquote(p[1]) == pin]
+        side = pcb._value(fp, 'layer')
+        if side not in ('F.Cu','B.Cu') or pad[2] != 'smd' or _net_assignment(pad,codes)[0] != net:
+            raise ValueError
+        place._pad(pad, place._point(fp, 'at', angle=True)[2], side[0], inspection=True)
+        position = _pad_position(fp, pad, both_faces=True)
+        bind(pad, (ref, pin, net, position, side, pad[3], sexpr.one(pad, 'at'),
+                   sexpr.one(pad, 'size'), sexpr.one(pad, 'roundrect_rratio')))
+        return position, side, pad
+
+    switch, feedback = stage['switch'], stage['feedback']
+    ph, diode, coil, sense, high, low = stage['anchors']
+    contacts = {tuple(label): anchor(label, switch if i < 3 else feedback)
+                for i, label in enumerate(stage['anchors'])}
+    point, layer, pad = contacts[tuple(ph)]
+    box = _pad_interior(pad, point)
+
+    def pair(origin, target, others):
+        here, face, _ = contacts[tuple(origin)]
+        terms = []
+        for other, title in zip(others,target):
+            there, other_layer, _ = contacts[tuple(other)]
+            terms.append(f'{title} {".".join(other)} {_spacing(here,there)} ({other_layer})')
+        return f'{".".join(origin)} on {face} → ' + ', '.join(terms)
+    spans = [pair(ph, ('diode','inductor'), (diode,coil)),
+             pair(sense, ('upper','lower'), (high,low))]
+    strokes = {switch:[],feedback:[]}
+    for item in sexpr.children(board, 'segment'):
+        net = _net_assignment(item,codes)[0]
+        if net in strokes:
+            if len(strokes[net]) >= 256:
+                raise ValueError
+            track = multi._straight_track(item, layers)
+            bind(item, (net, track))
+            strokes[net].append(track)
+    below = sorted({side for side,a,b,_ in strokes[feedback] if side != layer and _touches_box(a,b,box)})
+    rows = ['Pad centres in plan view · distances are not route lengths.', *spans]
+    alert = ''
+    if below:
+        alert = (f'Inspect {feedback} on {", ".join(below)}. Its track projects inside {".".join(ph)} '
+                      f'on {layer}. Check layer separation and the return path.')
+    rows += ['TI TPS54260 §10.1 · keep the diode and inductor close to PH. '
+             'No distance limit, coupling, heat or performance verdict.']
+    if gap := _straight_spacing(strokes[switch],strokes[feedback]):
+        rows += [f'{switch} and {feedback} · same layer only', *gap]
+    return signature, alert, rows
+
+
 def named_spacing(tree, selected, peer):
     """All straight strokes assigned to two exact nets, including disconnected stubs."""
     from . import pcb_multi_route as multi

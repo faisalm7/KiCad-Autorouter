@@ -1,0 +1,70 @@
+{
+  "board_sha256": "1bf8169f774860293794bb9384f890ce87de1ecb11ee63a6c7daa04cf184deb3",
+  "controls": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 1.6539449160045478
+  },
+  "exercise": "Select U2.7 and U2.10 independently and ask what sets the voltage. Confirm the D5 SS34/SS36 discrepancy stays visible.",
+  "limitation": "Controlled process launch and editor selection with real saved data and worker. No installed GUI, timing comparison, measurement of signal quality or design change. No inference. Original library warnings and disabled checks still apply.",
+  "negative": "A position change and a one-nanometre width change withheld the projection. Changed identity or net withheld the divider result. Initial geometry read held on D5 dimensionless ratio. Write checks unchanged.",
+  "observations": "Both jobs found the B.Cu feedback centreline projected within U2.10 on F.Cu. Same-layer distances include straight strokes only. Different questions and no causal noise diagnosis.",
+  "readback": "Independent pinned stock KiCad 10.0.8 pad centres, two native hit tests at one coordinate and track-edge distances. Order from PH to diode and coil then VSENSE to upper and lower resistors.",
+  "seconds": {
+    "/BUCK_FB": 0.3618406660025357,
+    "/BUCK_SW": 0.29743016700376756
+  },
+  "source": "native-psu-001",
+  "stock": {
+    "back_hits": 1,
+    "centres_nm": {
+      "D5.1": [
+        42000000,
+        36500000
+      ],
+      "L1.1": [
+        46550000,
+        38000000
+      ],
+      "R7.2": [
+        36825000,
+        31500000
+      ],
+      "R8.1": [
+        38675000,
+        31500000
+      ],
+      "U2.10": [
+        39150000,
+        37000000
+      ],
+      "U2.7": [
+        39150000,
+        38500000
+      ]
+    },
+    "counts": [
+      5,
+      7
+    ],
+    "layer": "F.Cu",
+    "same_layer_min_mm": 1.112,
+    "spans_mm": [
+      2.894,
+      7.467,
+      7.376,
+      7.016
+    ],
+    "witness_nm": [
+      38675000,
+      37000000
+    ]
+  },
+  "study": "Copper snapshot \u00b7 TPS54260 switching stage on the previously studied Smart PSU"
+}

@@ -85,6 +85,22 @@ def finding(n, kind='track_dangling', a=(1, 1)):
 
 
 class NativeRoutePolicy(unittest.TestCase):
+    def test_projection_needs_an_interior_witness_and_exact_corner_ratio(self):
+        from experiments.native_editor_v1 import footprint_placement as place
+        pad = sexpr.parse('(pad "1" smd roundrect (at 0 0 90) (size 1.8 1) (layers "F.Cu") '
+                          '(roundrect_rratio 0.1388888889))')
+        self.assertEqual(place._pad(pad, 0, inspection=True)[0], '1')
+        with self.assertRaises(ValueError):
+            place._pad(pad, 0)
+        box = route._pad_interior(pad, (0, 0))
+        self.assertTrue(route._touches_box((-600000,700000), (600000,700000), box))
+        self.assertFalse(route._touches_box((495000,890000), (500000,899000), box))
+        for invalid in ('0.50000000001', '1e-9999999', 'NaN', '-0.1'):
+            sexpr.one(pad, 'roundrect_rratio')[1] = invalid
+            with self.assertRaises(ValueError):
+                route._pad_interior(pad, (0, 0))
+
+
     def test_bypass_advice_needs_two_actual_board_nodes_and_a_unique_selected_pin(self):
         header = '(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
         def part(ref,n,at,value,supply,ground):

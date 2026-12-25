@@ -173,7 +173,7 @@ def _fields(node, start, allowed, what):
                  f'Unsupported {what} field {str(child[0] if isinstance(child, list) and child else child)[:64]}.')
 
 
-def _pad(pad, source_angle, face='F'):
+def _pad(pad, source_angle, face='F', *, inspection=False):
     _require(len(pad) > 4 and isinstance(pad[1], str), 'A KiCad pad number is required.')
     name = sexpr.unquote(pad[1])
     _require(_identifier(name), 'Each supported pad needs a nonempty pad number.')
@@ -197,7 +197,9 @@ def _pad(pad, source_angle, face='F'):
         _require(face+'.Cu' in sides and sides <= {face+'.Cu', face+'.Mask', face+'.Paste'}
                  and sexpr.one(pad, 'drill') is None,
                  f'Pad {name} needs surface copper on its footprint side ({face}.Cu).')
-    if shape == 'roundrect':
+    if shape == 'roundrect' and inspection:
+        route._inspection_ratio(pad)
+    elif shape == 'roundrect':
         ratio = sexpr.coordinate_units(pcb._value(pad, 'roundrect_rratio'), NM)
         _require(0 <= ratio <= NM // 2, f'Invalid rounded corner on pad {name}.')
     # KiCad saves pad XY relative to the footprint, but the pad angle is the

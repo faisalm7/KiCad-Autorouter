@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+[TI TPS54260 layout guidelines](https://www.ti.com/lit/ds/symlink/tps54260.pdf#page=41) §10.1. Review PH conductor area and proximity of the inductor and catch diode. These guidelines do not give a universal pad-spacing threshold.
+
 [Smart PSU](https://github.com/deenqtt/usbc-pd-smart-psu/tree/e84bf5858e8b63d67b22b91e788fdaebde074c61/hardware) by Deden / Antigravity Engineering, [CERN-OHL-S v2](https://github.com/deenqtt/usbc-pd-smart-psu/blob/e84bf5858e8b63d67b22b91e788fdaebde074c61/LICENSE). Git blob checks for eight local files. [TI SLVSA86D](https://www.ti.com/lit/ds/symlink/tps54260.pdf) pp. 3, 5 and 35 for pin roles, the reference limits at 25 °C junction and the feedback relationship. The schematic uses pin 11 for the thermal pad.
 
 **Monitor addresses.** TI [INA226](https://www.ti.com/lit/ds/symlink/ina226.pdf#page=18) and [INA238](https://www.ti.com/lit/ds/symlink/ina238.pdf#page=18) Table 6-2 in both cases. The four direct pin choices have the same order on each DGS device. No inference through a resistor, switch or jumper.

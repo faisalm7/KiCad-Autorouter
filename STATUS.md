@@ -1,5 +1,7 @@
 # Current state
 
+[Smart PSU switch layout](evidence/native-switch-layout-001.json) · independent KiCad readback confirmed feedback copper on the opposite face below the switching pad. Review the stack and return path. No interference finding. Desktop pending.
+
 [Single-sheet follow-ups](evidence/native-flat-questions-001.json) verified through the worker and offscreen controls. Pin pair, conditional setting, power and ERC checked on Smart PSU. Seven warnings retained. Draft preserved after refusal. Desktop pending.
 
 [Smart PSU](evidence/native-psu-001.json) first development exposure. Verified 50 net assignments and traced the buck divider through both saved views. D5 has different symbol and value markings. Eight DRC and seven ERC library warnings retained. Controlled workers and offscreen Mac launcher, installed check pending.

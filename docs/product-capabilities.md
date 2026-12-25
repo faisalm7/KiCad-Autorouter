@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Inspect a switching supply · worker verified
+
+From **Copper snapshot**, ask about the regulator setting on a TPS54260DGQ PH, feedback or output net. Check the diode and inductor locations and any highlighted projection on a different layer. [Smart PSU example](../evidence/native-switch-layout-001.json) uses six pad centres. This checks a positive overlap inside a pad. It can miss near-edge projections, curves and fills. Check the stack and current paths before deciding to reroute.
+
 ## Ask about a single sheet · worker and controlled Mac views
 
 On a closed project choose **Map sheet signals**. Filter by name or enter a question and choose **Ask about this sheet**. Try “Are U2.7 and R8.1 connected?”, “What powers U2?” or “What sets the voltage on U2?” The last question currently requires a verified TPS54260DGQ divider. Clear the search for **Check ERC** or type “Check ERC U2” to focus on one part. **Back to signals** restores the first query. [Controlled examples](../evidence/native-flat-questions-001.json) use a local command parser. No model call or editing permission.

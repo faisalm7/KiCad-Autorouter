@@ -557,7 +557,9 @@ class ComponentReview(unittest.TestCase):
                     nets.setdefault(n,[]).append([r,p])
             return review.buck_divider('IC',kinds,values,data,nets)
         stage = read(pins)
-        self.assertEqual((stage['feedback'],stage['output']), ('g','Z'))
+        self.assertEqual((stage['feedback'],stage['output'],stage['switch']), ('g','Z','j'))
+        self.assertEqual(stage['anchors'], [['IC','10'],['Free','1'],['Coil','2'],
+                                            ['IC','7'],['A','1'],['B','2']])
         self.assertIn('3.2000 V',stage['rows'][0])
         self.assertIn('25 °C',str(stage['rows']))
         self.assertIn('SS36',str(stage['checks']))

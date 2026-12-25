@@ -21,7 +21,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 11. Verify [Four-layer connector](evidence/native-stack-addition-001.json) in the editor after worker delivery. Require visibility, refusal after an intervening change, approval, Undo and Redo.
 12. Verify [Smart PSU](evidence/native-psu-001.json) in the installed launcher and PCB snapshot at U2.7 and R7.1. Preserve the D5 caution and library findings.
 13. Check [flat questions](evidence/native-flat-questions-001.json) from the installed keyboard. Verify retained draft and answer after cancellation, then return to the initial search.
-14. Connect the switching regulator explanation to actual PCB geometry. Measure the switch node to the catch diode and inductor, withhold unsupported connections and keep noise and thermal limits explicit.
+14. [Switch layout](evidence/native-switch-layout-001.json) checked offscreen and by independent KiCad. Verify the PH and feedback answers from the installed pane.
+15. Trace the source of a downstream supply through a verified buck stage. Show the intermediate coil, conditional setpoint and remaining driver ambiguity with saved contacts.
 
 ### Retained editor acceptance checks
 

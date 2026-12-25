@@ -605,6 +605,7 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
             node = case['feedback']
             dividers[node] = case
             rails[case['output']].append(node)
+            rails[case['switch']].append(node)
     type_c, regulators = {}, {}
     limited = set()
     for ref, kind in trusted.items():
@@ -1342,7 +1343,7 @@ def feedback_review(index, tree, baseline, net, *, requested=False):
     try:
         if fb in dividers:
             case = dividers[fb]
-            if net not in (case['output'], fb):
+            if net not in (case['output'], case['switch'], fb):
                 raise ValueError
             names = set(case['nodes'])
             flat = _root_comparison(index, tree, baseline)
@@ -1369,7 +1370,15 @@ def feedback_review(index, tree, baseline, net, *, requested=False):
                         fn = case['functions'][number]
                         if single(pad, 'pinfunction') not in (fn, fn+'_'+number):
                             raise ValueError
-            return [*case['rows'], 'Five net assignments checked against the opening snapshot. '
+            try:
+                signature, alert, layout = route.switch_layout(tree, case)
+                if tree is not baseline and signature != route.switch_layout(baseline, case)[0]:
+                    raise ValueError
+            except (ValueError, TypeError, KeyError, IndexError, ArithmeticError):
+                alert = 'Layout comparison held. Check pad shapes and reopen a current board snapshot.'
+                layout = []
+            headline = ' '.join(filter(None, [case['rows'][0], alert]))
+            return [headline, *layout, *case['rows'][1:], 'Five net assignments checked against the opening snapshot. '
                     'Pin functions come from the schematic. Copper continuity is unchecked.']
         for name in {net, fb}:
             links = route._net_sheet_links(tree, name)
