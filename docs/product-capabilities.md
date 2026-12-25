@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Check the selected rail or net · compiled, worker tested
+
+In a saved copper snapshot select a pad or track. Ask “What sets this voltage?” for the supported voltage calculation or “Does this net match the schematic?” to see both assignments. Copperpath compares which terminals share a net, so renaming a whole group alone does not trigger a split. Repeated pad identifiers prevent a whole-board assignment conclusion. [Five controlled readings and independent parity](../evidence/native-rail-assignments-001.json).
+
 ## Explain an external feedback setting · worker checked
 
 In **Inspect copper snapshot**, select a feedback pad and use **Net details**. For two recognized TI regulators the [saved schematic estimate](../evidence/native-feedback-review-001.json) shows the switch path, mode resistor, divider and conditional setpoint. Check the source links and loading. This uses only PCB-exported pins. It cannot establish the live rail voltage or verify a build.

@@ -308,10 +308,42 @@ inline std::string PullupRequest( const std::string& references, const std::arra
     return result;
 }
 
+// Focus a read on the selected object. Never send an arbitrary clause to the snapshot worker.
+inline constexpr char PCB_RAIL_SETTING[] = "Explain the selected voltage setting";
+inline constexpr char PCB_NET_LINKS[] = "Check selected net assignments";
+
+inline std::string SnapshotQuestion( const std::string& request )
+{
+    if( request.size() > 128 ) return {};
+    const auto phrase = LocalRequestPhrase( request );
+    for( std::string_view subject : { "this rail", "the selected rail", "this output", "this net" } )
+    {
+        const std::string target( subject );
+        if( phrase == "what sets the voltage on " + target || phrase == "what sets the voltage of " + target
+            || phrase == "explain the voltage on " + target || phrase == "how is " + target + " set" )
+            return PCB_RAIL_SETTING;
+    }
+    if( phrase == "what sets this voltage" || phrase == "what sets this output voltage"
+        || phrase == "explain this feedback divider" || phrase == "show the voltage setting" )
+        return PCB_RAIL_SETTING;
+    for( std::string_view subject : { "this net", "the selected net", "this connection" } )
+    {
+        const std::string target( subject );
+        for( std::string_view source : { "the schematic", "the saved schematic" } )
+            if( phrase == "does " + target + " match " + std::string( source )
+                || phrase == "compare " + target + " with " + std::string( source ) )
+                return PCB_NET_LINKS;
+    }
+    if( phrase == "check pin assignments" || phrase == "which pins disagree" )
+        return PCB_NET_LINKS;
+    return {};
+}
+
 inline bool IsPcbNetInspectionRequest( const std::string& request )
 {
     if( request.size() > 128 ) return false;
     const auto phrase = LocalRequestPhrase( request );
+    if( !SnapshotQuestion( request ).empty() ) return true;
     // Match the whole request. Additional clauses, named nets and edits need their own review.
     for( std::string_view fixed : { "net details", "selected net details", "show net details",
                                     "show selected net details", "show details for the selected net", "show details for this net",

@@ -149,3 +149,48 @@ class SignalLinks(unittest.TestCase):
             child.symlink_to(folder/'C.kicad_sch')
             with self.assertRaises(ValueError):
                 links._capture(root, raw)
+
+    def test_project_splits_and_joins_use_membership_even_after_renaming(self):
+        self.index['nets']['OTHER'] = [['U3','1']]
+        def report(board):
+            tree = sx.parse(board)
+            return str(links.project_pins(self.index, tree, tree))
+        self.assertNotIn('splits', report(self.board.replace('BUS','replacement')))
+        conflict = report(self.board.replace('"BUS"', '"OTHER"', 1))
+        self.assertIn('Schematic BUS splits', conflict)
+        self.assertIn('PCB OTHER joins', conflict)
+        self.assertIn('U1.1', conflict)
+
+    def test_ambiguous_lands_cannot_hide_missing_numbers_or_confirm_assignments(self):
+        duplicate = sx.parse(self.board.replace(uid(203),uid(201)))
+        self.index['nets']['OTHER'] = [['U3','2']]
+        note, rows = links.project_pins(self.index,duplicate,duplicate)
+        self.assertIn('missing pad', note)
+        self.assertIn('identifiers',str(rows))
+        self.assertIn('unavailable',links.project_pins(self.index,duplicate,duplicate,focus='BUS')[0])
+
+    def test_pin_labels_do_not_depend_on_verified_ownership(self):
+        self.index['unresolved'] = ['U1']
+        def report(board, net='BUS', saved=None):
+            return str(links.project_pins(self.index, sx.parse(board), sx.parse(saved or board), focus=net))
+        self.assertIn('ownership', report(self.board))
+        split = self.board.replace('"BUS"', '"SPARE"', 1)
+        self.assertIn('U1.1 · PCB SPARE · schematic BUS', report(split))
+        self.assertIn('U1.1 · PCB SPARE · schematic BUS', report(split, 'SPARE'))
+        self.assertIn('changed', report(split, saved=self.board))
+        self.assertIn('different names', report(self.board.replace('BUS','SPARE'), 'SPARE'))
+        self.assertIn('unavailable', report(self.board.replace(uid(201),uid(202))))
+        self.assertIn('BUS / SPARE',report(self.board.replace(footprint(1,'BUS'),footprint(1,'BUS','SPARE'))))
+
+    def test_output_setting_requires_both_pad_sets_and_unique_regulator(self):
+        self.index.update(feedback={'OTHER':['setpoint']}, rails={'BUS':['OTHER']})
+        self.index['nets']['OTHER'] = [['U3','1']]
+        def ask(raw):
+            return links.feedback_review(self.index,sx.parse(raw),sx.parse(self.board),'BUS',requested=True)
+        self.assertEqual(ask(self.board),['setpoint'])
+        for old in (uid(201),uid(203),'OTHER','BUS'):
+            self.assertIn('Check',ask(self.board.replace(old,uid(880)))[0])
+        self.index['rails']['BUS'].append('x')
+        self.assertIn('Multiple',ask(self.board)[0])
+        self.index['rails'].clear()
+        self.assertIn('No supported',ask(self.board)[0])

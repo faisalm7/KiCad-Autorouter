@@ -1,0 +1,72 @@
+{
+  "active": {
+    "error": 227,
+    "warning": 253
+  },
+  "answers": {
+    "+3V3": {
+      "hash": "2180dc045d3a99855d428f0353f7f357126775802fe212fffcb8012ecffa9114",
+      "seconds": 0.622
+    },
+    "+5VBAT": {
+      "hash": "3dd02328aee0ef8ceb70aaf51203d31f5295f741332da8afc1faacd394e0aab6",
+      "seconds": 0.595
+    },
+    "/SDA": {
+      "hash": "bca998306efa10dbb044054e93f6b7eee14ea66d232a8e0bded45ffb026478b7",
+      "seconds": 0.641
+    },
+    "GND": {
+      "hash": "dc087e986f8f18800fca6f56d2373bd3fba72389e21397c2463b1059ad93db72",
+      "seconds": 0.531
+    },
+    "unconnected-(I2C3-Pad6)": {
+      "hash": "0358d475775bb77a656830e5a3fe251440eb3e37f5792e283d512414b97f6652",
+      "seconds": 0.595
+    }
+  },
+  "board": "a577ba5e2b337c9b827f3c30256161a1893da8303d278fb7db10dba4f02ea810",
+  "drc": "d6542258f0c9c2fa586ef2344e4f181a5193251cb6a8368c173bf98e49b4048f",
+  "ignored": [
+    "via_dangling",
+    "track_dangling",
+    "missing_courtyard",
+    "track_not_centered_on_via",
+    "tuning_profile_track_geometries",
+    "duplicate_footprints",
+    "missing_footprint",
+    "extra_footprint",
+    "footprint_filters_mismatch",
+    "pth_inside_courtyard",
+    "npth_inside_courtyard",
+    "footprint_type_mismatch",
+    "lib_footprint_mismatch"
+  ],
+  "independent_xml": "850afceda7cefb480cb192b2ffc7dd0e59fe3a7955908e42dabea30bd47a2482",
+  "limitations": [
+    "No application, electrical assurance, independent user or timing of user actions. Saved data only.",
+    "Pad-group warning surfaced I2C3.6 from a different selected net. No ownership pass.",
+    "First partition implementation obscured missing numbers with repeated pad IDs. Corrected snapshot replay on CM5 preserves all four missing J701 pads and extra reference. Repeated pad IDs on Feather and CM5 prevent full assignment review."
+  ],
+  "local": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 4.195010625000577
+  },
+  "model_calls": 0,
+  "opens": 0,
+  "parity_warnings": [
+    "Pad net (unconnected-(I2C3-Pad6)) doesn't match net given by schematic (GND)",
+    "Field 'Description' differs (PCB: '', Schematic: 'High-speed switching diodes')",
+    "Footprint attributes don't match symbol: 'Do not populate' settings differ",
+    "Footprint attributes don't match symbol: 'Do not populate' settings differ"
+  ],
+  "scope": "OpenAir Max development case. Controlled launch and selection, compiled both editor modules and tested C++ dispatch separately. Actual pane not exercised.",
+  "stock_drc_s": 4.741326833005587
+}

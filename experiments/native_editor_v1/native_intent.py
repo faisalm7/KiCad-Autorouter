@@ -24,6 +24,8 @@ PLACEMENT = native_action.FOOTPRINT_TRANSFER
 BOARD_WORK = native_action.BOARD_INSPECT
 FABRICATION_REVIEW = native_action.PCB_FABRICATION_REVIEW
 NET_INFO = 'pcb.net.inspect'
+RAIL_SETTING = 'Explain the selected voltage setting'
+NET_LINKS = 'Check selected net assignments'
 ROUTE_FINDINGS = 'pcb.route.inspect_refusal'
 PCB_MOVE = native_action.PCB_LABEL
 SCH_MOVE = native_action.SCHEMATIC_LABEL
@@ -2117,7 +2119,7 @@ def board_step(facts, task):
 
 def local_net_question(message):
     from .component_review import pullup_budget
-    return message == 'Inspect the selected net' or pullup_budget(message) is not None
+    return message in ('Inspect the selected net', RAIL_SETTING, NET_LINKS) or pullup_budget(message) is not None
 
 
 def receive(context, text, name, args, previous=None, *, inspect_net=None, local_net_read=False,

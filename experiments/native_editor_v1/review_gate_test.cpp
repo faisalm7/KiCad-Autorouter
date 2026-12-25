@@ -14,6 +14,16 @@ int main()
 #endif
     assert( IsPcbNetInspectionRequest( "How long are the tracks on this net?" ) );
     assert( IsPcbNetInspectionRequest( "Show paths from this pad" ) );
+    for( const auto* prompt : { "What sets the voltage on this rail?", "Please explain this feedback divider.",
+                                "How is this output set?", "What sets this voltage?" } )
+        assert( IsPcbNetInspectionRequest( prompt ) && SnapshotQuestion( prompt ) == PCB_RAIL_SETTING );
+    for( const auto* prompt : { "Could you compare the selected net with the schematic?",
+                                "Which pins disagree?", "Does this net match the saved schematic?" } )
+        assert( IsPcbNetInspectionRequest( prompt ) && SnapshotQuestion( prompt ) == PCB_NET_LINKS );
+    for( const auto* prompt : { "Does this net match the schematic and can you fix it?", "Set this rail to 5V",
+                                "Do not check pin assignments", "What sets the voltage on VCC?",
+                                "Please explain this feedback divider if R7 is fitted", "Check pin assignments then save" } )
+        assert( !IsPcbNetInspectionRequest( prompt ) );
     assert( PullupQuestion( "Could you check the pull-ups?" ) );
     assert( !PullupQuestion( "Check pull-ups and change R1" ) );
     std::array<std::string, 6> inputs{ "100", "300", "3.3", "0.4", "3", "1" };

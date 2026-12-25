@@ -487,6 +487,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
             or type(request['message']) is not str or not 0 < len(request['message'].encode()) <= 2048):
         raise ValueError('Invalid assistant request.')
     phase = request['phase']
+    focused = request['message'] in (native_intent.RAIL_SETTING, native_intent.NET_LINKS)
+    if focused and not (net_reader and 'signal_snapshot' in config):
+        raise native_action.SelectionRefusal('Choose Inspect copper snapshot for this saved schematic check.')
     profile = hosted_profiles.profile(request.get('assistant_model', hosted_profiles.SOL))
     if (phase != 'send') != (request['preparation'] is None):
         raise ValueError('Missing or unexpected request approval.')
@@ -898,15 +901,20 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         current()
                     def compare_snapshot(baseline):
                         if index is None or baseline is None:
+                            if focused:
+                                highlights.append(signal_links.UNAVAILABLE)
                             return [signal_links.UNAVAILABLE]
-                        selected_rows = signal_links.compare(index, tree, baseline, decision['parameters']['net'])
-                        attention, pin_notes = signal_links.project_pins(index, tree, baseline)
+                        net = decision['parameters']['net']
+                        selected_rows = signal_links.compare(index, tree, baseline, net)
+                        compare_pins = request['message'] == native_intent.NET_LINKS
+                        attention, pin_notes = signal_links.project_pins(index, tree, baseline, focus=net if compare_pins else None)
                         if attention:
                             highlights.append(attention)
-                        setting = signal_links.feedback_review(index, tree, baseline, decision['parameters']['net'])
-                        if setting:
-                            highlights.append(setting[0])
-                        return selected_rows + setting + pin_notes
+                        details = [] if compare_pins else signal_links.feedback_review(
+                            index, tree, baseline, net, requested=focused)
+                        if details:
+                            highlights.insert(0, details[0])
+                        return selected_rows + details + pin_notes
                 else:
                     compare_snapshot = None
                 highlights = []

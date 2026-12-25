@@ -2491,6 +2491,11 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertFalse(result['decision']['requires_editor_approval'])
             self.assertEqual(channel.snapshot_limit((self.jobs/link['job']/'request.json').read_bytes()),
                              installed_worker.NET_READING_BYTES)
+            for focus in (native.RAIL_SETTING, native.NET_LINKS):
+                with self.assertRaisesRegex(ValueError, 'Inspect copper snapshot'):
+                    self.step('inspect',focus)
+                with self.assertRaisesRegex(ValueError, 'inspection only'):
+                    self.step('inspect',focus+' and reconnect')
             budget = 'Check pull-ups R1: 50 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%'
             _, observed = self.step('inspect',budget)
             self.assertIn('Check the selection',observed['decision']['summary'])

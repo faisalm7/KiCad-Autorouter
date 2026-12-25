@@ -1630,7 +1630,7 @@ private:
     {
         if( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
             return wxS( "This copy does not follow the original. Select a pad and choose Net details to measure drawn tracks. "
-                        "Select a + or − device pin to compare matching paths. Reopen the project to refresh." );
+                        "Ask “Does this net match the schematic?” or “What sets this voltage?” Reopen to refresh." );
         if( m_netReader )
             return wxS( "Select a pad and choose Net details to see paths to other pads. Select a track for widths and layer totals. "
                         "This project exceeds Copperpath’s editing limit. These local readings include unsaved PCB changes." );
@@ -2747,6 +2747,13 @@ private:
         if( !IsSchematic() && PullupQuestion( request ) )
         {
             CheckPullups( text );
+            return;
+        }
+        if( !IsSchematic() && !SnapshotQuestion( request ).empty()
+            && !( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) ) )
+        {
+            ShowEntryNotice( wxS( "This check uses saved sheets. Choose Inspect copper snapshot in Copperpath, "
+                                  "then select a pad or track. Unsaved edits stay in this editor." ) );
             return;
         }
         if( m_netReader && !IsPcbNetInspectionRequest( request ) )
@@ -4307,7 +4314,11 @@ private:
                  && !m_projectFootprints && !IsSchematic() && captured.selectedPad )
             message = PCB_VALUE_REVIEW;
         else if( m_phase == "inspect" && !IsSchematic() && !message.starts_with( "Check pull-ups R" ) )
-            message = PadComparisonRequest( message ) == PAD_COMPARISON_REQUEST::COMPARE ? PCB_PAD_COMPARISON : PCB_NET_INSPECTION;
+        {
+            const auto question = m_netReader ? SnapshotQuestion( message ) : std::string{};
+            message = !question.empty() ? question :
+                      PadComparisonRequest( message ) == PAD_COMPARISON_REQUEST::COMPARE ? PCB_PAD_COMPARISON : PCB_NET_INSPECTION;
+        }
         nlohmann::json record = { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
                  { "identity", identity }, { "message", message },
                  { "previous", m_phase == "inspect" || m_projectFootprints ? nlohmann::json( nullptr ) : m_previous },
@@ -5013,7 +5024,10 @@ private:
                         && AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) == dispatched.at( "identity" );
                 if( compare ) m_padReading = PAD_READING{ m_turn, dispatched.at( "identity" ), {} };
                 m_thread->Reply( m_turn, dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check pull-ups R" )
-                                 ? wxS( "Pull-up estimate" ) : wxS( "Selected net details" ), m_understood, m_intentDetails,
+                                 ? wxS( "Pull-up estimate" )
+                                 : dispatched.at( "message" ) == PCB_RAIL_SETTING ? wxS( "Saved voltage setting" )
+                                 : dispatched.at( "message" ) == PCB_NET_LINKS ? wxS( "Saved pin assignments" )
+                                 : wxS( "Selected net details" ), m_understood, m_intentDetails,
                                  compare ? CONVERSATION_VIEW::COMPARE_PAD : 0 );
             }
             UpdateComposer();

@@ -171,8 +171,13 @@ def _index(staged, raw, closure):
             raise ValueError(UNAVAILABLE)
         nets[label] = sorted(terminals)
     from .component_review import feedback_notes
+    feedback = feedback_notes(observations, terminals_by_part, nets)
+    rails = defaultdict(list)
+    for ref, pins in terminals_by_part.items():
+        if ref in observations and '3' in pins and '9' in pins and pins['9'][0] in feedback:
+            rails[pins['3'][0]].append(pins['9'][0])
     return dict(nets=nets, components=components, sheets=len(instances), unresolved=unresolved,
-                feedback=feedback_notes(observations, terminals_by_part, nets),
+                feedback=feedback, rails=dict(rails),
                 project_issues=project_issues)
 
 
@@ -273,20 +278,85 @@ def _members(tree, net, components):
     return result
 
 
-def feedback_review(index, tree, baseline, net):
-    """Attach only a saved-sheet estimate for an unchanged, unambiguous pad set."""
+def _assignments(index, actual):
+    expected = {(ref, pin):label for label, terms in index['nets'].items() for ref, pin in terms}
+    live = {pin:{label for _, _, label in items} for pin, items in actual.items()}
+    return expected, live
+
+
+def _partitions(expected, live):
+    """Compare joined terminal groups independently of net naming and drawing geometry."""
+    pcb_groups, sch_groups = defaultdict(dict), defaultdict(dict)
+    for key in sorted(live.keys() & expected.keys()):
+        sheet = expected[key]
+        for board in sorted(live[key]):
+            sch_groups[sheet].setdefault(board, key)
+            if board:  # Two bare pads do not share a PCB net.
+                pcb_groups[board].setdefault(sheet, key)
+    rows = []
+    for groups, split in ((sch_groups, True), (pcb_groups, False)):
+        for name, parts in groups.items():
+            if len(parts) < 2:
+                continue
+            first, other = sorted(parts, key=lambda n: (n != name, n))[:2]
+            def example(n):
+                ref, pin = parts[n]
+                return f'{ref}.{pin} ({n or "no net"})'
+            if split:
+                rows.append(f'Schematic {name} splits on the PCB · {example(first)} and {example(other)}.')
+            else:
+                rows.append(f'PCB {name} joins distinct schematic nets · {example(first)} and {example(other)}.')
+    return rows
+
+
+def _selection(expected, live, net):
+    selected = {key for key in live if net in live[key]}
+    schematic = {key for key in expected if expected[key] == net}
+    if not selected:
+        return ['Select a net with numbered pads to compare pin assignments.']
+    if not schematic:
+        labels = {expected.get(key) for key in selected}
+        if len(labels) == 1 and None not in labels and all(live[key] == {net} for key in selected):
+            other, = labels
+            if selected == {key for key in expected if expected[key] == other}:
+                return [f'Same terminal labels, different names · PCB {net} · schematic {other}. Check the net names.']
+    differences = []
+    for key in sorted(selected | schematic):
+        target, found = expected.get(key), live.get(key)
+        if target and found == {target}:
+            continue
+        names = sorted(found or [])
+        board = (' / '.join(name or 'no net' for name in names[:3]) + (' …' if len(names) > 3 else '')
+                 if names else 'pad missing')
+        differences.append(f'{key[0]}.{key[1]} · PCB {board} · schematic {target or "absent from export"}.')
+    if not differences:
+        return [f'{len(selected)} matching terminal labels on {net}. Check project ownership separately.']
+    return [f'Check {differences[0]}', *differences[1:6],
+            *([f'{len(differences)-6} more differences.'] if len(differences)>6 else []),
+            'Compared reference text and pad numbers only. Review the pin in both editors and run KiCad schematic parity before changing copper.']
+
+
+def feedback_review(index, tree, baseline, net, *, requested=False):
+    """Bind the selected output and its feedback node to the snapshot. Never infer from a name."""
     from . import pcb_route_worker as route
-    rows = index.get('feedback', {}).get(net)
-    if not rows:
-        return []
+    feedback = index.get('feedback', {})
+    nodes = set(index.get('rails', {}).get(net, []))
+    if net in feedback:
+        nodes.add(net)
+    if not nodes:
+        return ['No supported feedback circuit found here. Select a TPS62902 or TPS62903-Q1 sense or feedback net.'] if requested else []
+    if len(nodes) > 1:
+        return ['Multiple feedback networks touch this rail. Select one regulator’s feedback pad.']
+    fb, = nodes
     try:
-        links = route._net_sheet_links(tree, net)
-        if (links and set(links) == set(map(tuple, index['nets'][net]))
-                and links == route._net_sheet_links(baseline, net)):
-            return rows
+        for name in {net, fb}:
+            links = route._net_sheet_links(tree, name)
+            if (not links or set(links) != set(map(tuple, index['nets'][name]))
+                    or links != route._net_sheet_links(baseline, name)):
+                raise ValueError(UNAVAILABLE)
+        return feedback[fb]
     except (ValueError, TypeError, KeyError, IndexError):
-        pass
-    return []
+        return ['Check the output and feedback pad assignments against the saved snapshot first.'] if requested else []
 
 
 def compare(index, tree, baseline, net):
@@ -336,43 +406,73 @@ def compare(index, tree, baseline, net):
 
 
 def _pad_inventory(tree):
-    """Reference and literal pad-number census. Multiple lands may share a terminal."""
+    """Collect reference numbers and land assignments in one pass."""
     from . import pcb_route_worker as route
     if not tree or tree[0] != 'kicad_pcb':
         raise ValueError(UNAVAILABLE)
-    result, seen, padless = {}, set(), set()
+    result, seen, padless, ids = {}, set(), set(), set()
+    pins = defaultdict(list)
+    codes = route._net_codes(tree)
+    pad_ids = set()
+    ambiguous = False
+
+    def identify(row):
+        uid = hierarchy.flat._uuid(single(row, 'uuid')).casefold()
+        if uid in ids or not uuid.UUID(uid).int:
+            raise ValueError(UNAVAILABLE)
+        ids.add(uid)
+        return uid
+
     for fp in sx.children(tree, 'footprint'):
         reference = route._footprint_reference(fp)
-        if not reference and not sx.children(fp, 'pad'):
-            key = hierarchy.flat._uuid(single(fp, 'uuid'))
-            if key in padless or not uuid.UUID(key).int:
-                raise ValueError(UNAVAILABLE)
-            padless.add(key)
+        owner = identify(fp)
+        lands = sx.children(fp, 'pad')
+        if not reference and not lands:
+            padless.add(owner)
             continue
         if (not reference or len(reference) > 64 or not reference.isprintable()
                 or reference.casefold() in seen):
             raise ValueError(UNAVAILABLE)
         seen.add(reference.casefold())
-        pads = frozenset(sx.unquote(p[1]) for p in sx.children(fp, 'pad'))
-        attrs = sx.one(fp, 'attr', [])
-        result[reference] = (single(fp, 'uuid'), pads, 'board_only' in attrs)
-    if padless.intersection(owner for owner, _, _ in result.values()):
-        raise ValueError(UNAVAILABLE)
-    return result, padless
+        numbers = frozenset(sx.unquote(p[1]) for p in lands)
+        result[reference] = (owner, numbers, 'board_only' in sx.one(fp, 'attr', []))
+        for pad in lands:
+            number, label = sx.unquote(pad[1]), route._net_assignment(pad, codes)[0]
+            if not number and not label:
+                continue
+            if (not number or not number.isprintable() or len(number) > 64
+                    or len(label) > 200 or (label and not label.isprintable())):
+                raise ValueError(UNAVAILABLE)
+            uid = hierarchy.flat._uuid(single(pad, 'uuid')).casefold()
+            if uid in pad_ids or not uuid.UUID(uid).int:
+                ambiguous = True
+            pad_ids.add(uid)
+            pins[reference, number].append((owner, uid, label))
+    # Keep the literal pad number inventory available even when no
+    # statement about individual assigned lands is supportable.
+    assignments = {pin:sorted(items) for pin, items in pins.items()}
+    return result, padless, assignments, ambiguous or bool(ids & pad_ids)
 
 
-def project_pins(index, tree, baseline):
+def _checked_inventory(tree, baseline):
+    values = _pad_inventory(tree)
+    if values != _pad_inventory(baseline):
+        return None, None, None, True
+    return values
+
+
+def project_pins(index, tree, baseline, *, focus=None):
     """A missing number may have no PCB object to select. Include the project view on any net.
 
     Inspect the export for PCB synchronization, not every symbol in XML (which can
     include parts deliberately excluded from the board). No ownership or parity pass.
     """
     try:
-        actual, padless = _pad_inventory(tree)
-        if (actual, padless) != _pad_inventory(baseline):
-            return 'Pad numbers or footprints changed. Reopen a saved snapshot to compare pins.', []
+        actual, padless, assigned, ambiguous = _checked_inventory(tree, baseline)
+        if actual is None:
+            return 'Pad assignments or footprints changed. Reopen a saved snapshot to compare pins.', []
     except (ValueError, IndexError, KeyError, TypeError, AttributeError):
-        return 'Project pin list unavailable. Check duplicate or missing references in KiCad.', []
+        return 'Project pin list unavailable. Check footprint references and assigned pads in KiCad.', []
     declared = set(index['components']).union(index['unresolved'])
     missing = defaultdict(list)
     for name, terminals in index['nets'].items():
@@ -382,6 +482,14 @@ def project_pins(index, tree, baseline):
     extra = sorted(ref for ref in actual.keys() - declared if not actual[ref][2])
     absent = sorted(declared - actual.keys())
     details, counts = [], []
+    expected, live = _assignments(index, assigned)
+    differences = [] if ambiguous else _partitions(expected, live)
+    if ambiguous:
+        details.append('Pad assignments unavailable. Check repeated or empty pad identifiers in KiCad. '
+                       'The project count uses visible references and pad numbers only.')
+    if differences:
+        counts.append(f'{len(differences)} split or joined net group' + ('s' if len(differences) > 1 else ''))
+        details.extend(differences[:6])
     if missing:
         total = sum(map(len, missing.values()))
         first = sorted(missing)[0]
@@ -401,9 +509,15 @@ def project_pins(index, tree, baseline):
                            + (f' (+{len(refs)-8} more)' if len(refs) > 8 else ''))
     if padless:
         counts.append(f'{len(padless)} unreferenced footprints without pads')
-        details.append('These have no terminals to compare. Check their graphics and ownership in KiCad.')
-    if not counts:
-        return '', []
-    details.append('Whole snapshot · compared reference text and pad numbers only. Check symbol and footprint '
-                   'drawings and board-only items before updating the PCB. Run KiCad DRC with schematic parity.')
-    return 'Project check · ' + ', '.join(counts) + '.', details
+        details.append(f'{len(padless)} unreferenced footprints have no terminals. Check their graphics and ownership in KiCad.')
+    if counts:
+        details.append('Compared labels and pad assignments only. Check footprint ownership and board-only items. '
+                       'Run KiCad DRC with schematic parity before making changes.')
+    if ambiguous and (focus or not counts):
+        return details[0], details
+    if focus:
+        selected = _selection(expected, live, focus)
+        return selected[0], selected + details
+    if differences:
+        return differences[0], details
+    return ('Project check · ' + ', '.join(counts) + '.' if counts else ''), details
