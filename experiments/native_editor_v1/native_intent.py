@@ -2119,9 +2119,19 @@ def board_step(facts, task):
                  params=route_requirements(scope), command=native_action.AUTO_ROUTE_COMMANDS[scope])
 
 
+def spacing_target(message):
+    """Exact second net for a local geometry question. Never infer a signed mate."""
+    if isinstance(message, str):
+        match = re.fullmatch(r'Measure spacing to ([A-Za-z0-9._+\-/()\[\]]{1,80})', message)
+        if match and not message.endswith('.') and re.search('[A-Za-z0-9]', match[1]):
+            return match[1]
+    return None
+
+
 def local_net_question(message):
     from .component_review import pullup_budget
-    return message in ('Inspect the selected net', *SNAPSHOT_QUESTIONS) or pullup_budget(message) is not None
+    return (message in ('Inspect the selected net', *SNAPSHOT_QUESTIONS)
+            or spacing_target(message) is not None or pullup_budget(message) is not None)
 
 
 def receive(context, text, name, args, previous=None, *, inspect_net=None, local_net_read=False,

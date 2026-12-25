@@ -30,6 +30,13 @@ int main()
                                 "Do not check pin assignments", "What sets the voltage on VCC?",
                                 "Please explain this feedback divider if R7 is fitted", "Check pin assignments then save" } )
         assert( !IsPcbNetInspectionRequest( prompt ) );
+    for( const auto* prompt : { "How close is this net to Tx-?", "Measure spacing to Tx-",
+                                "Could you measure the gap to Tx-?" } )
+        assert( IsPcbNetInspectionRequest( prompt ) && SpacingQuestion( prompt ) == "Measure spacing to Tx-" );
+    assert( SpacingQuestion( "Measure spacing to /USB/Lane[1]+" ) == "Measure spacing to /USB/Lane[1]+" );
+    for( const auto* prompt : { "Measure spacing to Tx- and move it", "Don't measure spacing to Tx-",
+                                "Measure spacing to", "How close is this net to A or B?", "Measure spacing to Tx-." } )
+        assert( !IsPcbNetInspectionRequest( prompt ) );
     assert( PullupQuestion( "Could you check the pull-ups?" ) );
     assert( !PullupQuestion( "Check pull-ups and change R1" ) );
     std::array<std::string, 6> inputs{ "100", "300", "3.3", "0.4", "3", "1" };

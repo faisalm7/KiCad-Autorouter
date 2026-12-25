@@ -487,6 +487,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
             or type(request['message']) is not str or not 0 < len(request['message'].encode()) <= 2048):
         raise ValueError('Invalid assistant request.')
     phase = request['phase']
+    spacing = native_intent.spacing_target(request['message'])
+    if spacing is not None and (config['editor'] != 'pcbnew' or not local_net_request(request)):
+        raise native_action.SelectionRefusal('Use a fresh local inspection to measure track spacing.')
     focused = request['message'] in native_intent.SNAPSHOT_QUESTIONS
     if focused and not (net_reader and 'signal_snapshot' in config):
         raise native_action.SelectionRefusal('Choose Inspect copper snapshot for this saved schematic check.')
@@ -965,13 +968,22 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 else:
                     compare_snapshot = None
                 highlights = []
+                if spacing is not None:
+                    from .pcb_route_worker import named_spacing
+                    summary, rows = named_spacing(tree, decision['parameters']['net'], spacing)
+                    decision['facts'][:0] = rows
+                    decision['summary'] = summary
                 decision['facts'].extend(local_net_pad_findings(
                     tree, decision['parameters'], selected_id=request['identity']['target'],
                     sheet_context=lambda: (saved_inputs(), document.with_suffix('.kicad_sch').name),
                     highlights=highlights, compare_snapshot=compare_snapshot,
                     pullups=pullup_budget(request['message'])))
                 if highlights:
-                    decision['summary'] = ' '.join([*highlights, decision['summary']])
+                    notes = ' '.join(highlights)
+                    if spacing is not None:
+                        decision['summary'] += '\n' + notes
+                    else:
+                        decision['summary'] = notes + ' ' + decision['summary']
             else:
                 raise ValueError('Select a supported pad or track on the PCB, or one resistor on the schematic.')
             return publish(dict(result, provider='local', decision=decision,

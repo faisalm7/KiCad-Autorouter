@@ -479,11 +479,32 @@ inline std::string SnapshotQuestion( const std::string& request )
     return {};
 }
 
+// Only the question words use case folding. A net name is a literal board identifier.
+inline std::string SpacingQuestion( const std::string& request )
+{
+    if( request.size() > 128 ) return {};
+    const auto last = request.find_last_not_of( " \t\r\n" );
+    if( last == request.npos ) return {};
+    auto end = last + 1;
+    if( request[last] == '?' ) --end;
+    const auto split = request.find_last_of( " \t", end - 1 );
+    if( split == request.npos || split + 1 >= end ) return {};
+    const auto phrase = LocalRequestPhrase( request.substr( 0, split ) );
+    if( phrase != "measure spacing to" && phrase != "measure the gap to"
+        && phrase != "how close is this net to" && phrase != "how close are these tracks to" )
+        return {};
+    const auto name = request.substr( split + 1, end - split - 1 );
+    if( name.size() > 80 || name.back() == '.' || name.find_first_of( "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz" ) == name.npos
+        || name.find_first_not_of( "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz._+-/[]()" ) != name.npos )
+        return {};
+    return "Measure spacing to " + name;
+}
+
 inline bool IsPcbNetInspectionRequest( const std::string& request )
 {
     if( request.size() > 128 ) return false;
     const auto phrase = LocalRequestPhrase( request );
-    if( !SnapshotQuestion( request ).empty() ) return true;
+    if( !SnapshotQuestion( request ).empty() || !SpacingQuestion( request ).empty() ) return true;
     // Match the whole request. Additional clauses, named nets and edits need their own review.
     for( std::string_view fixed : { "net details", "selected net details", "show net details",
                                     "show selected net details", "show details for the selected net", "show details for this net",

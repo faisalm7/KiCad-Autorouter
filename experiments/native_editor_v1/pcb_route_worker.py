@@ -593,6 +593,33 @@ def _straight_spacing(left, right):
     return rows
 
 
+def named_spacing(tree, selected, peer):
+    """All straight strokes assigned to two exact nets, including disconnected stubs."""
+    from . import pcb_multi_route as multi
+    if selected == peer:
+        raise REFUSE('Both names refer to the selected net. Name a different net to compare.')
+    codes = _net_codes(tree)
+    groups = {selected: [], peer: []}
+    for track in sexpr.children(tree, 'segment'):
+        net = _net_assignment(track, codes)[0]
+        if net in groups:
+            if len(groups[net]) == 256:
+                raise REFUSE('Measure up to 256 straight segments per net. Inspect larger nets in KiCad.')
+            groups[net].append(track)
+    if not groups[peer]:
+        raise REFUSE(f'No straight tracks found on {peer}. Check the exact spelling and case, then try again.')
+    if not groups[selected]:
+        raise REFUSE('The selected net has no straight tracks to measure. Select another net.')
+    layers = multi._verified_stack(tree, {'20241229', '20250513', '20260206'})
+    strokes = [[multi._straight_track(row, layers) for row in group] for group in groups.values()]
+    rows = _straight_spacing(*strokes)
+    if not rows:
+        raise REFUSE('These nets have no straight tracks on the same copper layer. Check the layer view in KiCad.')
+    title = f'{selected} and {peer}'
+    return (title + ' · Straight track edges only. ' + rows[1] + ('. See Details for the other layers.' if len(rows) > 3 else ''),
+            [title, *rows, 'All straight segments on each listed layer, including isolated sections. No differential relationship assumed.'])
+
+
 def _surface_comparison(tree, selected, net, codes, project, compared):
     """Candidate pair based on saved assignments and explicit signed pin roles.
 

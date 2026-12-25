@@ -469,6 +469,36 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertIn('Multiple endpoints', text(two))
         self.assertNotIn('Drawn length difference', text(two))
 
+    def test_spacing_request_binds_exact_names_and_has_no_provider_or_edit_phase(self):
+        from experiments.native_editor_v1 import native_intent as intent, assistant_job
+        request = dict(schema=assistant_job.SCHEMA, phase='inspect', message='Measure spacing to /ETH/Td-',
+                       previous=None, preparation=None, identity=dict(instance='i',document='p',revision_sha256='a',
+                           saved_sha256={}, operation=intent.NET_INFO,target=uid(11),reference='/ETH/Td+'))
+        self.assertEqual(intent.spacing_target(request['message']), '/ETH/Td-')
+        self.assertTrue(installed_worker.local_net_request(request))
+        for changed in (dict(phase='send'),dict(previous={}),dict(preparation={}),dict(assistant_model='requested'),
+                        dict(identity=dict(request['identity'],operation=intent.AUTO_ROUTE))):
+            self.assertFalse(installed_worker.local_net_request(dict(request,**changed)))
+        for tail in ('', 'TD- then change routing', 'TD- or TD+', 'TD-.', 'TD-\n', 'a'*81, '...', 'A:B'):
+            self.assertFalse(intent.local_net_question('Measure spacing to '+tail))
+
+    def test_explicit_net_comparison_covers_unconnected_strokes_without_pair_inference(self):
+        pcb = '(kicad_pcb (version 20260206) (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))'
+        top = line(4,(1,2),(11,2),'"A"')
+        other = line(5,(0,4),(12,4),'"b"')
+        loose = line(6,(4,2.5),(6,2.5),'"b"')
+        def ask(raw, peer='b'):
+            return route.named_spacing(sexpr.parse(pcb+top+raw+')'),'A',peer)
+        summary, rows = ask(other+loose)
+        self.assertIn('0.200 mm', summary)
+        self.assertIn('2.000 mm',summary)
+        self.assertIn('isolated',rows[-1])
+        self.assertIn('1.700 mm',ask(other)[0])
+        for text,peer in ((other,'B'),(other,'A'),(other,'missing'),(other.replace('F.Cu','B.Cu'),'b'),
+                          (other.replace('F.Cu','In1.Cu'),'b'),(other*257,'b')):
+            with self.subTest(peer=peer), self.assertRaises(ValueError):
+                ask(text,peer)
+
     def test_spacing_uses_round_caps_physical_width_and_same_face_only(self):
         def track(a,b,width=200000,layer='F.Cu'):
             return layer,a,b,width

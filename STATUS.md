@@ -1,5 +1,7 @@
 # Current state
 
+[Measure spacing to a named net](evidence/native-named-spacing-001.json) checked all four signed channels of the previously studied Teensy adapter. Both editors compiled. The worker returned the measured gaps first, then the project-link warnings. The original electrical and routing holds remain. No installed interaction while the Mac is locked.
+
 [Straight track spacing](evidence/native-straight-spacing-001.json) matched eight independent layer readings on four previously studied Ethernet pairs. The Teensy Ethernet Adapter has no explicit shared class assignment for the automatic comparison. Worker checks only.
 
 [PCB value protection](evidence/native-part-binding-001.json) stopped an R1 suggestion that would have left a conflicting order code. A generic 0603 preview cleared only the value mismatch. Two supply errors and one print warning remain. Both editors compiled and the native pane checks passed. The active installed session still uses the earlier code.

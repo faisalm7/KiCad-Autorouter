@@ -1700,7 +1700,7 @@ private:
     {
         if( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
             return wxS( "Saved copy · reopen to refresh. Select a pad or track. Try “Check parts before ordering”, "
-                        "“Does this net match the schematic?” or “What sets this voltage?” Use Net details for lengths." );
+                        "“What sets this voltage?” or “Measure spacing to GND”. Use Net details for lengths." );
         if( m_netReader )
             return wxS( "Select a pad and choose Net details to see paths to other pads. Select a track for widths and layer totals. "
                         "This project exceeds Copperpath’s editing limit. These local readings include unsaved PCB changes." );
@@ -2852,6 +2852,11 @@ private:
         if( !IsSchematic() && PullupQuestion( request ) )
         {
             CheckPullups( text );
+            return;
+        }
+        if( !IsSchematic() && m_projectFootprints && !SpacingQuestion( request ).empty() )
+        {
+            ShowEntryNotice( wxS( "Open Inspect copper snapshot in Copperpath for this saved project. Select one net and name the other." ) );
             return;
         }
         if( !IsSchematic() && !SnapshotQuestion( request ).empty()
@@ -4428,7 +4433,8 @@ private:
         else if( m_phase == "inspect" && !IsSchematic() && !message.starts_with( "Check pull-ups R" ) )
         {
             const auto question = m_netReader ? SnapshotQuestion( message ) : std::string{};
-            message = !question.empty() ? question :
+            const auto spacing = SpacingQuestion( message );
+            message = !spacing.empty() ? spacing : !question.empty() ? question :
                       PadComparisonRequest( message ) == PAD_COMPARISON_REQUEST::COMPARE ? PCB_PAD_COMPARISON : PCB_NET_INSPECTION;
         }
         nlohmann::json record = { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
@@ -5174,6 +5180,7 @@ private:
                 if( compare ) m_padReading = PAD_READING{ m_turn, dispatched.at( "identity" ), {} };
                 m_thread->Reply( m_turn, dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check pull-ups R" )
                                  ? wxS( "Pull-up estimate" )
+                                 : !SpacingQuestion( dispatched.at( "message" ).get_ref<const std::string&>() ).empty() ? wxS( "Track spacing" )
                                  : dispatched.at( "message" ) == PCB_RAIL_SETTING ? wxS( "Saved voltage setting" )
                                  : dispatched.at( "message" ) == PCB_ASSEMBLY_REVIEW ? wxS( "Parts review · saved project" )
                                  : dispatched.at( "message" ) == PCB_NET_LINKS ? wxS( "Saved pin assignments" )

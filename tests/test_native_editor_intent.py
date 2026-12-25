@@ -2576,6 +2576,40 @@ class ControlledAssistantJob(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'library tables'):
                 installed_worker.source_files(self.document, net_reading=True)
 
+    def test_named_measurement_uses_the_capture_without_disclosing_or_writing(self):
+        from tests.test_native_pcb_route_worker import line, uid
+        from experiments.native_editor_v1 import pcb_route_worker as route
+        self.select_test_net()
+        self.operation = native.NET_INFO
+        template = '(kicad_pcb (version 20260206) (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))'
+        def capture(y):
+            return (template+line(3,(0,0),(6,0))+line(4,(0,y),(6,y),'"Tx-"')+')').encode()
+        message = 'Measure spacing to Tx-'
+        for y, expected in [(1,'0.700 mm'), (2,'1.700 mm')]:
+            _, result = self.step('inspect', message, snapshot=capture(y))
+            self.assertEqual(result['metrics']['request_count'],0)
+            answer = result['decision']
+            self.assertIn(expected,answer['summary'])
+            self.assertIsNone(answer['command'])
+            self.assertFalse(answer['requires_editor_approval'])
+        self.assertEqual(self.document.read_bytes(), self.board)
+        with self.assertRaisesRegex(ValueError,'fresh local'):
+            self.step('prepare', message, snapshot=capture(1))
+        with self.assertRaisesRegex(ValueError,'exact spelling'):
+            self.step('inspect', 'Measure spacing to tx-', snapshot=capture(1))
+        with self.assertRaises(ValueError):
+            self.step('inspect',message,snapshot=capture(1),target=uid(4))
+        measure = route.named_spacing
+        for name in ('cancel','snapshot.kicad_pcb'):
+            job = self.jobs/f'{self.job_number + 1:032x}'
+            def invalidate(*args):
+                result = measure(*args)
+                (job/name).write_bytes(b'changed')
+                return result
+            with patch.object(route,'named_spacing',side_effect=invalidate), self.assertRaisesRegex(ValueError,'changed'):
+                self.step('inspect',message,snapshot=capture(1))
+            self.assertFalse((job/'checked-result.json').exists())
+
     def test_local_net_details_name_only_pads_on_the_live_selection(self):
         from tests.test_native_pcb_route_worker import uid
         self.select_test_net()

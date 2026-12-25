@@ -1,0 +1,57 @@
+{
+  "before": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 1.2769677079995745
+  },
+  "board": "8ce5486955da617c5b90c7a7c0a12be76326e1684d5e40987b36b6c27e1bf342",
+  "commit": "5cfca1f4c286c33a236d1e1ab1c125c45e6b0728",
+  "independent_source_geometry": {
+    "RD+": {
+      "gap_mm": 2.3122,
+      "parallel_mm": 5.3975,
+      "pin": "84092075d65cf658a6d1eb04471b086c106e0d0f49abaf2fe5b9605472187851",
+      "seconds": 0.0813784999991185
+    },
+    "RX+": {
+      "gap_mm": 0.630423,
+      "parallel_mm": 0.512652,
+      "pin": "72939ff4bc9a2f11ab7dec65f78acb6831331312f1b728a70e234c90399b60c7",
+      "seconds": 0.0835312499984866
+    },
+    "TD+": {
+      "gap_mm": 2.2222,
+      "parallel_mm": 5.3075,
+      "pin": "6364aa56af9f3d264acf577e5b83cabb9e03692b553c03aefbbd42c7ef45894a",
+      "seconds": 0.12230262500088429
+    },
+    "TX+": {
+      "gap_mm": 0.8422,
+      "parallel_mm": 2.808,
+      "pin": "d9220831b2286c51e1794b9354791e88549a3a456c4b5c5f890fd52bbcb62bc7",
+      "seconds": 0.0808832499969867
+    }
+  },
+  "license": "CC BY-SA 4.0 hardware. No source files included.",
+  "limits": "No installed UI action counts. Project pin list unavailable. Check assembly variant, footprint fields and saved symbol links. Blank project entry on J2. Controlled impedance note unresolved. No routing, rule or manufacturing decision. No model calls.",
+  "method": "Compare all same-layer straight strokes by independent projection against original text. Width 0.1778 mm. Display precision 0.001 mm. Controlled editor boundary with worker and pinned board. The first interaction put three warnings first. The final version leads with the measurement and retains the same details and warnings.",
+  "question": "Select U1 pads 1, 6, 11, 16 in turn. Measure spacing to the exact corresponding named negative net.",
+  "revised": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 1.2663696669987985
+  },
+  "scope": "Check physical spacing to an explicitly named second net. Reuse the SparkFun Teensy Ethernet Adapter, previously screened out of routing. No pair inference or class change."
+}

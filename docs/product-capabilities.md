@@ -118,6 +118,8 @@ Select a net on the snapshot and ask **Which pins disagree?** A conflict elsewhe
 
 Select an endpoint pad and open **Net details**. On nets ending in _P and _N, Copperpath can now show both endpoint labels, the two planar lengths, through vias and the difference calculated before rounding. The comparison needs unique corresponding pin functions at both ends and two complete unbranched paths. For ambiguous endpoints, inspect each path separately.
 
+Select a track or pad, then ask “How close is this net to TX-?” or “Measure spacing to GND”. Use the exact name and case. This local tool compares every straight stroke on the two nets, even isolated sections. Check which layer is shown. A saved snapshot must be reopened to reflect edits. On [Teensy Ethernet](../evidence/native-named-spacing-001.json) the named measurement worked without an automatic pair assignment. The controlled impedance requirement remains unverified.
+
 For an identified pair, Details also shows the narrowest gap between straight track edges by layer and the longest parallel run at that displayed gap. The [Gerber check](../evidence/native-straight-spacing-001.json) agreed on both faces of four paths. A bend, via, pad or pour may be closer. Use DRC to check the actual rules.
 
 The [CM5 Ethernet example](../evidence/native-opposed-paths-001.json) includes 104 arcs and eight layer transitions. The readings exclude vertical travel and fills. They do not determine whether a pair meets a timing, coupling or impedance target.
