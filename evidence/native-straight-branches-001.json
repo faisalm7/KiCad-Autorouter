@@ -1,0 +1,37 @@
+{
+  "after": {
+    "outputs_seconds": 5.230515833998652,
+    "pair_mm": [
+      16.10420489685532,
+      32.20840979371064,
+      16.10420489685532
+    ],
+    "plotted_segments": 4,
+    "track_mm": 32.20840979371064,
+    "worker_seconds": 11.091746666999825
+  },
+  "before": {
+    "outputs_seconds": 5.866536875000747,
+    "pair_mm": [
+      18.728528137423854,
+      37.45705627484771,
+      18.728528137423858
+    ],
+    "plotted_segments": 10,
+    "track_mm": 37.45705627484771,
+    "worker_seconds": 6.507145042000047
+  },
+  "criteria": "e4a1ead98c2566612dfc231b090e21ded64b3a599de2e5538ba999fbe3cef55c",
+  "limits": "Single development board. Additional native proof time counted. No electrical performance, general routing gain, assembly or production qualification.",
+  "measured": "Independent all-pairs distances from plotted B.Cu. Order J1\u2013J2, J1\u2013J3, J2\u2013J3. Three shorter routes, no new vias, all six drill hits and both front traces retained. Same corner and obstacle constraints. No inference or manual path correction.",
+  "outcome": {
+    "back": 4,
+    "bom": 3,
+    "drills": 6,
+    "front": 2,
+    "sha": "0364cf24ad405f49a057dbd7301755abfdeff6dbaae15d2885a638fc1704341f",
+    "summary": "9 Gerber layers \u00b7 6 drill hits \u00b7 3 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  },
+  "request": "Same 102 selected-net route request, design and B.Cu permission. Three plated headers, two locked F.Cu tracks.",
+  "task": "Worker and real KiCad 10.0.8 proof on controlled editor captures. No human task, live approval or native transaction claim."
+}

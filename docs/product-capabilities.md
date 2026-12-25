@@ -2,7 +2,7 @@
 
 ## Route a through-hole net on the back · compiled and worker checked
 
-Show and activate B.Cu, select a plated through-hole pad and choose **Auto-route → Selected net on the back**. The existing checks require a verified layer stack, a single Default class, supported geometry and ordinary through-hole lands on every target pin. Existing copper stays protected. No new vias. Whole-board and conversational Auto-route remain on the front. [Independent two-side output check](../evidence/native-back-branches-001.json). Native interaction pending.
+Show and activate B.Cu, select a plated through-hole pad and choose **Auto-route → Selected net on the back**. The existing checks require a verified layer stack, a single Default class, supported geometry and ordinary through-hole lands on every target pin. Existing copper stays protected. No new vias. Whole-board and conversational Auto-route remain on the front. [Independent two-side output check](../evidence/native-back-branches-001.json). [A second drawing](../evidence/native-straight-branches-001.json) on the same protected source shortened all three paths with four tracks. The worker can check a simpler 45° route within its existing optional verification window. No extra vias or edits to original copper. Native interaction pending.
 
 ## Inspect saved copper without project libraries · compiled and worker checked
 

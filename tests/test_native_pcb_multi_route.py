@@ -130,6 +130,45 @@ class CombinedRouteTest(unittest.TestCase):
             objects[uid(4)] = batch.replace(existing[tracks[0]['uuid']], kind=kind)
             self.assertIsNone(batch._shorten_tree(geo, self.ctx, original, batch.SearchBudget(lambda: True)))
 
+    def test_direct_branch_keeps_clearance_both_ways_and_original_tree(self):
+        def point(x, y):
+            return int(x*1e6), int(y*1e6)
+        a, b, c = point(2,2), point(10,6), point(18,6)
+        objects = {uid(i):batch.route.Contact('pad','A',None,frozenset({'F.Cu'}),(p,),None,'"A"',0)
+                   for i,p in enumerate((a,b,c),1)}
+        ids = list(objects)
+        geo = objects,set(ids),{'A':[[k] for k in ids]},[],(0,0,*point(20,10)),200000,200000
+        existing, tracks = dict(objects), []
+        for path in ([a,point(4,2),point(4,6),b],[b,c]):
+            for s in batch.route._segments(path,geo[5],existing,set(existing),dict(self.ctx,net='A')):
+                s['net'] = 'A'
+                tracks.append(s)
+                existing[s['uuid']] = batch.replace(objects[ids[0]],kind='track',width=geo[5],
+                                                      points=tuple(map(tuple,(s['start'],s['end']))))
+        original = tracks,[('A',ids[0],ids[1]),('A',ids[1],ids[2])],{'A':[ids]},existing
+        pads = dict(zip((a,b,c),ids))
+        prior = batch._tree_measurements('A',tracks,pads)
+        runs = {'A':(pads,prior,[(ids[0],ids[1],tracks[:3])])}
+        saved = deepcopy(original)
+        def shorten(limit=2):
+            budget = batch.SearchBudget(lambda:True)
+            result = batch._straighten_branches(geo,self.ctx,original,runs,budget,limit)
+            self.assertLessEqual(budget.paths,limit)
+            self.assertEqual(original,saved)
+            if result:
+                self.assertEqual(len(result[0]),3)
+                self.assertEqual(result[1:3],original[1:3])
+                lengths = batch._tree_measurements('A',result[0],pads)
+                self.assertLess(lengths[0],prior[0])
+                self.assertTrue(all(n <= p for n,p in zip(lengths[1],prior[1])))
+                return tuple(result[0][1]['end'])
+        self.assertEqual(shorten(),point(6,6))
+        geo[3].append(batch.Obstacle((*point(4,4),*point(5,5)), 'tangent', 'Keep'))
+        self.assertIsNone(shorten(1))
+        self.assertEqual(shorten(),point(6,2))
+        geo[3].append(batch.Obstacle((*point(7,3),*point(8,4)), 'other', 'Keep'))
+        self.assertIsNone(shorten())
+
     def test_alternate_refusal_preserves_original_and_cannot_mask_cancel_or_changed_evidence(self):
         geo = self.geometry()
         expected = batch._solve(geo, self.ctx, lambda: True)

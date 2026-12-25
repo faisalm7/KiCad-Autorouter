@@ -512,6 +512,72 @@ def _reachable(graph, net, start):
     return reached
 
 
+def _straighten_branches(geometry, ctx, solution, branches, budget, stop):
+    """Try each end's direct 45-degree escape on one net, retaining the exact pad-to-pad tree."""
+    from .component_review import length_pm
+    objects, ids, _, obstacles, _, width, gap = geometry
+    tracks, joins, groups, existing = solution
+    for net, (pads, prior, runs) in branches.items():
+        trial = list(tracks)
+        survivors = dict(existing)
+        for a, b, branch in runs:
+            u, v = (objects[pin].points[0] for pin in (a, b))
+            remove = {s['uuid'] for s in branch}
+            walls = [ob for ob in obstacles if ob.uid not in (a, b)]
+            for s in trial:
+                if s['uuid'] not in remove:
+                    ends = tuple(map(tuple, (s['start'], s['end'])))
+                    walls.append(Obstacle(route._box(*ends, width + gap), s['uuid'], s['net'], ends))
+            kept = {uid:item for uid,item in survivors.items() if uid not in remove}
+            direct = route._direct_path(u, v)
+            reverse = route._direct_path(v, u)[::-1]
+            for path in ([direct] if direct == reverse else [direct, reverse]):
+                if budget.paths >= stop:
+                    break
+                budget.check()
+                budget.paths += 1
+                legs = list(zip(path, path[1:]))
+                if (len(legs) >= len(branch) or sum(length_pm(p, q) for p, q in legs)
+                        >= sum(length_pm(s['start'],s['end']) for s in branch)):
+                    continue
+
+                def blocked(p, q, ob):
+                    if not route._touches_box(p, q, ob.box):
+                        return False
+                    # Permit a perpendicular or outward exit from the very same shared pad.
+                    if ob.net == net and ob.ends:
+                        for center, other in (ob.ends, ob.ends[::-1]):
+                            if center in (u, v) and center in (p, q):
+                                tip = q if center == p else p
+                                if sum((tip[k]-center[k])*(other[k]-center[k]) for k in (0,1)) <= 0:
+                                    return False
+                    return True
+
+                if any(blocked(p, q, ob) for p, q in legs for ob in walls):
+                    continue
+                try:
+                    extra = route._segments(path, width, kept, ids | set(kept), dict(ctx, net=net))
+                except route.RetracedCopper:
+                    continue
+                for s in extra:
+                    s['net'] = net
+                    pts = tuple(map(tuple, (s['start'], s['end'])))
+                    kept[s['uuid']] = replace(existing[branch[0]['uuid']], points=pts)
+                trial = [s for s in trial if s['uuid'] not in remove] + extra
+                survivors = kept
+                break
+            if budget.paths >= stop:
+                break
+        if len(trial) < len(tracks):
+            checked = _tree_measurements(net, trial, pads)
+            if (checked and checked[0]*10 <= prior[0]*9
+                    and all(new <= old for new, old in zip(checked[1],prior[1]))):
+                return trial, joins, groups, survivors
+        if budget.paths >= stop:
+            break
+    return None
+
+
 def _shorten_tree(geometry, ctx, solution, budget):
     """Reconnect one new branch at existing vertices. Original copper never supplies junctions."""
     from .component_review import length_pm
@@ -519,6 +585,7 @@ def _shorten_tree(geometry, ctx, solution, budget):
     tracks, joins, groups, existing = solution
     choices = []
     measurements = {}
+    branches = {}
     # A join in the initial search is an ordered pad-to-pad polyline.
     first = 0
     for net, a, b in joins:
@@ -548,6 +615,8 @@ def _shorten_tree(geometry, ctx, solution, budget):
         removed = sum(length_pm(t['start'],t['end']) for t in branch)
         if 10*removed <= prior[0]:
             continue
+        if len(branch) >= 3:
+            branches.setdefault(net, (pads, prior, []))[2].append((a, b, branch))
         kept = tracks[:last-len(branch)] + tracks[last:]
         graph = defaultdict(list)
         for t in kept:
@@ -596,7 +665,7 @@ def _shorten_tree(geometry, ctx, solution, budget):
             pts = tuple(map(tuple,(s['start'],s['end'])))
             survivors[s['uuid']] = replace(existing[branch[0]['uuid']], points=pts)
         return remaining+extra, joins, groups, survivors
-    return None
+    return _straighten_branches(geometry, ctx, solution, branches, budget, stop)
 
 
 def _solve(geometry, ctx, current, *, check_alternative=None):
@@ -928,7 +997,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                            f'{findings["warnings"]} inherited PCB {warning_word}. Saved schematic: {sheet["summary"]}.')
     if 'new_copper_pm' in proposal['stats']:
         initial, final = proposal['stats']['new_copper_pm']
-        alternative_note = (f'A shared branch reduced the proposed track length from {route._span_mm(initial)} '
+        alternative_note = (f'A shorter path reduced the proposed track length from {route._span_mm(initial)} '
                             f'to {route._span_mm(final)}. Electrical performance needs separate review.')
     if alternative_note:
         findings['summary'] += ' ' + alternative_note

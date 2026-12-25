@@ -1,5 +1,7 @@
 # Current state
 
+**Simpler copper.** The [same selected-net task](evidence/native-straight-branches-001.json) went from ten proposed segments to four. Independent plot reading measured 32.208 mm instead of 37.457 mm, with all three pin-pair paths shorter. Worker time including the extra verification increased from 6.51 to 11.09 seconds. One controlled exercise only.
+
 **Back copper on a selected net.** [Three-header exercise](evidence/native-back-branches-001.json) closed two gaps with ten B.Cu tracks, kept both locked F.Cu segments and independently matched both plots and six drill hits. Compiled and worker checked. Interactive approval, Undo/Redo and save remain open.
 
 **Saved schematic cross-check.** The [five-sheet Feather comparison](evidence/native-signal-correspondence-001.json) confirmed both five-pin signal sets. The worker confirmed 74 of 95 named nets with identities and withheld 21. Changed proof and cancellation published no result. The open older session still holds deployment.
