@@ -376,6 +376,40 @@ def _drawn_lengths(tree, reading, codes, selected, pads):
         return totals + ['Pad paths need supported pads and through vias. Check this net in KiCad.']
 
 
+def _parallel_on_board(pads, codes, net):
+    """PCB-only hints. Footprint fields cannot establish symbol identity or assembly state."""
+    from .component_review import parallel_notes
+    branches = []
+    seen = set()
+    for fp, _, label in pads:
+        ref = label.split('.')[0]
+        if not re.fullmatch(r'R[0-9]{1,8}', ref):
+            continue
+        if ref in seen:
+            return []
+        seen.add(ref)
+        attr = sexpr.one(fp, 'attr', [])
+        if (attr not in (['attr', 'smd'], ['attr', 'through_hole'])
+                or sexpr.one(fp, 'dnp') is not None or sexpr.one(fp, 'net_tie_pad_groups') is not None):
+            continue
+        terminals = sexpr.children(fp, 'pad')
+        if len(terminals) != 2 or {sexpr.unquote(t[1]) for t in terminals} != {'1', '2'}:
+            continue
+        values = [sexpr.unquote(p[2]) for p in sexpr.children(fp, 'property')
+                  if len(p) >= 3 and sexpr.unquote(p[1]).casefold() == 'value']
+        if len(values) != 1:
+            return []
+        value = values[0]
+        # Do not interpret bare package codes as ohms.
+        if not re.search('[RkKMΩ]', value):
+            value = None
+        a, b = (_net_assignment(t, codes)[0] for t in terminals)
+        if net in (a, b):
+            sheet = pcb._value(fp, 'sheetname') if sexpr.one(fp, 'sheetname') else ''
+            branches.append((ref, value, a, b, sheet))
+    return parallel_notes(branches, pcb=True)
+
+
 def local_net_pad_findings(tree, reading, *, selected_id=None):
     """Display the captured pad labels locally, without adding fields to the shared geometry result."""
     codes = _net_codes(tree)
@@ -407,6 +441,11 @@ def local_net_pad_findings(tree, reading, *, selected_id=None):
                         + (f' (+{others} more)' if others else ''))
     if unnamed:
         findings.append(f'{unnamed} {"pad has" if unnamed == 1 else "pads have"} no unambiguous short label to show.')
+    if count == len(labels) <= 64 and not unnamed:
+        try:
+            findings.extend(_parallel_on_board(pads, codes, reading['net']))
+        except (ValueError, TypeError, AttributeError, KeyError, IndexError):
+            pass  # An optional component comparison must not displace the assigned terminals.
     if selected_id is not None:
         try:
             findings.extend(_drawn_lengths(tree, reading, codes, selected_id, pads if count == len(labels) else []))

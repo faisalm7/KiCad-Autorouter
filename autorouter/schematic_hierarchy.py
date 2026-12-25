@@ -160,7 +160,7 @@ def _definition(node, *, inspected_global_power=None, electrical_read=False):
             'pins': set().union(*memberships.values()), 'power': power is not None}
 
 
-def _closure(schematics, root_name, *, read_only_current_flat=False):
+def _closure(schematics, root_name, *, read_only_current_flat=False, generated_diagnosis=False):
     if (type(schematics) is not dict or not 1 <= len(schematics) <= MAX_FILES
             or sum(len(flat._raw(raw, 'schematic')) for raw in schematics.values()) > 100 * 1024**2):
         _fail('bounded exact schematic bytes required')
@@ -175,8 +175,10 @@ def _closure(schematics, root_name, *, read_only_current_flat=False):
         current_flat = (
             read_only_current_flat and version == ['version', '20260306']
             and len(schematics) == 1 and name == root_name and not sx.children(tree, 'sheet')
-            and sx.one(tree, 'generator') == ['generator', '"eeschema"']
-            and sx.one(tree, 'generator_version') == ['generator_version', '"10.0"']
+            and ((sx.one(tree, 'generator') == ['generator', '"eeschema"']
+                  and sx.one(tree, 'generator_version') == ['generator_version', '"10.0"'])
+                 or (generated_diagnosis and sx.one(tree, 'generator') == ['generator', '"copperpath"']
+                     and sx.one(tree, 'generator_version') == ['generator_version', '"1"']))
         )
         if version != ['version', '20250114'] and not current_flat:
             _fail('schematic version unqualified')

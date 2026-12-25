@@ -1,5 +1,7 @@
 # Current state
 
+**Parallel resistors.** [Two bus networks and a new generated circuit](evidence/native-parallel-branches-001.json) distinguish matching a single net from sharing both. The sheet reader now recognizes the exact new-project writer before the first native save. The earlier unanswered pin and disabled checks remain recorded.
+
 **Native large-board reader.** [Both modules compiled](evidence/native-net-reader-001.json). The bundled Python took 0.32 and 0.28 seconds for two controlled selections, excluding opening and display. The original editor session remains open. Installation and interactive verification await desktop access.
 
 **Larger mixed-side designs.** [Airgradient Open Air Max](evidence/native-back-bus-001.json) exposed a front-only assumption. Net details now measures to back-side and custom anchors and identifies off-centre trace ends. All 22 drawn paths agreed with a separate calculation. This is worker evidence. The installed capture limit remains.

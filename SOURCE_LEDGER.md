@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+**Nominal branch checks.** [LCSC C60490](https://www.lcsc.com/product-detail/Chip-Resistor-Surface-Mount_YAGEO_C60490.html) identifies the 10 kΩ resistor in the saved netlist. [TI SLVA689A §2](https://www.ti.com/lit/an/slva689a/slva689a.pdf) explains why equivalent resistance alone cannot determine bus suitability. [Actual scope](evidence/native-parallel-branches-001.json).
+
 **Open Air Max.** Airgradient's [KiCad demo](https://github.com/KiCad/kicad-source-mirror/tree/e432beac2668303194ba2040274f9e5efe773fc0/demos/openair-max) carries a [CC BY-SA 4.0 notice](https://github.com/KiCad/kicad-source-mirror/blob/e432beac2668303194ba2040274f9e5efe773fc0/demos/openair-max/LICENSE.txt). [Read-only bus measurements](evidence/native-back-bus-001.json) use the project, PCB and three schematic files only. The earlier library and model exclusions remain. No sample design assets redistributed. Anchor calculation checked against KiCad BOARD_ITEM::SetFPRelativePosition in pcbnew/board_item.cpp.
 
 **Assembly interpretation.** [PCBWay layout guidance](https://www.pcbway.com/blog/PCB_Design_Layout/12_PCB_Layout_Guidelines_for_Better_Component_Placement_2801c08b.html) describes solder loss on open vias and possible process mitigations. [Measured drill locations](evidence/native-multiunit-outputs-001.json) are local geometric observations. No claim about a selected fabrication process or defect rate.

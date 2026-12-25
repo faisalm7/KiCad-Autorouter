@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Parallel parts · read-only worker evidence
+
+Ask about a specific pin on a checked flat sheet. The reader groups verified resistor symbols by both endpoints. On PCB, Net details reports conditional estimates from the selected net’s footprint assignments. A resistor on another sheet may share both nets. [Examples](../evidence/native-parallel-branches-001.json) exclude external loads and unconfirmed population. No implicit speed or current assumptions.
+
 ## Larger board inspection · compiled, walkthrough pending
 
 Open the saved PCB directly. For a board or root schematic above 512 KiB and at most 4 MiB each, the new pane offers only local net inspection. Select one pad and choose **Net details** or ask “Show paths from this pad”. A track selection gives layer totals. The [worker check](../evidence/native-net-reader-001.json) used a saved snapshot. Project library tables, larger rule files, editing and hosted requests stay outside this mode.

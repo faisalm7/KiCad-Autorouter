@@ -85,6 +85,24 @@ def finding(n, kind='track_dangling', a=(1, 1)):
 
 
 class NativeRoutePolicy(unittest.TestCase):
+    def test_read_only_group_is_conditional_on_both_assignments_and_population(self):
+        def terminal(n, other, value='10K', attr='smd'):
+            return (f'(footprint "Package" (attr {attr}) (sheetname "/group{n}/") '
+                    f'(property "Reference" "R{n}") (property "Value" "{value}")'
+                    f'(pad "1" smd rect (net "shared") (uuid "{uid(n)}"))'
+                    f'(pad "2" smd rect (net "{other}") (uuid "{uid(100+n)}")))')
+        def inspect(fp):
+            tree = sexpr.parse('(kicad_pcb '+terminal(1,'rail')+fp+')')
+            info = route.inspect_net(tree,uid(1),'shared')
+            return '\n'.join(route.local_net_pad_findings(tree,info,selected_id=uid(1)))
+        text=inspect(terminal(2,'rail'))
+        self.assertIn('5 kΩ in parallel',text)
+        self.assertIn('R2 (10K) on /group2/',text)
+        self.assertIn('If fitted',text)
+        for part in (terminal(2,'different'),terminal(2,'rail','103'),terminal(2,'rail',attr='smd dnp'),
+                     terminal(2,'rail',attr='smd exclude_from_bom'),terminal(2,'rail','0R')):
+            self.assertNotIn('in parallel', inspect(part))
+
     def test_back_anchors_are_read_only_and_do_not_join_an_opposite_face(self):
         from experiments.native_editor_v1 import pcb_multi_route as multi
         header = ('(kicad_pcb (version 20241229) (layers (0 "F.Cu" signal) (4 "In1.Cu" power "PWR")'

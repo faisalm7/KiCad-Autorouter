@@ -80,6 +80,21 @@ def owned_power_sheet(raw):
 
 
 class IndicatorTests(unittest.TestCase):
+    def test_generated_sheet_identity_is_specific_to_flat_electrical_diagnosis(self):
+        from experiments.native_editor_v1 import installed_entry
+        template = next((ROOT/'examples/owned-placement-routing/source').glob('*.kicad_pro'))
+        generated = installed_entry.blank_project(DOC, template.read_bytes())[DOC.name]
+        def checked(raw, *, diagnostic=True, flat=True):
+            return indicator.hierarchy._closure({DOC.name:raw}, DOC.name,
+                       read_only_current_flat=flat, generated_diagnosis=diagnostic)
+        self.assertIn(DOC.name, checked(generated)[0])
+        for raw, flags in [(generated, dict(diagnostic=False)), (generated, dict(flat=False)),
+                           (generated.replace(b'"copperpath"', b'"another"'), {}),
+                           (generated.replace(b'generator_version "1"', b'generator_version "2"'), {}),
+                           (generated.rstrip()[:-1] + b'(sheet))', {})]:
+            with self.assertRaises(ValueError):
+                checked(raw, **flags)
+
     def test_supply_inspection_does_not_expand_resistor_or_edit_scope(self):
         raw = owned_power_sheet(candidate(BLANK)[0]).replace(b'VDD', b'+1.8V')
         tree = sexpr.parse(raw.decode())

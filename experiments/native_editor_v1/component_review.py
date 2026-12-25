@@ -65,6 +65,66 @@ def _ohms(text):
     return Fraction(number) * {'': 1, 'R': 1, 'k': 1000, 'K': 1000, 'M': 1000000}[scale] or None
 
 
+def parallel_notes(branches, *, pcb=False):
+    """Only combine the listed two-terminal paths. This is not a net impedance."""
+    groups = defaultdict(list)
+    for ref, value, left, right, sheet in branches:
+        if not all(isinstance(s, str) and s.isprintable() and 0 < len(s) <= 64 for s in (left, right)):
+            continue
+        if left != right:
+            groups[tuple(sorted((left, right)))].append((ref, value, sheet))
+    result = []
+    for (a, b), rows in sorted(groups.items()):
+        if not 2 <= len(rows) <= 8 or len({r.casefold() for r, _, _ in rows}) != len(rows):
+            continue
+        values = [_ohms(v) for _, v, _ in rows]
+        if not all(values):
+            continue
+        equivalent = 1 / sum(1 / v for v in values)
+        resistance = (f'{float(equivalent / 1000):.5g} kΩ' if equivalent >= 1000
+                      else f'{float(equivalent):.5g} Ω')
+        locations = {s for _, _, s in rows}
+        show = (len(locations) > 1 and all(s and s.isprintable() and len(s) <= 36 for s in locations))
+        listing = ', '.join(f'{ref} ({v})' + (f' on {sheet}' if show else '') for ref, v, sheet in sorted(rows))
+        basis = 'PCB assignments' if pcb else 'Schematic resistors'
+        result.append(f'{basis} · {listing} share {a} and {b}. '
+                      f'If fitted as marked resistors, these alone give {resistance} in parallel.')
+        if len(result) == 3:
+            break
+    if result:
+        result.append(('Confirm part types, values and population in the schematic and BOM. ' if pcb else '')
+                      + 'Excludes tolerances, other paths and external parts. No signal or power check.')
+    return result
+
+
+def parallel_insight(focus, parts, physical, libraries, values):
+    """Only on a checked sheet. Pin questions restrict the groups to that terminal's net."""
+    name, pin = focus
+    matches = [r for r in parts if r.isascii() and r.upper() == name]
+    if len(matches) != 1:
+        return ''
+    nets = {p['net'] for n, p in parts[matches[0]]['pads'].items() if pin == 'pins' or n == pin}
+    branches = []
+    for ref, part in parts.items():
+        symbol = physical[ref]
+        if symbol['lib_id'] != 'Device:R' or symbol['alias'] or set(part['pads']) != {'1', '2'}:
+            continue
+        if not any(p['net'] in nets for p in part['pads'].values()):
+            continue
+        if values.get(ref) != part['value'] or not re.fullmatch(r'[A-Za-z]+[0-9]{1,8}', ref):
+            return ''
+        try:
+            ends = []
+            for number, pad in part['pads'].items():
+                if pad['function'] not in ('', '~'):
+                    return ''
+                ends.append(_endpoint(part, libraries[symbol['key']], number, pad['function'], 'passive'))
+        except (ValueError, TypeError, AttributeError, IndexError, KeyError):
+            return ''
+        branches.append((ref, part['value'], *ends, ''))
+    return '\n'.join(parallel_notes(branches))
+
+
 def _unity_lowpass(r1, r2, feedback_pf, shunt_pf):
     """Ideal Sallen-Key follower. TI SLOA024B §4. H(s)=1/(1+b*s+a*s²)."""
     a = r1 * r2 * feedback_pf * shunt_pf / 10**24

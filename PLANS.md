@@ -8,7 +8,11 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
-Verify [large-board Net details](evidence/native-net-reader-001.json) on a disposable Open Air Max design-only copy after closing the owned session normally. Require current U1.6 and U1.7 [readings](evidence/native-back-bus-001.json), a changed selection, cancel, preserved unrelated work and no provider or edit affordance. Both modules compiled. Use the 086 builds instead of older detached binaries.
+1. **Native desktop.** Finish the open IMU check, including cancel, changed unsaved state, findings, Undo and normal close. Preserve its original session while locked. Deploy the 086 modules with the latest audited workers only afterward. Verify [larger local Net details](evidence/native-net-reader-001.json) and [parallel paths](evidence/native-parallel-branches-001.json) on the two buses and the practice sheet. Require current selection, stale refusal, no model and no editing on the restricted path.
+2. **Broader board outlines.** Check whether native group routing can respect a real concave edge and a cutout. Reuse exact outline geometry, preserve copper, verify every added segment, and compare against KiCad on a disposable task. Keep unsupported outlines visible.
+3. **Integrated delivery.** Complete the combined verification below. Prioritize one normal schematic → PCB → checked files journey and recovery. Keep extending the [whole product](docs/product-capabilities.md) after each milestone. While a branch is held, advance another authorized capability. No paid calls or unapproved changes.
+
+## Combined editor verification details
 
 On the combined edition select U2 pad 1 and open **Net details**. Require [the measured paths](evidence/native-net-paths-001.json) and layer totals, zero model calls and no edit action. The worker passed a controlled capture. Keep the older active session until its pending verification finishes.
 

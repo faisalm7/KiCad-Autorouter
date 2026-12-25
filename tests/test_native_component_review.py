@@ -6,6 +6,31 @@ from experiments.native_editor_v1 import component_review as review
 
 
 class ComponentReview(unittest.TestCase):
+    def test_parallel_paths_need_both_nets_and_the_selected_pin(self):
+        parts = {r:dict(pads={str(n):dict(net=v,function='',type='passive') for n,v in enumerate(pair,1)},
+                        value=value)
+                 for r,pair,value in [('R40',('bus','source'),'10K'),('R2',('source','bus'),'10k0'),
+                                      ('R9',('bus','other'),'3K3'),('R4',('source','source'),'47K')]}
+        symbols = {r:dict(lib_id='Device:R',key='Device:R',alias=False) for r in parts}
+        definitions = {'Device:R':sx.parse('''(symbol "Device:R" (symbol "R_1_1"
+                      (pin passive line (name "") (number "1")) (pin passive line (name "") (number "2"))))''')}
+        values = {r:row['value'] for r,row in parts.items()}
+        def note(pin='1'):
+            return review.parallel_insight(('R9',pin),parts,symbols,definitions,values)
+        self.assertIn('5 kΩ in parallel',note())
+        self.assertNotIn('R9',note())
+        self.assertEqual(note('2'),'')
+        parts['R2']['pads']['2']['type']='input'
+        self.assertEqual(note(),'')
+        parts['R2']['pads']['2']['type']='passive'
+        symbols['R2']['alias']=True
+        self.assertEqual(note(),'')
+        symbols['R2']['alias']=False
+        values['R2']='4K7'
+        self.assertEqual(note(),'')
+        parts['R2']['value']=values['R2']='DNP'
+        self.assertEqual(note(),'')
+
     def test_markings_are_exact_and_do_not_guess_digits_or_ratings(self):
         for value in ('2n2', '2.2 nF', '2200pF', '0.0022μF', '0.0022µF', '0.0022u'):
             self.assertEqual(review.picofarads(value), 2200)

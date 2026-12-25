@@ -1,0 +1,20 @@
+{
+  "board": {
+    "/SCL": "PCB assignments \u00b7 R28 (10K) on /Solar_module/, R32 (10K) on / share +3V3 and /SCL. If fitted as marked resistors, these alone give 5 k\u03a9 in parallel.",
+    "/SDA": "PCB assignments \u00b7 R29 (10K) on /Solar_module/, R49 (10K) on / share +3V3 and /SDA. If fitted as marked resistors, these alone give 5 k\u03a9 in parallel."
+  },
+  "checked": "Schematic resistors \u00b7 R2 (6K8), R3 (3K3) share /FILTERED and /RETURN. If fitted as marked resistors, these alone give 2.2218 k\u03a9 in parallel.\nExcludes tolerances, other paths and external parts. No signal or power check.",
+  "correction": "Recognize only the exact Copperpath generator 1 and format 20260306 in the single-sheet diagnostic. Reused original KiCad reports. No change to edit admission.",
+  "crosscheck": "Reused 10.0.8 XML. Both terminals, schematic path, PCB assignment, RC0402FR-0710KL symbol name, C60490 ID and 10K values match on all four branches. The pane has PCB evidence only and asks to check parts. Calculation presumes population.",
+  "first": "R2.1 could not be verified. Check the sheet and symbol links.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.",
+  "first_seconds": 2.30900549999933,
+  "independent_pair_ohms": 2221.7821782178216,
+  "limits": "Subset, nominal values only. Capacitance, speed, sink current, external circuits and actual population unknown.",
+  "practice": "Owned parallel resistor exercise using the drawing template with independent 6K8 and 3K3 legs. Fresh 10.0.8 ERC and netlist. Zero active findings and 4 disabled checks. No PCB, design change or approval.",
+  "scope": "Electrical diagnosis and local PCB Net details workers. No GUI or model claims.",
+  "source": "Airgradient Open Air Max, previously exposed in native-back-bus-001. No alterations.",
+  "stock": {
+    "erc": "a43a667ec860701a60707d4034486f10ec399283b3c70ea407bc4d817c0deff9",
+    "netlist": "7a4f6391fe35b4fa5618fb7a1577ed07137239836d1d57536b0c1e24d6763c2e"
+  }
+}

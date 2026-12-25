@@ -595,7 +595,11 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
     from . import component_review, fabrication, footprint_transfer, schematic_indicator as indicator
     unsupported = 'Physical supply pins could not be matched independently.'
     try:
-        closure = indicator.hierarchy._closure({sheet.name: captured}, sheet.name, read_only_current_flat=True)
+        # Before the first save in KiCad, our own new sheets still carry
+        # the generator ID of the project creator. Only this diagnostic
+        # accepts that ID. Pin identity still requires the full KiCad census.
+        closure = indicator.hierarchy._closure({sheet.name: captured}, sheet.name, read_only_current_flat=True,
+                                               generated_diagnosis=True)
         items, libraries, _ = indicator.members(closure[0][sheet.name], inspect_junctions=True, electrical_read=True)
         physical, power = indicator._flat_inspection_parts(closure, items, libraries, sheet, electrical_read=True)
         parts = footprint_transfer.observations(netlist, sheet, physical, closure[1], electrical_read=True)
@@ -624,6 +628,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
     if (section_notes is not None and focus and not ambiguous and not any(counts.values())
             and not differs and (board_bytes is None or index)):
         section_notes.append(component_review.filter_insight(focus, parts, physical, libraries, values))
+        section_notes.append(component_review.parallel_insight(focus, parts, physical, libraries, values))
     notes = ('Review the net labels and enable the multiple-name check before comparing components.'
              if ambiguous else component_review.application_notes(
                  parts, physical, libraries, values, board=index, segments=segments))
