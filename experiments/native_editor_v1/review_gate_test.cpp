@@ -240,7 +240,11 @@ int main()
     for( auto& segment : back.segments ) segment.layer = "B.Cu";
     assert( back.IsBackViaPath() && !detour.IsBackViaPath() );
     auto skew = back;
+    // The fifth leg runs along X. Extending it keeps it axial.
     ++skew.segments.back().end[0];
+    assert( skew.IsBackViaPath() );
+    ++skew.segments.back().end[1];
+    assert( skew.IsAdditiveCopper() );
     assert( !skew.IsBackViaPath() );
     auto wrong = back;
     wrong.segments[1].layer = "F.Cu";

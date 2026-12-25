@@ -1,0 +1,270 @@
+{
+  "analog_filter": {
+    "active_erc_findings": 0,
+    "disabled_checks": 4,
+    "interpretation": "U2.1 shares /FILTER_OUT with C3.2, U2.2 and U2.5. The physical link references section B. No pin reassignment.",
+    "packages": 14,
+    "process_seconds": {
+      "source-erc": 1.9688,
+      "source-netlist": 0.9073
+    },
+    "readback": {
+      "checked_native": {
+        "erc": "d2a5881e0682c9264410d6905f7ccf575ae0871f6ddc882a8d4f49167ebf7b4d",
+        "netlist": "86438a696ce4c421f3ccc031bf2d2f8ed404b77028d5cd1324e1a0e81ba63b0a"
+      },
+      "pads": 38,
+      "pcb_section": "B",
+      "role": "Read-only",
+      "sheet_units": 3,
+      "source": {
+        "analog_filter_module.kicad_pcb": "8867dc5ff9d80ba3789f40832454a6cb6085c4dcb0856e97008bfc43eeb03f34",
+        "analog_filter_module.kicad_pro": "13281fa714b165cec0239ba5891cab8984a0f026fdc067ac8fe209de44cea2dc",
+        "analog_filter_module.kicad_sch": "5afb13ba0dae7856b5a79cde0c7251a36a1d111cf9b1e568393c2fb6a1b0252d"
+      }
+    },
+    "source": {
+      "commit": "6a34b221758fe32f33eca20d735e88028346753a",
+      "files": {
+        "analog_filter_module.kicad_pcb": "8867dc5ff9d80ba3789f40832454a6cb6085c4dcb0856e97008bfc43eeb03f34",
+        "analog_filter_module.kicad_pro": "13281fa714b165cec0239ba5891cab8984a0f026fdc067ac8fe209de44cea2dc",
+        "analog_filter_module.kicad_sch": "5afb13ba0dae7856b5a79cde0c7251a36a1d111cf9b1e568393c2fb6a1b0252d"
+      },
+      "license": "63b530c020ac3fb94410ce68da27ae4f1b91408e159f76b799c5d2c2e46186b9",
+      "repository": "Myrto-Angeliki/analog-filter"
+    }
+  },
+  "checks": [
+    "Raw clipboard comparison held three footprints. Independent readback matched each nested copy of the three exact KiCad file headers before comparing all original members. No new native run.",
+    "The C++ skew control originally extended the last horizontal segment. Verified that as a positive control, then introduced a transverse offset and confirmed refusal. The production check is unchanged."
+  ],
+  "compiled_not_installed": {
+    "eeschema": "646b3e534a39218c9e8e235e31ef860919d7d309c4ef1bc06ac474c4c44b3cb3",
+    "pcbnew": "b567d855a306b5cf027b662f8ec09b2057e432793ef02a20c995f997aa869959"
+  },
+  "filter": {
+    "first_placement": {
+      "C1": {
+        "at_nm": [
+          44000000,
+          29000000
+        ],
+        "rotation_deg": 0
+      },
+      "J1": {
+        "at_nm": [
+          24000000,
+          29000000
+        ],
+        "rotation_deg": 0
+      },
+      "J2": {
+        "at_nm": [
+          50000000,
+          29000000
+        ],
+        "rotation_deg": 0
+      },
+      "R1": {
+        "at_nm": [
+          31505000,
+          29000000
+        ],
+        "rotation_deg": 0
+      },
+      "R2": {
+        "at_nm": [
+          36000000,
+          29000000
+        ],
+        "rotation_deg": 0
+      }
+    },
+    "front_tracks": 27,
+    "inputs": {
+      "FilteredInput.kicad_pro": "6d5822c16c7246f3d5bd111e78a62bf50329d4e98c9d98175f14c4080e445cab",
+      "FilteredInput.kicad_sch": "72031223e832b30987c5b25509e37cb26189342e58a577fa03456e2edee1118f"
+    },
+    "invalid_refused": "The exported connections differ from the loaded divider. Inspect every terminal.",
+    "limitations": "Programmatic blank board, editor capture and singleton groups. First of three placements. No vias. No recommendation of a particular capacitor, electrical, manufacturing or human review.",
+    "native_seconds": {
+      "invalid_processes": {
+        "source-erc": 1.3187,
+        "source-netlist": 0.2586
+      },
+      "placement": 8.026,
+      "routing": 6.163,
+      "source_processes": {
+        "source-erc": 1.5963,
+        "source-netlist": 0.5075
+      }
+    },
+    "owned": true,
+    "placement_drc": {
+      "disabled": [
+        "track_not_centered_on_via",
+        "tuning_profile_track_geometries"
+      ],
+      "opens": 7,
+      "parity": 0,
+      "sha256": "86bbe401afd006a30e385b67e22934e6719d272b57b636bf9dd90cf1839db6ea",
+      "violations": []
+    },
+    "readback": {
+      "pads_nm": {
+        "C1.1": [
+          43225000,
+          29000000
+        ],
+        "C1.2": [
+          44775000,
+          29000000
+        ],
+        "J1.1": [
+          24000000,
+          29000000
+        ],
+        "J1.2": [
+          24000000,
+          31540000
+        ],
+        "J2.1": [
+          50000000,
+          29000000
+        ],
+        "J2.2": [
+          50000000,
+          31540000
+        ],
+        "R1.1": [
+          30680000,
+          29000000
+        ],
+        "R1.2": [
+          32330000,
+          29000000
+        ],
+        "R2.1": [
+          35175000,
+          29000000
+        ],
+        "R2.2": [
+          36825000,
+          29000000
+        ]
+      },
+      "sha": "8cc5981b7dc54fd484a13cf16868f4bebc266f32d34b60707f170f6d6a620d2d",
+      "spacing_nm": 6775000.0,
+      "trace_mm": {
+        "/FILTERED": 20.667056,
+        "/INPUT": 6.68,
+        "/RETURN": 32.227056
+      }
+    },
+    "routed_drc": {
+      "disabled": [
+        "track_not_centered_on_via",
+        "tuning_profile_track_geometries"
+      ],
+      "opens": 0,
+      "parity": 0,
+      "sha256": "fc513f103d00fef5a0f643465ad23bf1f142388709baef577033b376d297221e",
+      "violations": []
+    },
+    "stock_schematic": {
+      "ignored": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "invalid": [
+        [
+          "error",
+          "pin_not_connected",
+          2
+        ],
+        [
+          "warning",
+          "unconnected_wire_endpoint",
+          2
+        ]
+      ],
+      "netlist_sha": "a519bc00216d5ceb5fd39dd05a0f9a1d4cee38cf29c5b08a034dd2753ec52309",
+      "nets": {
+        "/FILTERED": [
+          "C1.1",
+          "J2.1",
+          "R1.2",
+          "R2.1"
+        ],
+        "/INPUT": [
+          "J1.1",
+          "R1.1"
+        ],
+        "/RETURN": [
+          "C1.2",
+          "J1.2",
+          "J2.2",
+          "R2.2"
+        ]
+      }
+    }
+  },
+  "schema": 1,
+  "scope": "Detached engineering proposals on macOS with stock KiCad 10.0.8. No editor transactions, hosted calls, or human review.",
+  "source": "3612a19388147fc9aae6b80a5143137ac06f911d",
+  "via_corridor": {
+    "geometry": {
+      "after": "89466c9b783e772552fa9b298fa9198a05acd8240f556d2964d73ccad1dfe8e8",
+      "before": "26565afc250e3afc37e53b3f3732da9b2ce555996f12a02926b2e7410d9c72eb",
+      "prior_members": 24,
+      "vertices_nm": [
+        [
+          26000000,
+          24000000
+        ],
+        [
+          26000000,
+          23550000
+        ],
+        [
+          26300000,
+          23250000
+        ],
+        [
+          27700000,
+          23250000
+        ],
+        [
+          28000000,
+          23550000
+        ],
+        [
+          28000000,
+          24000000
+        ]
+      ],
+      "via_count": 3
+    },
+    "owned": true,
+    "scope": "Derived four-layer obstacle exercise. Programmatic capture. Retain the RETURN via at 27, 24.3 mm.",
+    "seconds": 5.623,
+    "stock_drc": {
+      "disabled": [
+        "track_not_centered_on_via",
+        "tuning_profile_track_geometries"
+      ],
+      "opens": 0,
+      "parity": 0,
+      "sha256": "c74ed9dc1064a276c0b5bd2c7aa6e0a57ef2a22180fba04147b3020eda010e5e",
+      "violations": [
+        "warning via_dangling",
+        "warning silk_overlap",
+        "warning silk_over_copper",
+        "warning silk_over_copper"
+      ]
+    },
+    "summary": "5 proposed segments on B.Cu, 0.3 mm wide (existing track width). In the checked copy, /VIN+ is connected and board opens go from 1 to 0. 4 warnings remain."
+  }
+}
