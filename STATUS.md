@@ -1,5 +1,7 @@
 # Current state
 
+[Four-layer connector](evidence/native-stack-addition-001.json) compiled. The worker checked a new connector with 0.334 mm nearest track clearance and original copper intact. Stock KiCad verified all six contacts after routing. Desktop blocked by locked session.
+
 [Selected-net through via](evidence/native-selected-via-001.json) compiled. In a controlled four-layer worker test the first operation closed only /LINE. Outputs refused the open /RETURN. Its separate existing-via route brought the board to zero gaps. Checked the artwork and two drill hits. Installed interaction and native Undo pending.
 
 [Saved hierarchy ERC](evidence/native-hierarchy-erc-001.json) checked 14 sheets and followed six U52 findings. KiCad grouped two library warnings under root. The symbol itself is on /Power/Regulators/. Corrected and checked with compiled offscreen controls. Desktop still pending.

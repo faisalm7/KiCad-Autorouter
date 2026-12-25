@@ -122,6 +122,22 @@ class FirstLayoutAreas(unittest.TestCase):
                 check(sexpr.parse(saved.replace(before,after)))
         with self.assertRaisesRegex(ValueError,'Tracks'):
             check(live[:-1])
+        original = saved
+        saved = saved.replace('(2 "B.Cu"', '(4 "In1.Cu" signal) (6 "In2.Cu" signal) (2 "B.Cu"')
+        saved = saved.replace('(layer "B.Cu")','(layer "In1.Cu")')
+        four = sexpr.parse(saved)
+        self.assertEqual(check(four)['R1']['2'], [13000000,15000000])
+        transfer.admissible(rows,existing,board=four,parts=parts)
+        from autorouter.layer_policy import _physical_table, _two_copper_table, NONCOPPER
+        self.assertEqual(len(_physical_table(four, NONCOPPER, four=True)), 4)
+        with self.assertRaisesRegex(ValueError, 'two-layer'):
+            _two_copper_table(four)
+        for src, edit in [('(layer "In1.Cu")', '(layer "In2.Cu")'),
+                          ('(4 "In1.Cu"', '(6 "In1.Cu"'), ('(drill 0.4)', '(drill 0.5)'),
+                          ('(layer "In1.Cu")', '(layer "In3.Cu")')]:
+            with self.subTest(edit=edit), self.assertRaises(ValueError):
+                check(sexpr.parse(saved.replace(src, edit)))
+        saved = original
         sexpr.one(via,'net')[1]='"ORPHAN"'
         with self.assertRaisesRegex(ValueError,'via has no matching'):
             transfer.admissible(rows,existing,board=live,parts=parts)

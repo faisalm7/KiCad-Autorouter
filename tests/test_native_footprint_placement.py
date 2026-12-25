@@ -174,6 +174,13 @@ class FootprintPlacementTests(unittest.TestCase):
                 self.board = ['kicad_pcb', sexpr.parse(row)]
                 with self.assertRaisesRegex(ValueError, 'protected clearance'):
                     self.solve()
+        for inner in ('In1.Cu', 'In2.Cu'):
+            with self.subTest(layer=inner):
+                self.board = sexpr.parse(f'(kicad_pcb (version 20260206) (layers (0 "F.Cu" signal)'
+                    '(4 "In1.Cu" signal)(6 "In2.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+                    f'(segment (start 3 4.75) (end 9 4.75) (width .2) (layer "{inner}") (net "keep")))')
+                with self.assertRaisesRegex(ValueError, 'protected clearance'):
+                    self.solve()
         self.board = ['kicad_pcb', fp('X1', origin='6 5.5', extra='(locked yes)')]
         with self.assertRaisesRegex(ValueError, 'No sampled R1'):
             self.solve()

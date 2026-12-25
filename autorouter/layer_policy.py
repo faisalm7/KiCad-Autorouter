@@ -68,6 +68,11 @@ def _two_copper_table(tree, *, noncopper=NONCOPPER):
     hierarchy comparator has a separate explicit version census and no routing
     admission. Neither caller rewrites a source version to reuse this check.
     """
+    return _physical_table(tree, noncopper, four=False)
+
+
+def _physical_table(tree, noncopper, *, four):
+    """Literal stack for terminal checks. New-route policies remain two-layer only."""
     from autorouter import sexpr as sx
     layers = sx.one(tree, 'layers')
     if layers is None:
@@ -88,8 +93,13 @@ def _two_copper_table(tree, *, noncopper=NONCOPPER):
             copper.append([row[0], name])
         elif noncopper.get(row[0]) != name or row[2] != 'user':
             raise ValueError('unqualified noncopper layer identity; cannot exclude hidden copper')
-    if (copper != [['0', 'F.Cu'], ['2', 'B.Cu']]
-            or [[row[0], sx.unquote(row[1])] for row in layers[1:3]] != copper):
+    expected = [['0', 'F.Cu'], ['2', 'B.Cu']]
+    if four:
+        expected[1:1] = [['4', 'In1.Cu'], ['6', 'In2.Cu']]
+    if (copper != expected
+            or [[row[0], sx.unquote(row[1])] for row in layers[1:1+len(expected)]] != copper):
+        if four:
+            raise ValueError('requires exact four-layer physical F.Cu/In1.Cu/In2.Cu/B.Cu source order')
         raise ValueError('requires exact two-layer physical F.Cu/B.Cu source order')
     setup = sx.one(tree, 'setup', [])
     stackup = sx.one(setup, 'stackup')
@@ -103,7 +113,7 @@ def _two_copper_table(tree, *, noncopper=NONCOPPER):
                 if kind != ['type', '"copper"'] and kind != ['type', 'copper']:
                     raise ValueError('unqualified stackup copper type')
                 found.append(name)
-        if found != list(NAMES):
+        if found != [name for _, name in expected]:
             raise ValueError('stackup copper order differs from source layer table')
     return copper
 

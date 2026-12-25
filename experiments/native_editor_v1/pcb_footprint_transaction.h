@@ -29,6 +29,9 @@ inline std::optional<PCB_CAPTURE> CapturePcbFootprintTransfer( PCB_EDIT_FRAME& f
         project.SetExt( wxS( "kicad_pro" ) );
         Require( frame.Prj().GetProjectFullName() == project.GetFullPath() && LoadedPcbRoutePolicyMatches( frame ),
                  "Reopen the saved PCB with its original project and Default design rules before starting this review." );
+        if( !fabrication && !board->Tracks().empty() && board->GetCopperLayerCount() == 4 )
+            Require( PCB_ROUTE_DETAIL::ThroughViaVisible( frame, *board ),
+                     "Show all four copper layers, tracks and vias before reviewing the placement." );
         const auto& selection = selector->GetSelection();
         Require( frame.CanAcceptApiCommands() && !selector->GetEnteredGroup()
                  && ( !selection.Size() || !selection.IsHover() ) && selection.Size() <= 64,
@@ -231,7 +234,7 @@ inline bool PlacementObstacles( const BOARD& board, bool extend )
         return false;
     if( !board.Tracks().empty() )
     {
-        if( !extend || board.GetCopperLayerCount() != 2 || board.Tracks().size() > 256 )
+        if( !extend || !PCB_ROUTE_DETAIL::ThroughViaStack( board ) || board.Tracks().size() > 256 )
             return false;
         for( const auto* item : board.Tracks() )
         {
@@ -240,11 +243,12 @@ inline bool PlacementObstacles( const BOARD& board, bool extend )
             {
                 const auto& via = *static_cast<const PCB_VIA*>( item );
                 if( !OrdinaryThroughVia( via ) || via.GetIsFree()
-                    || !board.GetEnabledLayers().test( F_Cu ) || !board.GetEnabledLayers().test( B_Cu )
-                    || !via.FlashLayer( F_Cu ) || !via.FlashLayer( B_Cu ) )
+                    || !via.FlashLayer( F_Cu ) || !via.FlashLayer( B_Cu )
+                    || ( board.GetCopperLayerCount() == 4 && ( !via.FlashLayer( In1_Cu ) || !via.FlashLayer( In2_Cu ) ) ) )
                     return false;
             }
-            else if( item->Type() != PCB_TRACE_T || ( item->GetLayer() != F_Cu && item->GetLayer() != B_Cu ) )
+            else if( item->Type() != PCB_TRACE_T || !IsCopperLayer( item->GetLayer() )
+                     || !board.GetEnabledLayers().test( item->GetLayer() ) )
                 return false;
         }
     }
@@ -271,7 +275,7 @@ inline void CheckScope( BOARD& board, BOARD& candidate, const DELTA& delta )
         Require( PlacementObstacles( board, extend ) && PlacementObstacles( candidate, extend )
                  && board.Zones().size() == candidate.Zones().size()
                  && board.Tracks().size() == candidate.Tracks().size(),
-                 "Only additions to a linked two-layer layout can retain straight tracks and ordinary through vias. "
+                 "Retaining tracks and through vias requires a linked two- or four-layer layout. "
                  "Keepouts must exclude tracks, pads and footprints." );
     }
 

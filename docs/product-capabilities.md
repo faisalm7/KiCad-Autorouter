@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Add a part to a routed four-layer board · compiled, desktop pending
+
+The [connector exercise](../evidence/native-stack-addition-001.json) adds a through-hole header on existing nets. Keep all copper visible. The search reserves space for the whole footprint above existing traces, even on the two inner layers. This can decline physically possible positions. Check the region, pad distances and remaining connections before routing. The worker preserved 12 segments and three vias, routed the two gaps on the front and verified the outputs. No copper pours or new nets in this exercise.
+
 ## One layer change with other nets still open · compiled, desktop pending
 
 Select one of two unrouted surface pads on opposite faces of the same net. Show all copper layers, tracks and vias. In **Auto-route** choose the named net and one through via. Review both faces, the drill and the other open connections before **Apply tracks and via**. The drill choice does not carry over. Default dimensions only, two or four copper layers, no pours or inner keepouts. A two-via bridge still requires the last gap.

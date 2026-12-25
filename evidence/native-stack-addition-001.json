@@ -1,0 +1,191 @@
+{
+  "clearance": {
+    "minimum_copper_clearance_mm": 0.33436814511278506,
+    "pad_distances_mm": [
+      9.689201463485006,
+      7.449914429038766
+    ],
+    "pins": 6,
+    "sha": "7f0f7a2d1140140aff3af4d30aac2070604f912f4bf2202eb628599121446937"
+  },
+  "clearance_readback": "Initial independent bounding boxes overlapped an empty corner of a diagonal. Exact segment to envelope distance minus track radius exceeds 0.3 mm.",
+  "control": "Both new inner track collision controls initially stopped before geometry because the fixture omitted Edge.Cuts. Declaring that layer reached the expected clearance refusal on both layers.",
+  "held": [
+    {
+      "reason": "Adding parts supports two copper layers and up to 256 straight tracks and through vias combined.",
+      "status": "held"
+    },
+    {
+      "error": "requires exact two-layer physical F.Cu/B.Cu source order",
+      "seconds": 2.8646757090027677
+    }
+  ],
+  "limits": "All times are worker stages. Includes no general zones, new nets, new vias, live Undo, user or model measurements.",
+  "mechanics": {
+    "clearance_nm": 300000,
+    "distances": [
+      {
+        "a": [
+          "J1",
+          "1"
+        ],
+        "b": [
+          "R1",
+          "1"
+        ],
+        "max_nm": 12000000
+      },
+      {
+        "a": [
+          "J1",
+          "2"
+        ],
+        "b": [
+          "R2",
+          "2"
+        ],
+        "max_nm": 12000000
+      }
+    ],
+    "fixed": {},
+    "movable": {
+      "J1": [
+        0,
+        90
+      ]
+    },
+    "outline_nm": [
+      20000000,
+      20000000,
+      56000000,
+      40000000
+    ],
+    "region_nm": [
+      33000000,
+      23000000,
+      43000000,
+      33000000
+    ]
+  },
+  "mode": "Shared placement and route workers, simulated editor snapshots, compiled modules and stock 10.0.8. No desktop operation or user approval.",
+  "output_seconds": 5.526829499998712,
+  "outputs": {
+    "back": 2,
+    "bom": 3,
+    "drills": 5,
+    "front": 20,
+    "inner": [
+      3,
+      0
+    ],
+    "sha": "06c13371edc399e1363d08ab26f85efcb97fdc02f92a1c2080d19fbbc1a21391",
+    "summary": "11 Gerber layers \u00b7 5 drill hits \u00b7 3 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  },
+  "placement": {
+    "alternatives": 3,
+    "index": 0,
+    "poses": {
+      "J1": {
+        "at_nm": [
+          38000000,
+          29000000
+        ],
+        "rotation_deg": 90
+      }
+    },
+    "seconds": 7.889936083003704,
+    "summary": "Proposed layout adds 1 footprint. All existing board edges stay in place. Placing J1 on existing nets. Kept 2 existing placements. Protected 12 existing tracks. Kept the new parts clear of 3 inner-layer tracks. Kept 3 through vias and their drill sizes. 2 pad distance limits met. 2 connections to route."
+  },
+  "route": {
+    "after": 0,
+    "before": 2,
+    "board": "4bd993343b806a51b0e243a16a7005c38ba46b73ef0c883859db87fcce22654f",
+    "ignored": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "kept": 15,
+    "length_mm": {
+      "/LINE": 16.723528137423855,
+      "/RETURN": 15.787792206135785
+    },
+    "nets": 2,
+    "pins": 6,
+    "seconds": 7.325813332994585,
+    "segments": 13
+  },
+  "scope": "Extend linked-board placement across protected inner copper. Reuse the exact stored 194 routed four-layer exercise and the reviewed two-terminal /LINE and /RETURN service header revision 171. These are exposed controls, not new design coverage. Preserve all original geometry, both old parts, 12 tracks including 3 on In1, three through vias with all lands, masks, rules, and unrelated captured title. Reject missing, unsupported or mismatched layers and changes to previous copper. Model all four layers as keep-clear under an added footprint. Retain the 171 movement region and two measured terminal distances. Use its first alternative, then the approved F.Cu remaining pair routes, no added vias. Verify with native ERC, DRC, physical contacts and independent plots/drills. One trial per stage except for specific demonstrated corrections. No physical, electrical, human or desktop claim. No model calls.",
+  "source": {
+    "Breakout.kicad_pcb": "6dfcc2ee5f9ab82a07c9945302402a7de60ed65e2727fd8cde0bcbfb7397e0ed",
+    "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+    "Breakout.kicad_sch": "d2f02035855b3cdc9f4718379b2ed5f4057cc48dd94ae3fe509a85704f81c25f"
+  },
+  "stale": {
+    "stale": "The project or open board changed. Read the current board again."
+  },
+  "stock_connectivity": {
+    "/LINE": {
+      "mm": 34.222056274847716,
+      "pads": [
+        [
+          [
+            29175000,
+            25000000
+          ],
+          0
+        ],
+        [
+          [
+            45175000,
+            25000000
+          ],
+          2
+        ],
+        [
+          [
+            38000000,
+            29000000
+          ],
+          0
+        ]
+      ],
+      "tracks": 12,
+      "via": 1
+    },
+    "/RETURN": {
+      "mm": 48.58261902332486,
+      "pads": [
+        [
+          [
+            30825000,
+            25000000
+          ],
+          0
+        ],
+        [
+          [
+            46825000,
+            25000000
+          ],
+          2
+        ],
+        [
+          [
+            40540000,
+            29000000
+          ],
+          0
+        ]
+      ],
+      "tracks": 13,
+      "via": 2
+    }
+  },
+  "verified_sheet": "0 errors, 0 warnings, 0 exclusions. Project ignores footprint_filter, four_way_junction, single_global_label, simulation_model_issue."
+}

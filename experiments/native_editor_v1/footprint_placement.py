@@ -324,11 +324,20 @@ class _Copper:
                    for a, b in geometry.edges(_corners(box)))
 
 
-def _copper(row, codes):
+def _protected_layers(board):
+    from . import pcb_multi_route as multi
+    layers = multi._verified_stack(board, {'20260206'})
+    _require(len(layers) in (2,4), 'Adding parts over protected routing needs a two- or four-layer stack.')
+    return layers
+
+
+def _copper(row, codes, enabled=('F.Cu','B.Cu')):
+    # Keep every protected trace in the planar obstacle set. A library
+    # footprint can bring plated holes and lands on the inner layers too.
     net, _ = route._net_assignment(row, codes)
     if row[0] == 'segment':
         _fields(row, 1, {'start', 'end', 'width', 'layer', 'net', 'uuid', 'locked'}, 'protected track')
-        _require(pcb._value(row, 'layer') in ('F.Cu', 'B.Cu'), 'Only outer-layer protected tracks are supported.')
+        _require(pcb._value(row, 'layer') in enabled, 'A protected track is not on an enabled copper layer.')
         start, end = _point(row, 'start'), _point(row, 'end')
         width = sexpr.coordinate_units(pcb._value(row, 'width'), NM)
         _require(width > 0 and start != end, 'A protected track needs positive length and width.')
@@ -433,6 +442,9 @@ def _board_context(board, outline):
     metadata = {'version', 'generator', 'generator_version', 'general', 'paper', 'title_block', 'layers', 'setup',
                 'net', 'property', 'uuid', 'embedded_fonts'}
     parts, copper, edges, keepouts = {}, [], [], []
+    enabled = ('F.Cu','B.Cu')
+    if any(pcb._value(t,'layer') not in enabled for t in sexpr.children(board,'segment')):
+        enabled = _protected_layers(board)
     codes = route._net_codes(board)
     for row in board[1:]:
         _require(isinstance(row, list) and row and isinstance(row[0], str), 'Unrecognized board entry.')
@@ -446,7 +458,7 @@ def _board_context(board, outline):
             parts[ref] = row
         elif kind in ('segment', 'via'):
             _require(len(copper) < MAX_COPPER, 'Too many protected copper items for this placement search.')
-            copper.append(_copper(row, codes))
+            copper.append(_copper(row, codes, enabled))
         elif kind == 'zone':
             _require(len(keepouts) < 32, 'Too many placement keepouts.')
             ring = _keepout(row)

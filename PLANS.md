@@ -18,7 +18,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 8. Check [saved supply declarations](evidence/native-supply-pages-001.json) in the installed chooser with U31 and U31 pin 2. Preserve all unknowns and hold changed sheets.
 9. Verify [Check ERC](evidence/native-hierarchy-erc-001.json) after the U31 lookup and ask about U52. Keep saved results distinct from live editor state.
 10. Verify [selected through via](evidence/native-selected-via-001.json) on a disposable copy of the four-layer source. Test hidden tracks, hidden layers, changed selection, rejection, staging failure, approval and Undo/Redo, partial working copy and final output. Separate requests for the new drill and existing via.
-11. Extend placement on an already routed four-layer design. Require a checked service connector, protected inner routes, matched drill lands, remaining gaps and fresh output readback.
+11. Verify [Four-layer connector](evidence/native-stack-addition-001.json) in the editor after worker delivery. Require visibility, refusal after an intervening change, approval, Undo and Redo.
+12. Assess one fresh licensed design. Trace a real functional change or fault to its schematic and verify the implicated PCB terminals. Preserve any unsupported or incomplete result.
 
 ### Retained editor acceptance checks
 

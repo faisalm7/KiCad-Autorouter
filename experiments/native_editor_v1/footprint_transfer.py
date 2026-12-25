@@ -561,12 +561,12 @@ def _addition_bounds(board):
     tracks = sx.children(board,'segment')
     vias = sx.children(board,'via')
     if tracks or vias:
-        layers = multi._verified_stack(board, {'20260206'})
-        if layers != {'F.Cu', 'B.Cu'} or len(tracks) + len(vias) > place.MAX_COPPER:
-            raise ValueError('Adding parts supports two copper layers and up to 256 straight tracks and through vias combined.')
+        layers = place._protected_layers(board)
+        if len(tracks) + len(vias) > place.MAX_COPPER:
+            raise ValueError('Adding parts supports up to 256 straight tracks and through vias combined.')
         multi._check_retained_items(board, layers, tracks, vias)
         for item in tracks + vias:
-            place._copper(item, {})
+            place._copper(item, {}, layers)
     edges = sx.children(board, 'gr_line') + sx.children(board, 'gr_rect')
     return list(place._bounds(multi._straight_outline(edges, 0).outer))
 
@@ -998,7 +998,9 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     if any(checked_rows[k] for k in CATEGORIES):
         raise ValueError('The proposed board still differs from the schematic.\n'+summary(checked_rows))
     _,symbols,_=sheet_parts(files[Path(name).with_suffix('.kicad_sch').name],Path(name).with_suffix('.kicad_sch'))
-    nets,pins,extra=schematic_hierarchy._board(after,symbols)
+    four = bool(rows['additions'] and existing and (sx.children(board,'segment') or sx.children(board,'via'))
+                and len(footprint_placement._protected_layers(board)) == 4)
+    nets,pins,extra=schematic_hierarchy._board(after,symbols,four_layer_addition=four)
     want={(ref,pin):p['net'] for ref,s in parts.items() for pin,p in s['pads'].items()}
     if extra or pins!=set(want) or {pin:net for net,group in nets.items() for pin in group}!=want:
         raise ValueError('The completed footprint geometry does not reproduce all schematic pin assignments.')
@@ -1049,7 +1051,10 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
             title += f' Placing {", ".join(rows["additions"])} on existing nets. Kept {len(existing)} existing placements.'
             tracks = len(sx.children(board, 'segment'))
             if tracks:
-                title += f' Protected {tracks} existing track{"s" if tracks != 1 else ""} on both faces.'
+                title += f' Protected {tracks} existing track{"s" if tracks != 1 else ""}.'
+                inner = sum(single(t,'layer') not in ('F.Cu','B.Cu') for t in sx.children(board,'segment'))
+                if inner:
+                    title += f' Kept the new parts clear of {inner} inner-layer track{"s" if inner != 1 else ""}.'
             holes = len(sx.children(board, 'via'))
             if holes:
                 title += f' Kept {holes} through via{"s" if holes != 1 else ""} and their drill sizes.'

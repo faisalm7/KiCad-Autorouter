@@ -376,7 +376,7 @@ def _symbols(trees, instances, paths, root_uuid, project, *, inspected_global_po
     return components, powers
 
 
-def _board(tree, components):
+def _board(tree, components, *, four_layer_addition=False):
     version = sx.one(tree, 'version')
     if version not in (['version', '20241229'], ['version', '20260206']):
         _fail('board version unqualified')
@@ -396,13 +396,15 @@ def _board(tree, components):
         codes[code] = name; names.add(name.casefold())
     if numeric and (codes.get('0') != '' or len(codes) > flat.MAX_NETS + 1):
         _fail('bounded board net0 table required')
-    from .layer_policy import NONCOPPER, _two_copper_table
+    from .layer_policy import NONCOPPER, _physical_table
     # Source-all identity proof additionally observes the five original user
     # layers in the retained source. This does not broaden explicit route-layer
     # restriction, which still calls the unchanged narrower version/table gate.
     noncopper = {**NONCOPPER, '47': 'User.5', '49': 'User.6',
                  '51': 'User.7', '53': 'User.8', '55': 'User.9'}
-    _two_copper_table(tree, noncopper=noncopper)
+    if four_layer_addition and numeric:
+        _fail('protected four-layer additions require the current board format')
+    _physical_table(tree, noncopper, four=four_layer_addition)
     partitions = {}; terminals = set(); extras = []; found = set(); uuids = set()
     for fp in sx.children(tree, 'footprint'):
         ref = _ref(flat._properties(fp).get('Reference'))
