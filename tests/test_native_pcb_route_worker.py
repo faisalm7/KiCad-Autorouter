@@ -85,6 +85,44 @@ def finding(n, kind='track_dangling', a=(1, 1)):
 
 
 class NativeRoutePolicy(unittest.TestCase):
+    def test_back_anchors_are_read_only_and_do_not_join_an_opposite_face(self):
+        from experiments.native_editor_v1 import pcb_multi_route as multi
+        header = ('(kicad_pcb (version 20241229) (layers (0 "F.Cu" signal) (4 "In1.Cu" power "PWR")'
+                  ' (6 "In2.Cu" power "GND") (2 "B.Cu" signal) (25 "Edge.Cuts" user))')
+        a = (f'(footprint "A" (layer "B.Cu") (at 5 3 -90) (property "Reference" "U1")'
+             f'(pad "6" smd rect (at -2 1) (layers "B.Cu") (net "/signal") (uuid "{uid(1)}")))')
+        b = (f'(footprint "B" (layer "B.Cu") (at 8 1) (property "Reference" "JP1")'
+             f'(pad "3" smd custom (at 1 0) (size 1 1) (options (anchor rect)) (layers "B.Cu")'
+             f'(net "/signal") (uuid "{uid(2)}")))')
+        span = line(3, (4, 1), (10, 1)).replace('F.Cu', 'B.Cu')
+        def details(raw):
+            tree = sexpr.parse(raw)
+            info = route.inspect_net(tree, uid(1), '/signal')
+            return '\n'.join(route.local_net_pad_findings(tree, info, selected_id=uid(1)))
+
+        raw = header + a + b + span + ')'
+        self.assertIn('JP1.3 · 5.000 mm', details(raw))
+        # The start at x=4 is off centre but inside a rotated rectangle
+        # (width 0.6 along x). No fictional extra copper to reach its centre.
+        offset = raw.replace('(at -2 1)', '(at -2 1.2 90) (size 0.2 0.6)')
+        self.assertIn('JP1.3 · 5.000 mm', details(offset))
+        self.assertIn('U1.6 · track end 0.200 mm off centre', details(offset))
+        for invalid in (offset.replace('1.2 90', '1.3 90'), offset.replace('1.2 90', '1.2 0'),
+                        offset.replace('smd rect', 'smd oval'),
+                        offset[:-1] + line(4, (4, 1), (4, 2)).replace('F.Cu', 'B.Cu') + ')'):
+            self.assertIn('no measured chain', details(invalid))
+        self.assertIn('no measured chain', details(header + a + b.replace('B.Cu', 'F.Cu') + span + ')'))
+        self.assertIn('pad anchor', details(raw.replace('(anchor rect)', '')))
+        self.assertIn('pad layers', details(raw.replace('(layers "B.Cu")', '(layers "F.Cu")')))
+        self.assertIn('Length unavailable', details(raw.replace('20241229', '20241228')))
+        self.assertIn('Length unavailable', details(raw.replace('6 "In2.Cu"', '8 "In2.Cu"')))
+        tree = sexpr.parse(raw)
+        with self.assertRaises(route.REFUSE):
+            multi._retained_copper_stack(tree, sexpr.children(tree, 'segment'), [])
+        for fp in sexpr.children(tree, 'footprint'):
+            with self.assertRaises(route.REFUSE):
+                route._pad_position(fp, sexpr.one(fp, 'pad'))
+
     def test_pad_measurement_splits_junctions_but_never_bridges_layers_without_a_bore(self):
         header = ('(kicad_pcb (version 20260206) (layers (0 "F.Cu" signal) (4 "In1.Cu" power)'
                   ' (6 "In2.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))')

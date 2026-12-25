@@ -127,13 +127,21 @@ def _xy(node):
 
 
 def _pad_position(fp, pad):
+    if (pcb._value(fp, 'layer') != 'F.Cu' or pad[2] not in ('smd', 'thru_hole')
+            or pad[3] not in ('rect', 'circle', 'roundrect', 'oval')):
+        raise REFUSE('This connection needs supported centered pads on front footprints at right-angle rotations.')
+    return _anchor_position(fp, pad)
+
+
+def _anchor_position(fp, pad):
+    # As in KiCad BOARD_ITEM::SetFPRelativePosition, the saved footprint-local
+    # offset already includes any flip. Rotate and translate it only once.
     pose = sexpr.one(fp, 'at')
     cx, cy = _xy(pose)
     x, y = _xy(sexpr.one(pad, 'at'))
     angle = _nm(pose[3]) % 360_000_000 if len(pose) == 4 else 0
     rotations = {0: (x, y), 90_000_000: (y, -x), 180_000_000: (-x, -y), 270_000_000: (-y, x)}
-    if (angle not in rotations or pcb._value(fp, 'layer') != 'F.Cu'
-            or pad[2] not in ('smd', 'thru_hole') or pad[3] not in ('rect', 'circle', 'roundrect', 'oval')
+    if (angle not in rotations or pcb._value(fp, 'layer') not in ('F.Cu', 'B.Cu')
             or sexpr.one(pad, 'padstack') is not None or sexpr.one(pad, 'offset') is not None
             or sexpr.one(sexpr.one(pad, 'drill', []), 'offset') is not None):
         raise REFUSE('This connection needs supported centered pads on front footprints at right-angle rotations.')
@@ -245,6 +253,22 @@ def _span_mm(pm):
     return f'{um // 1000}.{um % 1000:03d} mm'
 
 
+def _trace_end_in_pad(pad, point, ends):
+    """Measure to an actual track end inside a solid rectangle, never across the pad."""
+    if pad[2:4] != ['smd', 'rect'] or sexpr.one(pad, 'drill') is not None:
+        return None
+    pose, size = sexpr.one(pad, 'at'), sexpr.one(pad, 'size', [])
+    rotation = _nm(pose[3]) % 180_000_000 if len(pose) == 4 else 0
+    if len(size) != 3 or rotation not in (0, 90_000_000):
+        return None
+    w, h = _xy(size)
+    if rotation:
+        w, h = h, w
+    matches = [end for end in ends
+               if 2 * abs(end[0] - point[0]) < w and 2 * abs(end[1] - point[1]) < h]
+    return matches[0] if len(matches) == 1 else None
+
+
 def _pad_paths(net, selected, pads, lines, vias):
     """Walk drawn centre lines through known joins. Ignore widths, pours and airwires."""
     from . import component_review as measure, pcb_multi_route as multi
@@ -254,33 +278,55 @@ def _pad_paths(net, selected, pads, lines, vias):
     if len(lines) > 256 or len(vias) > 64 or not 2 <= len(pads) <= 16:
         return ['Individual paths need 2–16 pads, at most 256 straight segments and 64 through vias.']
     centers = {multi._through_via(node)[0] for node in vias}
-    labels = {}
+    ends = defaultdict(Counter)
+    for layer, a, b, _ in lines:
+        ends[layer].update((a, b))
+    labels, offsets = {}, {}
     source = None
     refs = {}
     for fp, pad, label in pads:
         if refs.setdefault(label.split('.')[0].casefold(), fp) is not fp:
             return ['Pad paths need unique footprint references.']
-        point = _pad_position(fp, pad)
+        point = _anchor_position(fp, pad)
+        side = pcb._value(fp, 'layer')
         copper = {sexpr.unquote(v) for v in sexpr.one(pad, 'layers', [])[1:]
                   if sexpr.unquote(v).endswith('.Cu')}
+        if pad[3] == 'custom' and pad[2] == 'smd':
+            anchor = sexpr.one(sexpr.one(pad, 'options', []), 'anchor')
+            size = sexpr.one(pad, 'size', [])
+            if (anchor not in (['anchor', 'rect'], ['anchor', 'circle'])
+                    or len(size) != 3 or min(map(_nm, size[1:])) <= 0):
+                return [f'{label} needs a defined pad anchor to measure paths.']
+        elif pad[3] not in ('rect', 'circle', 'roundrect', 'oval'):
+            return [f'Check the shape of {label} in KiCad before measuring paths.']
         if pad[2] == 'thru_hole' and copper == {'*.Cu'}:
             drill = sexpr.one(pad, 'drill', [])
             if (len(drill) != 2 or _nm(drill[1]) <= 0 or sexpr.one(pad, 'zone_layer_connections')
                     or sexpr.one(pad, 'remove_unused_layers') not in (None, ['remove_unused_layers', 'no'])):
-                return []
+                return [f'Check the drill and layer connections of {label} in KiCad.']
             centers.add(point)
-        elif pad[2] != 'smd' or copper != {'F.Cu'}:
-            return []
-        labels[label] = point
+        elif pad[2] != 'smd' or copper != {side}:
+            return [f'Check the pad layers of {label} in KiCad.']
+        # An exact anchor always takes precedence, including on a T junction.
+        # A dead end strictly inside a rectangular pad can be measured to
+        # that endpoint. Do not insert a shortcut or link disconnected traces.
+        if point not in centers and not any(layer == side and _on_line(point, a, b)
+                                            for layer, a, b, _ in lines):
+            end = _trace_end_in_pad(pad, point, ends[side])
+            if end is not None and ends[side][end] == 1:
+                offsets[label] = _span_mm(measure.length_pm(point, end))
+                point = end
+        labels[label] = side, point
         if pcb._value(pad, 'uuid') == selected:
             source = label
     def vertex(layer, point):
         return ('*.Cu' if point in centers else layer, point)
 
     points = defaultdict(set)
-    points['F.Cu'].update(labels.values())
-    for layer, a, b, _ in lines:
-        points[layer].update((a, b))
+    for side, point in labels.values():
+        points[side].add(point)
+    for layer, counts in ends.items():
+        points[layer].update(counts.keys())
     edges = defaultdict(list)
     for layer, a, b, _ in lines:
         # A T junction can terminate inside a longer line. Align only explicit,
@@ -291,14 +337,16 @@ def _pad_paths(net, selected, pads, lines, vias):
             length = measure.length_pm(p, q)
             edges[net, u].append((v, length))
             edges[net, v].append((u, length))
-    origin = vertex('F.Cu', labels[source])
+    origin = vertex(*labels[source])
     result = []
-    for name, point in sorted(labels.items()):
+    for name, terminal in sorted(labels.items()):
         if name == source:
             continue
-        found = measure._chain(edges, net, origin, vertex('F.Cu', point))
+        found = measure._chain(edges, net, origin, vertex(*terminal))
         result.append(f'{name} · ' + (_span_mm(found[0]) if found else 'no measured chain'))
-    return [f'From {source} along drawn track centres', *result,
+    notes = [f'{name} · track end {delta} off centre inside the pad. No extra length added.'
+             for name, delta in sorted(offsets.items())]
+    return [f'From {source} along drawn track centres', *result, *notes,
             'Shortest explicit chains only. Excludes vertical travel and fills. '
             'Use KiCad DRC to check connections. Timing needs a separate analysis.']
 
@@ -312,7 +360,10 @@ def _drawn_lengths(tree, reading, codes, selected, pads):
     def matching(kind):
         return [row for row in sexpr.children(tree, kind) if _net_assignment(row, codes)[0] == net]
     tracks, vias = matching('segment'), matching('via')
-    layers = multi._retained_copper_stack(tree, tracks, vias)
+    # Local measurement accepts the KiCad 9 table as well. Editing and
+    # routing continue to require their own KiCad 10 geometry checks.
+    layers = (multi._verified_stack(tree, {'20241229', '20260206'}) if sexpr.one(tree, 'layers')
+              else multi._retained_copper_stack(tree, tracks, vias))
     lines = [multi._straight_track(row, layers) for row in tracks]
     sums = Counter()
     for layer, a, b, _ in lines:

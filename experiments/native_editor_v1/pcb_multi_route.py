@@ -95,11 +95,16 @@ def _retained_copper_stack(board, tracks, vias):
     """Bind retained multilayer copper to KiCad 10's enabled physical layer IDs."""
     if not vias and all(route.pcb._value(track, 'layer') == 'F.Cu' for track in tracks):
         return frozenset({'F.Cu'})
+    return _verified_stack(board, {'20260206'})
+
+
+def _verified_stack(board, versions):
+    """Check layer identity, order and stackup for the caller's file formats."""
     try:
         copper, _ = fabrication_readback._layers(board)
         table = sx.one(board, 'layers')
         expected_ids = ['0', *(str(2 * i) for i in range(2, len(copper))), '2']
-        if (sx.one(board, 'version') != ['version', '20260206']
+        if (sx.one(board, 'version') not in (['version', v] for v in versions)
                 or [row[0] for row in table[1:1 + len(copper)]] != expected_ids
                 or any(not all(isinstance(atom, str) for atom in row) for row in table[1:])
                 or any(str(int(row[0])) != row[0] or int(row[0]) not in range(1, 128, 2)

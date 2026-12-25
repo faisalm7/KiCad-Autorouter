@@ -1,0 +1,42 @@
+{
+  "boundary": "Controlled selections, unchanged source PCB, bundled Python with development workers. The original editor transport cannot deliver this 2.43 MB board. No per-board route, edits or general CAD support inferred.",
+  "examples": {
+    "/SCL": [
+      "Drawn segments \u00b7 B.Cu 91.310 mm \u00b7 F.Cu 155.167 mm \u00b7 In2.Cu 30.395 mm",
+      "From U1.6 along drawn track centres",
+      "R28.1 \u00b7 41.845 mm",
+      "U12.6 \u00b7 221.762 mm",
+      "R28.1 \u00b7 track end 0.092 mm off centre inside the pad. No extra length added."
+    ],
+    "/SDA": [
+      "Drawn segments \u00b7 B.Cu 121.516 mm \u00b7 F.Cu 123.045 mm \u00b7 In2.Cu 26.196 mm",
+      "From U1.7 along drawn track centres",
+      "R29.1 \u00b7 36.779 mm",
+      "U12.5 \u00b7 208.063 mm",
+      "R29.1 \u00b7 track end 0.092 mm off centre inside the pad. No extra length added."
+    ]
+  },
+  "first": "Totals withheld. File format 20241229, backside pads and a custom jumper anchor unsupported. First extension found 20 of 22. Two endpoints inside rectangles did not reach the centre.",
+  "inputs": {
+    "Battery-Holder.kicad_sch": "434f095724ba741e3b15a1a1fedce93b8262ffdd1144a61ef4c0966791279f04",
+    "One-Air-Max.kicad_pcb": "a577ba5e2b337c9b827f3c30256161a1893da8303d278fb7db10dba4f02ea810",
+    "One-Air-Max.kicad_pro": "d64469625e0a2d874a7073dd13145a37ab1d33218cc2150fb55fe6f424911fa5",
+    "One-Air-Max.kicad_sch": "dd5b65cdbfa1735d21bd6b6e00b61b386bb89b8f1c9a282f753ed63c20387f87",
+    "Solar-Module.kicad_sch": "ba1e342f29ba5b6150f6d71bdeefaea6e2c1874482ccc5ddec3293dfa314ca9d"
+  },
+  "performance": {
+    "geometry_read_s": 0.3018766669993056,
+    "installed": false,
+    "operator_actions": null,
+    "paid_requests": 0,
+    "stock_exports_s": {
+      "netlist": 0.926787084001262,
+      "points": 0.6651689589998568
+    }
+  },
+  "result": "22 of 22 explicit drawn paths, excluding vertical travel. Two unique track ends 0.092 mm inside the pad relative to centre, no inferred segment.",
+  "scope": "Airgradient Open Air Max. Previously catalogued metadata lead. Development measurement only, original files unchanged. No board edits, hosted inference, DRC, timing or electrical sign-off.",
+  "source": "KiCad e432beac2668303194ba2040274f9e5efe773fc0 demos/openair-max, CC BY-SA 4.0. Libraries, ZIP, toolkit and external models excluded.",
+  "task": "Trace /SCL and /SDA from the controller pad to each peripheral pad. Frozen at 150aee9df before opening the design.",
+  "verification": "Stock 10.0.8 IPC-D-356 and hierarchical XML netlist matched all 24 pad identities. Positions and sides checked to within 1.27 micrometres per axis, plus 21 via positions. Independent endpoint relaxation agreed for 18, four required checking interior anchors or offset ends. First independent check omitted plated header transitions on SDA. Including both header holes on that bus verified all four."
+}

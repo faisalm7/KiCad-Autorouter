@@ -1,5 +1,7 @@
 # Current state
 
+**Larger mixed-side designs.** [Airgradient Open Air Max](evidence/native-back-bus-001.json) exposed a front-only assumption. Net details now measures to back-side and custom anchors and identifies off-centre trace ends. All 22 drawn paths agreed with a separate calculation. This is worker evidence. The installed capture limit remains.
+
 **Net details across layers.** [Selected-pad check](evidence/native-net-paths-001.json) measured three explicit paths on a four-layer capture. Removing one via in memory erased only the two paths that depended on it. This is a local worker result. The earlier installed edition remains intact.
 
 **Four-layer output review.** [Real KiCad dry run](evidence/native-multiunit-outputs-001.json) retained both original holds. The new reader binds all three amplifier units to one package for Outputs only. A separate refilled snapshot matched the drawings and all 19 review files. Four drills centered on surface pads need manufacturer review. Five PCB checks and four ERC checks remain disabled by the project.

@@ -2,7 +2,7 @@
 
 ## Drawn length on the current PCB · worker verified
 
-Select one pad and use **Net details**. Layer totals count every straight segment on that net. The pad list shows shortest explicit centre paths to the other pads. [U2.1 to C3.2](../evidence/native-net-paths-001.json) used 19.006 mm across two layers. Vertical travel, fills and contacts through width alone are excluded. A missing measured chain can still connect through a pour. Use DRC for connectivity. These distances do not establish timing, matching or impedance. Individual paths cover 2–16 pads on cardinal front footprints, at most 256 straight tracks and 64 ordinary through vias.
+Select one pad and use **Net details**. Layer totals count every straight segment on that net. The pad list shows shortest explicit centre paths to the other pads. [U2.1 to C3.2](../evidence/native-net-paths-001.json) used 19.006 mm across two layers. Vertical travel, fills and contacts through width alone are excluded. A missing measured chain can still connect through a pour. Use DRC for connectivity. These distances do not establish timing, matching or impedance. Individual paths cover 2–16 pads on right-angle front or back footprints, at most 256 straight tracks and 64 ordinary through vias. [Back-side example](../evidence/native-back-bus-001.json) includes a custom pad with an explicit anchor. If one track ends strictly inside a rectangular surface pad without reaching its centre, the distance stops at that end. The offset is shown separately.
 
 ## Multi-unit packages in Outputs · source tested with stock KiCad
 

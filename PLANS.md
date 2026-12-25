@@ -8,6 +8,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
+Connect [local bus tracing](evidence/native-back-bus-001.json) to Net details for larger saved PCBs. Require the current selection and exact revision, no provider or editing authority, bounded capture, cancellation and stale refusal. Keep the smaller transaction limits. Confirm on a disposable copy after the owned session closes.
+
 On the combined edition select U2 pad 1 and open **Net details**. Require [the measured paths](evidence/native-net-paths-001.json) and layer totals, zero model calls and no edit action. The worker passed a controlled capture. Keep the older active session until its pending verification finishes.
 
 For [the four-layer analog filter](evidence/native-multiunit-outputs-001.json), check the original empty-fill hold and the separate 10.0.8 refilled copy in normal Outputs. Require exact U1 and U2 pad guidance, all inherited settings, normal approval and independent file checks. No broadening multi-unit placement or automatic fill.
