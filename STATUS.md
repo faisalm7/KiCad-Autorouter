@@ -1,5 +1,7 @@
 # Current state
 
+[Two-face path choice](evidence/native-outer-direct-001.json) closed the same two gaps with four added segments instead of six. Proposed length fell from 43.649 to 36.971 mm. The additional KiCad check brought routing time from 6.55 to 9.73 seconds in these runs. Separate output verified. No timing or electrical generalization.
+
 [Parent breakout](evidence/native-parent-breakout-001.json) reached all five reset contacts including the previously missed connector. Both population cautions remain. The local check traced the third sheet through the named branch. Desktop verification still pending.
 
 [Named sheet buses](evidence/native-bus-path-001.json) traced 40 of 41 terminals across 12 signals in the previously studied RoyalBlue54L Feather. All reported contacts matched KiCad. The separate reset branch to J1.1 remains outside this trace. Launcher compiled. Desktop pending.

@@ -1,0 +1,70 @@
+{
+  "controls": "The first no-overlap fixture placed a retained via across the other exit. Its original and alternate both had 3 mm of projected overlap. Corrected fixture offered both exits. Guard chose zero projected overlap. Review refusal, time expiry and cancellation checked.",
+  "criteria": "c30610e5cff1341ee13265966310068d5d39c20f5c08a727313e0f5436a0431e",
+  "limits": "One local worker run, no user timing, native UI or electrical comparison. Direct overlap of unrelated centrelines is a geometric screen only. No signal integrity or suitability claim. No inference.",
+  "measured": {
+    "direct": {
+      "nets": [
+        "/LINE",
+        "/RETURN"
+      ],
+      "protected_routes": 4,
+      "search_paths": 5,
+      "seconds": {
+        "delivery": 4.481798000000708,
+        "routing": 9.731015625002328
+      },
+      "visited": 20
+    },
+    "earlier": {
+      "nets": [
+        "/LINE",
+        "/RETURN"
+      ],
+      "protected_routes": 4,
+      "search_paths": 2,
+      "seconds": {
+        "delivery": 6.491445167004713,
+        "routing": 6.548123416003364
+      },
+      "visited": 20
+    }
+  },
+  "previous_mm": 43.64852813742385,
+  "previous_segments": 6,
+  "reported": {
+    "after": {
+      "Breakout.kicad_pcb": "f8d04f8dc4473dd180dff7d0366e2382acd8230bb62cc20d7845d2608f58ad39",
+      "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+      "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+    },
+    "disabled_drc": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "mm": 36.97056274847714,
+    "preserved": 4,
+    "segments": 4,
+    "sheet": {
+      "error": 0,
+      "exclusion": 0,
+      "warning": 0
+    }
+  },
+  "result": "Two fewer bends. Alternate and final KiCad runs checked identical board bytes. Each drill, BOM part and plotted track matched on separate readback. Both original tracks and vias retained.",
+  "task": "Same Breakout snapshot and request as native-via-finish-001. One optional combined direct-path check. No new family.",
+  "verification": {
+    "back": 3,
+    "bom": 2,
+    "drills": 2,
+    "front": 3,
+    "sha": "7fa22360ce83616006d87700cfb5bddc5c11dc789ec14200d3379bf017fdb763",
+    "summary": "9 Gerber layers \u00b7 2 drill hits \u00b7 2 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  }
+}

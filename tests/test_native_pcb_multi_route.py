@@ -178,10 +178,11 @@ class CombinedRouteTest(unittest.TestCase):
                        severity='warning',items=[item])
         self.source.update(violations=[warning],warnings=1)
 
-    def solve_outer(self, current=lambda:True):
+    def solve_outer(self, current=lambda:True, *, check=None):
         outline = batch._routing_outline(self.board,self.project['board']['design_settings']['rules'])
         geom = batch._geometry(self.board,self.project,self.ctx,outline=outline,outer=True)
-        result = batch._solve_outer(self.board,self.project,dict(self.ctx, layer='outer'),geom,outline,current)
+        result = batch._solve_outer(self.board,self.project,dict(self.ctx, layer='outer'),geom,outline,current,
+                                    check_alternative=check)
         return geom, result
 
     def test_escape_to_existing_via_keeps_pad_groups_and_original_copper(self):
@@ -201,6 +202,56 @@ class CombinedRouteTest(unittest.TestCase):
                 self.assertIn([x*1000000,4000000], [s[k] for s in tracks if s['net']=='A' for k in ('start','end')])
                 with self.assertRaisesRegex(batch.REFUSE,'cancelled'):
                     exercise.solve_outer(lambda:False)
+
+    def test_joint_shortcut_needs_positive_review_with_current_state(self):
+        self.via_escape('F.Cu')
+        source, baseline = self.solve_outer()
+        seen = []
+        def decision(allow):
+            return lambda proposal: seen.append(proposal) is None and allow
+        _, kept = self.solve_outer(check=decision(False))
+        self.assertEqual(kept[:4], baseline[:4])
+        self.assertNotIn('new_copper_pm', kept[4])
+        _, approved = self.solve_outer(check=decision(True))
+        self.assertEqual(len(seen), 2)
+        self.assertEqual(approved[:4], seen[1])
+        self.assertEqual(baseline[1:3], approved[1:3])
+        self.assertEqual(approved[3], source[0] | {t['uuid']:approved[3][t['uuid']] for t in approved[0]})
+        self.assertLess(len(approved[0]), len(baseline[0]))
+        before, after = approved[4]['new_copper_pm']
+        self.assertGreaterEqual(before-after, source[5]*1000)
+        self.assertEqual(approved[4]['visited'], baseline[4]['visited'])
+        self.assertLessEqual(approved[4]['search_paths'], batch.MAX_PATHS)
+        state = [True]
+        def cancelled(proposal):
+            state[0] = False
+            return True
+        with self.assertRaisesRegex(batch.REFUSE, 'cancelled'):
+            self.solve_outer(current=lambda:state[0], check=cancelled)
+        with patch.object(batch, '_shorten_faces', side_effect=batch._EndAlternateSearch):
+            _, expired = self.solve_outer(check=lambda _:self.fail('Expired trial must not be reviewed'))
+        self.assertEqual(expired[:4], baseline[:4])
+
+    def test_joint_trial_observes_other_new_face_as_well_as_retained_tracks(self):
+        self.via_escape('F.Cu')
+        # The forward exit in the preceding test is on y=2. Run the
+        # other net there, starting beyond the via. It must prevent stacking.
+        for fp in sexpr.children(self.board, 'footprint')[2:4]:
+            sexpr.one(fp, 'at')[2] = '2'
+        sexpr.one(sexpr.children(self.board, 'footprint')[2], 'at')[1] = '6'
+        sexpr.one(sexpr.children(self.board, 'footprint')[3], 'at')[1] = '8'
+        # The original fixture's retained via at (5,4) blocks the other exit.
+        # Move the whole protected endpoint together so both exits are feasible.
+        sexpr.one(sexpr.children(self.board, 'via')[1], 'at')[2] = '5'
+        sexpr.one(sexpr.children(self.board, 'segment')[0], 'end')[2] = '5'
+        sexpr.one(sexpr.children(self.board, 'footprint')[5], 'at')[2] = '5'
+        geom, (_,_,_,copper,stats) = self.solve_outer(check=lambda _:True)
+        self.assertIn('new_copper_pm', stats)
+        proposed = [v for k,v in copper.items() if k not in geom[0]]
+        a = [v.points for v in proposed if v.net=='A']
+        b = [v for v in proposed if v.net=='B']
+        self.assertTrue(a and b)
+        self.assertEqual(sum(batch._stacked_length(a, b)), 0)
 
     def test_via_projection_rejects_wrong_attachment_extra_copper_and_free_or_locked_hole(self):
         self.via_escape()

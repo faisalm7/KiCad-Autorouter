@@ -80,6 +80,8 @@ When a net needs back copper, show both F.Cu and B.Cu and choose **Auto-route �
 
 A separate [two-pad case](../evidence/native-via-finish-001.json) can finish an existing track that ends at a through via. One surface pad must be on each face. A single straight track must already join one pad centre to the centre of the via, with no other copper on that net. KiCad must identify the remaining gap and the matching via warning. The new track runs from the via to the other pad on that pad’s side. No holes are added. Compiled and checked through separate output. The installed preview and Undo still need verification.
 
+On a complete two-face proposal, Copperpath may test a simpler two-terminal connection on each face. It checks the two changes together, keeps each layer’s restrictions and compares projected overlap with other nets. The [Breakout exercise](../evidence/native-outer-direct-001.json) saved a bend per face. The extra check takes time and does not establish signal quality.
+
 ## Clear a label on a sloped board · worker checked
 
 Select the visible front reference on an unrotated footprint. Where the board uses straight lines, Copperpath can fit the measured text beside a straight-line printed outline while avoiding cutouts. Review each move separately. The check must remove the selected warning without introducing or suppressing other findings. [FanIn before and after](../evidence/native-taper-legend-001.json)

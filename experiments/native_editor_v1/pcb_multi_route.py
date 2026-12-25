@@ -1252,7 +1252,54 @@ def _check_plated_leg(tracks, net, endpoints, objects, side):
             raise REFUSE(f'{net} has an unverified track junction on {side}.')
 
 
-def _solve_outer(board, project, ctx, front, front_outline, current):
+def _shorten_faces(views, ctx, solution, budget):
+    """Try one simpler two-terminal link per face against the other face's latest geometry."""
+    tracks, joins, groups, copper = solution
+    trial = tracks
+    stop = min(MAX_PATHS, budget.paths + 12)
+    for side, (geometry, outline, nets) in views.items():
+        budget.check()
+        objects, ids, projected = geometry[:3]
+        here = [s for s in trial if s['layer'] == side]
+        across = [s for s in trial if s['layer'] != side]
+        branches = {}
+        for net in nets:
+            parts = projected[net]
+            if len(parts) != 2 or any(len(g) != 1 for g in parts):
+                continue
+            # Preserve the explicit via witness. Ordinary pad pairs must be untouched.
+            ends = [g[0] for g in parts]
+            if not any(objects[uid].kind == 'via' for uid in ends) and any(
+                    o.net == net and o.kind != 'pad' for o in objects.values()):
+                continue
+            path = [s for s in here if s['net'] == net]
+            if len(path) < 2:
+                continue
+            pads = {objects[uid].points[0]:uid for uid in ends}
+            prior = _tree_measurements(net, path, pads)
+            if len(pads) == 2 and prior:
+                branches[net] = pads, prior, [(*ends, path)]
+        # Include the proposed opposite side in the existing per-track overlap test.
+        # These are comparison witnesses only. Their walls remain on their own face.
+        witnesses = {s['uuid']:copper[s['uuid']] for s in across}
+        view = (objects | witnesses, ids, *geometry[2:])
+        changed = _straighten_branches(view, dict(ctx, layer=side), (here, joins, groups, copper),
+                                       branches, budget, stop)
+        if changed:
+            revised, _, _, revised_copper = changed
+            try:
+                outline.verify(revised)
+            except _EdgeConflict:
+                continue
+            for net in branches:
+                _check_plated_leg(revised, net, projected[net], objects, side)
+            trial = revised + across if side == 'F.Cu' else across + revised
+            copper = revised_copper
+    if trial is not tracks:
+        return trial, joins, groups, copper
+
+
+def _solve_outer(board, project, ctx, front, front_outline, current, *, check_alternative=None):
     # Solve against the original obstacles on each face. The only shared
     # endpoint is an existing plated pad, never a new hole or a geometric crossing.
     objects, ids, original = front[:3]
@@ -1266,6 +1313,7 @@ def _solve_outer(board, project, ctx, front, front_outline, current):
     all_tracks, joins = [], []
     bridged = {net: _plated_plan(original[net], objects) for net, face in faces.items() if face == 'plated'}
     result, copper = dict(original), dict(objects)
+    views = {}
     rules = project['board']['design_settings']['rules']
     for side in ('F.Cu', 'B.Cu'):
         budget.check()
@@ -1288,6 +1336,7 @@ def _solve_outer(board, project, ctx, front, front_outline, current):
         for net, end in active.items():
             projected[net] = [[end.via], [end.target]]
         geometry = (*geometry[:2], projected, *geometry[3:])
+        views[side] = geometry, outline, [n for n in nets if n not in bridged]
         tracks, links, groups, updated, stats = _solve(geometry, dict(leg, nets=nets), current, budget=budget)
         for net in active:
             _check_plated_leg(tracks, net, projected[net], objects, side)
@@ -1317,7 +1366,23 @@ def _solve_outer(board, project, ctx, front, front_outline, current):
     if len(joins) != sum(len(original[n])-1 for n in faces):
         raise REFUSE('Not every original pad gap has a checked connection.')
     budget.check()
-    return all_tracks, joins, result, copper, stats
+    incumbent = all_tracks, joins, result, copper
+    if check_alternative is not None and budget.paths < MAX_PATHS and budget.visits < MAX_VISITS:
+        budget.optional = True
+        try:
+            trial = _shorten_faces(views, ctx, incumbent, budget)
+            budget.check()
+        except _EndAlternateSearch:
+            trial = None
+        stats.update(search_paths=budget.paths, visited=budget.visits)
+        if trial and check_alternative(trial):
+            from .component_review import length_pm
+            stats['new_copper_pm'] = [sum(length_pm(s['start'], s['end']) for s in tracks)
+                                      for tracks in (all_tracks, trial[0])]
+            incumbent = trial
+        if current() is False:
+            raise REFUSE('The board changed or the route was cancelled. No copper was applied.')
+    return (*incumbent, stats)
 
 
 def _report(report, groups, objects):
@@ -1452,6 +1517,19 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
 
     alternative_note = ''
 
+    def materialize(segments):
+        if not outer:
+            outline.verify(segments)
+            return _candidate(before, objects, segments, ctx['layer'])
+        # Both the original and optional combined search checked each face's
+        # outline and layer-specific keepouts separately.
+        candidate = before
+        for side in ('F.Cu', 'B.Cu'):
+            tracks = [t for t in segments if t['layer'] == side]
+            if tracks:
+                candidate = _candidate(candidate, objects, tracks, side)
+        return candidate
+
     def build(source):
         validation._check_policy(source, project)
         _report(source, original, objects)
@@ -1467,9 +1545,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             trial = job / 'alternate-path'
             trial.mkdir(mode=0o700)
             try:
-                outline.verify(tracks)
                 native = validation.observe_pcb_reports(
-                    trial, project_files, board_name, before, _candidate(before, objects, tracks, ctx['layer']),
+                    trial, project_files, board_name, before, materialize(tracks),
                     cli=cli, current=fresh, wall_seconds=12)
             except (_EdgeConflict, validation.PCBCheckDeadline) as error:
                 if fresh() is False or os.path.lexists(trial / 'cancel'):
@@ -1487,25 +1564,24 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                 if any(left[k] != source[k] for k in ('violations', 'schematic_parity', 'ignored_checks',
                                                        'included_severities', 'font_diagnostics')):
                     raise REFUSE('The source findings changed while checking the alternate route.')
-                if _alternate_copper_loss(left, right, added):
+                expected = left
+                if exits:
+                    cleared = _verified_via_warnings(left, exits, objects)
+                    expected = dict(left, violations=[r for r in left['violations'] if r not in cleared])
+                if _alternate_copper_loss(expected, right, added):
                     rejected = True
                 else:
-                    _verify_reports(left, right, project, original, groups, objects, including_new)
+                    _verify_reports(left, right, project, original, groups, objects, including_new, exits=exits)
             if rejected:
                 alternative_note = 'KiCad found a copper violation on another path. The displayed route was checked separately.'
             return not rejected
 
         if outer:
-            segments, joins, groups, including_new, stats = _solve_outer(board, project, ctx, geometry, outline, fresh)
-            candidate = before
-            for side in ('F.Cu', 'B.Cu'):
-                tracks = [t for t in segments if t['layer'] == side]
-                if tracks:
-                    candidate = _candidate(candidate, objects, tracks, side)
+            segments, joins, groups, including_new, stats = _solve_outer(
+                board, project, ctx, geometry, outline, fresh, check_alternative=check_alternative)
         else:
             segments, joins, groups, including_new, stats = _solve(geometry, ctx, fresh, check_alternative=check_alternative)
-            outline.verify(segments)
-            candidate = _candidate(before, objects, segments, ctx['layer'])
+        candidate = materialize(segments)
         proposal.update(segments=segments, joins=joins, groups=groups, objects=including_new, candidate=candidate, stats=stats)
         return candidate
 
