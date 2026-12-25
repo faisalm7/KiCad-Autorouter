@@ -190,6 +190,7 @@ def root_ports(raw, project, *, paths=None, project_bytes=0, drawing=None, expor
         # without a cross on the sheet. The drawing tracer cannot verify
         # those pins. Choose the netlist before attempting a geometric trace.
         if export_flat and (sx.children(root, 'no_connect') or len(sx.children(root, 'symbol')) > 256
+                or any(sx.unquote(lib[1]).endswith(':MCP4725') for lib in sx.children(sx.one(root,'lib_symbols', []), 'symbol'))
                 or any(pin[1] == 'no_connect'
                        for lib in sx.children(sx.one(root, 'lib_symbols', []), 'symbol')
                        for unit in sx.children(lib, 'symbol') for pin in sx.children(unit, 'pin'))):
@@ -1079,6 +1080,77 @@ def check_drawn_load(result, request):
     return components.drawn_pullup(branch, request['limits'])
 
 
+def _converter(root, observed, stamps, index, contacts):
+    """Identify one declared MCP4725 for an ideal what-if. No PCB or assembly authority."""
+    refs = [r for r, (_,value,_) in observed.items() if value == 'MCP4725']
+    if len(refs) != 1:
+        return None
+    ref, = refs
+    # Microchip DS22039D table 3-1. Require the exact six numbered
+    # contacts. Report spelling and electrical-role warnings separately.
+    source, = [s for s in sx.children(root,'symbol') if fields._properties(s)['Reference'].casefold() == ref.casefold()]
+    key = fields._single(source,'lib_id')
+    part = index['assembly'][ref]
+    if (not part or observed[ref] != (key,'MCP4725',stamps[ref]) or not key.endswith(':MCP4725')
+            or fields._single(source,'uuid') != stamps[ref]
+            or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]*:SOT-?23-6',part['package'])
+            or fields._properties(source)['Footprint'] != part['package']
+            or any(sx.one(source,name) for name in ('lib_name','variant','body_style','convert'))):
+        return None
+    lib, = [s for s in sx.children(sx.one(root,'lib_symbols'),'symbol') if sx.unquote(s[1]) == key]
+    if sx.one(lib,'extends') or sx.one(lib,'power'):
+        return None
+    terminals = {p:(label,*contacts[r,p]) for label,pins in index['nets'].items() for r,p in pins if r == ref}
+    names = {'1':('VOUT',), '2':('VSS',), '3':('VDD',), '4':('SDA',), '5':('SCL',), '6':('A0','AO')}
+    roles = {'1':('output',), '2':('power_in','power_out'), '3':('power_in',),
+             '4':('bidirectional',), '5':('input','bidirectional'), '6':('input','bidirectional')}
+    placed = sx.children(source,'pin')
+    if (set(terminals) != set(names) or sorted(sx.unquote(p[1]) for p in placed) != sorted(names)
+            or any(sx.one(p,'alternate') for p in placed)
+            or any(len(net)>72 or len(index['nets'][net])<2 for net,_,_ in terminals.values())):
+        return None
+    actual = {}
+    styles = set()
+    for unit in sx.children(lib,'symbol'):
+        prefix,number,style = sx.unquote(unit[1]).rsplit('_',2)
+        if (prefix not in ('MCP4725',key) or number not in ('0','1') or style not in ('0','1')
+                or (number,style) in styles):
+            return None
+        styles.add((number,style))
+        for pin in sx.children(unit,'pin'):
+            num = sx.unquote(sx.one(pin,'number')[1])
+            name = sx.unquote(sx.one(pin,'name')[1])
+            _, fn, role = terminals[num]
+            if (num in actual or name not in names[num] or role not in roles[num]
+                    or pin[1] != role or fn not in (name, name+'_'+num)):
+                return None
+            actual[num] = name
+    supply, ground, output, data, clock, strap = [terminals[p][0] for p in '321456']
+    if (set(actual) != set(names) or len({supply,ground,output,data,clock}) != 5
+            or strap in (output,data,clock)):
+        return None
+    checks = []
+    if actual['6'] == 'AO':
+        checks.append(f'{ref}.6 reads AO (letter O). Microchip calls it A0 (zero). Verify the part and strap.')
+    if terminals['2'][2] == 'power_out':
+        checks.append(f'{ref}.2 is marked power output. The datasheet calls it ground. Check the symbol before relying on ERC.')
+    return dict(ref=ref, supply=supply, ground=ground, output=output, checks=checks)
+
+
+def check_output(result, request):
+    """Recompute from a freshly checked map, never a cached calculation or supplied part."""
+    part = result.get('converter')
+    if (not part or type(request) is not dict or set(request) != {'identity','limits'}
+            or request['identity'] != result['snapshot']):
+        raise ValueError('The saved design changed. Reopen the map before calculating the output.')
+    group, = [g for g in result['groups'] if g['title'] == part['output']]
+    readings = components.converter_target(request['limits'])
+    header, _, details = group['note'].partition('\n')
+    group['note'] = '\n'.join([header, *readings, details])
+    result['groups'] = [group]
+    result['calculated'] = True
+
+
 def _unit_disagreements(definition):
     """A witness of a disagreement only. Never resolve ownership of a repeated pin."""
     key = fields._atom(definition[1], 'library key')
@@ -1174,14 +1246,17 @@ def _export_map(staged, report, root, raw, link=None):
         link.update(root=root, index=index)
     groups = []
     notes_by_net, checks_by_net = {}, {}
-    if any(kind.startswith('SolderJumper_') for kind,_ in observed.values()):
+    if any(':SolderJumper_' in kind for kind,_,_ in observed.values()):
         # Reuse the drawing checker on complete stamped part instances.
         # A pin is only an endpoint, with no invented drawing coordinates.
         library = sx.children(sx.one(root, 'lib_symbols', []), 'symbol')
         if len({item[1] for item in library}) == len(library):
             terminals = {label:[_ExportContact(r,p,contacts[r,p][1]) for r,p in pairs]
                          for label,pairs in index['nets'].items()}
-            notes_by_net, checks_by_net = components.drawn_connection_notes(root, terminals, exported=observed)
+            try:
+                notes_by_net, checks_by_net = components.drawn_connection_notes(root, terminals, exported=observed)
+            except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+                pass  # Unresolved annotations do not invalidate the netlist.
     singles = marked = typed = 0
     for label, pins in index['nets'].items():
         rows = []
@@ -1207,7 +1282,7 @@ def _export_map(staged, report, root, raw, link=None):
             raise ValueError('Check a no-connect pin with other terminals in KiCad.')
         if len(pins) == 1:
             typed += int(intrinsic)
-            marked += int(nc and not intrinsic)
+            marked += int(role.endswith('+no_connect'))
             singles += int(not nc)
             note = ('No-connect pin type' if intrinsic else
                     'No-connect in KiCad' if nc else 'One pin to review')
@@ -1233,9 +1308,23 @@ def _export_map(staged, report, root, raw, link=None):
     if any(not owner for owner in index['project_issues'].values()):
         warning += 'Some symbol project names are missing. '
     unused = f' · {typed} no-connect by pin type' if typed else ''
-    return dict(sheets=1, ports=len(contacts), source=check.digest(raw), flat=True, groups=groups,
-                netlist=warning + f'KiCad netlist · {len(contacts)} pins on {len(groups)} nets · '
-                        f'{singles} single-pin nets to review · {marked} marked no-connect{unused}.')
+    try:
+        converter = _converter(root, observed, stamps, index, contacts)
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        converter = None
+    if converter:
+        group, = [g for g in groups if g['title'] == converter['output']]
+        checks = converter.pop('checks')
+        group['note'] += f"\n{converter['ref']} · MCP4725 ideal model · Microchip DS22039D, Eq. 5-1."
+        for caution in checks:
+            group.setdefault('checks', []).append(caution)
+            group['note'] += '\n' + caution
+    summary = (warning + f'KiCad netlist · {len(contacts)} pins on {len(groups)} nets · '
+               f'{singles} single-pin nets to review · {marked} marked no-connect{unused}.')
+    result = dict(sheets=1, ports=len(contacts), source=check.digest(raw), flat=True, groups=groups, netlist=summary)
+    if converter:
+        result['converter'] = converter
+    return result
 
 
 def _read_export(project, source, root, job, cli, capture, link):

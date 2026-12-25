@@ -1,0 +1,36 @@
+{
+  "corrections": "Skeptical review reproduced a duplicate reference misleading jumper hints. Require full library ID, unique reference and export stamp before explaining. First full-scale refusal provided too many decimal places and the harness missed stderr. Preserved it, corrected the recommendation, captured both streams and tested the suggested maximum.",
+  "first_refusal_s": 0.4335782499983907,
+  "input": "253681055c8029b91eb2cc0b9872f011d5d9e549631dcce85029f4eac3dca67f",
+  "limitations": "Missing project owner, AO/A0 spelling and VSS power output cautions retained. No assembly, drive, accuracy, load, temperature or power integrity guarantee. One unambiguous declared part and six distinct numbered contacts required.",
+  "method": "Bundled worker runtime with controlled startup and state, stock KiCad export. Controlled Cocoa actions and worker responses with production view code. Ten offscreen states including revision, cancel, refusal, correction and return to previous query. No installed interaction or operator timing.",
+  "profile": "Microchip DS22039D Table 3-1 and Eq 5-1. Explicit VDD 3.30 V and target 1.25 V. Exact fractional calculation with lower code on ties, independently checked against all 4096 ideal outputs using decimal arithmetic.",
+  "recovery": [
+    "Enter 0 to 3.299194 V. The highest code is one step below VDD.\n",
+    "The saved design changed. Reopen the map before calculating the output.\n",
+    "3.299194 V accepted after adjustment, code 4095."
+  ],
+  "result": {
+    "checks": [
+      "U2.6 reads AO (letter O). Microchip calls it A0 (zero). Verify the part and strap.",
+      "U2.2 is marked power output. The datasheet calls it ground. Check the symbol before relying on ERC.",
+      "Same numbered pads. Project name missing on the sheet. Verify the link in KiCad."
+    ],
+    "joined": false,
+    "note": "2 exported pins\nCode 1552 (0x610) \u00b7 ideal output 1.2503906 V\nTarget 1.25 V at 3.30 V VDD \u00b7 +0.3906 mV from target.\nOne step \u2248 0.8057 mV. VOUT = VDD \u00d7 code / 4096.\nNormal mode only. Load, output swing, supply variation and device errors are unmodelled.\nU2 \u00b7 MCP4725 ideal model \u00b7 Microchip DS22039D, Eq. 5-1.\nU2.6 reads AO (letter O). Microchip calls it A0 (zero). Verify the part and strap.\nU2.2 is marked power output. The datasheet calls it ground. Check the symbol before relying on ERC.\nSame numbered pads. Project name missing on the sheet. Verify the link in KiCad.",
+    "rows": [
+      "J1.1 \u00b7 Pin_1_1",
+      "U2.1 \u00b7 VOUT_1"
+    ],
+    "title": "VOUT"
+  },
+  "scope": "Same SparkFun MCP4725 example as native-dac-links-001. Hypothetical normal operation only. No model request or cost, device access, edit, private transfer or automatic address choice.",
+  "view": "34070790612d4e8b35e67b16c7b441774dc35ffafadb785d7c8db5995524a1df",
+  "wall_s": {
+    "checked": 0.44097387500369223,
+    "map": 0.7623520420020213,
+    "rail-corrected": 0.549144750002597,
+    "revised": 0.4150574579980457,
+    "stale": 0.42251150000083726
+  }
+}

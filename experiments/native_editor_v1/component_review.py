@@ -1,7 +1,7 @@
 """Local advisory comparisons against reviewed application data. No edit or release authority."""
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from fractions import Fraction
 from heapq import heappop, heappush
@@ -316,6 +316,36 @@ def drawn_resistance(library, props, *, embedded, definition):
     if source == 'Val' and stated.endswith('%') and (not spread or Fraction(stated[:-1]) != Fraction(spread)):
         return None
     return DrawnResistance(marking, spread, source)
+
+
+def ideal_voltage_code(bits, supply, target):
+    """Ideal unipolar straight binary, Vref = supply, divisor 2**bits. Never saturate."""
+    if type(bits) is not int or not 1 <= bits <= 24 or type(supply) is not Fraction or supply <= 0:
+        raise ValueError('Check the converter reference and resolution.')
+    step = supply / (1 << bits)
+    if type(target) is not Fraction or target < 0 or target > supply - step:
+        maximum = ((supply-step)*1_000_000) // 1
+        raise ValueError(f'Enter 0 to {maximum/1_000_000:.6f} V. The highest code is one step below VDD.')
+    # At a half step the lower code is just as close. Make the tie deterministic.
+    code, residual = divmod(target, step)
+    return code + int(2*residual > step), step
+
+
+def converter_target(inputs):
+    """Microchip DS22039D, equation 5-1 in normal mode, no load or tolerance model."""
+    if (type(inputs) is not dict or set(inputs) != {'supply','target'} or
+            any(type(v) is not str or not re.fullmatch(r'[0-9](?:[.][0-9]{1,6})?', v) for v in inputs.values())):
+        raise ValueError('Enter both voltages in volts, with up to six decimal places, for example 3.3 and 1.25.')
+    supply, target = Fraction(inputs['supply']), Fraction(inputs['target'])
+    if not Fraction('2.7') <= supply <= Fraction('5.5'):
+        raise ValueError('The MCP4725 calculation requires a stated VDD from 2.7 to 5.5 V.')
+    code, step = ideal_voltage_code(12, supply, target)
+    value = code * step
+    return [f'Code {code} (0x{code:03X}) · ideal output {float(value):.7f} V',
+            f'Target {inputs["target"]} V at {inputs["supply"]} V VDD · '
+            f'{float((value-target)*1000):+.4f} mV from target.',
+            f'One step ≈ {float(step*1000):.4f} mV. VOUT = VDD × code / 4096.',
+            'Normal mode only. Load, output swing, supply variation and device errors are unmodelled.']
 
 
 def drawn_pullup(branch, inputs):
@@ -1091,7 +1121,9 @@ def drawn_connection_notes(root, groups, *, exported=None):
                 return {}, {}
             parts[c.ref][c.pin] = title
             ends[c.ref,c.pin] = c
-    for symbol in sx.children(root,'symbol'):
+    symbols = sx.children(root,'symbol')
+    counts = Counter(fields._properties(s)['Reference'].casefold() for s in symbols) if exported is not None else {}
+    for symbol in symbols:
         props = fields._properties(symbol)
         ref = props['Reference']
         if any(fields._single(entry,'reference') != ref
@@ -1103,7 +1135,8 @@ def drawn_connection_notes(root, groups, *, exported=None):
                 or any(sx.one(pin,'alternate') for pin in sx.children(symbol,'pin'))):
             continue
         key = fields._single(symbol,'lib_id')
-        if exported is not None and (exported.get(ref) != (key.split(':')[-1], props['Value'])
+        if exported is not None and (ref not in exported or counts[ref.casefold()] != 1
+                or exported.get(ref) != (key, props['Value'], fields._single(symbol,'uuid'))
                 or set(parts[ref]) != {sx.unquote(p[1]) for p in sx.children(symbol,'pin')}
                 or sx.one(symbol,'variant') or key not in libraries):
             continue
@@ -1142,7 +1175,7 @@ def drawn_connection_notes(root, groups, *, exported=None):
                 continue
             for c in contacts:
                 if c.ref in links:
-                    notes[title].append(f'Check the solder link at {c.ref}.{c.pin}. Other pads · {sides(c.ref,c.pin)}.')
+                    notes[title].append(f'Check the solder link at {c.ref}.{c.pin}. Other pins · {sides(c.ref,c.pin)}.')
                 elif c.ref in resistors:
                     far = '1' if c.pin == '2' else '2'
                     other = parts[c.ref][far]

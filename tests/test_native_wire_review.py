@@ -17,6 +17,56 @@ def uid(n):
 
 
 class RootSignals(unittest.TestCase):
+    def test_declared_converter_checks_occurrence_pinout_and_output_context(self):
+        ref = 'IC27'
+        package = 'Test:SOT-23-6'
+        roles = [('VOUT','output'),('VSS','power_in'),('VDD','power_in'),
+                 ('SDA','bidirectional'),('SCL','input'),('A0','input')]
+        pins = {str(i+1):entry for i,entry in enumerate(roles)}
+        placed = ''.join(f'(pin "{num}")' for num in pins)
+        definition = ''.join(f'(pin {role} line(number "{num}")(name "{name}"))'
+                             for num,(name,role) in pins.items())
+        text = ('(kicad_sch(lib_symbols(symbol "Example:MCP4725"'
+                f'(symbol "MCP4725_1_0"{definition})))'
+                f'(symbol(lib_id "Example:MCP4725")(uuid "{uid(12)}")(property "Reference" "{ref}")'
+                f'(property "Footprint" "{package}"){placed}))')
+        nets = {'Line'+num:[[ref,num],['P1',num]] for num in pins}
+        def check(sheet=text, terminal=pins, part='MCP4725', fp=package, stamp=uid(12), links=nets):
+            return review._converter(sx.parse(sheet), {ref:('Example:'+part,part,uid(12))},
+                    {ref:stamp}, dict(nets=links,assembly={ref:dict(package=fp)}),
+                    {(ref,n):pair for n,pair in terminal.items()})
+        self.assertEqual(check(), dict(ref=ref,output='Line1',ground='Line2',supply='Line3',checks=[]))
+        altered = deepcopy(nets)
+        altered['Line1'].extend(altered.pop('Line2'))
+        for args in [dict(fp='Test:SOT-23-5'), dict(stamp=uid(10)), dict(part='MCP4725B'),
+                     dict(links=altered), dict(sheet=text.replace('SCL','SDA')),
+                     dict(sheet=text.replace('pin "3"','pin "3"(alternate "Other")')),
+                     dict(sheet=text.replace('power_in','output')),dict(sheet=text.replace('1_0','2_0'))]:
+            with self.subTest(args=list(args)):
+                self.assertIsNone(check(**args))
+        identity = 'a'*64
+        result = dict(converter=check(),snapshot=identity,groups=[dict(title='Line1',note='pins\nReview PCB')])
+        request = dict(identity=identity,limits=dict(supply='3.3',target='1.65'))
+        for bad in [dict(request,identity='b'*64),dict(request,ref='IC27'),dict(request,approve=True)]:
+            with self.assertRaisesRegex(ValueError,'changed'):
+                review.check_output(result,bad)
+            self.assertNotIn('calculated',result)
+        review.check_output(result,request)
+        self.assertTrue(result['calculated'])
+        self.assertIn('Code 2048',result['groups'][0]['note'])
+        self.assertIn('Review PCB',result['groups'][0]['note'])
+
+    def test_voltage_target_is_quantized_without_silent_clipping(self):
+        calc = review.components.converter_target
+        for supply,target,code in [('2.7','0',0),('5.5','2.75',2048),('4.096','4.095',4095),
+                                    ('4.096','0.1235',123),('3.3','1.25',1552)]:
+            self.assertIn(f'Code {code} (',calc(dict(supply=supply,target=target))[0])
+        for bad in [dict(supply='3.3',target=v) for v in ['3.3','3.2999','-0.1','1/2','1V',1.0,True,'NaN','']]+[
+                dict(supply='2.69',target='1'),dict(supply='5.501',target='1'),dict(supply='3.3'),
+                dict(supply='3.3',target='1',code=42)]:
+            with self.assertRaises(ValueError):
+                calc(bad)
+
     def flat(self):
         return (f'(kicad_sch(version 20250114)(uuid "{uid(1)}")'
                 '(lib_symbols(symbol "Test:Pin"(symbol "Pin_1_1"'
@@ -206,13 +256,18 @@ class RootSignals(unittest.TestCase):
         branches, checks = notes(text)
         self.assertIn('JP9.2 on P',branches['Global B'][0])
         self.assertIn('2 numbered pins',checks['Power P'][0])
-        def exported(kinds, raw=text):
+        pinned = text.replace('(unit 1)',f'(unit 1)(uuid "{uid(9)}")',1)
+        pinned = pinned.replace('(property "Reference" "JP9")',f'(uuid "{uid(20)}")(property "Reference" "JP9")')
+        def exported(kinds, raw=pinned):
             return review.components.drawn_connection_notes(sx.parse(raw),groups,exported=kinds)[0]
-        parts = {'R73':('R','3k3'),'JP9':('SolderJumper_2','Link')}
+        parts = {'R73':('L:R','3k3',uid(9)),'JP9':('L:SolderJumper_2','Link',uid(20))}
         self.assertIn('JP9.2 on Power P',exported(parts)['Global B'][0])
-        self.assertFalse(exported({'R73':('R','3k3')}).get('Global B'))
-        self.assertFalse(exported(dict(parts,R73=('R','3k0'))).get('Global B'))
-        self.assertFalse(exported(parts, text.replace('(pin "1")','(pin "3")',1)).get('Global B'))
+        self.assertFalse(exported({'R73':parts['R73']}).get('Global B'))
+        self.assertFalse(exported(dict(parts,R73=('L:R','3k0',uid(9)))).get('Global B'))
+        self.assertFalse(exported(parts, pinned.replace('(pin "1")','(pin "3")',1)).get('Global B'))
+        for changed in (pinned.replace(uid(20),uid(21)), pinned.replace('L:SolderJumper_2','Alt:SolderJumper_2'),
+                        pinned[:-1] + symbol('L:SolderJumper_2','JP9','Link','12')+')'):
+            self.assertFalse(exported(parts, changed).get('Global B'))
         self.assertFalse(notes(text.replace('01x03','01x02'))[1])
         for bad in [text.replace('dnp no','dnp yes'), text.replace('3k3','unreadable'),
                     text.replace('SolderJumper_2','Switch'), text.replace('unit 1','unit 2')]:

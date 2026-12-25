@@ -10,7 +10,7 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 1. Resume the preserved IMU session when the screen is available. After normal close, deploy the checked modules and launcher. Verify the [keepout explanation](evidence/native-route-barrier-001.json), [bridge](evidence/native-front-bridge-001.json) preview and hole positions, rejection, stale state and Undo/Redo.
 2. In Map sheet signals verify [USB1](evidence/native-hub-signal-map-001.json), [linked pads](evidence/native-hub-pad-review-001.json), held /USB2_CC1 and [IC1.3 and IC1.5](evidence/native-pin-roles-001.json). Preserve all 20 holds and the separate project entry refusal.
-3. Check [the DAC](evidence/native-dac-links-001.json) in Map sheet signals. Add a grounded ideal output calculation using explicit reference and target inputs. Require saved-source refresh, documented package and pin checks and no inference of physical strap state or fitted identity. Continue native physical design and approved delivery independently of model access.
+3. Verify [DAC wiring](evidence/native-dac-links-001.json) and [output estimates](evidence/native-output-target-001.json) through the installed chooser. Confirm 1552 at 3.30 V and 1.25 V, correct a full-rail request and retain the unresolved project links. Next check whether physical bypass routing can be tied to actual saved geometry while retaining all ownership limits.
 
 ### Retained editor acceptance checks
 

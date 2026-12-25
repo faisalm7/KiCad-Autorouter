@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Find an ideal converter code · worker and controlled Cocoa
+
+Map sheet signals → Estimate output on a closed sheet with one recognized MCP4725. Supply both voltages. [Example](../evidence/native-output-target-001.json) checked the nearest 12-bit code, quantization error, impossible full-rail request, preserved draft, adjustment and stale refusal. Normal-mode estimate only. Verify the part, symbol warnings, external load and actual supply separately. No device communication. Pending desktop check.
+
 ## Trace a solder jumper · saved drawing worker
 
 Search ADDR, SDA or SCL on the [SparkFun DAC](../evidence/native-dac-links-001.json). Read the resistor marking and the jumper’s other terminals. Confirm actual solder state separately. The netlist view distinguishes a no-connect pin type from an explicit mark and compares saved KiCad 9 pad codes and names. Missing project ownership blocks confirmation even when the names agree.

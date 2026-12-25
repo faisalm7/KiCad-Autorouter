@@ -378,7 +378,7 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
         observed = _schematic_part(comp, symbol, project, paths[filename], '/' + root_id + ids[:-1], ref)
         if observed and single(link, 'names') == name:
             if export_parts is not None:
-                export_parts[ref] = observed
+                export_parts[ref] = (single(symbol, 'lib_id'), observed[1], stamp)
             observations[ref] = observed
             kinds[ref] = single(symbol, 'lib_id')
             if single(symbol, 'lib_id') == 'Device:C' or re.match(r'Capacitors?\b', observed[0], re.I):
@@ -1283,7 +1283,7 @@ def saved_export_pads(raw, root, index):
     """Compare complete named endpoint sets, never infer physical continuity or assembly status."""
     from . import pcb_route_worker as route
     tree = sx.parse(raw.decode())
-    if (tree[:1] != ['kicad_pcb'] or single(tree,'version') not in ('20260206','20241229')
+    if (tree[:1] != ['kicad_pcb'] or sx.one(tree,'version') not in (['version','20260206'],['version','20241229'])
             or sx.children(tree,'variant') or index['sheets'] != 1):
         raise ValueError(UNAVAILABLE)
     if single(tree,'version') == '20241229':

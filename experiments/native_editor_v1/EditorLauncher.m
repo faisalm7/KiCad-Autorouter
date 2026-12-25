@@ -398,7 +398,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
     NSURL *entry = [contents URLByAppendingPathComponent:@"Resources/Copperpath/experiments/native_editor_v1/installed_entry.py"];
     NSMutableArray *args = [@[@"-I", @"-B", entry.path, @"--sheet-map"] mutableCopy];
     if (trace) [args addObjectsFromArray:@[@"--trace-ports", trace]];
-    if (load) [args addObject:@"--check-drawn-load"];
+    if (load) [args addObject:trace ? @"--check-drawn-load" : @"--estimate-output"];
     [args addObjectsFromArray:@[@"--", project.path]];
     worker.arguments = args;
     worker.environment = @{@"HOME":NSHomeDirectory(), @"PATH":@"/usr/bin:/bin:/usr/sbin:/sbin"};
@@ -458,7 +458,17 @@ static BOOL IsRegularDesignFile(NSURL *url)
                 valid = valid && [branch[key] isKindOfClass:NSString.class] && [branch[key] length] <= 64;
             valid = valid && [branch[@"identity"] length] == 64;
         }
-        if (load) valid = valid && [review[@"calculated"] isEqual:@YES] && [branch[@"identity"] isEqual:load[@"identity"]];
+        NSDictionary *converter = valid ? review[@"converter"] : nil;
+        if (converter) {
+            valid = !branch && [review[@"flat"] isEqual:@YES] && [converter isKindOfClass:NSDictionary.class];
+            for (NSString *key in @[@"ref", @"supply", @"ground", @"output"])
+                valid = valid && [converter[key] isKindOfClass:NSString.class] && [converter[key] length] <= 80;
+        }
+        if (load) {
+            NSString *identity = trace ? branch[@"identity"] : review[@"snapshot"];
+            valid = valid && (trace || converter) && [review[@"calculated"] isEqual:@YES]
+                && [identity isEqual:load[@"identity"]];
+        }
         NSString *error = worker.terminationStatus == 1 && data.length <= 480 ?
             [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
         NSDictionary *packet = @{@"task":worker, @"review":valid ? review : @{}, @"error":error ?: @""};
@@ -537,6 +547,9 @@ static BOOL IsRegularDesignFile(NSURL *url)
             map.window.initialFirstResponder = search;
         }
         [map addButtonWithTitle:detail ? @"Back to signals" : @"Back to project"];
+        NSDictionary *converter = review[@"converter"];
+        if (converter) [map addButtonWithTitle:detail ? @"Adjust voltages…" :
+            [NSString stringWithFormat:@"Estimate %@ output…", converter[@"ref"]]];
         if (detail[@"branch"]) [map addButtonWithTitle:detail[@"calculated"] ? @"Adjust limits…" : @"Test as pull-up…"];
         [map addButtonWithTitle:@"Done"].keyEquivalent = @"\033";
         [self filterSheetMap:search];
@@ -544,6 +557,30 @@ static BOOL IsRegularDesignFile(NSURL *url)
         if (!detail) [self filterSheetMap:search];
         self.sheetText = nil;
         self.traceButton = nil;
+        if (converter && action == NSAlertSecondButtonReturn) {
+            if (!detail) query = search.stringValue;
+            NSMutableDictionary *inputs = [NSMutableDictionary dictionary];
+            NSAlert *prompt = [NSAlert new];
+            prompt.messageText = [NSString stringWithFormat:@"%@ · ideal MCP4725 output", converter[@"ref"]];
+            prompt.informativeText = [NSString stringWithFormat:
+                @"Output on %@. Enter the voltage from %@ to %@. A net name is not a measurement. "
+                 "Assumes normal mode, without loading or device errors. No changes will be made.",
+                converter[@"output"], converter[@"supply"], converter[@"ground"]];
+            prompt.accessoryView = [self numberForm:@[
+                @[@"Supply (VDD) · V", @"supply"], @[@"Target output · V", @"target"]] inputs:inputs];
+            for (NSString *key in limits) [inputs[key] setStringValue:limits[key]];
+            prompt.window.initialFirstResponder = inputs[@"supply"];
+            [prompt addButtonWithTitle:@"Calculate"];
+            [prompt addButtonWithTitle:@"Cancel"].keyEquivalent = @"\033";
+            if ([prompt runModal] == NSAlertFirstButtonReturn) {
+                for (NSString *key in inputs)
+                    limits[key] = [[inputs[key] stringValue] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+                // A failed or cancelled recheck cannot display an older estimate.
+                detail = [self readSheetMap:project trace:nil
+                    load:@{@"limits":limits, @"identity":root[@"snapshot"]}];
+            }
+            continue;
+        }
         if (detail[@"branch"] && action == NSAlertSecondButtonReturn) {
             NSDictionary *branch = detail[@"branch"];
             NSMutableDictionary *inputs = [NSMutableDictionary dictionary];
@@ -580,10 +617,10 @@ static BOOL IsRegularDesignFile(NSURL *url)
             continue;
         }
         self.sheetGroups = nil;
-        if (flat) return action == NSAlertFirstButtonReturn;
+        if (flat && !detail) return action == NSAlertFirstButtonReturn;
         if (detail) {
             if (action != NSAlertFirstButtonReturn) return NO;
-            [limits removeAllObjects];
+            if (!converter) [limits removeAllObjects];
             drawing = detail = nil;
             continue;
         }

@@ -1,5 +1,7 @@
 # Current state
 
+[Voltage target](evidence/native-output-target-001.json) on the SparkFun DAC found code 1552 for an ideal 1.25 V at 3.30 V. Worker and controlled Cocoa checks covered correction and stale state. Approval, device access and PCB ownership stay outside this estimate. Corrected ambiguous solder-jumper hints after skeptical review.
+
 [SparkFun Qwiic DAC](evidence/native-dac-links-001.json) read 43 numbered pins and 14 nets, including four no-connect contacts. Independent pin and pad names agree. All 14 project links withheld. Worker only.
 
 [Conflicting pin types](evidence/native-pin-roles-001.json) now identify the placed symbol unit, the differing definition and KiCad’s exported role. Searching IC1.3 isolates one of 200 GND pins with warnings intact. Checked on the worker and offscreen Cocoa. All 20 unresolved pad groups remain open.
