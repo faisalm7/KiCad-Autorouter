@@ -1,0 +1,30 @@
+{
+  "requirements": "Same explicit C1 effective interval through all operating conditions, 33 nF ±5%, EIA 0603, worst-case steady-state 2875.621 mV rounded up. No part assignment.",
+  "results": [
+    "TDK C1608X7R1H333K080AA\nRequired in operation: 31350–34650 pF.\nMismatch · The listed ±10% range is wider than the required ±5%. The listing alone cannot qualify this part.\nCheck · Verify effective capacitance across DC bias, temperature, frequency and ageing.\nNo part assigned. Verify the land pattern, derating, transients and assembly separately.\nC1 · loaded-divider brief and DC corner calculation\nhttps://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1608X7R1H333K080AA",
+    "Murata GRM1880J1A333JA01 series\nRequired in operation: 31350–34650 pF.\nCheck · Verify effective capacitance across DC bias, temperature, frequency and ageing.\nNo part assigned. Verify the land pattern, derating, transients and assembly separately.\nC1 · loaded-divider brief and DC corner calculation\nhttps://www.murata.com/-/media/webrenewal/tool/library/common-pdf/static-model/component-list-s-mlcc-2608.ashx?cvid=20261106010000000000&la=en#page=189"
+  ],
+  "scope": "Local application of manually reviewed published catalogue facts. No API or supplier submission, drawings unchanged. The Murata series is a model-list entry, not an orderable part confirmation. Neither listing alone establishes effective capacitance.",
+  "sources": [
+    {
+      "identifier": "TDK C1608X7R1H333K080AA",
+      "initial_ppm": 100000,
+      "operating_basis": null,
+      "operating_pf": null,
+      "package": "EIA 0603",
+      "rated_mv": 50000,
+      "source": "https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1608X7R1H333K080AA",
+      "value": "33nF"
+    },
+    {
+      "identifier": "Murata GRM1880J1A333JA01 series",
+      "initial_ppm": 50000,
+      "operating_basis": null,
+      "operating_pf": null,
+      "package": "EIA 0603",
+      "rated_mv": 10000,
+      "source": "https://www.murata.com/-/media/webrenewal/tool/library/common-pdf/static-model/component-list-s-mlcc-2608.ashx?cvid=20261106010000000000&la=en#page=189",
+      "value": "33000 pF"
+    }
+  ]
+}

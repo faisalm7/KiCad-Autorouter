@@ -195,3 +195,12 @@ def readback(document, raw, netlist, erc, brief, resistors, capacitors, support)
     report = indicator.reference.read_erc(document, erc, '/'+root)
     indicator.worker._complete_erc(report)
     return dict(parts=observed, erc=report)
+
+
+def review_capacitor(brief, resistors, capacitors, listing):
+    """The shunt capacitor sees the maximum loaded DC output. No transient rating implied."""
+    from . import capacitor_review
+    choice, _ = filtered_divider.select(brief, resistors, capacitors)
+    spec = capacitor_review.Requirement(choice.c_nf*1000, brief.capacitor_ppm, 'EIA 0603',
+                                       choice.output_mv, 'C1 · loaded-divider brief and DC corner calculation')
+    return capacitor_review.review(spec, listing)
