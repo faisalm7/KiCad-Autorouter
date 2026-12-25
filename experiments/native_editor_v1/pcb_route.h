@@ -137,8 +137,7 @@ inline bool ThroughViaStack( const BOARD& board )
 
 inline bool ThroughViaVisible( PCB_EDIT_FRAME& frame, const BOARD& board )
 {
-    if( !board.IsLayerVisible( F_Cu ) || !board.IsLayerVisible( B_Cu ) ) return false;
-    if( board.GetCopperLayerCount() == 2 ) return true;
+    if( !ThroughViaStack( board ) ) return false;
     auto* tools = frame.GetToolManager();
     auto* view = frame.GetCanvas() ? frame.GetCanvas()->GetView() : nullptr;
     const auto& options = frame.GetDisplayOptions();
@@ -148,7 +147,10 @@ inline bool ThroughViaVisible( PCB_EDIT_FRAME& frame, const BOARD& board )
     for( auto layer : { LAYER_TRACKS, LAYER_VIAS } )
         if( !board.IsElementVisible( layer ) || !view->IsLayerVisible( layer ) ) return false;
     for( auto layer : { F_Cu, In1_Cu, In2_Cu, B_Cu } )
+    {
+        if( board.GetCopperLayerCount() == 2 && ( layer == In1_Cu || layer == In2_Cu ) ) continue;
         if( !board.IsLayerVisible( layer ) || !view->IsLayerVisible( layer ) ) return false;
+    }
     return true;
 }
 
@@ -1068,13 +1070,15 @@ struct VIA_ROUTE_PADS
 
 // This operation may bridge exactly one untouched pair. Resolve each terminal
 // from its physical component, independently of selection and worker ordering.
-inline std::optional<VIA_ROUTE_PADS> ThroughViaEnds( const BOARD& board, const PAD_GROUPS& groups, bool bridge )
+inline std::optional<VIA_ROUTE_PADS> ThroughViaEnds( const BOARD& board, const PAD_GROUPS& groups, bool bridge,
+                                                    const std::string& selected = {} )
 {
     if( !PCB_ROUTE_DETAIL::ThroughViaStack( board ) || !PCB_ROUTE_DETAIL::TrackRuleAreas( board )
         || board.GetPads().size() + board.Tracks().size() > 64 ) return {};
     std::optional<VIA_ROUTE_PADS> ends;
     for( const auto& [name, parts] : groups )
     {
+        if( !selected.empty() && name != selected ) continue;
         if( parts.size() == 1 ) continue;
         if( ends || parts.size() != 2 || parts[0].size() != 1 || parts[1].size() != 1 ) return {};
         for( const auto* trace : board.Tracks() )
@@ -1121,7 +1125,8 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
     CheckRules( frame, true );
     const bool back = request == PCB_AUTO_ROUTE_BACK;
     const bool bridge = request == PCB_AUTO_ROUTE_BRIDGE;
-    const bool newVia = request == PCB_AUTO_ROUTE_VIA || bridge;
+    const bool selectedVia = request == PCB_AUTO_ROUTE_SELECTED_VIA;
+    const bool newVia = request == PCB_AUTO_ROUTE_VIA || bridge || selectedVia;
     const bool outer = IsOuterRouteRequest( request );
     if( outer )
         Require( board.GetEnabledLayers().test( B_Cu ) && board.IsLayerVisible( F_Cu ) && board.IsLayerVisible( B_Cu ),
@@ -1148,6 +1153,8 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
                      && copper->GetNetCode() > 0 && copper->GetNet() && !copper->GetNetname().empty()
                      && board.FindNet( copper->GetNetCode() ) == copper->GetNet(),
                      "Select a pad or a straight track belonging to one named net." );
+            if( selectedVia )
+                Require( copper->Type() == PCB_PAD_T, "Select a pad on the net to connect with one new via." );
             if( back )
             {
                 Require( copper->Type() == PCB_PAD_T, "Select a back surface pad or plated through-hole pad on B.Cu." );
@@ -1270,6 +1277,7 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
         Require( !back || !capture.needsFrontPad,
                  "Each disconnected group needs a pad on B.Cu. Review layer changes in KiCad." );
     }
+    bool selectedSplit = false;
     if( wholeRouteRefusal.empty() && !backRequired.empty() )
     {
         bool stacked = false;
@@ -1299,6 +1307,7 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
                 } );
         if( split != backRequired.end() )
         {
+            selectedSplit = selectedNet && *split == capture.reference;
             wholeRouteRefusal = RouteScopeNetName( *split ) + ( stacked
                     ? " has stacked pads. Review the layer change manually in KiCad."
                     : " needs a layer change. Use an existing plated pin or one ordinary via reached by a single pad-to-via track." );
@@ -1329,8 +1338,33 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
                           && ThroughViaVisible( frame, board );
     if( capture.offerBridge )
         capture.fourLayerVia = board.GetCopperLayerCount() == 4;
+    // Scope a new drill only to a deliberately selected end pad. Do not
+    // re-offer it during staged insertion, Redo or post-commit readback.
+    if( selectedNet && ( selectedVia || ( !outer && !back && !capture.offerVia ) ) )
+    {
+        const auto selected = groups.find( capture.reference );
+        if( selected != groups.end() && selected->second.size() > 1 )
+        {
+            const auto ends = ThroughViaEnds( board, groups, false, capture.reference );
+            if( ends && std::any_of( selected->second.begin(), selected->second.end(),
+                        [&]( const auto& group ){ return group.size() == 1 && ids.contains( group.front() ); } ) )
+            {
+                const bool visible = ThroughViaVisible( frame, board );
+                capture.offerSelectedVia = viaSize && visible;
+                capture.fourLayerVia = board.GetCopperLayerCount() == 4;
+                const std::string help = !visible
+                        ? "Show all copper layers, tracks and vias in normal contrast to review the selected drill."
+                        : !viaSize ? "Check the Default via size and drill in Board Setup."
+                                   : "You can connect the selected pads with one new through via.";
+                if( selectedSplit || wholeRouteRefusal.empty() ) wholeRouteRefusal = help;
+                else wholeRouteRefusal += "\n" + help;
+            }
+            Require( !selectedVia || capture.offerSelectedVia,
+                     "Select one of two unconnected opposite surface pads on a net with no existing copper." );
+        }
+    }
     // A committed board (including Redo) must remain readable without offering more holes.
-    if( newVia && std::any_of( groups.begin(), groups.end(), []( const auto& entry ){ return entry.second.size() > 1; } ) )
+    if( newVia && !selectedVia && std::any_of( groups.begin(), groups.end(), []( const auto& entry ){ return entry.second.size() > 1; } ) )
         Require( bridge ? capture.offerBridge : capture.offerVia,
                  bridge ? "A bridge needs one open connection between two unrouted front surface pads."
                         : "A new via needs one open connection between two unrouted surface pads on opposite faces." );
@@ -1680,7 +1714,7 @@ inline bool MatchesCombinedConnectivity( BOARD& before, BOARD& after, const nloh
         || context.contains( "via_drill_iu" ) != route.via.has_value()
         || context.contains( "via_count" ) != route.returnVia.has_value()
         || ( route.returnVia && ( !context.at( "via_count" ).is_number_integer() || context.at( "via_count" ) != 2 ) )
-        || ( route.outerFaces && context.at( "scope" ) != "all_missing" )
+        || ( route.outerFaces && context.at( "scope" ) != ( route.selectedVia ? "selected_net" : "all_missing" ) )
         || ( !route.outerFaces && route.segments.front().layer == "B.Cu" && context.at( "scope" ) != "selected_net" )
         || context.at( "preserve_existing" ) != true || context.at( "selection" ).dump() != route.selection
         || !before.BuildConnectivity() || !after.BuildConnectivity()
@@ -1695,7 +1729,18 @@ inline bool MatchesCombinedConnectivity( BOARD& before, BOARD& after, const nloh
         return false;
     if( route.via )
     {
-        const auto ends = ThroughViaEnds( before, old.pads, route.returnVia.has_value() );
+        if( route.selectedVia )
+        {
+            if( nets.size() != 1 || nets.front().empty() || !old.pads.contains( nets.front() )
+                || !context.at( "selection" ).is_array() || context.at( "selection" ).size() != 1 ) return false;
+            const auto& target = old.pads.at( nets.front() );
+            const auto selectedPad = context.at( "selection" ).at( 0 ).get<std::string>();
+            if( std::none_of( target.begin(), target.end(), [&]( const auto& part ){
+                    return part.size() == 1 && part.front() == selectedPad;
+                } ) ) return false;
+        }
+        const auto ends = ThroughViaEnds( before, old.pads, route.returnVia.has_value(),
+                                          route.selectedVia ? nets.front() : std::string{} );
         if( !ends || !( route.returnVia ? route.BridgeLegs( ends->net, ends->front, ends->other )
                                         : route.JoinsVia( ends->net, ends->front, ends->other ) )
             || !NewViaContacts( after, route ) || !live || PhysicalPartition( *live, 64, true ) != old )

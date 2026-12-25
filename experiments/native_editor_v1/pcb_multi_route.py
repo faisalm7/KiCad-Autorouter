@@ -46,7 +46,8 @@ def _context(files, name, captured, saved, request):
         raise REFUSE('Inspect the open board before requesting Auto-route.')
     ctx = request['context']
     bridge = request['request'] == native_action.AUTO_ROUTE_BRIDGE
-    via = bridge or request['request'] == native_action.AUTO_ROUTE_VIA
+    selected_via = request['request'] == native_action.AUTO_ROUTE_SELECTED_VIA
+    via = bridge or selected_via or request['request'] == native_action.AUTO_ROUTE_VIA
     required = CONTEXT_KEYS | {'via_diameter_iu','via_drill_iu'} if via else CONTEXT_KEYS
     if bridge:
         required = required | {'via_count'}
@@ -57,7 +58,8 @@ def _context(files, name, captured, saved, request):
     scope = ctx['scope']
     back = request['request'] == native_action.AUTO_ROUTE_BACK
     outer = via or request['request'] == native_action.AUTO_ROUTE_OUTER
-    command = (back and scope == 'selected_net' or outer and scope == 'all_missing'
+    command = ((back or selected_via) and scope == 'selected_net'
+               or outer and not selected_via and scope == 'all_missing'
                or scope in COMMANDS and request['request'] == COMMANDS[scope])
     if not command or ctx['layer'] != ('outer' if outer else 'B.Cu' if back else 'F.Cu'):
         raise REFUSE('The requested command and visible routing scope differ. Choose the scope again.')
@@ -486,7 +488,9 @@ def _geometry(board, project, ctx, *, outline=None, outer=False):
     from . import footprint_placement as place
     side = ctx['layer']
     back = side == 'B.Cu'
-    if outer and (ctx['scope'] != 'all_missing' or ctx['nets']):
+    if (outer and (ctx['scope'] != 'all_missing' or ctx['nets'])
+            and not (ctx['scope']=='selected_net' and ctx.get('allow_vias') is True and 'via_count' not in ctx
+                     and len(ctx['nets'])==len(ctx['selection'])==1)):
         raise REFUSE('Choose the whole board to plan tracks on both faces.')
     selected_back = back and not outer
     if selected_back and (ctx['scope'] != 'selected_net' or len(ctx['nets']) != 1 or len(ctx['selection']) != 1):
@@ -574,7 +578,7 @@ def _geometry(board, project, ctx, *, outline=None, outer=False):
     chosen = {net for net in (ctx['nets'] or groups) if len(groups[net]) > 1}
     drill = outer and ctx['allow_vias']
     if drill:
-        _via_pair(groups, objects, bridge=ctx.get('via_count') == 2)
+        _drill_target(groups, objects, ctx)
     elif outer:
         exits = _via_ends(groups, objects)
         faces = _routing_faces(groups, objects)
@@ -1474,6 +1478,26 @@ def _via_pair(groups, objects, *, bridge=False):
     return name, (ends['F.Cu'], ends['B.Cu'])
 
 
+def _drill_target(groups, objects, ctx):
+    if ctx['scope'] == 'selected_net':
+        net, = ctx['nets']
+        if 'via_count' in ctx or ctx['allow_vias'] is not True:
+            raise REFUSE('Choose one through via on a selected pad.')
+        _, ends = _via_pair({net:groups[net]}, objects)
+        if len(ctx['selection']) != 1 or ctx['selection'][0] not in ends:
+            raise REFUSE('Select one of the two opposite surface pads before reviewing a new via.')
+        return net, ends
+    return _via_pair(groups, objects, bridge=ctx.get('via_count') == 2)
+
+
+def _check_drill_scope(source, after, endpoints):
+    """Every unrelated native airwire must survive intact, including its reported contacts."""
+    retained = [row for row in source['unconnected_items']
+                if not any(item['uuid'] in endpoints for item in row['items'])]
+    if len(retained)+1 != source['opens'] or after['unconnected_items'] != retained:
+        raise REFUSE('Another open connection changed. Check the selected net again in KiCad.')
+
+
 def _via_rules(board, project, ctx):
     layers = _verified_stack(board, {'20260206'})
     bridge = type(ctx.get('via_count')) is int and ctx['via_count'] == 2
@@ -1564,7 +1588,7 @@ def _solve_via(board, project, ctx, front, outline, current):
     budget.check()
     objects, ids, original, _, _, width, gap = front
     bridge = ctx.get('via_count') == 2
-    net, (start, end) = _via_pair(original, objects, bridge=bridge)
+    net, (start, end) = _drill_target(original, objects, ctx)
     back_outline = _routing_outline(board, project['board']['design_settings']['rules'], 'B.Cu')
     back = _geometry(board, project, dict(ctx,layer='B.Cu'), outline=back_outline, outer=True)
     if back[:3] != front[:3] or back[4:] != front[4:]:
@@ -1880,7 +1904,9 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     outline = _routing_outline(board, project['board']['design_settings']['rules'], first['layer'])
     geometry = _geometry(board, project, first, outline=outline, outer=outer)
     objects, ids, original, *_ = geometry
-    exits = _via_ends(original, objects) if outer else {}
+    selected_via = drill and ctx['scope'] == 'selected_net'
+    # Only the explicit existing-via operation can resolve its dangling warnings.
+    exits = _via_ends(original, objects) if outer and not drill else {}
     if any(uid not in ids for uid in ctx['selection']):
         raise REFUSE('A selected item is missing from the captured board. Select it again.')
     via_taps = _unchanged_vias(saved_board, board) if not outer else set()
@@ -1985,12 +2011,18 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     for role in validation.report_roles(native):
         source, after = (role[stage]['normalized'] for stage in ('source', 'candidate'))
         remaining_pairs = _verify_reports(source, after, project, original, proposal['groups'], objects, proposal['objects'], exits=exits)
+        if selected_via:
+            net, endpoints = _drill_target(original, objects, ctx)
+            if (proposal['joins'] != [(net,*endpoints)] or proposal['groups'] != (original | {net:[sorted(endpoints)]})
+                    or proposal['stats']['via']['net'] != net or any(s['net'] != net for s in proposal['segments'])):
+                raise REFUSE('The proposed copper does not match the selected pair.')
+            _check_drill_scope(source, after, endpoints)
         if role is native:
             proposal['remaining_connections'] = remaining_pairs
     source, after = (native[stage]['normalized'] for stage in ('source', 'candidate'))
     joins, segments, groups = (proposal[key] for key in ('joins', 'segments', 'groups'))
     start, remaining = source['opens'], after['opens']
-    if (outer and remaining) or start - remaining != len(joins) or fresh() is False:
+    if (outer and not selected_via and remaining) or start - remaining != len(joins) or fresh() is False:
         raise REFUSE('The routing result changed or could not be verified. Inspect the board again.')
     counts, sheet = sch.describe_erc(erc)
     tracks = sum(o.kind == 'track' for o in objects.values())

@@ -41,6 +41,9 @@ static void CheckSelectedRouteText()
     auto newHole = CombinedRouteText( drilled, PCB_AUTO_ROUTE_VIA );
     assert( newHole.heading.Contains( wxS( "drilled" ) ) && newHole.apply.Contains( wxS( "via" ) )
             && newHole.applied.Contains( wxS( "Undo once" ) ) );
+    auto focusedHole = CombinedRouteText( route, PCB_AUTO_ROUTE_SELECTED_VIA );
+    assert( focusedHole.heading.Contains( wxS( "/SIG" ) ) && focusedHole.apply.Contains( wxS( "via" ) )
+            && focusedHole.applied.Contains( wxS( "3 connections remain" ) ) );
     const auto outerText = CombinedRouteText( outerRoute, PCB_AUTO_ROUTE_OUTER );
     assert( outerText.heading.Contains( wxS( "cyan back" ) ) && outerText.applied.Contains( wxS( "Undo once" ) ) );
     using UI = CONVERSATION_VIEW;
@@ -129,6 +132,25 @@ static void CheckBridgeReview()
             && refused( single, one, plan, plan ) );
     const JSON singleHole{ { "via", first } };
     assert( !refused( single, one, singleHole, singleHole ) && refused( capture, context, action, singleHole ) );
+    auto scoped = single;
+    scoped.revision.request = PCB_AUTO_ROUTE_SELECTED_VIA;
+    scoped.reference = "/SIG";
+    assert( !HasRoutingChoice( PCB_AUTO_ROUTE_SELECTED_VIA, &scoped ) );
+    scoped.offerSelectedVia = true;
+    scoped.offerVia = false;
+    auto target = one;
+    target["scope"] = "selected_net";
+    target["nets"] = JSON::array( { "/SIG" } );
+    target["selection"] = JSON::array( { "a" } );
+    target["pad_groups"]["/SIG"] = { { "a" }, { "b" } };
+    assert( !refused( scoped, target, singleHole, singleHole ) );
+    assert( refused( scoped, target, action, plan ) && refused( single, target, singleHole, singleHole ) );
+    assert( refused( scoped, one, singleHole, singleHole ) && !SameRoutingScope( scoped, single ) );
+    target["selection"] = JSON::array( { "x" } );
+    assert( refused( scoped, target, singleHole, singleHole ) );
+    target["selection"] = JSON::array( { "b" } );
+    scoped.reference = "/OTHER";
+    assert( refused( scoped, target, singleHole, singleHole ) );
     for( auto field : { "via", "return_via" } )
     {
         auto altered = action;

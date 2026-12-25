@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## One layer change with other nets still open · compiled, desktop pending
+
+Select one of two unrouted surface pads on opposite faces of the same net. Show all copper layers, tracks and vias. In **Auto-route** choose the named net and one through via. Review both faces, the drill and the other open connections before **Apply tracks and via**. The drill choice does not carry over. Default dimensions only, two or four copper layers, no pours or inner keepouts. A two-via bridge still requires the last gap.
+
+The [four-layer control](../evidence/native-selected-via-001.json) kept an existing via warning and refused manufacturing output after connecting the selected pair. A separate routing request used the existing via to close the remaining gap. No physical board or unsaved editor changes are implied by this test.
+
 ## Follow up on electrical warnings · compiled launcher
 
 In **Map sheet signals** on a closed hierarchy, enter “Check ERC” or use **Check ERC** after a part question. Enter “Check ERC U52” and choose **Look up again** to see [six named findings in the example](../evidence/native-hierarchy-erc-001.json). The top line always counts the full report. A symbol can be affected indirectly even when its name never appears.

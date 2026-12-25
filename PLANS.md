@@ -17,7 +17,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 7. Verify [Check parts](evidence/native-parts-consistency-001.json) in the installed chooser. Follow C106.1 to GND and return to the search without changing the project.
 8. Check [saved supply declarations](evidence/native-supply-pages-001.json) in the installed chooser with U31 and U31 pin 2. Preserve all unknowns and hold changed sheets.
 9. Verify [Check ERC](evidence/native-hierarchy-erc-001.json) after the U31 lookup and ask about U52. Keep saved results distinct from live editor state.
-10. Investigate an explicit pad choice for one new through via while other pairs remain open. Retain all other airwires and copper. Require the exact selected endpoints, native source and candidate checks, visible limits and full rollback. No implied permission for drilling.
+10. Verify [selected through via](evidence/native-selected-via-001.json) on a disposable copy of the four-layer source. Test hidden tracks, hidden layers, changed selection, rejection, staging failure, approval and Undo/Redo, partial working copy and final output. Separate requests for the new drill and existing via.
+11. Extend placement on an already routed four-layer design. Require a checked service connector, protected inner routes, matched drill lands, remaining gaps and fresh output readback.
 
 ### Retained editor acceptance checks
 

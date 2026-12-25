@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Selected-net drill.** [Worker evidence](evidence/native-selected-via-001.json) requires one selected endpoint, a distinct via choice, correct stack, intact unrelated airwires and unchanged findings. Verify live layer visibility, rejection, staged failure and Undo before installed claims.
+
 **Multi-sheet electrical review.** [BenchPod check](evidence/native-hierarchy-erc-001.json) requires exact sheet instances, all severities, visible disabled checks, grouped overview and named follow-up. Keep reported groups distinct from verified symbol locations. This cannot authorize a change.
 
 **Four-layer front pair.** [Native control](evidence/native-stack-bridge-001.json) placed both old sites on inner traces. The corrected search avoided both. Check all layers visible at review and application, with two new vias and all three prior vias preserved through native Undo/Redo.

@@ -1,0 +1,128 @@
+{
+  "case": "Controlled four-layer variation of owned Breakout, exposed. The earlier board-wide via command refused two open connections. New separate command.",
+  "controls": "Command substitution, wrong pad, stale selection, extra hole, drill settings, altered airwire and cancellation refusal. Native gate and pane assertions. Separate stock insertion serialized identically. Inherited dangling via remained until the second route used that via. Verified Gerber edges, track endpoints, via lands, drills and BOM.",
+  "development": "Corrected stale chooser hint and two-layer visibility gap on review. The first PCB compile needed an explicit C++ string conversion. The first follow-up control sent saved bytes where clipboard headers were required, refused before routing. Used the existing editor capture format and checked inverse roundtrip. Wrong unit module name and isolated Python test-path error corrected before native control execution. Failures retained.",
+  "final": {
+    "Breakout.kicad_pcb": "b3467a1bd42bc5091d75cc460ce177e0440dd46a2afa252b236f1ab67014cb49",
+    "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+    "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+  },
+  "frozen": "5b529315293edc0ff551cb37ccd5bf950e950650304beb7abff0b24cf301b9b9",
+  "limits": "Production worker with controlled capture, local software-test review, separate files. Not installed GUI, user time, fabrication or measured electrical performance. No model calls. No inner tracks added, no pours or change to the via rules.",
+  "partial": {
+    "Breakout.kicad_pcb": "4b67dddde36d84241fd92bc53928fcbaf27799555cad0994a31893a3725ea343",
+    "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+    "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+  },
+  "pending": "Installed explicit choice and application, hidden-layer and selection changes, cancellation, rollback, partial save, Undo/Redo.",
+  "plots": {
+    "back": 2,
+    "bom": 2,
+    "drills": 2,
+    "front": 7,
+    "sha": "4a240d4e971a2ad21161c6ed7a935bb6285ce1307f1d1a1a2da02db08886433e",
+    "summary": "11 Gerber layers \u00b7 2 drill hits \u00b7 2 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.",
+    "traces": {
+      "B.Cu": 2,
+      "F.Cu": 7,
+      "In1.Cu": 0,
+      "In2.Cu": 0
+    },
+    "via_lands": 8
+  },
+  "pre": {
+    "reason": "Drilling needs exactly one remaining connection on the board.",
+    "seconds": 0.017866416994365864
+  },
+  "proof": {
+    "/LINE": {
+      "mm": 17.498528137423857,
+      "pads": [
+        "R1.1",
+        "R2.1"
+      ],
+      "tracks": 6,
+      "via": 1
+    },
+    "/RETURN": {
+      "mm": 6.0,
+      "open": true,
+      "pads": [
+        "R1.2",
+        "R2.2"
+      ],
+      "tracks": 1,
+      "via": 1
+    }
+  },
+  "question": "Can one chosen through via connect two isolated opposite-face pads before a different gap is finished? Explicit selection, no drilling as fallback.",
+  "source": {
+    "Breakout.kicad_pcb": "d56e60944578938f5e24b2c1718d8108635bcf43ec3001c18bd48b2b39ffdcb7",
+    "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+    "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+  },
+  "tasks": {
+    "delivery": {
+      "members": 0,
+      "seconds": 2.5361861670025974,
+      "sha": "394baf1617e25c3d8bb143f4541c2650c8c72149f3a6dda2f5443f7c43f33eb2",
+      "summary": "1 open connection. Choose Show findings to inspect the endpoints before routing."
+    },
+    "outputs": {
+      "members": 19,
+      "seconds": 4.797155791995465,
+      "sha": "4a240d4e971a2ad21161c6ed7a935bb6285ce1307f1d1a1a2da02db08886433e",
+      "summary": "11 Gerber layers \u00b7 2 drill hits \u00b7 2 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+    },
+    "remaining": {
+      "proposal": {
+        "complete": true,
+        "nets": [
+          "/RETURN"
+        ],
+        "protected_routes": 9,
+        "remaining_opens": 0,
+        "schematic_erc": {
+          "error": 0,
+          "exclusion": 0,
+          "warning": 0
+        },
+        "scope_complete": true,
+        "source_opens": 1
+      },
+      "seconds": 10.230064499999571,
+      "sha": "7d1fe0d2da14e0f2991b4204293cad6640cf67eda2e84458a97e591dfba35fab",
+      "summary": "This preview would close every requested gap. The board would go from 1 open connection to 0. The route would add 2 track segments on /RETURN and preserve 7 existing tracks and 2 through vias. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nOrange \u00b7 front: /RETURN\nFinish at existing through vias \u00b7 /RETURN. No new holes. A shorter path reduced the proposed track length from 21.824 mm to 18.485 mm. Electrical performance needs separate review."
+    },
+    "routing": {
+      "added_via": {
+        "at": [
+          37175000,
+          25000000
+        ],
+        "diameter": 800000,
+        "drill": 400000,
+        "net": "/LINE",
+        "uuid": "8fe69f67-4f23-55a8-8753-9319c8a13105"
+      },
+      "proposal": {
+        "complete": false,
+        "nets": [
+          "/LINE"
+        ],
+        "protected_routes": 2,
+        "remaining_opens": 1,
+        "schematic_erc": {
+          "error": 0,
+          "exclusion": 0,
+          "warning": 0
+        },
+        "scope_complete": true,
+        "source_opens": 2
+      },
+      "seconds": 6.398966875000042,
+      "sha": "b41bdc98a79ac644218174706eb57052e1f9f1166404f74f40e8151d73fdf6a9",
+      "summary": "This preview would close every requested gap. The board would go from 2 open connections to 1. The route would add 6 track segments on /LINE and preserve 1 existing track and 1 through via. 1 inherited PCB warning. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nOrange \u00b7 front: /LINE\nCyan \u00b7 back: /LINE\nOne new through via on /LINE at (37.175, 25) mm \u00b7 0.8 mm land \u00b7 0.4 mm drill. Drills and copper lands span all four layers. New tracks stay on the outer faces."
+    }
+  }
+}

@@ -206,6 +206,43 @@ class CombinedRouteTest(unittest.TestCase):
         with self.assertRaises(batch.REFUSE):
             batch._via_rules(self.board,self.project,self.ctx)
 
+    def test_selected_through_via_scopes_one_gap_without_touching_another(self):
+        self.four_layer_transition()
+        self.ctx['pad_groups']['B'] = [[uid(3)],[uid(4)]]
+        with self.assertRaisesRegex(batch.REFUSE,'exactly one remaining'):
+            self.transition()
+        cmd = batch.native_action.AUTO_ROUTE_SELECTED_VIA
+        self.assertEqual(batch.native_action.pcb_request_kind(cmd),batch.OPERATION)
+        def read(command, ctx):
+            return batch._context({}, 'Board.kicad_pcb', self.raw, self.raw,
+                                  dict(schema='copperpath.editor-request/1',request=command,context=ctx))
+        with self.assertRaises(batch.REFUSE):
+            read(cmd,self.ctx)
+        self.ctx.update(scope='selected_net',nets=['A'],selection=[uid(1)])
+        self.assertEqual(read(cmd,self.ctx),self.ctx)
+        for wrong in (batch.native_action.AUTO_ROUTE_VIA, batch.native_action.AUTO_ROUTE_BRIDGE,
+                      batch.native_action.AUTO_ROUTE_OUTER, *batch.COMMANDS.values()):
+            with self.assertRaises(batch.REFUSE):
+                read(wrong,self.ctx)
+        tracks, joins, groups, _, stats = self.transition()
+        self.assertEqual(groups['B'],[[uid(3)],[uid(4)]])
+        self.assertEqual({s['net'] for s in tracks}, {'A'})
+        self.assertEqual(stats['via']['net'],'A')
+        self.assertEqual(len(joins),1)
+        with self.assertRaises(batch.REFUSE):
+            self.transition(lambda:False)
+        for bad in (uid(3),uid(20)):
+            self.ctx['selection'] = [bad]
+            with self.assertRaises(batch.REFUSE):
+                self.transition()
+        def gap(i,j):
+            return dict(items=[dict(uuid=uid(i)),dict(uuid=uid(j))])
+        source = dict(opens=2,unconnected_items=[gap(1,2),gap(3,4)])
+        batch._check_drill_scope(source,dict(unconnected_items=[gap(3,4)]),[uid(1),uid(2)])
+        for rows in ([],[gap(3,5)],[gap(1,2)]):
+            with self.assertRaises(batch.REFUSE):
+                batch._check_drill_scope(source,dict(unconnected_items=rows),[uid(1),uid(2)])
+
     def four_layer_transition(self):
         self.single_transition()
         sexpr.one(self.board, 'layers')[2:2] = [['4', '"In1.Cu"', 'signal'], ['6', '"In2.Cu"', 'signal']]
