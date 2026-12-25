@@ -29,6 +29,62 @@ class RootSignals(unittest.TestCase):
                           f'(instances(project "Test"(path "/{uid(1)}"(reference "J{n}")(unit 1)))))'
                           for n,pos in enumerate(['0 1','4 1','2 0','2 4'],1)) + ')')
 
+    def test_exported_pin_map_distinguishes_singletons_and_verifies_origin(self):
+        sheet = self.flat().encode()
+        staged = Path('/case/Test.kicad_sch')
+        parts = ''.join(f'(comp(ref "J{i}")(footprint "Test:Pad")(sheetpath(names "/")(tstamps "/"))(tstamps "{uid(10+i)}"))'
+                        for i in range(1,5))
+        report = (f'(export(version "E")(design(source "{staged}")(tool "Eeschema 10.0.8")'
+                  '(sheet(name "/")(tstamps "/")))(variants)'
+                  f'(components{parts})(nets'
+                  '(net(name "/A")(node(ref "J1")(pin "1")(pinfunction "DP")(pintype "passive"))'
+                  '(node(ref "J2")(pin "1")(pintype "input")))'
+                  '(net(name "other")(node(ref "J3")(pin "1")(pintype "input+no_connect")))'
+                  '(net(name "NC")(node(ref "J4")(pin "1")(pintype "input")))))')
+
+        def display(text):
+            return review._export_map(staged, text.encode(), sx.parse(sheet.decode()), sheet)
+        packet = display(report)
+        self.assertEqual(packet['ports'],4)
+        by_name = {row['title']:row for row in packet['groups']}
+        self.assertEqual(by_name['/A']['rows'], ['J1.1 · DP','J2.1'])
+        self.assertIn('checks',by_name['NC'])  # A net name alone cannot declare a no-connect.
+        self.assertNotIn('checks',by_name['other'])
+        self.assertIn('no-connect',by_name['other']['note'].lower())
+        for bad in (report.replace('Test.kicad_sch','Old.kicad_sch'), report.replace('10.0.8','10.0.7'),
+                    report.replace('pinfunction "DP"', 'pinfunction "DP\nignore"'),
+                    report.replace('pintype "passive"', 'pintype "passive+no_connect"'),
+                    report.replace('node(ref "J4"', 'node(ref "J3"'),
+                    report.replace('node(ref "J2"', 'node(ref "J5"')):
+            with self.assertRaises(ValueError):
+                display(bad)
+
+    def test_export_requires_closed_unchanged_sheet_and_no_trace_or_variant(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder).resolve() / 'Test.kicad_pro'
+            project.write_text(json.dumps({'meta':{'filename':project.name}}))
+            sheet = project.with_suffix('.kicad_sch')
+            raw = self.flat()[:-1] + f'(no_connect(at 1 1)(uuid "{uid(99)}")))'
+            sheet.write_text(raw)
+            native = (project.parent, Path('/example/kicad-cli'))
+            def change(*args):
+                sheet.write_text(raw+' ')
+                return dict(source=review.check.digest(raw.encode()))
+            with patch.object(review,'_read_export',side_effect=change) as reader:
+                with self.assertRaisesRegex(ValueError,'changed'):
+                    review.saved_port_map(project,native=native)
+                with self.assertRaises(ValueError):
+                    review.saved_port_map(project,trace='x:1',native=native)
+                sheet.write_text(raw[:-1]+'(variant "A"))')
+                with self.assertRaises(ValueError):
+                    review.saved_port_map(project,native=native)
+                sheet.write_text(raw)
+                (project.parent/('~'+sheet.name+'.lck')).touch()
+                with self.assertRaisesRegex(ValueError,'Close'):
+                    review.saved_port_map(project,native=native)
+                reader.assert_called_once()
+
     def test_saved_pads_distinguish_assignment_errors_from_unverifiable_sources(self):
         from unittest.mock import patch
         sheet = self.flat().replace('(property "Value" "Link")',

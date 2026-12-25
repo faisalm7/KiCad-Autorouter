@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Read a large saved schematic · checked worker and compiled search
+
+Choose **Map sheet signals** with the project closed. Single sheets with no-connect marks or over 256 symbol instances use the local KiCad netlist exporter. Search for a pin, a signal or “One pin to review”. On the [six-port hub](../evidence/native-hub-signal-map-001.json), USB1 shows both pin pairs and their exported functions. A single-pin net may be intentional. Confirm it against the symbol and design requirements. This view cannot authorize an edit or establish PCB, assembly or ERC status.
+
 ## Bridge a front-layer obstruction · checked worker and compiled editor
 
 When one straight keepout boundary spans the board between isolated pad centres, [the explanation](../evidence/native-route-barrier-001.json) points to that boundary. A short obstruction or an exhausted search does not prove the board is divided.

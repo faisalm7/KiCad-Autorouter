@@ -161,7 +161,7 @@ def _root_buses(root, nodes, wires, identify, power):
         yield ends, members, path
 
 
-def root_ports(raw, project, *, paths=None, project_bytes=0, drawing=None):
+def root_ports(raw, project, *, paths=None, project_bytes=0, drawing=None, export_flat=None):
     """Trace explicit root wires and individual members of matching named buses."""
     from autorouter import schematic_hierarchy as hierarchy
     # Saved map only. Share the same two 512 KiB input allowances. Live
@@ -184,6 +184,10 @@ def root_ports(raw, project, *, paths=None, project_bytes=0, drawing=None):
     root_id = identify(root)
     sheets, wires = sx.children(root, 'sheet'), sx.children(root, 'wire')
     if not sheets:
+        # Choose a source before tracing. Never fall back from an inconsistent
+        # drawing to a more permissive interpretation of its contacts.
+        if export_flat and (sx.children(root, 'no_connect') or len(sx.children(root, 'symbol')) > 256):
+            return export_flat(root)
         return _flat_signals(root, raw, project, '/' + root_id, identify, drawing)
     if not 1 <= len(sheets) <= 64 or len(wires) > 2048:
         raise ValueError('Use a hierarchical root with at most 64 sheet blocks and 2048 wires.')
@@ -1069,7 +1073,78 @@ def check_drawn_load(result, request):
     return components.drawn_pullup(branch, request['limits'])
 
 
-def saved_port_map(project, trace=None):
+def _export_map(staged, report, root, raw):
+    """Read-only KiCad nets. No guess at wiring from ambiguous drawn contacts."""
+    from . import signal_links
+    closure = signal_links.hierarchy._instance_index({staged.name:root}, staged.name)
+    contacts = {}
+    index = signal_links._index(staged, report, closure, drawing=True, export_pins=contacts)
+    if not contacts or len(contacts) > 2048 or index['sheets'] != 1:
+        raise ValueError('Check the exported pins in KiCad.')
+    groups = []
+    singles = marked = 0
+    for label, pins in index['nets'].items():
+        rows = []
+        nc = False
+        for ref, pin in pins:
+            fn, role = contacts[ref, pin]
+            if (fn and (len(fn) > 100 or not fn.isprintable()) or
+                    not re.fullmatch(r'[a-z_]{1,32}(?:[+]no_connect)?', role)):
+                raise ValueError('Check exported pin fields in KiCad.')
+            flag = role.endswith('+no_connect')
+            nc |= flag
+            description = f'{ref}.{pin}'
+            if fn and fn != '~':
+                description += ' · ' + fn
+            if flag:
+                description += ' · no-connect'
+            if ref in index['unresolved']:
+                description += ' · verify symbol unit'
+            rows.append(description)
+        if len(pins) > 1 and nc:
+            raise ValueError('Check a no-connect pin with other terminals in KiCad.')
+        if len(pins) == 1:
+            marked += int(nc)
+            singles += int(not nc)
+            note = 'No-connect in KiCad' if nc else 'One pin to review'
+        else:
+            note = f'{len(pins)} exported pins'
+        group = dict(title=label, note=note, rows=rows, joined=False)
+        if len(pins) == 1 and not nc:
+            caution = 'No other pin listed. Check whether a connection is missing.'
+            group.update(checks=[caution], note=note+'\n'+caution)
+        groups.append(group)
+    # Rank single-pin questions first, without dropping the deliberate opens.
+    groups.sort(key=lambda g: ('checks' not in g, g['title'].casefold()))
+    return dict(sheets=1, ports=len(contacts), source=check.digest(raw), flat=True, groups=groups,
+                netlist=f'KiCad netlist · {len(contacts)} pins on {len(groups)} nets · '
+                        f'{singles} single-pin nets to review · {marked} marked no-connect.')
+
+
+def _read_export(project, source, root, job, cli, capture):
+    """Use the same isolated stock exporter as Copper snapshot, on closed flat sheets only."""
+    from . import signal_links
+    sheet = project.with_suffix('.kicad_sch')
+    signal_links.check_member(sheet.name, drawing=True)
+    tools = check.signed_tools(cli)
+
+    def current():
+        if capture() != source:
+            raise ValueError('The saved project changed. Open the map again.')
+
+    def read(staged, report):
+        return _export_map(staged, report, root, source[1])
+
+    checked = check._native(job/'netlist', {project.name:source[0]}, source[1], None, current,
+                            cli=cli, installed_profile=True, sheet_name=sheet.name,
+                            read_source_netlist=read, source_artifacts={}, signal_origin=sheet.parent)
+    if check.tool_identity(cli) != tools:
+        raise ValueError('The KiCad checker changed during export.')
+    current()
+    return checked['source']['observation']
+
+
+def saved_port_map(project, trace=None, *, native=None):
     """Child files need a specific path in a fresh map. No editor or edit authority."""
     import json
     import os
@@ -1089,7 +1164,12 @@ def saved_port_map(project, trace=None):
     if meta['filename'] != project.name:
         raise ValueError('Confirm the saved project name in KiCad.')
     paths, drawing = {}, {}
-    result = root_ports(source[1], project.stem, paths=paths, project_bytes=len(source[0]), drawing=drawing)
+    def export_flat(root):
+        job, cli = native
+        return _read_export(project, source, root, job, cli, capture)
+
+    result = root_ports(source[1], project.stem, paths=paths, project_bytes=len(source[0]), drawing=drawing,
+                        export_flat=export_flat if native and trace is None else None)
     board_evidence = None
     identity = check.digest(source[0]) + result['source']
     if drawing:

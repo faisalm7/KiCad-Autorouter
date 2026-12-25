@@ -404,7 +404,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
     NSAlert *wait = [NSAlert new];
     wait.messageText = load ? @"Rechecking the path and limits" : @"Tracing sheet signals";
     wait.informativeText = trace ? @"Following wires in the linked child sheets on this Mac. No changes will be made." :
-        @"Reading the saved root drawing locally. No changes will be made.";
+        @"Reading the saved drawing locally. Larger sheets and no-connect marks use KiCad netlist export. No changes will be made.";
     [wait addButtonWithTitle:@"Cancel"].keyEquivalent = @"\033";
     self.checkWindow = wait.window;
     self.checkResult = nil;
@@ -415,6 +415,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
             [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
         BOOL valid = [review isKindOfClass:NSDictionary.class] && [review[@"groups"] isKindOfClass:NSArray.class]
                      && (!review[@"pcb"] || [review[@"pcb"] isKindOfClass:NSString.class])
+                     && (!review[@"netlist"] || [review[@"netlist"] isKindOfClass:NSString.class])
                      && [review[@"groups"] count] && [review[@"ports"] isKindOfClass:NSNumber.class]
                      && [review[@"sheets"] isKindOfClass:NSNumber.class]
                      && [review[@"snapshot"] isKindOfClass:NSString.class] && [review[@"snapshot"] length] == 64;
@@ -478,7 +479,9 @@ static BOOL IsRegularDesignFile(NSURL *url)
         BOOL flat = [review[@"flat"] isEqual:@YES];
         NSAlert *map = [NSAlert new];
         map.messageText = [@"Sheet signals · " stringByAppendingString:project.lastPathComponent.stringByDeletingPathExtension];
-        map.informativeText = flat && review[@"pcb"] ? [review[@"pcb"] stringByAppendingString:
+        map.informativeText = flat && review[@"netlist"] ? [review[@"netlist"] stringByAppendingString:
+            @" Saved sheet only. PCB, ERC and unsaved edits unchecked. Reopen to refresh."] :
+            flat && review[@"pcb"] ? [review[@"pcb"] stringByAppendingString:
             @" Saved pin groups only. Copper, circuit operation and unsaved edits are unchecked. Reopen to refresh."] :
             flat ? [NSString stringWithFormat:
             @"%@ pins on the saved sheet. Search by part, pin or signal. Drawing only. Library assignments, operation and PCB wiring are unchecked. Reopen to refresh.",

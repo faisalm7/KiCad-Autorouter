@@ -8,6 +8,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
+Verify [the hub signal search](evidence/native-hub-signal-map-001.json) from the normal Mac chooser. Next investigate the four anonymous footprint identities that prevent an independent saved PCB link check. Preserve the full-project library refusal.
+
 Check the [specific keepout explanation](evidence/native-route-barrier-001.json) in the editor before opening the bridge menu. Next, follow USB1 in the saved hub schematic independently of footprint installation. Require agreement with a KiCad netlist before describing connectivity as checked.
 
 **Next checks.** Verify [Bridge front pads](evidence/native-front-bridge-001.json) after the preserved IMU session. Check front refusal, both hole positions, layer isolation, stale state, cancel, rollback and one Undo/Redo. While the desktop is unavailable, connect board findings to useful next actions without granting the assistant authority to drill.

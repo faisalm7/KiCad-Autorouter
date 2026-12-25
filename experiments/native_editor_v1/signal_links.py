@@ -326,7 +326,7 @@ def _schematic_part(comp, symbol, project, paths, instance, ref):
         return None
 
 
-def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contacts=None):
+def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contacts=None, export_pins=None):
     """Follow one-unit symbols by sheet instance and UUID, never by label alone."""
     trees, instances, paths, root_id, project = closure
     doc = sx.parse(raw.decode())
@@ -423,6 +423,9 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                 raise ValueError(UNAVAILABLE)
             seen.add((ref, pin))
             terminals.append([ref, pin])
+            if export_pins is not None:
+                export_pins[ref,pin] = (single(node, 'pinfunction') if sx.one(node,'pinfunction') else '',
+                                        single(node,'pintype'))
             if ref in observations:
                 try:
                     fn = single(node, 'pinfunction') if sx.one(node, 'pinfunction') else ''

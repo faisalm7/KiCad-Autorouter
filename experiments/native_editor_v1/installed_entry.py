@@ -1282,14 +1282,15 @@ def print_sheet_map(project, trace=None, *, estimate=False):
     job.mkdir(mode=0o700)
     with resources.review_lane(job, state/'engineering.lock', lambda: resources.measure(state)):
         try:
-            result = wire_review.saved_port_map(project, trace)
+            cli = CONTENTS/'Resources/Validation/KiCad.app/Contents/MacOS/kicad-cli'
+            result = wire_review.saved_port_map(project, trace, native=(job,cli))
         except (ValueError, OSError, LookupError, TypeError, RecursionError, AttributeError):
             if trace is not None:
                 raise ValueError('Could not follow this path. Reopen the saved map and check child names, labels '
                                  'and junctions in KiCad. Use up to six ports on closed, local sheets.') from None
             raise ValueError('Choose a closed project with matching project and sheet names, up to 1 MiB combined. '
                              'Check page links or, on one sheet, symbol references, wire ends and junctions. '
-                             'Use KiCad for flat sheets with buses or no-connect marks.') from None
+                             'For a large sheet or no-connect marks, check KiCad netlist export.') from None
         if estimate:
             readings = wire_review.check_drawn_load(result, request)
             group, = result['groups']

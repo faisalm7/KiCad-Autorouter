@@ -1,0 +1,44 @@
+{
+  "conditions": "366 symbol instances and 62 no-connect markers. Use the pinned stock single-sheet netlist in a detached sandbox. Project and sheet combined remain within 1 MiB. No change to edit admission.",
+  "controls": "Changed source, wrong tool, open lock, stale or repeated terminal, variant, invalid pin text and contradictory flags. Initial test fixtures reused a receipt name and omitted the lane lock, both stopped before native dispatch. A missing test footprint properly produced an unresolved unit notice. Corrected the fixtures.",
+  "initial": {
+    "elapsed": 0.07947812500060536,
+    "refused": "Check buses, ports or no-connect markers in KiCad.",
+    "source": true
+  },
+  "limits": "Worker entry with controlled startup and state, installed Python and actual signed KiCad. Not a live app or human trial. Exported schematic pins only. ERC, PCB links and assembly are separate. The eight singletons are questions, not proven faults. Earlier local footprint mismatch remains.",
+  "observed": {
+    "checked_pair": {
+      "/USB1+": [
+        "U2.19",
+        "U4.14"
+      ],
+      "/USB1-": [
+        "U2.18",
+        "U4.13"
+      ]
+    },
+    "exact_assignment_count": 730,
+    "export_report": "7dd67ea5001e6a9860603cf47a3aa2b59ae1ce3260fd1b9e33159bca5e1da8ed",
+    "export_seconds": 0.5977773339982377,
+    "missing_peer": [
+      "U4.36 \u00b7 RXD0_36",
+      "U4.37 \u00b7 TXD0_37",
+      "LED6.DOUT \u00b7 DO_DOUT",
+      "U4.39 \u00b7 IO1_39",
+      "U4.31 \u00b7 IO38_31",
+      "U4.32 \u00b7 IO39_32",
+      "U4.33 \u00b7 IO40_33",
+      "U4.35 \u00b7 IO42_35"
+    ],
+    "native_control": "b03e3b63dcf098da910d507c89fa9bbd5de2639149295aa6a0d3bc8be4255ccf",
+    "net_count": 185,
+    "no_connect": 62,
+    "peak_group_bytes_sampled": 231931904,
+    "summary": "KiCad netlist \u00b7 730 pins on 185 nets \u00b7 8 single-pin nets to review \u00b7 62 marked no-connect.",
+    "worker_seconds": 0.8606405409955187
+  },
+  "source": "Unexpected Maker 6 Port USB HUB R3, CERN-OHL-S-2.0, original hardware at ad38d1a1a99937b9bb671e9f4a2f4cab64c2f1db. Same development case as native-smart-hub-001.",
+  "task": "Find USB1 endpoints on the saved sheet and compare with the previous independent stock board walk. No model, library repair, edits or manufacturing claim.",
+  "test": "Separate isolated KiCad 10.0.8 export compared by full sets of numbered pins on every net and by no-connect membership. Only four USB1 contacts also compared to the earlier physical trace walk. Verified search in compiled Cocoa view at 480 by 320."
+}

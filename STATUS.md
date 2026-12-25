@@ -1,5 +1,7 @@
 # Current state
 
+[Six-port hub schematic](evidence/native-hub-signal-map-001.json) now searchable in the local worker. All 730 exported pins matched an independent stock run. The USB1 search rendered offscreen. The editor installation and the original library refusal remain unchanged.
+
 [Keepout advice](evidence/native-route-barrier-001.json) now names the separating edge at X=39 mm and /LINE on the original failed request. Worker check only, no extra holes requested.
 
 [Two-via bridge](evidence/native-front-bridge-001.json) closed an edge-to-edge front obstruction in the routing worker. Both existing holes and all four existing tracks survived. KiCad reconstructed the checked board exactly and the fabrication files matched. Both modules compiled. Normal deployment and live approval still await desktop access.
