@@ -602,12 +602,14 @@ def _package_answer(ref, parts):
     return title + '. See details for connections.', detail
 
 
+DECLARED_OUTPUTS = ('power_out', 'output')
+CONDITIONAL_PINS = ('open_collector', 'open_emitter', 'tri_state', 'bidirectional')
+DRIVER_TYPES = DECLARED_OUTPUTS + CONDITIONAL_PINS + ('power_in', 'input', 'passive', 'unspecified', 'free')
+
+
 def _driver_answer(title, net, parts):
     """Report physical pin declarations. Never infer a driven state, voltage or permission to tie outputs."""
-    direct = ('power_out', 'output')
-    shared = ('open_collector', 'open_emitter', 'tri_state', 'bidirectional')
-    kinds = direct + shared + ('power_in', 'input', 'passive', 'unspecified', 'free')
-    groups = {k: [] for k in kinds}
+    groups = {k: [] for k in DRIVER_TYPES}
     rows = []
     for ref, part in sorted(parts.items()):
         for pin, node in sorted(part['pads'].items()):
@@ -623,6 +625,15 @@ def _driver_answer(title, net, parts):
             suffix = ' · ' + function if function and len(function) <= 48 and function.isprintable() else ''
             rows.append(f'{label} · {kind.replace("_", " ")}{suffix}')
 
+    brief = _driver_summary(groups)
+    return (title + '\n' + brief + '\nSymbol declarations only. Actual drive and power are unverified.',
+            'Physical pins on the open sheet\n' + '\n'.join(rows))
+
+
+def _driver_summary(groups, *, partial=False):
+    """One reading of declared electrical types across live and saved views."""
+    direct, shared = DECLARED_OUTPUTS, CONDITIONAL_PINS
+
     def describe(keys):
         return ', '.join(f'{pin} ({k.replace("_", " ")})' for k in keys for pin in groups[k])
 
@@ -634,7 +645,10 @@ def _driver_answer(title, net, parts):
     if conditional:
         summary.append('Direction or state depends on the circuit · ' + conditional)
     if not summary:
-        summary.append('No explicit output pin in this physical pin list. Check the wiring and external sources.')
+        if partial:
+            summary.append('No explicit output among the pins traced here. Follow series parts, other labels and external connections in KiCad.')
+        else:
+            summary.append('No explicit output pin in this physical pin list. Check the wiring and external sources.')
     if groups['open_collector'] or groups['open_emitter']:
         summary.append('Check the external bias and allowed voltage range.')
     if sum(len(groups[k]) for k in direct + shared) > 1:
@@ -644,8 +658,7 @@ def _driver_answer(title, net, parts):
     brief = '\n'.join(summary)
     if len(brief.encode()) > 320:
         brief = 'Inspect the full list of output and configurable pins in KiCad.'
-    return (title + '\n' + brief + '\nSymbol declarations only. Actual drive and power are unverified.',
-            'Physical pins on the open sheet\n' + '\n'.join(rows))
+    return brief
 
 
 def _pin_answer(focus, parts, ambiguous, *, drivers=False):

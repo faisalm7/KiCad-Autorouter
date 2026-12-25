@@ -1,5 +1,7 @@
 # Current state
 
+[Saved signal roles](evidence/native-sheet-roles-001.json) now distinguishes port arrows from physical pin declarations and shows the output pages. Checked on four saved paths. No inference of actual state.
+
 [Saved child contacts](evidence/native-sheet-census-001.json) matched all 95 stock terminals on the other 25 drawn paths in the Jetson example. Before correction 13 contacts on ten paths were missing. Two pages still report skipped symbols. Analysis only.
 
 [First-layout lettering](evidence/native-first-legend-001.json) cleared three initial print warnings before routing, including the two left by the earlier adjustment. Unchanged package poses and copper. Eight gaps closed and output matched. Two PCB and four ERC checks disabled. Installed preview and Undo pending.

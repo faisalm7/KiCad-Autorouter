@@ -1,0 +1,32 @@
+{
+  "basis": [
+    "native-sheet-census-001",
+    "native-port-contacts-001"
+  ],
+  "limits": "A partial drawing path cannot prove electrical state, active driving, source voltage or output compatibility. Not an ERC or editing authorization.",
+  "method": "Four saved map queries via the native chooser worker, controlled startup in bundled Python. All child rows unchanged versus netlist-matched results. Rechecked root and child hashes. Worker seconds exclude UI and startup. No model request. Installed walkthrough pending.",
+  "root": 0.06513658299809322,
+  "scope": "ad57773cacf123907fb1cce10a4aaa5be30774f4ab718ff83e2c9b620a13e6fb",
+  "seen": {
+    "FAN_PWM": {
+      "note": "2 ports joined by drawn wires.\nTraced pins only. Sheet arrows describe ports. Actual drive is unverified.\nDeclared outputs \u00b7 J1.K62 on p. 2 (output)\nDirection or state depends on the circuit \u00b7 U51.5 on p. 13 (bidirectional)\nCheck output stages and enables before assuming these pins can share a line.",
+      "pages": 2,
+      "seconds": 0.18624333300249418
+    },
+    "USBC1_FLIP": {
+      "note": "2 ports joined by drawn wires.\nTraced pins only. Sheet arrows describe ports. Actual drive is unverified.\nDirection or state depends on the circuit \u00b7 U30.16 on p. 9 (bidirectional)",
+      "pages": 2,
+      "seconds": 0.1594215000004624
+    },
+    "VIN_PWR_ON": {
+      "note": "3 ports joined by drawn wires.\nTraced pins only. Sheet arrows describe ports. Actual drive is unverified.\nNo explicit output among the pins traced here. Follow series parts, other labels and external connections in KiCad.",
+      "pages": 3,
+      "seconds": 0.31898987499880604
+    },
+    "~{VDDIN_PWR_BAD}": {
+      "note": "3 ports joined by drawn wires. Multiple outputs marked. Can the drivers share this line? Check their pin types and datasheets.\nTraced pins only. Sheet arrows describe ports. Actual drive is unverified.\nDeclared outputs \u00b7 U11.14 on p. 23 (output), U75.14 on p. 23 (output)\nDirection or state depends on the circuit \u00b7 J1.L55 on p. 4 (bidirectional)\nCheck output stages and enables before assuming these pins can share a line.",
+      "pages": 3,
+      "seconds": 0.317164917003538
+    }
+  }
+}

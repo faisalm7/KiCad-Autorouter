@@ -132,7 +132,7 @@ def root_ports(raw, project, *, paths=None):
                 for label, page, title, role, pos in ordered]
         groups.append(dict(title=' / '.join(labels), note=note, rows=rows, joined=not uncertain and len(group) > 1))
         if paths is not None:
-            paths[id(groups[-1])] = [(*pages_by_number[page], label, role) for label, page, _, role, _ in ordered]
+            paths[id(groups[-1])] = [(page, *pages_by_number[page], label, role) for label, page, _, role, _ in ordered]
     if not groups:
         raise ValueError('No sheet pins to trace.')
     return dict(sheets=len(sheets), ports=len(nodes), source=check.digest(raw),
@@ -263,9 +263,7 @@ def _symbol_contacts(item, lib, points, project, path):
                 name = alternates[number]
                 alt, = [v for v in sx.children(pin, 'alternate')
                         if fields._atom(v[1], 'alternate') == name]
-                if (not name or len(alt) != 4 or alt[2] not in {
-                        'input', 'output', 'bidirectional', 'tri_state', 'passive', 'free',
-                        'unspecified', 'power_in', 'power_out', 'open_collector', 'open_emitter', 'no_connect'}):
+                if not name or len(alt) != 4 or alt[2] not in (*check.DRIVER_TYPES, 'no_connect'):
                     raise ValueError('Unknown pin alternate.')
                 kind = alt[2]
             else:
@@ -279,13 +277,14 @@ def _symbol_contacts(item, lib, points, project, path):
             if number in alternates:
                 suffix = ' · alternate ' + name
             caution = ' · sheet path matched, project name blank' if unnamed else ''
-            hits.append(f'{ref}.{number}{suffix} · {kind.replace("_"," ")} · {value}{caution}')
+            text = f'{ref}.{number}{suffix} · {kind.replace("_"," ")} · {value}{caution}'
+            hits.append((text, ref, number, kind))
     if found != numbers:
         raise ValueError('Check symbol body style.')
     return hits
 
 
-def _child_contacts(raw, project, path, label, role):
+def _child_contacts(raw, project, path, label, role, *, contacts=None):
     tree = sx.parse(raw.decode())
     if (tree[:1] != ['kicad_sch'] or fields._single(tree,'version') not in ('20250114','20250610','20260306')
             or sx.children(tree, 'variant')):
@@ -322,7 +321,10 @@ def _child_contacts(raw, project, path, label, role):
             held.append(ref if re.fullmatch(r'[A-Za-z#][A-Za-z0-9_#]{0,63}', ref) else '?')
     where = ', '.join(_location(p) for p in sorted(starts))
     rows = [f'  Child label at {where}']
-    rows.extend('  ' + hit for hit in sorted(hits))
+    for text, ref, number, kind in sorted(hits):
+        rows.append('  ' + text)
+        if contacts is not None:
+            contacts.append((ref, number, kind))
     if not hits:
         rows.append('  No direct pin confirmed. Check labels and branches in KiCad.')
     if held:
@@ -332,6 +334,21 @@ def _child_contacts(raw, project, path, label, role):
     return rows
 
 
+def _path_roles(contacts):
+    """Saved wire witnesses do not constitute a complete netlist or ERC."""
+    if not contacts:
+        return 'No direct pin to assess. Check the selected path in the complete netlist.'
+    groups = {key: [] for key in check.DRIVER_TYPES}
+    seen = set()
+    for page, ref, number, kind in contacts:
+        if (ref, number) in seen or kind not in groups:
+            return 'Check repeated pins, alternate functions or unknown roles in the complete netlist.'
+        seen.add((ref, number))
+        groups[kind].append(f'{ref}.{number} on p. {page}')
+    return ('Traced pins only. Sheet arrows describe ports. Actual drive is unverified.\n'
+            + check._driver_summary(groups, partial=True))
+
+
 def _detail(project, result, paths, index):
     from .signal_links import check_member, LIMIT
     import os
@@ -339,7 +356,7 @@ def _detail(project, result, paths, index):
     records = paths[id(group)]
     if not group['joined'] or len(records)>6:
         raise ValueError('Select one verified path of up to six ports.')
-    children, rows = {}, []
+    children, rows, contacts = {}, [], []
     root = project.with_suffix('.kicad_sch')
     names = {root.name.casefold()}
 
@@ -348,7 +365,7 @@ def _detail(project, result, paths, index):
             raise ValueError('Close the child sheets first.')
         return provenance.read_bytes(p, check.OUTPUT_LIMIT)
 
-    for row, (page, path, name, role) in zip(group['rows'], records, strict=True):
+    for row, (number, page, path, name, role) in zip(group['rows'], records, strict=True):
         props = fields._properties(page)
         if any(k != 'Sheetfile' and ''.join(k.lower().split()) == 'sheetfile' for k in props):
             raise ValueError('Ambiguous sheet file.')
@@ -363,10 +380,13 @@ def _detail(project, result, paths, index):
             if sum(map(len, children.values())) > LIMIT:
                 raise ValueError('Selected sheets exceed the local limit.')
         rows.append(row)
-        rows.extend(_child_contacts(children[target], project.stem, path, name, role))
+        hits = []
+        rows.extend(_child_contacts(children[target], project.stem, path, name, role, contacts=hits))
+        contacts.extend((number, *hit) for hit in hits)
     if any(capture(p) != data for p,data in children.items()):
         raise ValueError('A child drawing changed.')
-    result.update(groups=[dict(group, rows=rows)], children={str(p.relative_to(project.parent)): check.digest(data)
+    detail = dict(group, rows=rows, note=group['note'] + '\n' + _path_roles(contacts))
+    result.update(groups=[detail], children={str(p.relative_to(project.parent)): check.digest(data)
                                                             for p,data in children.items()})
 
 

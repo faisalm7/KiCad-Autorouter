@@ -103,6 +103,7 @@ class RootSignals(unittest.TestCase):
             self.assertEqual(set(result['children']), {'Part2.kicad_sch','Part3.kicad_sch'})
             self.assertIn('  R2.1 · passive · 1k', result['groups'][0]['rows'])
             self.assertIn('  R3.1 · passive · 1k', result['groups'][0]['rows'])
+            self.assertIn('No explicit output among', result['groups'][0]['note'])
             original = review.provenance.read_bytes
             count = []
             def read(p,n):
@@ -122,6 +123,21 @@ class RootSignals(unittest.TestCase):
                     review.saved_port_map(pro, fresh)
                 with self.assertRaises(ValueError):
                     review.saved_port_map(pro, token())
+
+    def test_saved_roles_distinguish_physical_types_from_sheet_directions(self):
+        answer = review._path_roles
+        direct = (9, 'U7', '4', 'output')
+        other = (2, 'J2', 'A5', 'bidirectional')
+        report = answer([direct, other])
+        self.assertIn('U7.4 on p. 9 (output)', report)
+        self.assertIn('J2.A5 on p. 2 (bidirectional)', report)
+        self.assertIn('Check output stages', report)
+        self.assertIn('unverified', report)
+        for inputs in [[], [direct, direct], [direct, (1,'R2','1','unknown')],
+                       [direct, (2,'J1','5','no_connect')]]:
+            self.assertNotIn('Declared outputs', answer(inputs))
+        self.assertNotIn('Declared outputs', answer([other]))
+        self.assertIn('No explicit output among', answer([(3,'R1','1','passive')]))
 
     def test_other_project_is_distinct_from_the_active_hierarchy(self):
         def contacts(data):
