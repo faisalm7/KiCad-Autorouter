@@ -694,6 +694,9 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         else:
             advice = 'KiCad found no active electrical issues under the current checks.'
     from . import wire_review
+    conflict = wire_review.label_conflict(root, erc)
+    if conflict:
+        advice += '\n' + conflict
     wire = wire_review.explain(sheet, captured, raw_erc, erc)
     def explain(notes, extra=()):
         return '\n\n'.join(filter(None, (peers, *extra, wire, inventory, comparison, *notes, finding['details'],

@@ -1,0 +1,23 @@
+{
+  "control": "Read-only reanalysis of the preserved ladder reports. A duplicate BASE label is remote from the contact. Two local labels share one point. All detailed ERC reports unchanged. No CAD write or hosted request.",
+  "samples": [
+    {
+      "active_conflict": true,
+      "erc": "606aabd435ea1006cc292c6f54ec6086a5b1647ca7a493ec953b34cb65c99632",
+      "seconds": 0.09996629099987331,
+      "snapshot": "e80f4ad427d49cdd82fc7686f7ffb4f7315518d96a7556e87b365d47b9c74a5e"
+    },
+    {
+      "active_conflict": false,
+      "erc": "d94dc10076f826e7f46ebc5c235a411ddd307bc85e69b5cd9982885ff47a5631",
+      "seconds": 0.029070374999719206,
+      "snapshot": "226801189a1247b7637fefb45cab03931547feea1d1dee0da6ca85c2214e56ae"
+    },
+    {
+      "active_conflict": false,
+      "erc": "cf04cc50b1c6e3c5cd91fc29dd69089913d9ee443a67ce9dcf7fcf93fee9c160",
+      "seconds": 0.006107875000452623,
+      "snapshot": "106b55b0ee2bd93e7c5b94766661edbed76f671992f5222159426ee34d0fc849"
+    }
+  ]
+}

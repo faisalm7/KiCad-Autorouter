@@ -42,6 +42,37 @@ class WireReview(unittest.TestCase):
         raw = sx.dump(self.tree).encode()
         return review.propose(self.name, raw, json.dumps(self.report).encode(), uid(1), review.check.digest(raw))
 
+    def test_reported_label_copy_can_be_far_from_the_actual_join(self):
+        tree = deepcopy(self.tree)
+        tree.extend(sx.parse(row) for row in (
+            f'(label "CLK" (at 72 81 0) (uuid "{uid(6)}"))',
+            f'(label "CLK" (at 27 30 0) (uuid "{uid(7)}"))',
+            f'(label "SYNC" (at 27 20 0) (uuid "{uid(8)}"))'))
+        issue = dict(type='multiple_net_names',severity='warning',items=[
+            dict(uuid=uid(6),pos=dict(x=72,y=81)),dict(uuid=uid(8),pos=dict(x=27,y=20))])
+        erc = dict(sheets=[dict(violations=[issue])])
+        def answer():
+            return review.label_conflict(tree,erc)
+        self.assertIn('CLK at (27, 30) mm joins SYNC at (27, 20) mm through 2 connected wires',answer())
+        issue['excluded'] = True
+        self.assertEqual(answer(),'')
+        issue['excluded'] = False
+        issue['items'][0]['pos']['x'] += 1
+        self.assertEqual(answer(),'')
+        issue['items'][0]['pos']['x'] -= 1
+        tree.append(sx.parse(f'(label "SYNC" (at 72 81 0) (uuid "{uid(9)}"))'))
+        self.assertEqual(answer(),'')
+        tree.pop()
+        # Endpoint on an interior is outside the explicit endpoint-chain proof.
+        sx.one(tree[-1],'at')[1:] = ['30','23.81','0']
+        issue['items'][1]['pos'] = dict(x=30,y=23.81)
+        self.assertEqual(answer(),'')
+        sx.one(tree[-1],'at')[1:] = ['27','30','90']
+        issue['items'][1]['pos'] = dict(x=27,y=30)
+        self.assertIn('share a label anchor at (27, 30) mm',answer())
+        tree.append(deepcopy(tree[-1]))
+        self.assertEqual(answer(),'')
+
     def test_inspection_only_power_flag_does_not_expand_trim_authority(self):
         sx.one(self.tree, 'lib_symbols').append(sx.parse('''(symbol "power:PWR_FLAG" (power global)
             (property "Reference" "#FLG") (property "Value" "PWR_FLAG") (property "Footprint" "")

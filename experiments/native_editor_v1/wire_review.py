@@ -1,7 +1,9 @@
-"""Propose one disconnected wire tail for detached validation. No live mutation."""
+"""Localize conflicting labels and check disconnected wire tails. No live mutation."""
 from __future__ import annotations
 
+from collections import defaultdict, deque
 from dataclasses import dataclass
+import re
 from pathlib import Path
 
 from autorouter import provenance, sexpr as sx
@@ -27,6 +29,84 @@ def _position(item):
     at = sx.one(item, 'at')
     require(at and len(at) in (3, 4), 'A sheet position is missing.')
     return tuple(indicator._dimension(v) for v in at[1:3])
+
+
+def _mm(value):
+    whole, fraction = divmod(abs(value), indicator.UNIT)
+    return ('-' if value < 0 else '') + f'{whole}.{fraction:04d}'.rstrip('0').rstrip('.')
+
+
+def _location(point):
+    return f'({_mm(point[0])}, {_mm(point[1])}) mm'
+
+
+def label_conflict(tree, erc):
+    """Find a drawn witness for an active conflict, even when ERC names another label instance."""
+    issues = [r for r in erc['sheets'][0]['violations']
+              if r['type'] == 'multiple_net_names' and r['severity'] in ('error', 'warning')
+              and not r.get('excluded')]
+    if not issues:
+        return ''
+    try:
+        items, _, _ = indicator.members(tree, inspect_junctions=True, electrical_read=True)
+        positions = defaultdict(set)
+        wires = defaultdict(set)
+        for item in items.values():
+            if item[0] == 'label':
+                positions[fields._atom(item[1], 'label')].add(_position(item))
+            if item[0] == 'wire':
+                a, b = indicator.wire_points(item)
+                if a != b:
+                    wires[a].add(b)
+                    wires[b].add(a)
+        if len(wires) > 2048:
+            return ''
+        for issue in issues[:4]:
+            if len(issue['items']) != 2:
+                continue
+            names = []
+            for found in issue['items']:
+                label = items[found['uuid']]
+                if (label[0] != 'label' or _position(label) != tuple(
+                        indicator._dimension(str(found['pos'][axis])) for axis in ('x','y'))):
+                    break
+                name = fields._atom(label[1], 'label')
+                if not re.fullmatch(r'[A-Za-z0-9_+./-]{1,48}', name):
+                    break
+                names.append(name)
+            if len(set(names)) != 2:
+                continue
+            a, b = names
+            # Enumerate connected label pairs, never connect crossing interiors
+            # or bridge distant copies just because they share one name.
+            matches = []
+            if len(positions[a]) > 16 or len(positions[b]) > 16:
+                continue
+            for start in sorted(positions[a]):
+                todo = deque([(start, 0)])
+                seen = {start}
+                while todo:
+                    at, steps = todo.popleft()
+                    if at in positions[b]:
+                        matches.append((start, at, steps))
+                    if steps < 6:
+                        for other in wires.get(at, ()):
+                            if other not in seen:
+                                todo.append((other, steps + 1))
+                                seen.add(other)
+            if len(matches) != 1:
+                continue
+            left, right, count = matches[0]
+            if not count:
+                location = f'{a} and {b} share a label anchor at {_location(left)}.'
+            else:
+                link = 'one wire' if count == 1 else f'{count} connected wires'
+                location = f'{a} at {_location(left)} joins {b} at {_location(right)} through {link}.'
+            return (location + ' If these are separate signals, separate the wiring and label anchors. '
+                    'If the connection is intentional, check all uses before choosing one name. Run Check sheet again.')
+    except (ValueError, TypeError, IndexError, KeyError, AttributeError, RecursionError):
+        pass  # The original KiCad descriptions and locations remain authoritative.
+    return ''
 
 
 def _pins(items, libraries):
@@ -158,15 +238,8 @@ def explain(sheet, raw, report, erc):
     except (ValueError, TypeError, IndexError, KeyError, AttributeError, RecursionError):
         return ''
 
-    def mm(value):
-        whole, fraction = divmod(abs(value), indicator.UNIT)
-        return ('-' if value < 0 else '') + f'{whole}.{fraction:04d}'.rstrip('0').rstrip('.')
-
-    def location(point):
-        return f'({mm(point[0])}, {mm(point[1])}) mm'
-
     length = sum(abs(a-b) for a, b in zip(trim.dangling, trim.junction))
-    return (f'Wire at {trim.pin} · the loose end at {location(trim.dangling)} extends '
-            f'{mm(length)} mm past the junction at {location(trim.junction)}. '
+    return (f'Wire at {trim.pin} · the loose end at {_location(trim.dangling)} extends '
+            f'{_mm(length)} mm past the junction at {_location(trim.junction)}. '
             f'Keep the end at {trim.pin}. Check whether the tail was intended for another connection '
             'before shortening it. No edit has been applied or verified here.')

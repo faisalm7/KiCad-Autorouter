@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Find conflicting names · worker tested
+
+Check sheet can locate the pair of local labels behind a naming conflict. It looks for a shared anchor or a short chain of exact wire endpoints. It never guesses a connection at a crossing or decides which name should survive. [Replayed example](../evidence/native-label-conflict-001.json).
+
 ## What sets this pin voltage? · worker tested
 
 Ask “What connects to J3 pin 1?” on a flat sheet. Details can show the effect of each input on an unloaded pin and the nominal resistance seen there. The calculation uses up to twelve verified resistors and one to five fixed voltage boundaries. It treats capacitors as open and does not determine whether anything actually supplies those voltages. Verify drive, loading and ratings. Active findings or mismatched PCB information hold the estimate. [Three-bit ladder, failure and revision](../evidence/native-resistive-port-001.json).

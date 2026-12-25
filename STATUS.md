@@ -1,5 +1,7 @@
 # Current state
 
+**Conflicting names.** [Replay of three pinned schematic readings](evidence/native-label-conflict-001.json) identified the shared BASE and OUT anchor, even though KiCad reported a different BASE label. Both corrected readings show no such hint. No new CAD execution, edits or inference.
+
 **Pin questions and loading.** [An owned ladder](evidence/native-resistive-port-001.json) first exposed a BASE/OUT conflict. The worker withheld the estimate. Moving the connector and its wires in a separate source cleared the warning. The unloaded estimate went from 10 kΩ to 9.09 kΩ for an unsaved R3 change. Two controlled local turns with real KiCad took 2.22 and 1.91 seconds. Four disabled ERC checks. No model or desktop interaction.
 
 **Two-terminal routes.** [Controlled comparison](evidence/native-pair-paths-001.json) on the same last stage retained four back tracks, reduced new front copper from 28.714 to 27.402 mm and eliminated a bend. The extra proof increased worker time from 5.64 to 11.31 seconds. This does not establish better electrical performance.
