@@ -218,6 +218,115 @@ def parallel_insight(focus, parts, physical, libraries, values):
     return '\n'.join(parallel_notes(branches))
 
 
+# Only the external feedback modes shared by the two TI tables. Their
+# VSET modes are different circuits, not alternative divider resistances.
+_BUCK_PARTS = {
+    'TPS62902RPJR': ('TPS62902', 'tables 5-1 and 7-1, equation 10'),
+    'TPS62903QRYTRQ1': ('TPS62903-Q1', 'tables 6-1 and 8-1, equation 11'),
+}
+_MODE_OHMS = (7150, 8870, 11000, 13700, 16900, 21000)
+
+
+def feedback_notes(parts, pins, nets):
+    """Read the saved schematic alone. A calculated setting is not a voltage measurement."""
+    answers = {}
+    for ref, (symbol, value) in parts.items():
+        device = re.sub(r'_C[0-9]{4,10}$', '', symbol)
+        if device not in _BUCK_PARTS or value not in (device, symbol):
+            continue
+        try:
+            feedback = pins[ref]['9'][0]
+            if len(nets[feedback]) > 4:
+                continue
+            rows = _buck_setting(ref, device, parts, pins, nets)
+            if rows:
+                answers[feedback] = rows
+        except (KeyError, ValueError, IndexError, TypeError, ArithmeticError):
+            continue  # A partial or unrecognised network never displaces the KiCad pin census.
+    return answers
+
+
+def _buck_setting(ref, device, parts, pins, nets):
+    ic = pins[ref]
+    roles = ('PG', 'SW', 'VOS', 'GND', 'EN', 'VIN', 'MODE/S-CONF', 'SS/TR', 'FB/VSET')
+    if len(ic) != len(roles):
+        return
+    for number, role in enumerate(roles, 1):
+        pin = str(number)
+        if ic[pin][1] not in (role, role + '_' + pin):
+            return
+    sw, output, ground, supply, mode, fb = [ic[n][0] for n in '234679']
+    if len({sw, output, ground, supply, mode, fb}) != 6 or any(
+            'no_connect' in ic[n][2] for n in '234679'):
+        return
+
+    def branch(other, number, start):
+        if set(pins[other]) != {'1', '2'} or pins[other][number][0] != start:
+            raise ValueError
+        opposite = pins[other]['1' if number == '2' else '2'][0]
+        if start == opposite or any('no_connect' in row[2] for row in pins[other].values()):
+            raise ValueError
+        return opposite
+
+    cautions = []
+    def resistor(other, number, start):
+        dest = branch(other, number, start)
+        part, value = parts[other]
+        if not re.fullmatch(r'R|R_Small|(?:RC|RT|AC)[0-9]{4}[A-Z0-9-]+', part):
+            raise ValueError
+        ohms = _ohms(value)
+        if (not re.fullmatch(r'R[0-9]+', other) or not ohms or not re.search('[RkKMΩ]', value)
+                or not 1 <= ohms <= 10000000):
+            raise ValueError
+        kinds = {row[2] for row in pins[other].values()}
+        if not kinds <= {'passive', 'unspecified', 'input'}:
+            raise ValueError
+        if 'input' in kinds:
+            cautions.append(f'{other} has an input pin type. Verify that it really is a resistor.')
+        return dest, (other, value, ohms)
+
+    if len(nets[mode]) != 2 or len(nets[sw]) != 2:
+        return
+    (coil, end), = (p for p in nets[sw] if p[0] != ref)
+    if coil not in parts or not re.fullmatch('L[0-9]+', coil) or branch(coil, end, sw) != output:
+        return
+    if (parts[coil][0] not in ('L', 'L_Small') and
+            not re.fullmatch(r'(?:XGL|YSMC)[0-9]{4}[A-Z0-9-]+', parts[coil][0])):
+        return
+    (strap, end), = (p for p in nets[mode] if p[0] != ref)
+    dest, (_, setting, resistance) = resistor(strap, end, mode)
+    if dest != ground:
+        return
+    title, source = _BUCK_PARTS[device]
+    if resistance not in _MODE_OHMS:
+        return [f'{ref} · check the {strap} mode setting in the TI {title} datasheet before using a divider formula.']
+    div = {}
+    for element, end in nets[fb]:
+        if element == ref:
+            continue
+        if (parts[element][0] == 'TestPoint' and set(pins[element]) == {'1'}
+                and pins[element]['1'][2] == 'passive'):
+            cautions.append(f'Assumes {element} is unloaded.')
+            continue
+        dest, leg = resistor(element, end, fb)
+        if dest in div or dest not in (output, ground):
+            return
+        div[dest] = leg
+    a, top, high = div[output]
+    b, bottom, low = div[ground]
+    target = Fraction(3, 5) * (1 + high / low)
+    return [
+        f'Saved schematic only · {ref} ({title}) · conditional setpoint {float(target):.4f} V at {output}.',
+        f'{ref}.7 through {strap} ({setting}) to {ground} indicates external feedback. '
+        f'{coil} connects the switch to the sense net at {ref}.3.',
+        f'{ref}.9 divider · {a} ({top}) to sense, {b} ({bottom}) to return. '
+        f'Typical 0.6 V × (1 + {a}/{b}). Divider draw ≈ {float(600000 / low):.2f} µA.',
+        *cautions,
+        *(['Outside the 0.6–5.5 V external adjustment range. Check both legs.'] if target > Fraction(11, 2) else []),
+        f'TI {title} {source}. Uses exported pins only. Assume fitted parts as marked. Verify part identities, mode tolerance, '
+        'loading, input headroom and stability. No PCB voltage or output guarantee.']
+
+
 def _unity_lowpass(r1, r2, feedback_pf, shunt_pf):
     """Ideal Sallen-Key follower. TI SLOA024B §4. H(s)=1/(1+b*s+a*s²)."""
     a = r1 * r2 * feedback_pf * shunt_pf / 10**24

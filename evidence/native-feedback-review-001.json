@@ -1,0 +1,53 @@
+{
+  "controlled": [
+    "launcher process boundary",
+    "startup signature",
+    "state root",
+    "python and app locations",
+    "selected object"
+  ],
+  "independent_10_0_8_xml": "850afceda7cefb480cb192b2ffc7dd0e59fe3a7955908e42dabea30bd47a2482",
+  "limits": [
+    "Mode straps nominal 7.15 k\u03a9. Actual tolerances, fitted parts, loading, stability, enable, input and ground integrity unverified.",
+    "U6 assumes unloaded TP2. Both R40 pins declared input. Symbol project names blank. No PCB identity pass.",
+    "First worker could not inventory six unreferenced padless footprints. Corrected worker counts these separately. No GUI or edit."
+  ],
+  "method": "Compare saved sheet UUID, value, library, instance and export. Independent XML pin checks and reconstructed divider drop from nominal current.",
+  "model_requests": 0,
+  "original_unchanged": true,
+  "pins": {
+    "Battery-Holder.kicad_sch": "434f095724ba741e3b15a1a1fedce93b8262ffdd1144a61ef4c0966791279f04",
+    "One-Air-Max.kicad_pcb": "a577ba5e2b337c9b827f3c30256161a1893da8303d278fb7db10dba4f02ea810",
+    "One-Air-Max.kicad_pro": "d64469625e0a2d874a7073dd13145a37ab1d33218cc2150fb55fe6f424911fa5",
+    "One-Air-Max.kicad_sch": "dd5b65cdbfa1735d21bd6b6e00b61b386bb89b8f1c9a282f753ed63c20387f87",
+    "Solar-Module.kicad_sch": "ba1e342f29ba5b6150f6d71bdeefaea6e2c1874482ccc5ddec3293dfa314ca9d"
+  },
+  "results": {
+    "U2": {
+      "answer_s": 0.584,
+      "answer_sha256": "289deec3be18cbef2a741940cf543529d796b71666705bffd262b6a8bc34c681",
+      "conditional_unloaded": null,
+      "device": "TPS62902RPJR",
+      "divider_ua": 24.1,
+      "feedback": "Net-(U2-FB/VSET)",
+      "lower_kohm": "24.9",
+      "nominal_v": 3.3229,
+      "sense": "+3V3",
+      "upper_kohm": "113"
+    },
+    "U6": {
+      "answer_s": 0.592,
+      "answer_sha256": "31c6366e011cf7e0b0987587dce9c4b3a7486aff448a191fcde385eafd9c94bd",
+      "conditional_unloaded": "TP2",
+      "device": "TPS62903QRYTRQ1_C20345985",
+      "divider_ua": 22.22,
+      "feedback": "/Solar_module/FB/VSET",
+      "lower_kohm": "27",
+      "nominal_v": 5.0444,
+      "sense": "+5VBAT",
+      "upper_kohm": "200"
+    }
+  },
+  "scope": "Previously studied AirGradient OpenAir Max. Read-only. Not product voltage validation or new coverage.",
+  "through_worker_seconds": 2.4017069170004106
+}

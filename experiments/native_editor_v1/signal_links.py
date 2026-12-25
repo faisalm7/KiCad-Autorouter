@@ -25,7 +25,7 @@ def check_member(name):
 
 def _capture(sheet, raw):
     """No directory traversal, variable expansion, library lookup or link following."""
-    if len(raw) > check.SHEET_LIMIT or '/' in str(check_member(sheet.name)):
+    if len(raw) > check.OUTPUT_LIMIT or '/' in str(check_member(sheet.name)):
         raise ValueError(UNAVAILABLE)
     sheets, trees = {sheet.name: raw}, {}
     names = {sheet.name.casefold()}
@@ -56,6 +56,33 @@ def _capture(sheet, raw):
     return sheets, hierarchy._instance_index(trees, sheet.name)
 
 
+def _schematic_part(comp, symbol, project, paths, instance, ref):
+    """Nominal calculations can use a unique sheet-local source, never establish PCB ownership."""
+    try:
+        entry, = sx.children(sx.one(symbol, 'instances'), 'project')
+        owner = sx.unquote(entry[1])
+        if owner not in ('', project):
+            return None
+        rows = hierarchy._instance_paths(symbol, owner, ('reference', 'unit'))
+        if (set(rows) != paths or rows[instance] != {'reference':ref, 'unit':'1'}
+                or single(symbol, 'unit') != '1' or single(symbol, 'on_board') != 'yes'
+                or single(symbol, 'dnp') != 'no' or single(symbol, 'in_bom') != 'yes'):
+            return None
+        library = sx.one(comp, 'libsource')
+        part = single(library, 'part')
+        value = single(comp, 'value')
+        if single(symbol, 'lib_id') != single(library, 'lib') + ':' + part:
+            return None
+        for name, expected in [('Reference',ref), ('Value',value)]:
+            prop, = [row for row in sx.children(symbol, 'property')
+                     if sx.unquote(row[1]).casefold() == name.casefold()]
+            if sx.unquote(prop[2]) != expected:
+                return None
+        return part, value
+    except (ValueError, KeyError, TypeError, IndexError):
+        return None
+
+
 def _index(staged, raw, closure):
     """Follow one-unit symbols by sheet instance and UUID, never by label alone."""
     trees, instances, paths, root_id, project = closure
@@ -82,7 +109,7 @@ def _index(staged, raw, closure):
             definitions[key] = symbol
 
     components, folded, owners, unresolved = {}, set(), set(), []
-    project_issues = {}
+    project_issues, observations, terminals_by_part = {}, {}, defaultdict(dict)
     for comp in sx.children(sx.one(doc, 'components'), 'comp'):
         ref = hierarchy._ref(single(comp, 'ref'))
         if ref.casefold() in folded:
@@ -97,6 +124,9 @@ def _index(staged, raw, closure):
         ids = single(link, 'tstamps')
         name, filename = by_id[ids]
         symbol = definitions[filename, stamp]
+        observed = _schematic_part(comp, symbol, project, paths[filename], '/' + root_id + ids[:-1], ref)
+        if observed and single(link, 'names') == name:
+            observations[ref] = observed
         try:
             bindings = hierarchy._instance_paths(symbol, project, ('reference', 'unit'))
         except ValueError:
@@ -131,10 +161,18 @@ def _index(staged, raw, closure):
                 raise ValueError(UNAVAILABLE)
             seen.add((ref, pin))
             terminals.append([ref, pin])
+            if ref in observations:
+                try:
+                    fn = single(node, 'pinfunction') if sx.one(node, 'pinfunction') else ''
+                    terminals_by_part[ref][pin] = (label, fn, single(node, 'pintype'))
+                except ValueError:
+                    observations.pop(ref)
         if not terminals:
             raise ValueError(UNAVAILABLE)
         nets[label] = sorted(terminals)
+    from .component_review import feedback_notes
     return dict(nets=nets, components=components, sheets=len(instances), unresolved=unresolved,
+                feedback=feedback_notes(observations, terminals_by_part, nets),
                 project_issues=project_issues)
 
 
@@ -149,7 +187,7 @@ def freeze(session, board, files, cli, child_pins):
 
     def current():
         for name, raw in inputs.items():
-            if (provenance.read_bytes(board.parent/name, check.SHEET_LIMIT) != raw
+            if (provenance.read_bytes(board.parent/name, check.OUTPUT_LIMIT if name == sheet.name else check.SHEET_LIMIT) != raw
                     or os.path.lexists((board.parent/name).with_name('~' + Path(name).name + '.lck'))):
                 raise ValueError('A saved sheet changed. Reopen the snapshot.')
         if validation.tool_identity(cli) != tools:
@@ -235,6 +273,22 @@ def _members(tree, net, components):
     return result
 
 
+def feedback_review(index, tree, baseline, net):
+    """Attach only a saved-sheet estimate for an unchanged, unambiguous pad set."""
+    from . import pcb_route_worker as route
+    rows = index.get('feedback', {}).get(net)
+    if not rows:
+        return []
+    try:
+        links = route._net_sheet_links(tree, net)
+        if (links and set(links) == set(map(tuple, index['nets'][net]))
+                and links == route._net_sheet_links(baseline, net)):
+            return rows
+    except (ValueError, TypeError, KeyError, IndexError):
+        pass
+    return []
+
+
 def compare(index, tree, baseline, net):
     """Report only exact membership. An identical terminal set does not confer net-name equality."""
     def labels(keys):
@@ -286,9 +340,15 @@ def _pad_inventory(tree):
     from . import pcb_route_worker as route
     if not tree or tree[0] != 'kicad_pcb':
         raise ValueError(UNAVAILABLE)
-    result, seen = {}, set()
+    result, seen, padless = {}, set(), set()
     for fp in sx.children(tree, 'footprint'):
         reference = route._footprint_reference(fp)
+        if not reference and not sx.children(fp, 'pad'):
+            key = hierarchy.flat._uuid(single(fp, 'uuid'))
+            if key in padless or not uuid.UUID(key).int:
+                raise ValueError(UNAVAILABLE)
+            padless.add(key)
+            continue
         if (not reference or len(reference) > 64 or not reference.isprintable()
                 or reference.casefold() in seen):
             raise ValueError(UNAVAILABLE)
@@ -296,7 +356,9 @@ def _pad_inventory(tree):
         pads = frozenset(sx.unquote(p[1]) for p in sx.children(fp, 'pad'))
         attrs = sx.one(fp, 'attr', [])
         result[reference] = (single(fp, 'uuid'), pads, 'board_only' in attrs)
-    return result
+    if padless.intersection(owner for owner, _, _ in result.values()):
+        raise ValueError(UNAVAILABLE)
+    return result, padless
 
 
 def project_pins(index, tree, baseline):
@@ -306,8 +368,8 @@ def project_pins(index, tree, baseline):
     include parts deliberately excluded from the board). No ownership or parity pass.
     """
     try:
-        actual = _pad_inventory(tree)
-        if actual != _pad_inventory(baseline):
+        actual, padless = _pad_inventory(tree)
+        if (actual, padless) != _pad_inventory(baseline):
             return 'Pad numbers or footprints changed. Reopen a saved snapshot to compare pins.', []
     except (ValueError, IndexError, KeyError, TypeError, AttributeError):
         return 'Project pin list unavailable. Check duplicate or missing references in KiCad.', []
@@ -337,6 +399,9 @@ def project_pins(index, tree, baseline):
             counts.append(f'{len(refs)} {label}' if len(refs) != 1 else '1 ' + label.replace('references', 'reference'))
             details.append(label[0].upper() + label[1:] + ' · ' + ', '.join(refs[:8])
                            + (f' (+{len(refs)-8} more)' if len(refs) > 8 else ''))
+    if padless:
+        counts.append(f'{len(padless)} unreferenced footprints without pads')
+        details.append('These have no terminals to compare. Check their graphics and ownership in KiCad.')
     if not counts:
         return '', []
     details.append('Whole snapshot · compared reference text and pad numbers only. Check symbol and footprint '

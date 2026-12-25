@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Explain an external feedback setting · worker checked
+
+In **Inspect copper snapshot**, select a feedback pad and use **Net details**. For two recognized TI regulators the [saved schematic estimate](../evidence/native-feedback-review-001.json) shows the switch path, mode resistor, divider and conditional setpoint. Check the source links and loading. This uses only PCB-exported pins. It cannot establish the live rail voltage or verify a build.
+
 ## Measure curved tracks · worker checked
 
 Select the source pad and choose **Net details**. For a large library project choose **Inspect copper snapshot** first. Track totals include the actual arc sweep. An arc joins only at its endpoints. Where two track ends stop inside a rectangular surface pad, the reader can show the separate sections and excluded distance. Vertical barrel length, fills and delay are outside this measurement. [CM5 carrier and independent plot checks](../evidence/native-carrier-curves-001.json).

@@ -903,7 +903,10 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         attention, pin_notes = signal_links.project_pins(index, tree, baseline)
                         if attention:
                             highlights.append(attention)
-                        return selected_rows + pin_notes
+                        setting = signal_links.feedback_review(index, tree, baseline, decision['parameters']['net'])
+                        if setting:
+                            highlights.append(setting[0])
+                        return selected_rows + setting + pin_notes
                 else:
                     compare_snapshot = None
                 highlights = []

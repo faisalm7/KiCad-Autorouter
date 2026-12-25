@@ -28,6 +28,44 @@ class SignalLinks(unittest.TestCase):
     def read(self, board, saved=None):
         return '\n'.join(links.compare(self.index, sx.parse(board), sx.parse(saved or board), 'BUS'))
 
+    def test_estimate_only_with_same_net_and_selected_pad_identities(self):
+        self.index['feedback'] = {'BUS':['saved only']}
+        tree = sx.parse(self.board)
+        def read(raw):
+            return links.feedback_review(self.index, sx.parse(raw), tree, 'BUS')
+        self.assertEqual(read(self.board), ['saved only'])
+        for a,b in [('BUS','OTHER'),(uid(201),uid(229)), (uid(101),uid(121)), ('U1','U4')]:
+            self.assertEqual(read(self.board.replace(a,b,1)),[])
+        self.index['nets']['BUS'].append(['TP1','1'])
+        self.assertEqual(read(self.board),[])
+
+    def test_unique_saved_source_required_for_read_only_estimate(self):
+        path = '/' + uid(1)
+        symbol = ('(symbol (lib_id "Device:R")(unit 1)(on_board yes)(dnp no)(in_bom yes)'
+                  '(property "Reference" "R77")(property "Value" "100k")'
+                  f'(instances (project "" (path "{path}" (reference "R77")(unit 1)))))')
+        comp = sx.parse('(comp (value "100k")(libsource (lib "Device")(part "R")))')
+        def read(raw):
+            return links._schematic_part(comp, sx.parse(raw), 'Demo', {path}, path, 'R77')
+        self.assertEqual(read(symbol), ('R','100k'))
+        for a,b in [('dnp no','dnp yes'), ('on_board yes','on_board no'), ('in_bom yes','in_bom no'),
+                    ('100k','10k'), ('Device:R','Device:L'), ('unit 1','unit 2'), ('R77','R1'),
+                    ('project ""','project "Unrelated"'), ('instances','instances (project "Demo")')]:
+            self.assertIsNone(read(symbol.replace(a,b)))
+
+    def test_padless_unreferenced_graphics_are_counted_without_masking_pin_discrepancies(self):
+        self.index['nets']['BUS'].append(['U1','7'])
+        extra = f'(footprint "Custom" (uuid "{uid(900)}") (property "Reference" "") %s)'
+        def board(text):
+            return sx.parse(self.board[:-1] + text + ')')
+        a = board(extra % '')
+        result, rows = links.project_pins(self.index, a, a)
+        self.assertIn('unreferenced',result)
+        self.assertIn('7 (BUS)',str(rows))
+        self.assertIn('changed',links.project_pins(self.index, a, sx.parse(self.board))[0])
+        for raw in [(extra % '')*2, extra % '(pad "1")']:
+            self.assertIn('unavailable',links.project_pins(self.index,board(raw),board(raw))[0])
+
     def test_whole_project_checks_unselectable_pins_without_approving_or_repairing(self):
         def check(raw=None):
             return links.project_pins(self.index, sx.parse(raw or self.board), sx.parse(self.board))
@@ -101,6 +139,10 @@ class SignalLinks(unittest.TestCase):
             child.write_text(f'(kicad_sch (version 20250114)(uuid "{uid(3)}"))')
             raw = (template % '').encode()
             self.assertEqual(len(links._capture(root, raw)[1][1]), 2)
+            larger = raw.ljust(links.check.SHEET_LIMIT + 1)
+            self.assertEqual(len(links._capture(root, larger)[1][1]), 2)
+            with self.assertRaises(ValueError):
+                links._capture(root, raw.ljust(links.check.OUTPUT_LIMIT + 1))
             with self.assertRaises(ValueError):
                 links._capture(root, (template % '(property "Sheet file" "C.kicad_sch")').encode())
             child.rename(folder/'C.kicad_sch')

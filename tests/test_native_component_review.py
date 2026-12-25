@@ -162,3 +162,31 @@ class ComponentReview(unittest.TestCase):
         sx.one(board['C12'],'path')[1] = '"/C12"'
         sx.one(sx.children(board['U72'],'pad')[0],'net')[1] = '"other"'
         self.assertNotIn(' mm',report())
+
+    def test_feedback_follows_pins_and_parts_instead_of_rail_names(self):
+        parts = {'U17':('TPS62902RPJR',)*2, 'R7':('R','120k'), 'R8':('R','30k'),
+                 'R9':('R','7k15'), 'L7':('L','1uH')}
+        pins = {'U17':{str(i):(label,role,'unspecified') for i,(label,role) in enumerate(zip(
+                'abcdefghi', ('PG','SW','VOS','GND','EN','VIN','MODE/S-CONF','SS/TR','FB/VSET')), 1)}}
+        for ref, labels in [('R7','ic'), ('R8','di'), ('R9','gd'), ('L7','bc')]:
+            pins[ref] = {str(i):(label,'','passive') for i,label in enumerate(labels,1)}
+        def review_network(changes=None, terminals=None):
+            netmap = {}
+            source = dict(pins, **(terminals or {}))
+            for ref, node in source.items():
+                for pad, (net, _, _) in node.items():
+                    netmap.setdefault(net,[]).append((ref,pad))
+            return str(review.feedback_notes(dict(parts, **(changes or {})), source, netmap))
+        self.assertIn('3.0000 V at c',review_network())
+        self.assertIn('20.00 µA',review_network())
+        self.assertIn('mode setting',review_network({'R9':('R','26k1')}))
+        for changed in [{'U17':('TPS62902RPJR','different')}, {'R8':('R','30000')},
+                        {'L7':('D','1uH')}, {'R7':('C','120k')}, {'R9':('R','26k1')}]:
+            self.assertNotIn('setpoint',review_network(changed))
+        for ref, pin, replacement in [('U17','9',('i','VOS','input')), ('U17','6',('c','VIN','input')),
+                                      ('L7','2',('d','','passive')), ('R9','2',('c','','passive')),
+                                      ('L7','1',('b','','passive+no_connect')), ('R7','2',('d','','passive'))]:
+            self.assertNotIn('setpoint',review_network(terminals={ref:{**pins[ref],pin:replacement}}))
+        extra = {'TP10':{'1':('i','','passive')}}
+        self.assertNotIn('setpoint',review_network(terminals=extra))
+        self.assertIn('TP10 is unloaded',review_network({'TP10':('TestPoint','TP')},extra))

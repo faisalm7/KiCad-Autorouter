@@ -827,7 +827,9 @@ def _native(work, files, before, after, current, *, cli=CLI, installed_profile=F
             expected = (set(contents) - nested) | ({'sch'} if nested else set())
             if ((not library_sources and set(os.listdir(directory)) != expected)
                     or (nested and {'sch/' + k for k in os.listdir(directory/'sch')} != nested)
-                    or any(provenance.read_bytes(directory / name, SHEET_LIMIT) != raw for name, raw in contents.items())):
+                    or any(provenance.read_bytes(directory / name, OUTPUT_LIMIT if signal_origin is not None
+                                                 and name == sheet_name else SHEET_LIMIT) != raw
+                           for name, raw in contents.items())):
                 raise ValueError('A detached schematic, project, rule input or directory entry changed.')
 
     prefix = ['/usr/bin/sandbox-exec', '-D', 'WORK=' + str(work), '-D', 'SOURCE=' + str(work / 'source'),
