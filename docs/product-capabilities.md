@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## First layout with fixed connectors · compiled and worker tested
+
+Place up to sixteen new footprints on a blank board with at most eight movable. Set the connector anchors, then choose **Move unassigned parts in region** to fill the remaining choices. Review every angle and distance before preview. On larger boards with three or more movable parts, a limited search ranks a sample by estimated wiring span. Missing a layout does not prove that none fits.
+
+The [owned ladder exercise](../evidence/native-ladder-layout-001.json) passed clearance, routing and plot readback. Inspect R4 and R6 markings before considering assembly. The example has no measured analog performance. The shortcut still needs an installed walkthrough.
+
 ## Find conflicting names · worker tested
 
 Check sheet can locate the pair of local labels behind a naming conflict. It looks for a shared anchor or a short chain of exact wire endpoints. It never guesses a connection at a crossing or decides which name should survive. [Replayed example](../evidence/native-label-conflict-001.json).

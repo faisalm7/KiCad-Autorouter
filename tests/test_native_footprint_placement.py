@@ -217,6 +217,42 @@ class FootprintPlacementTests(unittest.TestCase):
 
 
 class GroupSearchTests(unittest.TestCase):
+    def test_first_board_counts_movers_separately_and_returns_complete_legal_choices(self):
+        from itertools import combinations
+        from unittest.mock import patch
+        fixed = {f'J{i}': anchor('1', 3, 3 + 3*i) for i in range(13)}
+        moving = {r:[0] for r in ('C1','C2','C3')}
+        parts = {r:fp(r) for r in (*fixed, *moving)}
+        request = dict(outline_nm=mm(0,0,20,43), region_nm=mm(6,3,12,10), clearance_nm=200000,
+                       fixed=fixed, movable=moving,
+                       distances=[dict(a=['C1','1'], b=['C3','2'], max_nm=3*NM)])
+        def solve(*context):
+            return placement.solve_placement(parts, request, board=['kicad_pcb', *context])
+        rows = solve()
+        self.assertEqual(3, len(rows))
+        self.assertEqual(rows, solve())
+        for row in rows:
+            self.assertEqual(set(parts), set(row['poses']))
+            for ref, pos in fixed.items():
+                self.assertEqual(pos['at_nm'], row['pads_nm'][ref]['1'])
+            for a,b in combinations(row['envelopes_nm'].values(),2):
+                self.assertGreaterEqual(max(a[0]-b[2],b[0]-a[2],a[1]-b[3],b[1]-a[3]),200000)
+            p, q = row['pads_nm']['C1']['1'], row['pads_nm']['C3']['2']
+            self.assertLessEqual(sum((x-y)**2 for x,y in zip(p,q)),(3*NM)**2)
+        with patch.object(placement,'SEARCH_BUDGET',1000), self.assertRaisesRegex(ValueError,'Narrow'):
+            solve()
+        with self.assertRaisesRegex(ValueError,'empty first board'):
+            solve(sexpr.parse('(segment (start 14 2) (end 18 2) (width .2) (layer "F.Cu") (net "keep"))'))
+        parts['X1'] = fp('X1')
+        with self.assertRaisesRegex(ValueError,'sixteen'):
+            solve()
+        del parts['X1']
+        for ref in list(fixed)[:6]:
+            del fixed[ref]
+            moving[ref] = [0]
+        with self.assertRaisesRegex(ValueError,'eight parts can move'):
+            solve()
+
     @staticmethod
     def row(x, y, rotation=0):
         return placement._Placed((x, y, rotation), (x-1, y-1, x+1, y+1),

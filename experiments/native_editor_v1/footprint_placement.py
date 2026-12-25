@@ -21,6 +21,8 @@ from experiments.native_editor_v1 import pcb_label_action as pcb, pcb_route_work
 NM = 1_000_000
 COORD_LIMIT = 2_000_000_000
 MAX_BOARD_PARTS = 32
+MAX_FIRST_LAYOUT = 16
+MAX_MOVABLE = 8
 MAX_COPPER = 256
 MAX_AXIS_STEPS = 9
 PASSIVE_LAYERS = {
@@ -424,8 +426,8 @@ def _board_context(board, outline):
 
 
 def _mechanics(footprints, request, limit):
-    _require(isinstance(footprints, dict) and 1 <= len(footprints) <= 8 and all(_identifier(k) for k in footprints),
-             'One to eight uniquely referenced footprints are required.')
+    _require(isinstance(footprints, dict) and 1 <= len(footprints) <= MAX_FIRST_LAYOUT and all(_identifier(k) for k in footprints),
+             'One to sixteen uniquely referenced footprints are required.')
     _require(type(limit) is int and 1 <= limit <= 8, 'Request one to eight placement alternatives.')
     _require(isinstance(request, dict) and set(request) == {
         'outline_nm', 'region_nm', 'clearance_nm', 'fixed', 'movable', 'distances'},
@@ -439,6 +441,7 @@ def _mechanics(footprints, request, limit):
     _require(isinstance(fixed, dict) and isinstance(movable, dict)
              and not fixed.keys() & movable.keys() and fixed.keys() | movable.keys() == footprints.keys(),
              'Each reviewed footprint needs a fixed position or allowed movements.')
+    _require(len(movable) <= MAX_MOVABLE, 'Fix the known interfaces first. At most eight parts can move in one search.')
     for ref, anchor in fixed.items():
         _require(isinstance(anchor, dict) and set(anchor) == {'pad', 'at_nm', 'rotation_deg'}
                  and _identifier(anchor['pad']), f'{ref} requires an explicit numbered pad anchor.')
@@ -586,8 +589,8 @@ SEARCH_HELD = ('This placement needs more search than the bounded grid permits. 
                'Narrow the movement region, fix another part or choose fewer orientations.')
 
 
-def _joint_choices(moving, options, baseline, distances, gap, nets, limit):
-    """Top k on the same grid, with an admissible HPWL bound for partial assignments.
+def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sampled=False):
+    """Use an admissible HPWL bound. Larger first boards retain a bounded frontier.
 
     Each free pad can range inside its own coordinate box. For each axis the
     final maximum is at least the largest lower endpoint and the final minimum
@@ -641,6 +644,32 @@ def _joint_choices(moving, options, baseline, distances, gap, nets, limit):
                 score += max(0, max(b[axis] for b in boxes) - min(b[axis+2] for b in boxes))
         return score, tuple(placed[ref].pose if ref in placed else first[ref] for ref in moving)
 
+    if sampled:
+        # Each prefix extends exactly once across its entire domain. Size
+        # the frontier before search, including failed clearance checks.
+        from heapq import nsmallest
+        expansion = sum(len(domains[r]) * (cost + depth) for depth, r in enumerate(order))
+        width = min(48, remaining // expansion) if expansion else 0
+        _require(width >= limit, SEARCH_HELD)
+        frontier = [((), baseline.copy())]
+        for depth, ref in enumerate(order):
+            def expand():
+                for _, prefix in frontier:
+                    placed.clear()
+                    placed.update(prefix)
+                    for choice in domains[ref]:
+                        charge(cost + depth)
+                        if any(not _separated(placed[k].box, choice.box, gap) for k in order[:depth]):
+                            continue
+                        placed[ref] = choice
+                        if _distance_ok(placed, distances):
+                            yield lower_key(), placed.copy()
+                        del placed[ref]
+            frontier = nsmallest(width, expand(), key=lambda row: row[0])
+            if not frontier:
+                return []
+        return frontier[:limit]
+
     def competitive(key):
         return len(best) < limit or key < best[-1][0]
 
@@ -685,6 +714,8 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
     """
     outline, region, gap = _mechanics(footprints, mechanics, limit)
     existing, copper, keepouts, codes, material = _board_context(board, outline)
+    _require(len(footprints) <= MAX_MOVABLE or not (existing or copper),
+             'Larger groups require an empty first board. Keep existing placements and copper intact.')
     for ref, fp in footprints.items():
         _require(isinstance(fp, list) and fp and _reference(fp) in (ref, 'REF**'),
                  f'The reviewed footprint reference does not match {ref}.')
@@ -767,10 +798,14 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
         if len(members) >= 2:
             (active_nets if any(ref in moving for ref, _ in members) else fixed_nets).append(members)
     constant = _hpwl(baseline, fixed_nets)
-    best = _joint_choices(moving, options, baseline, distances, gap, active_nets, limit)
+    sampled = len(footprints) > MAX_MOVABLE and len(moving) > 2
+    best = _joint_choices(moving, options, baseline, distances, gap, active_nets, limit, sampled=sampled)
     if not best:
         detail = ('\nReview the movement region, orientations and these pad-centre limits:\n'
                   + '\n'.join(_distance_label(*row) for row in distances)) if distances else ''
+        if sampled:
+            raise ValueError('No complete layout found in this limited search. Review the available room and '
+                             'fixed positions. Other placements may still fit.' + detail)
         raise ValueError('No joint placement on the sampled grid meets every clearance and pad distance.' + detail)
     result = []
     for (score, _), placed in best:

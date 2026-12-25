@@ -800,6 +800,10 @@ def prepare(job, files, name, captured, request, cli, current):
     if placement:
         def point(coords):
             return f'({mm(coords[0])}, {mm(coords[1])})'
+        if len(placement['poses']) > footprint_placement.MAX_MOVABLE and len(mechanics['movable']) > 2:
+            title += ' Review the sampled layout.'
+            details += ('\nLarger board · compared a limited set of layouts by estimated wiring span. '
+                        'Other layouts may fit better. Inspect access, routing and label positions before applying.')
         region = mechanics['region_nm']
         details += (f'\n\nReviewed mechanics (millimetres)\nBoard {point(corners[:2])} to {point(corners[2:])}'
                     f'\nMovable parts stay inside {point(region[:2])} to {point(region[2:])}'

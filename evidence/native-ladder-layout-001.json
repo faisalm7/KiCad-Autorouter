@@ -1,0 +1,242 @@
+{
+  "exhaustive": {
+    "cap": 4000000,
+    "reason": "This placement needs more search than the bounded grid permits. Narrow the movement region, fix another part or choose fewer orientations.",
+    "seconds": 1.8184616670005198
+  },
+  "files": 17,
+  "length_mm": 100.03896103067893,
+  "limitations": "Limited frontier on this grid. No optimality guarantee. Check R4/R6 marking proximity. Plot centreline and PTH position checks do not establish fabrication quality. No prototype, electrical performance, assembly or operator timing.",
+  "original": {
+    "cap": 4000000,
+    "reason": "One to eight uniquely referenced footprints are required.",
+    "seconds": 0.0009058750001713634
+  },
+  "output": {
+    "back": 0,
+    "bom": 9,
+    "drills": 6,
+    "front": 35,
+    "sha": "6222631f04c4e0960d0ead9146929d15c9cb16486bcf0f6e588d0fddab4b6107",
+    "summary": "9 Gerber layers \u00b7 6 drill hits \u00b7 9 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  },
+  "output_seconds": 6.566348874999676,
+  "policy": "7c378dbaecb611bed96cd2c01fd7a7e083bdb512a61cbec3d96d9271dccf846f",
+  "proposal": {
+    "chosen": 1,
+    "count": 3,
+    "distance_mm": [
+      8.290394,
+      4.797213,
+      4.758219
+    ],
+    "poses": {
+      "J1": {
+        "at_nm": [
+          24000000,
+          25000000
+        ],
+        "rotation_deg": 0
+      },
+      "J2": {
+        "at_nm": [
+          24000000,
+          36000000
+        ],
+        "rotation_deg": 0
+      },
+      "J3": {
+        "at_nm": [
+          50000000,
+          30000000
+        ],
+        "rotation_deg": 0
+      },
+      "R1": {
+        "at_nm": [
+          42000000,
+          27000000
+        ],
+        "rotation_deg": 90
+      },
+      "R2": {
+        "at_nm": [
+          32000000,
+          29000000
+        ],
+        "rotation_deg": 90
+      },
+      "R3": {
+        "at_nm": [
+          28755000,
+          29000000
+        ],
+        "rotation_deg": 90
+      },
+      "R4": {
+        "at_nm": [
+          30000000,
+          32000000
+        ],
+        "rotation_deg": 0
+      },
+      "R5": {
+        "at_nm": [
+          28755000,
+          37000000
+        ],
+        "rotation_deg": 90
+      },
+      "R6": {
+        "at_nm": [
+          32000000,
+          35000000
+        ],
+        "rotation_deg": 0
+      }
+    },
+    "seconds": 9.895238833003532,
+    "sha": "f615c22a1f1bc95bc586c439cc01aeb657a36e247ecdc73b9b3d248359435fb9",
+    "summary": "Proposed layout adds 9 footprints and the board outline. 3 pad distance limits met. Repositioned printed references: R4. 11 connections to route. Review the sampled layout."
+  },
+  "routing": {
+    "after": 0,
+    "before": 11,
+    "board": "d9f78ae04ab1f915e4d35782df58992667aac61681ae2765249e781a80c48c07",
+    "ignored": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "length_mm": {
+      "/BASE": 31.87898755288404,
+      "/D0": 4.878743686707646,
+      "/D1": 5.214264068711929,
+      "/D2": 18.999264068711927,
+      "/OUT": 21.823528137423857,
+      "Net-(R2-Pad2)": 6.277422074112306,
+      "Net-(R4-Pad2)": 10.96675144212722
+    },
+    "nets": 7,
+    "pins": 18,
+    "seconds": 10.743358249997982,
+    "segments": 35
+  },
+  "scope": "Controlled native worker \u00b7 KiCad 10.0.8 \u00b7 owned exercise. No UI, model, human or hardware acceptance.",
+  "seconds_worker_stages_only": 27.20494595800119,
+  "task": {
+    "mechanics": {
+      "clearance_nm": 300000,
+      "distances": [
+        {
+          "a": [
+            "R1",
+            "1"
+          ],
+          "b": [
+            "J3",
+            "1"
+          ],
+          "max_nm": 9000000
+        },
+        {
+          "a": [
+            "R3",
+            "2"
+          ],
+          "b": [
+            "J1",
+            "2"
+          ],
+          "max_nm": 12000000
+        },
+        {
+          "a": [
+            "R5",
+            "2"
+          ],
+          "b": [
+            "J2",
+            "1"
+          ],
+          "max_nm": 12000000
+        }
+      ],
+      "fixed": {
+        "J1": {
+          "at_nm": [
+            24000000,
+            25000000
+          ],
+          "pad": "1",
+          "rotation_deg": 0
+        },
+        "J2": {
+          "at_nm": [
+            24000000,
+            36000000
+          ],
+          "pad": "1",
+          "rotation_deg": 0
+        },
+        "J3": {
+          "at_nm": [
+            50000000,
+            30000000
+          ],
+          "pad": "1",
+          "rotation_deg": 0
+        }
+      },
+      "movable": {
+        "R1": [
+          0,
+          90
+        ],
+        "R2": [
+          0,
+          90
+        ],
+        "R3": [
+          0,
+          90
+        ],
+        "R4": [
+          0,
+          90
+        ],
+        "R5": [
+          0,
+          90
+        ],
+        "R6": [
+          0,
+          90
+        ]
+      },
+      "outline_nm": [
+        20000000,
+        20000000,
+        54000000,
+        44000000
+      ],
+      "region_nm": [
+        28000000,
+        23000000,
+        46000000,
+        41000000
+      ]
+    },
+    "pins": {
+      "Ladder.kicad_pcb": "7829957e7338e332a94dc7033609c47f00a6f41b9c34c8ad4c085579b7a6338f",
+      "Ladder.kicad_pro": "e8de86b797ee009e612737edaf833f46de87f5d8047d6ddcb6b6a5d948cabf2a",
+      "Ladder.kicad_sch": "226801189a1247b7637fefb45cab03931547feea1d1dee0da6ca85c2214e56ae"
+    },
+    "scope": "6f76a795deb788ad6dabfb5e6312526ff7547c63c68273da71e8dce030003a82"
+  }
+}

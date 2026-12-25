@@ -174,7 +174,7 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
         const nlohmann::json& proposedRegion = nullptr )
 {
     using namespace PLACEMENT_FORM;
-    Require( pinsByReference.is_object() && !pinsByReference.empty() && pinsByReference.size() <= 8 );
+    Require( pinsByReference.is_object() && !pinsByReference.empty() && pinsByReference.size() <= 16 );
     for( const auto& [ref, pads] : pinsByReference.items() )
     {
         Require( Identifier( ref ) && pads.is_array() && !pads.empty() && pads.size() <= 32 );
@@ -258,6 +258,15 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
             region[i]->SetValue( Millimetres( Stored( proposedRegion[i] ) ) );
     }
 
+    if( pinsByReference.size() > 8 )
+        content->Add( label( wxS( "Fix the interfaces first. Up to eight parts can move. "
+                                  "Larger layouts use a limited search." ) ), 0, wxLEFT | wxRIGHT | wxBOTTOM, pad );
+    wxButton* fillMoves = nullptr;
+    if( pinsByReference.size() >= 3 )
+    {
+        fillMoves = new wxButton( page, wxID_ANY, wxS( "Move unassigned parts in region · 0° or 90°" ) );
+        content->Add( fillMoves, 0, wxLEFT | wxRIGHT | wxBOTTOM, pad );
+    }
     auto* grid = new wxFlexGridSizer( 6, pad / 2, pad );
     for( auto name : { wxS( "Part" ), wxS( "Front-side placement" ), wxS( "Anchor pad" ),
                        wxS( "X (mm)" ), wxS( "Y (mm)" ), wxS( "Orientation" ) } )
@@ -437,6 +446,38 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
         issue.field->SetFocus();
         if( auto* text = dynamic_cast<wxTextCtrl*>( issue.field ) ) text->SelectAll();
     };
+    if( fillMoves )
+        fillMoves->Bind( wxEVT_BUTTON, [&]( wxCommandEvent& ){
+            std::vector<const PART*> unassigned;
+            size_t movable = 0;
+            for( const auto& row : parts )
+            {
+                if( row.mode->GetSelection() == 2 ) ++movable;
+                if( row.mode->GetSelection() != 0 ) continue;
+                if( row.pad->GetSelection() != wxNOT_FOUND || !row.x->IsEmpty() || !row.y->IsEmpty() )
+                {
+                    showError( { row.mode, wxS( "This part has anchor details. Choose its placement first." ) } );
+                    return;
+                }
+                unassigned.push_back( &row );
+            }
+            const int extra = static_cast<int>( movable + unassigned.size() ) - 8;
+            if( extra > 0 )
+            {
+                showError( { fillMoves, wxString::Format(
+                        wxS( "Up to eight parts can move. Choose fixed positions first (%d more needed)." ), extra ) } );
+                return;
+            }
+            for( const auto* row : unassigned )
+            {
+                row->mode->SetSelection( 2 );
+                row->Update();
+                row->orientation->SetSelection( 2 );
+            }
+            message->SetLabel( unassigned.empty() ? wxS( "Every part already has a placement choice." )
+                    : wxS( "Review the movable parts and angles below before previewing." ) );
+            dialog.Layout();
+        } );
     useOutline->Enable( regionEmpty() );
     for( auto* field : region )
         field->Bind( wxEVT_TEXT, [&]( wxCommandEvent& event ){ useOutline->Enable( regionEmpty() ); event.Skip(); } );
@@ -487,6 +528,8 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
                                        { "at_nm", { Read( row.x ), Read( row.y ) } }, { "rotation_deg", FIXED_ANGLES.at( angle ) } };
                 else
                 {
+                    if( moving.size() >= 8 )
+                        throw FIELD_ERROR{ row.mode, wxS( "Up to eight parts can move. Fix the parts whose positions you know." ) };
                     moving[row.ref] = angle == 2 ? json::array( { 0, 90 } ) : json::array( { angle == 0 ? 0 : 90 } );
                 }
             }
