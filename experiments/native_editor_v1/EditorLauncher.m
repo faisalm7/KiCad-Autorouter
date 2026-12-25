@@ -332,7 +332,12 @@ static BOOL IsRegularDesignFile(NSURL *url)
     self.traceIndex = NSNotFound;
     for (NSDictionary *item in self.sheetGroups) {
         NSString *rows = [item[@"rows"] componentsJoinedByString:@"\n"];
-        NSString *notes = item[@"note"];
+        // Some tools emit cautions separately. Include those in searches and
+        // filtered results without repeating them when already in the note.
+        NSMutableArray<NSString *> *noteLines = [[item[@"note"] componentsSeparatedByString:@"\n"] mutableCopy];
+        for (NSString *line in item[@"checks"])
+            if (line.length && ![noteLines containsObject:line]) [noteLines addObject:line];
+        NSString *notes = [noteLines componentsJoinedByString:@"\n"];
         if (text.length && ![item[@"title"] localizedCaseInsensitiveContainsString:text] &&
             ![rows localizedCaseInsensitiveContainsString:text] &&
             (self.traceButton || ![notes localizedCaseInsensitiveContainsString:text])) continue;
@@ -395,7 +400,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
             @"No matching root ports. Choose Find part or pin to look across the saved sheets.\n\n"
              "Try U2, “What powers U2?”, “What drives U2.3?” or “Is U2.3 connected to R1.2?”" :
             self.questionButton ? (checkRules ? @"Check electrical rules on this saved sheet." :
-            @"Choose Ask about this sheet to check the saved connections in KiCad. No AI or design changes.\n\nTry “What powers U2?”, “What sets the voltage on U2?” or “Are U2.7 and R8.1 connected?”") :
+            @"Choose Ask about this sheet to check the saved connections in KiCad. No AI or design changes.\n\nTry “What powers U2?”, “Check crystal Y1”, “What sets the voltage on U2?” or “Are U2.7 and R8.1 connected?”") :
             @"No matches. Try a shorter name or a component reference." attributes:detail]];
     [self.sheetText.textStorage setAttributedString:result];
     [self.sheetText scrollRangeToVisible:NSMakeRange(0,0)];
@@ -465,6 +470,8 @@ static BOOL IsRegularDesignFile(NSURL *url)
                     || ![group[@"rows"] isKindOfClass:NSArray.class] || ![group[@"note"] isKindOfClass:NSString.class]
                     || ![group[@"joined"] isKindOfClass:NSNumber.class]) { valid = NO; break; }
                 if (group[@"checks"] && ![group[@"checks"] isKindOfClass:NSArray.class]) { valid = NO; break; }
+                for (id line in group[@"checks"])
+                    if (![line isKindOfClass:NSString.class]) { valid = NO; break; }
                 for (id row in group[@"rows"])
                     if (![row isKindOfClass:NSString.class]) { valid = NO; break; }
             }

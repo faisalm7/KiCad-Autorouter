@@ -1,5 +1,7 @@
 # Current state
 
+[Crystal load and routing](evidence/native-crystal-network-001.json) · checked saved questions and two effective-stray scenarios, verified three PCB net lengths and changed-pad refusal. The compiled Mac view now displays separately supplied cautions. Desktop pending.
+
 [Inner pour preview](evidence/native-plane-preview-001.json) · compiled in both editors. Review and approval controls passed, canvas test pending. The earlier native session remains open.
 
 [Inner plane](evidence/native-inner-planes-001.json) · one open connection finished with five front segments and no drilling. Stock zone refill, via contacts, saved readback and 19 files verified on an owned development fixture. Stale fill refused. Native application remains gated.

@@ -6,6 +6,63 @@ from experiments.native_editor_v1 import component_review as review
 
 
 class ComponentReview(unittest.TestCase):
+    def crystal(self):
+        # Different references, reversed capacitor and crystal pins, no series element.
+        parts = {'X3': ('Device:Crystal_GND24','12 MHz'), 'U8':('Display:Chip','controller'),
+                 'C3':('Device:C','0.012nF'), 'C9':('Device:C','18p')}
+        pins = {'X3':{'1':('out',),'2':('common',),'3':('in',),'4':('common',)},
+                'C3':{'2':('out',),'1':('common',)}, 'C9':{'1':('in',),'2':('common',)},
+                'U8':{'5':('in',),'11':('out',),'2':('common',)}}
+        symbols = {'X3':{n:(n if n in '13' else 'G','passive') for n in '1234'},
+                   'U8':{'5':('XIN','input'),'11':('XOUT','output'),'2':('GND','power_in')}}
+        for ref in ('C3','C9'):
+            symbols[ref] = {n:('','passive') for n in '12'}
+        def ask(order=None, stray=None):
+            nets = {}
+            for ref, group in pins.items():
+                for n,(net,) in group.items():
+                    nets.setdefault(net,[]).append((ref,n))
+            return review.crystal_load('X3',parts,pins,nets,symbols.get,order,stray=stray)
+        return ask,pins,parts,symbols
+
+    def test_crystal_distinguishes_spec_from_unmeasured_capacitance(self):
+        ask,pins,parts,symbols = self.crystal()
+        self.assertIn('7.2 pF', ask()['title'])
+        self.assertIn('No target assumed', str(ask()))
+        self.assertNotIn('10 pF target',str(ask({'MPN':'ABM8-272-T3','LCSC':'C999'})))
+        self.assertIn('2.8 pF effective',str(ask({'MPN':'ABM8-272-T3'})))
+        self.assertIn('9.45 pF',ask(stray='2.25')['title'])
+        self.assertIn('unknown',str(ask()))
+        for x in ('-1','2 nF','1e3','inf','100.001'):
+            with self.assertRaises(ValueError):
+                ask(stray=x)
+        parts['X3'] = ('Device:Crystal_GND24','16 MHz')
+        self.assertIn('No target assumed', str(ask({'MPN':'ABM8-272-T3'})))
+
+    def test_crystal_withholds_unverified_oscillator_connections(self):
+        for obj,key,value in [('C9','1',('out',)),('C3','1',('other',)),('X3','2',('out',)),
+                              ('U8','2',('other',)),('U8','3',('in',))]:
+            ask,pins,parts,symbols = self.crystal()
+            pins[obj][key] = value
+            with self.subTest(obj=obj,key=key), self.assertRaises(ValueError):
+                ask()
+        for part in ('X3','C3','U8'):
+            ask,pins,parts,symbols = self.crystal()
+            symbols[part] = {}
+            with self.assertRaises(ValueError):
+                ask()
+        ask,pins,parts,symbols = self.crystal()
+        parts['C9'] = ('Device:C','180')
+        with self.assertRaises(ValueError):
+            ask()
+        parts['C9'] = ('Device:C','18p')
+        pins['R5'] = {'1':('in',),'2':('next',)}
+        pins['U8']['5'] = ('next',)
+        parts['R5'] = ('Device:R','1k')
+        symbols['R5'] = symbols['C3']
+        with self.assertRaisesRegex(ValueError,'XOUT'):
+            ask()
+
     def sense(self):
         pins = {'IC6':{str(i):(name,name,'unspecified') for i,name in enumerate(
             ('A1','A0','ALERT','SDA','SCL','VS','GND','VBUS','IN-','IN+'),1)},

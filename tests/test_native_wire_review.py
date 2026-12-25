@@ -77,6 +77,15 @@ class RootSignals(unittest.TestCase):
         with self.assertRaises(ValueError):
             review.check.field.read_erc(Path(report['source']),json.dumps(report).encode(),root['uuid_path'])
 
+    def test_crystal_followup_is_one_named_scenario_only(self):
+        self.assertEqual(review._saved_question('What load does X3 see?'),('crystal','X3',None))
+        self.assertEqual(review._saved_question('check Y1 with 2.5 pF stray'),('crystal','Y1','2.5'))
+        self.assertEqual(review._saved_question('Check crystal Y2'),('crystal','Y2',None))
+        for request in ('Check Y1 with -3 pF stray','Check Y1 with 5 nF stray',
+                        'Change Y1 with 1 pF stray','Check Y1 with 1 pF stray and apply'):
+            with self.assertRaises(ValueError):
+                review._saved_question(request)
+
     def test_saved_feed_keeps_regulator_and_fuse_nets_separate(self):
         stage = dict(output='VOUT', refs=['IC7','L1','R1'], checks=['Check fitted part.'],
                      nominal='3.2000 V if regulating')

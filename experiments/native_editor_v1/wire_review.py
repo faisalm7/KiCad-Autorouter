@@ -1373,6 +1373,10 @@ def _saved_question(text):
         ref = r'([A-Z]{1,6}[0-9]{1,6})'
         if found := re.fullmatch(rf'(?:CHECK ERC|CHECK ELECTRICAL RULES)(?: (?:ON )?{ref})?', query):
             return ('erc', found[1])
+        if found := re.fullmatch(rf'(?:CHECK (?:CRYSTAL )?{ref} WITH ([0-9]{{1,3}}(?:\.[0-9]{{1,4}})?) PF STRAY)', query):
+            return ('crystal', found[1], found[2])
+        if found := re.fullmatch(rf'(?:CHECK CRYSTAL|WHAT LOAD DOES) {ref}(?: SEE)?',query):
+            return ('crystal', found[1], None)
         terminal = ref + r'(?:[.:]| PIN #?)([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
         if found := (re.fullmatch(rf"WHAT SETS {ref}(?:'S)? (?:OUTPUT )?VOLTAGE",query)
                      or re.fullmatch(rf"HOW IS {ref}(?:'S)? (?:OUTPUT )?VOLTAGE SET",query)
@@ -1768,9 +1772,13 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
             records = {}
             index = sl._index(staged, report, closure, order_records=records)
             return sl.parts_review(index,records)
+        crystal = part and question[0] == 'crystal'
+        component = part and len(question) == 1 and question[0][1] is None
+        orders = {} if crystal or component else None
         power = part and question[0] == 'supply'
         index = sl._index(staged, report, closure, export_pins=functions,
-                          role_sources=parts if power else None, export_parts=None if power else parts)
+                          role_sources=parts if power else None, export_parts=None if power else parts,
+                          order_records=orders)
         pins = defaultdict(dict)
         for net,ends in index['nets'].items():
             for ref,pin in ends:
@@ -1778,7 +1786,27 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
         if part:
             if power:
                 return _saved_power(index,parts,pins,closure[0],*question[1:])
-            return _saved_component(index,pins,question)
+
+            def load(ref, stray=None):
+                signals = []
+                answer = components.crystal_load(ref, parts, pins, index['nets'],
+                                                 _verified_roles(index, parts, pins, closure[0]),
+                                                 orders.get(ref), stray=stray, layout=signals)
+                if len(boards) == 1 and board_evidence is not None and result.get('flat'):
+                    return [answer, sl.crystal_copper(boards[0], index, pins, signals, pins[ref]['2'][0])]
+                return [answer]
+
+            if crystal:
+                return load(*question[1:])
+            groups = _saved_component(index,pins,question)
+            if component:
+                ref = question[0][0]
+                if parts.get(ref, ('',))[0] == 'Device:Crystal_GND24':
+                    try:
+                        groups[:0] = load(ref)
+                    except ValueError as error:
+                        groups[0]['checks'] = [str(error)]
+            return groups
         symbols = {(file,sl.single(s,'uuid')):s for file,t in closure[0].items()
                    for s in sx.children(t,'symbol')}
         props = {ref:fields._properties(symbols[item['file'],parts[ref][2]])
@@ -1874,7 +1902,7 @@ def saved_port_map(project, trace=None, *, native=None, question=None, sensing=N
                 raw = provenance.read_bytes(board, board_limit)
                 matched = set()
                 if exported:
-                    summary, notes, matched = signal_links.saved_export_pads(raw, **exported, boards=boards if sensing else None)
+                    summary, notes, matched = signal_links.saved_export_pads(raw, **exported, boards=boards if request is not None else None)
                 else:
                     summary, notes = signal_links.saved_drawing_pads(raw, **drawing)
                 if (len(summary) > 300 or sum(len(t.encode()) for rows in notes.values() for t in rows) > 8192):

@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Check crystal loading · saved context and offscreen controls
+
+In **Map sheet signals**, enter a crystal reference or ask “What load does Y1 see?” A supported four-pad crystal shows both load capacitors and the controller pins. “Check Y1 with 1.25 pF stray” tests a hypothetical contribution across the crystal. A new question clears it. [ProbeLab](../evidence/native-crystal-network-001.json) also shows the two vias and inner track on the input side. Check the fitted parts, parasitic loading, supply, drive and startup on hardware.
+
 ## Close a gap above a filled plane · worker verified, preview compiled
 
 [Four-layer exercise](../evidence/native-inner-planes-001.json) joined a pad to the existing via. Both return contacts and the signal clearance opening survived an independent refill and saved readback. The installed PCB Editor still refuses pours. The [compiled preview](../evidence/native-plane-preview-001.json) offers outer tracks only, with no Apply action. It requires connections that do not depend on a plane to join separated pad groups. Do not infer an adequate return path from unchanged polygons.

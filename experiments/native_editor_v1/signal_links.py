@@ -1591,6 +1591,65 @@ def saved_drawing_pads(raw, root, groups, project, labels):
     return f'Saved PCB · {len(expected)} pins match across {len(groups)} groups.', {}
 
 
+def _verified_branch_pads(tree, index, pins, names, refs, *, related=()):
+    """Bind every physical land on related nets. Measure only unambiguous single-land contacts."""
+    from . import pcb_route_worker as route
+    compared = set(names).union(related)
+    actual = _member_sets(tree, compared, index['components'], root_paths=_root_comparison(index,tree,tree))
+    if any(set(map(tuple,index['nets'][name])) != actual[name].keys() for name in compared):
+        raise ValueError
+    by_ref = {route._footprint_reference(fp):fp for fp in sx.children(tree,'footprint')}
+    for ref in refs:
+        fp = by_ref[ref]
+        saved, source = _assembly_fields(fp), index['assembly'][ref]
+        if (not saved or not source or _uncertain_fit(fp) or source.get('fit_review')
+                or sx.one(fp,'net_tie_pad_groups') or saved['flags'] or saved['order_fields'] is None
+                or any(saved[k] != source[k] for k in ('path','package','value','flags','order_fields'))):
+            raise ValueError
+        for pin, (name,_,_) in pins[ref].items():
+            if name in names and len(actual[name][ref,pin][1]) != 1:
+                raise ValueError
+
+
+def crystal_copper(tree, index, pins, signals, common):
+    """Compare saved assignments. Track totals include branches, never barrel lengths."""
+    from . import pcb_route_worker as route
+    from .component_review import length_pm
+    try:
+        names = set(signals)
+        if (sx.children(tree,'variant') or len(names) not in (2,3) or common in names
+                or any(not name or not name.isprintable() or len(name)>64 for name in names)):
+            raise ValueError
+        refs = {key for name in names for key,_ in index['nets'][name]}
+        _verified_branch_pads(tree, index, pins, names, refs, related=(common,))
+        rows = []
+        codes = route._net_codes(tree)
+        if any(route._net_assignment(z,codes)[0] in names for z in sx.children(tree,'zone')):
+            raise ValueError
+        for name in signals:
+            _, tracks, _ = route._trace_snapshot(tree, name)
+            total, vias, layers = 0, 0, set()
+            for kind, record, _ in tracks.values():
+                if kind == 'via' and not record[-1]:
+                    vias += 1
+                elif kind == 'segment':
+                    layers.add(record[0])
+                    total += length_pm(record[1], record[2])
+                else:
+                    raise ValueError
+            if not total:
+                raise ValueError
+            holes = ('1 via' if vias == 1 else f'{vias} vias')
+            rows.append(f'{name} · {route._span_mm(total)} · {", ".join(sorted(layers))} · {holes}')
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, ArithmeticError):
+        return dict(title='Saved PCB · signal lengths withheld', joined=False,
+                    note='Check the saved footprint links, parts, branch pads and track types.',
+                    rows=['Use Copper snapshot in PCB Editor to examine the individual nets.'])
+    return dict(title='Saved PCB · crystal signals', joined=False,
+                note='Track sums with branches, no via length. Connectivity and parasitics unchecked.',
+                rows=rows)
+
+
 def shunt_review(tree, index, pins, monitor, shunt, positive, legs):
     """Cross-check both short branches with this opening's native schematic observations."""
     from . import pcb_route_worker as route
@@ -1598,20 +1657,7 @@ def shunt_review(tree, index, pins, monitor, shunt, positive, legs):
         names = {pins[monitor][k][0] for k in ('9','10')} | {net for _,_,net in legs}
         if len(names) != 4 or sx.children(tree,'variant'):
             raise ValueError
-        actual = _member_sets(tree, names, index['components'], root_paths=_root_comparison(index,tree,tree))
-        if any(set(map(tuple,index['nets'][name])) != actual[name].keys() for name in names):
-            raise ValueError
-        by_ref = {route._footprint_reference(fp):fp for fp in sx.children(tree,'footprint')}
-        for ref in (monitor,shunt,legs[0][0],legs[1][0]):
-            fp = by_ref[ref]
-            saved, source = _assembly_fields(fp), index['assembly'][ref]
-            if (not saved or not source or _uncertain_fit(fp) or source.get('fit_review')
-                    or sx.one(fp,'net_tie_pad_groups') or saved['flags'] or saved['order_fields'] is None
-                    or any(saved[k] != source[k] for k in ('path','package','value','flags','order_fields'))):
-                raise ValueError
-            for pin, (name,_,_) in pins[ref].items():
-                if name in names and len(actual[name][ref,pin][1]) != 1:
-                    raise ValueError
+        _verified_branch_pads(tree, index, pins, names, (monitor, shunt, legs[0][0], legs[1][0]))
         routes = []
         for (leg,_,name), n in zip(legs, (positive,3-positive)):
             pin = str(index['two_pin'][leg].index(name)+1)

@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Crystal calculation](evidence/native-crystal-network-001.json) needs passive terminal and return matching, known capacitor units and distinct verified oscillator pins. Use an explicit scenario for stray, conditional target and a separate saved-copper cross-check. No startup or frequency claim.
+
 [Preview with inner pours](evidence/native-plane-preview-001.json) requires closed non-plane paths on pour nets, visible copper and a fresh live capture. No transaction authority. Desktop and live change qualification separate.
 
 [Track-only routing above an inner pour](evidence/native-inner-planes-001.json) needs exact saved and refilled copper before and after, original rules and no plane-net or drill edits. Separate output passed. Require editor capture, stale-state refusal and Undo/Redo before live support.

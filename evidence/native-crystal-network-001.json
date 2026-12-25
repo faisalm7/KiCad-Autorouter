@@ -1,0 +1,98 @@
+{
+  "actual": "Original 15 pF parts contribute 7.5 pF in series. Nominal 10 pF needs another 2.5 pF effective across Y1. Earlier 3 pF scenario was cleared on a new question. 1.25 pF yields 8.75 pF.",
+  "basis": "Y1 ABM8-272-T3 12 MHz. Raspberry Pi hardware design guide section 2.3 Table 1. No simulation, physical stray measurement, drive, startup or frequency verdict.",
+  "checked": {
+    "holds": [
+      "split thermal land",
+      "extra signal land",
+      "signal reassigned",
+      "alternate crystal",
+      "signal pour",
+      "different package"
+    ],
+    "native": {
+      "U1_XIN": {
+        "layers": [
+          "F.Cu",
+          "In1.Cu"
+        ],
+        "mm": 8.875497995670738,
+        "pads": [
+          [
+            "C13",
+            "1"
+          ],
+          [
+            "U1",
+            "20"
+          ],
+          [
+            "Y1",
+            "1"
+          ]
+        ],
+        "vias": 2
+      },
+      "U1_XOUT": {
+        "layers": [
+          "F.Cu"
+        ],
+        "mm": 4.253855951803965,
+        "pads": [
+          [
+            "R1",
+            "1"
+          ],
+          [
+            "U1",
+            "21"
+          ]
+        ],
+        "vias": 0
+      },
+      "U1_XTAL": {
+        "layers": [
+          "F.Cu"
+        ],
+        "mm": 3.4010660171779823,
+        "pads": [
+          [
+            "C14",
+            "1"
+          ],
+          [
+            "R1",
+            "2"
+          ],
+          [
+            "Y1",
+            "3"
+          ]
+        ],
+        "vias": 0
+      }
+    },
+    "xml": "10fa5a87544313454541ed7c245d9e344ce8bfefde6822599a696f79f6c54b03"
+  },
+  "coverage": "No hosted inference, live edits, installation claim, manufacturing or net validation. Prior board warnings and disabled checks remain. Runtime omits the via barrels, includes all straight branches and does not derive parasitics from length.",
+  "decisions": {
+    "ask": "Y1 \u00b7 7.5 pF from C13 and C14",
+    "compact": "Y1 \u00b7 7.5 pF from C13 and C14",
+    "plain": "Y1 \u00b7 7.5 pF from C13 and C14",
+    "scenario": "Y1 \u00b7 \u2248 10.5 pF estimated load",
+    "whatif": "Y1 \u00b7 \u2248 8.75 pF estimated load"
+  },
+  "held": "Initially withheld PCB metrics because U1.57 had six return pads. Matched all six without treating them as interchangeable single measurement points. Changed one assignment and refused. Still require unique measured contacts.",
+  "procedure": "Ask about this sheet with Y1, What load does Y1 see?, Check Y1 with 1.25 pF stray. Bundled Python, source entry, substituted startup and state paths and streams. Actual KiCad export. XML export and independent stock pcbnew readback. Controlled offscreen Cocoa lookup, scenario, reset and back. Times cover entry calls only, not desktop or operator delays.",
+  "source": "ProbeLab as pinned by native-probelab-001. Exposed development task. Saved files unchanged.",
+  "times": {
+    "ask": 0.7863902910030447,
+    "compact": 1.0446339579939377,
+    "linked": 1.0958575409968034,
+    "map": 0.9407067499996629,
+    "plain": 0.971173332996841,
+    "scenario": 0.775871375000861,
+    "variable": 0.8779342919951887,
+    "whatif": 0.8742952089960454
+  }
+}

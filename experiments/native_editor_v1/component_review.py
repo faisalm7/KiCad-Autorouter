@@ -1362,6 +1362,103 @@ def _buck_setting(ref, device, parts, pins, nets):
         'loading, input headroom and stability. No PCB voltage or output guarantee.']
 
 
+def crystal_load(ref, parts, pins, nets, roles, order, *, stray=None, layout=None):
+    """Trace a passive two-leg oscillator load from verified pins, never net spelling.
+
+    Stray is an explicit hypothetical equivalent across the crystal, in pF.
+    No attempt to estimate it from a board image or a different reference layout.
+    """
+    if stray is not None and (not re.fullmatch(r'[0-9]{1,3}(?:\.[0-9]{1,4})?', str(stray))
+                              or not 0 <= Fraction(stray) <= 100):
+        raise ValueError('Enter effective stray capacitance from 0 to 100 pF, for example 2.5 pF.')
+    if (parts.get(ref, ('',))[0] != 'Device:Crystal_GND24'
+            or roles(ref) != {'1':('1','passive'), '2':('G','passive'),
+                              '3':('3','passive'), '4':('G','passive')}):
+        raise ValueError(f'Check {ref}. Select a four-pad crystal with case pins 2 and 4 and a verified fit.')
+    contact = pins[ref]
+    common = contact['2'][0]
+    if contact['4'][0] != common or len({contact[n][0] for n in ('1','2','3')}) != 3:
+        raise ValueError(f'Check {ref} pins 1 and 3 and the common case connection on pins 2 and 4.')
+
+    def passive_other(key, end):
+        if (end not in ('1','2') or set(roles(key)) != {'1','2'}
+                or any(kind != 'passive' for _,kind in roles(key).values())):
+            raise ValueError(f'Check the fitting options and both pins on {key}.')
+        return '2' if end == '1' else '1'
+
+    def peers(key, number, count):
+        contacts = nets[pins[key][number][0]]
+        if len(contacts) != count + 1 or sum((r,n)==(key,number) for r,n in contacts) != 1:
+            raise ValueError(f'Check the circuit at {key}.{number}. This load estimate needs one capacitor '
+                             'and one oscillator connection per leg, without additional branches.')
+        return [(r,n) for r,n in contacts if (r,n) != (key,number)]
+
+    legs = {}
+    for terminal in ('1','3'):
+        contacts = peers(ref, terminal, 2)
+        caps = [(r,n) for r,n in contacts if parts.get(r, ('',))[0] == 'Device:C']
+        if len(caps) != 1:
+            raise ValueError(f'Check the load capacitor on {ref}.{terminal}.')
+        cap, end = caps[0]
+        pf = picofarads(parts[cap][1])
+        if pins[cap][passive_other(cap,end)][0] != common or not pf:
+            raise ValueError(f'Check {cap} units and its connection to the crystal case return.')
+        contacts.remove((cap,end))
+        (key, pin), = contacts
+        series = ''
+        if parts.get(key, ('',))[0] == 'Device:R':
+            far = passive_other(key, pin)
+            resistance = _ohms(parts[key][1])
+            if (not resistance or not re.search('[RkKMΩ]', parts[key][1])
+                    or pins[key][far][0] in {contact[n][0] for n in contact}):
+                raise ValueError(f'Check the series path and explicit resistance on {key}.')
+            series = f'{key} ({parts[key][1]}) → '
+            (key, pin), = peers(key, far, 1)
+        role = roles(key).get(pin)
+        if (role not in (('XIN','input'), ('XOUT','output')) or role[0] in legs
+                or series and role[0] != 'XOUT'):
+            raise ValueError('Check XIN and XOUT on one device. Only XOUT may have a series resistor here.')
+        legs[role[0]] = (key, pin, cap, pf, f'{ref}.{terminal} → {series}{key}.{pin} {role[0]} · {cap} {parts[cap][1]}')
+    device, _, a, left, incoming = legs['XIN']
+    driver, _, b, right, outgoing = legs['XOUT']
+    if (device != driver or a == b or not any(role == ('GND','power_in') and pins[device][pin][0] == common
+                                               for pin, role in roles(device).items())):
+        raise ValueError('Check both oscillator pins and the capacitor returns against the same device ground.')
+    def show(value):
+        return f'{float(value):.6g}'
+    pair = left * right / (left + right)
+    title = f'{ref} · {show(pair)} pF from {a} and {b}'
+    notes = [f'{show(left)} × {show(right)} / ({show(left)} + {show(right)}) ≈ {show(pair)} pF.']
+    checks = []
+    # Hardware design with RP2040 §2.3, table 1. Limit the reference
+    # target to matching order fields and frequency, even for a known MCU.
+    spec = (order or {}).get('MPN') == 'ABM8-272-T3'
+    if (spec and re.fullmatch(r'12(?:\.0+)? ?MHz',parts[ref][1])
+            and order.get('LCSC','C20625731') == 'C20625731'
+            and all(order.get(k,'Abracon').casefold() in ('abracon','abracon llc') for k in ('Maker','MFR'))):
+        margin = Fraction(10) - pair
+        notes.append('ABM8-272-T3 · 12 MHz · 10 pF target (RP2040 design guide, Table 1).')
+        if margin > 0:
+            notes.append(f'That would require ≈ {show(margin)} pF effective stray.')
+        else:
+            checks.append('The marked capacitors alone reach or exceed the nominal load. Check values and parasitics.')
+    else:
+        checks.append('Verify the order code, frequency and load in the crystal datasheet. No target assumed.')
+    if stray is None:
+        checks.append(f'Stray capacitance unknown. Try “Check {ref} with 2 pF stray”.')
+    else:
+        title = f'{ref} · ≈ {show(pair + Fraction(stray))} pF estimated load'
+        notes.insert(0, f'Assumed effective stray · {stray} pF across crystal.')
+    checks.append('Verify tolerance, supply, startup, drive and frequency on hardware.')
+    if layout is not None:
+        # Keep the series resistor's two nets distinct.
+        layout.extend([contact['1'][0], contact['3'][0]])
+        output = pins[driver][legs['XOUT'][1]][0]
+        if output not in layout:
+            layout.append(output)
+    return dict(title=title, note='\n'.join(notes), rows=[incoming, outgoing], checks=checks, joined=False)
+
+
 def _unity_lowpass(r1, r2, feedback_pf, shunt_pf):
     """Ideal Sallen-Key follower. TI SLOA024B, Figure 5. H(s)=1/(1+b*s+a*s²)."""
     a = r1 * r2 * feedback_pf * shunt_pf / 10**24

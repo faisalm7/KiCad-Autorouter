@@ -262,6 +262,26 @@ class SignalLinks(unittest.TestCase):
         index['assembly']['C2']['value'] = '104'
         self.assertNotIn('nominal', show(tree))
 
+    def test_related_return_lands_are_not_interchangeable_measurement_points(self):
+        board = sx.parse(self.board)
+        fp = board[1]
+        fp.append(sx.parse('(property "Value" "X")'))
+        for number in (901,902):
+            fp.append(sx.parse(f'(pad "2" (net "REF") (uuid "{uid(number)}"))'))
+        self.index['assembly'] = {'U1':links._assembly_fields(fp)}
+        self.index['components']['U1']['pins'].append('2')
+        self.index['nets']['REF'] = [('U1','2')]
+        pins = {'U1':{'1':('BUS','','passive'), '2':('REF','','passive')}}
+        def verify(*, measure=False):
+            links._verified_branch_pads(board, self.index, pins, {'BUS','REF'} if measure else {'BUS'},
+                                        ['U1'], related=('REF',))
+        verify()
+        with self.assertRaises(ValueError):
+            verify(measure=True)
+        sx.one(fp[-1], 'net')[1] = '"ELSE"'
+        with self.assertRaises(ValueError):
+            verify()
+
     def test_related_assignment_paths_need_verified_membership_and_live_assembly_fields(self):
         # Net names deliberately have no common prefix. A third device separates two nets.
         nets = {'U1': ['CLOCK', 'REQUEST', 'READY', 'SOURCE'],

@@ -28,7 +28,7 @@ The checked indicator repair and full preview framing passed. The first sensor s
 18. [ProbeLab](evidence/native-probelab-001.json) four saved USB nets checked. Verify selected-net details on desktop. Keep the two no-connect spelling differences visible.
 19. [Drill spacing](evidence/native-hole-separation-001.json) on both USB_DM and VBUS matched DRC. Verify desktop.
 20. [Inner plane](evidence/native-inner-planes-001.json) · protected outer route, independent KiCad reload, stale refusal and fabrication readback passed. Verify [read-only preview](evidence/native-plane-preview-001.json) on the installed canvas. Keep writes gated until delayed refill, unrelated edits and Undo/Redo have separate evidence.
-21. Trace a passive crystal circuit by verified endpoints in the saved schematic. Explain the series load, source-specific target and missing parasitics. Verify against an independent netlist and PCB pad mapping.
+21. [Crystal network](evidence/native-crystal-network-001.json) · saved lookup, scenario, new question and PCB lengths verified. Next bring this explanation to the selected signal in Copper snapshot. Require the current and saved assignments to match and retain an explicit unknown for parasitics.
 
 ### Retained editor acceptance checks
 

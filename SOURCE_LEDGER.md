@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+[Raspberry Pi, Hardware design with RP2040](https://datasheets.raspberrypi.com/rp2040/hardware-design-with-rp2040.pdf#page=11) §2.3, Table 1. ABM8-272-T3, 12 MHz, specified 10 pF load. The guide assumes 3 pF effective stray on its example. Do not transfer this assumption to other boards. [Abracon drawing](https://abracon.com/datasheets/ABM8-272-T3.pdf) and [LCSC C20625731](https://www.lcsc.com/product-detail/Crystals_Abracon-LLC-ABM8-272-T3_C20625731.html) confirm the ordering identity, not a fitted component.
+
 [ProbeLab](https://github.com/enkhbold470/probelab/tree/535cac645eb81ab726189648d1dc41728df02992/kicad), [CERN-OHL-S v2](https://github.com/enkhbold470/probelab/blob/535cac645eb81ab726189648d1dc41728df02992/LICENSE). Git blob checks for the licence, schematic, project and PCB. First recorded exposure, local development only. No model or firmware needed.
 
 [TI INA226 Rev C](https://www.ti.com/lit/ds/symlink/ina226.pdf) pp. 5, 14 and 24. Use the smaller absolute endpoint of the range, 81.9175 mV, in both directions. The signed register has 2.5 µV steps. §6.4.2 covers input resistors. [PSA / LCSC listing](https://www.lcsc.com/brand/1199-1167.html) for C105360 / FMF25FPJR020-LH shows 20 mΩ ±1%, 2 W. The Smart PSU marks 1 W. Neither establishes in-circuit dissipation limits.
