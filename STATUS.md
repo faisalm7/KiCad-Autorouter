@@ -1,5 +1,7 @@
 # Current state
 
+[Find a part or pin](evidence/native-hierarchy-part-001.json) traced U35.3 from USB to the MCU page, including R245.2 and U5.63. Confirmed the distinct U33.3 net and preserved all unverified roles. Compiled launcher, controlled Cocoa and native netlist. Desktop pending.
+
 [Monitor addresses](evidence/native-sense-bus-001.json) verified 0x40, 0x44 and 0x41 directly against the same board pins. Inspect without a test current, then revise if needed. Worker and controlled Cocoa.
 
 [BenchPod digital](evidence/native-benchpod-001.json) exposed three IC symbol/value differences and two shunt fields suggesting different parts. Reviewed test currents in both directions. All 36 target pad assignments agreed independently. Worker and controlled offscreen chooser verified. Installation remains pending.

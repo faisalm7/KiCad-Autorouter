@@ -1,0 +1,41 @@
+{
+  "capture": "5dec63552918948a69bdcadeddbf65818ba440b5c8b8da69cc001857e5698c48",
+  "checks": [
+    "U35.3 and U5.63 share the saved net. U33.3 has a different net. Full U35 inquiry returned ten pins.",
+    "Separate stock KiCad 10.0.8 reader verified pad names and sheet paths of U35, U5, R245 and U33. This does not establish physical continuity.",
+    "Rejected changed hierarchy fingerprint and compound lookup with an edit. Tested ambiguous letter case and missing assignment."
+  ],
+  "limits": "Bundled Python with controlled app verification and state. Actual signed CLI export. Updated display replays those net groups with the source identifier intact. Cocoa search, two follow-ups and return exercised offscreen. No installed session or real user timing. Editor state, electrical behavior and PCB verification outside this command. Initial test reader setup lacked the local CLI path and stopped before invocation.",
+  "plan": "1781b5f2dd7d876278b123d2f499b786654c0bd503e7e9009fb4d12369d9d387",
+  "question": "Where does U35 pin 3 go?",
+  "reply": [
+    {
+      "joined": false,
+      "note": "/USB/ \u00b7 usb.kicad_sch",
+      "rows": [
+        "/MCU STM32H563/INA3_ALERT",
+        "2 other exported pins"
+      ],
+      "title": "U35.3  ALERT_3"
+    },
+    {
+      "joined": false,
+      "note": "2 on this page",
+      "rows": [
+        "R245.2",
+        "U5.63  PE10_63"
+      ],
+      "title": "/MCU STM32H563/ \u00b7 mcu.kicad_sch"
+    }
+  ],
+  "saved_pads": "63c41d10354ca270cb0da9681de1220adfd7e5544ed8b6dbaa318086297570e6",
+  "scope": "Already studied BenchPod digital. Closed hierarchical project. Local structured questions, zero model calls and zero edits.",
+  "seconds": {
+    "alert": 1.7818,
+    "all": 1.3674,
+    "held": 0.3676,
+    "mixed": 0.0379,
+    "other": 1.3675,
+    "same": 1.3665
+  }
+}

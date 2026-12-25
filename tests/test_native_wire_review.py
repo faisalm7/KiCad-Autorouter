@@ -17,6 +17,38 @@ def uid(n):
 
 
 class RootSignals(unittest.TestCase):
+    def test_cross_sheet_question_is_one_exact_read_only_request(self):
+        ask = review._saved_question
+        self.assertEqual(ask('Show IC7'), (('IC7',None),))
+        self.assertEqual(ask('Where does J3 pin A1 go?'), (('J3','A1'),))
+        self.assertEqual(ask('what connects to ic7.12?'), (('IC7','12'),))
+        for text in ('Is IC7.12 connected to J3.A1?', 'Are IC7 pin 12 and J3:A1 on the same net?'):
+            self.assertEqual(ask(text), (('IC7','12'),('J3','A1')))
+        for text in ('Connect J3.4 to U1.3','What connects to R1 and remove R3?',
+                     'Do not show R3','Is R1.1 connected to R1.1?', 'Show R1\n','U2.3 or R1.4',None):
+            with self.assertRaises(ValueError):
+                ask(text)
+
+    def test_hierarchy_lookup_keeps_missing_and_ambiguous_ownership_visible(self):
+        index = dict(components={'IC7':dict(pins=['12'],sheet='/A/',file='child.kicad_sch'),
+                                 'J3':dict(pins=['A1'],sheet='/B/',file='b.kicad_sch')},
+                     assembly={'IC7':dict(flags=[]),'J3':dict(flags=['dnp'])},
+                     unresolved=['U8'],nets={'line':[['IC7','12'],['J3','A1'],['U8','4']]})
+        pins = {r:{n:('line','SIGNAL','passive')} for r,n in index['nets']['line']}
+        def read(text):
+            return review._saved_component(index,pins,review._saved_question(text))
+        rows = read('IC7.12')
+        self.assertIn('2 other exported pins',rows[0]['rows'])
+        self.assertIn('J3.A1  SIGNAL · do not populate',str(rows))
+        self.assertIn('U8.4  SIGNAL · assignment unresolved',str(rows))
+        self.assertEqual(read('Is IC7.12 connected to J3.A1?')[0]['title'],'Same schematic net')
+        pins['J3']['A1'] = ('separate','SIGNAL','passive')
+        self.assertEqual(read('Is IC7.12 connected to J3.A1?')[0]['title'],'Different schematic nets')
+        index['components']['J3']['pins'].append('a1')
+        for text in ('J3.A1','IC7.13','U8.4','R1','Is IC7.12 connected to U8.4?'):
+            with self.assertRaises(ValueError):
+                read(text)
+
     def test_declared_converter_checks_occurrence_pinout_and_output_context(self):
         ref = 'IC27'
         package = 'Test:SOT-23-6'

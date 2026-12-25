@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Find a part across sheets · compiled chooser
+
+**Map sheet signals** starts with a local search of root ports. In a closed hierarchical project try “Where does U35 pin 3 go?” and choose **Find part or pin**. Enter a new question and use **Look up again** to compare two contacts. [Example](../evidence/native-hierarchy-part-001.json) from BenchPod digital. Try a part reference alone for up to 96 pins. A unique matching wire keeps its original trace action. Use “Show U35” for the part.
+
+Each question reads the saved KiCad netlist locally and checks all linked sheet identities. Reopen after a change. These are specific lookup commands. No hosted model, design edits, path through a component or PCB continuity check.
+
 ## Check current sensing · compiled chooser and worker
 
 On a closed hierarchical project, **Map sheet signals → Trace monitors** reads the linked local sheets. [Check the 7-bit addresses](../evidence/native-sense-bus-001.json) from A1 and A0. A duplicate needs the same clock and data nets. Other devices and indirect connections are outside this check. Choose **Test a current** if needed. Enter an illustrative current through each direct sense resistor in amperes. Positive goes from IN+ to IN−. Revise it to see the signed drop and dissipation. [BenchPod](../evidence/native-benchpod-001.json) shows why a part discrepancy matters. At 2 A, a 30 mΩ part drops 60 mV. A 10 mΩ substitute drops 20 mV. Verify the assembly and calibration first.

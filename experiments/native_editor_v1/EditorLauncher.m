@@ -383,9 +383,14 @@ static BOOL IsRegularDesignFile(NSURL *url)
         [result insertAttributedString:[[NSAttributedString alloc] initWithString:
             [NSString stringWithFormat:@"%lu matches. Narrow to one path to trace pins. Try “Wire ” before a label.\n\n",
              (unsigned long)matches] attributes:detail] atIndex:0];
-    self.traceButton.enabled = self.traceIndex != NSNotFound;
+    BOOL lookup = self.traceButton && self.traceIndex == NSNotFound && text.length;
+    self.traceButton.title = lookup ? @"Find part or pin" : @"Trace child pins";
+    self.traceButton.enabled = lookup || self.traceIndex != NSNotFound;
     if (!result.length)
-        [result appendAttributedString:[[NSAttributedString alloc] initWithString:@"No matches. Try a shorter name or a component reference." attributes:detail]];
+        [result appendAttributedString:[[NSAttributedString alloc] initWithString:lookup ?
+            @"No matching root ports. Choose Find part or pin to look across the saved sheets.\n\n"
+             "Try U2, “Where does U2 pin 3 go?” or “Is U2.3 connected to R1.2?”" :
+            @"No matches. Try a shorter name or a component reference." attributes:detail]];
     [self.sheetText.textStorage setAttributedString:result];
     [self.sheetText scrollRangeToVisible:NSMakeRange(0,0)];
 }
@@ -399,7 +404,9 @@ static BOOL IsRegularDesignFile(NSURL *url)
     NSMutableArray *args = [@[@"-I", @"-B", entry.path, @"--sheet-map"] mutableCopy];
     if (trace) [args addObjectsFromArray:@[@"--trace-ports", trace]];
     BOOL sensing = load[@"amps"] != nil;
-    if (load) [args addObject:sensing ? @"--check-shunts" : trace ? @"--check-drawn-load" : @"--estimate-output"];
+    BOOL lookup = load[@"question"] != nil;
+    if (load) [args addObject:lookup ? @"--trace-component" : sensing ? @"--check-shunts" :
+        trace ? @"--check-drawn-load" : @"--estimate-output"];
     [args addObjectsFromArray:@[@"--", project.path]];
     worker.arguments = args;
     worker.environment = @{@"HOME":NSHomeDirectory(), @"PATH":@"/usr/bin:/bin:/usr/sbin:/sbin"};
@@ -425,9 +432,9 @@ static BOOL IsRegularDesignFile(NSURL *url)
         }
     }
     NSAlert *wait = [NSAlert new];
-    wait.messageText = sensing ? @"Checking sense pins and shunt values" :
+    wait.messageText = lookup ? @"Looking up the connections in KiCad" : sensing ? @"Checking sense pins and shunt values" :
         load ? @"Rechecking the path and limits" : @"Tracing sheet signals";
-    wait.informativeText = sensing ? @"Reading the saved hierarchy locally. No changes will be made." :
+    wait.informativeText = (sensing || lookup) ? @"Reading the saved hierarchy locally. No changes will be made." :
         trace ? @"Following wires in the linked child sheets on this Mac. No changes will be made." :
         @"Reading the saved drawing locally. Larger sheets and no-connect marks use KiCad netlist export. No changes will be made.";
     [wait addButtonWithTitle:@"Cancel"].keyEquivalent = @"\033";
@@ -467,7 +474,12 @@ static BOOL IsRegularDesignFile(NSURL *url)
             for (NSString *key in @[@"ref", @"supply", @"ground", @"output"])
                 valid = valid && [converter[key] isKindOfClass:NSString.class] && [converter[key] length] <= 80;
         }
-        if (sensing) {
+        if (lookup) {
+            valid = valid && !branch && !converter && !trace && [review[@"lookup"] isKindOfClass:NSString.class]
+                && [review[@"lookup"] length] == 64 && [review[@"question"] isEqual:load[@"question"]]
+                && [review[@"snapshot"] isEqual:load[@"identity"]]
+                && (![load[@"previous"] length] || [review[@"lookup"] isEqual:load[@"previous"]]);
+        } else if (sensing) {
             valid = valid && !branch && !converter && !trace && [review[@"sensing"] isKindOfClass:NSString.class]
                 && [review[@"sensing"] length] == 64 && [review[@"estimated"] isKindOfClass:NSNumber.class]
                 && [review[@"snapshot"] isEqual:load[@"identity"]]
@@ -505,7 +517,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
     self.session = nil;
     if (status != NSModalResponseOK) return nil;
     if (!review.count) {
-        [self notice:load ? @"Estimate unavailable" : @"Map unavailable"
+        [self notice:lookup ? @"Check the part or pin" : load ? @"Estimate unavailable" : @"Map unavailable"
               detail:error.length ? error : @"Check the saved root sheet in KiCad."];
         return nil;
     }
@@ -531,7 +543,11 @@ static BOOL IsRegularDesignFile(NSURL *url)
         NSAlert *map = [NSAlert new];
         map.messageText = [@"Sheet signals · " stringByAppendingString:project.lastPathComponent.stringByDeletingPathExtension];
         BOOL sensing = detail[@"sensing"] != nil;
-        map.informativeText = sensing ? [NSString stringWithFormat:
+        BOOL lookup = detail[@"lookup"] != nil;
+        map.informativeText = lookup ? [NSString stringWithFormat:
+            @"Results for “%@”\nSaved KiCad netlist only. Assembly, PCB wiring, electrical behavior and unsaved changes are unchecked.",
+            detail[@"question"]] :
+            sensing ? [NSString stringWithFormat:
             @"%@ Saved INA226 and INA238 connections only. Addresses are 7-bit. Other devices may be missing. "
              "Verify the fitted parts, ratings and PCB.",
             !amps.length ? @"Choose a current to estimate drop and dissipation." :
@@ -548,27 +564,32 @@ static BOOL IsRegularDesignFile(NSURL *url)
             @"Earlier saved trace. Draft limits kept. No current estimate. Reopen the map if the project has changed." : detail ?
             @"Partial drawing evidence from saved sheets. Pin types come from symbols. Check the full netlist and device data before changing a circuit." :
             [NSString stringWithFormat:
-            @"%@ ports on %@ blocks in the saved drawing. Find one wire or bus member to trace up to six ports, including one nested page. Partial paths only. Reopen to refresh.",
+            @"%@ ports on %@ blocks. Filter root wires here, or ask about a part or pin to check all saved sheets locally. Reopen to refresh.",
             review[@"ports"],review[@"sheets"]];
         NSView *body = [[NSView alloc] initWithFrame:NSMakeRect(0,0,480,320)];
         NSSearchField *search = [[NSSearchField alloc] initWithFrame:NSMakeRect(0,292,480,26)];
-        search.placeholderString = flat ? @"Find a part, pin, signal or note" : @"Find a wire, port, bus member, sheet or page";
+        search.placeholderString = flat ? @"Find a part, pin, signal or note" : @"Find a wire, U2, or ask “Where does U2 pin 3 go?”";
         search.sendsSearchStringImmediately = YES;
         search.target = self;
         search.action = @selector(filterSheetMap:);
-        if (!detail) {
+        if (!detail || lookup) {
             search.stringValue = query;
             [body addSubview:search];
         }
         NSScrollView *scroll = [NSTextView scrollableTextView];
-        scroll.frame = NSMakeRect(0,0,480,detail ? 320 : 280);
+        scroll.frame = NSMakeRect(0,0,480,detail && !lookup ? 320 : 280);
         [body addSubview:scroll];
         self.sheetText = scroll.documentView;
         self.sheetText.editable = NO;
         self.sheetText.textContainerInset = NSMakeSize(8,8);
         self.sheetGroups = review[@"groups"];
         map.accessoryView = body;
-        if (!detail) {
+        if (lookup) {
+            search.action = NULL;
+            search.target = nil;
+            [map addButtonWithTitle:@"Look up again"];
+            map.window.initialFirstResponder = search;
+        } else if (!detail) {
             if (!flat) self.traceButton = [map addButtonWithTitle:@"Trace child pins"];
             map.window.initialFirstResponder = search;
         }
@@ -584,11 +605,23 @@ static BOOL IsRegularDesignFile(NSURL *url)
             [NSString stringWithFormat:@"Estimate %@ output…", converter[@"ref"]]];
         if (detail[@"branch"]) [map addButtonWithTitle:detail[@"calculated"] ? @"Adjust limits…" : @"Test as pull-up…"];
         [map addButtonWithTitle:@"Done"].keyEquivalent = @"\033";
-        [self filterSheetMap:search];
+        [self filterSheetMap:lookup ? nil : search];
         NSModalResponse action = [map runModal];
         if (!detail) [self filterSheetMap:search];
         self.sheetText = nil;
         self.traceButton = nil;
+        if (lookup && action != NSAlertFirstButtonReturn) {
+            if (action != NSAlertSecondButtonReturn) return NO;
+            detail = nil;
+            continue;
+        }
+        if ((lookup || (!detail && !flat && self.traceIndex == NSNotFound)) && action == NSAlertFirstButtonReturn) {
+            query = [search.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            detail = [self readSheetMap:project trace:nil load:@{@"identity":root[@"snapshot"],
+                @"previous":senseSource, @"question":query}];
+            if (detail) senseSource = detail[@"lookup"];
+            continue;
+        }
         if (sense && action == NSAlertFirstButtonReturn + (NSInteger)[map.buttons indexOfObjectIdenticalTo:sense]) {
             if (!detail) {
                 query = search.stringValue;

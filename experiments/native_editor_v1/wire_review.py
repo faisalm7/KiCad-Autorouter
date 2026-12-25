@@ -1350,14 +1350,99 @@ def _read_export(project, source, root, job, cli, capture, link):
     return checked['source']['observation']
 
 
-def check_current_sensing(project, result, request, job, cli):
+def _saved_question(text):
+    """One local lookup, no edit verb or fuzzy choice between two package pins."""
+    if type(text) is str and 0 < len(text) <= 140 and text.isascii() and text.isprintable():
+        query = ' '.join(text.upper().split()).removesuffix('?')
+        ref = r'([A-Z]{1,6}[0-9]{1,6})'
+        terminal = ref + r'(?:[.:]| PIN #?)([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
+        pair = re.fullmatch(rf'(?:IS {terminal} (?:DIRECTLY )?CONNECTED TO {terminal}|'
+                            rf'ARE {terminal} AND {terminal} (?:ON THE SAME NET|CONNECTED))', query)
+        if pair:
+            a,b,c,d = pair.groups()[:4] if pair[1] else pair.groups()[4:]
+            if (a,b) != (c,d):
+                return ((a,b),(c,d))
+        for pattern in (terminal, rf'(?:SHOW|TRACE|WHAT CONNECTS TO) {terminal}',
+                        rf'WHERE DOES {terminal} (?:GO|CONNECT|CONNECT TO)'):
+            if found := re.fullmatch(pattern,query):
+                return (found.groups(),)
+        if found := re.fullmatch(rf'(?:(?:SHOW|PINOUT OF|SHOW PINS ON|WHAT CONNECTS TO) )?{ref}',query):
+            return ((found[1],None),)
+    raise ValueError('Enter a reference like U2, a pin like U2.3, or ask “Is U2.3 connected to R1.2?”')
+
+
+def _saved_component(index, pins, question):
+    """Report exported membership. Never equate matching names across pages without a native group."""
+    def locate(ref,pin):
+        component = index['components'].get(ref)
+        if not component or ref in index['unresolved']:
+            raise ValueError(f'No unique single-unit entry for {ref}. Check the reference, project and units in KiCad.')
+        if pin and (not check._literal_pin(component['pins'],pin) or pin not in pins.get(ref,{})):
+            raise ValueError(f'No unique exported contact for {ref}.{pin}. Check its pin number in KiCad.')
+        return component
+
+    def place(ref):
+        comp = index['components'].get(ref)
+        if not comp:
+            return 'sheet assignment unresolved'
+        return (comp['sheet'] if comp['sheet']!='/' else 'Root') + ' · ' + comp['file']
+
+    def display(ref,pin):
+        role = pins[ref][pin][1]
+        label = ref+'.'+pin + ('  '+role if role and role!='~' and len(role)<=48 and role.isprintable() else '')
+        part = index['assembly'].get(ref)
+        if not part or ref in index['unresolved']:
+            return label + ' · assignment unresolved'
+        return label + (' · do not populate' if 'dnp' in part['flags'] else '')
+
+    ref,pin = question[0]
+    owner = locate(ref,pin)
+    if len(question)==2:
+        other,num = question[1]
+        locate(other,num)
+        a,b = pins[ref][pin][0],pins[other][num][0]
+        return [dict(title='Same schematic net' if a == b else 'Different schematic nets',
+                     note='Paths through parts are outside this check.',
+                     rows=[a] if a == b else [f'{ref}.{pin} → {a}', f'{other}.{num} → {b}'],joined=False),
+                *(dict(title=display(r,n),note='Location',rows=[place(r)],joined=False)
+                  for r,n in ((ref,pin),(other,num)))]
+    if pin:
+        net = pins[ref][pin][0]
+        peers = [(r,n) for r,n in index['nets'][net] if (r,n)!=(ref,pin)]
+        by_page = defaultdict(list)
+        for r,n in peers:
+            by_page[place(r)].append(display(r,n))
+        count = len(peers)
+        caption = (f'{count} other exported pin' + ('s' if count!=1 else '') if count else
+                   'No other exported pin. Check no-connect marks in KiCad.')
+        return [dict(title=display(ref,pin), note=place(ref), rows=[net,caption], joined=False),
+                *(dict(title=page, note=f'{len(items)} on this page' if page!='sheet assignment unresolved'
+                       else 'Check these units in KiCad.', rows=items, joined=False)
+                  for page,items in sorted(by_page.items()))]
+    if not owner['pins'] or len(owner['pins'])>96 or set(owner['pins']) != set(pins[ref]):
+        raise ValueError(f'Enter a single pin on {ref} to inspect it, for example {ref}.1.')
+    entries = []
+    for k in sorted(owner['pins'],key=lambda x:(int(x) if x.isdigit() else -1,x)):
+        locate(ref,k)
+        net = pins[ref][k][0]
+        others = [r+'.'+n for r,n in index['nets'][net] if (r,n)!=(ref,k)]
+        hint = (', '.join(others) if 0<len(others)<=3 else f'{len(others)} other exported pins')
+        entries.append(f'{display(ref,k)} → {net}   ·   {hint}')
+    return [dict(title=f'{ref} · {len(entries)} pins',note=place(ref),rows=entries,joined=False)]
+
+
+def check_hierarchy(project, result, request, job, cli, *, part=False):
     """Explicit closed-hierarchy trace. The root map never reads children for this automatically."""
     import os
     from . import signal_links as sl
-    if (result.get('flat') or type(request) is not dict or set(request) != {'identity','amps','previous'}
+    field = 'question' if part else 'amps'
+    if (result.get('flat') or type(request) is not dict or set(request) != {'identity',field,'previous'}
             or request['identity'] != result['snapshot'] or type(request['previous']) is not str):
-        raise ValueError('Reopen the saved hierarchy before checking current sensors.')
-    amps = components.shunt_current(request['amps'])
+        raise ValueError('Reopen the saved hierarchy to check the current connections.')
+    if part:
+        question = _saved_question(request['question'])
+    else:
+        amps = components.shunt_current(request['amps'])
     project = provenance.canonical(project)
     sheet = project.with_suffix('.kicad_sch')
     raw = provenance.read_bytes(sheet, check.OUTPUT_LIMIT)
@@ -1385,6 +1470,8 @@ def check_current_sensing(project, result, request, job, cli):
         for net,ends in index['nets'].items():
             for ref,pin in ends:
                 pins[ref][pin] = (net,*functions[ref,pin])
+        if part:
+            return _saved_component(index,pins,question)
         symbols = {(file,sl.single(s,'uuid')):s for file,t in closure[0].items()
                    for s in sx.children(t,'symbol')}
         props = {ref:fields._properties(symbols[item['file'],parts[ref][2]])
@@ -1392,13 +1479,16 @@ def check_current_sensing(project, result, request, job, cli):
         return components.current_sensors(index,parts,pins,props,amps)
 
     current()
-    checked = check._native(job/'sensing', {k:v for k,v in members.items() if k != sheet.name},
+    checked = check._native(job/('component' if part else 'sensing'), {k:v for k,v in members.items() if k != sheet.name},
                             raw, None, current, cli=cli, installed_profile=True, sheet_name=sheet.name,
                             read_source_netlist=read, source_artifacts={}, signal_origin=sheet.parent)
     if check.tool_identity(cli) != tools:
         raise ValueError('The KiCad checker changed. Reopen Copperpath.')
     current()
     groups = checked['source']['observation']
+    if part:
+        result.update(groups=groups, lookup=fingerprint, question=request['question'])
+        return
     count = sum(g['estimated'] for g in groups)
     result.update(groups=groups, sensing=fingerprint, estimated=count, calculated=count > 0)
 
