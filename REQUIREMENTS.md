@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[From a selected gap to checked files](evidence/native-via-through-files-001.json) · installed four-layer exercise. The second approval reached the existing return via with no further drilling. Both nets connected. Native Undo and Redo, separate project and 19 local review files verified. Two PCB and four ERC checks disabled. This is outer-face routing on an owned control, without zones or electrical performance claims.
+
 [Four-layer selected scope](evidence/native-selected-via-installed-001.json) · real track-to-pad alternative reproduced during successful approval. Exact saved design compared with independent KiCad. Scope completion leaves the other net open. Hidden-layer controls and interrupted staging remain separate gates.
 
 [Contact preservation](evidence/native-via-contact-001.json) · a retained pad and single track starting at its exact centre can name the same gap to the other pad on a two-pad escape. Require unique geometry, net, face, description, address, position, via warning, unchanged peer and partition, same report order and unchanged copper. Different positions, via labels, extra tracks and altered findings still refuse.

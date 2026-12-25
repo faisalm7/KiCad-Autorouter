@@ -1,0 +1,98 @@
+{
+  "actions": "Clear selection, Auto-route, Finish board, review, explicitly apply, native Undo, Redo, Save project copy, choose destination, Done, Outputs, Save reviewed files, choose destination. No manual trace edits. First and second copies preserved separately.",
+  "approval": "Software test of Apply all tracks. Two F.Cu segments on /RETURN to its existing via. Both vias and seven previous tracks unchanged. Final DRC and original schematic checked. First copy kept.",
+  "files": {
+    "back": 2,
+    "bom": 2,
+    "drills": 2,
+    "files": 19,
+    "front": 7,
+    "live_snapshot": "790bb3f63ddf19c7d43a8339545e3954963f04456624ffcb0860deb59ae970a3",
+    "project": "ff2fe22f4d087fb2e68d6f7def58b85df8d2046b0cc417fffc1b0cb6f4d4990a",
+    "sha": "e2e09fa3f143a5e89cff9ce88703cd25342786159012d395c70b2426e7cc1e9e",
+    "summary": "11 Gerber layers \u00b7 2 drill hits \u00b7 2 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.",
+    "traces": {
+      "B.Cu": 2,
+      "F.Cu": 7,
+      "In1.Cu": 0,
+      "In2.Cu": 0
+    },
+    "via_lands": 8
+  },
+  "friction": "Preview caption gives a two-colour key even for front-only additions. Look at the net-specific lines. The driver initially expected Apply copper, while this action is labelled Apply all tracks. Native output verification includes clipboard headers, explicitly checked and converted by the shared reader for saved-file comparison.",
+  "installed": "3933f03eb0a0f0e10baac3f64dcd75a7b01f11277abe062cbc6ab9654152484a",
+  "originals_preserved": true,
+  "previous": "native-selected-via-installed-001.json",
+  "readback": "Every saved project member pinned. Board records matched the live output snapshot after verified KiCad clipboard headers. Independent stock connectivity, trace endpoints against Gerbers, both drill hits, eight lands and two BOM entries. wx image-handler and date formatting diagnostics in stock reader log.",
+  "scope": "Exposed owned four-layer Breakout exercise, same native PCB session after the selected via. Outer tracks only, no zones. No model. No changes to original project. Not fabricated or physically validated.",
+  "screens": {
+    "finish": "c8db01adf718966b5c2f48fad1cf2f680f76afe1980156cf2727357c47997abb",
+    "finish-Redo": "1b04522020792dde97a265d74a5bb5099b05b0bbf25a753c3c2422c3bf1bfe23",
+    "finish-Undo": "37fd5f77b1e371fb071a44b03c7a18aac7fcd1b472b12af0ba5a28b72fec0cf1",
+    "live-files": "dd323ed3e6eefa1ba541c68ae1b3247b0a8dc9112bdc8c878a9d2d07fa0856cf"
+  },
+  "seconds": {
+    "finish_review": 18.629492207997828,
+    "launch_to_both_copies": 254.56984281539917,
+    "launch_to_review_files": 327.37178587913513,
+    "output_review": 10.762293000007048
+  },
+  "stock": {
+    "blocked_drc": 0,
+    "checked_job": "764ad0199219bd0f0b5f074d84a990790153f5aff0a973ba20eb2ce384e5174a",
+    "delivered_groups": {
+      "/LINE": [
+        [
+          "R1.1",
+          "R2.1"
+        ]
+      ],
+      "/RETURN": [
+        [
+          "R1.2",
+          "R2.2"
+        ]
+      ]
+    },
+    "disabled_pcb_checks": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "native_version": "10.0.8",
+    "new_return_tracks": 2,
+    "original_tracks_preserved": 7,
+    "original_vias_preserved": 2,
+    "output": "ff2fe22f4d087fb2e68d6f7def58b85df8d2046b0cc417fffc1b0cb6f4d4990a",
+    "seconds": 8.387080250002327,
+    "source_and_member_identity_unchanged": true,
+    "source_groups": {
+      "/LINE": [
+        [
+          "R1.1",
+          "R2.1"
+        ]
+      ],
+      "/RETURN": [
+        [
+          "R1.2"
+        ],
+        [
+          "R2.2"
+        ]
+      ]
+    },
+    "through_vias_added": 0,
+    "warnings": [],
+    "whole_board_opens": [
+      1,
+      0
+    ]
+  },
+  "timing": "Includes prior stale-selection control, administration, automation delays and independent readback. Not an estimate of human time."
+}

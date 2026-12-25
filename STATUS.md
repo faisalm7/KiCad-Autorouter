@@ -1,5 +1,7 @@
 # Current state
 
+[From a selected gap to checked files](evidence/native-via-through-files-001.json) · installed four-layer exercise. The second approval reached the existing return via with no further drilling. Both nets connected. Native Undo and Redo, separate project and 19 local review files verified. Two PCB and four ERC checks disabled. This is outer-face routing on an owned control, without zones or electrical performance claims.
+
 [Installed selected via](evidence/native-selected-via-installed-001.json) · corrected editor preview, selection change, approval, Undo, Redo and saved readback passed. /RETURN still has one open connection and the existing via warning.
 
 [Four-layer contact](evidence/native-via-contact-001.json) · the second selected-via preview was refused. Same boards and request. KiCad named either R2 pad 2 or its protected B.Cu track at that same point. Corrected on stored reports, desktop continuation pending.

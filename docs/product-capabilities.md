@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[From a selected gap to checked files](../evidence/native-via-through-files-001.json) · installed four-layer exercise. The second approval reached the existing return via with no further drilling. Both nets connected. Native Undo and Redo, separate project and 19 local review files verified. Two PCB and four ERC checks disabled. This is outer-face routing on an owned control, without zones or electrical performance claims.
+
 **Before sharing a project** · Choose a design → Map sheet signals. Type “Check libraries” and choose Ask about this sheet. The [local check](../evidence/native-library-readiness-001.json) lists missing files beside affected parts and flags names without a project table entry. Rerun after changing files. It covers assigned footprint names and one local symbol library on a closed, single-sheet board. Include project tables and custom rules. Check global libraries, 3D models and pad geometry in KiCad separately.
 
 [Drawing and hierarchy walkthrough](../evidence/native-drawing-installed-001.json) · The installed chooser can trace the schematic connection through individual passive parts, even before assigning packages. The open editor can highlight a particular endpoint. This answers a wiring question only. Fitting, circuit function and PCB routing need other checks.
