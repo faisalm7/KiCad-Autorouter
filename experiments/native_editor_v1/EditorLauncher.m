@@ -322,7 +322,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
             editors.alertStyle = NSAlertStyleInformational;
             editors.messageText = @"Choose an editor for this project";
             editors.informativeText = [NSString stringWithFormat:
-                @"Open the PCB for “%@” or a working copy of “%@”. To measure saved copper without project libraries, inspect a snapshot. It stays separate and cannot approve edits or manufacturing files.", projectName, sheet.lastPathComponent];
+                @"Open the PCB for “%@” or a working copy of “%@”. Inspect a snapshot to measure saved copper and compare pins with local sheets (here or in sch/). No project libraries, editing or manufacturing approval.", projectName, sheet.lastPathComponent];
             [editors addButtonWithTitle:@"Open PCB"].keyEquivalent = @"\r";
             [editors addButtonWithTitle:@"Open schematic"];
             [editors addButtonWithTitle:@"Inspect copper snapshot"];

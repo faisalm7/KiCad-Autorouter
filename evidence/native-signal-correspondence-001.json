@@ -1,0 +1,54 @@
+{
+  "case": "Same six-layer RoyalBlue54L Feather as native-feather-review-001. KiCad 10.0.8 demo, CERN-OHL-P v2. No new family.",
+  "criterion": "Compare the full pin sets and identities on the two debugger signals, then census all nonempty assigned nets. Withhold on changed, ambiguous or missing links.",
+  "readback": {
+    "assigned_pads": 389,
+    "components": 71,
+    "confirmed_with_identities": 74,
+    "debugger": {
+      "/Debugger/D+": [
+        "J3.A6",
+        "J3.B6",
+        "TP7.1",
+        "U3.4",
+        "U5.13"
+      ],
+      "/Debugger/D-": [
+        "J3.A7",
+        "J3.B7",
+        "TP8.1",
+        "U3.2",
+        "U5.12"
+      ]
+    },
+    "distinct_terminals": 313,
+    "exact_terminal_partitions": 95,
+    "limits": "16 repeated pad IDs on 32 pads. Six unresolved instance bindings including four mounting holes. D3 and JP1 affect six nets. Where multiple checks could fail the first hold is reported.",
+    "name_representation": "Ten names spell / as {slash} in both PCB and s-expression output. Initial literal XML assertion failed. Independent one-to-one terminal sets agree, with the rendering difference retained. No production name equivalence or parity authority.",
+    "nets": 95,
+    "sheets": 5,
+    "source_sha256": {
+      "RoyalBlue54L-Feather.kicad_pro": "a25ffa7ff829d5eaff27b29724b57821ce2ee7fd39ae367b9ea078d290e37690",
+      "RoyalBlue54L-Feather.kicad_sch": "3636dcd5252ae18b2651dce4480a61765bd37b2e601679c3c1465dc8ca21fad8",
+      "sch/Connectors.kicad_sch": "7b78116155a966443ad8a8192fe5ca09668f4bf4e59bc58370762195cf8456c6",
+      "sch/Debugger.kicad_sch": "e6f3273cb98b22ee2a90ee65857cb4035ea11fcf3d19fdddfd0c5d1926ddd2bd",
+      "sch/nPM1300.kicad_sch": "b53b9a766126616e839c10bfeae26aeee85132f48cf1ba84722354d366a63a6b",
+      "sch/nRF54L15.kicad_sch": "d1c824ffcfe88dfa1bded5a341afa8775f4e59c56b95174dd7e8ab081d95caff"
+    },
+    "tool": "KiCad 10.0.8. Independent stock XML and board reader versus the production s-expression export and selected-net worker.",
+    "withheld_duplicate_pad_id": 15,
+    "withheld_instance": 6
+  },
+  "workflow": {
+    "cancelled_job_published": false,
+    "changed_detached_sheet_published": false,
+    "controls": "Changed owner, competing path, duplicated ID, split or changed pins, renamed nets, alias and symlink controls. One regression caught lost unchecked-connectivity wording. Restored explicit warning and reran affected controls.",
+    "model_calls": 0,
+    "original_unchanged": true,
+    "remaining": "Original full-project library refusal, DRC findings and disabled checks stand. Read-only assignments at opening. No live child tracking, ERC, rule parity, timing, continuity or manufacturing approval.",
+    "seconds_native_export": 0.580555207998259,
+    "seconds_selection_to_checked_result": 0.7985553750004328,
+    "selected": "U5.13",
+    "type": "Controlled launcher process boundary, startup integrity, selection and app paths. Real bundled Python, worker, stock CLI and detached sandbox. Launcher compiled. No installed GUI claim."
+  }
+}

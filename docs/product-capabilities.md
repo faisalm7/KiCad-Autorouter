@@ -2,7 +2,7 @@
 
 ## Inspect saved copper without project libraries · compiled and worker checked
 
-Choose a design, select the .kicad_pro with both PCB and schematic, then **Inspect copper snapshot**. This opens a separate measurement copy of the saved board, project, root sheet and available local settings. External libraries and child sheets do not travel with it. Reopen to refresh. It cannot approve edits or generate manufacturing files.
+Choose a design, select the .kicad_pro with both PCB and schematic, then **Inspect copper snapshot**. This opens a separate measurement copy of the saved board, project, root sheet and available local settings. The measurement reader omits project libraries. A separate local KiCad netlist check can use declared sheets here or in sch/ (up to 16 files, 512 KiB each and 4 MiB total). It compares the exact net name, component paths, footprints and pin numbers with the open board. Missing, ambiguous and moved pins need review. [Five-sheet check and limits](../evidence/native-signal-correspondence-001.json). Reopen to refresh. It cannot approve edits or generate manufacturing files.
 
 Select a surface pad and use **Net details**. Matching + and − pin roles on both packages and an explicit shared non-default class with pair settings can reveal two same-face paths. Multiple endpoints are listed separately. Neither labels nor geometry establish an electrical target. The reader also flags literal drills smaller than the saved project minimum. Verify any override, disabled rule or exception with KiCad. [Four independently checked distances and two KiCad drill errors](../evidence/native-feather-review-001.json).
 

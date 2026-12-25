@@ -833,10 +833,10 @@ def _sheet_groups(tree, net, saved, root_name, baseline, selected=None):
         raise ValueError('Sheet index too large.')
     peers = _channel_comparison(tree, baseline, children, links, selected)
     return ['PCB pad assignments by sheet', *rows, *peers,
-            'Matched the saved root and its sheet links. Child contents and electrical connectivity are unchecked.']
+            'Locations use the saved root sheet index. Physical connectivity remains unchecked.']
 
 
-def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=None, highlights=None):
+def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=None, highlights=None, compare_snapshot=None):
     """Display the captured pad labels locally, without adding fields to the shared geometry result."""
     codes = _net_codes(tree)
     labels = set()
@@ -873,6 +873,8 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
             findings.extend(_routing_changes(baseline, tree, reading['net']))
         except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError):
             findings.append('Routing comparison unavailable. Inspect both revisions in KiCad.')
+        if compare_snapshot:
+            findings[:0] = compare_snapshot(baseline)
     if (sheet_context and linked
             and any(any(len(row) == 2 and isinstance(row[1], str) and row[1].count('/') > 1
                         for row in sexpr.children(fp, 'path')) for fp, _, _ in pads)):

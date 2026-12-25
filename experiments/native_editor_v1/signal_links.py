@@ -1,0 +1,262 @@
+"""Read-only cross-probe from a copper snapshot to KiCad's saved schematic netlist.
+
+No class, electrical or routing authority. Freeze the source once when opening
+the snapshot. Recheck its evidence and the current pad membership on each use.
+"""
+from collections import Counter, defaultdict
+import uuid
+from pathlib import Path
+import os
+import re
+
+from autorouter import provenance, schematic_hierarchy as hierarchy, sexpr as sx
+from . import pcb_label_validation as validation, schematic_check_worker as check
+
+single = hierarchy.flat._single
+UNAVAILABLE = 'Saved schematic comparison unavailable. Check the sheets in KiCad.'
+LIMIT = 4 * 1024**2
+
+
+def check_member(name):
+    if not re.fullmatch(r'(?:sch/)?[A-Za-z0-9_][A-Za-z0-9_. -]{0,90}\.kicad_sch', name):
+        raise ValueError('Use ordinary local child sheets beside the project or in sch/.')
+    return hierarchy._relative(name)
+
+
+def _capture(sheet, raw):
+    """No directory traversal, variable expansion, library lookup or link following."""
+    if len(raw) > check.SHEET_LIMIT or '/' in str(check_member(sheet.name)):
+        raise ValueError(UNAVAILABLE)
+    sheets, trees = {sheet.name: raw}, {}
+    names = {sheet.name.casefold()}
+    while len(trees) < len(sheets):
+        name = next(k for k in sheets if k not in trees)
+        tree = sx.parse(sheets[name].decode())
+        if (tree[:1] != ['kicad_sch'] or single(tree, 'version') not in ('20250114', '20260306')
+                or sx.children(tree, 'variant')):
+            raise ValueError(UNAVAILABLE)
+        trees[name] = tree
+        for row in sx.children(tree, 'sheet'):
+            fields = hierarchy.flat._properties(row)
+            if any(''.join(k.casefold().split()) in ('sheetname', 'sheetfile')
+                   and k not in ('Sheetname', 'Sheetfile') for k in fields):
+                raise ValueError(UNAVAILABLE)
+            child = str(Path(name).parent / check_member(fields['Sheetfile']))
+            check_member(child)
+            if child in sheets:
+                continue
+            target = sheet.parent/child
+            if (len(sheets) >= hierarchy.MAX_FILES or child.casefold() in names
+                    or os.path.lexists(target.with_name('~' + target.name + '.lck'))):
+                raise ValueError(UNAVAILABLE)
+            sheets[child] = provenance.read_bytes(target, check.SHEET_LIMIT)
+            if sum(map(len, sheets.values())) > LIMIT:
+                raise ValueError(UNAVAILABLE)
+            names.add(child.casefold())
+    return sheets, hierarchy._instance_index(trees, sheet.name)
+
+
+def _index(staged, raw, closure):
+    """Follow one-unit symbols by sheet instance and UUID, never by label alone."""
+    trees, instances, paths, root_id, project = closure
+    doc = sx.parse(raw.decode())
+    design = sx.one(doc, 'design')
+    if (doc[:1] != ['export'] or single(doc, 'version') != 'E' or single(design, 'source') != str(staged)
+            or single(design, 'tool') != 'Eeschema 10.0.8' or sx.one(doc, 'variants') != ['variants']):
+        raise ValueError(UNAVAILABLE)
+
+    def path(items):
+        return '/' + ''.join(item + '/' for item in items)
+
+    by_id = {path(i['ids']): (path(i['names']), i['file']) for i in instances}
+    observed = [(single(s, 'tstamps'), single(s, 'name')) for s in sx.children(design, 'sheet')]
+    if (len(observed) != len(by_id) or len(by_id) != len(instances)
+            or sorted(observed) != sorted((k, v[0]) for k, v in by_id.items())):
+        raise ValueError(UNAVAILABLE)
+    definitions = {}
+    for filename, tree in trees.items():
+        for symbol in sx.children(tree, 'symbol'):
+            key = filename, hierarchy.flat._uuid(single(symbol, 'uuid'))
+            if key in definitions:
+                raise ValueError(UNAVAILABLE)
+            definitions[key] = symbol
+
+    components, folded, owners, unresolved = {}, set(), set(), []
+    for comp in sx.children(sx.one(doc, 'components'), 'comp'):
+        ref = hierarchy._ref(single(comp, 'ref'))
+        if ref.casefold() in folded:
+            raise ValueError(UNAVAILABLE)
+        folded.add(ref.casefold())
+        stamps = hierarchy._atoms(comp, 'tstamps')
+        if len(stamps) != 1:
+            unresolved.append(ref)
+            continue  # An unverified package with multiple symbol units cannot corroborate a net.
+        stamp, = stamps
+        link = sx.one(comp, 'sheetpath')
+        ids = single(link, 'tstamps')
+        name, filename = by_id[ids]
+        symbol = definitions[filename, stamp]
+        try:
+            bindings = hierarchy._instance_paths(symbol, project, ('reference', 'unit'))
+        except ValueError:
+            unresolved.append(ref)
+            continue
+        if (ids + stamp in owners or single(link, 'names') != name or set(bindings) != paths[filename]
+                or bindings['/' + root_id + ids[:-1]]['reference'] != ref):
+            raise ValueError(UNAVAILABLE)
+        owners.add(ids + stamp)
+        pins = [sx.unquote(row[1]) for row in sx.children(symbol, 'pin')]
+        components[ref] = dict(path=ids + stamp, sheet=name, file=filename,
+                               footprint=single(comp, 'footprint'), pins=sorted(set(pins)))
+
+    nets, seen = {}, set()
+    for net in sx.children(sx.one(doc, 'nets'), 'net'):
+        label = single(net, 'name')
+        if not label or label in nets or not label.isprintable() or len(label) > 200:
+            raise ValueError(UNAVAILABLE)
+        terminals = []
+        for node in sx.children(net, 'node'):
+            ref, pin = hierarchy._ref(single(node, 'ref')), hierarchy._pin(single(node, 'pin'))
+            if (ref, pin) in seen or (ref not in components and ref not in unresolved):
+                raise ValueError(UNAVAILABLE)
+            seen.add((ref, pin))
+            terminals.append([ref, pin])
+        if not terminals:
+            raise ValueError(UNAVAILABLE)
+        nets[label] = sorted(terminals)
+    return dict(nets=nets, components=components, sheets=len(instances), unresolved=unresolved)
+
+
+def freeze(session, board, files, cli, child_pins):
+    """One detached export, optional only in explicit measurement mode."""
+    sheet = board.with_suffix('.kicad_sch')
+    project = board.with_suffix('.kicad_pro').name
+    try:
+        source, closure = _capture(sheet, files[sheet.name])
+    except (ValueError, LookupError, TypeError, OSError, RecursionError):
+        return None
+
+    def current():
+        for name, raw in inputs.items():
+            if (provenance.read_bytes(board.parent/name, check.SHEET_LIMIT) != raw
+                    or os.path.lexists((board.parent/name).with_name('~' + Path(name).name + '.lck'))):
+                raise ValueError('A saved sheet changed. Reopen the snapshot.')
+        if validation.tool_identity(cli) != tools:
+            raise ValueError('The native checker changed. Reopen Copperpath.')
+
+    child_pins.update({board.parent/k: check.digest(raw) for k, raw in source.items() if k != sheet.name})
+    tools = validation.tool_identity(cli)
+    inputs = {project: files[project], **source}
+    artifacts = {}
+    def observe(path, raw):
+        try:
+            return _index(path, raw, closure)
+        except (ValueError, LookupError, TypeError, RecursionError):
+            return None
+    result = check._native(session/'signals', {k:v for k,v in inputs.items() if k != sheet.name},
+                           source[sheet.name], None, current, cli=cli, installed_profile=True,
+                           sheet_name=sheet.name, read_source_netlist=observe, source_artifacts=artifacts,
+                           signal_origin=board.parent)['source']['observation']
+    current()
+    if result is None:
+        return None
+    result.update(files={k:check.digest(v) for k,v in files.items()},
+                  evidence={**artifacts, **{'source/' + k:check.digest(v) for k,v in inputs.items()}})
+    raw = check._json(result)
+    if len(raw) > check.OUTPUT_LIMIT:
+        return None
+    check._write_new(session/'signal-links.json', raw)
+    return check.digest(raw)
+
+
+class AmbiguousPad(ValueError):
+    pass
+
+
+def _members(tree, net, components):
+    """Every land of a shared pin must have one assignment on one linked footprint."""
+    from . import pcb_route_worker as route
+    codes = route._net_codes(tree)
+    identities = Counter(sx.unquote(row[1]).casefold() for row in route._walk(tree)
+                         if len(row) == 2 and row[0] == 'uuid' and isinstance(row[1], str))
+    paths = Counter(single(fp, 'path').casefold() for fp in sx.children(tree, 'footprint')
+                    if sx.one(fp, 'path'))
+    pads, refs, owners = defaultdict(list), set(), {}
+    for fp in sx.children(tree, 'footprint'):
+        ref = route._footprint_reference(fp)
+        if not ref or ref.casefold() in refs:
+            raise ValueError(UNAVAILABLE)
+        refs.add(ref.casefold())
+        component = components.get(ref)
+        matches = False
+        for pad in sx.children(fp, 'pad'):
+            key = ref, sx.unquote(pad[1])
+            label = route._net_assignment(pad, codes)[0]
+            if label != net:
+                pads[key].append(None)
+                continue
+            matches = True
+            hierarchy._ref(ref)
+            hierarchy._pin(key[1])
+            ident = hierarchy.flat._uuid(single(pad, 'uuid'))
+            if identities[ident.lower()] != 1 or not uuid.UUID(ident).int:
+                raise AmbiguousPad(f'Check {ref}.{key[1]} in KiCad. The board does not uniquely identify this pad.')
+            pads[key].append(ident)
+        if matches:
+            if not component:
+                raise ValueError('Unresolved sheet instance')
+            owner = hierarchy.flat._uuid(single(fp, 'uuid'))
+            link = single(fp, 'path')
+            if (paths[link.casefold()] != 1 or identities[owner.lower()] != 1 or not uuid.UUID(owner).int
+                    or link != component['path']
+                    or single(fp, 'sheetname') != component['sheet'] or single(fp, 'sheetfile') != component['file']
+                    or sx.unquote(fp[1]) != component['footprint']):
+                raise ValueError('The PCB footprint link differs from the saved schematic.')
+            owners[ref] = owner
+    result = {}
+    for (ref, pin), ids in pads.items():
+        if any(ids):
+            if None in ids or pin not in components[ref]['pins']:
+                raise ValueError(UNAVAILABLE)
+            result[ref, pin] = owners[ref], sorted(ids)
+    if not result:
+        raise ValueError(UNAVAILABLE)
+    return result
+
+
+def compare(index, tree, baseline, net):
+    """Report only exact membership. An identical terminal set does not confer net-name equality."""
+    def labels(keys):
+        return ', '.join(f'{r}.{p}' for r, p in sorted(keys)[:6]) + (' …' if len(keys) > 6 else '')
+
+    blocked = [ref for ref, _ in index['nets'].get(net, []) if ref in index['unresolved']]
+    if blocked:
+        return ['Check the saved symbol instances for ' + ', '.join(sorted(set(blocked))[:6])
+                + '. Their project or unit links could not be verified.']
+    try:
+        actual = _members(tree, net, index['components'])
+        if actual != _members(baseline, net, index['components']):
+            return ['This net’s pads changed after opening. Check the PCB before comparing to the snapshot.']
+    except AmbiguousPad as error:
+        return [str(error)]
+    except (ValueError, TypeError, IndexError, KeyError):
+        return ['Check the PCB footprint links, pin numbers and sheet instances in KiCad. No pin match confirmed.']
+    members = set(actual)
+    if net not in index['nets']:
+        same = [name for name, items in index['nets'].items() if members == set(map(tuple, items))]
+        if len(same) == 1:
+            return [f'Same terminals, different names · schematic {same[0]} · PCB {net}. Check the names in KiCad.']
+        return ['No matching schematic net name. Check for renamed or split connections in KiCad.']
+    expected = set(map(tuple, index['nets'][net]))
+    missing, extra = expected - members, members - expected
+    if missing or extra:
+        rows = ['The open PCB and snapshot netlist disagree. Check these pins before updating the PCB.']
+        if missing:
+            rows.append('Only on the schematic net · ' + labels(missing))
+        if extra:
+            rows.append('Only on the PCB net · ' + labels(extra))
+        return rows
+    count = sum(len(pads) for _, pads in actual.values())
+    terminals = '1 terminal agrees' if len(members) == 1 else f'all {len(members)} terminals agree'
+    return [f'Snapshot netlist · {terminals} across {count} assigned pad{"s" if count != 1 else ""}.',
+            'Compared with KiCad’s saved schematic at opening. Wiring quality and electrical rules are unchecked.']

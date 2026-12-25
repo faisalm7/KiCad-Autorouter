@@ -201,6 +201,11 @@ def _closure(schematics, root_name, *, read_only_current_flat=False, generated_d
                 _fail('duplicate source definition UUID')
             all_ids.add(uid)
         trees[name] = tree
+    return _instance_index(trees, root_name)
+
+
+def _instance_index(trees, root_name):
+    """Index sheet paths only. Callers proving parity must use _closure and its schema and class guards."""
     if root_name not in trees:
         _fail('paired root schematic absent')
     root_uuid = flat._uuid(flat._single(trees[root_name], 'uuid'))

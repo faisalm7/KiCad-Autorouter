@@ -656,6 +656,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 except (ValueError,OSError):
                     unchanged = False
                 if not unchanged:
+                    if net_reader and 'signal_snapshot' in config:
+                        raise native_action.SelectionRefusal('The snapshot evidence changed. Reopen the saved project and inspect a new snapshot.')
                     raise native_action.SelectionRefusal('The earlier preview or conversation record changed during this turn. Review a fresh preview.')
             return context
 
@@ -878,11 +880,32 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 from .pcb_route_worker import local_net_pad_findings
                 decision = native_intent.receive(context,request['message'],native_intent.TOOLS[native_intent.NET_INFO],
                                                  {'net':context['selection']['name']},inspect_net=inspect_net,local_net_read=True)
+                if net_reader and 'signal_snapshot' in config:
+                    from . import signal_links
+                    index = None
+                    if config['signal_snapshot']:
+                        proof = pinned_bytes(session/'signal-links.json', MAX_REVIEW, config['signal_snapshot'],
+                                             evidence_pins, signal_links.UNAVAILABLE)
+                        index = json.loads(proof, object_pairs_hook=provenance._strict_object)
+                        if index['files'] != saved:
+                            raise native_action.SelectionRefusal(signal_links.UNAVAILABLE)
+                        for name, pin in index['evidence'].items():
+                            if (Path(name).is_absolute() or '..' in Path(name).parts
+                                    or Path(name).as_posix() != name or not re.fullmatch('[0-9a-f]{64}', pin)):
+                                raise native_action.SelectionRefusal(signal_links.UNAVAILABLE)
+                            evidence_pins[session/'signals'/name] = (MAX_REVIEW, pin)
+                        current()
+                    def compare_snapshot(baseline):
+                        if index is None or baseline is None:
+                            return [signal_links.UNAVAILABLE]
+                        return signal_links.compare(index, tree, baseline, decision['parameters']['net'])
+                else:
+                    compare_snapshot = None
                 highlights = []
                 decision['facts'].extend(local_net_pad_findings(
                     tree, decision['parameters'], selected_id=request['identity']['target'],
                     sheet_context=lambda: (saved_inputs(), document.with_suffix('.kicad_sch').name),
-                    highlights=highlights))
+                    highlights=highlights, compare_snapshot=compare_snapshot))
                 if highlights:
                     decision['summary'] = ' '.join([*highlights, decision['summary']])
             else:

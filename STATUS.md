@@ -1,5 +1,7 @@
 # Current state
 
+**Saved schematic cross-check.** The [five-sheet Feather comparison](evidence/native-signal-correspondence-001.json) confirmed both five-pin signal sets. The worker confirmed 74 of 95 named nets with identities and withheld 21. Changed proof and cancellation published no result. The open older session still holds deployment.
+
 **Inspect saved copper.** [The six-layer Feather](evidence/native-feather-review-001.json) still fails full-project intake. The separate snapshot reader measured four front paths and flagged both small via drills. Independent stock KiCad board-only check found 237 errors and 50 warnings, zero opens and eight ignored checks. No fabrication approval. Launcher and both editors compiled. Controlled selection only.
 
 **Offset copper.** [Independent drill and path readback](evidence/native-offset-land-001.json) resolved the amplifier measurement refusal. Four individual track paths matched. This was a worker check, with no change to routing eligibility.

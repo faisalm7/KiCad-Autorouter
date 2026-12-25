@@ -740,7 +740,7 @@ def _findings(observation):
 
 def _native(work, files, before, after, current, *, cli=CLI, installed_profile=False,
             sheet_name=SHEET, observe=None, verify_pair=None, read_source_netlist=None, allow_source_erc=False,
-            source_artifacts=None, fabrication_footprints=None, project_pin_sources=None):
+            source_artifacts=None, fabrication_footprints=None, project_pin_sources=None, signal_origin=None):
     source_only = read_source_netlist is not None
     if (source_only != (after is None) or allow_source_erc and not source_only
             or source_only and (not installed_profile or observe or verify_pair)):
@@ -755,6 +755,22 @@ def _native(work, files, before, after, current, *, cli=CLI, installed_profile=F
     observe = field.native_observation if observe is None else observe
     policy = SANDBOX + ('(deny file-write* (subpath (param "CONFIG")))' if source_only else '')
     original_project = library_sources[2] if library_sources else None
+    nested = set()
+    if signal_origin is not None:
+        if (not source_only or library_sources is not None or allow_source_erc
+                or project_pin_sources is not None or source_artifacts != {}
+                or Path(sheet_name).name != sheet_name or sheet_name in files):
+            raise ValueError('Snapshot signal comparison requires an isolated netlist read.')
+        from .signal_links import check_member
+        for filename in files:
+            if filename != Path(sheet_name).with_suffix('.kicad_pro').name:
+                check_member(filename)
+                if '/' in filename:
+                    nested.add(filename)
+        # A snapshot may follow only the staged, declared local hierarchy.
+        policy += ('(deny file-read* (require-all (regex #"[.](kicad_sch|sch)$") '
+                   '(require-not (subpath (param "SOURCE")))))')
+        original_project = signal_origin
     sandbox_options, sandbox_profile = with_read_denials(policy, original_project=original_project)
     work.mkdir(mode=0o700)
     phases = [('source', before)] if source_only else [('source', before), ('candidate', after)]
@@ -786,6 +802,8 @@ def _native(work, files, before, after, current, *, cli=CLI, installed_profile=F
                KICAD10_FOOTPRINT_DIR=str(stock / 'footprints'))
     staged = {phase: {**files, sheet_name: raw} for phase, raw in phases}
     for phase, contents in staged.items():
+        if nested:
+            (work / phase / 'sch').mkdir(mode=0o700)
         for name, raw in contents.items():
             _write_new(work / phase / name, raw)
         if library_sources:
@@ -806,7 +824,9 @@ def _native(work, files, before, after, current, *, cli=CLI, installed_profile=F
             if library_sources:
                 project_footprints.check_staged(directory, board, before, library, base_names=contents,
                                                 for_pin_reading=project_pin_sources is not None)
-            if ((not library_sources and set(os.listdir(directory)) != set(contents))
+            expected = (set(contents) - nested) | ({'sch'} if nested else set())
+            if ((not library_sources and set(os.listdir(directory)) != expected)
+                    or (nested and {'sch/' + k for k in os.listdir(directory/'sch')} != nested)
                     or any(provenance.read_bytes(directory / name, SHEET_LIMIT) != raw for name, raw in contents.items())):
                 raise ValueError('A detached schematic, project, rule input or directory entry changed.')
 

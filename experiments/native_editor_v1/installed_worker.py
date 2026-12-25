@@ -202,7 +202,10 @@ def session_for(job, root=ROOT):
         raise native_action.SelectionRefusal('Start a fresh check from the open editor.')
     config = json.loads(provenance.read_bytes(session / 'session.json', 8192),
                         object_pairs_hook=provenance._strict_object)
-    if (type(config) is not dict or set(config)-{'origin_sha256','net_reading_only'} != {'schema','editor','document','saved_sha256','session'}
+    if (type(config) is not dict or set(config)-{'origin_sha256','net_reading_only','signal_snapshot'} != {'schema','editor','document','saved_sha256','session'}
+            or ('signal_snapshot' in config and (config.get('net_reading_only') is not True
+                or (config['signal_snapshot'] is not None and (type(config['signal_snapshot']) is not str
+                    or not re.fullmatch('[0-9a-f]{64}', config['signal_snapshot'])))))
             or ('net_reading_only' in config and (config['net_reading_only'] is not True
                 or config.get('editor') != 'pcbnew' or 'origin_sha256' in config))
             or config['schema'] != SESSION or config['session'] != session.name

@@ -240,7 +240,7 @@ def sandbox_command(document, role, socket, denied=(), source_folder=None, *, pa
     for i, folder in enumerate(protected_folders):
         name = 'PROTECTED' + str(i)
         argv.extend(['-D', name+'='+str(provenance.canonical(folder))])
-        policy += '(deny file-write* (subpath (param "'+name+'")))'
+        policy += '(deny file-write* (literal (param "'+name+'")) (subpath (param "'+name+'")))'
     for i,root in enumerate(denied):
         argv.extend(['-D','DEV'+str(i)+'='+str(root)])
         policy+='(deny file-read* (subpath (param "DEV'+str(i)+'")))'
@@ -1008,6 +1008,12 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
             source=blank_project(document, source[Path(SHEET).with_suffix('.kicad_pro').name])
     session.mkdir(mode=0o700)
     handoff = None
+    child_pins = {}
+    def sheets_unchanged():
+        return all(provenance.file_digest(path, worker.MAX_INPUT)[0] == pin
+                   and not os.path.lexists(path.with_name('~' + path.name + '.lck'))
+                   for path, pin in child_pins.items())
+
     with resources.review_lane(session,state/'engineering.lock',lambda:resources.measure(state)):
         if snapshot:
             _stage_copper_snapshot(original, document, source)
@@ -1056,6 +1062,12 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                     saved_sha256=worker.source_pins(source))
         if net_reader:
             record['net_reading_only'] = True
+        if snapshot:
+            from experiments.native_editor_v1 import signal_links
+            cli = CONTENTS/'Resources/Validation/KiCad.app/Contents/MacOS/kicad-cli'
+            record['signal_snapshot'] = signal_links.freeze(session, original, source, cli, child_pins)
+            if read_original() != source:
+                raise ValueError('The source changed during the netlist check. Reopen the snapshot.')
         footprint_package_sha256 = None
         if role == 'pcbnew' and ('fp-lib-table' in source or 'sym-lib-table' in source):
             from experiments.native_editor_v1 import project_footprints
@@ -1150,7 +1162,8 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                                 _saved_pcb.parent_folder if _saved_pcb else Path(origin['sheet']).parent if origin else source_folder,
                                 parent_session=_saved_pcb.parent_session if _saved_pcb else _pad_sheet.parent if _pad_sheet else None,
                                 gate_view=gate_view, protected_folders=(_saved_pcb.original_sheet_folder,)
-                                if _saved_pcb and _saved_pcb.original_sheet_folder is not None else ())
+                                if _saved_pcb and _saved_pcb.original_sheet_folder is not None else
+                                (session/'signals',session/'session.json',session/'signal-links.json') if snapshot else ())
         with (session/'editor.log').open('xb') as log:
             if _pad_sheet:
                 if gate_view:
@@ -1163,7 +1176,8 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                 _pad_sheet.recheck()
             if _saved_pcb:
                 _saved_pcb.recheck(False)
-            if snapshot and (read_original()!=source or worker.source_files(document,net_reading=True)!=source):
+            if snapshot and (read_original()!=source or worker.source_files(document,net_reading=True)!=source
+                             or not sheets_unchanged()):
                 raise ValueError('This snapshot is no longer current. Choose the project again.')
             proc=subprocess.Popen(command,cwd=document.parent,env=env,stdin=subprocess.DEVNULL,
                                   stdout=subprocess.DEVNULL,stderr=log)
@@ -1220,7 +1234,7 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
             status=proc.wait() if gate_view else link.serve(proc,on_idle=idle)
             if role == 'pcbnew':
                 try:
-                    preserved = read_original() == source
+                    preserved = read_original() == source and sheets_unchanged()
                 except (OSError, ValueError):
                     preserved = False
             elif source_folder:
