@@ -1,0 +1,31 @@
+{
+  "admission": "Original map refused global labels. Also held 19 global power symbols and 12 zero-pin mounting and logo symbols. Verified saved definitions and references before including or setting aside.",
+  "branches": "R5 and R4 marked 2.2k reach JP2.1 and JP2.3. JP2.2 is on 3.3V. JP3 spans ADDR and GND. The footprint net tie declarations were checked separately. Confirm physical strap and actual external requirements before drawing electrical conclusions.",
+  "commit": "836b63c8f684d57779cf0e699144ac056e0808ba",
+  "comparison": "15/15 exact unordered contact groups and 49/49 pins against stock. Separate source readback matched all 49 numbered pad assignments, net names and symbol paths. Not proof of fabricated continuity.",
+  "controls": "Power and label collisions, inherited or hidden pins, unknown links, changed markings, alternate units, extra junctions, ambiguous names. These controls qualify no writing operation.",
+  "costs": {
+    "model_calls": 0,
+    "operator_actions": null,
+    "operator_corrections": null,
+    "physical_verification": false,
+    "shared_entry_seconds": 0.059477583003172185
+  },
+  "exposed": "SDA on J1, J2, J3 pin 3 and U2.5. SCL on all three pin 4 and U2.1. U2.2 to U3.1 and U2.8 to U3.2 are separate two-pin nets.",
+  "finding": "J3 value Conn_01x06, four numbered pins, four numbered PCB pads. Verify procurement intent. No changes made.",
+  "images_sha256": [
+    "28bb70cbc341023ce2f52320c0b527b66594901c91342a0b3a1445b7da892ca9",
+    "243009b3925ffd11ca00936f11e454f824be12d0dd7f983fecaa944df3d7329c"
+  ],
+  "interface": "Ordinary map entry using app Python and changed source with test state and substituted startup. Compiled launcher. Actual Cocoa search method in an offscreen 480 by 320 view with five searches. JP2 initially repeated a warning and clipped rows. Corrected version shows both paths and all ten contacts. No installed desktop timing.",
+  "limitations": "Saved drawing, no edits, installation pending. Routing, ERC and DRC unqualified. Exclusions, net ties, footprint rule areas and edge text remain unchanged.",
+  "objective": "Find connector and sensor-side signal groups and drawn strap paths before attaching a host. One unchanged project, sandboxed KiCad 10.0.8 netlist, no external libraries, no edits.",
+  "provenance": {
+    "pcb": "3e7230678d1a17356e258abfd5c03f2f24b84ddb84884a7a0f519bdbdcf1f206",
+    "project": "bcb5318ff015944899f3008a7aeccd929c81f1aaeed7097cc4d821be98fd250a",
+    "sheet": "bda1cbb5b58394e6892bed6d227e5792dc779a67a681ec4b83b4e0f62447d953",
+    "stock_netlist": "48e8e196994a9fdede0071bf805ede6908d5a5d1936572cdff3b3cf885aa541e"
+  },
+  "reference": "data/development-stcc4-001.json and evidence/development-stcc4-074-static-refusal-001.json. Prior static refusal, first drawing-map task. Same source, no new routing coverage.",
+  "subject": "sparkfun/SparkFun_CO2_Sensor_STCC4_SHT40_Qwiic"
+}

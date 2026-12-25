@@ -29,6 +29,57 @@ class RootSignals(unittest.TestCase):
                           f'(instances(project "Test"(path "/{uid(1)}"(reference "J{n}")(unit 1)))))'
                           for n,pos in enumerate(['0 1','4 1','2 0','2 4'],1)) + ')')
 
+    def test_flat_global_labels_join_only_their_explicit_namespace(self):
+        other = f'(global_label "SIG"(at 2 0 0)(uuid "{uid(88)}"))'
+        mixed = self.flat()[:-1] + other + ')'
+        same = mixed.replace('(label ', '(global_label ')
+        group, = review.root_ports(same.encode(),'Test')['groups']
+        self.assertEqual(group['title'],'Global SIG')
+        self.assertEqual(len(group['rows']),4)
+        for bad in [mixed, same.replace('passive line','power_in line(hide yes)'),
+                    same.replace(uid(88),uid(4)), same.replace('SIG','${Port}')]:
+            with self.assertRaises(ValueError):
+                review.root_ports(bad.encode(),'Test')
+
+    def test_zero_pin_mark_requires_empty_definition_and_instance(self):
+        mark = (f'(symbol(lib_id "Icons:Mark")(at 5 2 0)(unit 1)(uuid "{uid(88)}")'
+                '(property "Reference" "G1")(property "Value" "Logo")'
+                f'(instances(project "Test"(path "/{uid(1)}"(reference "G1")(unit 1)))))')
+        text = self.flat().replace('(lib_symbols','(lib_symbols(symbol "Icons:Mark"(symbol "Mark_0_1"))')[:-1]+mark+')'
+        self.assertEqual(review.root_ports(text.encode(),'Test')['ports'],4)
+        for bad in [text.replace('Mark_0_1"','Mark_0_1"(pin passive line(number "1"))'),
+                    text.replace('(at 5 2',f'(pin "1"(uuid "{uid(99)}"))(at 5 2'),
+                    text.replace('"Icons:Mark"(symbol','"Icons:Mark"(extends "Base")(symbol')]:
+            with self.assertRaises(ValueError):
+                review.root_ports(bad.encode(),'Test')
+
+    def test_jumper_guidance_requires_a_specific_passive_branch(self):
+        def symbol(key,ref,value,pins):
+            return (f'(symbol(lib_id "{key}")(unit 1)(on_board yes)(dnp no)'
+                    f'(property "Reference" "{ref}")(property "Value" "{value}")'
+                    '(property "Description" "Solder Jumper, closed")'
+                    + ''.join(f'(pin "{pin}")' for pin in pins)+')')
+        text = ('(kicad_sch(lib_symbols(symbol "L:R"(property "Reference" "R")(property "Value" "R")'
+                '(property "Description" "Resistor"))(symbol "L:SolderJumper_2"'
+                '(property "Description" "Solder Jumper, closed"))(symbol "L:Socket"(property "Reference" "J")))'
+                + symbol('L:R','R73','3k3','12') + symbol('L:SolderJumper_2','JP9','Link','12')
+                + symbol('L:Socket','J5','Conn_01x03','12') + ')')
+        def row(ref,pin):
+            return review._Contact(ref,pin,'passive',(0,0),'',False)
+        groups = {'Global B':[row('R73','2'),row('J5','1')], 'Wire':[row('R73','1'),row('JP9','1')],
+                  'Power P':[row('JP9','2'),row('J5','2')]}
+        def notes(raw):
+            return review.components.drawn_connection_notes(sx.parse(raw),groups)
+        branches, checks = notes(text)
+        self.assertIn('JP9.2 on P',branches['Global B'][0])
+        self.assertIn('2 numbered pins',checks['Power P'][0])
+        self.assertFalse(notes(text.replace('01x03','01x02'))[1])
+        for bad in [text.replace('dnp no','dnp yes'), text.replace('3k3','unreadable'),
+                    text.replace('SolderJumper_2','Switch'), text.replace('unit 1','unit 2')]:
+            self.assertFalse(notes(bad)[0].get('Global B'))
+        groups['Wire'].append(row('C8','1'))
+        self.assertFalse(notes(text)[0].get('Global B'))
+
     def test_flat_groups_are_searchable_without_crossing_or_child_authority(self):
         with tempfile.TemporaryDirectory() as temp:
             p = Path(temp).resolve()/'Test.kicad_pro'

@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Check a peripheral before connecting it · saved-map worker and offscreen view
+
+In **Map sheet signals**, search for a signal or jumper. On the [STCC4 module](../evidence/native-sensor-buses-001.json), searching for JP2 shows the two resistors and the two different jumper contacts to check. Searching for SDA also shows a separate wire between the two sensor chips. The map preserves the distinction between wires and possible links across a jumper. Check the actual hardware and host before changing any straps.
+
+Flat drawings can now use ordinary literal global labels, explicit global power symbols and pinless artwork. Connector warnings compare the marked position count with numbered pins. This does not verify orderability, assembly or electrical operation. The unchanged module still cannot be routed under the old eligibility profile.
+
 ## Go from a reply to a pin · compiled, desktop pending
 
 After a specific pin or driver question use **Show on schematic** or **Show a pin…**. [The reply](../evidence/native-sheet-locate-001.json) can point to the selected terminal and others sharing the net. Supply questions include input pins and nearby output, connector or bridge contacts. One to eight unambiguous contacts on single-unit symbols qualify. A fresh check of the current sheet, selection and saved inputs protects against showing an old location. Hidden or uncertain targets can leave the explanation without navigation.

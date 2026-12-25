@@ -322,17 +322,38 @@ static BOOL IsRegularDesignFile(NSURL *url)
     NSDictionary *title = @{NSFontAttributeName:[NSFont boldSystemFontOfSize:14], NSForegroundColorAttributeName:NSColor.labelColor};
     NSDictionary *detail = @{NSFontAttributeName:[NSFont systemFontOfSize:13], NSForegroundColorAttributeName:NSColor.labelColor};
     NSDictionary *muted = @{NSFontAttributeName:[NSFont systemFontOfSize:12], NSForegroundColorAttributeName:NSColor.secondaryLabelColor};
+    NSMutableSet<NSString *> *shownWarnings = [NSMutableSet set];
+    NSDictionary *warning = @{NSFontAttributeName:[NSFont systemFontOfSize:13 weight:NSFontWeightMedium],
+                              NSForegroundColorAttributeName:NSColor.systemOrangeColor};
+    NSDictionary *reading = @{NSFontAttributeName:[NSFont systemFontOfSize:13 weight:NSFontWeightMedium],
+                              NSForegroundColorAttributeName:NSColor.labelColor};
     NSUInteger matches = 0;
     self.traceIndex = NSNotFound;
     for (NSDictionary *item in self.sheetGroups) {
         NSString *rows = [item[@"rows"] componentsJoinedByString:@"\n"];
+        NSString *notes = item[@"note"];
         if (text.length && ![item[@"title"] localizedCaseInsensitiveContainsString:text] &&
-            ![rows localizedCaseInsensitiveContainsString:text]) continue;
+            ![rows localizedCaseInsensitiveContainsString:text] &&
+            (self.traceButton || ![notes localizedCaseInsensitiveContainsString:text])) continue;
         ++matches;
         if ([item[@"joined"] boolValue] && [item[@"rows"] count] <= 6)
             self.traceIndex = [self.sheetGroups indexOfObjectIdenticalTo:item];
-        [result appendAttributedString:[[NSAttributedString alloc] initWithString:[item[@"title"] stringByAppendingString:@"\n"] attributes:title]];
-        [result appendAttributedString:[[NSAttributedString alloc] initWithString:[item[@"note"] stringByAppendingString:@"\n"] attributes:muted]];
+        if (!self.traceButton) {
+            [result appendAttributedString:[[NSAttributedString alloc] initWithString:item[@"title"] attributes:title]];
+            NSArray<NSString *> *lines = [notes componentsSeparatedByString:@"\n"];
+            [result appendAttributedString:[[NSAttributedString alloc] initWithString:
+                [NSString stringWithFormat:@"    %@\n",lines.firstObject] attributes:muted]];
+            for (NSUInteger i = 1; i < lines.count; ++i) {
+                BOOL caution = [item[@"checks"] containsObject:lines[i]];
+                if (caution && [shownWarnings containsObject:lines[i]]) continue;
+                if (caution) [shownWarnings addObject:lines[i]];
+                [result appendAttributedString:[[NSAttributedString alloc] initWithString:
+                    [lines[i] stringByAppendingString:@"\n"] attributes:caution ? warning : reading]];
+            }
+        } else {
+            [result appendAttributedString:[[NSAttributedString alloc] initWithString:[item[@"title"] stringByAppendingString:@"\n"] attributes:title]];
+            [result appendAttributedString:[[NSAttributedString alloc] initWithString:[notes stringByAppendingString:@"\n"] attributes:muted]];
+        }
         [result appendAttributedString:[[NSAttributedString alloc] initWithString:[rows stringByAppendingString:@"\n\n"] attributes:detail]];
     }
     if (matches != 1) self.traceIndex = NSNotFound;
@@ -401,6 +422,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
                 if (![group isKindOfClass:NSDictionary.class] || ![group[@"title"] isKindOfClass:NSString.class]
                     || ![group[@"rows"] isKindOfClass:NSArray.class] || ![group[@"note"] isKindOfClass:NSString.class]
                     || ![group[@"joined"] isKindOfClass:NSNumber.class]) { valid = NO; break; }
+                if (group[@"checks"] && ![group[@"checks"] isKindOfClass:NSArray.class]) { valid = NO; break; }
                 for (id row in group[@"rows"])
                     if (![row isKindOfClass:NSString.class]) { valid = NO; break; }
             }
@@ -465,7 +487,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
             review[@"ports"],review[@"sheets"]];
         NSView *body = [[NSView alloc] initWithFrame:NSMakeRect(0,0,480,320)];
         NSSearchField *search = [[NSSearchField alloc] initWithFrame:NSMakeRect(0,292,480,26)];
-        search.placeholderString = flat ? @"Find a component, pin or signal" : @"Find a wire, port, bus member, sheet or page";
+        search.placeholderString = flat ? @"Find a part, pin, signal or note" : @"Find a wire, port, bus member, sheet or page";
         search.sendsSearchStringImmediately = YES;
         search.target = self;
         search.action = @selector(filterSheetMap:);

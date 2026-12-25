@@ -451,16 +451,17 @@ class _Contact:
     resistance: components.DrawnResistance | None = None
 
 
-def _power_mark(item, lib, project, path, *, include_flags=False):
+def _power_mark(item, lib, project, path, *, flat_sheet=False):
     """Only identify the displayed power marker at a proven zero-offset pin."""
     props = fields._properties(item)
     placement, _ = _drawing_instance(item, project, path)
     pins = [p for block in sx.children(lib, 'symbol') for p in sx.children(block, 'pin')]
-    flag = (include_flags and props['Value'] == 'PWR_FLAG'
+    flag = (flat_sheet and props['Value'] == 'PWR_FLAG'
             and fields._single(item, 'lib_id').endswith(':PWR_FLAG'))
     prefix = '#FLG' if flag else '#PWR'
     if (len(pins) != 1 or pins[0][1] != ('power_out' if flag else 'power_in') or _position(pins[0]) != (0, 0)
-            or sx.one(lib, 'power') != ['power'] or sx.one(item, 'lib_name')
+            or not (sx.one(lib, 'power') == ['power'] or flat_sheet and sx.one(lib, 'power') == ['power','global'])
+            or sx.one(item, 'lib_name')
             or sx.one(item, 'dnp') not in (None, ['dnp','no']) or sx.one(item, 'convert')
             or sx.one(item, 'body_style') not in (None, ['body_style','1'])
             or placement['unit'] != '1' or not placement['reference'].startswith(prefix)
@@ -613,7 +614,7 @@ def _symbol_contacts(item, lib, project, path):
     return hits, pair
 
 
-def _page_symbols(tree, project, path, *, include_flags=False):
+def _page_symbols(tree, project, path, *, flat_sheet=False):
     """Use the same placed-unit, library and identity checks on both ends of a sheet port."""
     parts, markers, held = [], [], []
     libs = sx.children(sx.one(tree, 'lib_symbols'), 'symbol')
@@ -647,11 +648,24 @@ def _page_symbols(tree, project, path, *, include_flags=False):
             lib = definitions[key]
             if sx.one(lib, 'power') is not None:
                 power = True
-                mark = _power_mark(item, lib, project, path, include_flags=include_flags)
+                mark = _power_mark(item, lib, project, path, flat_sheet=flat_sheet)
                 if mark is None:
                     raise ValueError('Check the power symbol.')
                 markers.append(mark)
                 continue
+            if flat_sheet:
+                # Flat drawing only. Mounting marks can have no electrical pins
+                # at all. Never ignore a placed contact or an inherited symbol.
+                if (not sx.children(item,'pin') and not sx.one(item,'lib_name') and not sx.one(lib,'extends')
+                        and not sx.children(lib,'pin') and not any(sx.children(u,'pin') for u in sx.children(lib,'symbol'))):
+                    _drawing_instance(item, project, path)
+                    continue
+                # An invisible power input can join distant nets by its name.
+                # This view maps explicit contacts only.
+                for unit in sx.children(lib,'symbol'):
+                    for pin in sx.children(unit,'pin'):
+                        if pin[1] == 'power_in' and ('hide' in pin or sx.one(pin,'hide') not in (None,['hide','no'])):
+                            raise ValueError('Review invisible supply connections in KiCad.')
             parts.append(_symbol_contacts(item, lib, project, path))
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
             if power:
@@ -667,15 +681,15 @@ def _flat_signals(root, raw, project, path, identify):
     """Map only explicit drawing contacts. No library, simulation or board lookup."""
     if (len(sx.children(root, 'wire')) > 2048 or len(sx.children(root, 'symbol')) > 256
             or any(sx.children(root, key) for key in ('bus', 'bus_entry', 'hierarchical_label',
-                                                      'global_label', 'no_connect', 'sheet', 'variant'))):
+                                                      'no_connect', 'sheet', 'variant'))):
         raise ValueError('Check buses, ports or no-connect markers in KiCad.')
-    for kind in ('wire', 'label', 'junction', 'symbol'):
+    for kind in ('wire', 'label', 'global_label', 'junction', 'symbol'):
         for item in sx.children(root, kind):
             identify(item)
             if kind == 'symbol':
                 for pin in sx.children(item, 'pin'):
                     identify(pin)
-    parts, markers, held = _page_symbols(root, project, path, include_flags=True)
+    parts, markers, held = _page_symbols(root, project, path, flat_sheet=True)
     if held or not parts or any(name is None for _,name in markers):
         raise ValueError('Check unresolved symbol pins in KiCad.')
     graph = _drawing_graph(root, 'wire')
@@ -686,11 +700,15 @@ def _flat_signals(root, raw, project, path, identify):
             names[point].add(('Power', name))
         else:
             flags.add(point)
-    for label in sx.children(root, 'label'):
-        name = fields._atom(label[1], 'label')
-        if not re.fullmatch(r'[a-zA-Z0-9+._-]{1,64}', name):
-            raise ValueError('Check nonliteral net names in KiCad.')
-        names[_position(label)].add(('Label', name))
+    namespaces = {name:'Power' for _,name in markers if name}
+    for tag,kind in (('label','Label'),('global_label','Global')):
+        for label in sx.children(root, tag):
+            name = fields._atom(label[1], 'label')
+            if not re.fullmatch(r'[a-zA-Z0-9+._-]{1,64}', name):
+                raise ValueError('Check nonliteral net names in KiCad.')
+            if namespaces.setdefault(name,kind) != kind:
+                raise ValueError('Check names shared between power, local and global labels in KiCad.')
+            names[_position(label)].add((kind, name))
     counted = set()
     for contacts, _ in parts:
         for pin in contacts:
@@ -752,10 +770,20 @@ def _flat_signals(root, raw, project, path, identify):
     try:
         notes = components.drawn_filter_notes(root, by_title)
     except (ValueError, LookupError, TypeError, AttributeError, ArithmeticError):
-        notes = {}  # Unmatched circuit roles never erase the verified contact list.
+        notes = {}
+    try:
+        branches, checks = components.drawn_connection_notes(root, by_title)
+    except (ValueError, LookupError, TypeError, AttributeError, ArithmeticError):
+        branches, checks = {}, {}
     for row in rows:
-        if row['title'] in notes:
-            row['note'] += '\n' + notes[row['title']]
+        title = row['title']
+        if title in checks:
+            row['checks'] = checks[title]
+            row['note'] += '\n' + '\n'.join(checks[title])
+        if 0 < len(branches.get(title, [])) <= 4:
+            row['note'] += '\n' + '\n'.join(branches[title])
+        if title in notes:
+            row['note'] += '\n' + notes[title]
     return dict(sheets=1, ports=len(counted), source=check.digest(raw), flat=True,
                 groups=sorted(rows,key=lambda row:row['title'].casefold()))
 

@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+**Saved sensor map.** [SparkFun module](https://github.com/sparkfun/SparkFun_CO2_Sensor_STCC4_SHT40_Qwiic/tree/836b63c8f684d57779cf0e699144ac056e0808ba), hardware CC BY-SA 4.0, Geoff McIntyre. Reused the November 4 registered originals locally. No design files redistributed. [Pinned KiCad connection graph](https://github.com/KiCad/kicad-source-mirror/blob/e432beac2668303194ba2040274f9e5efe773fc0/eeschema/connection_graph.cpp#L1916-L1943) distinguishes global power symbols named by their value from legacy invisible pins. The new flat path refuses implicit hidden power connections.
+
 **Single-amplifier low-pass stage.** [Texas Instruments SLOA024B, Figure 5 and equations 8–9](https://www.ti.com/lit/an/sloa024b/sloa024b.pdf#page=8) reviewed for the unity-gain case. Map capacitors by connectivity. The example’s C1 is the feedback capacitor. Reused the project calculation and checked it against independent nodal equations.
 
 **Filter admission.** [KiCad Sallen–Key example](https://github.com/KiCad/kicad-source-mirror/tree/e432beac2668303194ba2040274f9e5efe773fc0/demos/simulation/sallen_key), KiCad contributors, [demo license CC BY-SA 4.0](https://github.com/KiCad/kicad-source-mirror/blob/e432beac2668303194ba2040274f9e5efe773fc0/LICENSE.README#L53). Local schematic and table review. No third-party models executed or distributed.

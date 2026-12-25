@@ -1080,6 +1080,80 @@ def filter_insight(focus, parts, physical, libraries, values, *, drawn_roles=Non
     return '\n\n'.join(sections)
 
 
+def drawn_connection_notes(root, groups):
+    """Explain drawn branches. A named solder bridge is not proof of continuity."""
+    libraries = {sx.unquote(row[1]): row for row in sx.children(sx.one(root,'lib_symbols'),'symbol')}
+    ends, parts, resistors, links, notes = {}, defaultdict(dict), {}, set(), defaultdict(list)
+    checks = defaultdict(list)
+    for title, contacts in groups.items():
+        for c in contacts:
+            if c.pin in parts[c.ref]:
+                return {}, {}
+            parts[c.ref][c.pin] = title
+            ends[c.ref,c.pin] = c
+    for symbol in sx.children(root,'symbol'):
+        props = fields._properties(symbol)
+        ref = props['Reference']
+        if any(fields._single(entry,'reference') != ref
+               for project in sx.children(sx.one(symbol,'instances',[]),'project')
+               for entry in sx.children(project,'path')):
+            continue
+        if (ref not in parts or sx.one(symbol, 'lib_name') or sx.one(symbol,'unit') != ['unit','1']
+                or sx.one(symbol,'on_board') != ['on_board','yes'] or sx.one(symbol,'dnp') != ['dnp','no']
+                or any(sx.one(pin,'alternate') for pin in sx.children(symbol,'pin'))):
+            continue
+        key = fields._single(symbol,'lib_id')
+        lib = libraries[key]
+        if (len(parts[ref]) != len(sx.children(symbol,'pin')) or
+                any(ends[ref,p].kind != 'passive' for p in parts[ref])):
+            continue
+        base, value = fields._properties(lib), props['Value']
+        if base.get('Reference') != 'J' and len(set(parts[ref].values())) != len(parts[ref]):
+            continue
+        connector = re.fullmatch(r'Conn_([0-9]{1,2})x([0-9]{1,3})',value)
+        if connector and base.get('Reference') == 'J':
+            count = int(connector[1])*int(connector[2])
+            size = len(parts[ref])
+            if count > 0 and count != size and set(parts[ref]) == {str(i+1) for i in range(size)}:
+                for title in set(parts[ref].values()):
+                    checks[title].append(f'Check {ref} before ordering · {value} value, {size} numbered pins.')
+        if (len(parts[ref]) in (2,3) and re.fullmatch('JP?[0-9]+',ref)
+                and base.get('Description') == props.get('Description')
+                and re.match(r'Solder [Jj]umper\b',base.get('Description',''))
+                and key.split(':')[-1].startswith('SolderJumper_')):
+            links.add(ref)
+        if (set(parts[ref]) == {'1','2'} and re.fullmatch(r'R[0-9]+',ref)
+                and base.get('Reference') == 'R' and base.get('Description') == 'Resistor'
+                and base.get('Value') in ('R',value) and _ohms(value)):
+            resistors[ref] = value
+
+    def rail_end(ref, pin):
+        return [f'{ref}.{p} on {title[6:]}' for p,title in parts[ref].items()
+                if p != pin and title.startswith('Power ')]
+
+    for title,contacts in groups.items():
+        if title.startswith('Power '):
+            continue
+        for c in contacts:
+            if c.ref in links:
+                rails = rail_end(c.ref,c.pin)
+                if len(rails) == 1:
+                    notes[title].append(f'{c.ref}.{c.pin} · check the solder link to {rails[0]}.')
+            if c.ref not in resistors:
+                continue
+            other = parts[c.ref]['1' if c.pin == '2' else '2']
+            start = f'{c.ref} (marked {resistors[c.ref]})'
+            if other.startswith('Power '):
+                notes[title].append(f'{start} connects to {other[6:]}.')
+            elif len(groups[other]) == 2:
+                for jumper in groups[other]:
+                    if jumper.ref in links:
+                        rails = rail_end(jumper.ref, jumper.pin)
+                        if len(rails) == 1:
+                            notes[title].append(f'{start} runs to {jumper.ref}.{jumper.pin}. Check its solder link to {rails[0]}.')
+    return notes, checks
+
+
 def drawn_filter_notes(root, groups):
     """Reuse the section solver with embedded identities only. No external library or model."""
     libraries = {sx.unquote(row[1]): row for row in sx.children(sx.one(root,'lib_symbols'),'symbol')}

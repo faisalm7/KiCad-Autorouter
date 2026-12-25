@@ -1,5 +1,7 @@
 # Current state
 
+[SparkFun saved bus review](evidence/native-sensor-buses-001.json) matched all 49 pins and 15 groups to the stock export. It exposed a four-pin versus six-position J3 marking discrepancy, two separate sensor wires and conditional resistor paths. The compiled Cocoa search was rendered offscreen. Original routing holds remain.
+
 [Locate checked pins](evidence/native-sheet-locate-001.json) compiled. A new KiCad export matched all four targets on the regulator input. Three earlier sheets supplied the power-navigation controls. The editor highlight itself remains unobserved.
 
 [Power input questions](evidence/native-supply-paths-001.json) now follow a declared output, a connector or a passive bridge. Both editors compiled. Worker and two prior export checks retained all electrical holds. The original installed editor is still open.
