@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Find close drills · worker verified
+
+Select either net in **Copper snapshot**. Check **Details** for both via locations, drill sizes and the saved hole-to-hole setting. [ProbeLab](../evidence/native-hole-separation-001.json) found a below-minimum gap on USB_DM and VBUS. Check the full DRC including pads, special drill types, custom rules and exclusions before moving anything.
+
 ## Inspect adjacent fill · worker verified
 
 Select a pad or trace in **Copper snapshot**, then open **Net details**. On four or more layers, check the named zone totals and the location of the longest uncovered section of a single outer segment. [ProbeLab](../evidence/native-probelab-001.json) shows why checking only the longest run misses gaps. This view counts straight segments, including branches. Inner tracks, vertical travel, arcs and other copper are excluded. Refill in KiCad and inspect the actual return paths before changing a design.

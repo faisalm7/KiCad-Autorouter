@@ -566,6 +566,25 @@ class NativeRoutePolicy(unittest.TestCase):
             with self.assertRaises(route.REFUSE):
                 route._pad_position(fp, sexpr.one(fp, 'pad'))
 
+    def test_via_spacing_across_nets_is_scoped_and_exact_before_rounding(self):
+        def via(net, x, detail=''):
+            return (f'(via {detail}(at {x} 0)(size 0.6)(drill 0.30)'
+                    f'(layers "F.Cu" "B.Cu")(net "{net}"))')
+        def compare(other, severity='warning', focus='signal'):
+            tree = sexpr.parse('(kicad_pcb'+via('signal',0)+other+')')
+            settings = dict(board=dict(design_settings=dict(
+                rules=dict(min_hole_to_hole=0.50),rule_severities=dict(hole_to_hole=severity))))
+            return route._hole_separation(tree,focus,{},settings)
+        self.assertEqual(compare(via('P',0.8)),('',[]))
+        self.assertFalse(compare(via('P',0.79),focus='absent')[0])
+        alert,rows = compare(via('P',0.799999), 'ignore')
+        self.assertIn('under 0.0001 mm short',alert)
+        self.assertIn('setting ignore',str(rows))
+        self.assertIn('0.4000 mm', compare(via('P',0.7))[0])
+        self.assertIn('1 below',str(compare(via('signal',0.75))))
+        self.assertIn('overlapping',compare(via('P',0.1))[0])
+        self.assertIn('unsupported',str(compare(via('P',0.1,'blind'))))
+
     def test_via_diagnosis_uses_saved_limits_and_net_scope_without_granting_a_via_join(self):
         raw = ('(kicad_pcb ' + line(3,(1,2),(2,2)) +
                f'(via blind (at 1 2) (size 0.4) (drill 0.00001) (layers "F.Cu" "B.Cu") '

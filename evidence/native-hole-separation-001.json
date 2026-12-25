@@ -1,0 +1,31 @@
+{
+  "boundary": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 2.2369064999948023
+  },
+  "drill_points": [
+    {
+      "x": 142.4233,
+      "y": 112.2973
+    },
+    {
+      "x": 142.2706,
+      "y": 113.0508
+    }
+  ],
+  "outcome": "USB_DM and VBUS both surfaced a 0.4688 mm drill edge gap against a 0.5 mm Board Setup minimum. Same 0.3 mm through drill coordinates and object identities as the prior native warning. Other four DRC warnings and ignored checks remain.",
+  "scope": "Controlled selections with real worker, no desktop timing, design changes or model calls. Exact squared test including equality, same net, different net and unsupported type. Saved severity shown separately. This does not resolve custom rules, pads or exclusions. Existing router already reserves the greater of drill-to-drill and hole clearance for new via sites.",
+  "seconds": {
+    "USB_DM": 0.5494737499975599,
+    "VBUS": 0.6147573749985895
+  },
+  "snapshot": "ProbeLab, exposed, unchanged from native-probelab-001. Select J1.A7 and then J1.A4 in Copper snapshot.",
+  "stock_report_sha256": "53758ab3985bd4c732eec101a814809f4a1179eb8d05bded53c2317778458fc9"
+}

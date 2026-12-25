@@ -26,7 +26,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 16. [Sense limits](evidence/native-sense-limits-001.json) verified with fresh exports and offscreen controls. Desktop must check recovery after bad current and reverse sign.
 17. [Sense taps](evidence/native-shunt-taps-001.json) checked through stock readback. Require both lengths after revising the current on desktop.
 18. [ProbeLab](evidence/native-probelab-001.json) four saved USB nets checked. Verify selected-net details on desktop. Keep the two no-connect spelling differences visible.
-19. Expose measured drill separation across nets at selection. Test the USB_DM to VBUS conflict against the unchanged KiCad finding without overriding exclusions or custom rules.
+19. [Drill spacing](evidence/native-hole-separation-001.json) on both USB_DM and VBUS matched DRC. Verify desktop.
+20. Assess additive four-layer routing with preserved inner-layer pours. Require actual stock zone refill and unchanged connectivity and geometry. Hold live use without native fill and Undo proof.
 
 ### Retained editor acceptance checks
 

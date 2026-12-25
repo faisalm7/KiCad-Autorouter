@@ -511,6 +511,71 @@ def _trace_graph(lines, *, net, terminals, centers, arcs=()):
     return edges
 
 
+def _hole_separation(tree, net, codes, settings):
+    """Positive observations only. No effective-rule, plated diameter or DRC verdict."""
+    from autorouter.thermal_geometry import Guard, point_sq
+    design = settings.get('board', {}).get('design_settings', {})
+    limit = design.get('rules', {}).get('min_hole_to_hole')
+    if type(limit) not in (int, float) or not 0 < limit <= 100:
+        return '', []
+    minimum = _nm(str(limit))
+    guard = Guard(seconds=0.5, operations=100000)
+    selected, others = [], []
+    vias = sexpr.children(tree, 'via')
+    if len(vias) > 4096:
+        return '', ['Review hole spacing in KiCad. Too many vias for this local check.']
+    skipped = 0
+    for via in vias:
+        guard.charge()
+        try:
+            name = _net_assignment(via, codes)[0]
+            point, _, drill = _measured_via(via)
+            if not name.isprintable() or len(name)>80:
+                raise ValueError
+            (selected if name==net else others).append((point,drill,name))
+        except (ValueError, AttributeError, IndexError, TypeError):
+            skipped += 1
+    # Compare exact squared distances using doubled units for half-nm radii.
+    # Process same-net pairs once, and never pair two unselected objects.
+    guard.charge(len(selected)*len(others) + len(selected)*(len(selected)-1)//2)
+    count = 0
+    closest = None
+    for i, a in enumerate(selected):
+        for b in chain(others, selected[:i]):
+            square = point_sq(a[0],b[0])
+            bore = a[1]+b[1]
+            if 4*square < (bore+2*minimum)**2:
+                count += 1
+                # Only the displayed example uses rounded numbers.
+                gap = isqrt(4*square) - bore
+                pair = (gap,a,b,4*square > bore**2)
+                if closest is None or pair < closest:
+                    closest = pair
+    guard.charge()
+    rows = [f'{skipped} unsupported via records omitted. Check all drills in KiCad.'] if skipped else []
+    if not closest:
+        return '', rows
+
+    gap,a,b,separate = closest
+    def where(hole):
+        (x,y), d, label = hole
+        return f'{label or "Unassigned"} · ({_mm(x)}, {_mm(y)}) mm · {_mm(d)} mm drill'
+    def show(twice):
+        return f'{twice/2_000_000:.4f} mm' if twice>=200 else 'under 0.0001 mm'
+    if not separate:
+        observed = 'drill edges touching or overlapping'
+    elif 2*minimum-gap < 200:
+        observed = 'under 0.0001 mm short'
+    else:
+        observed = f'{show(gap)} between drill edges'
+    alert = f'Check via spacing · {observed}, below the {_mm(minimum)} mm board minimum.'
+    level = design.get('rule_severities',{}).get('hole_to_hole')
+    policy = level if level in ('error','warning','ignore') else 'unspecified'
+    details = [alert,where(a),where(b),f'{count} below the minimum · saved hole-to-hole setting {policy}.',
+               'Through vias only. Run KiCad DRC for all holes, rule overrides and exclusions.']
+    return alert, details + rows
+
+
 def _drill_comparison(tree, names, codes, settings):
     """Compare literal drill fields with saved minima, never infer the effective DRC result."""
     from .native_intent import _dimension
@@ -2130,6 +2195,14 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
                             highlights.insert(0, 'Check via drills below the saved minimum.')
             except (ValueError, KeyError, TypeError, AttributeError, IndexError):
                 findings.append('Check via drills against the saved limits in KiCad.')
+            if settings is not None and reading.get('vias'):
+                try:
+                    alert, holes = _hole_separation(tree, reading['net'], codes, settings)
+                    findings[:0] = holes
+                    if alert and highlights is not None:
+                        highlights.insert(0, alert)
+                except (ValueError, KeyError, TypeError, AttributeError, IndexError, ArithmeticError):
+                    findings.append('Hole spacing unchecked. Run the full design rule check in KiCad.')
         if count == len(labels) and count <= 256 and not unnamed:
             try:
                 bypass = _supply_pair(tree, pads, codes, selected_id, reading['net'])

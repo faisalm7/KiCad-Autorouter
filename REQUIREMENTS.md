@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Hole spacing](evidence/native-hole-separation-001.json) compares round through vias across all nets against the saved minimum. Surface the affected coordinates and saved severity without overriding the native report.
+
 [Adjacent zone review](evidence/native-probelab-001.json) measures straight outer-layer centrelines against the next physical layer. Preserve unfilled intervals and explicit holds for missing or ambiguous polygons. Keep drill and library findings separate.
 
 [Sense tap evidence](evidence/native-shunt-taps-001.json) needs a fresh saved PCB, four matched net sets and two identifiable runs. Suppress uncertain physical observations without replacing the conditional schematic calculation.
