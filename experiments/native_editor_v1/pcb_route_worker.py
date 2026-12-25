@@ -126,10 +126,10 @@ def _xy(node):
     return _nm(node[1]), _nm(node[2])
 
 
-def _pad_position(fp, pad):
-    if (pcb._value(fp, 'layer') != 'F.Cu' or pad[2] not in ('smd', 'thru_hole')
+def _pad_position(fp, pad, *, both_faces=False):
+    if ((not both_faces and pcb._value(fp, 'layer') != 'F.Cu') or pad[2] not in ('smd', 'thru_hole')
             or pad[3] not in ('rect', 'circle', 'roundrect', 'oval')):
-        raise REFUSE('This connection needs supported centered pads on front footprints at right-angle rotations.')
+        raise REFUSE('This connection needs supported centered pads and right-angle footprint rotations.')
     return _anchor_position(fp, pad)
 
 
@@ -144,7 +144,7 @@ def _anchor_position(fp, pad, *, measured_hole=False):
     if (angle not in rotations or pcb._value(fp, 'layer') not in ('F.Cu', 'B.Cu')
             or sexpr.one(pad, 'padstack') is not None or sexpr.one(pad, 'offset') is not None
             or (not measured_hole and sexpr.one(sexpr.one(pad, 'drill', []), 'offset') is not None)):
-        raise REFUSE('This connection needs supported centered pads on front footprints at right-angle rotations.')
+        raise REFUSE('This connection needs supported centered pads and right-angle footprint rotations.')
     dx, dy = rotations[angle]
     pos = cx + dx, cy + dy
     if any(abs(value) > 2_000_000_000 for value in pos):
@@ -1354,9 +1354,9 @@ def _leaves_track_end(start, end, p, q, anchors):
     return sum((end[i] - start[i]) * (old_end[i] - start[i]) for i in (0, 1)) <= 0
 
 
-def _pad_obstacle(fp, pad, half, clearance, hole):
+def _pad_obstacle(fp, pad, half, clearance, hole, *, both_faces=False):
     try:
-        x, y = _pad_position(fp, pad)
+        x, y = _pad_position(fp, pad, both_faces=both_faces)
         size = _xy(sexpr.one(pad, 'size'))
         at = sexpr.one(pad, 'at')
         rotation = _nm(at[3]) % 360_000_000 if len(at) == 4 else 0

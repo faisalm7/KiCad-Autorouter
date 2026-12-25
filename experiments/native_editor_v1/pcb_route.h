@@ -953,12 +953,15 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
                      "Select a pad or a straight track belonging to one named net." );
             if( back )
             {
-                Require( copper->Type() == PCB_PAD_T, "Select a plated through-hole pad on B.Cu." );
+                Require( copper->Type() == PCB_PAD_T, "Select a back surface pad or plated through-hole pad on B.Cu." );
                 for( const auto* pad : board.GetPads() )
                     if( pad->GetNet() == copper->GetNet() )
-                        Require( pad->GetAttribute() == PAD_ATTRIB::PTH && pad->IsOnLayer( B_Cu )
-                                 && pad->FlashLayer( B_Cu ) && pad->Padstack().Mode() == PADSTACK::MODE::NORMAL,
-                                 "Back routing needs a plated through-hole land at every pin on this net." );
+                        Require( ( pad->GetAttribute() == PAD_ATTRIB::PTH
+                                   || ( pad->GetAttribute() == PAD_ATTRIB::SMD && pad->GetParentFootprint()
+                                        && pad->GetParentFootprint()->GetLayer() == B_Cu && !pad->IsOnLayer( F_Cu ) ) )
+                                 && pad->IsOnLayer( B_Cu ) && pad->FlashLayer( B_Cu )
+                                 && pad->Padstack().Mode() == PADSTACK::MODE::NORMAL,
+                                 "Every selected-net pad must have a back copper land. Layer changes need separate review." );
             }
             nets.push_back( copper->GetNetname().ToStdString( wxConvUTF8 ) );
         }
@@ -1014,6 +1017,27 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
                 && ( found->second.size() == 2 || item->Type() == PCB_PAD_T ) )
                 capture.singleGapLayer = Layer( frame.GetActiveLayer() );
         }
+    }
+    std::set<std::string> frontRequired, backRequired;
+    for( const auto* pad : board.GetPads() )
+    {
+        const auto key = pad->GetNetname().ToStdString( wxConvUTF8 );
+        const auto found = groups.find( key );
+        if( found == groups.end() || found->second.size() < 2 ) continue;
+        if( !pad->IsOnLayer( F_Cu ) ) backRequired.insert( key );
+        if( !pad->IsOnLayer( B_Cu ) ) frontRequired.insert( key );
+    }
+    if( selectedNet )
+    {
+        capture.needsBackPad = backRequired.contains( capture.reference );
+        capture.needsFrontPad = frontRequired.contains( capture.reference );
+    }
+    if( wholeRouteRefusal.empty() && !backRequired.empty() )
+    {
+        const auto& first = *backRequired.begin();
+        wholeRouteRefusal = RouteScopeNetName( first ) + ( frontRequired.contains( first )
+                ? " needs both faces. Whole-board routing uses F.Cu only."
+                : " needs B.Cu. Select a pad on that net with B.Cu active before finishing the front." );
     }
     capture.wholeRouteRefusal = std::move( wholeRouteRefusal );
     return capture;

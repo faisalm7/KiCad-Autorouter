@@ -1,5 +1,7 @@
 # Current state
 
+**Two-sided routing.** [Crossover](evidence/native-surface-routing-001.json) closed four connections in three controlled proposals. The last pass retained all four back tracks. Stock readback matched both faces, four drills and four parts. No active errors or warnings, two PCB and four ERC checks disabled. No installed transaction yet.
+
 **Routing beside a keepout.** [Native controlled exercise](evidence/native-track-keepout-001.json) rejected the old path twice. A fresh detour closed two gaps while preserving both locked tracks and the rule area. Separate output has nine Gerber layers, six drill hits and three parts with two PCB and four ERC checks disabled. Actual native preview and Undo on this change await desktop access.
 
 **Parts list and placement diverge.** [Independent 10.0.8 exports](evidence/native-assembly-intent-001.json) with DNP excluded produced 189 BOM rows and 192 positions. Battery1 and Solarpower1 appear only in positions. Five test points appear only in the BOM. Six blank references require review. The selected worker flagged both population differences, the test points, unnamed placements and D1’s Description mismatch in a controlled check. No source repair or release.

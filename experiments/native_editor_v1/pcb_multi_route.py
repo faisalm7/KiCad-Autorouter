@@ -167,7 +167,8 @@ def _check_saved_routes(raw, *, back=False):
     """Check original records independently of any normalization by KiCad's loader."""
     board = route.pcb._tree(raw)
     tracks, vias = sx.children(board, 'segment'), sx.children(board, 'via')
-    layers = _verified_stack(board, {'20260206'}) if back else _retained_copper_stack(board, tracks, vias)
+    two_sided = back or any(route.pcb._value(fp, 'layer') == 'B.Cu' for fp in sx.children(board, 'footprint'))
+    layers = _verified_stack(board, {'20260206'}) if two_sided else _retained_copper_stack(board, tracks, vias)
     if layers == {'F.Cu'}:
         return board
     codes = route._net_codes(board)
@@ -351,7 +352,7 @@ def _geometry(board, project, ctx, *, outline=None):
     side = ctx['layer']
     back = side == 'B.Cu'
     if back and (ctx['scope'] != 'selected_net' or len(ctx['nets']) != 1 or len(ctx['selection']) != 1):
-        raise REFUSE('Choose one open net and a plated through-hole pad on B.Cu.')
+        raise REFUSE('Choose one open net and a pad on B.Cu.')
     rules = project['board']['design_settings']['rules']
     if outline is None:
         outline = _routing_outline(board, rules, side)
@@ -366,7 +367,8 @@ def _geometry(board, project, ctx, *, outline=None):
     half = (width + 1) // 2
     gap = max(ctx['clearance_iu'], ctx['min_clearance_iu'])
     tracks, vias = sx.children(board, 'segment'), sx.children(board, 'via')
-    layers = _verified_stack(board, {'20260206'}) if back else _retained_copper_stack(board, tracks, vias)
+    two_sided = back or any(route.pcb._value(fp, 'layer') == 'B.Cu' for fp in sx.children(board, 'footprint'))
+    layers = _verified_stack(board, {'20260206'}) if two_sided else _retained_copper_stack(board, tracks, vias)
     if side not in layers or side not in ('F.Cu', 'B.Cu'):
         raise REFUSE('Choose an enabled outer copper layer.')
     margin = half + outline.clearance
@@ -383,23 +385,26 @@ def _geometry(board, project, ctx, *, outline=None):
         for pad in sx.children(fp, 'pad'):
             uid = route.pcb._value(pad, 'uuid')
             pad_layers = {sx.unquote(x) for x in sx.one(pad, 'layers', [])[1:]}
-            box = route._pad_obstacle(fp, pad, half, gap, hole)
-            if box is None or not pad_layers.intersection({'F.Cu', '*.Cu', 'F&B.Cu'}):
-                raise REFUSE('Auto-route needs centered front or through-hole pads with known dimensions and clearance.')
-            center = route._pad_position(fp, pad)
-            if back and pad[2] == 'thru_hole':
+            box = route._pad_obstacle(fp, pad, half, gap, hole, both_faces=True)
+            if box is None:
+                raise REFUSE('Auto-route needs centered pads with known dimensions, right-angle rotations and clearance.')
+            center = route._pad_position(fp, pad, both_faces=True)
+            face = route.pcb._value(fp, 'layer')
+            if pad[2] == 'smd':
+                allowed = {face, face[0] + '.Mask', face[0] + '.Paste'}
+                if (face not in pad_layers or not pad_layers <= allowed or sx.one(pad, 'drill') is not None
+                        or len(sx.children(pad, 'layers')) != 1 or len(sx.one(pad, 'layers')) != len(pad_layers) + 1):
+                    raise REFUSE('A surface pad must have copper only on the mounting side and no hole.')
+                lands = frozenset({face})
+            else:
                 drill = sx.one(pad, 'drill', [])
-                if ('*.Cu' not in pad_layers or len(drill) != 2 or route._nm(drill[1]) <= 0
-                        or sx.one(pad, 'remove_unused_layers') not in (None, ['remove_unused_layers','no'])):
-                    raise REFUSE('Back routing needs ordinary plated holes with copper lands on both sides.')
-            front_only = pad[2] == 'smd'
-            if back and front_only:
-                if objects[uid].net in ctx['nets']:
-                    raise REFUSE('A selected pin is front-only. Use F.Cu or plan the layer changes in KiCad.')
-                if pad_layers & {'*.Cu', 'F&B.Cu', 'B.Cu'} or sx.one(pad, 'drill'):
-                    raise REFUSE('Check the copper layers on this surface pad before back routing.')
-            objects[uid] = replace(objects[uid], points=(center,), layers=frozenset({'F.Cu'}) if front_only else layers)
-            if not (back and front_only):
+                if sx.one(pad, 'remove_unused_layers') not in (None, ['remove_unused_layers','no']):
+                    raise REFUSE('Auto-route cannot verify plated holes with unused-layer removal enabled.')
+                if '*.Cu' not in pad_layers or len(drill) != 2 or route._nm(drill[1]) <= 0:
+                    raise REFUSE('Routing needs ordinary plated holes with copper lands on both sides.')
+                lands = layers
+            objects[uid] = replace(objects[uid], points=(center,), layers=lands)
+            if side in lands:
                 obstacles.append(Obstacle(box, uid, objects[uid].net))
     for via in vias:
         uid = route.pcb._value(via, 'uuid')
@@ -420,11 +425,18 @@ def _geometry(board, project, ctx, *, outline=None):
             or objects[uid].net != ctx['nets'][0] for uid in ctx['selection']):
         raise REFUSE('Select pads or tracks on one net before requesting a selected-net route.')
     if back and objects[ctx['selection'][0]].kind != 'pad':
-        raise REFUSE('Select a through-hole pad on the net to connect on B.Cu.')
+        raise REFUSE('Select a pad on the net to connect on B.Cu.')
     groups = _groups(ctx['pad_groups'], objects)
     if any(obj.net not in groups for obj in objects.values()) or any(net not in groups for net in ctx['nets']):
         raise REFUSE('Every retained net needs a captured pad group. Inspect disconnected copper before routing.')
     chosen = {net for net in (ctx['nets'] or groups) if len(groups[net]) > 1}
+    for obj in objects.values():
+        if obj.kind == 'pad' and obj.net in chosen and side not in obj.layers:
+            if any(other.kind == 'pad' and other.net == obj.net and side in other.layers and len(other.layers) == 1
+                   and len(layers) > 1 for other in objects.values()):
+                raise REFUSE(f'{obj.net} has pins on opposite faces. Review layer changes in KiCad before routing.')
+            mount = 'front-only' if back else 'back-only'
+            raise REFUSE(f'A pin on {obj.net} is {mount}. Choose its copper layer or plan the layer changes in KiCad.')
     if ctx['inherit_connected_width'] and any(o.net in chosen and o.kind == 'track' and o.width != width for o in objects.values()):
         raise REFUSE('This selection has retained widths different from the Default width. Review the connected-width setting in KiCad.')
     if any(not outline.contains(o.points[0]) or not bounds[0] <= o.points[0][0] <= bounds[2] or not bounds[1] <= o.points[0][1] <= bounds[3]

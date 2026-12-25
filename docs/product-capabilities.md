@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Route back surface pads · worker verified
+
+Activate B.Cu, select a pad and choose Auto-route on the back. Every pad on that open net needs a back land. Finish remaining front connections separately. The chooser explains when the net spans opposite mounting faces. Existing copper stays in place. No new vias, back placement or automatic layer changes. [Crossover and geometry checks](../evidence/native-surface-routing-001.json).
+
 ## Route around a track keepout · worker verified
 
 Auto-route plans around the entire bounding box of a straight-sided rule area, including half the track width. Up to 16 explicit board track keepouts on F.Cu, B.Cu or both. If the saved and open areas differ, review them in KiCad first. Pours, footprint zones and new vias remain separate. [Protected header test and negative control](../evidence/native-track-keepout-001.json).

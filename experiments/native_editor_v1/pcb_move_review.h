@@ -74,6 +74,8 @@ struct PCB_CAPTURE
     std::optional<size_t> boardFootprints;
     std::string singleGapLayer{};
     std::string wholeRouteRefusal{};
+    bool needsBackPad = false;
+    bool needsFrontPad = false;
     std::optional<PCB_PAD_SOURCE> selectedPad{};
 };
 
@@ -1211,18 +1213,24 @@ public:
                     const auto count = parts.size() - 1;
                     description += "\n\nSelected net " + RouteScopeNetName( before->reference )
                                    + "   ·   " + std::to_string( count ) + ( count == 1 ? " open connection" : " open connections" );
-                    offerSingle = offerSingle && count != 0;
-                    if( count ) add( 1, wxS( "Selected net on the front (F.Cu)" ) );
-                    if( count && before->singleGapLayer == "B.Cu" )
+                    offerSingle = offerSingle && count != 0 && !before->needsBackPad;
+                    if( count && !before->needsBackPad ) add( 1, wxS( "Selected net on the front (F.Cu)" ) );
+                    if( count && before->needsBackPad && before->needsFrontPad )
+                        description += "\nThis net has surface pads on opposite faces. Review layer changes in KiCad.";
+                    else if( count && !before->needsFrontPad && before->singleGapLayer == "B.Cu" )
                     {
                         backChoice = m_capture( PCB_AUTO_ROUTE_BACK );
                         if( backChoice && backChoice->refusal.empty() && !backChoice->structuredRequest.empty()
                             && before->revision.live == backChoice->revision.live && before->revision.saved == backChoice->revision.saved
                             && before->revision.selection == backChoice->revision.selection && before->reference == backChoice->reference )
-                            add( 3, wxS( "Selected net on the back (B.Cu) · through-hole pads" ) );
+                            add( 3, wxS( "Selected net on the back (B.Cu)" ) );
+                        else if( backChoice && !backChoice->refusal.empty() )
+                            description += "\n" + backChoice->refusal;
                         else
-                            description += "\nBack routing needs a visible B.Cu layer and a net of plated through-hole pads.";
+                            description += "\nCheck the selected pad and active layer again.";
                     }
+                    else if( count && before->needsBackPad && !before->needsFrontPad )
+                        description += "\nMake B.Cu visible and active, then select one pad on this net.";
                 }
             }
             if( offerSingle )
@@ -1233,7 +1241,7 @@ public:
                 ShowEntryNotice( wxString::FromUTF8( description ) + wxS( "\nSelect a pad or track on another open net." ), true );
                 return;
             }
-            if( combined ) description += "\n\nKeep existing copper. No new vias. For back routing, select a through-hole pad with B.Cu active.";
+            if( combined ) description += "\n\nKeep existing copper. No new vias. For back routing, select a pad with B.Cu active.";
             description += "\nReview the proposed copper before applying it.";
             wxSingleChoiceDialog dialog( this, wxString::FromUTF8( description ),
                                          wxS( "Auto-route" ), names );

@@ -129,6 +129,48 @@ class CombinedRouteTest(unittest.TestCase):
         with self.assertRaisesRegex(batch.REFUSE, 'plated holes'):
             self.geometry(ctx)
 
+    def test_opposite_surface_pads_explain_layer_change_on_either_request(self):
+        self.add_through_vias(track_layer='F.Cu')
+        fp = sexpr.children(self.board, 'footprint')[0]
+        sexpr.one(fp, 'layer')[1] = '"B.Cu"'
+        sexpr.one(sexpr.one(fp, 'pad'), 'layers')[1] = '"B.Cu"'
+        for layer in ('F.Cu', 'B.Cu'):
+            with self.assertRaisesRegex(batch.REFUSE, 'opposite faces'):
+                self.geometry(dict(self.ctx, scope='selected_net', layer=layer, nets=['A'], selection=[uid(1)]))
+
+    def test_rotated_back_surface_pads_only_take_routes_on_their_face(self):
+        self.add_through_vias(track_layer='F.Cu')
+        first, second = sexpr.children(self.board, 'footprint')[:2]
+        for fp in first, second:
+            sexpr.one(fp, 'layer')[1] = '"B.Cu"'
+            sexpr.one(sexpr.one(fp, 'pad'), 'layers')[1:] = ['"B.Cu"', '"B.Paste"', '"B.Mask"']
+        pad = sexpr.one(first, 'pad')
+        sexpr.one(first, 'at').append('90')
+        sexpr.one(pad, 'at')[1:] = ['0', '1', '90']
+        with self.assertRaises(batch.REFUSE):
+            batch.route._pad_position(first, pad)  # unchanged single-gap contract
+        with self.assertRaisesRegex(batch.REFUSE, 'back-only'):
+            self.geometry()
+        ctx = dict(self.ctx, scope='selected_net', layer='B.Cu', nets=['A'], selection=[uid(1)])
+        geo = self.geometry(ctx)
+        self.assertEqual(geo[0][uid(1)].points, ((3_000_000, 2_000_000),))
+        self.assertEqual(geo[0][uid(1)].layers, {'B.Cu'})
+        segments, _, groups, _, _ = batch._solve(geo, ctx, lambda:True)
+        self.assertTrue(segments and all(s['layer'] == 'B.Cu' and s['net'] == 'A' for s in segments))
+        self.board = batch.route.pcb._tree(batch._candidate(sexpr.dump(self.board).encode(), geo[0], segments, 'B.Cu'))
+        front = dict(self.ctx, pad_groups=groups)
+        more, *_ = batch._solve(self.geometry(front), front, lambda:True)
+        self.assertTrue(more and all(s['layer'] == 'F.Cu' and s['net'] == 'B' for s in more))
+        pad = sexpr.one(sexpr.children(self.board, 'footprint')[0], 'pad')
+        for layers in (['"F.Cu"'], ['"B.Cu"', '"F.Cu"'], ['"B.Cu"', '"F.Mask"'], ['"*.Cu"']):
+            sexpr.one(pad, 'layers')[1:] = layers
+            with self.assertRaisesRegex(batch.REFUSE, 'mounting side'):
+                self.geometry(front)
+        sexpr.one(pad, 'layers')[1:] = ['"B.Cu"']
+        pad.append(['drill', '0.1'])
+        with self.assertRaisesRegex(batch.REFUSE, 'mounting side'):
+            self.geometry(front)
+
     def test_shorter_tree_preserves_groups_old_segments_and_every_pad_path(self):
         def pt(x, y):
             return x * 1_000_000, y * 1_000_000

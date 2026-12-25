@@ -1,0 +1,98 @@
+{
+  "cost_usd": 0,
+  "delivery": {
+    "seconds": 5.570377667001594,
+    "sha": "92aa16560a0d0a3ebbe7356e0ac56fa4e814b85cfe0d6a0460ac01624f63c7aa"
+  },
+  "negative": {
+    "reason": "A pin on /B_IN is back-only. Choose its copper layer or plan the layer changes in KiCad."
+  },
+  "preview": [
+    {
+      "added": 1,
+      "after": 3,
+      "approval_required": true,
+      "before": 4,
+      "candidate": "b935458fe7054168f945ceddf690585418b883221128e5ff19b42d02ea628f34",
+      "layer": "B.Cu",
+      "nets": [
+        "/B_IN"
+      ],
+      "new_length_mm": 15.175,
+      "protected": 0,
+      "worker": {
+        "seconds": 7.052291833002528,
+        "sha": "7d6902cb8a99bcac57fc8eca0fb3e49c584b4e9d50c374bf830e1aa7a5f42a53"
+      }
+    },
+    {
+      "added": 3,
+      "after": 2,
+      "approval_required": true,
+      "before": 3,
+      "candidate": "557056b7781c5bc00ce04f14d07dbe65a88f2a3aff7ab910977283532e729071",
+      "layer": "B.Cu",
+      "nets": [
+        "/B_OUT"
+      ],
+      "new_length_mm": 13.53926406871193,
+      "protected": 1,
+      "worker": {
+        "seconds": 6.299470875001134,
+        "sha": "30f38131502abfb3a1d738b65fb75e3fc2a0d7ad46b2c77fc8e9808c9216fe55"
+      }
+    },
+    {
+      "added": 4,
+      "after": 0,
+      "approval_required": true,
+      "before": 2,
+      "candidate": "0e425ee337901fcee73d85fe503263304ac33a48d9b9366defc53879d0f2e047",
+      "layer": "F.Cu",
+      "nets": [
+        "/A_IN",
+        "/A_OUT"
+      ],
+      "new_length_mm": 28.714264068711927,
+      "protected": 4,
+      "worker": {
+        "seconds": 5.643538791999163,
+        "sha": "e91ad9f5315c28337711d6a162b1f0d807e336cb40bd63e8c91acd7512453e31"
+      }
+    }
+  ],
+  "proof": "Original tree and previously added track prefix equal after every stage. Checked each net against independently specified terminal coordinates, plotted endpoints on both layers, four plated drills and four BOM values and packages.",
+  "remaining": [
+    "Outer-layer routing only. One layer per request. No new via, blind/buried hole, pour modification, component flip or mixed-face net.",
+    "Check opposite-face copper alignment separately. No impedance, coupling, assembly or other performance claim.",
+    "Chooser guidance corrected after exercise. Installed screen, application and Undo pending."
+  ],
+  "requests": 0,
+  "scope": "Controlled exercise with stock KiCad 10.0.8 validation and source worker. Selected bottom nets then whole remaining front. No interactive transaction or operator times.",
+  "source": {
+    "Crossover.kicad_pcb": "c61379e708971c6dc926755278aaceb5a869614058fc4c83d9f1d16b516a1a25",
+    "Crossover.kicad_pro": "fc895e59a76d3f54111892b271105ddf48fb34af76eaaeee966e86f5a8248b72",
+    "Crossover.kicad_sch": "18a8730417d54ca83fe36277eaa9c20f24495b674ab9c326a8f3837f0209e874"
+  },
+  "study": {
+    "back_footprints": 11,
+    "ipc": "b67ef8d7b78fcf679f6836f168cb450ca2c62203879cf78cbb49a00f2014e524",
+    "max_axis_error_nm": 1240,
+    "pitch_nm": 2540,
+    "plated": 13,
+    "scope": "Existing UV dosimeter. Pad-coordinate and side comparison only. No routing or board admission.",
+    "source": {
+      "AOL_PD_2.kicad_pcb": "d46c4be9a4209c5c3e701d35735877186a6bfa0917abd3d8bcf2cdde16d204cd",
+      "AOL_PD_2.kicad_pro": "397475a78ce8690430644c3c7def21c844deda5fea194bd36486f16d029b163a"
+    },
+    "surface": 15
+  },
+  "verification": {
+    "back": 4,
+    "bom": 4,
+    "drills": 4,
+    "front": 4,
+    "sha": "92aa16560a0d0a3ebbe7356e0ac56fa4e814b85cfe0d6a0460ac01624f63c7aa",
+    "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 4 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  }
+}
