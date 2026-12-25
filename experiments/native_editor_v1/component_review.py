@@ -163,6 +163,108 @@ def _ohms(text):
 
 
 
+def _ac_ratio(edges, drive, output, common, source, load, hz):
+    """One-volt Thevenin drive, resistive load. Nodes are opaque exported net identities."""
+    import math
+    nodes = sorted({net for a,b,_,_ in edges for net in (a,b)} - {common})
+    size = len(nodes)
+    if not 2 <= size <= 15 or drive not in nodes or output not in nodes:
+        raise ValueError('Use a connected passive circuit with at most 16 nets.')
+    index = {node:i for i,node in enumerate(nodes)}
+    matrix = [[0j]*(size+1) for _ in nodes]
+    for a,b,kind,value in edges + [(drive,common,'R',source),(output,common,'R',load)]:
+        y = 1/value if kind == 'R' else 2j * pi * hz * value
+        for here,other in ((a,b),(b,a)):
+            if here != common:
+                row = matrix[index[here]]
+                row[index[here]] += y
+                if other != common:
+                    row[index[other]] -= y
+    matrix[index[drive]][-1] = 1/source
+    original = [row[:] for row in matrix]
+    scale = max(sum(map(abs,row[:-1])) for row in matrix)
+    failure = 'Uncertain numerical result. Check for floating nodes or extreme values and use a circuit simulator.'
+    for col in range(size):
+        pivot = max(range(col,size),key=lambda i:abs(matrix[i][col]))
+        matrix[pivot],matrix[col] = matrix[col],matrix[pivot]
+        divisor = matrix[col][col]
+        if abs(divisor) <= scale*1e-10:
+            raise ValueError(failure)
+        matrix[col] = [v/divisor for v in matrix[col]]
+        for i,row in enumerate(matrix):
+            if i != col:
+                matrix[i] = [v-row[col]*c for v,c in zip(row,matrix[col])]
+    volts = [row[-1] for row in matrix]
+    for row in original:
+        residual = sum(v*y for v,y in zip(volts,row)) - row[-1]
+        if not math.isfinite(abs(residual)) or abs(residual)*source > 1e-8:
+            raise ValueError(failure)
+    result = volts[index[output]]
+    if not 1e-8 <= abs(result) <= 1+1e-8:
+        raise ValueError(failure)
+    return result
+
+
+def passive_response(index, parts, pins, roles, drive, output, common, hz, source, load):
+    """Closed, fully accounted sheet only. Never interpret arbitrary SPICE models or labels."""
+    import cmath
+    import math
+    if not (1 <= hz <= 1e6 and 0.01 <= source <= 1e7 and 1 <= load <= 1e9):
+        raise ValueError('Use 1–1000000 Hz, 0.01–10000000 ohms source and 1–1000000000 ohms load.')
+    if (not index['complete_drawing']
+            or not 1 <= len(parts) <= 32 or set(parts) != set(index['components']) or set(parts) != set(pins)):
+        raise ValueError('Use one fully resolved sheet with up to 32 parts, including connectors.')
+    def port(key):
+        ref,number = key
+        if number not in pins.get(ref,{}):
+            raise ValueError('Check the saved pin reference '+'.'.join(key)+'.')
+        return pins[ref][number][0]
+
+    start,stop,zero = map(port,(drive,output,common))
+    if len({start,stop,zero}) != 3:
+        raise ValueError('Input, output and return must be three different nets.')
+    edges, values = [], []
+    for ref,(library,text,_) in sorted(parts.items()):
+        verified = roles(ref)
+        if (not verified or set(verified) != set(pins[ref]) or any(k != 'passive' for _,k in verified.values())
+                or not re.fullmatch('[A-Z]{1,6}[0-9]{1,6}',ref)):
+            raise ValueError('Check fitted parts and passive pin assignments on '+ascii(ref)[:30]+'.')
+        if re.fullmatch(r'Connector_Generic:Conn_01x[0-9]{2}',library):
+            continue
+        if library not in ('Device:R','Device:C') or set(verified) != {'1','2'}:
+            raise ValueError(f'{ref} is outside this estimate. Use ideal R, C and single-row connector symbols only.')
+        kind = library[-1]
+        amount = _ohms(text) if kind == 'R' else picofarads(text)
+        if not amount:
+            raise ValueError(f'Check {ref}. Use a positive nominal resistance or a capacitance with units.')
+        a,b = (pins[ref][p][0] for p in ('1','2'))
+        if a == b:
+            raise ValueError(f'Both ends of {ref} share a net. Review the connection.')
+        edges.append((a,b,kind,float(amount) * (1 if kind=='R' else 1e-12)))
+        values.append(f'{ref} {text}')
+    # No dangling islands, connector-only nets or signal path through the return alone.
+    reached = {start}
+    for _ in range(len(edges)):
+        for a,b,_,_ in edges:
+            if {a,b} & reached:
+                reached.update({a,b} - {zero})
+    if reached != set(index['nets']) - {zero}:
+        raise ValueError('Check the signal path. Every non-return net must connect through R or C to the input.')
+    def group(title,note,rows):
+        return dict(title=title,note=note,rows=rows,joined=False)
+    def sample(f):
+        ratio = _ac_ratio(edges,start,stop,zero,source,load,f)
+        return (f'{f:.10g} Hz   ·   {abs(ratio):.4g} V/V   ·   {20*math.log10(abs(ratio)):+.2f} dB'
+                f'   ·   {math.degrees(cmath.phase(ratio)):+.1f}°')
+    return [group(f"Loaded gain at {hz:.10g} Hz", 'Nominal AC',
+                  [sample(hz), f"Drive {'.'.join(drive)} through {source:.10g} Ω   ·   Load {'.'.join(output)} with {load:.10g} Ω",
+                   f"Both use {'.'.join(common)} as return. Gain is relative to the unloaded source voltage."]),
+            group('One decade either side','Same load',[sample(hz/10),sample(hz*10)]),
+            group('Ideal parts only','Saved values',
+                  [', '.join(values[i:i+4]) for i in range(0,len(values),4)] +
+                  ['External ports open except as specified. No SPICE directives, tolerances, parasitics or hardware checks.'])]
+
+
 # DGS ten-pin package, TI INA226 and INA238 table 4-1. The shared pin
 # functions support tracing even when the symbol and Value disagree.
 _SENSE_PINS = ('A1','A0','ALERT','SDA','SCL','VS','GND','VBUS','IN-','IN+')

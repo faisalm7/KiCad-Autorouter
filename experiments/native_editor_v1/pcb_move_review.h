@@ -4744,7 +4744,19 @@ private:
         if( sheetCheck )
         {
             const auto question = submitted.ToStdString( wxConvUTF8 );
-            sheetTarget = SheetPinQuery( question );
+            const auto gain = SheetGainQuery( question );
+            sheetTarget = gain.empty() ? SheetPinQuery( question ) : gain;
+            const auto revisedLoad = SheetLoadRevision( question );
+            if( !revisedLoad.empty() )
+            {
+                if( !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn
+                    || m_lastSheet.is_null() || ( sheetTarget = RevisedGain( m_sheetQuestion, revisedLoad ) ).empty() )
+                {
+                    ShowEntryNotice( wxS( "Start with the pins, frequency and source. Try “Gain J1.1 to J2.1 return J1.2 at 1500 Hz source 50 ohm load 100000 ohm”." ) );
+                    return;
+                }
+                expectedSelection = m_lastSheet;
+            }
             const auto volts = SettingFollowup( question );
             if( !volts.empty() )
             {
@@ -4911,7 +4923,9 @@ private:
             }
             if( !expectedSelection.is_null() && expectedSelection != identity )
             {
-                RefuseTurn( sheetCheck ? wxS( "The drawing or selection changed. Ask again about the selected part or name the reference and pin." )
+                RefuseTurn( sheetCheck && !SheetLoadRevision( submitted.ToStdString( wxConvUTF8 ) ).empty()
+                                        ? wxS( "The sheet changed. Repeat the complete gain question with the pins and load." )
+                                        : sheetCheck ? wxS( "The drawing or selection changed. Ask again about the selected part or name the reference and pin." )
                                         : wxS( "The selection changed before inspection. Choose Net details for the current pad or track." ) );
                 return;
             }
@@ -5130,7 +5144,8 @@ private:
             // can supply a new target, previous answer, or approval.
             m_lastPart = SheetQuestionReference( m_sheetQuestion );
             m_lastLoad.clear();
-            const auto split = m_sheetQuestion.find( " load " );
+            const bool gain = m_sheetQuestion.starts_with( "Check sheet gain " );
+            const auto split = gain ? std::string::npos : m_sheetQuestion.find( " load " );
             if( split != std::string::npos )
             {
                 const auto first = std::string( SHEET_CHECK ).size() + 1;
@@ -5140,7 +5155,7 @@ private:
             // part the implicit subject of a later command.
             const bool overview = m_sheetQuestion == SHEET_CHECK;
             const bool show = m_focusPin && ( overview || !m_lastPart.empty() ) && review.contains( "locations" );
-            if( show || !m_lastPart.empty() || !m_lastLoad.empty() )
+            if( gain || show || !m_lastPart.empty() || !m_lastLoad.empty() )
                 m_lastSheet = dispatched.at( "identity" );
             unsigned actions = 0;
             if( show )
@@ -5149,7 +5164,8 @@ private:
                 m_peerReceipts.emplace_back( std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), hash );
                 actions = m_peerLocations.size() == 1 ? CONVERSATION_VIEW::LOCATE_PIN : CONVERSATION_VIEW::CHOOSE_PIN;
             }
-            const auto title = m_sheetQuestion.ends_with( ".supplies" ) ? wxS( "Power inputs · open sheet" )
+            const auto title = gain ? wxS( "Loaded gain · open sheet" )
+                    : m_sheetQuestion.ends_with( ".supplies" ) ? wxS( "Power inputs · open sheet" )
                     : actions && overview ? wxS( "Check these pins · open sheet" )
                     : actions ? wxS( "Pin connections · open sheet" ) : wxS( "Electrical check · open sheet" );
             m_thread->Reply( m_turn, title, wxString::FromUTF8( review.at( "summary" ).get<std::string>() ),

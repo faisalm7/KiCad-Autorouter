@@ -1378,6 +1378,13 @@ def _saved_question(text):
         if found := re.fullmatch(rf'(?:CHECK CRYSTAL|WHAT LOAD DOES) {ref}(?: SEE)?',query):
             return ('crystal', found[1], None)
         terminal = ref + r'(?:[.:]| PIN #?)([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
+        if re.match(r'(?:WHAT IS THE )?GAIN\b',query):
+            num = r'([0-9]{1,10}(?:\.[0-9]{1,4})?)'
+            pattern = (rf'(?:WHAT IS THE )?GAIN (?:FROM )?{terminal} TO {terminal} RETURN {terminal} '
+                       rf'AT {num} HZ SOURCE {num} OHMS? LOAD {num} OHMS?')
+            if found := re.fullmatch(pattern,query):
+                return ('gain',*(found.group(i,i+1) for i in (1,3,5)),*map(float,found.groups()[6:]))
+            raise ValueError('Specify pins, frequency and both resistances. Try “Gain J1.1 to J2.1 return J1.2 at 1500 Hz source 50 ohm load 100000 ohm”.')
         if found := (re.fullmatch(rf"WHAT SETS {ref}(?:'S)? (?:OUTPUT )?VOLTAGE",query)
                      or re.fullmatch(rf"HOW IS {ref}(?:'S)? (?:OUTPUT )?VOLTAGE SET",query)
                      or re.fullmatch(rf"WHAT SETS THE (?:OUTPUT )?VOLTAGE (?:ON|OF) {ref}",query)):
@@ -1401,7 +1408,7 @@ def _saved_question(text):
     raise ValueError('Enter a reference like U2, a pin like U2.3, or ask “Is U2.3 connected to R1.2?”')
 
 
-def _saved_erc(staged, raw, closure, focus, locations):
+def _sheet_report(staged, raw, closure):
     """Read findings, never confer approval. Focus matches the reported item text only."""
     _, instances, _, root, _ = closure
     expected = {'/'+'/'.join((root,*i['ids'])):'/'+''.join(n+'/' for n in i['names']) for i in instances}
@@ -1409,6 +1416,47 @@ def _saved_erc(staged, raw, closure, focus, locations):
         raise ValueError('Duplicate sheet identity. Review the hierarchy in KiCad.')
     report = check.field.read_sheet_erc(staged,raw,expected)
     check._complete_erc(report)
+    return report
+
+
+def _passive_sources(tree, parts):
+    """Do not silently drop unexported symbols or replace custom simulation models."""
+    symbols = sx.children(tree,'symbol')
+    if len(symbols) != len(parts) or sx.children(tree,'variant'):
+        raise ValueError('The saved parts and netlist differ. Use a flat sheet without variants.')
+    for symbol in symbols:
+        props = sx.children(symbol,'property')
+        labels = [fields._atom(p[1],'field') for p in props]
+        ref = next((fields._atom(p[2],'reference') for p in props if p[1]=='"Reference"'), None)
+        value = next((fields._atom(p[2],'value') for p in props if p[1]=='"Value"'), None)
+        if (len(labels)!=len(set(labels)) or ref not in parts or value != parts[ref][1]
+                or fields._single(symbol,'uuid') != parts[ref][2]
+                or sx.one(symbol,'exclude_from_sim') != ['exclude_from_sim','no']
+                or any(k.lower().startswith(('sim.','spice')) for k in labels)):
+            raise ValueError('Use the KiCad simulator for custom models, overrides or excluded parts.')
+
+
+def passive_groups(staged, report, closure, erc, question):
+    """Same read-only model on a saved sheet and the live captured revision."""
+    from . import signal_links as sl
+    counts, _ = check.describe_erc(erc)
+    if any(counts.values()):
+        raise ValueError('Review the electrical errors, warnings and exclusions before estimating gain.')
+    if len(closure[1]) != 1 or question[0] != 'gain':
+        raise ValueError('Use a single sheet for this AC estimate.')
+    parts, functions = {}, {}
+    index = sl._index(staged,report,closure,export_parts=parts,export_pins=functions,passive_only=True)
+    _passive_sources(closure[0][staged.name],parts)
+    pins = defaultdict(dict)
+    for net,ends in index['nets'].items():
+        for ref,pin in ends:
+            pins[ref][pin] = (net,*functions[ref,pin])
+    return components.passive_response(index,parts,pins,_verified_roles(index,parts,pins,closure[0]),
+                                       *question[1:])
+
+
+def _saved_erc(staged, raw, closure, focus, locations):
+    report = _sheet_report(staged,raw,closure)
     counts, display = check.describe_erc(report)
     categories = ('error','warning','exclusion')
     groups = defaultdict(list)
@@ -1431,7 +1479,7 @@ def _saved_erc(staged, raw, closure, focus, locations):
         raise ValueError('Electrical finding totals changed. Recheck in KiCad.')
     hint = (f'{total} finding{"s" if total!=1 else ""} explicitly naming symbol {focus}. Other affected nets may be missing.'
             if focus else 'Type “Check ERC U2” to find reports that name a particular symbol.')
-    result = [block('All sheets', str(len(expected))+' checked',[display['summary'],hint])]
+    result = [block('All sheets', str(len(closure[1]))+' checked',[display['summary'],hint])]
     names = {'pin_to_pin':'Pin compatibility', 'power_pin_not_driven':'Power input without a declared source',
              'pin_not_driven':'Input without a declared source', 'pin_not_connected':'Unconnected pin',
              'lib_symbol_issues':'Symbol library', 'footprint_link_issues':'Footprint library',
@@ -1752,10 +1800,10 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                     or provenance.read_bytes(member,check.OUTPUT_LIMIT) != content):
                 raise ValueError('A sheet changed or opened. Close the project and reopen the map.')
 
-    electrical = part and question[0] == 'erc'
+    electrical = part and question[0] in ('erc','gain')
 
     def read(staged, report, read_erc=None):
-        if electrical:
+        if electrical and question[0] == 'erc':
             try:
                 linked = sl._index(staged, report, closure)
             except (KeyError, TypeError, IndexError, ValueError, AttributeError):
@@ -1767,6 +1815,13 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                 locations = {(r,c['path'].rsplit('/',1)[1]):c['sheet']
                              for r,c in linked['components'].items() if r not in linked['unresolved']}
             return _saved_erc(staged,read_erc(),closure,question[1],locations)
+        if part and question[0] == 'gain':
+            erc = _sheet_report(staged,read_erc(),closure)
+            answer = passive_groups(staged,report,closure,erc,question)
+            _,display = check.describe_erc(erc)
+            answer.append(dict(title='KiCad electrical checks',note='Saved sheet',joined=False,
+                               rows=[display['summary']]+[item['description']+' · '+item['key'] for item in erc['ignored_checks']]))
+            return answer
         parts, functions = {}, {}
         if part and question == 'orders':
             records = {}
@@ -1841,8 +1896,10 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
         result.pop(key, None)
     if part:
         result.update(groups=groups, lookup=fingerprint, question=request['question'])
-        if electrical:
+        if electrical and question[0] == 'erc':
             result['erc_review'] = True
+        elif question[0] == 'gain':
+            result['gain_inputs'] = ['.'.join(key) for key in question[1:4]] + [f'{n:.4f}'.rstrip('0').rstrip('.') for n in question[4:]]
         elif question == 'orders':
             result['order_review'] = True
         elif question[0] == 'supply':
@@ -1879,7 +1936,7 @@ def saved_port_map(project, trace=None, *, native=None, question=None, sensing=N
                 or question is not None and sensing is not None):
             raise ValueError('Open a saved map before asking a question.')
         lookup = []
-        electrical = question is not None and _saved_question(question.get('question'))[0] == 'erc'
+        electrical = question is not None and _saved_question(question.get('question'))[0] in ('erc','gain')
 
     def export_flat(root):
         job, cli = native

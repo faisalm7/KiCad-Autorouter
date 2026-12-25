@@ -17,6 +17,32 @@ def uid(n):
 
 
 class RootSignals(unittest.TestCase):
+    def test_gain_requires_explicit_external_values_and_shared_reference(self):
+        ask = review._saved_question
+        q = 'What is the gain from J7.1 to J8.1 return J7.2 at 1500 Hz source 220 ohms load 8200 ohms?'
+        self.assertEqual(ask(q), ('gain', ('J7','1'), ('J8','1'), ('J7','2'), 1500,220,8200))
+        for invalid in (q.replace(' return J7.2',''), q.replace('220 ohms','0.22 kOhm'),
+                        q.replace('Hz','MHz'), q.replace('8200','-1'), q+' apply', 'Gain J7.1 to J8.1'):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                ask(invalid)
+
+    def test_gain_does_not_silently_replace_models_or_skip_symbols(self):
+        sheet = sx.parse('(kicad_sch (symbol (uuid "z") (property "Reference" "C5") '
+                         '(property "Value" "10n") (exclude_from_sim no)))')
+        parts = {'C5':('Device:C','10n','z')}
+        review._passive_sources(sheet,parts)
+        for extra in ('(property "Sim.Device" "C")', '(property "Spice_Model" "other")',
+                      '(property "Value" "100n")'):
+            changed = deepcopy(sheet)
+            changed[1].append(sx.parse(extra))
+            with self.assertRaises(ValueError):
+                review._passive_sources(changed,parts)
+        with self.assertRaises(ValueError):
+            review._passive_sources(sheet+[sheet[1]],parts)
+        sheet[1][-1][1] = 'yes'
+        with self.assertRaises(ValueError):
+            review._passive_sources(sheet,parts)
+
     def test_cross_sheet_question_is_one_exact_read_only_request(self):
         ask = review._saved_question
         for text in ('Check parts before ordering', 'Compare BOM fields', 'check order fields'):

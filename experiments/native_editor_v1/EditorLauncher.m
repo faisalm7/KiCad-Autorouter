@@ -494,6 +494,12 @@ static BOOL IsRegularDesignFile(NSURL *url)
                 && [review[@"lookup"] length] == 64 && [review[@"question"] isEqual:load[@"question"]]
                 && [review[@"snapshot"] isEqual:load[@"identity"]]
                 && (![load[@"previous"] length] || [review[@"lookup"] isEqual:load[@"previous"]]);
+            if (review[@"gain_inputs"]) {
+                NSArray *inputs = review[@"gain_inputs"];
+                valid = valid && [inputs isKindOfClass:NSArray.class] && inputs.count == 6;
+                if (valid) for (id field in inputs)
+                    valid = valid && [field isKindOfClass:NSString.class] && [field length] <= 24;
+            }
         } else if (sensing) {
             valid = valid && !branch && !converter && !trace && [review[@"sensing"] isKindOfClass:NSString.class]
                 && [review[@"sensing"] length] == 64 && [review[@"estimated"] isKindOfClass:NSNumber.class]
@@ -540,6 +546,40 @@ static BOOL IsRegularDesignFile(NSURL *url)
     return review;
 }
 
+- (NSString *)gainQuestion:(NSMutableArray<NSString *> *)draft
+{
+    NSAlert *form = [NSAlert new];
+    form.messageText = @"Check loaded gain";
+    form.informativeText = @"One saved sheet with resistors, capacitors and single-row connectors. Use pins from the signal list. Other external connections stay open.";
+    NSArray *labels = @[@"Input pin", @"Output pin", @"Shared return", @"Frequency (Hz)", @"Source series (Ω)", @"Load to return (Ω)"];
+    NSArray *examples = @[@"J1.1", @"J2.1", @"J1.2", @"1500", @"50", @"100000"];
+    NSView *body = [[NSView alloc] initWithFrame:NSMakeRect(0,0,420,174)];
+    NSMutableArray<NSTextField *> *entries = [NSMutableArray array];
+    for (NSInteger i = 0; i < 6; ++i) {
+        CGFloat x = 216*(i%2), y = 116-58*(i/2);
+        NSTextField *caption = [NSTextField labelWithString:labels[i]];
+        caption.frame = NSMakeRect(x,y+27,198,19);
+        [body addSubview:caption];
+        NSTextField *entry = [[NSTextField alloc] initWithFrame:NSMakeRect(x,y,198,25)];
+        entry.accessibilityLabel = labels[i];
+        entry.placeholderString = [@"e.g. " stringByAppendingString:examples[i]];
+        entry.stringValue = draft[i];
+        [entries.lastObject setNextKeyView:entry];
+        [body addSubview:entry];
+        [entries addObject:entry];
+    }
+    form.accessoryView = body;
+    [form addButtonWithTitle:@"Check gain"];
+    [form addButtonWithTitle:@"Cancel"];
+    form.window.initialFirstResponder = entries.firstObject;
+    NSModalResponse action = [form runModal];
+    for (NSInteger i = 0; i < 6; ++i)
+        draft[i] = [entries[i].stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (action != NSAlertFirstButtonReturn) return nil;
+    return [NSString stringWithFormat:@"Gain %@ to %@ return %@ at %@ Hz source %@ ohm load %@ ohm",
+            draft[0],draft[1],draft[2],draft[3],draft[4],draft[5]];
+}
+
 - (BOOL)showSheetMap:(NSURL *)project
 {
     NSDictionary *root = [self readSheetMap:project trace:nil load:nil];
@@ -552,6 +592,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
     NSString *amps = @"";
     NSString *ampDraft = @"";
     NSString *senseSource = @"";
+    NSMutableArray *gainDraft = [@[@"", @"", @"", @"", @"", @""] mutableCopy];
     NSMutableDictionary *limits = [NSMutableDictionary dictionary];
     while (YES) {
         NSDictionary *review = detail ?: root;
@@ -567,6 +608,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
             @"Repeated LCSC or manufacturer and part codes on saved sheets. Verify the BOM and datasheets before ordering. No online lookup." :
             [detail[@"supply_review"] isEqual:@YES] ?
             @"Saved pin declarations only. A symbol or power flag cannot prove a supply is present. Check the source, return and operating limits. ERC and PCB wiring unchecked." :
+            detail[@"gain_inputs"] ? @"Saved sheet · nominal gain and phase. Other external connections open. No PCB, hardware or unsaved edits checked." :
             lookup ? [NSString stringWithFormat:
             @"Results for “%@”\nSaved KiCad netlist. Fitted parts, PCB wiring, operation and unsaved edits are unchecked.",
             detail[@"question"]] :
@@ -632,6 +674,11 @@ static BOOL IsRegularDesignFile(NSURL *url)
                                                     : @"Trace monitors…"];
             sense.toolTip = @"Follow INA226 and INA238 inputs on the saved schematic. Test a current without changing the design.";
         }
+        NSButton *gain = nil;
+        if ((flat && !detail) || detail[@"gain_inputs"]) {
+            gain = [map addButtonWithTitle:detail ? @"Change load or pins…" : @"Check gain…"];
+            gain.toolTip = @"Estimate loaded gain and phase on an ideal resistor and capacitor network.";
+        }
         NSButton *rules = nil;
         if (lookup && !erc) {
             rules = [map addButtonWithTitle:@"Check ERC"];
@@ -656,6 +703,21 @@ static BOOL IsRegularDesignFile(NSURL *url)
         self.questionButton = nil;
         BOOL askFlat = ask && action == NSAlertFirstButtonReturn + (NSInteger)[map.buttons indexOfObjectIdenticalTo:ask];
         BOOL checkRules = rules && action == NSAlertFirstButtonReturn + (NSInteger)[map.buttons indexOfObjectIdenticalTo:rules];
+        BOOL testAC = gain && action == NSAlertFirstButtonReturn + (NSInteger)[map.buttons indexOfObjectIdenticalTo:gain];
+        if (testAC) {
+            query = search.stringValue;
+            NSString *request = [self gainQuestion:gainDraft];
+            if (!request) continue;
+            NSDictionary *answer = [self readSheetMap:project trace:nil load:@{@"identity":root[@"snapshot"],
+                @"previous":senseSource, @"question":request}];
+            if (answer) {
+                if (!detail) rootSearch = query;
+                query = request;
+                detail = answer;
+                senseSource = answer[@"lookup"];
+            }
+            continue;
+        }
         if (lookup && !checkRules && action != NSAlertFirstButtonReturn) {
             if (action != NSAlertSecondButtonReturn) return NO;
             query = rootSearch;
@@ -672,6 +734,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
                 @"previous":senseSource, @"question":query}];
             if (answer) {
                 detail = answer;
+                if (answer[@"gain_inputs"]) [gainDraft setArray:answer[@"gain_inputs"]];
                 senseSource = answer[@"lookup"];
             } else if (!detail || checkRules) {
                 query = detail ? detail[@"question"] : rootSearch;

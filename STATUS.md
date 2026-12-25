@@ -1,5 +1,7 @@
 # Current state
 
+[Loaded gain](evidence/native-passive-gain-001.json) · a saved sheet and a schematic-only ladder now support explicit source, return, load and frequency questions. Controlled worker captures show that changing an unsaved capacitor changes the answer. Offscreen form and native electrical check verified separately. Installed checks pending.
+
 [Installed IMU verification](evidence/native-imu-installed-readback-001.json) · the preserved session finished, including findings, cancellation, unsaved title and byte-identical Undo. Three power errors and one warning remain. The session closed normally.
 
 [Measured gap repair](evidence/native-measured-repair-001.json) · native checked copy and independent reload. One new B.Cu segment, all 13 existing segments preserved. Built both editor modules.

@@ -6,6 +6,37 @@ from experiments.native_editor_v1 import component_review as review
 
 
 class ComponentReview(unittest.TestCase):
+    def test_loaded_response_does_not_assume_a_low_pass_or_named_ground(self):
+        from math import pi
+        edges = [('sense','source','C',330e-9),('sense','ret','R',6800)]
+        for f in (10,100,1000):
+            parallel = 1/(1/6800+1/47000)
+            expected = parallel / (parallel + 100 + 1/(2j*pi*f*330e-9))
+            self.assertAlmostEqual(review._ac_ratio(edges,'source','sense','ret',100,47000,f),expected)
+        with self.assertRaises(ValueError):
+            review._ac_ratio(edges+[('p','q','R',220)],'source','sense','ret',100,47000,1000)
+
+    def test_passive_network_refusals(self):
+        parts = {'C5':('Device:C','10n','x'), 'R3':('Device:R','3k3','y')}
+        pins = {'C5':{'1':('a',),'2':('b',)},'R3':{'1':('c',),'2':('a',)}}
+        index = dict(nets={'a':[], 'b':[], 'c':[]}, components=parts,complete_drawing=True)
+        def evaluate(missing=False,load=10000,negative=('C5','2')):
+            def roles(r):
+                return {} if missing else {p:('', 'passive') for p in pins[r]}
+            return review.passive_response(index,parts,pins,roles,('R3','1'),('C5','1'),negative,1000,50,load)
+        self.assertIn('Loaded gain',evaluate()[0]['title'])
+        for change in (dict(negative=('R3','1')), dict(negative=('J1','1')),dict(load=0),dict(missing=True)):
+            with self.assertRaises(ValueError):
+                evaluate(**change)
+        for part in (('Device:L','100n','x'), ('Device:C','104','x')):
+            parts['C5'] = part
+            with self.assertRaises(ValueError):
+                evaluate()
+        parts['C5'] = ('Device:C','10n','x')
+        index['nets']['unseen'] = []
+        with self.assertRaises(ValueError):
+            evaluate()
+
     def crystal(self):
         # Different references, reversed capacitor and crystal pins, no series element.
         parts = {'X3': ('Device:Crystal_GND24','12 MHz'), 'U8':('Display:Chip','controller'),

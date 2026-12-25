@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+[ngspice small-signal AC](https://nmg.gitlab.io/ngspice-manual/analysesandoutputcontrol_batchmode/analyses/ac_small-signalacanalysis.html) and [shared library interface](https://ngspice.sourceforge.io/shared.html). Used the existing local KiCad library 45.2 as a comparison for explicitly controlled ideal R/C inputs. No source or models imported. The application uses its own bounded nodal calculation.
+
 [Raspberry Pi, Hardware design with RP2040](https://datasheets.raspberrypi.com/rp2040/hardware-design-with-rp2040.pdf#page=11) §2.3, Table 1. ABM8-272-T3, 12 MHz, specified 10 pF load. The guide assumes 3 pF effective stray on its example. Do not transfer this assumption to other boards. [Abracon drawing](https://abracon.com/datasheets/ABM8-272-T3.pdf) and [LCSC C20625731](https://www.lcsc.com/product-detail/Crystals_Abracon-LLC-ABM8-272-T3_C20625731.html) confirm the ordering identity, not a fitted component.
 
 [ProbeLab](https://github.com/enkhbold470/probelab/tree/535cac645eb81ab726189648d1dc41728df02992/kicad), [CERN-OHL-S v2](https://github.com/enkhbold470/probelab/blob/535cac645eb81ab726189648d1dc41728df02992/LICENSE). Git blob checks for the licence, schematic, project and PCB. First recorded exposure, local development only. No model or firmware needed.

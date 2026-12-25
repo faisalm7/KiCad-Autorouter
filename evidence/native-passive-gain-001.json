@@ -1,0 +1,98 @@
+{
+  "captures": "Controlled worker with fresh KiCad jobs. Original, 4700 \u03a9 load, then original load with unsaved 100 nF instead of 47 nF. All three compared to independent series-parallel impedances.",
+  "comparison": "1 V open-circuit source. 150, 1500, 15000 Hz. Absolute complex difference. Additional series-parallel closed form for one pole.",
+  "controls": "Old project filename in generated fixture refused before dispatch. Corrected only the generated project identity. IMU retained errors and no gain. DNP and missing ports refused. Default PCB comparison still requires footprints.",
+  "first": "50 \u03a9 source, 5600 \u03a9 series, 7500 \u03a9 parallel to 33 nF at output. Loads 100000 and 1000000 \u03a9.",
+  "installed": false,
+  "launcher": "AppKit offscreen form, cancel, revision and back using controlled responses. Real KiCad exports tested through worker separately.",
+  "limitations": "No hardware, ratings, tolerances, parasitics or device models. Explicit return. Other external terminals left open. ERC disabled checks remain disabled and visible. No live model calls.",
+  "observations": [
+    {
+      "reading": "1500 Hz   \u00b7   0.4926 V/V   \u00b7   -6.15 dB   \u00b7   -50.2\u00b0\nDrive J7.1 through 220 \u03a9   \u00b7   Load J8.1 with 8200 \u03a9\nBoth use J7.2 as return. Gain is relative to the unloaded source voltage.\nIdeal R/C only. Other ports open. See Details for assumptions.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "seconds": 3.6084317499989993,
+      "snapshot": "5f5bd51330a05f0f92d867207e4349fcdfa48a73542ef2b08e5cea657ffc189d"
+    },
+    {
+      "reading": "1500 Hz   \u00b7   0.4457 V/V   \u00b7   -7.02 dB   \u00b7   -44.7\u00b0\nDrive J7.1 through 220 \u03a9   \u00b7   Load J8.1 with 4700 \u03a9\nBoth use J7.2 as return. Gain is relative to the unloaded source voltage.\nIdeal R/C only. Other ports open. See Details for assumptions.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "seconds": 2.5799072079971666,
+      "snapshot": "5f5bd51330a05f0f92d867207e4349fcdfa48a73542ef2b08e5cea657ffc189d"
+    },
+    {
+      "reading": "1500 Hz   \u00b7   0.2946 V/V   \u00b7   -10.61 dB   \u00b7   -69.4\u00b0\nDrive J7.1 through 220 \u03a9   \u00b7   Load J8.1 with 8200 \u03a9\nBoth use J7.2 as return. Gain is relative to the unloaded source voltage.\nIdeal R/C only. Other ports open. See Details for assumptions.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "seconds": 2.6231332089955686,
+      "snapshot": "7a6a06420563bff188d25b85cd8bd4dfafc6bc8315d7963eca2b11daec946d91"
+    }
+  ],
+  "oracle_sha256": "250054ecb62f93c869e976d428f84acc34dd4daabfe42b875c702f3077ef6be3",
+  "question": "What signal reaches an explicit resistive load on a flat ideal R/C schematic?",
+  "reference_notes": "One preflight held. First reference read reused a vector pointer for the frequency axis and was rejected. Collected and asserted frequency samples before reading v(out). Isolated simulation reported missing spinit, with no compatibility mode. Only explicit ideal components and AC voltage, no initialization models or user directives.",
+  "samples": [
+    {
+      "delta": 2.0816681711721685e-17,
+      "example": 0,
+      "frequency": 150.0,
+      "gain": 0.5499508560136022,
+      "phase": -5.5457253640521325
+    },
+    {
+      "delta": 1.2412670766236366e-16,
+      "example": 0,
+      "frequency": 1500.0000000000002,
+      "gain": 0.3964191065082665,
+      "phase": -44.155446267782345
+    },
+    {
+      "delta": 7.410741937918042e-18,
+      "example": 0,
+      "frequency": 15000.000000000005,
+      "gain": 0.056607665072170604,
+      "phase": -84.11970478158123
+    },
+    {
+      "delta": 1.1188630228279524e-16,
+      "example": 1,
+      "frequency": 150.0,
+      "gain": 0.5656943279324416,
+      "phase": -5.705002475401782
+    },
+    {
+      "delta": 7.850462293418876e-17,
+      "example": 1,
+      "frequency": 1500.0000000000002,
+      "gain": 0.4021955645327881,
+      "phase": -44.97175351559294
+    },
+    {
+      "delta": 8.673617379884035e-19,
+      "example": 1,
+      "frequency": 15000.000000000005,
+      "gain": 0.05662413153769346,
+      "phase": -84.28381079461738
+    },
+    {
+      "delta": 2.220446049250313e-16,
+      "example": 2,
+      "frequency": 150.0,
+      "gain": 0.7128284595033857,
+      "phase": -6.382595011816676
+    },
+    {
+      "delta": 5.551115123125783e-17,
+      "example": 2,
+      "frequency": 1500.0000000000002,
+      "gain": 0.49260080942141304,
+      "phase": -50.19440083917538
+    },
+    {
+      "delta": 0.0,
+      "example": 2,
+      "frequency": 15000.000000000005,
+      "gain": 0.056819495996147315,
+      "phase": -117.61137551239027
+    }
+  ],
+  "schematic_module": "4f8bef2cc1a663882cf5ccf36dec5bb917d210e9ab85e08b2ae9d9216636621a",
+  "second": "220 \u03a9 source, series 820 \u03a9 then 2.2 k\u03a9. 10 nF at tap and 47 nF at output to return, 8200 \u03a9 load. No footprints assigned.",
+  "sources": "Owned saved FilteredInput and owned new two-stage ladder. Not new external design coverage.",
+  "tools": "KiCad 10.0.8 ERC and native netlist, Python 3.11, ngspice 45.2 shared library for independent checks only"
+}

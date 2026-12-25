@@ -7,6 +7,19 @@ using namespace COPPERPATH_NATIVE;
 
 int main()
 {
+    const std::string response = "gain from j7.1 to j8.1 return j7.2 at 1500 hz source 220 ohms load 8200 ohms";
+    const std::string initial = "Could you please tell me the gain?";
+    assert( !IsSheetCheck( initial ) );
+    const std::string gainQuestion = "What is the gain from J7.1 to J8.1 return J7.2 at 1500 Hz source 220 ohms load 8200 ohms?";
+    assert( IsSheetCheck( gainQuestion ) && SheetGainQuery( gainQuestion ) == response );
+    assert( SheetQuestionReference( "Check sheet " + response ).empty() );
+    const std::string revision = "What if I use a load of 4700 ohms?";
+    assert( IsSheetCheck( revision ) && SheetLoadRevision( revision ) == "4700 ohms" );
+    assert( RevisedGain( "Check sheet " + response, SheetLoadRevision( revision ) )
+            == "gain from j7.1 to j8.1 return j7.2 at 1500 hz source 220 ohms load 4700 ohms" );
+    assert( RevisedGain( "Check sheet J7.1 vs J7.2 load 4.7kΩ", "4700 ohms" ).empty() );
+    assert( SheetLoad( revision ).resistance.empty() && !IsSheetCheck( "Don't check gain on J7.1" ) );
+
     for( const auto* request : { "How wide are the tracks on this net?", "Which layers does the selected net use?",
                                  "Could you please show the track widths on this net?", "Do the widths match on this net?" } )
         assert( IsPcbNetInspectionRequest( request ) );

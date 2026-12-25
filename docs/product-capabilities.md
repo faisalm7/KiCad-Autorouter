@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## What signal reaches the next stage?
+
+On a saved flat sheet use **Map sheet signals → Check gain**. Enter an input pin, output pin and shared return, frequency, series source resistance and load to return. Use positive values. Change the load to see its effect. In the editor, try “What is the gain from J7.1 to J8.1 return J7.2 at 1500 Hz source 220 ohms load 8200 ohms?” followed by “What if the load is 4700 ohms?” These values describe the two-stage exercise only. Restate the full question after a design change.
+
+The answer is relative to the unloaded source voltage. It includes phase and samples one decade either side. Ideal Device:R, Device:C and single-row Connector_Generic only, up to 32 parts and 16 nets. Unassigned footprints are allowed for this calculation. Other external ports are open. Use a simulator with appropriate models for active circuits or nonideal behavior. [Reference checks and limitations](../evidence/native-passive-gain-001.json) · worker and controlled interface evidence.
+
 ## Match a measured width · compiled, checked copy
 
 With a track selected on its active layer, ask “How wide are the tracks on this net?” Then ask “Repair this gap using that width.” Or ask “If widths match, complete the selected gap using that measured width. Otherwise list the widths.” A mixed result stops before routing. Keep the same selection. Inspect the proposed path before applying. The existing width policy must allow the measured value. [Native check and independent reload](../evidence/native-measured-repair-001.json) used a controlled capture on a two-layer board. The desktop interaction is pending.

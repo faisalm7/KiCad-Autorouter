@@ -1642,8 +1642,17 @@ class ControlledAssistantJob(unittest.TestCase):
                                    stock_cli=Path('/test/cli'), snapshot=live)
             self.assertEqual(what_if['metrics']['request_count'], 0)
             self.assertNotIn('decision', what_if)
+            def loaded(*args, gain):
+                self.assertEqual(gain, ('gain',('J7','1'),('J8','1'),('J7','2'),1500,220,8200))
+                return inspect(*args)
+            local.side_effect = loaded
+            q = 'Check sheet gain from j7.1 to j8.1 return j7.2 at 1500 hz source 220 ohms load 8200 ohms'
+            _, response = self.step('inspect',q,stock_cli=Path('/test/cli'),snapshot=live)
+            self.assertEqual(response['metrics']['request_count'],0)
+            self.assertNotIn('decision',response)
             verified_reads = local.call_count
-            for invalid in ('Check sheet IC72.setting 5V then apply','Check sheet IC72.setting 2mV',
+            for invalid in (q+' then edit',q.replace('ohms','mohms'),q.split(' load')[0],
+                            'Check sheet IC72.setting 5V then apply','Check sheet IC72.setting 2mV',
                             'Check sheet IC72.pins 5V', 'Check sheet IC72.setting -2V',
                             'Check sheet IC72.04 vs R3.4 load 0Ω', 'Check sheet IC72.04 vs R3.4 load 4.7mΩ',
                             'Check sheet IC72.04 vs R3.4 load 10kΩ and apply', 'Check sheet IC72.pins vs R3.4', 'Check sheet IC72.04 vs R3.4 and fix',

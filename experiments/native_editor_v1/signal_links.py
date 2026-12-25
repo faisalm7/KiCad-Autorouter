@@ -103,10 +103,10 @@ def _order_fields(item, *, exported):
         return None
 
 
-def _assembly_source(comp, path):
+def _assembly_source(comp, path, *, unassigned=False):
     try:
         description = single(comp, 'description') if sx.one(comp, 'description') else ''
-        return dict(path=path, package=single(comp, 'footprint'), value=single(comp, 'value'),
+        return dict(path=path, package=None if unassigned else single(comp, 'footprint'), value=single(comp, 'value'),
                     flags=_export_flags(comp), description=check.digest(description.encode()),
                     order_fields=_order_fields(comp, exported=True))
     except (ValueError, TypeError, KeyError, IndexError):
@@ -482,7 +482,7 @@ def _export_sheets(staged, raw, instances):
 
 
 def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contacts=None, export_pins=None,
-           export_stamps=None, export_parts=None, order_records=None, role_sources=None, snapshot=False):
+           export_stamps=None, export_parts=None, order_records=None, role_sources=None, snapshot=False, passive_only=False):
     """Follow one-unit symbols by sheet instance and UUID, never by label alone."""
     trees, instances, paths, root_id, project = closure
     doc, by_id = _export_sheets(staged, raw, instances)
@@ -516,10 +516,11 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
         ids = single(link, 'tstamps')
         name, filename = by_id[ids]
         symbol = definitions[filename, stamp]
+        unassigned = passive_only and not sx.children(comp, 'footprint')
         if single(link, 'names') == name:
             if export_stamps is not None:
                 export_stamps[ref] = stamp
-            assembly[ref] = _assembly_source(comp, ids + stamp)
+            assembly[ref] = _assembly_source(comp, ids + stamp, unassigned=unassigned)
             if assembly[ref] and (_uncertain_fit(symbol) or _uncertain_fit(comp, exported=True)):
                 assembly[ref]['fit_review'] = True
         observed = _schematic_part(comp, symbol, project, paths[filename], '/' + root_id + ids[:-1], ref)
@@ -570,7 +571,7 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
         if sorted(pins) == ['1','2']:
             two_pin_symbols.add(ref)
         components[ref] = dict(path=ids + stamp, sheet=name, file=filename,
-                               footprint=single(comp, 'footprint'), pins=sorted(set(pins)))
+                               footprint=None if unassigned else single(comp, 'footprint'), pins=sorted(set(pins)))
 
     nets, seen = {}, set()
     for net in sx.children(sx.one(doc, 'nets'), 'net'):
@@ -596,6 +597,12 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
         if not terminals:
             raise ValueError(UNAVAILABLE)
         nets[label] = sorted(terminals)
+    if passive_only:
+        # Allow a question before assigning packages. Return a drawing-specific
+        # view, with no root_paths or PCB/assembly correspondence authority.
+        return dict(nets=nets, components=components, assembly=assembly,
+                    complete_drawing=(len(instances)==1 and not unresolved and not project_issues
+                                      and _verified_root_paths(trees[staged.name], staged.name, components)))
     from .component_review import feedback_notes, TWO_PIN_PASSIVES
     feedback = feedback_notes(observations, terminals_by_part, nets)
     rails = defaultdict(list)

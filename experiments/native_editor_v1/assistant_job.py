@@ -571,7 +571,14 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
         r'(?: load ((?=[0-9.]*[1-9])[0-9]{1,9}(?:[.][0-9]{1,9})?k?Ω))?', request['message'])
     if sheet_pair and sheet_pair[5] and not (sheet_pair[2].isdigit() and sheet_pair[4].isdigit()):
         sheet_pair = None
-    if sheet_check and (phase != 'inspect' or not (sheet_read or sheet_pair or driver)
+    gain = None
+    if sheet_check and request['message'].startswith('Check sheet gain '):
+        from .wire_review import _saved_question
+        try:
+            gain = _saved_question(request['message'].removeprefix('Check sheet '))
+        except ValueError as error:
+            raise native_action.SelectionRefusal(str(error)) from error
+    if sheet_check and (phase != 'inspect' or not (sheet_read or sheet_pair or driver or gain)
                         or request['previous'] is not None or len(request) != 6
                         or config['editor'] != 'eeschema' or stock_cli is None):
         raise native_action.SelectionRefusal('Use Check sheet to run a fresh local electrical inspection.')
@@ -826,6 +833,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 if focus and focus['focus'][0] == 'selected':
                     ref = _selected_sheet_reference(tree, document, request['identity']['target'])
                     focus['focus'] = (ref, focus['focus'][1])
+                if gain:
+                    focus = {'gain': gain}
                 if sheet_pair:
                     focus = {'pair': (sheet_pair.group(1, 2), sheet_pair.group(3, 4))}
                     if sheet_pair[5]:

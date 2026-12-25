@@ -1214,7 +1214,7 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
         return []  # Optional cross-checks never displace ERC findings.
 
 
-def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None, pair=None, load=None, drivers=False, locate=False):
+def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None, pair=None, load=None, drivers=False, locate=False, gain=None):
     """Keep the complete ERC visible even when topology cannot support a diagnosis."""
     root = field.schematic_classes._tree(captured, 'live schematic', 'kicad_sch')
     sheet_id = field.schematic_classes._uuid(field.schematic_classes._single(root, 'uuid'))
@@ -1223,6 +1223,25 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     erc = field.read_erc(sheet, raw_erc, '/' + sheet_id)
     _complete_erc(erc)
     counts, finding = describe_erc(erc)
+    if gain:
+        from . import signal_links, wire_review
+        if focus or pair or load or drivers:
+            raise ValueError('Ask for gain separately from other inspections.')
+        closure = signal_links.hierarchy._instance_index({sheet.name:root},sheet.name)
+        try:
+            groups = wire_review.passive_groups(sheet,netlist,closure,erc,gain)
+        except ValueError as error:
+            # No estimate is preferable to hiding the ERC that prevented one.
+            summary = 'No gain estimate. ' + str(error)
+            details = ''
+        else:
+            summary = '\n'.join([*groups[0]['rows'], 'Ideal R/C only. Other ports open. See Details for assumptions.'])
+            details = '\n\n'.join('\n'.join([group['title'],*group['rows']]) for group in groups)
+        details = '\n\n'.join(filter(None,(details, finding['details'],
+                  'Open schematic only. PCB, fitted parts and operating limits were not checked.')))
+        if len(details.encode()) > 24000:
+            raise ValueError('Open the Electrical Rules Checker for the full report. Too many findings for the pane.')
+        return dict(summary=summary+'\n'+finding['summary'],details=details)
     assignment_notes, sections = [], []
     setting = _setting_query(focus)
     terminals = [] if locate and not (pair or setting or load) else None
@@ -1281,7 +1300,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     return result
 
 
-def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=None, pair=None, load=None, drivers=False):
+def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=None, pair=None, load=None, drivers=False, gain=None):
     from . import schematic_indicator as indicator
     tools = signed_tools(cli)
     tree = field.schematic_classes._tree(captured, 'live schematic', 'kicad_sch')
@@ -1291,7 +1310,7 @@ def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=N
 
     def read(sheet, netlist, read_erc):
         return sheet_diagnosis(sheet, captured, netlist, read_erc(), files.get(document.with_suffix('.kicad_pcb').name),
-                               focus=focus, pair=pair, load=load, drivers=drivers, locate=True)
+                               focus=focus, pair=pair, load=load, drivers=drivers, locate=True, gain=gain)
 
     checked = _native(job/'native', files, captured, None, current, cli=cli, installed_profile=True,
                       sheet_name=document.name, read_source_netlist=read, allow_source_erc=True)['source']

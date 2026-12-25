@@ -499,9 +499,38 @@ inline SHEET_LOAD SheetLoad( const std::string& request )
     return { first + " vs " + second, amount };
 }
 
+// Reserve AC questions for the local schematic checker. It parses the
+// complete request and rejects extra actions, invalid units and missing pins.
+inline std::string SheetGainQuery( const std::string& request )
+{
+    if( request.size() > 128 ) return {};
+    auto text = LocalRequestPhrase( request );
+    if( text.starts_with( "what is the gain " ) ) text.erase( 0, 12 );
+    return text.starts_with( "gain " ) ? text : std::string();
+}
+
+inline std::string SheetLoadRevision( const std::string& request )
+{
+    if( request.size() > 128 ) return {};
+    const auto text = LocalRequestPhrase( request );
+    for( const std::string_view lead : { "what if the load is ", "what if i use a load of " } )
+        if( text.starts_with( lead ) ) return text.substr( lead.size() );
+    return {};
+}
+
+inline std::string RevisedGain( const std::string& checked, const std::string& load )
+{
+    const auto split = checked.rfind( " load " );
+    if( !checked.starts_with( "Check sheet gain " ) || split == std::string::npos || load.empty() )
+        return {};
+    auto question = checked.substr( std::string( SHEET_CHECK ).size() + 1, split + 6 - std::string( SHEET_CHECK ).size() - 1 ) + load;
+    return question.size() <= 128 ? question : std::string();
+}
+
 inline bool IsSheetCheck( const std::string& request )
 {
     if( request.size() > 128 ) return false;
+    if( !SheetGainQuery( request ).empty() || !SheetLoadRevision( request ).empty() ) return true;
     if( !SettingFollowup( request ).empty() || !SheetDriverQuery( request ).empty() ) return true;
     if( !SheetSubjectFollowup( request ).empty() ) return true;
     if( !SheetLoad( request ).resistance.empty() ) return true;

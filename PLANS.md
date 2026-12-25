@@ -30,7 +30,7 @@ The checked indicator repair and full preview framing passed. The first sensor s
 20. [Inner plane](evidence/native-inner-planes-001.json) · protected outer route, independent KiCad reload, stale refusal and fabrication readback passed. Verify [read-only preview](evidence/native-plane-preview-001.json) on the installed canvas. Keep writes gated until delayed refill, unrelated edits and Undo/Redo have separate evidence.
 21. [Crystal network](evidence/native-crystal-network-001.json) · saved lookup, scenario, new question and PCB lengths verified. [Selected signals](evidence/native-crystal-selection-001.json) now use the same explanation with branch and part checks. Verify the actual pane after deployment.
 22. [Net questions](evidence/native-net-dialogue-001.json) and local inspection now retain the same evidence. [Offline repair](evidence/native-measured-repair-001.json) closed the measured gap and preserved 13 segments. Verify the native selection, approval, Undo and recovery on desktop.
-23. Go beyond a specific divider. Check the loaded frequency response of a passive network from verified schematic pins and explicit source, load and return. Cross-check with isolated ngspice. No user-provided simulation commands or implicit operating conditions.
+23. [Passive response](evidence/native-passive-gain-001.json) · nine independent numerical checks passed. Verify normal project opening, change the load through the form and the open editor, invalidate the follow-up on a real edit, inspect and Undo. Then test the new pin locations and measured-width route on the installed build.
 
 ### Retained editor acceptance checks
 
