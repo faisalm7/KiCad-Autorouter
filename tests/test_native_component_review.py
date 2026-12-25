@@ -542,6 +542,37 @@ class ComponentReview(unittest.TestCase):
         sx.one(sx.children(board['U72'],'pad')[0],'net')[1] = '"other"'
         self.assertNotIn(' mm',report())
 
+    def test_switching_divider_uses_ph_inductor_and_ep_not_net_names(self):
+        kinds = dict(IC='Regulator_Switching:TPS54260DGQ', Coil='Device:L', A='Device:R',
+                     B='Device:R', Free='Diode:SS34', Cap='Device:C')
+        values = dict(IC='TPS54260DGQ', A='30k 1%', B='10k 1%', Free='SS36', Coil='4u7', Cap='100n')
+        functions = 'BOOT VIN EN SS/TR RT/CLK PWRGD VSENSE COMP GND PH GND'.split()
+        pins = {'IC':{str(i):(n, f, 'unspecified') for i,(n,f) in enumerate(zip('abcdefghiji',functions),1)}}
+        for ref, labels in [('A','gZ'),('B','ig'),('Coil','Zj'),('Free','ji'),('Cap','aj')]:
+            pins[ref] = {str(i):(n,'KA'[i-1] if ref=='Free' else '', 'passive') for i,n in enumerate(labels,1)}
+        def read(data):
+            nets = {}
+            for r,parts in data.items():
+                for p,(n,_,_) in parts.items():
+                    nets.setdefault(n,[]).append([r,p])
+            return review.buck_divider('IC',kinds,values,data,nets)
+        stage = read(pins)
+        self.assertEqual((stage['feedback'],stage['output']), ('g','Z'))
+        self.assertIn('3.2000 V',stage['rows'][0])
+        self.assertIn('25 °C',str(stage['rows']))
+        self.assertIn('SS36',str(stage['checks']))
+        values['B']='10k'
+        self.assertNotIn('25 °C',str(read(pins)['rows']))
+        for bad in ['1002','1k 0%','2k 99%','10k 1% 20%','10k?']:
+            with self.assertRaises(ValueError):
+                review._marked_resistance(bad)
+        for ref,pin,bad in [('IC','11',('j','GND','passive')), ('IC','7',('g','NC','input')),
+                            ('Free','1',('j','A','passive')),('Cap','1',('e','','passive')),
+                            ('Coil','1',('i','','passive')), ('IC','10',('j','PH','no_connect'))]:
+            with self.subTest(ref=ref):
+                self.assertIsNone(read({**pins,ref:{**pins[ref],pin:bad}}))
+        self.assertIsNone(read(dict(pins, Extra={'1':('g','','passive')})))
+
     def test_feedback_follows_pins_and_parts_instead_of_rail_names(self):
         parts = {'U17':('TPS62902RPJR',)*2, 'R7':('R','120k'), 'R8':('R','30k'),
                  'R9':('R','7k15'), 'L7':('L','1uH')}

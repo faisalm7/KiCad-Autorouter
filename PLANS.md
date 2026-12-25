@@ -19,7 +19,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 9. Verify [Check ERC](evidence/native-hierarchy-erc-001.json) after the U31 lookup and ask about U52. Keep saved results distinct from live editor state.
 10. Verify [selected through via](evidence/native-selected-via-001.json) on a disposable copy of the four-layer source. Test hidden tracks, hidden layers, changed selection, rejection, staging failure, approval and Undo/Redo, partial working copy and final output. Separate requests for the new drill and existing via.
 11. Verify [Four-layer connector](evidence/native-stack-addition-001.json) in the editor after worker delivery. Require visibility, refusal after an intervening change, approval, Undo and Redo.
-12. Assess one fresh licensed design. Trace a real functional change or fault to its schematic and verify the implicated PCB terminals. Preserve any unsupported or incomplete result.
+12. Verify [Smart PSU](evidence/native-psu-001.json) in the installed launcher and PCB snapshot at U2.7 and R7.1. Preserve the D5 caution and library findings.
+13. Give flat projects the saved-part, supply and ERC follow-ups available on hierarchical projects. Keep source and PCB freshness and restore the initial search after returning.
 
 ### Retained editor acceptance checks
 

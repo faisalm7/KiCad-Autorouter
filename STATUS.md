@@ -1,5 +1,7 @@
 # Current state
 
+[Smart PSU](evidence/native-psu-001.json) first development exposure. Verified 50 net assignments and traced the buck divider through both saved views. D5 has different symbol and value markings. Eight DRC and seven ERC library warnings retained. Controlled workers and offscreen Mac launcher, installed check pending.
+
 [Four-layer connector](evidence/native-stack-addition-001.json) compiled. The worker checked a new connector with 0.334 mm nearest track clearance and original copper intact. Stock KiCad verified all six contacts after routing. Desktop blocked by locked session.
 
 [Selected-net through via](evidence/native-selected-via-001.json) compiled. In a controlled four-layer worker test the first operation closed only /LINE. Outputs refused the open /RETURN. Its separate existing-via route brought the board to zero gaps. Checked the artwork and two drill hits. Installed interaction and native Undo pending.

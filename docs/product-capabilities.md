@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## What sets this voltage? · controlled workers and Mac view
+
+In **Map sheet signals**, search for the feedback pin or output rail. In **Copper snapshot**, select a feedback or output pad and ask “What sets the voltage on this rail?” The [Smart PSU case](../evidence/native-psu-001.json) traces a TPS54260DGQ through its inductor and two feedback resistors. The result shows the nominal setting, a conditional range when tolerances are marked, and an ordering caution. Check the fitted parts and operating conditions separately.
+
+For one fully identified root sheet, read-only pad comparisons can use the original symbol paths when all PCB sheet labels are missing. This does not authorize editing. The installed check is pending.
+
 ## Add a part to a routed four-layer board · compiled, desktop pending
 
 The [connector exercise](../evidence/native-stack-addition-001.json) adds a through-hole header on existing nets. Keep all copper visible. The search reserves space for the whole footprint above existing traces, even on the two inner layers. This can decline physically possible positions. Check the region, pad distances and remaining connections before routing. The worker preserved 12 segments and three vias, routed the two gaps on the front and verified the outputs. No copper pours or new nets in this exercise.

@@ -92,6 +92,28 @@ class SignalLinks(unittest.TestCase):
     def read(self, board, saved=None):
         return '\n'.join(links.compare(self.index, sx.parse(board), sx.parse(saved or board), 'BUS'))
 
+    def test_flat_root_links_do_not_authorize_missing_partial_or_mixed_ownership(self):
+        root = sx.parse('(kicad_sch' + ''.join(f'(symbol(uuid "{uid(i)}"))' for i in range(1,4)) + ')')
+        parts = self.index['components']
+        self.assertTrue(links._verified_root_paths(root, 'A.kicad_sch', parts))
+        for item in (['uuid', uid(1)], ['sheet'], ['variant']):
+            self.assertFalse(links._verified_root_paths(root+[item], 'A.kicad_sch', parts))
+        self.assertFalse(links._verified_root_paths(root, 'B.kicad_sch', parts))
+        self.index.update(root_paths=True, sheets=1)
+        original = self.board.replace('(kicad_pcb','(kicad_pcb(version 20260206)')
+        raw = original.replace('(sheetname "/")(sheetfile "A.kicad_sch")','')
+        self.assertIn('Root sheet matched', self.read(raw))
+        self.assertIn('No pin match', self.read(raw, original))
+        for a,b in [('(path','(sheetname "/")(path'), ('(path','(sheetfile "A.kicad_sch")(path'),
+                    ('(path','(attr board_only)(path'), (uid(1), uid(3)), ('Demo:Land','Other:Land'),
+                    ('20260206','20241229'), ('(path','(variant "X")(path')]:
+            with self.subTest(edit=b):
+                self.assertIn('No pin match', self.read(raw.replace(a,b,1)))
+        with self.assertRaises(ValueError):
+            links._members(sx.parse(raw), 'BUS', parts)
+        self.index['sheets']=2
+        self.assertIn('No pin match', self.read(raw))
+
     def test_find_selected_land_across_reused_nested_page(self):
         tree = sx.parse(self.board)
         for i in (1, 2):

@@ -1295,6 +1295,11 @@ def _export_map(staged, report, root, raw, link=None):
         if notes := _unit_notes(pins, contacts, conflicts):
             group.setdefault('checks', []).extend(notes)
             group['note'] += '\n' + '\n'.join(notes) + '\nCheck the exact part’s pin table before relying on ERC.'
+        for stage in index['dividers'].values():
+            if label in (stage['output'], stage['feedback']):
+                group['note'] += '\n' + '\n'.join(stage['rows'])
+                if stage['checks']:
+                    group.setdefault('checks', []).extend(stage['checks'])
         for note in notes_by_net.get(label, []):
             group['note'] += '\n' + note
         for caution in checks_by_net.get(label, []):

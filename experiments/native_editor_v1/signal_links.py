@@ -592,9 +592,19 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                 and re.fullmatch(r'C[0-9]{1,8}', ref)
                 and all(row[2] == 'passive' for row in pins.values())):
             capacitors[ref] = [pins[n][0] for n in ('1', '2')]
-    from .component_review import type_c_input, TYPE_C_RECEPTACLES, power_stage
+    from .component_review import type_c_input, TYPE_C_RECEPTACLES, power_stage, buck_divider
     trusted = {r: kinds[r] for r in observations if r in components and assembly[r]}
     values = {r: observations[r][1] for r in trusted}
+    dividers = {}
+    for ref in trusted:
+        try:
+            case = buck_divider(ref, trusted, values, terminals_by_part, nets)
+        except (ValueError, KeyError, TypeError, IndexError, ArithmeticError):
+            continue
+        if case:
+            node = case['feedback']
+            dividers[node] = case
+            rails[case['output']].append(node)
     type_c, regulators = {}, {}
     limited = set()
     for ref, kind in trusted.items():
@@ -642,7 +652,10 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                 and all(fn in ('', '~') and role == 'passive' for _,fn,role in pins.values())
                 and pins['1'][0] != pins['2'][0]):
             two_pin[ref] = [pins['1'][0], pins['2'][0]]
-    return dict(nets=nets, components=components, sheets=len(instances), unresolved=unresolved, two_pin=two_pin,
+    root_paths = (len(instances) == 1 and not unresolved
+                  and _verified_root_paths(trees[staged.name], staged.name, components))
+    return dict(nets=nets, components=components, sheets=len(instances), unresolved=unresolved,
+                root_paths=root_paths, dividers=dividers, two_pin=two_pin,
                 feedback=feedback, rails=dict(rails), assembly=assembly, capacitors=capacitors,
                 project_issues=project_issues, type_c=type_c, regulators=regulators, limited=sorted(limited))
 
@@ -842,7 +855,39 @@ def _anonymous_hole(fp, identities, *, export_mark=False):
     return ids
 
 
-def _member_sets(tree, names, components):
+def _verified_root_paths(root, filename, components):
+    """Only an unambiguous one-sheet export may be compared without redundant sheet labels."""
+    if not components or sx.children(root, 'sheet') or sx.children(root, 'variant'):
+        return False
+    identities = _identities(root)
+    for entry in components.values():
+        path = entry['path']
+        if (entry['sheet'] != '/' or entry['file'] != filename or not re.fullmatch(r'/[0-9a-fA-F-]{36}', path)
+                or identities[path[1:].casefold()] != 1 or not uuid.UUID(path[1:]).int):
+            return False
+    return len({e['path'].casefold() for e in components.values()}) == len(components)
+
+
+def _root_comparison(index, tree, baseline):
+    # No missing-label exception for a partial export or a single stripped footprint.
+    if not index.get('root_paths') or index['sheets'] != 1 or index['unresolved']:
+        return False
+    for board in (tree, baseline):
+        if (sx.one(board,'version') != ['version','20260206'] or sx.children(board,'variant')
+                or any(sx.children(fp,'sheetfile') or sx.children(fp,'sheetname')
+                       for fp in sx.children(board,'footprint'))):
+            return False
+    return True
+
+
+def _root_package(fp, component):
+    return (component['sheet'] == '/' and 'board_only' not in sx.one(fp, 'attr', [])
+            and not sx.children(fp, 'variant') and not sx.children(fp, 'net_tie_pad_groups')
+            and {sx.unquote(p[1]) for p in sx.children(fp,'pad') if sx.unquote(p[1])}
+            == set(component['pins']))
+
+
+def _member_sets(tree, names, components, *, root_paths=False):
     """Every land of a shared pin must have one assignment on one linked footprint."""
     from . import pcb_route_worker as route
     codes = route._net_codes(tree)
@@ -890,7 +935,9 @@ def _member_sets(tree, names, components):
             link = single(fp, 'path')
             if (paths[link.casefold()] != 1 or identities[owner.lower()] != 1 or not uuid.UUID(owner).int
                     or link != component['path']
-                    or single(fp, 'sheetname') != component['sheet'] or single(fp, 'sheetfile') != component['file']
+                    or (not root_paths and (single(fp, 'sheetname') != component['sheet']
+                                             or single(fp, 'sheetfile') != component['file']))
+                    or (root_paths and not _root_package(fp, component))
                     or sx.unquote(fp[1]) != component['footprint']):
                 raise ValueError('The PCB footprint link differs from the saved schematic.')
             owners[ref] = owner
@@ -1284,14 +1331,46 @@ def feedback_review(index, tree, baseline, net, *, requested=False):
     from . import pcb_route_worker as route
     feedback = index.get('feedback', {})
     nodes = set(index.get('rails', {}).get(net, []))
-    if net in feedback:
+    dividers = index.get('dividers', {})
+    if net in feedback or net in dividers:
         nodes.add(net)
     if not nodes:
-        return ['No supported feedback circuit found here. Select a TPS62902 or TPS62903-Q1 sense or feedback net.'] if requested else []
+        return ['No supported feedback circuit found here. Select a supported regulator output or feedback net (TPS54260, TPS62902 or TPS62903-Q1).'] if requested else []
     if len(nodes) > 1:
         return ['Multiple feedback networks touch this rail. Select one regulator’s feedback pad.']
     fb, = nodes
     try:
+        if fb in dividers:
+            case = dividers[fb]
+            if net not in (case['output'], fb):
+                raise ValueError
+            names = set(case['nodes'])
+            flat = _root_comparison(index, tree, baseline)
+            actual = _member_sets(tree, names, index['components'], root_paths=flat)
+            if (actual != _member_sets(baseline, names, index['components'], root_paths=flat)
+                    or any(set(actual[k]) != set(map(tuple,index['nets'][k])) for k in names)):
+                raise ValueError
+            for board in (tree, baseline):
+                if sx.children(board, 'variant'):
+                    raise ValueError
+                parts = {route._footprint_reference(fp):fp for fp in sx.children(board, 'footprint')}
+                for ref in case['refs']:
+                    fp = parts[ref]
+                    fields = _assembly_fields(fp)
+                    source = index['assembly'][ref]
+                    if (not fields or not source or sx.one(fp, 'net_tie_pad_groups')
+                            or fields['order_fields'] is None or source['order_fields'] is None
+                            or set(fields['flags']) - {'exclude_from_pos_files'}
+                            or any(fields[key] != source[key] for key in ('path','package','value','flags','order_fields'))):
+                        raise ValueError
+                for pad in sx.children(parts[case['refs'][0]], 'pad'):
+                    number = sx.unquote(pad[1])
+                    if number and sx.children(pad, 'pinfunction'):
+                        fn = case['functions'][number]
+                        if single(pad, 'pinfunction') not in (fn, fn+'_'+number):
+                            raise ValueError
+            return [*case['rows'], 'Five net assignments checked against the opening snapshot. '
+                    'Pin functions come from the schematic. Copper continuity is unchecked.']
         for name in {net, fb}:
             links = route._net_sheet_links(tree, name)
             if (not links or set(links) != set(map(tuple, index['nets'][name]))
@@ -1377,8 +1456,9 @@ def compare(index, tree, baseline, net, *, locate_pad=None):
         rows.append('Saved KiCad netlist only · ' + show(saved) + '. No PCB pin match confirmed.')
         return rows
     try:
-        actual = _members(tree, net, index['components'])
-        if actual != _members(baseline, net, index['components']):
+        root_paths = _root_comparison(index, tree, baseline)
+        actual = _member_sets(tree, {net}, index['components'], root_paths=root_paths)[net]
+        if actual != _member_sets(baseline, {net}, index['components'], root_paths=root_paths)[net]:
             return ['This net’s pads changed after opening. Check the PCB before comparing to the snapshot.']
     except AmbiguousPad as error:
         return [str(error)]
@@ -1402,6 +1482,8 @@ def compare(index, tree, baseline, net, *, locate_pad=None):
     count = sum(len(pads) for _, pads in actual.values())
     terminals = '1 terminal agrees' if len(members) == 1 else f'all {len(members)} terminals agree'
     pages = [] if locate_pad is None else _pad_pages(index['components'], actual, locate_pad)
+    if root_paths:
+        pages.append('Root sheet matched by symbol IDs and footprints. PCB sheet labels are absent.')
     return [*pages, f'Snapshot netlist · {terminals} across {count} assigned pad{"s" if count != 1 else ""}.',
             'Compared with KiCad’s saved schematic at opening. Wiring quality and electrical rules are unchecked.']
 
@@ -1507,6 +1589,7 @@ def saved_export_pads(raw, root, index):
         raise ValueError(UNAVAILABLE)
     paths = Counter(single(fp,'path').casefold() for fp in sx.children(tree,'footprint') if sx.one(fp,'path'))
     ids = _identities(root)
+    root_paths = _root_comparison(index, tree, tree)
     linked = set()
     for fp in sx.children(tree,'footprint'):
         ref = route._footprint_reference(fp)
@@ -1515,7 +1598,8 @@ def saved_export_pads(raw, root, index):
             continue
         path = single(fp,'path')
         if (path == comp['path'] and paths[path.casefold()] == 1 and ids[path[1:].casefold()] == 1
-                and single(fp,'sheetfile') == comp['file'] and single(fp,'sheetname') == comp['sheet']
+                and (_root_package(fp, comp) if root_paths else
+                     single(fp,'sheetfile') == comp['file'] and single(fp,'sheetname') == comp['sheet'])
                 and sx.unquote(fp[1]) == comp['footprint']):
             linked.add(ref)
     actual = defaultdict(set)
@@ -1556,6 +1640,8 @@ def saved_export_pads(raw, root, index):
         notes[name] = [f'{ref}.{pin} · {issue}.']
     extras = sorted(pads.keys() - expected)
     summary = f'Saved PCB · {len(matched)}/{len(index["nets"])} net assignments confirmed.'
+    if root_paths:
+        summary += ' Root symbol IDs used. PCB sheet labels absent.'
     if notes:
         summary += f' {len(notes)} to review.'
     if extras:

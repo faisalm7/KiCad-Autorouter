@@ -1,0 +1,110 @@
+{
+  "administration": "First controlled state lacked its engineering lock. Used the prepared private session. First isolated renderer invocation lacked helper import. Initial harness expected Done to reopen a project. Verified actual Done response in corrected control.",
+  "answer": [
+    "3 exported pins \u00b7 PCB pads match",
+    "U2 \u00b7 3V3_LOGIC \u00b7 nominal 3.2727 V if regulating. Saved schematic only.",
+    "U2.10 \u2192 L1 \u2192 3V3_LOGIC. R7 (68k 1%) to U2.7 VSENSE, R8 (22k 1%) to GND.",
+    "0.8 V \u00d7 (1 + R7/R8). Nominal divider current 36.36 \u00b5A.",
+    "At 25 \u00b0C junction, reference and marked resistor limits alone give about 3.1915\u20133.3559 V.",
+    "Check D5 before ordering. Symbol Diode:SS34, value SS36 60V/3A. Verify the fitted part.",
+    "TI TPS54260 SLVSA86D \u00a76.5 and \u00a78.2.1.2.10. Assumes parts as marked. Input headroom, leakage, losses, stability and measured voltage are unchecked."
+  ],
+  "baseline": "Unsupported regulator. All 81 footprints omit sheet labels. First netlist-only probe is insufficient for board checks.",
+  "check": {
+    "EP_lands": 6,
+    "assigned_lands": 230,
+    "counts": {
+      "drc": {
+        "disabled": [
+          "track_not_centered_on_via",
+          "tuning_profile_track_geometries",
+          "footprint_filters_mismatch"
+        ],
+        "warnings": {
+          "lib_footprint_issues": 8
+        }
+      },
+      "erc": {
+        "disabled": [
+          "simulation_model_issue",
+          "footprint_filter"
+        ],
+        "warnings": {
+          "footprint_link_issues": 5,
+          "lib_symbol_issues": 2
+        }
+      }
+    },
+    "footprints": 81,
+    "held": [
+      "value",
+      "split",
+      "function",
+      "pin",
+      "label",
+      "order"
+    ],
+    "nets": 50,
+    "terminals": 208,
+    "volts": [
+      "3.1915",
+      "3.2727",
+      "3.3559"
+    ]
+  },
+  "compiled_controls": "Offscreen Cocoa with a controlled map response. Verified filter by feedback and coil, D5 highlighted and Done. No physical window access, human corrections or installed editor timings measured.",
+  "conditions": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 1.7011687500053085
+  },
+  "license": "CERN-OHL-S-2.0 \u00b7 Deden / Antigravity Engineering. No CAD files included.",
+  "limits": "No parity differences or open items reported in isolated DRC. Missing library warnings are retained. Embedded assignments and marked values only. No substitution, physical continuity, simulation, approval or delivery.",
+  "map_seconds": 0.5460991670042858,
+  "measurement": "Map and snapshot are independent workflows. Snapshot total includes the two selected operations. Independent stock checks timed separately. No hosted requests or API cost.",
+  "method": "Map sheet signals on the saved project and search /BUCK_FB or L1. In a separate Copper snapshot ask about the voltage setting at U2.7 or R7.1. Original project, board, sheet and custom rules all pinned in snapshot. Only bundled library tables used.",
+  "reports": {
+    "drc": "ef4ca7b5218aac9dfe4aec887f58574ac0370b6b35feea615e0b864a055cf5f0",
+    "erc": "877ed5a049d7062084605946849f0d1bb7479ff374f8540f6154b020ee713b27",
+    "netlist": "a8cb752107a2b6a71317c0cce879514eb225dad2438ddc19de4325a8dcd67282"
+  },
+  "snapshot": {
+    "/BUCK_FB": {
+      "seconds": 0.35118858399800956,
+      "sha": "53dd2c181929553697e32bcec11491d0930fa72eda7d69757f5762da8dfc50a9",
+      "snapshot_only": true
+    },
+    "3V3_LOGIC": {
+      "seconds": 0.30182683300517965,
+      "sha": "d9fe5473c3766a918bc3a5d8a579f0b5d6022b714f8c7fd85c337ca5cbfdf6cb",
+      "snapshot_only": true
+    }
+  },
+  "source": {
+    "files": {
+      "LICENSE": "ab251340331d4cca2ef214872c8197c7a17add0806412131b382fc0bc6f65300",
+      "fp-lib-table": "c18500f2ca438a3dd7abee165cdfc3476565044381e45e9128e5ad6ceb8ba3ef",
+      "sym-lib-table": "1f95425d0c06b769d9a592dc0158de8ca8c783169219729554dae5e89944cc3b",
+      "usbc_pd_smart_psu.kicad_dru": "348da2fcceedad5ce2898efb09d06cbb8da30cc20dfa64f986a7a2a90e1dc042",
+      "usbc_pd_smart_psu.kicad_pcb": "1bf8169f774860293794bb9384f890ce87de1ecb11ee63a6c7daa04cf184deb3",
+      "usbc_pd_smart_psu.kicad_pro": "0142f1cf2390ad810bd8f0a23377b4be275ea9ec4f86bad09949f2361a490427",
+      "usbc_pd_smart_psu.kicad_sch": "e774856f22a346393d9ac4cce60a2473e6aa75698e1caad571e9a30c79571c63",
+      "usbc_pd_smart_psu.kicad_sym": "6ba60236fc531f69f26fb46ac48402f666a60a4f53562008cc2641d9c9543f09"
+    },
+    "repo": "deenqtt/usbc-pd-smart-psu",
+    "revision": "e84bf5858e8b63d67b22b91e788fdaebde074c61",
+    "scope": "9f0d4d8d910c551e3fa13f695b2631eb8e1827a6d6174ab83e4e399514bf9b7c"
+  },
+  "stock_seconds": {
+    "drc": 3.499492458999157,
+    "erc": 1.8684696660056943,
+    "netlist": 0.4541273340000771
+  },
+  "task": "First development exposure. Explain the main buck output and verify its terminals. No board change. No independent confirmation family."
+}

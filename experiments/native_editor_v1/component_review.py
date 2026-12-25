@@ -1032,6 +1032,112 @@ _BUCK_PARTS = {
 _MODE_OHMS = (7150, 8870, 11000, 13700, 16900, 21000)
 
 
+def _marked_resistance(value):
+    """Explicit ohms and optional percentage marking. Never infer tolerance from package or series."""
+    match = re.fullmatch(r'([^ ]+) *(?:(?:±|\+/-)?(\d{1,2}(?:\.\d{1,4})?)%)?', value)
+    if not match or not re.search('[RkKMΩ]', match[1]):
+        raise ValueError
+    ohms = _ohms(match[1])
+    tolerance = Fraction(match[2]) / 100 if match[2] else None
+    if (not ohms or not 1 <= ohms <= 10**7 or
+            tolerance is not None and not 0 < tolerance <= Fraction(1, 5)):
+        raise ValueError
+    return ohms, tolerance
+
+
+def _fixed_divider(upper, lower, reference, minimum, maximum):
+    """Independent endpoint limits only. Require both tolerance markings for a range."""
+    top, a = _marked_resistance(upper)
+    bottom, b = _marked_resistance(lower)
+    nominal = reference * (1 + top / bottom)
+    limits = None
+    if a and b:
+        limits = (minimum * (1 + top*(1-a)/(bottom*(1+b))),
+                  maximum * (1 + top*(1+a)/(bottom*(1-b))))
+    return nominal, reference / bottom, limits
+
+
+def buck_divider(ref, kinds, values, pins, nets):
+    """Trace an asynchronous buck from PH through L to the upper resistor. No rail-name test."""
+    if (kinds.get(ref) != 'Regulator_Switching:TPS54260DGQ'
+            or values.get(ref) != 'TPS54260DGQ'):
+        return
+    ic = pins[ref]
+    roles = ['BOOT','VIN','EN','SS/TR','RT/CLK','PWRGD','VSENSE','COMP','GND','PH','GND']
+    if len(ic) != len(roles):
+        return
+    for i, role in enumerate(roles, 1):
+        _, fn, kind = ic[str(i)]
+        if fn not in (role, f'{role}_{i}') or (i != 6 and 'no_connect' in kind):
+            return
+    boot, supply, fb, ground, sw, ep = [ic[p][0] for p in ('1','2','7','9','10','11')]
+    if (ground != ep or len({boot, supply, fb, ground, sw}) != 5
+            or len(nets[fb]) != 3 or len(nets[sw]) != 4 or len(nets[boot]) != 2):
+        return
+
+    def opposite(part, pin, net):
+        ends = pins[part]
+        if (part not in kinds or set(ends) != {'1','2'} or ends[pin][0] != net
+                or any(item[2] != 'passive' for item in ends.values()) or ends['1'][0] == ends['2'][0]):
+            raise ValueError
+        return ends['2' if pin == '1' else '1'][0]
+
+    switch = {}
+    for item, pad in nets[sw]:
+        if item == ref:
+            continue
+        other = opposite(item, pad, sw)
+        symbol = kinds[item]
+        far = '2' if pad == '1' else '1'
+        if symbol == 'Device:L':
+            switch['coil'] = item, other
+        elif symbol == 'Device:C' and other == boot:
+            switch['cap'] = item
+        elif (symbol.startswith('Diode:') and other == ground
+              and pins[item][pad][1] in ('K', 'K_'+pad)
+              and pins[item][far][1] in ('A', 'A_'+far)):
+            switch['diode'] = item
+    if len(switch) != 3:
+        return
+    coil, output = switch['coil']
+    if output in {row[0] for row in ic.values()}:
+        return
+    divider = {}
+    for item, pad in nets[fb]:
+        if item != ref:
+            dest = opposite(item, pad, fb)
+            if kinds[item] != 'Device:R' or dest not in (output, ground) or dest in divider:
+                return
+            divider[dest] = item
+    top, bottom = divider[output], divider[ground]
+    # TI SLVSA86D, electrical characteristics (25 °C junction) and Eq. 1.
+    target, draw, bounds = _fixed_divider(values[top], values[bottom], Fraction(4,5),
+                                          Fraction(792,1000), Fraction(808,1000))
+    rows = [f'{ref} · {output} · nominal {float(target):.4f} V if regulating. Saved schematic only.',
+            f'{ref}.10 → {coil} → {output}. {top} ({values[top]}) to {ref}.7 VSENSE, '
+            f'{bottom} ({values[bottom]}) to {ground}.',
+            f'0.8 V × (1 + {top}/{bottom}). Nominal divider current {float(draw*10**6):.2f} µA.']
+    if bounds:
+        rows.append('At 25 °C junction, reference and marked resistor limits alone give about '
+                    f'{float(bounds[0]):.4f}–{float(bounds[1]):.4f} V.')
+    checks = []
+    if draw <= Fraction(1,10**6):
+        checks.append('Check divider loading. TI recommends more than 1 µA.')
+    diode = switch['diode']
+    mark = values[diode]
+    if (not mark.strip() or not mark.isprintable() or len(mark)>48
+            or not re.fullmatch(r'Diode:[a-zA-Z0-9_-]{1,40}', kinds[diode])):
+        return
+    if kinds[diode].split(':')[1] != mark.split()[0]:
+        checks.append(f'Check {diode} before ordering. Symbol {kinds[diode]}, value {mark}. Verify the fitted part.')
+    rows.extend(checks)
+    rows.append('TI TPS54260 SLVSA86D §6.5 and §8.2.1.2.10. Assumes parts as marked. '
+                'Input headroom, leakage, losses, stability and measured voltage are unchecked.')
+    return dict(output=output, feedback=fb, nodes=[output, fb, sw, ground, boot], checks=checks,
+                functions={str(i):f for i,f in enumerate(roles, 1)},
+                refs=[ref, coil, top, bottom, diode, switch['cap']], rows=rows)
+
+
 def feedback_notes(parts, pins, nets):
     """Read the saved schematic alone. A calculated setting is not a voltage measurement."""
     answers = {}

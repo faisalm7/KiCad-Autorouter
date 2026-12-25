@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Single-sheet pad evidence](evidence/native-psu-001.json) requires one resolved root and unique paths when PCB sheet labels are absent throughout. Verify all lands and selected-net agreement. Withhold the setting on changed circuitry. This grants no synchronization or editing authority.
+
 [Four-layer connector](evidence/native-stack-addition-001.json) requires validated stack order, full footprint clearance from all projected tracks and via lands, original placements and routes, and existing nets. Verify visibility, approval, refusal, Undo and Redo in the editor.
 
 **Selected-net drill.** [Worker evidence](evidence/native-selected-via-001.json) requires one selected endpoint, a distinct via choice, correct stack, intact unrelated airwires and unchanged findings. Verify live layer visibility, rejection, staged failure and Undo before installed claims.
