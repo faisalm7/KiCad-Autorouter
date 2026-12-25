@@ -1,0 +1,37 @@
+{
+  "edition": "5ed730f47f04a76163998710ec5621ddb8a72d91afc862b4dca62ddb690f9e86",
+  "normal": "Installed Copperpath via Choose a design and Map sheet signals. 12 declared child sheets. First asked What connects to U402.6? Then What is between U102.6 and U103.3?",
+  "observations": {
+    "elapsed_to_second_result_s": 30.375,
+    "friction": "Root filter still refers to wires even with no ports. Results in the chooser only. No live multi-page editor state.",
+    "lookup_s": [
+      2.803,
+      2.726
+    ],
+    "manual_corrections": 0,
+    "operator": "Automation in installed interface. Launch, choose, locate file via Go to Folder, select, open, map, enter question, find, replace question, look up again. Includes captures and automation pauses. Done afterward.",
+    "requests": 0,
+    "source_unchanged": true
+  },
+  "original": "Root without explicit sheet ports rejected before lookup. Controlled installed-interpreter source entry. Generic 1 MiB message misidentified the cause.",
+  "reference": {
+    "environment": "Controlled launcher with native bundled libraries. External lcsc libraries unavailable.",
+    "erc": "0 errors \u00b7 61 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+    "netlist": "b206235f6697329d79d5147520068225a9f321d2f469ac052052c1f93aa9181b",
+    "warnings": [
+      "53 warnings \u00b7 Symbol library",
+      "8 warnings \u00b7 Footprint library"
+    ]
+  },
+  "result": "Matched all contacts on three nets per channel, four passive values per channel and both side branches to GND against separate KiCad 10.0.8 export of identical files. No cross-channel substitution. No signal level, loaded transfer, supplier, layout or physical claim.",
+  "revision": "e6403a23c759b94ae57b2dee9b643a6800d0e4ab",
+  "scope_sha256": "6b62f1afa7867f6353508818bda3ef9dd42d6e287a2dc5b5465ee5e95caf4355",
+  "screens": {
+    "directory": "2d5d4d5721b01e8d6326afa250a82d4f7b04256afea66b5e2a87581bec5b702a",
+    "first": "4452683e048716d93b5ea014b31f3b1d5a27a446d8f69739c2ff7235c298c04b",
+    "fourth": "286452acce0cd62b68cad9f9ac391528452126aba3f4619158deda1f0f1e4079"
+  },
+  "source": "221f9e66383f8b88941202647fed5b88f083cc3b",
+  "task": "Compare left DAC to buffer wiring on fourth and first sources. New development exposure. Closed schematic subset only. No PCB or external library tables.",
+  "upstream": "marlonladino/ml-hpa4"
+}

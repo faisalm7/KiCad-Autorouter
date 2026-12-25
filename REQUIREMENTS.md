@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Saved signal branches](evidence/native-audio-ladders-001.json) · Trace one unambiguous passive ladder between declared output and input pins, including taps to one shared net. No return-path, direction, level or fit approval. Hierarchical live snapshots still unsupported.
+
 [From a selected gap to checked files](evidence/native-via-through-files-001.json) · installed four-layer exercise. The second approval reached the existing return via with no further drilling. Both nets connected. Native Undo and Redo, separate project and 19 local review files verified. Two PCB and four ERC checks disabled. This is outer-face routing on an owned control, without zones or electrical performance claims.
 
 [Four-layer selected scope](evidence/native-selected-via-installed-001.json) · real track-to-pad alternative reproduced during successful approval. Exact saved design compared with independent KiCad. Scope completion leaves the other net open. Hidden-layer controls and interrupted staging remain separate gates.
