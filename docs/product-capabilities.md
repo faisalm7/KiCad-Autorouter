@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Follow a change across editors · worker tested
+
+**Check sheet** can now distinguish matching pad assignments from different Value fields on the saved board. Ask about a pin to compare the unloaded estimate for a supported resistor network. Both estimates use the current schematic connections. The only substitutions are the matching PCB resistor values. This cannot tell you what is physically fitted.
+
+On a separate copy of the [exercise](../evidence/native-revision-impact-001.json), updating R3 changed the predicted output resistance from 10 kΩ to 9.09 kΩ and the D1 weight from 0.25 to 0.364. The existing PCB value preview requires its own checks and approval. Nothing propagates automatically.
+
 ## First layout with fixed connectors · compiled and worker tested
 
 Place up to sixteen new footprints on a blank board with at most eight movable. Set the connector anchors, then choose **Move unassigned parts in region** to fill the remaining choices. Review every angle and distance before preview. On larger boards with three or more movable parts, a limited search ranks a sample by estimated wiring span. Missing a layout does not prove that none fits.

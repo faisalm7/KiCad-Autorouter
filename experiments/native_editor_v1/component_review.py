@@ -219,7 +219,34 @@ def _resistive_port(branches, port, fixed):
     return {n: g / total for n, g in conductance.items()}, 1 / total
 
 
-def resistance_insight(focus, parts, physical, libraries, values, power_names):
+def _value_effect(branches, port, fixed, weights, resistance, saved_values):
+    """Re-evaluate the same schematic topology, changing only nominal resistor values."""
+    if not saved_values:
+        return ''
+    old = {r: _ohms(saved_values.get(r)) for r in branches}
+    if not all(old.values()):
+        return ''
+    changes = sorted(r for r, (_, _, ohms) in branches.items() if old[r] != ohms)
+    if not changes:
+        return ''
+    previous, source = _resistive_port([(a,b,old[r]) for r,(a,b,_) in branches.items()], port, fixed)
+    lines = ['Saved PCB values → open sheet · same schematic connections',
+             ', '.join(f'{r} {saved_values[r]} → {float(branches[r][2]):.9g} Ω' for r in changes)]
+    def delta(label, before, after, unit=''):
+        if before == after:
+            return
+        left, right = (f'{float(n):.7g}' for n in (before, after))
+        lines.append(label + (f' · {left} → {right}{unit}' if left != right else ' · change below display precision'))
+    for node in sorted(weights):
+        delta(f'Weight of V({node})', previous[node], weights[node])
+    delta('Source resistance', source, resistance, ' Ω')
+    if source == resistance and previous == weights:
+        lines.append('These changes leave the unloaded estimate at this pin unchanged.')
+    lines.append('Only the listed resistor fields vary here. Verify actual parts and connections separately.')
+    return '\n\n' + '\n'.join(lines)
+
+
+def resistance_insight(focus, parts, physical, libraries, values, power_names, *, saved_values=None):
     """Conditional, unloaded DC model for one uniquely identified terminal on a checked sheet."""
     try:
         name, pin = focus
@@ -291,7 +318,8 @@ def resistance_insight(focus, parts, physical, libraries, values, power_names):
                 f'Equivalent source resistance ≈ {float(resistance):.6g} Ω.\n'
                 f'Nominal resistors only · {members}.{opened} '
                 'Assumes an open load and ideal voltage sources at the listed boundaries. '
-                'Check actual drivers, input current, tolerances and leakage before using these values.')
+                'Check actual drivers, input current, tolerances and leakage before using these values.'
+                + _value_effect(branches, port, fixed, weights, resistance, saved_values))
     except (ValueError, KeyError, TypeError, AttributeError, IndexError, ArithmeticError):
         return ''
 

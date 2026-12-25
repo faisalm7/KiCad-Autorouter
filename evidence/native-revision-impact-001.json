@@ -1,0 +1,56 @@
+{
+  "bom_only_change": "R3 20k to 10k",
+  "delivery": {
+    "back": 0,
+    "bom": 9,
+    "drills": 6,
+    "front": 35,
+    "sha": "dc76272dc71e1e63d1ab077db4e169ed6211f003c82e4cb5745f57e7fe56a3fd",
+    "summary": "9 Gerber layers \u00b7 6 drill hits \u00b7 9 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  },
+  "delivery_seconds": 6.210631582998758,
+  "limitations": "Same schematic topology with saved PCB resistor fields substituted. No assertion of prior circuit, installed population, loading or performance.",
+  "pcb": {
+    "erc": "cd797895d1d3d7f5531eb7b5296b59b005d9ab6928aecf4ba124498dd09e10d2",
+    "findings": {
+      "details": "KiCad reported no active DRC or schematic parity findings.\nChecks ignored by the project\n  track_not_centered_on_via \u00b7 Track endpoint not centered on via\n  tuning_profile_track_geometries \u00b7 Tuning profile track geometries",
+      "opens": 0,
+      "warnings": 0
+    },
+    "netlist": "44c6158b4eed0428d740542cec97f21e5e46856785a5b58a1f9c5105c04b56d1",
+    "pin": "bef1b8204e84cbaedd4df01f50f48cb9a55653569af609df97e9fac0738a2c2a",
+    "proof": {
+      "candidate_drc_sha256": "36ebcac186c41fae7e512b761bdd987b2ff5ce66863c40ef76257f3b3a2bfc71",
+      "candidate_sha256": "140d953bf56bee40d429d6ac4fdaa64c4741cbcff75ff2ee4f455b9a64525e23",
+      "protected_artwork": null,
+      "schema": "copperpath.pcb-value-preview/2",
+      "source_drc_sha256": "4f6668f87f5b30eb782c7f66b99451a233bc62b68b14787831b9dedb4a9a4e7f",
+      "source_sha256": "d9f78ae04ab1f915e4d35782df58992667aac61681ae2765249e781a80c48c07",
+      "verify_physical_partition": false
+    },
+    "seconds": 7.552517291998811
+  },
+  "projects": {
+    "after": {
+      "Ladder.kicad_pcb": "140d953bf56bee40d429d6ac4fdaa64c4741cbcff75ff2ee4f455b9a64525e23",
+      "Ladder.kicad_pro": "e8de86b797ee009e612737edaf833f46de87f5d8047d6ddcb6b6a5d948cabf2a",
+      "Ladder.kicad_sch": "106b55b0ee2bd93e7c5b94766661edbed76f671992f5222159426ee34d0fc849"
+    },
+    "held": "The PCB value changed. Compare the selected pad again.",
+    "original": {
+      "Ladder.kicad_pcb": "d9f78ae04ab1f915e4d35782df58992667aac61681ae2765249e781a80c48c07",
+      "Ladder.kicad_pro": "e8de86b797ee009e612737edaf833f46de87f5d8047d6ddcb6b6a5d948cabf2a",
+      "Ladder.kicad_sch": "226801189a1247b7637fefb45cab03931547feea1d1dee0da6ca85c2214e56ae"
+    },
+    "unchanged_tracks": 35
+  },
+  "scope": "Owned controlled captured edit, local assistant and PCB preview. Separate output from the tested candidate, no editor action, AI or hardware claim.",
+  "sheet": {
+    "effect": " open sheet \u00b7 same schematic connections\nR3 20k \u2192 10000 \u03a9\nWeight of V(/BASE) \u00b7 0.125 \u2192 0.09090909\nWeight of V(/D0) \u00b7 0.125 \u2192 0.09090909\nWeight of V(/D1) \u00b7 0.25 \u2192 0.3636364\nWeight of V(/D2) \u00b7 0.5 \u2192 0.4545455\nSource resistance \u00b7 10000 \u2192 9090.909 \u03a9\nOnly the listed resistor fields vary here. Verify actual parts and connections separately.",
+    "erc": "34058fe9ea81fc7abd8c753496a4ac44717a9e0093babc9eadbc86dc17d3cc8f",
+    "netlist": "8bb1b5d69c5cc93082dca62793dcd95a303a72083ee70c144855945ec92c05b5",
+    "pin": "6b7805a407ff01cd55937acf11c4d7e71126cc6f6a64488b6abaf97f49e4a71d",
+    "seconds": 2.221751500001119,
+    "visible": "J3.1 \u00b7 /OUT on the open sheet \u00b7 also R1.1, R2.1\nSee Details for an unloaded DC estimate and its assumptions.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nSaved PCB \u00b7 18 pad assignments match.\nR3 \u00b7 PCB '20k' \u2192 sheet '10k'"
+  }
+}

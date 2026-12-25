@@ -79,10 +79,19 @@ class ComponentReview(unittest.TestCase):
         definitions = {'Device:R':sx.parse('(symbol "Device:R" (symbol "R_1_1"'
                       ' (pin passive line (name "") (number "1")) (pin passive line (name "") (number "2"))))')}
         values = {'R6':'1K','R7':'2k'}
-        def note(focus=('J9','1'),rails=()):
-            return review.resistance_insight(focus,parts,symbols,definitions,values,rails)
+        def note(focus=('J9','1'),rails=(),saved=None):
+            return review.resistance_insight(focus,parts,symbols,definitions,values,rails,saved_values=saved)
         self.assertIn('0.666667 × V(high)',note())
         self.assertIn('666.667 Ω',note())
+        effect = note(saved={'R6':'2k','R7':'2k','R9':'10k'})
+        self.assertIn('Weight of V(high) · 0.5 → 0.6666667',effect)
+        self.assertIn('Source resistance · 1000 → 666.6667 Ω',effect)
+        self.assertNotIn('R9',effect)
+        for old in ('1000', '1K0', '0', '1m', '1k 1%', None):
+            self.assertNotIn('Saved PCB',note(saved={'R6':old,'R7':'2k'}))
+        scaled = note(saved={'R6':'2K','R7':'4k'})
+        self.assertIn('Source resistance',scaled)
+        self.assertNotIn('Weight of',scaled)
         self.assertEqual(note(rails={'A'}),'')
         self.assertEqual(note(('J9','pins')),'')
         self.assertEqual(note(('R6','1')),'')  # the other port could load this net

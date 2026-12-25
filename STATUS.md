@@ -1,5 +1,7 @@
 # Current state
 
+**What changed electrically?** The [revised ladder](evidence/native-revision-impact-001.json) retained all 18 pad assignments. Check sheet identified R3 at 20k on the board and 10k on the open sheet. The independent stock value preview cleared the parity error, rejected a stale value and preserved every other PCB field and 35 segments. Only R3 changed in the BOM. Worker tests used controlled input with no editor operation.
+
 **First board with fixed interfaces.** [Nine-part ladder](evidence/native-ladder-layout-001.json) passed controlled worker delivery. Six movable parts, three fixed connectors and three distance limits. The first of three proposals closed 11 gaps with 35 tracks and no vias. Independent readback matched both copper plots, drill positions and BOM. The three successful worker stages took 27.20 s. The two earlier holds remain recorded. Both editors compiled. Installation and the ordinary dialog await the open IMU session.
 
 **Conflicting names.** [Replay of three pinned schematic readings](evidence/native-label-conflict-001.json) identified the shared BASE and OUT anchor, even though KiCad reported a different BASE label. Both corrected readings show no such hint. No new CAD execution, edits or inference.

@@ -445,7 +445,8 @@ def _assignment_impact(parts, existing):
     return '\n'.join(lines)
 
 
-def _saved_pad_review(board_bytes, parts, *, footprint_index=None, segments=None, assignment_notes=None):
+def _saved_pad_review(board_bytes, parts, *, footprint_index=None, segments=None, assignment_notes=None,
+                      saved_values=None):
     """Compare the working copy's saved assignments. This does not establish routed continuity."""
     from . import footprint_transfer
     if board_bytes is None:
@@ -479,8 +480,8 @@ def _saved_pad_review(board_bytes, parts, *, footprint_index=None, segments=None
     if segments is not None:
         segments.extend(sexpr.children(board, 'segment'))
     scope = ('Open sheet compared with the saved PCB in this working copy. '
-             'This checks footprint names, symbol links and assigned nets only. '
-             'It excludes unsaved PCB edits, component values, copper continuity and DRC.')
+             'The pad check covers footprint names, symbol links and assigned nets. '
+             'It excludes unsaved PCB edits, copper continuity and DRC.')
     if mismatches:
         brief = _count(len(mismatches), 'difference') + ' with the saved PCB. Review before updating.'
         if len(mismatches) == 1 and differences['net_changes'] and len(mismatches[0]) <= 140:
@@ -494,8 +495,28 @@ def _saved_pad_review(board_bytes, parts, *, footprint_index=None, segments=None
                 assignment_notes.append(impact)
         return brief, details, True
     pins = sum(len(part['pads']) for part in parts.values())
-    return (f'Saved PCB · {pins} pad assignments match.',
-            scope + f' All {len(parts)} footprint links and {pins} pad assignments agree.', False)
+    brief = f'Saved PCB · {pins} pad assignments match.'
+    scope += f' All {len(parts)} footprint links and {pins} pad assignments agree.'
+    # Only attribute value differences to parts after full link and terminal
+    # agreement. A literal Value is not evidence of the fitted part.
+    paths = [footprint_transfer.single(fp, 'path') for fp in existing.values()]
+    if not all(paths) or len(set(paths)) != len(paths) or sexpr.children(board, 'variants'):
+        return brief, scope + ' Component values were not compared.', False
+    values = {r: field.schematic_classes._properties(fp).get('Value') for r,fp in existing.items()}
+    if any(not isinstance(v, str) or not v.isprintable() or len(v) > 100 or '${' in v
+           for r in values for v in (r, values[r], parts[r]['value'])):
+        return brief + ' Check component values in KiCad.', scope + ' Value comparison unavailable.', False
+    changes = [f"{r} · PCB {values[r]!r} → sheet {parts[r]['value']!r}"
+               for r in sorted(values) if values[r] != parts[r]['value']]
+    if changes:
+        brief += '\n' + (changes[0] if len(changes) == 1 and len(changes[0]) <= 120 else
+                          _count(len(changes), 'value difference') + ' to review.')
+        scope += ('\nValue fields differ. Check which part you intend before updating the PCB or exporting a BOM.\n'
+                  + ('\n'.join(changes) if sum(len(s.encode()) + 1 for s in changes) <= 3072
+                     else 'Review all changed fields in KiCad’s Update PCB from Schematic dialog.'))
+    if saved_values is not None and not any(sexpr.children(fp,'variant') for fp in existing.values()):
+        saved_values.update(values)
+    return brief, scope, False
 
 
 def _package_answer(ref, parts):
@@ -617,9 +638,10 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
             if ref.upper() == focus[0] and (focus[1] == 'pins' or focus[1] in part['pads']) and part.get('read_units'):
                 links = component_review.package_connections(ref, part, libraries[physical[ref]['key']])
                 answer = (answer[0], '\n\n'.join(filter(None, (answer[1], links))))
-    index, segments = {}, []
+    index, segments, saved_values = {}, [], {}
     headline, comparison, differs = _saved_pad_review(
-        board_bytes, parts, footprint_index=index, segments=segments, assignment_notes=None if ambiguous else assignment_notes)
+        board_bytes, parts, footprint_index=index, segments=segments, saved_values=saved_values,
+        assignment_notes=None if ambiguous else assignment_notes)
     values = {}
     for item in items.values():
         if item[0] == 'symbol':
@@ -636,7 +658,8 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
             and not differs and (board_bytes is None or index)):
         section_notes.append(component_review.filter_insight(focus, parts, physical, libraries, values))
         section_notes.append(component_review.resistance_insight(
-            focus, parts, physical, libraries, values, {item.split(':', 1)[1] for item in power}))
+            focus, parts, physical, libraries, values, {item.split(':', 1)[1] for item in power},
+            saved_values=saved_values))
         section_notes.append(component_review.parallel_insight(focus, parts, physical, libraries, values))
     notes = ('Review the net labels and enable the multiple-name check before comparing components.'
              if ambiguous else component_review.application_notes(

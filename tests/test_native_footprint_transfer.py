@@ -199,6 +199,17 @@ class Transfer(unittest.TestCase):
         self.assertFalse(differs)
         self.assertIn('2 pad assignments match', summary)
         self.assertIn('excludes unsaved PCB edits', scope)
+        old = board.replace('"10k"', '"20k"')
+        markings = {}
+        summary, details, _ = schematic._saved_pad_review(old.encode(), {'R1':PART}, saved_values=markings)
+        self.assertEqual(markings, {'R1':'20k'})
+        self.assertIn("R1 · PCB '20k' → sheet '10k'", summary)
+        self.assertIn('before updating', details)
+        for broken in (old.replace('/aa','/bad'),old.replace('GND','wrong'),old.replace('20k','${R9}')):
+            markings = {}
+            summary, _, _ = schematic._saved_pad_review(broken.encode(), {'R1':PART}, saved_values=markings)
+            self.assertEqual(markings, {})
+            self.assertNotIn("PCB '20k'",summary)
         for old, new, expected in (
                 ('"GND"', '"WRONG"', 'PCB WRONG → schematic GND'),
                 ('(path "/aa")', '(path "/other")', 'Different symbol link · R1'),
