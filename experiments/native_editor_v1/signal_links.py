@@ -534,15 +534,16 @@ def compare(index, tree, baseline, net):
 
 
 def _pad_inventory(tree):
-    """Collect reference numbers and land assignments in one pass."""
+    """Keep conflicting identities localizable, including collisions with non-pad items."""
     from . import pcb_route_worker as route
     if not tree or tree[0] != 'kicad_pcb':
         raise ValueError(UNAVAILABLE)
     result, seen, padless, ids = {}, set(), set(), set()
     pins = defaultdict(list)
     codes = route._net_codes(tree)
-    pad_ids = set()
-    ambiguous = False
+    identities = Counter(sx.unquote(row[1]).casefold() for row in route._walk(tree)
+                         if len(row) == 2 and row[0] == 'uuid' and isinstance(row[1], str))
+    ambiguous = set()
 
     def identify(row):
         uid = hierarchy.flat._uuid(single(row, 'uuid')).casefold()
@@ -572,14 +573,13 @@ def _pad_inventory(tree):
                     or len(label) > 200 or (label and not label.isprintable())):
                 raise ValueError(UNAVAILABLE)
             uid = hierarchy.flat._uuid(single(pad, 'uuid')).casefold()
-            if uid in pad_ids or not uuid.UUID(uid).int:
-                ambiguous = True
-            pad_ids.add(uid)
+            if identities[uid] != 1 or not uuid.UUID(uid).int or identities[owner] != 1:
+                ambiguous.add((reference, number))
             pins[reference, number].append((owner, uid, label))
     # Keep the literal pad number inventory available even when no
     # statement about individual assigned lands is supportable.
     assignments = {pin:sorted(items) for pin, items in pins.items()}
-    return result, padless, assignments, ambiguous or bool(ids & pad_ids)
+    return result, padless, assignments, frozenset(ambiguous)
 
 
 def _checked_inventory(tree, baseline):
@@ -613,8 +613,11 @@ def project_pins(index, tree, baseline, *, focus=None):
     expected, live = _assignments(index, assigned)
     differences = [] if ambiguous else _partitions(expected, live)
     if ambiguous:
-        details.append('Pad assignments unavailable. Check repeated or empty pad identifiers in KiCad. '
-                       'The project count uses visible references and pad numbers only.')
+        names = ', '.join(f'{ref}.{pin}' for ref, pin in sorted(ambiguous)[:5])
+        more = f' and {len(ambiguous)-5} more' if len(ambiguous) > 5 else ''
+        details.append('Project-wide pad assignments unavailable. Check repeated or empty identifiers in KiCad.')
+        details.append(f'Inspect {names}{more}. Review the pad and footprint properties before synchronizing. '
+                       'The counts below use references and pad numbers only.')
     if differences:
         counts.append(f'{len(differences)} split or joined net group' + ('s' if len(differences) > 1 else ''))
         details.extend(differences[:6])
@@ -641,8 +644,17 @@ def project_pins(index, tree, baseline, *, focus=None):
     if counts:
         details.append('Compared labels and pad assignments only. Check footprint ownership and board-only items. '
                        'Run KiCad DRC with schematic parity before making changes.')
-    if ambiguous and (focus or not counts):
-        return details[0], details
+    if ambiguous:
+        if not focus and not counts:
+            return details[0], details
+        if focus:
+            # A renamed group can reach terminals outside the literal net.
+            # Never give that interpretation under a partial identity hold.
+            if (focus not in index['nets'] or
+                    any(focus in live[key] or expected.get(key) == focus for key in ambiguous)):
+                return details[0], details
+            selected = _selection(expected, live, focus)
+            return 'Selected labels only · ' + selected[0], selected + details
     if focus:
         selected = _selection(expected, live, focus)
         return selected[0], selected + details

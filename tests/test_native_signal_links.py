@@ -186,6 +186,26 @@ class SignalLinks(unittest.TestCase):
         self.assertIn('unavailable', report(self.board.replace(uid(201),uid(202))))
         self.assertIn('BUS / SPARE',report(self.board.replace(footprint(1,'BUS'),footprint(1,'BUS','SPARE'))))
 
+    def test_independent_labels_survive_an_unrelated_id_hold_without_a_project_match(self):
+        other = footprint(3, 'OTHER', 'OTHER').replace(uid(303), uid(203))
+        tree = sx.parse(self.board.replace(footprint(3,'OTHER'), other))
+        note, rows = links.project_pins(self.index, tree, tree, focus='BUS')
+        self.assertIn('Selected labels only', note)
+        self.assertIn('2 matching terminal labels', note)
+        self.assertIn('Inspect U3.1', str(rows))
+        self.assertIn('unavailable', str(rows))
+        self.assertIn('unavailable', links.project_pins(self.index,tree,tree,focus='OTHER')[0])
+        self.assertIn('changed', links.project_pins(self.index,tree,sx.parse(self.board),focus='BUS')[0])
+        self.index['nets']['BUS'].append(['U3','1'])
+        self.assertIn('unavailable',links.project_pins(self.index,tree,tree,focus='BUS')[0])
+
+    def test_pad_and_owner_collisions_with_other_items_hold_focused_labels(self):
+        for identity in (uid(201),uid(101)):
+            tree = sx.parse(self.board[:-1]+f'(segment (uuid "{identity}")))')
+            note, details = links.project_pins(self.index, tree, tree, focus='BUS')
+            self.assertIn('unavailable', note)
+            self.assertIn('U1.1', str(details))
+
     def test_output_setting_requires_both_pad_sets_and_unique_regulator(self):
         self.index.update(feedback={'OTHER':['setpoint']}, rails={'BUS':['OTHER']})
         self.index['nets']['OTHER'] = [['U3','1']]

@@ -1,5 +1,7 @@
 # Current state
 
+**Pin labels and identity.** [CM5 snapshot](evidence/native-assignment-context-001.json) identified four groups with ambiguous pad IDs on GND. The Ethernet selection showed four matching terminal labels only. Ownership, GND, J701 and project-wide checks remain held. Worker evidence only.
+
 **Cross-layer paths.** [CM5 Ethernet](evidence/native-opposed-paths-001.json) compares four oppositely labelled paths in a previously studied design. Eight lengths agreed with independent Gerber measurements within 0.002 mm. Only the board graph joined exactly. Seven plotted paths had small arc endpoint offsets. Project ownership and links remain unresolved. Tiny Tapeout exceeded the existing snapshot limit. No UI or model trial.
 
 **What changed electrically?** The [revised ladder](evidence/native-revision-impact-001.json) retained all 18 pad assignments. Check sheet identified R3 at 20k on the board and 10k on the open sheet. The independent stock value preview cleared the parity error, rejected a stale value and preserved every other PCB field and 35 segments. Only R3 changed in the BOM. Worker tests used controlled input with no editor operation.

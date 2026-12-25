@@ -1,0 +1,27 @@
+{
+  "controlled": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 3.2534823329988285
+  },
+  "hold": "The saved board repeats pad identifiers at J101.1, SW501.4, SW501.5 and USB701.1 on GND. The entire project comparison stays held. Missing J701 M1\u20134 and the unmatched reference remain visible.",
+  "roles": {
+    "/CM5/ETH_PI.TRD0_P": {
+      "seconds": 0.9969187090027845,
+      "sha": "3c7746c9eba5ba722284d45b4acf6f50070d46c1f91085ae98c26527b1ca83b4",
+      "summary": "Selected labels only \u00b7 4 matching terminal labels on /CM5/ETH_PI.TRD0_P. Check project ownership separately. Schematic identity unconfirmed. See the project links in Details. Planar difference \u00b7 0.232 mm between oppositely labelled paths. See endpoint details. /CM5/ETH_PI.TRD0_P has 4 pads, 68 straight segments, 22 arcs and 1 via. See findings for all 2 layer and width combinations."
+    },
+    "GND": {
+      "seconds": 0.8169301670022833,
+      "sha": "c60157260552475c8f9907fd6d819fe853ac5509c2c92e9f7355a36f6090fee7",
+      "summary": "Project-wide pad assignments unavailable. Check repeated or empty identifiers in KiCad. Schematic identity unconfirmed. See the project links in Details. GND has 172 pads, 1 straight segment, 0 arcs and 279 vias. Drawn track width is 0.20 mm on B.Cu."
+    }
+  },
+  "scope": "Previously studied CM5. Worker only. No PCB match, automation or electrical authority."
+}

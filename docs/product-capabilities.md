@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Which pins disagree? · worker checked
+
+Select a net on the snapshot and ask **Which pins disagree?** A conflict elsewhere no longer hides an independent comparison of terminal labels. Copperpath identifies the affected pads and keeps the project-wide hold. This does not authorize synchronization. [CM5 readback](../evidence/native-assignment-context-001.json)
+
 ## Compare two drawn paths · worker checked
 
 Select an endpoint pad and open **Net details**. On nets ending in _P and _N, Copperpath can now show both endpoint labels, the two planar lengths, through vias and the difference calculated before rounding. The comparison needs unique corresponding pin functions at both ends and two complete unbranched paths. For ambiguous endpoints, inspect each path separately.
