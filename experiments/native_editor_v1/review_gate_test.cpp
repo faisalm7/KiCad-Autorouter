@@ -351,6 +351,21 @@ int main()
     restored->segments.clear();
     const auto whole = review.ApproveEdit( both );
     assert( whole && std::get<ROUTE>( *whole ).segments.size() == 2 && !review.ApproveEdit( both ) );
+    {
+        auto escape = linked;
+        escape.segments = { { "x", "B.Cu", {0,0}, {10,0}, 1, "A" },
+                            { "y", "B.Cu", {10,0}, {10,20}, 1, "A" } };
+        assert( escape.FinishesVia( "A", "B.Cu", {0,0}, {10,20} ) );
+        assert( escape.FinishesVia( "A", "B.Cu", {10,20}, {0,0} ) );
+        assert( !escape.FinishesVia( "A", "F.Cu", {0,0}, {10,20} ) );
+        assert( !escape.FinishesVia( "A", "B.Cu", {0,0}, {10,19} ) );
+        assert( !escape.FinishesVia( "B", "B.Cu", {0,0}, {10,20} ) );
+        escape.segments.back().start = {11,0};
+        assert( !escape.FinishesVia( "A", "B.Cu", {0,0}, {10,20} ) );
+        escape.segments.back().start = {10,0};
+        escape.segments.back().end = {0,0};
+        assert( !escape.FinishesVia( "A", "B.Cu", {0,0}, {10,0} ) );
+    }
     const auto ends = linked.PlatedEnds( "/SIG" );
     assert( ends && ( *ends )[0][1] == 1000 && ( *ends )[1][0] == 500 && ( *ends )[2][1] == 0 );
     const std::set<std::string> top{ "a", "c" }, bottom{ "b", "c" };

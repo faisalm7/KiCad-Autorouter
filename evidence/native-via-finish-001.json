@@ -1,0 +1,84 @@
+{
+  "checked_outputs": {
+    "back": 4,
+    "bom": 2,
+    "drills": 2,
+    "front": 4,
+    "sha": "4b82c02dd43bc3647202cf321c0dd34c8c0f10e6974c6551298b51d034303edf",
+    "summary": "9 Gerber layers \u00b7 2 drill hits \u00b7 2 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  },
+  "ignored_erc": [
+    {
+      "description": "Global label only appears once in the schematic",
+      "key": "single_global_label"
+    },
+    {
+      "description": "Four connection points are joined together",
+      "key": "four_way_junction"
+    },
+    {
+      "description": "SPICE model issue",
+      "key": "simulation_model_issue"
+    },
+    {
+      "description": "Assigned footprint doesn't match footprint filters",
+      "key": "footprint_filter"
+    }
+  ],
+  "independent": "Compared all straight draws by layer, net and endpoints, both 0.4 mm plated drill positions, no unplated hits, BOM and saved file hashes. Inspected both PDF plots.",
+  "limits": "Worker intervals only. No operator timing, installed canvas or physical, electrical, fabrication or performance qualification. No inference.",
+  "mode": "Controlled capture, local candidate worker with installed Python and pinned KiCad 10.0.8. Separate saved output. Both editor modules compiled after correcting two missing C++ namespace qualifiers. Native controls passed. Pending installed interaction, application and Undo.",
+  "prior": "Original worker refused /LINE because it required a layer change. Two open connections and two single-layer via warnings.",
+  "result": {
+    "after": {
+      "Breakout.kicad_pcb": "2c6495de5d06a670f0a07b747033b81969e7b0421e9af93b6fc7f81ebcd3c32d",
+      "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+      "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+    },
+    "disabled_drc": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "mm": 43.64852813742385,
+    "preserved": 4,
+    "segments": 6,
+    "sheet": {
+      "error": 0,
+      "exclusion": 0,
+      "warning": 0
+    }
+  },
+  "routes": "Closed /LINE on B.Cu and /RETURN on F.Cu. Matched each disappearing warning to its original through via, position and stock finding. The two existing tracks and two vias were preserved.",
+  "source": {
+    "order": [
+      "all_missing_outer"
+    ],
+    "pins": {
+      "Breakout.kicad_pcb": "224bbea6d4acfd5cc3c0d4eee467f6be0e2ab2fc56dba5335f78beb223e0b594",
+      "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+      "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+    },
+    "poses": {
+      "R1": [
+        30,
+        25
+      ],
+      "R2": [
+        46,
+        25
+      ]
+    },
+    "scope": "4356cdb400739ec5de23b9a0e9a33558f4d48b135f6bcff6ba48222c0f8f63fe"
+  },
+  "task": "Finish both gaps on an owned opposite-face exercise. R1 front and R2 back each have one retained centred pad-to-via track. No new holes. No circuit requirements inferred.",
+  "times_seconds": {
+    "delivery": 6.491445167004713,
+    "routing": 6.548123416003364
+  }
+}

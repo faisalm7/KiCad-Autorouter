@@ -163,6 +163,84 @@ class CombinedRouteTest(unittest.TestCase):
             with self.assertRaises(batch.REFUSE):
                 check(ctx, cmd)
 
+    def via_escape(self, side='F.Cu'):
+        self.add_through_vias()
+        back = sexpr.children(self.board, 'footprint')[1]
+        sexpr.one(back,'layer')[1] = '"B.Cu"'
+        sexpr.one(sexpr.one(back,'pad'),'layers')[1] = '"B.Cu"'
+        x = 2 if side == 'F.Cu' else 9
+        self.board.extend([
+            sexpr.parse(f'(via (at {x} 4) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net "A") (uuid "{uid(20)}"))'),
+            sexpr.parse(f'(segment (start {x} 4) (end {x} 2) (width 0.2) (layer "{side}") (net "A") (uuid "{uid(21)}"))')])
+        self.positions[20] = (x,4)
+        item = dict(uuid=uid(20),description='Via [A] on F.Cu - B.Cu',pos=dict(x=x,y=4))
+        warning = dict(type='via_dangling',description='Via is not connected or connected on only one layer',
+                       severity='warning',items=[item])
+        self.source.update(violations=[warning],warnings=1)
+
+    def solve_outer(self, current=lambda:True):
+        outline = batch._routing_outline(self.board,self.project['board']['design_settings']['rules'])
+        geom = batch._geometry(self.board,self.project,self.ctx,outline=outline,outer=True)
+        result = batch._solve_outer(self.board,self.project,dict(self.ctx, layer='outer'),geom,outline,current)
+        return geom, result
+
+    def test_escape_to_existing_via_keeps_pad_groups_and_original_copper(self):
+        for side,addition,x in [('F.Cu','B.Cu',2),('B.Cu','F.Cu',9)]:
+            with self.subTest(side=side):
+                exercise = CombinedRouteTest()
+                exercise.setUp()
+                exercise.via_escape(side)
+                initial = deepcopy(exercise.board)
+                geom, (tracks,links,groups,updated,_) = exercise.solve_outer()
+                self.assertEqual(initial, exercise.board)
+                self.assertEqual(groups['A'],[[uid(1),uid(2)]])
+                self.assertEqual([{a,b} for n,a,b in links if n=='A'], [{uid(1),uid(2)}])
+                for key,obj in geom[0].items():
+                    self.assertEqual(obj,updated[key])
+                self.assertEqual({s['layer'] for s in tracks if s['net']=='A'}, {addition})
+                self.assertIn([x*1000000,4000000], [s[k] for s in tracks if s['net']=='A' for k in ('start','end')])
+                with self.assertRaisesRegex(batch.REFUSE,'cancelled'):
+                    exercise.solve_outer(lambda:False)
+
+    def test_via_projection_rejects_wrong_attachment_extra_copper_and_free_or_locked_hole(self):
+        self.via_escape()
+        original = sexpr.dump(self.board)
+        for old,new in (('(end 2 2)','(end 2 2.000001)'), ('(start 2 4)','(start 2 4.000001)'),
+                        ('(via (at 2 4)','(via (free yes) (at 2 4)'), ('(via (at 2 4)','(via (locked yes) (at 2 4)'),
+                        ('(via (at 2 4)','(via blind (at 2 4)'), ('(via (at 2 4)','(via (at 9 2)')):
+            with self.subTest(change=new):
+                self.assertIn(old,original)
+                self.board=sexpr.parse(original.replace(old,new))
+                with self.assertRaises(batch.REFUSE):
+                    self.solve_outer()
+        self.board=sexpr.parse(original)
+        self.board.append(sexpr.parse(f'(segment (start 2 4)(end 3 4)(width 0.2)(layer "F.Cu")(net "A")(uuid "{uid(27)}"))'))
+        with self.assertRaises(batch.REFUSE):
+            self.solve_outer()
+
+    def test_clear_only_exact_warning_for_completed_via(self):
+        self.via_escape()
+        geom, (_,_,final,updated,_) = self.solve_outer()
+        objects,_,original = geom[:3]
+        exits = batch._via_ends(original,objects)
+        clean = dict(self.source, warnings=0, violations=[], unconnected_items=[], opens=0)
+        def verify(source, after=clean):
+            return batch._verify_reports(source, after, self.project, original, final, objects, updated, exits=exits)
+        self.assertEqual(verify(self.source), [])
+        for change in ({'description':'different'}, {'uuid':uid(8)}, {'pos':dict(x=2,y=4.000001)}):
+            bad = deepcopy(self.source)
+            bad['violations'][0]['items'][0].update(change)
+            with self.assertRaises(batch.REFUSE):
+                verify(bad)
+        with self.assertRaises(batch.REFUSE):
+            verify(dict(self.source, violations=[], warnings=0))
+        with self.assertRaises(batch.REFUSE):
+            verify(self.source,dict(clean,violations=self.source['violations'],warnings=1))
+        with self.assertRaises(batch.REFUSE):
+            verify(dict(self.source, violations=self.source['violations']*2,warnings=2))
+        with self.assertRaises(batch.REFUSE):
+            verify(dict(self.source, unconnected_items=[finding(1,20,self.positions), self.b]))
+
     def test_complete_opposite_faces_at_one_existing_plated_pin_only(self):
         self.add_through_vias()
         pads = sexpr.children(self.board,'footprint')

@@ -913,6 +913,67 @@ inline std::optional<size_t> FindReportedGapStart( PCB_EDIT_FRAME& frame, const 
     return std::nullopt;
 }
 
+// An existing pad-to-via escape exposes only that pad on the opposite face.
+// KiCad must agree on physical membership independently of assigned net names.
+struct VIA_LANDING
+{
+    ROUTE::POINT_IU via, pad;
+    std::string layer;
+};
+
+inline std::optional<VIA_LANDING> ExistingViaLanding( BOARD& board, const std::string& name,
+                                                      const std::vector<std::vector<std::string>>& groups,
+                                                      const PCB_ROUTE_DETAIL::COPPER_PARTITION* checked = nullptr )
+{
+    if( groups.size() != 2 || groups[0].size() != 1 || groups[1].size() != 1 ) return {};
+    const PCB_VIA* via = nullptr;
+    PCB_TRACK* trace = nullptr;
+    for( auto* item : board.Tracks() )
+    {
+        if( item->GetNetname().ToStdString( wxConvUTF8 ) != name ) continue;
+        if( item->Type() == PCB_VIA_T && !via )
+            via = static_cast<const PCB_VIA*>( item );
+        else if( item->Type() == PCB_TRACE_T && !trace )
+            trace = item;
+        else
+            return {};
+    }
+    if( !via || !trace || !PCB_ROUTE_DETAIL::BackViaContact( board, *via ) || via->IsLocked()
+        || !via->IsOnLayer( F_Cu ) || !via->FlashLayer( F_Cu ) || via->GetNet() != trace->GetNet() )
+        return {};
+    const auto side = trace->GetLayer();
+    if( side != F_Cu && side != B_Cu ) return {};
+    const auto opposite = side == F_Cu ? B_Cu : F_Cu;
+    const PAD* source = nullptr;
+    const PAD* target = nullptr;
+    for( const auto& part : groups )
+    {
+        const auto* pad = dynamic_cast<PAD*>( board.GetCachedItemById( KIID( part.front() ) ) );
+        if( !pad || pad->GetNet() != via->GetNet() || pad->GetAttribute() != PAD_ATTRIB::SMD
+            || pad->Padstack().Mode() != PADSTACK::MODE::NORMAL || !pad->GetParentFootprint()
+            || pad->IsOnLayer( side ) == pad->IsOnLayer( opposite ) )
+            return {};
+        const auto face = pad->IsOnLayer( side ) ? side : opposite;
+        if( pad->GetParentFootprint()->GetLayer() != face || !pad->FlashLayer( face )
+            || pad->ShapePos( face ) != pad->GetPosition() || pad->GetPosition() == via->GetPosition() )
+            return {};
+        ( face == side ? source : target ) = pad;
+    }
+    if( !source || !target || source->GetPosition() == target->GetPosition() ) return {};
+    const auto from = source->GetPosition(), hole = via->GetPosition(), to = target->GetPosition();
+    if( !( ( trace->GetStart() == from && trace->GetEnd() == hole )
+        || ( trace->GetStart() == hole && trace->GetEnd() == from ) ) ) return {};
+    if( checked )
+    {
+        const std::vector<std::string> expected{ source->m_Uuid.AsStdString() };
+        for( const auto& key : { via->m_Uuid.AsStdString(), trace->m_Uuid.AsStdString() } )
+            if( !checked->terminals.contains( key ) || checked->terminals.at( key ) != expected ) return {};
+        const auto pads = board.GetConnectivity()->GetConnectedPads( trace );
+        if( pads.size() != 1 || *pads.begin() != source ) return {};
+    }
+    return VIA_LANDING{ { hole.x, hole.y }, { to.x, to.y }, opposite == F_Cu ? "F.Cu" : "B.Cu" };
+}
+
 // A staged snapshot is needed between insertion and BOARD_COMMIT::Push, when KiCad has
 // not published its ratsnest yet. Apply separately compares the live partition after Push.
 inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SELECTION_TOOL& selector,
@@ -1066,6 +1127,7 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
         const auto split = std::find_if( backRequired.begin(), backRequired.end(),
                 [&]( const auto& key ){
                     if( !frontRequired.contains( key ) ) return false;
+                    if( ExistingViaLanding( board, key, groups.at( key ) ) ) return false;
                     const auto idsForJoin = PlatedJoinPads( groups.at( key ), frontPads, backPads );
                     if( idsForJoin.empty() ) return true;
                     std::set<std::pair<int,int>> centers;
@@ -1089,13 +1151,13 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
         if( split != backRequired.end() )
             wholeRouteRefusal = RouteScopeNetName( *split ) + ( stacked
                     ? " has stacked pads. Review the layer change manually in KiCad."
-                    : " needs a layer change. Use separate, unrouted pads with at least one plated pin to connect both faces." );
+                    : " needs a layer change. Use an existing plated pin or one ordinary via reached by a single pad-to-via track." );
         else
         {
             capture.offerOuter = board.GetEnabledLayers().test( B_Cu ) && board.IsLayerVisible( F_Cu )
                                  && board.IsLayerVisible( B_Cu );
             wholeRouteRefusal = RouteScopeNetName( *backRequired.begin() ) + ( capture.offerOuter
-                    ? " needs B.Cu. Tracks may meet at an existing plated pin. No new holes."
+                    ? " spans both faces. Use existing contacts only. No new holes."
                     : " needs B.Cu. Show both copper faces to route the board together." );
         }
     }
@@ -1411,6 +1473,11 @@ inline bool MatchesCombinedConnectivity( BOARD& before, BOARD& after, const nloh
                 const auto expected = covers( front ) ? "F.Cu" : "B.Cu";
                 for( const auto& track : route.segments )
                     if( track.net == net && track.layer != expected ) return false;
+                continue;
+            }
+            if( const auto end = ExistingViaLanding( before, net, groups, &old ) )
+            {
+                if( !route.FinishesVia( net, end->layer, end->via, end->pad ) ) return false;
                 continue;
             }
             const auto ids = PlatedJoinPads( groups, front, back );

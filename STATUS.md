@@ -1,5 +1,7 @@
 # Current state
 
+[Finish via connections on both sides](evidence/native-via-finish-001.json) closed two opposed gaps while preserving both tracks and through vias. Independent Gerber, drill, BOM and saved-file comparisons passed. Two PCB and four schematic checks remain disabled in the exercise. Both editors compiled. Installed interaction and Undo still need the desktop.
+
 [Measure spacing to a named net](evidence/native-named-spacing-001.json) checked all four signed channels of the previously studied Teensy adapter. Both editors compiled. The worker returned the measured gaps first, then the project-link warnings. The original electrical and routing holds remain. No installed interaction while the Mac is locked.
 
 [Straight track spacing](evidence/native-straight-spacing-001.json) matched eight independent layer readings on four previously studied Ethernet pairs. The Teensy Ethernet Adapter has no explicit shared class assignment for the automatic comparison. Worker checks only.

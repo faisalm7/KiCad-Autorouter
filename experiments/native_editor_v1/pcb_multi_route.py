@@ -3,8 +3,8 @@
 The editor supplies KiCad's actual pad partitions and independently reads them
 back in the proposed board. A rectilinear visibility grid searches each outer
 layer separately around retained geometry. Two trees can meet at a verified
-existing plated pin. Stock KiCad
-rules, findings and schematic parity are checked on the entire result.
+existing plated pin. One protected pad-to-via connection can expose a
+terminal on the opposite face. Stock KiCad rules, findings and schematic parity are checked on the entire result.
 """
 from __future__ import annotations
 
@@ -375,10 +375,70 @@ def _straight_outline(rows, gap):
     return _Outline(outer, tuple(rings), tuple(lines), gap)
 
 
+@dataclass(frozen=True)
+class ViaEnd:
+    via: str
+    track: str
+    attached: str
+    target: str
+    layer: str
+
+
+def _via_ends(groups, objects):
+    """A single retained pad-to-via track can expose one pad on the opposite face."""
+    result = {}
+    for net, parts in groups.items():
+        if len(parts) != 2 or any(len(g) != 1 for g in parts):
+            continue
+        ends = {g[0]: objects[g[0]] for g in parts}
+        if {p.layers for p in ends.values()} != {frozenset({'F.Cu'}),frozenset({'B.Cu'})}:
+            continue
+        copper = {o.kind:uid for uid,o in objects.items() if o.net == net and o.kind != 'pad'}
+        if (copper.keys() != {'track','via'} or sum(o.net == net for o in objects.values()) != 4):
+            continue
+        via, track = objects[copper['via']], objects[copper['track']]
+        tip = via.points[0]
+        if not {'F.Cu','B.Cu'} <= via.layers or len({tip, *(p.points[0] for p in ends.values())}) != 3:
+            continue
+        for attached, pad in ends.items():
+            if track.layers == pad.layers and set(track.points) == {tip, pad.points[0]}:
+                target, = ends.keys() - {attached}
+                layer, = ends[target].layers
+                result[net] = ViaEnd(copper['via'], copper['track'], attached, target, layer)
+    return result
+
+
+def _verified_via_warnings(report, exits, objects):
+    """Bind both the actual stock airwire and the warning to each retained contact."""
+    resolved = []
+    for net, end in exits.items():
+        via = objects[end.via]
+        warnings = [r for r in report['violations'] if r['type'] == 'via_dangling'
+                    and any(i['uuid'] == end.via for i in r['items'])]
+        gaps = [r for r in report['unconnected_items'] if any(i['uuid'] == end.target for i in r['items'])]
+        if (len(warnings) != 1 or len(gaps) != 1 or len(warnings[0]['items']) != 1
+                or {i['uuid'] for i in gaps[0]['items']} - {end.target} not in
+                    ({end.attached}, {end.track}, {end.via})):
+            raise REFUSE(f'KiCad must identify one open connection and one single-layer via warning on {net}.')
+        warning = warnings[0]
+        item, = warning['items']
+        if (set(warning) != {'type','description','severity','items'} or warning['severity'] != 'warning'
+                or warning['description'] != 'Via is not connected or connected on only one layer'
+                or item['description'] != f'Via [{net}] on F.Cu - B.Cu'
+                or route._reported_position(item) != via.points[0]):
+            raise REFUSE(f'The via warning does not match the retained through via on {net}.')
+        resolved.append(warning)
+    return resolved
+
+
 def _routing_faces(groups, objects):
     """Use the front whenever every disconnected group exposes a front contact."""
     faces = {}
+    exits = _via_ends(groups, objects)
     for net, parts in groups.items():
+        if net in exits:
+            faces[net] = exits[net].layer
+            continue
         if len(parts) <= 1:
             continue
         for side in ('F.Cu', 'B.Cu'):
@@ -468,7 +528,7 @@ def _geometry(board, project, ctx, *, outline=None, outer=False):
         center, diameter, drill = _through_via(via)
         radius = half + max((diameter + 1) // 2 + gap, (drill + 1) // 2 + hole)
         objects[uid] = replace(objects[uid], points=(center,), layers=layers)
-        # A via stays a wall even on the requested net. Only pad groups supply route endpoints.
+        # Only the verified endpoint of a retained pad escape can bypass this wall.
         obstacles.append(Obstacle(route._box(center, center, radius), uid, objects[uid].net))
     for track in tracks:
         uid = route.pcb._value(track, 'uuid')
@@ -488,9 +548,18 @@ def _geometry(board, project, ctx, *, outline=None, outer=False):
         raise REFUSE('Every retained net needs a captured pad group. Inspect disconnected copper before routing.')
     chosen = {net for net in (ctx['nets'] or groups) if len(groups[net]) > 1}
     if outer:
+        exits = _via_ends(groups, objects)
         faces = _routing_faces(groups, objects)
         chosen = {net for net, face in faces.items() if face in (side, 'plated')}
     for net in sorted(chosen):
+        if outer and net in exits:
+            via = next(v for v in vias if route.pcb._value(v, 'uuid') == exits[net].via)
+            if sx.one(via,'locked') == ['locked','yes']:
+                raise REFUSE(f'The through via on {net} is locked. Review this connection in KiCad.')
+            tip = objects[exits[net].via].points[0]
+            if not outline.contains(tip) or not bounds[0] <= tip[0] <= bounds[2] or not bounds[1] <= tip[1] <= bounds[3]:
+                raise REFUSE(f'The through via on {net} is outside the usable outline.')
+            continue
         if outer and faces[net] == 'plated':
             continue  # Project each tree only after both views agree on all original groups.
         # KiCad already joined every pad in each group. An inaccessible land
@@ -1188,7 +1257,8 @@ def _solve_outer(board, project, ctx, front, front_outline, current):
     # endpoint is an existing plated pad, never a new hole or a geometric crossing.
     objects, ids, original = front[:3]
     faces = _routing_faces(original, objects)
-    if not {'B.Cu', 'plated'}.intersection(faces.values()):
+    exits = _via_ends(original, objects)
+    if not exits and not {'B.Cu', 'plated'}.intersection(faces.values()):
         raise REFUSE('No connection needs the back. Choose front routing for this board.')
     if sum(len(original[n])-1 for n in faces) > MAX_GAPS:
         raise REFUSE('The board exceeds this bounded routing task. Select an individual net.')
@@ -1212,8 +1282,15 @@ def _solve_outer(board, project, ctx, front, front_outline, current):
         projected = dict(original)
         for net in bridged:
             projected[net] = bridged[net][side]
+        # Use the via as a temporary endpoint on the exposed face only.
+        # Keep original pad UUIDs in the action, joins and final partitions.
+        active = {n:e for n,e in exits.items() if e.layer == side}
+        for net, end in active.items():
+            projected[net] = [[end.via], [end.target]]
         geometry = (*geometry[:2], projected, *geometry[3:])
         tracks, links, groups, updated, stats = _solve(geometry, dict(leg, nets=nets), current, budget=budget)
+        for net in active:
+            _check_plated_leg(tracks, net, projected[net], objects, side)
         for net in bridged:
             _check_plated_leg(tracks, net, projected[net], objects, side)
             _check_unused_lands(tracks, net, projected[net], original[net], geometry[3])
@@ -1226,6 +1303,12 @@ def _solve_outer(board, project, ctx, front, front_outline, current):
             if uid in copper or uid in ids or track['layer'] != side or track['net'] not in nets:
                 raise REFUSE('A proposed segment differs from its assigned net, layer or identity.')
             copper[uid] = updated[uid]
+        for net, end in active.items():
+            if groups[net] != [sorted([end.via, end.target])]:
+                raise REFUSE('The unfinished via connection did not reach its target.')
+            groups[net] = [sorted([end.attached, end.target])]
+            links = [(n, end.attached if n == net and a == end.via else a,
+                      end.attached if n == net and b == end.via else b) for n,a,b in links]
         result.update({net: groups[net] for net in nets if net not in bridged})
         all_tracks.extend(tracks)
         joins.extend(links)
@@ -1284,11 +1367,18 @@ def _candidate(before, objects, segments, layer='F.Cu'):
     return raw
 
 
-def _verify_reports(source, after, project, original, groups, objects, including_new):
+def _verify_reports(source, after, project, original, groups, objects, including_new, *, exits=None):
     validation._check_policy(source, project)
     validation._check_policy(after, project)
     _report(source, original, objects)
     remaining = _report(after, groups, including_new)
+    if exits:
+        remaining_warnings = list(source['violations'])
+        for row in _verified_via_warnings(source, exits, objects):
+            remaining_warnings.remove(row)
+        if after['warnings'] != source['warnings'] - len(exits):
+            raise REFUSE('The through-via warnings did not clear exactly as expected.')
+        source = dict(source, violations=remaining_warnings)
     fixed = ('violations', 'schematic_parity', 'ignored_checks', 'included_severities', 'font_diagnostics')
     if any(source.get(key) != after.get(key) for key in fixed):
         raise REFUSE('The proposed routing introduced or changed another finding. Review the native checks in KiCad.')
@@ -1341,6 +1431,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     outline = _routing_outline(board, project['board']['design_settings']['rules'], first['layer'])
     geometry = _geometry(board, project, first, outline=outline, outer=outer)
     objects, ids, original, *_ = geometry
+    exits = _via_ends(original, objects) if outer else {}
     if any(uid not in ids for uid in ctx['selection']):
         raise REFUSE('A selected item is missing from the captured board. Select it again.')
     deadline = time.monotonic() + 90
@@ -1364,6 +1455,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     def build(source):
         validation._check_policy(source, project)
         _report(source, original, objects)
+        _verified_via_warnings(source, exits, objects)
 
         def check_alternative(result):
             nonlocal alternative_note
@@ -1420,7 +1512,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     native = validation.observe_pcb_reports(job, project_files, board_name, before, build, cli=cli, current=fresh)
     for role in validation.report_roles(native):
         source, after = (role[stage]['normalized'] for stage in ('source', 'candidate'))
-        remaining_pairs = _verify_reports(source, after, project, original, proposal['groups'], objects, proposal['objects'])
+        remaining_pairs = _verify_reports(source, after, project, original, proposal['groups'], objects, proposal['objects'], exits=exits)
         if role is native:
             proposal['remaining_connections'] = remaining_pairs
     source, after = (native[stage]['normalized'] for stage in ('source', 'candidate'))
@@ -1445,6 +1537,12 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             if names:
                 findings['summary'] += '\n' + color + ': ' + ', '.join(names)
         shared = sorted(n for n,face in _routing_faces(original, objects).items() if face == 'plated')
+        if exits:
+            findings['summary'] += '\nFinish at existing through vias · ' + ', '.join(sorted(exits)) + '. No new holes.'
+            findings['details'] += '\nResolved single-layer via warnings in this preview'
+            for net, end in sorted(exits.items()):
+                x, y = objects[end.via].points[0]
+                findings['details'] += f'\n{net} · {route._mm(x)}, {route._mm(y)} mm · add on {end.layer}'
         if shared:
             labels = [_bridge_label(board, segments, objects, net) for net in shared]
             findings['summary'] += '\nFront and back would meet through existing pins · ' + ', '.join(labels) + '. No new holes.'

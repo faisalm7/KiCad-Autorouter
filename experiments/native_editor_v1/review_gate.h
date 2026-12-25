@@ -640,6 +640,25 @@ struct ROUTE
 
     using POINT_IU = std::array<int, 2>;
 
+    // The protected trace already supplies the other half of this connection.
+    bool FinishesVia( const std::string& name, const std::string& side,
+                      POINT_IU via, POINT_IU pad ) const
+    {
+        if( !combined || !outerFaces || via == pad ) return false;
+        std::vector<POINT_IU> path;
+        for( const auto& s : segments )
+        {
+            if( s.net != name ) continue;
+            if( s.layer != side ) return false;
+            if( path.empty() ) path.push_back( s.start );
+            if( path.back() != s.start || std::find( path.begin(), path.end(), s.end ) != path.end() )
+                return false;
+            path.push_back( s.end );
+        }
+        return !path.empty() && ( ( path.front() == via && path.back() == pad )
+                               || ( path.front() == pad && path.back() == via ) );
+    }
+
     // Require two ordered, simple chains with a single common endpoint.
     // The native board check independently binds all three ends to real lands.
     std::optional<std::array<POINT_IU,3>> PlatedEnds( const std::string& name ) const
