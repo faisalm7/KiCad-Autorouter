@@ -9,6 +9,7 @@
 #include <ratsnest/ratsnest_data.h>
 #include <teardrop/teardrop_parameters.h>
 #include <tool/actions.h>
+#include <zone.h>
 #include <widgets/appearance_controls.h>
 #include <wx/weakref.h>
 #include <cstdint>
@@ -27,7 +28,27 @@ inline void Require( bool condition, const char* reason )
         throw CAPTURE_REFUSAL( reason );
 }
 
-inline void CheckRules( PCB_EDIT_FRAME& frame )
+// Only the combined router models board-level track restrictions. Keep
+// single-gap, reference repair and footprint operations on their original policy.
+inline bool TrackRuleAreas( const BOARD& board )
+{
+    if( board.Zones().size() > 16 ) return false;
+    for( const auto* zone : board.Zones() )
+    {
+        if( !zone || !zone->GetIsRuleArea() || !zone->GetDoNotAllowTracks()
+            || zone->GetPlacementAreaEnabled() || zone->GetBoard() != &board
+            || zone->m_Uuid == niluuid || board.GetCachedItemById( zone->m_Uuid ) != zone )
+            return false;
+        auto layers = zone->GetLayerSet();
+        if( layers.none() || ( layers & board.GetEnabledLayers() ) != layers ) return false;
+        layers.reset( F_Cu );
+        layers.reset( B_Cu );
+        if( layers.any() ) return false;
+    }
+    return true;
+}
+
+inline void CheckRules( PCB_EDIT_FRAME& frame, bool combined = false )
 {
     auto& board = *frame.GetBoard();
     auto& settings = board.GetDesignSettings();
@@ -35,8 +56,9 @@ inline void CheckRules( PCB_EDIT_FRAME& frame )
              "Finish gaps needs the saved Default netclass and the rules loaded with this PCB. Check Board Setup and reopen the saved project." );
     Require( settings.UseNetClassTrack() && !settings.m_TempOverrideTrackWidth,
              "Finish gaps supports the netclass width and automatic connected-track width. Clear a custom track size before checking this net." );
-    Require( board.Zones().empty(),
-             "Finish gaps in the editor currently supports boards without zones or rule areas. Use the saved-project workflow for this board." );
+    Require( combined ? TrackRuleAreas( board ) : board.Zones().empty(),
+             "Auto-route supports up to 16 board track keepouts on outer copper layers. "
+             "Use the saved-project workflow for copper pours and other rule areas." );
     Require( !settings.GetTeadropParamsList()->GetParameters( TARGET_TRACK )->m_Enabled,
              "Track-to-track teardrops require a routing workflow that can preview their changes." );
     for( const FOOTPRINT* fp : board.Footprints() )
@@ -143,11 +165,11 @@ struct COPPER_PARTITION
     bool operator==( const COPPER_PARTITION& ) const = default;
 };
 
-inline COPPER_PARTITION PhysicalPartition( BOARD& board, size_t maximum )
+inline COPPER_PARTITION PhysicalPartition( BOARD& board, size_t maximum, bool combined = false )
 {
     const auto pads = board.GetPads();
     const auto graph = board.GetConnectivity();
-    Require( graph && board.Zones().empty() && board.Footprints().size() <= 64
+    Require( graph && ( combined ? TrackRuleAreas( board ) : board.Zones().empty() ) && board.Footprints().size() <= 64
              && !pads.empty() && pads.size() + board.Tracks().size() <= maximum && Indexed( board ),
              "The PCB exceeds the verified Auto-route scope or contains unindexed objects or zones." );
     for( const FOOTPRINT* footprint : board.Footprints() )
@@ -905,7 +927,7 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
     project.SetExt( wxS( "kicad_pro" ) );
     Require( frame.Prj().GetProjectFullName() == project.GetFullPath(),
              "Open the PCB with its matching saved KiCad project before Auto-route." );
-    CheckRules( frame );
+    CheckRules( frame, true );
     const bool back = request == PCB_AUTO_ROUTE_BACK;
     Require( board.GetEnabledLayers().test( F_Cu ), "This board needs an enabled front copper layer." );
     if( back )
@@ -954,7 +976,7 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
     // Captures are also used to inspect or Undo a previously approved route. New engineering
     // requests have the stricter 64-original-object limit at source admission and before preview.
     const PAD_GROUPS groups = stagedGroups ? *stagedGroups
-            : PhysicalPartition( board, 64 + ROUTE::MAX_COMBINED_SEGMENTS ).pads;
+            : PhysicalPartition( board, 64 + ROUTE::MAX_COMBINED_SEGMENTS, true ).pads;
     std::string wholeRouteRefusal;
     for( const auto& [name, components] : groups )
     {
@@ -1275,8 +1297,8 @@ inline bool MatchesCombinedConnectivity( BOARD& before, BOARD& after, const nloh
         || !before.BuildConnectivity() || !after.BuildConnectivity()
         || sourceBytes != SerializePcb( before ) || candidateBytes != SerializePcb( after ) )
         return false;
-    const auto old = PhysicalPartition( before, 64 );
-    auto fresh = PhysicalPartition( after, 64 + route.segments.size() );
+    const auto old = PhysicalPartition( before, 64, true );
+    auto fresh = PhysicalPartition( after, 64 + route.segments.size(), true );
     const auto nets = context.at( "nets" ).get<std::vector<std::string>>();
     if( context.at( "scope" ) != ( nets.empty() ? "all_missing" : "selected_net" )
         || context.at( "pad_groups" ) != nlohmann::json( old.pads )
@@ -1542,7 +1564,7 @@ inline APPLY_RESULT ApplyPcbRoute( PCB_EDIT_FRAME& frame, const ROUTE& route,
                     return SelectedGapGraph( *live, 64 + route.segments.size(), route, *checked.retainedContacts ) == retainedAfter;
                 if( !route.combined )
                     return OpenPairs( *live, *net, &route ) == remaining;
-                const auto actual = PhysicalPartition( *live, 64 + route.segments.size() );
+                const auto actual = PhysicalPartition( *live, 64 + route.segments.size(), true );
                 return actual.pads == combinedAfter.pads && actual.terminals == combinedAfter.terminals
                        && actual.opens == combinedAfter.opens;
             };

@@ -346,14 +346,17 @@ def _reference(fp):
     return sexpr.unquote(refs[0][2])
 
 
-def _keepout(row):
+def _keepout(row, *, routing=False):
     policy = sexpr.one(row, 'keepout')
     _require(policy, 'A copper zone needs a native fill and connectivity check before this placement search.')
     flags = ('tracks', 'vias', 'pads', 'copperpour', 'footprints')
     _require(len(policy) == 6 and all(pcb._value(policy, v) in ('allowed', 'not_allowed') for v in flags),
              'Unrecognized placement rule-area policy.')
-    _require(pcb._value(policy, 'footprints') == 'not_allowed' or pcb._value(policy, 'pads') == 'not_allowed',
-             'A rule area without an explicit pad or footprint keepout requires separate checking.')
+    if routing:
+        _require(pcb._value(policy, 'tracks') == 'not_allowed', 'No explicit track keepout.')
+    else:
+        _require(pcb._value(policy, 'footprints') == 'not_allowed' or pcb._value(policy, 'pads') == 'not_allowed',
+                 'A rule area without an explicit pad or footprint keepout requires separate checking.')
     polygons = sexpr.children(row, 'polygon')
     _require(len(polygons) == 1, 'Only single-contour placement keepouts are supported.')
     points = sexpr.one(polygons[0], 'pts', [])[1:]

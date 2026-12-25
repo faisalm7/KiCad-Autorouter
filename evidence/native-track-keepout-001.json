@@ -1,0 +1,56 @@
+{
+  "after": 0,
+  "application": "approval required. Separate controlled candidate only.",
+  "area_mm": [
+    28,
+    25,
+    34,
+    33
+  ],
+  "before": 2,
+  "delivery": {
+    "seconds": 5.790409291999822,
+    "sha": "00d757a4d0943e8ee9039ee50f7392cb0d6e253c8c831468051eeb0dac291052"
+  },
+  "layer": "B.Cu",
+  "limitations": [
+    "No edits to an active editor or human action measurements. Actual pane, transaction and Undo pending.",
+    "Known polygons use conservative outer boxes. No filled zones, custom rules, footprint zones, new vias or inferred electrical clearance.",
+    "Exercise only. No physical validation or recommendation to fabricate."
+  ],
+  "model_requests": 0,
+  "negative": {
+    "drc": "8a499799ebceffe09dfe44f5d457c15f5a76481e1ab99568495204e75c8cef52",
+    "prior_path": "native-straight-branches-001",
+    "type": "items_not_allowed",
+    "violations": 2
+  },
+  "net": "/BRANCH",
+  "outputs": {
+    "back": 12,
+    "bom": 3,
+    "drills": 6,
+    "front": 2,
+    "sha": "00d757a4d0943e8ee9039ee50f7392cb0d6e253c8c831468051eeb0dac291052",
+    "summary": "9 Gerber layers \u00b7 6 drill hits \u00b7 3 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  },
+  "result": {
+    "board": "2f45e7dc800df70f19c1cf95804aa24d0a826e7d15ac6ed841d6b9c315b7424e",
+    "length_mm": 39.709188309203675,
+    "old": 2,
+    "segments": 12
+  },
+  "routing": {
+    "seconds": 7.314157207998505,
+    "sha": "9ea6d5840909da292c0e5e19ea9fd46576962f264e450288584081d6b8f76564"
+  },
+  "scope": "Owned through-hole exercise derived from protected header task. Controlled selection and clipboard-format capture, real KiCad 10.0.8 workers. Not licensed-board coverage or installed GUI.",
+  "source": {
+    "Branch.kicad_pcb": "4cfc8fd9d5eceb272f18af855939cd9cf0a24683148e56c73c7a87a981899059",
+    "Branch.kicad_pro": "2b2090ca8b71806224ba88904a7fc44a52a4bed9ead54b59608dd0f3c5b5ee6e",
+    "Branch.kicad_sch": "a5abaadb00c75d8f42e49898c4fb27689a23b13d30cae015d27c8edf0749e2c8"
+  },
+  "thickness_mm": 0.3,
+  "verification": "Integer line clipping against track-radius-expanded window. Every original object retained. Gerber endpoints, BOM and six PTH hits independently matched.",
+  "worker_cost_usd": 0
+}

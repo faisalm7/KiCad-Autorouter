@@ -169,7 +169,7 @@ def _check_saved_routes(raw, *, back=False):
     tracks, vias = sx.children(board, 'segment'), sx.children(board, 'via')
     layers = _verified_stack(board, {'20260206'}) if back else _retained_copper_stack(board, tracks, vias)
     if layers == {'F.Cu'}:
-        return
+        return board
     codes = route._net_codes(board)
     identities = Counter(sx.unquote(row[1]) for row in route._walk(board)
                          if len(row) == 2 and row[0] == 'uuid' and type(row[1]) is str)
@@ -182,6 +182,7 @@ def _check_saved_routes(raw, *, back=False):
             _through_via(item)
         else:
             _straight_track(item, layers)
+    return board
 
 
 class _EdgeConflict(REFUSE):
@@ -194,6 +195,7 @@ class _Outline:
     holes: tuple
     edges: tuple
     clearance: int
+    track_keepouts: tuple = ()
 
     def contains(self, point):
         return geo.inside(point, self.outer) and not any(geo.inside(point, h) for h in self.holes)
@@ -203,6 +205,10 @@ class _Outline:
         for segment in tracks:
             a, b = tuple(segment['start']), tuple(segment['end'])
             margin = self.clearance + (segment['width'] + 1) // 2
+            half = (segment['width'] + 1) // 2
+            if any(route._touches_box(a, b, route._box(box[:2], box[2:], half))
+                   for box in self.track_keepouts):
+                raise _EdgeConflict('A proposed track touches a track keepout. No copper was applied.')
             # Corner chamfers can be diagonal. Compare rational squared
             # distances without rounding, accepting the exact rule boundary.
             if (not self.contains(a) or not self.contains(b)
@@ -222,14 +228,79 @@ def _too_close(a, b, c, d, margin):
     return False
 
 
+def _track_areas(board, side):
+    """Board-level no-track areas only. Never treat a pour or footprint zone as a rule area."""
+    from . import footprint_placement as place
+    areas = sx.children(board, 'zone')
+    if not areas:
+        return ()
+    if len(areas) > 16:
+        raise REFUSE('Auto-route accepts up to 16 board track keepouts.')
+    allowed = {'layer', 'layers', 'name', 'uuid', 'locked', 'hatch', 'connect_pads',
+               'min_thickness', 'keepout', 'placement', 'fill', 'polygon'}
+    boxes = []
+    for area in areas:
+        try:
+            if not sx.one(area, 'keepout'):
+                raise REFUSE('Copper zones need separate fill and connectivity review. Only track keepouts are supported.')
+            if (any(type(field) is not list or not field or field[0] not in allowed for field in area[1:])
+                    or len({field[0] for field in area[1:]}) != len(area)-1):
+                raise ValueError
+            uid = route.pcb._value(area, 'uuid')
+            if not validation.UUID.fullmatch(uid) or uid == '00000000-0000-0000-0000-000000000000':
+                raise ValueError
+            layers = sx.one(area, 'layers') or sx.one(area, 'layer')
+            if (not layers or sx.one(area, 'layer') and sx.one(area, 'layers')
+                    or (layers[0] == 'layer' and len(layers) != 2)
+                    or (layers[0] == 'layers' and len(layers) != 3)):
+                raise ValueError
+            enabled = {sx.unquote(v) for v in layers[1:]}
+            if not enabled <= {'F.Cu','B.Cu'} or len(enabled) != len(layers)-1:
+                raise ValueError
+            placement = sx.one(area, 'placement')
+            if placement and sx.one(placement, 'enabled') != ['enabled','no']:
+                raise ValueError
+            if sx.one(area, 'locked') not in (None, ['locked','yes'], ['locked','no']):
+                raise ValueError
+            if any(type(v) is not list or v[0] not in ('thermal_gap', 'thermal_bridge_width')
+                   for v in sx.one(area, 'fill', [])[1:]):
+                raise ValueError
+            policy = sx.one(area, 'keepout')
+            if any(len(row) != 2 or row[1] not in ('allowed', 'not_allowed') for row in policy[1:]):
+                raise ValueError
+            polygon = sx.one(area, 'polygon', [])
+            if len(polygon) != 2 or polygon[1][0] != 'pts':
+                raise ValueError
+            box = place._keepout(area, routing=True)
+            if side in enabled:
+                boxes.append(box)
+        except REFUSE:
+            raise
+        except (ValueError, TypeError, IndexError, KeyError, AttributeError) as error:
+            raise REFUSE('Check the rule area in KiCad. Auto-route supports one straight-sided board contour '
+                         'per track keepout on F.Cu, B.Cu or both, without placement rules.') from error
+    return tuple(boxes)
+
+
+def _keep_original_areas(saved, board):
+    # Do not normalize away an unrecognized saved restriction, or use a
+    # changed live restriction as authorization to route through it.
+    if sx.children(saved, 'zone') != sx.children(board, 'zone'):
+        raise REFUSE('The saved and open rule areas differ. Review the keepouts and save before routing.')
+
+
 def _routing_outline(board, rules, layer='F.Cu'):
     """One orthogonal perimeter and disjoint, strictly internal cutouts."""
-    rows = route._corridor_edges(board, layer, rules, retained_vias=sx.children(board, 'via'), grouped=True)
+    boxes = _track_areas(board, layer)
+    # Feed just the edge reader a view without the separately checked
+    # rule areas. Geometry, candidate and native proof use the whole board.
+    boundary = [board[0], *(v for v in board[1:] if not isinstance(v, list) or v[:1] != ['zone'])]
+    rows = route._corridor_edges(boundary, layer, rules, retained_vias=sx.children(board, 'via'), grouped=True)
     if not rows or len(rows) > 32:
         raise REFUSE('Auto-route needs one closed Edge.Cuts perimeter with up to 32 straight edges including cutouts. '
                      'Check for arcs, footprint edges or unsupported copper on the requested layer.')
     gap = netclass._millimetres_to_nm(rules['min_copper_edge_clearance'], allow_zero=True)
-    return _orthogonal_outline(rows, gap)
+    return replace(_orthogonal_outline(rows, gap), track_keepouts=boxes)
 
 
 def _orthogonal_outline(rows, gap):
@@ -281,7 +352,12 @@ def _geometry(board, project, ctx, *, outline=None):
     back = side == 'B.Cu'
     if back and (ctx['scope'] != 'selected_net' or len(ctx['nets']) != 1 or len(ctx['selection']) != 1):
         raise REFUSE('Choose one open net and a plated through-hole pad on B.Cu.')
-    objects, ids = route._contacts(board, {'layer': side, 'net': None})
+    rules = project['board']['design_settings']['rules']
+    if outline is None:
+        outline = _routing_outline(board, rules, side)
+    elif outline.track_keepouts != _track_areas(board, side):
+        raise REFUSE('The track keepouts changed. Review the current board.')
+    objects, ids = route._contacts(board, {'layer': side, 'net': None}, track_areas=sx.children(board, 'zone'))
     if len(objects) > MAX_OBJECTS or any(o.kind not in ('track', 'via', 'pad') for o in objects.values()):
         raise REFUSE('Auto-route supports retained straight tracks, ordinary through vias and centered pads within its routing limit.')
     if any(uid not in ids or uid == '00000000-0000-0000-0000-000000000000' or not obj.net for uid, obj in objects.items()):
@@ -289,18 +365,17 @@ def _geometry(board, project, ctx, *, outline=None):
     width = max(ctx['width_iu'], ctx['min_width_iu'])
     half = (width + 1) // 2
     gap = max(ctx['clearance_iu'], ctx['min_clearance_iu'])
-    rules = project['board']['design_settings']['rules']
     tracks, vias = sx.children(board, 'segment'), sx.children(board, 'via')
     layers = _verified_stack(board, {'20260206'}) if back else _retained_copper_stack(board, tracks, vias)
     if side not in layers or side not in ('F.Cu', 'B.Cu'):
         raise REFUSE('Choose an enabled outer copper layer.')
-    outline = outline or _routing_outline(board, rules, side)
     margin = half + outline.clearance
     bounds = place._bounds(outline.outer, -margin)
     if bounds[0] >= bounds[2] or bounds[1] >= bounds[3]:
         raise REFUSE('The track width and edge clearance leave no routing room.')
     hole = netclass._millimetres_to_nm(rules['min_hole_clearance'], allow_zero=True)
-    obstacles = []
+    obstacles = [Obstacle(route._box(box[:2], box[2:], half), f'keepout:{i}', '')
+                 for i, box in enumerate(outline.track_keepouts)]
     if len(outline.outer) != 4 or outline.holes:
         obstacles.extend(Obstacle(route._box(a, b, margin), f'edge:{i}', '')
                          for i, (a, b) in enumerate(outline.edges))
@@ -797,6 +872,9 @@ def _solve(geometry, ctx, current, *, check_alternative=None):
         raise REFUSE('The board changed or the route was cancelled. No copper was applied.')
     tracks, joins, groups, existing = best
     if not joins or len(joins) < total and len(joins) < 2:
+        if any(ob.uid.startswith('keepout:') for ob in obstacles):
+            raise REFUSE('No usable route found with the track keepouts. This search avoids the entire bounding '
+                         'rectangle of each area. Inspect the open connections in KiCad. No copper was applied.')
         raise REFUSE('The bounded search could not complete the requested task or connect two missing pairs. All copper is preserved.')
     stats = dict(search_paths=budget.paths, visited=budget.visits)
     if reduction:
@@ -897,8 +975,9 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     from experiments.native_editor_v1 import footprint_transfer as transfer, schematic_check_worker as sch
     started = time.monotonic()
     ctx = _context(project_files, board_name, captured, saved_pcb, request)
-    _check_saved_routes(saved_pcb, back=ctx['layer'] == 'B.Cu')
+    saved_board = _check_saved_routes(saved_pcb, back=ctx['layer'] == 'B.Cu')
     board = route._standard_board(captured)
+    _keep_original_areas(saved_board, board)
     before = (sx.dump(board)+'\n').encode()
     project = validation._json(project_files[Path(board_name).with_suffix('.kicad_pro').name])
     route._rules(project, ctx)
@@ -995,6 +1074,9 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     warning_word = 'warning' if findings['warnings'] == 1 else 'warnings'
     findings['summary'] = (f'{status} {_copper_summary(start, remaining, len(segments), finished, tracks, vias, ctx["layer"])} '
                            f'{findings["warnings"]} inherited PCB {warning_word}. Saved schematic: {sheet["summary"]}.')
+    if outline.track_keepouts:
+        count = len(outline.track_keepouts)
+        findings['summary'] += f' Avoided {count} track keepout' + ('s.' if count > 1 else '.')
     if 'new_copper_pm' in proposal['stats']:
         initial, final = proposal['stats']['new_copper_pm']
         alternative_note = (f'A shorter path reduced the proposed track length from {route._span_mm(initial)} '

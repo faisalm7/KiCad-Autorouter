@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Route around a track keepout · worker verified
+
+Auto-route plans around the entire bounding box of a straight-sided rule area, including half the track width. Up to 16 explicit board track keepouts on F.Cu, B.Cu or both. If the saved and open areas differ, review them in KiCad first. Pours, footprint zones and new vias remain separate. [Protected header test and negative control](../evidence/native-track-keepout-001.json).
+
 ## Assembly differences · worker tested
 
 Net details on a saved copper snapshot checks the default assembly for matching single-symbol paths, values and packages. Review the do-not-populate choice in both editors. Omitting a part from placement can be intentional even if it belongs in the BOM. [Stock exports and limitations](../evidence/native-assembly-intent-001.json). This comparison cannot approve assembly or change a flag.

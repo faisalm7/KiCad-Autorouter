@@ -1032,7 +1032,7 @@ def _footprint_reference(fp):
     return refs[0] if len(refs) == 1 else None
 
 
-def _contacts(tree, ctx):
+def _contacts(tree, ctx, *, track_areas=()):
     ids = set()
     for row in _walk(tree):
         if not row:
@@ -1044,7 +1044,8 @@ def _contacts(tree, ctx):
             if not validation.UUID.fullmatch(uid) or uid in ids:
                 raise REFUSE('Finish gaps needs unique KiCad object identities.')
             ids.add(uid)
-        if (row[0] in ('zone', 'teardrop', 'net_tie_pad_groups')
+        if (row[0] == 'zone' and not any(row is area for area in track_areas)
+                or row[0] in ('teardrop', 'net_tie_pad_groups')
                 or row[0] == 'teardrops' and sexpr.one(row, 'enabled') != ['enabled', 'no']
                 or row[0] == 'legacy_teardrops' and row != ['legacy_teardrops', 'no']):
             raise REFUSE('Boards with zones, rule areas, net ties or active teardrops need the saved-project workflow.')

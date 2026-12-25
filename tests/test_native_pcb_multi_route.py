@@ -52,6 +52,42 @@ class CombinedRouteTest(unittest.TestCase):
         self.source = dict(unconnected_items=[self.a, self.b], violations=[], schematic_parity=[], ignored_checks=[],
                            included_severities=['error', 'exclusion', 'warning'], opens=2, blocking=0, warnings=0, exclusions=0)
 
+    def test_track_rule_areas_bind_saved_layers_envelopes_and_final_width(self):
+        area = sexpr.parse(f'''(zone (layer "F.Cu") (uuid "{uid(701)}")
+            (keepout (tracks not_allowed)(vias allowed)(pads allowed)(copperpour allowed)(footprints allowed))
+            (polygon (pts (xy 6 4)(xy 7 4)(xy 7 7)(xy 6 7))))''')
+        rules = self.project['board']['design_settings']['rules']
+        self.board.append(area)
+        mask = batch._routing_outline(self.board,rules)
+        self.assertEqual(mask.track_keepouts, ((6000000,4000000,7000000,7000000),))
+        self.assertFalse(batch._routing_outline(self.board,rules,'B.Cu').track_keepouts)
+        def line(y):
+            return dict(start=(4000000,y),end=(9000000,y),width=200000)
+        mask.verify([line(3899999)])
+        for segment in (line(3900000),line(4500000),dict(line(3000000),end=(9000000,8000000))):
+            with self.assertRaisesRegex(batch.REFUSE,'keepout'):
+                mask.verify([segment])
+        with self.assertRaisesRegex(batch.REFUSE,'differ'):
+            batch._keep_original_areas(self.board[:-1],self.board)
+        with self.assertRaisesRegex(batch.REFUSE,'zones'):
+            batch.route._contacts(self.board,dict(layer='F.Cu',net=None))
+        geom = self.geometry()
+        routed, joins, *_ = batch._solve(geom,self.ctx,lambda:True,check_alternative=lambda _:True)
+        self.assertEqual(len(joins),2)
+        mask.verify(routed)
+        area[1]=['layers','"F.Cu"','"B.Cu"']
+        self.assertEqual(batch._routing_outline(self.board,rules,'B.Cu').track_keepouts,mask.track_keepouts)
+        for field in (['filled_polygon'], ['net','"A"'], ['placement',['enabled','yes']], ['layer','"B.Cu"'],
+                      ['polygon',['pts']],['keepout'],['fill','yes']):
+            with self.subTest(field=field),self.assertRaises(batch.REFUSE):
+                batch._track_areas([*self.board[:-1],[*area,field]],'F.Cu')
+        for item, changed in [('tracks not_allowed','tracks allowed'),('B.Cu','In1.Cu'),('xy 6 7','xy 7 4')]:
+            with self.assertRaises(batch.REFUSE):
+                batch._track_areas([*self.board[:-1],sexpr.parse(sexpr.dump(area).replace(item,changed))],'F.Cu')
+        sexpr.one(area,'polygon')[1] = sexpr.parse('(pts(xy 6 0)(xy 7 0)(xy 7 10)(xy 6 10))')
+        with self.assertRaisesRegex(batch.REFUSE,'keepout'):
+            batch._solve(self.geometry(), self.ctx, lambda:True)
+
     def geometry(self, ctx=None):
         return batch._geometry(self.board, self.project, self.ctx if ctx is None else ctx)
 
