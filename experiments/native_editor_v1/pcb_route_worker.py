@@ -278,6 +278,79 @@ def _ends_in_pad(pad, point, ends):
             if 2 * abs(end[0] - point[0]) < w and 2 * abs(end[1] - point[1]) < h]
 
 
+def _cap_at_face(pad, point, tip, other, width, lines):
+    """Return twice the gap and overlap in nm at a straight face only."""
+    if (pad[3] not in ('rect', 'roundrect') or
+            any(sexpr.one(pad, key) is not None for key in ('drill', 'chamfer', 'chamfer_ratio',
+                                                           'offset', 'padstack', 'rect_delta'))):
+        return None
+    pose, size = sexpr.one(pad, 'at'), sexpr.one(pad, 'size', [])
+    rotation = _nm(pose[3]) % 180_000_000 if len(pose) == 4 else 0
+    if len(size) != 3 or rotation not in (0, 90_000_000):
+        return None
+    dims = _xy(size)
+    if rotation:
+        dims = dims[::-1]
+    ratio = _nm(pcb._value(pad, 'roundrect_rratio')) if pad[3] == 'roundrect' else 0
+    if min(dims) <= 0 or not 0 <= ratio <= 500_000:
+        return None
+    radius = (min(dims)*ratio + 999_999) // 1_000_000
+    for i, j in ((0, 1), (1, 0)):
+        delta = tip[i] - point[i]
+        gap = 2*abs(delta) - dims[i]
+        # Require a positive overlap at the perpendicular projection, with
+        # the stroke leaving the pad. No tangent, corner or crossing guesses.
+        if (not 0 < gap < width or (other[i]-tip[i])*delta <= 0
+                or 2*(abs(tip[j]-point[j]) + radius) >= dims[j]):
+            continue
+        for _, a, b, w in lines:
+            if tip in (a,b):
+                continue
+            dx, dy = ((d+w+1)//2 for d in dims)
+            x, y = point
+            if _touches_box(a, b, (x-dx, y-dy, x+dx, y+dy)):
+                return None
+        return gap, width-gap
+    return None
+
+
+def _endcap_path(pads, labels, lines, ends, edges, net, measure):
+    """Describe only an entire two-terminal stroke, without joining a pad to the graph."""
+    side, _ = next(iter(labels.values()))
+    if (len(labels) != 2 or any(p[2] != 'smd' or labels[name][0] != side for _,p,name in pads)
+            or set(ends) != {side} or len(edges) != len(lines)+1
+            or any(len(v) > 2 for v in edges.values())):
+        return None
+    tips = {p for p, n in ends[side].items() if n == 1}
+    if len(tips) != 2:
+        return None
+    start, end = sorted(tips)
+    path = measure._chain(edges, net, (side,start), (side,end))
+    if not path or path[1] != len(lines):
+        return None
+    claimed, notes = set(), []
+    for _, pad, name in pads:
+        center = labels[name][1]
+        if center in tips:
+            claimed.add(center)
+            continue
+        matches = []
+        for tip in tips:
+            _, a, b, width = next(row for row in lines if tip in row[1:3])
+            result = _cap_at_face(pad, center, tip, b if tip == a else a, width, lines)
+            if result:
+                matches.append((tip, result))
+        if len(matches) != 1:
+            return None
+        tip, (gap, overlap) = matches[0]
+        claimed.add(tip)
+        notes.append(f'{name} · track centre stops {gap/2000:g} µm short. '
+                     f'Round end extends {overlap/2000:g} µm past the straight pad edge. '
+                     'Inspect the contact in KiCad. No extra length added.')
+    if claimed == tips and notes:
+        return _span_mm(path[0]), notes
+
+
 def _land_bend(pad, center, side, joint, lines, arcs, centers):
     """A shared vertex, not an assumed electrical jump through a pad.
 
@@ -626,12 +699,12 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
     # to one chain. No dangling branches, islands or inferred pad jumps.
     chain_end = None
     if continuous is not None and not offsets and not hole_anchors and distinct_vias:
-        ends = {point for (_, point), links in edges.items() if len(links) == 1}
-        if (origin in ends and len(ends) == 2 and all(len(v) <= 2 for v in edges.values())
+        chain_tips = {point for (_, point), links in edges.items() if len(links) == 1}
+        if (origin in chain_tips and len(chain_tips) == 2 and all(len(v) <= 2 for v in edges.values())
                 and all((net, ('*.Cu', p)) in edges for p in centers)
                 and all((net, _vertex(*v, centers)) in edges for v in labels.values())
                 and len({_vertex(*v, centers) for v in labels.values()}) == len(labels)):
-            terminal = [k for k,v in labels.items() if _vertex(*v, centers) in ends and k != source]
+            terminal = [k for k,v in labels.items() if _vertex(*v, centers) in chain_tips and k != source]
             if len(terminal) == 1:
                 chain_end = terminal[0]
     result = []
@@ -645,6 +718,12 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
         if name == chain_end and found and found[1] == len(edges) - 1:
             continuous.append((source, name, found[0], len(vias)))
         length = _span_mm(found[0]) if found else _split_at_pad(edges, net, origin, target, contacts, measure)
+        if not found and len(pads) == 2 and not (arcs or vias or contacts or offsets):
+            cap = _endcap_path(pads, labels, lines, ends, edges, net, measure)
+            if cap:
+                length, details = cap
+                result.extend([f'{name} · {length} along the track only', *details])
+                continue
         result.append(f'{name} · {length}')
     notes = []
     for name, delta in sorted(offsets.items()):

@@ -1,0 +1,39 @@
+{
+  "case": "Hundaol Feyera Assefa USB-C breakout, same licensed source as native-usb-input-001",
+  "checks": "Bundled Python on current worker. Controlled selection and editor boundary, real original inputs preserved. No edit, inference, delivery or installed UI test. Reuses stock DRC and disabled checks of native-usb-input-001. Shield naming discrepancy remains.",
+  "limits": "Drawing distances only. Neither through-pad length nor proof of connection, clearance, fabrication quality or timing. Not used for comparison or approval.",
+  "readback": {
+    "J1.A5": {
+      "center_short_nm": 173830,
+      "centerline_mm": 5.728029,
+      "end_diameter_nm": 400000,
+      "net": "Net-(J1-CC1)",
+      "plotted_segments": 3,
+      "projected_cap_overlap_nm": 26170,
+      "to": "R1.1",
+      "worker_seconds": 0.0831909580010688
+    },
+    "J1.B5": {
+      "center_short_nm": 152902,
+      "centerline_mm": 14.210123,
+      "end_diameter_nm": 400000,
+      "net": "Net-(J1-CC2)",
+      "plotted_segments": 6,
+      "projected_cap_overlap_nm": 47098,
+      "to": "R2.2",
+      "worker_seconds": 0.03751245899911737
+    }
+  },
+  "scope": "Two SMD terminals and one straight-segment chain on a single face. Independently traversed X2 positive front artwork, circular stroke apertures and roundrect flashes from fitted resistor pad to free tip. Normal projection only.",
+  "sha256": {
+    "pins": {
+      "usbc-breakout.kicad_pcb": "e2e6293645aea041c05adc2d1e8096a876710195099eaa316a80d491d1448e83",
+      "usbc-breakout.kicad_pro": "228d878c77a70349f2217e3bb1d297387186250975b740a5b66c0febb889137d",
+      "usbc-breakout.kicad_sch": "e657a22dee92706034fafb236ce1f7a6a41b6d22c46abaa3c94763505253d361"
+    },
+    "results": {
+      "drawing": "6db2b2bb0696178b4ae8a84ef8544af019db1423f887af5da800c058509c0cf8"
+    }
+  },
+  "version": "KiCad 10.0.8"
+}

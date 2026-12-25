@@ -1,5 +1,7 @@
 # Current state
 
+**Short track ends.** The [plotted front copper](evidence/native-track-end-001.json) resolves the two missing USB-C measurements below. The round ends project 26.17 and 47.098 µm inside the straight pad edges. The measured chains stop at the actual centres of those ends. These readings never authorize a connection, length match or edit. Worker verified, installed pane pending.
+
 **Both plug orientations.** On the [USB-C breakout](evidence/native-usb-input-001.json), the worker identified two separate nominal 5.1 kΩ terminations. An unsaved 1 kΩ substitution raised a specific caution despite zero active ERC findings. The scoped comparison and independent source DRC passed. Keep four disabled ERC checks, five disabled PCB checks, full identity hold, shield split and unmeasured CC path visible. Installed check pending.
 
 **Inspect marked capacitors from a supply pad.** [RP2350A rails](evidence/native-rail-bank-001.json) matched 5 µF across four parts and 25.5 µF across eleven in a saved snapshot. All six closest pad distances agreed independently. Explicit via surface fields and four free vias initially held routing comparison. The corrected reader detects setting changes and keeps paths through free vias unverified. Local workers only.

@@ -278,6 +278,38 @@ class NativeRoutePolicy(unittest.TestCase):
             self.assertNotIn('in parallel', inspect(part))
             self.assertNotIn('Worst rise',inspect(part,budget))
 
+    def test_round_track_cap_is_a_drawing_note_only(self):
+        def trial(tip=(560000, 20000), shape='roundrect', rotation=90, field='', width=200000,
+                  extra=(), side='F.Cu', reverse=False):
+            a = sexpr.parse(f'(footprint "a" (layer "F.Cu") (at 0 0)'
+                            f'(pad "1" smd {shape} (at 0 0 {rotation}) (size 0.4 1)'
+                            f' (roundrect_rratio 0.25) {field} (layers "F.Cu") (uuid "{uid(1)}")))')
+            b = sexpr.parse(f'(footprint "b" (layer "F.Cu") (at 2 0.02)'
+                            f'(pad "1" smd rect (at 0 0) (size 0.3 0.3) (layers "F.Cu") (uuid "{uid(2)}")))')
+            pads = [(a,a[-1],'J1.1'), (b,b[-1],'R1.1')]
+            span = [tip, (2000000,20000)]
+            if reverse:
+                span.reverse()
+                pads.reverse()
+            chain, lengths = [], {}
+            rows = route._pad_paths('CC', uid(2 if reverse else 1), pads,
+                                    [(side,*span,width), *extra], [], continuous=chain, measurements=lengths)
+            self.assertEqual((chain, lengths), ([], {}))
+            return '\n'.join(rows)
+        for args in ({}, dict(reverse=True), dict(shape='rect')):
+            answer = trial(**args)
+            self.assertIn('1.440 mm along the track only', answer)
+            self.assertIn('J1.1 · track centre stops 60 µm short', answer)
+            self.assertIn('extends 40 µm', answer)
+        for args in (dict(width=120000), dict(width=119999), dict(tip=(560000,100000)),
+                     dict(shape='oval'), dict(rotation=0), dict(rotation=45),
+                     dict(field='(chamfer top_left)'), dict(side='B.Cu'),
+                     dict(extra=[('F.Cu', (560000,20000),(900000,500000),100000)]),
+                     dict(extra=[('F.Cu', (3000000,0),(4000000,0),100000)]),
+                     dict(extra=[('F.Cu', (1000000,20000),(1000000,1000000),100000)])):
+            with self.subTest(args=args):
+                self.assertIn('no measured chain', trial(**args))
+
     def test_inside_bend_uses_shared_vertex_only_with_two_clear_exits(self):
         p = sexpr.parse('(pad "1" smd rect (at 0 0) (size 0.6 0.6) (layers "F.Cu"))')
         joint = (40_000, 0)

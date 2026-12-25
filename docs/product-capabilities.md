@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Read a short track contact · worker checked
+
+For a single chain of straight tracks between two surface pads, a round trace end can overlap the pad while its centre falls short. Net inspection now reports both distances and the [drawn length](../evidence/native-track-end-001.json). Check contact quality in KiCad. Tangency, rounded corners and ambiguous tips stay unmeasured by this method.
+
 ## Check both USB-C configuration pins · worker checked
 
 On supported USB 2.0 receptacle symbols, **Check sheet** compares both configuration pins against the simple passive input case. **Check selected net assignments** on a saved CC pad compares the two branches, VBUS and connector return against the schematic. Review each resistor and confirm the port role. A controller or extra branch needs its own analysis. Copperpath cannot establish charging current or USB compliance from these connections. [Licensed case and unsaved error](../evidence/native-usb-input-001.json) · [ST AN5225 table 6](https://www.st.com/resource/en/application_note/an5225-usb-typec-and-power-delivery-technology-stmicroelectronics.pdf#page=10).
