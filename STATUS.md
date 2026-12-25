@@ -1,5 +1,7 @@
 # Current state
 
+**Parts list and placement diverge.** [Independent 10.0.8 exports](evidence/native-assembly-intent-001.json) with DNP excluded produced 189 BOM rows and 192 positions. Battery1 and Solarpower1 appear only in positions. Five test points appear only in the BOM. Six blank references require review. The selected worker flagged both population differences, the test points, unnamed placements and D1’s Description mismatch in a controlled check. No source repair or release.
+
 **Selected rail and pin questions.** [Both native modules compiled and the local worker answered five controlled requests](evidence/native-rail-assignments-001.json). The unchanged AirGradient project has zero opens yet I2C3.6 is assigned to GND on the schematic and an unconnected net on the PCB. Independent KiCad parity confirmed it alongside two population conflicts and a field mismatch. All 227 DRC errors, 253 warnings and 13 disabled checks remain. Actual conversation on the new build awaits desktop access.
 
 **Feedback networks.** The [controlled snapshot worker](evidence/native-feedback-review-001.json) explained two buck settings using saved pins. Independent KiCad XML checks gave 3.3229 V and 5.0444 V nominal. Project ownership remains unresolved. The second assumes an unloaded TP2 and reports the R40 pin type. Six unnamed padless footprints now have a separate count. Desktop pending.

@@ -56,6 +56,129 @@ def _capture(sheet, raw):
     return sheets, hierarchy._instance_index(trees, sheet.name)
 
 
+# KiCad's export resolves inherited sheet flags. A text field called DNP
+# is not a flag. Restrict comparisons to an unambiguous default assembly.
+_ASSEMBLY = ('dnp', 'exclude_from_bom', 'exclude_from_pos_files', 'exclude_from_board')
+
+
+def _export_flags(comp):
+    flags = set()
+    for row in sx.children(comp, 'property'):
+        name = single(row, 'name')
+        if name.casefold() not in _ASSEMBLY:
+            continue
+        if name not in _ASSEMBLY or len(row) != 2 or name in flags:
+            raise ValueError('Ambiguous assembly property.')
+        flags.add(name)
+    if sx.children(comp, 'variant') or 'exclude_from_board' in flags:
+        raise ValueError('Check the effective assembly variant.')
+    return sorted(flags)
+
+
+def _assembly_source(comp, path):
+    try:
+        description = single(comp, 'description') if sx.one(comp, 'description') else ''
+        return dict(path=path, package=single(comp, 'footprint'), value=single(comp, 'value'),
+                    flags=_export_flags(comp), description=check.digest(description.encode()))
+    except (ValueError, TypeError, KeyError, IndexError):
+        return None
+
+
+def _assembly_fields(fp):
+    if sx.children(fp, 'variant') or sx.children(fp, 'dnp'):
+        return None
+    attrs = sx.one(fp, 'attr', [])[1:]
+    allowed = {'smd', 'through_hole', 'allow_missing_courtyard', 'allow_soldermask_bridges', *_ASSEMBLY[:3]}
+    if any(type(a) != str or a not in allowed for a in attrs) or len(set(attrs)) != len(attrs):
+        return None
+    props, aliases = {}, []
+    for field in sx.children(fp, 'property'):
+        key = sx.unquote(field[1])
+        if key in ('Value', 'Description'):
+            if key in props:
+                return None
+            props[key] = sx.unquote(field[2])
+        elif key.casefold() == 'description':
+            aliases.append(check.digest(sx.unquote(field[2]).encode()))
+    return dict(path=single(fp, 'path') if sx.one(fp, 'path') else '', package=sx.unquote(fp[1]),
+                value=props.get('Value'), flags=sorted(set(attrs).intersection(_ASSEMBLY)), aliases=aliases,
+                description=check.digest(props.get('Description','').encode()))
+
+
+def assembly_review(index, tree, baseline):
+    """Assembly discrepancies for the saved default variant only. Never a release or parity check."""
+    from . import pcb_route_worker as route
+    exported = index.get('assembly')
+    if not exported:
+        return '', []
+    def inventory(board):
+        if sx.children(board, 'variant'):
+            raise ValueError
+        result, seen, anonymous = {}, set(), {}
+        for fp in sx.children(board, 'footprint'):
+            ref = route._footprint_reference(fp)
+            if ref is None or (ref and ref.casefold() in seen):
+                raise ValueError
+            seen.add(ref.casefold())
+            if ref in exported:
+                result[ref] = (single(fp, 'uuid'), _assembly_fields(fp))
+            elif not ref:
+                uid = single(fp, 'uuid')
+                if uid in anonymous:
+                    raise ValueError
+                anonymous[uid] = _assembly_fields(fp)
+        return result, anonymous
+    try:
+        actual, anonymous = inventory(tree)
+        if (actual, anonymous) != inventory(baseline):
+            return 'Assembly data changed. Reopen the saved snapshot before comparing parts.', []
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError):
+        return 'Check the assembly variant and footprint fields in KiCad.', []
+
+    conflicts, fields, partial, positions, symbol_only = [], [], [], [], []
+    for ref in sorted(exported):
+        source = exported[ref]
+        _, board = actual.get(ref, (None, None))
+        if not source or not board or any(source[k] != board[k] for k in ('path','package','value')):
+            partial.append(ref)
+            continue
+        left, right = source['flags'], board['flags']
+        for key, yes, no in [('dnp', 'do not populate', 'no DNP flag'),
+                             ('exclude_from_bom', 'excluded from BOM', 'no BOM exclusion')]:
+            if (key in left) != (key in right):
+                conflicts.append((ref, f'{ref} · schematic {yes if key in left else no} · PCB {yes if key in right else no}.'))
+        if 'exclude_from_pos_files' in right and 'dnp' not in left and 'exclude_from_bom' not in left:
+            positions.append(ref)
+        if source['description'] != board['description']:
+            fields.append(ref + (' (check the separate, similarly named field too)' if board['aliases'] else ''))
+        if 'exclude_from_pos_files' in left and 'exclude_from_pos_files' not in right:
+            symbol_only.append(ref)
+    rows = [line for _, line in conflicts[:6]]
+    headline = ''
+    if conflicts:
+        refs = sorted({ref for ref, _ in conflicts})
+        headline = 'Review assembly flags on ' + ', '.join(refs[:4]) + (' and more.' if len(refs)>4 else '.')
+        if len(conflicts)>6:
+            rows.append(f'{len(conflicts)-6} further assembly differences.')
+        rows.append('Confirm the intended build in both editors before exporting the parts list and placement file.')
+    if fields:
+        rows.append('Description differs · ' + ', '.join(fields[:6]) + (' …' if len(fields)>6 else '.'))
+    if positions:
+        rows.append('PCB position file exclusions without schematic DNP or BOM exclusions · '
+                    + ', '.join(positions[:6]) + (' …' if len(positions)>6 else '. This can be intentional.'))
+    if symbol_only:
+        rows.append('Position exclusion only on the schematic · ' + ', '.join(symbol_only[:6]) + '.')
+    unnamed = sum(item is not None and not {'exclude_from_pos_files', 'dnp'}.intersection(item['flags'])
+                  for item in anonymous.values())
+    if unnamed:
+        rows.append(f'{unnamed} unnamed footprints may produce blank references in the placement file. Check the CSV.')
+    if partial:
+        rows.append(f'Assembly comparison incomplete for {len(partial)} references. Check ' + ', '.join(partial[:4]) + '.')
+    if rows:
+        rows.append('Default assembly only. Compared matching references, paths, values and packages. Check project ownership separately.')
+    return headline, rows
+
+
 def _schematic_part(comp, symbol, project, paths, instance, ref):
     """Nominal calculations can use a unique sheet-local source, never establish PCB ownership."""
     try:
@@ -66,6 +189,7 @@ def _schematic_part(comp, symbol, project, paths, instance, ref):
         rows = hierarchy._instance_paths(symbol, owner, ('reference', 'unit'))
         if (set(rows) != paths or rows[instance] != {'reference':ref, 'unit':'1'}
                 or single(symbol, 'unit') != '1' or single(symbol, 'on_board') != 'yes'
+                or {'dnp', 'exclude_from_bom'}.intersection(_export_flags(comp))
                 or single(symbol, 'dnp') != 'no' or single(symbol, 'in_bom') != 'yes'):
             return None
         library = sx.one(comp, 'libsource')
@@ -109,6 +233,7 @@ def _index(staged, raw, closure):
             definitions[key] = symbol
 
     components, folded, owners, unresolved = {}, set(), set(), []
+    assembly = {}
     project_issues, observations, terminals_by_part = {}, {}, defaultdict(dict)
     for comp in sx.children(sx.one(doc, 'components'), 'comp'):
         ref = hierarchy._ref(single(comp, 'ref'))
@@ -116,6 +241,7 @@ def _index(staged, raw, closure):
             raise ValueError(UNAVAILABLE)
         folded.add(ref.casefold())
         stamps = hierarchy._atoms(comp, 'tstamps')
+        assembly[ref] = None
         if len(stamps) != 1:
             unresolved.append(ref)
             continue  # An unverified package with multiple symbol units cannot corroborate a net.
@@ -124,6 +250,8 @@ def _index(staged, raw, closure):
         ids = single(link, 'tstamps')
         name, filename = by_id[ids]
         symbol = definitions[filename, stamp]
+        if single(link, 'names') == name:
+            assembly[ref] = _assembly_source(comp, ids + stamp)
         observed = _schematic_part(comp, symbol, project, paths[filename], '/' + root_id + ids[:-1], ref)
         if observed and single(link, 'names') == name:
             observations[ref] = observed
@@ -177,7 +305,7 @@ def _index(staged, raw, closure):
         if ref in observations and '3' in pins and '9' in pins and pins['9'][0] in feedback:
             rails[pins['3'][0]].append(pins['9'][0])
     return dict(nets=nets, components=components, sheets=len(instances), unresolved=unresolved,
-                feedback=feedback, rails=dict(rails),
+                feedback=feedback, rails=dict(rails), assembly=assembly,
                 project_issues=project_issues)
 
 

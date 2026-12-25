@@ -1,0 +1,47 @@
+{
+  "board": "a577ba5e2b337c9b827f3c30256161a1893da8303d278fb7db10dba4f02ea810",
+  "bom": "189 ungrouped, DNP excluded",
+  "bom_only": [
+    "TP1",
+    "TP2",
+    "TP7",
+    "TP8",
+    "TP9"
+  ],
+  "findings": [
+    "DNP in schematic only on both named placement-only references. Both are through-hole headers.",
+    "Five PCB position exclusions without schematic DNP or BOM exclusion. May be intentional.",
+    "Six unnamed footprints produced six blank references.",
+    "Description differs for D1. Uppercase custom field coexists with canonical blank."
+  ],
+  "limits": "No synchronization, project identity pass, physical fit, released files or installed user walkthrough. Prior DRC and parity findings retained.",
+  "model_calls": 0,
+  "positions": "192 rows, both sides, mm, include through holes, exclude DNP, six blank references",
+  "positions_only_named": [
+    "Battery1",
+    "Solarpower1"
+  ],
+  "reports": {
+    "bom": "f64ad50008769db31061333bee03bfc152a750d627ac7e188f36dee27357cb27",
+    "pos": "0a9cf32d87223dcd6c0bd8b871f4c93744c2266256fa63aad029137ce6cbb9c6"
+  },
+  "scope": "Previously studied AirGradient OpenAir Max development case. Default exports, no product assembly approval.",
+  "selected": "Battery1.1",
+  "session": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 1.9067927500000224
+  },
+  "stock_export_seconds": {
+    "bom": 1.0576289579985314,
+    "pos": 0.49070841600041604
+  },
+  "worker_result": "1495a38c8e4bfcab0cfda56606d8c706f2eb5fd52b0855e8cf13e2aa50df11a3",
+  "worker_s": 0.6444877079993603
+}

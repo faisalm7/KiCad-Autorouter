@@ -914,7 +914,10 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             index, tree, baseline, net, requested=focused)
                         if details:
                             highlights.insert(0, details[0])
-                        return selected_rows + details + pin_notes
+                        warning, assembly = signal_links.assembly_review(index, tree, baseline)
+                        if warning:
+                            highlights.append(warning)
+                        return selected_rows + details + pin_notes + assembly
                 else:
                     compare_snapshot = None
                 highlights = []

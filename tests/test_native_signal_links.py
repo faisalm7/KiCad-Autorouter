@@ -48,6 +48,10 @@ class SignalLinks(unittest.TestCase):
         def read(raw):
             return links._schematic_part(comp, sx.parse(raw), 'Demo', {path}, path, 'R77')
         self.assertEqual(read(symbol), ('R','100k'))
+        # A sheet can mark a fitted-looking local symbol DNP in the actual export.
+        comp.append(sx.parse('(property (name "dnp"))'))
+        self.assertIsNone(read(symbol))
+        comp.pop()
         for a,b in [('dnp no','dnp yes'), ('on_board yes','on_board no'), ('in_bom yes','in_bom no'),
                     ('100k','10k'), ('Device:R','Device:L'), ('unit 1','unit 2'), ('R77','R1'),
                     ('project ""','project "Unrelated"'), ('instances','instances (project "Demo")')]:
@@ -194,3 +198,38 @@ class SignalLinks(unittest.TestCase):
         self.assertIn('Multiple',ask(self.board)[0])
         self.index['rails'].clear()
         self.assertIn('No supported',ask(self.board)[0])
+
+    def test_default_assembly_flags_are_not_free_text(self):
+        marker = '(property (name "dnp"))'
+        self.assertEqual(links._export_flags(sx.parse(f'(comp {marker})')), ['dnp'])
+        for bad in ['(property (name "dnp")(value "no"))', marker * 2, '(property (name "DNP"))',
+                    '(property (name "dnp")(name "other"))', '(variant "Rev A")',
+                    '(property (name "exclude_from_board"))']:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                links._export_flags(sx.parse(f'(comp {bad})'))
+
+    def test_population_and_placement_exclusions_report_independently(self):
+        expected = sx.parse('(comp (footprint "Demo:Land")(value "L1")(description "diode")'
+                            '(property (name "dnp")))')
+        source = links._assembly_source(expected, '/'+uid(1))
+        self.index['assembly'] = {'U1':source}
+        def raw(attr='', value='L1'):
+            extra = f'(property "Value" "{value}")(property "Description" "")(property "DESCRIPTION" "diode")'
+            return sx.parse('(kicad_pcb '+footprint(1,'BUS')[:-1]+extra+attr+'))')
+        def review(board):
+            return str(links.assembly_review(self.index,board,board))
+        a = raw()
+        self.assertIn('schematic do not populate · PCB no DNP flag',review(a))
+        self.assertIn('Description differs',review(a))
+        self.assertNotIn('Review assembly flags',review(raw('(attr dnp)')))
+        for attr in ('(attr virtual)', '(attr board_only)', '(variant "new")','(attr dnp dnp)'):
+            self.assertIn('incomplete',review(raw(attr)))
+        self.assertIn('incomplete',review(raw(value='L2')))
+        self.assertIn('changed',links.assembly_review(self.index,raw('(attr dnp)'),a)[0])
+        source['flags'] = []
+        self.assertIn('position file exclusions',review(raw('(attr exclude_from_pos_files)')))
+        self.assertNotIn('Review assembly flags',review(raw('(attr exclude_from_pos_files)')))
+        self.assertIn('PCB excluded from BOM',review(raw('(attr exclude_from_bom)')))
+        self.assertIn('PCB do not populate',review(raw('(attr dnp)')))
+        source['flags'] = ['exclude_from_pos_files']
+        self.assertIn('only on the schematic',review(a))

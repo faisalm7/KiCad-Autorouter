@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Assembly differences · worker tested
+
+Net details on a saved copper snapshot checks the default assembly for matching single-symbol paths, values and packages. Review the do-not-populate choice in both editors. Omitting a part from placement can be intentional even if it belongs in the BOM. [Stock exports and limitations](../evidence/native-assembly-intent-001.json). This comparison cannot approve assembly or change a flag.
+
 ## Check the selected rail or net · compiled, worker tested
 
 In a saved copper snapshot select a pad or track. Ask “What sets this voltage?” for the supported voltage calculation or “Does this net match the schematic?” to see both assignments. Copperpath compares which terminals share a net, so renaming a whole group alone does not trigger a split. Repeated pad identifiers prevent a whole-board assignment conclusion. [Five controlled readings and independent parity](../evidence/native-rail-assignments-001.json).
