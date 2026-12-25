@@ -1,5 +1,7 @@
 # Current state
 
+[Compare a part before editing](evidence/native-ac-alternative-001.json) · Installed native conversation. Two loads, same proposed capacitor, unchanged drawing. All 12 nominal samples agreed with independent ngspice at display precision. Four disabled checks retained.
+
 [Native passive branches](evidence/native-live-branches-001.json) · Ask “Trace from J7 pin 1 to J8 pin 1” in a supported open single sheet. Show a pin reaches both series and branch locations. An unrelated edit invalidated locations. Native Undo restored the original capture. Connector pairs are explicit. No inferred source, return or loaded response.
 
 [Installed audio path](evidence/native-audio-ladders-001.json) · 13 saved sheets, including blocks without ports. Both actual channel questions matched independent KiCad exports. 30.38 s from launch through the second answer with automation. No edits or inference. The separate ERC check retained 61 warnings and four disabled checks.

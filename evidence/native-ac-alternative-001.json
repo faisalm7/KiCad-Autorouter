@@ -1,0 +1,29 @@
+{
+  "corroboration": "Six retained ngspice baseline points and six new substitution points. Each gain, dB and phase matched at displayed precision, at 1591.5, 15915 and 159150 Hz. Explicit circuits. No SPICE text from the schematic executed.",
+  "edition": "9e6590b4efd8744775087e95fe6600c15f042cd8c1024fa0bb0e7c1e6c108e61",
+  "independent_run": "3c81f79086b12b04eb791ccda0931da1637af0660f8a99f4320c97497a42b5e6",
+  "ngspice": "250054ecb62f93c869e976d428f84acc34dd4daabfe42b875c702f3077ef6be3",
+  "operator": "Ordinary installed app with development roots denied. macOS automation, 1160 by 720. Launch, choose project, open schematic, two requests with Send, close. No manual circuit corrections or external calls.",
+  "reference": "Owned Resonator. Same 100 nF drawing, 82 nF comparison only. Not new PCB coverage.",
+  "scope": "Single complete passive RLC sheet. No edit, ratings check, frequency sweep, tolerance or parasitic analysis. Existing low-frequency gain and pole constraints do not transfer to the trial. No new model evidence.",
+  "source": "a935bfb13ffc71880baa22d0ad1ebd3fac59e430",
+  "through_close_s": 44.093,
+  "turns": [
+    {
+      "question": "Gain J7.1 to J8.1 return J7.2 compare C38 with 82 nF at 15.915 kHz source 8 ohm load 10 kohm",
+      "result": "Drawing \u00b7 C38 100nF\n15915 Hz   \u00b7   9.091 V/V   \u00b7   +19.17 dB   \u00b7   -89.5\u00b0\nWhat if C38 were 82nF? No edit.\n15915 Hz   \u00b7   4.922 V/V   \u00b7   +13.84 dB   \u00b7   -27.0\u00b0\nDrive J7.1 through 8 \u03a9   \u00b7   Load J8.1 with 10000 \u03a9\nBoth use J7.2 as return. Gain is relative to the unloaded source voltage.\nIdeal inductors. Resonance can raise voltage without power gain. Check losses and ratings.\nIdeal parts only. Other ports open. See findings for assumptions.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "screen": "8b6f8261949499b9c3f829565944485a7f10bc0fa92734d2889915da59002389",
+      "snapshot": "868767723f508c32accb300da178d33896469355a23639bc75f486bb140ec204",
+      "wall_s": 4.975,
+      "worker": "Check sheet gain j7.1 to j8.1 return j7.2 compare c38 with 82 nf at 15.915 khz source 8 ohm load 10 kohm"
+    },
+    {
+      "question": "What if the load is 100 ohms?",
+      "result": "Drawing \u00b7 C38 100nF\n15915 Hz   \u00b7   0.9055 V/V   \u00b7   -0.86 dB   \u00b7   -84.9\u00b0\nWhat if C38 were 82nF? No edit.\n15915 Hz   \u00b7   0.8948 V/V   \u00b7   -0.97 dB   \u00b7   -75.5\u00b0\nDrive J7.1 through 8 \u03a9   \u00b7   Load J8.1 with 100 \u03a9\nBoth use J7.2 as return. Gain is relative to the unloaded source voltage.\nIdeal inductors. Resonance can raise voltage without power gain. Check losses and ratings.\nIdeal parts only. Other ports open. See findings for assumptions.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "screen": "cff85ebe91b6a12e665d5122193514336174285c7d971b1971f294706d4a5d25",
+      "snapshot": "868767723f508c32accb300da178d33896469355a23639bc75f486bb140ec204",
+      "wall_s": 4.669,
+      "worker": "Check sheet gain j7.1 to j8.1 return j7.2 compare c38 with 82 nf at 15.915 khz source 8 ohm load 100 ohms"
+    }
+  ]
+}
