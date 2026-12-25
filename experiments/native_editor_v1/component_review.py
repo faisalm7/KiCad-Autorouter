@@ -258,7 +258,7 @@ def type_c_input(ref, kinds, values, terminals, nets):
                     issues.append(f'{resistor} differs from the 5.1 kΩ nominal reference. Check the intended role and part.')
     headline = (f'{ref} · Check the USB-C configuration. ' + issues[0] if issues else
                 f'{ref} · Two separate 5.1 kΩ markings to the connector return, consistent with a passive USB-C sink.')
-    return dict(contacts=[a, b], nodes=sorted(nodes), refs=refs, functions=expected, rows=[
+    return dict(attention=bool(issues), contacts=[a, b], nodes=sorted(nodes), refs=refs, functions=expected, rows=[
         headline, *issues[1:], *rows,
         'For a simple passive sink, check each CC pin for its own 5.1 kΩ pull-down to ground '
         '(ST AN5225, table 6). Confirm the port role, fitted parts and tolerance. '
@@ -327,7 +327,7 @@ def power_stage(ref, kinds, assembly, terminals, nets):
                     refs.append(key)
             if ports:
                 names = ', '.join(sorted(ports)[:6]) + (' …' if len(ports)>6 else '')
-                rows.append(f'{role} also reaches connector pins {names}. Verify external sources before powering.')
+                rows.append(f'{role} also reaches connector pins {names}. Confirm connector population and external sources before powering.')
             if caps:
                 names = ', '.join(sorted(s for s,_ in caps)[:6]) + (' …' if len(caps)>6 else '')
                 rows.append(f'{role} to return · {names}.')
@@ -340,7 +340,7 @@ def power_stage(ref, kinds, assembly, terminals, nets):
     if issues and headline:
         rows.insert(1, headline)
     title = issues[0] if issues else headline or 'Input and output connections.'
-    return dict(nodes=sorted(set(rail.values())), refs=refs, functions=functions,
+    return dict(attention=bool(issues), nodes=sorted(set(rail.values())), refs=refs, functions=functions,
                 pin_types={n:p[2] for n,p in pins.items()},
                 rows=[title if title.startswith(ref+'.') else ref+' · '+title, *issues[1:], *rows])
 

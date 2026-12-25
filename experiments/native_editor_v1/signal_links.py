@@ -320,18 +320,25 @@ def _index(staged, raw, closure):
     trusted = {r: kinds[r] for r in observations if r in components and assembly[r]}
     values = {r: observations[r][1] for r in trusted}
     type_c, regulators = {}, {}
+    limited = set()
     for ref, kind in trusted.items():
-        if kind in TYPE_C_RECEPTACLES and len(type_c) < 8:
+        if kind in TYPE_C_RECEPTACLES:
+            if len(type_c) >= 8:
+                limited.add('type_c')
+                continue
             case = type_c_input(ref, trusted, values, terminals_by_part, nets)
             if case:
                 type_c[ref] = case
-        if kind.startswith('Regulator_Linear:') and len(regulators) < 8:
+        if kind.startswith('Regulator_Linear:'):
+            if len(regulators) >= 8:
+                limited.add('regulators')
+                continue
             case = power_stage(ref, trusted, assembly, terminals_by_part, nets)
             if case:
                 regulators[ref] = case
     return dict(nets=nets, components=components, sheets=len(instances), unresolved=unresolved,
                 feedback=feedback, rails=dict(rails), assembly=assembly, capacitors=capacitors,
-                project_issues=project_issues, type_c=type_c, regulators=regulators)
+                project_issues=project_issues, type_c=type_c, regulators=regulators, limited=sorted(limited))
 
 
 def freeze(session, board, files, cli, child_pins):

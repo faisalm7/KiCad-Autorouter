@@ -523,6 +523,39 @@ def _saved_pad_review(board_bytes, parts, *, footprint_index=None, segments=None
     return brief, scope, False
 
 
+def _marked_pins(items, libraries, parts):
+    """Prove each no-connect flag at an exact physical endpoint using the fresh stock export."""
+    from collections import Counter, defaultdict
+    from . import wire_review
+    markers = [v for v in items.values() if v[0] == 'no_connect']
+    nodes = {(ref,num):pad for ref,part in parts.items() for num,pad in part['pads'].items()}
+    flagged = {key for key,node in nodes.items() if node['type'].endswith('+no_connect')}
+    if not markers and not flagged:
+        return set()
+    if len(markers) != len(flagged):
+        raise ValueError('Drawing and exported no-connect counts differ.')
+    positions = defaultdict(list)
+    for pos, key in wire_review._pins(items, libraries):
+        positions[pos].append(key)
+    counts = Counter(node['net'] for node in nodes.values())
+    verified = set()
+    for item in markers:
+        field.schematic_classes._only(item, {'at', 'uuid'})
+        at = sexpr.one(item, 'at', [])
+        if len(at) != 3 or field.schematic_classes._single(item,'uuid') == '00000000-0000-0000-0000-000000000000':
+            raise ValueError('Invalid no-connect marker.')
+        key, = positions[wire_review._position(item)]
+        if key not in flagged or counts[nodes[key]['net']] != 1 or key in verified:
+            raise ValueError('Check the marked pin and its peers.')
+        verified.add(key)
+    return verified
+
+
+def _literal_pin(pads, pin):
+    # The pane canonicalizes to upper case. Never choose between A5 and a5.
+    return pin in pads and sum(k.upper() == pin for k in pads) == 1
+
+
 def _package_answer(ref, parts):
     """A focused pinout from this netlist, never from a label guess or the last saved PCB."""
     part = parts[ref]
@@ -549,6 +582,9 @@ def _package_answer(ref, parts):
         if section != owner.get(pin):
             section = owner[pin]
             rows.append('Unit ' + section)
+        if pins[pin].get('marked_open'):
+            rows.append(f'Pin {pin} · marked no-connect on the sheet')
+            continue
         others = [label for label in peers[net] if label != f'{ref}.{pin}']
         if not others:
             linked = 'no other physical pin'
@@ -581,7 +617,7 @@ def _pin_answer(focus, parts, ambiguous):
         if ambiguous:
             return f'Check the net labels before tracing {label}.', ''
         return _package_answer(refs[0], parts)
-    if len(refs) != 1 or pin not in parts[refs[0]]['pads']:
+    if len(refs) != 1 or not _literal_pin(parts[refs[0]]['pads'], pin):
         return f'No unique {label} in the netlist. Check the reference and pin number.', ''
     ref, = refs
     net = parts[ref]['pads'][pin]['net']
@@ -602,6 +638,8 @@ def _pin_answer(focus, parts, ambiguous):
         if len(names) != 1:
             return f'Check the unit assignments before tracing {label}.', ''
         section = ' · unit ' + names[0]
+    if parts[ref]['pads'][pin].get('marked_open'):
+        return f'{ref}.{pin}{section} · marked no-connect on the open sheet. No other physical pin shares this net.', ''
     title = f'{ref}.{pin}{section} · {net} on the open sheet'
     if not peers:
         return title + ' · no other physical pin on this net.', ''
@@ -614,6 +652,73 @@ def _pin_answer(focus, parts, ambiguous):
     return more + '. See details.', title + '\n' + detail
 
 
+def _connector_pin_scope(board_bytes, parts, pair):
+    """Compare only two linked pins when mounting holes or repeated NC lands hold full parity."""
+    from . import signal_links
+    if not board_bytes or pair[0] == pair[1]:
+        return {}
+    try:
+        board = field.schematic_classes._tree(board_bytes, 'saved board', 'kicad_pcb')
+        if (sexpr.one(board, 'version') != ['version','20260206'] or sexpr.children(board,'variants')
+                or sexpr.children(board,'variant')):
+            return {}
+        inventory, padless, assigned, ambiguous = signal_links._pad_inventory(board)
+        if padless or ambiguous or inventory.keys() != parts.keys():
+            return {}
+        # A split no-connect number cannot establish a bridge. Keep these lands
+        # out of the question and leave the ordinary all-pad hold in force.
+        special = False
+        paths = set()
+        for fp in sexpr.children(board, 'footprint'):
+            props = field.schematic_classes._properties(fp)
+            ref = props['Reference']
+            part = parts[ref]
+            pads = part['pads']
+            path = signal_links.single(fp, 'path')
+            if (not path or path in paths or path != part['path'] or part.get('read_units')
+                    or inventory[ref][2] or sexpr.unquote(fp[1]) != part['library']
+                    or props['Value'] != part['value'] or sexpr.children(fp,'net_tie_pad_groups')
+                    or signal_links.single(fp,'sheetfile') != part['sheet']
+                    or signal_links.single(fp,'sheetname') != '/'
+                    or set(pads) != inventory[ref][1] - {''}):
+                return {}
+            paths.add(path)
+            fields = signal_links._assembly_fields(fp)
+            if not fields or set(fields['flags']) - {'exclude_from_pos_files'}:
+                return {}
+            for pad in sexpr.children(fp, 'pad'):
+                number = sexpr.unquote(pad[1])
+                if not number:
+                    if pad[2] != 'np_thru_hole' or sexpr.one(pad,'net') is not None:
+                        return {}
+                    special = True
+                    continue
+                if (ref,number) in pair:
+                    if (pad[2] not in ('smd','thru_hole') or
+                            signal_links.single(pad,'pintype') != pads[number]['type'] or
+                            (signal_links.single(pad,'pinfunction') if sexpr.one(pad,'pinfunction') else '')
+                            != pads[number]['function']):
+                        return {}
+                if len(assigned[ref,number]) > 1:
+                    if not pads[number].get('marked_open') or not signal_links.single(pad,'pintype').endswith('+no_connect'):
+                        return {}
+                    special = True
+        if not special:
+            return {}
+        selected = {}
+        for ref, number in pair:
+            nodes = parts[ref]['pads']
+            if not _literal_pin(nodes,number) or nodes[number].get('marked_open'):
+                return {}
+            (_, _, name), = assigned[ref,number]
+            if not name or len(name) > 80 or not name.isprintable():
+                return {}
+            selected[ref+'.'+number] = name
+        return selected
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError, IndexError):
+        return {}
+
+
 def _compare_pins(pair, parts, ambiguous, physical, saved, has_board):
     """Compare only membership. Resistive or other indirect paths are not shared nets."""
     left, right = pair
@@ -624,12 +729,14 @@ def _compare_pins(pair, parts, ambiguous, physical, saved, has_board):
     endpoints, names = [], []
     for name, number in pair:
         matches = [r for r in parts if r.isascii() and r.upper() == name]
-        if len(matches) != 1 or number not in parts[matches[0]]['pads']:
+        if len(matches) != 1 or not _literal_pin(parts[matches[0]]['pads'], number):
             return f'Cannot verify {name}.{number}. Check the reference and pin number on this sheet.', ''
         ref, = matches
         net = parts[ref]['pads'][number]['net']
         if not net or not net.isprintable() or len(net) > 80:
             return f'Check the net name on {ref}.{number} before comparing these pins.', ''
+        if parts[ref]['pads'][number].get('marked_open'):
+            return f'{ref}.{number} is marked no-connect. No other physical pin shares its exported net.', ''
         names.append(net)
         endpoints.append(f'{ref}.{number}')
 
@@ -675,9 +782,13 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
         # accepts that ID. Pin identity still requires the full KiCad census.
         closure = indicator.hierarchy._closure({sheet.name: captured}, sheet.name, read_only_current_flat=True,
                                                generated_diagnosis=True)
-        items, libraries, _ = indicator.members(closure[0][sheet.name], inspect_junctions=True, electrical_read=True)
+        items, libraries, _ = indicator.members(
+            closure[0][sheet.name], inspect_junctions=True, electrical_read=True, pin_inspection=True)
         physical, power = indicator._flat_inspection_parts(closure, items, libraries, sheet, electrical_read=True)
         parts = footprint_transfer.observations(netlist, sheet, physical, closure[1], electrical_read=True)
+        markers = _marked_pins(items, libraries, parts)
+        for ref, number in markers:
+            parts[ref]['pads'][number]['marked_open'] = True
         for ref, part in parts.items():
             for member in part.get('read_units', {}).values():
                 placed = items[member['path'][1:]]
@@ -701,6 +812,11 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
         board_bytes, parts, footprint_index=index, segments=segments, saved_values=saved_values,
         assignment_notes=None if ambiguous else assignment_notes, saved_nets=saved_nets)
     if pair:
+        if not ambiguous and not load and not saved_nets and headline == 'Saved PCB comparison unavailable.':
+            saved_nets = _connector_pin_scope(board_bytes, parts, pair)
+            if saved_nets:
+                headline = ('Saved comparison covers only these two pads. Unnumbered mounting holes or repeated '
+                            'no-connect pads prevent a full match.')
         answer = _compare_pins(pair, parts, ambiguous, physical, saved_nets, board_bytes is not None)
     values = {}
     for item in items.values():
@@ -708,7 +824,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
             props = indicator.fields._properties(item)
             values[props['Reference']] = props.get('Value')
     brief_note = ''
-    can_model = (section_notes is not None and not ambiguous and not any(counts.values())
+    can_model = (section_notes is not None and not markers and not ambiguous and not any(counts.values())
                  and not differs and (board_bytes is None or index))
     if load:
         effect = ''
@@ -787,17 +903,20 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
             except (ValueError, RecursionError):
                 pass
         for key, title, scope, check in (
-            ('regulators', 'Regulator', 'regulator pin nets and listed part values',
+            ('regulators', 'Regulator', 'regulator pin nets, regulator and listed capacitor values',
              'regulator links, enable wiring, values and population'),
             ('type_c', 'USB-C', 'CC, return and VBUS assignments and listed part values',
              'connector and resistor links, values and population'),
         ):
-            count = 0
-            for ref, case in index[key].items():
-                pins = ('A5','B5') if key == 'type_c' else case['functions']
-                if focus and (ref.upper() != focus[0] or focus[1] != 'pins' and focus[1] not in pins):
-                    continue
+            ranked = sorted(index[key].items(), key=lambda row: not row[1]['attention'])
+            if focus:
+                ranked = [(ref, case) for ref,case in ranked if ref.upper() == focus[0]
+                          and (focus[1] == 'pins' or focus[1] in
+                               (('A5','B5') if key == 'type_c' else case['functions']))]
+            for pos, (ref, case) in enumerate(ranked[:3]):
                 rows = list(case['rows'])
+                if pos == 0 and len(ranked) > 3:
+                    rows[0] += f' Showing 3 of {len(ranked)} comparisons. Ask about a part by reference.'
                 if board_bytes:
                     try:
                         signal_links._circuit_members(index, board, board, case)
@@ -808,9 +927,8 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
                         rows.append(f'Saved PCB · check the {check}. '
                                     'The open sheet does not establish the board configuration.')
                 answers.append((title, rows))
-                count += 1
-                if count == 3:
-                    break
+            if key in index['limited']:
+                answers.append((title+' limit', [f'{title} review limited to eight matches. Check other parts in KiCad.']))
         return answers
     except (ValueError, TypeError, KeyError, AttributeError, IndexError, RecursionError):
         return []  # Optional cross-checks never displace ERC findings.

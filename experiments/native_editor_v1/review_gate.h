@@ -161,6 +161,20 @@ inline std::string LocalRequestPhrase( const std::string& request )
     return words;
 }
 
+// Only literal numbers and short letter + digit designators from a local
+// connectivity question. Keep leading zeros. No free-form function aliases.
+inline std::string SheetPinNumber( std::string_view pin )
+{
+    if( pin.empty() || pin.size() > 6 ) return {};
+    const auto letters = pin.find_first_not_of( "abcdefghijklmnopqrstuvwxyz" );
+    if( letters > 2 || ( letters && pin.size() - letters > 4 )
+        || pin.find_first_not_of( "0123456789", letters ) != pin.npos )
+        return {};
+    std::string result( pin );
+    for( size_t i = 0; i < letters; ++i ) result[i] = char( result[i] - 'a' + 'A' );
+    return result;
+}
+
 // Canonicalise only a complete, read-only question. A pin is not an edit target.
 inline std::string SheetTerminal( std::string_view target, bool allowPackage, bool packageOnly )
 {
@@ -181,9 +195,8 @@ inline std::string SheetTerminal( std::string_view target, bool allowPackage, bo
     if( pin.starts_with( " pin " ) ) pin.remove_prefix( 5 );
     else if( pin.starts_with( "." ) ) pin.remove_prefix( 1 );
     else return {};
-    if( pin.empty() || pin.size() > 6 || pin.find_first_not_of( "0123456789" ) != pin.npos )
-        return {};
-    return ref + "." + std::string( pin );
+    auto number = SheetPinNumber( pin );
+    return number.empty() ? std::string() : ref + "." + number;
 }
 
 // Ask about two pins without resolving either from a previous question.
@@ -255,9 +268,7 @@ inline std::string SheetPinFollowup( const std::string& request )
     for( std::string_view prefix : { "what about pin ", "how about pin ", "and pin ", "what connects to pin " } )
     {
         if( !words.starts_with( prefix ) ) continue;
-        const auto number = words.substr( prefix.size() );
-        if( !number.empty() && number.size() <= 6 && number.find_first_not_of( "0123456789" ) == number.npos )
-            return number;
+        return SheetPinNumber( std::string_view( words ).substr( prefix.size() ) );
     }
     return {};
 }
@@ -311,6 +322,10 @@ inline SHEET_LOAD SheetLoad( const std::string& request )
     const auto first = SheetTerminal( pins.substr( 0, join ), false, false );
     const auto second = SheetTerminal( pins.substr( join + 5 ), false, false );
     if( first.empty() || second.empty() ) return {};
+    // The load calculator remains limited to numeric terminals.
+    if( first.find_first_not_of( "0123456789", first.find( '.' ) + 1 ) != first.npos
+        || second.find_first_not_of( "0123456789", second.find( '.' ) + 1 ) != second.npos )
+        return {};
     return { first + " vs " + second, amount };
 }
 

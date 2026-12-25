@@ -39,10 +39,12 @@ def object_id(item):
     return fields._uuid(fields._single(item, 'uuid'))
 
 
-def members(tree, *, inspect_junctions=False, electrical_read=False):
+def members(tree, *, inspect_junctions=False, electrical_read=False, pin_inspection=False):
     item_types = ITEMS | {'junction'} if inspect_junctions else ITEMS
     if electrical_read:
         item_types = item_types | {'rectangle'}
+        if pin_inspection:
+            item_types = item_types | {'no_connect'}
     fields._only(tree, METADATA | item_types)
     result = {}
     ids = {object_id(tree)}

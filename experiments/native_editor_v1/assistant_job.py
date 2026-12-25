@@ -500,10 +500,15 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     context = context_for(request['identity'],captured,config,document,
                           '' if phase == 'inspect' else request['message'],tree=tree)
     sheet_check = request['identity']['operation'] == 'schematic.electrical.inspect'
-    sheet_read = re.fullmatch(r'Check sheet(?: ([A-Z]{1,6}[0-9]{1,6})[.]([0-9]{1,6}|pins))?', request['message'])
+    # Keep with SheetPinNumber. Lettered contacts are read-only, never load inputs.
+    pin = r'(?:[0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
+    ref = r'([A-Z]{1,6}[0-9]{1,6})'
+    sheet_read = re.fullmatch(rf'Check sheet(?: {ref}[.]({pin}|pins))?', request['message'])
     sheet_pair = re.fullmatch(
-        r'Check sheet ([A-Z]{1,6}[0-9]{1,6})[.]([0-9]{1,6}) vs ([A-Z]{1,6}[0-9]{1,6})[.]([0-9]{1,6})'
+        rf'Check sheet {ref}[.]({pin}) vs {ref}[.]({pin})'
         r'(?: load ((?=[0-9.]*[1-9])[0-9]{1,9}(?:[.][0-9]{1,9})?k?Ω))?', request['message'])
+    if sheet_pair and sheet_pair[5] and not (sheet_pair[2].isdigit() and sheet_pair[4].isdigit()):
+        sheet_pair = None
     if sheet_check and (phase != 'inspect' or not (sheet_read or sheet_pair)
                         or request['previous'] is not None or len(request) != 6
                         or config['editor'] != 'eeschema' or stock_cli is None):

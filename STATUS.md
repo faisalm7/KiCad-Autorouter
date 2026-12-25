@@ -1,5 +1,7 @@
 # Current state
 
+**Lettered connector pins.** [Three native worker questions](evidence/native-lettered-pins-001.json) found J1.A5 on R1.1, J1.B7 explicitly marked open, and J1.A4 separated from U1.3 only in the changed sheet. The two-pad comparison keeps full parity held for mounting holes and repeated contacts. Both editor modules compiled. Installed interaction pending.
+
 **Find a disabled supply.** [Regulator review](evidence/native-regulator-stage-001.json) distinguished U1.3 tied to VIN from an unsaved change tying EN to ground. Both produced zero active ERC findings and four disabled checks. The worker identified the changed pin against the saved board without clearing the overall comparison hold. Native window check pending.
 
 **Short track ends.** The [plotted front copper](evidence/native-track-end-001.json) resolves the two missing USB-C measurements below. The round ends project 26.17 and 47.098 µm inside the straight pad edges. The measured chains stop at the actual centres of those ends. These readings never authorize a connection, length match or edit. Worker verified, installed pane pending.

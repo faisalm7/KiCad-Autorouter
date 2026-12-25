@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Ask about connector contacts · compiled and worker checked
+
+Try “What connects to J1.A5?”, “And pin B7?” or “Do J1.A4 and U1 pin 3 share a net?” Numeric pins and short uppercase letter prefixes with digits are supported. A no-connect marker needs one verified, unrotated physical pin and an exported singleton. The [two-pin comparison](../evidence/native-lettered-pins-001.json) distinguishes an unsaved wiring change from the saved board. It leaves the full comparison on hold for unnumbered mounting holes or repeated no-connect lands. Pin questions do not grant editing authority.
+
 ## Follow a regulator · worker checked
 
 Choose **Check sheet** or **Check selected net assignments** on a regulator pad in a saved snapshot. Inspect supply, return and output pins, connector exposure and marked bypass parts for simple linear regulators with explicit pin roles. On the [AP2112K-3.3 exercise](../evidence/native-regulator-stage-001.json), the assistant identifies a grounded enable as a shutdown command. Check whether that was intended. The [manufacturer application circuit](https://www.diodes.com/assets/Datasheets/AP2112.pdf#page=2) guides the capacitor comparison. Actual voltage, dropout, stability, current and temperature require separate evidence.

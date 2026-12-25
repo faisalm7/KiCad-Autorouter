@@ -72,6 +72,56 @@ def export_erc():
 
 
 class WorkerTests(unittest.TestCase):
+    def test_no_connect_requires_a_single_identified_exported_pin(self):
+        marker = sexpr.parse('(no_connect (at 2 3) (uuid "67a84167-c9e9-4cea-9fd8-3215b99cf310"))')
+        items = {'1':marker}
+        pin = ('P2','B12')
+        node = dict(net='unused', type='passive+no_connect')
+        parts = {'P2':dict(pads={'B12':node})}
+        def check(points):
+            with patch('experiments.native_editor_v1.wire_review._pins', return_value=points):
+                return worker._marked_pins(items, {}, parts)
+        point = ((20000,30000),pin)
+        self.assertEqual(check([point]), {pin})
+        for positions in ([], [((20000,29999),pin)], [(point[0],None)], [point,point]):
+            with self.assertRaises(ValueError):
+                check(positions)
+        parts['P2']['pads']['B13'] = dict(net='unused',type='input')
+        with self.assertRaises(ValueError):
+            check([point])
+        del parts['P2']['pads']['B13']
+        node['type'] = 'passive'
+        with self.assertRaises(ValueError):
+            check([point])
+        node.update(type='passive+no_connect', marked_open=True)
+        self.assertIn('marked no-connect', worker._pin_answer(pin,parts,False)[0])
+        self.assertIn('marked no-connect', worker._pin_answer(('P2','pins'),parts,False)[0])
+        parts['P2']['pads']['b12'] = dict(net='another')
+        self.assertIn('No unique', worker._pin_answer(pin,parts,False)[0])
+        answer = worker._compare_pins((pin, ('P2','1')), parts, False, {}, {}, False)
+        self.assertIn('Cannot verify', answer[0])
+
+    def test_two_saved_pads_never_imply_full_parity(self):
+        uid = lambda n: f'00000000-0000-4000-8000-{n:012}'
+        pads = {n:dict(net='new', type='input', function=n) for n in ('A1','A2')}
+        parts = {'J5':dict(pads=pads, library='Demo:A', value='Port', path='/'+uid(10),sheet='A.kicad_sch')}
+        row = (f'(footprint "Demo:A" (uuid "{uid(5)}") (path "/{uid(10)}") (sheetname "/")'
+               ' (sheetfile "A.kicad_sch") (property "Reference" "J5") (property "Value" "Port")'
+               f' (pad "" np_thru_hole circle (uuid "{uid(3)}"))')
+        for n in (1,2):
+            row += (f'(pad "A{n}" smd rect (pinfunction "A{n}") (pintype "input")'
+                    f' (net "old") (uuid "{uid(n)}"))')
+        raw = '(kicad_pcb (version 20260206)'+row+'))'
+        pair = (('J5','A1'), ('J5','A2'))
+        read = lambda text: worker._connector_pin_scope(text.encode(), parts, pair)
+        self.assertEqual(read(raw), {'J5.A1':'old','J5.A2':'old'})
+        self.assertIn('unavailable',worker._saved_pad_review(raw.encode(),parts)[0])
+        for before,after in [('Port','Other'), ('np_thru_hole','smd'), ('(pinfunction "A2")','(pinfunction "A3")'),
+                             ('(pintype "input")','(pintype "output")'), (uid(2),uid(1)), (uid(10),uid(11)),
+                             ('(sheetname','(attr dnp)(sheetname'), ('"A2"','"A1"'), ('20260206','20241229')]:
+            with self.subTest(change=before):
+                self.assertFalse(read(raw.replace(before,after)))
+
     def test_pin_query_is_membership_only_and_refuses_ambiguous_labels(self):
         parts = {'R9': {'pads': {'2': {'net': 'A'}, '1': {'net': 'B'}}},
                  'IC72': {'pads': {'04': {'net': 'A'}}}}

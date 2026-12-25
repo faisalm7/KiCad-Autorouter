@@ -1,0 +1,38 @@
+{
+  "basis": "Same MIT breakout from native-usb-input-001. Third question on the unsaved grounded-enable exercise in native-regulator-stage-001.",
+  "compile": {
+    "eeschema": "ec576cbf198cec91faa8a52b14efc2ec0853c8ad00e1b2405155eb9576c2e2ae",
+    "pcbnew": "213bf14c1b3fe6c504ea8a46234b5da5c7ac09cf4b62a0c92174f9c1b44aa46a"
+  },
+  "ignored": [
+    "single_global_label",
+    "four_way_junction",
+    "simulation_model_issue",
+    "footprint_filter"
+  ],
+  "independent": "Checked netlist membership and +no_connect annotations. Offline replay verified package, VOUT, original pair, detached flag hold and unchanged broader reader refusal. No full saved parity or combined ownership pass.",
+  "limits": "Controlled requests through installed bundled Python, fresh KiCad 10.0.8 stock ERC and netlist. Native C++ command and pane controls compiled and run. No installed GUI, user timing, inference, PCB continuity or editing claim.",
+  "questions": [
+    {
+      "request": "Check sheet J1.A5",
+      "seconds": 2.523655958000745,
+      "sha256": "165d064273e7dc17fc7b06a32ccbb6d68df70ee2045b1f46b9931335d10fa0e2",
+      "snapshot_sha256": "e657a22dee92706034fafb236ce1f7a6a41b6d22c46abaa3c94763505253d361",
+      "summary": "J1.A5 \u00b7 Net-(J1-CC1) on the open sheet \u00b7 also R1.1\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nJ1 \u00b7 Two separate 5.1 k\u03a9 markings to the connector return, consistent with a passive USB-C sink. See Details for the open sheet.\nFull PCB comparison unavailable. See Details for the separate pin checks."
+    },
+    {
+      "request": "Check sheet J1.B7",
+      "seconds": 1.851074250000238,
+      "sha256": "8cd3e17744df4be7a041ba5e84bae242b8749b37db1e21d003206a3b2714dcce",
+      "snapshot_sha256": "e657a22dee92706034fafb236ce1f7a6a41b6d22c46abaa3c94763505253d361",
+      "summary": "J1.B7 \u00b7 marked no-connect on the open sheet. No other physical pin shares this net.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nSaved PCB comparison unavailable."
+    },
+    {
+      "request": "Check sheet J1.A4 vs U1.3",
+      "seconds": 1.8107845839986112,
+      "sha256": "cd5277ab3720d6f7c113a6fb867f527d2993d39d35512fa3e730337aa36c651a",
+      "snapshot_sha256": "f6f5fdf68cd5d9660da07b35aabf77235ef07e99ef50a0189464beb0e80611fe",
+      "summary": "J1.A4 and U1.3 on the open sheet\ndifferent nets \u00b7 +5V and GND\nSaved PCB pads \u00b7 same net \u00b7 +5V\nThe grouping changed. Verify the intended wiring before updating the board.\nOpen sheet \u00b7 drawn between +5V and GND \u00b7 C1.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nSaved comparison covers only these two pads. Unnumbered mounting holes or repeated no-connect pads prevent a full match."
+    }
+  ]
+}

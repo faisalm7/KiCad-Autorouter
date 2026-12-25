@@ -72,6 +72,15 @@ int main()
     assert( SheetQuestionReference( "Check sheet X1.04 and edit" ).empty() );
     assert( IsSheetCheck( "And pin 11?" ) );
     assert( SheetPinFollowup( "What about pin 04?" ) == "04" );
+    assert( SheetPinQuery( "What connects to J1.A5?" ) == "J1.A5" );
+    assert( SheetPinFollowup( "And pin b05?" ) == "B05" );
+    assert( SheetQuestionReference( "Check sheet J1.A5" ) == "J1" );
+    assert( SheetPinQuery( "Which net is U2 pin aa12 on?" ) == "U2.AA12" );
+    assert( SheetPinQuery( "Do J1.A4 and u1 pin 1 share a net?" ) == "J1.A4 vs U1.1" );
+    for( auto bad : { "Trace J1.A", "Trace J1.A00000", "Trace J1.ABC2", "Trace J1.A5 or B5",
+                      "Which net is J1.A5 on if fitted?", "And pin A5 then apply", "Trace J1.NC",
+                      "What if I put a 10 kohm load between j3 pin A1 and j3 pin 2?" } )
+        assert( !IsSheetCheck( bad ) );
     assert( SheetPinFollowup( "How about pin 5" ) == "5" );
     assert( SheetPinFollowup( "What connects to pin 4?" ) == "4" );
     for( auto bad : { "And pin 1 or 2", "What about pin 8 if powered", "What about pin 4 on U7?",
