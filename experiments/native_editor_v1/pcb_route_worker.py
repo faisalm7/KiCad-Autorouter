@@ -810,26 +810,35 @@ def _pad_obstacle(fp, pad, half, clearance, hole):
         return None
 
 
-def _corridor_bounds(tree, layer, rules, half, *, retained_vias=(), via_bridge=False):
+def _corridor_edges(tree, layer, rules, *, retained_vias=(), via_bridge=False, grouped=False):
     if 'min_copper_edge_clearance' not in rules or 'min_hole_clearance' not in rules:
         return None
     outline = []
     for node in _walk(tree):
         layers = sexpr.children(node, 'layer')
-        if via_bridge and node[0] not in ('pad', 'via', 'segment', 'footprint', 'stackup'):
-            # Back-layer graphics, including knockout text and multi-layer shapes, can conduct.
+        if via_bridge or grouped:
+            # Graphics including knockout text and multi-layer shapes can conduct.
             used = {sexpr.unquote(v) for field in [*layers, *sexpr.children(node, 'layers')]
                     for v in field[1:] if isinstance(v, str)}
-            if used.intersection({layer, '*.Cu', 'F&B.Cu'}) or ('Edge.Cuts' in used and ['layer', '"Edge.Cuts"'] not in layers):
+            if ((node[0] not in ('pad', 'via', 'segment', 'footprint', 'stackup')
+                 and used.intersection({layer, '*.Cu', 'F&B.Cu'}))
+                    or ('Edge.Cuts' in used and ['layer', '"Edge.Cuts"'] not in layers)):
                 return None
         if ['layer', '"Edge.Cuts"'] in layers:
-            if node[0] != 'gr_rect':
+            if (node[0] != 'gr_rect' and not (grouped and node[0] == 'gr_line')
+                    or len(layers) != 1 or len(outline) >= (32 if grouped else 1)
+                    or not any(node is item for item in tree)):
                 return None
             outline.append(node)
         if (node[0] == 'arc' or node[0] == 'via' and node not in retained_vias
                 or ['layer', '"' + layer + '"'] in layers and node[0] not in ('footprint', 'segment')):
             return None
-    if len(outline) != 1 or outline[0] not in tree:
+    return outline
+
+
+def _corridor_bounds(tree, layer, rules, half, *, retained_vias=(), via_bridge=False):
+    outline = _corridor_edges(tree, layer, rules, retained_vias=retained_vias, via_bridge=via_bridge)
+    if not outline or len(outline) != 1:
         return None
     edge = netclass._millimetres_to_nm(rules['min_copper_edge_clearance'], allow_zero=True)
     return _box(_xy(sexpr.one(outline[0], 'start')), _xy(sexpr.one(outline[0], 'end')), -(edge + half))

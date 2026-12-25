@@ -55,6 +55,56 @@ class CombinedRouteTest(unittest.TestCase):
     def geometry(self, ctx=None):
         return batch._geometry(self.board, self.project, self.ctx if ctx is None else ctx)
 
+    def _notch(self):
+        self.board.remove(sexpr.one(self.board, 'gr_rect'))
+        points = [(0, 0), (6, 0), (6, 3), (7, 3), (7, 0), (12, 0), (12, 10), (0, 10)]
+        for a, b in zip(points, points[1:] + points[:1]):
+            self.board.append(['gr_line', ['start', *map(str, a)], ['end', *map(str, b)], ['layer', '"Edge.Cuts"']])
+        self.board.insert(2, ['gr_rect', ['start', '6', '5'], ['end', '7', '7'], ['layer', '"Edge.Cuts"']])
+
+    def test_notched_outline_and_cutout_with_retained_copper(self):
+        self._notch()
+        sexpr.one(self.board, 'segment').append(['locked', 'yes'])
+        before = (sexpr.dump(self.board)+'\n').encode()
+        geo = self.geometry()
+        segments, joins, *_ = batch._solve(geo, self.ctx, lambda: True)
+        self.assertEqual(len(joins), 2)
+        walls = [o for o in geo[3] if o.net in ('Keep', '')]
+        self.assertEqual(len(walls), 15)  # 12 boundary edges, a retained track and its two pads
+        self.assertFalse(any(batch.route._touches_box(s['start'], s['end'], o.box) for o in walls for s in segments))
+        candidate = batch.route.pcb._tree(batch._candidate(before, geo[0], segments))
+        self.assertEqual(candidate[:-len(segments)], self.board)
+        outline = batch._routing_outline(self.board, self.project['board']['design_settings']['rules'])
+        outline.verify(segments)
+        for y in (2_000_000, 6_000_000, 4_700_001):
+            with self.assertRaisesRegex(batch.REFUSE, 'cutout'):
+                outline.verify([dict(start=(5_500_000, y), end=(8_000_000, y), width=200_000)])
+
+    def test_diagonal_corner_clearance_keeps_exact_nm_threshold(self):
+        # The diagonal x+y=50 is 7.071... nm away from the end of this edge.
+        args = ((0, 50), (50, 0), (20, 20), (20, 0))
+        self.assertTrue(batch._too_close(*args, 8))
+        self.assertFalse(batch._too_close(*args, 7))
+        self.assertFalse(batch._too_close((0, 7), (20, 7), (10, 0), (20, 0), 7))
+
+    def test_outline_refuses_open_touching_external_nested_and_malformed_features(self):
+        self._notch()
+        original = deepcopy(self.board)
+        for a, b in [((13, 2), (14, 4)), ((6.1, 5.1), (6.9, 6.9)), ((7, 6), (8, 7)),
+                     ((6.2, 4), (6.9, 6)), ((1, 1), (3, 3)), ((6, 1), (7, 2))]:
+            self.board = deepcopy(original)
+            self.board.append(['gr_rect', ['start', *map(str, a)], ['end', *map(str, b)], ['layer', '"Edge.Cuts"']])
+            with self.subTest(a=a, b=b), self.assertRaises(ValueError):
+                self.geometry()
+        for edit in (lambda: self.board.pop(), lambda: self.board[-1].append(['radius', '1']),
+                     lambda: self.board[-1].append(['layer', '"F.Cu"']),
+                     lambda: self.board[-1].__setitem__(0, 'gr_arc'),
+                     lambda: self.board.append(['gr_line', ['layers', '"Edge.Cuts"']])):
+            self.board = deepcopy(original)
+            edit()
+            with self.assertRaises(ValueError):
+                self.geometry()
+
     def test_alternate_prefers_the_other_side_of_a_wall_without_crossing_it(self):
         wall = (5_000_000, 3_000_000, 8_000_000, 7_000_000)
         budget = batch.SearchBudget(lambda: True)

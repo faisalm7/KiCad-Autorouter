@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Routing around an opening · worker verified
+
+Native group Auto-route can now follow a horizontal and vertical outline with notches and separate cutouts. It checks the full width of every new track against all boundaries. The [first example](../evidence/native-notched-route-001.json) has no zones or original copper. The new-board placement tool still creates rectangles. Curved edges, nested islands, more than 32 outline segments and automatic placement around cutouts remain outside this operation.
+
 ## Parallel parts · read-only worker evidence
 
 Ask about a specific pin on a checked flat sheet. The reader groups verified resistor symbols by both endpoints. On PCB, Net details reports conditional estimates from the selected net’s footprint assignments. A resistor on another sheet may share both nets. [Examples](../evidence/native-parallel-branches-001.json) exclude external loads and unconfirmed population. No implicit speed or current assumptions.

@@ -9,7 +9,7 @@ The checked indicator repair and full preview framing passed. The first sensor s
 ## Active engineering priorities
 
 1. **Native desktop.** Finish the open IMU check, including cancel, changed unsaved state, findings, Undo and normal close. Preserve its original session while locked. Deploy the 086 modules with the latest audited workers only afterward. Verify [larger local Net details](evidence/native-net-reader-001.json) and [parallel paths](evidence/native-parallel-branches-001.json) on the two buses and the practice sheet. Require current selection, stale refusal, no model and no editing on the restricted path.
-2. **Broader board outlines.** Check whether native group routing can respect a real concave edge and a cutout. Reuse exact outline geometry, preserve copper, verify every added segment, and compare against KiCad on a disposable task. Keep unsupported outlines visible.
+2. **Readable first boards.** The [notched task](evidence/native-notched-route-001.json) passed the worker routing check. Prevent the two silkscreen clashes on newly assigned parts without changing poses, links, nets or copper. Check the final reports and the actual plotted outlines. Keep the original warned layout and route.
 3. **Integrated delivery.** Complete the combined verification below. Prioritize one normal schematic → PCB → checked files journey and recovery. Keep extending the [whole product](docs/product-capabilities.md) after each milestone. While a branch is held, advance another authorized capability. No paid calls or unapproved changes.
 
 ## Combined editor verification details

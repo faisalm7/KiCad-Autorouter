@@ -1,0 +1,202 @@
+{
+  "added_front_segments": 43,
+  "constraints": {
+    "clearance_nm": 300000,
+    "distances": [
+      {
+        "a": [
+          "R2",
+          "2"
+        ],
+        "b": [
+          "R3",
+          "2"
+        ],
+        "max_nm": 6500000
+      }
+    ],
+    "fixed": {
+      "J1": {
+        "at_nm": [
+          24000000,
+          29000000
+        ],
+        "pad": "1",
+        "rotation_deg": 0
+      },
+      "J2": {
+        "at_nm": [
+          50000000,
+          29000000
+        ],
+        "pad": "1",
+        "rotation_deg": 0
+      }
+    },
+    "movable": {
+      "R1": [
+        0,
+        90
+      ],
+      "R2": [
+        0,
+        90
+      ],
+      "R3": [
+        0,
+        90
+      ]
+    },
+    "outline_nm": [
+      20000000,
+      20000000,
+      54000000,
+      40000000
+    ],
+    "region_nm": [
+      35000000,
+      24000000,
+      41500000,
+      35000000
+    ]
+  },
+  "cost_usd": 0,
+  "frozen_refusal": {
+    "refusal": "Auto-route needs a rectangular closed board outline and supported front-layer obstacles.",
+    "sha": "b8a8d456f00a077c30870ef8ccdbd25b44f5677cd76d2454fdd31ddc7f04f8b4"
+  },
+  "inputs": {
+    "ParallelPractice.kicad_pcb": "b8a8d456f00a077c30870ef8ccdbd25b44f5677cd76d2454fdd31ddc7f04f8b4",
+    "ParallelPractice.kicad_pro": "5242138dc609b7081e9852ba3997c30462a82212cb75a284869e215a1af63384",
+    "ParallelPractice.kicad_sch": "f9b19af2af080ac1c52a652059f1e4067773ed925e74ca6e512677c3b8b7f813"
+  },
+  "limits": [
+    "Stock 10.0.8 DRC and schematic parity, manual graph calculation from the saved endpoints and all ten pad centres, segment clearance to twelve independent mechanical boundaries. No changes beyond the 43 tracks.",
+    "Two placement warnings retained. R2 reference over R1 pad 2, R3 reference over R2 pad 2. Four ignored ERC checks and two ignored DRC checks. No electrical or production clearance.",
+    "Locked copper control and malformed or crossed edges tested offline. After the native run, tightened edge identification and rechecked admission and actual segments without another search. No installation, transaction or Undo claim."
+  ],
+  "measured_pad_gap_mm": 2.09,
+  "minimum_rule_mm": 0.3,
+  "new_vias": 0,
+  "original_gaps": 7,
+  "outline_mm": {
+    "slot": [
+      43,
+      26,
+      45,
+      35
+    ],
+    "vertices": [
+      [
+        20,
+        20
+      ],
+      [
+        30,
+        20
+      ],
+      [
+        30,
+        32
+      ],
+      [
+        33,
+        32
+      ],
+      [
+        33,
+        20
+      ],
+      [
+        54,
+        20
+      ],
+      [
+        54,
+        40
+      ],
+      [
+        20,
+        40
+      ]
+    ]
+  },
+  "prior_copper": 0,
+  "scope_sha256": "9e810a82de90c16f52509afdc06daa7d5819e34050e02e3de5f5ddce2bbf9f0d",
+  "task": "Owned parallel resistor exercise. First legal placement on a blank rectangle, then the declared notched outline and separate internal slot before the one search. No deployment or editor actions.",
+  "verification": {
+    "board": "2499c8dae34c6fcd3b33ebd7dddfc49b77f815621a3eff2d5e5237b165b442f8",
+    "ignored": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "length_mm": {
+      "/FILTERED": 28.98866,
+      "/INPUT": 17.84066,
+      "/RETURN": 43.74345
+    },
+    "minimum_edge_clearance_mm": 0.4,
+    "pins": {
+      "/FILTERED": {
+        "J2.1": [
+          50000000,
+          29000000
+        ],
+        "R1.2": [
+          37330000,
+          29500000
+        ],
+        "R2.1": [
+          37175000,
+          32000000
+        ],
+        "R3.1": [
+          40745000,
+          32825000
+        ]
+      },
+      "/INPUT": {
+        "J1.1": [
+          24000000,
+          29000000
+        ],
+        "R1.1": [
+          35680000,
+          29500000
+        ]
+      },
+      "/RETURN": {
+        "J1.2": [
+          24000000,
+          31540000
+        ],
+        "J2.2": [
+          50000000,
+          31540000
+        ],
+        "R2.2": [
+          38825000,
+          32000000
+        ],
+        "R3.2": [
+          40745000,
+          31175000
+        ]
+      }
+    },
+    "placement": 7.274789957999019,
+    "remaining": 0,
+    "seconds": 6.592445000002044,
+    "version": "10.0.8",
+    "warnings": [
+      "silk_over_copper",
+      "silk_over_copper"
+    ]
+  }
+}

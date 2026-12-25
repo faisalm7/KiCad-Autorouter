@@ -1,5 +1,7 @@
 # Current state
 
+**Notched boards.** The [owned five-part task](evidence/native-notched-route-001.json) went from a rectangle-only refusal to seven of seven gaps closed. Independent readback found 0.40 mm minimum track clearance against 0.30 mm required. Two silkscreen conflicts introduced at placement remain. This is a checked worker candidate.
+
 **Parallel resistors.** [Two bus networks and a new generated circuit](evidence/native-parallel-branches-001.json) distinguish matching a single net from sharing both. The sheet reader now recognizes the exact new-project writer before the first native save. The earlier unanswered pin and disabled checks remain recorded.
 
 **Native large-board reader.** [Both modules compiled](evidence/native-net-reader-001.json). The bundled Python took 0.32 and 0.28 seconds for two controlled selections, excluding opening and display. The original editor session remains open. Installation and interactive verification await desktop access.

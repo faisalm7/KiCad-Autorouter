@@ -15,7 +15,7 @@ from pathlib import Path
 import re
 import time
 
-from autorouter import native_action, netclass, sexpr as sx
+from autorouter import native_action, netclass, sexpr as sx, thermal_geometry as geo
 from experiments.native_editor_v1 import fabrication_readback, pcb_route_worker as route
 from experiments.native_editor_v1 import pcb_label_validation as validation
 
@@ -181,7 +181,86 @@ def _check_saved_routes(raw):
             _straight_track(item, layers)
 
 
-def _geometry(board, project, ctx):
+@dataclass(frozen=True)
+class _Outline:
+    outer: tuple
+    holes: tuple
+    edges: tuple
+    clearance: int
+
+    def contains(self, point):
+        return geo.inside(point, self.outer) and not any(geo.inside(point, h) for h in self.holes)
+
+    def verify(self, tracks):
+        # Check actual path endpoints and distances, independent of grid visibility.
+        for segment in tracks:
+            a, b = tuple(segment['start']), tuple(segment['end'])
+            margin = self.clearance + (segment['width'] + 1) // 2
+            # Corner chamfers can be diagonal. Compare rational squared
+            # distances without rounding, accepting the exact rule boundary.
+            if (not self.contains(a) or not self.contains(b)
+                    or any(_too_close(a, b, c, d, margin) for c, d in self.edges)):
+                raise REFUSE('A proposed track crosses or approaches a board edge or cutout. No copper was applied.')
+
+
+def _too_close(a, b, c, d, margin):
+    if geo.bbox_gap_sq(a, b, c, d) >= margin**2:
+        return False
+    if geo.intersects(a, b, c, d):
+        return True
+    for p, u, v in ((a, c, d), (b, c, d), (c, a, b), (d, a, b)):
+        num, den = geo.point_segment_sq(p, u, v)
+        if num < margin**2 * den:
+            return True
+    return False
+
+
+def _routing_outline(board, rules):
+    """One orthogonal perimeter and disjoint, strictly internal cutouts."""
+    from . import footprint_placement as place
+    rows = route._corridor_edges(board, 'F.Cu', rules, retained_vias=sx.children(board, 'via'), grouped=True)
+    if not rows or len(rows) > 32:
+        raise REFUSE('Auto-route needs one closed Edge.Cuts perimeter with up to 32 straight edges including cutouts. '
+                     'Check for arcs, footprint edges or unsupported front copper.')
+    lines = []
+    for row in rows:
+        place._fields(row, 1, {'start', 'end', 'stroke', 'width', 'locked', 'layer', 'uuid', 'fill'}, 'Edge.Cuts')
+        if sx.one(row, 'fill') not in (None, ['fill', 'no'], ['fill', 'none']):
+            raise REFUSE('Filled Edge.Cuts shapes are unsupported. Review the perimeter in KiCad.')
+        a, b = place._point(row, 'start'), place._point(row, 'end')
+        if row[0] == 'gr_rect':
+            lines.extend(geo.edges(place._corners(route._box(a, b, 0))))
+        elif a[0] == b[0] or a[1] == b[1]:
+            lines.append((a, b))
+        else:
+            raise REFUSE('Auto-route currently follows horizontal and vertical board edges only.')
+    if len(lines) > 32:
+        raise REFUSE('Auto-route checks at most 32 perimeter and cutout edges together.')
+    pending, rings = lines.copy(), []
+    while pending:
+        component = [pending.pop()]
+        points = set(component[0])
+        while (link := next((pair for pair in pending if points.intersection(pair)), None)):
+            pending.remove(link)
+            points.update(link)
+            component.append(link)
+        try:
+            rings.append(tuple(place._simple_contour(component)))
+        except ValueError as exc:
+            raise REFUSE('Check Edge.Cuts for open, repeated or crossing edges. Each loop must close separately.') from exc
+    for left, right in combinations(rings, 2):
+        if any(geo.intersects(a, b, c, d) for a, b in geo.edges(left) for c, d in geo.edges(right)):
+            raise REFUSE('Board edges and cutouts must not touch or cross.')
+    depth = [sum(geo.inside(r[0], other) for other in rings if r is not other) for r in rings]
+    if depth.count(0) != 1 or max(depth) > 1:
+        raise REFUSE('Use one board perimeter with separate internal cutouts. Islands inside cutouts are unsupported.')
+    outer = rings.pop(depth.index(0))
+    gap = netclass._millimetres_to_nm(rules['min_copper_edge_clearance'], allow_zero=True)
+    return _Outline(outer, tuple(rings), tuple(lines), gap)
+
+
+def _geometry(board, project, ctx, *, outline=None):
+    from . import footprint_placement as place
     objects, ids = route._contacts(board, {'layer': 'F.Cu', 'net': None})
     if len(objects) > MAX_OBJECTS or any(o.kind not in ('track', 'via', 'pad') for o in objects.values()):
         raise REFUSE('Auto-route supports retained straight tracks, ordinary through vias and centered pads within its routing limit.')
@@ -193,11 +272,16 @@ def _geometry(board, project, ctx):
     rules = project['board']['design_settings']['rules']
     tracks, vias = sx.children(board, 'segment'), sx.children(board, 'via')
     layers = _retained_copper_stack(board, tracks, vias)
-    bounds = route._corridor_bounds(board, 'F.Cu', rules, half, retained_vias=vias)
-    if not bounds or bounds[0] >= bounds[2] or bounds[1] >= bounds[3]:
-        raise REFUSE('Auto-route needs a rectangular closed board outline and supported front-layer obstacles.')
+    outline = outline or _routing_outline(board, rules)
+    margin = half + outline.clearance
+    bounds = place._bounds(outline.outer, -margin)
+    if bounds[0] >= bounds[2] or bounds[1] >= bounds[3]:
+        raise REFUSE('The track width and edge clearance leave no routing room.')
     hole = netclass._millimetres_to_nm(rules['min_hole_clearance'], allow_zero=True)
     obstacles = []
+    if len(outline.outer) != 4 or outline.holes:
+        obstacles.extend(Obstacle(route._box(a, b, margin), f'edge:{i}', '')
+                         for i, (a, b) in enumerate(outline.edges))
     for fp in sx.children(board, 'footprint'):
         for pad in sx.children(fp, 'pad'):
             uid = route.pcb._value(pad, 'uuid')
@@ -232,7 +316,7 @@ def _geometry(board, project, ctx):
     chosen = {net for net in (ctx['nets'] or groups) if len(groups[net]) > 1}
     if ctx['inherit_connected_width'] and any(o.net in chosen and o.kind == 'track' and o.width != width for o in objects.values()):
         raise REFUSE('This selection has retained widths different from the Default width. Review the connected-width setting in KiCad.')
-    if any(not bounds[0] <= o.points[0][0] <= bounds[2] or not bounds[1] <= o.points[0][1] <= bounds[3]
+    if any(not outline.contains(o.points[0]) or not bounds[0] <= o.points[0][0] <= bounds[2] or not bounds[1] <= o.points[0][1] <= bounds[3]
            for o in objects.values() if o.kind == 'pad' and o.net in chosen):
         raise REFUSE('A selected pad center lies outside the usable board outline.')
     return objects, ids, groups, obstacles, bounds, width, gap
@@ -571,7 +655,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     before = (sx.dump(board)+'\n').encode()
     project = validation._json(project_files[Path(board_name).with_suffix('.kicad_pro').name])
     route._rules(project, ctx)
-    geometry = _geometry(board, project, ctx)
+    outline = _routing_outline(board, project['board']['design_settings']['rules'])
+    geometry = _geometry(board, project, ctx, outline=outline)
     objects, ids, original, *_ = geometry
     if any(uid not in ids for uid in ctx['selection']):
         raise REFUSE('A selected item is missing from the captured board. Select it again.')
@@ -604,6 +689,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             if time.monotonic() - started > 12:
                 return False
             tracks, _, groups, including_new = result
+            outline.verify(tracks)
             trial = job / 'alternate-path'
             trial.mkdir(mode=0o700)
             native = validation.observe_pcb_reports(
@@ -627,6 +713,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             return not rejected
 
         segments, joins, groups, including_new, stats = _solve(geometry, ctx, fresh, check_alternative=check_alternative)
+        outline.verify(segments)
         candidate = _candidate(before, objects, segments)
         proposal.update(segments=segments, joins=joins, groups=groups, objects=including_new, candidate=candidate, stats=stats)
         return candidate
