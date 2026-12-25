@@ -641,6 +641,10 @@ def detached_environment(root, support):
                    KICAD10_SYMBOL_DIR=str(support / 'symbols'), KICAD10_FOOTPRINT_DIR=str(support / 'footprints'))
 
 
+class PCBCheckDeadline(ValueError):
+    """Isolated wall deadline. No validation result and no worker left running."""
+
+
 def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate, *, cli: Path, current,
                         installed_stock_cli=None, missing_source_footprints=(), source_only=False,
                         footprint_files=None, original_project=None, wall_seconds=90):
@@ -663,7 +667,7 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
             raise ValueError('The PCB check was cancelled.')
         left = deadline - runner.elapsed_time()
         if left <= 0:
-            raise ValueError('The PCB check exceeded its wall-time budget.')
+            raise PCBCheckDeadline('The PCB check exceeded its wall-time budget.')
         return left
 
     remaining()
@@ -765,7 +769,11 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
         process_raw = (_canonical(receipt) + '\n').encode()
         process = root / 'drc-process.json'
         _new(process, process_raw)
-        remaining()
+        if (receipt['status'] == 'timeout' and receipt['cleanup_complete'] is True
+                and receipt['log_truncated'] is False and receipt['argv'] == argv
+                and receipt['cwd'] == str(root) and receipt['log'] == str(log)):
+            remaining()  # Cancellation and changed inputs take precedence.
+            raise PCBCheckDeadline(f'The {phase} DRC reached its time limit.')
         if (receipt['status'] not in ('success', 'nonzero_exit') or receipt['exit_code'] not in (0, 5)
                 or receipt['cleanup_complete'] is not True or receipt['log_truncated'] is not False):
             raise ValueError(f'The {phase} DRC did not complete within the validation limits ({receipt["status"]}).')
@@ -791,6 +799,7 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
             bindings[path] = (_digest(data), limit)
         role[phase] = dict(board_sha256=_digest(raw), report_sha256=_digest(report_raw), log_sha256=_digest(log_raw),
                            process_sha256=_digest(process_raw), process=receipt, normalized=result)
+        remaining()
         if role is not native:
             role[phase]['stored_text_count'] = len(source_caches)
 

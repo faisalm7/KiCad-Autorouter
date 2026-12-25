@@ -1,0 +1,214 @@
+{
+  "checking": {
+    "board": "c778a7993767a27de68c92a59f6e9cfa1a25e6288d308a95653835644de1314a",
+    "ignored": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "length_mm": {
+      "/FILTERED": 26.30454,
+      "/INPUT": 17.83566,
+      "/RETURN": 69.00857
+    },
+    "minimum_edge_clearance_mm": 0.4,
+    "pins": {
+      "/FILTERED": {
+        "C1.1": [
+          43720000,
+          24755000
+        ],
+        "J2.1": [
+          50000000,
+          29000000
+        ],
+        "R1.2": [
+          35825000,
+          28000000
+        ],
+        "R2.1": [
+          36175000,
+          24755000
+        ]
+      },
+      "/INPUT": {
+        "J1.1": [
+          24000000,
+          29000000
+        ],
+        "R1.1": [
+          34175000,
+          28000000
+        ]
+      },
+      "/RETURN": {
+        "C1.2": [
+          45270000,
+          24755000
+        ],
+        "J1.2": [
+          24000000,
+          31540000
+        ],
+        "J2.2": [
+          50000000,
+          31540000
+        ],
+        "R2.2": [
+          37825000,
+          24755000
+        ]
+      }
+    },
+    "placement": 7.53447912500269,
+    "remaining": 0,
+    "seconds": 10.736889583000448,
+    "version": "10.0.8",
+    "warnings": []
+  },
+  "current": {
+    "finding": "This preview would close every requested gap. The board would go from 7 open connections to 0. The route would add 38 front-layer segments on /FILTERED, /INPUT, /RETURN and preserve 0 existing tracks. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project. A shared branch reduced the proposed track length from 138.583 mm to 113.149 mm. Electrical performance needs separate review.",
+    "gaps": [
+      7,
+      0
+    ],
+    "paths": 32,
+    "seconds": 10.736889583000448,
+    "segments": 38,
+    "sha256": "c778a7993767a27de68c92a59f6e9cfa1a25e6288d308a95653835644de1314a",
+    "visits": 25141
+  },
+  "delivery": {
+    "bom": 5,
+    "copper": 38,
+    "edges": 12,
+    "sha": "705c60d98ebd0b5afee62462268df48f6c50a619ffa679cceb15733ba5cbb7c1",
+    "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 5 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nReview extra assembly fields for 3 BOM parts before ordering."
+  },
+  "delivery_seconds": 6.0983695830000215,
+  "earlier": {
+    "finding": "This preview would close every requested gap. The board would go from 7 open connections to 0. The route would add 43 front-layer segments on /FILTERED, /INPUT, /RETURN and preserve 0 existing tracks. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.",
+    "gaps": [
+      7,
+      0
+    ],
+    "paths": 30,
+    "seconds": 6.69842241600054,
+    "segments": 43,
+    "sha256": "191d26fecbf061760e736232f8b8f1b6060b553c33565444d5448554a0b4dcb3",
+    "visits": 24307
+  },
+  "geometry": {
+    "alternate": [
+      {
+        "/FILTERED": 26.304544,
+        "/INPUT": 17.83566,
+        "/RETURN": 69.008574
+      }
+    ],
+    "baseline": {
+      "/FILTERED": 26.304544,
+      "/INPUT": 17.83566,
+      "/RETURN": 94.442838
+    },
+    "search": {
+      "search_paths": 32,
+      "visited": 25141
+    },
+    "seconds": 0.14107037500070874
+  },
+  "limits": "Times are individual worker stages, no user walkthrough. Serialized path lengths are geometric only. No SI, return-path, performance or manufacturing qualification. Joins record logical group merges, not branch coordinates. No model calls.",
+  "optional_deadline": {
+    "control": "Injected optional deadline before secondary validation, real stock validation of original proposal returned identical board. No measured live timeout.",
+    "result": {
+      "finding": "This preview would close every requested gap. The board would go from 7 open connections to 0. The route would add 43 front-layer segments on /FILTERED, /INPUT, /RETURN and preserve 0 existing tracks. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project. Another path was not verified in time. The displayed route was checked separately.",
+      "gaps": [
+        7,
+        0
+      ],
+      "paths": 32,
+      "seconds": 6.982013832999655,
+      "segments": 43,
+      "sha256": "191d26fecbf061760e736232f8b8f1b6060b553c33565444d5448554a0b4dcb3",
+      "visits": 25141
+    }
+  },
+  "pair_lengths_mm": {
+    "before_after": {
+      "C1.1 to J2.1": [
+        12.023528,
+        12.023528
+      ],
+      "C1.1 to R1.2": [
+        10.788528,
+        10.788528
+      ],
+      "C1.1 to R2.1": [
+        14.281016,
+        14.281016
+      ],
+      "C1.2 to J1.2": [
+        94.442838,
+        47.350046
+      ],
+      "C1.2 to J2.2": [
+        60.77431,
+        13.681518
+      ],
+      "C1.2 to R2.2": [
+        32.915782,
+        32.915782
+      ],
+      "J1.1 to R1.1": [
+        17.83566,
+        17.83566
+      ],
+      "J1.2 to J2.2": [
+        33.668528,
+        33.668528
+      ],
+      "J1.2 to R2.2": [
+        61.527056,
+        57.75132
+      ],
+      "J2.1 to R1.2": [
+        22.812056,
+        22.812056
+      ],
+      "J2.1 to R2.1": [
+        26.304544,
+        26.304544
+      ],
+      "J2.2 to R2.2": [
+        27.858528,
+        24.082792
+      ],
+      "R1.2 to R2.1": [
+        3.492487,
+        3.492487
+      ]
+    },
+    "strictly_shorter": 4
+  },
+  "policy": "At most 12 spare paths inside original limits, one tree on 3\u20138 distinct single pads without existing routes. Fewer segments, at least 10% shorter on that net, no longer terminal paths and separate native checks.",
+  "question": "Can sharing a newly proposed branch reduce the detour without longer measured paths?",
+  "second_geometry_only": {
+    "alternate": [],
+    "baseline": {
+      "/FILTERED": 28.988661,
+      "/INPUT": 17.84066,
+      "/RETURN": 43.743452
+    },
+    "search": {
+      "search_paths": 21,
+      "visited": 12984
+    },
+    "seconds": 0.07070820799708599
+  },
+  "task": "Previously studied five-part board with notch and slot, same placement and rules as native-cutout-placement-001. Controlled worker on captured data, not installed editor interaction."
+}

@@ -7,11 +7,12 @@ rules, findings and schematic parity are checked on the entire result.
 """
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from heapq import heappop, heappush
 from itertools import combinations, islice, permutations, product
 from pathlib import Path
+import os
 import re
 import time
 
@@ -181,6 +182,10 @@ def _check_saved_routes(raw):
             _straight_track(item, layers)
 
 
+class _EdgeConflict(REFUSE):
+    """A particular proposed path conflicts with the inspected perimeter."""
+
+
 @dataclass(frozen=True)
 class _Outline:
     outer: tuple
@@ -200,7 +205,7 @@ class _Outline:
             # distances without rounding, accepting the exact rule boundary.
             if (not self.contains(a) or not self.contains(b)
                     or any(_too_close(a, b, c, d, margin) for c, d in self.edges)):
-                raise REFUSE('A proposed track crosses or approaches a board edge or cutout. No copper was applied.')
+                raise _EdgeConflict('A proposed track crosses or approaches a board edge or cutout. No copper was applied.')
 
 
 def _too_close(a, b, c, d, margin):
@@ -450,6 +455,128 @@ def _grid_path(source, target, obstacles, bounds, net, endpoints, width, budget,
     return None
 
 
+def _tree_measurements(net, tracks, pads):
+    """Accept only a tree of explicit new edges, with no free stubs or hidden terminal joins."""
+    from .component_review import length_pm, _chain
+    graph = defaultdict(list)
+    total = 0
+    for s in tracks:
+        if s['net'] != net:
+            continue
+        a, b = tuple(s['start']), tuple(s['end'])
+        length = length_pm(a,b)
+        if not length:
+            return None
+        graph[net,a].append((b,length))
+        graph[net,b].append((a,length))
+        total += length
+    if (not graph or sum(map(len,graph.values())) != 2*(len(graph)-1)
+            or any(point not in pads and len(neighbors) == 1 for (_,point),neighbors in graph.items())):
+        return None
+    # Require every retained edge, not just the pad endpoints, to be in the same tree.
+    reached = _reachable(graph, net, min(pads))
+    if len(reached) != len(graph) or not reached.issuperset(pads):
+        return None
+    return total, tuple(_chain(graph,net,p,q)[0] for p,q in combinations(sorted(pads),2))
+
+
+def _reachable(graph, net, start):
+    reached, todo = set(), [start]
+    while todo:
+        point = todo.pop()
+        if point not in reached:
+            reached.add(point)
+            todo.extend(other for other,_ in graph.get((net,point), ()))
+    return reached
+
+
+def _shorten_tree(geometry, ctx, solution, budget):
+    """Reconnect one new branch at existing vertices. Original copper never supplies junctions."""
+    from .component_review import length_pm
+    objects, ids, original, obstacles, bounds, width, gap = geometry
+    tracks, joins, groups, existing = solution
+    choices = []
+    measurements = {}
+    # A join in the initial search is an ordered pad-to-pad polyline.
+    first = 0
+    for net, a, b in joins:
+        start, end = objects[a].points[0], objects[b].points[0]
+        last = first
+        while last < len(tracks) and tracks[last]['net'] == net:
+            last += 1
+            if tuple(tracks[last-1]['end']) == end:
+                break
+        if (first == last or tuple(tracks[first]['start']) != start
+                or tuple(tracks[last-1]['end']) != end):
+            return None
+        branch = tracks[first:last]
+        first = last
+        if (len(branch) < 2 or not 3 <= len(original[net]) <= 8
+                or any(len(g) != 1 for g in original[net])
+                or any(o.kind != 'pad' and o.net == net for o in objects.values())):
+            continue
+        pads = {objects[g[0]].points[0]:g[0] for g in original[net]}
+        if len(pads) != len(original[net]):
+            continue
+        if net not in measurements:
+            measurements[net] = _tree_measurements(net, tracks, pads)
+        prior = measurements[net]
+        if not prior:
+            continue
+        removed = sum(length_pm(t['start'],t['end']) for t in branch)
+        if 10*removed <= prior[0]:
+            continue
+        kept = tracks[:last-len(branch)] + tracks[last:]
+        graph = defaultdict(list)
+        for t in kept:
+            if t['net'] == net:
+                u, v = tuple(t['start']), tuple(t['end'])
+                graph[net,u].append((v,0))
+                graph[net,v].append((u,0))
+        left, right = _reachable(graph,net,start), _reachable(graph,net,end)
+        if not left.isdisjoint(right) or not (left | right).issuperset(pads):
+            continue
+        for u,v in product(left,right):
+            saving = removed - length_pm(u,v)
+            if 10*saving >= prior[0] and (u not in pads or v not in pads):
+                choices.append((-saving, min(u,v), max(u,v), first, branch, pads))
+
+    if first != len(tracks):
+        return None
+    stop = min(MAX_PATHS, budget.paths+12)
+    for _,u,v,_,branch,pads in sorted(choices, key=lambda row: row[:4]):
+        if budget.paths >= stop or budget.visits >= MAX_VISITS:
+            break
+        budget.check()
+        net = branch[0]['net']
+        removed_ids = {t['uuid'] for t in branch}
+        remaining = [t for t in tracks if t['uuid'] not in removed_ids]
+        survivors = {k:o for k,o in existing.items() if k not in removed_ids}
+        walls = list(obstacles)
+        for s in remaining:
+            pts = tuple(map(tuple,(s['start'],s['end'])))
+            walls.append(Obstacle(route._box(*pts,width+gap),s['uuid'],s['net'],pts))
+        path = _grid_path(u,v,walls,bounds,net,{pads[x] for x in (u,v) if x in pads},width,budget)
+        if not path or len(path)-1 >= len(branch):
+            continue
+        try:
+            extra = route._segments(path,width,survivors,ids | set(survivors),dict(ctx,net=net))
+        except route.RetracedCopper:
+            continue
+        for s in extra:
+            s['net'] = net
+        prior = measurements[net]
+        checked = _tree_measurements(net,remaining+extra,pads)
+        if (not checked or checked[0]*10 > prior[0]*9
+                or any(new > old for new,old in zip(checked[1],prior[1]))):
+            continue
+        for s in extra:
+            pts = tuple(map(tuple,(s['start'],s['end'])))
+            survivors[s['uuid']] = replace(existing[branch[0]['uuid']], points=pts)
+        return remaining+extra, joins, groups, survivors
+    return None
+
+
 def _solve(geometry, ctx, current, *, check_alternative=None):
     objects, ids, original, obstacles, bounds, width, gap = geometry
     requested = sorted(n for n in (ctx['nets'] or original) if len(original[n]) > 1)
@@ -540,7 +667,16 @@ def _solve(geometry, ctx, current, *, check_alternative=None):
             corridors.append((priority, distant, corridor))
     budget.check()
     improved = best
-    if len(best[1]) < total and check_alternative is not None:
+    reduction = None
+    if len(best[1]) == total and total > 1 and check_alternative is not None and not exhausted():
+        budget.optional = True
+        try:
+            budget.check()
+            improved = _shorten_tree(geometry,ctx,best,budget) or best
+            budget.check()
+        except _EndAlternateSearch:
+            improved = best
+    elif len(best[1]) < total and check_alternative is not None:
         # Spend only the unused part of the original search allowance. Retain
         # the ordinary result on ties, exhaustion, or a checked geometric loss.
         budget.optional = True
@@ -560,11 +696,21 @@ def _solve(geometry, ctx, current, *, check_alternative=None):
         raise REFUSE('The board changed or the route was cancelled. No copper was applied.')
     if improved is not best and (len(improved[1]) == total or len(improved[1]) >= 2):
         if len(best[1]) < 2 or check_alternative(improved):
+            if len(best[1]) == total:
+                from .component_review import length_pm
+                def length(segments):
+                    return sum(length_pm(t['start'], t['end']) for t in segments)
+                reduction = (length(best[0]), length(improved[0]))
             best = improved
+    if current() is False:
+        raise REFUSE('The board changed or the route was cancelled. No copper was applied.')
     tracks, joins, groups, existing = best
     if not joins or len(joins) < total and len(joins) < 2:
         raise REFUSE('The bounded search could not complete the requested task or connect two missing pairs. All copper is preserved.')
-    return tracks, joins, groups, existing, dict(search_paths=budget.paths, visited=budget.visits)
+    stats = dict(search_paths=budget.paths, visited=budget.visits)
+    if reduction:
+        stats['new_copper_pm'] = list(reduction)
+    return tracks, joins, groups, existing, stats
 
 
 def _report(report, groups, objects):
@@ -698,12 +844,20 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             if time.monotonic() - started > 12:
                 return False
             tracks, _, groups, including_new = result
-            outline.verify(tracks)
             trial = job / 'alternate-path'
             trial.mkdir(mode=0o700)
-            native = validation.observe_pcb_reports(
-                trial, project_files, board_name, before, _candidate(before, objects, tracks),
-                cli=cli, current=fresh, wall_seconds=12)
+            try:
+                outline.verify(tracks)
+                native = validation.observe_pcb_reports(
+                    trial, project_files, board_name, before, _candidate(before, objects, tracks),
+                    cli=cli, current=fresh, wall_seconds=12)
+            except (_EdgeConflict, validation.PCBCheckDeadline) as error:
+                if fresh() is False or os.path.lexists(trial / 'cancel'):
+                    raise REFUSE('The board changed or the route was cancelled. No copper was applied.') from error
+                reason = ('too close to a board edge' if isinstance(error, _EdgeConflict)
+                          else 'not verified in time')
+                alternative_note = f'Another path was {reason}. The displayed route was checked separately.'
+                return False
             added = {s['uuid'] for s in tracks}
             rejected = False
             for role in validation.report_roles(native):
@@ -749,6 +903,10 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     warning_word = 'warning' if findings['warnings'] == 1 else 'warnings'
     findings['summary'] = (f'{status} {_copper_summary(start, remaining, len(segments), finished, tracks, vias)} '
                            f'{findings["warnings"]} inherited PCB {warning_word}. Saved schematic: {sheet["summary"]}.')
+    if 'new_copper_pm' in proposal['stats']:
+        initial, final = proposal['stats']['new_copper_pm']
+        alternative_note = (f'A shared branch reduced the proposed track length from {route._span_mm(initial)} '
+                            f'to {route._span_mm(final)}. Electrical performance needs separate review.')
     if alternative_note:
         findings['summary'] += ' ' + alternative_note
     findings['details'] = ('Requested routing: '+(', '.join(ctx['nets']) or 'all missing connections')

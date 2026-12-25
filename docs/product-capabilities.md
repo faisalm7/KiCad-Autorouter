@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Sharing a new track · worker verified
+
+After all requested gaps close, Auto-route can try one shorter connection at a bend in newly proposed front copper. Only complete trees with 3–8 individual pads and no retained copper on that net qualify. [The comparison](../evidence/native-branch-sharing-001.json) kept every measured pad path at least as short. The preview shows the length change. Check the electrical consequences separately. An alternate-only deadline does not waive the final checks.
+
 ## Place inside an existing outline · worker verified
 
 Start with a board containing just the straight horizontal and vertical Edge.Cuts profile. Enter its outer bounding box and choose fixed pad anchors and the movement region. [The search](../evidence/native-cutout-placement-001.json) checks entire component envelopes, including against interior openings and concave edges. Copperpath can still create a rectangle on a blank board. This path does not create new cutouts or admit curves, pre-existing copper, zones or a partially populated layout. Review component orientation, connector access and real enclosure fit separately.

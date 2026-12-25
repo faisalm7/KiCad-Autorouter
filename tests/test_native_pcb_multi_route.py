@@ -55,6 +55,61 @@ class CombinedRouteTest(unittest.TestCase):
     def geometry(self, ctx=None):
         return batch._geometry(self.board, self.project, self.ctx if ctx is None else ctx)
 
+    def test_shorter_tree_preserves_groups_old_segments_and_every_pad_path(self):
+        def pt(x, y):
+            return x * 1_000_000, y * 1_000_000
+
+        a, b, c, elbow = pt(2, 2), pt(8, 8), pt(2, 10), pt(2, 8)
+        objects = {uid(i):batch.route.Contact('pad', 'A', None, frozenset({'F.Cu'}), (p,), None, '"A"', 0)
+                   for i, p in enumerate((a, b, c), 1)}
+        ids = list(objects)
+        geo = objects, set(objects), {'A':[[k] for k in ids]}, [], (0, 0, *pt(12, 12)), 200_000, 200_000
+        tracks, existing = [], dict(objects)
+        for path in ([a, elbow, b], [a, pt(1, 2), pt(1, 9), pt(2, 9), c]):
+            for s in batch.route._segments(path, geo[5], existing, set(existing), dict(self.ctx, net='A')):
+                s['net'] = 'A'
+                tracks.append(s)
+                existing[s['uuid']] = batch.replace(objects[ids[0]], kind='track', width=geo[5],
+                                                       points=tuple(map(tuple, (s['start'], s['end']))))
+        original = tracks, [('A', ids[0], k) for k in ids[1:]], {'A':[ids]}, existing
+        snapshot = deepcopy(original)
+        budget = batch.SearchBudget(lambda: True)
+        new = batch._shorten_tree(geo, self.ctx, original, budget)
+        self.assertEqual(original, snapshot)
+        self.assertEqual(new[1:3], original[1:3])
+        self.assertEqual(len(new[0]), 3)
+        self.assertEqual(set(new[3]), {*ids, *(s['uuid'] for s in new[0])})
+        self.assertLessEqual(budget.paths, 12)
+        self.assertEqual(batch._tree_measurements('A', new[0], {a, b, c}),
+                         (14_000_000_000, (8_000_000_000, 12_000_000_000, 8_000_000_000)))
+        for bad in (tracks[:-1], tracks + tracks[:1], tracks + [dict(tracks[0], end=pt(3, 3))]):
+            self.assertIsNone(batch._tree_measurements('A', bad, {a, b, c}))
+        budget.paths = batch.MAX_PATHS
+        self.assertIsNone(batch._shorten_tree(geo, self.ctx, original, budget))
+        with self.assertRaisesRegex(batch.REFUSE, 'cancelled'):
+            batch._shorten_tree(geo, self.ctx, original, batch.SearchBudget(lambda: False))
+        for kind in ('track', 'via'):
+            objects[uid(4)] = batch.replace(existing[tracks[0]['uuid']], kind=kind)
+            self.assertIsNone(batch._shorten_tree(geo, self.ctx, original, batch.SearchBudget(lambda: True)))
+
+    def test_alternate_refusal_preserves_original_and_cannot_mask_cancel_or_changed_evidence(self):
+        geo = self.geometry()
+        expected = batch._solve(geo, self.ctx, lambda: True)
+        active = True
+
+        def reject(_):
+            nonlocal active
+            active = False
+            return False
+
+        with patch.object(batch, '_shorten_tree', return_value=deepcopy(expected[:4])):
+            self.assertEqual(batch._solve(geo, self.ctx, lambda: True, check_alternative=lambda _: False), expected)
+            with self.assertRaisesRegex(batch.REFUSE, 'cancelled'):
+                batch._solve(geo, self.ctx, lambda: active, check_alternative=reject)
+            with self.assertRaisesRegex(ValueError, 'changed source'):
+                batch._solve(geo, self.ctx, lambda: True,
+                             check_alternative=unittest.mock.Mock(side_effect=ValueError('changed source')))
+
     def _notch(self):
         self.board.remove(sexpr.one(self.board, 'gr_rect'))
         points = [(0, 0), (6, 0), (6, 3), (7, 3), (7, 0), (12, 0), (12, 10), (0, 10)]

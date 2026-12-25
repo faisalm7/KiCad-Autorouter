@@ -1,5 +1,7 @@
 # Current state
 
+**Shorter new branches.** [On the unchanged placement](evidence/native-branch-sharing-001.json), seven gaps closed with 38 segments instead of 43. Four of 13 terminal paths shortened, none lengthened. Route and proof took 10.74 s versus 6.70 s. An injected optional timeout returned the separately checked original. Worker checks only, no new editor transaction.
+
 **Place around a slot.** [The first placement and route](evidence/native-cutout-placement-001.json) preserved nine Edge.Cuts objects, closed seven gaps and matched 43 plotted segments. The 94.443 mm return track network deserves review. Zero active findings, two PCB and four electrical checks disabled. Controlled worker evidence only.
 
 **Open vs saved.** [Net details](evidence/native-open-routing-001.json) attributed 19 added segments and 28.989 mm to one net of an existing 43-segment candidate. Controlled captured PCB, no new routing or installed walkthrough.
