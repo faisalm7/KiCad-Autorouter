@@ -234,6 +234,66 @@ class NativeRoutePolicy(unittest.TestCase):
             with self.assertRaises(route.REFUSE):
                 route._pad_position(fp, sexpr.one(fp, 'pad'))
 
+    def test_via_diagnosis_uses_saved_limits_and_net_scope_without_granting_a_via_join(self):
+        raw = ('(kicad_pcb ' + line(3,(1,2),(2,2)) +
+               f'(via blind (at 1 2) (size 0.4) (drill 0.00001) (layers "F.Cu" "B.Cu") '
+               f'(net "/signal") (uuid "{uid(4)}"))'
+               f'(via micro (at 2 2) (size 0.4) (drill 0.10) (layers "F.Cu" "In1.Cu") '
+               f'(net "/signal") (uuid "{uid(5)}"))'
+               f'(via (at 3 2) (size 0.4) (drill 0.05) (net "other") (uuid "{uid(6)}")))')
+        b = sexpr.parse(raw)
+        rules = dict(min_through_hole_diameter=0.2, min_microvia_drill=0.10)
+        files = {'test.kicad_pcb':raw.encode(), 'test.kicad_pro':json.dumps(
+            dict(board=dict(design_settings=dict(rules=rules)))).encode()}
+        highlights = []
+        text = '\n'.join(route.local_net_pad_findings(b,route.inspect_net(b,uid(3),'/signal'),
+            selected_id=uid(3), sheet_context=lambda: (files, 'test.kicad_sch'), highlights=highlights))
+        self.assertIn('0.00001 mm drill vs 0.20 mm saved minimum', text)
+        self.assertEqual(len(highlights),1)
+        self.assertNotIn('micro via', text)
+        self.assertNotIn('other ·', text)
+        self.assertIn('exclusions', text)
+        with self.assertRaises(route.REFUSE):
+            route.inspect_net(b,uid(4),'/signal')
+
+    def test_signed_paths_need_explicit_class_and_pin_roles_and_stay_on_one_surface(self):
+        template = ('(kicad_pcb (version 20260206) (layers (0 "F.Cu" signal) (2 "B.Cu" signal)'
+                    ' (25 "Edge.Cuts" user))')
+        for ref, dx in [('U1', 0), ('J2', 6)]:
+            template += f'(footprint "A" (layer "F.Cu") (at {dx} 0) (property "Reference" "{ref}")'
+            for i, sign in enumerate('+-', 1):
+                template += (f'(pad "{i}" smd rect (at {int(i==2 and dx>0)} {i}) (layers "F.Cu")'
+                             f' (pinfunction "TX{sign}") (net "DATA{sign}") (uuid "{uid(dx+i)}"))')
+            template += ')'
+        top = line(30, (0,1), (6,1), '"DATA+"')
+        other = line(31, (0,2), (7,2), '"DATA-"')
+        raw = template + top + other + ')'
+        profile = dict(name='Link', diff_pair_gap=0.25, diff_pair_width=0.15)
+        assignments = {'DATA+':['Link'], 'DATA-':['Link']}
+
+        def text(data=raw, classes=assignments, selection=uid(1)):
+            project = dict(net_settings=dict(classes=[profile], netclass_assignments=classes))
+            files = {'test.kicad_pcb':raw.encode(), 'test.kicad_pro':json.dumps(project).encode()}
+            b = sexpr.parse(data)
+            return '\n'.join(route.local_net_pad_findings(b, route.inspect_net(b,selection,'DATA+'),
+                        selected_id=selection, sheet_context=lambda: (files, 'test.kicad_sch')))
+
+        self.assertIn('Drawn length difference · 1.000 mm', text())
+        self.assertIn('U1.2 → J2.2 · 7.000 mm', text())
+        self.assertNotIn('Drawn length difference', text(classes={}))
+        self.assertNotIn('Drawn length difference', text(classes={'DATA+':['Link'], 'DATA-':['Other']}))
+        self.assertNotIn('Drawn length difference', text(raw.replace('TX-', 'RX-')))
+        self.assertNotIn('Drawn length difference', text(selection=uid(30)))
+        self.assertNotIn('Drawn length difference', text(raw.replace(other, other.replace('F.Cu','B.Cu'))))
+        self.assertIn('no measured chain', text(raw.replace('(end 7 2)', '(end 6 2)')))
+        self.assertNotIn('Drawn length difference', text(raw.replace('(end 7 2)', '(end 6 2)')))
+        self.assertNotIn('Drawn length difference', text(raw.replace('(segment', '(arc', 1)))
+        two = raw.replace('(property "Reference" "J2")',
+            f'(property "Reference" "J2")(pad "3" smd rect (at -1 1) (layers "F.Cu")'
+            f'(pinfunction "TX+") (net "DATA+") (uuid "{uid(23)}"))')
+        self.assertIn('Multiple endpoints', text(two))
+        self.assertNotIn('Drawn length difference', text(two))
+
     def test_offset_land_uses_plated_hole_only_for_reading(self):
         a = (f'(footprint "A" (layer "F.Cu") (at 1 2 90) (property "Reference" "Q1")'
              f'(pad "2" thru_hole roundrect (at 1 0 90) (size 1.1 1.8) (roundrect_rratio 0.25)'

@@ -12,6 +12,33 @@ from experiments.native_editor_v1 import native_examples as examples
 
 
 class NativeExampleEntry(unittest.TestCase):
+    def test_copper_snapshot_is_a_separate_choice_and_not_project_admission(self):
+        from experiments.native_editor_v1 import installed_entry as entry
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            source = root/'board.kicad_pcb'
+            for suffix in ('.kicad_pcb', '.kicad_sch', '.kicad_pro', '.kicad_dru'):
+                source.with_suffix(suffix).write_bytes(suffix.encode())
+            (root/'sym-lib-table').write_bytes(b'unsupported library')
+            with self.assertRaises(ValueError):
+                entry.worker.source_files(source, net_reading=True)
+            files = entry.worker.design_bytes(source, net_reading=True)
+            self.assertEqual(len(files),4)
+            dest = root/'inspection'/source.name
+            entry._stage_copper_snapshot(source, dest, files)
+            self.assertEqual(files,entry.worker.source_files(dest, net_reading=True))
+            self.assertFalse((dest.parent/'sym-lib-table').exists())
+            with self.assertRaises(FileExistsError):
+                entry._stage_copper_snapshot(source, dest, files)
+            source.write_bytes(b'edited original')
+            self.assertEqual(dest.read_bytes(), b'.kicad_pcb')
+            with self.assertRaisesRegex(ValueError,'original changed'):
+                entry._stage_copper_snapshot(source, dest, files)
+            for args in (dict(trial_readback=True), dict(controlled_replies='test'),
+                         dict(continued={}),dict(expected_source=files),dict(blank=True)):
+                with self.assertRaisesRegex(ValueError,'inspection only'):
+                    entry.start(source, snapshot=True, **args)
+
     @patch('experiments.native_editor_v1.installed_entry._saved_pad_nets')
     def test_saved_pcb_handoff_checks_instance_library_value_and_pad_mapping(self, read_nets):
         from autorouter import sexpr
@@ -108,10 +135,10 @@ class NativeExampleEntry(unittest.TestCase):
             startup.assert_not_called()
         with patch.object(entry, 'start') as start, patch.object(sys, 'argv', ['entry', str(sheet)]):
             self.assertEqual(entry.main(), 0)
-            start.assert_called_once_with(sheet, blank=False, controlled_replies=None, trial_readback=False)
+            start.assert_called_once_with(sheet, snapshot=False, blank=False, controlled_replies=None, trial_readback=False)
         with patch.object(entry, 'start') as start, patch.object(sys, 'argv', ['entry', '--record-trial-states', str(sheet)]):
             self.assertEqual(entry.main(), 0)
-            start.assert_called_once_with(sheet, blank=False, controlled_replies=None, trial_readback=True)
+            start.assert_called_once_with(sheet, snapshot=False, blank=False, controlled_replies=None, trial_readback=True)
 
     def test_schematic_only_project_dispatch_and_competing_board_entries(self):
         from experiments.native_editor_v1 import installed_entry as entry

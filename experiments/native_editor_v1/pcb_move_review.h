@@ -1612,6 +1612,9 @@ private:
 
     wxString SelectionGuidance() const
     {
+        if( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
+            return wxS( "This copy does not follow the original. Select a pad and choose Net details to measure drawn tracks. "
+                        "Select a + or − device pin to compare matching paths. Reopen the project to refresh." );
         if( m_netReader )
             return wxS( "Select a pad and choose Net details to see paths to other pads. Select a track for widths and layer totals. "
                         "This project exceeds Copperpath’s editing limit. These local readings include unsaved PCB changes." );

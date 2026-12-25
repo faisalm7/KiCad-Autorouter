@@ -372,7 +372,10 @@ public:
         layout->Add( header, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, pad );
         if( projectFootprints || netReader )
         {
-            m_libraryScope = new wxStaticText( this, wxID_ANY, netReader ? wxS( "Live PCB · Local net inspection only" ) : projectSymbols
+            m_libraryScope = new wxStaticText( this, wxID_ANY, netReader
+                    ? ( wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr )
+                        ? wxS( "PCB snapshot · No project libraries" ) : wxS( "Live PCB · Local net inspection only" ) )
+                    : projectSymbols
                     ? wxS( "Project libraries · Pins and outputs" ) : wxS( "Project footprint library · Fabrication review only" ) );
             m_libraryScope->SetFont( m_libraryScope->GetFont().Smaller() );
             layout->Add( m_libraryScope, 0, wxLEFT | wxRIGHT, pad );

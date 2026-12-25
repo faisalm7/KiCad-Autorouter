@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Separate a copper snapshot from full-project authority.** [Feather controls](evidence/native-feather-review-001.json) verify local-only inspection and preserve full-project refusal. In Finder confirm the explicit snapshot choice, clear scope, actual U5.13 result, cancellation, absence of edit, delivery and provider controls, unchanged originals and fresh reopen.
+
 **Compare repeated channels without edit authority.** [Independent checks](evidence/native-channel-peers-001.json) cover distinct names, shared bias and an unsaved sibling reassignment. Verify the actual selected pad, user-visible comparison, changed selection and absence of edit controls on the combined installed edition.
 
 **Requirements-based design start.** [Staged checks](evidence/native-filter-start-001.json) passed for a loaded passive divider. Require an installed Finder walkthrough including changed limits, cancellation, explicit creation, no overwrite, opening and continued schematic-to-PCB work. Preserve visible ignored checks and the limits of the circuit model.

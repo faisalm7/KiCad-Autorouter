@@ -1,0 +1,81 @@
+{
+  "administration": "First harness resolved application root against checkout and refused before launch. Corrected staged location. Earlier expectation lacked snapshot=False. Corrected explicit ordinary launch checks. 74 affected controls passed. Not installed.",
+  "build": {
+    "eeschema": "609a9438c44018cc1597b5ed4ee33667ef05767a9ba5822f7c7b2eeff8907783",
+    "pcbnew": "4de54e1bc0403f318755d42c5c6ae1ec7fd57dd13534a981f4e0374783155f87"
+  },
+  "counts": {
+    "error annular_width": 2,
+    "error clearance": 13,
+    "error copper_edge_clearance": 28,
+    "error courtyards_overlap": 11,
+    "error drill_out_of_range": 183,
+    "warning holes_co_located": 1,
+    "warning lib_footprint_issues": 6,
+    "warning lib_footprint_mismatch": 43
+  },
+  "distances_mm": {
+    "U5.12 \u2192 J3.A7": 15.664647812415797,
+    "U5.12 \u2192 J3.B7": 15.670713829593769,
+    "U5.13 \u2192 J3.A6": 18.0784172938097,
+    "U5.13 \u2192 J3.B6": 15.16415322509777
+  },
+  "drc": "bcf601b3a1b0e85a24f903c5f556469d4b61309a0a6fcc79c1063b165f11baea",
+  "entry": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 1.0212207089971344
+  },
+  "findings": "Stock KiCad with zone refill, all severities, all track errors on saved PCB and project. No parity or project libraries. Both via UUIDs had drill_out_of_range, 0.00001 mm against 0.20 mm. Ubuntu Sans substituted by Skia Bold. Library findings depend on environment. Not delivery validation.",
+  "first_dispatch": 0.7255126670024765,
+  "history": "Earlier metadata in licensed-expansion-research-003. Development, not confirmation.",
+  "ignored": [
+    "missing_courtyard",
+    "track_not_centered_on_via",
+    "tuning_profile_track_geometries",
+    "footprint_filters_mismatch",
+    "text_thickness",
+    "pth_inside_courtyard",
+    "npth_inside_courtyard",
+    "footprint_type_mismatch"
+  ],
+  "intake": {
+    "decision": "Check the local project library tables and files. Fabrication review supports one native library in a version 7 project symbol table.",
+    "footprints": 71,
+    "nets": 96,
+    "pins": {
+      "LICENSE": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "RoyalBlue54L-Feather.kicad_pcb": "535dbe212f43a8bab12b23277e176a94ac9694177258af2981c0e7b08e4b7252",
+      "RoyalBlue54L-Feather.kicad_pro": "a25ffa7ff829d5eaff27b29724b57821ce2ee7fd39ae367b9ea078d290e37690",
+      "RoyalBlue54L-Feather.kicad_sch": "3636dcd5252ae18b2651dce4480a61765bd37b2e601679c3c1465dc8ca21fad8",
+      "fp-lib-table": "d9ec1d86a6b2410c5f6c46d389dc15b8b6d1a15caa65f2235a54e42b252d09b3",
+      "sym-lib-table": "61faea789379b69942e77201fcc8004bd9ab85fec00932d7b322edaa2fdaaa28"
+    },
+    "seconds": 0.2537420420012495,
+    "terminal_count": 428
+  },
+  "ipc": "17e28793e506a1cde852fe6bcb3241dc74c392259a41ebab2c0f1ea92478fdaf",
+  "launcher": {
+    "build": "62ed9f2bb3afdaeac40a7e6b2c59c24b234a2440f4d33118087f3cd0838003ae",
+    "source": "af344851c2afe51ecb9209845e76ffd51fd1ab1214d5fc663a1fe6938bf2e408"
+  },
+  "missing": "Two referenced footprints absent, Nordic module and Marbast USB. Never use the snapshot as a complete project.",
+  "opens": 0,
+  "question": "Measure same-face paths from U5.13 and U5.12 to J3. Decline to pair multiple endpoints or infer a target.",
+  "review": "All six front endpoint coordinates matched native IPC-D-356 positions within 2 micrometres. Independent shortest paths over serialized F.Cu endpoints. Excludes vias, other layers and fills. No simulation, impedance, skew or timing validation.",
+  "revised_dispatch": {
+    "seconds": 0.6936801670017303,
+    "sha": "acce77b5cd954758894482b66218f8de34a4cb8d4f48392bb0f362949d9e9ad1",
+    "summary": "Check via drills below the saved minimum. See findings for a same-layer comparison of the two signed nets. /Debugger/D+ has 5 pads, 21 straight segments, 0 arcs and 1 via. See findings for all 3 layer and width combinations."
+  },
+  "scope": "Local read-only session of board, project and root sheet. No child files or project libraries. Source unchanged. Saved PCB and controlled selection instead of live capture. No operator walkthrough, credentials or paid calls.",
+  "title": "RoyalBlue54L Feather, Lord's Boards, CERN-OHL-P v2. KiCad 10.0.8 demo, no design assets redistributed.",
+  "verified_drill_findings": 2,
+  "version": "10.0.8"
+}

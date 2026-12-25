@@ -878,9 +878,13 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 from .pcb_route_worker import local_net_pad_findings
                 decision = native_intent.receive(context,request['message'],native_intent.TOOLS[native_intent.NET_INFO],
                                                  {'net':context['selection']['name']},inspect_net=inspect_net,local_net_read=True)
+                highlights = []
                 decision['facts'].extend(local_net_pad_findings(
                     tree, decision['parameters'], selected_id=request['identity']['target'],
-                    sheet_context=lambda: (saved_inputs(), document.with_suffix('.kicad_sch').name)))
+                    sheet_context=lambda: (saved_inputs(), document.with_suffix('.kicad_sch').name),
+                    highlights=highlights))
+                if highlights:
+                    decision['summary'] = ' '.join([*highlights, decision['summary']])
             else:
                 raise ValueError('Select a supported pad or track on the PCB, or one resistor on the schematic.')
             return publish(dict(result, provider='local', decision=decision,

@@ -1,5 +1,7 @@
 # Current state
 
+**Inspect saved copper.** [The six-layer Feather](evidence/native-feather-review-001.json) still fails full-project intake. The separate snapshot reader measured four front paths and flagged both small via drills. Independent stock KiCad board-only check found 237 errors and 50 warnings, zero opens and eight ignored checks. No fabrication approval. Launcher and both editors compiled. Controlled selection only.
+
 **Offset copper.** [Independent drill and path readback](evidence/native-offset-land-001.json) resolved the amplifier measurement refusal. Four individual track paths matched. This was a worker check, with no change to routing eligibility.
 
 **Troubleshoot repeated channels.** [Net details](evidence/native-channel-peers-001.json) located the matching transistor connection in the other amplifier channel and flagged one different resistor assignment on a controlled capture. A shared mixer bias net matched across four instances. Checked against independent KiCad netlists. No installed UI or electrical-equivalence claim.

@@ -45,6 +45,11 @@ static BOOL IsRegularDesignFile(NSURL *url)
 
 - (void)launch:(NSURL *)document blankSheet:(BOOL)blankSheet
 {
+    [self launch:document blankSheet:blankSheet copperSnapshot:NO];
+}
+
+- (void)launch:(NSURL *)document blankSheet:(BOOL)blankSheet copperSnapshot:(BOOL)snapshot
+{
     if (self.session) {
         [self showBusyNotice];
         return;
@@ -54,6 +59,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
     task.executableURL = [contents URLByAppendingPathComponent:@"Resources/WorkerPython/bin/python3.11"];
     NSURL *entry = [contents URLByAppendingPathComponent:@"Resources/Copperpath/experiments/native_editor_v1/installed_entry.py"];
     NSMutableArray *args = [@[ @"-I", @"-B", entry.path ] mutableCopy];
+    if (snapshot) [args addObject:@"--copper-snapshot"];
     [args addObjectsFromArray:document ? @[ @"--", document.path ] : @[ blankSheet ? @"--new-sheet" : @"--schematic-example" ]];
     task.arguments = args;
     task.currentDirectoryURL = [NSURL fileURLWithPath:NSHomeDirectory() isDirectory:YES];
@@ -316,13 +322,18 @@ static BOOL IsRegularDesignFile(NSURL *url)
             editors.alertStyle = NSAlertStyleInformational;
             editors.messageText = @"Choose an editor for this project";
             editors.informativeText = [NSString stringWithFormat:
-                @"Open the PCB for “%@” or a separate working copy of “%@”.", projectName, sheet.lastPathComponent];
+                @"Open the PCB for “%@” or a working copy of “%@”. To measure saved copper without project libraries, inspect a snapshot. It stays separate and cannot approve edits or manufacturing files.", projectName, sheet.lastPathComponent];
             [editors addButtonWithTitle:@"Open PCB"].keyEquivalent = @"\r";
             [editors addButtonWithTitle:@"Open schematic"];
+            [editors addButtonWithTitle:@"Inspect copper snapshot"];
             [editors addButtonWithTitle:@"Cancel"].keyEquivalent = @"\033";
             NSModalResponse choice = [editors runModal];
             if (choice == NSAlertFirstButtonReturn) document = board;
             else if (choice == NSAlertSecondButtonReturn) document = sheet;
+            else if (choice == NSAlertThirdButtonReturn) {
+                [self launch:board blankSheet:NO copperSnapshot:YES];
+                return;
+            }
             else {
                 [NSApp terminate:nil];
                 return;

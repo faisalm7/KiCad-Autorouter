@@ -291,6 +291,166 @@ def _offset_land(pad, drill):
     return True
 
 
+def _vertex(layer, point, centers):
+    return ('*.Cu' if point in centers else layer, point)
+
+
+def _trace_graph(lines, *, net, terminals, centers):
+    from . import component_review as measure
+    points = defaultdict(set)
+    for side, point in terminals:
+        points[side].add(point)
+    for layer, a, b, _ in lines:
+        points[layer].update((a,b))
+    edges = defaultdict(list)
+    for layer, a, b, _ in lines:
+        # A T junction can terminate inside a longer line. Align only explicit,
+        # collinear centres and endpoints on this layer. Never bridge an XY crossing.
+        cuts = sorted(p for p in points[layer] | centers if _on_line(p, a, b))
+        for p, q in zip(cuts, cuts[1:]):
+            u, v = _vertex(layer, p, centers), _vertex(layer, q, centers)
+            length = measure.length_pm(p, q)
+            edges[net, u].append((v, length))
+            edges[net, v].append((u, length))
+    return edges
+
+
+def _drill_comparison(tree, names, codes, settings):
+    """Compare literal drill fields with saved minima, never infer the effective DRC result."""
+    from .native_intent import _dimension
+    rules = settings.get('board', {}).get('design_settings', {}).get('rules', {})
+    findings = []
+    for via in sexpr.children(tree, 'via'):
+        name = _net_assignment(via, codes)[0]
+        if name not in names:
+            continue
+        drill = sexpr.one(via, 'drill', [])
+        if len(drill) != 2:
+            continue
+        kind = 'micro' if 'micro' in via else 'blind' if 'blind' in via else 'buried' if 'buried' in via else ''
+        limit = rules.get('min_microvia_drill' if kind == 'micro' else 'min_through_hole_diameter')
+        if type(limit) not in (int,float) or not 0 < limit <= 100:
+            continue
+        minimum = _nm(str(limit))
+        diameter = _nm(drill[1])
+        if 0 < diameter < minimum:
+            x,y = _xy(sexpr.one(via, 'at'))
+            findings.append(f'{name} · {kind + " " if kind else ""}via at {x/1e6:.6f}, {y/1e6:.6f} mm · '
+                            f'{_dimension(diameter)} drill vs {_dimension(minimum)} saved minimum')
+    if not findings:
+        return []
+    return [*findings[:6], *([f'{len(findings)-6} more below the saved minimum.'] if len(findings)>6 else []),
+            'Check the drill entries and run KiCad DRC. This comparison does not resolve rule overrides or exclusions.']
+
+
+def _surface_comparison(tree, selected, net, codes, project, compared):
+    """Candidate pair based on saved assignments and explicit signed pin roles.
+
+    Measure only open-board straight paths on the selected face. No inferred
+    pairing between connector rows, no via jumps and no electrical decisions.
+    """
+    from . import component_review as measure, pcb_multi_route as multi
+    if not net.endswith(('+', '-')) or len(net) > 80 or not net.isprintable():
+        return []
+    names = (net[:-1] + '+', net[:-1] + '-')
+    settings = project.get('net_settings', {})
+    assignments = settings.get('netclass_assignments') or {}
+    classes = assignments.get(net)
+    if (not isinstance(classes, list) or len(classes) != 1
+            or not re.fullmatch(r'[\w +.-]{1,48}', classes[0]) or classes[0] == 'Default'
+            or any(assignments.get(k) != classes for k in names)):
+        return []
+    profile, = (c for c in settings['classes'] if c['name'] == classes[0])
+    if not all(type(profile.get(k)) in (int, float) and 0 < profile[k] < 100
+               for k in ('diff_pair_width', 'diff_pair_gap')):
+        return []
+
+    focus = None
+    refs, pads, seen = set(), defaultdict(list), set()
+    for fp in sexpr.children(tree, 'footprint'):
+        ref = _footprint_reference(fp)
+        for pad in sexpr.children(fp, 'pad'):
+            name = _net_assignment(pad, codes)[0]
+            if name not in names:
+                continue
+            number = sexpr.unquote(pad[1])
+            if (not ref or not re.fullmatch(r'[\w+#/-]{1,32}', ref)
+                    or not re.fullmatch(r'[\w+#/-]{1,32}', number) or (ref,number) in seen):
+                return []
+            seen.add((ref,number))
+            if len(seen) > 32:
+                return []
+            fn = sexpr.one(pad, 'pinfunction')
+            if not fn:
+                continue
+            function = pcb._value(pad, 'pinfunction')
+            if not re.fullmatch(r'[\w.]{1,36}[+-]', function) or function[-1] != name[-1]:
+                continue
+            if (pad[2] != 'smd' or pad[3] not in ('rect','roundrect','circle','oval')
+                    or sexpr.one(pad, 'drill') is not None):
+                return []
+            side = pcb._value(fp, 'layer')
+            if [sexpr.unquote(x) for x in sexpr.one(pad, 'layers')[1:] if sexpr.unquote(x).endswith('.Cu')] != [side]:
+                return []
+            label = ref + '.' + number
+            row = (label, side, _anchor_position(fp, pad))
+            pads[ref, function[:-1], name].append(row)
+            refs.add(ref)
+            if pcb._value(pad, 'uuid') == selected:
+                focus = (ref, function[:-1], side)
+    if not focus:
+        return []
+    origin, role, side = focus
+    if (any(len(pads[origin,role,n]) != 1 for n in names)
+            or any(pads[origin,role,n][0][1] != side for n in names)):
+        return []
+    if any(sum(1 for fp in sexpr.children(tree,'footprint')
+               if (_footprint_reference(fp) or '').casefold() == ref.casefold()) != 1 for ref in refs):
+        return []
+    destinations = sorted(ref for ref in refs - {origin} if all(pads[ref,role,n] for n in names))
+    if not 1 <= len(destinations) <= 4:
+        return []
+    layers = multi._verified_stack(tree, {'20241229','20260206'})
+    if any(_net_assignment(arc, codes)[0] in names and pcb._value(arc,'layer') == side
+           for arc in sexpr.children(tree, 'arc')):
+        return [f'Paired path comparison unavailable. {side} contains arcs.']
+    entries = []
+    for name in names:
+        start, _, point = pads[origin,role,name][0]
+        lines = [multi._straight_track(s, layers) for s in sexpr.children(tree, 'segment')
+                 if _net_assignment(s, codes)[0] == name and pcb._value(s,'layer') == side]
+        if not lines or len(lines) > 256:
+            return []
+        targets = [v for ref in destinations for v in pads[ref,role,name]]
+        if len(targets) > 8 or any(face != side for _,face,_ in targets):
+            return []
+        positions = {point, *(pos for _,_,pos in targets)}
+        if len(positions) != len(targets)+1:
+            return []
+        edges = _trace_graph(lines, net=name, terminals=[(side,p) for p in positions], centers=set())
+        paths = {}
+        for label,_,end in sorted(targets):
+            length = measure._chain(edges, name, (side,point), (side,end))
+            paths[label] = length[0] if length else None
+        entries.append((start, paths))
+
+    rows = [f'Compare {names[0]} and {names[1]} · {side} only',
+            f'Saved class {classes[0]} · matching + and − pin labels']
+    for start, paths in entries:
+        for label, distance in paths.items():
+            rows.append(f'{start} → {label} · ' + (_span_mm(distance) if distance else 'no measured chain'))
+    if all(len(paths) == 1 for _,paths in entries):
+        a,b = (next(iter(paths.values())) for _,paths in entries)
+        if a and b:
+            rows.append('Drawn length difference · ' + _span_mm(abs(a-b)))
+    else:
+        rows.append('Multiple endpoints. Compare the intended terminals before judging any length difference.')
+    rows.append('Shortest drawn paths on this face only. Other layers, vias and fills excluded. '
+                'No pairing requirement, timing or impedance verified.')
+    compared.update(names)
+    return rows
+
+
 def _pad_paths(net, selected, pads, lines, vias):
     """Walk drawn centre lines through known joins. Ignore widths, pours and airwires."""
     from . import component_review as measure, pcb_multi_route as multi
@@ -344,30 +504,13 @@ def _pad_paths(net, selected, pads, lines, vias):
         labels[label] = side, point
         if pcb._value(pad, 'uuid') == selected:
             source = label
-    def vertex(layer, point):
-        return ('*.Cu' if point in centers else layer, point)
-
-    points = defaultdict(set)
-    for side, point in labels.values():
-        points[side].add(point)
-    for layer, counts in ends.items():
-        points[layer].update(counts.keys())
-    edges = defaultdict(list)
-    for layer, a, b, _ in lines:
-        # A T junction can terminate inside a longer line. Align only explicit,
-        # collinear centres and endpoints on this layer. Never bridge an XY crossing.
-        cuts = sorted(p for p in points[layer] | centers if _on_line(p, a, b))
-        for p, q in zip(cuts, cuts[1:]):
-            u, v = vertex(layer, p), vertex(layer, q)
-            length = measure.length_pm(p, q)
-            edges[net, u].append((v, length))
-            edges[net, v].append((u, length))
-    origin = vertex(*labels[source])
+    edges = _trace_graph(lines, net=net, terminals=labels.values(), centers=centers)
+    origin = _vertex(*labels[source], centers)
     result = []
     for name, terminal in sorted(labels.items()):
         if name == source:
             continue
-        found = measure._chain(edges, net, origin, vertex(*terminal))
+        found = measure._chain(edges, net, origin, _vertex(*terminal, centers))
         result.append(f'{name} · ' + (_span_mm(found[0]) if found else 'no measured chain'))
     notes = [f'{name} · track end {delta} off centre inside the pad. No extra length added.'
              for name, delta in sorted(offsets.items())]
@@ -693,7 +836,7 @@ def _sheet_groups(tree, net, saved, root_name, baseline, selected=None):
             'Matched the saved root and its sheet links. Child contents and electrical connectivity are unchecked.']
 
 
-def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=None):
+def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=None, highlights=None):
     """Display the captured pad labels locally, without adding fields to the shared geometry result."""
     codes = _net_codes(tree)
     labels = set()
@@ -753,6 +896,27 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
         except (ValueError, TypeError, AttributeError, KeyError, IndexError):
             pass  # An optional component comparison must not displace the assigned terminals.
     if selected_id is not None:
+        project = saved.get(Path(root_name).with_suffix('.kicad_pro').name) if sheet_context else None
+        if project and (reading.get('vias') or reading['net'].endswith(('+', '-'))):
+            compared = {reading['net']}
+            settings = None
+            try:
+                settings = validation._json(project)
+                paths = _surface_comparison(tree, selected_id, reading['net'], codes, settings, compared)
+                findings.extend(paths)
+                if len(compared) == 2 and highlights is not None:
+                    highlights.append('See findings for a same-layer comparison of the two signed nets.')
+            except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError):
+                findings.append('Design comparison unavailable. Check pad identities, classes and layers in KiCad.')
+            try:
+                if settings is not None:
+                    small = _drill_comparison(tree, compared, codes, settings)
+                    if small:
+                        findings[0:0] = small
+                        if highlights is not None:
+                            highlights.insert(0, 'Check via drills below the saved minimum.')
+            except (ValueError, KeyError, TypeError, AttributeError, IndexError):
+                findings.append('Check via drills against the saved limits in KiCad.')
         try:
             findings.extend(_drawn_lengths(tree, reading, codes, selected_id, pads if count == len(labels) else []))
         except (ValueError, TypeError, AttributeError, KeyError, IndexError):

@@ -935,7 +935,21 @@ def _large_net_reader(board):
                for suffix in ('.kicad_pcb', '.kicad_sch') if os.path.lexists(board.with_suffix(suffix)))
 
 
-def start(selection=None, *, blank=False, controlled_replies=None, trial_readback=False, expected_source=None,
+def _stage_copper_snapshot(original, document, files):
+    """Freeze an explicitly requested, local measurement copy. Never use for handoff or edits."""
+    if document.parent.name != 'inspection' or document.name != original.name:
+        raise ValueError('Choose the saved PCB again for a fresh snapshot.')
+    if worker.design_bytes(original, net_reading=True) != files:
+        raise ValueError('The original changed while opening. Choose the saved design again.')
+    document.parent.mkdir(mode=0o700)
+    for name, data in files.items():
+        fresh(document.parent/name, data)
+    if (worker.source_files(document, net_reading=True) != files
+            or worker.design_bytes(original, net_reading=True) != files):
+        raise ValueError('The board changed before inspection. Open a new snapshot.')
+
+
+def start(selection=None, *, snapshot=False, blank=False, controlled_replies=None, trial_readback=False, expected_source=None,
           continued=None, origin=None, _pad_sheet=None, _saved_pcb=None):
     picked = provenance.canonical(Path(selection)) if selection is not None else None
     original = project_document(picked) if picked is not None else None
@@ -944,8 +958,12 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
     gate_view = _pad_sheet is not None and 'unit' in _pad_sheet.focus
     net_reader = (role == 'pcbnew' and not blank and expected_source is None and continued is None
                   and origin is None and _saved_pcb is None and _pad_sheet is None
-                  and controlled_replies is None and not trial_readback and _large_net_reader(original))
+                  and controlled_replies is None and not trial_readback and (snapshot or _large_net_reader(original)))
+    if snapshot and (not net_reader or picked.suffix != '.kicad_pcb'):
+        raise ValueError('Choose a saved PCB for local inspection only.')
     def read_original():
+        if snapshot:
+            return worker.design_bytes(original, net_reading=True)
         if net_reader:
             return worker.source_files(original, net_reading=True)
         if gate_view:
@@ -976,8 +994,8 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
         elif any(os.path.lexists(original.with_name('~'+f+'.lck')) for f in source
                  if Path(f).name == f and f not in ('fp-lib-table', 'sym-lib-table')):
             raise ValueError('This project is open in another KiCad editor. Close it there before opening this copy.')
-        source_folder=original.parent if role=='eeschema' else None
-        document=session/'inspection'/original.name if role=='eeschema' else original
+        source_folder=original.parent if role=='eeschema' or snapshot else None
+        document=session/'inspection'/original.name if source_folder else original
     else:
         from experiments.native_editor_v1.schematic_check_worker import SAVED, SHEET
         fixture=ROOT/'examples/owned-placement-routing/source'
@@ -991,7 +1009,9 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
     session.mkdir(mode=0o700)
     handoff = None
     with resources.review_lane(session,state/'engineering.lock',lambda:resources.measure(state)):
-        if role=='eeschema':
+        if snapshot:
+            _stage_copper_snapshot(original, document, source)
+        elif role=='eeschema':
             document.parent.mkdir(mode=0o700)
             if gate_view:
                 from experiments.native_editor_v1 import project_footprints
@@ -1072,6 +1092,8 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
                COPPERPATH_NATIVE_CHECKER=str(Path(channel.__file__)),COPPERPATH_NATIVE_SESSION=str(session))
     if net_reader:
         env['COPPERPATH_NATIVE_NET_READER'] = '1'
+        if snapshot:
+            env['COPPERPATH_NATIVE_COPPER_SNAPSHOT'] = '1'
     else:
         env['COPPERPATH_NATIVE_ASSISTANT_PROFILE']='controlled' if controlled_replies is not None else 'hosted'
     if footprint_package_sha256:
@@ -1121,6 +1143,9 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
     with server as link:
         if net_reader:
             link.allow_credentials = False
+        if snapshot:
+            # Use only the inspection copy, with neither project tables nor original library access.
+            denied = (*denied, source_folder)
         command=sandbox_command(document,role,link.socket_path if link else None,denied,
                                 _saved_pcb.parent_folder if _saved_pcb else Path(origin['sheet']).parent if origin else source_folder,
                                 parent_session=_saved_pcb.parent_session if _saved_pcb else _pad_sheet.parent if _pad_sheet else None,
@@ -1138,6 +1163,8 @@ def start(selection=None, *, blank=False, controlled_replies=None, trial_readbac
                 _pad_sheet.recheck()
             if _saved_pcb:
                 _saved_pcb.recheck(False)
+            if snapshot and (read_original()!=source or worker.source_files(document,net_reading=True)!=source):
+                raise ValueError('This snapshot is no longer current. Choose the project again.')
             proc=subprocess.Popen(command,cwd=document.parent,env=env,stdin=subprocess.DEVNULL,
                                   stdout=subprocess.DEVNULL,stderr=log)
             opening=dict(editor=role,document=str(document),pid=proc.pid,
@@ -1228,12 +1255,15 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--schematic-example',action='store_true')
     parser.add_argument('--new-sheet',action='store_true')
+    parser.add_argument('--copper-snapshot', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--design-filter', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--saved-board-handoff',type=Path,help=argparse.SUPPRESS)
     parser.add_argument('--controlled-replies',type=Path,help=argparse.SUPPRESS)
     parser.add_argument('--record-trial-states',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('project',nargs='?',type=Path)
     args=parser.parse_args()
+    if args.copper_snapshot and args.project is None:
+        parser.error('Choose the saved PCB to inspect.')
     if sum((args.design_filter,args.schematic_example,args.new_sheet,args.project is not None,args.saved_board_handoff is not None)) != 1:
         parser.error('Choose a saved project, a new sheet, or the bundled schematic example.')
     try:
@@ -1246,7 +1276,7 @@ def main():
         if args.saved_board_handoff is not None:
             continue_saved_copy(args.saved_board_handoff)
             return 0
-        start(args.project,blank=args.new_sheet,controlled_replies=args.controlled_replies,
+        start(args.project,snapshot=args.copper_snapshot,blank=args.new_sheet,controlled_replies=args.controlled_replies,
               trial_readback=args.record_trial_states)
     except (ValueError, OSError, LookupError, TypeError, subprocess.SubprocessError) as error:
         # This stream goes to the local Finder entry; it is never sent to a model.

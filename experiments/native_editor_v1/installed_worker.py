@@ -56,18 +56,11 @@ def local_net_request(request):
             and request['identity']['operation'] == native_intent.NET_INFO)
 
 
-def source_files(board, *, for_outputs=False, net_reading=False):
+def design_bytes(board, *, net_reading=False):
+    """Board, project, root sheet and local design settings, excluding external library members."""
     provenance.canonical(board)
     if board.suffix != '.kicad_pcb' or not board.stem or not board.name.isprintable():
         raise native_action.SelectionRefusal('Choose a saved KiCad PCB with its matching project and schematic.')
-    def current_tables():
-        return {table for table in ('fp-lib-table', 'sym-lib-table') if os.path.lexists(board.parent / table)}
-
-    tables = current_tables()
-    if net_reading and for_outputs:
-        raise native_action.SelectionRefusal('Net inspection cannot review fabrication outputs.')
-    if tables and not (for_outputs or net_reading):
-        raise native_action.SelectionRefusal('Project libraries are supported in Outputs. Board edits with these libraries need a separate check.')
     files = {}
     for suffix in ('.kicad_pcb', '.kicad_pro', '.kicad_sch', '.kicad_dru', '.kicad_prl'):
         path = board.with_suffix(suffix)
@@ -80,6 +73,22 @@ def source_files(board, *, for_outputs=False, net_reading=False):
             if large:
                 raise native_action.SelectionRefusal('Net details needs a saved PCB and matching root schematic up to 4 MiB each.') from error
             raise native_action.SelectionRefusal('Choose a complete saved project with ordinary design files up to 512 KiB each.') from error
+    return files
+
+
+def source_files(board, *, for_outputs=False, net_reading=False):
+    provenance.canonical(board)
+    if board.suffix != '.kicad_pcb' or not board.stem or not board.name.isprintable():
+        raise native_action.SelectionRefusal('Choose a saved KiCad PCB with its matching project and schematic.')
+    def current_tables():
+        return {table for table in ('fp-lib-table', 'sym-lib-table') if os.path.lexists(board.parent / table)}
+
+    tables = current_tables()
+    if net_reading and for_outputs:
+        raise native_action.SelectionRefusal('Net inspection cannot review fabrication outputs.')
+    if tables and not (for_outputs or net_reading):
+        raise native_action.SelectionRefusal('Project libraries are supported in Outputs. Board edits with these libraries need a separate check.')
+    files = design_bytes(board, net_reading=net_reading)
     if tables:
         from experiments.native_editor_v1 import project_footprints
         try:
