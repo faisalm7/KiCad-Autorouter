@@ -265,7 +265,7 @@ def compare_selected_pad(board, parts, selected_id, net):
                 symbol_path=path, sheet=symbol['sheet'], pcb=live, schematic=saved)
 
 
-def _resistor_board_witness(board, reading, observed):
+def _passive_board_witness(board, reading, observed, library):
     """Recognize two real terminals and one literal, visible front fabrication field."""
     from . import pcb_route_worker as route
     fp, = (fp for fp in sx.children(board, 'footprint') if single(fp, 'uuid') == reading['footprint_id'])
@@ -279,6 +279,13 @@ def _resistor_board_witness(board, reading, observed):
             or sx.children(board, 'variants')
             or any(row[1] in ('value','reference') for row in sx.children(fp, 'fp_text'))):
         return None
+    if library == 'Device:C':
+        # A different orderable part may require more than changing the nominal marking.
+        if (props.keys() - {'Reference', 'Value', 'Footprint', 'Description', 'Datasheet',
+                            'Effective tolerance', 'ki_fp_filters', 'KiLib_Generator'}
+                or props.get('Datasheet') or props.get('Description')
+                or props.get('Effective tolerance') != observed['fields'].get('Effective tolerance')):
+            return None
     field, = (row for row in sx.children(fp, 'property') if sx.unquote(row[1]) == 'Value')
     # Modern KiCad fields are visible by default. Admit the ordinary explicit size and stroke
     # form with no hide, lock, knockout, cached outline, substitution or explicit font face.
@@ -344,26 +351,85 @@ def _resistor_board_witness(board, reading, observed):
             or any(sx.unquote(atom).lower() in ids for group in sx.children(board, 'group') + sx.children(fp, 'group')
                    for members in sx.children(group, 'members') for atom in members[1:])):
         return None
-    return dict(library_id='Device:R', field_id=field_id, pads=[pads['1'],pads['2']]), field[3:], geometry
+    return dict(library_id=library, field_id=field_id, pads=[pads['1'],pads['2']]), field[3:], geometry
 
 
-def qualify_resistor_value(reading, board, observations, source, board_name, *, sheet_model=None):
+def capacitor_markings(old, new):
+    from .component_review import picofarads
+    return (len(new) <= len(old) and all(re.fullmatch(r'[0-9]{1,8}(?:\.[0-9]{1,5})?[pnu]F?', value)
+                                         and picofarads(value) is not None for value in (old, new)))
+
+
+def _plain_component(reading, observations, symbol, props):
+    """Don't offer a value-only update for a specified part or an unverified filter requirement."""
+    if (any(reading[key] != 0 for key in ('errors', 'warnings', 'exclusions'))
+            or any(sx.one(symbol, k) != [k, v] for k, v in (('dnp','no'), ('in_bom','yes'), ('on_board','yes')))
+            or sx.children(symbol, 'variant')
+            or props.keys() - {'Value','Reference','Footprint','Datasheet','Description','Effective tolerance'}
+            or props.get('Datasheet') or props.get('Description')):
+        return False
+    observed = observations[reading['reference']]['fields']
+    if (observed.keys() - {'Datasheet','Description','Effective tolerance'}
+            or observed.get('Datasheet') or observed.get('Description')
+            or props.get('Effective tolerance') != observed.get('Effective tolerance')):
+        return False
+    return True
+
+
+def _within_sheet_limits(reading, observations, models, placed, definitions, symbol, props, boards, library):
+    """Recheck a loaded divider as a whole, including the parts that are not being edited."""
+    from . import filtered_sheet
+    notes = [sx.unquote(item[1]) for item in placed.values() if item[0] == 'text']
+    constrained = ('Effective tolerance' in props or any(
+        note.startswith(('Input divider and low-pass filter', 'Required gain ', 'Operating tolerances:'))
+        for note in notes))
+    if library == 'Device:R' and not constrained:
+        return True  # Existing generic resistor comparison.
+    if not _plain_component(reading, observations, symbol, props):
+        return False
+    if not constrained:
+        return not notes
+    brief = filtered_sheet._operating_brief(notes)
+    refs, _, (_, _, _, missed) = filtered_sheet.evaluate_limits(brief, observations, models, definitions, placed)
+    ref = reading['reference']
+    if missed or ref not in refs:
+        return False
+    expected = {**observations, ref: dict(observations[ref], value=reading['pcb']['value'])}
+    for board in boards:
+        differences, _ = census(board, expected)
+        if any(differences[key] for key in CATEGORIES):
+            return False
+    return True
+
+
+def qualify_passive_value(reading, board, observations, source, board_name, *, sheet_model=None):
     """Extend only a stock comparison with complete evidence. Uncertainty leaves its original reading."""
     old, new = reading['pcb'], reading['schematic']
-    mark = r'[0-9]{1,8}(?:[RrKkM][0-9]{0,5}|\.[0-9]{1,5}[RrKkM]?)?'
     if (reading.get('schema') != 'copperpath.pad-schematic/1' or old['value'] == new['value']
-            or not all(re.fullmatch(mark, value) for value in (old['value'],new['value']))
-            or len(new['value']) > len(old['value']) or not re.fullmatch(r'R[1-9][0-9]{0,5}', reading['reference'])
-            or {k:v for k,v in old.items() if k != 'value'} != {k:v for k,v in new.items() if k != 'value'}
-            or new['footprint'] != 'Resistor_SMD:R_0603_1608Metric'):
+            or len(new['value']) > len(old['value'])
+            or {k:v for k,v in old.items() if k != 'value'} != {k:v for k,v in new.items() if k != 'value'}):
+        return
+    if new['footprint'] == 'Capacitor_SMD:C_0603_1608Metric':
+        library = 'Device:C'
+        if not capacitor_markings(old['value'], new['value']):
+            return
+    elif new['footprint'] == 'Resistor_SMD:R_0603_1608Metric':
+        library = 'Device:R'
+        mark = r'[0-9]{1,8}(?:[RrKkM][0-9]{0,5}|\.[0-9]{1,5}[RrKkM]?)?'
+        if not all(re.fullmatch(mark, value) for value in (old['value'],new['value'])):
+            return
+    else:
+        return
+    if not re.fullmatch(library[-1] + r'[1-9][0-9]{0,5}', reading['reference']):
         return
     try:
         sheet = Path(board_name).with_suffix('.kicad_sch')
         if reading['sheet'] != sheet.name or 'sym-lib-table' in source or 'fp-lib-table' in source:
             return
         raw = source[sheet.name]
-        model = (sheet_model if sheet_model is not None else sheet_parts(raw, sheet)[1])[reading['reference']]
-        if (model['lib_id'] != 'Device:R' or model['alias'] or model['ids'] or set(model['units']) != {1}
+        models = sheet_model if sheet_model is not None else sheet_parts(raw, sheet)[1]
+        model = models[reading['reference']]
+        if (model['lib_id'] != library or model['alias'] or model['ids'] or set(model['units']) != {1}
                 or model['definition']['units'] != {1:{'1','2'}} or model['footprint'] != new['footprint']
                 or '/' + model['units'][1]['uuid'] != reading['symbol_path']):
             return
@@ -374,26 +440,29 @@ def qualify_resistor_value(reading, board, observations, source, board_name, *, 
         unnamed = ('""','"~"') if single(sheet_tree, 'version') == '20250114' else ('""',)
         symbol = placed[model['units'][1]['uuid']]
         props = fields._properties(symbol)
-        if (single(symbol, 'lib_id') != 'Device:R' or model['units'][1]['uuid'] == NIL_UUID or single(sheet_tree,'uuid') == NIL_UUID
+        if (single(symbol, 'lib_id') != library or model['units'][1]['uuid'] == NIL_UUID or single(sheet_tree,'uuid') == NIL_UUID
                 or props.get('Value') != new['value'] or props.get('Reference') != reading['reference']
                 or props.get('Footprint') != new['footprint']
                 or any(single(pin, 'uuid') == NIL_UUID for pin in sx.children(symbol, 'pin'))
                 or not all(pin[1:3] == ['passive','line'] and sx.one(pin, 'name')[1] in unnamed
                            and not sx.children(pin, 'alternate')
-                           for unit in sx.children(definitions['Device:R'], 'symbol') for pin in sx.children(unit, 'pin'))):
+                           for unit in sx.children(definitions[library], 'symbol') for pin in sx.children(unit, 'pin'))):
             return
         observed = observations[reading['reference']]
         if set(observed['pads']) != {'1','2'}:
             return
         original = sx.parse(source[Path(board_name).name].decode())
+        if not _within_sheet_limits(reading, observations, models, placed, definitions,
+                                    symbol, props, (original, board), library):
+            return
         # Independently rebind the original saved link; an unrelated title edit is allowed.
         original_read = compare_selected_pad(original, observations, reading['pad_id'], old['net'])
         if any(original_read[k] != reading[k] for k in original_read):
             return
-        witness = _resistor_board_witness(board, reading, observed)
-        if witness is not None and witness == _resistor_board_witness(original, reading, observed):
+        witness = _passive_board_witness(board, reading, observed, library)
+        if witness is not None and witness == _passive_board_witness(original, reading, observed, library):
             reading.update(schema='copperpath.pad-schematic/2', value_correction=witness[0])
-    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError, ArithmeticError):
         # This optional structural witness has no effect on a successfully authenticated pad reading.
         return
 

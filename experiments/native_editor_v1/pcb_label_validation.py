@@ -958,7 +958,7 @@ def _value_open_witnesses(before, old_rows, new_rows):
     return differences
 
 
-def _check_resistor_value_reports(native, reading, project, before=None, after=None):
+def _check_passive_value_reports(native, reading, project, before=None, after=None):
     """Allow only removal of KiCad 10.0.8's specific parity finding on this footprint."""
     differences = []
     for role in report_roles(native):
@@ -973,16 +973,16 @@ def _check_resistor_value_reports(native, reading, project, before=None, after=N
                    and r['items'][0]['uuid'] == reading['footprint_id']
                    and r['items'][0]['description'] == f'Footprint {reference}']
         if len(matches) != 1:
-            raise native_action.SelectionRefusal('KiCad did not identify one value mismatch on this resistor. Inspect its properties.')
+            raise native_action.SelectionRefusal('KiCad did not identify one value mismatch on this part. Inspect its properties.')
         match = matches[0]
         expected = dict(source, schematic_parity=[row for row in source['schematic_parity'] if row is not match],
                         warnings=source['warnings'] - (match['severity'] == 'warning'),
                         blocking=source['blocking'] - (match['severity'] == 'error'))
         if candidate != expected:
-            from .pcb_label_action import resistor_value_candidate
+            from .pcb_label_action import passive_value_candidate
             if (candidate != dict(expected, unconnected_items=candidate['unconnected_items'])
                     or before is None or after is None or role['source'].get('board_sha256') != _digest(before)
-                    or role['candidate'].get('board_sha256') != _digest(after) or resistor_value_candidate(before, reading) != after):
+                    or role['candidate'].get('board_sha256') != _digest(after) or passive_value_candidate(before, reading) != after):
                 raise native_action.SelectionRefusal('The value change affected another KiCad finding. Review the board and schematic.')
             try:
                 rows = _value_open_witnesses(before, source['unconnected_items'], candidate['unconnected_items'])
@@ -995,17 +995,17 @@ def _check_resistor_value_reports(native, reading, project, before=None, after=N
     return differences
 
 
-def checked_resistor_value(job, files, document, captured, reading, cli, current, evidence_pins):
+def checked_passive_value(job, files, document, captured, reading, cli, current, evidence_pins):
     """Create a value-only PCB preview in the current editor job. The source project stays untouched."""
-    from .pcb_label_action import resistor_value_candidate
+    from .pcb_label_action import passive_value_candidate
     check_captured_artwork(files[document.name], captured)
-    candidate = resistor_value_candidate(captured, reading)
+    candidate = passive_value_candidate(captured, reading)
     review = job/'value-review'
     review.mkdir(mode=0o700)
     native = observe_pcb_reports(review, {k:v for k,v in files.items() if k != document.name},
                                  document.name, captured, candidate, cli=cli, current=current,
                                  original_project=document.parent)
-    changes = _check_resistor_value_reports(native, reading, _json(files[document.with_suffix('.kicad_pro').name]),
+    changes = _check_passive_value_reports(native, reading, _json(files[document.with_suffix('.kicad_pro').name]),
                                             captured, candidate)
     findings = review_findings(native)
     if changes:

@@ -269,6 +269,33 @@ static void CheckPadComparison()
         catch( const std::exception& ) { return true; }
         return false;
     };
+    {
+        auto selection = live;
+        const std::string package = "Capacitor_SMD:C_0603_1608Metric";
+        selection.selectedPad = PCB_PAD_SOURCE{ owner, "C23", "1", path, "100nF", package, "passive", "" };
+        auto capacitor = reading;
+        capacitor.update( json{ { "reference", "C23" }, { "schema", "copperpath.pad-schematic/2" },
+                                { "warnings", 0 }, { "exclusions", 0 }, { "erc_details", "No active findings" } } );
+        capacitor["pcb"]["footprint"] = capacitor["schematic"]["footprint"] = package;
+        capacitor["pcb"]["value"] = "100nF";
+        capacitor["schematic"]["value"] = "47nF";
+        capacitor["value_correction"] = json{
+                { "library_id", "Device:C" }, { "field_id", "ca1eccbf-ebab-42af-8ab9-1258316f5ba7" },
+                { "pads", json::array( { json{ { "number", "1" }, { "id", padId }, { "net", "VDD" } },
+                                         json{ { "number", "2" }, { "id", "28477223-1211-456a-a806-cb36194263d4" },
+                                               { "net", "/RETURN" } } } ) } };
+        const auto comparison = CheckedPadComparison( selection, capacitor );
+        assert( comparison.valueChange && comparison.valueChange->newValue == "47nF" );
+        for( const auto& [key, replacement] : std::vector<std::pair<std::string, json>>{
+                { "/warnings", 1 }, { "/value_correction/library_id", "Device:R" },
+                { "/value_correction/pads/1/id", padId }, { "/schematic/value", "104" },
+                { "/schematic/value", "0p" }, { "/schematic/value", "22.33n" } } )
+        {
+            auto invalid = capacitor;
+            invalid[json::json_pointer( key )] = replacement;
+            assert( rejected( selection, invalid ) );
+        }
+    }
     for( const auto& [key, replacement] : std::vector<std::pair<std::string, json>>{
             { "/reference", "U1" }, { "/number", "2" }, { "/pad_id", owner }, { "/footprint_id", padId },
             { "/symbol_path", "/" + owner }, { "/sheet", "Other.kicad_sch" }, { "/pcb/net", "/SIG" },

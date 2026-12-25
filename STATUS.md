@@ -1,5 +1,7 @@
 # Current state
 
+**A saved capacitor revision reached checked files.** The [native worker run](evidence/native-passive-sync-001.json) changed only C1 on the cutout board, from 56 to 54 nF. All 43 tracks, five BOM values and 12 plotted edge pieces matched independent readback. The 51 nF control missed the written pole limit even with clean ERC. Two PCB checks and four electrical checks remain disabled. Review extra fields on three parts. The compiled pane awaits installed verification.
+
 **What if I add a load?** [Controlled local questions](evidence/native-load-change-001.json) matched independent three-node calculations for two proposed loads and an unsaved resistor change. Real KiCad jobs took 2.30, 1.71 and 1.76 s. The parser, explicit follow-up and both editors compiled. On-screen conversation, stale recovery and elapsed user time are pending. No additional inference.
 
 **New reference design.** [RP2350A Minimal](evidence/native-reference-flash-001.json) passed a controlled snapshot question. One U1.56 selection shows five direct paths to U3 and two alternate select parts. R9 has DNP, R10 does not. All eight net memberships and five planar measurements independently checked. Copperpath took 1.40 s through the worker in this controlled job. No launch or model time included. A [separate bend readback](evidence/native-land-bend-001.json) measured 20.087 mm and 2.687 mm on the two sides of R10. Both R9 paths remain unmeasured.

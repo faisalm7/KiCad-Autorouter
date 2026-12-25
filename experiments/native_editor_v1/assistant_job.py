@@ -878,11 +878,11 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     comparison.update(schema='copperpath.pad-schematic/1', errors=counts['error'],
                                       warnings=counts['warning'], exclusions=counts['exclusion'],
                                       disabled_erc=[row['key'] for row in erc['ignored_checks']], erc_details=findings['details'])
-                    transfer.qualify_resistor_value(comparison, tree, parts, sources, document.name)
+                    transfer.qualify_passive_value(comparison, tree, parts, sources, document.name)
                     review = {}
                     if preview_value:
-                        from .pcb_label_validation import checked_resistor_value
-                        review = checked_resistor_value(job, sources, document, captured, comparison,
+                        from .pcb_label_validation import checked_passive_value
+                        review = checked_passive_value(job, sources, document, captured, comparison,
                                                         stock_cli, current, evidence_pins)
                     return publish(dict(result, provider='local', pad_comparison=comparison, **review,
                                         metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))

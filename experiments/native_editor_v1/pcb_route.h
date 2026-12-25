@@ -776,7 +776,7 @@ inline APPLY_RESULT CheckedResistorValue( PCB_EDIT_FRAME& frame, const wxString&
     const int undo = frame.GetUndoCommandCount(), redo = frame.GetRedoCommandCount();
     const auto undoName = frame.GetUndoActionDescription(), redoName = frame.GetRedoActionDescription();
     const bool dirty = frame.IsContentModified();
-    const wxString label = wxS( "Copperpath PCB resistor value" );
+    const wxString label = wxS( "Copperpath PCB component value" );
     BOARD_COMMIT transaction( &frame );
     bool publishing = false;
     try

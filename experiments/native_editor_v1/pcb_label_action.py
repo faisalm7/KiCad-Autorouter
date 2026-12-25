@@ -284,24 +284,27 @@ def check_marking_position(job, support, board_name, captured, saved, context, c
                 plan=dict(ref=selected['reference'], uid=selected['field'], from_nm=start, to_nm=end))
 
 
-def resistor_value_candidate(snapshot, reading):
+def passive_value_candidate(snapshot, reading):
     """Change the mandatory field from a checked stock-pad comparison. Preserve every other atom."""
-    from .footprint_transfer import single
+    from .footprint_transfer import capacitor_markings, single
     proof = reading.get('value_correction') or {}
-    if (reading.get('schema') != 'copperpath.pad-schematic/2' or proof.get('library_id') != 'Device:R'
+    if (reading.get('schema') != 'copperpath.pad-schematic/2' or proof.get('library_id') not in ('Device:R', 'Device:C')
             or not proof.get('field_id')):
-        raise native_action.SelectionRefusal('Select a mismatched stock resistor with two verified pads.')
+        raise native_action.SelectionRefusal('Compare a supported resistor or capacitor with two verified pads.')
     old, new = reading['pcb']['value'], reading['schematic']['value']
     if old == new or not all(isinstance(v, str) and v.isascii() and v.replace('.', '').isalnum() for v in (old, new)):
-        raise native_action.SelectionRefusal('The resistor needs two distinct, literal value markings.')
+        raise native_action.SelectionRefusal('The part needs two distinct, literal value markings.')
+
+    if proof['library_id'] == 'Device:C' and not capacitor_markings(old, new):
+        raise native_action.SelectionRefusal('Use a positive capacitance with a p, n or u prefix.')
 
     def selected_field(tree):
         footprints = [fp for fp in sexpr.children(tree, 'footprint') if single(fp, 'uuid') == reading['footprint_id']]
         if len(footprints) != 1:
-            raise native_action.SelectionRefusal('The selected resistor footprint changed.')
+            raise native_action.SelectionRefusal('The selected component footprint changed.')
         fields = [p for p in sexpr.children(footprints[0], 'property') if len(p) >= 3 and p[1] == '"Value"']
         if len(fields) != 1 or single(fields[0], 'uuid') != proof['field_id']:
-            raise native_action.SelectionRefusal('The selected resistor value field changed.')
+            raise native_action.SelectionRefusal('The selected component value field changed.')
         return fields[0]
 
     tree = _tree(snapshot)
@@ -316,5 +319,5 @@ def resistor_value_candidate(snapshot, reading):
         raise native_action.SelectionRefusal('The checked board did not reproduce the requested marking.')
     value[2] = '"' + old + '"'
     if readback != _tree(snapshot):
-        raise native_action.SelectionRefusal('Another board field changed with the resistor marking.')
+        raise native_action.SelectionRefusal('Another board field changed with the component marking.')
     return candidate

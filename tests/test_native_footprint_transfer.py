@@ -431,15 +431,15 @@ class SavedResistorValue(unittest.TestCase):
         result.update(schema='copperpath.pad-schematic/1', errors=2, warnings=0, exclusions=0,
                       disabled_erc=['simulation_model_issue'], erc_details='Observed stock findings')
         ordinary = deepcopy(result)
-        transfer.qualify_resistor_value(result, board, observations, source, source_name)
+        transfer.qualify_passive_value(result, board, observations, source, source_name)
         return ordinary, result
 
     def test_value_candidate_keeps_native_layout_comments_and_other_identical_markings(self):
-        from experiments.native_editor_v1.pcb_label_action import resistor_value_candidate
+        from experiments.native_editor_v1.pcb_label_action import passive_value_candidate
         _, reading = self.read()
         raw = self.body.replace('(attr smd)', '; standalone comment "5K1"\n\t(attr smd)').replace(
             '(attr smd)', '(attr smd) (property "Other" "5K1")')
-        candidate = resistor_value_candidate(raw.encode(), reading)
+        candidate = passive_value_candidate(raw.encode(), reading)
         self.assertEqual(candidate, raw.replace('(property "Value" "5K1"', '(property "Value" "4K7"').encode())
         self.assertEqual(candidate.count(b'\n'), raw.count('\n'))
 

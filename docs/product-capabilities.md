@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Carry a saved value to the PCB · compiled and worker checked
+
+Select a pad and compare it with the saved sheet. **Review PCB value** can now offer a single front fabrication marking for an unpolarized Device:C with a stock 0603 assignment. Both passive pins must match. Use a positive literal with a p, n or u prefix, optionally followed by F. A longer marking, a specified part number, active ERC findings or unverified sheet notes leave the capacitor read-only. For Copperpath’s filter brief, both resistor and capacitor review check the written operating limits and the rest of the PCB against the sheet. This copies a value you already chose. Confirm the physical part, voltage and tolerance independently. [Worker delivery and controls](../evidence/native-passive-sync-001.json)
+
 ## Try a load before changing the circuit · compiled and worker checked
 
 Ask “What if I connect 10 kΩ between J3.1 and J3.2?” with the output first and the return second. Follow with “How about a 90 kΩ load?” on the same sheet. A new local check reports the nominal fraction of the unloaded voltage across those pins. It requires an unloaded passive network and a return already among its fixed voltages. Use ohms or kilohms explicitly. A changed sheet needs a full new question. No component is added. The model assumes ideal drivers and open capacitors at steady state. Check real levels, tolerances and ratings separately. [Three calculations](../evidence/native-load-change-001.json)

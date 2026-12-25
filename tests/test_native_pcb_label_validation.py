@@ -248,7 +248,7 @@ class LabelReports(unittest.TestCase):
                     for phase, report in (('source', source), ('candidate', candidate))}
         good = native_report()
         before = dict(good, schematic_parity=[row])
-        check._check_resistor_value_reports(observation(before, good), reading, project)
+        check._check_passive_value_reports(observation(before, good), reading, project)
         for old, new in ((dict(before, schematic_parity=[dict(row, excluded=True)]), good),
                          (dict(before, schematic_parity=[dict(row, items=[warning()['items'][0]])]), good),
                          (dict(before, schematic_parity=[dict(row, description='Unrelated field mismatch')]), good),
@@ -257,15 +257,15 @@ class LabelReports(unittest.TestCase):
                          (before, dict(good, ignored_checks=[])), (before, before)):
             with self.subTest(old=old['schematic_parity'], new=new):
                 with self.assertRaises(native_action.SelectionRefusal):
-                    check._check_resistor_value_reports(observation(old, new), reading, project)
+                    check._check_passive_value_reports(observation(old, new), reading, project)
         roles = observation(before, good)
         roles['protected_artwork'] = observation(before, dict(good, violations=[]))
         with self.assertRaises(native_action.SelectionRefusal):
-            check._check_resistor_value_reports(roles, reading, project)
+            check._check_passive_value_reports(roles, reading, project)
 
     def value_contact_case(self):
         from .test_native_pcb_route_worker import uid
-        from experiments.native_editor_v1.pcb_label_action import resistor_value_candidate
+        from experiments.native_editor_v1.pcb_label_action import passive_value_candidate
         board = f'''(kicad_pcb (footprint "Test:R" (layer "F.Cu") (at 1 2) (uuid "{uid(1)}")
           (property "Reference" "R1") (property "Value" "5K1" (uuid "{uid(2)}"))
           (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net "VDD") (uuid "{uid(3)}")))
@@ -275,7 +275,7 @@ class LabelReports(unittest.TestCase):
           (segment (start 3 2) (end 5 2) (width 0.25) (layer "F.Cu") (net "VDD") (uuid "{uid(7)}")))'''.encode()
         read = dict(schema='copperpath.pad-schematic/2', reference='R1', footprint_id=uid(1),
                     value_correction=dict(field_id=uid(2),library_id='Device:R'), pcb=dict(value='5K1'), schematic=dict(value='4K7'))
-        after = resistor_value_candidate(board, read)
+        after = passive_value_candidate(board, read)
         def item(n, desc, x):
             return dict(uuid=uid(n), description=desc, pos=dict(x=x,y=2))
         left = item(3,'Pad 1 [VDD] of R1 on F.Cu',1)
@@ -298,7 +298,7 @@ class LabelReports(unittest.TestCase):
         document = self.root/'Board.kicad_pcb'
         def run(native):
             with patch.object(check,'observe_pcb_reports',return_value=native):
-                return check.checked_resistor_value(self.job(),files,document,board,read,self.cli,lambda:None,{})
+                return check.checked_passive_value(self.job(),files,document,board,read,self.cli,lambda:None,{})
         data = run(result)
         proof = data['value_preview']
         self.assertEqual((proof['schema'],set(proof)),
@@ -315,12 +315,12 @@ class LabelReports(unittest.TestCase):
 
     def test_value_contact_holds_unmatched_objects_rows_and_any_other_board_change(self):
         from .test_native_pcb_route_worker import uid
-        from experiments.native_editor_v1.pcb_label_action import resistor_value_candidate
+        from experiments.native_editor_v1.pcb_label_action import passive_value_candidate
         read, board, after, result = self.value_contact_case()
         project = json.loads(self.project['Board.kicad_pro'])
         def held(native, original=board, candidate=after):
             with self.assertRaisesRegex(native_action.SelectionRefusal,'KiCad finding|open connection'):
-                check._check_resistor_value_reports(native,read,project,original,candidate)
+                check._check_passive_value_reports(native,read,project,original,candidate)
         for replacement in (dict(pos=dict(x=5,y=2)), dict(uuid=uid(40)), dict(uuid=uid(6)),
                             dict(description='Track [GND] on F.Cu, length 2.0000 mm')):
             bad = copy.deepcopy(result)
@@ -353,7 +353,7 @@ class LabelReports(unittest.TestCase):
         for addition in (f'(segment (start 5 1) (end 5 3) (width .25) (layer "F.Cu") (net "VDD") (uuid "{uid(9)}"))',
                          f'(gr_rect (start 4 1) (end 6 3) (layer "F.Cu") (uuid "{uid(9)}"))'):
             original = board[:-1] + addition.encode() + b')'
-            candidate = resistor_value_candidate(original,read)
+            candidate = passive_value_candidate(original,read)
             bad = copy.deepcopy(result)
             bad['source']['board_sha256'],bad['candidate']['board_sha256'] = map(check._digest, (original,candidate))
             held(bad, original, candidate)

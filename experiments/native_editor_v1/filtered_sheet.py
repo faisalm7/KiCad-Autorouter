@@ -154,6 +154,12 @@ def _measured(brief, parts, physical, libraries, items):
     return tuple(zip(*matched))
 
 
+def evaluate_limits(brief, parts, physical, libraries, items):
+    """Use measured terminals and tolerances for both sheet diagnosis and PCB synchronization."""
+    refs, values = _measured(brief, parts, physical, libraries, items)
+    return refs, values, filtered_divider.assess(brief, *values)
+
+
 def check_operating_notes(items, parts, physical, libraries):
     """An optional local explanation. Never treat clean ERC as compliance with the brief."""
     notes = [sx.unquote(obj[1]) for obj in items.values() if obj[0] == 'text']
@@ -164,8 +170,7 @@ def check_operating_notes(items, parts, physical, libraries):
     except (ValueError, ArithmeticError):
         return 'Filter limits unchecked. Review the source, load and tolerance notes.', ''
     try:
-        refs, vals = _measured(brief, parts, physical, libraries, items)
-        gain, pole, draw, missed = filtered_divider.assess(brief, *vals)
+        refs, vals, (gain, pole, draw, missed) = evaluate_limits(brief, parts, physical, libraries, items)
     except (ValueError, TypeError, IndexError, KeyError, AttributeError, ArithmeticError):
         return 'Filter limits unchecked. Review the wiring, values, population and effective tolerances.', ''
     from .filtered_divider import bound

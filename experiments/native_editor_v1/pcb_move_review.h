@@ -502,10 +502,10 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
            && result.is_object() );
     const auto& schema = result.at( "schema" );
     const bool sibling = project && schema == "copperpath.project-pad-schematic/2";
-    const bool resistor = !project && schema == "copperpath.pad-schematic/2";
+    const bool fieldReview = !project && schema == "copperpath.pad-schematic/2";
     check( project ? ( ( sibling && result.size() == 12 )
                        || ( schema == "copperpath.project-pad-schematic/1" && result.size() == 11 ) )
-                   : ( resistor && result.size() == 15 ) || ( schema == "copperpath.pad-schematic/1" && result.size() == 14 ) );
+                   : ( fieldReview && result.size() == 15 ) || ( schema == "copperpath.pad-schematic/1" && result.size() == 14 ) );
     const auto& pad = *captured.selectedPad;
     const auto& id = captured.revision.selection;
     const auto ref = text( result.at( "reference" ), 64 ), number = text( result.at( "number" ), 32 );
@@ -558,20 +558,27 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
     out.onlyValueDiffers = !project && pcb.at( "value" ) != sch.at( "value" )
             && pcb.at( "net" ) == sch.at( "net" ) && pcb.at( "footprint" ) == sch.at( "footprint" )
             && pcb.at( "pin_name" ) == sch.at( "pin_name" ) && pcb.at( "electrical_type" ) == sch.at( "electrical_type" );
-    if( resistor )
+    if( fieldReview )
     {
         const auto& correction = result.at( "value_correction" );
         check( out.onlyValueDiffers && pad.electricalType == "passive" && !pad.footprint.empty()
-               && correction.is_object() && correction.size() == 3 && correction.at( "library_id" ) == "Device:R" );
+               && correction.is_object() && correction.size() == 3 && pad.pinName.empty() );
+        const bool capacitor = correction.at( "library_id" ) == "Device:C";
+        check( capacitor || correction.at( "library_id" ) == "Device:R" );
         const auto field = correction.at( "field_id" ).get<std::string>();
         std::set<std::string> ids{ field, pad.footprintId, path.substr( 1 ) };
         check( CanonicalPcbId( field ) && ids.size() == 3 );
         static const std::regex marking( R"([0-9]{1,8}([RrKkM][0-9]{0,5}|\.[0-9]{1,5}[RrKkM]?)?)" );
-        static const std::regex resistorRef( R"(R[1-9][0-9]{0,5})" ), resistorFp( R"(Resistor_SMD:R_[A-Za-z0-9_]+)" );
-        check( std::regex_match( pad.reference, resistorRef ) && std::regex_match( pad.footprint, resistorFp ) );
+        static const std::regex capacitance( R"([0-9]{1,8}(\.[0-9]{1,5})?[pnu]F?)" );
+        static const std::regex resistorRef( R"(R[1-9][0-9]{0,5})" ), capacitorRef( R"(C[1-9][0-9]{0,5})" );
+        check( std::regex_match( pad.reference, capacitor ? capacitorRef : resistorRef )
+               && pad.footprint == ( capacitor ? "Capacitor_SMD:C_0603_1608Metric" : "Resistor_SMD:R_0603_1608Metric" ) );
+        if( capacitor )
+            check( result.at( "errors" ) == 0 && result.at( "warnings" ) == 0 && result.at( "exclusions" ) == 0 );
         const auto literal = [&]( const nlohmann::json& v ){
             const auto s = text( v, 32 ).ToStdString( wxConvUTF8 );
-            check( std::regex_match( s, marking ) );
+            check( std::regex_match( s, capacitor ? capacitance : marking )
+                   && ( !capacitor || s.find_first_of( "123456789" ) != std::string::npos ) );
             return s;
         };
         PCB_VALUE_CHANGE change{ id, pad.footprintId, field, pad.reference, pad.footprint, path,
@@ -596,8 +603,10 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
         }
         check( selected && change.pins[0].net != change.pins[1].net && change.newValue.size() <= change.oldValue.size() );
         out.valueChange = std::move( change );
-        out.details += wxS( "\n\nReview PCB value checks the proposed change against the saved Device:R symbol and the current board." );
+        out.details += wxS( "\n\nReview PCB value checks only the Value field against the saved symbol and current board. Verify the actual part and its ratings before use." );
     }
+    else if( out.onlyValueDiffers && pad.footprint.starts_with( "Capacitor_SMD:" ) )
+        out.body += wxS( "\nRead only. Check the sheet limits, findings and part fields. Value review needs an unpolarized 0603 with explicit units and a marking no longer than the original." );
     else if( out.onlyValueDiffers )
         out.details += wxS( "\n\nCheck which value your design requires. To change the PCB, edit Value in " )
                        + ref + wxS( "’s Footprint Properties. Compare the pad again after editing." );
@@ -3824,7 +3833,7 @@ private:
         if( !m_padReading || m_padReading->turn != m_turn || m_valueReviewTurn != m_turn
             || m_expectedValue != change || m_padReading->text.valueChange != change
             || m_valueSourceJob.empty() || m_valueSourceJob == m_padReading->job )
-            throw CAPTURE_REFUSAL( "Compare the selected resistor again to review its value." );
+            throw CAPTURE_REFUSAL( "Compare the selected part again to review its value." );
         const auto& job = m_padReading->job;
         const auto result = ReadPadReceipt();
         const auto source = PinnedPadReceipt( m_valueSourceJob, m_valueSourceReceipt, 64 * 1024 );
@@ -3911,7 +3920,7 @@ private:
             const auto sourceReceipt = m_padReading->hash;
             ValueInputs( sourceJob, CurrentPadReceipt(), change, identity, PCB_PAD_COMPARISON );
             if( m_padValue( change, nullptr, false, {} ) != APPLY_RESULT::VERIFIED )
-                throw CAPTURE_REFUSAL( "The selected resistor is no longer editable." );
+                throw CAPTURE_REFUSAL( "The selected part is no longer editable." );
             StartAssistant( true, identity, wxString::FromUTF8( PCB_VALUE_REVIEW ), true, change.padId, change );
             if( m_turn != id && m_valueReviewTurn == m_turn )
             {
@@ -3922,14 +3931,15 @@ private:
         catch( const std::exception& )
         {
             RetirePadReading();
-            ShowEntryNotice( wxS( "The selected resistor, its visibility, or its saved evidence changed. Compare the current pad again." ) );
+            ShowEntryNotice( wxS( "The selected part, its visibility, or its saved evidence changed. Compare the current pad again." ) );
         }
     }
 
     static wxString ValueChangeText( const PCB_VALUE_CHANGE& c )
     {
         return wxString::FromUTF8( c.reference + " on the PCB: " + c.oldValue + " → " + c.newValue
-                + "\nSaved schematic symbol · Device:R\nFootprint · " + c.footprint
+                + "\nSaved schematic symbol · " + ( c.footprint.starts_with( "Capacitor_SMD:" ) ? "Device:C" : "Device:R" )
+                + "\nFootprint · " + c.footprint
                 + "\nPad 1 · " + c.pins[0].net + "     Pad 2 · " + c.pins[1].net );
     }
 
@@ -3946,7 +3956,7 @@ private:
                 CurrentPadReceipt();
                 const auto checked = CurrentValuePreview( change );
                 if( m_padValue( change, &checked, false, {} ) != APPLY_RESULT::VERIFIED )
-                    throw CAPTURE_REFUSAL( "The selected resistor or PCB changed." );
+                    throw CAPTURE_REFUSAL( "The selected part or PCB changed." );
                 m_inPadProperties = true;
                 {
                     wxMessageDialog confirm( this, ValueChangeText( change ) + wxS( "\n\nUpdate this PCB Value field? KiCad Undo can restore it." ),
@@ -3988,7 +3998,7 @@ private:
             m_inPadProperties = false;
             RetirePadReading();
             m_thread->Reply( id, wxS( "Check the current PCB value" ),
-                    wxS( "The selected resistor, saved evidence, or PCB preview changed. Compare the current pad again." ), details, 0 );
+                    wxS( "The selected part, saved evidence, or PCB preview changed. Compare the current pad again." ), details, 0 );
         }
     }
 
@@ -4419,7 +4429,7 @@ private:
         {
             text = m_request->GetValue();
             if( localRead )
-                text = IsSchematic() ? wxS( "Inspect the selected resistor" )
+                text = IsSchematic() ? wxS( "Inspect the selected part" )
                                     : wxString::FromUTF8( comparePad ? PCB_PAD_COMPARISON : PCB_NET_INSPECTION );
         }
         if( text.find_first_not_of( wxS( " \t\n\r" ) ) == wxString::npos ) return;
@@ -4765,7 +4775,7 @@ private:
             VerifyPadReports( reports, value, projectPad );
             auto reading = CheckedPadComparison( fresh, value.at( "pad_comparison" ) );
             if( reviewValue && ( !m_padValue || !reading.valueChange || reading.valueChange != m_expectedValue ) )
-                throw CAPTURE_REFUSAL( "The checked resistor or schematic value changed. Compare the pad again." );
+                throw CAPTURE_REFUSAL( "The checked part or schematic value changed. Compare the pad again." );
             m_gate.Invalidate();
             m_phase.clear();
             m_padReading = PAD_READING{ m_turn, dispatched.at( "identity" ), reading,

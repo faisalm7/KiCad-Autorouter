@@ -698,7 +698,7 @@ def _pad_sheet_focus(session, board, source, checked, *, integrity_only=False, e
                       exclusions=counts['exclusion'], disabled_erc=[r['key'] for r in erc['ignored_checks']],
                       erc_details=findings['details'])
     if type(result['pad_comparison']) is dict and result['pad_comparison'].get('schema') == 'copperpath.pad-schematic/2':
-        transfer.qualify_resistor_value(comparison, live_board, observations, source, board.name, sheet_model=parts)
+        transfer.qualify_passive_value(comparison, live_board, observations, source, board.name, sheet_model=parts)
     ref = comparison['reference']
     part = parts[ref]
     symbol = comparison['symbol_path'][1:]

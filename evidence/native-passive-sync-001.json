@@ -1,0 +1,70 @@
+{
+  "controls": "Compiled PCB and schematic modules. Native pane summary assertions, positive and negative marking controls. Python fixture initially missed synthetic ID fields. Corrected the fixture and kept the identity check.",
+  "criteria": "Keep original assignments, effective tolerances, gain, pole 800\u20131200 Hz and draw limits. Clear only the identified mismatch. Compare complete trees, BOM and plotted edge and copper centerlines.",
+  "holds": [
+    "51n misses pole frequency even with no active ERC findings",
+    "stale PCB candidate",
+    "missing or unsupported fields, warnings and nonliteral values"
+  ],
+  "limits": "Times exclude setup, test control and independent readback. No GUI timing, human corrections, physical approval or orderable parts. Verify actual component and bias before use.",
+  "output": {
+    "bom": 5,
+    "copper": 43,
+    "edges": 12,
+    "sha": "e2f1fd6167b8177cfa7a408aa612b9b3bdcae874c5fb76a34e54c50013db44a4",
+    "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 5 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nReview extra assembly fields for 3 BOM parts before ordering."
+  },
+  "output_seconds": 6.45159437500115,
+  "preserved": {
+    "after": {
+      "FilterPractice.kicad_pcb": "9cbd5c657d4584c000ed3d6fc31db95628db891c5c0dcd99de9639a7dc3c71e1",
+      "FilterPractice.kicad_pro": "15a1a3ab6daf0e1cc4f8b8fdea27a387ef7b1ffcf394712ee17ce417b77cc0ba",
+      "FilterPractice.kicad_sch": "d591fc82ab250098a26ba1d823c36b2f7c5e916a969d5021a480da6a0135b9c5"
+    },
+    "held": "The PCB value changed. Compare the selected pad again.",
+    "original": {
+      "FilterPractice.kicad_pcb": "191d26fecbf061760e736232f8b8f1b6060b553c33565444d5448554a0b4dcb3",
+      "FilterPractice.kicad_pro": "15a1a3ab6daf0e1cc4f8b8fdea27a387ef7b1ffcf394712ee17ce417b77cc0ba",
+      "FilterPractice.kicad_sch": "8332206918cecc5b9aabb9396a3947deaa15789be1869e9c899079fa6f0ebdbd"
+    },
+    "unchanged_tracks": 43
+  },
+  "review": "Initial logic missed a different resistor conflict and out-of-bounds R1. Shared limits and both board censuses now required on these sheets. Replayed both KiCad exports after correction, identical qualification. An unchanged C1 with 8200 for R1 and a separate board-only 8200 conflict were refused in memory. 6100 passed this in-memory scope check.",
+  "scope": "Same owned cutout board as 096. Saved C1 56n to 54n exercise. Nominal simulation input only. No purchasing or availability claim.",
+  "stage": "KiCad 10.0.8 controlled PCB captures, real native reports, standalone output worker and compiled pane assertions. No editor application or model request.",
+  "worker": {
+    "compare": {
+      "missed": [],
+      "offered": true,
+      "pole_Hz": [
+        901.8961545643263,
+        1138.428825967382
+      ],
+      "seconds": 3.1324112499969488,
+      "sha": "2a7acf2f6661b4668d191f69a7e8207b4a171f0ec9903150968957d53476601e"
+    },
+    "limits": {
+      "missed": [
+        "pole frequency"
+      ],
+      "offered": false,
+      "pole_Hz": [
+        954.9488695386984,
+        1205.395227494875
+      ],
+      "seconds": 2.6222173329988436,
+      "sha": "d4eb2d726971237ca2f879b162b59eaca33e01b280abb86983326fc2a97a16fa"
+    },
+    "pcb": {
+      "missed": [],
+      "offered": true,
+      "pole_Hz": [
+        901.8961545643263,
+        1138.428825967382
+      ],
+      "seconds": 7.951325291000103,
+      "sha": "60c5c3753ccfcf762a84674e95abeb423d17873f7f2779e54ed35041ccea68b2"
+    }
+  },
+  "workflow_worker_seconds": 17.535330915998202
+}

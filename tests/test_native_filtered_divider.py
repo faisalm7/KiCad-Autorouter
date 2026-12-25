@@ -144,6 +144,75 @@ class FilterSheet(unittest.TestCase):
         note[1] = note[1].replace('Hz', 'kHz')
         self.assertIn('unchecked', inspect()[0])
 
+    def test_capacitor_sync_rechecks_both_pads_limits_and_part_fields(self):
+        from autorouter import sexpr as sx
+        from experiments.native_editor_v1 import footprint_transfer as tr, pcb_label_action
+        from tests.test_native_pcb_route_worker import uid
+        from copy import deepcopy
+        parts = {}
+        for symbol in sx.children(sx.parse(self.raw.decode()), 'symbol'):
+            fields = tr.fields._properties(symbol)
+            ref = fields['Reference']
+            pads = {num: dict(net=net, type='passive', function='Pin_'+num if ref[0]=='J' else '')
+                    for net, pins in self.sheet.NETS.items() for r, num in pins if r == ref}
+            parts[ref] = dict(value=fields['Value'], library=fields['Footprint'], path='/'+tr.single(symbol, 'uuid'),
+                              pads=pads, sheet=self.doc.name,
+                              fields={k:v for k,v in fields.items() if k == 'Effective tolerance'})
+        part = parts['C1']
+        name = self.doc.with_suffix('.kicad_pcb').name
+        text = f'''(kicad_pcb (version 20260206) (layers (35 "F.Fab" user))
+          (footprint "{part['library']}" (layer "F.Cu") (uuid "{uid(9)}") (attr smd)
+            (path "{part['path']}") (sheetfile "{self.doc.name}") (sheetname "/")
+            (property "Reference" "C1") (property "Effective tolerance" "+/-50000 ppm")
+            (property "Value" "100nF" (at 0 1.43 90) (layer "F.Fab") (uuid "{uid(8)}")
+                (effects (font (size 1 1) (thickness 0.15))))
+            (pad "1" smd rect (at -1 0) (size 1 1) (layers "F.Cu") (uuid "{uid(1)}") (net "/FILTERED") (pintype "passive"))
+            (pad "2" smd rect (at 1 0) (size 1 1) (layers "F.Cu") (uuid "{uid(2)}") (net "/RETURN") (pintype "passive"))))'''
+
+        tree = sx.parse(text)
+        for index, (ref, other) in enumerate(parts.items(), 1):
+            if ref == 'C1':
+                continue
+            fp = ['footprint', '"'+other['library']+'"', ['path','"'+other['path']+'"'],
+                  ['property','"Reference"','"'+ref+'"'], ['property','"Value"','"'+other['value']+'"']]
+            for key, value in other['fields'].items():
+                fp.append(['property', '"'+key+'"', '"'+value+'"'])
+            for num, pin in other['pads'].items():
+                fp.append(['pad','"'+num+'"',['pintype','"passive"'],['net','"'+pin['net']+'"'],
+                           ['uuid','"'+uid(10*index+int(num))+'"']])
+            tree.append(fp)
+        text = sx.dump(tree)
+
+        def review(board=text, raw=self.raw, observed=parts, warnings=0):
+            tree = sx.parse(board)
+            reading = tr.compare_selected_pad(tree, observed, uid(2), '/RETURN')
+            reading.update(schema='copperpath.pad-schematic/1', errors=0, warnings=warnings, exclusions=0)
+            tr.qualify_passive_value(reading, tree, observed, {self.doc.name:raw, name:board.encode()}, name)
+            return reading
+
+        reading = review()
+        self.assertEqual(reading['value_correction']['library_id'], 'Device:C')
+        self.assertEqual(pcb_label_action.passive_value_candidate(text.encode(), reading),
+                         text.replace('100nF', part['value']).encode())
+        for marking in ('104','4F','0p','0.0nF','1u/25V','1.2.3n','10mF'):
+            self.assertFalse(tr.capacitor_markings('100000nF', marking))
+        for bad in (text.replace('100nF','104'), text.replace('/FILTERED','/OTHER'),
+                    text.replace('50000 ppm','51000 ppm'), text.replace('C_0603','C_0805'),
+                    text.replace('(attr smd)','(attr smd) (property "MPN" "selected")')):
+            self.assertNotIn('value_correction', review(board=bad))
+        self.assertNotIn('value_correction', review(warnings=1))
+        self.assertNotIn('value_correction', review(board=text.replace('"'+parts['R1']['value']+'"','"8200"')))
+        self.assertFalse(tr._within_sheet_limits(dict(reference='R1', errors=0, warnings=0, exclusions=0),
+                         {}, {}, {'text':['text','"Required gain missing"']}, {}, [], {}, (), 'Device:R'))
+        for source, altered in [(b'(dnp no)', b'(dnp yes)'), (b'Hz',b'kHz'),
+                                (b'Device:C',b'Device:C_Polarized')]:
+            self.assertIn(source,self.raw)
+            self.assertNotIn('value_correction', review(raw=self.raw.replace(source, altered)))
+        outside = deepcopy(parts)
+        outside['C1']['value'] = '99n'
+        raw = self.raw.replace(('"'+part['value']+'"').encode(), b'"99n"')
+        self.assertNotIn('value_correction', review(raw=raw, observed=outside))
+
     def test_field_orientation_compensates_for_symbol_turn_and_notes_use_operating_units(self):
         from autorouter import sexpr as sx
         tree = sx.parse(self.raw.decode())
