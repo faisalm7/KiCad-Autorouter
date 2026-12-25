@@ -1,5 +1,7 @@
 # Current state
 
+[Header trace lengths](evidence/native-terminal-tip-001.json) now account for two off-centre ends and identify 0.725 mm of overlapping tracks. Both data nets compared with KiCad artwork and drills. Keep the two sections at U1.1 separate. The unchanged regulator has no opens and 22 warnings, including R3 and the mounting holes. Five checks disabled.
+
 [Regulator assignments](evidence/native-shared-symbol-001.json) matched 40 terminals across 41 assigned pads on five header nets. KiCad exported 470R for R3 in the BOM and 1K in positions. Copperpath identifies the discrepancy, flags four assembly exclusions and groups differing order fields. No source changed. Controlled worker result, desktop pending.
 
 [Regulator hierarchy](evidence/native-regulator-hierarchy-001.json) now reaches the parent connector and the output pin on a child page. All 12 direct contacts on the two supply paths matched stock KiCad. Both data paths and ground remain partial. No live edits or routing claim.

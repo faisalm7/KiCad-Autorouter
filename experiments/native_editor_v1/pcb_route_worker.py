@@ -630,6 +630,54 @@ def _surface_comparison(tree, selected, net, codes, project, compared):
     return rows
 
 
+def _bore_tip(pad, center, lines, centers):
+    """Identify a drawn track tip projected inside a circular drill, never a graph join."""
+    from autorouter import thermal_geometry as geo
+    drill, size = sexpr.one(pad, 'drill', []), sexpr.one(pad, 'size', [])
+    if (pad[2:4] != ['thru_hole', 'circle'] or len(drill) != 2 or len(size) != 3
+            or sexpr.one(pad,'padstack') or sexpr.one(pad,'offset')):
+        return None
+    bore = _nm(drill[1])
+    diameter, height = _xy(size)
+    if not 0 < bore < diameter == height:
+        return None
+    def distance4(p):
+        return 4 * geo.point_sq(p, center)
+    if any(distance4(c) <= diameter**2 for c in centers if c != center):
+        return None
+    # Include every same-net stroke touching this land, even on another
+    # layer. Accept only one unbranched escape with one end outside it.
+    local = defaultdict(list)
+    sides = set()
+    for side, a, b, width in lines:
+        num, den = geo.point_segment_sq(center, a, b)
+        if 4*num > (diameter+width)**2 * den:
+            continue
+        if not num or width <= 0 or a in centers or b in centers:
+            return None
+        sides.add(side)
+        local[a].append(b)
+        local[b].append(a)
+    if len(sides) != 1 or not sides <= {'F.Cu','B.Cu'}:
+        return None
+    tips = [p for p in local if len(local[p]) == 1]
+    if len(tips) != 2 or any(len(neighbors)>2 for neighbors in local.values()):
+        return None
+    tip, outside = sorted(tips, key=distance4)
+    if distance4(tip) >= bore**2 or distance4(outside) <= diameter**2:
+        return None
+    # Follow explicit endpoints, moving outward without retracing. This
+    # also excludes a detached loop or a second stroke through the land.
+    prev, point, count = None, tip, 1
+    while point != outside:
+        other, = [p for p in local[point] if p != prev]
+        if (distance4(point) > diameter**2 or
+                sum((point[i]-center[i])*(other[i]-point[i]) for i in (0,1)) < 0):
+            return None
+        prev, point, count = point, other, count+1
+    return (next(iter(sides)), tip) if count == len(local) else None
+
+
 def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, measurements=None):
     """Walk drawn centre lines through known joins. Ignore widths, pours and airwires."""
     from . import component_review as measure
@@ -694,11 +742,22 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
         if pcb._value(pad, 'uuid') == selected:
             source = label
     edges = _trace_graph(lines, net=net, terminals=labels.values(), centers=centers, arcs=arcs)
-    origin = _vertex(*labels[source], centers)
+    # Keep the graph and the actual plated centres intact. An offset tip
+    # changes only the displayed ruler endpoint, never a pair comparison.
+    tips = {}
+    if not arcs and distinct_vias and len(centers) == len(vias) + sum(p[2]=='thru_hole' for _,p,_ in pads):
+        for _, pad, label in pads:
+            center = labels[label][1]
+            if pad[2] != 'thru_hole' or (net, ('*.Cu', center)) in edges:
+                continue
+            tip = _bore_tip(pad, center, lines, centers)
+            if tip and len(edges.get((net,tip), ())) == 1:
+                tips[label] = tip
+    origin = tips.get(source) or _vertex(*labels[source], centers)
     # A comparison may span faces only when every drawn edge belongs
     # to one chain. No dangling branches, islands or inferred pad jumps.
     chain_end = None
-    if continuous is not None and not offsets and not hole_anchors and distinct_vias:
+    if continuous is not None and not tips and not offsets and not hole_anchors and distinct_vias:
         chain_tips = {point for (_, point), links in edges.items() if len(links) == 1}
         if (origin in chain_tips and len(chain_tips) == 2 and all(len(v) <= 2 for v in edges.values())
                 and all((net, ('*.Cu', p)) in edges for p in centers)
@@ -711,9 +770,9 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
     for name, terminal in sorted(labels.items()):
         if name == source:
             continue
-        target = _vertex(*terminal, centers)
+        target = tips.get(name) or _vertex(*terminal, centers)
         found = measure._chain(edges, net, origin, target)
-        if measurements is not None and found and not hole_anchors and distinct_vias:
+        if measurements is not None and found and not tips and not hole_anchors and distinct_vias:
             measurements[name] = found[0], {k: offsets[k] for k in (source, name) if k in offsets}
         if name == chain_end and found and found[1] == len(edges) - 1:
             continuous.append((source, name, found[0], len(vias)))
@@ -726,6 +785,10 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
                 continue
         result.append(f'{name} · {length}')
     notes = []
+    for name, (side, point) in sorted(tips.items()):
+        delta = _span_mm(measure.length_pm(labels[name][1], point))
+        notes.append(f'{name} · {side} track end projects inside the drill, {delta} off centre. '
+                     'Measured to the drawn end. Check the plated connection in KiCad.')
     for name, delta in sorted(offsets.items()):
         kind = 'bend' if name in bends else 'track end'
         notes.append(f'{name} · {kind} {delta} off centre inside the pad. No extra length added.')
@@ -734,6 +797,29 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
     return [f'From {source} along drawn track centres', *result, *notes,
             'Shortest explicit chains only. Excludes vertical travel and fills. '
             'Use KiCad DRC to check connections. Timing needs a separate analysis.']
+
+
+def _repeated_length(lines, measure):
+    """Repeated straight centreline per layer, counting a third stroke twice."""
+    from math import gcd
+    runs = defaultdict(list)
+    for layer, a, b, _ in lines:
+        a,b = sorted((a,b))
+        dx, dy = b[0]-a[0], b[1]-a[1]
+        scale = gcd(dx,dy)
+        if not scale:
+            continue
+        dx, dy = dx//scale, dy//scale
+        runs[layer, dx, dy, dx*a[1]-dy*a[0]].append((a,b))
+    excess = Counter()
+    for (layer, *_), strokes in runs.items():
+        end = None
+        for a,b in sorted(strokes):
+            if end is not None and a < end:
+                excess[layer] += measure.length_pm(a, min(end,b))
+            if end is None or b > end:
+                end = b
+    return excess
 
 
 def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, measurements=None):
@@ -762,6 +848,10 @@ def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, mea
     title = 'Drawn tracks including arcs' if arcs else 'Drawn segments'
     totals = [title + ' · ' + ' · '.join(f'{layer} {_span_mm(length)}' for layer, length in sorted(sums.items())),
               'Layer totals count each segment, including branches and overlaps.']
+    if len(lines) <= 256:
+        for layer, length in sorted(_repeated_length(lines, measure).items()):
+            totals.append(f'{layer} · {_span_mm(length)} counted more than once along straight tracks. '
+                          'Check overlapping segments before using the layer total.')
     if arcs:
         totals.append('Arcs join only at their endpoints. Check any intermediate connections in KiCad.')
     free = sum(sexpr.one(row, 'free') == ['free', 'yes'] for row in vias)

@@ -310,6 +310,44 @@ class NativeRoutePolicy(unittest.TestCase):
             with self.subTest(args=args):
                 self.assertIn('no measured chain', trial(**args))
 
+    def test_partial_and_triple_overlaps_are_separate_by_layer_and_line(self):
+        from experiments.native_editor_v1 import component_review
+        def stroke(a,b,layer='F.Cu'):
+            return layer,a,b,200000
+        rows = [stroke((0,0),(900000,0)),stroke((725000,0),(0,0)),
+                stroke((300000,0),(100000,0)),stroke((900000,0),(1100000,0)),
+                stroke((0,3),(900000,3)),stroke((0,0),(900000,0),'B.Cu'),
+                stroke((0,0),(0,200000)),stroke((0,300000),(0,100000)),
+                stroke((300000,400000),(0,0),'B.Cu'),stroke((0,0),(600000,800000),'B.Cu')]
+        self.assertEqual(route._repeated_length(rows,component_review),
+                         {'F.Cu':1025000000,'B.Cu':500000000})
+
+    def test_track_end_inside_plated_drill_is_only_a_ruler_endpoint(self):
+        a = sexpr.parse(f'(footprint "header" (layer "F.Cu")(at 0 0)'
+                        f'(pad "1" thru_hole circle (at 0 0)(size 1.7 1.7)(drill 1)'
+                        f'(layers "*.Cu" "*.Mask")(uuid "{uid(1)}")))')
+        b = sexpr.parse(f'(footprint "test" (layer "B.Cu")(at 3 0.02)'
+                        f'(pad "2" smd rect (at 0 0)(size 0.3 0.3)(layers "B.Cu")(uuid "{uid(2)}")))')
+        pads = [(a,a[-1],'J1.1'),(b,b[-1],'U1.2')]
+        tip, joint, end = (0,20000), (60000,20000), (3000000,20000)
+        def line(u,v,side='B.Cu'):
+            return side,u,v,200000
+        legs = [line(tip,joint),line(joint,end)]
+        def read(rows, selected=1):
+            pairs, lengths = [], {}
+            answer = route._pad_paths('DATA',uid(selected),pads,rows,[],continuous=pairs,measurements=lengths)
+            self.assertEqual((pairs,lengths),([],{}))
+            return '\n'.join(answer)
+        for answer in (read(legs), read([line(end,joint),line(joint,tip)],2)):
+            self.assertIn('3.000 mm',answer)
+            self.assertIn('B.Cu track end projects inside the drill, 0.020 mm off centre',answer)
+        self.assertIn('no measured chain',read([line(tip,end,'F.Cu')]))
+        for bad in ([line((0,500000),end)], [line(tip,joint)], legs+[line(joint,(0,900000))],
+                    legs+[line(tip,end,'F.Cu')], [line(tip,(0,10000)),line((0,10000),end)],
+                    [line(tip,end,'In1.Cu')],legs+[line((-2000000,-600000),(2000000,-600000))]):
+            self.assertIsNone(route._bore_tip(a[-1], (0,0), bad, {(0,0)}))
+        self.assertIsNone(route._bore_tip(a[-1], (0,0), legs, {(0,0),(20000,0)}))
+
     def test_inside_bend_uses_shared_vertex_only_with_two_clear_exits(self):
         p = sexpr.parse('(pad "1" smd rect (at 0 0) (size 0.6 0.6) (layers "F.Cu"))')
         joint = (40_000, 0)

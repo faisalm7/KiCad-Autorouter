@@ -1,0 +1,88 @@
+{
+  "baseline": "a70d510ee. Neither header contact was an exact vertex of the drawn centreline graph. No chain shown to the USB connector.",
+  "channel": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 1.2048039579967735
+  },
+  "checked": {
+    "disabled": [
+      "missing_courtyard",
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries",
+      "footprint_filters_mismatch",
+      "footprint_type_mismatch"
+    ],
+    "findings": {
+      "duplicate_footprints": 1,
+      "extra_footprint": 2,
+      "footprint_symbol_field_mismatch": 10,
+      "footprint_symbol_mismatch": 5,
+      "lib_footprint_issues": 1,
+      "lib_footprint_mismatch": 3
+    },
+    "plots": {
+      "3-3V-Regulator-B_Cu.gbr": "4d4dd16b15d9c8f73f38c2d73df52cb64476b1d1be31451d418166468f98e6bd",
+      "3-3V-Regulator-F_Cu.gbr": "f78639d6a587a6275ea213df54dc36aa25321ee346903555d7874314f45186ab"
+    },
+    "proof": {
+      "J2.4": {
+        "net": "USBDP1",
+        "seconds": 0.15987404200132005,
+        "sections_mm": {
+          "J1.A6": [
+            21.388,
+            10.038
+          ],
+          "J1.B6": [
+            21.388,
+            7.421
+          ]
+        },
+        "track_end_offset_um": 20,
+        "worker": "ed0a3cc1a8781e8a485fcc3d8d4243ff3db12ff0793176047e0185d7eeef55c4"
+      },
+      "J2.5": {
+        "net": "USBDN1",
+        "seconds": 0.11809850000281585,
+        "sections_mm": {
+          "J1.A7": [
+            29.636
+          ],
+          "J1.B7": [
+            28.512
+          ]
+        },
+        "track_end_offset_um": 20,
+        "worker": "cc573abeccedc2cd8eafce2f9a4e29d499ae93a34b17d33e9d26af9f81b94579"
+      }
+    },
+    "stock_readback": {
+      "drc": "2b9bffd57daa6ef62eb1d7de5059eb5d9442ed6cefd36aeaf526ac1e2848a4c3",
+      "drills": {
+        "3-3V-Regulator-NPTH.drl": "264eff6c68bd3d784f1d6122d2ed4ff705fd0e2a106babc4420d2638d6796407",
+        "3-3V-Regulator-PTH.drl": "fb7342845ba9a4637a8903b0fb4d47c2e03d7d1c3fd1a6eeb053cf8e0cc30fde"
+      },
+      "pins": {
+        "3-3V-Regulator.kicad_pcb": "37e2dee5a0e1f463560eefb0bbec308301b211f9b5f134740b88f50e3f34e5c6",
+        "3-3V-Regulator.kicad_pro": "f234d8c3a77c16ade63b03fdedb70c82dd705a7bd27ea14d70fdf6a14f21498f",
+        "3-3V-Regulator.kicad_sch": "dba93e858b53217819960a4ad139dd4aad508bbafe5fa61f21a6b27696337411",
+        "ldo.kicad_sch": "dc2a52a39a1b5379300a1c9190cc3e251191aba39cdeb0b05c82dbf13dd122d6",
+        "usbinput.kicad_sch": "4e754209c0374e8963d8951ac0cf5ca1e68c16d2afc33aabb25fd47cba707a0e"
+      }
+    }
+  },
+  "cost_usd": 0,
+  "limits": "Local source worker with actual isolated KiCad 10.0.8 front and back Gerbers, drill and refill DRC with schematic parity. Zero opens, 22 warnings, five disabled checks. No transit across gaps, vertical travel, delay, impedance, timing, model request, or installed editor result. No changes to pair comparison or routing approval.",
+  "observation": "Both terminal ends 0.020 mm from the matching drill centre on B.Cu. U1.1 has separate ends 0.071 mm apart. U1.6 remains unmeasured. Original Gerber endpoint walk overstated J2.5 to J1.A7 by 1.450 mm. The return stroke overlaps 0.725 mm of a longer stroke. Exact union of plated coordinates and Gerber centreline sections agrees with the worker. All original objects retained.",
+  "overlap": "f1bf48d1a726a86fd9e4de6e78c633a35dbcc3c682d5c903968d41bb466e9063",
+  "overlap_seconds": 0.15747587499936344,
+  "scope": "88a3d701fece94d8b181e43183ebba491b9dbf5a84a9682432b71f24a0c36a4f",
+  "source": "native-regulator-hierarchy-001.json"
+}
