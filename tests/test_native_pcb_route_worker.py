@@ -147,6 +147,37 @@ class NativeRoutePolicy(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'selection changed'):
             display(reader=cancelled)
 
+    def test_selected_channel_matches_terminal_identity_and_shows_peer_edits(self):
+        sheet, pcb = '(kicad_sch', '(kicad_pcb'
+        for i, letter in enumerate(('Left', 'Right'), 1):
+            sheet += (f'(sheet (uuid "{uid(i)}")(property "Sheetname" "{letter}")'
+                      '(property "Sheetfile" "amplifier.kicad_sch"))')
+            for member in (4, 5):
+                index = 10*i + member
+                pcb += (f'(footprint "A" (uuid "{uid(index)}")(property "Reference" "J{index}")'
+                        f'(path "/{uid(i)}/{uid(member)}")(sheetname "/{letter}/")(sheetfile "amplifier.kicad_sch")'
+                        f'(pad "1" smd rect (uuid "{uid(index+100)}")(net "{letter} output")))')
+        pcb += ')'
+        saved = {'test.kicad_sch':(sheet+')').encode(), 'test.kicad_pcb':pcb.encode()}
+
+        def compare(raw=pcb, selected=uid(114)):
+            return '\n'.join(route.local_net_pad_findings(
+                sexpr.parse(raw), dict(net='Left output', pads=2), selected_id=selected,
+                sheet_context=lambda: (saved, 'test.kicad_sch')))
+
+        self.assertIn('Same local pattern · J24.1, J25.1', compare())
+        self.assertNotIn('Compare J', compare(selected=None))
+        different = pcb.replace(f'"{uid(125)}")(net "Right output"', f'"{uid(125)}")(net "rail"')
+        self.assertIn('Not on this net · J25.1', compare(different))
+        self.assertIn('J25.1 differs from saved · Right output → rail', compare(different))
+        self.assertNotIn('Same local pattern', compare(different))
+        for bad in (pcb.replace(uid(125),uid(124)), pcb.replace('J25','J15'),
+                    pcb.replace(uid(2)+'/'+uid(5),uid(2)+'/'+uid(4)),
+                    pcb.replace(uid(125),uid(145)), pcb.replace('"/Right/"','"/Left/"')):
+            self.assertIn('Channel comparison unavailable', compare(bad))
+            self.assertNotIn('Same local pattern', compare(bad))
+        self.assertIn('locations withheld', compare(pcb.replace(uid(115),uid(135))))
+
     def test_read_only_group_is_conditional_on_both_assignments_and_population(self):
         def terminal(n, other, value='10K', attr='smd'):
             return (f'(footprint "Package" (attr {attr}) (sheetname "/group{n}/") '

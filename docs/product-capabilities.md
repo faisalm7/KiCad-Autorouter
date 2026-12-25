@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Compare repeated channels · worker verified
+
+Choose a pad and open **Net details**. For two to eight direct instances of the same saved sheet, compare only the local pad assignments in each instance. Copperpath flags differences from the saved board. [The comparison](../evidence/native-channel-peers-001.json) uses sheet and symbol links, not similarities in net names. It needs a complete unambiguous set of mapped PCB terminals. Use KiCad to check the schematic, continuity and intentional differences.
+
 ## Sharing a new track · worker verified
 
 After all requested gaps close, Auto-route can try one shorter connection at a bend in newly proposed front copper. Only complete trees with 3–8 individual pads and no retained copper on that net qualify. [The comparison](../evidence/native-branch-sharing-001.json) kept every measured pad path at least as short. The preview shows the length change. Check the electrical consequences separately. An alternate-only deadline does not waive the final checks.

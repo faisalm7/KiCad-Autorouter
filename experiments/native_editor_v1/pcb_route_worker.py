@@ -512,7 +512,110 @@ def _routing_changes(saved, current, net):
     return result
 
 
-def _sheet_groups(tree, net, saved, root_name, baseline):
+def _channel_pads(tree, instances):
+    """Index repeated PCB paths, independent of annotation numbering and per-channel net names."""
+    codes = _net_codes(tree)
+    index = {key:{} for key in instances}
+    owners, references = set(), set()
+    seen = Counter(sexpr.unquote(row[1]).lower() for row in _walk(tree)
+                   if len(row) == 2 and row[0] == 'uuid' and isinstance(row[1], str))
+
+    def identity(item):
+        key = pcb._value(item, 'uuid')
+        if not validation.UUID.fullmatch(key) or not uuid.UUID(key).int or seen[key.lower()] != 1:
+            raise ValueError('Unclear channel identity.')
+        return key
+
+    for fp in sexpr.children(tree, 'footprint'):
+        path = sexpr.one(fp, 'path')
+        if not path:
+            continue
+        ids = pcb._value(fp, 'path').split('/')
+        if len(ids) < 2 or ids[1] not in instances:
+            continue
+        if ids[0] or len(ids) != 3 or not validation.UUID.fullmatch(ids[2]) or not uuid.UUID(ids[2]).int:
+            raise ValueError('Unsupported channel path.')
+        _, instance, symbol = ids
+        ref = _footprint_reference(fp)
+        if (not ref or not re.fullmatch(r'[\w+#/-]{1,32}', ref) or ref.casefold() in references
+                or (instance, symbol) in owners
+                or instances[instance] != (pcb._value(fp, 'sheetname'), pcb._value(fp, 'sheetfile'))):
+            raise ValueError('Channel links are ambiguous.')
+        owners.add((instance, symbol))
+        references.add(ref.casefold())
+        owner = identity(fp)
+        for pad in sexpr.children(fp, 'pad'):
+            pin = sexpr.unquote(pad[1])
+            key = symbol, pin
+            net = _net_assignment(pad, codes)[0]
+            if not re.fullmatch(r'[\w+#/-]{1,32}', pin):
+                raise ValueError('Unsupported channel pad numbering.')
+            # A switch or potentiometer may repeat an unassigned mechanical pad.
+            # Keep all identities. Never collapse even one assigned terminal.
+            if key in index[instance]:
+                old = index[instance][key]
+                if net or old[3]:
+                    raise ValueError('Ambiguous electrical pad number.')
+                index[instance][key] = (owner, tuple(sorted((*old[1], identity(pad)))), old[2], '')
+                continue
+            if not net.isprintable() or len(net) > 80:
+                raise ValueError('Unsupported channel net.')
+            index[instance][key] = (owner, (identity(pad),), ref + '.' + pin, net)
+    return index
+
+
+def _channel_comparison(tree, baseline, children, links, selected):
+    """Compare the local terminal sets, not the global wiring, of repeated blocks."""
+    source = [row for row in links.values() if row[1] == selected and row[2].count('/') == 2]
+    if not source:
+        return []
+    _, _, path, _, file = source[0]
+    instances = {k:v for k,v in children.items() if v[1] == file}
+    if not 2 <= len(instances) <= 8:
+        return []
+    home = path.split('/')[1]
+    try:
+        if (not re.fullmatch(r'[\w.+ -]+\.kicad_sch', file)
+                or any(not validation.UUID.fullmatch(k) or not uuid.UUID(k).int for k in instances)):
+            raise ValueError('Unclear sheet identity.')
+        live = _channel_pads(tree, instances)
+        saved = _channel_pads(baseline, instances)
+        target, = (k for k,v in live[home].items() if v[1] == (selected,))
+        for uid, pads in live.items():
+            if (pads.keys() != live[home].keys() or pads.keys() != saved[uid].keys()
+                    or any(v[:3] != saved[uid][k][:3] for k,v in pads.items())):
+                raise ValueError('Channel membership changed.')
+        source_pad = live[home][target]
+        reference = {k for k,v in live[home].items() if v[3] == source_pad[3]}
+        rows = [f'Compare {source_pad[2]} across repeated sheets']
+        for uid in sorted(instances, key=instances.get):
+            if uid == home:
+                continue
+            pads = live[uid]
+            anchor = pads[target]
+            members = {k for k,v in pads.items() if anchor[3] and v[3] == anchor[3]}
+            label = anchor[3] or 'no assigned net'
+            rows.append(f'{instances[uid][0]} · {anchor[2]} · {label}')
+            if members == reference:
+                rows.append('Same local pattern · ' + ', '.join(sorted(pads[k][2] for k in members)))
+            else:
+                for kind, keys in [('Not on this net', reference - members), ('Also on this net', members - reference)]:
+                    if keys:
+                        rows.append(kind + ' · ' + ', '.join(sorted(pads[k][2] for k in keys)))
+            old = saved[uid]
+            for key in sorted(members | reference | {k for k,v in old.items() if v[3] == old[target][3] and v[3]}):
+                if old[key][3] != pads[key][3]:
+                    rows.append(f'{pads[key][2]} differs from saved · {old[key][3] or "unassigned"} → '
+                                f'{pads[key][3] or "unassigned"}')
+        if len(rows) > 20 or sum(len(v.encode()) for v in rows) > 1800:
+            raise ValueError('Use the schematic to compare large channels.')
+        return rows + ['Only PCB assignments inside each sheet. Differences can be intentional. '
+                       'Check the schematic and connectivity before changing anything.']
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        return ['Channel comparison unavailable. Check for missing or changed sheet links and pad numbers.']
+
+
+def _sheet_groups(tree, net, saved, root_name, baseline, selected=None):
     """Locate PCB references by instance. No child-file access or connectivity inference."""
     links = _net_sheet_links(tree, net)
     if links != _net_sheet_links(baseline, net):
@@ -558,7 +661,8 @@ def _sheet_groups(tree, net, saved, root_name, baseline):
             for name, labels in sorted(groups.items())]
     if len(rows) > 8 or sum(len(row.encode()) for row in rows) > 2000:
         raise ValueError('Sheet index too large.')
-    return ['PCB pad assignments by sheet', *rows,
+    peers = _channel_comparison(tree, baseline, children, links, selected)
+    return ['PCB pad assignments by sheet', *rows, *peers,
             'Matched the saved root and its sheet links. Child contents and electrical connectivity are unchecked.']
 
 
@@ -603,7 +707,7 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
             and any(any(len(row) == 2 and isinstance(row[1], str) and row[1].count('/') > 1
                         for row in sexpr.children(fp, 'path')) for fp, _, _ in pads)):
         try:
-            rows = _sheet_groups(tree, reading['net'], saved, root_name, baseline)
+            rows = _sheet_groups(tree, reading['net'], saved, root_name, baseline, selected_id)
             linked = located = len(rows) > 1
             findings.extend(rows)
         except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError):

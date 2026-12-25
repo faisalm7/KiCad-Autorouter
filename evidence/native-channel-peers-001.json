@@ -1,0 +1,25 @@
+{
+  "channels": [
+    2,
+    4
+  ],
+  "checks": "51 route controls passed. An extra obsolete test module name failed to import. The three relevant assistant controls ran against the actual intent module separately.",
+  "controls": [
+    "R305.1 changed to GND"
+  ],
+  "limits": "Not a schematic parity or continuity check. The Q201 asymmetric through pad still blocked individual route lengths here. Earlier saved board layer alias refusal stands. Times cover channel dispatch to local result, not human interaction. Two unresolved status claims are not conflated: the fault was synthetic and no correction was applied.",
+  "method": "Bind saved root declarations and PCB symbol paths, pad identities and assignments. Compare actual corresponding terminal sets within each channel. Child schematics used only by the independent netlist oracle.",
+  "oracles": "KiCad 10.0.7 mixer export reused, 10.0.8 amplifier netlist freshly exported in isolation.",
+  "result": "Q201.2 with D202.1 and R205.1 matches Q301.2 with D302.1 and R305.1. Fault capture reports R305.1 differs from saved and no longer belongs. IC2.3 shares the local pattern with three other instances on vbias.",
+  "scope": "Controlled selected-pad requests through the local PCB channel and assistant worker using bundled Python. No editor, model calls or write permissions.",
+  "seconds": {
+    "changed": 0.45617391699852305,
+    "distinct": 0.5152982079998765,
+    "shared": 1.0961467910019564
+  },
+  "sources": [
+    "c083aa89cd7911262838eb97e9a35f9e9376428cbbdd087f48f3bc35735efcb8",
+    "a4925c4076a84225df20b3fa6bd80f1e4b11c87a1c7855fa5dd50e5da1788ec6"
+  ],
+  "task": "Inspect Q201.2 in the KiCad complex_hierarchy demo and IC2.3 in multichannel_mixer. Both are previously exposed KiCad CC BY-SA 4.0 examples. No design files included."
+}

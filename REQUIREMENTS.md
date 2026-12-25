@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Compare repeated channels without edit authority.** [Independent checks](evidence/native-channel-peers-001.json) cover distinct names, shared bias and an unsaved sibling reassignment. Verify the actual selected pad, user-visible comparison, changed selection and absence of edit controls on the combined installed edition.
+
 **Requirements-based design start.** [Staged checks](evidence/native-filter-start-001.json) passed for a loaded passive divider. Require an installed Finder walkthrough including changed limits, cancellation, explicit creation, no overwrite, opening and continued schematic-to-PCB work. Preserve visible ignored checks and the limits of the circuit model.
 
 **Read-only project libraries.** [Mixer source and counts verified](evidence/native-mixer-reader-001.json). Enforce current byte and path checks without permitting member substitution, child reads, output generation, hosted turns or design changes. Native editor confirmation remains open.
