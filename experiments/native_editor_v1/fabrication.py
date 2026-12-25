@@ -626,6 +626,21 @@ def _export(job, cli, board_name, support, captured, check, footprint_files, ori
     return before, inventory
 
 
+def _assembly_review(bom):
+    """Show sourced fields beside the unchanged KiCad BOM, never as a parts qualification."""
+    fields = bom.get('assembly_fields')
+    if not fields:
+        return '', ''
+    lines = ['Assembly fields outside BOM.csv',
+             'Copied from this design. Check part ratings and tolerances under actual operating conditions.']
+    for ref, items in fields.items():
+        for name, entry in items.items():
+            lines.append(f"{ref} · {name} · {json.dumps(entry['value'], ensure_ascii=False)} ({entry['source']})")
+    count = len(fields)
+    return (f'\nReview extra assembly fields for {count} BOM part{"s" if count != 1 else ""} before ordering.',
+            '\n'.join(lines))
+
+
 def review(job, support, board_name, captured, raw, request, cli, current):
     context = request['context']
     if (request['request'] != native_action.FABRICATION_REVIEW_COMMAND or
@@ -744,6 +759,10 @@ def review(job, support, board_name, captured, raw, request, cli, current):
                    'Review mask, paste, filled areas and pad outlines in a CAM viewer before manufacture.',
                    'Electrical performance, assembly sourcing and manufacturer-specific tolerances need engineering review.',
                    *observations]
+        assembly_summary, assembly_detail = _assembly_review(inventory['bom'])
+        if assembly_detail:
+            summary += assembly_summary
+            details.insert(2, assembly_detail)
         if 'project_footprints' in native:
             details.append('The saved project footprint table and its referenced files were checked. '
                            'Project footprints: ' + ', '.join(native['project_footprints']['assignments']) + '.')

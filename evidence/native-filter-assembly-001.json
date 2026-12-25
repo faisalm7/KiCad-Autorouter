@@ -1,0 +1,48 @@
+{
+  "before_seconds": 6.6,
+  "checks": {
+    "bom": 5,
+    "files": 17,
+    "positions_by_layer": [
+      10,
+      4
+    ],
+    "through_holes": 4,
+    "tracks": 26
+  },
+  "declarations": {
+    "C1": {
+      "Effective tolerance": {
+        "source": "both",
+        "value": "+/-50000 ppm"
+      }
+    },
+    "R1": {
+      "Effective tolerance": {
+        "source": "both",
+        "value": "+/-10000 ppm"
+      }
+    },
+    "R2": {
+      "Effective tolerance": {
+        "source": "both",
+        "value": "+/-10000 ppm"
+      }
+    }
+  },
+  "ids": {
+    "bom": "2d5e9c64a5907a2d3697aa99f4a32e992b32f29850e9fa3532693ab801ef766e",
+    "project": {
+      "FilteredInput.kicad_pcb": "6488032e52d0b492ab05a69579cf27d2889f7cb467026e2df39ae14cbdd4438f",
+      "FilteredInput.kicad_pro": "5242138dc609b7081e9852ba3997c30462a82212cb75a284869e215a1af63384",
+      "FilteredInput.kicad_sch": "d55e0175d5d9e99efa80a3ac8f4ba2306962419994a0ff10a2ed8d68fe4f7c25"
+    },
+    "review": "9eb424a20491f288f4127e372edcf285eb754cbc326c555fc3017cf074a8ec5a",
+    "verified": "4c13ed426147b45955ee5a0900d2f7c46eb4ab6d895a8447581bdda2a80738a4"
+  },
+  "limits": "No manufacturer ratings validated. No part selection, independent CAM clearance certification, or physical build. Original project has four disabled ERC and two disabled DRC checks.",
+  "review_seconds": 6.38,
+  "scope": "Both times exclude interactive review. Same nominal CSV. Existing output verified without extra fields initially. Additional assembly declarations present after correction.",
+  "study": "Local dry run on a proposed five-part input stage, using the normal application stock KiCad validator. No editor application or manufacturing authorization.",
+  "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 5 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nReview extra assembly fields for 3 BOM parts before ordering."
+}

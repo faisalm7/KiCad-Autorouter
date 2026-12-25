@@ -1018,6 +1018,37 @@ class ManufacturingReadback(unittest.TestCase):
         self.corrupt(self.plot("Edge.Cuts"), "G02*", "G03*", "differs from the captured")
         self.corrupt(self.plot("Edge.Cuts"), "I5000000J0", "I5000000J1000000", "arc center")
 
+    def test_assembly_fields_are_attributed_without_changing_stock_csv(self):
+        csv = self.bom.read_bytes()
+        self.assertEqual(fabrication._assembly_review(self.verify()['bom']), ('', ''))
+        ref = '(property "Reference" "J1")'
+        shared = '(property "Effective tolerance" "+/-50000 ppm")'
+        schematic = self.schematic.read_text().replace(
+            ref, ref + shared + '(property "MPN" "EXAMPLE-1")')
+        schematic = schematic.replace('(property "Reference" "R1")',
+                                      '(property "Reference" "R1")(property "Tolerance" "DNP")')
+        self.schematic.write_text(schematic)
+        self.board.write_text(BOARD.replace(
+            ref, ref + shared + '(property "Voltage rating" "25 V")(property "Manufacturer Part Number" "EXAMPLE-1")'))
+        bom = self.verify()['bom']
+        self.assertEqual(bom['assembly_fields'], {'J1': {
+            'Effective tolerance': {'source':'both', 'value':'+/-50000 ppm'},
+            'MPN': {'source':'both', 'value':'EXAMPLE-1'},
+            'Voltage rating': {'source':'PCB only', 'value':'25 V'}}})
+        summary, detail = fabrication._assembly_review(bom)
+        self.assertIn('1 BOM part before ordering', summary)
+        self.assertIn('J1 · Effective tolerance · "+/-50000 ppm" (both)', detail)
+        self.assertNotIn('DNP', detail)
+        self.assertEqual(csv, self.bom.read_bytes())
+        self.corrupt(self.board, 'EXAMPLE-1', 'OTHER', 'different MPN')
+        self.corrupt(self.board, '25 V', '${RATING}', 'short, literal')
+        self.corrupt(self.board, shared, shared + '(property "effective tolerance" "±1%")', 'Conflicting')
+        self.board.write_text(BOARD)
+        self.assertEqual(self.verify()['bom']['assembly_fields']['J1']['MPN']['source'], 'schematic only')
+        self.schematic.write_text(schematic.replace(shared, '', 1))
+        with self.assertRaisesRegex(ValueError, 'between schematic units'):
+            self.verify()
+
     def test_bom_missing_extras_crossview_assembly_flags_and_units(self):
         for target, before, after, reason in [
             (self.bom, '"J1","Header, 2"', '"J1","Header"', "Exported BOM"),

@@ -8,6 +8,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
+Include [assembly fields](evidence/native-filter-assembly-001.json) in the pending normal update. On the filter, verify the three extra declarations in Outputs alongside the original findings, saved-project identities and explicit choice to save files. Keep physical testing and actual part ratings separate.
+
 Finish the open older IMU session when the screen is available. The next normal update combines the two compiled modules with the worker changes through [live package advice](evidence/native-live-links-001.json). Check board guidance with a swapped symbol path, an unsaved value change, the corrected live state and a stale saved sheet. No automatic repair or new hosted request.
 
 Verify “What should we do next on this PCB?” in the normal combined editor. The local answer must use live pad counts, distinguish an empty board from a finished layout and prioritize footprint links flagged at handoff. Require advice without a model call, preview command or authority to apply. Retain constrained requests for explicit review. The [corrected drawing](evidence/native-filter-drawing-001.json) passed fresh export and board checks. The [geometry-first routing order](evidence/native-route-order-001.json) was stable on six filter replays. The revised detached proposal passed KiCad and independent readback. Verify the ordinary in-editor proposal, application and recovery on the checked sheet after installation. Keep the separate static result out of the live approval path.

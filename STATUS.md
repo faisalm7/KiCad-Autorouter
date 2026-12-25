@@ -1,5 +1,7 @@
 # Current state
 
+**Assembly requirements in Outputs.** The [local dry run](evidence/native-filter-assembly-001.json) verified nine layers, four plated holes, 26 tracks, five BOM entries and three effective tolerance declarations. The original CSV omitted all three limits. The revised Review.txt and Verification.json carry them and identify their sources. This is an engineering review copy. The new pane summary has yet to be seen in the installed editor.
+
 **Before suggesting routing.** The editor’s populated-board flag alone cannot verify footprint links. [Local advice](evidence/native-live-links-001.json) compared the captured board against its saved sheet. R1 showed 5K1 versus 4K7 on the real retained sensor. That discrepancy disappeared on the corrected capture. This was replay with the app worker interpreter and current source. The normal edition still awaits installation.
 
 **Routing repeatability.** Six equal-geometry inputs yielded two different routes under the old search. [Ranking endpoints by coordinates](evidence/native-route-order-001.json) yielded one route across all six and kept the sensor control connected, with more search visits. The fresh filter has 26 segments and zero active PCB findings. It uses 0.176 mm more copper than the earlier corrected drawing. This improves repeatability on the tested layouts. It does not establish higher completion or electrical quality.

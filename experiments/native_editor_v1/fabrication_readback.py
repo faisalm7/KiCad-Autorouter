@@ -935,11 +935,34 @@ def _drill_file(path, kind, ncu, expected):
             "slots": sum(v for k, v in actual.items() if k[0] == "slot"), "hits": sum(actual.values())}
 
 
+_ASSEMBLY_NAMES = {n.casefold(): n for n in (
+    "Effective tolerance", "Tolerance", "Voltage rating", "Power rating", "Manufacturer", "MPN")}
+_ASSEMBLY_NAMES["manufacturer part number"] = "MPN"
+
+
+def _assembly_fields(item, ref):
+    """Read literal declarations only. Keep untrusted fields out of spreadsheet cells."""
+    values = {}
+    for prop in sx.children(item, "property"):
+        name = _ASSEMBLY_NAMES.get(_atom(prop, 1).strip().casefold())
+        if not name:
+            continue
+        value = _atom(prop, 2)
+        if not value.strip():
+            continue
+        _require(value.isprintable() and len(value) <= 160 and "${" not in value,
+                 f"Review {name} on {ref}. Use a short, literal assembly field.")
+        _require(name not in values or values[name] == value,
+                 f"Conflicting {name} fields on {ref}. Check the assembly specification.")
+        values[name] = value
+    return values
+
+
 def _part_data(board, schematic):
     _require(not sx.children(schematic, "sheet"), "BOM verification currently requires a single root schematic sheet.")
     _require(not sx.children(schematic, "rule_area"), "Schematic rule-area assembly overrides require separate BOM verification.")
     root_path = "/" + _field(schematic, "uuid")
-    parts, units = {}, {}
+    parts, units, declarations = {}, {}, {}
     for symbol in sx.children(schematic, "symbol"):
         props = _properties(symbol)
         project = sx.one(sx.one(symbol, "instances", []), "project")
@@ -958,10 +981,15 @@ def _part_data(board, schematic):
                 _flag(symbol, "dnp"), _field(symbol, "lib_id"))
         _require(ref not in parts or (parts[ref] == part and unit not in units[ref]),
                  f"Conflicting units, BOM fields or assembly flags for {ref}.")
+        if part[2] and not part[4]:
+            fields = _assembly_fields(symbol, ref)
+            _require(ref not in declarations or declarations[ref] == fields,
+                     f"Assembly fields differ between schematic units of {ref}. Review the package.")
+            declarations[ref] = fields
         parts[ref] = part
         units.setdefault(ref, set()).add(unit)
         _require(len(parts) <= MAX_PARTS, "Schematic exceeds the BOM component limit.")
-    linked, board_only = set(), []
+    linked, board_only, footprint_fields = set(), [], {}
     for fp in sx.children(board, "footprint"):
         props = _properties(fp)
         ref = props.get("Reference")
@@ -979,11 +1007,24 @@ def _part_data(board, schematic):
                  f"PCB footprint, value or on-board status differs for {ref}.")
         _require(in_bom == ("exclude_from_bom" not in flags) and dnp == ("dnp" in flags),
                  f"PCB and schematic assembly flags differ for {ref}.")
+        if ref in declarations:
+            footprint_fields[ref] = _assembly_fields(fp, ref)
         linked.add(ref)
     _require(linked == {ref for ref, part in parts.items() if part[3]}, "A schematic component is missing from the PCB.")
     expected = {ref: (p[0], p[1], "1") for ref, p in parts.items() if p[2] and not p[4]}
     notes = {"dnp": sorted(r for r, p in parts.items() if p[4]), "excluded_from_bom": sorted(r for r, p in parts.items() if not p[2]),
              "excluded_from_board": sorted(r for r, p in parts.items() if not p[3]), "board_only": sorted(board_only)}
+    declarations_by_ref = {}
+    for ref, symbol in sorted(declarations.items()):
+        footprint = footprint_fields.get(ref, {})
+        for key in sorted(symbol.keys() | footprint.keys()):
+            both = key in symbol and key in footprint
+            _require(not both or symbol[key] == footprint[key],
+                     f"{ref} has different {key} values on the PCB and schematic. Resolve them before saving outputs.")
+            origin = "both" if both else "schematic only" if key in symbol else "PCB only"
+            declarations_by_ref.setdefault(ref, {})[key] = dict(source=origin, value=symbol.get(key, footprint.get(key)))
+    if declarations_by_ref:
+        notes["assembly_fields"] = declarations_by_ref
     return expected, notes
 
 
