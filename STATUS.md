@@ -1,5 +1,7 @@
 # Current state
 
+[Hub pad review](evidence/native-hub-pad-review-001.json) confirmed both USB1 assignments and 163 more groups. Twenty groups with unresolved symbol units and three extra pad numbers remain visible. Worker and offscreen Cocoa only.
+
 [Six-port hub schematic](evidence/native-hub-signal-map-001.json) now searchable in the local worker. All 730 exported pins matched an independent stock run. The USB1 search rendered offscreen. The editor installation and the original library refusal remain unchanged.
 
 [Keepout advice](evidence/native-route-barrier-001.json) now names the separating edge at X=39 mm and /LINE on the original failed request. Worker check only, no extra holes requested.

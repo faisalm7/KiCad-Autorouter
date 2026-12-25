@@ -1,0 +1,65 @@
+{
+  "controls": "Wrong sheet path, extra and moved pads, changed package, unexpected copper layer, different bore, ID overlap, and assigned mechanical pad. The existing live inventory and project gate did not gain these exceptions.",
+  "facts": {
+    "board": "5b95159debc4072b853864012fe967055f0a1d16efefc28aa2bbb29b5d0bcf82",
+    "display": "Saved PCB \u00b7 165/185 net assignments confirmed. 20 to review. 3 extra pad numbers, including B1.SHLD.",
+    "extra_pads": [
+      [
+        "B1",
+        "SHLD"
+      ],
+      [
+        "B2",
+        "SHLD"
+      ],
+      [
+        "B3",
+        "SHLD"
+      ]
+    ],
+    "identity_checked": 165,
+    "independent_pads": "466ea06c20c50dece711a8100e28756afd9c43b22c2e336540eb315d52e4bea0",
+    "native_search": "8bb92e09d7312c3c0fda6371c9f4454a0ed6b6f6adcfb373f9348104f0dee0d3",
+    "net_groups": 185,
+    "nonplated_or_paste": {
+      "unassigned": 26,
+      "unplated": 19
+    },
+    "pending_units": [
+      "IC1",
+      "IC2",
+      "IC3",
+      "IC4",
+      "IC5",
+      "IC6"
+    ],
+    "source": "91716b074e571045252ad2ad39250a56a80c2a5f0e533b07ade55f2f18597dd8",
+    "unverified_groups": [
+      "+3V3",
+      "/USB2_CC1",
+      "/USB2_CC2",
+      "/USB3_CC1",
+      "/USB3_CC2",
+      "/USB4_CC1",
+      "/USB4_CC2",
+      "/USB5_CC1",
+      "/USB5_CC2",
+      "/USB6_CC1",
+      "/USB6_CC2",
+      "/USB7_CC1",
+      "/USB7_CC2",
+      "/USB_SENSE2",
+      "/USB_SENSE3",
+      "/USB_SENSE4",
+      "/USB_SENSE5",
+      "/USB_SENSE6",
+      "/USB_SENSE7",
+      "GND"
+    ],
+    "worker_seconds": 1.2023119580044295
+  },
+  "investigation": "Two earlier inventory checks withheld agreement on anonymous holes and artwork. Recognize narrowly checked unnumbered mechanical holes and padless marks in the saved export view only. Initial independent comparison counted blank pad numbers. Verified the 26 blank SMD features are all paste-only by ID and separately counted 19 unplated holes.",
+  "limitation": "Normal project admission still held by the local VREG footprint. Worker with controlled startup and state, actual installed checker and offscreen compiled search. Editor walkthrough, copper, ERC, population and real operator effort unverified.",
+  "method": "Independent pinned KiCad 10.0.8 PCB library load. Compared every named pad set, component footprint and symbol path against separate native schematic export. All 185 endpoint sets equal, but the application withholds 20 confirmations involving six unit-2 instances. Three extra unassigned shield pad numbers retained.",
+  "scope": "Closed saved netlist plus numbered PCB pad inspection. Same Unexpected Maker six-port hub as native-hub-signal-map-001. No project repair, approval, design changes or AI."
+}

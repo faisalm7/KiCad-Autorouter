@@ -1073,7 +1073,7 @@ def check_drawn_load(result, request):
     return components.drawn_pullup(branch, request['limits'])
 
 
-def _export_map(staged, report, root, raw):
+def _export_map(staged, report, root, raw, link=None):
     """Read-only KiCad nets. No guess at wiring from ambiguous drawn contacts."""
     from . import signal_links
     closure = signal_links.hierarchy._instance_index({staged.name:root}, staged.name)
@@ -1081,6 +1081,8 @@ def _export_map(staged, report, root, raw):
     index = signal_links._index(staged, report, closure, drawing=True, export_pins=contacts)
     if not contacts or len(contacts) > 2048 or index['sheets'] != 1:
         raise ValueError('Check the exported pins in KiCad.')
+    if link is not None:
+        link.update(root=root, index=index)
     groups = []
     singles = marked = 0
     for label, pins in index['nets'].items():
@@ -1121,7 +1123,7 @@ def _export_map(staged, report, root, raw):
                         f'{singles} single-pin nets to review · {marked} marked no-connect.')
 
 
-def _read_export(project, source, root, job, cli, capture):
+def _read_export(project, source, root, job, cli, capture, link):
     """Use the same isolated stock exporter as Copper snapshot, on closed flat sheets only."""
     from . import signal_links
     sheet = project.with_suffix('.kicad_sch')
@@ -1133,7 +1135,7 @@ def _read_export(project, source, root, job, cli, capture):
             raise ValueError('The saved project changed. Open the map again.')
 
     def read(staged, report):
-        return _export_map(staged, report, root, source[1])
+        return _export_map(staged, report, root, source[1], link)
 
     checked = check._native(job/'netlist', {project.name:source[0]}, source[1], None, current,
                             cli=cli, installed_profile=True, sheet_name=sheet.name,
@@ -1163,27 +1165,33 @@ def saved_port_map(project, trace=None, *, native=None):
     meta = json.loads(source[0], object_pairs_hook=provenance._strict_object)['meta']
     if meta['filename'] != project.name:
         raise ValueError('Confirm the saved project name in KiCad.')
-    paths, drawing = {}, {}
+    paths, drawing, exported = {}, {}, {}
+
     def export_flat(root):
         job, cli = native
-        return _read_export(project, source, root, job, cli, capture)
+        return _read_export(project, source, root, job, cli, capture, exported)
 
     result = root_ports(source[1], project.stem, paths=paths, project_bytes=len(source[0]), drawing=drawing,
                         export_flat=export_flat if native and trace is None else None)
     board_evidence = None
     identity = check.digest(source[0]) + result['source']
-    if drawing:
+    if drawing or exported:
         from . import signal_links
+        board_limit = signal_links.validation.INPUT_LIMIT if exported else check.OUTPUT_LIMIT
         board = project.with_suffix('.kicad_pcb')
         lock = board.with_name('~' + board.name + '.lck')
         if os.path.lexists(board):
             try:
                 if os.path.lexists(lock):
                     raise ValueError('Board in use.')
-                raw = provenance.read_bytes(board, check.OUTPUT_LIMIT)
-                summary, notes = signal_links.saved_drawing_pads(raw, **drawing)
+                raw = provenance.read_bytes(board, board_limit)
+                matched = set()
+                if exported:
+                    summary, notes, matched = signal_links.saved_export_pads(raw, **exported)
+                else:
+                    summary, notes = signal_links.saved_drawing_pads(raw, **drawing)
                 if (len(summary) > 300 or sum(len(t.encode()) for rows in notes.values() for t in rows) > 8192):
-                    summary, notes = 'Many PCB differences. Compare the complete design in KiCad.', {}
+                    summary, notes, matched = 'Many PCB differences. Compare the complete design in KiCad.', {}, set()
             except (OSError, ValueError, LookupError, TypeError, AttributeError, RecursionError):
                 result['pcb'] = 'PCB not compared. Check its links, size and open editors.'
             else:
@@ -1191,6 +1199,9 @@ def saved_port_map(project, trace=None, *, native=None):
                 identity += check.digest(raw)
                 result['pcb'] = summary
                 for row in result['groups']:
+                    if row['title'] in matched:
+                        first, separator, more = row['note'].partition('\n')
+                        row['note'] = first + ' · PCB pads match' + separator + more
                     if issues := notes.get(row['title']):
                         row.setdefault('checks',[]).extend(issues)
                         row['note'] += '\n' + '\n'.join(issues)
@@ -1203,7 +1214,7 @@ def saved_port_map(project, trace=None, *, native=None):
             raise ValueError('Reopen the saved map before following a signal.')
         _detail(project, result, paths, int(idx))
     if capture() != source or (board_evidence is not None and
-                              (os.path.lexists(lock) or provenance.read_bytes(board, check.OUTPUT_LIMIT) != board_evidence)):
+                              (os.path.lexists(lock) or provenance.read_bytes(board, board_limit) != board_evidence)):
         raise ValueError('The saved project changed. Open the map again.')
     return result
 

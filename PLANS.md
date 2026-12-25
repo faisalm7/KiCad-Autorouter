@@ -8,6 +8,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
+Check [linked USB1 pads](evidence/native-hub-pad-review-001.json) and held /USB2_CC1 in the saved search. Next inspect conflicting pin types in the hub’s multi-unit definitions against actual exported roles. Keep IC1–6 unconfirmed.
+
 Verify [the hub signal search](evidence/native-hub-signal-map-001.json) from the normal Mac chooser. Next investigate the four anonymous footprint identities that prevent an independent saved PCB link check. Preserve the full-project library refusal.
 
 Check the [specific keepout explanation](evidence/native-route-barrier-001.json) in the editor before opening the bridge menu. Next, follow USB1 in the saved hub schematic independently of footprint installation. Require agreement with a KiCad netlist before describing connectivity as checked.

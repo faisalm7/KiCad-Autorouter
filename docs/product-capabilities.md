@@ -2,6 +2,8 @@
 
 ## Read a large saved schematic · checked worker and compiled search
 
+**PCB pads match** means every numbered endpoint on this exported net has the same saved board assignment, symbol link and footprint name. [The hub check](../evidence/native-hub-pad-review-001.json) withheld 20 groups with unresolved units and reported three extra shield pad numbers. Net membership does not prove routed continuity or electrical suitability.
+
 Choose **Map sheet signals** with the project closed. Single sheets with no-connect marks or over 256 symbol instances use the local KiCad netlist exporter. Search for a pin, a signal or “One pin to review”. On the [six-port hub](../evidence/native-hub-signal-map-001.json), USB1 shows both pin pairs and their exported functions. A single-pin net may be intentional. Confirm it against the symbol and design requirements. This view cannot authorize an edit or establish PCB, assembly or ERC status.
 
 ## Bridge a front-layer obstruction · checked worker and compiled editor

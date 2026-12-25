@@ -631,7 +631,7 @@ def _graphic_labels(tree):
             and re.fullmatch(r'[a-z]{1,8}\*{2,3}', ref)}
 
 
-def _board_graphic(tree, fp, ref, identities):
+def _board_graphic(tree, fp, ref, identities, *, export_mark=False):
     """Only for read-only pin and assembly counts. Mask artwork still needs review."""
     if (len(fp) < 2 or not isinstance(fp[1], str) or not sx.unquote(fp[1])
             or sx.children(fp, 'pad') or sx.children(fp, 'path')):
@@ -643,7 +643,10 @@ def _board_graphic(tree, fp, ref, identities):
         if not all(headers) or items[:3] != headers:
             raise ValueError(UNAVAILABLE)
         items = items[3:]
-    if (sx.one(fp,'attr') != ['attr','board_only','exclude_from_pos_files','exclude_from_bom']
+    expected = ['attr','exclude_from_pos_files','exclude_from_bom']
+    if not export_mark:
+        expected.insert(1, 'board_only')
+    if (sx.one(fp,'attr') != expected
             or single(fp,'layer') not in ('F.Cu','B.Cu') or not sx.children(fp,'fp_poly')
             or any(not isinstance(v,list) or not v or (v[0] not in
                    ('layer','uuid','property','at','locked','embedded_fonts','attr','fp_poly')
@@ -662,7 +665,7 @@ def _board_graphic(tree, fp, ref, identities):
     return single(fp,'uuid'), ref, tuple(sorted(layers))
 
 
-def _anonymous_hole(fp, identities):
+def _anonymous_hole(fp, identities, *, export_mark=False):
     """Count an unassigned board hole separately. Never match it to a schematic pin."""
     pads = sx.children(fp, 'pad')
     if (len(pads) != 1 or sx.one(fp, 'attr') != ['attr','exclude_from_pos_files','exclude_from_bom']
@@ -670,7 +673,13 @@ def _anonymous_hole(fp, identities):
             or not sx.unquote(fp[1]).startswith('MountingHole:MountingHole_')):
         return None
     pad = pads[0]
-    if (pad[1:4] != ['"1"', 'thru_hole', 'circle'] or sx.one(pad,'layers') != ['layers','"*.Cu"','"*.Mask"']
+    plated = pad[1:4] == ['"1"', 'thru_hole', 'circle']
+    # The saved netlist census may also encounter an unnumbered,
+    # unassigned round mechanical hole. Keep the live path strict.
+    mechanical = (export_mark and pad[1:4] == ['""', 'np_thru_hole', 'circle']
+                  and {v[0] for v in pad[4:]} == {'uuid','at','size','drill','layers'}
+                  and sx.one(pad,'size') == ['size',single(pad,'drill'),single(pad,'drill')])
+    if (not (plated or mechanical) or sx.one(pad,'layers') != ['layers','"*.Cu"','"*.Mask"']
             or any(sx.one(pad,k) is not None for k in ('net','pinfunction','pintype','padstack'))
             or len(sx.one(pad, 'drill', [])) != 2 or sx.coordinate_units(single(pad, 'drill'), 10**6) <= 0):
         return None
@@ -1266,7 +1275,68 @@ def saved_drawing_pads(raw, root, groups, project, labels):
     return f'Saved PCB · {len(expected)} pins match across {len(groups)} groups.', {}
 
 
-def _pad_inventory(tree, *, numbered_only=False):
+def saved_export_pads(raw, root, index):
+    """Compare complete named endpoint sets, never infer physical continuity or assembly status."""
+    from . import pcb_route_worker as route
+    tree = sx.parse(raw.decode())
+    if (tree[:1] != ['kicad_pcb'] or sx.one(tree,'version') != ['version','20260206']
+            or sx.children(tree,'variant') or index['sheets'] != 1):
+        raise ValueError(UNAVAILABLE)
+    inventory, _, pads, ambiguous, _ = _pad_inventory(tree, numbered_only=True, export_marks=True)
+    if ambiguous or not 0 < len(pads) <= 2048:
+        raise ValueError(UNAVAILABLE)
+    paths = Counter(single(fp,'path').casefold() for fp in sx.children(tree,'footprint') if sx.one(fp,'path'))
+    ids = _identities(root)
+    linked = set()
+    for fp in sx.children(tree,'footprint'):
+        ref = route._footprint_reference(fp)
+        comp = index['components'].get(ref)
+        if not comp or ref not in inventory or inventory[ref][2] or not sx.one(fp,'path'):
+            continue
+        path = single(fp,'path')
+        if (path == comp['path'] and paths[path.casefold()] == 1 and ids[path[1:].casefold()] == 1
+                and single(fp,'sheetfile') == comp['file'] and single(fp,'sheetname') == comp['sheet']
+                and sx.unquote(fp[1]) == comp['footprint']):
+            linked.add(ref)
+    actual = defaultdict(set)
+    for pin, lands in pads.items():
+        names = {label for _, _, label in lands}
+        if len(names) != 1:
+            raise ValueError(UNAVAILABLE)
+        name, = names
+        if name:
+            actual[name].add(pin)
+    expected = {(ref,pin) for nodes in index['nets'].values() for ref,pin in nodes}
+    notes, matched = {}, set()
+    for name, nodes in index['nets'].items():
+        target = set(map(tuple, nodes))
+        if target != actual[name]:
+            ref, pin = min(target ^ actual[name])
+            if (ref,pin) not in target:
+                issue = 'additional pad on this PCB net'
+            elif (ref,pin) not in pads:
+                issue = 'missing numbered PCB pad'
+            else:
+                issue = 'different or empty PCB assignment'
+        else:
+            unresolved = sorted((r,p) for r,p in target if r not in linked or p not in index['components'][r]['pins'])
+            if not unresolved:
+                matched.add(name)
+                continue
+            ref, pin = unresolved[0]
+            issue = 'verify symbol unit, package and PCB link'
+        notes[name] = [f'{ref}.{pin} · {issue}.']
+    extras = sorted(pads.keys() - expected)
+    summary = f'Saved PCB · {len(matched)}/{len(index["nets"])} net assignments confirmed.'
+    if notes:
+        summary += f' {len(notes)} to review.'
+    if extras:
+        ref, pin = extras[0]
+        summary += f' {len(extras)} extra pad numbers, including {ref}.{pin}.'
+    return summary, notes, matched
+
+
+def _pad_inventory(tree, *, numbered_only=False, export_marks=False):
     """Keep conflicting identities localizable, including collisions with non-pad items."""
     from . import pcb_route_worker as route
     if not tree or tree[0] != 'kicad_pcb':
@@ -1299,7 +1369,10 @@ def _pad_inventory(tree, *, numbered_only=False):
             padless.add(_board_graphic(tree,fp,reference,identities))
             continue
         if reference == 'REF**':
-            hole = _anonymous_hole(fp, identities)
+            if export_marks and numbered_only and not lands:
+                padless.add(_board_graphic(tree, fp, reference, identities, export_mark=True))
+                continue
+            hole = _anonymous_hole(fp, identities, export_mark=export_marks and numbered_only)
             if not hole:
                 raise ValueError(UNAVAILABLE)
             holes.add(hole)

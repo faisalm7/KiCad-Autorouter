@@ -479,8 +479,9 @@ static BOOL IsRegularDesignFile(NSURL *url)
         BOOL flat = [review[@"flat"] isEqual:@YES];
         NSAlert *map = [NSAlert new];
         map.messageText = [@"Sheet signals · " stringByAppendingString:project.lastPathComponent.stringByDeletingPathExtension];
-        map.informativeText = flat && review[@"netlist"] ? [review[@"netlist"] stringByAppendingString:
-            @" Saved sheet only. PCB, ERC and unsaved edits unchecked. Reopen to refresh."] :
+        map.informativeText = flat && review[@"netlist"] ? [NSString stringWithFormat:
+            @"%@\n%@ Copper, ERC and unsaved edits unchecked. Reopen to refresh.",
+            review[@"netlist"],review[@"pcb"] ?: @"Saved sheet only."] :
             flat && review[@"pcb"] ? [review[@"pcb"] stringByAppendingString:
             @" Saved pin groups only. Copper, circuit operation and unsaved edits are unchecked. Reopen to refresh."] :
             flat ? [NSString stringWithFormat:

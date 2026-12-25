@@ -339,6 +339,36 @@ class SignalLinks(unittest.TestCase):
                 self.assertNotIn('agree',self.read(raw))
                 self.assertIn('unavailable',links.project_pins(self.index,sx.parse(raw),tree)[0])
 
+    def test_export_groups_need_exact_members_and_links_even_with_mechanical_marks(self):
+        index = dict(self.index, sheets=1)
+        root = sx.parse('(kicad_sch'+''.join(f'(symbol(uuid "{uid(i)}")(on_board yes))' for i in (1,2,3))+')')
+        marks = ('(footprint "Demo:Mark" (layer "F.Cu") (property "Reference" "REF**"'
+                 f'(layer "F.Fab")(uuid "{uid(30)}"))(uuid "{uid(31)}")'
+                 '(attr exclude_from_pos_files exclude_from_bom)'
+                 f'(fp_poly(layer "F.SilkS")(uuid "{uid(32)}")))'
+                 f'(footprint "MountingHole:MountingHole_M2" (uuid "{uid(33)}")'
+                 '(property "Reference" "REF**")(attr exclude_from_pos_files exclude_from_bom)'
+                 f'(pad "" np_thru_hole circle(at 0 0)(size 2 2)(drill 2)(layers "*.Cu" "*.Mask")(uuid "{uid(34)}")))')
+        pcb = self.board[:-1]+'(version 20260206)'+marks+')'
+        def compare(text):
+            return links.saved_export_pads(text.encode(),root,index)
+        summary, notes, matches = compare(pcb)
+        self.assertEqual(matches,{'BUS'})
+        self.assertFalse(notes)
+        self.assertIn('U3.1',summary)
+        for bad in (pcb.replace('OTHER','BUS'), pcb.replace('BUS','OTHER',1),
+                    pcb.replace('/'+uid(1),'/'+uid(4)), pcb.replace('Demo:Land','Test:Different',1)):
+            _, notes, matches = compare(bad)
+            self.assertIn('BUS',notes)
+            self.assertFalse(matches)
+        for key, replacement in [('(drill','(net "BUS")(drill'), ('(drill 2)','(drill 1)'),
+                                 ('F.SilkS','F.Cu'), (uid(33),uid(202)), ('np_thru_hole','thru_hole')]:
+            with self.assertRaises(ValueError):
+                compare(pcb.replace(key,replacement))
+        with self.assertRaises(ValueError):
+            links._pad_inventory(sx.parse(pcb))
+        self.assertNotIn('agree',self.read(pcb))
+
     def test_two_unassigned_holes_do_not_confer_signal_ownership(self):
         def hole(n):
             return (f'(footprint "MountingHole:MountingHole_M2" (uuid "{uid(n)}")'
