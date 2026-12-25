@@ -677,8 +677,17 @@ def prepare(job, files, name, captured, request, cli, current):
     if rows['additions']:
         if not isinstance(mechanics,dict):
             raise ValueError('Set the board outline, fixed interfaces and movement region before placing footprints.')
-        if any(sx.children(board,key) for key in ('segment','arc','via','zone','group','generated','gr_line','gr_rect','gr_arc','gr_poly','gr_circle','gr_curve')):
-            raise ValueError('This new-board layout needs an empty board. Existing geometry needs its own placement review.')
+        if any(sx.children(board,key) for key in ('segment','arc','via','zone','group','generated','gr_arc','gr_poly','gr_circle','gr_curve')):
+            raise ValueError('This first layout supports an empty board or a straight-edged perimeter with cutouts. '
+                             'Existing copper, zones, curves and groups need separate placement review.')
+        edges = sx.children(board, 'gr_line') + sx.children(board, 'gr_rect')
+        if edges:
+            if any(sx.one(row, 'layer') != ['layer', '"Edge.Cuts"'] for row in edges):
+                raise ValueError('This first layout supports straight lines and rectangles only on Edge.Cuts.')
+            ids = [single(row, 'uuid') for row in edges]
+            if len(set(ids)) != len(edges) or any(not validation.UUID.fullmatch(uid)
+                                                  or not uuid.UUID(uid).int for uid in ids):
+                raise ValueError('The board edges need unique KiCad identities.')
         support=cli.parents[1]/'SharedSupport'
         _,resolve=validation.shipped_library_resolver(support,'fp-lib-table')
         libraries,templates={},{}
@@ -710,10 +719,11 @@ def prepare(job, files, name, captured, request, cli, current):
         measurements = _measured_limits(mechanics['distances'], placement['distances_squared_nm2'], pad_positions)
         corners=mechanics['outline_nm']
         mm=lambda n: route._mm(n)
-        after.append(['gr_rect',['start',mm(corners[0]),mm(corners[1])],['end',mm(corners[2]),mm(corners[3])],
-                      ['stroke',['width','0.05'],['type','solid']],['fill','no'],['layer','"Edge.Cuts"'],
-                      ['uuid','"'+str(uuid.uuid4())+'"']])
-        delta['outline']=dict(min_iu=corners[:2],max_iu=corners[2:])
+        if not edges:
+            after.append(['gr_rect',['start',mm(corners[0]),mm(corners[1])],['end',mm(corners[2]),mm(corners[3])],
+                          ['stroke',['width','0.05'],['type','solid']],['fill','no'],['layer','"Edge.Cuts"'],
+                          ['uuid','"'+str(uuid.uuid4())+'"']])
+            delta['outline']=dict(min_iu=corners[:2],max_iu=corners[2:])
         delta['nets']=sorted({p['net'] for part in parts.values() for p in part['pads'].values()})
     elif mechanics:
         raise ValueError('Symbol-link repair leaves existing parts in place. Remove the placement request first.')
@@ -764,7 +774,8 @@ def prepare(job, files, name, captured, request, cli, current):
     delta['candidate_sha256']=validation._digest(candidate)
     count=len(delta['additions'])
     if count:
-        title = f'Proposed layout adds {count} footprint{"s" if count != 1 else ""} and the board outline.'
+        title = f'Proposed layout adds {count} footprint{"s" if count != 1 else ""}'
+        title += ' and the board outline.' if delta['outline'] else '. All existing board edges stay in place.'
     else:
         refs = ', '.join(a['reference'] for a in delta['associations'])
         title = f'Proposed symbol-link repair for {refs}. All copper and component positions stay in place.'

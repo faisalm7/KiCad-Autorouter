@@ -158,6 +158,32 @@ class FootprintPlacementTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'No sampled R1'):
             self.solve()
 
+    def test_first_layout_obeys_the_actual_contour_including_slots_and_reentrant_edges(self):
+        perimeter = [(0,0),(8,0),(8,7),(10,7),(10,0),(20,0),(20,16),(0,16)]
+        for a,b in zip(perimeter, perimeter[1:]+perimeter[:1]):
+            self.board.append(sexpr.parse(
+                f'(gr_line (start {a[0]} {a[1]}) (end {b[0]} {b[1]}) (layer "Edge.Cuts"))'))
+        self.board.append(sexpr.parse('(gr_rect (start 11 7) (end 12 8) (layer "Edge.Cuts"))'))
+        original = deepcopy(self.board)
+        material = placement._check_outline(self.board[1:], tuple(mm(0,0,20,16)))
+        self.assertFalse(placement._on_material(material, mm(7,4,11,5), 0))  # spans notch
+        self.assertFalse(placement._on_material(material, mm(8,1,10,4), 0))  # in void
+        self.assertFalse(placement._on_material(material, mm(10,5,17,11), 0))  # surrounds hole
+        self.assertTrue(placement._on_material(material, mm(13,7,15,8), NM))
+        self.assertFalse(placement._on_material(material, mm(13,7,15,8), NM+1))
+        for proposal in self.solve():
+            for box in proposal['envelopes_nm'].values():
+                a,b,c,d = box
+                self.assertTrue(c <= 7800000 or a >= 10200000 or b >= 7200000)
+                self.assertTrue(c <= 11000000 or a >= 12000000 or d <= 7000000 or b >= 8000000)
+        self.request['fixed']['J1'] = anchor('1',8,4)
+        with self.assertRaisesRegex(ValueError, 'J1.*notch'):
+            self.solve()
+        self.assertEqual(self.board, original)
+        self.board.pop(1)
+        with self.assertRaisesRegex(ValueError, 'open'):
+            self.solve()
+
     def test_origins_off_board_and_unsupported_geometry_are_held(self):
         self.board = ['kicad_pcb', sexpr.parse('(gr_rect (start 0 0) (end 21 16) (layer "Edge.Cuts"))')]
         with self.assertRaisesRegex(ValueError, 'outline differs'):

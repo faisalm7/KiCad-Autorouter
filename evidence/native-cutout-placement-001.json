@@ -1,0 +1,63 @@
+{
+  "board": "191d26fecbf061760e736232f8b8f1b6060b553c33565444d5448554a0b4dcb3",
+  "ignored": [
+    {
+      "description": "Track endpoint not centered on via",
+      "key": "track_not_centered_on_via"
+    },
+    {
+      "description": "Tuning profile track geometries",
+      "key": "tuning_profile_track_geometries"
+    }
+  ],
+  "length_mm": {
+    "/FILTERED": 26.30454,
+    "/INPUT": 17.83566,
+    "/RETURN": 94.44284
+  },
+  "minimum_edge_clearance_mm": 0.4,
+  "placement": 7.53447912500269,
+  "remaining": 0,
+  "seconds": 6.69842241600054,
+  "version": "10.0.8",
+  "warnings": [],
+  "scope": "Worker-only exercise. New 3.3 V design using an existing owned mechanical profile. Neither a new external board nor human usability evidence. Controlled captures and an explicitly reviewed first placement, no interactive transaction. No sourcing, performance or production approval.",
+  "previous": {
+    "reason": "Cutouts, curves or multiple board outlines require separate placement checks."
+  },
+  "mechanics": {
+    "distance_mm": 7.580133574020976,
+    "edges_preserved": true,
+    "minimum_to_notch_or_cutout_mm": 0.48999999999999844,
+    "nets": {
+      "/FILTERED": [
+        "C1.1",
+        "J2.1",
+        "R1.2",
+        "R2.1"
+      ],
+      "/INPUT": [
+        "J1.1",
+        "R1.1"
+      ],
+      "/RETURN": [
+        "C1.2",
+        "J1.2",
+        "J2.2",
+        "R2.2"
+      ]
+    },
+    "sha": "3927530da95cdee838d523ae435a078064e9dbdcad3689f9cc0b9bf456638b31"
+  },
+  "outputs": {
+    "bom": 5,
+    "copper": 43,
+    "edges": 12,
+    "sha": "5eb693ba3d143597053c9570d572870ac39981f80033b93c2e55f0c20dc8f511",
+    "summary": "9 Gerber layers · 4 drill hits · 5 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors · 0 warnings · 0 exclusions · 4 ERC checks disabled in project.\nReview extra assembly fields for 3 BOM parts before ordering."
+  },
+  "output_s": 6.242900916997314,
+  "segment_count": 43,
+  "model_calls": 0,
+  "limits": "Seven gaps closed. The return net runs 94.443 mm and the plot shows adjacent same-net detours. Disabled checks and additional assembly fields retained. Review alternate topology separately."
+}

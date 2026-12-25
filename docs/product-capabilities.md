@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Place inside an existing outline · worker verified
+
+Start with a board containing just the straight horizontal and vertical Edge.Cuts profile. Enter its outer bounding box and choose fixed pad anchors and the movement region. [The search](../evidence/native-cutout-placement-001.json) checks entire component envelopes, including against interior openings and concave edges. Copperpath can still create a rectangle on a blank board. This path does not create new cutouts or admit curves, pre-existing copper, zones or a partially populated layout. Review component orientation, connector access and real enclosure fit separately.
+
 ## What changed on this net · worker verified
 
 **Net details** compares the current capture against the pinned saved PCB. It separates changes to existing straight segments or full-span vias from additions, removals, reassignment and lock changes. Reversing the endpoints of a straight track alone makes no difference. [Controlled before and after](../evidence/native-open-routing-001.json) used a prior candidate. This comparison is local. It does not compare pads, zone fills, board-wide integrity or connectivity.

@@ -1,5 +1,7 @@
 # Current state
 
+**Place around a slot.** [The first placement and route](evidence/native-cutout-placement-001.json) preserved nine Edge.Cuts objects, closed seven gaps and matched 43 plotted segments. The 94.443 mm return track network deserves review. Zero active findings, two PCB and four electrical checks disabled. Controlled worker evidence only.
+
 **Open vs saved.** [Net details](evidence/native-open-routing-001.json) attributed 19 added segments and 28.989 mm to one net of an existing 43-segment candidate. Controlled captured PCB, no new routing or installed walkthrough.
 
 **Catching electrical drift.** [The controlled checks](evidence/native-operating-review-001.json) caught a 100 nF substitution below the pole target and an independently tightened current limit despite zero active ERC findings. Restoring 56 nF reproduced the previously checked bytes. No preferred single-part change met the tighter limit. No automatic edits.

@@ -217,13 +217,23 @@ def _too_close(a, b, c, d, margin):
 
 def _routing_outline(board, rules):
     """One orthogonal perimeter and disjoint, strictly internal cutouts."""
-    from . import footprint_placement as place
     rows = route._corridor_edges(board, 'F.Cu', rules, retained_vias=sx.children(board, 'via'), grouped=True)
     if not rows or len(rows) > 32:
         raise REFUSE('Auto-route needs one closed Edge.Cuts perimeter with up to 32 straight edges including cutouts. '
                      'Check for arcs, footprint edges or unsupported front copper.')
+    gap = netclass._millimetres_to_nm(rules['min_copper_edge_clearance'], allow_zero=True)
+    return _orthogonal_outline(rows, gap)
+
+
+def _orthogonal_outline(rows, gap):
+    """Shared board material for route clearance and footprint envelopes."""
+    from . import footprint_placement as place
+    if not rows or len(rows) > 32:
+        raise REFUSE('Use a closed perimeter with at most 32 edges including cutouts.')
     lines = []
     for row in rows:
+        if row[0] not in ('gr_line', 'gr_rect') or sx.one(row, 'layer') != ['layer', '"Edge.Cuts"']:
+            raise REFUSE('Use straight lines or unfilled rectangles on Edge.Cuts.')
         place._fields(row, 1, {'start', 'end', 'stroke', 'width', 'locked', 'layer', 'uuid', 'fill'}, 'Edge.Cuts')
         if sx.one(row, 'fill') not in (None, ['fill', 'no'], ['fill', 'none']):
             raise REFUSE('Filled Edge.Cuts shapes are unsupported. Review the perimeter in KiCad.')
@@ -233,9 +243,9 @@ def _routing_outline(board, rules):
         elif a[0] == b[0] or a[1] == b[1]:
             lines.append((a, b))
         else:
-            raise REFUSE('Auto-route currently follows horizontal and vertical board edges only.')
+            raise REFUSE('This operation follows horizontal and vertical board edges only.')
     if len(lines) > 32:
-        raise REFUSE('Auto-route checks at most 32 perimeter and cutout edges together.')
+        raise REFUSE('Use at most 32 perimeter and cutout edges together.')
     pending, rings = lines.copy(), []
     while pending:
         component = [pending.pop()]
@@ -255,7 +265,6 @@ def _routing_outline(board, rules):
     if depth.count(0) != 1 or max(depth) > 1:
         raise REFUSE('Use one board perimeter with separate internal cutouts. Islands inside cutouts are unsupported.')
     outer = rings.pop(depth.index(0))
-    gap = netclass._millimetres_to_nm(rules['min_copper_edge_clearance'], allow_zero=True)
     return _Outline(outer, tuple(rings), tuple(lines), gap)
 
 

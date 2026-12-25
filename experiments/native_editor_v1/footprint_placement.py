@@ -1,4 +1,4 @@
-"""Read-only placement proposals for front footprints on a rectangular KiCad PCB.
+"""Read-only placement proposals for front footprints on an orthogonal KiCad PCB.
 
 All coordinates, distances and calculations are in integer nanometres. A pose
 uses KiCad's footprint origin. The physical envelope encloses the entire closed,
@@ -368,19 +368,25 @@ def _keepout(row):
 def _check_outline(edges, outline):
     if not edges:
         return  # The reviewed mechanics supplies the outline with a new board.
-    for row in edges:
-        _fields(row, 1, {'start', 'end', 'stroke', 'layer', 'fill', 'uuid', 'locked', 'tstamp'}, 'board outline')
-        _require(sexpr.one(row, 'fill') in (None, ['fill', 'no'], ['fill', 'none']),
-                 'An unfilled rectangular board outline is required.')
-    if len(edges) == 1 and edges[0][0] == 'gr_rect':
-        box = route._box(_point(edges[0], 'start'), _point(edges[0], 'end'), 0)
-        _require(box == outline, 'The existing board outline differs from the supplied rectangle.')
-        return
-    _require(len(edges) == 4 and all(row[0] == 'gr_line' for row in edges),
-             'Cutouts, curves or multiple board outlines require separate placement checks.')
-    actual = {frozenset((_point(row, 'start'), _point(row, 'end'))) for row in edges}
-    expected = {frozenset(edge) for edge in geometry.edges(_corners(outline))}
-    _require(actual == expected, 'The existing board edges differ from the supplied rectangle.')
+    from .pcb_multi_route import _orthogonal_outline
+    material = _orthogonal_outline(edges, 0)
+    actual = _bounds(material.outer)
+    if actual != outline:
+        x, y, x2, y2 = actual
+        raise ValueError('The existing board outline differs from the supplied bounds. '
+                         f'Enter X {route._mm(x)}, Y {route._mm(y)}, width {route._mm(x2-x)} '
+                         f'and height {route._mm(y2-y)} mm. The existing edges will stay in place.')
+    return material
+
+
+def _on_material(material, box, gap):
+    if material is None:
+        return True  # A new rectangle is already constrained by _edge_issue or _proposals.
+    # The box is connected. Its centre must be on board material, and
+    # no boundary can cut through or be wholly enclosed by the box.
+    center = ((box[0]+box[2])//2, (box[1]+box[3])//2)
+    return (material.contains(center) and
+            all(_separated(box, route._box(a,b,0), gap) for a,b in material.edges))
 
 
 def _board_context(board, outline):
@@ -411,8 +417,7 @@ def _board_context(board, outline):
         else:
             _require(kind.startswith('gr_') and pcb._value(row, 'layer') in PASSIVE_LAYERS and not _locked(row),
                      f'Board item {kind} requires a separate placement check.')
-    _check_outline(edges, outline)
-    return parts, copper, keepouts, codes
+    return parts, copper, keepouts, codes, _check_outline(edges, outline)
 
 
 def _mechanics(footprints, request, limit):
@@ -676,7 +681,7 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
     A failed finite search does not prove there is no continuous solution.
     """
     outline, region, gap = _mechanics(footprints, mechanics, limit)
-    existing, copper, keepouts, codes = _board_context(board, outline)
+    existing, copper, keepouts, codes, material = _board_context(board, outline)
     for ref, fp in footprints.items():
         _require(isinstance(fp, list) and fp and _reference(fp) in (ref, 'REF**'),
                  f'The reviewed footprint reference does not match {ref}.')
@@ -715,6 +720,8 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
         issue = _edge_issue(ref, target.box, outline, gap)
         if issue:
             failures.append(issue)
+        elif not _on_material(material, target.box, gap):
+            failures.append(f'{ref} crosses a board edge, notch or cutout or lacks the requested clearance')
         original = ref in existing and _same_pose(target.pose, shapes[ref].source_pose)
         if ref in protected and not original:
             failures.append(f'{ref} would displace {protected[ref]}')
@@ -741,11 +748,12 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
         _require(ref not in protected, f'{ref} must stay at its current pose to preserve {protected.get(ref, "")}.')
         valid = []
         for choice in _proposals(shapes[ref], mechanics['movable'][ref], region, outline, gap):
-            if (all(_separated(choice.box, item.box, gap) for item in baseline.values())
+            if (_on_material(material, choice.box, gap)
+                    and all(_separated(choice.box, item.box, gap) for item in baseline.values())
                     and all(_separated(choice.box, box, gap) for box in keepouts)
                     and all(track.clears(choice.box, gap) for track in copper)):
                 valid.append(choice)
-        _require(valid, f'No sampled {ref} pose fits the region, keepouts and protected clearances. '
+        _require(valid, f'No sampled {ref} pose fits the region, board edges, cutouts, keepouts and protected clearances. '
                  'Check the footprint size, region and allowed orientations.')
         options.append(_limit_options(ref, valid, baseline, distances))
 
