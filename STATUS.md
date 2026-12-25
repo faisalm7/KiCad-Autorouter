@@ -1,5 +1,7 @@
 # Current state
 
+[Parent breakout](evidence/native-parent-breakout-001.json) reached all five reset contacts including the previously missed connector. Both population cautions remain. The local check traced the third sheet through the named branch. Desktop verification still pending.
+
 [Named sheet buses](evidence/native-bus-path-001.json) traced 40 of 41 terminals across 12 signals in the previously studied RoyalBlue54L Feather. All reported contacts matched KiCad. The separate reset branch to J1.1 remains outside this trace. Launcher compiled. Desktop pending.
 
 [Finish via connections on both sides](evidence/native-via-finish-001.json) closed two opposed gaps while preserving both tracks and through vias. Independent Gerber, drill, BOM and saved-file comparisons passed. Two PCB and four schematic checks remain disabled in the exercise. Both editors compiled. Installed interaction and Undo still need the desktop.

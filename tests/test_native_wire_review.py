@@ -97,6 +97,29 @@ class RootSignals(unittest.TestCase):
             with self.subTest(bad=bad):
                 self.assertEqual(members(bad), [])
 
+    def test_root_breakout_needs_a_unique_physical_entry_and_both_wire_stubs(self):
+        raw = self.drawing().replace(b'ENABLE', b'D{CLK, IO}', 2).replace(b'ENABLE', b'CLK')
+        raw = raw.replace(b'(wire(pts(xy 0 1)(xy 2 1))', b'(bus(pts(xy 0 1)(xy 2 1))')
+        raw = raw.replace(b'(xy 1 0)', b'(xy 1 3)')
+        raw = raw[:-1]+(f'(wire(pts(xy 3 2)(xy 4 2))(uuid "{uid(32)}"))'
+                         '(bus_entry(at 2 1)(size 1 1))'
+                         '(label "D.CLK"(at 4 2 0))(label "D.CLK"(at 1 3 0)))').encode()
+        def view(data):
+            return {g['title']:g['rows'] for g in review.root_ports(data, 'Panel')['groups']}
+        self.assertEqual(set(view(raw)), {'D.CLK','D.IO'})
+        self.assertIn('Page 4 · root breakout to CLK', view(raw)['D.CLK'][2])
+        self.assertEqual(len(view(raw)['D.IO']), 2)
+        for invalid in (raw.replace(b'D.CLK', b'D.IO', 1),
+                        raw.replace(b'(at 2 1)(size', b'(at 2 1.001)(size'),
+                        raw.replace(b'(xy 1 3)', b'(xy 1.001 3)'),
+                        raw.replace(b'"CLK" input', b'"IO" input'),
+                        raw[:-1]+b'(global_label "OTHER"(at 3.5 2 0)))',
+                        raw[:-1]+b'(label "D.CLK"(at 0 5 0)))',
+                        raw[:-1]+b'(bus_entry(at 2 1)(size 1 1)))'):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(len(view(invalid)['D.CLK']), 2)
+                self.assertEqual(len(view(invalid)['D.IO']), 2)
+
     def test_bus_scalar_is_bound_to_entry_label_and_exact_pin(self):
         child = self.child(2).replace(b'ENABLE', b'DBG{CLK, IO}').replace(b'(at 0 1 0)', b'(at -1 0 0)')
         child = child[:-1] + (b'(bus(pts(xy -1 0)(xy 0 0)))'

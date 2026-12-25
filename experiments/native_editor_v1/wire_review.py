@@ -85,6 +85,51 @@ def _touches(graph, points, locations):
                for a in points for b in graph.get(a, ()) if a < b for pos in locations)
 
 
+def _entry_points(entry):
+    a = _position(entry)
+    _, dx, dy = sx.one(entry, 'size')
+    return a, (a[0] + indicator._dimension(dx), a[1] + indicator._dimension(dy))
+
+
+def _root_breakout(root, nodes, wires, power, bus, ends, member):
+    """Two separate, labelled wire stubs. No general root alias expansion."""
+    labels = sx.children(root, 'label')
+    taps = [mark for mark in labels if fields._atom(mark[1], 'label') == member]
+    if len(taps) != 2:
+        return None
+    blocked = set(power)
+    for kind in ('no_connect', 'global_label', 'hierarchical_label', 'junction', 'label'):
+        blocked.update(_position(m) for m in sx.children(root, kind) if m not in taps)
+    lines = []
+    for label in taps:
+        pos = _position(label)
+        if len(wires.get(pos, ())) != 1:
+            return None
+        peer, = wires[pos]
+        if len(wires[peer]) != 1 or pos in nodes or _touches(wires, {peer, pos}, blocked):
+            return None
+        lines.append((pos, peer))
+    points = {p for line in lines for p in line}
+    if len(points) != 4 or len(points.intersection(nodes)) != 1:
+        return None
+    # A pin touching a second segment or an undeclared tee is ambiguous.
+    if any(indicator._on_span(p, line) for line in lines for p in wires.keys() | nodes.keys() | bus
+           if p not in line):
+        return None
+    if any(indicator._on_span(p, (a,b)) for a in wires for b in wires[a] if a < b
+           for p in points if p not in (a,b)):
+        return None
+    pin, = points.intersection(nodes)
+    if nodes[pin][0] != member.split('.')[1] or nodes[pin][1] in {nodes[p][1] for p in ends}:
+        return None
+    end, = [p for _, p in lines if p != pin]
+    entries = [pair for pair in map(_entry_points, sx.children(root, 'bus_entry'))
+               if any(indicator._on_span(p, line) for p in pair for line in lines)]
+    if len(entries) != 1 or end not in entries[0] or not bus.intersection(entries[0]):
+        return None
+    return pin
+
+
 def _root_buses(root, nodes, wires, identify, power):
     buses = sx.children(root, 'bus')
     if not buses or len(buses) > 2048 or sx.children(root, 'bus_alias'):
@@ -112,7 +157,7 @@ def _root_buses(root, nodes, wires, identify, power):
                 or len(members) > remaining or _touches(graph, path, excluded)):
             continue
         remaining -= len(members)
-        yield ends, members
+        yield ends, members, path
 
 
 def root_ports(raw, project, *, paths=None):
@@ -173,6 +218,7 @@ def root_ports(raw, project, *, paths=None):
     # Read only exact endpoints, never a pin merely sitting on a wire interior.
     root_pins = defaultdict(list)
     markers = []
+    contacts = set()
     symbols = sx.children(root, 'symbol')
     if symbols:
         if len(symbols) > 512:
@@ -183,19 +229,28 @@ def root_ports(raw, project, *, paths=None):
         opens = {_position(n) for n in sx.children(root, 'no_connect')}
         for local, _ in parts:
             for pin in local:
+                contacts.add(pin.point)
                 if pin.point in graph and pin.point not in opens:
                     root_pins[pin.point].append(pin)
 
     # Keep bus membership separate from scalar wire connectivity.
     # A branch needs an explicit junction, including a branch at a port.
     groups, seen = [], set()
-    for ends, members in _root_buses(root, nodes, graph, identify, {p for p, _ in markers}):
+    power = {p for p, _ in markers}
+    for ends, members, bus in _root_buses(root, nodes, graph, identify, power):
         seen.update(ends)
-        order = sorted(ends, key=lambda p: nodes[p][1])
         for member in members:
+            tap = _root_breakout(root, nodes, graph, power | contacts, bus, ends, member)
+            order = sorted(ends, key=lambda p: nodes[p][1])
             rows = [f'p. {nodes[p][1]} · {nodes[p][2]} · bus port · {_location(p)}' for p in order]
-            groups.append(dict(title=member, member=member, joined=True, rows=rows,
-                               note='Named bus between two ports. Trace the member on both pages. Other branches unchecked.'))
+            note = 'Named bus between two ports. Trace the member on both pages. Other branches unchecked.'
+            if tap is not None:
+                seen.add(tap)
+                order.append(tap)
+                label, page, title, _ = nodes[tap]
+                rows.append(f'p. {page} · {title} · root breakout to {label} · {_location(tap)}')
+                note = 'Named bus and a labelled branch. Trace the member on three pages.'
+            groups.append(dict(title=member, member=member, joined=True, rows=rows, note=note))
             if paths is not None:
                 paths[id(groups[-1])] = ([(nodes[p][1], *pages_by_number[nodes[p][1]], nodes[p][0],
                                            nodes[p][3]) for p in order], [])
@@ -288,9 +343,7 @@ def _member_points(tree, label, role, member, wires, junctions):
         raise ValueError('Check competing bus member labels.')
     entries = []
     for entry in sx.children(tree, 'bus_entry'):
-        a = _position(entry)
-        _, dx, dy = sx.one(entry, 'size')
-        b = (a[0] + indicator._dimension(dx), a[1] + indicator._dimension(dy))
+        a, b = _entry_points(entry)
         if {a, b} & points:
             entries.append((a, b))
     (a, b), = entries
@@ -609,12 +662,14 @@ def _detail(project, result, paths, index):
         rows.append(row)
         hits = []
         rows.extend(_child_contacts(children[target], project.stem, path, name, role, contacts=hits,
-                                    member=group.get('member')))
+                                    member=group.get('member') if _bus_members(name) else None))
         contacts.extend((number, *hit) for hit in hits)
     if any(capture(p) != data for p,data in children.items()):
         raise ValueError('A child drawing changed.')
-    note = ('Bus entries and local labels checked on both pages. Other branches unchecked.'
-            if 'member' in group else group['note'])
+    note = group['note']
+    if 'member' in group:
+        note = ('Two bus entries and the labelled branch checked. Other branches unchecked.'
+                if len(records) == 3 else 'Bus entries and local labels checked on both pages. Other branches unchecked.')
     detail = dict(group, rows=rows, note=note + '\n' + _path_roles(contacts))
     result.update(groups=[detail], children={str(p.relative_to(project.parent)): check.digest(data)
                                                             for p,data in children.items()})

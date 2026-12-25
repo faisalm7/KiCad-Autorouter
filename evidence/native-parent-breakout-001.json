@@ -1,0 +1,31 @@
+{
+  "mode": "Source installation entry point with packaged interpreter. Startup and state controlled. Launcher and modules unchanged. Local worker duration only, no model calls. Desktop still pending.",
+  "observations": {
+    "SWD_TRG.~{RESET}": {
+      "missing": [],
+      "reported": [
+        "U6.12",
+        "SW1.2",
+        "TP2.1",
+        "U1.G2",
+        "J1.1"
+      ],
+      "seconds": 0.0945,
+      "skips": [
+        "Outside this check on this page \u00b7 2 symbols (#SYM5, #SYM6)",
+        "Outside this check on this page \u00b7 2 symbols (#SYM7, #SYM8)"
+      ],
+      "stock": "/Debugger/SWD_TRG.~{RESET}"
+    }
+  },
+  "population_cautions": [
+    "TP2.1",
+    "J1.1"
+  ],
+  "reference": "native-bus-path-001.json",
+  "root_seconds": 0.064,
+  "scope": "89e3b4319f647532f394d2b5bc648d8aa9959e3b0020a36d87177df6b575cbf7",
+  "scope_limits": "One explicit root entry and two simple labelled wire stubs to a third page. No arbitrary aliases, bus ranges, other branches or guarantees of electrical behavior. Local saved drawing trace with no edits.",
+  "snapshot": "0e58e385e6eed146a37c6c2687a39d82de2bf61b3d57ca0158607ab743ab5bd6",
+  "task": "Resolve the missing reset header in native-bus-path-001 on the same RoyalBlue54L Feather. Require three pages, one parent breakout and exactly the five stock XML terminals. Other lines not repeated."
+}
