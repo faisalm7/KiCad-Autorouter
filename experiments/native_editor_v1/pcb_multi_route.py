@@ -1460,8 +1460,9 @@ def _via_pair(groups, objects):
 
 
 def _via_rules(board, project, ctx):
-    if sx.children(board,'zone') or _verified_stack(board, {'20260206'}) != {'F.Cu','B.Cu'}:
-        raise REFUSE('New through vias need a two-layer board without pours or rule areas.')
+    if _verified_stack(board, {'20260206'}) != {'F.Cu','B.Cu'}:
+        raise REFUSE('New through vias need a two-layer board.')
+    _track_areas(board, None)  # Fail closed on pours and unsupported keepout policies.
     try:
         cls = project['net_settings']['classes'][0]
         settings = project['board']['design_settings']
@@ -1490,7 +1491,8 @@ def _solve_via(board, project, ctx, front, outline, current):
     budget.check()
     objects, ids, original, _, _, width, gap = front
     net, ends = _via_pair(original, objects)
-    back = _geometry(board, project, dict(ctx,layer='B.Cu'), outline=outline, outer=True)
+    back_outline = _routing_outline(board, project['board']['design_settings']['rules'], 'B.Cu')
+    back = _geometry(board, project, dict(ctx,layer='B.Cu'), outline=back_outline, outer=True)
     if back[:3] != front[:3] or back[4:] != front[4:]:
         raise REFUSE('The front and back views disagree. Review the layer settings in KiCad.')
     # Use the same clearance envelopes on BOTH faces, enlarged to the land
@@ -1499,7 +1501,10 @@ def _solve_via(board, project, ctx, front, outline, current):
     margin = max(radius, (drill+1)//2 + hole_gap)
     expand = max(0, margin-half)
     walls = [(a-expand,b-expand,c+expand,d+expand) for view in (front,back)
-             for wall in view[3] if not wall.uid.startswith('edge:') for a,b,c,d in (wall.box,)]
+             for wall in view[3] if not wall.area and not wall.uid.startswith('edge:') for a,b,c,d in (wall.box,)]
+    # The hole traverses both faces. Require the whole land clear of the
+    # polygons, even where their policy only explicitly prohibits tracks.
+    restricted = outline.track_keepouts + back_outline.track_keepouts
     a,b = (objects[uid].points[0] for uid in ends.values())
     midpoint = tuple((x+y)//2 for x,y in zip(a,b))
     step = dia + gap
@@ -1508,7 +1513,8 @@ def _solve_via(board, project, ctx, front, outline, current):
     sites.extend([(a[0],b[1]),(b[0],a[1])])
     for point in dict.fromkeys(sites):
         budget.check()
-        if (not outline.contains(point)
+        if (not outline.contains(point) or not back_outline.contains(point)
+                or any(_hits_keepout(point, point, ring, radius + 1) for ring in restricted)
                 or any(_too_close(point, point, u, v, outline.clearance + radius, inclusive=True)
                        for u,v in outline.edges)
                 or any(route._touches_box(point,point,box) for box in walls)):
@@ -1522,7 +1528,7 @@ def _solve_via(board, project, ctx, front, outline, current):
         copper[via_id] = route.Contact('via',net,None,frozenset(ends), (point,),dia,
                                        objects[ends['F.Cu']].net_atom,None,via_drill=drill)
         tracks = []
-        for side, view in (('F.Cu',front),('B.Cu',back)):
+        for side, view, face in (('F.Cu',front,outline),('B.Cu',back,back_outline)):
             budget.check()
             uid = ends[side]
             path = _grid_path(objects[uid].points[0],point,view[3],view[4],net,{uid},width,budget)
@@ -1534,7 +1540,7 @@ def _solve_via(board, project, ctx, front, outline, current):
                 copper[s['uuid']] = replace(copper[uid],kind='track',layers=frozenset({side}),
                                              points=(tuple(s['start']),tuple(s['end'])),width=width)
             _check_plated_leg(leg, net, [[uid],[via_id]], copper, side)
-            outline.verify(leg)
+            face.verify(leg)
             tracks.extend(leg)
         else:
             budget.check()
@@ -1891,6 +1897,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             findings['summary'] += '\nFront and back would meet through existing pins · ' + ', '.join(labels) + '. No new holes.'
         if sx.children(board, 'zone'):
             findings['summary'] += '\nTrack keepouts checked separately on each face.'
+            if drill:
+                findings['summary'] += ' The new via land clears keepouts on both sides.'
     elif outline.track_keepouts:
         count = len(outline.track_keepouts)
         findings['summary'] += f' Avoided {count} track keepout' + ('s.' if count > 1 else '.')

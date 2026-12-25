@@ -206,6 +206,36 @@ class CombinedRouteTest(unittest.TestCase):
         with self.assertRaises(batch.REFUSE):
             batch._via_rules(self.board,self.project,self.ctx)
 
+    def test_via_land_clears_each_faces_keepout_even_when_its_center_is_outside(self):
+        self.single_transition()
+        initial = self.transition()[-1]['via']['at']
+        x, y = (v / 1e6 for v in initial)
+        for side in ('F.Cu','B.Cu'):
+            for offset in (.25, .3):
+                with self.subTest(side=side, offset=offset):
+                    left, right = x+offset, x+.45
+                    zone = sexpr.parse(f'''(zone (layer "{side}") (uuid "{uid(840)}")
+                        (keepout (tracks not_allowed)(vias not_allowed)(pads allowed)(copperpour allowed)(footprints allowed))
+                        (polygon (pts (xy {left} {y-.4})(xy {right} {y-.4})(xy {right} {y+.4})(xy {left} {y+.4}))))''')
+                    self.board.append(zone)
+                    tracks, _, _, _, stats = self.transition()
+                    center = stats['via']['at']
+                    self.assertNotEqual(center, initial)
+                    ring, = batch._track_areas(self.board,side)
+                    self.assertTrue(batch._hits_keepout(initial,initial,ring,300000))
+                    self.assertFalse(batch._hits_keepout(center,center,ring,300000))
+                    mask = batch._routing_outline(self.board,self.project['board']['design_settings']['rules'],side)
+                    mask.verify([t for t in tracks if t['layer']==side])
+                    self.board.pop()
+        self.board.append(sexpr.parse(f'''(zone (layer "B.Cu")(uuid "{uid(841)}")
+            (keepout (tracks not_allowed)(vias not_allowed)(pads allowed)(copperpour allowed)(footprints allowed))
+            (polygon (pts (xy 2.5 0.5)(xy 8.5 0.5)(xy 8.5 4)(xy 2.5 4))))'''))
+        with self.assertRaisesRegex(batch.REFUSE,'No clear site'):
+            self.transition()
+        sexpr.one(sexpr.one(self.board[-1],'keepout'),'tracks')[1]='allowed'
+        with self.assertRaises(batch.REFUSE):
+            self.transition()
+
     def test_one_new_drill_avoids_preserved_track_and_preserves_terminal_scope(self):
         self.single_transition()
         tracks, joins, groups, copper, stats = self.transition()

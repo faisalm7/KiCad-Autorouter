@@ -1,0 +1,88 @@
+{
+  "approved": "Software qualification only. Ordinary no-drill request refused. One explicit Default through via and six segments on LINE. Preserved both areas, four tracks and RETURN via.",
+  "confirms": {
+    "back": 2,
+    "bom": 2,
+    "drills": 2,
+    "front": 8,
+    "sha": "cf95b96d760b34584dc986fbdc977c5cef43117d66e8c0448bccb4090515c0e0",
+    "summary": "9 Gerber layers \u00b7 2 drill hits \u00b7 2 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  },
+  "delivery": {
+    "seconds": 5.090164041997923,
+    "sha": "cf95b96d760b34584dc986fbdc977c5cef43117d66e8c0448bccb4090515c0e0"
+  },
+  "geometry": "Old x=37.175 mm center would miss back edge by 0.225 mm, overlapping it with a 0.4 mm radius. New x=41.175 mm. Independent envelope check gives at least 0.775 mm via edge to rear restriction and 0.100 mm front trace edge to pocket.",
+  "hold": {
+    "reason": "/LINE needs a layer change. Joining both faces requires at least one plated pin and separate, unrouted surface pads. Review this net in KiCad. No vias were added.",
+    "seconds": 0.018124749993148725
+  },
+  "model_calls": 0,
+  "original": {
+    "Breakout.kicad_pcb": "adaa43b962e0b79a5943e95ad1d1a074de30789df99b557ed8abdbc0bf35a639",
+    "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+    "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+  },
+  "paths": {
+    "/LINE": {
+      "mm": 18.948528137423857,
+      "pads": [
+        "R1.1",
+        "R2.1"
+      ],
+      "tracks": 6,
+      "via": 1
+    },
+    "/RETURN": {
+      "mm": 27.824264068711926,
+      "pads": [
+        "R1.2",
+        "R2.2"
+      ],
+      "tracks": 4,
+      "via": 1
+    }
+  },
+  "preserved": {
+    "after": {
+      "Breakout.kicad_pcb": "c3c8d6e5d1cb192c98ca458c7294416fd54094297856d7622f9da3762e8b2222",
+      "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+      "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+    },
+    "disabled_drc": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "review": "controlled separate output, not applied",
+    "source": {
+      "Breakout.kicad_pcb": "adaa43b962e0b79a5943e95ad1d1a074de30789df99b557ed8abdbc0bf35a639",
+      "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+      "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+    },
+    "via": {
+      "at": [
+        41175000,
+        25000000
+      ],
+      "diameter": 800000,
+      "drill": 400000,
+      "net": "/LINE",
+      "uuid": "0351cc70-ab1c-59a8-9e12-7bac5658c58b"
+    }
+  },
+  "remaining": "Installed controls, overlay visibility, rejection, stale settings, Undo, Redo and rollback held while prior editor remains open. No pours, via-only exclusions, arbitrary layers or general drilling.",
+  "result": "One open to zero. Checked Gerber lines, drills, BOM, two contacts at the new via and identical detached KiCad serializations. Disabled checks retained. No physical or electrical qualification.",
+  "route": {
+    "seconds": 6.704922750002879,
+    "sha": "77d90bf15a70393b30c6137c9268641d3bd403b9efd21264c8a88f6e65ade875"
+  },
+  "subject": "Owned 169 variant. Fixed two-face breakout, two locked areas including a rear notch. No new licensed board or human claim.",
+  "task": "4eddcd3a83286a743e0b082bcf1ecb183b5006a7982def17ccd93c8559e34805",
+  "tests": "113 routing controls passed. Tangency and land overlap on either face, blocked sites, altered areas and cancellation. Initial PCB compilation failed at an unqualified C++ name. Corrected PCB module linked. Schematic module independent per recorded compiler dependencies."
+}

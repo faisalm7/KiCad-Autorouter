@@ -128,6 +128,22 @@ inline std::unique_ptr<PCB_TRACK> NewTrack( BOARD& board, NETINFO_ITEM& net,
     return track;
 }
 
+inline bool ThroughViaSite( const BOARD& board, const ROUTE_VIA& addition )
+{
+    if( board.GetCopperLayerCount() != 2 || !TrackRuleAreas( board )
+        || addition.diameter <= 0 || addition.diameter > 10000000 ) return false;
+    const VECTOR2I center( addition.at[0], addition.at[1] );
+    // Both track ends meet this through via. Keep the whole land outside
+    // either face's track restrictions, including exact tangency.
+    for( const auto* area : board.Zones() )
+    {
+        const auto* ring = area->Outline();
+        if( !ring || ring->OutlineCount() != 1 || ring->HoleCount( 0 ) != 0
+            || ring->Collide( center, ( addition.diameter + 1 ) / 2 + 1 ) ) return false;
+    }
+    return true;
+}
+
 inline std::unique_ptr<PCB_TRACK> NewThroughVia( BOARD& board, const ROUTE_VIA& addition )
 {
     auto* net = board.FindNet( wxString::FromUTF8( addition.net ) );
@@ -135,8 +151,8 @@ inline std::unique_ptr<PCB_TRACK> NewThroughVia( BOARD& board, const ROUTE_VIA& 
     Require( net && net->GetNetCode() > 0 && id != niluuid && id.AsStdString() == addition.uuid
              && id != board.m_Uuid && !board.GetCachedItemById( id ),
              "The proposed via needs a known net and a new identity." );
-    Require( addition.drill > 0 && addition.diameter > addition.drill && board.GetCopperLayerCount() == 2
-             && board.Zones().empty(), "Review the via dimensions and board layers in KiCad." );
+    Require( addition.drill > 0 && addition.diameter > addition.drill && ThroughViaSite( board, addition ),
+             "Review the via dimensions, layers and keepout boundaries in KiCad." );
     auto via = std::make_unique<PCB_VIA>( &board );
     via->SetUuid( id );
     via->SetViaType( VIATYPE::THROUGH );
@@ -1010,7 +1026,7 @@ struct OPPOSITE_PADS
 // from its physical component, independently of selection and worker ordering.
 inline std::optional<OPPOSITE_PADS> ThroughViaEnds( const BOARD& board, const PAD_GROUPS& groups )
 {
-    if( board.GetCopperLayerCount() != 2 || !board.Zones().empty()
+    if( board.GetCopperLayerCount() != 2 || !PCB_ROUTE_DETAIL::TrackRuleAreas( board )
         || board.GetPads().size() + board.Tracks().size() > 64 ) return {};
     std::optional<OPPOSITE_PADS> ends;
     for( const auto& [name, parts] : groups )
@@ -1110,8 +1126,8 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
                          && ( diameter - drill ) / 2 >= settings.m_ViasMinAnnularWidth;
     if( newVia )
     {
-        Require( board.GetCopperLayerCount() == 2 && board.Zones().empty(),
-                 "A new through via needs a two-layer board without zones or rule areas." );
+        Require( board.GetCopperLayerCount() == 2 && TrackRuleAreas( board ),
+                 "A new through via needs two layers. Only track keepouts are supported, without pours." );
         Require( viaSize, "Use the Default via size and check its diameter, drill and annular ring in Board Setup." );
     }
     // Captures are also used to inspect or Undo a previously approved route. New engineering
@@ -1534,7 +1550,7 @@ inline bool ThroughViaContacts( BOARD& board, const ROUTE_VIA& addition )
 {
     const auto* via = dynamic_cast<const PCB_VIA*>( board.GetCachedItemById( KIID( addition.uuid ) ) );
     const auto graph = board.GetConnectivity();
-    if( !via || !graph || board.GetCopperLayerCount() != 2 || !board.Zones().empty()
+    if( !via || !graph || !ThroughViaSite( board, addition )
         || !BackViaContact( board, *via ) || !via->FlashLayer( F_Cu ) || via->IsLocked()
         || via->GetNetname().ToStdString( wxConvUTF8 ) != addition.net
         || via->GetPosition() != VECTOR2I( addition.at[0], addition.at[1] )

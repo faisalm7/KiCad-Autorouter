@@ -1,5 +1,7 @@
 # Current state
 
+[Through via beside track keepouts](evidence/native-drill-keepout-001.json) passed controlled routing and checked outputs. The full land cleared both faces and the original copper stayed intact. The ordinary request refused drilling. PCB module compiled, interactive checks pending.
+
 [Single-amplifier filter](evidence/native-active-filter-001.json) checked. The drawing map explains the feedback and distinguishes the ideal 1,592 Hz natural frequency from the 1,024 Hz half-power point. Six negative controls withheld the calculation without losing contacts. Desktop verification remains pending.
 
 [Flat saved drawings](evidence/native-flat-map-001.json) now have a read-only route through Map sheet signals. The Sallen–Key example matched all seven stock net groups and 19 pins. Project library transfer is still refused. The new launcher compiled, with desktop use pending.

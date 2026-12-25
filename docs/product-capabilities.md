@@ -38,6 +38,8 @@ When only one connection remains, **Auto-route** can offer a new through via. Th
 
 The [checked example](../evidence/native-through-hole-001.json) has two isolated surface pads on different faces with no existing tracks on that net. It uses a two-layer board without zones, both faces visible and the project's Default via. Other copper is protected. If nine possible sites leave no clear path, review the space in KiCad. Check your fabricator’s drill and copper requirements. Installed preview and transaction tests are pending.
 
+[A second case](../evidence/native-drill-keepout-001.json) includes locked track keepouts. Each path must clear its own face and the entire via land must clear both faces. Via-only restrictions, pours and extra copper layers still need separate review for a new via.
+
 ## Compare direct paths · worker verified
 
 Select a pad and ask “Check direct paths within 1 mm” to compare other two-pad nets between the same parts, or “Check length within 1 mm of /QSPI_SD0” for one peer. Choose the limit from your own requirements. [The flash example](../evidence/native-path-budget-001.json) uses a practice tolerance.
