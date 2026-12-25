@@ -262,6 +262,45 @@ class SignalLinks(unittest.TestCase):
         index['assembly']['C2']['value'] = '104'
         self.assertNotIn('nominal', show(tree))
 
+    def test_selected_crystal_checks_both_signals_and_return_identity(self):
+        board = sx.parse(self.board.replace(footprint(2, 'BUS'), footprint(2, 'DRIVE')))
+        self.index.update(nets={'BUS':[['U1','1']], 'DRIVE':[['U2','1']], 'OTHER':[['U3','1']]},
+                          assembly={}, crystals=[dict(signals=['BUS','DRIVE'], common='OTHER',
+                          answer=dict(title='Load', note='Parts only', rows=[], checks=[]))])
+        for i, name in enumerate(('BUS','DRIVE'),1):
+            board[i].append(sx.parse('(property "Value" "X")'))
+            self.index['assembly'][f'U{i}'] = links._assembly_fields(board[i])
+            board.append(sx.parse(f'(segment (net "{name}")(layer "F.Cu")(width 0.2)'
+                                  f'(start 0 {i})(end {i} {i})(uuid "{uid(600+i)}"))'))
+        self.index['crystals'][0]['binding'] = links.crystal_binding(
+            self.index, ('BUS','DRIVE'), lambda r: {'1':('IN','input')}, {'U1':{}, 'U2':{}})
+        def ask(original, current, name='BUS'):
+            return ' '.join(links.selected_crystal(self.index, current, original, name))
+        self.assertIn('Load', ask(board, sx.clone(board)))
+        self.assertEqual('', ask(board, board, 'OTHER'))
+        self.assertIn('DRIVE', ask(board, board, 'DRIVE'))
+        for key in ('track','return','assembly','pin','land','part'):
+            changed = sx.clone(board)
+            if key == 'track':
+                for end in ('start','end'):
+                    sx.one(changed[-1],end)[2] = '4'
+            elif key == 'return':
+                sx.one(sx.one(changed[3],'pad'),'uuid')[1] = f'"{uid(988)}"'
+            else:
+                if key=='assembly':
+                    changed[2][-1][2] = '"Y"'
+                elif key=='pin':
+                    sx.one(changed[2],'pad').append(['pinfunction','"OUT"'])
+                elif key=='land':
+                    sx.one(changed[2],'pad').append(['size','2','3'])
+                else:
+                    changed[2].append(sx.parse('(property "LCSC" "C123")'))
+                if key in ('part','pin'):
+                    self.assertIn('held', ask(changed,changed))
+            for a,b in ((board,changed),(changed,board)):
+                self.assertIn('held', ask(a,b))
+                self.assertNotIn('Load', ask(a,b))
+
     def test_related_return_lands_are_not_interchangeable_measurement_points(self):
         board = sx.parse(self.board)
         fp = board[1]
@@ -271,9 +310,8 @@ class SignalLinks(unittest.TestCase):
         self.index['assembly'] = {'U1':links._assembly_fields(fp)}
         self.index['components']['U1']['pins'].append('2')
         self.index['nets']['REF'] = [('U1','2')]
-        pins = {'U1':{'1':('BUS','','passive'), '2':('REF','','passive')}}
         def verify(*, measure=False):
-            links._verified_branch_pads(board, self.index, pins, {'BUS','REF'} if measure else {'BUS'},
+            links._verified_branch_pads(board, self.index, {'BUS','REF'} if measure else {'BUS'},
                                         ['U1'], related=('REF',))
         verify()
         with self.assertRaises(ValueError):

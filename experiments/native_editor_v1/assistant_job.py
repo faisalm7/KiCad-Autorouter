@@ -994,6 +994,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             highlights.append(attention)
                         details = [] if compare_pins else signal_links.feedback_review(
                             index, tree, baseline, net, requested=focused)
+                        if compare_pins or request['message'] == 'Inspect the selected net':
+                            details[:0] = signal_links.selected_crystal(index, tree, baseline, net)
                         if details:
                             highlights.insert(0, details[0])
                         warning, assembly = signal_links.assembly_review(index, tree, baseline)

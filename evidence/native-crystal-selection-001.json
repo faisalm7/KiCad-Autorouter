@@ -1,0 +1,59 @@
+{
+  "admin": "Initial saved comparison used older verbose copy. The returned groups match the final compact 215 result exactly.",
+  "case": "ProbeLab at 535cac645eb81ab726189648d1dc41728df02992. Previously studied. See native-crystal-network-001 for independent KiCad measurements.",
+  "change": "Require linked branch transforms, pads, same signal geometry and normalized purchasing fields. Also checked four contradictory PCB fields when already present on both sides.",
+  "checks": {
+    "both_directions": [
+      "case split",
+      "far pin",
+      "new contact",
+      "capacitor",
+      "shift far track",
+      "land face",
+      "move device",
+      "move land",
+      "land size",
+      "function",
+      "supplier",
+      "maker",
+      "new alias"
+    ],
+    "other": 98,
+    "signals": [
+      "U1_XIN",
+      "U1_XOUT",
+      "U1_XTAL"
+    ]
+  },
+  "checksums": {
+    "binding.log": "b766e735f6b0fdc4a0c511143c96a61cc93deda9e534160f92d91e0200dff4db",
+    "bound/role.json": "bcd073e876b02253eac29b7d33eb3b24fcff4beafa5b325c5421aba1795a8596",
+    "guarded.json": "bc461cf23aa2a94224941372dd5e66b07474431c5cd31b6f562d6daa7722115d",
+    "holds.json": "89b01a5b720ed6215deaae1218e0d97b088b75b3549d4a7e4ba64a158acc6e6f",
+    "saved.json": "f6e311c337961ffc3c45f77f35d4f556c702477f0cf277bf13cf6c4ee8fe5014",
+    "scope.md": "d72626cb0b83f489a3aae4cdd74ca6cd3e8e74b732900e772bb595af1b68883a"
+  },
+  "controlled_entry": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 3.819918207998853
+  },
+  "misses": "Initial implementation detected five controls but missed pad and purchase-code edits. Changed it before integration. Conditional estimates only.",
+  "no_authority": "No edits, approval, inference or payment. No connectivity, frequency, drive or return path certification. Desktop held by lock.",
+  "observed": "Y1, C13 and C14, 7.5 pF before unknown parasitics. U1_XIN 8.875 mm including In1.Cu, two vias. U1_XTAL 3.401 mm. U1_XOUT 4.254 mm. USB_DM retained drill and fill cautions.",
+  "question": "Does selection on either leg or the far side of a series resistor explain the same circuit?",
+  "saved_question_seconds": 1.1109495830023661,
+  "scope": "Native KiCad export via captured Copper snapshot entry and local assistant worker. No installed pane or hardware claim.",
+  "selected_seconds": {
+    "U1_XIN": 0.7842613749962766,
+    "U1_XOUT": 0.6788365829997929,
+    "U1_XTAL": 0.6558359999980894,
+    "USB_DM": 0.49718591699638637
+  }
+}

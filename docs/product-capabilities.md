@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Understand a selected oscillator signal · worker checked
+
+In Copper snapshot, select a signal pad or track and inspect the net. A matching single-sheet crystal circuit adds the load capacitors, driver pins and routed lengths to Details. Contradictory part fields or changed copper hold the circuit comparison. [Controlled selections](../evidence/native-crystal-selection-001.json) used real net assignments, without clicking the installed pane.
+
 ## Check crystal loading · saved context and offscreen controls
 
 In **Map sheet signals**, enter a crystal reference or ask “What load does Y1 see?” A supported four-pad crystal shows both load capacitors and the controller pins. “Check Y1 with 1.25 pF stray” tests a hypothetical contribution across the crystal. A new question clears it. [ProbeLab](../evidence/native-crystal-network-001.json) also shows the two vias and inner track on the input side. Check the fitted parts, parasitic loading, supply, drive and startup on hardware.

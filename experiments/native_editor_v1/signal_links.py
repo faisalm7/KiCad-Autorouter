@@ -482,7 +482,7 @@ def _export_sheets(staged, raw, instances):
 
 
 def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contacts=None, export_pins=None,
-           export_stamps=None, export_parts=None, order_records=None, role_sources=None):
+           export_stamps=None, export_parts=None, order_records=None, role_sources=None, snapshot=False):
     """Follow one-unit symbols by sheet instance and UUID, never by label alone."""
     trees, instances, paths, root_id, project = closure
     doc, by_id = _export_sheets(staged, raw, instances)
@@ -498,6 +498,8 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
     drawing_pins = {}
     two_pin_symbols = set()
     assembly, cap_symbols, kinds = {}, set(), {}
+    oscillators = set()
+    crystal_parts = {}
     project_issues, observations, terminals_by_part = {}, {}, defaultdict(dict)
     for comp in sx.children(sx.one(doc, 'components'), 'comp'):
         ref = hierarchy._ref(single(comp, 'ref'))
@@ -526,8 +528,12 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                 export_parts[ref] = (single(symbol, 'lib_id'), observed[1], stamp)
             if order_records is not None:
                 order_records[ref] = _verified_order(comp, symbol)
+            if snapshot:
+                crystal_parts[ref] = comp, symbol
             observations[ref] = observed
             kinds[ref] = single(symbol, 'lib_id')
+            if snapshot and kinds[ref] == 'Device:Crystal_GND24':
+                oscillators.add(ref)
             if single(symbol, 'lib_id') == 'Device:C' or re.match(r'Capacitors?\b', observed[0], re.I):
                 cap_symbols.add(ref)
         try:
@@ -669,10 +675,26 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
             two_pin[ref] = [pins['1'][0], pins['2'][0]]
     root_paths = (len(instances) == 1 and not unresolved
                   and _verified_root_paths(trees[staged.name], staged.name, components))
-    return dict(nets=nets, components=components, sheets=len(instances), unresolved=unresolved,
+    index = dict(nets=nets, components=components, sheets=len(instances), unresolved=unresolved,
                 root_paths=root_paths, dividers=dividers, two_pin=two_pin,
                 feedback=feedback, rails=dict(rails), assembly=assembly, capacitors=capacitors,
                 project_issues=project_issues, type_c=type_c, regulators=regulators, limited=sorted(limited))
+    if root_paths and oscillators:
+        from .wire_review import _verified_roles
+        from .component_review import crystal_load
+        parts = {r: (kinds[r], values[r], components[r]['path'].split('/')[-1]) for r in trusted}
+        roles = _verified_roles(index, parts, terminals_by_part, trees)
+        orders = {r:_verified_order(*crystal_parts[r]) for r in trusted}
+        for ref in sorted(oscillators):
+            signals = []
+            try:
+                answer = crystal_load(ref, parts, terminals_by_part, nets, roles, orders.get(ref), layout=signals)
+            except (ValueError, LookupError, TypeError, ArithmeticError):
+                continue  # Unrecognized circuit. Keep the ordinary pin census.
+            index.setdefault('crystals', []).append(dict(answer=answer, signals=signals,
+                                                        common=terminals_by_part[ref]['2'][0],
+                                                        binding=crystal_binding(index, signals, roles, orders)))
+    return index
 
 
 def _drawing_contacts(tree, kinds, observations, terminals):
@@ -737,7 +759,7 @@ def freeze(session, board, files, cli, child_pins):
     artifacts = {}
     def observe(path, raw):
         try:
-            return _index(path, raw, closure)
+            return _index(path, raw, closure, snapshot=True)
         except (ValueError, LookupError, TypeError, RecursionError):
             return None
     result = check._native(session/'signals', {k:v for k,v in inputs.items() if k != sheet.name},
@@ -1591,27 +1613,58 @@ def saved_drawing_pads(raw, root, groups, project, labels):
     return f'Saved PCB · {len(expected)} pins match across {len(groups)} groups.', {}
 
 
-def _verified_branch_pads(tree, index, pins, names, refs, *, related=()):
+def crystal_binding(index, signals, roles, orders):
+    """Identify fitted parts independently of the narrower BOM comparison field set."""
+    refs = {r for name in signals for r,_ in index['nets'][name]}
+    return {r:dict(fields=check.digest(check._json(sorted(orders[r].items()))), functions=roles(r))
+            for r in sorted(refs) if orders.get(r) is not None}
+
+
+def _verified_branch_pads(tree, index, names, refs, *, related=(), baseline=None, binding=None):
     """Bind every physical land on related nets. Measure only unambiguous single-land contacts."""
     from . import pcb_route_worker as route
     compared = set(names).union(related)
-    actual = _member_sets(tree, compared, index['components'], root_paths=_root_comparison(index,tree,tree))
-    if any(set(map(tuple,index['nets'][name])) != actual[name].keys() for name in compared):
-        raise ValueError
-    by_ref = {route._footprint_reference(fp):fp for fp in sx.children(tree,'footprint')}
-    for ref in refs:
-        fp = by_ref[ref]
-        saved, source = _assembly_fields(fp), index['assembly'][ref]
-        if (not saved or not source or _uncertain_fit(fp) or source.get('fit_review')
-                or sx.one(fp,'net_tie_pad_groups') or saved['flags'] or saved['order_fields'] is None
-                or any(saved[k] != source[k] for k in ('path','package','value','flags','order_fields'))):
+    flat = _root_comparison(index, tree, tree if baseline is None else baseline)
+    previous = None
+    hardware = {}
+    for board in (tree,) if baseline is None or baseline is tree else (tree, baseline):
+        actual = _member_sets(board, compared, index['components'], root_paths=flat)
+        if sx.children(board,'variant') or previous is not None and previous != actual:
             raise ValueError
-        for pin, (name,_,_) in pins[ref].items():
-            if name in names and len(actual[name][ref,pin][1]) != 1:
+        previous = actual
+        if any(set(map(tuple,index['nets'][name])) != actual[name].keys() for name in compared):
+            raise ValueError
+        by_ref = {route._footprint_reference(fp):fp for fp in sx.children(board,'footprint')}
+        for ref in refs:
+            fp = by_ref[ref]
+            saved, source = _assembly_fields(fp), index['assembly'][ref]
+            if (not saved or not source or _uncertain_fit(fp) or source.get('fit_review')
+                    or sx.one(fp,'net_tie_pad_groups') or saved['flags'] or saved['order_fields'] is None
+                    or any(saved[k] != source[k] for k in ('path','package','value','flags','order_fields'))):
+                raise ValueError
+            if binding is not None:
+                bound = binding[ref]
+                if check.digest(check._json(sorted(_part_fields(fp, exported=False).items()))) != bound['fields']:
+                    raise ValueError
+                pads = {}
+                for pad in sx.children(fp, 'pad'):
+                    number = sx.unquote(pad[1])
+                    if not any((ref, number) in actual[name] for name in compared):
+                        continue
+                    fn, kind = bound['functions'][number]
+                    if ((sx.one(pad,'pinfunction') and single(pad,'pinfunction') not in (fn, fn+'_'+number))
+                            or (sx.one(pad,'pintype') and single(pad,'pintype') != kind)):
+                        raise ValueError
+                    pads[single(pad, 'uuid')] = pad
+                placement = (sx.one(fp,'at'), sx.one(fp,'layer'), pads)
+                if hardware.setdefault(ref, placement) != placement:
+                    raise ValueError
+        for name in names:
+            if any(len(lands) != 1 for (ref, _), (_, lands) in actual[name].items() if ref in refs):
                 raise ValueError
 
 
-def crystal_copper(tree, index, pins, signals, common):
+def crystal_copper(tree, index, signals, common, binding, *, baseline=None):
     """Compare saved assignments. Track totals include branches, never barrel lengths."""
     from . import pcb_route_worker as route
     from .component_review import length_pm
@@ -1621,13 +1674,18 @@ def crystal_copper(tree, index, pins, signals, common):
                 or any(not name or not name.isprintable() or len(name)>64 for name in names)):
             raise ValueError
         refs = {key for name in names for key,_ in index['nets'][name]}
-        _verified_branch_pads(tree, index, pins, names, refs, related=(common,))
-        rows = []
-        codes = route._net_codes(tree)
-        if any(route._net_assignment(z,codes)[0] in names for z in sx.children(tree,'zone')):
+        if not binding:
             raise ValueError
+        _verified_branch_pads(tree, index, names, refs, related=(common,), baseline=baseline, binding=binding)
+        rows = []
+        for board in (tree,) if baseline is None or tree is baseline else (tree, baseline):
+            codes = route._net_codes(board)
+            if any(route._net_assignment(z,codes)[0] in names for z in sx.children(board,'zone')):
+                raise ValueError
         for name in signals:
             _, tracks, _ = route._trace_snapshot(tree, name)
+            if baseline is not None and tree is not baseline and tracks != route._trace_snapshot(baseline, name)[1]:
+                raise ValueError
             total, vias, layers = 0, 0, set()
             for kind, record, _ in tracks.values():
                 if kind == 'via' and not record[-1]:
@@ -1642,12 +1700,30 @@ def crystal_copper(tree, index, pins, signals, common):
             holes = ('1 via' if vias == 1 else f'{vias} vias')
             rows.append(f'{name} · {route._span_mm(total)} · {", ".join(sorted(layers))} · {holes}')
     except (ValueError, TypeError, KeyError, IndexError, AttributeError, ArithmeticError):
+        if baseline is not None:
+            return None
         return dict(title='Saved PCB · signal lengths withheld', joined=False,
                     note='Check the saved footprint links, parts, branch pads and track types.',
                     rows=['Use Copper snapshot in PCB Editor to examine the individual nets.'])
     return dict(title='Saved PCB · crystal signals', joined=False,
                 note='Track sums with branches, no via length. Connectivity and parasitics unchecked.',
                 rows=rows)
+
+
+def selected_crystal(index, tree, baseline, net):
+    """A selection can identify a schematic circuit, never certify an oscillator."""
+    matches = [case for case in index.get('crystals', ()) if net in case['signals']]
+    if len(matches) != 1 or baseline is None:
+        return []
+    case, = matches
+    signals = [net, *(name for name in case['signals'] if name != net)]
+    board = crystal_copper(tree, index, signals, case['common'], case.get('binding'), baseline=baseline)
+    if board is None:
+        return ['Crystal comparison held. Check the pads, fitted parts and tracks, then reopen Copper snapshot.']
+    reply = case['answer']
+    return [reply['title'] + '. Stray capacitance unknown.', *reply['rows'],
+            *reply['note'].splitlines(), *board['rows'], board['note'],
+            *(row for row in reply['checks'] if not row.startswith('Stray capacitance unknown.'))]
 
 
 def shunt_review(tree, index, pins, monitor, shunt, positive, legs):
@@ -1657,7 +1733,7 @@ def shunt_review(tree, index, pins, monitor, shunt, positive, legs):
         names = {pins[monitor][k][0] for k in ('9','10')} | {net for _,_,net in legs}
         if len(names) != 4 or sx.children(tree,'variant'):
             raise ValueError
-        _verified_branch_pads(tree, index, pins, names, (monitor, shunt, legs[0][0], legs[1][0]))
+        _verified_branch_pads(tree, index, names, (monitor, shunt, legs[0][0], legs[1][0]))
         routes = []
         for (leg,_,name), n in zip(legs, (positive,3-positive)):
             pin = str(index['two_pin'][leg].index(name)+1)

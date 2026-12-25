@@ -1,5 +1,7 @@
 # Current state
 
+[Selected oscillator signals](evidence/native-crystal-selection-001.json) · working in the local worker. All three signal selections identified the same crystal. The unrelated USB check retained its warnings. The installed editor has not changed.
+
 [Crystal load and routing](evidence/native-crystal-network-001.json) · checked saved questions and two effective-stray scenarios, verified three PCB net lengths and changed-pad refusal. The compiled Mac view now displays separately supplied cautions. Desktop pending.
 
 [Inner pour preview](evidence/native-plane-preview-001.json) · compiled in both editors. Review and approval controls passed, canvas test pending. The earlier native session remains open.

@@ -1789,11 +1789,13 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
 
             def load(ref, stray=None):
                 signals = []
+                roles = _verified_roles(index, parts, pins, closure[0])
                 answer = components.crystal_load(ref, parts, pins, index['nets'],
-                                                 _verified_roles(index, parts, pins, closure[0]),
+                                                 roles,
                                                  orders.get(ref), stray=stray, layout=signals)
                 if len(boards) == 1 and board_evidence is not None and result.get('flat'):
-                    return [answer, sl.crystal_copper(boards[0], index, pins, signals, pins[ref]['2'][0])]
+                    binding = sl.crystal_binding(index, signals, roles, orders)
+                    return [answer, sl.crystal_copper(boards[0], index, signals, pins[ref]['2'][0], binding)]
                 return [answer]
 
             if crystal:
