@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Check a pull-up network · compiled and worker checked
+
+Select a signal pad and ask **Check pull-ups**. The local form requests the fitted resistors to one rail, total load, 30–70% rise limit, supply voltage, maximum guaranteed low level, sink current at that level and total resistance spread. Obtain these from the design and driver data. Check the assumed rail shown in the result. Details include the limiting resistance range and maximum load.
+
+The [calculation](../evidence/native-pullup-review-001.json) uses [TI SLVA689A §2](https://www.ti.com/lit/an/slva689a/slva689a.pdf). The highest resistance limits rise time. The lowest sets the worst low-level demand. This is a conditional PCB-value estimate for up to eight two-pad resistor footprints with explicit units. It cannot identify an external pull-up, guarantee the fitted values or establish bus compliance. No edits or model requests.
+
 ## Route a through-hole net on the back · compiled and worker checked
 
 Show and activate B.Cu, select a plated through-hole pad and choose **Auto-route → Selected net on the back**. The existing checks require a verified layer stack, a single Default class, supported geometry and ordinary through-hole lands on every target pin. Existing copper stays protected. No new vias. Whole-board and conversational Auto-route remain on the front. [Independent two-side output check](../evidence/native-back-branches-001.json). [A second drawing](../evidence/native-straight-branches-001.json) on the same protected source shortened all three paths with four tracks. The worker can check a simpler 45° route within its existing optional verification window. No extra vias or edits to original copper. Native interaction pending.

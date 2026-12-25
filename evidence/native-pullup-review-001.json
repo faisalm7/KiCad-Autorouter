@@ -1,0 +1,41 @@
+{
+  "acceptance": "Explicit references, single common rail, current selected net and complete low, current, rise, spread and capacitance inputs. SCL should exceed rise limit and SDA should meet both. No editing, inference or compliance claim.",
+  "answers": {
+    "/SCL": {
+      "assumed_pf": 100,
+      "ma_at_low": 0.5858585858585859,
+      "receipt": "3a2b9fd1b278080eca1b21cbe962fb69809348e2a2c48c3d295e33ccc51b8306",
+      "refs": [
+        "R28",
+        "R32"
+      ],
+      "rise_ns": 427.8854194955378,
+      "seconds": 0.6506400420003047,
+      "summary": "Check via drills below the saved minimum. /SCL \u00b7 assuming +3V3 is a 3.3 V pull-up. Over limit for rise time in the ideal model. Worst rise 427.8854 ns and 0.5858586 mA at the low-level limit. /SCL has 12 pads, 100 straight segments, 0 arcs and 11 vias. See findings for all 5 layer and width combinations."
+    },
+    "/SDA": {
+      "assumed_pf": 60,
+      "ma_at_low": 0.5858585858585859,
+      "receipt": "dd675b32ded7cf5d388511f5ca45047738a4753c63cfd303465f2a879b5ec878",
+      "refs": [
+        "R29",
+        "R49"
+      ],
+      "rise_ns": 256.7312516973227,
+      "seconds": 0.6089797089989588,
+      "summary": "Check via drills below the saved minimum. /SDA \u00b7 assuming +3V3 is a 3.3 V pull-up. Within both supplied limits in the ideal model. Worst rise 256.7313 ns and 0.5858586 mA at the low-level limit. /SDA has 12 pads, 94 straight segments, 0 arcs and 10 vias. See findings for all 6 layer and width combinations."
+    }
+  },
+  "assumptions": "Each 10 k\u03a9 \u00b11%, 3.3 V, guaranteed 0.4 V low at 3 mA, 300 ns maximum. Lumped first-order step. TI SLVA689A \u00a72. Actual population, load, leakage, other paths, drive and thresholds unverified.",
+  "controls": "Native gate initially accepted joined R references. Corrected and rechecked. Review caught an excluded-from-position-file leg and a hidden rail assumption. Final worker results above retain drill notices. Missing, duplicate, altered, DNP and differently connected candidates withheld. Both editors compiled. Desktop not installed or exercised.",
+  "model_calls": 0,
+  "modules": {
+    "eeschema": "6a9bc7d14d0e8fe00871f7db85fd97691e5764b4812912310581a94b73eb7de3",
+    "pcbnew": "a47d7a47a487aebd00e3c488b0bc1c08ac247d9adf5b855e54a8cee7a99c57de"
+  },
+  "netlist_sha256": "850afceda7cefb480cb192b2ffc7dd0e59fe3a7955908e42dabea30bd47a2482",
+  "peak_process_bytes": 155205632,
+  "scope": "Previously studied OpenAir Max, CC BY-SA 4.0. Hypothetical limits, not board specifications. PCB-only estimate. Original design unchanged.",
+  "source_sha256": "a577ba5e2b337c9b827f3c30256161a1893da8303d278fb7db10dba4f02ea810",
+  "test": "Controlled selections in the application channel and real worker with bundled Python. Prior KiCad 10.0.8 XML independently checked both pins, resistor values and U1 terminals, and separate 30% and 70% crossing calculations."
+}

@@ -49,7 +49,7 @@ def local_net_request(request):
     return (type(request) is dict and request.keys() == {
                 'schema', 'phase', 'message', 'previous', 'preparation', 'identity'}
             and request['schema'] == assistant_job.SCHEMA and request['phase'] == 'inspect'
-            and request['message'] == 'Inspect the selected net'
+            and native_intent.local_net_question(request['message'])
             and request['previous'] is None and request['preparation'] is None
             and type(request['identity']) is dict and request['identity'].keys() == {
                 'instance', 'document', 'revision_sha256', 'saved_sha256', 'operation', 'target', 'reference'}

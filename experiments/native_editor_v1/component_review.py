@@ -65,6 +65,99 @@ def _ohms(text):
     return Fraction(number) * {'': 1, 'R': 1, 'k': 1000, 'K': 1000, 'M': 1000000}[scale] or None
 
 
+@dataclass(frozen=True)
+class PullupBudget:
+    refs: tuple[str, ...]
+    pf: Fraction
+    ns: Fraction
+    rail: Fraction
+    low: Fraction
+    ma: Fraction
+    spread: Fraction
+
+
+def pullup_budget(message):
+    """Only accept a complete local form. SI prefixes are case-sensitive."""
+    if type(message) is not str or len(message) > 192:
+        return None
+    number = r'([0-9]{1,10}|[0-9]{0,8}[.][0-9]{1,9})'
+    match = re.fullmatch(r'Check pull-ups((?: R[0-9]{1,8}){1,8}): '
+                         + ', '.join(number + unit for unit in (' pF', ' ns', ' V', ' V low', ' mA', '%')), message)
+    if not match:
+        return None
+    refs = tuple(match[1].split())
+    values = match.groups()[1:]
+    if len(set(refs)) != len(refs) or any(len(v) > 10 for v in values):
+        return None
+    pf, ns, rail, low, ma, percent = map(Fraction, values)
+    if min(pf, ns, rail, low, ma) <= 0 or percent >= 100:
+        return None
+    return PullupBudget(refs, pf, ns, rail, low, ma, percent / 100)
+
+
+def pullup_estimate(budget, branches, net):
+    """Conditional lumped RC estimate for a named bank. TI SLVA689A §2, eqs. 1–6."""
+    from decimal import Decimal, localcontext
+
+    if budget.low > budget.rail * Fraction(3, 10):
+        return 'Check the low level. It must be at or below 30% of the rail for this estimate.', []
+    selected = []
+    rails = set()
+    for ref, value, left, right, _ in branches:
+        if ref not in budget.refs:
+            continue
+        other = right if left == net else left
+        if (net not in (left, right) or not other or other == net or not other.isprintable()
+                or len(other) > 64 or not _ohms(value)):
+            break
+        selected.append((ref, value))
+        rails.add(other)
+    if (len(rails) != 1 or sorted(r for r, _ in selected) != sorted(budget.refs)):
+        return ('Check the selection, references and values. Use one group of two-pad resistors with '
+                'explicit units on the same signal and rail. Exclude parts marked do not fit.', [])
+    rail = next(iter(rails))
+    if any({a, b} == {net, rail} and r not in budget.refs for r, _, a, b, _ in branches):
+        return 'Other resistor paths share these endpoints. Check population and values for the full group.', []
+    nominal = 1 / sum(1 / _ohms(v) for _, v in selected)
+    # Separate worst cases. Large R governs rise time, small R governs low-level sink.
+    slow = nominal * (1 + budget.spread)
+    strong = nominal * (1 - budget.spread)
+    minimum = (budget.rail - budget.low) * 1000 / budget.ma / (1 - budget.spread)
+    current = (budget.rail - budget.low) * 1000 / strong
+    with localcontext() as ctx:
+        ctx.prec = 36
+        def dec(v):
+            return Decimal(v.numerator) / Decimal(v.denominator)
+        def fmt(v):
+            return f'{float(v):.7g}'
+        scale = (Decimal(7) / 3).ln() / 1000
+        rise = scale * dec(slow * budget.pf)
+        maximum = dec(budget.ns / (1 + budget.spread) / budget.pf) / scale
+        capacitance = dec(budget.ns / slow) / scale
+        misses = []
+        if rise > dec(budget.ns):
+            misses.append('rise time')
+        if current > budget.ma:
+            misses.append('sink current')
+        result = 'Over limit for ' + ' and '.join(misses) if misses else 'Within both supplied limits'
+        summary = (f'{net} · assuming {rail} is a {fmt(budget.rail)} V pull-up. {result} in the ideal model. '
+                   f'Worst rise {fmt(rise)} ns '
+                   f'and {fmt(current)} mA at the low-level limit.')
+        window = (f'Nominal equivalent range ≈ {fmt(minimum)}–{fmt(maximum)} Ω.'
+                  if dec(minimum) <= maximum else
+                  'No resistance meets both limits at this spread. Recheck load and driver limits.')
+        details = [
+            f'Assuming {rail} is the pull-up rail, ' + ', '.join(f'{r} ({v})' for r, v in sorted(selected))
+            + f' give {fmt(nominal)} Ω nominal (±{fmt(100 * budget.spread)}%). {window}',
+            f'30–70% rise · ln(7/3) × Rmax × C. At {fmt(budget.pf)} pF, limit {fmt(budget.ns)} ns. '
+            f'Maximum load at Rmax ≈ {fmt(capacitance)} pF.',
+            f'Low level · ({fmt(budget.rail)} V − {fmt(budget.low)} V) / Rmin. '
+            f'Guaranteed sink supplied as {fmt(budget.ma)} mA. Limits compared before rounding.',
+            'TI SLVA689A §2. PCB values only. Verify population, driver limits, actual capacitance and '
+            'thresholds. Ignores leakage, other paths and distributed effects. No bus compliance claim.']
+        return summary, details
+
+
 def parallel_notes(branches, *, pcb=False):
     """Only combine the listed two-terminal paths. This is not a net impedance."""
     groups = defaultdict(list)

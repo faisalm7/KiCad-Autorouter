@@ -2115,10 +2115,15 @@ def board_step(facts, task):
                  params=route_requirements(scope), command=native_action.AUTO_ROUTE_COMMANDS[scope])
 
 
+def local_net_question(message):
+    from .component_review import pullup_budget
+    return message == 'Inspect the selected net' or pullup_budget(message) is not None
+
+
 def receive(context, text, name, args, previous=None, *, inspect_net=None, local_net_read=False,
             inspect_resistor=None, local_resistor_read=False, on_peer_terminal=None):
     """Validate a single tool call against current native facts. Returns JSON data with no execution authority."""
-    if local_net_read and (name != TOOLS[NET_INFO] or text != 'Inspect the selected net' or previous is not None):
+    if local_net_read and (name != TOOLS[NET_INFO] or not local_net_question(text) or previous is not None):
         raise IntentError('Choose Net details on a current PCB selection.')
     if local_resistor_read and (name != TOOLS[RESISTOR_INFO] or text != 'Inspect the selected resistor'
                                 or previous is not None):

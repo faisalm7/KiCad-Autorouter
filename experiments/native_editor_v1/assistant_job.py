@@ -876,7 +876,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                                         stock_cli, current, evidence_pins)
                     return publish(dict(result, provider='local', pad_comparison=comparison, **review,
                                         metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
-            elif request['message'] == 'Inspect the selected net' and native_intent.NET_INFO in context['offered']:
+            elif native_intent.local_net_question(request['message']) and native_intent.NET_INFO in context['offered']:
+                from .component_review import pullup_budget
                 from .pcb_route_worker import local_net_pad_findings
                 decision = native_intent.receive(context,request['message'],native_intent.TOOLS[native_intent.NET_INFO],
                                                  {'net':context['selection']['name']},inspect_net=inspect_net,local_net_read=True)
@@ -905,7 +906,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 decision['facts'].extend(local_net_pad_findings(
                     tree, decision['parameters'], selected_id=request['identity']['target'],
                     sheet_context=lambda: (saved_inputs(), document.with_suffix('.kicad_sch').name),
-                    highlights=highlights, compare_snapshot=compare_snapshot))
+                    highlights=highlights, compare_snapshot=compare_snapshot,
+                    pullups=pullup_budget(request['message'])))
                 if highlights:
                     decision['summary'] = ' '.join([*highlights, decision['summary']])
             else:

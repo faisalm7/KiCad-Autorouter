@@ -184,10 +184,19 @@ class NativeRoutePolicy(unittest.TestCase):
                     f'(property "Reference" "R{n}") (property "Value" "{value}")'
                     f'(pad "1" smd rect (net "shared") (uuid "{uid(n)}"))'
                     f'(pad "2" smd rect (net "{other}") (uuid "{uid(100+n)}")))')
-        def inspect(fp):
+        def inspect(fp, budget=None):
             tree = sexpr.parse('(kicad_pcb '+terminal(1,'rail')+fp+')')
             info = route.inspect_net(tree,uid(1),'shared')
-            return '\n'.join(route.local_net_pad_findings(tree,info,selected_id=uid(1)))
+            return '\n'.join(route.local_net_pad_findings(tree,info,selected_id=uid(1),pullups=budget))
+        from experiments.native_editor_v1.component_review import pullup_budget
+        budget = pullup_budget("Check pull-ups R1 R2: 50 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%")
+        self.assertIn("Within both",inspect(terminal(2,"rail"),budget))
+        duplicate = terminal(3,'rail').replace('"R3"','"R2"').replace('"shared"','"unrelated"')
+        self.assertNotIn("Within both",inspect(terminal(2,"rail")+duplicate,budget))
+        third = terminal(2,'rail') + terminal(3,'rail','1k','smd exclude_from_pos_files')
+        self.assertIn('Other resistor paths',inspect(third,budget))
+        self.assertNotIn('Within both',inspect(third,budget))
+        self.assertIn('Within both',inspect(third.replace('exclude_from_pos_files','dnp'),budget))
         text=inspect(terminal(2,'rail'))
         self.assertIn('5 kΩ in parallel',text)
         self.assertIn('R2 (10K) on /group2/',text)
@@ -195,6 +204,7 @@ class NativeRoutePolicy(unittest.TestCase):
         for part in (terminal(2,'different'),terminal(2,'rail','103'),terminal(2,'rail',attr='smd dnp'),
                      terminal(2,'rail',attr='smd exclude_from_bom'),terminal(2,'rail','0R')):
             self.assertNotIn('in parallel', inspect(part))
+            self.assertNotIn('Worst rise',inspect(part,budget))
 
     def test_back_anchors_are_read_only_and_do_not_join_an_opposite_face(self):
         from experiments.native_editor_v1 import pcb_multi_route as multi

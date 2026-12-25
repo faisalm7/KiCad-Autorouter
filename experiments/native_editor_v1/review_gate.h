@@ -266,6 +266,48 @@ inline bool IsSheetCheck( const std::string& request )
     return false;
 }
 
+inline bool PullupQuestion( const std::string& request )
+{
+    if( request.size() > 128 ) return false;
+    const auto phrase = LocalRequestPhrase( request );
+    return phrase == "check pull-ups" || phrase == "check pullups" || phrase == "check pull ups"
+           || phrase == "check the pull-ups" || phrase == "check the pullups";
+}
+
+// No free text goes to the worker. The form describes one hypothetical load on this selection.
+inline std::string PullupRequest( const std::string& references, const std::array<std::string, 6>& fields )
+{
+    if( references.empty() || references.size() > 80 ) return {};
+    std::set<std::string> seen;
+    std::string result = "Check pull-ups";
+    for( size_t i = 0; i < references.size(); )
+    {
+        if( references[i] != 'r' && references[i] != 'R' ) return {};
+        const size_t start = ++i;
+        while( i < references.size() && references[i] >= '0' && references[i] <= '9' ) ++i;
+        if( i == start || i - start > 8 ) return {};
+        const auto ref = "R" + references.substr( start, i - start );
+        if( !seen.insert( ref ).second || seen.size() > 8 ) return {};
+        result += " " + ref;
+        if( i == references.size() ) break;
+        if( references[i] == ',' ) ++i;
+        else if( references[i] != ' ' ) return {};
+        while( i < references.size() && references[i] == ' ' ) ++i;
+        if( i == references.size() ) return {};
+    }
+    constexpr std::array<const char*, 6> units{ " pF", " ns", " V", " V low", " mA", "%" };
+    for( size_t i = 0; i < fields.size(); ++i )
+    {
+        auto v = fields[i];
+        if( v.empty() || v.size() > 10 || v.find_first_not_of( "0123456789." ) != v.npos
+            || v.back() == '.' || std::count( v.begin(), v.end(), '.' ) > 1
+            || ( i != 5 && v.find_first_not_of( "0." ) == v.npos ) ) return {};
+        if( i == 5 && std::strtoul( v.c_str(), nullptr, 10 ) >= 100 ) return {};
+        result += ( i ? ", " : ": " ) + v + units[i];
+    }
+    return result;
+}
+
 inline bool IsPcbNetInspectionRequest( const std::string& request )
 {
     if( request.size() > 128 ) return false;

@@ -1,5 +1,7 @@
 # Current state
 
+**Check a pull-up network.** On the [previously studied OpenAir Max](evidence/native-pullup-review-001.json), the selected-net worker found the two cross-sheet resistor pairs. With hypothetical 1% spread and a 300 ns limit, 100 pF missed at 427.9 ns and 60 pF fit at 256.7 ns. Both results kept the drill warnings. No actual load measurement, model use or design change. Both native modules compiled. Installed interaction remains pending while the older session is open.
+
 **Simpler copper.** The [same selected-net task](evidence/native-straight-branches-001.json) went from ten proposed segments to four. Independent plot reading measured 32.208 mm instead of 37.457 mm, with all three pin-pair paths shorter. Worker time including the extra verification increased from 6.51 to 11.09 seconds. One controlled exercise only.
 
 **Back copper on a selected net.** [Three-header exercise](evidence/native-back-branches-001.json) closed two gaps with ten B.Cu tracks, kept both locked F.Cu segments and independently matched both plots and six drill hits. Compiled and worker checked. Interactive approval, Undo/Redo and save remain open.

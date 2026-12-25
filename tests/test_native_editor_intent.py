@@ -2491,7 +2491,13 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertFalse(result['decision']['requires_editor_approval'])
             self.assertEqual(channel.snapshot_limit((self.jobs/link['job']/'request.json').read_bytes()),
                              installed_worker.NET_READING_BYTES)
+            budget = 'Check pull-ups R1: 50 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%'
+            _, observed = self.step('inspect',budget)
+            self.assertIn('Check the selection',observed['decision']['summary'])
+            self.assertFalse(observed['decision']['requires_editor_approval'])
+            self.assertEqual(observed['metrics']['request_count'],0)
             for phase, text, kwargs in [('prepare', message, {}), ('send', message, {'prep':link}),
+                                         ('inspect',budget+' and change R1',{}),('inspect',budget,{'previous':link}),
                                          ('inspect', message, {'previous':link}),
                                          ('inspect', 'Compare the selected pad with the saved schematic', {})]:
                 with self.assertRaisesRegex(ValueError, 'inspection only'):

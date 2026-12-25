@@ -2651,6 +2651,81 @@ private:
         Layout();
     }
 
+    void CheckPullups( const wxString& draft )
+    {
+        if( !m_hasRouteSelection || m_planVisible || m_projectFootprints )
+        {
+            ShowEntryNotice( wxS( "Finish the current review and select a pad on the signal. For a library project, use Inspect copper snapshot." ) );
+            return;
+        }
+        nlohmann::json identity;
+        try
+        {
+            const auto selected = m_capture( PCB_NET_INSPECTION );
+            if( !selected || !selected->refusal.empty() ) throw std::runtime_error( "selection" );
+            identity = AssistantIdentity( selected->revision, "pcb.net.inspect", selected->reference );
+        }
+        catch( const std::exception& )
+        {
+            ShowEntryNotice( wxS( "Select one pad or straight track on the signal to check." ) );
+            return;
+        }
+
+        wxDialog dialog( this, wxID_ANY, wxS( "Check pull-ups" ) );
+        const int gap = dialog.FromDIP( 10 );
+        auto* column = new wxBoxSizer( wxVERTICAL );
+        auto* title = new wxStaticText( &dialog, wxID_ANY, wxS( "Signal: " )
+                + wxString::FromUTF8( identity.at( "reference" ).get<std::string>() ), wxDefaultPosition,
+                wxDefaultSize, wxST_NO_AUTORESIZE | wxST_ELLIPSIZE_END );
+        title->SetMinSize( dialog.FromDIP( wxSize( 360, -1 ) ) );
+        title->SetFont( dialog.GetFont().Bold() );
+        column->Add( title, 0, wxEXPAND | wxALL, gap );
+        auto* hint = new wxStaticText( &dialog, wxID_ANY,
+                wxS( "Name the fitted resistors to one rail. Use the weakest driver’s guaranteed low level and sink current. This local estimate changes nothing." ) );
+        hint->Wrap( dialog.FromDIP( 360 ) );
+        column->Add( hint, 0, wxEXPAND | wxLEFT | wxRIGHT, gap );
+        auto* grid = new wxFlexGridSizer( 2, gap, gap );
+        grid->AddGrowableCol( 1 );
+        auto input = [&]( const wxString& name ){
+            auto* field = new wxTextCtrl( &dialog, wxID_ANY );
+            field->SetName( name );
+            grid->Add( new wxStaticText( &dialog, wxID_ANY, name ), 0, wxALIGN_CENTER_VERTICAL );
+            grid->Add( field, 1, wxEXPAND );
+            return field;
+        };
+        auto* refs = input( wxS( "Resistors" ) );
+        refs->SetHint( wxS( "e.g. R1 R2" ) );
+        std::array<wxTextCtrl*, 6> fields{
+            input( wxS( "Total load (pF)" ) ), input( wxS( "Max rise, 30–70% (ns)" ) ),
+            input( wxS( "Pull-up rail (V)" ) ), input( wxS( "Max low level (V)" ) ),
+            input( wxS( "Sink capability (mA)" ) ), input( wxS( "Resistance spread (±%)" ) ) };
+        column->Add( grid, 0, wxEXPAND | wxALL, gap );
+        auto* notice = new wxStaticText( &dialog, wxID_ANY, wxS( "Use the same spread for each resistor." ) );
+        column->Add( notice, 0, wxLEFT | wxRIGHT, gap );
+        column->Add( dialog.CreateButtonSizer( wxOK | wxCANCEL ), 0, wxEXPAND | wxALL, gap );
+        dialog.FindWindow( wxID_OK )->SetLabel( wxS( "Check locally" ) );
+        dialog.SetSizerAndFit( column );
+        auto initialTurn = m_turn;
+        wxWeakRef<PCB_MOVE_REVIEW> alive( this );
+        while( dialog.ShowModal() == wxID_OK )
+        {
+            if( !alive || m_turn != initialTurn || m_request->GetValue() != draft || m_pid ) return;
+            std::array<std::string, 6> values;
+            for( size_t i = 0; i < fields.size(); ++i )
+                values[i] = fields[i]->GetValue().Trim().Trim( false ).ToStdString( wxConvUTF8 );
+            const auto request = PullupRequest( refs->GetValue().Trim().Trim( false ).ToStdString( wxConvUTF8 ), values );
+            if( request.empty() )
+            {
+                notice->SetLabel( wxS( "Use separate R numbers, positive decimals and 0–99.99% spread." ) );
+                dialog.Fit();
+                continue;
+            }
+            StartAssistant( true, identity, wxString::FromUTF8( request ) );
+            if( alive && m_pid && m_request->GetValue() == draft ) m_request->ChangeValue( {} );
+            return;
+        }
+    }
+
     void SendMessage()
     {
         if( !m_enabled || m_pid || !IsEnabled() ) return;
@@ -2669,6 +2744,11 @@ private:
             return;
         }
         const auto request = text.ToStdString( wxConvUTF8 );
+        if( !IsSchematic() && PullupQuestion( request ) )
+        {
+            CheckPullups( text );
+            return;
+        }
         if( m_netReader && !IsPcbNetInspectionRequest( request ) )
         {
             ShowEntryNotice( SelectionGuidance() );
@@ -4226,7 +4306,7 @@ private:
         else if( m_expectedValue && m_turn == m_valueReviewTurn && m_phase == "inspect"
                  && !m_projectFootprints && !IsSchematic() && captured.selectedPad )
             message = PCB_VALUE_REVIEW;
-        else if( m_phase == "inspect" && !IsSchematic() )
+        else if( m_phase == "inspect" && !IsSchematic() && !message.starts_with( "Check pull-ups R" ) )
             message = PadComparisonRequest( message ) == PAD_COMPARISON_REQUEST::COMPARE ? PCB_PAD_COMPARISON : PCB_NET_INSPECTION;
         nlohmann::json record = { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
                  { "identity", identity }, { "message", message },
@@ -4932,7 +5012,8 @@ private:
                         && m_command == PCB_NET_INSPECTION && dispatched.at( "message" ) == PCB_NET_INSPECTION
                         && AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) == dispatched.at( "identity" );
                 if( compare ) m_padReading = PAD_READING{ m_turn, dispatched.at( "identity" ), {} };
-                m_thread->Reply( m_turn, wxS( "Selected net details" ), m_understood, m_intentDetails,
+                m_thread->Reply( m_turn, dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check pull-ups R" )
+                                 ? wxS( "Pull-up estimate" ) : wxS( "Selected net details" ), m_understood, m_intentDetails,
                                  compare ? CONVERSATION_VIEW::COMPARE_PAD : 0 );
             }
             UpdateComposer();

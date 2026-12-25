@@ -14,6 +14,17 @@ int main()
 #endif
     assert( IsPcbNetInspectionRequest( "How long are the tracks on this net?" ) );
     assert( IsPcbNetInspectionRequest( "Show paths from this pad" ) );
+    assert( PullupQuestion( "Could you check the pull-ups?" ) );
+    assert( !PullupQuestion( "Check pull-ups and change R1" ) );
+    std::array<std::string, 6> inputs{ "100", "300", "3.3", "0.4", "3", "1" };
+    assert( PullupRequest( "r28, R32", inputs ) == "Check pull-ups R28 R32: 100 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%" );
+    for( auto bad : { "R1 R1", "R1,R", "r01 and R2", "r0,", "", "R4R5" } )
+        assert( PullupRequest( bad, inputs ).empty() );
+    for( auto bad : { "-1", "100", "", "2.5.3", "1e3" } )
+    {
+        inputs.back() = bad;
+        assert( PullupRequest( "R1", inputs ).empty() );
+    }
     assert( !IsPcbNetInspectionRequest( "Measure this net and make it shorter" ) );
     assert( SheetPinQuery( "Could you please tell me what to do?" ).empty() );
     assert( SheetPinQuery( "What’s connected to j11 pin 3?" ) == "J11.3" );

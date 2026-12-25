@@ -546,9 +546,8 @@ def _drawn_lengths(tree, reading, codes, selected, pads):
         return totals + ['Pad paths need supported pads and through vias. Check this net in KiCad.']
 
 
-def _parallel_on_board(pads, codes, net):
+def _resistor_branches(pads, codes, net):
     """PCB-only hints. Footprint fields cannot establish symbol identity or assembly state."""
-    from .component_review import parallel_notes
     branches = []
     seen = set()
     for fp, _, label in pads:
@@ -559,25 +558,29 @@ def _parallel_on_board(pads, codes, net):
             return []
         seen.add(ref)
         attr = sexpr.one(fp, 'attr', [])
-        if (attr not in (['attr', 'smd'], ['attr', 'through_hole'])
-                or sexpr.one(fp, 'dnp') is not None or sexpr.one(fp, 'net_tie_pad_groups') is not None):
+        if 'dnp' in attr or sexpr.one(fp, 'dnp') == ['dnp', 'yes']:
             continue
         terminals = sexpr.children(fp, 'pad')
-        if len(terminals) != 2 or {sexpr.unquote(t[1]) for t in terminals} != {'1', '2'}:
-            continue
+        # A placement-file exclusion is not a DNP marking. Keep unqualified paths
+        # in the group so an omitted or unreadable parallel leg blocks the estimate.
+        if len(terminals) != 2:
+            return []
+        qualified = (attr in (['attr', 'smd'], ['attr', 'through_hole'])
+                     and sexpr.one(fp, 'dnp') is None and not sexpr.children(fp, 'net_tie_pad_groups')
+                     and {sexpr.unquote(t[1]) for t in terminals} == {'1', '2'})
         values = [sexpr.unquote(p[2]) for p in sexpr.children(fp, 'property')
                   if len(p) >= 3 and sexpr.unquote(p[1]).casefold() == 'value']
         if len(values) != 1:
             return []
         value = values[0]
         # Do not interpret bare package codes as ohms.
-        if not re.search('[RkKMΩ]', value):
+        if not qualified or not re.search('[RkKMΩ]', value):
             value = None
         a, b = (_net_assignment(t, codes)[0] for t in terminals)
         if net in (a, b):
             sheet = pcb._value(fp, 'sheetname') if sexpr.one(fp, 'sheetname') else ''
             branches.append((ref, value, a, b, sheet))
-    return parallel_notes(branches, pcb=True)
+    return branches
 
 
 def _net_sheet_links(tree, net):
@@ -836,7 +839,8 @@ def _sheet_groups(tree, net, saved, root_name, baseline, selected=None):
             'Locations use the saved root sheet index. Physical connectivity remains unchecked.']
 
 
-def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=None, highlights=None, compare_snapshot=None):
+def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=None, highlights=None, compare_snapshot=None,
+                           pullups=None):
     """Display the captured pad labels locally, without adding fields to the shared geometry result."""
     codes = _net_codes(tree)
     labels = set()
@@ -892,11 +896,29 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
                         + (f' (+{others} more)' if others else ''))
     if unnamed:
         findings.append(f'{unnamed} {"pad has" if unnamed == 1 else "pads have"} no unambiguous short label to show.')
+    branches = []
     if linked:
+        from .component_review import parallel_notes
         try:
-            findings.extend(_parallel_on_board(pads, codes, reading['net']))
+            branches = _resistor_branches(pads, codes, reading['net'])
+            notes = parallel_notes(branches, pcb=True)
+            if notes and not pullups:
+                notes.append('To test a load and driver budget locally, ask “Check pull-ups”.')
+            findings.extend(notes)
         except (ValueError, TypeError, AttributeError, KeyError, IndexError):
-            pass  # An optional component comparison must not displace the assigned terminals.
+            branches = []  # Do not displace the assigned terminals.
+    if pullups:
+        from .component_review import pullup_estimate
+        # References must identify unique components across the board, not just the selected net.
+        refs = [sexpr.unquote(prop[2]).upper() for fp in sexpr.children(tree, 'footprint')
+                for prop in sexpr.children(fp, 'property') if len(prop) >= 3 and prop[1] == '"Reference"'
+                and isinstance(prop[2], str)]
+        if any(refs.count(r) != 1 for r in pullups.refs):
+            branches = []
+        message, details = pullup_estimate(pullups, branches, reading['net'])
+        if highlights is not None:
+            highlights.insert(0, message)
+        findings[:0] = [message, *details]
     if selected_id is not None:
         project = saved.get(Path(root_name).with_suffix('.kicad_pro').name) if sheet_context else None
         if project and (reading.get('vias') or reading['net'].endswith(('+', '-'))):

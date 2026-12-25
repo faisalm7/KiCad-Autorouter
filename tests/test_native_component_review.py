@@ -6,6 +6,28 @@ from experiments.native_editor_v1 import component_review as review
 
 
 class ComponentReview(unittest.TestCase):
+    def test_pullup_load_and_guaranteed_driver_limits_are_separate_extremes(self):
+        spec = "Check pull-ups R7 R8: 100 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%"
+        parts = [('R7','10k','X','rail','main'), ('R8','10K','rail','X','sub')]
+        def answer(text):
+            return review.pullup_estimate(review.pullup_budget(text), parts, 'X')
+        summary, facts = answer(spec)
+        self.assertIn("Over limit for rise time in", summary)
+        self.assertIn("X · assuming rail is a 3.3 V pull-up", summary)
+        self.assertIn("427.8854 ns", summary)
+        self.assertIn("0.5858586 mA", summary)
+        self.assertIn('5000 Ω nominal',facts[0])
+        self.assertIn('Within both',answer(spec.replace("100 pF","60 pF"))[0])
+        self.assertIn('sink current',answer(spec.replace("3 mA","0.5 mA"))[0])
+        self.assertIn('No resistance meets',answer(spec.replace("3 mA","0.5 mA"))[1][0])
+        self.assertIn('30%',answer(spec.replace("0.4 V","1 V"))[0])
+        self.assertIn('Other resistor',answer(spec.replace(" R8:",":"))[0])
+        self.assertFalse(answer(spec.replace("R8","R9"))[1])
+        for bad in (spec+" and route",spec.replace('pF','nF'),spec.replace('V low','V'),
+                    spec.replace('mA','MA'),spec.replace('1%','100%'),spec.replace("R7","R8"),
+                    spec.replace("100 pF","0 pF"),spec.replace('3 mA','-3 mA'),None):
+            self.assertIsNone(review.pullup_budget(bad))
+
     def test_parallel_paths_need_both_nets_and_the_selected_pin(self):
         parts = {r:dict(pads={str(n):dict(net=v,function='',type='passive') for n,v in enumerate(pair,1)},
                         value=value)
