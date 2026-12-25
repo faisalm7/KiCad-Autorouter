@@ -343,8 +343,36 @@ int main()
     const std::set<std::string> top{ "a", "c" }, bottom{ "b", "c" };
     const auto pins = PlatedJoinPads( {{ "a" },{ "b" },{ "c" }}, top, bottom );
     assert( pins[0] == "c" && pins[1] == "a" && pins[2] == "b" );
-    assert( PlatedJoinPads( {{ "a" },{ "b" },{ "d" }}, top, bottom )[0].empty() );
-    assert( PlatedJoinPads( {{ "a" },{ "b", "c" }}, top, bottom )[0].empty() );
+    assert( PlatedJoinPads( {{ "a" },{ "b" },{ "d" }}, top, bottom ).empty() );
+    assert( PlatedJoinPads( {{ "a" },{ "b", "c" }}, top, bottom ).empty() );
+    assert( PlatedJoinPads( {{ "a" },{ "b" },{ "c" },{ "c" }}, top, bottom ).empty() );
+    assert( PlatedJoinPads( {{ "a" },{ "b" },{ "c" },{ "d" }}, { "a","c","d" }, { "b","c","d" } ).empty() );
+    const auto branchPins = PlatedJoinPads( {{ "a" },{ "b" },{ "c" },{ "d" }},
+                                            { "a","c","d" }, bottom );
+    assert( branchPins.size() == 4 && branchPins.front() == "c" && branchPins.back() == "b" );
+    auto branch = linked;
+    branch.padGroups["/SIG"].front().push_back( "pad-d" );
+    branch.segments.push_back( { "c5001dd2-f4d4-415d-bbba-9186df62afc2", "F.Cu",
+                                 { 500,1000 }, { 500,1500 }, 200000, "/SIG" } );
+    assert( !branch.IsCombinedCopper() ); // Too few declared gaps.
+    branch.sourceOpens = 3;
+    ROUTE::CONTACTS contacts;
+    contacts[0] = { { 0,1000 }, { 500,1000 }, { 500,1500 } };
+    contacts[1] = { { 0,0 }, { 0,1000 } };
+    assert( branch.IsCombinedCopper() && branch.PlatedTrees( "/SIG", &contacts ) );
+    ticket = review.Begin( both );
+    assert( review.Receive( ticket, both, branch ) );
+    assert( review.InspectFace( ticket, both, ROUTE_VIEW::BACK ) && !review.ApproveEdit( both ) );
+    std::swap( contacts[0], contacts[1] );
+    assert( !branch.PlatedTrees( "/SIG", &contacts ) );
+    std::swap( contacts[0], contacts[1] );
+    branch.segments.back().end = { 500,1499 };
+    assert( !branch.PlatedTrees( "/SIG", &contacts ) );
+    branch.segments.back().end = { 0,1000 };
+    assert( !branch.IsCombinedCopper() );
+    branch.segments.back().start = { 2000,1000 };
+    branch.segments.back().end = { 2000,1500 };
+    assert( !branch.IsCombinedCopper() );
     linked.segments.back().start = { 100, 1000 };
     assert( !linked.IsCombinedCopper() );
     mixed.segments.back().net = "/TOP";

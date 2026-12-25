@@ -1,0 +1,88 @@
+{
+  "baseline": {
+    "head": "93d0df4cdbe3fc019a0ff0e322f52df72145164d",
+    "outcome": "/LINE needs a layer change. Review this connection in KiCad. No vias were added.",
+    "seconds": 0.0205365419969894
+  },
+  "checks": "Original board records retained. Each per-face graph reached all expected contacts. Every Gerber stroke and net, drill position and BOM row matched. Front and back rendered separately. Both modules compiled, gate and pane controls passed.",
+  "cost_usd": 0,
+  "drawings": {
+    "back": "6b3ff1b15122f0576287c6e44b9d7b4baa14e01f06c95b0b117ddde5dd77e092",
+    "front": "91a7a52e12337b008126e00a101283a0a6d06b4b1b5b9b5779d1ef87235ae623"
+  },
+  "findings": "This preview would close every requested gap. The board would go from 8 open connections to 0. The route would add 14 track segments on /LINE, /RETURN and preserve 3 existing tracks. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nOrange \u00b7 front: /LINE, /RETURN\nCyan \u00b7 back: /LINE, /RETURN\nBoth faces meet at existing plated pins on /LINE, /RETURN.",
+  "holds": "Whole board only. Both faces must be visible. Exactly one existing plated contact per split net, no retained routes on that net, no new vias. No installed UI, approval or Undo result on this build. No independent engineering or fabrication approval.",
+  "measured": "Owned synthetic BranchLoads, derived from the plated exercise. J1 and J2 fixed. R1/R3 front and R2/R4 back. 1k per load. One existing plated pad on each requested net. All-missing outer, 0.30 mm width and 0.20 mm clearance. Same request and capture. Controlled source workers with application Python and actual KiCad 10.0.8. Worker seconds exclude fixture creation, independent readback and editor interaction.",
+  "model_calls": 0,
+  "negative": "Worker and gate fixtures cover wrong face, disconnected or changed endpoint, cycle, duplicate, overlapping geometry, unmarked crossing and duplicate bridge. Initial test incorrectly expected a group already exposing a front land to need two faces. Replaced with explicit positive and independent negative for the unreachable group.",
+  "outputs": {
+    "seconds": 5.485547875003249,
+    "sha": "33de857005335f1cf7460a8b730d0c9f3605af50ccc8cfbf16876a8c3369243e"
+  },
+  "poses": {
+    "J1": [
+      24,
+      25
+    ],
+    "J2": [
+      52,
+      33
+    ],
+    "R1": [
+      38,
+      25
+    ],
+    "R2": [
+      38,
+      23
+    ],
+    "R3": [
+      38,
+      31
+    ],
+    "R4": [
+      38,
+      29
+    ]
+  },
+  "preview": {
+    "seconds": 7.720860000001267,
+    "sha": "9817bb3fde96837143ee3a1c95178c961f4a15c64c0780ca93d76d1519fbe36e"
+  },
+  "question": "Can two separate groups of surface loads reach one plated terminal on both faces?",
+  "readback": {
+    "after": {
+      "BranchLoads.kicad_pcb": "25b55d823715a6c8d5cef2ef1a8219fed0a5fc041c3f41c4ef1553dc5a1f8652",
+      "BranchLoads.kicad_pro": "305559382a01856b68ec683cf05b9667c6e93871b2a4b953cd4e54d717cf3b14",
+      "BranchLoads.kicad_sch": "34a2f6079146e1c768bc960a878121c14c4070987408e992c3428b879c22eb30"
+    },
+    "mm": 84.1727922061358,
+    "preserved": 3,
+    "segments": 14
+  },
+  "route": {
+    "nets": [
+      "/LINE",
+      "/RETURN"
+    ],
+    "protected_routes": 3,
+    "remaining_opens": 0,
+    "search_paths": 8,
+    "source_opens": 8,
+    "visited": 124
+  },
+  "scope": "9e5357490311c2fc8011dbbe6286a30c67a566f927a40cfc29e6e8eb7b0329a1",
+  "source": {
+    "BranchLoads.kicad_pcb": "5f59f37e79d806cc0f811547d6c04ad64215281766558793b3ca93d82b192474",
+    "BranchLoads.kicad_pro": "305559382a01856b68ec683cf05b9667c6e93871b2a4b953cd4e54d717cf3b14",
+    "BranchLoads.kicad_sch": "34a2f6079146e1c768bc960a878121c14c4070987408e992c3428b879c22eb30"
+  },
+  "verified": {
+    "back": 8,
+    "bom": 6,
+    "drills": 4,
+    "front": 9,
+    "sha": "33de857005335f1cf7460a8b730d0c9f3605af50ccc8cfbf16876a8c3369243e",
+    "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 6 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  }
+}

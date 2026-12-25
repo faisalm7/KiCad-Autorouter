@@ -548,25 +548,27 @@ struct ROUTE_SEGMENT
 
 using PAD_GROUPS = std::map<std::string, std::vector<std::vector<std::string>>>;
 
-// Exactly one surface pad per side and one existing plated pin. KiCad
-// must report all three as separate islands before planning either stroke.
-inline std::array<std::string, 3> PlatedJoinPads( const std::vector<std::vector<std::string>>& groups,
-                                                   const std::set<std::string>& front,
-                                                   const std::set<std::string>& back )
+// One existing plated pin followed by surface pads, front then back.
+// Each must be a distinct isolated island in the editor's original capture.
+inline std::vector<std::string> PlatedJoinPads( const std::vector<std::vector<std::string>>& groups,
+                                                const std::set<std::string>& front,
+                                                const std::set<std::string>& back )
 {
-    std::array<std::string, 3> pads{};
-    if( groups.size() != 3 ) return {};
+    std::set<std::string> seen;
+    std::vector<std::string> result, top, bottom;
     for( const auto& part : groups )
     {
-        if( part.size() != 1 || part[0].empty() ) return {};
+        if( part.size() != 1 || part[0].empty() || !seen.insert( part[0] ).second ) return {};
         const auto& id = part[0];
         const bool f = front.contains( id ), b = back.contains( id );
         if( !f && !b ) return {};
-        auto& slot = pads[f && b ? 0 : f ? 1 : 2];
-        if( !slot.empty() ) return {};
-        slot = id;
+        if( f && b ) result.push_back( id );
+        else ( f ? top : bottom ).push_back( id );
     }
-    return pads;
+    if( result.size() != 1 || top.empty() || bottom.empty() ) return {};
+    result.insert( result.end(), top.begin(), top.end() );
+    result.insert( result.end(), bottom.begin(), bottom.end() );
+    return result;
 }
 
 enum class ROUTE_VIEW { BOTH, FRONT, BACK };
@@ -635,6 +637,52 @@ struct ROUTE
         return {};
     }
 
+    using CONTACTS = std::array<std::set<POINT_IU>, 2>;
+
+    // Multi-load connections require a connected acyclic graph on each face.
+    // Only the board can tell us which vertices are actual pad centres.
+    bool PlatedTrees( const std::string& name, const CONTACTS* lands = nullptr ) const
+    {
+        std::array<std::map<POINT_IU, std::vector<POINT_IU>>, 2> graphs;
+        for( const auto& s : segments )
+        {
+            if( s.net != name ) continue;
+            if( s.layer != "F.Cu" && s.layer != "B.Cu" ) return false;
+            auto& graph = graphs[s.layer == "F.Cu" ? 0 : 1];
+            graph[s.start].push_back( s.end );
+            graph[s.end].push_back( s.start );
+        }
+        for( size_t i = 0; i < graphs.size(); ++i )
+        {
+            const auto& graph = graphs[i];
+            if( graph.size() < 2 ) return false;
+            std::set<POINT_IU> reached;
+            std::vector<POINT_IU> todo{ graph.begin()->first };
+            size_t degree = 0;
+            while( !todo.empty() )
+            {
+                const auto pt = todo.back();
+                todo.pop_back();
+                if( !reached.insert( pt ).second ) continue;
+                const auto& adjacent = graph.at( pt );
+                if( lands && adjacent.size() == 1 && !lands->at( i ).contains( pt ) ) return false;
+                degree += adjacent.size();
+                todo.insert( todo.end(), adjacent.begin(), adjacent.end() );
+            }
+            if( reached.size() != graph.size() || degree != 2 * ( graph.size() - 1 ) ) return false;
+            if( lands )
+                for( const auto& pad : lands->at( i ) )
+                    if( !reached.contains( pad ) ) return false;
+        }
+        // Coincident projections alone never authorize a join. When actual
+        // lands are supplied, exactly one pad must be present on both faces.
+        if( lands )
+            return std::count_if( lands->front().begin(), lands->front().end(),
+                    [&]( const auto& p ){ return lands->back().contains( p ); } ) == 1;
+        return std::any_of( graphs.front().begin(), graphs.front().end(),
+                [&]( const auto& entry ){ return graphs.back().contains( entry.first ); } );
+    }
+
     bool IsCombinedCopper() const
     {
         if( !combined || selection.empty() || !net.empty() || segments.empty()
@@ -663,9 +711,12 @@ struct ROUTE
         {
             if( sides.size() == 1 ) continue;
             const auto& finalGroups = padGroups.at( name );
-            if( !outerFaces || finalGroups.size() != 1 || finalGroups.front().size() != 3
-                || !PlatedEnds( name ) ) return false;
-            ++gaps;
+            if( !outerFaces || finalGroups.size() != 1 ) return false;
+            const auto& pins = finalGroups.front();
+            if( pins.size() < 3 || pins.size() > MAX_COMBINED_SEGMENTS + 1
+                || std::set<std::string>( pins.begin(), pins.end() ).size() != pins.size()
+                || ( pins.size() == 3 ? !PlatedEnds( name ) : !PlatedTrees( name ) ) ) return false;
+            gaps += static_cast<int>( pins.size() ) - 2;
         }
         if( sourceOpens < gaps ) return false;
         return std::equal( routed.begin(), routed.end(), affectedNets.begin(), affectedNets.end() );

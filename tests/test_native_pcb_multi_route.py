@@ -208,6 +208,41 @@ class CombinedRouteTest(unittest.TestCase):
         with self.assertRaisesRegex(batch.REFUSE,'plated holes'):
             solve()
 
+    def test_multiple_surface_loads_share_one_pin_without_hidden_joins(self):
+        front, back = {'F.Cu'}, {'B.Cu'}
+        def contact(point, layers):
+            return batch.route.Contact('pad', 'A', None, frozenset(layers), (point,), None, None, None)
+        pin, left, right = (0,0), (2,2), (4,0)
+        objects = {'pin':contact(pin, front|back), 'left':contact(left, front),
+                   'right':contact(right, front), 'back':contact((1,3), back)}
+        parts = [[name] for name in objects]
+        self.assertEqual(batch._routing_faces({'A':parts}, objects), {'A':'plated'})
+        ends = batch._plated_endpoints(parts, objects, 'F.Cu')
+        self.assertEqual(ends, parts[:3])
+        def leg(a,b):
+            return dict(start=a, end=b, layer='F.Cu', net='A')
+        def check(edges):
+            batch._check_plated_leg(edges, 'A', ends, objects, 'F.Cu')
+        joint = (2,0)
+        tree = [leg(joint,left), leg(pin,joint), leg(right,joint)]
+        check(tree)
+        for bad in (tree[1:], tree+[leg(left,right)], tree+[leg(left,(2,4))],
+                    tree+[leg(joint,pin)], [dict(tree[0],layer='B.Cu'),*tree[1:]],
+                    [leg(pin,(4,4)),leg((4,4),left),leg(left,right)],
+                    [leg(pin,(0,2)),leg((0,2),left),leg(left,(2,-2)),
+                     leg((2,-2),(0,-2)),leg((0,-2),pin),leg(pin,right)]):
+            with self.subTest(bad=bad), self.assertRaises(batch.REFUSE):
+                check(bad)
+        with self.assertRaisesRegex(batch.REFUSE,'junction'):
+            check([leg(pin,right), leg(left,(2,-2)), leg((2,-2),(4,-2)), leg((4,-2),right)])
+        # A group that already bridges two sides can be reached without a new join.
+        self.assertEqual(batch._routing_faces({'A':parts[:2]+[['right','back']]}, objects), {'A':'F.Cu'})
+        for groups,extra in ((parts+[['other']], {'other':contact((5,0),front|back)}),
+                             ([['pin'],['left','right'],['back']], {}),
+                             (parts, {'back':contact(left,back)})):
+            with self.assertRaises(batch.REFUSE):
+                batch._routing_faces({'A':groups}, objects|extra)
+
     def test_two_faces_share_limits_and_return_one_complete_plan_or_nothing(self):
         self.add_through_vias()
         def solve(current=lambda: True):

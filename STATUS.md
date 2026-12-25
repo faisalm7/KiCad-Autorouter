@@ -1,5 +1,7 @@
 # Current state
 
+[Four surface loads](evidence/native-plated-trees-001.json) on opposite faces reached two existing header pins. Eight gaps closed, three old tracks retained, four drills and six BOM items matched. Controlled delivery with KiCad 10.0.8, two PCB and four ERC checks disabled. Both modules compiled. Installed interaction pending.
+
 [Other pin](evidence/native-child-peer-001.json) now shows nearby page contacts beyond a two-terminal part. R24.2 reached open-collector U74.4 and R296.2 reached the +3V3_AON symbol. R122 is marked do not populate. Its opposite net was held in the drawing view.
 
 [Saved signal roles](evidence/native-sheet-roles-001.json) now distinguishes port arrows from physical pin declarations and shows the output pages. Checked on four saved paths. No inference of actual state.

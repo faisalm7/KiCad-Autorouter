@@ -1066,7 +1066,7 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
                 [&]( const auto& key ){
                     if( !frontRequired.contains( key ) ) return false;
                     const auto idsForJoin = PlatedJoinPads( groups.at( key ), frontPads, backPads );
-                    if( idsForJoin[0].empty() ) return true;
+                    if( idsForJoin.empty() ) return true;
                     std::set<std::pair<int,int>> centers;
                     for( const auto& uid : idsForJoin )
                     {
@@ -1086,7 +1086,7 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
         if( split != backRequired.end() )
             wholeRouteRefusal = RouteScopeNetName( *split ) + ( stacked
                     ? " has stacked pads. Review the layer change manually in KiCad."
-                    : " needs a layer change. Review that connection in KiCad first." );
+                    : " needs a layer change. Joining faces requires one plated pin and separate, unrouted surface pads." );
         else
         {
             capture.offerOuter = board.GetEnabledLayers().test( B_Cu ) && board.IsLayerVisible( F_Cu )
@@ -1411,8 +1411,11 @@ inline bool MatchesCombinedConnectivity( BOARD& before, BOARD& after, const nloh
                 continue;
             }
             const auto ids = PlatedJoinPads( groups, front, back );
-            const auto points = route.PlatedEnds( net );
-            if( ids[0].empty() || !points ) return false;
+            if( ids.empty() ) return false;
+            const auto points = ids.size() == 3 ? route.PlatedEnds( net ) : std::nullopt;
+            if( ids.size() == 3 && !points ) return false;
+            ROUTE::CONTACTS lands;
+            std::set<ROUTE::POINT_IU> centers;
             for( const auto* oldTrack : before.Tracks() )
                 if( oldTrack->GetNetname().ToStdString( wxConvUTF8 ) == net ) return false;
             for( size_t i = 0; i < ids.size(); ++i )
@@ -1423,10 +1426,21 @@ inline bool MatchesCombinedConnectivity( BOARD& before, BOARD& after, const nloh
                     || pad->GetAttribute() != ( i == 0 ? PAD_ATTRIB::PTH : PAD_ATTRIB::SMD ) )
                     return false;
                 const auto pos = pad->GetPosition();
-                if( ( *points )[i] != ROUTE::POINT_IU{ pos.x, pos.y }
-                    || ( i != 2 && pad->ShapePos( F_Cu ) != pos )
-                    || ( i != 1 && pad->ShapePos( B_Cu ) != pos ) ) return false;
+                const ROUTE::POINT_IU center{ pos.x, pos.y };
+                if( !centers.insert( center ).second || ( points && ( *points )[i] != center ) )
+                    return false;
+                if( front.contains( ids[i] ) )
+                {
+                    if( pad->ShapePos( F_Cu ) != pos ) return false;
+                    lands.front().insert( center );
+                }
+                if( back.contains( ids[i] ) )
+                {
+                    if( pad->ShapePos( B_Cu ) != pos ) return false;
+                    lands.back().insert( center );
+                }
             }
+            if( !route.PlatedTrees( net, &lands ) ) return false;
         }
     }
     if( checkedAfter )

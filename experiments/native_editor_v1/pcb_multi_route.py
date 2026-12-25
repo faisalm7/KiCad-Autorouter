@@ -2,7 +2,7 @@
 
 The editor supplies KiCad's actual pad partitions and independently reads them
 back in the proposed board. A rectilinear visibility grid searches each outer
-layer separately around retained geometry. Two paths can meet at a verified
+layer separately around retained geometry. Two trees can meet at a verified
 existing plated pin. Stock KiCad
 rules, findings and schematic parity are checked on the entire result.
 """
@@ -386,14 +386,14 @@ def _routing_faces(groups, objects):
                 faces[net] = side
                 break
         else:
-            # Two opposite SMT terminals can each reach an existing plated pin.
+            # Surface terminals on both faces may share one existing plated pin.
             # No hidden group joins or old track/via may stand in for this pin.
             lands = [frozenset(objects[g[0]].layers & {'F.Cu','B.Cu'}) for g in parts if len(g) == 1]
-            if (len(parts) != 3 or set(lands) != {frozenset({'F.Cu'}), frozenset({'B.Cu'}),
-                                                 frozenset({'F.Cu','B.Cu'})}
+            if (len(lands) != len(parts) or not all(lands) or lands.count({'F.Cu','B.Cu'}) != 1
                     or any(o.net == net and o.kind != 'pad' for o in objects.values())):
-                raise REFUSE(f'{net} needs a layer change. Review this connection in KiCad. No vias were added.')
-            if len({objects[g[0]].points[0] for g in parts}) != 3:
+                raise REFUSE(f'{net} needs a layer change. Joining both faces requires one plated pin and '
+                             'separate, unrouted surface pads. Review this net in KiCad. No vias were added.')
+            if len({objects[g[0]].points[0] for g in parts}) != len(parts):
                 raise REFUSE(f'{net} has stacked pads. Review the layer change manually in KiCad.')
             faces[net] = 'plated'
     return faces
@@ -492,7 +492,7 @@ def _geometry(board, project, ctx, *, outline=None, outer=False):
         chosen = {net for net, face in faces.items() if face in (side, 'plated')}
     for net in sorted(chosen):
         if outer and faces[net] == 'plated':
-            continue  # Project each pair only after both views agree on all original groups.
+            continue  # Project each tree only after both views agree on all original groups.
         # KiCad already joined every pad in each group. An inaccessible land
         # may stay in its group, but it must never supply a route endpoint.
         if all(any(side in objects[uid].layers for uid in group) for group in groups[net]):
@@ -1099,6 +1099,21 @@ def _plated_endpoints(parts, objects, side):
 def _check_plated_leg(tracks, net, endpoints, objects, side):
     leg = [s for s in tracks if s['net'] == net]
     expected = {objects[g[0]].points[0] for g in endpoints}
+    if len(expected) > 2:
+        if (len(expected) != len(endpoints) or any(t['layer'] != side for t in leg)
+                or _tree_measurements(net, leg, expected) is None):
+            raise REFUSE(f'{net} needs a complete tree to the existing plated pin on {side}.')
+        # The graph only counts explicit endpoints. A hidden contact or an
+        # overlapping continuation would make its topology ambiguous.
+        edges = [(tuple(t['start']), tuple(t['end'])) for t in leg]
+        for (a,b),(c,d) in combinations(edges, 2):
+            if not geo.intersects(a,b,c,d):
+                continue
+            if (not {a,b}.intersection((c,d))
+                    or any(route._on_line(p,a,b) and route._on_line(p,c,d)
+                           for p in {a,b}.symmetric_difference((c,d)))):
+                raise REFUSE(f'{net} has an unverified track junction on {side}.')
+        return
     if (not leg or len(expected) != 2 or any(t['layer'] != side for t in leg)
             or any(a['end'] != b['start'] for a,b in zip(leg, leg[1:]))
             or {tuple(leg[0]['start']), tuple(leg[-1]['end'])} != expected
