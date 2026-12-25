@@ -997,7 +997,7 @@ def _compare_pins(pair, parts, ambiguous, physical, saved, has_board, *, trace=N
                 series = None
                 path.clear()
             if series:
-                title += '\nOpen sheet · ' + series['title'] + '. See findings for pin order.'
+                title += '\nOpen sheet · ' + series['title'] + '. See Details for pin order.'
                 detail = '\n'.join([*series['rows'],series['note'],''])
     if terminals is not None:
         terminals.extend(dict.fromkeys([verified[0], *path, verified[1]]))
@@ -1046,7 +1046,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                                                                 waypoints=path)
                     title = 'Drawing only · ' + groups[0]['title'] + '\n' + ' · '.join(groups[0]['rows'])
                     if chain:
-                        title += '\n' + chain['title'] + '. See findings for pin order.'
+                        title += '\n' + chain['title'] + '. See Details for pin order.'
                     elif len(groups[0]['rows'])==2:
                         title += '\nNo simple path verified. Check branches and other parts.'
                     answer = (title + ' PCB unchecked.', '\n'.join([*chain['rows'], chain['note']]) if chain

@@ -90,7 +90,8 @@ class RootSignals(unittest.TestCase):
     def test_passive_branches_require_a_unique_path_and_a_shared_side_net(self):
         from unittest.mock import patch
         source,target = ('A1','3'),('A2','1')
-        def explain(first=source, second=None, *, held='',extra=None,change=None):
+        def explain(first=source, second=None, *, held='',extra=None,change=None, connectors=False,
+                    numeric=False, mismatched=False, locations=None):
             edges = dict(L2=['B','A'], R5=['B','C'], C4=['X','B'], C5=['C','X'])
             edges.update(change or {})
             ends = {'A':[source], 'C':[target]}
@@ -107,12 +108,30 @@ class RootSignals(unittest.TestCase):
                 if ref==held:
                     return {}
                 if ref in edges:
-                    return {p:('','passive') for p in ('1','2')}
+                    return {p:(p if numeric and ref=='L2' else '', 'passive') for p in ('1','2')}
+                if connectors and ref in ('A1','A2'):
+                    return {n:('port','passive') for n in pins[ref]}
                 return {'A1':{'3':('out','output')},'A2':{'1':('in','input')}}.get(ref,{})
             parts = {r:('Device:'+r[0], 'nominal') for r in edges}
-            index = dict(nets=ends,two_pin=edges,unresolved=[])
+            if connectors:
+                for r in ('A1','A2'):
+                    parts[r] = ('Connector_Generic:Conn_01x03','Port')
+                    for n in pins[r]:
+                        pins[r][n]=(pins[r][n][0],'port','passive')
+            eligible = dict(edges)
+            if numeric:
+                del eligible['L2']
+                for p in pins['L2']:
+                    pins['L2'][p]=(pins['L2'][p][0],'alias' if mismatched else p+'_'+p,'passive')
+            index = dict(nets=ends,two_pin=eligible,unresolved=[])
             with patch.object(review,'_verified_roles',return_value=roles):
-                return review._passive_ladder(index,parts,pins,{},first,second)
+                return review._passive_ladder(index,parts,pins,{},first,second,locations=locations)
+        places = []
+        self.assertIsNone(explain(connectors=True))
+        self.assertIsNone(explain(second=target,connectors=True,numeric=True,mismatched=True,locations=places))
+        self.assertFalse(places)
+        self.assertTrue(explain(second=target,connectors=True,numeric=True,locations=places))
+        self.assertEqual(places,[('L2','2'),('R5','1'),('C4','2'),('C5','1')])
         path,taps = explain()
         self.assertEqual(path['title'],'Through L2 · R5')
         self.assertEqual(taps['title'],'Branches to X')

@@ -183,7 +183,7 @@ def schematic_files(sheet, *, project_sheet=False):
         files[view.name]=data
     tree = sexpr.parse(files[sheet.name].decode('utf-8'))
     if tree[0] != 'kicad_sch' or sexpr.children(tree, 'sheet'):
-        raise native_action.SelectionRefusal('Choose a single root sheet. Hierarchical indicator placement still needs sheet-instance checks.')
+        raise native_action.SelectionRefusal('Live checks need a single sheet. For a multi-sheet design, close it in KiCad and choose Map sheet signals to inspect the saved connections.')
     if project_sheet:
         if board.name in files:
             raise native_action.SelectionRefusal('A PCB appeared while the project was opening. Choose the project again.')

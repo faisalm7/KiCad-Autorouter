@@ -1770,24 +1770,32 @@ def _pin_sections(closure, comp, ref, exported):
     return dict(file=file,sheet=page,pins={number:label for label,pins in units.items() for number in pins})
 
 
-def _passive_ladder(index, parts, pins, trees, start, destination=None):
-    """Explain one loaded path in a saved netlist, never infer a return or a transfer function."""
-    if (index.get('drawing_only') or start[1] not in pins.get(start[0], {})
-            or pins[start[0]][start[1]][2] not in ('input','output')):
+def _passive_ladder(index, parts, pins, trees, start, destination=None, *, locations=None):
+    """Explain a branched passive path in a verified netlist, never infer a return or a transfer function."""
+    if start[1] not in pins.get(start[0], {}):
         return None
     nets, candidates = index['nets'], index['two_pin']
     roles = _verified_roles(index, parts, pins, trees)
-    def active(key):
-        ref, pin = key
-        if ref not in index['unresolved'] and re.fullmatch(r'[A-Za-z]{1,6}[0-9]{1,6}', ref):
-            return roles(ref).get(pin)
-    origin = active(start)
-    if not origin or origin[1] not in ('output', 'input'):
+    def endpoint(key):
+        ref, number = key
+        if ref in index['unresolved'] or not re.fullmatch(r'[A-Za-z]{1,6}[0-9]{1,6}', ref):
+            return None
+        role = roles(ref).get(number)
+        if role and role[1] in ('input','output'):
+            return role
+        # Only an explicit pair may supply two passive boundaries. Never
+        # identify a connector as a driver or choose an external return.
+        if (destination and role and role[1]=='passive'
+                and re.fullmatch(r'Connector_Generic:Conn_01x[0-9]{2}', parts[ref][0])
+                and all(k=='passive' for _,k in roles(ref).values())):
+            return role
+    origin = endpoint(start)
+    if not origin:
         return None
-    other = 'input' if origin[1]=='output' else 'output'
+    other = {'input':'output', 'output':'input', 'passive':'passive'}[origin[1]]
 
     def edge(ref, pin, here):
-        if (ref not in candidates or ref in index['unresolved'] or pin not in ('1','2')
+        if (ref not in parts or ref in index['unresolved'] or pin not in ('1','2')
                 or not re.fullmatch(r'[A-Za-z]{1,6}[0-9]{1,6}', ref)
                 or parts[ref][0] not in ('Device:R','Device:L','Device:C')
                 or not 0 < len(parts[ref][1]) <= 32 or not parts[ref][1].isprintable()
@@ -1795,8 +1803,13 @@ def _passive_ladder(index, parts, pins, trees, start, destination=None):
             return None
         far = '2' if pin=='1' else '1'
         there = pins[ref][far][0]
+        # Stock Device:L also uses numeric names, exported as 1_1 and
+        # 2_2. Check the exact placed and exported declarations here only.
+        numeric = (parts[ref][0]=='Device:L' and set(pins[ref])=={'1','2'}
+                   and all(roles(ref)[p]==(p,'passive') and pins[ref][p][1] in (p,p+'_'+p)
+                           for p in ('1','2')))
         if (pins[ref][pin][0]!=here or there==here
-                or candidates[ref]!=[pins[ref][n][0] for n in ('1','2')]
+                or (not numeric and candidates.get(ref)!=[pins[ref][n][0] for n in ('1','2')])
                 or (ref,far) not in map(tuple,nets[there])):
             return None
         return (ref,pin,far,there)
@@ -1818,7 +1831,7 @@ def _passive_ladder(index, parts, pins, trees, start, destination=None):
                     continue
                 e = edge(r,n,here)
                 if e is None:
-                    role = active((r,n))
+                    role = endpoint((r,n))
                     if target or not role or role[1]!=other:
                         return []
                     target = (r,n)
@@ -1846,11 +1859,17 @@ def _passive_ladder(index, parts, pins, trees, start, destination=None):
     if destination and target!=destination:
         return None
     def end(key):
-        name,kind = active(key)
+        name,kind = endpoint(key)
         return '.'.join(key) + f' ({name} · {kind})'
     def line(net, e):
         ref,near,far,there = e
         return f'{net} — {ref}.{near}–{far} ({parts[ref][1]}) — {there}'
+    if locations is not None:
+        # Show each series element and then the branch contacts. A location
+        # is a pin to visit, never a claim that branch pins are in series.
+        if len(steps)+len(taps)>6:
+            return None
+        locations.extend((e[0],e[1]) for _,e in steps+taps)
     common = taps[0][1][3]
     return [dict(title='Through ' + ' · '.join(e[0] for _,e in steps),
                  note=f'{end(start)} to {end(target)}',
@@ -1956,15 +1975,18 @@ def pin_pair_review(staged, report, closure, question, *, expected=None, flat_dr
         raise ValueError(sl.UNAVAILABLE)
     sections = _terminal_sections(closure,units,pins,question)
     groups = _saved_component(index,pins,question,sections=sections)
-    series = _series_link(index,parts,pins,closure[0],question,waypoints=waypoints)
-    if waypoints is None and expected is None and flat_drawing is None:
-        if ladder := _passive_ladder(index,parts,pins,closure[0],*question):
-            groups[0]['note'] = 'Separate nets linked by passive components.'
-            groups[1:1] = ladder
-            return groups,series
-    if series:
-        groups[0]['note'] = 'One path through parts is shown below.'
-        groups.insert(1,series)
+    ladder = _passive_ladder(index,parts,pins,closure[0],*question,locations=waypoints)
+    if ladder:
+        path,branches = ladder
+        groups[0]['note'] = 'Separate nets linked by passive components.'
+        groups[1:1] = ladder
+        series = dict(path, title=path['title'] + ' · ' + branches['title'],
+                      rows=[*path['rows'],branches['title'],*branches['rows']], note=branches['note'])
+    else:
+        series = _series_link(index,parts,pins,closure[0],question,waypoints=waypoints)
+        if series:
+            groups[0]['note'] = 'One path through parts is shown below.'
+            groups.insert(1,series)
     if index.get('drawing_only'):
         groups[0]['note'] = 'Drawing only · footprints pending. ' + groups[0]['note']
     elif flat_drawing is not None and not series:
