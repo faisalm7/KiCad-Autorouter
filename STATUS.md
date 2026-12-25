@@ -1,5 +1,7 @@
 # Current state
 
+[Conflicting pin types](evidence/native-pin-roles-001.json) now identify the placed symbol unit, the differing definition and KiCad’s exported role. Searching IC1.3 isolates one of 200 GND pins with warnings intact. Checked on the worker and offscreen Cocoa. All 20 unresolved pad groups remain open.
+
 [Hub pad review](evidence/native-hub-pad-review-001.json) confirmed both USB1 assignments and 163 more groups. Twenty groups with unresolved symbol units and three extra pad numbers remain visible. Worker and offscreen Cocoa only.
 
 [Six-port hub schematic](evidence/native-hub-signal-map-001.json) now searchable in the local worker. All 730 exported pins matched an independent stock run. The USB1 search rendered offscreen. The editor installation and the original library refusal remain unchanged.

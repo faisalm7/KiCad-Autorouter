@@ -339,6 +339,23 @@ static BOOL IsRegularDesignFile(NSURL *url)
         if ([item[@"joined"] boolValue] && [item[@"rows"] count] <= 6)
             self.traceIndex = [self.sheetGroups indexOfObjectIdenticalTo:item];
         if (!self.traceButton) {
+            // Focus large flat groups without hiding their warnings or losing
+            // the full list. Signal-name and diagnostic searches stay intact.
+            if (text.length && [item[@"rows"] count] > 8 && ![item[@"title"] localizedCaseInsensitiveContainsString:text]) {
+                NSMutableArray *pins = [NSMutableArray array];
+                for (NSString *line in item[@"rows"]) {
+                    NSString *pin = [line componentsSeparatedByString:@" "].firstObject;
+                    NSRange dot = [pin rangeOfString:@"."];
+                    if (dot.location != NSNotFound && ([pin caseInsensitiveCompare:text] == NSOrderedSame ||
+                        [[pin substringToIndex:dot.location] caseInsensitiveCompare:text] == NSOrderedSame))
+                        [pins addObject:line];
+                }
+                if (pins.count && pins.count < [item[@"rows"] count]) {
+                    rows = [NSString stringWithFormat:@"%@\nShowing %lu of %lu pins. Clear the search to see all.",
+                            [pins componentsJoinedByString:@"\n"], (unsigned long)pins.count,
+                            (unsigned long)[item[@"rows"] count]];
+                }
+            }
             [result appendAttributedString:[[NSAttributedString alloc] initWithString:item[@"title"] attributes:title]];
             NSArray<NSString *> *lines = [notes componentsSeparatedByString:@"\n"];
             [result appendAttributedString:[[NSAttributedString alloc] initWithString:
@@ -347,8 +364,13 @@ static BOOL IsRegularDesignFile(NSURL *url)
                 BOOL caution = [item[@"checks"] containsObject:lines[i]];
                 if (caution && [shownWarnings containsObject:lines[i]]) continue;
                 if (caution) [shownWarnings addObject:lines[i]];
+                NSMutableParagraphStyle *spacing = [NSMutableParagraphStyle new];
+                spacing.paragraphSpacingBefore = 3;
+                spacing.paragraphSpacing = 3;
+                NSMutableDictionary *style = [(caution ? warning : reading) mutableCopy];
+                style[NSParagraphStyleAttributeName] = spacing;
                 [result appendAttributedString:[[NSAttributedString alloc] initWithString:
-                    [lines[i] stringByAppendingString:@"\n"] attributes:caution ? warning : reading]];
+                    [lines[i] stringByAppendingString:@"\n"] attributes:style]];
             }
         } else {
             [result appendAttributedString:[[NSAttributedString alloc] initWithString:[item[@"title"] stringByAppendingString:@"\n"] attributes:title]];

@@ -1,0 +1,28 @@
+{
+  "controls": "IC1.5 focus shows one of 62 pins. IC1.3 shows one of 200. Clearing search restores full group. Covered different occurrence, same type, alternate and missing pins.",
+  "facts": {
+    "board": "Saved PCB \u00b7 165/185 net assignments confirmed. 20 to review. 3 extra pad numbers, including B1.SHLD.",
+    "comparison_export": "7dd67ea5001e6a9860603cf47a3aa2b59ae1ce3260fd1b9e33159bca5e1da8ed",
+    "elapsed_worker_s": 1.0315387500013458,
+    "roles": {
+      "IC1.3": "output",
+      "IC1.5": "input",
+      "IC2.3": "output",
+      "IC2.5": "input",
+      "IC3.3": "output",
+      "IC3.5": "input",
+      "IC4.3": "output",
+      "IC4.5": "input",
+      "IC5.3": "output",
+      "IC5.5": "input",
+      "IC6.3": "output",
+      "IC6.5": "input"
+    },
+    "search": "60fdb00e5c68fe84b6a5685e0b30fd93df8e1caddf310e4b82b349b8e9a68449",
+    "source": "91716b074e571045252ad2ad39250a56a80c2a5f0e533b07ade55f2f18597dd8",
+    "summary": "12 pin type conflicts. KiCad netlist \u00b7 730 pins on 185 nets \u00b7 8 single-pin nets to review \u00b7 62 marked no-connect."
+  },
+  "limitation": "The part field has an extra DRL suffix compared with the onsemi ordering table. Exact identity unresolved. All prior PCB holds retained. Worker with controlled startup and state plus compiled offscreen Cocoa. No installed desktop result.",
+  "method": "Compared placed unit, part field and embedded unit definitions with separate KiCad 10.0.8 netlist by exact pin. Unit 1 describes both contacts as power inputs. Placed unit 2 agrees with exported output on GND and input on +3V3. No claim that the fitted part has these ratings or that ERC resolves this.",
+  "scope": "Read-only saved schematic. Same Unexpected Maker hub as native-hub-pad-review-001. Six parts have conflicting pin types across symbol units. No repair or inference."
+}

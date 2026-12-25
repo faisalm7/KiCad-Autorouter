@@ -326,7 +326,7 @@ def _schematic_part(comp, symbol, project, paths, instance, ref):
         return None
 
 
-def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contacts=None, export_pins=None):
+def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contacts=None, export_pins=None, export_stamps=None):
     """Follow one-unit symbols by sheet instance and UUID, never by label alone."""
     trees, instances, paths, root_id, project = closure
     doc = sx.parse(raw.decode())
@@ -372,6 +372,8 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
         name, filename = by_id[ids]
         symbol = definitions[filename, stamp]
         if single(link, 'names') == name:
+            if export_stamps is not None:
+                export_stamps[ref] = stamp
             assembly[ref] = _assembly_source(comp, ids + stamp)
         observed = _schematic_part(comp, symbol, project, paths[filename], '/' + root_id + ids[:-1], ref)
         if observed and single(link, 'names') == name:
@@ -1324,6 +1326,9 @@ def saved_export_pads(raw, root, index):
                 matched.add(name)
                 continue
             ref, pin = unresolved[0]
+            if len(unresolved) > 1:
+                notes[name] = [f'{len(unresolved)} PCB links unconfirmed. Check symbol units and packages.']
+                continue
             issue = 'verify symbol unit, package and PCB link'
         notes[name] = [f'{ref}.{pin} · {issue}.']
     extras = sorted(pads.keys() - expected)

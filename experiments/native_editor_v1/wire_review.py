@@ -1073,12 +1073,87 @@ def check_drawn_load(result, request):
     return components.drawn_pullup(branch, request['limits'])
 
 
+def _unit_disagreements(definition):
+    """A witness of a disagreement only. Never resolve ownership of a repeated pin."""
+    key = fields._atom(definition[1], 'library key')
+    if sx.one(definition,'extends') or sx.one(definition,'power'):
+        return {}
+    roles = defaultdict(dict)
+    seen = set()
+    for section in sx.children(definition,'symbol'):
+        name = fields._atom(section[1], 'unit key')
+        prefix, unit, style = name.rsplit('_', 2)
+        if (not prefix or (prefix != key and not key.endswith(':'+prefix))
+                or style not in ('0','1') or not re.fullmatch(r'[0-9]|[1-9][0-9]',unit)
+                or (unit,style) in seen):
+            return {}
+        seen.add((unit,style))
+        for pin in sx.children(section,'pin'):
+            number = fields._atom(sx.one(pin,'number')[1], 'number')
+            if (unit == '0' or unit in roles[number] or pin[1] not in (*check.DRIVER_TYPES,'no_connect')):
+                return {}
+            roles[number][unit] = pin[1]
+    return {n:kinds for n,kinds in roles.items() if len(set(kinds.values())) > 1}
+
+
+def _unit_checks(root, project, contacts, stamps):
+    """Attach type conflicts to exact exported, placed contacts on a saved flat sheet."""
+    path = '/' + fields._single(root, 'uuid')
+    definitions = defaultdict(list)
+    for item in sx.children(sx.one(root,'lib_symbols',[]),'symbol'):
+        definitions[fields._atom(item[1],'library key')].append(item)
+    warnings = {}
+    cached = {}
+    for symbol in sx.children(root,'symbol'):
+        try:
+            key = fields._single(symbol,'lib_id')
+            if (len(definitions[key]) != 1 or sx.one(symbol,'lib_name') or sx.one(symbol,'variant')
+                    or sx.one(symbol,'body_style') not in (None,['body_style','1'])):
+                continue
+            if key not in cached:
+                cached[key] = _unit_disagreements(definitions[key][0])
+            if not cached[key]:
+                continue
+            entry, unnamed = _drawing_instance(symbol, project, path)
+            ref, unit = entry['reference'], entry['unit']
+            if unnamed or stamps.get(ref) != fields._single(symbol,'uuid'):
+                continue
+            pins = sx.children(symbol,'pin')
+            available = {fields._atom(p[1],'pin') for p in pins}
+            if any(sx.one(p,'alternate') for p in pins):
+                continue
+            for number in available & cached[key].keys():
+                roles = cached[key][number]
+                if unit not in roles or (ref,number) not in contacts:
+                    continue
+                other = min(u for u in roles if roles[u] != roles[unit])
+                warnings[ref,number] = (unit,roles[unit],other,roles[other])
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+            continue  # Optional diagnostic. No role inferred from incomplete symbols.
+    return warnings
+
+
+def _unit_notes(pins, contacts, conflicts):
+    def role(kind):
+        return {'power_in':'power input','power_out':'power output'}.get(kind,kind.replace('_',' '))
+    cases = defaultdict(list)
+    for ref, pin in pins:
+        if (ref,pin) in conflicts:
+            cases[conflicts[ref,pin],contacts[ref,pin][1]].append(f'{ref}.{pin}')
+    rows = []
+    for ((unit,placed,other,alternate),exported), labels in cases.items():
+        rows.append(f'{", ".join(labels)} · pin type conflict. Placed unit {unit} says {role(placed)}, '
+                    f'unit {other} says {role(alternate)}. KiCad exports {role(exported)}.')
+    return rows
+
+
 def _export_map(staged, report, root, raw, link=None):
     """Read-only KiCad nets. No guess at wiring from ambiguous drawn contacts."""
     from . import signal_links
     closure = signal_links.hierarchy._instance_index({staged.name:root}, staged.name)
-    contacts = {}
-    index = signal_links._index(staged, report, closure, drawing=True, export_pins=contacts)
+    contacts, stamps = {}, {}
+    index = signal_links._index(staged, report, closure, drawing=True, export_pins=contacts, export_stamps=stamps)
+    conflicts = _unit_checks(root, staged.stem, contacts, stamps)
     if not contacts or len(contacts) > 2048 or index['sheets'] != 1:
         raise ValueError('Check the exported pins in KiCad.')
     if link is not None:
@@ -1100,8 +1175,8 @@ def _export_map(staged, report, root, raw, link=None):
                 description += ' · ' + fn
             if flag:
                 description += ' · no-connect'
-            if ref in index['unresolved']:
-                description += ' · verify symbol unit'
+            if ref in index['unresolved'] and (ref,pin) not in conflicts:
+                description += ' · verify symbol or footprint'
             rows.append(description)
         if len(pins) > 1 and nc:
             raise ValueError('Check a no-connect pin with other terminals in KiCad.')
@@ -1115,11 +1190,16 @@ def _export_map(staged, report, root, raw, link=None):
         if len(pins) == 1 and not nc:
             caution = 'No other pin listed. Check whether a connection is missing.'
             group.update(checks=[caution], note=note+'\n'+caution)
+        if notes := _unit_notes(pins, contacts, conflicts):
+            group.setdefault('checks', []).extend(notes)
+            group['note'] += '\n' + '\n'.join(notes) + '\nCheck the exact part’s pin table before relying on ERC.'
         groups.append(group)
     # Rank single-pin questions first, without dropping the deliberate opens.
-    groups.sort(key=lambda g: ('checks' not in g, g['title'].casefold()))
+    groups.sort(key=lambda g: (not any((r,p) in conflicts for r,p in index['nets'][g['title']]),
+                               'checks' not in g, g['title'].casefold()))
+    warning = f'{len(conflicts)} pin type conflicts. ' if conflicts else ''
     return dict(sheets=1, ports=len(contacts), source=check.digest(raw), flat=True, groups=groups,
-                netlist=f'KiCad netlist · {len(contacts)} pins on {len(groups)} nets · '
+                netlist=warning + f'KiCad netlist · {len(contacts)} pins on {len(groups)} nets · '
                         f'{singles} single-pin nets to review · {marked} marked no-connect.')
 
 

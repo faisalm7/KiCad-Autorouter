@@ -29,6 +29,31 @@ class RootSignals(unittest.TestCase):
                           f'(instances(project "Test"(path "/{uid(1)}"(reference "J{n}")(unit 1)))))'
                           for n,pos in enumerate(['0 1','4 1','2 0','2 4'],1)) + ')')
 
+    def test_conflicting_pin_types_require_the_placed_unit_and_exported_contact(self):
+        item = self.flat()
+        text = item.replace('Pin_1_1','Pin_2_1').replace('(symbol "Test:Pin"', '(symbol "Test:Pin"'
+            '(symbol "Pin_1_0"(pin power_in line(name "V")(number "1")))')
+        text = text.replace('(unit 1)','(unit 2)')
+        pins = {('J1','1'):('V','output')}
+        stamps = {'J1':uid(11)}
+        def find(s, **overrides):
+            params = dict(root=sx.parse(s),project='Test',contacts=pins,stamps=stamps)
+            params.update(overrides)
+            return review._unit_checks(**params)
+        found = find(text)
+        self.assertEqual(found,{('J1','1'):('2','passive','1','power_in')})
+        note, = review._unit_notes([('J1','1')],pins,found)
+        self.assertIn('unit 2 says passive',note)
+        self.assertIn('unit 1 says power input',note)
+        self.assertIn('KiCad exports output',note)
+        self.assertEqual(find(text, stamps={'J1':uid(12)}), {})
+        self.assertEqual(find(text, contacts={}), {})
+        for old, new in [('power_in','passive'), ('Pin_1_0','Pin_2_0'), ('Pin_1_0','Other_1_0'),
+                         ('Pin_2_1','Pin_2_2'), ('(unit 2)','(unit 1)'),
+                         ('(pin "1"','(pin "1"(alternate "GPIO")'), ('(number "1")','(number "2")')]:
+            with self.subTest(new=new):
+                self.assertEqual(find(text.replace(old,new,1)),{})
+
     def test_exported_pin_map_distinguishes_singletons_and_verifies_origin(self):
         sheet = self.flat().encode()
         staged = Path('/case/Test.kicad_sch')

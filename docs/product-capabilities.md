@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Check a pin type before trusting electrical analysis
+
+In Map sheet signals, search for a reference or a terminal like IC1.3. Large nets narrow to matching pins and retain group cautions. Clear the search for the complete net. [Twelve disagreements](../evidence/native-pin-roles-001.json) checked against embedded units and a native export on one saved flat sheet. Ambiguous symbol instances may yield no comparison. Confirm the exact fitted part before changing the symbol. Desktop verification pending.
+
 ## Read a large saved schematic · checked worker and compiled search
 
 **PCB pads match** means every numbered endpoint on this exported net has the same saved board assignment, symbol link and footprint name. [The hub check](../evidence/native-hub-pad-review-001.json) withheld 20 groups with unresolved units and reported three extra shield pad numbers. Net membership does not prove routed continuity or electrical suitability.
