@@ -421,11 +421,11 @@ static BOOL IsRegularDesignFile(NSURL *url)
         map.informativeText = detail ?
             @"Partial drawing evidence from saved sheets. Pin types come from symbols. Check the full netlist and device data before changing a circuit." :
             [NSString stringWithFormat:
-            @"%@ ports on %@ blocks in the saved root drawing. Narrow the search to one wired path with up to six ports to inspect local child sheets. No bus or electrical checks. Reopen to refresh.",
+            @"%@ ports on %@ blocks in the saved root drawing. Find one wired path or named bus member to see pins on up to six ports. Partial drawing trace only. Reopen to refresh.",
             review[@"ports"],review[@"sheets"]];
         NSView *body = [[NSView alloc] initWithFrame:NSMakeRect(0,0,480,320)];
         NSSearchField *search = [[NSSearchField alloc] initWithFrame:NSMakeRect(0,292,480,26)];
-        search.placeholderString = @"Find a signal, sheet or page";
+        search.placeholderString = @"Find a signal, bus member, sheet or page";
         search.sendsSearchStringImmediately = YES;
         search.target = self;
         search.action = @selector(filterSheetMap:);

@@ -1,5 +1,7 @@
 # Current state
 
+[Named sheet buses](evidence/native-bus-path-001.json) traced 40 of 41 terminals across 12 signals in the previously studied RoyalBlue54L Feather. All reported contacts matched KiCad. The separate reset branch to J1.1 remains outside this trace. Launcher compiled. Desktop pending.
+
 [Finish via connections on both sides](evidence/native-via-finish-001.json) closed two opposed gaps while preserving both tracks and through vias. Independent Gerber, drill, BOM and saved-file comparisons passed. Two PCB and four schematic checks remain disabled in the exercise. Both editors compiled. Installed interaction and Undo still need the desktop.
 
 [Measure spacing to a named net](evidence/native-named-spacing-001.json) checked all four signed channels of the previously studied Teensy adapter. Both editors compiled. The worker returned the measured gaps first, then the project-link warnings. The original electrical and routing holds remain. No installed interaction while the Mac is locked.

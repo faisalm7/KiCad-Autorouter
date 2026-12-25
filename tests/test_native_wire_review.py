@@ -83,6 +83,53 @@ class RootSignals(unittest.TestCase):
                 f'(property "Reference" "R{page}")(property "Value" "1k")(pin "1"(uuid "{uid(70+page)}"))'
                 f'(instances(project "Panel"(path "/{uid(1)}/{uid(10+page)}"(reference "R{page}")(unit 1))))))').encode()
 
+    def test_named_bus_members_need_matching_ports_and_continuous_bus(self):
+        raw = self.drawing().replace(b'ENABLE', b'DBG{~{RST}, CLK}').replace(b'(wire(', b'(bus(')
+        def members(data):
+            return [g['member'] for g in review.root_ports(data, 'Panel')['groups'] if 'member' in g]
+        self.assertEqual(members(raw), ['DBG.CLK', 'DBG.~{RST}'])
+        scalar = raw.replace(b'(bus(', b'(wire(')
+        self.assertFalse(any(g['joined'] for g in review.root_ports(scalar,'Panel')['groups']))
+        for bad in (raw.replace(b'DBG', b'DBB', 1), raw.replace(b'(xy 2 1)', b'(xy 2.01 1)'),
+                    raw.replace(b'CLK', b'A[0..2]'), raw.replace(b'CLK', b'~{RST}'),
+                    raw[:-1] + b'(bus_alias "CLK" (members "X" "Y")))',
+                    raw[:-1] + b'(label "OTHER" (at 1 1 0)))'):
+            with self.subTest(bad=bad):
+                self.assertEqual(members(bad), [])
+
+    def test_bus_scalar_is_bound_to_entry_label_and_exact_pin(self):
+        child = self.child(2).replace(b'ENABLE', b'DBG{CLK, IO}').replace(b'(at 0 1 0)', b'(at -1 0 0)')
+        child = child[:-1] + (b'(bus(pts(xy -1 0)(xy 0 0)))'
+                              b'(bus_entry(at 0 0)(size 0.5 1))'
+                              b'(label "DBG.CLK"(at 1 1 0)))')
+        child = child.replace(b'(xy 0 1)', b'(xy 0.5 1)')
+        def contacts(raw, name='DBG.CLK'):
+            pins = []
+            review._child_contacts(raw, 'Panel', f'/{uid(1)}/{uid(12)}', 'DBG{CLK, IO}', 'output',
+                                   contacts=pins, member=name)
+            return pins
+        self.assertEqual(contacts(child), [('R2','1','passive')])
+        direct = child.replace(b'(xy 2 1)', b'(xy 1 1)')[:-1]+b'(label "DBG.CLK"(at 2 1 0)))'
+        self.assertEqual(contacts(direct), contacts(child))
+        from unittest.mock import patch
+        parts, _, held = review._page_symbols(sx.parse(child.decode()), 'Panel', f'/{uid(1)}/{uid(12)}')
+        with patch.object(review, '_page_symbols', return_value=(parts, [((20000,10000), 'GND')], held)):
+            with self.assertRaisesRegex(ValueError, 'power symbol'):
+                contacts(child)
+        with self.assertRaises(ValueError):
+            contacts(child, 'DBG.IO')
+        for bad in (child.replace(b'(at 0 0)', b'(at 0.01 0)'),
+                    child.replace(b'0.5 1)', b'0.6 1)', 1),
+                    child.replace(b'DBG.CLK', b'DBG.clk'),
+                    child[:-1]+b'(wire(pts(xy 1 0)(xy 1 2))))',
+                    child[:-1]+b'(label "DBG.IO"(at 1.7 1 0)))',
+                    child[:-1]+b'(no_connect(at 2 1)))',
+                    child[:-1]+b'(label "K{C D}"(at -0.5 0 0)))',
+                    child[:-1]+b'(bus_entry(at -1 0)(size 1.5 1)))',
+                    direct.replace(b'(at 2 1 0)', b'(at 2 1.01 0)')):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                contacts(bad)
+
     def test_path_uses_only_matching_pages_and_current_drawing(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as temp:

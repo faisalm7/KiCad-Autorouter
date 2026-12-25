@@ -40,8 +40,83 @@ def _location(point):
     return f'({_mm(point[0])}, {_mm(point[1])}) mm'
 
 
+def _bus_members(name):
+    """Small literal subset of KiCad named groups. No ranges, aliases or substitutions."""
+    group = re.fullmatch(r'([A-Za-z][A-Za-z0-9_]{0,30}[A-Za-z0-9]|[A-Za-z])\{(.+)\}', name)
+    if not group:
+        return ()
+    members = re.split(r', *| +', group[2])
+    if (not 2 <= len(members) <= 16 or len({v.casefold() for v in members}) != len(members)
+            or not all(re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*|~\{[A-Za-z][A-Za-z0-9_]*\}', v)
+                       for v in members)):
+        return ()
+    return tuple(group[1] + '.' + v for v in members)
+
+
+def _drawing_graph(tree, kind):
+    graph = defaultdict(set)
+    for line in sx.children(tree, kind):
+        a, b = indicator.wire_points(line)
+        if a == b or b in graph[a] or len(sx.one(line, 'pts')) != 3:
+            raise ValueError('Ambiguous drawn segment.')
+        graph[a].add(b)
+        graph[b].add(a)
+    return graph
+
+
+def _simple_bus(graph, start):
+    """An unbranched group anchored at one end. Ignore proximity and crossings."""
+    if len(graph[start]) != 1:
+        return set()
+    path, todo = set(), [start]
+    while todo:
+        p = todo.pop()
+        if len(graph[p]) > 2:
+            return set()
+        path.add(p)
+        todo.extend(graph[p] - path)
+    return path
+
+
+def _touches(graph, points, locations):
+    if points.intersection(locations):
+        return True
+    return any(indicator._on_span(pos, (a, b))
+               for a in points for b in graph.get(a, ()) if a < b for pos in locations)
+
+
+def _root_buses(root, nodes, wires, identify, power):
+    buses = sx.children(root, 'bus')
+    if not buses or len(buses) > 2048 or sx.children(root, 'bus_alias'):
+        return
+    for bus in buses:
+        identify(bus)
+    graph = _drawing_graph(root, 'bus')
+    excluded = set(power)
+    for kind in ('no_connect', 'label', 'hierarchical_label', 'global_label'):
+        excluded.update(_position(item) for item in sx.children(root, kind))
+    if len(excluded) > 1024:
+        return
+    # Keep the ordinary sheet map usable even if the expanded member list is large.
+    remaining = 128
+    for point, (name, page, _, _) in sorted(nodes.items()):
+        members = _bus_members(name)
+        if not members:
+            continue
+        path = _simple_bus(graph, point)
+        ends = sorted(path.intersection(nodes))
+        if len(ends) != 2 or ends[0] != point or path.intersection(wires):
+            continue
+        other = ends[1]
+        if (len(graph[other]) != 1 or nodes[other][0] != name or nodes[other][1] == page
+                or len(members) > remaining or _touches(graph, path, excluded)):
+            continue
+        remaining -= len(members)
+        yield ends, members
+
+
 def root_ports(raw, project, *, paths=None):
-    """Trace only drawn paths meeting at exact wire endpoints on the root page."""
+    """Trace explicit root wires and individual members of matching named buses."""
     from autorouter import schematic_hierarchy as hierarchy
     if len(raw) > check.SHEET_LIMIT:
         raise ValueError('Root sheet exceeds the map limit.')
@@ -86,15 +161,9 @@ def root_ports(raw, project, *, paths=None):
                 raise ValueError('Check sheet port names and positions.')
             labels.add(name)
             nodes[point] = (name, int(number), title, pin[2])
-    graph = defaultdict(set)
     for item in wires:
         identify(item)
-        pts = sx.one(item, 'pts')
-        a, b = indicator.wire_points(item)
-        if a == b or b in graph[a] or len(pts) != 3:
-            raise ValueError('Check the wire endpoints.')
-        graph[a].add(b)
-        graph[b].add(a)
+    graph = _drawing_graph(root, 'wire')
     junctions = set()
     for junction in sx.children(root, 'junction'):
         identify(junction)
@@ -103,22 +172,33 @@ def root_ports(raw, project, *, paths=None):
     # Root symbols can terminate a child signal without a second sheet block.
     # Read only exact endpoints, never a pin merely sitting on a wire interior.
     root_pins = defaultdict(list)
+    markers = []
     symbols = sx.children(root, 'symbol')
     if symbols:
         if len(symbols) > 512:
             raise ValueError('Too many symbols to check on the root page.')
         for item in symbols:
             identify(item)
-        parts, _, held = _page_symbols(root, project, '/' + root_id)
+        parts, markers, held = _page_symbols(root, project, '/' + root_id)
         opens = {_position(n) for n in sx.children(root, 'no_connect')}
         for local, _ in parts:
             for pin in local:
                 if pin.point in graph and pin.point not in opens:
                     root_pins[pin.point].append(pin)
 
-    # No inference from matching labels, buses, crossings or interior points.
+    # Keep bus membership separate from scalar wire connectivity.
     # A branch needs an explicit junction, including a branch at a port.
     groups, seen = [], set()
+    for ends, members in _root_buses(root, nodes, graph, identify, {p for p, _ in markers}):
+        seen.update(ends)
+        order = sorted(ends, key=lambda p: nodes[p][1])
+        for member in members:
+            rows = [f'p. {nodes[p][1]} · {nodes[p][2]} · bus port · {_location(p)}' for p in order]
+            groups.append(dict(title=member, member=member, joined=True, rows=rows,
+                               note='Named bus between two ports. Trace the member on both pages. Other branches unchecked.'))
+            if paths is not None:
+                paths[id(groups[-1])] = ([(nodes[p][1], *pages_by_number[nodes[p][1]], nodes[p][0],
+                                           nodes[p][3]) for p in order], [])
     for point in sorted(nodes):
         if point in seen:
             continue
@@ -135,7 +215,10 @@ def root_ports(raw, project, *, paths=None):
                 uncertain = True
             todo.extend(graph[pos] - seen)
         labels = sorted({port[0] for port in group})
-        if uncertain:
+        if any(_bus_members(name) for name in labels):
+            uncertain = True
+            note = 'Check the group in KiCad. Trace needs a simple bus between two identical named ports.'
+        elif uncertain:
             note = 'Check the junctions in KiCad. Branch held.'
         elif len(group) == 1:
             note = ('Wire to a root symbol.' if pins else 'No second port verified by wires alone.')
@@ -165,16 +248,65 @@ def root_ports(raw, project, *, paths=None):
                 groups=sorted(groups, key=lambda g: (not g['joined'], g['title'].casefold())))
 
 
-def _wired_points(tree, label, role):
-    """Only endpoints reachable from an exact child label. No alias expansion."""
-    graph = defaultdict(set)
-    for wire in sx.children(tree, 'wire'):
-        a, b = indicator.wire_points(wire)
-        if a == b or b in graph[a] or len(sx.one(wire, 'pts')) != 3:
-            raise ValueError('Ambiguous child wire.')
-        graph[a].add(b)
-        graph[b].add(a)
+def _member_points(tree, label, role, member, wires, junctions):
+    """Bind the selected scalar to a child bus through one actual breakout."""
+    if member not in _bus_members(label) or sx.children(tree, 'bus_alias'):
+        raise ValueError('Use explicit named members on both pages.')
+    ports = sx.children(tree, 'hierarchical_label')
+    port, = [p for p in ports if fields._atom(p[1], 'port') == label]
+    buses = _drawing_graph(tree, 'bus')
+    bus = _simple_bus(buses, _position(port))
+    labels = sx.children(tree, 'label')
+    marks = [*ports, *sx.children(tree, 'global_label'), *labels]
+    if (len(marks) > 1024 or len(buses) > 4096 or not bus or fields._single(port, 'shape') != role
+            or bus.intersection(wires) or _touches(buses, bus, {_position(m) for m in marks if m is not port})):
+        raise ValueError('Check the bus path and direction in KiCad.')
+    anchors = [_position(p) for p in labels if fields._atom(p[1], 'local label') == member]
+    starts = set(anchors)
+    if (not starts or len(starts) != len(anchors) or len(starts) > 32
+            or len(wires) > 4096):
+        raise ValueError('Check the local member labels in KiCad.')
+    # A local label is an annotation, not a third wire at a bend. At a wire
+    # interior we need one unique segment. An isolated label needs a physical
+    # pin at exactly that location, checked after decoding the symbols.
+    segments = [(a, b) for a in wires for b in wires[a] if a < b]
+    seeds = set()
+    for point in starts:
+        inside = [line for line in segments if point not in line and indicator._on_span(point, line)]
+        if inside:
+            if point in wires or len(inside) != 1:
+                raise ValueError('A bus member label touches multiple wires.')
+            seeds.update(inside[0])
+        else:
+            seeds.add(point)
+    points = _wire_chain(wires, junctions, seeds, annotation=True)
+    if points & bus or any(_position(k) in points | bus for k in sx.children(tree, 'no_connect')):
+        raise ValueError('Check the bus entry and unconnected pins.')
+    others = {_position(m) for m in marks
+              if m[0] != 'label' or fields._atom(m[1], 'local label') != member}
+    if _touches(wires, points, others):
+        raise ValueError('Check competing bus member labels.')
+    entries = []
+    for entry in sx.children(tree, 'bus_entry'):
+        a = _position(entry)
+        _, dx, dy = sx.one(entry, 'size')
+        b = (a[0] + indicator._dimension(dx), a[1] + indicator._dimension(dy))
+        if {a, b} & points:
+            entries.append((a, b))
+    (a, b), = entries
+    if (len({a, b} & points) != 1 or len({a, b} & bus) != 1
+            or not any(wires[pos] for pos in {a, b} & points)):
+        raise ValueError('No unique entry on the selected bus.')
+    return starts, points
+
+
+def _wired_points(tree, label, role, member=None):
+    """Only exact child anchors on the requested path."""
+    graph = _drawing_graph(tree, 'wire')
     junctions = {_position(j) for j in sx.children(tree, 'junction')}
+    if member is not None:
+        starts, points = _member_points(tree, label, role, member, graph, junctions)
+        return starts, points, graph, junctions
     labels = [row for row in sx.children(tree, 'hierarchical_label')
               if fields._atom(row[1], 'port') == label]
     if not labels or any(fields._single(row, 'shape') != role for row in labels):
@@ -185,14 +317,14 @@ def _wired_points(tree, label, role):
     return starts, _wire_chain(graph, junctions, starts), graph, junctions
 
 
-def _wire_chain(graph, junctions, starts):
+def _wire_chain(graph, junctions, starts, *, annotation=False):
     seen, todo = set(), list(starts)
     while todo:
         pos = todo.pop()
         if pos in seen:
             continue
         seen.add(pos)
-        if len(graph[pos]) + (pos in starts) > 2 and pos not in junctions:
+        if len(graph[pos]) + (not annotation and pos in starts) > 2 and pos not in junctions:
             raise ValueError('Check the child wire junctions.')
         todo.extend(graph[pos] - seen)
     return seen
@@ -383,12 +515,12 @@ def _page_symbols(tree, project, path):
     return parts, markers, held
 
 
-def _child_contacts(raw, project, path, label, role, *, contacts=None):
+def _child_contacts(raw, project, path, label, role, *, contacts=None, member=None):
     tree = sx.parse(raw.decode())
     if (tree[:1] != ['kicad_sch'] or fields._single(tree,'version') not in ('20250114','20250610','20260306')
             or sx.children(tree, 'variant')):
         raise ValueError('Unsupported child sheet.')
-    starts, points, graph, junctions = _wired_points(tree, label, role)
+    starts, points, graph, junctions = _wired_points(tree, label, role, member)
     opens = {_position(n) for n in sx.children(tree, 'no_connect')}
     parts, markers, held = _page_symbols(tree, project, path)
     hits, pairs, pins = [], [], []
@@ -398,8 +530,13 @@ def _child_contacts(raw, project, path, label, role, *, contacts=None):
         hits.extend(direct)
         if pair and len(direct) == 1:
             pairs.append((direct[0], next(p for p in local if p != direct[0])))
+    if member is not None:
+        if _touches(graph, points, {p for p, _ in markers}):
+            raise ValueError('Check the power symbol on this bus member before tracing the pins.')
+        if any(not graph[p] and not any(h.point == p for h in hits) for p in points):
+            raise ValueError('A label has no confirmed wire or component pin.')
     where = ', '.join(_location(p) for p in sorted(starts))
-    rows = [f'  Child label at {where}']
+    rows = [f'  Child label at {where}' if member is None else f'  {member} · local labels at {where}']
     others = {} if points & opens else _other_ends(pairs, pins, markers, graph, junctions, points, opens)
     for pin in sorted(hits, key=lambda p:p.text):
         rows.append('  ' + pin.text + (' · Do not populate' if pin.dnp else ''))
@@ -471,11 +608,14 @@ def _detail(project, result, paths, index):
                 raise ValueError('Selected sheets exceed the local limit.')
         rows.append(row)
         hits = []
-        rows.extend(_child_contacts(children[target], project.stem, path, name, role, contacts=hits))
+        rows.extend(_child_contacts(children[target], project.stem, path, name, role, contacts=hits,
+                                    member=group.get('member')))
         contacts.extend((number, *hit) for hit in hits)
     if any(capture(p) != data for p,data in children.items()):
         raise ValueError('A child drawing changed.')
-    detail = dict(group, rows=rows, note=group['note'] + '\n' + _path_roles(contacts))
+    note = ('Bus entries and local labels checked on both pages. Other branches unchecked.'
+            if 'member' in group else group['note'])
+    detail = dict(group, rows=rows, note=note + '\n' + _path_roles(contacts))
     result.update(groups=[detail], children={str(p.relative_to(project.parent)): check.digest(data)
                                                             for p,data in children.items()})
 

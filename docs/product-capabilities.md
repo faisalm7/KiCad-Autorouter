@@ -34,9 +34,11 @@ The answer separates output declarations, direction-dependent pins and contacts 
 
 From **Choose a design**, select a saved KiCad project and choose **Map sheet signals**. Search by signal, page or sheet name. On the [Antmicro design](../evidence/native-sheet-map-001.json), try VIN_PWR_ON. The path runs between the SoM power, Power and DCDC sheet blocks. Two output labels on another path raise a question about the drivers. Check the actual pin types before deciding whether that wiring is appropriate.
 
-The initial map uses the saved root drawing, even before a PCB exists. Reopen after saving changes. It traces exact wire endpoints with explicit junctions at branches. It does not follow label aliases, bus members, child files or interior crossings. Separate locations can still be electrically connected. Check the full netlist and ERC in KiCad. The root and project must each fit within 512 KiB.
+The initial map uses the saved root drawing, even before a PCB exists. Reopen after saving changes. It traces exact wire endpoints with explicit junctions at branches. It does not open child files automatically or follow label aliases or interior crossings. Separate locations can still be electrically connected. Check the full netlist and ERC in KiCad. The root and project must each fit within 512 KiB.
 
 In the saved PCB snapshot, compare J2.4 and J2.5 on the same [four-layer board](../evidence/native-terminal-tip-001.json). Shortest drawn sections may differ from total track length. Copperpath reports repeated straight segments and can measure to an isolated track end inside a round plated drill. It adds no distance through the hole or across a gap between two strokes.
+
+Search for a specific member such as **SPI.MISO** and choose **Trace child pins**. For two matching named group ports, Copperpath follows the drawn bus, each page’s bus entry and its exact local labels. On the [Feather](../evidence/native-bus-path-001.json) the line reaches the processor, flash and a header marked do not populate. Treat this as a partial path. The first check missed a reset branch on a third page. Buses with ranges, aliases or changing names need manual inspection. Worker checked, launcher compiled.
 
 A wire can end at a root component as well as another sheet. Try **J2.2** on the [Protoworks regulator](../evidence/native-regulator-hierarchy-001.json) to see the header and U2.2 on the regulator page.
 

@@ -1,0 +1,200 @@
+{
+  "launcher": {
+    "build": "8f81aad616a6b0662889d2df0457e2fef1a6a555bd1b58af068a831736305d82",
+    "source": "6cba862b2f274129b4f316cdb65a42d48c3b308eeffc959ee0b9f92e8cbbfdee"
+  },
+  "mode": "Source worker via installed Python, temporary state and startup verification substitute. Compiled launcher. Times are local worker calls without process launch or human actions. No inference or desktop claim.",
+  "observations": {
+    "NPM1300.INT": {
+      "missing": [],
+      "reported": [
+        "U2.7",
+        "U1.K2"
+      ],
+      "seconds": 0.1034,
+      "skips": [
+        "Outside this check on this page \u00b7 2 symbols (#SYM3, #SYM4)",
+        "Outside this check on this page \u00b7 2 symbols (#SYM7, #SYM8)"
+      ],
+      "stock": "/nPM1300/NPM1300.INT"
+    },
+    "NPM1300.SCL": {
+      "missing": [],
+      "reported": [
+        "U2.14",
+        "R5.2",
+        "U1.J2"
+      ],
+      "seconds": 0.0735,
+      "skips": [
+        "Outside this check on this page \u00b7 2 symbols (#SYM3, #SYM4)",
+        "Outside this check on this page \u00b7 2 symbols (#SYM7, #SYM8)"
+      ],
+      "stock": "/nPM1300/NPM1300.SCL"
+    },
+    "NPM1300.SDA": {
+      "missing": [],
+      "reported": [
+        "U2.13",
+        "R7.2",
+        "U1.H2"
+      ],
+      "seconds": 0.0682,
+      "skips": [
+        "Outside this check on this page \u00b7 2 symbols (#SYM3, #SYM4)",
+        "Outside this check on this page \u00b7 2 symbols (#SYM7, #SYM8)"
+      ],
+      "stock": "/nPM1300/NPM1300.SDA"
+    },
+    "SPI.MISO": {
+      "missing": [],
+      "reported": [
+        "U1.K9",
+        "U4.2",
+        "J1.13"
+      ],
+      "seconds": 0.0556,
+      "skips": [
+        "Outside this check on this page \u00b7 2 symbols (#SYM7, #SYM8)"
+      ],
+      "stock": "/Connectors/SPI.MISO"
+    },
+    "SPI.MOSI": {
+      "missing": [],
+      "reported": [
+        "U1.J8",
+        "U4.5",
+        "J1.12"
+      ],
+      "seconds": 0.059,
+      "skips": [
+        "Outside this check on this page \u00b7 2 symbols (#SYM7, #SYM8)"
+      ],
+      "stock": "/Connectors/SPI.MOSI"
+    },
+    "SPI.SCK": {
+      "missing": [],
+      "reported": [
+        "U1.J9",
+        "U4.6",
+        "J1.11"
+      ],
+      "seconds": 0.0552,
+      "skips": [
+        "Outside this check on this page \u00b7 2 symbols (#SYM7, #SYM8)"
+      ],
+      "stock": "/Connectors/SPI.SCK"
+    },
+    "SWD_TRG.SWDCLK": {
+      "missing": [],
+      "reported": [
+        "U6.10",
+        "TP3.1",
+        "U1.K3"
+      ],
+      "seconds": 0.0762,
+      "skips": [
+        "Outside this check on this page \u00b7 2 symbols (#SYM5, #SYM6)",
+        "Outside this check on this page \u00b7 2 symbols (#SYM7, #SYM8)"
+      ],
+      "stock": "/Debugger/SWD_TRG.SWDCLK"
+    },
+    "SWD_TRG.SWDIO": {
+      "missing": [],
+      "reported": [
+        "U6.11",
+        "TP1.1",
+        "U1.J3"
+      ],
+      "seconds": 0.0747,
+      "skips": [
+        "Outside this check on this page \u00b7 2 symbols (#SYM5, #SYM6)",
+        "Outside this check on this page \u00b7 2 symbols (#SYM7, #SYM8)"
+      ],
+      "stock": "/Debugger/SWD_TRG.SWDIO"
+    },
+    "SWD_TRG.~{RESET}": {
+      "missing": [
+        "J1.1"
+      ],
+      "reported": [
+        "U6.12",
+        "SW1.2",
+        "TP2.1",
+        "U1.G2"
+      ],
+      "seconds": 0.0817,
+      "skips": [
+        "Outside this check on this page \u00b7 2 symbols (#SYM5, #SYM6)",
+        "Outside this check on this page \u00b7 2 symbols (#SYM7, #SYM8)"
+      ],
+      "stock": "/Debugger/SWD_TRG.~{RESET}"
+    },
+    "USB.CC1": {
+      "missing": [],
+      "reported": [
+        "J3.A5",
+        "U2.23"
+      ],
+      "seconds": 0.0709,
+      "skips": [
+        "Outside this check on this page \u00b7 2 symbols (#SYM5, #SYM6)",
+        "Outside this check on this page \u00b7 2 symbols (#SYM3, #SYM4)"
+      ],
+      "stock": "/Debugger/USB.CC1"
+    },
+    "USB.CC2": {
+      "missing": [],
+      "reported": [
+        "J3.B5",
+        "TP6.1",
+        "U2.24"
+      ],
+      "seconds": 0.0721,
+      "skips": [
+        "Outside this check on this page \u00b7 2 symbols (#SYM5, #SYM6)",
+        "Outside this check on this page \u00b7 2 symbols (#SYM3, #SYM4)"
+      ],
+      "stock": "/Debugger/USB.CC2"
+    },
+    "USB.VBUS": {
+      "missing": [],
+      "reported": [
+        "J3.A4",
+        "J3.A9",
+        "J3.B4",
+        "J3.B9",
+        "TP5.1",
+        "U3.5",
+        "C5.1",
+        "U2.21"
+      ],
+      "seconds": 0.0746,
+      "skips": [
+        "Outside this check on this page \u00b7 2 symbols (#SYM5, #SYM6)",
+        "Outside this check on this page \u00b7 2 symbols (#SYM3, #SYM4)"
+      ],
+      "stock": "/Debugger/USB.VBUS"
+    }
+  },
+  "outcome": "40 identified terminals, all matched the stock XML by net and ref.pin. 41 total on these lines. Reset header J1.1 is on a separate root breakout. No edits, assembly inference, drive or whole-circuit claims.",
+  "reference": {
+    "pins": {
+      "RoyalBlue54L-Feather.kicad_pro": "a25ffa7ff829d5eaff27b29724b57821ce2ee7fd39ae367b9ea078d290e37690",
+      "RoyalBlue54L-Feather.kicad_sch": "3636dcd5252ae18b2651dce4480a61765bd37b2e601679c3c1465dc8ca21fad8",
+      "sch/Connectors.kicad_sch": "7b78116155a966443ad8a8192fe5ca09668f4bf4e59bc58370762195cf8456c6",
+      "sch/Debugger.kicad_sch": "e6f3273cb98b22ee2a90ee65857cb4035ea11fcf3d19fdddfd0c5d1926ddd2bd",
+      "sch/nPM1300.kicad_sch": "b53b9a766126616e839c10bfeae26aeee85132f48cf1ba84722354d366a63a6b",
+      "sch/nRF54L15.kicad_sch": "d1c824ffcfe88dfa1bded5a341afa8775f4e59c56b95174dd7e8ab081d95caff"
+    },
+    "results": {
+      "netlist": "cdeaa71b0644acbcee5efa226cb68e16ff9a80324423c937ac064bb2cb378733"
+    }
+  },
+  "retained": "First partial geometry probe identified wire interiors and direct labels missed. Conflict controls include a second bus label and a power symbol. First measurement reader counted an INT heading as a pin. Corrected reader checks unique physical pins. Developer library isolation fixture failed using the embedded prefix. Same test passed under developer Python as intended.",
+  "root_seconds": 0.0747,
+  "scope": "efb865f86edb0000230ce5fe1b01f9ab4961ba3c9ac7fee9ed5030afae82b7fa",
+  "scope_limits": "Only two equal literal group ports with a simple root bus. Require explicit child bus entries, label locations and pin geometry. No aliases, ranges or automatic expansion across parent labels. Excluded symbols remain visible.",
+  "snapshot": "0e58e385e6eed146a37c6c2687a39d82de2bf61b3d57ca0158607ab743ab5bd6",
+  "task": "Follow individual members of explicit named buses between two child pages. Previously studied RoyalBlue54L Feather, KiCad 10.0.8. Four eligible buses, 12 members. No new family."
+}
