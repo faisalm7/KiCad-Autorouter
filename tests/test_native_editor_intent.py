@@ -1556,6 +1556,15 @@ class ControlledAssistantJob(unittest.TestCase):
             _, pin = self.step('inspect', 'Check sheet IC72.04', stock_cli=Path('/test/cli'), snapshot=live)
             self.assertEqual(0, pin['metrics']['request_count'])
             self.assertNotIn('decision', pin)
+            def drive(*args, focus, drivers):
+                self.assertEqual(('J1','A5'), focus)
+                self.assertIs(drivers, True)
+                return inspect(*args)
+            local.side_effect = drive
+            _, driver = self.step('inspect', 'Check sheet J1.A5 drivers', stock_cli=Path('/test/cli'), snapshot=live)
+            self.assertEqual(driver['provider'], 'local')
+            self.assertEqual(driver['metrics']['request_count'], 0)
+            self.assertNotIn('decision', driver)
             def pinout(*args, focus):
                 self.assertEqual(('IC72', 'pins'), focus)
                 return inspect(*args)
@@ -1584,12 +1593,15 @@ class ControlledAssistantJob(unittest.TestCase):
             for invalid in ('Check sheet IC72.04 vs R3.4 load 0Ω', 'Check sheet IC72.04 vs R3.4 load 4.7mΩ',
                             'Check sheet IC72.04 vs R3.4 load 10kΩ and apply', 'Check sheet IC72.pins vs R3.4', 'Check sheet IC72.04 vs R3.4 and fix',
                             'Check sheet IC72.04 then edit', 'Check sheet IC72', 'Check sheet R3.4 U6.7',
-                            'Check sheet IC72.pins then route', 'Check sheet IC72.pins.4'):
+                            'Check sheet IC72.pins then route', 'Check sheet IC72.pins.4',
+                            'Check sheet J1.pins drivers', 'Check sheet previous drivers',
+                            'Check sheet J1.A5 drivers and approve', 'Check sheet J1.A5 vs R1.2 drivers'):
                 with self.assertRaises(ValueError):
                     self.step('inspect', invalid, stock_cli=Path('/test/cli'), snapshot=live)
-            self.assertEqual(5, local.call_count)
-            def interrupt(job, files, document, captured, cli, current, pins, *, pair=None):
+            self.assertEqual(6, local.call_count)
+            def interrupt(job, files, document, captured, cli, current, pins, *, pair=None, focus=None, drivers=False):
                 self.assertEqual(pair, expected_pair)
+                self.assertEqual(focus, ('J1','A5') if drivers else None)
                 if stopped:
                     (job/'cancel').touch()
                 else:
@@ -1597,13 +1609,11 @@ class ControlledAssistantJob(unittest.TestCase):
                 current()
                 self.fail('An interrupted check reached publication.')
             local.side_effect = interrupt
-            for expected_pair in (None, (('IC72', '04'), ('R3', '4'))):
+            for expected_pair, question in ((None, 'Check sheet'), (None, 'Check sheet J1.A5 drivers'),
+                                            ((('IC72', '04'), ('R3', '4')), 'Check sheet IC72.04 vs R3.4')):
                 for stopped in (False, True):
-                    with self.subTest(pair=expected_pair, cancelled=stopped), self.assertRaises(ValueError):
-                        if expected_pair:
-                            self.step('inspect', 'Check sheet IC72.04 vs R3.4', stock_cli=Path('/test/cli'), snapshot=live)
-                        else:
-                            run()
+                    with self.subTest(question=question, cancelled=stopped), self.assertRaises(ValueError):
+                        self.step('inspect', question, stock_cli=Path('/test/cli'), snapshot=live)
                     self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
 
     def test_next_board_step_is_bound_to_the_answer_selection_and_live_revision(self):

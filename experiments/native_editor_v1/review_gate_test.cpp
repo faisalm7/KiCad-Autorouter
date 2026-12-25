@@ -71,6 +71,21 @@ int main()
     assert( SheetQuestionReference( "Check sheet" ).empty() );
     assert( SheetQuestionReference( "Check sheet X1.04 and edit" ).empty() );
     assert( IsSheetCheck( "And pin 11?" ) );
+    assert( SheetDriverQuery( "Could you tell me who wired this?" ).empty() );
+    assert( SheetDriverQuery( "Could you please tell me what drives U8?" ).empty() );
+    assert( SheetDriverQuery( "What drives U1 pin 03?" ) == "U1.03" );
+    assert( SheetDriverQuery( "Please, who drives it?" ).empty() );
+    assert( SheetDriverQuery( "Which pins can drive j1.a5?" ) == "J1.A5" );
+    assert( SheetDriverQuery( "Who drives that net?" ) == "previous" );
+    assert( IsSheetCheck( "What drives it?" ) );
+    assert( LastSheetPin( "Check sheet R1.04" ) == "R1.04" );
+    assert( LastSheetPin( "Check sheet J1.A5 drivers" ) == "J1.A5" );
+    assert( SheetQuestionReference( "Check sheet J1.A5 drivers" ) == "J1" );
+    for( auto target : { "U1.pins", "J1.4 vs R3.2", "U1.3 drivers drivers", "U3.4 and approve" } )
+        assert( LastSheetPin( std::string( "Check sheet " ) + target ).empty() );
+    for( auto bad : { "Who drives U3?", "Which pins drive A1.5 or Q3.4?", "Do not check what drives J2.1",
+                      "What drives U1.2 if enabled?", "What drives it and replace R2" } )
+        assert( !IsSheetCheck( bad ) );
     assert( SheetPinFollowup( "What about pin 04?" ) == "04" );
     assert( SheetPinQuery( "What connects to J1.A5?" ) == "J1.A5" );
     assert( SheetPinFollowup( "And pin b05?" ) == "B05" );

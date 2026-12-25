@@ -72,6 +72,31 @@ def export_erc():
 
 
 class WorkerTests(unittest.TestCase):
+    def test_driver_question_preserves_type_limits_and_ambiguity(self):
+        parts = {'J1':dict(pads={'A1':dict(net='VOUT', type='passive')}),
+                 'U1':dict(pads={'1':dict(net='VOUT', type='input'),
+                                 '2':dict(net='OTHER', type='power_out')})}
+        def ask(ambiguous=False):
+            return worker._pin_answer(('J1','A1'), parts, ambiguous, drivers=True)
+        self.assertIn('No explicit output', ask()[0])
+        self.assertNotIn('U1.2', str(ask()))
+        active = parts['U1']['pads']['1']
+        active.update(type='power_out', function='VOUT')
+        self.assertIn('U1.1 (power out)', ask()[0])
+        self.assertIn('U1.1 · power out · VOUT', ask()[1])
+        self.assertNotIn('U1.1', str(ask(True)))
+        for role in ('open_collector','open_emitter','tri_state','bidirectional'):
+            active.update(type=role)
+            self.assertIn('depends on the circuit', ask()[0])
+            self.assertNotIn('Declared outputs', ask()[0])
+        parts['U1']['pads']['2']['net'] = 'VOUT'
+        self.assertIn('Check output stages', ask()[0])
+        active.update(type='unknown')
+        self.assertIn('full pin list', ask()[0])
+        self.assertNotIn('U1.2', str(ask()))
+        parts['J1']['pads']['A1'].update(marked_open=True)
+        self.assertIn('no-connect', ask()[0])
+
     def test_no_connect_requires_a_single_identified_exported_pin(self):
         marker = sexpr.parse('(no_connect (at 2 3) (uuid "67a84167-c9e9-4cea-9fd8-3215b99cf310"))')
         items = {'1':marker}

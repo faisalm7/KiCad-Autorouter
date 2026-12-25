@@ -602,7 +602,53 @@ def _package_answer(ref, parts):
     return title + '. See details for connections.', detail
 
 
-def _pin_answer(focus, parts, ambiguous):
+def _driver_answer(title, net, parts):
+    """Report physical pin declarations. Never infer a driven state, voltage or permission to tie outputs."""
+    direct = ('power_out', 'output')
+    shared = ('open_collector', 'open_emitter', 'tri_state', 'bidirectional')
+    kinds = direct + shared + ('power_in', 'input', 'passive', 'unspecified', 'free')
+    groups = {k: [] for k in kinds}
+    rows = []
+    for ref, part in sorted(parts.items()):
+        for pin, node in sorted(part['pads'].items()):
+            if node['net'] != net:
+                continue
+            label = f'{ref}.{pin}'
+            kind = node.get('type')
+            if (kind not in groups or node.get('marked_open') or not label.isprintable()
+                    or len(label) > 64 or len(rows) >= 64):
+                return title + '. Check the full pin list and electrical types in KiCad before identifying a driver.', ''
+            groups[kind].append(label)
+            function = node.get('function', '')
+            suffix = ' · ' + function if function and len(function) <= 48 and function.isprintable() else ''
+            rows.append(f'{label} · {kind.replace("_", " ")}{suffix}')
+
+    def describe(keys):
+        return ', '.join(f'{pin} ({k.replace("_", " ")})' for k in keys for pin in groups[k])
+
+    outputs = describe(direct)
+    conditional = describe(shared)
+    summary = []
+    if outputs:
+        summary.append('Declared outputs · ' + outputs)
+    if conditional:
+        summary.append('Direction or state depends on the circuit · ' + conditional)
+    if not summary:
+        summary.append('No explicit output pin in this physical pin list. Check the wiring and external sources.')
+    if groups['open_collector'] or groups['open_emitter']:
+        summary.append('Check the external bias and allowed voltage range.')
+    if sum(len(groups[k]) for k in direct + shared) > 1:
+        summary.append('Check output stages and enables before assuming these pins can share a line.')
+    if groups['unspecified'] or groups['free']:
+        summary.append('Some pins lack a definite electrical role.')
+    brief = '\n'.join(summary)
+    if len(brief.encode()) > 320:
+        brief = 'Inspect the full list of output and configurable pins in KiCad.'
+    return (title + '\n' + brief + '\nSymbol declarations only. Actual drive and power are unverified.',
+            'Physical pins on the open sheet\n' + '\n'.join(rows))
+
+
+def _pin_answer(focus, parts, ambiguous, *, drivers=False):
     """Read membership from the verified export. Neither a pin nor a net name implies a driver."""
     if not focus:
         return '', ''
@@ -641,6 +687,8 @@ def _pin_answer(focus, parts, ambiguous):
     if parts[ref]['pads'][pin].get('marked_open'):
         return f'{ref}.{pin}{section} · marked no-connect on the open sheet. No other physical pin shares this net.', ''
     title = f'{ref}.{pin}{section} · {net} on the open sheet'
+    if drivers:
+        return _driver_answer(title, net, parts)
     if not peers:
         return title + ' · no other physical pin on this net.', ''
     detail = ', '.join(peers)
@@ -793,7 +841,7 @@ def _compare_pins(pair, parts, ambiguous, physical, saved, has_board):
 
 
 def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus, assignment_notes=None,
-                       section_notes=None, pair=None, load=None):
+                       section_notes=None, pair=None, load=None, drivers=False):
     """Require a complete, unambiguous census before offering any pin interpretation."""
     from . import component_review, fabrication, footprint_transfer, schematic_indicator as indicator
     unsupported = 'Physical supply pins could not be matched independently.'
@@ -821,7 +869,10 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
             answer = ('Load estimate unavailable. ' + answer[0], '')
         return '', unsupported, _saved_pad_review(board_bytes, {})[:2], answer
     ambiguous = fabrication.ambiguous_power_names(erc)
-    answer = _pin_answer(focus, parts, ambiguous)
+    answer = _pin_answer(focus, parts, ambiguous, drivers=drivers)
+    if drivers and answer[1] and section_notes is not None:
+        section_notes.append(answer[1])
+        answer = answer[0], ''
     if focus and not ambiguous:
         for ref, part in parts.items():
             if ref.upper() == focus[0] and (focus[1] == 'pins' or focus[1] in part['pads']) and part.get('read_units'):
@@ -844,7 +895,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
         if item[0] == 'symbol':
             props = indicator.fields._properties(item)
             values[props['Reference']] = props.get('Value')
-    if focus and not ambiguous and not pair and section_notes is not None:
+    if focus and not ambiguous and not pair and section_notes is not None and not drivers:
         other = _other_side(focus, parts, physical, values)
         if other:
             section_notes.append('\n'.join(other[1:]))
@@ -960,7 +1011,7 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
         return []  # Optional cross-checks never displace ERC findings.
 
 
-def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None, pair=None, load=None):
+def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None, pair=None, load=None, drivers=False):
     """Keep the complete ERC visible even when topology cannot support a diagnosis."""
     root = field.schematic_classes._tree(captured, 'live schematic', 'kicad_sch')
     sheet_id = field.schematic_classes._uuid(field.schematic_classes._single(root, 'uuid'))
@@ -971,7 +1022,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     counts, finding = describe_erc(erc)
     assignment_notes, sections = [], []
     advice, inventory, (board, comparison), (pin, peers) = _sheet_connections(
-        sheet, captured, netlist, erc, counts, board_bytes, focus, assignment_notes, sections, pair, load)
+        sheet, captured, netlist, erc, counts, board_bytes, focus, assignment_notes, sections, pair, load, drivers)
     if not advice:
         active = [row for row in erc['sheets'][0]['violations']
                   if not row.get('excluded') and row['severity'] != 'exclusion']
@@ -1014,7 +1065,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     return dict(summary='\n'.join(filter(None, (pin, finding['summary'], advice, board))), details=details)
 
 
-def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=None, pair=None, load=None):
+def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=None, pair=None, load=None, drivers=False):
     from . import schematic_indicator as indicator
     tools = signed_tools(cli)
     tree = field.schematic_classes._tree(captured, 'live schematic', 'kicad_sch')
@@ -1024,7 +1075,7 @@ def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=N
 
     def read(sheet, netlist, read_erc):
         return sheet_diagnosis(sheet, captured, netlist, read_erc(), files.get(document.with_suffix('.kicad_pcb').name),
-                               focus=focus, pair=pair, load=load)
+                               focus=focus, pair=pair, load=load, drivers=drivers)
 
     checked = _native(job/'native', files, captured, None, current, cli=cli, installed_profile=True,
                       sheet_name=document.name, read_source_netlist=read, allow_source_erc=True)['source']

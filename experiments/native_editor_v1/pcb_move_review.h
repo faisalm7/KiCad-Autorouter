@@ -4474,6 +4474,19 @@ private:
         {
             const auto question = submitted.ToStdString( wxConvUTF8 );
             sheetTarget = SheetPinQuery( question );
+            auto driver = SheetDriverQuery( question );
+            if( driver == "previous" )
+            {
+                driver = LastSheetPin( m_sheetQuestion );
+                if( driver.empty() || !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn
+                    || m_lastPart.empty() || m_lastSheet.is_null() )
+                {
+                    ShowEntryNotice( wxS( "Which net? Name a pin, for example “What drives U1 pin 3?”" ) );
+                    return;
+                }
+                expectedSelection = m_lastSheet;
+            }
+            if( !driver.empty() ) sheetTarget = driver + " drivers";
             auto load = SheetLoad( question );
             if( !load.resistance.empty() )
             {

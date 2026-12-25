@@ -504,12 +504,13 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     pin = r'(?:[0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
     ref = r'([A-Z]{1,6}[0-9]{1,6})'
     sheet_read = re.fullmatch(rf'Check sheet(?: {ref}[.]({pin}|pins))?', request['message'])
+    driver = re.fullmatch(rf'Check sheet {ref}[.]({pin}) drivers', request['message'])
     sheet_pair = re.fullmatch(
         rf'Check sheet {ref}[.]({pin}) vs {ref}[.]({pin})'
         r'(?: load ((?=[0-9.]*[1-9])[0-9]{1,9}(?:[.][0-9]{1,9})?k?Ω))?', request['message'])
     if sheet_pair and sheet_pair[5] and not (sheet_pair[2].isdigit() and sheet_pair[4].isdigit()):
         sheet_pair = None
-    if sheet_check and (phase != 'inspect' or not (sheet_read or sheet_pair)
+    if sheet_check and (phase != 'inspect' or not (sheet_read or sheet_pair or driver)
                         or request['previous'] is not None or len(request) != 6
                         or config['editor'] != 'eeschema' or stock_cli is None):
         raise native_action.SelectionRefusal('Use Check sheet to run a fresh local electrical inspection.')
@@ -746,6 +747,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
             from . import schematic_check_worker as schematic
             with resources.review_lane(job, lane, lambda: resources.measure(job)):
                 focus = {'focus': sheet_read.groups()} if sheet_read and sheet_read[1] else {}
+                if driver:
+                    focus = {'focus': driver.groups(), 'drivers': True}
                 if sheet_pair:
                     focus = {'pair': (sheet_pair.group(1, 2), sheet_pair.group(3, 4))}
                     if sheet_pair[5]:

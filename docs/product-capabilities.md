@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Ask which pins can drive a line · native code compiled, worker checked
+
+On a supported single schematic sheet ask **What drives J2 pin 2?** Or ask **What connects to J1.A5?** followed immediately by **What drives that net?** Use a full pin again after changing the sheet, switching subjects or asking about a whole part.
+
+The answer separates output declarations, direction-dependent pins and contacts without an explicit output in KiCad’s physical pin list. See Details for individual types. [Four checks](../evidence/native-driver-questions-001.json) used the open-sheet capture and project rules. Actual power, enable state, external wiring and shared-driver compatibility still need engineering review. No model call or change to the drawing.
+
 ## Route near an angled trace · worker checked
 
 **Auto-route** can reach pads beside a diagonal even when they lie inside its bounding rectangle. The search checks distance to the track and both ends, including proposed corners and copper added earlier in the search. Existing tracks stay in place. On [LanePair](../evidence/native-diagonal-clearance-001.json), both outer layers reached the original plated contacts. No new holes. A search refusal still leaves the board unchanged and does not prove physical infeasibility.

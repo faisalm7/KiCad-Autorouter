@@ -1,5 +1,7 @@
 # Current state
 
+**What drives this net?** [Driver questions](evidence/native-driver-questions-001.json) distinguished a declared power output, bidirectional connector and no-connect. A changed EN wire still surfaced the shutdown warning with zero active ERC violations. Four fresh checks took 1.83–2.34 s each, excluding GUI. Both editors compiled. Installed conversation and stale recovery pending.
+
 **Follow a sheet signal to the actual pins.** [Child pin trace](evidence/native-port-contacts-001.json) matched 14 of 14 contacts across two signals against an independent KiCad 10.0.8 netlist. Both regulator outputs were on the same sheet. The drawing labels alone cannot establish a drive conflict. Worker verified, native launcher compiled, interaction pending.
 
 **Routing beside diagonal tracks.** [LanePair](evidence/native-diagonal-clearance-001.json) went from a search refusal to four connections completed with three original tracks preserved. Both outer faces, four drill hits and the BOM matched the saved board. Two PCB and four schematic checks disabled. Worker delivery on a controlled variant. Installation and Undo pending.

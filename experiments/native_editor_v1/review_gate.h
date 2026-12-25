@@ -247,8 +247,40 @@ inline std::string SheetPinQuery( const std::string& request )
                           packageOnly );
 }
 
+// Only a single explicit pin can be the subject of a question about drivers.
+// The previous answer itself never supplies the net name or terminal list.
+inline std::string SheetDriverQuery( const std::string& request )
+{
+    if( request.size() > 128 ) return {};
+    const auto words = LocalRequestPhrase( request );
+    for( std::string_view prefix : { "what drives ", "who drives ", "which pins drive ",
+                                     "what can drive ", "which pins can drive " } )
+    {
+        if( !words.starts_with( prefix ) ) continue;
+        const auto target = std::string_view( words ).substr( prefix.size() );
+        if( target == "that net" || target == "this net" || target == "it" || target == "that line" )
+            return "previous";
+        return SheetTerminal( target, false, false );
+    }
+    return {};
+}
+
+inline std::string LastSheetPin( const std::string& checked )
+{
+    const std::string prefix = std::string( SHEET_CHECK ) + " ";
+    if( !checked.starts_with( prefix ) ) return {};
+    auto target = checked.substr( prefix.size() );
+    if( target.ends_with( " drivers" ) ) target.resize( target.size() - 8 );
+    return SheetPinQuery( "trace " + target ) == target ? target : std::string();
+}
+
 inline std::string SheetQuestionReference( const std::string& checked )
 {
+    if( checked.ends_with( " drivers" ) )
+    {
+        const auto pin = LastSheetPin( checked );
+        return pin.substr( 0, pin.find( '.' ) );
+    }
     const std::string prefix = std::string( SHEET_CHECK ) + " ";
     if( !checked.starts_with( prefix ) ) return {};
     const auto target = checked.substr( prefix.size() );
@@ -332,6 +364,7 @@ inline SHEET_LOAD SheetLoad( const std::string& request )
 inline bool IsSheetCheck( const std::string& request )
 {
     if( request.size() > 128 ) return false;
+    if( !SheetDriverQuery( request ).empty() ) return true;
     if( !SheetLoad( request ).resistance.empty() ) return true;
     if( !SheetPinQuery( request ).empty() || !SheetPinFollowup( request ).empty() ) return true;
     const auto phrase = LocalRequestPhrase( request );

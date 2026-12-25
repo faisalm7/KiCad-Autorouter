@@ -1,0 +1,37 @@
+{
+  "calls": 0,
+  "case": "Previously studied MIT usbc-breakout and the controlled altered EN wire. Four fresh local source worker requests using the normal app Python and KiCad 10.0.8 checks. Per-request worker wall time excludes user and GUI. No user correction measurement.",
+  "controls": "Both native modules built. Compiled gate and pane assertions. Controlled cancellation and stale capture withheld publication. Role display withheld if labels conflict, type unknown or pin ambiguous. No inference, editing permission or electrical guarantee.",
+  "cost_usd": 0,
+  "pending": "Test question entry, current-pin follow-up, cancellation and changed-sheet recovery in the installed editor.",
+  "readings": [
+    {
+      "captured": "e657a22dee92706034fafb236ce1f7a6a41b6d22c46abaa3c94763505253d361",
+      "result": "b3c5037f637cf1c7c0a746ab08390d7db7d048fd61862be4c739b486b4e67567",
+      "seconds": 2.3372057500018855,
+      "summary": "J2.2 \u00b7 +3V3 on the open sheet\nDeclared outputs \u00b7 U1.5 (power out)\nSymbol declarations only. Actual drive and power are unverified.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nSaved PCB comparison unavailable.",
+      "target": "Check sheet J2.2 drivers"
+    },
+    {
+      "captured": "e657a22dee92706034fafb236ce1f7a6a41b6d22c46abaa3c94763505253d361",
+      "result": "a82cd3c148263e23309502304147277e93b908e0a099d11dd00aebd311897b11",
+      "seconds": 1.8804232910042629,
+      "summary": "J1.A5 \u00b7 Net-(J1-CC1) on the open sheet\nDirection or state depends on the circuit \u00b7 J1.A5 (bidirectional)\nSymbol declarations only. Actual drive and power are unverified.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nJ1 \u00b7 Two separate 5.1 k\u03a9 markings to the connector return, consistent with a passive USB-C sink. See Details for the open sheet.\nFull PCB comparison unavailable. See Details for the separate pin checks.",
+      "target": "Check sheet J1.A5 drivers"
+    },
+    {
+      "captured": "f6f5fdf68cd5d9660da07b35aabf77235ef07e99ef50a0189464beb0e80611fe",
+      "result": "e17b96c518ac1af3a20533750c8f3e7be457e89b7c3c8c49c83db9018e35a0f3",
+      "seconds": 1.8472805410056026,
+      "summary": "U1.3 \u00b7 GND on the open sheet\nNo explicit output pin in this physical pin list. Check the wiring and external sources.\nSymbol declarations only. Actual drive and power are unverified.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nU1.3 EN is tied to GND. This commands shutdown. Check whether the output should be on. See Details for the open sheet.\nFull PCB comparison unavailable. See Details for the separate pin checks.",
+      "target": "Check sheet U1.3 drivers"
+    },
+    {
+      "captured": "e657a22dee92706034fafb236ce1f7a6a41b6d22c46abaa3c94763505253d361",
+      "result": "12d72a06fc4c541c16c8f0a1d4bebcedf0e130a30b0599c23184ca900e1b985f",
+      "seconds": 1.82919050000055,
+      "summary": "J1.B7 \u00b7 marked no-connect on the open sheet. No other physical pin shares this net.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nSaved PCB comparison unavailable.",
+      "target": "Check sheet J1.B7 drivers"
+    }
+  ]
+}
