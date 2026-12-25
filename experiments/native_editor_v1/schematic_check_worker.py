@@ -766,33 +766,51 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                      'connection. Run Check sheet again after edits.' + ('\n\n' + paths if paths else '')), board, answer
 
 
-def _type_c_notes(sheet, root, netlist, erc, focus, board_bytes):
-    """Inspect only the captured sheet and its own just-exported netlist. Never infer saved PCB state."""
+def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
+    """Read one export for all supported parts. Never treat a snapshot as live PCB state."""
     from . import component_review, fabrication, signal_links
     try:
+        def supported(symbol):
+            key = signal_links.single(symbol, 'lib_id')
+            return key in component_review.TYPE_C_RECEPTACLES or key.startswith('Regulator_Linear:')
+
         if (fabrication.ambiguous_power_names(erc) or sexpr.children(root, 'variant')
-                or not any(signal_links.single(row, 'lib_id') in component_review.TYPE_C_RECEPTACLES
-                           for row in sexpr.children(root, 'symbol'))):
+                or not any(supported(row) for row in sexpr.children(root, 'symbol'))):
             return []
         closure = signal_links.hierarchy._instance_index({sheet.name:root}, sheet.name)
         index = signal_links._index(sheet, netlist, closure)
         answers = []
-        for ref, case in index['type_c'].items():
-            if focus and (ref.upper() != focus[0] or focus[1] not in ('pins','A5','B5')):
-                continue
-            rows = list(case['rows'])
-            if board_bytes:
-                try:
-                    board = sexpr.parse(board_bytes.decode())
-                    signal_links._type_c_members(index, board, board, case)
-                    rows.append('Saved PCB · CC, return and VBUS assignments and listed part values agree. '
-                                'Other pins and routed continuity require separate checks.')
-                except (ValueError, TypeError, KeyError, AttributeError, IndexError, RecursionError):
-                    rows.append('Saved PCB · check the connector and resistor links, values and population. '
-                                'The open sheet does not establish the board configuration.')
-            answers.append(rows)
-            if len(answers) == 3:
-                break
+        board = None
+        if board_bytes:
+            try:
+                board = sexpr.parse(board_bytes.decode())
+            except (ValueError, RecursionError):
+                pass
+        for key, title, scope, check in (
+            ('regulators', 'Regulator', 'regulator pin nets and listed part values',
+             'regulator links, enable wiring, values and population'),
+            ('type_c', 'USB-C', 'CC, return and VBUS assignments and listed part values',
+             'connector and resistor links, values and population'),
+        ):
+            count = 0
+            for ref, case in index[key].items():
+                pins = ('A5','B5') if key == 'type_c' else case['functions']
+                if focus and (ref.upper() != focus[0] or focus[1] != 'pins' and focus[1] not in pins):
+                    continue
+                rows = list(case['rows'])
+                if board_bytes:
+                    try:
+                        signal_links._circuit_members(index, board, board, case)
+                        rows.append(f'Saved PCB · {scope} agree. Other pins and routed continuity require separate checks.')
+                    except signal_links.PinNetDifference as changed:
+                        rows.append(str(changed))
+                    except (ValueError, TypeError, KeyError, AttributeError, IndexError, RecursionError):
+                        rows.append(f'Saved PCB · check the {check}. '
+                                    'The open sheet does not establish the board configuration.')
+                answers.append((title, rows))
+                count += 1
+                if count == 3:
+                    break
         return answers
     except (ValueError, TypeError, KeyError, AttributeError, IndexError, RecursionError):
         return []  # Optional cross-checks never displace ERC findings.
@@ -831,14 +849,16 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     def explain(notes, extra=()):
         return '\n\n'.join(filter(None, (peers, *extra, wire, inventory, comparison, *notes, finding['details'],
             'This check uses the open schematic and project rules. Circuit operation and external wiring require separate verification.')))
-    ports = [] if pair or conflict else _type_c_notes(sheet, root, netlist, erc, focus, board_bytes)
-    for rows in ports:
-        sections.append('Open schematic · USB-C\n' + '\n'.join(rows))
+    reviews = [] if pair or conflict else _application_reviews(sheet, root, netlist, erc, focus, board_bytes)
+    summaries = {}
+    for title, rows in reviews:
+        sections.append(f'Open schematic · {title}\n' + '\n'.join(rows))
+        summaries.setdefault(title, rows[0])
     details = explain(assignment_notes, sections)
-    if ports and len(details.encode()) <= 24000:
-        advice += '\n' + ports[0][0] + ' See Details for the open sheet.'
+    if reviews and len(details.encode()) <= 24000:
+        advice += '\n' + '\n'.join(summaries.values()) + ' See Details for the open sheet.'
         if board_bytes and board == 'Saved PCB comparison unavailable.':
-            board = 'Full PCB comparison unavailable. See Details for the separate USB-C check.'
+            board = 'Full PCB comparison unavailable. See Details for the separate pin checks.'
     if len(details.encode()) <= 24000 and any(row.startswith('Unloaded DC estimate') for row in sections if row):
         pin += '\nSee Details for an unloaded DC estimate and its assumptions.'
     if len(details.encode()) > 24000 and sections:

@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Follow a regulator · worker checked
+
+Choose **Check sheet** or **Check selected net assignments** on a regulator pad in a saved snapshot. Inspect supply, return and output pins, connector exposure and marked bypass parts for simple linear regulators with explicit pin roles. On the [AP2112K-3.3 exercise](../evidence/native-regulator-stage-001.json), the assistant identifies a grounded enable as a shutdown command. Check whether that was intended. The [manufacturer application circuit](https://www.diodes.com/assets/Datasheets/AP2112.pdf#page=2) guides the capacitor comparison. Actual voltage, dropout, stability, current and temperature require separate evidence.
+
 ## Read a short track contact · worker checked
 
 For a single chain of straight tracks between two surface pads, a round trace end can overlap the pad while its centre falls short. Net inspection now reports both distances and the [drawn length](../evidence/native-track-end-001.json). Check contact quality in KiCad. Tangency, rounded corners and ambiguous tips stay unmeasured by this method.

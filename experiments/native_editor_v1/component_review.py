@@ -265,6 +265,86 @@ def type_c_input(ref, kinds, values, terminals, nets):
         'This does not establish power availability, negotiated current or USB compliance.'])
 
 
+def power_stage(ref, kinds, assembly, terminals, nets):
+    """Trace one simple linear regulator from exported pin roles. No inferred voltages."""
+    if not kinds.get(ref, '').startswith('Regulator_Linear:'):
+        return None
+    pins = terminals[ref]
+    if not 3 <= len(pins) <= 5:
+        return None
+    types = {'VIN':'power_in', 'GND':'power_in', 'VOUT':'power_out', 'EN':'input', 'NC':'no_connect'}
+    roles, functions = {}, {}
+    for num, (node, function, kind) in pins.items():
+        role = function.removesuffix('_' + num)
+        if (not num.isdecimal() or role in roles or types.get(role) != kind or
+                not 0 < len(node) <= 72 or not node.isprintable() or [ref, num] not in nets[node]):
+            return None
+        roles[role], functions[num] = num, role
+    if not {'VIN', 'GND', 'VOUT'} <= roles.keys():
+        return None
+    data = assembly[ref]
+    ap = kinds[ref] == 'Regulator_Linear:AP2112K-3.3'
+    if ap and (data['value'] != 'AP2112K-3.3' or data['package'] != 'Package_TO_SOT_SMD:SOT-23-5'
+               or functions != {'1':'VIN', '2':'GND', '3':'EN', '4':'NC', '5':'VOUT'}):
+        return None
+    rail = {role:pins[number][0] for role,number in roles.items()}
+    stages = ('VIN', 'VOUT', 'GND')
+    rows = [' · '.join(f'{ref}.{roles[k]} {k} on {rail[k]}' for k in stages)]
+    issues = []
+    if len({rail[k] for k in stages}) != 3:
+        issues.append('Supply, output or return pins share a net. Check for a bypass or short.')
+    if 'NC' in rail and len(nets[rail['NC']]) != 1:
+        issues.append(f'{ref}.{roles["NC"]} marked NC shares a net. Check its wiring.')
+    headline = ''
+    if 'EN' in rail:
+        en = f'{ref}.{roles["EN"]} EN'
+        if rail['EN'] == rail['GND']:
+            issues.append(f'{en} is tied to GND. ' + ('This commands shutdown. Check whether the output should be on.'
+                                                      if ap else 'Verify the enable polarity.'))
+        elif rail['EN'] == rail['VIN']:
+            headline = f'{en} shares VIN.'
+        elif len(nets[rail['EN']]) == 1:
+            issues.append(f'{en} has no exported peer. Check the intended control.')
+        else:
+            headline = f'{en} on {rail["EN"]}. Check the control signal.'
+    refs = [ref]
+    if not issues:
+        for role in stages[:2]:
+            caps, ports = [], []
+            for key, n in nets[rail[role]]:
+                lib = kinds.get(key, '')
+                peer = terminals.get(key, {})
+                if lib.startswith(('Connector:', 'Connector_Generic:')):
+                    ports.append(key+'.'+n)
+                if (lib != 'Device:C' or set(peer) != {'1','2'} or n not in peer or
+                        any(v[2] != 'passive' for v in peer.values()) or
+                        {v[0] for v in peer.values()} != {rail[role],rail['GND']}):
+                    continue
+                marking = assembly[key]['value']
+                amount = picofarads(marking)
+                if amount:
+                    caps.append((f'{key}.{n} ({marking})', amount))
+                    refs.append(key)
+            if ports:
+                names = ', '.join(sorted(ports)[:6]) + (' …' if len(ports)>6 else '')
+                rows.append(f'{role} also reaches connector pins {names}. Verify external sources before powering.')
+            if caps:
+                names = ', '.join(sorted(s for s,_ in caps)[:6]) + (' …' if len(caps)>6 else '')
+                rows.append(f'{role} to return · {names}.')
+            if ap and not any(pf == 1000000 for _,pf in caps):
+                issues.append(f'{role} · no verified 1 µF marking to return. Check wiring, values and population.')
+    if ap:
+        rows.append('AP2112K-3.3 · Diodes DS39724 rev. 2-2 p. 2 shows 1 µF on each side. '
+                    'For 1 µF ceramics check X5R or X7R and effective capacitance at bias.')
+    rows.append('Pin assignments only. Confirm the actual part, external supply, load, headroom and heat dissipation.')
+    if issues and headline:
+        rows.insert(1, headline)
+    title = issues[0] if issues else headline or 'Input and output connections.'
+    return dict(nodes=sorted(set(rail.values())), refs=refs, functions=functions,
+                pin_types={n:p[2] for n,p in pins.items()},
+                rows=[title if title.startswith(ref+'.') else ref+' · '+title, *issues[1:], *rows])
+
+
 def bank_summary(pair, labels):
     """Nominal sum only of the named capacitors proven between both terminals."""
     if (len(pair) != 2 or len(set(pair)) != 2 or not 2 <= len(labels) <= 24

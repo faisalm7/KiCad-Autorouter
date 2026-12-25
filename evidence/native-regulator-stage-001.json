@@ -1,0 +1,64 @@
+{
+  "case": "Same MIT breakout as native-usb-input-001, previously studied. No new coverage.",
+  "changed_sheet": {
+    "active": 0,
+    "disabled": [
+      "single_global_label",
+      "four_way_junction",
+      "simulation_model_issue",
+      "footprint_filter"
+    ],
+    "enable": "GND",
+    "erc": "1828b106e4cb2791b39062557666b80c0c9cf2f0ab4c6330cbd95d1a5980ac82",
+    "final_local_replay": "0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nU1.3 EN is tied to GND. This commands shutdown. Check whether the output should be on.\nJ1 \u00b7 Two separate 5.1 k\u03a9 markings to the connector return, consistent with a passive USB-C sink. See Details for the open sheet.\nFull PCB comparison unavailable. See Details for the separate pin checks.",
+    "netlist": "b1c6602d608b89eb81b0b60a88445cb1cc3617f43918629d6d0d2212abdfaa7b",
+    "snapshot_sha256": "f6f5fdf68cd5d9660da07b35aabf77235ef07e99ef50a0189464beb0e80611fe",
+    "worker_seconds": 2.4749199580001005
+  },
+  "negative": "Changed output capacitance, DNP input capacitor and EN function each hold the saved assignment comparison, including from VOUT.",
+  "observed": [
+    "U1.1 and U1.3 on +5V shared with J1 VBUS pins and J2.1. U1.5 to J2.2. C1 input. C2 and C3 output.",
+    "Controlled unsaved two-wire change to regulator ground. KiCad produced zero active ERC findings both ways. Copperpath flagged shutdown and the saved-board mismatch."
+  ],
+  "pcb": {
+    "+3V3": {
+      "seconds": 0.08453229099905002,
+      "sha": "4d3f252cb3d4952e6b8cf473bc1e7ab6bdfaf866bca586100344d1e5515d9814",
+      "snapshot_only": true,
+      "source_hashes": {
+        "usbc-breakout.kicad_pcb": "e2e6293645aea041c05adc2d1e8096a876710195099eaa316a80d491d1448e83",
+        "usbc-breakout.kicad_pro": "228d878c77a70349f2217e3bb1d297387186250975b740a5b66c0febb889137d",
+        "usbc-breakout.kicad_sch": "e657a22dee92706034fafb236ce1f7a6a41b6d22c46abaa3c94763505253d361"
+      }
+    },
+    "+5V": {
+      "seconds": 0.040215916000306606,
+      "sha": "3989bd6544e62d4601e74c4fcf77234ec88a9ab10447faf005ac84e07e4f2cf7",
+      "snapshot_only": true,
+      "source_hashes": {
+        "usbc-breakout.kicad_pcb": "e2e6293645aea041c05adc2d1e8096a876710195099eaa316a80d491d1448e83",
+        "usbc-breakout.kicad_pro": "228d878c77a70349f2217e3bb1d297387186250975b740a5b66c0febb889137d",
+        "usbc-breakout.kicad_sch": "e657a22dee92706034fafb236ce1f7a6a41b6d22c46abaa3c94763505253d361"
+      }
+    }
+  },
+  "preserved": true,
+  "scope": "Check sheet, simple linear regulator with named VIN, VOUT and GND roles. AP2112K-3.3 SOT25 only for polarity and nominal reference. No board writes, model or electrical approval.",
+  "sheet": {
+    "active": 0,
+    "disabled": [
+      "single_global_label",
+      "four_way_junction",
+      "simulation_model_issue",
+      "footprint_filter"
+    ],
+    "enable": "+5V",
+    "erc": "b21c0844782e7526b1c2e74ff0ddb30ea0aeb0f1d30cc202b569eeca55662bbb",
+    "final_local_replay": "0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nU1.3 EN shares VIN.\nJ1 \u00b7 Two separate 5.1 k\u03a9 markings to the connector return, consistent with a passive USB-C sink. See Details for the open sheet.\nFull PCB comparison unavailable. See Details for the separate pin checks.",
+    "netlist": "d10ec05bb24b3bebd2cee28ad80acbef9f2c40ee15a408dcf74730104d76731b",
+    "snapshot_sha256": "e657a22dee92706034fafb236ce1f7a6a41b6d22c46abaa3c94763505253d361",
+    "worker_seconds": 2.532311334001861
+  },
+  "source": "https://www.diodes.com/assets/Datasheets/AP2112.pdf#page=2",
+  "verification": "Bundled Python. Original positive capture reused. Fresh stock 10.0.8 ERC and netlist for the controlled reroute. Real PCB inspection worker on U1.3 and U1.5 via controlled launcher and selection boundary. Final wording and exact changed pin via replay against the same stock exports with staged path and file hashes verified. No new UI, provider, user or timing comparison. Full PCB comparison held. Disabled checks inherited."
+}

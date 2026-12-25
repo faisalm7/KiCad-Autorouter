@@ -1,5 +1,7 @@
 # Current state
 
+**Find a disabled supply.** [Regulator review](evidence/native-regulator-stage-001.json) distinguished U1.3 tied to VIN from an unsaved change tying EN to ground. Both produced zero active ERC findings and four disabled checks. The worker identified the changed pin against the saved board without clearing the overall comparison hold. Native window check pending.
+
 **Short track ends.** The [plotted front copper](evidence/native-track-end-001.json) resolves the two missing USB-C measurements below. The round ends project 26.17 and 47.098 µm inside the straight pad edges. The measured chains stop at the actual centres of those ends. These readings never authorize a connection, length match or edit. Worker verified, installed pane pending.
 
 **Both plug orientations.** On the [USB-C breakout](evidence/native-usb-input-001.json), the worker identified two separate nominal 5.1 kΩ terminations. An unsaved 1 kΩ substitution raised a specific caution despite zero active ERC findings. The scoped comparison and independent source DRC passed. Keep four disabled ERC checks, five disabled PCB checks, full identity hold, shield split and unmeasured CC path visible. Installed check pending.

@@ -929,6 +929,10 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             if cc:
                                 highlights.append(cc[0])
                                 details.extend(cc)
+                            stage = signal_links.regulator_review(index, tree, baseline, net, request['identity']['target'])
+                            if stage:
+                                highlights.append(stage[0])
+                                details.extend(stage)
                             bank = signal_links.capacitor_bank(index, tree, baseline, net, request['identity']['target'])
                             if bank:
                                 highlights.append(bank[0] + (' See pad spacing in Details.' if any(

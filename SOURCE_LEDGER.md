@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+**Linear regulator review.** Diodes Incorporated [AP2112, DS39724 Rev. 2-2, page 2](https://www.diodes.com/assets/Datasheets/AP2112.pdf#page=2), SOT25 pin roles, enable polarity and note 4 capacitor guidance. Engineering facts only. Applied to the existing licensed breakout with one controlled unsaved wiring variation. No substitution, minimum-capacitance rule or power qualification inferred.
+
 **USB-C breakout.** [Hardware and MIT licence](https://github.com/hundfeyr-web/usbc-breakout/tree/1e98523f83584bc7cd881afb0048587fa7ef3cc2), copyright 2026 Hundaol Feyera Assefa. Local read-only development exercise on a new design. Pinned original files and Git blob identities checked. Redistribution here limited to observations and hashes. [ST AN5225 table 6](https://www.st.com/resource/en/application_note/an5225-usb-typec-and-power-delivery-technology-stmicroelectronics.pdf#page=10) supports the conditional passive input comparison. No power or compliance claim.
 
 **Tiny Tapeout 4/5.** [Demo and directory licence](https://github.com/KiCad/kicad-source-mirror/tree/e432beac2668303194ba2040274f9e5efe773fc0/demos/tiny_tapeout), Pat Deegan, Psychogenic Technologies, Apache 2.0. Earlier size-screened case. Local native read-only intake held at 4,541,774 bytes. No circuit reused or redistributed. The CM5 measurements reuse the existing local demo and stored plots.

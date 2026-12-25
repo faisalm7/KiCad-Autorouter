@@ -316,18 +316,22 @@ def _index(staged, raw, closure):
                 and re.fullmatch(r'C[0-9]{1,8}', ref)
                 and all(row[2] == 'passive' for row in pins.values())):
             capacitors[ref] = [pins[n][0] for n in ('1', '2')]
-    from .component_review import type_c_input, TYPE_C_RECEPTACLES
+    from .component_review import type_c_input, TYPE_C_RECEPTACLES, power_stage
     trusted = {r: kinds[r] for r in observations if r in components and assembly[r]}
     values = {r: observations[r][1] for r in trusted}
-    type_c = {}
+    type_c, regulators = {}, {}
     for ref, kind in trusted.items():
         if kind in TYPE_C_RECEPTACLES and len(type_c) < 8:
             case = type_c_input(ref, trusted, values, terminals_by_part, nets)
             if case:
                 type_c[ref] = case
+        if kind.startswith('Regulator_Linear:') and len(regulators) < 8:
+            case = power_stage(ref, trusted, assembly, terminals_by_part, nets)
+            if case:
+                regulators[ref] = case
     return dict(nets=nets, components=components, sheets=len(instances), unresolved=unresolved,
                 feedback=feedback, rails=dict(rails), assembly=assembly, capacitors=capacitors,
-                project_issues=project_issues, type_c=type_c)
+                project_issues=project_issues, type_c=type_c, regulators=regulators)
 
 
 def freeze(session, board, files, cli, child_pins):
@@ -483,7 +487,11 @@ def _link_mark(index, fp, saved, ref):
     return f'marked {source["value"]} · {status}'
 
 
-def _type_c_members(index, tree, baseline, case):
+class PinNetDifference(ValueError):
+    "Both ends have a verified identity but their assigned net names disagree."
+
+
+def _circuit_members(index, tree, baseline, case):
     from . import pcb_route_worker as route
     names = set(case['nodes'])
     current = _member_sets(tree, names, index['components'])
@@ -491,9 +499,6 @@ def _type_c_members(index, tree, baseline, case):
     if (any(sx.children(b, 'variant') for b in boards)
             or tree is not baseline and current != _member_sets(baseline, names, index['components'])):
         raise ValueError
-    for name in names:
-        if {tuple(k) for k in index['nets'][name]} != current[name].keys():
-            raise ValueError
     for board in boards:
         by_ref = {route._footprint_reference(fp):fp for fp in sx.children(board, 'footprint')}
         for ref in case['refs']:
@@ -511,9 +516,44 @@ def _type_c_members(index, tree, baseline, case):
                     pad, = [p for p in sx.children(fp, 'pad') if sx.unquote(p[1]) == number]
                     if single(pad, 'pinfunction') not in (function, function+'_'+number):
                         raise ValueError
+                    if 'pin_types' in case and single(pad, 'pintype') != case['pin_types'][number]:
+                        raise ValueError
+                if 'pin_types' in case and len(sx.children(fp,'pad')) != len(case['functions']):
+                    raise ValueError
             elif len(sx.children(fp, 'pad')) != 2:
                 raise ValueError
+    if any({tuple(k) for k in index['nets'][name]} != current[name].keys() for name in names):
+        ref = case['refs'][0]
+        for pin, role in case['functions'].items():
+            expected = [n for n in names if [ref, pin] in index['nets'][n]]
+            found = [n for n in names if (ref, pin) in current[n]]
+            if len(expected) == len(found) == 1 and found != expected:
+                raise PinNetDifference(f'{ref}.{pin} {role} · schematic {expected[0]}, saved PCB {found[0]}. '
+                                       'Confirm the intended wiring before updating the board.')
+        raise ValueError
     return current
+
+
+def regulator_review(index, tree, baseline, net, selected):
+    """Do not guess a regulator from a shared rail. Require its selected pad."""
+    from . import pcb_route_worker as route
+    stages = index.get('regulators', {})
+    if not stages:
+        return []
+    try:
+        refs = [ref for fp in sx.children(tree, 'footprint')
+                if (ref := route._footprint_reference(fp)) in stages
+                and any(single(pad, 'uuid') == selected for pad in sx.children(fp, 'pad'))]
+        if not refs:
+            return []
+        ref, = refs
+        case = stages[ref]
+        members = _circuit_members(index, tree, baseline, case)
+        if not any(r == ref and ids == [selected] for (r,_), (_,ids) in members[net].items()):
+            raise ValueError
+        return [*case['rows'], 'Regulator pins compared with the saved schematic. Routed continuity is unchecked.']
+    except (ValueError, AttributeError, KeyError, TypeError, IndexError):
+        return ['Regulator comparison held. Check the saved pin mapping, wire assignments and fitted values.']
 
 
 def type_c_review(index, tree, baseline, net, selected):
@@ -523,7 +563,7 @@ def type_c_review(index, tree, baseline, net, selected):
         return []
     try:
         case, = cases
-        current = _type_c_members(index, tree, baseline, case)
+        current = _circuit_members(index, tree, baseline, case)
         if not any(ids == [selected] for _, ids in current[net].values()):
             raise ValueError
         return [*case['rows'], 'Saved schematic compared to pad assignments only. Check copper continuity independently.']

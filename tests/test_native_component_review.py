@@ -6,6 +6,39 @@ from experiments.native_editor_v1 import component_review as review
 
 
 class ComponentReview(unittest.TestCase):
+    def test_linear_stage_uses_real_pin_roles_not_rail_names(self):
+        name = 'AP2112K-3.3'
+        kinds = {'A7':'Regulator_Linear:'+name, 'C8':'Device:C', 'C7':'Device:C'}
+        assembly = {'A7':dict(package='Package_TO_SOT_SMD:SOT-23-5', value=name),
+                    'C8':dict(value='1000nF'), 'C7':dict(value='1u')}
+        def read(en='one', out='two', pin='EN_3', kind='input'):
+            terminals = {'A7':{'1':('one','VIN','power_in'), '2':('base','GND','power_in'),
+                               '3':(en,pin,kind), '4':('none','NC','no_connect'),
+                               '5':(out,'VOUT_5','power_out')}}
+            for key,net in [('C8','one'), ('C7','two')]:
+                terminals[key] = {'1':('base','','passive'), '2':(net,'','passive')}
+            nets = {}
+            for ref, contacts in terminals.items():
+                for number, (node,_,_) in contacts.items():
+                    nets.setdefault(node,[]).append([ref, number])
+            stage = review.power_stage('A7', kinds, assembly, terminals, nets)
+            return '\n'.join(stage['rows']) if stage else ''
+        self.assertIn('A7.3 EN shares VIN', read())
+        self.assertIn('C7.2 (1u)', read())
+        self.assertIn('commands shutdown', read('base'))
+        self.assertIn('no exported peer', read('isolated'))
+        self.assertIn('bypass or short', read(out='one'))
+        self.assertFalse(read(pin='EN_4'))
+        self.assertFalse(read(kind='power_out'))
+        assembly['C8']['value'] = '105'
+        self.assertIn('VIN · no verified', read())
+        assembly['A7']['value'] = 'other'
+        self.assertFalse(read())
+        kinds['A7'] = 'Regulator_Linear:Other'
+        self.assertIn('Verify the enable polarity', read('base'))
+        self.assertNotIn('commands shutdown', read('base'))
+        self.assertNotIn('DS39724', read())
+
     def test_passive_type_c_reference_needs_two_distinct_legs_and_a_return(self):
         ref = 'J9'
         kinds = {ref:'Connector:USB_C_Receptacle_USB2.0_16P', 'R7':'Device:R','R8':'Device:R'}

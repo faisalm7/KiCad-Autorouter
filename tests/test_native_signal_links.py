@@ -28,6 +28,32 @@ class SignalLinks(unittest.TestCase):
     def read(self, board, saved=None):
         return '\n'.join(links.compare(self.index, sx.parse(board), sx.parse(saved or board), 'BUS'))
 
+    def test_select_one_regulator_and_hold_unselected_enable_changes(self):
+        stage = dict(refs=['U1'], nodes=['A','B','C'], functions={'1':'VIN','2':'EN','3':'GND','4':'VOUT'},
+                     pin_types={'1':'power_in','2':'input','3':'power_in','4':'power_out'}, rows=['Example'])
+        fp = sx.parse(footprint(1, 'A'))
+        fp.pop()
+        fp.append(sx.parse('(property "Value" "Example")'))
+        groups = {}
+        for i,name in enumerate('AABC',1):
+            fn,typ = stage['functions'][str(i)],stage['pin_types'][str(i)]
+            fp.append(sx.parse(f'(pad "{i}" (pinfunction "{fn}") (pintype "{typ}") (net "{name}") (uuid "{uid(20+i)}"))'))
+            groups.setdefault(name,[]).append(['U1',str(i)])
+        self.index['components']['U1']['pins'] = list(stage['functions'])
+        self.index.update(nets=groups, regulators={'U1':stage}, assembly={'U1':links._assembly_fields(fp)})
+        board = ['kicad_pcb',fp]
+        def show(tree):
+            return links.regulator_review(self.index, tree, board, 'C', uid(24))[0]
+        self.assertEqual(show(board), 'Example')
+        for key,value in [('net','B'), ('pinfunction','VIN'), ('pintype','passive')]:
+            modified = sx.clone(board)
+            sx.one(sx.children(modified[1],'pad')[1],key)[1] = f'"{value}"'
+            self.assertIn('held',show(modified))
+            if key == 'net':
+                with self.assertRaisesRegex(links.PinNetDifference,'U1.2 EN · schematic A, saved PCB B'):
+                    links._circuit_members(self.index, modified, modified, stage)
+        self.assertEqual(links.regulator_review(self.index,board,board,'C',uid(999)),[])
+
     def test_bank_needs_both_assignments_and_current_fields(self):
         index = dict(components={}, unresolved=[], nets={}, assembly={}, capacitors={})
         tree = ['kicad_pcb']
