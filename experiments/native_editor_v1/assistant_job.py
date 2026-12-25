@@ -922,6 +922,11 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         warning, assembly = signal_links.assembly_review(index, tree, baseline)
                         if warning:
                             highlights.append(warning)
+                        if compare_pins:
+                            related = signal_links.related_links(index, tree, baseline, net)
+                            if related:
+                                highlights.append(related[0] + ' See paths in Details.')
+                                details.extend(related)
                         return selected_rows + details + pin_notes + assembly
                 else:
                     compare_snapshot = None

@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Which connections run between these chips? · worker checked
+
+In a saved copper snapshot select a direct link and ask “Compare this net with the schematic.” Where two parts share three to eight two-terminal nets, Details can list them with measured planar paths. A two-pin part separating other nets is shown with its default assembly flags when verified. No path through a component is assumed. Ambiguous endpoints, unmatched assignments or unresolved component links withhold the group. [RP2350A reference result](../evidence/native-reference-flash-001.json)
+
 ## Are two pins on the same net? · compiled and worker checked
 
 Ask “Are J1.1 and U2 pin 1 connected?” in the schematic conversation. The local check compares exact terminal groups on the open sheet and, where verified, saved PCB pad assignments. It can name a resistor, capacitor or inductor drawn directly between two different nets. This establishes neither flow through a component nor routed continuity. Use two explicit references with numeric pins on one supported flat sheet. [Comparison and refusal controls](../evidence/native-terminal-comparison-001.json)

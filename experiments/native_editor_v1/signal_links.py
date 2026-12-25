@@ -355,7 +355,7 @@ class AmbiguousPad(ValueError):
     pass
 
 
-def _members(tree, net, components):
+def _member_sets(tree, names, components):
     """Every land of a shared pin must have one assignment on one linked footprint."""
     from . import pcb_route_worker as route
     codes = route._net_codes(tree)
@@ -374,7 +374,7 @@ def _members(tree, net, components):
         for pad in sx.children(fp, 'pad'):
             key = ref, sx.unquote(pad[1])
             label = route._net_assignment(pad, codes)[0]
-            if label != net:
+            if label not in names:
                 pads[key].append(None)
                 continue
             matches = True
@@ -383,7 +383,7 @@ def _members(tree, net, components):
             ident = hierarchy.flat._uuid(single(pad, 'uuid'))
             if identities[ident.lower()] != 1 or not uuid.UUID(ident).int:
                 raise AmbiguousPad(f'Check {ref}.{key[1]} in KiCad. The board does not uniquely identify this pad.')
-            pads[key].append(ident)
+            pads[key].append((label, ident))
         if matches:
             if not component:
                 raise ValueError('Unresolved sheet instance')
@@ -395,15 +395,126 @@ def _members(tree, net, components):
                     or sx.unquote(fp[1]) != component['footprint']):
                 raise ValueError('The PCB footprint link differs from the saved schematic.')
             owners[ref] = owner
-    result = {}
+    result = {name:{} for name in names}
     for (ref, pin), ids in pads.items():
         if any(ids):
             if None in ids or pin not in components[ref]['pins']:
                 raise ValueError(UNAVAILABLE)
-            result[ref, pin] = owners[ref], sorted(ids)
-    if not result:
+            labels = {name for name, uid in ids}
+            if len(labels) != 1:
+                raise ValueError(UNAVAILABLE)
+            result[labels.pop()][ref, pin] = owners[ref], sorted(uid for name, uid in ids)
+    if not all(result.values()):
         raise ValueError(UNAVAILABLE)
     return result
+
+
+def _members(tree, net, components):
+    return _member_sets(tree, {net}, components)[net]
+
+
+def _link_set(index, net):
+    """Discover links by their actual terminal sets, without guessing interface roles."""
+    nets = index['nets']
+    selected = nets.get(net, [])
+    ends = sorted({ref for ref, _ in selected})
+    if len(selected) != 2 or len(ends) != 2:
+        return None
+    direct, sides = {}, defaultdict(dict)
+    for name, pins in nets.items():
+        if not 2 <= len(pins) <= 8:
+            continue
+        roles = {ref for ref, _ in pins} & set(ends)
+        if len(roles) == 2 and len(pins) == 2:
+            direct[name] = sorted(tuple(p) for p in pins)
+        elif len(roles) == 1:
+            owner, = roles
+            devices = [pin for ref, pin in pins if ref == owner]
+            if len(devices) != 1:
+                continue
+            for ref, pin in pins:
+                if ref != owner:
+                    sides[ref][pin] = owner, devices[0], name
+    if not 3 <= len(direct) <= 8 or net not in direct:
+        return None
+    links = {}
+    for ref, pins in sides.items():
+        if ({r for r, _, _ in pins.values()} == set(ends) and len(pins) == 2
+                and sorted(pins) == sorted(index['components'].get(ref, {}).get('pins', []))):
+            links[ref] = sorted((r, first, n, last) for last, (r, first, n) in pins.items())
+    if len(links) > 4:
+        return None
+    return ends, direct, links
+
+
+def _link_mark(index, fp, saved, ref):
+    """Describe the fields on a two-pin option without treating a zero as a short."""
+    source = index['assembly'].get(ref)
+    board = _assembly_fields(fp)
+    if (not source or not board or board != _assembly_fields(saved)
+            or any(source[k] != board[k] for k in ('path', 'package', 'value'))
+            or set(source['flags']) != set(board['flags'])
+            or not re.fullmatch(r'[A-Za-z0-9.+µΩ/-]{1,24}', source['value'])):
+        return 'check value and population in KiCad'
+    status = 'do not populate' if 'dnp' in source['flags'] else 'no DNP flag'
+    if 'exclude_from_bom' in source['flags']:
+        status += ', excluded from BOM'
+    return f'marked {source["value"]} · {status}'
+
+
+def related_links(index, tree, baseline, net):
+    """For a snapshot assignment question, compare a small group of direct peers."""
+    from . import pcb_route_worker as route
+    try:
+        group = _link_set(index, net)
+        if not group:
+            return []
+        ends, direct, links = group
+        names = set(direct) | {name for rows in links.values() for _, _, name, _ in rows}
+        if any(not n.isprintable() or not 0 < len(n) <= 64 for n in names):
+            return []
+        actual = _member_sets(tree, names, index['components'])
+        if actual != _member_sets(baseline, names, index['components']):
+            return []
+        for name in names:
+            expected = {tuple(p) for p in index['nets'][name]}
+            if (expected != actual[name].keys() or any(r in index['unresolved'] for r, p in expected)
+                    or any(len(ids) != 1 for owner, ids in actual[name].values())):
+                return []
+        if sx.children(tree, 'variant') or sx.children(baseline, 'variant'):
+            return []
+        by_ref = {route._footprint_reference(fp):fp for fp in sx.children(tree, 'footprint')}
+        saved = {route._footprint_reference(fp):fp for fp in sx.children(baseline, 'footprint')}
+        rows = [f'{ends[0]} and {ends[1]} share {len(direct)} two-terminal nets.']
+        codes = route._net_codes(tree)
+        for name in sorted(direct, key=lambda n: (n != net, n)):
+            pins = direct[name]
+            pads = [(by_ref[ref], next(p for p in sx.children(by_ref[ref], 'pad') if sx.unquote(p[1]) == pin),
+                     ref + '.' + pin) for ref, pin in pins]
+            first, last = [actual[name][pin][1][0] for pin in pins]
+            lengths = {}
+            try:
+                reading = route.inspect_net(tree, first, name, related_endpoints=(last,))
+                route._drawn_lengths(tree, reading, codes, first, pads, centre_paths=lengths)
+            except (ValueError, IndexError, TypeError, AttributeError, KeyError):
+                lengths.clear()
+            a, b = (label for _, _, label in pads)
+            distance = route._span_mm(lengths[b]) if b in lengths else 'path unmeasured'
+            rows.append(f'{name} · {a} to {b} · {distance}')
+        rows.append('Shortest drawn paths between pad centres in plan. Excludes vertical travel, fills and stubs. '
+                    'No timing or continuity check.')
+        if links:
+            rows.append('Separate nets at two-pin parts · default assembly fields')
+        for ref, ((a, p, n, i), (b, q, m, j)) in sorted(links.items()):
+            if sorted(sx.unquote(p[1]) for p in sx.children(by_ref[ref], 'pad')) != sorted((i, j)):
+                return []
+            rows.append(f'{a}.{p} on {n} to {ref}.{i}   /   {ref}.{j} on {m} to {b}.{q}')
+            rows.append(f'{ref} · ' + _link_mark(index, by_ref[ref], saved[ref], ref))
+        if links:
+            rows.append('Check the part and actual population. No path through a component is assumed.')
+        return rows
+    except (ValueError, LookupError, TypeError, AttributeError, StopIteration):
+        return []  # The selected net and its own findings remain available.
 
 
 def _assignments(index, actual):

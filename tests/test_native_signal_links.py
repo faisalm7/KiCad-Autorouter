@@ -28,6 +28,45 @@ class SignalLinks(unittest.TestCase):
     def read(self, board, saved=None):
         return '\n'.join(links.compare(self.index, sx.parse(board), sx.parse(saved or board), 'BUS'))
 
+    def test_related_assignment_paths_need_verified_membership_and_live_assembly_fields(self):
+        # Net names deliberately have no common prefix. A third device separates two nets.
+        nets = {'U1': ['CLOCK', 'REQUEST', 'READY', 'SOURCE'],
+                'U2': ['READY', 'CLOCK', 'REQUEST', 'LOAD'], 'U3': ['SOURCE', 'LOAD']}
+        index = dict(components={}, unresolved=[], nets={}, assembly={})
+        tree = ['kicad_pcb']
+        for i,(ref,names) in enumerate(nets.items(), 1):
+            fp = sx.parse(footprint(i, names[0]))
+            fp.pop()
+            pads = [str(k) for k in range(1,len(names)+1)]
+            index['components'][ref] = dict(self.index['components'][ref], pins=pads)
+            for number, name in zip(pads, names):
+                key = uid(10*i+int(number))
+                fp.append(sx.parse(f'(pad "{number}" (net "{name}") (uuid "{key}"))'))
+                index['nets'].setdefault(name, []).append([ref,number])
+            tree.append(fp)
+        option = tree[-1]
+        option.extend([['property','"Value"','"0"'], ['attr','smd','dnp']])
+        index['assembly']['U3'] = links._assembly_fields(option)
+        base = sx.clone(tree)
+        def show():
+            return '\n'.join(links.related_links(index, tree, base, 'CLOCK'))
+        self.assertIn('3 two-terminal nets', show())
+        self.assertIn('U1.4 on SOURCE to U3.1', show())
+        self.assertIn('do not populate', show())
+        self.assertEqual(show().count('path unmeasured'), 3)
+        option[-1].pop()
+        self.assertIn('check value and population', show())
+        self.assertNotIn('no DNP flag', show())
+        index['unresolved'].append('U1')
+        self.assertEqual('', show())
+        index['unresolved'].clear()
+        pad = sx.children(tree[2], 'pad')[0]
+        sx.one(pad, 'net')[1] = '"OTHER"'
+        self.assertEqual('', show())
+        sx.one(pad, 'net')[1] = '"READY"'
+        sx.one(pad, 'uuid')[1] = f'"{uid(11)}"'
+        self.assertEqual('', show())
+
     def test_estimate_only_with_same_net_and_selected_pad_identities(self):
         self.index['feedback'] = {'BUS':['saved only']}
         tree = sx.parse(self.board)

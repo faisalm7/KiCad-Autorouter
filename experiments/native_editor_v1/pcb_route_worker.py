@@ -516,7 +516,7 @@ def _surface_comparison(tree, selected, net, codes, project, compared):
     return rows
 
 
-def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None):
+def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, centre_paths=None):
     """Walk drawn centre lines through known joins. Ignore widths, pours and airwires."""
     from . import component_review as measure
     # Bound the point/line split and number of shortest-path queries on the UI's read path.
@@ -592,6 +592,8 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None):
             continue
         target = _vertex(*terminal, centers)
         found = measure._chain(edges, net, origin, target)
+        if centre_paths is not None and found and not offsets and not hole_anchors and distinct_vias:
+            centre_paths[name] = found[0]
         if name == chain_end and found and found[1] == len(edges) - 1:
             continuous.append((source, name, found[0], len(vias)))
         length = _span_mm(found[0]) if found else _split_at_pad(edges, net, origin, target, contacts, measure)
@@ -605,7 +607,7 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None):
             'Use KiCad DRC to check connections. Timing needs a separate analysis.']
 
 
-def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None):
+def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, centre_paths=None):
     """Local measurements only. Keep the checked width record and provider payload unchanged."""
     from . import component_review as measure, pcb_multi_route as multi
     net = reading['net']
@@ -634,7 +636,8 @@ def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None):
     if arcs:
         totals.append('Arcs join only at their endpoints. Check any intermediate connections in KiCad.')
     try:
-        return totals + _pad_paths(net, selected, pads, lines, vias, arcs, continuous=continuous)
+        return totals + _pad_paths(net, selected, pads, lines, vias, arcs, continuous=continuous,
+                                  centre_paths=centre_paths)
     except (ValueError, TypeError, AttributeError, KeyError, IndexError):
         return totals + ['Pad paths need supported pads and through vias. Check this net in KiCad.']
 

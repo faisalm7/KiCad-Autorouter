@@ -1,0 +1,79 @@
+{
+  "design": "Raspberry Pi Ltd RP2350A Minimal R4-S1. MIT, official RP-010328-CA-1. One newly studied development design.",
+  "findings": [
+    "Selected at inspection: /QSPI_SCLK.",
+    "Objects at inspection: 43 footprints, 392 tracks.",
+    "F.Cu \u00b7 0.15 mm \u00b7 7 drawn",
+    "Snapshot netlist \u00b7 all 2 terminals agree across 2 assigned pads.",
+    "Compared with KiCad\u2019s saved schematic at opening. Wiring quality and electrical rules are unchecked.",
+    "U1 and U3 share 5 two-terminal nets.",
+    "/QSPI_SCLK \u00b7 U1.56 to U3.6 \u00b7 11.018 mm",
+    "/QSPI_SD0 \u00b7 U1.57 to U3.5 \u00b7 8.633 mm",
+    "/QSPI_SD1 \u00b7 U1.59 to U3.2 \u00b7 16.657 mm",
+    "/QSPI_SD2 \u00b7 U1.58 to U3.3 \u00b7 13.037 mm",
+    "/QSPI_SD3 \u00b7 U1.55 to U3.7 \u00b7 12.472 mm",
+    "Shortest drawn paths between pad centres in plan. Excludes vertical travel, fills and stubs. No timing or continuity check.",
+    "Separate nets at two-pin parts \u00b7 default assembly fields",
+    "U1.60 on /QSPI_SS to R10.1   /   R10.2 on /FLASH_SS to U3.1",
+    "R10 \u00b7 marked 0 \u00b7 no DNP flag",
+    "U1.2 on /GPIO0 to R9.1   /   R9.2 on /FLASH_SS to U3.1",
+    "R9 \u00b7 marked 0 \u00b7 do not populate",
+    "Check the part and actual population. No path through a component is assumed.",
+    "2 matching terminal labels on /QSPI_SCLK. Check project ownership separately.",
+    "Pad labels \u00b7 U1.56, U3.6",
+    "Drawn segments \u00b7 F.Cu 11.031 mm",
+    "Layer totals count each segment, including branches and overlaps.",
+    "From U1.56 along drawn track centres",
+    "U3.6 \u00b7 11.018 mm",
+    "Shortest explicit chains only. Excludes vertical travel and fills. Use KiCad DRC to check connections. Timing needs a separate analysis."
+  ],
+  "limitations": "Eight named assignment groups checked. Length from direct centre chains on front copper, independently summed less 0.0125 mm beyond each U1 centre. Default assembly fields only. No path through R10 or R9 inferred. No DRC, electrical, timing or manufacturing claim.",
+  "pins": {
+    "LICENSE.txt": "b01f852b57e955edeb4001c02fb3a204bd7309a19d8185a6312598f977d656cc",
+    "RPI-RP2350A-MINIMAL_R4-S1.kicad_pcb": "cde2b7e54bf25b443972b8b31214f7880428c40be70d9df9dbd3d0a41fc50b86",
+    "RPI-RP2350A-MINIMAL_R4-S1.kicad_pro": "a31b337317d1f2bbe674de7596d916d2b6ef179342ea06d0a199599fa60d4ec5",
+    "RPI-RP2350A-MINIMAL_R4-S1.kicad_sch": "b3d882e4a193d693a1d08dcd8f05d93dfc2e4aefd0218714d4459480f68ee9df"
+  },
+  "readback": {
+    "/QSPI_SCLK": {
+      "drawn_mm": 11.030897538817886,
+      "planar_mm": 11.018397538817887,
+      "segments": 7
+    },
+    "/QSPI_SD0": {
+      "drawn_mm": 8.64585136523794,
+      "planar_mm": 8.63335136523794,
+      "segments": 4
+    },
+    "/QSPI_SD1": {
+      "drawn_mm": 16.669258936840492,
+      "planar_mm": 16.656758936840493,
+      "segments": 7
+    },
+    "/QSPI_SD2": {
+      "drawn_mm": 13.049274157225245,
+      "planar_mm": 13.036774157225246,
+      "segments": 5
+    },
+    "/QSPI_SD3": {
+      "drawn_mm": 12.484156556895933,
+      "planar_mm": 12.471656556895931,
+      "segments": 7
+    }
+  },
+  "scope": "Explicit saved copper snapshot. Controlled entry, startup and selection at U1.56 with native saved netlist, project worker in bundled interpreter, no actual GUI or model. Before and after are separate jobs.",
+  "task_sha": "c0db3606447ab5f457a9f76913132ae82154e92cc708222c33a72ab371b3ecd7",
+  "timing": {
+    "before": {
+      "through_worker_seconds": 1.3079443749993516,
+      "worker_seconds": 0.2901899169992248,
+      "worker_sha": "fa3ee9793728c8e63688d7862dd1beba00d0f3f2b47d24f112532d640a0a89e7"
+    },
+    "checked": {
+      "through_worker_seconds": 1.403961125000933,
+      "worker_seconds": 0.37541425000017625,
+      "worker_sha": "dd547a06de2629118f82296f2b412e7c20a4135eb086eaf03858f14ce2fc6a56"
+    }
+  },
+  "upstream": "c0b858d78f56fa271a827064198e8ee81e4ec246234ce6659be8a1fcd877d06b"
+}

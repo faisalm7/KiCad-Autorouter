@@ -1,5 +1,7 @@
 # Current state
 
+**New reference design.** [RP2350A Minimal](evidence/native-reference-flash-001.json) passed a controlled snapshot question. One U1.56 selection shows five direct paths to U3 and two alternate select parts. R9 has DNP, R10 does not. All eight net memberships and five planar measurements independently checked. Copperpath took 1.40 s through the worker in this controlled job. No launch or model time included. The two select branches still lack explicit measurements at R10.
+
 **Two-pin questions.** [Checked memberships](evidence/native-terminal-comparison-001.json) distinguish the open sheet from saved PCB assignments. Retained IMU reports identified the split supply and matching SCL. Two fresh ladder worker checks caught an unsaved net change and retained the new isolated-label warning. Both editor modules compiled. Desktop verification awaits access. The compact local archive through 120 verified 797 selected files. No new restoration.
 
 **Shorter branches.** [LoadTap follow-up](evidence/native-offset-junction-001.json) preserved the two locked runs and all pin groups. Added 10 segments instead of 15 and removed 12.375 mm of direct overlap between the new tracks on opposite faces. No measured path grew. This is native worker evidence with a controlled capture. Two PCB checks and four ERC checks remain disabled.
