@@ -1810,6 +1810,25 @@ def _series_link(index, parts, pins, trees, pair, *, waypoints=None):
                 rows=rows,joined=False)
 
 
+def _terminal_sections(closure, units, pins, question, *, peers=()):
+    """Require every named package. Keep other unresolved units visible on a large net."""
+    requested = {r for r,_ in question}
+    extra = {r for r,_ in peers if r in units} - requested
+    sections = {}
+    for name in sorted(requested | (extra if len(extra)<=8 else set())):
+        comp = units.get(name)
+        if comp is None:
+            continue
+        try:
+            package = _pin_sections(closure,comp,name,pins[name])
+            if package is not None:
+                sections[name] = package
+        except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+            if name in requested:
+                raise ValueError(f'Cannot verify every section of {name}. Check its units and pin numbers in KiCad.') from None
+    return sections
+
+
 def pin_pair_review(staged, report, closure, question, *, expected=None, flat_drawing=None, waypoints=None):
     """Reuse the exported document for both questions. No additional CAD process or edit authority."""
     from . import signal_links as sl
@@ -1829,15 +1848,7 @@ def pin_pair_review(staged, report, closure, question, *, expected=None, flat_dr
         raise ValueError('Check the no-connect pin in KiCad before comparing these pins.')
     if expected is not None and [pins[r][n][0] for r,n in question]!=expected:
         raise ValueError(sl.UNAVAILABLE)
-    sections = {}
-    for name,comp in units.items():
-        if comp is not None:
-            try:
-                package = _pin_sections(closure,comp,name,pins[name])
-                if package is not None:
-                    sections[name] = package
-            except (ValueError, KeyError, TypeError, IndexError, AttributeError):
-                raise ValueError(f'Cannot verify every section of {name}. Check its units and pin numbers in KiCad.') from None
+    sections = _terminal_sections(closure,units,pins,question)
     groups = _saved_component(index,pins,question,sections=sections)
     series = _series_link(index,parts,pins,closure[0],question,waypoints=waypoints)
     if series:
@@ -2001,9 +2012,11 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
         power = part and question[0] == 'supply'
         if part and len(question)==2 and isinstance(question[0],tuple):
             return pin_pair_review(staged, report, closure, question)[0]
+        terminal = question[0] if part and len(question)==1 and question[0][1] else None
+        units = {terminal[0]:None} if terminal else None
         index = sl._index(staged, report, closure, export_pins=functions,
                           role_sources=parts if power else None, export_parts=None if power else parts,
-                          comparison_units={} if part and len(question)==1 and question[0][1] else None,
+                          comparison_units=units,
                           order_records=orders)
         pins = defaultdict(dict)
         for net,ends in index['nets'].items():
@@ -2026,7 +2039,13 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
 
             if crystal:
                 return load(*question[1:])
-            groups = _saved_component(index,pins,question)
+            sections = None
+            if terminal:
+                ref,number = terminal
+                pin = pins.get(ref,{}).get(number)
+                peers = index['nets'][pin[0]] if pin else ()
+                sections = _terminal_sections(closure,units,pins,question,peers=peers)
+            groups = _saved_component(index,pins,question,sections=sections)
             if index.get('drawing_only'):
                 groups[0]['note'] = 'Drawing only · footprints pending. ' + groups[0]['note']
             if component:

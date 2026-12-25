@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Drawing and hierarchy walkthrough](../evidence/native-drawing-installed-001.json) · The installed chooser can trace the schematic connection through individual passive parts, even before assigning packages. The open editor can highlight a particular endpoint. This answers a wiring question only. Fitting, circuit function and PCB routing need other checks.
+
 ## Where a wire goes · development
 
 “Is CN1.8 connected to U1.2?” on the [BenchPod drawing](../evidence/native-series-readback-001.json) now explains both the different nets and a path through FB5 and R81 to section C of U1. The order describes how to follow the schematic. A capacitor in such a path does not establish DC continuity. Check fitted parts, other paths and the board separately.

@@ -509,9 +509,9 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
         folded.add(ref.casefold())
         stamps = hierarchy._atoms(comp, 'tstamps')
         assembly[ref] = None
-        # Only explicit saved-pin comparisons examine these records. A
+        # Only explicit pin questions examine these records. A
         # partially placed multi-unit package can also have a single stamp.
-        if comparison_units is not None and ref in comparison_units:
+        if comparison_units is not None and (ref in comparison_units or len(stamps)>1):
             comparison_units[ref] = comp
         if len(stamps) != 1:
             unresolved.append(ref)

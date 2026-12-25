@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Drawing and hierarchy walkthrough](evidence/native-drawing-installed-001.json) · Require a complete, unique unit and pin mapping for the requested endpoint. Keep ambiguous neighbours marked unresolved. No whole-package editing or board authority follows from this check.
+
 [Drawing before footprints](evidence/native-drawing-before-packages-001.json) · check both pin roles, literal numbers and the complete embedded, placed and exported pin inventory before explaining a drawing without footprints. Show a single verified part or a chain up to six parts. Preserve separate net identities and withhold a path at a tapped intermediate node. Never infer a physical match.
 
 [Tracing through parts](evidence/native-series-readback-001.json) · preserve distinct nets. Show ordered pads through two to six verified two-terminal parts only on a chain without intermediate taps. Multi-unit endpoints need matching definitions, sheet, placements and export for every section. A drawing answer confers no physical mapping or change authority. Reject conflicting no-connect marks.

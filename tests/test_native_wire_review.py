@@ -44,6 +44,22 @@ class RootSignals(unittest.TestCase):
             closure = ({'x':tree},[dict(file='x',ids=[],names=[])],{'x':{'/'+root}},root,'demo')
             return review._pin_sections(closure,sx.parse(raw),'U4',{'1','2'})
         self.assertEqual(locate()['pins'],{'1':'A','2':'B'})
+        tree = sx.parse(f'(kicad_sch(lib_symbols {lib}){symbols})')
+        closure = ({'x':tree},[dict(file='x',ids=[],names=[])],{'x':{'/'+root}},root,'demo')
+        ix = dict(nets={'N':[['U4','2'],['J2','3']]},unresolved=['U4'],
+                  components={'J2':dict(pins=['3'],sheet='/',file='x')},assembly={})
+        contacts = {'U4':{'1':('other','A','input'),'2':('N','A','input')},'J2':{'3':('N','','passive')}}
+        def answer(which, data=package):
+            sections = review._terminal_sections(closure,{'U4':sx.parse(data)},contacts,(which,),peers=ix['nets']['N'])
+            return review._saved_component(ix,contacts,(which,),sections=sections)
+        self.assertIn('section B',answer(('U4','2'))[0]['title'])
+        self.assertIn('section B',str(answer(('J2','3'))))
+        incomplete = package.replace(' "'+uid(2)+'"','')
+        with self.assertRaises(ValueError):
+            answer(('U4','2'),incomplete)
+        self.assertIn('assignment unresolved',str(answer(('J2','3'),incomplete)))
+        with self.assertRaises(ValueError):
+            review._saved_component(ix,contacts,(('U4',None),))
         for raw in (package.replace(uid(2),uid(3)),package.replace(' "'+uid(2)+'"',''),
                     package.replace('num "2"','num "1"'),package.replace('name "B"','name "A"')):
             with self.assertRaises(ValueError):

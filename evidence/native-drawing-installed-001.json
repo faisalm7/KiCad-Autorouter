@@ -1,0 +1,25 @@
+{
+  "benchpod": {
+    "actions": "Choose design, select project, map signals, enter connector trace, find, replace with pin question, look up again, dismiss refusal and close. Elapsed includes automation delays and adapting the reader to the large map.",
+    "coverage": "Previously studied hierarchical drawing. Reused design. No new board coverage.",
+    "first": "Different schematic nets    One path through parts is shown below.\nCN1.8 \u2192 /Module link, bridge power/MOD_DAC_DIN\nU1.2 \u2192 /FPGA iCE40UP5K/DAC_DIN\n\nDrawn through FB5 \u2192 R81    Pin order only. Other paths, current flow, continuity and fitted parts are unchecked.\n/Module link, bridge power/MOD_DAC_DIN \u00b7 FB5.2 \u2192 FB5.1 (FerriteBead) \u00b7 /DAC_DIN_R\n/DAC_DIN_R \u00b7 R81.2 \u2192 R81.1 (R) \u00b7 /FPGA iCE40UP5K/DAC_DIN\n\nCN1.8  8_8    Location\n/Module link, bridge power/ \u00b7 module-link.kicad_sch\n\nU1.2 \u00b7 section C \u00b7 drawing only    Location\n/FPGA iCE40UP5K/ \u00b7 fpga.kicad_sch",
+    "first_answer_s": 3.7658414999896195,
+    "followup": "No unique single-unit entry for U1. Check the reference, project and units in KiCad.",
+    "launch_through_close_s": 83.35,
+    "launch_through_first_s": 42.07,
+    "manual_design_changes": 0,
+    "refusal": "What connects to U1.2? was refused after U1.2 was located correctly in the pair. Correction checked in development only at this checkpoint.",
+    "timing": "No reliable follow-up time. The first observation captured progress."
+  },
+  "drawing": {
+    "answer_sha256": "47549a51e7bc032318080f08dc51706adc88713374b38b523134ac71fa4bde70",
+    "canvas_sha256": "ed5fd9825d4cc0486f4b074b1a1d788ab2626c08edd5fc9e3c2196922ff5642a",
+    "live": "Open sheet \u2192 two distinct nets through R88 \u2192 Show a pin on the canvas. Four ERC checks disabled. No PCB, fit or continuity inference.",
+    "saved": "J7.1 to C15.1 through R88 before footprints. Gain view 9.091 V/V for the prior illustrative inputs.",
+    "seconds": 5.212951898574829
+  },
+  "edition": "c9261beeb09f85e13383c8978e73e720f3328aec5d056b2f68f4fedb8c7d737e",
+  "mode": "Ordinary installed app on Mac, automated user interface, read only. No inference, board edits or human study.",
+  "originals_preserved": true,
+  "source": "c458b85857d65b9a67b47454c83f40961a324a1f"
+}

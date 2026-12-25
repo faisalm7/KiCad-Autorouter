@@ -8,7 +8,7 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
-**Current editor work** · [Drawing before footprints](evidence/native-drawing-before-packages-001.json). Both editors and the new launcher installed. Sensor and open-sheet gain revision verified. Finish the worker-only correction through the saved map and open sheet. Confirm the resistor waypoint and retain the failed first answer. Then check cross-sheet tracing on BenchPod, preserve the operating warning and address real library or custom-rule limits with a bounded read-only operation.
+**Current editor work** · [Drawing and hierarchy walkthrough](evidence/native-drawing-installed-001.json). R88 complete. Finish the corrected installed BenchPod follow-up from the connector path to U1.2. Then tackle the real boundary for project libraries and custom rules in read-only inspection. Keep the operating warning and all design requirements.
 
 1. [IMU review and close](evidence/native-imu-installed-readback-001.json) passed. Edition 3d52025e7 installed and read back. Verify the [keepout explanation](evidence/native-route-barrier-001.json), [bridge](evidence/native-front-bridge-001.json) preview and hole positions, rejection, stale state and Undo/Redo.
 2. In Map sheet signals verify [USB1](evidence/native-hub-signal-map-001.json), [linked pads](evidence/native-hub-pad-review-001.json), held /USB2_CC1 and [IC1.3 and IC1.5](evidence/native-pin-roles-001.json). Preserve all 20 holds and the separate project entry refusal.
