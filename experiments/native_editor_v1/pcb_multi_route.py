@@ -45,8 +45,13 @@ def _context(files, name, captured, saved, request):
             or request['schema'] != 'copperpath.editor-request/1' or not isinstance(request['context'], dict)):
         raise REFUSE('Inspect the open board before requesting Auto-route.')
     ctx = request['context']
-    via = request['request'] == native_action.AUTO_ROUTE_VIA
+    bridge = request['request'] == native_action.AUTO_ROUTE_BRIDGE
+    via = bridge or request['request'] == native_action.AUTO_ROUTE_VIA
     required = CONTEXT_KEYS | {'via_diameter_iu','via_drill_iu'} if via else CONTEXT_KEYS
+    if bridge:
+        required = required | {'via_count'}
+        if type(ctx.get('via_count')) is not int or ctx['via_count'] != 2:
+            raise REFUSE('Confirm the two new through vias in the PCB Editor.')
     if set(ctx) != required or ctx['operation'] != OPERATION or type(ctx['scope']) is not str:
         raise REFUSE('Review the routing scope in the current PCB Editor.')
     scope = ctx['scope']
@@ -567,7 +572,7 @@ def _geometry(board, project, ctx, *, outline=None, outer=False):
     chosen = {net for net in (ctx['nets'] or groups) if len(groups[net]) > 1}
     drill = outer and ctx['allow_vias']
     if drill:
-        _via_pair(groups, objects)
+        _via_pair(groups, objects, bridge=ctx.get('via_count') == 2)
     elif outer:
         exits = _via_ends(groups, objects)
         faces = _routing_faces(groups, objects)
@@ -1445,18 +1450,26 @@ def _shorten_faces(views, ctx, solution, budget):
         return trial, joins, groups, copper
 
 
-def _via_pair(groups, objects):
+def _via_pair(groups, objects, *, bridge=False):
     pending = [(name, parts) for name, parts in groups.items() if len(parts) > 1]
     if len(pending) != 1:
-        raise REFUSE('One new via needs exactly one remaining connection on the board.')
+        raise REFUSE('Drilling needs exactly one remaining connection on the board.')
     name, parts = pending[0]
+    if bridge:
+        pads = sorted((uid for uid, o in objects.items() if o.net == name),
+                      key=lambda uid: (objects[uid].points, uid))
+        if (len(pads) != 2 or len(parts) != 2 or sorted(parts) != [[uid] for uid in sorted(pads)]
+                or any(objects[u].kind != 'pad' or objects[u].layers != {'F.Cu'} for u in pads)
+                or objects[pads[0]].points == objects[pads[1]].points):
+            raise REFUSE('A bridge needs two isolated front surface pads with no copper on their net.')
+        return name, tuple(pads)
     ends = {side:uid for uid, pad in objects.items() if pad.net == name and pad.kind == 'pad'
             for side in ('F.Cu','B.Cu') if pad.layers == {side}}
     if (len(parts) != 2 or any(len(p) != 1 for p in parts) or len(ends) != 2
             or set(ends.values()) != {uid for uid, o in objects.items() if o.net == name}
             or objects[ends['F.Cu']].points == objects[ends['B.Cu']].points):
         raise REFUSE('A new through via needs two isolated surface pads on opposite sides with no copper on their net.')
-    return name, ends
+    return name, (ends['F.Cu'], ends['B.Cu'])
 
 
 def _via_rules(board, project, ctx):
@@ -1485,12 +1498,13 @@ def _via_rules(board, project, ctx):
 
 
 def _solve_via(board, project, ctx, front, outline, current):
-    """Try one full-size through via. Never create another hole as a fallback."""
+    """Route only the selected topology. Never add a drill as a fallback."""
     dia, drill, hole_gap = _via_rules(board, project, ctx)
     budget = SearchBudget(current)
     budget.check()
     objects, ids, original, _, _, width, gap = front
-    net, ends = _via_pair(original, objects)
+    bridge = ctx.get('via_count') == 2
+    net, (start, end) = _via_pair(original, objects, bridge=bridge)
     back_outline = _routing_outline(board, project['board']['design_settings']['rules'], 'B.Cu')
     back = _geometry(board, project, dict(ctx,layer='B.Cu'), outline=back_outline, outer=True)
     if back[:3] != front[:3] or back[4:] != front[4:]:
@@ -1505,49 +1519,85 @@ def _solve_via(board, project, ctx, front, outline, current):
     # The hole traverses both faces. Require the whole land clear of the
     # polygons, even where their policy only explicitly prohibits tracks.
     restricted = outline.track_keepouts + back_outline.track_keepouts
-    a,b = (objects[uid].points[0] for uid in ends.values())
+    a, b = objects[start].points[0], objects[end].points[0]
     midpoint = tuple((x+y)//2 for x,y in zip(a,b))
+    left = tuple((3*x+y)//4 for x,y in zip(a,b))
+    right = tuple((x+3*y)//4 for x,y in zip(a,b))
     step = dia + gap
-    sites = [midpoint, tuple((3*x+y)//4 for x,y in zip(a,b)), tuple((x+3*y)//4 for x,y in zip(a,b))]
-    sites.extend((midpoint[0]+x,midpoint[1]+y) for x,y in ((step,0),(-step,0),(0,step),(0,-step)))
-    sites.extend([(a[0],b[1]),(b[0],a[1])])
-    for point in dict.fromkeys(sites):
-        budget.check()
-        if (not outline.contains(point) or not back_outline.contains(point)
-                or any(_hits_keepout(point, point, ring, radius + 1) for ring in restricted)
-                or any(_too_close(point, point, u, v, outline.clearance + radius, inclusive=True)
-                       for u,v in outline.edges)
-                or any(route._touches_box(point,point,box) for box in walls)):
-            continue
-        via_id = str(uuid.uuid5(uuid.NAMESPACE_OID, validation._canonical(
-            [OPERATION, ctx['revision_sha256'], net, 'through', point, dia, drill])))
-        if via_id in ids:
-            raise REFUSE('A proposed via identity already exists on this PCB.')
-        via = dict(net=net, uuid=via_id, at=list(point), diameter=dia, drill=drill)
-        copper = dict(objects)
-        copper[via_id] = route.Contact('via',net,None,frozenset(ends), (point,),dia,
-                                       objects[ends['F.Cu']].net_atom,None,via_drill=drill)
-        tracks = []
-        for side, view, face in (('F.Cu',front,outline),('B.Cu',back,back_outline)):
+
+    def offsets(center):
+        x, y = center
+        return [center, (x+step,y), (x-step,y), (x,y+step), (x,y-step)]
+
+    def available(sites):
+        for point in dict.fromkeys(sites):
             budget.check()
-            uid = ends[side]
-            path = _grid_path(objects[uid].points[0],point,view[3],view[4],net,{uid},width,budget)
+            if (outline.contains(point) and back_outline.contains(point)
+                    and not any(_hits_keepout(point, point, ring, radius + 1) for ring in restricted)
+                    and not any(_too_close(point, point, u, v, outline.clearance + radius, inclusive=True)
+                                for u,v in outline.edges)
+                    and not any(route._touches_box(point,point,box) for box in walls)):
+                yield point
+
+    if bridge:
+        # Bounded paired quarter-span escapes, never two independent best guesses.
+        spacing = max(step, radius + (drill+1)//2 + hole_gap)
+        sites = ((p,q) for p,q in product(available(offsets(left)), available(offsets(right)))
+                 if not _too_close(p,p,q,q,spacing,inclusive=True))
+    else:
+        choices = [midpoint, left, right, *offsets(midpoint)[1:], (a[0],b[1]), (b[0],a[1])]
+        sites = ((p,) for p in available(choices))
+    for points in sites:
+        copper = dict(objects)
+        vias = []
+        for point in points:
+            vid = str(uuid.uuid5(uuid.NAMESPACE_OID, validation._canonical(
+                [OPERATION, ctx['revision_sha256'], net, 'through', point, dia, drill])))
+            if vid in ids or vid in copper:
+                raise REFUSE('A proposed via identity already exists on this PCB.')
+            vias.append(dict(net=net, uuid=vid, at=list(point), diameter=dia, drill=drill))
+            copper[vid] = route.Contact('via',net,None,frozenset({'F.Cu','B.Cu'}), (point,),dia,
+                                        objects[start].net_atom,None,via_drill=drill)
+        first = vias[0]['uuid']
+        legs = [('F.Cu',start,first)]
+        if bridge:
+            last = vias[1]['uuid']
+            legs.extend([('B.Cu',first,last), ('F.Cu',last,end)])
+        else:
+            legs.append(('B.Cu',end,first))
+        tracks = []
+        for side, u, v in legs:
+            budget.check()
+            view, face = (front, outline) if side == 'F.Cu' else (back, back_outline)
+            obstacles = list(view[3])
+            if bridge and side == 'F.Cu':
+                # Different legs share a net but must never shortcut on the front.
+                other = last if u == start else first
+                pt = copper[other].points[0]
+                obstacles.append(Obstacle(route._box(pt,pt,half+max(margin,radius+gap)), other, net))
+                obstacles.extend(_track_wall(*copper[t['uuid']].points, 2*half+gap, t['uuid'], '')
+                                 for t in tracks if t['layer'] == side)
+            path = _grid_path(copper[u].points[0],copper[v].points[0],obstacles,view[4],net,{u,v},width,budget)
             if not path or len(tracks)+len(path)-1 > MAX_SEGMENTS:
                 break
             leg = route._segments(path,width,copper,ids | set(copper),dict(ctx,net=net,layer=side))
             for s in leg:
                 s['net'] = net
-                copper[s['uuid']] = replace(copper[uid],kind='track',layers=frozenset({side}),
+                copper[s['uuid']] = replace(objects[start],kind='track',layers=frozenset({side}),
                                              points=(tuple(s['start']),tuple(s['end'])),width=width)
-            _check_plated_leg(leg, net, [[uid],[via_id]], copper, side)
+            _check_plated_leg(leg, net, [[u],[v]], copper, side)
             face.verify(leg)
             tracks.extend(leg)
         else:
             budget.check()
             joined = dict(original)
-            joined[net] = [sorted(ends.values())]
-            stats = dict(search_paths=budget.paths,visited=budget.visits,via=via)
-            return tracks, [(net, ends['F.Cu'], ends['B.Cu'])], joined, copper, stats
+            joined[net] = [sorted([start,end])]
+            stats = dict(search_paths=budget.paths,visited=budget.visits,via=vias[0])
+            if bridge:
+                stats['return_via'] = vias[1]
+            return tracks, [(net, start, end)], joined, copper, stats
+    if bridge:
+        raise REFUSE('No clear two-via bridge found within the search limits. Review the front escapes and back path in KiCad.')
     raise REFUSE('No clear site and two-sided path found for one Default through via. Review the gap in KiCad.')
 
 
@@ -1855,6 +1905,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
         candidate = materialize(segments)
         if drill:
             candidate = _with_via(candidate, objects, stats['via'])
+            if ctx.get('via_count') == 2:
+                candidate = _with_via(candidate, objects, stats['return_via'])
         proposal.update(segments=segments, joins=joins, groups=groups, objects=including_new, candidate=candidate, stats=stats)
         return candidate
 
@@ -1898,7 +1950,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
         if sx.children(board, 'zone'):
             findings['summary'] += '\nTrack keepouts checked separately on each face.'
             if drill:
-                findings['summary'] += ' The new via land clears keepouts on both sides.'
+                findings['summary'] += ' New via lands clear keepouts on both sides.'
     elif outline.track_keepouts:
         count = len(outline.track_keepouts)
         findings['summary'] += f' Avoided {count} track keepout' + ('s.' if count > 1 else '.')
@@ -1923,7 +1975,13 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
         x,y = map(route._mm,via['at'])
         via_note = (f"One new through via on {via['net']} at ({x}, {y}) mm · "
                     f"{route._mm(via['diameter'])} mm land · {route._mm(via['drill'])} mm drill.")
-        findings['summary'] += '\n' + via_note
+        if ctx.get('via_count') == 2:
+            u,v = map(route._mm,proposal['stats']['return_via']['at'])
+            via_note = (f"Two new through vias on {via['net']} at ({x}, {y}) and ({u}, {v}) mm · "
+                        f"{route._mm(via['diameter'])} mm land · {route._mm(via['drill'])} mm drill each.")
+        findings['summary'] += '\n' + (f"Two new through vias on {via['net']} · "
+                                         f"{route._mm(via['diameter'])} mm land · {route._mm(via['drill'])} mm drill each."
+                                         if ctx.get('via_count') == 2 else via_note)
     findings['details'] = ('Requested routing: '+(', '.join(ctx['nets']) or 'all missing connections')
                            +'\nChanged nets: '+', '.join(finished)
                            +'\n'+via_note+' Existing copper, footprint positions and design rules are preserved.'
@@ -1939,4 +1997,6 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     action = dict(schema=SCHEMA, **ctx, state='proposed', status='proposed', segments=segments, requires_editor_approval=True)
     if drill:
         action['via'] = via
+        if ctx.get('via_count') == 2:
+            action['return_via'] = proposal['stats']['return_via']
     return dict(before=before, candidate=proposal['candidate'], action=action, plan=plan, findings=findings, native=native)

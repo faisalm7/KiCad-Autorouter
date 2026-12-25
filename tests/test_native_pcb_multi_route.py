@@ -206,6 +206,72 @@ class CombinedRouteTest(unittest.TestCase):
         with self.assertRaises(batch.REFUSE):
             batch._via_rules(self.board,self.project,self.ctx)
 
+    def bridge_context(self):
+        self.single_transition()
+        fp = sexpr.children(self.board, 'footprint')[1]
+        sexpr.one(fp, 'layer')[1] = '"F.Cu"'
+        sexpr.one(sexpr.one(fp, 'pad'), 'layers')[1] = '"F.Cu"'
+        self.ctx['via_count'] = 2
+
+    def test_bridge_must_be_requested_and_both_holes_confirmed(self):
+        self.bridge_context()
+        def capture(command, **changes):
+            request = dict(schema='copperpath.editor-request/1', context=dict(self.ctx, **changes), request=command)
+            return batch._context({}, 'Board.kicad_pcb', self.raw, self.raw, request)
+        bridge = batch.native_action.AUTO_ROUTE_BRIDGE
+        self.assertEqual(batch.native_action.pcb_request_kind(bridge), batch.OPERATION)
+        self.assertEqual(capture(bridge), self.ctx)
+        for changes in (dict(via_count=1), dict(via_count=2.0), dict(via_count=True),
+                        dict(allow_vias=False), dict(revision_sha256='1'*64)):
+            with self.assertRaises(batch.REFUSE):
+                capture(bridge, **changes)
+        for other in (batch.native_action.AUTO_ROUTE_VIA, batch.native_action.AUTO_ROUTE_OUTER):
+            with self.assertRaises(batch.REFUSE):
+                capture(other)
+        del self.ctx['via_count']
+        with self.assertRaises(batch.REFUSE):
+            capture(bridge)
+        with self.assertRaisesRegex(batch.REFUSE, 'opposite'):
+            self.transition()
+
+    def test_bridge_two_front_legs_and_back_link_keep_original_copper(self):
+        self.bridge_context()
+        tracks, joins, groups, objects, stats = self.transition()
+        self.assertEqual(joins, [('A',uid(1),uid(2))])
+        self.assertEqual(groups['A'], [[uid(1),uid(2)]])
+        self.assertEqual(objects[uid(7)].net, 'Keep')
+        self.assertEqual([t['layer'] for t in tracks], ['F.Cu','B.Cu','F.Cu'])
+        self.assertEqual(tracks[0]['start'], [2000000,2000000])
+        self.assertEqual(tracks[-1]['end'], [9000000,2000000])
+        self.assertNotEqual(stats['via']['uuid'], stats['return_via']['uuid'])
+        for i, key in enumerate(('via','return_via')):
+            self.assertEqual(tracks[i]['end'], tracks[i+1]['start'])
+            self.assertEqual(tracks[i]['end'], stats[key]['at'])
+            self.assertEqual(objects[stats[key]['uuid']].via_drill, 300000)
+        with self.assertRaisesRegex(batch.REFUSE, 'cancelled'):
+            self.transition(lambda:False)
+        self.ctx['pad_groups']['B'] = [[uid(3)], [uid(4)]]
+        with self.assertRaisesRegex(batch.REFUSE, 'exactly one'):
+            self.transition()
+
+    def test_bridge_refuses_opposite_faces_and_blocked_return_land(self):
+        self.single_transition()
+        self.ctx['via_count'] = 2
+        with self.assertRaisesRegex(batch.REFUSE, 'front surface pads'):
+            self.transition()
+
+        fp = sexpr.children(self.board, 'footprint')[1]
+        sexpr.one(fp,'layer')[1] = '"F.Cu"'
+        sexpr.one(sexpr.one(fp,'pad'),'layers')[1] = '"F.Cu"'
+        for face in ('F.Cu','B.Cu'):
+            # Leaves the pad centre clear but masks all return land choices.
+            self.board.append(sexpr.parse(f'''(zone (layer "{face}") (uuid "{uid(841)}")
+                (keepout (tracks not_allowed)(vias not_allowed)(pads allowed)(copperpour allowed)(footprints allowed))
+                (polygon (pts (xy 6 1)(xy 8.3 1)(xy 8.3 3)(xy 6 3))))'''))
+            with self.assertRaisesRegex(batch.REFUSE, 'two-via bridge'):
+                self.transition()
+            self.board.pop()
+
     def test_via_land_clears_each_faces_keepout_even_when_its_center_is_outside(self):
         self.single_transition()
         initial = self.transition()[-1]['via']['at']

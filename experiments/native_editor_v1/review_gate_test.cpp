@@ -413,6 +413,60 @@ int main()
         bad = single;
         bad.via->net = "/OTHER";
         assert( !bad.IsCombinedCopper() );
+
+        auto request = both;
+        request.request = PCB_AUTO_ROUTE_BRIDGE;
+        auto bridge = single;
+        bridge.segments = {
+            { "2c71a45a-5a6e-4caf-9e62-2ac3c33b4e06", "F.Cu", {0,0}, {0,1000}, 200000, "/SIG" },
+            { "4d98dffa-2645-456b-bc9b-66af2e071807", "B.Cu", {0,1000}, {500,1500}, 200000, "/SIG" },
+            { "9bba73c1-64c1-48b9-9895-fed4b4bc0add", "B.Cu", {500,1500}, {1000,1500}, 200000, "/SIG" },
+            { "268f3887-c98a-4a81-889c-7d4199392710", "F.Cu", {1000,1500}, {1000,0}, 200000, "/SIG" } };
+        bridge.returnVia = ROUTE_VIA{ "b7390d96-62b5-4465-85d4-2ccc0b58590c", "/SIG", {1000,1500}, 800000, 400000 };
+        assert( bridge.IsCombinedCopper() && bridge.BridgeLegs( "/SIG", {0,0}, {1000,0} )
+                && bridge.BridgeLegs( "/SIG", {1000,0}, {0,0} )
+                && !bridge.BridgeLegs( "/SIG", {1000,0}, {1,0} )
+                && !bridge.BridgeLegs( "/OTHER", {1000,0}, {0,0} )
+                && !bridge.JoinsVia( "/SIG", {0,0}, {1000,0} ) );
+        for( const auto& unauthorized : { automatic, both, drill, net } )
+            assert( !review.Receive( review.Begin( unauthorized ), unauthorized, bridge ) );
+        for( const auto& unauthorized : { single, linked, combined } )
+            assert( !review.Receive( review.Begin( request ), request, unauthorized ) );
+        for( const auto view : { ROUTE_VIEW::FRONT, ROUTE_VIEW::BACK } )
+        {
+            ticket = review.Begin( request );
+            assert( review.Receive( ticket, request, bridge ) );
+            const auto isolated = review.InspectFace( ticket, request, view );
+            assert( isolated && isolated->via && isolated->returnVia && !review.ApproveEdit( request ) );
+        }
+        ticket = review.Begin( request );
+        assert( review.Receive( ticket, request, bridge ) && !review.ApproveEdit( drill ) );
+        ticket = review.Begin( request );
+        assert( review.Receive( ticket, request, bridge ) && review.InspectFace( ticket, request, ROUTE_VIEW::BACK )
+                && review.InspectFace( ticket, request, ROUTE_VIEW::BOTH ) );
+        const auto approved = review.ApproveEdit( request );
+        assert( approved && std::get<ROUTE>( *approved ).returnVia && !review.ApproveEdit( request ) );
+        auto reject = [&]( auto tamper ){
+            auto altered = bridge;
+            tamper( altered );
+            assert( !review.Receive( review.Begin( request ), request, altered ) && !review.ApproveEdit( request ) );
+        };
+        reject( []( ROUTE& r ){ r.via.reset(); } );
+        reject( []( ROUTE& r ){ r.returnVia.reset(); } );
+        reject( []( ROUTE& r ){ r.returnVia->uuid = r.via->uuid; } );
+        reject( []( ROUTE& r ){ r.returnVia->uuid = r.segments.back().uuid; } );
+        reject( []( ROUTE& r ){ r.returnVia->net = "/OTHER"; } );
+        reject( []( ROUTE& r ){ ++r.returnVia->diameter; } );
+        reject( []( ROUTE& r ){ --r.returnVia->drill; } );
+        reject( []( ROUTE& r ){ ++r.returnVia->at[0]; } );
+        reject( []( ROUTE& r ){ std::swap( r.via, r.returnVia ); } );
+        reject( []( ROUTE& r ){ r.segments.front().layer = "B.Cu"; } );
+        reject( []( ROUTE& r ){ r.segments.back().layer = "B.Cu"; } );
+        reject( []( ROUTE& r ){ r.segments[2].layer = "F.Cu"; } );
+        reject( []( ROUTE& r ){ --r.segments[2].start[0]; } );
+        reject( []( ROUTE& r ){ r.segments.back().end = r.via->at; } );
+        reject( []( ROUTE& r ){ r.sourceOpens = 2; } );
+        reject( []( ROUTE& r ){ r.padGroups.at( "/SIG" ).front().push_back( "pad-c" ); } );
     }
     ticket = review.Begin( both );
     assert( review.Receive( ticket, both, linked ) );

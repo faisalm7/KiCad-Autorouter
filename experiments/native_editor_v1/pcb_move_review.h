@@ -81,6 +81,7 @@ struct PCB_CAPTURE
     std::optional<PCB_PAD_SOURCE> selectedPad{};
     bool offerOuter = false;
     bool offerVia = false;
+    bool offerBridge = false;
 };
 
 struct SELECTED_GAP_WITNESS
@@ -144,7 +145,8 @@ inline bool HasRoutingChoice( const std::string& request, const PCB_CAPTURE* cho
         return true;
     return choice && choice->revision.request == request && choice->refusal.empty()
            && !choice->structuredRequest.empty() && ( request != PCB_AUTO_ROUTE_OUTER || choice->offerOuter )
-           && ( request != PCB_AUTO_ROUTE_VIA || choice->offerVia );
+           && ( request != PCB_AUTO_ROUTE_VIA || choice->offerVia )
+           && ( request != PCB_AUTO_ROUTE_BRIDGE || choice->offerBridge );
 }
 
 inline bool IsSingleGapCommand( const std::string& command )
@@ -161,6 +163,7 @@ inline bool SameRoutingScope( const PCB_CAPTURE& shown, const PCB_CAPTURE& chose
         return false;
     if( a.request == b.request )
         return a.selection == b.selection && shown.structuredRequest == chosen.structuredRequest;
+    if( a.request == PCB_AUTO_ROUTE_BRIDGE || b.request == PCB_AUTO_ROUTE_BRIDGE ) return false;
 
     // A combined capture records the selected IDs as an array. Finish gaps pins a single UUID.
     const bool combined = IsPcbAutoRouteRequest( b.request );
@@ -278,6 +281,9 @@ inline ROUTE_RESULT_TEXT CombinedRouteText( const ROUTE& route, const std::strin
     if( route.via && request == PCB_AUTO_ROUTE_VIA )
         return { wxS( "Preview · one new drilled via" ), wxS( "Apply tracks and via" ),
                  wxS( "Connected both faces. Undo once to remove the tracks and new via." ) };
+    if( route.returnVia && request == PCB_AUTO_ROUTE_BRIDGE )
+        return { wxS( "Preview · two new drilled vias" ), wxS( "Apply tracks and 2 vias" ),
+                 wxS( "Bridged the front pads on B.Cu. Undo once to remove the tracks and both new vias." ) };
     if( route.outerFaces && !route.remainingOpens )
         return { wxS( "Preview · orange front, cyan back" ), wxS( "Apply all tracks" ),
                  wxS( "Closed all connections. Undo once to remove the entire route." ) };
@@ -293,6 +299,16 @@ inline wxString Millimetres( std::int64_t aUnits, double aUnitsPerMillimetre )
 {
     return wxNumberFormatter::ToString( aUnits / aUnitsPerMillimetre, 6,
                                         wxNumberFormatter::Style_NoTrailingZeroes );
+}
+
+inline wxString BridgeLocations( const ROUTE& route )
+{
+    if( !route.via || !route.returnVia ) return {};
+    auto xy = []( const ROUTE_VIA& hole ){
+        return wxString::Format( wxS( "X %s   Y %s mm" ), Millimetres( hole.at[0], 1e6 ),
+                                 Millimetres( hole.at[1], 1e6 ) );
+    };
+    return wxS( "\nF.Cu → B.Cu   " ) + xy( *route.via ) + wxS( "\nB.Cu → F.Cu   " ) + xy( *route.returnVia );
 }
 
 inline wxString MoveSummary( const wxString& aReference, const MOVE& aMove, double aUnitsPerMm = 1e6 )
@@ -847,6 +863,39 @@ public:
     using SHOW_PAD_VALUE = std::function<bool( const PCB_VALUE_CHANGE&, bool reveal, const std::function<bool()>& current )>;
     using PAD_VALUE = std::function<APPLY_RESULT( const PCB_VALUE_CHANGE&, const CHECKED_PCB*, bool, const std::function<bool()>& )>;
 
+    static void ReadRouteVias( const PCB_CAPTURE& fresh, const nlohmann::json& context,
+                               const nlohmann::json& action, const nlohmann::json& plan, ROUTE& route )
+    {
+        const auto& command = fresh.revision.request;
+        const bool bridge = command == PCB_AUTO_ROUTE_BRIDGE;
+        const bool drill = bridge || command == PCB_AUTO_ROUTE_VIA;
+        const auto validCount = [&]( const auto& record ){
+            return record.contains( "via_count" ) == bridge
+                   && ( !bridge || ( record.at( "via_count" ).is_number_integer() && record.at( "via_count" ) == 2 ) );
+        };
+        if( drill != action.contains( "via" ) || drill != plan.contains( "via" )
+            || bridge != action.contains( "return_via" ) || bridge != plan.contains( "return_via" )
+            || !validCount( context ) || !validCount( action ) || ( plan.contains( "via_count" ) && !validCount( plan ) ) )
+            throw std::runtime_error( "The proposed holes differ from the selected routing option." );
+        if( !drill ) return;
+        if( !HasRoutingChoice( command, &fresh ) || context.at( "scope" ) != "all_missing"
+            || !context.at( "nets" ).is_array() || !context.at( "nets" ).empty() || context.at( "allow_vias" ) != true )
+            throw std::runtime_error( "The board no longer permits this via proposal." );
+        const auto read = [&]( const char* key ){
+            const auto& hole = plan.at( key );
+            if( !hole.is_object() || hole.size() != 5 || action.at( key ).dump() != hole.dump()
+                || !CanonicalPcbId( hole.at( "uuid" ).get<std::string>() )
+                || !hole.at( "diameter" ).is_number_integer() || !hole.at( "drill" ).is_number_integer()
+                || hole.at( "diameter" ) != context.at( "via_diameter_iu" )
+                || hole.at( "drill" ) != context.at( "via_drill_iu" ) )
+                throw std::runtime_error( "The through via dimensions changed. Choose Auto-route again." );
+            return ROUTE_VIA{ hole.at( "uuid" ).get<std::string>(), hole.at( "net" ).get<std::string>(),
+                              Position( hole.at( "at" ) ), hole.at( "diameter" ).get<int>(), hole.at( "drill" ).get<int>() };
+        };
+        route.via = read( "via" );
+        if( bridge ) route.returnVia = read( "return_via" );
+    }
+
     static std::optional<size_t> CheckedGapStart( const FABRICATION_LOCATION& location, const FIND_GAP_START& find,
                                                    std::optional<size_t> requested )
     {
@@ -1303,17 +1352,22 @@ public:
                         && before->revision.selection == outerChoice->revision.selection )
                         add( 4, wxS( "Finish the board · front and back" ) );
                 }
-                if( before->offerVia )
+                if( before->offerVia || before->offerBridge )
                 {
-                    viaChoice = m_capture( PCB_AUTO_ROUTE_VIA );
-                    if( viaChoice && HasRoutingChoice( PCB_AUTO_ROUTE_VIA, &*viaChoice )
+                    const bool bridge = before->offerBridge;
+                    const auto command = bridge ? PCB_AUTO_ROUTE_BRIDGE : PCB_AUTO_ROUTE_VIA;
+                    viaChoice = m_capture( command );
+                    if( viaChoice && HasRoutingChoice( command, &*viaChoice )
                         && before->revision.document == viaChoice->revision.document
                         && before->revision.live == viaChoice->revision.live && before->revision.saved == viaChoice->revision.saved
                         && before->revision.selection == viaChoice->revision.selection )
                     {
                         const auto via = nlohmann::json::parse( viaChoice->structuredRequest ).at( "context" );
-                        add( 5, wxS( "Front and back · one new via · " )
-                                + Millimetres( via.at( "via_drill_iu" ).get<int>(), 1e6 ) + wxS( " mm drill" ) );
+                        const auto drill = Millimetres( via.at( "via_drill_iu" ).get<int>(), 1e6 );
+                        if( bridge )
+                            add( 6, wxS( "Bridge front pads on B.Cu · two new vias · " ) + drill + wxS( " mm drills" ) );
+                        else
+                            add( 5, wxS( "Front and back · one new via · " ) + drill + wxS( " mm drill" ) );
                     }
                     else
                         throw CAPTURE_REFUSAL( "The via settings or board changed. Choose Auto-route again." );
@@ -1356,19 +1410,25 @@ public:
                 ShowEntryNotice( wxString::FromUTF8( description ) + wxS( "\nSelect a pad or track on another open net." ), true );
                 return;
             }
-            if( viaChoice ) description += "\n\nKeep existing copper. Check the new drill against your fabrication limits.";
+            if( viaChoice && before->offerBridge )
+                description += "\n\nOnly the bridge adds two holes. Check the drill size against your fabrication limits.";
+            else if( viaChoice ) description += "\n\nKeep existing copper. Check the new drill against your fabrication limits.";
             else if( combined ) description += "\n\nKeep existing copper. No new vias.";
             description += "\nReview the proposed copper before applying it.";
             wxSingleChoiceDialog dialog( this, wxString::FromUTF8( description ),
                                          wxS( "Auto-route" ), names );
             const auto previous = std::find( choices.begin(), choices.end(), m_routeChoice );
-            dialog.SetSelection( previous == choices.end() ? 0 : static_cast<int>( previous - choices.begin() ) );
+            // A previous drilling choice never opts in to drilling on a new request.
+            dialog.SetSelection( previous == choices.end() || m_routeChoice >= 5
+                                 ? 0 : static_cast<int>( previous - choices.begin() ) );
             wxWeakRef<PCB_MOVE_REVIEW> alive( this );
             if( dialog.ShowModal() != wxID_OK || !alive || IsBeingDeleted() ) return;
             m_routeChoice = choices.at( dialog.GetSelection() );
-            if( m_routeChoice == 5 && viaChoice )
+            if( m_routeChoice == 5 || m_routeChoice == 6 )
             {
-                Begin( wxString::FromUTF8( PCB_AUTO_ROUTE_VIA ), nullptr, {}, {}, &*viaChoice );
+                if( !viaChoice ) throw CAPTURE_REFUSAL( "Choose Auto-route again to review the proposed holes." );
+                Begin( wxString::FromUTF8( m_routeChoice == 6 ? PCB_AUTO_ROUTE_BRIDGE : PCB_AUTO_ROUTE_VIA ),
+                       nullptr, {}, {}, &*viaChoice );
                 return;
             }
             if( m_routeChoice == 4 && outerChoice )
@@ -2142,7 +2202,8 @@ private:
 
         for( size_t i = 0; i < result.size(); ++i )
         {
-            if( !aValue[i].is_number_integer() )
+            if( !aValue[i].is_number_integer()
+                || ( aValue[i].is_number_unsigned() && aValue[i].get<std::uint64_t>() > std::numeric_limits<int>::max() ) )
                 throw std::runtime_error( "checked position must use integer nanometres" );
 
             auto number = aValue[i].get<std::int64_t>();
@@ -5436,30 +5497,17 @@ private:
         const auto& plan = aResult.at( "plan" );
         ROUTE route{ combined ? aFresh.revision.selection : context.at( "target_id" ).get<std::string>(),
                      combined ? std::string() : context.at( "net" ).get<std::string>(), {} };
+        ReadRouteVias( aFresh, context, action, plan, route );
         if( combined )
         {
             route.combined = true;
             route.outerFaces = IsOuterRouteRequest( m_command );
-            const bool drill = m_command == PCB_AUTO_ROUTE_VIA;
-            if( drill != action.contains( "via" ) || drill != plan.contains( "via" ) )
-                throw std::runtime_error( "The new via was not requested or verified." );
-            if( drill )
-            {
-                const auto& hole = plan.at( "via" );
-                if( !aFresh.offerVia || hole.size() != 5 || action.at( "via" ) != hole
-                    || context.at( "scope" ) != "all_missing" || !context.at( "nets" ).empty()
-                    || !hole.at( "diameter" ).is_number_integer() || !hole.at( "drill" ).is_number_integer()
-                    || hole.at( "diameter" ) != context.at( "via_diameter_iu" )
-                    || hole.at( "drill" ) != context.at( "via_drill_iu" ) )
-                    throw std::runtime_error( "The through via dimensions changed. Choose Auto-route again." );
-                route.via = ROUTE_VIA{ hole.at( "uuid" ).get<std::string>(), hole.at( "net" ).get<std::string>(),
-                           Position( hole.at( "at" ) ), hole.at( "diameter" ).get<int>(), hole.at( "drill" ).get<int>() };
-            }
             route.sourceOpens = plan.at( "source_opens" ).get<int>();
             route.remainingOpens = plan.at( "remaining_opens" ).get<int>();
             route.affectedNets = plan.at( "nets" ).get<std::vector<std::string>>();
             route.padGroups = plan.at( "pad_groups" ).get<decltype( route.padGroups )>();
-            if( context.at( "layer" ) != ( route.outerFaces ? "outer" : m_command == PCB_AUTO_ROUTE_BACK ? "B.Cu" : "F.Cu" ) || context.at( "allow_vias" ) != drill ||
+            if( context.at( "layer" ) != ( route.outerFaces ? "outer" : m_command == PCB_AUTO_ROUTE_BACK ? "B.Cu" : "F.Cu" )
+                || context.at( "allow_vias" ) != route.via.has_value() ||
                 context.at( "preserve_existing" ) != true || plan.at( "complete" ) != ( route.remainingOpens == 0 )
                 || route.remainingOpens < 0 || route.sourceOpens <= route.remainingOpens ||
                 ( SelectedAutoRoute( m_command ) && context.at( "nets" ) != plan.at( "nets" ) ) )
@@ -5539,7 +5587,7 @@ private:
                                    : ROUTE_RESULT_TEXT{ wxString::Format( wxS( "Preview copper on %s" ), m_target ), wxS( "Apply copper" ), {} };
         m_thread->SetApplyLabel( m_turn, text.apply );
         m_thread->Reply( m_turn, text.heading,
-                         WithIntent( summary ), m_details, RouteReviewActions( route ) );
+                         WithIntent( summary + BridgeLocations( route ) ), m_details, RouteReviewActions( route ) );
         UpdateComposer();
     }
 

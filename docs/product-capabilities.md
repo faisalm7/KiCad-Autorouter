@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Bridge a front-layer obstruction · checked worker and compiled editor
+
+The new **Auto-route** option **Bridge front pads on B.Cu** proposes two new plated holes. Use it only if the fabrication process permits both holes and the signal can change layers. Review the land and drill sizes, both locations and both faces before applying. Front-only routing never switches to drilling by itself.
+
+[The checked example](../evidence/native-front-bridge-001.json) has one open connection between two isolated front surface pads on a two-layer board, no copper yet on that net and uniform Default rules. Supported track keepouts can differ on each face. Copper pours, other open connections and more general via placement are outside this option. The bounded search can miss a feasible route. Desktop verification remains open.
+
 ## Measure two routed paths · checked worker
 
 In **Copper snapshot**, select a terminal and ask “Is this trace length within 0.25 mm of /USB1-?” using the exact other net name. The limit applies to straight track centres in the board plane. Details show widths, the narrowest same-layer track gap and any supported off-centre rectangular land contact. A separate estimate can include full front-to-back changes on an explicit stack.

@@ -122,10 +122,11 @@ inline std::string PcbCommandName( std::string aRequest )
 
 inline constexpr char PCB_AUTO_ROUTE_OUTER[] = "Auto-route remaining connections on both faces";
 inline constexpr char PCB_AUTO_ROUTE_VIA[] = "Connect opposite faces with one through via";
+inline constexpr char PCB_AUTO_ROUTE_BRIDGE[] = "Bridge two front pads with two through vias";
 
 inline bool IsOuterRouteRequest( const std::string& request )
 {
-    return request == PCB_AUTO_ROUTE_OUTER || request == PCB_AUTO_ROUTE_VIA;
+    return request == PCB_AUTO_ROUTE_OUTER || request == PCB_AUTO_ROUTE_VIA || request == PCB_AUTO_ROUTE_BRIDGE;
 }
 
 inline constexpr char PCB_AUTO_ROUTE_BACK[] = "Auto-route selected net on B.Cu";
@@ -792,6 +793,13 @@ struct ROUTE
     bool outerFaces = false;
     ROUTE_VIEW preview = ROUTE_VIEW::BOTH;
     std::optional<ROUTE_VIA> via{};
+    std::optional<ROUTE_VIA> returnVia{};
+
+    bool MatchesViaRequest( const std::string& command ) const
+    {
+        const bool bridge = command == PCB_AUTO_ROUTE_BRIDGE;
+        return via.has_value() == ( command == PCB_AUTO_ROUTE_VIA || bridge ) && returnVia.has_value() == bridge;
+    }
 
     bool HasBothFaces() const
     {
@@ -865,9 +873,38 @@ struct ROUTE
 
     bool JoinsVia( const std::string& name, POINT_IU front, POINT_IU back ) const
     {
-        if( !combined || !outerFaces || !via || via->net != name ) return false;
+        if( !combined || !outerFaces || !via || returnVia || via->net != name ) return false;
         const auto ends = PlatedEnds( name );
         return ends && ( *ends )[0] == via->at && ( *ends )[1] == front && ( *ends )[2] == back;
+    }
+
+    // Traverse in proposal order. The two front pads may be supplied in
+    // either order, but each layer change must occur at its declared drill.
+    bool BridgeLegs( const std::string& name, POINT_IU a, POINT_IU b ) const
+    {
+        if( !combined || !outerFaces || !via || !returnVia || via->net != name || returnVia->net != name
+            || segments.size() < 3 || segments.size() > MAX_COMBINED_SEGMENTS || a == b
+            || segments.front().layer != "F.Cu" ) return false;
+        auto point = segments.front().start;
+        if( point != a && point != b ) return false;
+        const auto target = point == a ? b : a;
+        std::set<POINT_IU> front{ point }, back;
+        int changes = 0;
+        for( const auto& s : segments )
+        {
+            if( s.net != name || s.start != point || ( s.layer != "F.Cu" && s.layer != "B.Cu" ) ) return false;
+            const bool onBack = s.layer == "B.Cu";
+            auto& visited = onBack ? back : front;
+            if( onBack != ( changes == 1 ) )
+            {
+                if( changes == 2 || point != ( changes == 0 ? via : returnVia )->at
+                    || !visited.insert( point ).second ) return false;
+                ++changes;
+            }
+            if( !visited.insert( s.end ).second ) return false;
+            point = s.end;
+        }
+        return changes == 2 && point == target;
     }
 
     using CONTACTS = std::array<std::set<POINT_IU>, 2>;
@@ -948,9 +985,14 @@ struct ROUTE
             faces[s.net].insert( s.layer );
             routed.insert( s.net );
         }
+        if( returnVia && ( !via || via->diameter != returnVia->diameter || via->drill != returnVia->drill ) )
+            return false;
+        const auto validHole = [&]( const ROUTE_VIA& hole ){
+            return hole.uuid.size() == 36 && ids.insert( hole.uuid ).second && routed.contains( hole.net )
+                   && hole.drill > 0 && hole.diameter > hole.drill;
+        };
         if( via && ( !outerFaces || sourceOpens != 1 || routed.size() != 1 || !HasBothFaces()
-                     || via->uuid.size() != 36 || ids.contains( via->uuid ) || !routed.contains( via->net )
-                     || via->drill <= 0 || via->diameter <= via->drill ) ) return false;
+                     || !validHole( *via ) || ( returnVia && !validHole( *returnVia ) ) ) ) return false;
         int gaps = static_cast<int>( routed.size() );
         for( const auto& [name, sides] : faces )
         {
@@ -960,8 +1002,16 @@ struct ROUTE
             const auto& pins = finalGroups.front();
             if( via )
             {
-                const auto ends = PlatedEnds( name );
-                if( pins.size() != 2 || pins[0] == pins[1] || !ends || ( *ends )[0] != via->at ) return false;
+                if( pins.size() != 2 || pins[0].empty() || pins[1].empty() || pins[0] == pins[1] ) return false;
+                if( returnVia )
+                {
+                    if( !BridgeLegs( name, segments.front().start, segments.back().end ) ) return false;
+                }
+                else
+                {
+                    const auto ends = PlatedEnds( name );
+                    if( !ends || ( *ends )[0] != via->at ) return false;
+                }
                 continue;
             }
             if( pins.size() < 3 || pins.size() > MAX_COMBINED_SEGMENTS + 1
@@ -977,7 +1027,7 @@ struct ROUTE
     {
         if( combined )
             return IsCombinedCopper();
-        if( via || outerFaces || selection.empty() || net.empty() || segments.empty() || segments.size() > MAX_SEGMENTS )
+        if( via || returnVia || outerFaces || selection.empty() || net.empty() || segments.empty() || segments.size() > MAX_SEGMENTS )
             return false;
         std::set<std::string> ids;
         std::set<std::array<int, 2>> vertices{ segments.front().start };
@@ -1086,7 +1136,7 @@ public:
                                    && route->combined == IsPcbAutoRouteRequest( aNow.request )
                                    && route->selection == aNow.selection && route->IsAdditiveCopper()
                                    && route->outerFaces == IsOuterRouteRequest( aNow.request )
-                                   && route->via.has_value() == ( aNow.request == PCB_AUTO_ROUTE_VIA )
+                                   && route->MatchesViaRequest( aNow.request )
                                    && ( !route->combined || route->outerFaces || route->segments.front().layer
                                            == ( aNow.request == PCB_AUTO_ROUTE_BACK ? "B.Cu" : "F.Cu" ) ) )
                               || ( circuit && indicatorRequest && circuit->selection == aNow.selection

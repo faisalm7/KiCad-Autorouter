@@ -1,0 +1,107 @@
+{
+  "bridge": {
+    "seconds": 5.60313650000171,
+    "sha": "a31dfdd3431f1e5f07de634cf70045893e90c804c041544ad226516a2b427913"
+  },
+  "checks": [
+    "Same original board structure and identities followed only by 11 segments and two holes on /LINE.",
+    "KiCad contact graph confirms two front legs without direct bypass and both faces at each via. Rebuilding from the plan gives identical KiCad serialization.",
+    "Compared individual Gerber segments and four plated drill positions. Both rule areas retained.",
+    "Controls reject a partial via record, stale approval, hidden layer approval, opposite sides, blocked return sites and cancelled search."
+  ],
+  "environment": "Local workers with installed Python and pinned KiCad. Controlled capture and separate saved copy. Both editor modules compiled. No live operator, on-screen timing or manual correction measurement.",
+  "front_only": {
+    "reason": "No route found around the track keepouts. Inspect the open connections and available space on the requested layers in KiCad. No copper was applied.",
+    "seconds": 5.001859333002358
+  },
+  "layout": {
+    "after": {
+      "Breakout.kicad_pcb": "3b694ddd1cfbfff3681c7eb7ed49072d366259df938910d587174f227113ec90",
+      "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+      "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+    },
+    "disabled_drc": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "other": {
+      "at": [
+        41175000,
+        25000000
+      ],
+      "diameter": 800000,
+      "drill": 400000,
+      "net": "/LINE",
+      "uuid": "589a7cb4-b9ff-50c3-8d14-9fd10a60b204"
+    },
+    "review": "controlled separate output, not applied",
+    "source": {
+      "Breakout.kicad_pcb": "755e195b08ad099ec40f1929787ffaf191e6673a5888724ad004e13efaa6eb0a",
+      "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+      "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+    },
+    "via": {
+      "at": [
+        33175000,
+        25000000
+      ],
+      "diameter": 800000,
+      "drill": 400000,
+      "net": "/LINE",
+      "uuid": "86ab5968-1d66-58ec-b011-b66d38301293"
+    }
+  },
+  "opens": [
+    1,
+    0
+  ],
+  "output": {
+    "back": 6,
+    "bom": 2,
+    "drills": 4,
+    "front": 9,
+    "sha": "b7a820e75add59b648772757111b1a2f23d70bdc9deb4fdb83c84dde9a5ef808",
+    "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 2 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  },
+  "output_seconds": 5.529589666999527,
+  "pending": "Normal installed chooser, live preview and approval, staged rollback, unrelated edit preservation and native Undo/Redo. No SI, fabrication suitability or general search claim.",
+  "preview": "This preview would close every requested gap. The board would go from 1 open connection to 0. The route would add 11 track segments on /LINE and preserve 4 existing tracks and 2 through vias. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nOrange \u00b7 front: /LINE\nCyan \u00b7 back: /LINE\nTrack keepouts checked separately on each face. New via lands clear keepouts on both sides.\nTwo new through vias on /LINE \u00b7 0.8 mm land \u00b7 0.4 mm drill each.",
+  "protocol": "One front-only attempt and one explicitly requested two-hole attempt on identical sources. Stock KiCad 10.0.8 DRC with refill, ERC, independent contact walk and reconstruction, fabrication review and exported layer and drill comparison.",
+  "reconstruction_sha256": "061a9a95e35f58bdb8f6b3d5534d9e5b9a4e9dfd7bed9775be24a0faff1d36bd",
+  "schematic": {
+    "error": 0,
+    "exclusion": 0,
+    "warning": 0
+  },
+  "scope": "Owned two-resistor layout. One open connection. A locked track barrier runs edge to edge on F.Cu and a second keepout obstructs the direct back path. Preserve the routed return. No model call.",
+  "search": {
+    "paths": 3,
+    "visits": 66
+  },
+  "traces": {
+    "/LINE": {
+      "mm": 19.497056274847715,
+      "pads": [
+        "R1.1",
+        "R2.1"
+      ],
+      "tracks": 11,
+      "via": 2
+    },
+    "/RETURN": {
+      "mm": 27.824264068711926,
+      "pads": [
+        "R1.2",
+        "R2.2"
+      ],
+      "tracks": 4,
+      "via": 2
+    }
+  }
+}

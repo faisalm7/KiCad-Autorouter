@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**New holes.** [Two-hole case](evidence/native-front-bridge-001.json) requires a distinct routing choice, one isolated pair, both whole-land checks, no front bypass, both-face review and one reversible change. Worker readback and negative controls passed. Live rollback and Undo are pending.
+
 **Saved pin comparison.** [Compare linked numbered contacts](evidence/native-map-pad-links-001.json) on closed single-sheet designs. Identify inconsistent groups, labels and missing pads. Withhold agreement for ambiguous identities or changed sources. Physical continuity and unsaved editor state require separate checks.
 
 **Power questions need actual input pins.** [Checked schematic examples](evidence/native-supply-paths-001.json) retain supply errors and PCB differences. In the editor verify current selection and follow-up, refusal after an edit, both passive AC contacts and absence of any repair action.

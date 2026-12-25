@@ -81,6 +81,70 @@ static void CheckSelectedRouteText()
             && partial.applied.Contains( wxS( "1 connection remains open on this net." ) ) );
 }
 
+static void CheckBridgeReview()
+{
+    using JSON = nlohmann::json;
+    PCB_CAPTURE capture{ { "document", "[]", "live", "saved", PCB_AUTO_ROUTE_BRIDGE }, "PCB routing", {}, "request" };
+    capture.offerVia = true;
+    assert( !HasRoutingChoice( PCB_AUTO_ROUTE_BRIDGE, nullptr ) && !HasRoutingChoice( PCB_AUTO_ROUTE_BRIDGE, &capture ) );
+    capture.offerVia = false;
+    capture.offerBridge = true;
+    assert( HasRoutingChoice( PCB_AUTO_ROUTE_BRIDGE, &capture ) && !IsSingleGapCommand( PCB_AUTO_ROUTE_BRIDGE )
+            && !HasRoutingChoice( PCB_AUTO_ROUTE_VIA, &capture ) && SameRoutingScope( capture, capture ) );
+    auto single = capture;
+    single.revision.request = PCB_AUTO_ROUTE_VIA;
+    assert( !HasRoutingChoice( PCB_AUTO_ROUTE_VIA, &single ) && !SameRoutingScope( capture, single ) );
+    single.offerVia = true;
+    single.offerBridge = false;
+    const JSON context{ { "via_count", 2 }, { "allow_vias", true }, { "scope", "all_missing" },
+                        { "nets", JSON::array() }, { "via_diameter_iu", 800000 }, { "via_drill_iu", 400000 } };
+    const JSON first{ { "uuid", "a0000000-0000-4000-8000-000000000001" }, { "net", "/SIG" },
+                      { "at", { 2000000, 3000000 } }, { "diameter", 800000 }, { "drill", 400000 } };
+    auto second = first;
+    second["uuid"] = "a0000000-0000-4000-8000-000000000002";
+    second["at"] = { 7000000, -5000000 };
+    const JSON plan{ { "via", first }, { "return_via", second } };
+    auto action = plan;
+    action["via_count"] = 2;
+    ROUTE route{};
+    PCB_MOVE_REVIEW::ReadRouteVias( capture, context, action, plan, route );
+    assert( route.via && route.returnVia && route.MatchesViaRequest( PCB_AUTO_ROUTE_BRIDGE ) );
+    assert( BridgeLocations( route ) == wxS( "\nF.Cu → B.Cu   X 2   Y 3 mm\nB.Cu → F.Cu   X 7   Y -5 mm" ) );
+    auto preview = CombinedRouteText( route, PCB_AUTO_ROUTE_BRIDGE );
+    assert( preview.heading.Contains( wxS( "two new drilled vias" ) ) && preview.apply.Contains( wxS( "2 vias" ) )
+            && preview.applied.Contains( wxS( "Undo once" ) ) );
+    route.preview = ROUTE_VIEW::BACK;
+    assert( CombinedRouteText( route, PCB_AUTO_ROUTE_BRIDGE ).apply.empty() );
+
+    auto refused = []( const PCB_CAPTURE& fresh, const JSON& ctx, const JSON& edit, const JSON& proposal ){
+        ROUTE other{};
+        try { PCB_MOVE_REVIEW::ReadRouteVias( fresh, ctx, edit, proposal, other ); }
+        catch( const std::exception& ) { return true; }
+        return false;
+    };
+    assert( refused( single, context, action, plan ) );
+    auto one = context;
+    one.erase( "via_count" );
+    assert( refused( capture, one, action, plan ) && refused( capture, context, plan, plan )
+            && refused( single, one, plan, plan ) );
+    const JSON singleHole{ { "via", first } };
+    assert( !refused( single, one, singleHole, singleHole ) && refused( capture, context, action, singleHole ) );
+    for( auto field : { "via", "return_via" } )
+    {
+        auto altered = action;
+        altered[field]["at"] = { 0, 0 };
+        assert( refused( capture, context, altered, plan ) );
+        altered = action;
+        altered[field]["drill"] = 400001;
+        assert( refused( capture, context, altered, altered ) );
+        altered = action;
+        altered[field]["at"] = { std::numeric_limits<std::uint64_t>::max(), 0 };
+        assert( refused( capture, context, altered, altered ) );
+    }
+    capture.offerBridge = false;
+    assert( refused( capture, context, action, plan ) );
+}
+
 static void CheckHeldCircuit()
 {
     namespace fs = std::filesystem;
@@ -391,6 +455,7 @@ int main( int argc, char** argv )
     }
     assert( argc == 1 );
     CheckSelectedRouteText();
+    CheckBridgeReview();
     CheckPadComparison();
     CheckPowerSymbolChoices();
     CheckFabricationLocations();

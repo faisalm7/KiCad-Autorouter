@@ -1,5 +1,7 @@
 # Current state
 
+[Two-via bridge](evidence/native-front-bridge-001.json) closed an edge-to-edge front obstruction in the routing worker. Both existing holes and all four existing tracks survived. KiCad reconstructed the checked board exactly and the fabrication files matched. Both modules compiled. Normal deployment and live approval still await desktop access.
+
 [Adjacent fill](evidence/native-adjacent-fill-001.json) explains why the front and back USB sections merit different checks. Independent KiCad samples match the source and a fresh project-bound refill. No return-current claim. Normal app still awaits desktop access.
 
 [USB hub](evidence/native-smart-hub-001.json) measured in the read-only snapshot worker and independently re-read in KiCad. Two through vias reverse the planar length ordering in the explicit stack estimate. The mismatched project footprint still blocks ordinary admission. The installed editor remains unchanged.
