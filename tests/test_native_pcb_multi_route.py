@@ -171,6 +171,54 @@ class CombinedRouteTest(unittest.TestCase):
         with self.assertRaisesRegex(batch.REFUSE, 'mounting side'):
             self.geometry(front)
 
+    def test_single_link_prefers_less_stacked_exit_and_never_bypasses_review(self):
+        self.add_through_vias(track_layer='B.Cu')
+        second = sexpr.children(self.board, 'footprint')[1]
+        sexpr.one(second, 'at')[2] = '5'
+        # The first direct exit runs from (5,5) to (9,5), exactly over this other net.
+        keep = sexpr.one(self.board, 'segment')
+        sexpr.one(keep, 'start')[1:] = ['6', '5']
+        sexpr.one(keep, 'end')[1:] = ['8', '5']
+        ctx = dict(self.ctx, scope='selected_net', nets=['A'], selection=[uid(1)])
+        geo = self.geometry(ctx)
+        old = batch._solve(geo, ctx, lambda:True)
+        reviews = []
+
+        def approve(trial):
+            reviews.append(trial)
+            return True
+
+        new = batch._solve(geo, ctx, lambda:True, check_alternative=approve)
+        self.assertEqual(len(reviews), 1)
+        self.assertEqual(new[1:3], old[1:3])
+        self.assertLess(len(new[0]), len(old[0]))
+        self.assertEqual(new[0][0]['end'], [6_000_000, 2_000_000])
+        self.assertEqual(batch._solve(geo, ctx, lambda:True, check_alternative=lambda trial:False)[:4], old[:4])
+        live = [True]
+        def cancel(trial):
+            live[0] = False
+            return False
+        with self.assertRaisesRegex(batch.REFUSE, 'cancelled'):
+            batch._solve(geo, ctx, lambda:live[0], check_alternative=cancel)
+        # Original stacked run is longer. A crossing point on its
+        # own has no stacked centreline length.
+        retained = [geo[0][uid(7)]]
+        self.assertEqual(batch._stacked_length([((5_000_000,5_000_000),(9_000_000,5_000_000))], retained),
+                         (2_000_000_000,))
+        self.assertEqual(batch._stacked_length([((7_000_000,2_000_000),(7_000_000,8_000_000))], retained), (0,))
+        # The new low route is now blocked. Test against a clear witness
+        # that never ran above the retained track.
+        geo[3].append(batch.Obstacle((4000000,1900000,4500000,2100000),'wall','Keep'))
+        path = [(2_000_000,2_000_000), (2_000_000,7_000_000), (9_000_000,7_000_000), (9_000_000,5_000_000)]
+        existing = dict(geo[0])
+        tracks = batch.route._segments(path, geo[5], existing, geo[1], dict(ctx,net='A'))
+        for segment in tracks:
+            segment['net'] = 'A'
+            existing[segment['uuid']] = batch.replace(existing[uid(1)],kind='track',width=geo[5],
+                points=tuple(map(tuple, (segment['start'], segment['end']))))
+        trial = tracks, old[1], old[2], existing
+        self.assertIsNone(batch._shorten_tree(geo,ctx,trial,batch.SearchBudget(lambda:True)))
+
     def test_shorter_tree_preserves_groups_old_segments_and_every_pad_path(self):
         def pt(x, y):
             return x * 1_000_000, y * 1_000_000

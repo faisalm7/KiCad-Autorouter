@@ -599,6 +599,17 @@ def _reachable(graph, net, start):
     return reached
 
 
+def _stacked_length(legs, retained):
+    """Projected coincident centreline length per retained track. Not a coupling estimate."""
+    from .component_review import length_pm
+    def common(a, b, u, v):
+        # For collinear segments the two extrema of the intersection
+        # are endpoints. A crossing or a point touch has zero length.
+        ends = {p for p in (a, b, u, v) if route._on_line(p, a, b) and route._on_line(p, u, v)}
+        return length_pm(*ends) if len(ends) == 2 else 0
+    return tuple(sum(common(a, b, *t.points) for a, b in legs) for t in retained)
+
+
 def _straighten_branches(geometry, ctx, solution, branches, budget, stop):
     """Try each end's direct 45-degree escape on one net, retaining the exact pad-to-pad tree."""
     from .component_review import length_pm
@@ -618,7 +629,12 @@ def _straighten_branches(geometry, ctx, solution, branches, budget, stop):
             kept = {uid:item for uid,item in survivors.items() if uid not in remove}
             direct = route._direct_path(u, v)
             reverse = route._direct_path(v, u)[::-1]
-            for path in ([direct] if direct == reverse else [direct, reverse]):
+            candidates = [direct] if direct == reverse else [direct, reverse]
+            retained = [t for t in objects.values() if t.kind == 'track' and ctx['layer'] not in t.layers
+                        and t.net != net] if len(pads) == 2 else []
+            old_stack = _stacked_length([(tuple(s['start']), tuple(s['end'])) for s in branch], retained)
+            best_exit = None
+            for path in candidates:
                 if budget.paths >= stop:
                     break
                 budget.check()
@@ -646,19 +662,29 @@ def _straighten_branches(geometry, ctx, solution, branches, budget, stop):
                     extra = route._segments(path, width, kept, ids | set(kept), dict(ctx, net=net))
                 except route.RetracedCopper:
                     continue
+                stacked = _stacked_length(legs, retained)
+                if any(new > old for new, old in zip(stacked, old_stack)):
+                    continue
+                if best_exit is None or sum(stacked) < best_exit[0]:
+                    best_exit = sum(stacked), extra
+                if not best_exit[0]:
+                    break
+            if best_exit is not None:
+                extra = best_exit[1]
                 for s in extra:
                     s['net'] = net
                     pts = tuple(map(tuple, (s['start'], s['end'])))
                     kept[s['uuid']] = replace(existing[branch[0]['uuid']], points=pts)
                 trial = [s for s in trial if s['uuid'] not in remove] + extra
                 survivors = kept
-                break
             if budget.paths >= stop:
                 break
         if len(trial) < len(tracks):
             checked = _tree_measurements(net, trial, pads)
-            if (checked and checked[0]*10 <= prior[0]*9
-                    and all(new <= old for new, old in zip(checked[1],prior[1]))):
+            # A two-terminal link has no shared junction. Require one
+            # eliminated bend and at least one track width of saved copper.
+            if (checked and (checked[0] + width * 1000 <= prior[0] if len(pads) == 2 else checked[0]*10 <= prior[0]*9)
+                    and all(new <= old for new, old in zip(checked[1], prior[1]))):
                 return trial, joins, groups, survivors
         if budget.paths >= stop:
             break
@@ -687,7 +713,7 @@ def _shorten_tree(geometry, ctx, solution, budget):
             return None
         branch = tracks[first:last]
         first = last
-        if (len(branch) < 2 or not 3 <= len(original[net]) <= 8
+        if (len(branch) < 2 or not 2 <= len(original[net]) <= 8
                 or any(len(g) != 1 for g in original[net])
                 or any(o.kind != 'pad' and o.net == net for o in objects.values())):
             continue
@@ -702,8 +728,10 @@ def _shorten_tree(geometry, ctx, solution, budget):
         removed = sum(length_pm(t['start'],t['end']) for t in branch)
         if 10*removed <= prior[0]:
             continue
-        if len(branch) >= 3:
+        if len(branch) >= 3 or len(pads) == 2:
             branches.setdefault(net, (pads, prior, []))[2].append((a, b, branch))
+        if len(pads) == 2:
+            continue
         kept = tracks[:last-len(branch)] + tracks[last:]
         graph = defaultdict(list)
         for t in kept:
@@ -846,7 +874,7 @@ def _solve(geometry, ctx, current, *, check_alternative=None):
     budget.check()
     improved = best
     reduction = None
-    if len(best[1]) == total and total > 1 and check_alternative is not None and not exhausted():
+    if len(best[1]) == total and check_alternative is not None and not exhausted():
         budget.optional = True
         try:
             budget.check()
@@ -873,7 +901,7 @@ def _solve(geometry, ctx, current, *, check_alternative=None):
     if current() is False:
         raise REFUSE('The board changed or the route was cancelled. No copper was applied.')
     if improved is not best and (len(improved[1]) == total or len(improved[1]) >= 2):
-        if len(best[1]) < 2 or check_alternative(improved):
+        if (len(best[1]) < 2 and len(best[1]) < total) or check_alternative(improved):
             if len(best[1]) == total:
                 from .component_review import length_pm
                 def length(segments):

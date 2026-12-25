@@ -1,0 +1,50 @@
+{
+  "after": {
+    "delivery": {
+      "seconds": 5.552117125000223,
+      "sha": "7f1d5142996b7e32be52ee4bbc58351e69ea75e81c4f251a57a831da0233f27b"
+    },
+    "directly_stacked_mm": 0.0,
+    "mm": 27.402102448427662,
+    "outputs": {
+      "back": 4,
+      "bom": 4,
+      "drills": 4,
+      "front": 3,
+      "sha": "7f1d5142996b7e32be52ee4bbc58351e69ea75e81c4f251a57a831da0233f27b",
+      "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 4 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+    },
+    "segments": 3,
+    "worker": {
+      "seconds": 11.312710665999475,
+      "sha": "3aa3479ea072742c2e1c7b361f3c391ece2096abb2aca5dc20ace49f2db4badd"
+    }
+  },
+  "before": {
+    "delivery": {
+      "seconds": 5.570377667001594,
+      "sha": "92aa16560a0d0a3ebbe7356e0ac56fa4e814b85cfe0d6a0460ac01624f63c7aa"
+    },
+    "directly_stacked_mm": 2.05,
+    "mm": 28.714264068711927,
+    "outputs": {
+      "back": 4,
+      "bom": 4,
+      "drills": 4,
+      "front": 4,
+      "sha": "92aa16560a0d0a3ebbe7356e0ac56fa4e814b85cfe0d6a0460ac01624f63c7aa",
+      "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 4 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+    },
+    "segments": 4,
+    "worker": {
+      "seconds": 5.643538791999163,
+      "sha": "e91ad9f5315c28337711d6a162b1f0d807e336cb40bd63e8c91acd7512453e31"
+    }
+  },
+  "candidate": "156e732290d8dd0ea89c5839ad418accf65ad6f4786023f87eed905baae89501",
+  "input_sha256": "557056b7781c5bc00ce04f14d07dbe65a88f2a3aff7ab910977283532e729071",
+  "measurement": "Exact shared centreline projections along horizontal and vertical legs. No parallel diagonals here. Ignores widths, pad overlap, coupling, stackup and return paths. No signal integrity claim.",
+  "model_requests": 0,
+  "policy": "Two pads only, singletons with no existing copper on that net. Reduce bends and save at least one width, reject an increase against any retained other-layer track. Use the existing bounded optional proof then mandatory final native checks.",
+  "scope": "Controlled 10.0.8 follow-up to the exposed crossover. Unchanged front request and source, two opens to zero, four protected back segments. No time for GUI actions inferred."
+}

@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Simpler two-pad connections · worker tested
+
+On an untouched two-pad net, Auto-route can compare a shorter diagonal exit before review. The alternative needs fewer bends, at least one track width of length savings and no increased centreline overlap with any retained track on another layer. [Same-input comparison and cost](../evidence/native-pair-paths-001.json). Review return paths and signal requirements separately.
+
 ## Route back surface pads · worker verified
 
 Activate B.Cu, select a pad and choose Auto-route on the back. Every pad on that open net needs a back land. Finish remaining front connections separately. The chooser explains when the net spans opposite mounting faces. Existing copper stays in place. No new vias, back placement or automatic layer changes. [Crossover and geometry checks](../evidence/native-surface-routing-001.json).
