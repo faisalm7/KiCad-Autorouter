@@ -224,6 +224,20 @@ def root_ports(raw, project, *, paths=None, project_bytes=0, drawing=None, expor
                 raise ValueError('Check sheet port names and positions.')
             labels.add(name)
             nodes[point] = (name, int(number), title, pin[2])
+    if not nodes:
+        # A block without ports can still share global nets. List declarations
+        # only. A question captures every sheet and checks KiCad's netlist.
+        from . import signal_links
+        if disputed:
+            raise ValueError('Check duplicate sheet page numbers.')
+        rows = []
+        for number, (page, _) in sorted(pages_by_number.items()):
+            props = fields._properties(page)
+            child = signal_links.check_member(props['Sheetfile'])
+            rows.append(f"p. {number} · {props['Sheetname']} · {child}")
+        group = dict(title='Saved sheet directory', joined=False, rows=rows,
+                     note='No ports on these blocks. Enter a part or pin above to check connections across the saved sheets.')
+        return dict(sheets=len(sheets), ports=0, source=check.digest(raw), groups=[group])
     for item in wires:
         identify(item)
     graph = _drawing_graph(root, 'wire')
@@ -1756,6 +1770,95 @@ def _pin_sections(closure, comp, ref, exported):
     return dict(file=file,sheet=page,pins={number:label for label,pins in units.items() for number in pins})
 
 
+def _passive_ladder(index, parts, pins, trees, start, destination=None):
+    """Explain one loaded path in a saved netlist, never infer a return or a transfer function."""
+    if (index.get('drawing_only') or start[1] not in pins.get(start[0], {})
+            or pins[start[0]][start[1]][2] not in ('input','output')):
+        return None
+    nets, candidates = index['nets'], index['two_pin']
+    roles = _verified_roles(index, parts, pins, trees)
+    def active(key):
+        ref, pin = key
+        if ref not in index['unresolved'] and re.fullmatch(r'[A-Za-z]{1,6}[0-9]{1,6}', ref):
+            return roles(ref).get(pin)
+    origin = active(start)
+    if not origin or origin[1] not in ('output', 'input'):
+        return None
+    other = 'input' if origin[1]=='output' else 'output'
+
+    def edge(ref, pin, here):
+        if (ref not in candidates or ref in index['unresolved'] or pin not in ('1','2')
+                or not re.fullmatch(r'[A-Za-z]{1,6}[0-9]{1,6}', ref)
+                or parts[ref][0] not in ('Device:R','Device:L','Device:C')
+                or not 0 < len(parts[ref][1]) <= 32 or not parts[ref][1].isprintable()
+                or set(roles(ref)) != {'1','2'} or any(k!='passive' for _,k in roles(ref).values())):
+            return None
+        far = '2' if pin=='1' else '1'
+        there = pins[ref][far][0]
+        if (pins[ref][pin][0]!=here or there==here
+                or candidates[ref]!=[pins[ref][n][0] for n in ('1','2')]
+                or (ref,far) not in map(tuple,nets[there])):
+            return None
+        return (ref,pin,far,there)
+
+    # The first fork gives at most two possible shared branch nets. Walk
+    # both hypotheses. Reject loops, parallel exits and ambiguous ladders.
+    def walk(common):
+        incoming = start
+        seen, steps, taps = set(), [], []
+        while len(steps) <= 6:
+            here = pins[incoming[0]][incoming[1]][0]
+            if (here==common or here in seen or len(nets[here]) not in (2,3)
+                    or incoming not in map(tuple,nets[here])):
+                return []
+            seen.add(here)
+            onward, target = [], None
+            for r,n in nets[here]:
+                if (r,n)==incoming:
+                    continue
+                e = edge(r,n,here)
+                if e is None:
+                    role = active((r,n))
+                    if target or not role or role[1]!=other:
+                        return []
+                    target = (r,n)
+                elif e[3]==common:
+                    taps.append((here,e))
+                else:
+                    onward.append(e)
+            if target:
+                if onward or not steps or len({net for net,_ in taps})<2:
+                    return []
+                return [(steps,taps,target)]
+            if common is None and len(onward)==2:
+                return [answer for net in sorted({e[3] for e in onward}) for answer in walk(net)]
+            if len(onward)!=1:
+                return []
+            e, = onward
+            steps.append((here,e))
+            incoming = e[0],e[2]
+        return []
+
+    paths = walk(None)
+    if len(paths)!=1:
+        return None
+    steps,taps,target = paths[0]
+    if destination and target!=destination:
+        return None
+    def end(key):
+        name,kind = active(key)
+        return '.'.join(key) + f' ({name} · {kind})'
+    def line(net, e):
+        ref,near,far,there = e
+        return f'{net} — {ref}.{near}–{far} ({parts[ref][1]}) — {there}'
+    common = taps[0][1][3]
+    return [dict(title='Through ' + ' · '.join(e[0] for _,e in steps),
+                 note=f'{end(start)} to {end(target)}',
+                 rows=[line(*step) for step in steps], joined=False),
+            dict(title='Branches to '+common, note='Drawing only. Direction, continuity and signal levels are unchecked.',
+                 rows=[line(*tap) for tap in taps], joined=False)]
+
+
 def _series_link(index, parts, pins, trees, pair, *, waypoints=None):
     """Describe a drawn chain, never merge nets or treat a part as a wire."""
     contacts = index['nets']
@@ -1854,6 +1957,11 @@ def pin_pair_review(staged, report, closure, question, *, expected=None, flat_dr
     sections = _terminal_sections(closure,units,pins,question)
     groups = _saved_component(index,pins,question,sections=sections)
     series = _series_link(index,parts,pins,closure[0],question,waypoints=waypoints)
+    if waypoints is None and expected is None and flat_drawing is None:
+        if ladder := _passive_ladder(index,parts,pins,closure[0],*question):
+            groups[0]['note'] = 'Separate nets linked by passive components.'
+            groups[1:1] = ladder
+            return groups,series
     if series:
         groups[0]['note'] = 'One path through parts is shown below.'
         groups.insert(1,series)
@@ -2051,6 +2159,8 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
             groups = _saved_component(index,pins,question,sections=sections)
             if index.get('drawing_only'):
                 groups[0]['note'] = 'Drawing only · footprints pending. ' + groups[0]['note']
+            if terminal and (ladder := _passive_ladder(index,parts,pins,closure[0],terminal)):
+                groups.extend(ladder)
             if component:
                 ref = question[0][0]
                 if parts.get(ref, ('',))[0] == 'Device:Crystal_GND24':

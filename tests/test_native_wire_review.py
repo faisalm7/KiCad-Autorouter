@@ -69,6 +69,64 @@ class RootSignals(unittest.TestCase):
             with self.assertRaises(ValueError):
                 locate(placed=altered)
 
+    def test_unwired_blocks_offer_a_directory_without_trace_authority(self):
+        tree = sx.parse(self.drawing().decode())
+        for sheet in sx.children(tree,'sheet'):
+            sheet.remove(sx.one(sheet,'pin'))
+        def directory(root, paths=None):
+            return review.root_ports(sx.dump(root).encode(),'Panel',paths=paths)
+        paths = {}
+        result = directory(tree,paths)
+        self.assertEqual((result['ports'],result['sheets'],paths),(0,3,{}))
+        group, = result['groups']
+        self.assertFalse(group['joined'])
+        self.assertIn('p. 4 · Page 4 · ignored.kicad_sch',group['rows'])
+        with self.assertRaisesRegex(ValueError,'verified path'):
+            review._detail(None,result,paths,0)
+        for before,after in [('ignored.kicad_sch','../escape.kicad_sch'),('(page "4")','(page "2")')]:
+            with self.assertRaises(ValueError):
+                directory(sx.parse(sx.dump(tree).replace(before,after)))
+
+    def test_passive_branches_require_a_unique_path_and_a_shared_side_net(self):
+        from unittest.mock import patch
+        source,target = ('A1','3'),('A2','1')
+        def explain(first=source, second=None, *, held='',extra=None,change=None):
+            edges = dict(L2=['B','A'], R5=['B','C'], C4=['X','B'], C5=['C','X'])
+            edges.update(change or {})
+            ends = {'A':[source], 'C':[target]}
+            if extra:
+                ends.setdefault(extra,[]).append(('TP9','1'))
+            for ref,(a,b) in edges.items():
+                ends.setdefault(a,[]).append((ref,'1'))
+                ends.setdefault(b,[]).append((ref,'2'))
+            pins = {}
+            for net,rows in ends.items():
+                for r,n in rows:
+                    pins.setdefault(r,{})[n]=(net,"","input" if r=="A2" else "output")
+            def roles(ref):
+                if ref==held:
+                    return {}
+                if ref in edges:
+                    return {p:('','passive') for p in ('1','2')}
+                return {'A1':{'3':('out','output')},'A2':{'1':('in','input')}}.get(ref,{})
+            parts = {r:('Device:'+r[0], 'nominal') for r in edges}
+            index = dict(nets=ends,two_pin=edges,unresolved=[])
+            with patch.object(review,'_verified_roles',return_value=roles):
+                return review._passive_ladder(index,parts,pins,{},first,second)
+        path,taps = explain()
+        self.assertEqual(path['title'],'Through L2 · R5')
+        self.assertEqual(taps['title'],'Branches to X')
+        self.assertEqual(len(taps['rows']),2)
+        self.assertIn('R5 · L2',explain(target,source)[0]['title'])
+        self.assertIsNone(explain(second=('A3','1')))
+        self.assertIsNone(explain(held='A2'))
+        self.assertIsNone(explain(held='C4'))
+        self.assertIsNone(explain(extra='B'))
+        self.assertIsNone(explain(change={'C5':['C','Y']}))
+        self.assertIsNone(explain(change={'C4':['C','B']}))
+        self.assertIsNone(explain(change={'R8':['A','B']}))
+        self.assertIsNone(explain(change={'C5':['C','A'],'C4':['A','B']}))
+
     def test_series_explanation_stops_at_taps_parallel_paths_and_uncertain_fit(self):
         from unittest.mock import patch
         ix = dict(nets={'a':[['U1','1'],['R8','2']], 'b':[['R8','1'],['C3','2']],
