@@ -123,6 +123,20 @@ int main()
     for( auto bad : { "And pin 1 or 2", "What about pin 8 if powered", "What about pin 4 on U7?",
                       "not pin 3", "what about pin 4 and apply", "and pin 0000001", "and pin -3" } )
         assert( !IsSheetCheck( bad ) );
+    assert( SheetPinQuery( "What sets U1’s output voltage?" ) == "U1.setting" );
+    assert( SheetPinQuery( "Explain the output setting of ic73" ) == "IC73.setting" );
+    assert( IsSheetCheck( "What sets the output voltage on a17?" ) );
+    assert( SheetQuestionReference( "Check sheet IC73.setting" ) == "IC73" );
+    assert( LastSheetPin( "Check sheet IC73.setting" ).empty() );
+    assert( SheetPinQuery( "Which resistor would set u1 to 5 V?" ) == "U1.setting 5V" );
+    assert( SheetPinQuery( "Please tell me what resistor would set u1 to 5 V" ).empty() );
+    assert( SheetQuestionReference( "Check sheet IC43.setting 1.88V" ) == "IC43" );
+    assert( SheetQuestionReference( "Check sheet IC43.setting 1.8V apply" ).empty() );
+    assert( IsSheetCheck( "What about 3.3 V?" ) && SettingFollowup( "What about 3.3 V?" ) == "3.3V" );
+    for( const char* value : { "5", "2.3mV", "-9V", "4.v", "2.2.2V", "3 V and apply", "3 V to 5 V" } )
+        assert( SheetPinQuery( std::string( "What resistor would set IC73 to " ) + value ).empty() );
+    assert( SheetPinQuery( "What sets the output of U1 and change R1" ).empty() );
+    assert( SheetPinQuery( "What sets U1.1's output?" ).empty() );
     assert( SheetPinQuery( "What connects to U2?" ) == "U2.pins" );
     assert( SheetPinQuery( "Please show the pinout of j14" ) == "J14.pins" );
     assert( SheetPinQuery( "Could you show the connections for C01?" ) == "C01.pins" );

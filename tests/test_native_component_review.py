@@ -6,6 +6,54 @@ from experiments.native_editor_v1 import component_review as review
 
 
 class ComponentReview(unittest.TestCase):
+    def test_adjustment_uses_roles_and_returns_not_part_numbers_or_ground_labels(self):
+        kinds = {'IC8':'Regulator_Linear:LM317_TO-220','RA1':'Device:R','R12':'Device:R','D8':'Device:D'}
+        values = {'IC8':'LM317','RA1':'240','R12':'1k5'}
+        pins = {'IC8':{'1':('ctrl','ADJ_1','input'),'2':('bridge','VO_2','power_out'),
+                       '3':('supply','VI_3','power_in')},
+                'RA1':{'2':('bridge','','passive'),'1':('ctrl','','passive')},
+                'R12':{'1':('offset','','passive'),'2':('ctrl','','passive')},
+                'D8':{'1':('bridge','K','passive'),'2':('ctrl','A','passive')}}
+        def check(target=None):
+            nets = {'supply':[['J7','2']], 'offset':[['J7','1']]}
+            for ref, terms in pins.items():
+                for number,(net,_,_) in terms.items():
+                    nets.setdefault(net,[]).append([ref,number])
+            case = review.adjustment_review('IC8',kinds,values,pins,nets,target_v=target)
+            if case is None:
+                return ''
+            self.assertTrue(case['drawing_only'])
+            return '\n'.join(case['rows'])
+        self.assertIn('9.1375 V relative to offset',check())
+        for phrase in ['ideal R12 ≈ 713.154 Ω', '680 Ω → 4.82567 V', '750 Ω → 5.19375 V',
+                       'RA1 unchanged','reverse biased','minimum load','No edit']:
+            self.assertIn(phrase,check('5V'))
+        for target in ['1.25V','0V','38V','2mV','1.2.0V']:
+            self.assertNotIn('ideal R12',check(target))
+        pins['IC8']['1'] = ('ctrl','NC','input')
+        self.assertFalse(check())
+        pins['IC8']['1'] = ('ctrl','ADJ','input')
+        for value in ['1k/2k','0','1m5']:
+            values['R12'] = value
+            self.assertIn('resistance marked',check('3.3V'))
+        values['R12'] = '1.5k'
+        values['IC8'] = 'CUSTOM'
+        self.assertNotIn('9.1375',check())
+        values['IC8'] = 'LM317'
+        kinds.pop('R12')  # unavailable or unpopulated
+        self.assertIn('extra branch',check())
+        kinds['R12'] = 'Device:R'
+        pins['D8'] = {'1':('ctrl','K','passive'),'2':('bridge','A','passive')}
+        self.assertIn('extra branch',check())
+        del pins['D8']
+        pins['R12']['1'] = ('floating','','passive')
+        self.assertIn('open input or resistor return',check())
+        pins['R12']['1'] = ('offset','','passive')
+        pins['R9'] = pins['RA1']
+        kinds['R9'],values['R9'] = 'Device:R','100'
+        self.assertIn('one to OUT',check())
+
+
     def test_resistance_is_stated_not_mined_from_catalog_text(self):
         props = {'Value':'SKU', 'Part Number':'SKU', 'Part Description':'Chip Resistor', 'Library Ref':'Resistor - 1%',
                  'Val':'4k7','Comment':'4k7','Pin Count':'2','Tolerance':'±1%','Mounted':'Yes'}

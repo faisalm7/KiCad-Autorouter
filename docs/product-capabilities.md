@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Explain an adjustable supply · compiled and worker verified
+
+Ask **What sets U1’s output voltage?** or **Which resistor would set U1 to 5 V?** The second question keeps the resistor between OUT and ADJ unchanged. Details show the return node, assumptions and nearby E24 values where available. **What about 3.3 V?** requires the preceding regulator question and a fresh sheet. Re-enter the reference after an edit.
+
+This [drawing check](../evidence/native-adjustable-supply-001.json) covers the three-pin LM317 TO-220 symbol and one simple adjustment network. It uses [TI typical values](https://www.ti.com/lit/ds/symlink/lm317.pdf#page=8) conditionally. Verify the actual device, load, voltage difference, tolerances, dissipation and any extra branches before selecting parts. ERC findings remain visible. No component changes or simulation. Installed walkthrough pending.
+
 ## Join pads on opposite faces · compiled and worker verified
 
 When only one connection remains, **Auto-route** can offer a new through via. The choice shows the drill size. Review the hole location, front and back paths and dimensions before choosing **Apply tracks and via**. A single-face view cannot be approved. The ordinary front and two-face choices still add no holes.

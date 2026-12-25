@@ -977,6 +977,14 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                      'connection. Run Check sheet again after edits.' + ('\n\n' + paths if paths else '')), board, answer
 
 
+def _setting_query(focus):
+    if focus:
+        command, _, voltage = focus[1].partition(' ')
+        if command == 'setting':
+            return focus[0], voltage or None
+    return None
+
+
 def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
     """Read one export for all supported parts. Never treat a snapshot as live PCB state."""
     from . import component_review, fabrication, signal_links
@@ -989,7 +997,8 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
                 or not any(supported(row) for row in sexpr.children(root, 'symbol'))):
             return []
         closure = signal_links.hierarchy._instance_index({sheet.name:root}, sheet.name)
-        index = signal_links._index(sheet, netlist, closure)
+        setting = _setting_query(focus)
+        index = signal_links._index(sheet, netlist, closure, drawing=True, setting=setting)
         answers = []
         board = None
         if board_bytes:
@@ -1004,7 +1013,10 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
              'connector and resistor links, values and population'),
         ):
             ranked = sorted(index[key].items(), key=lambda row: not row[1]['attention'])
-            if focus:
+            if setting:
+                ranked = [(ref, case) for ref,case in ranked
+                          if ref.upper() == setting[0] and case.get('drawing_only')]
+            elif focus:
                 ranked = [(ref, case) for ref,case in ranked if ref.upper() == focus[0]
                           and (focus[1] == 'pins' or focus[1] in
                                (('A5','B5') if key == 'type_c' else case['functions']))]
@@ -1012,7 +1024,13 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
                 rows = list(case['rows'])
                 if pos == 0 and len(ranked) > 3:
                     rows[0] += f' Showing 3 of {len(ranked)} comparisons. Ask about a part by reference.'
-                if board_bytes:
+                if case.get('drawing_only'):
+                    if any(item['severity'] == 'error' and item['type'] != 'power_pin_not_driven'
+                           for group in erc['sheets'] for item in group['violations']):
+                        continue
+                    rows.append('Drawing only · pin roles from the open schematic export. '
+                                'Footprint assignments and PCB correspondence are unchecked.')
+                elif board_bytes:
                     try:
                         signal_links._circuit_members(index, board, board, case)
                         rows.append(f'Saved PCB · {scope} agree. Other pins and routed continuity require separate checks.')
@@ -1022,7 +1040,7 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
                         rows.append(f'Saved PCB · check the {check}. '
                                     'The open sheet does not establish the board configuration.')
                 answers.append((title, rows))
-            if key in index['limited']:
+            if not setting and key in index['limited']:
                 answers.append((title+' limit', [f'{title} review limited to eight matches. Check other parts in KiCad.']))
         return answers
     except (ValueError, TypeError, KeyError, AttributeError, IndexError, RecursionError):
@@ -1039,8 +1057,9 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     _complete_erc(erc)
     counts, finding = describe_erc(erc)
     assignment_notes, sections = [], []
+    setting = _setting_query(focus)
     advice, inventory, (board, comparison), (pin, peers) = _sheet_connections(
-        sheet, captured, netlist, erc, counts, board_bytes, focus, assignment_notes, sections, pair, load, drivers)
+        sheet, captured, netlist, erc, counts, board_bytes, None if setting else focus, assignment_notes, sections, pair, load, drivers)
     if not advice:
         active = [row for row in erc['sheets'][0]['violations']
                   if not row.get('excluded') and row['severity'] != 'exclusion']
@@ -1068,9 +1087,12 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         sections.append(f'Open schematic · {title}\n' + '\n'.join(rows))
         summaries.setdefault(title, rows[0])
     details = explain(assignment_notes, sections)
+    if setting and (not reviews or len(details.encode()) > 24000):
+        pin = (f'No verified adjustment network for {focus[0]}. Check the part, ADJ connections '
+               'and sheet findings. No voltage inferred.')
     if reviews and len(details.encode()) <= 24000:
         advice += '\n' + '\n'.join(summaries.values()) + ' See Details for the open sheet.'
-        if board_bytes and board == 'Saved PCB comparison unavailable.':
+        if not setting and board_bytes and board == 'Saved PCB comparison unavailable.':
             board = 'Full PCB comparison unavailable. See Details for the separate pin checks.'
     if len(details.encode()) <= 24000 and any(row.startswith('Unloaded DC estimate') for row in sections if row):
         pin += '\nSee Details for an unloaded DC estimate and its assumptions.'

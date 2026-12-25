@@ -380,6 +380,112 @@ def type_c_input(ref, kinds, values, terminals, nets):
         'This does not establish power availability, negotiated current or USB compliance.'])
 
 
+def adjustment_review(ref, kinds, values, terminals, nets, *, target_v=None):
+    """Read the network at ADJ without assigning a supply voltage or simulating a device."""
+    pins = terminals[ref]
+    if not kinds[ref].startswith('Regulator_Linear:') or len(pins) != 3:
+        return None
+    roles = {}
+    for num,(name,fun,kind) in pins.items():
+        role = fun.removesuffix('_'+num)
+        role = {'VI':'IN','VIN':'IN','VO':'OUT','VOUT':'OUT','ADJ':'ADJ'}.get(role)
+        if (not role or role in roles or kind != {'IN':'power_in','OUT':'power_out','ADJ':'input'}[role]
+                or not name or len(name)>72 or not name.isprintable() or [ref,num] not in nets[name]):
+            return None
+        roles[role] = num
+    adj, out, supply = (pins[roles[r]][0] for r in ('ADJ','OUT','IN'))
+    rows = [' · '.join(f'{ref}.{n} {k} on {pins[n][0]}' for k,n in roles.items())]
+
+    def report(title):
+        return dict(attention=True, functions={n:k for k,n in roles.items()}, rows=[ref+' · '+title, *rows],
+                    drawing_only=True)
+
+    if len({adj,out,supply}) != 3:
+        return report('The adjustment, output and input need separate nets for this check.')
+    resistors, bypass, inactive = [], [], []
+    for key,num in nets[adj]:
+        if key == ref:
+            continue
+        peer = terminals.get(key,{})
+        if (set(peer) != {'1','2'} or num not in peer or peer[num][0] != adj
+                or any(k != 'passive' or [key,p] not in nets[n] for p,(n,_,k) in peer.items())):
+            return report(f'Check the branch at {key}.{num} before estimating the output.')
+        target = peer['1' if num == '2' else '2'][0]
+        part = kinds.get(key)
+        if target in (adj,supply) or not target or len(target)>72 or not target.isprintable():
+            return report(f'Check the connection from {key}.{num} on the adjustment node.')
+        if part in ('Device:C','Device:R') and all(fn in ('','~') for _,fn,_ in peer.values()):
+            if part == 'Device:C':
+                bypass.append((key,target))
+                continue
+            ohms = _ohms(values[key])
+            if not ohms:
+                return report(f'Check the resistance marked on {key} before estimating the output.')
+            resistors.append((key,ohms,target))
+        elif (part and part.startswith(('Diode:', 'Device:D')) and target == out and
+              peer[num][1] in ('A','A_'+num) and
+              all(fn in ('K','K_'+p) for p,(_,fn,_) in peer.items() if p!=num)):
+            inactive.append(key)
+        else:
+            return report(f'Check the extra branch at {key}.{num}. No output estimate.')
+    upper = [r for r in resistors if r[2]==out]
+    lower = [r for r in resistors if r[2]!=out]
+    if len(upper)!=1 or len(lower)!=1:
+        return report('Trace each resistor at ADJ. This check needs one to OUT and one to a reference node.')
+    (high, r1, _), (low, r2, base) = upper[0], lower[0]
+    if len(nets[base]) < 2 or len(nets[supply]) < 2:
+        return report('Check the open input or resistor return before estimating the output.')
+    if any(node not in (base,out) for _,node in bypass):
+        return report('Check the extra capacitor connection at ADJ before estimating the output.')
+    rows.append(f'{high} ({values[high]}) connects OUT to ADJ. {low} ({values[low]}) connects ADJ to {base}.')
+    if bypass:
+        rows.append('Assume open at DC · '+', '.join(k for k,_ in bypass)+'.')
+    if inactive:
+        rows.append('Assume reverse biased with negligible leakage · '+', '.join(inactive)+'.')
+    if (kinds[ref] != 'Regulator_Linear:LM317_TO-220' or values[ref] not in ('LM317_TO-220','LM317')
+            or roles != {'ADJ':'1','OUT':'2','IN':'3'}):
+        return report('Adjustable regulator. Check the reference voltage and adjustment current in its datasheet.')
+    # TI SLVS044Z Eq. (1), p. 8. A conditional comparison using typical
+    # parameters only. The name on a symbol does not identify its vendor.
+    reference = Fraction(5,4)
+    base_setting = reference*(1+r2/r1)
+    correction = Fraction(50,1_000_000)*r2
+    setting = base_setting+correction
+    current = reference*1000/r1
+    rows.append(f'TI LM317 example only · SLVS044Z Eq. 1 and p. 8. Relative to {base} with the regulator in regulation, '
+                f'1.25 V × (1 + {low}/{high}) + 50 µA × {low} ≈ {float(base_setting):.6g} V + '
+                f'{float(correction):.6g} V ≈ {float(setting):.6g} V.')
+    rows.append(f'{high} would draw ≈ {float(current):.6g} mA from OUT. '
+                'TI lists up to 10 mA minimum load at 40 V input-to-output difference. '
+                + ('This branch alone falls short of that figure. ' if current < 10 else '')
+                + 'Check the actual minimum load and operating conditions.')
+    rows.append('Verify the exact part, input headroom, return, tolerances and heat. No load or simulation model evaluated.')
+    if not Fraction(5,4) <= setting <= 37:
+        return report('Calculated setting outside the TI LM317 output range. Check the two resistor values.')
+    if target_v is not None:
+        if not re.fullmatch(r'[0-9]{1,3}(?:[.][0-9]{1,3})?V', target_v):
+            return report('Use one positive voltage target in volts.')
+        target = Fraction(target_v[:-1])
+        if not reference < target <= 37:
+            return report('For this two-resistor example choose a target above 1.25 V and at most 37 V.')
+        slope = reference/r1 + Fraction(50,1_000_000)
+        ideal = (target-reference)/slope
+        rows.append(f'Keep {high} at {values[high]}. For {target_v} relative to {base}, solve '
+                    f'{low} = (target − 1.25 V) / (1.25 V / {high} + 50 µA) ≈ {float(ideal):.6g} Ω.')
+        from .filtered_divider import E24_1K_10K
+        if 1 <= ideal <= 10_000_000:
+            series = sorted({Fraction(x,1000)*10**d for d in range(7) for x in E24_1K_10K})
+            pair = {max(x for x in series if x <= ideal), min(x for x in series if x >= ideal)}
+            for r in sorted(pair):
+                v = reference + slope*r
+                note = ' (outside the stated range)' if v > 37 else ''
+                rows.append(f'E24 · {float(r):.6g} Ω → {float(v):.6g} V{note}.')
+        rows.append('Nominal arithmetic only. Check ratings and worst-case limits before choosing a component.')
+        return report(f'For {target_v} relative to {base}, ideal {low} ≈ {float(ideal):.6g} Ω '
+                      f'with {high} unchanged. Conditional TI LM317 example. No edit.')
+    return report(f'Conditional LM317 setting ≈ {float(setting):.6g} V relative to {base}. Verify source and load.')
+
+
 def power_stage(ref, kinds, assembly, terminals, nets):
     """Trace one simple linear regulator from exported pin roles. No inferred voltages."""
     if not kinds.get(ref, '').startswith('Regulator_Linear:'):

@@ -4530,6 +4530,19 @@ private:
         {
             const auto question = submitted.ToStdString( wxConvUTF8 );
             sheetTarget = SheetPinQuery( question );
+            const auto volts = SettingFollowup( question );
+            if( !volts.empty() )
+            {
+                if( !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn
+                    || m_lastPart.empty() || m_lastSheet.is_null() || m_sheetQuestion.find( ".setting" ) == std::string::npos )
+                {
+                    ShowEntryNotice( wxS( "Which regulator? Try “Which resistor would set U1 to " )
+                                     + wxString::FromUTF8( volts ) + wxS( "?”" ) );
+                    return;
+                }
+                expectedSelection = m_lastSheet;
+                sheetTarget = m_lastPart + ".setting " + volts;
+            }
             auto driver = SheetDriverQuery( question );
             if( driver == "previous" )
             {

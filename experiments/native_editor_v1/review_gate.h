@@ -206,11 +206,70 @@ inline std::string SheetTerminal( std::string_view target, bool allowPackage, bo
     return number.empty() ? std::string() : ref + "." + number;
 }
 
-// Ask about two pins without resolving either from a previous question.
+// Whole decimal volts only, with an explicit unit. No sign, ranges, edits or compound tasks.
+inline std::string SettingVoltage( std::string_view text )
+{
+    if( !text.ends_with( "v" ) ) return {};
+    text.remove_suffix( 1 );
+    if( text.ends_with( " " ) ) text.remove_suffix( 1 );
+    const auto whole = text.substr( 0, text.find( '.' ) );
+    if( whole.empty() || whole.size() > 3 || whole.find_first_not_of( "0123456789" ) != text.npos ) return {};
+    if( whole.size() < text.size() )
+    {
+        const auto fraction = text.substr( whole.size() + 1 );
+        if( fraction.empty() || fraction.size() > 3 || fraction.find_first_not_of( "0123456789" ) != text.npos )
+            return {};
+    }
+    return std::string( text ) + "V";
+}
+
+inline std::string SettingFollowup( const std::string& request )
+{
+    const auto words = LocalRequestPhrase( request );
+    for( std::string_view start : { "what about ", "how about ", "and for " } )
+        if( words.starts_with( start ) ) return SettingVoltage( words.substr( start.size() ) );
+    return {};
+}
+
 inline std::string SheetPinQuery( const std::string& request )
 {
     if( request.size() > 128 ) return {};
     const std::string words = LocalRequestPhrase( request );
+    for( std::string_view prefix : { "which resistor would set ", "what resistor would set ",
+                                     "what resistance would set " } )
+    {
+        if( !words.starts_with( prefix ) ) continue;
+        auto split = words.find( " to ", prefix.size() );
+        if( split == words.npos ) return {};
+        auto part = SheetTerminal( words.substr( prefix.size(), split - prefix.size() ), true, true );
+        const auto volts = SettingVoltage( words.substr( split + 4 ) );
+        if( part.empty() || volts.empty() ) return {};
+        return part.substr( 0, part.size() - 5 ) + ".setting " + volts;
+    }
+    // Keep a voltage-setting question separate from a measurement or edit.
+    for( std::string_view prefix : { "what sets the output voltage of ", "what sets the output of ",
+                                     "what sets the output voltage on ", "what sets the voltage at ",
+                                     "what sets ", "explain the output setting of " } )
+    {
+        std::string_view name( words );
+        if( !name.starts_with( prefix ) ) continue;
+        name.remove_prefix( prefix.size() );
+        if( prefix == "what sets " )
+        {
+            bool found = false;
+            for( std::string_view ending : { "'s output voltage", "’s output voltage", "'s output", "’s output" } )
+                if( name.ends_with( ending ) )
+                {
+                    name.remove_suffix( ending.size() );
+                    found = true;
+                    break;
+                }
+            if( !found ) return {};
+        }
+        auto part = SheetTerminal( name, true, true );
+        if( !part.empty() ) return part.substr( 0, part.size() - 5 ) + ".setting";
+        return {};
+    }
     auto compare = [&]( std::string_view prefix, std::string_view between,
                         std::string_view suffix ) -> std::string
     {
@@ -294,6 +353,11 @@ inline std::string SheetQuestionReference( const std::string& checked )
     const auto dot = target.find( '.' );
     if( dot == std::string::npos ) return {};
     const auto ref = target.substr( 0, dot );
+    if( target.substr( dot ).starts_with( ".setting " ) )
+        return SheetPinQuery( "which resistor would set " + ref + " to " + target.substr( dot + 9 ) ) == target
+                ? ref : std::string();
+    if( target.ends_with( ".setting" ) )
+        return SheetPinQuery( "what sets the output of " + ref ) == target ? ref : std::string();
     const auto query = target.ends_with( ".pins" ) ? "show pins for " + ref : "trace " + target;
     return SheetPinQuery( query ) == target ? ref : std::string();
 }
@@ -371,7 +435,7 @@ inline SHEET_LOAD SheetLoad( const std::string& request )
 inline bool IsSheetCheck( const std::string& request )
 {
     if( request.size() > 128 ) return false;
-    if( !SheetDriverQuery( request ).empty() ) return true;
+    if( !SettingFollowup( request ).empty() || !SheetDriverQuery( request ).empty() ) return true;
     if( !SheetLoad( request ).resistance.empty() ) return true;
     if( !SheetPinQuery( request ).empty() || !SheetPinFollowup( request ).empty() ) return true;
     const auto phrase = LocalRequestPhrase( request );

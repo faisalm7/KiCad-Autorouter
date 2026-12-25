@@ -1,0 +1,39 @@
+{
+  "admission": "Initially no estimate. Missing footprint on exported parts prevented lookup. Drawing-only role checks use uniquely bound schematic instances without establishing a package. Strict board comparison still refused the same stock netlist.",
+  "compiled": {
+    "eeschema": "177fbe95a8ffd5b0badc472148482dc87dc02c58b3d23e69105e870550616373",
+    "pcbnew": "a9d05423a895b3520bdd148396b7591ef8efd5c99f4a6ad114a4a2a7ba08b11a"
+  },
+  "held": "Two undriven power errors on GND and U1.3, five library warnings (two GND symbols, transformer and two diodes). Four disabled checks for single global label, four-way junction, simulation model and footprint filter. No claim of regulation, safety, BOM or PCB correspondence.",
+  "inference_requests": 0,
+  "model": "TI SLVS044Z Eq 1 and p. 8, typical values 1.25 V and 50 microamps. Actual vendor and operating conditions unknown. C2 assumed open at DC and D3 reverse biased with negligible leakage.",
+  "outcomes": {
+    "nominal": {
+      "checked_result": "6f4689a3f2074e4b12b2097b384a53b545a5bbf4df111043a1a6c979071bf6e8",
+      "erc": "2638042f46694f3e5a801081a1ccfe1a501361b0c056bc6d7aa77a5d49a0ed4a",
+      "netlist": "9622053ec81acbab47a24db0a9c3bbe57250823cb643de611c105b55caa46107",
+      "seconds": 2.401,
+      "source": "d7c5fc0489d54f648e5c95ffc8e5118b6011df19c6288b19a0b99fcbbaa5a2b0"
+    },
+    "revision": {
+      "checked_result": "9fc878c54987bee757d8472938b7eab83cf1a23ef2e3582c9e1070e7cad14c09",
+      "erc": "f54022da4e36f8f19a893963e03358b0ec53c0671b2b5b82b808f291c6fe82db",
+      "netlist": "70d5674cb1cec57e72cb4c35d67a641a4cc3d506d629d466f06b816014472c9b",
+      "seconds": 1.837,
+      "source": "a8697b6e9423c51559fc8a3642e03f79fb8711eb6c678359a6490427621c6431"
+    },
+    "target": {
+      "checked_result": "37aafe2582c0f9409d3e2c588712fdea6e2f50ef9a7f822ba603dcff8e43dc1d",
+      "erc": "1596771cb5f210fda6404fc98cdc3ce9cf35bdc52f929f1554d6a94e092c169c",
+      "netlist": "b4d508971252a919b3a8d3e24950615016db04575919db820756ab50d6985fc8",
+      "seconds": 2.247,
+      "source": "d7c5fc0489d54f648e5c95ffc8e5118b6011df19c6288b19a0b99fcbbaa5a2b0"
+    }
+  },
+  "software": "Bundled Python running source workers. Compiled editors pending installation and walkthrough. Indexed questions and revision are controlled captures, no live GUI, human or model result.",
+  "source": "KiCad e432beac2668303194ba2040274f9e5efe773fc0 demos/simulation/power_supplies/LM317_power_supply. CC BY-SA 4.0. Original drawing and project remain unchanged.",
+  "task": "Identify the adjustment path of U1 and evaluate a 5 V target on the same unchanged KiCad demo. No AC analysis, simulation, part selection or edits.",
+  "units": "seconds per local assistant job with stock 10.0.8 exports, excluding GUI and human time",
+  "values": "R4 240 ohms from OUT to ADJ. R1 1.5k to GND gives a conditional 9.1375 V. Controlled capture with R1 1k instead gives 6.50833 V. Target 5 V with R4 held gives ideal R1 713.154 ohms. E24 examples 680 and 750 ohms yield 4.82567 and 5.19375 V. Estimated 5.20833 mA in R4 alone does not establish sufficient load.",
+  "verification": "Independent file-hash, KiCad netlist contact and decimal arithmetic checks. Readback initially supplied original path for staged netlist. Exact-path guard refused and the corrected verification used the actual staged path and identical content. 184 of 185 controls initially passed. Fixed stale six-call expectation after adding three local questions, asserted malformed cases leave the verified call count unchanged and reran affected control successfully. Native request and pane controls passed."
+}

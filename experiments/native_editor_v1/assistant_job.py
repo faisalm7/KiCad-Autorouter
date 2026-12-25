@@ -509,7 +509,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     # Keep with SheetPinNumber. Lettered contacts are read-only, never load inputs.
     pin = r'(?:[0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
     ref = r'([A-Z]{1,6}[0-9]{1,6})'
-    sheet_read = re.fullmatch(rf'Check sheet(?: {ref}[.]({pin}|pins))?', request['message'])
+    sheet_read = re.fullmatch(rf'Check sheet(?: {ref}[.]({pin}|pins|setting(?: [0-9]{{1,3}}(?:[.][0-9]{{1,3}})?V)?))?', request['message'])
     driver = re.fullmatch(rf'Check sheet {ref}[.]({pin}) drivers', request['message'])
     sheet_pair = re.fullmatch(
         rf'Check sheet {ref}[.]({pin}) vs {ref}[.]({pin})'

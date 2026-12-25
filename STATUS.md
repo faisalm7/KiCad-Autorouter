@@ -1,5 +1,7 @@
 # Current state
 
+[Adjustable supply](evidence/native-adjustable-supply-001.json) traced U1 to R4 and R1 on a new KiCad demo. A local 5 V question calculated the ideal resistance and two E24 alternatives without changing the drawing. Two power errors, five library warnings and four disabled checks remain. Compiled editors await the open IMU session.
+
 [New via](evidence/native-through-hole-001.json) connected two opposite-face pads on the owned two-layer exercise. Protected the existing via and four tracks. Stock KiCad reconstruction matched exactly. Both editors compiled. The open IMU still blocks installation and the live transaction test.
 
 [Direct track comparison](evidence/native-path-budget-001.json) measured all four data paths against one selected clock on the previously screened Mitayi board. One fell within the example 1 mm limit. Three exceeded it. Stock KiCad geometry agreed. Both modules compiled. Schematic ownership remains unresolved. No timing result or new installation.

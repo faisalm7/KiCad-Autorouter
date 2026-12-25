@@ -1584,6 +1584,16 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertEqual(package['metrics']['request_count'], 0)
             self.assertEqual(package['provider'], 'local')
             self.assertNotIn('decision', package)
+            for suffix in ('setting', 'setting 5V', 'setting 3.3V'):
+                def setting(*args, focus):
+                    self.assertEqual(('IC72',suffix),focus)
+                    return inspect(*args)
+                local.side_effect = setting
+                _, response = self.step('inspect', 'Check sheet IC72.'+suffix,
+                                        stock_cli=Path('/test/cli'), snapshot=live)
+                self.assertEqual(response['provider'], 'local')
+                self.assertEqual(response['metrics']['request_count'], 0)
+                self.assertNotIn('decision', response)
             def compare(*args, pair):
                 self.assertEqual(pair, (('IC72', '04'), ('R3', '4')))
                 return inspect(*args)
@@ -1601,7 +1611,10 @@ class ControlledAssistantJob(unittest.TestCase):
                                    stock_cli=Path('/test/cli'), snapshot=live)
             self.assertEqual(what_if['metrics']['request_count'], 0)
             self.assertNotIn('decision', what_if)
-            for invalid in ('Check sheet IC72.04 vs R3.4 load 0Ω', 'Check sheet IC72.04 vs R3.4 load 4.7mΩ',
+            verified_reads = local.call_count
+            for invalid in ('Check sheet IC72.setting 5V then apply','Check sheet IC72.setting 2mV',
+                            'Check sheet IC72.pins 5V', 'Check sheet IC72.setting -2V',
+                            'Check sheet IC72.04 vs R3.4 load 0Ω', 'Check sheet IC72.04 vs R3.4 load 4.7mΩ',
                             'Check sheet IC72.04 vs R3.4 load 10kΩ and apply', 'Check sheet IC72.pins vs R3.4', 'Check sheet IC72.04 vs R3.4 and fix',
                             'Check sheet IC72.04 then edit', 'Check sheet IC72', 'Check sheet R3.4 U6.7',
                             'Check sheet IC72.pins then route', 'Check sheet IC72.pins.4',
@@ -1609,7 +1622,7 @@ class ControlledAssistantJob(unittest.TestCase):
                             'Check sheet J1.A5 drivers and approve', 'Check sheet J1.A5 vs R1.2 drivers'):
                 with self.assertRaises(ValueError):
                     self.step('inspect', invalid, stock_cli=Path('/test/cli'), snapshot=live)
-            self.assertEqual(6, local.call_count)
+            self.assertEqual(verified_reads, local.call_count)
             def interrupt(job, files, document, captured, cli, current, pins, *, pair=None, focus=None, drivers=False):
                 self.assertEqual(pair, expected_pair)
                 self.assertEqual(focus, ('J1','A5') if drivers else None)

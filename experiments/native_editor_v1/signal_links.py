@@ -326,7 +326,7 @@ def _schematic_part(comp, symbol, project, paths, instance, ref):
         return None
 
 
-def _index(staged, raw, closure):
+def _index(staged, raw, closure, *, drawing=False, setting=None):
     """Follow one-unit symbols by sheet instance and UUID, never by label alone."""
     trees, instances, paths, root_id, project = closure
     doc = sx.parse(raw.decode())
@@ -352,6 +352,7 @@ def _index(staged, raw, closure):
             definitions[key] = symbol
 
     components, folded, owners, unresolved = {}, set(), set(), []
+    drawing_pins = {}
     two_pin_symbols = set()
     assembly, cap_symbols, kinds = {}, set(), {}
     project_issues, observations, terminals_by_part = {}, {}, defaultdict(dict)
@@ -397,6 +398,14 @@ def _index(staged, raw, closure):
             raise ValueError(UNAVAILABLE)
         owners.add(ids + stamp)
         pins = [sx.unquote(row[1]) for row in sx.children(symbol, 'pin')]
+        if drawing:
+            # An unassigned part can still explain a circuit. Never supply a
+            # synthetic package or allow one to establish PCB correspondence.
+            if len(set(pins)) == len(pins) and pins:
+                drawing_pins[ref] = set(pins)
+            if not sx.children(comp,'footprint'):
+                unresolved.append(ref)
+                continue
         if sorted(pins) == ['1','2']:
             two_pin_symbols.add(ref)
         components[ref] = dict(path=ids + stamp, sheet=name, file=filename,
@@ -458,6 +467,20 @@ def _index(staged, raw, closure):
             case = power_stage(ref, trusted, assembly, terminals_by_part, nets)
             if case:
                 regulators[ref] = case
+    if drawing:
+        from .component_review import adjustment_review
+        assigned = {r:kinds[r] for r in observations if r in drawing_pins
+                    and set(terminals_by_part[r]) == drawing_pins[r]}
+        markings = {r:observations[r][1] for r in assigned}
+        for ref, kind in assigned.items():
+            if kind.startswith('Regulator_Linear:') and ref not in regulators:
+                target_v = setting[1] if setting and ref.upper() == setting[0] else None
+                case = adjustment_review(ref, assigned, markings, terminals_by_part, nets, target_v=target_v)
+                if case:
+                    if len(regulators) >= 8:
+                        limited.add('regulators')
+                        break
+                    regulators[ref] = case
     # A component is a boundary, never an implicit short. Keep the exported
     # pin order so the same question works from either side of the part.
     two_pin = {}
@@ -736,6 +759,8 @@ class PinNetDifference(ValueError):
 
 def _circuit_members(index, tree, baseline, case):
     from . import pcb_route_worker as route
+    if case.get('drawing_only'):
+        raise ValueError(UNAVAILABLE)
     names = set(case['nodes'])
     current = _member_sets(tree, names, index['components'])
     boards = (tree,) if tree is baseline else (tree, baseline)
