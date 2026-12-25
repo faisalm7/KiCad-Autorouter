@@ -1,0 +1,181 @@
+import itertools
+import math
+import unittest
+from dataclasses import replace
+
+from experiments.native_editor_v1 import filtered_divider as design
+
+
+BRIEF = design.Brief(5000, 10, 50, 100000, 1000000, 540, 590, 1300, 1800, 600, 10000, 50000)
+RS = design.E24_1K_10K
+CS = design.E12_10N_100N
+
+
+def corners(r1, r2, c):
+    for rs, rl, t1, t2, tc in itertools.product((10, 50), (100000, 1000000),
+                                                (.99, 1.01), (.99, 1.01), (.95, 1.05)):
+        top = rs+r1*t1
+        gain = 1/(1+top/(r2*t2)+top/rl)
+        pole = 1/(2*math.pi*top*gain*tc*c*1e-9)
+        draw = (1-gain)*5e6/top
+        yield gain, pole, draw, (draw/1000)**2*r1*t1, (5000*gain)**2/(r2*t2)
+
+
+class FilterSelection(unittest.TestCase):
+    def test_independent_exhaustive_admittance(self):
+        expected = []
+        for a, b, c in itertools.product(RS, RS, CS):
+            rows = list(corners(a, b, c))
+            worst = max(max(abs(g-.565)/.025, abs(p-1550)/250) for g, p, *_ in rows)
+            current = max(row[2] for row in rows)
+            if worst <= 1 and current <= 600:
+                expected.append((worst, current, a, b, c))
+        answer, count = design.select(BRIEF, RS, CS)
+        self.assertEqual(count, len(expected))
+        worst, current, a, b, c = min(expected)
+        self.assertEqual((answer.r1_ohm, answer.r2_ohm, answer.c_nf), (a, b, c))
+        self.assertAlmostEqual(float(answer.worst_deviation), worst)
+        self.assertAlmostEqual(float(answer.draw_ua), current)
+        gains, poles, _, top, shunt = zip(*corners(a, b, c))
+        for observed, bound in ((gains, answer.gain), (poles, answer.pole_hz)):
+            self.assertAlmostEqual(float(bound[0]), min(observed))
+            self.assertAlmostEqual(float(bound[1]), max(observed))
+        self.assertAlmostEqual(float(answer.output_mv), max(gains)*5000)
+        self.assertGreaterEqual(float(answer.series_power_uw), max(top))
+        self.assertGreaterEqual(float(answer.shunt_power_uw), max(shunt))
+        self.assertEqual(design.select(BRIEF, RS[::-1], CS[::-1]), (answer, count))
+
+    def test_invalid_unknown_and_infeasible(self):
+        for change in (dict(source_max_mv=True), dict(load_min_ohm=0), dict(series_min_ohm=-1),
+                       dict(pole_max_hz=1300), dict(resistor_ppm=1000000), dict(load_max_ohm=100),
+                       dict(capacitor_ppm=None), dict(gain_min_permille=600), dict(draw_max_ua=1.5)):
+            with self.assertRaises(ValueError):
+                replace(BRIEF, **change)
+        for menu in ([], [10, 10], [True], [-100], ['10k'], [10**18]):
+            with self.assertRaises(ValueError):
+                design.select(BRIEF, menu, CS)
+        for b in (None, replace(BRIEF, draw_max_ua=1), replace(BRIEF, capacitor_ppm=300000),
+                  replace(BRIEF, gain_min_permille=589), replace(BRIEF, load_min_ohm=10)):
+            with self.assertRaises(ValueError):
+                design.select(b, RS, CS)
+
+    def test_closed_current_limit_and_different_brief(self):
+        b = design.Brief(3000, 0, 0, 2000, 2000, 300, 350, 2000, 3000, 1000, 0, 0)
+        self.assertEqual(design.select(b, [2000], [100])[0].draw_ua, 1000)
+        with self.assertRaises(ValueError):
+            design.select(replace(b, draw_max_ua=999), [2000], [100])
+
+
+class FilterSheet(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from pathlib import Path
+        from experiments.native_editor_v1 import filtered_sheet as sheet, schematic_check_worker as w
+        cls.sheet = sheet
+        cls.support = w.CLI.parents[1]/'SharedSupport'
+        if not cls.support.is_dir():
+            raise unittest.SkipTest('Requires pinned isolated KiCad 10.0.8 symbols')
+        cls.doc = Path('InputStage.kicad_sch')
+        key = next(k for k in w.SAVED if k.endswith('.kicad_pro'))
+        cls.template = (w.host.FIXTURE/key).read_bytes()
+        if w.digest(cls.template) != w.SAVED[key]:
+            raise AssertionError('Template identity changed')
+        files, cls.choice, _ = sheet.propose(cls.doc, cls.template, cls.support, BRIEF, RS, CS)
+        cls.files = files
+        cls.raw = files[cls.doc.name]
+
+    def drawn_nets(self, raw):
+        # Independently follow only the generated split-at-contact wires.
+        from autorouter import sexpr as sx
+        from collections import defaultdict
+        indicator = self.sheet.indicator
+        tree = sx.parse(raw.decode())
+        items, libs, _ = indicator.members(tree, inspect_junctions=True)
+        graph = defaultdict(set)
+        def xy(item):
+            return tuple(map(indicator._dimension, sx.one(item, 'at')[1:3]))
+        for row in sx.children(tree, 'wire'):
+            a, b = indicator.wire_points(row)
+            self.assertNotEqual(a, b)
+            graph[a].add(b)
+            graph[b].add(a)
+        self.assertEqual({xy(j) for j in sx.children(tree, 'junction')},
+                         {p for p, neighbours in graph.items() if len(neighbours) > 2})
+        pins = {}
+        for sym in sx.children(tree, 'symbol'):
+            x, y = xy(sym)
+            lib = libs[indicator.fields._single(sym, 'lib_id')]
+            ref = indicator.fields._properties(sym)['Reference']
+            for unit in sx.children(lib, 'symbol'):
+                for pin in sx.children(unit, 'pin'):
+                    u, v = xy(pin)
+                    if sx.one(sym, 'mirror') == ['mirror', 'y']:
+                        u = -u
+                    if sx.one(sym, 'at')[3] == '90':
+                        u, v = -v, u
+                    point = x+u, y-v
+                    self.assertIn(point, graph)
+                    self.assertNotIn(point, pins)
+                    pins[point] = (ref, sx.unquote(sx.one(pin, 'number')[1]))
+        self.assertEqual(len(pins), 10)
+        remaining = set(graph)
+        actual = {}
+        for label in sx.children(tree, 'label'):
+            todo, visited = {xy(label)}, set()
+            while todo:
+                p = todo.pop()
+                visited.add(p)
+                todo |= graph[p] - visited
+            self.assertLessEqual(visited, remaining)
+            remaining -= visited
+            actual['/'+sx.unquote(label[1])] = {pins[p] for p in visited if p in pins}
+        self.assertFalse(remaining)
+        return actual
+
+    def test_drawing_and_displaced_terminal(self):
+        expected = {'/INPUT': {('J1', '1'), ('R1', '1')},
+                    '/FILTERED': {('R1', '2'), ('J2', '1'), ('C1', '1'), ('R2', '1')},
+                    '/RETURN': {('J1', '2'), ('J2', '2'), ('C1', '2'), ('R2', '2')}}
+        self.assertEqual(self.drawn_nets(self.raw), expected)
+        self.assertEqual(self.sheet.NETS, expected)
+        with self.assertRaises(AssertionError):
+            self.drawn_nets(self.raw.replace(b'(at 125.73 73.66 0)', b'(at 128.27 73.66 0)', 1))
+        with self.assertRaises(AssertionError):
+            self.drawn_nets(self.raw.replace(b'(mirror y)', b'', 1))
+
+    def test_data_identity_and_fresh_root(self):
+        import json
+        from autorouter import sexpr as sx
+        other, _, _ = self.sheet.propose(self.doc, self.template, self.support, BRIEF, RS, CS)
+        def root(files):
+            uid = self.sheet.indicator.object_id(sx.parse(files[self.doc.name].decode()))
+            settings = json.loads(files[self.doc.with_suffix('.kicad_pro').name])
+            self.assertEqual(settings['sheets'], [[uid, self.doc.stem]])
+            self.assertEqual(settings['schematic']['top_level_sheets'][0]['uuid'], uid)
+            return uid
+        self.assertNotEqual(root(other), root(self.files))
+        with self.assertRaisesRegex(ValueError, 'tolerance'):
+            self.sheet.readback(self.doc, self.raw.replace(b'+/-50000 ppm', b'+/-2000 ppm'),
+                                b'', b'', BRIEF, RS, CS, self.support)
+        with self.assertRaisesRegex(ValueError, 'value'):
+            self.sheet.readback(self.doc, self.raw.replace(b'"5600"', b'"5601"'),
+                                b'', b'', BRIEF, RS, CS, self.support)
+
+    def test_simulated_export_guards(self):
+        import copy
+        data = {ref: dict(value=value, library=lib, pads={})
+                for ref, (_, value, lib) in self.sheet.components(self.choice).items()}
+        for name, terminals in self.drawn_nets(self.raw).items():
+            for ref, pin in terminals:
+                data[ref]['pads'][pin] = dict(net=name, type='passive')
+        self.sheet.check_export(data, self.choice)
+        for ref, key, value in [('C1', 'library', 'other'), ('J1', 'pads', {}), ('R2', 'value', '750')]:
+            changed = copy.deepcopy(data)
+            changed[ref][key] = value
+            with self.assertRaises(ValueError):
+                self.sheet.check_export(changed, self.choice)
+        for key, value in [('net', '/INPUT'), ('type', 'power_in')]:
+            changed = copy.deepcopy(data)
+            changed['J2']['pads']['1'][key] = value
+            with self.assertRaises(ValueError):
+                self.sheet.check_export(changed, self.choice)

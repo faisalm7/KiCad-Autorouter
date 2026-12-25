@@ -1,0 +1,332 @@
+{
+  "alternatives": [
+    {
+      "estimate_nm": 52890000,
+      "grid": {
+        "elapsed": 0.05787854200025322,
+        "joins": 7,
+        "length_nm": 59574113,
+        "metrics": {
+          "search_paths": 7,
+          "visited": 538
+        },
+        "remaining": {
+          "/FILTERED": 0,
+          "/INPUT": 0,
+          "/RETURN": 0
+        },
+        "segments": 27
+      },
+      "pad_separation_nm": 6775000.0,
+      "poses": {
+        "C1": {
+          "at_nm": [
+            44000000,
+            29000000
+          ],
+          "rotation_deg": 0
+        },
+        "J1": {
+          "at_nm": [
+            24000000,
+            29000000
+          ],
+          "rotation_deg": 0
+        },
+        "J2": {
+          "at_nm": [
+            50000000,
+            29000000
+          ],
+          "rotation_deg": 0
+        },
+        "R1": {
+          "at_nm": [
+            31505000,
+            29000000
+          ],
+          "rotation_deg": 0
+        },
+        "R2": {
+          "at_nm": [
+            36000000,
+            29000000
+          ],
+          "rotation_deg": 0
+        }
+      }
+    },
+    {
+      "estimate_nm": 52890000,
+      "grid": {
+        "elapsed": 0.051230708000730374,
+        "joins": 7,
+        "length_nm": 66072641,
+        "metrics": {
+          "search_paths": 7,
+          "visited": 631
+        },
+        "remaining": {
+          "/FILTERED": 0,
+          "/INPUT": 0,
+          "/RETURN": 0
+        },
+        "segments": 34
+      },
+      "pad_separation_nm": 6775000.0,
+      "poses": {
+        "C1": {
+          "at_nm": [
+            44000000,
+            29000000
+          ],
+          "rotation_deg": 0
+        },
+        "J1": {
+          "at_nm": [
+            24000000,
+            29000000
+          ],
+          "rotation_deg": 0
+        },
+        "J2": {
+          "at_nm": [
+            50000000,
+            29000000
+          ],
+          "rotation_deg": 0
+        },
+        "R1": {
+          "at_nm": [
+            31505000,
+            29000000
+          ],
+          "rotation_deg": 0
+        },
+        "R2": {
+          "at_nm": [
+            38000000,
+            29000000
+          ],
+          "rotation_deg": 0
+        }
+      }
+    },
+    {
+      "estimate_nm": 52890000,
+      "grid": {
+        "elapsed": 0.050984833998882095,
+        "joins": 7,
+        "length_nm": 66072641,
+        "metrics": {
+          "search_paths": 7,
+          "visited": 622
+        },
+        "remaining": {
+          "/FILTERED": 0,
+          "/INPUT": 0,
+          "/RETURN": 0
+        },
+        "segments": 34
+      },
+      "pad_separation_nm": 6775000.0,
+      "poses": {
+        "C1": {
+          "at_nm": [
+            44000000,
+            29000000
+          ],
+          "rotation_deg": 0
+        },
+        "J1": {
+          "at_nm": [
+            24000000,
+            29000000
+          ],
+          "rotation_deg": 0
+        },
+        "J2": {
+          "at_nm": [
+            50000000,
+            29000000
+          ],
+          "rotation_deg": 0
+        },
+        "R1": {
+          "at_nm": [
+            31505000,
+            29000000
+          ],
+          "rotation_deg": 0
+        },
+        "R2": {
+          "at_nm": [
+            40000000,
+            29000000
+          ],
+          "rotation_deg": 0
+        }
+      }
+    }
+  ],
+  "brief": {
+    "capacitor_ppm": 50000,
+    "draw_max_ua": 600,
+    "gain_max_permille": 590,
+    "gain_min_permille": 540,
+    "load_max_ohm": 1000000,
+    "load_min_ohm": 100000,
+    "pole_max_hz": 1800,
+    "pole_min_hz": 1300,
+    "resistor_ppm": 10000,
+    "series_max_ohm": 50,
+    "series_min_ohm": 10,
+    "source_max_mv": 5000
+  },
+  "draft": {
+    "FilteredInput.kicad_pro": "6d5822c16c7246f3d5bd111e78a62bf50329d4e98c9d98175f14c4080e445cab",
+    "FilteredInput.kicad_sch": "72031223e832b30987c5b25509e37cb26189342e58a577fa03456e2edee1118f"
+  },
+  "drawing": "Ten physical pins at intended wire endpoints. Displaced C1 and mirrored-input fault caught locally. Simulated netlist guards only.",
+  "generated_seconds": 0.04770074999942153,
+  "limitations": "Independent effective component intervals and a purely resistive source/load only. No rating, sourcing, transient, noise, ADC acquisition or assembly claim. Normal KiCad checks remain mandatory.",
+  "mechanics": {
+    "clearance_nm": 300000,
+    "distances": [
+      {
+        "a": [
+          "C1",
+          "1"
+        ],
+        "b": [
+          "J2",
+          "1"
+        ],
+        "max_nm": 8000000
+      }
+    ],
+    "fixed": {
+      "J1": {
+        "at_nm": [
+          24000000,
+          29000000
+        ],
+        "pad": "1",
+        "rotation_deg": 0
+      },
+      "J2": {
+        "at_nm": [
+          50000000,
+          29000000
+        ],
+        "pad": "1",
+        "rotation_deg": 0
+      }
+    },
+    "movable": {
+      "C1": [
+        0,
+        90
+      ],
+      "R1": [
+        0,
+        90
+      ],
+      "R2": [
+        0,
+        90
+      ]
+    },
+    "outline_nm": [
+      20000000,
+      20000000,
+      54000000,
+      40000000
+    ],
+    "region_nm": [
+      30000000,
+      25000000,
+      46000000,
+      35000000
+    ]
+  },
+  "paths_scope_sha256": "df6260d97ae7b9bfb74b83e28771587699e6d66f9ee2dd4317590cdb1e6ea020",
+  "placements_seconds": 0.09214475000044331,
+  "policy": "Original three choices only. Production F.Cu path search on transient poses with pinned pad copper and drill geometry, simple rectangular outline, separate pad groups, Default width 0.3 mm and clearance 0.2 mm. Provisional paths only. No desktop timer, verified copper, automatic ranking change or new model call.",
+  "scope": "Original two-port design exercise. Local calculation, drawing inspection and planning only. No stock ERC or DRC, installed canvas, application, physical test or human sign-off.",
+  "scope_sha256": "b700443d7204a13858f8231c10d04c01010644f8fe2b6d8164825cf8d56c3e50",
+  "selection": {
+    "C_nf": [
+      10,
+      12,
+      15,
+      18,
+      22,
+      27,
+      33,
+      39,
+      47,
+      56,
+      68,
+      82,
+      100
+    ],
+    "R_ohm": [
+      1000,
+      1100,
+      1200,
+      1300,
+      1500,
+      1600,
+      1800,
+      2000,
+      2200,
+      2400,
+      2700,
+      3000,
+      3300,
+      3600,
+      3900,
+      4300,
+      4700,
+      5100,
+      5600,
+      6200,
+      6800,
+      7500,
+      8200,
+      9100,
+      10000
+    ],
+    "combinations": 8125,
+    "feasible": 7,
+    "independent_corners_per_combination": 32,
+    "objective": "Smallest worst deviation from both band centers normalized by half-span, then lowest worst-case steady draw and stable R1,R2,C order.",
+    "selected": {
+      "c_nf": 33.0,
+      "draw_ua": 401.09743693790585,
+      "gain": [
+        0.5477816668431741,
+        0.5751240490376047
+      ],
+      "output_mv": 2875.6202451880235,
+      "pole_hz": [
+        1415.9384628736943,
+        1648.563700600995
+      ],
+      "r1_ohm": 5600.0,
+      "r2_ohm": 7500.0,
+      "series_power_uw": 4509.37950937951,
+      "shunt_power_uw": 1113.695864583869,
+      "worst_deviation": 0.6887333262730363
+    }
+  },
+  "stock_10_0_8": {
+    "Capacitor_SMD:C_0603_1608Metric": "fe0dbfefbb181a0466f93a8de52d84ba7b00fcd9acdbb69575f4128a0af4e405",
+    "Connector_Generic": "b40057d620867e58e8c3d1be9ab822bba6955e76ccfc566fd0945eedcf527fd3",
+    "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical": "5301303268f72ba9cc94b7fdbac355951933e6854272ce8d300b679b86b5d45d",
+    "Device": "d8cd2847723eef0397104b8647872c80147795358312230604a502750f87023d",
+    "Resistor_SMD:R_0603_1608Metric": "7190ac4a00125b807e54129ef0d87d87f2a658eeb74d025a7028203419b09f23"
+  },
+  "tests": "python -B -m unittest tests.test_native_filtered_divider"
+}

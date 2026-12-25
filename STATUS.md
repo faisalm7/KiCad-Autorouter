@@ -1,5 +1,7 @@
 # Current state
 
+**New circuit synthesis exercise.** The [loaded divider](evidence/native-filtered-divider-001.json) selects two resistor values and effective capacitance, builds a new five-symbol schematic proposal and places the three passives between fixed headers. The three layouts tied on estimated wire span. The first yielded a shorter geometric path. KiCad readback, ERC, physical PCB checks and installed approval remain open. This does not change the installed editor or authorize any edit.
+
 **Multi-unit reading in development.** The [analog filter](evidence/native-package-inspection-001.json) has 14 packages. The two amplifier sections and supply section of U2 share one physical part. Direct PCB inspection confirmed the cross-section link. Fresh native sheet verification and installed interaction are outstanding.
 
 **Source ahead of installation.** [Pin questions](evidence/native-pin-conversation-001.json) use local inspection and keep the electrical findings visible. The new source reports capacitor spacing, [front-layer trace lengths](evidence/native-front-chain-001.json) and the loose end of a wire. Conflicting or unchecked net labels withhold component guidance. The [detached repair](evidence/native-wire-trim-001.json) passed KiCad connectivity and cleared only that warning. It was never applied to the original. The [group placement search](evidence/native-group-placement-001.json) still needs editor qualification. No model calls were made.

@@ -1,0 +1,197 @@
+"""Propose a new loaded-divider sheet in memory. Never open or replace a user project."""
+from __future__ import annotations
+
+from collections import defaultdict
+import json
+from pathlib import Path
+import re
+
+from autorouter import provenance, sexpr as sx
+from . import filtered_divider, footprint_transfer as transfer, installed_entry
+from . import schematic_indicator as indicator, pcb_label_validation as validation
+
+# Pinned KiCad 10.0.8 libraries. See examples/indicator-design-block/KiCad-library-notice.md.
+HEADER = 'Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical'
+RESISTOR = 'Resistor_SMD:R_0603_1608Metric'
+CAPACITOR = 'Capacitor_SMD:C_0603_1608Metric'
+STOCK = {
+    'Device': 'd8cd2847723eef0397104b8647872c80147795358312230604a502750f87023d',
+    'Connector_Generic': 'b40057d620867e58e8c3d1be9ab822bba6955e76ccfc566fd0945eedcf527fd3',
+    RESISTOR: '7190ac4a00125b807e54129ef0d87d87f2a658eeb74d025a7028203419b09f23',
+    CAPACITOR: 'fe0dbfefbb181a0466f93a8de52d84ba7b00fcd9acdbb69575f4128a0af4e405',
+    HEADER: '5301303268f72ba9cc94b7fdbac355951933e6854272ce8d300b679b86b5d45d',
+}
+NETS = {
+    '/INPUT': {('J1', '1'), ('R1', '1')},
+    '/FILTERED': {('R1', '2'), ('R2', '1'), ('C1', '1'), ('J2', '1')},
+    '/RETURN': {('J1', '2'), ('R2', '2'), ('C1', '2'), ('J2', '2')},
+}
+require = indicator.require
+
+
+def components(choice):
+    return {
+        'J1': ('Connector_Generic:Conn_01x02', 'Input', HEADER),
+        'J2': ('Connector_Generic:Conn_01x02', 'Output', HEADER),
+        'R1': ('Device:R', str(choice.r1_ohm), RESISTOR),
+        'R2': ('Device:R', str(choice.r2_ohm), RESISTOR),
+        'C1': ('Device:C', f'{choice.c_nf}n', CAPACITOR),
+    }
+
+
+def _stock(path, key):
+    data = provenance.read_bytes(path, 8 * 1024**2)
+    require(indicator.worker.digest(data) == STOCK[key], f'Review the changed KiCad library for {key}.')
+    return data
+
+
+def _symbols(support, identifiers):
+    # These exact pinned editions delimit direct symbol records with a single tab.
+    # Parse only the requested declarations rather than two entire catalogues.
+    for lib in sorted({s.split(':')[0] for s in identifiers}):
+        data = _stock(support / 'symbols' / (lib+'.kicad_sym'), lib)
+        for key in sorted(k for k in identifiers if k.startswith(lib+':')):
+            name = key.split(':')[1]
+            header = f'\n\t(symbol "{name}"\n'.encode()
+            require(data.count(header) == 1, 'Cannot resolve one stock schematic symbol.')
+            start = data.index(header)
+            end = data.index(b'\n\t)\n', start)
+            row = sx.parse(data[start:end+3].decode())
+            require(row[:2] == ['symbol', json.dumps(name)], 'The embedded symbol is ambiguous.')
+            row[1] = json.dumps(key)
+            yield row
+
+
+def footprints(support, choice):
+    """Library geometry with explicit planned net names for preliminary placement only."""
+    _, resolve = validation.shipped_library_resolver(support, 'fp-lib-table')
+    parts = {}
+    for ref, (_, _, key) in components(choice).items():
+        _, path = resolve(key)
+        template = sx.parse(_stock(path, key).decode())
+        pins = {pin: dict(net=net) for net, pairs in NETS.items() for r, pin in pairs if r == ref}
+        parts[ref] = transfer._named_pad_tree(template, dict(pads=pins))
+    return parts
+
+
+def _body(root, project, brief, choice):
+    def uid(name):
+        return f'(uuid "{indicator.fresh_id(root, name)}")'
+
+    font = '(effects (font (size 1.27 1.27)))'
+    # Position fields independently of pin direction, to leave the two buses clear.
+    poses = {
+        'J1': ('60.96 60.96 0', '(mirror y)', '60.96 53.34', '60.96 55.88'),
+        'J2': ('148.59 60.96 0', '', '148.59 53.34', '148.59 55.88'),
+        'R1': ('86.36 60.96 90', '', '86.36 54.61', '86.36 57.15'),
+        'R2': ('105.41 73.66 0', '', '111.76 72.39', '111.76 74.93'),
+        'C1': ('125.73 73.66 0', '', '132.08 72.39', '132.08 74.93'),
+    }
+    for ref, (key, value, footprint) in components(choice).items():
+        at, mirror, refpos, valpos = poses[ref]
+        hidden = {'Footprint': footprint, 'Datasheet': '', 'Description': ''}
+        if ref[0] in 'RC':
+            ppm = brief.resistor_ppm if ref[0] == 'R' else brief.capacitor_ppm
+            hidden['Effective tolerance'] = f'+/-{ppm} ppm'
+        extra = ' '.join(f'(property "{k}" "{v}" (at {at}) (hide yes) {font})' for k, v in hidden.items())
+        yield sx.parse(f'''(symbol (lib_id "{key}") (at {at}) {mirror} (unit 1)
+          (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) {uid(ref)}
+          (property "Reference" "{ref}" (at {refpos} 0) {font})
+          (property "Value" "{value}" (at {valpos} 0) {font}) {extra}
+          (pin "1" {uid(ref+'.1')}) (pin "2" {uid(ref+'.2')})
+          (instances (project "{project}" (path "/{root}" (reference "{ref}") (unit 1)))))''')
+
+    lines = (
+        ('66.04 60.96', '82.55 60.96'),
+        ('90.17 60.96', '105.41 60.96', '125.73 60.96', '143.51 60.96'),
+        ('66.04 63.5', '71.12 63.5', '71.12 86.36', '105.41 86.36', '125.73 86.36',
+         '138.43 86.36', '138.43 63.5', '143.51 63.5'),
+    )
+    for label, line, pos in zip(('INPUT', 'FILTERED', 'RETURN'), lines,
+                                ('66.04 60.96', '105.41 60.96', '71.12 86.36')):
+        yield sx.parse(f'''(label "{label}" (at {pos} 0) (effects (font (size 1.27 1.27))
+                           (justify left bottom)) {uid(label)})''')
+        for a, b in zip(line, line[1:]):
+            yield sx.parse(f'(wire (pts (xy {a})(xy {b})) (stroke (width 0)(type default)) {uid(a+b)})')
+    for x in ('105.41', '125.73'):
+        for rail, tap in (('60.96', '69.85'), ('86.36', '77.47')):
+            p = f'{x} {rail}'
+            yield sx.parse(f'(junction (at {p})(diameter 0)(color 0 0 0 0){uid(p)})')
+            yield sx.parse(f'(wire (pts (xy {p})(xy {x} {tap})) (stroke (width 0)(type default)) {uid(p+tap)})')
+
+    b = brief
+    notes = (
+        (39, 'Loaded divider and low-pass filter  /  design proposal'),
+        (45, f'Source 0–{b.source_max_mv} mV DC through {b.series_min_ohm}–{b.series_max_ohm} ohm'
+             f'    |    Load {b.load_min_ohm}–{b.load_max_ohm} ohm to RETURN'),
+        (96, f'Required gain {b.gain_min_permille}–{b.gain_max_permille} per thousand'
+             f'    |    Pole {b.pole_min_hz}–{b.pole_max_hz} Hz    |    DC draw up to {b.draw_max_ua} uA'),
+        (101, f'Operating tolerances: resistors ±{b.resistor_ppm} ppm, effective capacitance ±{b.capacitor_ppm} ppm'),
+        (106, 'Verify ratings, source drive and load behavior before use. No manufacturer parts selected.'),
+    )
+    for y, note in notes:
+        yield sx.parse(f'(text "{note}" (exclude_from_sim no) (at 105 {y} 0) {font} {uid(str(y))})')
+
+
+def propose(document: Path, template: bytes, support: Path, brief, resistors, capacitors):
+    """The project exists only as a proposed set of bytes. It grants no edit authority."""
+    require(re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,47}\.kicad_sch', document.name),
+            'Choose a simple project name for the new filter.')
+    choice, count = filtered_divider.select(brief, resistors, capacitors)
+    files = installed_entry.blank_project(document, template)
+    tree = sx.parse(files[document.name].decode())
+    root = indicator.object_id(tree)
+    sx.one(tree, 'lib_symbols').extend(_symbols(support, {s for s, _, _ in components(choice).values()}))
+    tree[-2:-2] = list(_body(root, document.stem, brief, choice))
+    indicator.members(tree, inspect_junctions=True)
+    raw = (sx.dump(tree)+'\n').encode()
+    _, parts, power = transfer.sheet_parts(raw, document)
+    require(not power and set(parts) == set(components(choice)), 'The proposed references are incomplete.')
+    files[document.name] = raw
+    return files, choice, count
+
+
+def check_export(parts, choice):
+    """Require an actual read through footprint_transfer.observations before transfer."""
+    expected = components(choice)
+    require(set(parts) == set(expected), 'The exported part list differs from the divider.')
+    nets = defaultdict(set)
+    for ref, row in parts.items():
+        _, value, library = expected[ref]
+        require((row['value'], row['library']) == (value, library)
+                and set(row['pads']) == {'1', '2'}, f'Check {ref} value, footprint and pins.')
+        for pin, props in row['pads'].items():
+            require(props['type'] == 'passive', f'Unexpected terminal type on {ref}.{pin}.')
+            nets[props['net']].add((ref, pin))
+    require(nets == NETS, 'The exported connections differ from the loaded divider. Inspect every terminal.')
+
+
+def readback(document, raw, netlist, erc, brief, resistors, capacitors, support):
+    """Recompute against the original brief, never infer ratings from symbols or a clean ERC."""
+    choice, _ = filtered_divider.select(brief, resistors, capacitors)
+    root, instances, parts = indicator._sheet_components(raw, document)
+    tree = sx.parse(raw.decode())
+    items, libraries, _ = indicator.members(tree, inspect_junctions=True)
+    expected = components(choice)
+    stock = {sx.unquote(lib[1]): lib for lib in _symbols(support, {s for s, _, _ in expected.values()})}
+    require(libraries == stock, 'The cached library symbols changed. Verify the symbol definitions.')
+    require(set(parts) == set(expected), 'The reference list changed. Review the schematic.')
+    for ref, (symbol, value, footprint) in expected.items():
+        part = parts[ref]
+        require(part['lib_id'] == symbol and not part['alias'] and set(part['units']) == {1},
+                f'Review the library identity for {ref}.')
+        row = items[part['units'][1]['uuid']]
+        props = indicator.fields._properties(row)
+        require((props.get('Reference'), props.get('Value'), props.get('Footprint')) == (ref, value, footprint)
+                and sx.one(row, 'in_bom') == ['in_bom', 'yes']
+                and sx.one(row, 'exclude_from_sim') == ['exclude_from_sim', 'no'],
+                f'Review {ref} and its value, footprint and inclusion settings.')
+        if ref[0] in 'RC':
+            ppm = brief.resistor_ppm if ref[0] == 'R' else brief.capacitor_ppm
+            require(props.get('Effective tolerance') == f'+/-{ppm} ppm',
+                    f'Review the effective tolerance for {ref}.')
+    observed = transfer.observations(netlist, document, parts, instances)
+    check_export(observed, choice)
+    report = indicator.reference.read_erc(document, erc, '/'+root)
+    indicator.worker._complete_erc(report)
+    return dict(parts=observed, erc=report)

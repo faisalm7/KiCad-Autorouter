@@ -1,5 +1,13 @@
 # Copperpath from design brief to delivery
 
+## Passive input conditioning · proposed in development
+
+Given explicit source and load resistance ranges, input ceiling, gain band, maximum DC draw, pole band and effective tolerances, Copperpath can search a supplied list of resistors and capacitors for a resistive divider with a shunt capacitor. [The exercise](../evidence/native-filtered-divider-001.json) has 7 acceptable combinations out of 8,125. Independent corner calculations selected 5.6 kΩ, 7.5 kΩ and 33 nF. Across these assumptions the loaded DC ratio is approximately 0.548–0.575 and the pole is 1.416–1.649 kHz. The computed load, source and tolerance limits must be checked against real parts. The draft carries no assumed part numbers, voltage ratings, thermal margin or ADC settling guarantee.
+
+The source-only proposal uses the [KiCad library terms](../examples/indicator-design-block/KiCad-library-notice.md) and includes explicit connections and tolerances. Three placements preserve both headers and keep the capacitor input pad within 8 mm of the output. All have the same 52.89 mm bounding-box score. The existing routing search produced geometric paths of about 59.57, 66.07 and 66.07 mm on the original shortlist. Real editor approval, actual board connectivity and stock checks remain separate gates.
+
+[Quilter’s candidate comparison](https://docs.quilter.ai/candidate-review/sorting) separates routing completion and constraints. [OpenROAD’s placement documentation](https://openroad.readthedocs.io/en/latest/main/openroad/gpl/README.html) distinguishes congestion estimates from more expensive routing. Keep the existing placement score as a cheap first pass. Compare a bounded shortlist with the existing PCB router before recommending a layout, retaining failed paths. No additional engine or default change on one example.
+
 ## Reading a package drawn in sections · development
 
 On the analog filter, KiCad draws two amplifiers and their shared supply pins separately. A pin question can now identify a section by its verified pin numbers. For example, the saved board connects U2 output pin 1 to pin 2 of section A and pin 5 of section B. Section C contains supply pins 4 and 8. The footprint points to section B. Changing that link to A is unnecessary for inspection. A PWR_FLAG declares a source to KiCad and does not demonstrate that a real supply exists.
