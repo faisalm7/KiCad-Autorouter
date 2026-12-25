@@ -1,0 +1,273 @@
+{
+  "active_silk_warnings": [
+    2,
+    1,
+    0
+  ],
+  "correction": "A hidden property is retained but does not define a visible silk obstacle. Keep refusing visible extra fields. The receipt helper then asked for a missing summary key after J3 passed. Recovered from raw reports without replaying the move.",
+  "drawing": "2d8d48fe00468bf9d8d64462f5a0a5b22a5ff06b7ddeed09e86cfc8e21ff7041",
+  "final_bounds_nm": {
+    "J1": {
+      "at": [
+        24000000,
+        21620000
+      ],
+      "bounds": [
+        23017857,
+        20771750,
+        24982143,
+        22468250
+      ]
+    },
+    "J2": {
+      "at": [
+        24000000,
+        38620000
+      ],
+      "bounds": [
+        23017857,
+        37771750,
+        24982143,
+        39468250
+      ]
+    },
+    "J3": {
+      "at": [
+        52622143,
+        30270000
+      ],
+      "bounds": [
+        51640000,
+        29421750,
+        53604286,
+        31118250
+      ]
+    },
+    "J4": {
+      "at": [
+        52622143,
+        37270000
+      ],
+      "bounds": [
+        51640000,
+        36421750,
+        53604286,
+        38118250
+      ]
+    },
+    "R1": {
+      "at": [
+        28505000,
+        23570000
+      ],
+      "bounds": [
+        27403810,
+        22721750,
+        29606191,
+        24418250
+      ]
+    },
+    "R2": {
+      "at": [
+        28505000,
+        26570000
+      ],
+      "bounds": [
+        27403810,
+        25721750,
+        29606191,
+        27418250
+      ]
+    },
+    "R3": {
+      "at": [
+        26325000,
+        37000000
+      ],
+      "bounds": [
+        25476750,
+        35898809,
+        27173250,
+        38101190
+      ]
+    },
+    "R4": {
+      "at": [
+        28505000,
+        41430000
+      ],
+      "bounds": [
+        27403810,
+        40581750,
+        29606191,
+        42278250
+      ]
+    }
+  },
+  "initial_hold": {
+    "error": "This marking needs a footprint with straight front silkscreen lines. Use KiCad Properties.",
+    "seconds": 3.4009751669982506
+  },
+  "limits": "No hardware, purchasing, GUI, human review or model result. Separate label correction on the same development case. Retain the original failures and warnings.",
+  "matched_ignoring_generation_lines": [
+    "FanIn-B_Cu.gbr",
+    "FanIn-B_Mask.gbr",
+    "FanIn-B_Paste.gbr",
+    "FanIn-Edge_Cuts.gbr",
+    "FanIn-F_Cu.gbr",
+    "FanIn-F_Mask.gbr",
+    "FanIn-F_Paste.gbr"
+  ],
+  "original_bounds_nm": {
+    "J1": {
+      "at": [
+        24000000,
+        21620000
+      ],
+      "bounds": [
+        23017857,
+        20771750,
+        24982143,
+        22468250
+      ]
+    },
+    "J2": {
+      "at": [
+        24000000,
+        38620000
+      ],
+      "bounds": [
+        23017857,
+        37771750,
+        24982143,
+        39468250
+      ]
+    },
+    "J3": {
+      "at": [
+        50000000,
+        26620000
+      ],
+      "bounds": [
+        49017857,
+        25771750,
+        50982143,
+        27468250
+      ]
+    },
+    "J4": {
+      "at": [
+        50000000,
+        33620000
+      ],
+      "bounds": [
+        49017857,
+        32771750,
+        50982143,
+        34468250
+      ]
+    },
+    "R1": {
+      "at": [
+        28505000,
+        23570000
+      ],
+      "bounds": [
+        27403810,
+        22721750,
+        29606191,
+        24418250
+      ]
+    },
+    "R2": {
+      "at": [
+        28505000,
+        26570000
+      ],
+      "bounds": [
+        27403810,
+        25721750,
+        29606191,
+        27418250
+      ]
+    },
+    "R3": {
+      "at": [
+        26325000,
+        37000000
+      ],
+      "bounds": [
+        25476750,
+        35898809,
+        27173250,
+        38101190
+      ]
+    },
+    "R4": {
+      "at": [
+        28505000,
+        41430000
+      ],
+      "bounds": [
+        27403810,
+        40581750,
+        29606191,
+        42278250
+      ]
+    }
+  },
+  "output": {
+    "back": 0,
+    "bom": 8,
+    "drills": 8,
+    "front": 25,
+    "sha": "379877fa6944744100a370b812a51077fcc45dee174cc750a822cfe03ebce559",
+    "summary": "9 Gerber layers \u00b7 8 drill hits \u00b7 8 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  },
+  "output_hashes": {
+    "FanIn.kicad_pcb": "573e2ce8d01030cf1e111698c091138b4de3598f6bd5dd22038474064db7e8c8",
+    "FanIn.kicad_pro": "1a0cb9bad26e205716f073432ca39dff500b7327be7aa95fa436d5025b663a7e",
+    "FanIn.kicad_sch": "40186480a36fb5687dbde07d0a3ff931f8a4b981f984ea4527c81dab99f687f6"
+  },
+  "output_seconds": 6.284366415999102,
+  "parent": "native-taper-001",
+  "preserved": "Complete parsed boards identical after reverting only the two reference offsets in memory. Original intact. Eight drills, 25 tracks, four perimeter lines and eight BOM items checked against plotted output.",
+  "steps": [
+    {
+      "before": "f3e296ef5fd296863f139023609b0b80b31429368651562831cf3175cd6730f3",
+      "note": "Readback after test client looked up nonexistent summary after successful check",
+      "plan": {
+        "from_nm": [
+          50000000,
+          26620000
+        ],
+        "ref": "J3",
+        "to_nm": [
+          52622143,
+          30270000
+        ]
+      },
+      "seconds": 4.818399957999645,
+      "sha": "b189f17b9dde74b94ad1b01a6ea6b1ffee6ea448e57485100555050529b11e49"
+    },
+    {
+      "before": "b189f17b9dde74b94ad1b01a6ea6b1ffee6ea448e57485100555050529b11e49",
+      "plan": {
+        "from_nm": [
+          50000000,
+          33620000
+        ],
+        "ref": "J4",
+        "to_nm": [
+          52622143,
+          37270000
+        ],
+        "uid": "5bcfab5a-d35f-4393-90cd-15fd5978f672"
+      },
+      "seconds": 4.800319917001616,
+      "sha": "573e2ce8d01030cf1e111698c091138b4de3598f6bd5dd22038474064db7e8c8",
+      "warnings": 0
+    }
+  ],
+  "workflow": "Two separate controlled proposals on a disposable copy. KiCad 10.0.8 Reference().GetBoundingBox() measured in the isolated stock Python bindings. Source-matched board checks, native DRC, fresh output worker and rendered PDF. No live editor approval or Undo claimed."
+}

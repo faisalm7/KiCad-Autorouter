@@ -56,6 +56,30 @@ class ReferenceAction(unittest.TestCase):
             with self.assertRaises(ValueError):
                 label.marking_repair_candidate(board, selected, dict(violations=[bad]))
 
+    def test_sloped_edge_repair_requires_measured_fit_and_matching_edge(self):
+        points = [(20,35), (36,38), (36,45), (20,45)]
+        edges = ''.join(f'(gr_line (start {a} {b})(end {c} {d})(layer "Edge.Cuts")(uuid "e{i}"))'
+                        for i, ((a,b),(c,d)) in enumerate(zip(points, points[1:]+points[:1]))).encode()
+        line = (b'(fp_line (start -1 -1)(end 1 1)(stroke (width 0.2))(layer "F.SilkS")) '
+                b'(property "KiLib_Generator" "stock" (layer "F.SilkS")(hide yes)(uuid "hidden")) ')
+        body = self.pcb.replace(b'(property',line+b'(property').replace(b'(segment',edges+b'(segment')
+        body = body.replace(b'(at 0 -2)', b'(at 0 -2)(effects(font(size 1 1)))')
+        selected = dict(footprint=self.parent, field=self.field, reference='R2')
+        issue = dict(type='silk_edge_clearance', severity='warning', items=[dict(uuid=self.field), dict(uuid='e0')])
+        ink = [27_500_000, 36_500_000, 29_500_000, 39_500_000]
+        def candidate(board=body, box=ink):
+            return label.marking_repair_candidate(board, selected, dict(violations=[issue]), ink_bounds=box)
+        revised, offset = candidate()
+        self.assertNotEqual(offset, (0,-2_000_000))
+        self.assertIn(line,revised)
+        for changed in [body.replace(b'(hide yes)',b'(hide no)'), body.replace(b'"e0"',b'"other"'),
+                        body.replace(b'(fp_line ',b'(fp_arc '), body.replace(b'(start 20 35)',b'(start 20 34)')]:
+            with self.assertRaises(ValueError):
+                candidate(changed)
+        for box in (None, [0,0,45_000_000,60_000_000]):
+            with self.assertRaises(ValueError):
+                candidate(box=box)
+
     def test_edge_repair_chooses_shortest_feasible_side_of_stroked_legend(self):
         selected = dict(footprint=self.parent, field=self.field, reference='R2')
         issue = dict(type='silk_edge_clearance', severity='warning', items=[dict(uuid=self.field), dict(uuid='edge')])

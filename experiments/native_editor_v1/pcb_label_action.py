@@ -123,8 +123,8 @@ def checked_label(snapshot, disk_pcb, context, intent, *, clipboard=True):
     return action, before, candidate
 
 
-def _clear_footprint_legend(fp, field, ink, outline, inward, clearance):
-    """Place the measured ink outside the unrotated footprint's stroked line envelope."""
+def _legend_bounds(fp, field, clearance):
+    """Keep measured text outside the unrotated, stroked printed outline."""
     from .pcb_route_worker import _box
 
     unsupported = 'This marking needs a footprint with straight front silkscreen lines. Use KiCad Properties.'
@@ -134,6 +134,10 @@ def _clear_footprint_legend(fp, field, ink, outline, inward, clearance):
     boxes = []
     for line in fp:
         if not isinstance(line, list) or line is field or sexpr.one(line, 'layer') != ['layer', '"F.SilkS"']:
+            continue
+        # Stock library bookkeeping can sit on F.SilkS with explicit hide.
+        # Retain it byte-for-byte. Visible fields and unknown graphics stay obstacles.
+        if line[0] == 'property' and sexpr.children(line, 'hide') == [['hide', 'yes']]:
             continue
         if line[0] != 'fp_line':
             raise native_action.SelectionRefusal(unsupported)
@@ -146,9 +150,16 @@ def _clear_footprint_legend(fp, field, ink, outline, inward, clearance):
         # A small working margin also separates the boxes when the project allows zero clearance.
         boxes.append(_box(a, b, (_units(width[1]) + 1) // 2 + max(clearance, 100_000)))
     if not boxes:
+        return None
+    return (min(b[0] for b in boxes), min(b[1] for b in boxes),
+            max(b[2] for b in boxes), max(b[3] for b in boxes))
+
+
+def _clear_footprint_legend(fp, field, ink, outline, inward, clearance):
+    """Place the measured ink outside the unrotated footprint's stroked line envelope."""
+    bounds = _legend_bounds(fp, field, clearance)
+    if not bounds:
         return inward
-    bounds = (min(b[0] for b in boxes), min(b[1] for b in boxes),
-              max(b[2] for b in boxes), max(b[3] for b in boxes))
     dx, dy = inward
     box = (ink[0] + dx, ink[1] + dy, ink[2] + dx, ink[3] + dy)
     if any(box[i+2] <= bounds[i] or bounds[i+2] <= box[i] for i in (0, 1)):
@@ -160,6 +171,36 @@ def _clear_footprint_legend(fp, field, ink, outline, inward, clearance):
         if outline[axis] < box[axis] + shift and box[axis+2] + shift < outline[axis+2]:
             return (shift, dy) if dy else (dx, shift)
     raise native_action.SelectionRefusal('The marking cannot clear this footprint on either side inside the outline.')
+
+
+def _fit_beside_part(fp, field, ink, material, clearance):
+    """Try four nearby sides. Final native checks must clear only the selected warning."""
+    from . import footprint_placement as place
+    gap = max(200_000, clearance)
+    body = _legend_bounds(fp, field, gap)
+    if not body:
+        raise native_action.SelectionRefusal('The printed outline could not be measured. Position the label in KiCad.')
+    # Stay centered on the chosen side. Prefer the shorter offset from
+    # the part centre, then the side facing away from the board interior.
+    board = place._bounds(material.outer)
+    choices = []
+    for axis in (0, 1):
+        other = 1 - axis
+        centre = (body[other]+body[other+2]-ink[other]-ink[other+2]) // 2
+        for low, high in ((0, 2), (2, 0)):
+            delta = [0, 0]
+            delta[axis] = body[axis+low] - ink[axis+high]
+            delta[other] = centre
+            d2 = sum(n*n for n in delta)
+            box = tuple(v+delta[i%2] for i, v in enumerate(ink))
+            if not 0 < d2 <= (10 * IU_PER_MM)**2 or not place._on_material(material, box, gap):
+                continue
+            span = body[axis+2]-body[axis]+ink[axis+2]-ink[axis]
+            to_edge = abs(board[axis+low]-box[axis+low])
+            choices.append((span, to_edge, d2, tuple(delta)))
+    if not choices:
+        raise native_action.SelectionRefusal('No nearby side fits the board and its cutouts. Place the marking in KiCad.')
+    return min(choices)[-1]
 
 
 def marking_repair_candidate(snapshot, selected, source_report, *, ink_bounds=None, silk_clearance_nm=0):
@@ -179,10 +220,16 @@ def marking_repair_candidate(snapshot, selected, source_report, *, ink_bounds=No
             or len(at) == 4 and _units(at[3]) != 0):
         raise native_action.SelectionRefusal('Use KiCad Properties for rotated, justified or custom reference lettering.')
     edges = [n for n in route._walk(board) if ['layer', '"Edge.Cuts"'] in sexpr.children(n, 'layer')]
-    if len(edges) != 1 or edges[0][0] != 'gr_rect' or not any(edges[0] is child for child in board):
-        raise native_action.SelectionRefusal('This marking suggestion needs a single rectangular board outline.')
-    edge = edges[0]
-    left, top, right, bottom = route._box(route._xy(sexpr.one(edge, 'start')), route._xy(sexpr.one(edge, 'end')), 0)
+    from . import footprint_placement as place, pcb_multi_route as multi
+    if (not edges or len(edges) > 32 or any(not any(edge is child for child in board) for edge in edges)
+            or any('"Edge.Cuts"' in layers[1:] for n in route._walk(board) for layers in sexpr.children(n, 'layers'))):
+        raise native_action.SelectionRefusal('Use a single board perimeter of straight lines or unfilled rectangles.')
+    simple = len(edges) == 1 and edges[0][0] == 'gr_rect'
+    edge_ids = {_value(edge, 'uuid') for edge in edges}
+    if len(edge_ids) != len(edges):
+        raise native_action.SelectionRefusal('Each rectangular or straight edge needs a unique identity.')
+    material = multi._straight_outline(edges, 0)
+    left, top, right, bottom = place._bounds(material.outer)
     if not (left <= origin[0] <= right and top <= origin[1] <= bottom):
         raise native_action.SelectionRefusal('The current marking center is outside the verified outline.')
     issues = [row for row in source_report['violations']
@@ -192,11 +239,13 @@ def marking_repair_candidate(snapshot, selected, source_report, *, ink_bounds=No
         raise native_action.SelectionRefusal('Choose a visible reference with an active silkscreen clearance warning.')
     x, y = map(_units, at[1:3])
     edge_conflict = any(row['type'] == 'silk_edge_clearance' for row in issues)
-    if edge_conflict:
-        edge_id = _value(edge, 'uuid')
-        if any(not any(i['uuid'] == edge_id for i in row['items'])
-               for row in issues if row['type'] == 'silk_edge_clearance'):
+    for row in issues:
+        if row['type'] == 'silk_edge_clearance' and sum(i['uuid'] in edge_ids for i in row['items']) != 1:
             raise native_action.SelectionRefusal('The reported edge does not match the board outline.')
+    if not simple:
+        if ink_bounds is None:
+            raise native_action.SelectionRefusal('KiCad must measure the label to check the complete board outline.')
+    elif edge_conflict:
         height = _units(dimensions[2])
         distances = [(origin[0] - left, (height, 0)), (right - origin[0], (-height, 0)),
                      (origin[1] - top, (0, height)), (bottom - origin[1], (0, -height))]
@@ -215,7 +264,9 @@ def marking_repair_candidate(snapshot, selected, source_report, *, ink_bounds=No
         x1, y1, x2, y2 = ink_bounds
         if not (x1 < x2 and y1 < y2 and x1 <= origin[0] <= x2 and y1 <= origin[1] <= y2):
             raise native_action.SelectionRefusal('KiCad could not measure this reference on the canvas.')
-        if edge_conflict and len(issues) == 1:
+        if not simple:
+            dx, dy = _fit_beside_part(fp, field, ink_bounds, material, silk_clearance_nm)
+        elif edge_conflict and len(issues) == 1:
             dx, dy = _clear_footprint_legend(fp, field, ink_bounds, (left, top, right, bottom),
                                              (dx, dy), silk_clearance_nm)
         if not (left < x1 + dx and x2 + dx < right and top < y1 + dy and y2 + dy < bottom):
@@ -264,8 +315,9 @@ def check_marking_position(job, support, board_name, captured, saved, context, c
     def propose(source):
         nonlocal candidate, end
         clearance = 0
-        if any(row['type'] == 'silk_edge_clearance' and
-               any(i['uuid'] == selected['field'] for i in row['items']) for row in source['violations']):
+        if (len(sexpr.children(board, 'gr_rect')) != 1 or sexpr.children(board, 'gr_line')
+                or any(row['type'] == 'silk_edge_clearance' and
+                       any(i['uuid'] == selected['field'] for i in row['items']) for row in source['violations'])):
             rules = project['board']['design_settings'].get('rules', {})
             if not isinstance(rules, dict) or type(rules.get('min_silk_clearance', 0)) not in (int, float):
                 raise native_action.SelectionRefusal('The project silkscreen clearance could not be measured.')

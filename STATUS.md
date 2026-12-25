@@ -1,5 +1,7 @@
 # Current state
 
+**FanIn marking recovery.** [Separate checked copy](evidence/native-taper-legend-001.json) cleared J3’s edge warning and J4’s overlap one at a time. Only the two reference positions changed. No active ERC or DRC findings, four ERC and two DRC checks disabled. The two-warning original remains below. The live window check is pending.
+
 **First tapered board.** [FanIn](evidence/native-taper-001.json) placed four resistors between four fixed connectors. The first search exhausted its budget. Accounting for the rigid distance between each resistor’s pins yielded three layouts with unchanged limits. The first route closed eight gaps. Copper, edge cuts, drilling and BOM matched. J3 and J4 silkscreen warnings remain visible. This is a worker exercise on an owned design.
 
 **A saved capacitor revision reached checked files.** The [native worker run](evidence/native-passive-sync-001.json) changed only C1 on the cutout board, from 56 to 54 nF. All 43 tracks, five BOM values and 12 plotted edge pieces matched independent readback. The 51 nF control missed the written pole limit even with clean ERC. Two PCB checks and four electrical checks remain disabled. Review extra fields on three parts. The compiled pane awaits installed verification.

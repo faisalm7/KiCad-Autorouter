@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Clear a label on a sloped board · worker checked
+
+Select the visible front reference on an unrotated footprint. Where the board uses straight lines, Copperpath can fit the measured text beside a straight-line printed outline while avoiding cutouts. Review each move separately. The check must remove the selected warning without introducing or suppressing other findings. [FanIn before and after](../evidence/native-taper-legend-001.json)
+
 ## Place and route inside a taper · worker checked
 
 A first layout and the combined route worker can follow straight sloping Edge.Cuts and polygonal openings. The board dimensions still describe the bounding rectangle. Copperpath checks package envelopes against the actual perimeter, then track widths and clearance against every edge. Curved edges remain outside this operation. [FanIn exercise and two remaining warnings](../evidence/native-taper-001.json)
