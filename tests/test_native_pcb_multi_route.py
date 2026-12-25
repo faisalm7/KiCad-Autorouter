@@ -628,6 +628,42 @@ class CombinedRouteTest(unittest.TestCase):
         with self.assertRaises(batch.REFUSE):
             self.solve_outer()
 
+    def test_selected_drill_preserves_the_exact_pad_track_contact_on_an_unrelated_escape(self):
+        self.via_escape('B.Cu')
+        sexpr.children(self.board, 'footprint')[1].append(['property','"Reference"','"R1"'])
+        track = sexpr.children(self.board, 'segment')[-1]
+        start,end = sexpr.one(track,'start'),sexpr.one(track,'end')
+        start[1:],end[1:] = end[1:],start[1:]
+        geom, _ = self.solve_outer()
+        objects,_,groups = geom[:3]
+        self.a['items'][1]['description'] = 'Pad 1 [A] of R1 on B.Cu'
+        alias = deepcopy(self.a)
+        alias['items'][1].update(uuid=uid(21),description='Track [A] on B.Cu, length 2.0000 mm')
+        def compare(old, new, *, board=self.board, copper=objects, warnings=None):
+            src = dict(self.source,unconnected_items=[old,self.b])
+            dst = dict(self.source,opens=1,unconnected_items=[new])
+            if warnings is not None:
+                dst['violations'] = warnings
+            batch._report(src,groups,copper)
+            batch._check_drill_scope(src,dst,[uid(3),uid(4)],before=sexpr.dump(board).encode(),
+                                     objects=copper,groups=groups)
+        compare(self.a,alias)
+        compare(alias,self.a)
+        for changes in (dict(uuid=uid(20)),dict(description='Track'),dict(pos=dict(x=9,y=2.000001))):
+            bad = deepcopy(alias)
+            bad['items'][1].update(changes)
+            with self.assertRaises(batch.REFUSE):
+                compare(self.a,bad)
+        for changes in (dict(items=alias['items'][::-1]),dict(severity='warning'),dict(excluded=True)):
+            with self.assertRaises(batch.REFUSE):
+                compare(self.a,dict(alias,**changes))
+        with self.assertRaises(batch.REFUSE):
+            compare(self.a,alias,warnings=[])
+        with self.assertRaises(batch.REFUSE):
+            compare(self.a,alias,copper={**objects,uid(99):objects[uid(21)]})
+        with self.assertRaises(batch.REFUSE):
+            compare(self.a,alias,board=self.board+[sexpr.parse(pad(99,'A',9,2).replace('F.Cu','B.Cu'))])
+
     def test_clear_only_exact_warning_for_completed_via(self):
         self.via_escape()
         geom, (_,_,final,updated,_) = self.solve_outer()

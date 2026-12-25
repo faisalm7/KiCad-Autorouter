@@ -2889,7 +2889,7 @@ def _track_description(net, layer, start, end):
     return f'Track [{net}] on {layer}, length {length:.4f} mm'
 
 
-def _retained_airwire_aliases(before, layer, residual_rows, objects):
+def _retained_airwire_aliases(before, layer, residual_rows, objects, *, both_faces=False):
     """Bind an old track diagnostic to one actual pad reported on either side."""
     tree = pcb._tree(before)
     reported = {}
@@ -2907,7 +2907,7 @@ def _retained_airwire_aliases(before, layer, residual_rows, objects):
                 continue
             # Count every possible physical contact, including pads absent from the report.
             try:
-                center = _pad_position(fp, pad)
+                center = _pad_position(fp, pad, both_faces=both_faces)
             except REFUSE:
                 return {}  # An unsupported pad can make an apparently unique contact ambiguous.
             uid = pcb._value(pad, 'uuid')

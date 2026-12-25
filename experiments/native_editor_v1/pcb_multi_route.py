@@ -1529,11 +1529,43 @@ def _drill_target(groups, objects, ctx):
     return _via_pair(groups, objects, bridge=ctx.get('via_count') == 2)
 
 
-def _check_drill_scope(source, after, endpoints):
-    """Every unrelated native airwire must survive intact, including its reported contacts."""
+def _same_escape_contact(old, new, source, after, before, groups, objects):
+    """KiCad may name a pad or the retained track starting at its exact centre."""
+    if dict(old, items=[]) != dict(new, items=[]) or len(old['items']) != 2 or len(new['items']) != 2:
+        return False
+    changed = [(a, b) for a, b in zip(old['items'], new['items']) if a != b]
+    if len(changed) != 1:
+        return False
+    a, b = changed[0]
+    if a['pos'] != b['pos'] or set(a) != set(b) or set(a) != {'uuid','pos','description'}:
+        return False
+    # _verify_reports already checked every position, net, warning and partition count.
+    net = objects[a['uuid']].net
+    end = _via_ends(groups, objects).get(net)
+    if end is None or {a['uuid'], b['uuid']} != {end.attached, end.track}:
+        return False
+    if not any(i['uuid'] == end.target for i in old['items']):
+        return False
+    for report in (source, after):
+        _verified_via_warnings(report, {net:end}, objects)
+    layer, = objects[end.track].layers
+    aliases = route._retained_airwire_aliases(before, layer, [old, new], objects, both_faces=True)
+    if end.track not in aliases:
+        return False
+    start, description, pad = aliases[end.track]
+    track = a if a['uuid'] == end.track else b
+    return (pad['uuid'] == end.attached and start == objects[end.attached].points[0]
+            and track['description'] == description and route._reported_position(track) == start)
+
+
+def _check_drill_scope(source, after, endpoints, *, before=None, groups=None, objects=None):
+    """Retain all other gaps at the same physical contacts, in the same report order."""
     retained = [row for row in source['unconnected_items']
                 if not any(item['uuid'] in endpoints for item in row['items'])]
-    if len(retained)+1 != source['opens'] or after['unconnected_items'] != retained:
+    actual = after['unconnected_items']
+    if (len(retained)+1 != source['opens'] or len(actual) != len(retained)
+            or any(old != new and (before is None or not _same_escape_contact(
+                old, new, source, after, before, groups, objects)) for old, new in zip(retained, actual))):
         raise REFUSE('Another open connection changed. Check the selected net again in KiCad.')
 
 
@@ -2062,7 +2094,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             if (proposal['joins'] != [(net,*endpoints)] or proposal['groups'] != (original | {net:[sorted(endpoints)]})
                     or proposal['stats']['via']['net'] != net or any(s['net'] != net for s in proposal['segments'])):
                 raise REFUSE('The proposed copper does not match the selected pair.')
-            _check_drill_scope(source, after, endpoints)
+            _check_drill_scope(source, after, endpoints, before=before, groups=original, objects=objects)
         if role is native:
             proposal['remaining_connections'] = remaining_pairs
     source, after = (native[stage]['normalized'] for stage in ('source', 'candidate'))

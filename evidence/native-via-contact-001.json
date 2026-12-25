@@ -1,0 +1,120 @@
+{
+  "case": "Previously exposed four-layer selected-net exercise. Mac PCB Editor, automatic interaction. No model or acceptance.",
+  "decision": "The selected-via job received identical snapshots, requests, source boards and candidate boards. The second DRC pair named R2 pad 2 then its retained track at exactly 46.825,25 mm. Do not retry to obtain matching text. Permit only demonstrably equivalent reports about an unchanged physical contact. Preserve KiCad originals. Require both unchanged pad groups, exactly two opposite-face pads with one protected pad-to-via leg, one unchanged peer, identical reporting position, unique pad and track at the start, exact native descriptions and same dangling-via warning on both sides. No generic net/count equivalence, other endpoint, row reordering, arbitrary UUID substitution or extra copper. Keep native partition checks and apply gates. Verify stored failing pair and negative mutations before a fresh editor trial.",
+  "edition": "73af7a529ec32715984b00f7eac0904e4f8de58b54f09f1787e9abc1e417bb36",
+  "first": "13.81 s preview, button Apply tracks and via. The driver initially looked for obsolete Apply copper. Both single-face views disabled application. Show both enabled it. Discard succeeded, input unchanged.",
+  "identical_native_boards": {
+    "candidate": "6b6eb48044231c02b948b1f4f721e34628f84c798cf86cb2f5e1ee5f7e1c8668",
+    "source": "925bcc5cb4f4985e53023882219261ced2dc1294953cff4539aec30fdeb0db52"
+  },
+  "preview_sha": "38ad4be8c2689a2714a9ee684c5fee4dd558b80c9fe2fa37c4839b4938542d22",
+  "prior_test": "First synthetic contact check passed but the stored report refused because the shared lookup only checked front-mounted pads. Reused validated both-face transforms on this path only.",
+  "refusal": [
+    "Routing refused",
+    "Another open connection changed. Check the selected net again in KiCad."
+  ],
+  "refusal_sha": "57269fab18a8c581af8d80ef7c5d7c6e8aea03c020f052b0099c8385123b6ed2",
+  "replay": {
+    "candidate": [
+      {
+        "description": "Missing connection between items",
+        "items": [
+          {
+            "description": "Track [/RETURN] on B.Cu, length 6.0000 mm",
+            "pos": {
+              "x": 46.825,
+              "y": 25.0
+            },
+            "uuid": "171ea46b-c6ef-847b-a405-18a60b8c5f25"
+          },
+          {
+            "description": "Pad 2 [/RETURN] of R1 on F.Cu",
+            "pos": {
+              "x": 30.825,
+              "y": 25.0
+            },
+            "uuid": "1fcfebcf-7311-8931-9005-8c175d17693d"
+          }
+        ],
+        "severity": "error",
+        "type": "unconnected_items"
+      }
+    ],
+    "changed_check_matched": true,
+    "controlled_refusals": 3,
+    "helper": "Normalized retained DRC reports. No fresh CAD execution or editor qualification.",
+    "original_declined": true,
+    "same_native_boards": true,
+    "selected": "/LINE",
+    "source": [
+      {
+        "description": "Missing connection between items",
+        "items": [
+          {
+            "description": "Pad 1 [/LINE] of R1 on F.Cu",
+            "pos": {
+              "x": 29.175,
+              "y": 25.0
+            },
+            "uuid": "d1a757f2-f232-88ec-91d2-8fa401552911"
+          },
+          {
+            "description": "Pad 1 [/LINE] of R2 on B.Cu",
+            "pos": {
+              "x": 45.175,
+              "y": 25.0
+            },
+            "uuid": "ac966d46-bdfd-8b0e-a9cd-ec95f3f27232"
+          }
+        ],
+        "severity": "error",
+        "type": "unconnected_items"
+      },
+      {
+        "description": "Missing connection between items",
+        "items": [
+          {
+            "description": "Pad 2 [/RETURN] of R2 on B.Cu",
+            "pos": {
+              "x": 46.825,
+              "y": 25.0
+            },
+            "uuid": "c04cc127-9162-85a1-892e-77bd78425255"
+          },
+          {
+            "description": "Pad 2 [/RETURN] of R1 on F.Cu",
+            "pos": {
+              "x": 30.825,
+              "y": 25.0
+            },
+            "uuid": "1fcfebcf-7311-8931-9005-8c175d17693d"
+          }
+        ],
+        "severity": "error",
+        "type": "unconnected_items"
+      }
+    ],
+    "warnings": [
+      {
+        "description": "Via is not connected or connected on only one layer",
+        "items": [
+          {
+            "description": "Via [/RETURN] on F.Cu - B.Cu",
+            "pos": {
+              "x": 46.825,
+              "y": 31.0
+            },
+            "uuid": "855a238b-260f-8528-808d-44415158622f"
+          }
+        ],
+        "severity": "warning",
+        "type": "via_dangling"
+      }
+    ]
+  },
+  "time": "Operator timer did not recognize the refusal and expired. Not a routing timeout.",
+  "unchanged": {
+    "request.json": "a82d202913eddbac24970e776687d7591ed5e8f422fec49afecd93c7aafea15f",
+    "snapshot.kicad_pcb": "e17d8f9c839577bb8a9d375ed26b6b1723ba09a1851d2f0d5459ae5b4b07809c"
+  }
+}
