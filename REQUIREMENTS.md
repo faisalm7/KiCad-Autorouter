@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Adjacent zone review](evidence/native-probelab-001.json) measures straight outer-layer centrelines against the next physical layer. Preserve unfilled intervals and explicit holds for missing or ambiguous polygons. Keep drill and library findings separate.
+
 [Sense tap evidence](evidence/native-shunt-taps-001.json) needs a fresh saved PCB, four matched net sets and two identifiable runs. Suppress uncertain physical observations without replacing the conditional schematic calculation.
 
 [Shunt scenarios](evidence/native-sense-limits-001.json) require verified polarity, a unique shunt and a separately entered current. Reject ambiguous paths. Distinguish conditional drop and power from converter accuracy, operating limits and allowable current.

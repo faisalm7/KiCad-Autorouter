@@ -1037,7 +1037,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     tree, decision['parameters'], selected_id=request['identity']['target'],
                     sheet_context=lambda: (saved_inputs(), document.with_suffix('.kicad_sch').name),
                     highlights=highlights, compare_snapshot=compare_snapshot,
-                    pullups=pullup_budget(request['message']), supply_reply=supply_reply))
+                    pullups=pullup_budget(request['message']), supply_reply=supply_reply,
+                    project_fill=request['message'] in ('Inspect the selected net', native_intent.NET_LINKS)))
                 if bypass:
                     # Preserve the net inventory and any project holds, but
                     # put the specific question first in the conversation.

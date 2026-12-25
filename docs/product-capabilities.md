@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Inspect adjacent fill · worker verified
+
+Select a pad or trace in **Copper snapshot**, then open **Net details**. On four or more layers, check the named zone totals and the location of the longest uncovered section of a single outer segment. [ProbeLab](../evidence/native-probelab-001.json) shows why checking only the longest run misses gaps. This view counts straight segments, including branches. Inner tracks, vertical travel, arcs and other copper are excluded. Refill in KiCad and inspect the actual return paths before changing a design.
+
 ## Test current sensing · compiled and checked offscreen
 
 Choose **Map sheet signals** and **Trace monitors** on a closed INA226 or INA238 project. Review the pins before choosing **Test a current**. Enter amperes per shunt. Positive means IN+ to IN−. **Change current** revises the estimate. On an INA226 with two equal, unbranched input resistors up to 10 Ω, Copperpath can now follow them to the shunt. [Example](../evidence/native-sense-limits-001.json) compares drop with the smaller magnitude endpoint of the INA226 range. Check the sense taps, common mode, derating, fitted part and actual current separately.

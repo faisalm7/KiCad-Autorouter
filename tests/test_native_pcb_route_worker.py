@@ -173,6 +173,27 @@ class NativeRoutePolicy(unittest.TestCase):
         with self.assertRaises(ValueError):
             observe((0,1),(10,1),[('G',square)])
 
+    def test_adjacent_fill_includes_short_segments_and_never_defaults_to_ground(self):
+        tree = sexpr.parse('(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)'
+                           '(4 "In1.Cu" power)(6 "In2.Cu" power)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+                           '(zone(net "VDD")(layer "In1.Cu")(fill yes)'
+                           '(filled_polygon(layer "In1.Cu")(pts(xy 0 0)(xy 5 0)(xy 5 3)(xy 0 3)))))')
+        long = ('F.Cu', (1000000,1000000),(4000000,1000000),200000)
+        short = ('F.Cu', (4000000,1000000),(5500000,1000000),200000)
+        inner = ('In1.Cu', (0,0),(10000000,0),200000)
+        alert,rows = route._project_fill(tree,[long,short,inner],{})
+        self.assertIn('In1.Cu', alert)
+        self.assertIn('no zone fill 0.500 mm', str(rows))
+        self.assertIn('VDD 4.000 mm',str(rows))
+        self.assertIn('from (5, 1) to (5.5, 1)',str(rows))
+        self.assertNotIn('GND',str(rows))
+        self.assertFalse(route._project_fill(tree,[long],{})[0])
+        for tracks in ([short]*257,[short, ('B.Cu', *long[1:])]):
+            alert, rows = route._project_fill(tree, tracks, {})
+            self.assertFalse(alert)
+            self.assertIn('unavailable', str(rows))
+            self.assertNotIn('mm',str(rows))
+
     def test_projection_only_describes_the_captured_adjacent_layer(self):
         tree = sexpr.parse('(kicad_pcb(zone(net "N")(layer "In2.Cu")(fill yes)'
                            '(filled_polygon(layer "In2.Cu")(pts(xy 0 0)(xy 2 0)(xy 2 2)(xy 0 2)))))')

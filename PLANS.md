@@ -25,7 +25,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 15. [Saved supply trace](evidence/native-supply-trace-001.json) verified through one converter and fuse. Confirm the compact view on desktop.
 16. [Sense limits](evidence/native-sense-limits-001.json) verified with fresh exports and offscreen controls. Desktop must check recovery after bad current and reverse sign.
 17. [Sense taps](evidence/native-shunt-taps-001.json) checked through stock readback. Require both lengths after revising the current on desktop.
-18. Move to an unfamiliar multilayer board. Establish one reproducible reference-layer review task. Use only actual saved geometry. No impedance or electrical return claim.
+18. [ProbeLab](evidence/native-probelab-001.json) four saved USB nets checked. Verify selected-net details on desktop. Keep the two no-connect spelling differences visible.
+19. Expose measured drill separation across nets at selection. Test the USB_DM to VBUS conflict against the unchanged KiCad finding without overriding exclusions or custom rules.
 
 ### Retained editor acceptance checks
 

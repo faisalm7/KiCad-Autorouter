@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+[ProbeLab](https://github.com/enkhbold470/probelab/tree/535cac645eb81ab726189648d1dc41728df02992/kicad), [CERN-OHL-S v2](https://github.com/enkhbold470/probelab/blob/535cac645eb81ab726189648d1dc41728df02992/LICENSE). Git blob checks for the licence, schematic, project and PCB. First recorded exposure, local development only. No model or firmware needed.
+
 [TI INA226 Rev C](https://www.ti.com/lit/ds/symlink/ina226.pdf) pp. 5, 14 and 24. Use the smaller absolute endpoint of the range, 81.9175 mV, in both directions. The signed register has 2.5 µV steps. §6.4.2 covers input resistors. [PSA / LCSC listing](https://www.lcsc.com/brand/1199-1167.html) for C105360 / FMF25FPJR020-LH shows 20 mΩ ±1%, 2 W. The Smart PSU marks 1 W. Neither establishes in-circuit dissipation limits.
 
 [TI TPS54260 layout guidelines](https://www.ti.com/lit/ds/symlink/tps54260.pdf#page=41) §10.1. Review PH conductor area and proximity of the inductor and catch diode. These guidelines do not give a universal pad-spacing threshold.

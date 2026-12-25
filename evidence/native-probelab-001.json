@@ -1,0 +1,104 @@
+{
+  "boundary": "Four controlled read-only selections via source entry and actual worker with installed Python. No installed interactive or human timing claim. 3 sample points per interval checked by native HitTestFilledArea. Original longest F.Cu segment screen missed USB_DP gaps. Inner sections and vertical travel excluded. Stored polygons only, not impedance, return current, delay, trace quality, or signal suitability. No AI. A test board initially lacked Edge.Cuts and was corrected without changing stack checks.",
+  "drc": {
+    "findings": {
+      "hole_to_hole warning": 1,
+      "lib_footprint_mismatch warning": 4
+    },
+    "ignored": [
+      "missing_courtyard",
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries",
+      "footprint_filters_mismatch",
+      "footprint_type_mismatch"
+    ],
+    "parity": 0,
+    "unconnected": 0
+  },
+  "erc": {
+    "findings": 0,
+    "ignored": [
+      "single_global_label",
+      "four_way_junction",
+      "simulation_model_issue",
+      "footprint_filter"
+    ]
+  },
+  "experience": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 3.080693000003521
+  },
+  "inputs": {
+    "files": {
+      "LICENSE": "253ad3f89603e728abfa60c36fbcaf8225cf55c1eab12725f19fb3d74d647f3a",
+      "probelab.kicad_pcb": "681f82e9cc13718da961987ab3c10319524e56dee62be57f5590716daab334bc",
+      "probelab.kicad_pro": "f773ef7bda50eae44de2b32207d96394bba05a2b69278ae0705fbb71093a5527",
+      "probelab.kicad_sch": "0c2e13e6940a12a860ec3e3124f4ef919753ceb216b3030cd418032779e82e2a"
+    },
+    "repo": "enkhbold470/probelab",
+    "revision": "535cac645eb81ab726189648d1dc41728df02992",
+    "scope": "9e5baaec5d5ac91804bb5ed23ed88412d26a46d30027be1ede5566331c26c02f"
+  },
+  "licence": "CERN-OHL-S-2.0, retained locally. No third-party model, script or library installed.",
+  "observations": {
+    "U1_DM_MCU": {
+      "projected": [
+        "F.Cu \u2192 In1.Cu \u00b7 3V3 6.371 mm"
+      ],
+      "tracks": 6,
+      "vias": 0,
+      "worker_seconds": 0.47884275000251364
+    },
+    "U1_DP_MCU": {
+      "projected": [
+        "B.Cu \u2192 In2.Cu \u00b7 no zone fill 1.133 mm / GND 3.471 mm",
+        "F.Cu \u2192 In1.Cu \u00b7 3V3 0.521 mm / no zone fill 1.578 mm",
+        "Longest such section within one F.Cu segment \u00b7 0.955 mm on In1.Cu from (135.6, 126.3619) to (136.275, 125.6869) mm."
+      ],
+      "tracks": 8,
+      "vias": 3,
+      "worker_seconds": 0.5201485829966259
+    },
+    "USB_DM": {
+      "projected": [
+        "F.Cu \u2192 In1.Cu \u00b7 3V3 17.387 mm / no zone fill 1.700 mm",
+        "Longest such section within one F.Cu segment \u00b7 0.551 mm on In1.Cu from (141.75, 105.6843) to (141.75, 106.2348) mm."
+      ],
+      "tracks": 15,
+      "vias": 2,
+      "worker_seconds": 0.4878959159977967
+    },
+    "USB_DP": {
+      "projected": [
+        "F.Cu \u2192 In1.Cu \u00b7 3V3 27.384 mm / no zone fill 5.834 mm",
+        "Longest such section within one F.Cu segment \u00b7 2.275 mm on In1.Cu from (138.8625, 111.55) to (141.1375, 111.55) mm."
+      ],
+      "tracks": 17,
+      "vias": 0,
+      "worker_seconds": 0.5556534170027589
+    }
+  },
+  "parity": "Exact XML label census failed for two unrelated singleton no-connects U1.40/41 (slash in XML versus {slash} in board). Original differences retained. All 101 literal native export and PCB endpoint sets matched. No production alias relaxation.",
+  "scope": "First recorded development exposure. No earlier match in project log, evidence or local case names. Fixed ProbeLab revision, no redesign. Screen all four named USB sections on a saved snapshot. No qualification-family claim.",
+  "stock_readback": {
+    "inside": 99,
+    "intervals": 48,
+    "layers": [
+      "F.Cu",
+      "In1.Cu",
+      "In2.Cu",
+      "B.Cu"
+    ],
+    "mismatches": [],
+    "samples": 144
+  },
+  "warning": "Stock DRC found 0.4688 mm separation between holes on USB_DM and VBUS against 0.5000 mm board minimum. Keep this and four library warnings.",
+  "wiring": "Stock XML and native assignments agree on these four nets. J1.A6/B6 with U3.1/6 through R2 (27R) to U1.47 USB_DP. J1.A7/B7 with U3.3/4 through R3 (27R) to U1.46 USB_DM. Separate nets. USBLC6-2SC6 and RP2040. No resistance or timing inference."
+}

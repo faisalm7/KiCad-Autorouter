@@ -1,5 +1,7 @@
 # Current state
 
+[ProbeLab](evidence/native-probelab-001.json) · checked all four USB sections in the saved board worker. KiCad confirmed the 144 sampled fill classifications. Five DRC warnings include a hole-spacing conflict. No editor, human or electrical performance result.
+
 [Sense taps](evidence/native-shunt-taps-001.json) · both 0.25 mm traces terminate in the shunt pads, 1.400 mm from the wider endpoints. KiCad readback and offscreen revision checked. No Kelvin accuracy or continuity verdict.
 
 [Trace monitors](evidence/native-sense-limits-001.json) · one sheet, two sense resistors and shunt tolerance. Confirmed nominal and possible overrange separately. Compiled, controlled Mac states and worker verified. Installer and interactive check remain pending behind the open editor.

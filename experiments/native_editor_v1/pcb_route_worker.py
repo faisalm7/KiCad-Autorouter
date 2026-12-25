@@ -722,6 +722,59 @@ def _stored_fills(tree, codes, wanted, guard):
     return contours
 
 
+def _project_fill(tree, lines, codes):
+    """Partition every outer segment. Keep layer changes, signal roles and return currents separate."""
+    from autorouter.thermal_geometry import Guard
+    from . import component_review as measure, pcb_multi_route as multi
+    if not lines or not sexpr.children(tree,'zone'):
+        return '', []
+    try:
+        layers = multi._verified_stack(tree, {'20241229','20250513','20260206'})
+        if len(layers) < 4:
+            return '', []
+        guard = Guard(seconds=1, operations=360000)
+        sides = {'F.Cu':'In1.Cu', 'B.Cu':f'In{len(layers)-2}.Cu'}
+        wanted = {sides[face] for face,_,_,_ in lines if face in sides}
+        if not wanted:
+            return '', ['Inner tracks only. No outer centreline to project.']
+        contours = _stored_fills(tree, codes, wanted, guard)
+        if not all(contours.values()) or len(lines)>256:
+            raise ValueError
+        totals = defaultdict(Counter)
+        gaps = []
+        def xy(a,b,t):
+            return '('+', '.join(_mm(round(x+(y-x)*t)) for x,y in zip(a,b))+')'
+        for face,a,b,_ in lines:
+            if face not in sides:
+                continue
+            near = sides[face]
+            length = measure.length_pm(a,b)
+            for start, stop, name in _zone_intervals(a,b,contours[near],guard):
+                distance = round((stop-start)*length)
+                totals[face][name] += distance
+                if name is None:
+                    gaps.append((distance,face,a,b,start,stop))
+        def show(length):
+            return _span_mm(length) if length >= 1_000_000 else 'under 0.001 mm'
+        rows = ['Outer track centres · captured zone polygons on the adjacent layer']
+        for face, parts in sorted(totals.items()):
+            if len(parts)>6:
+                raise ValueError
+            values = [f'{name if name else "no zone fill"} {show(span)}' for name,span in parts.items()]
+            rows.append(f'{face} → {sides[face]} · ' + ' / '.join(values))
+        alert = ''
+        if gaps:
+            size,face,a,b,start,stop = max(gaps)
+            alert = f'Check {sides[face]} in Details. Part of the track projects outside stored zone fill.'
+            rows.append(f'Longest such section within one {face} segment · {show(size)} on {sides[face]} '
+                        f'from {xy(a,b,start)} to {xy(a,b,stop)} mm.')
+        rows.append('Counts each straight segment. Inner tracks, arcs, via barrels and other copper excluded. '
+                    'Refill in KiCad. This does not determine the return path.')
+        return alert, rows
+    except (ValueError, IndexError, TypeError, AttributeError, ArithmeticError):
+        return '', ['Adjacent fill unavailable. Check the layer stack and filled zones in KiCad.']
+
+
 def _adjacent_fills(tree, strokes, layers, codes):
     """Observation only. Never infer a reference plane from the name of a net."""
     if len(layers) < 4 or not sexpr.children(tree, 'zone'):
@@ -1974,7 +2027,7 @@ def _supply_pair(tree, pads, codes, selected_id, net):
 
 
 def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=None, highlights=None, compare_snapshot=None,
-                           pullups=None, supply_reply=None):
+                           pullups=None, supply_reply=None, project_fill=False):
     """Display the captured pad labels locally, without adding fields to the shared geometry result."""
     codes = _net_codes(tree)
     labels = set()
@@ -2091,7 +2144,15 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
         paths = [] if reading['net'].endswith(('_P','_N')) else None
         try:
             findings.extend(_drawn_lengths(tree, reading, codes, selected_id, pads if count == len(labels) else [],
-                                           continuous=paths, strokes=strokes if paths is not None else None))
+                                           continuous=paths, strokes=strokes if project_fill or paths is not None else None))
+            if project_fill and reading['segments']:
+                if len(strokes) == reading['segments']:
+                    alert, projection = _project_fill(tree, strokes, codes)
+                    if alert and highlights is not None:
+                        highlights.append(alert)
+                    findings.extend(projection)
+                else:
+                    findings.append('Adjacent fill unchecked. Review the complete track set in KiCad.')
         except (ValueError, TypeError, AttributeError, KeyError, IndexError):
             findings.append('Length unavailable. Check track geometry and the copper layer stack in KiCad.')
         if paths:
