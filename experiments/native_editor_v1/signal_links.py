@@ -17,8 +17,9 @@ UNAVAILABLE = 'Saved schematic comparison unavailable. Check the sheets in KiCad
 LIMIT = 4 * 1024**2
 
 
-def check_member(name):
-    if not re.fullmatch(r'(?:sch/)?[A-Za-z0-9_][A-Za-z0-9_. -]{0,90}\.kicad_sch', name):
+def check_member(name, *, drawing=False):
+    allowed = r'[A-Za-z0-9_. +-]' if drawing else r'[A-Za-z0-9_. -]'
+    if not re.fullmatch(r'(?:sch/)?[A-Za-z0-9_]' + allowed + r'{0,90}\.kicad_sch', name):
         raise ValueError('Use ordinary local child sheets beside the project or in sch/.')
     return hierarchy._relative(name)
 

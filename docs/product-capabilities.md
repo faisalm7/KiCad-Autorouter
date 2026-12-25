@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+## Follow wires through repeated sheets · worker verified
+
+In **Map sheet signals**, put “Wire ” before a label to distinguish a physical drawing path from a similarly named sheet port. Trace child pins can follow one more level through an unambiguous scalar wire. It resolves each repeated sheet separately. Reopen the map after edits. The project file and root drawing share a 1 MiB read allowance. A repeated root page number disables the affected paths.
+
+On the [CERN timing receiver](../evidence/native-interface-map-001.json), **Wire SFP1_SCL** goes from J1 pin 5 through the FPGA port SFP1_SDA to IC14 ball B15. **Wire SFP1_SDA** goes from J1 pin 4 through SFP1_SCL to D15. Check those two physical assignments against the FPGA constraints and firmware. The spelling alone cannot establish an error. Closed saved drawings only. No edits or full-net guarantee.
+
 ## Check the cable before declaring a power source · worker verified
 
 Ask “What connects to J1?” in the schematic or use Check sheet. With two undriven rails on a small direct interface, Details can match connector contacts to device pins and identify resistors and capacitors across them. A matching saved PCB can show the same guidance in Outputs. Compare the connector orientation and wiring diagram. A passive pin cannot establish a source.

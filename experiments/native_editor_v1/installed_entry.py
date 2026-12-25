@@ -1280,7 +1280,7 @@ def print_sheet_map(project, trace=None):
                 raise ValueError('Could not follow this path. Reopen the saved map and check child names, labels '
                                  'and junctions in KiCad. Use up to six ports on closed, local sheets.') from None
             raise ValueError('Choose a closed, saved project with matching filenames and a hierarchical root '
-                             'sheet up to 512 KiB. Check the page numbers and sheet pins in KiCad.') from None
+                             'sheet totalling up to 1 MiB. Check the page numbers and sheet pins in KiCad.') from None
         packet = json.dumps(result, ensure_ascii=False, allow_nan=False).encode()
         if len(packet) > 64*1024:
             raise ValueError('This map is too large for the project chooser. Use the KiCad hierarchy panel.')

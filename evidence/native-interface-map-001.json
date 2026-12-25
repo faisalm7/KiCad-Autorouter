@@ -1,0 +1,80 @@
+{
+  "authority": "Controlled launcher entry with app Python and current source workers. Test session and startup identity substituted. Independent stock XML for all four nets. Launcher compiled only.",
+  "commit": "e432beac2668303194ba2040274f9e5efe773fc0",
+  "cost_usd": 0,
+  "disputed_groups": 13,
+  "held": "Thirteen groups touch page number 26, used twice. Kept unavailable. Skipped symbols listed separately for each instance.",
+  "history": "Original per-file root bound blocked. Second gate found repeated page numbers. Incomplete child matches, then wrong skipped references and missing power marks in the second instance. Corrected through exact sheet paths.",
+  "limits": "Drawing evidence on closed saved files only. No ERC, PCB mapping, live editor, engineering approval, production or population claim.",
+  "observation": "SFP1_SCL reaches IC14.B15 through SFP1_SDA. SFP1_SDA reaches IC14.D15 through SFP1_SCL. Review FPGA pin assignments and firmware. No electrical fault inferred.",
+  "observations": {
+    "SFP0_SCL": {
+      "heading": "Wire SFP0_SCL \u00b7 ports SFP0_SCL / SFP_SCL",
+      "held": [
+        "Outside this check on this page \u00b7 4 symbols (#FLG013, #FLG015, L3, L4)"
+      ],
+      "missing": [],
+      "pins": [
+        "IC14.C12",
+        "J5.5",
+        "R31.1"
+      ],
+      "seconds": 0.2817,
+      "stock": "/SFP0_SCL"
+    },
+    "SFP0_SDA": {
+      "heading": "Wire SFP0_SDA \u00b7 ports SFP0_SDA / SFP_SDA",
+      "held": [
+        "Outside this check on this page \u00b7 4 symbols (#FLG013, #FLG015, L3, L4)"
+      ],
+      "missing": [],
+      "pins": [
+        "IC14.A15",
+        "J5.4",
+        "R30.1"
+      ],
+      "seconds": 0.2667,
+      "stock": "/SFP0_SDA"
+    },
+    "SFP1_SCL": {
+      "heading": "Wire SFP1_SCL \u00b7 ports SFP1_SDA / SFP_SCL",
+      "held": [
+        "Outside this check on this page \u00b7 4 symbols (#FLG014, #FLG016, L19, L8)"
+      ],
+      "missing": [],
+      "pins": [
+        "IC14.B15",
+        "J1.5",
+        "R391.1"
+      ],
+      "seconds": 0.2768,
+      "stock": "/SFP1_SCL"
+    },
+    "SFP1_SDA": {
+      "heading": "Wire SFP1_SDA \u00b7 ports SFP1_SCL / SFP_SDA",
+      "held": [
+        "Outside this check on this page \u00b7 4 symbols (#FLG014, #FLG016, L19, L8)"
+      ],
+      "missing": [],
+      "pins": [
+        "IC14.D15",
+        "J1.4",
+        "R389.1"
+      ],
+      "seconds": 0.2672,
+      "stock": "/SFP1_SDA"
+    }
+  },
+  "procedure": "Choose Map sheet signals on closed vme-wren.kicad_pro. Search each Wire name, trace child pins, compare ref.pin sets against kicad-cli sch export netlist --format kicadxml on a separate pinned input copy.",
+  "project": "KiCad 10.0.8 demo VME-WREN, CERN. Prior size screen. Schematic development only.",
+  "read_scope": "Project and root, then three sheets per trace. Two reads each. Rechecked the complete 37-file input set separately. No PCB loaded.",
+  "root": {
+    "blocks": 16,
+    "groups": 117,
+    "ports": 131
+  },
+  "root_seconds": 0.09,
+  "scope": "8f001aa9935e8bc3dea8f51399dbfda7539d08f0e0bafc7fe2f6310e96bb7341",
+  "snapshot": "7212f889c55462078d5765468d381d698ded5bd14a6c2a13f8b51541413ccb6a",
+  "stock_xml": "42cf72bb1b37e59eeb5ba1f8a4050e8e2393f368870e1a8f0a434df559ac133d"
+}

@@ -1,5 +1,7 @@
 # Current state
 
+[Four nested paths](evidence/native-interface-map-001.json) matched all 12 endpoints in the independent VME-WREN netlist. Channel one uses opposite SCL/SDA port names on the FPGA sheet. Verify FPGA constraints and firmware before judging intent. Thirteen groups on a repeated page number remain held. Launcher compiled, installed walkthrough pending.
+
 [Two-face path choice](evidence/native-outer-direct-001.json) closed the same two gaps with four added segments instead of six. Proposed length fell from 43.649 to 36.971 mm. The additional KiCad check brought routing time from 6.55 to 9.73 seconds in these runs. Separate output verified. No timing or electrical generalization.
 
 [Parent breakout](evidence/native-parent-breakout-001.json) reached all five reset contacts including the previously missed connector. Both population cautions remain. The local check traced the third sheet through the named branch. Desktop verification still pending.

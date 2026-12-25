@@ -47,9 +47,108 @@ class RootSignals(unittest.TestCase):
         self.assertFalse(review.root_ports(data,'Panel')['groups'][0]['joined'])
         data = data[:-1] + f'(junction(at 1 1)(uuid "{uid(33)}")))'.encode()
         self.assertEqual(len(review.root_ports(data,'Panel')['groups'][0]['rows']),3)
-        for a,b in [(uid(32),uid(31)), ('Page 3','Page 2'),('Panel','Foreign'),('page "4"','page "3"')]:
+        for a,b in [(uid(32),uid(31)), ('Page 3','Page 2'),('Panel','Foreign')]:
             with self.assertRaises(ValueError):
                 review.root_ports(data.replace(a.encode(),b.encode()),'Panel')
+
+    def test_held_page_is_local_and_cannot_be_traced(self):
+        raw = self.drawing().replace(b'page "4"', b'page "3"')
+        paths = {}
+        data = review.root_ports(raw,'Panel',paths=paths)
+        self.assertTrue(all('Page number used twice' in g['note'] for g in data['groups']))
+        self.assertFalse(paths)
+        for index in range(len(data['groups'])):
+            with self.assertRaisesRegex(ValueError, 'verified path'):
+                review._detail(None, data, paths, index)
+        mixed = self.drawing().replace(b'page "4"', b'page "5"')
+        section = sx.parse(mixed.decode())
+        extra = deepcopy(sx.children(section, 'sheet')[2])
+        sx.one(extra,'uuid')[1] = '"'+uid(99)+'"'
+        sx.children(extra,'property')[0][2] = '"Another page"'
+        pin = sx.one(extra,'pin')
+        sx.one(pin,'uuid')[1] = '"'+uid(98)+'"'
+        sx.one(pin,'at')[1] = '7'
+        held = review.root_ports(sx.dump(section+[extra]).encode(), 'Panel')['groups']
+        self.assertEqual([g['joined'] for g in held], [True,False,False])
+
+    def test_map_shares_project_and_root_budget_only(self):
+        raw = self.drawing()
+        limit = review.check.SHEET_LIMIT
+        larger = raw.ljust(limit+1)
+        self.assertEqual(review.root_ports(larger,'Panel',project_bytes=limit-1)['ports'],3)
+        with self.assertRaises(ValueError):
+            review.root_ports(larger,'Panel',project_bytes=limit)
+        from experiments.native_editor_v1.signal_links import check_member
+        self.assertEqual(str(check_member('Module+.kicad_sch',drawing=True)), 'Module+.kicad_sch')
+        with self.assertRaises(ValueError):
+            check_member('Module+.kicad_sch')
+        for bad in ['../test+.kicad_sch','/tmp/test+.kicad_sch','${HOME}/A+.kicad_sch']:
+            with self.assertRaises(ValueError):
+                check_member(bad,drawing=True)
+
+    def test_repeated_page_reference_needs_a_witness_and_local_symbol(self):
+        def pins(raw):
+            return ' '.join(review._child_contacts(raw,'Panel',f'/{uid(1)}/{uid(12)}','ENABLE','output'))
+        current = self.child(2).replace(b'reference "R2"', b'reference "R9"')
+        self.assertNotIn('R9.1', pins(current))
+        other = f'(path "/{uid(1)}/{uid(13)}"(reference "R2")(unit 1))'.encode()
+        active = current.replace(b'(project "Panel"', b'(project "Panel"'+other)
+        self.assertIn('R9.1', pins(active))
+        self.assertNotIn('R2.1', pins(active))
+        local = active.replace(b'(lib_id', b'(lib_name "Local")(lib_id')
+        self.assertNotIn('R9.1', pins(local))
+        self.assertIn('1 symbol (R9)', pins(local))
+        local = local.replace(b'(symbol "Device:R"', b'(symbol "Local"').replace(b'R_1_1', b'Local_1_1')
+        self.assertIn('R9.1', pins(local))
+        self.assertNotIn('R9.1', pins(local.replace(b'Local_1_1', b'Other_1_1')))
+        self.assertNotIn('R9.1', pins(local.replace(b'pin "1"', b'pin "2"')))
+
+    def test_one_nested_page_and_exact_pair_of_local_wire_labels(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp).resolve()
+            pro = folder/'Panel.kicad_pro'
+            pro.write_text('{"meta":{"filename":"Panel.kicad_pro"}}')
+            sheet = pro.with_suffix('.kicad_sch')
+            root = self.drawing().replace(b'ignored.kicad_sch', b'Parent.kicad_sch',1)
+            root = root.replace(b'ignored.kicad_sch', b'Other+.kicad_sch',1)
+            sheet.write_bytes(root[:-1]+b'(label "SIGNAL"(at 0.5 1 0)))')
+            (folder/'Other+.kicad_sch').write_bytes(self.child(3))
+            child = self.child(2)
+            sub = sx.parse(child.decode())
+            sub.remove(sx.one(sub,'symbol'))
+            sub.append(sx.parse(f'(sheet(uuid "{uid(50)}")(property "Sheetname" "Inner")'
+                                f'(property "Sheetfile" "Inner.kicad_sch")'
+                                f'(pin "ENABLE" output (at 2 1 0)(uuid "{uid(51)}"))'
+                                f'(instances(project "Panel"(path "/{uid(1)}/{uid(12)}"(page "5")))))'))
+            parent = folder/'Parent.kicad_sch'
+            parent.write_text(sx.dump(sub))
+            nested = folder/'Inner.kicad_sch'
+            raw = child.replace(uid(12).encode(),f'{uid(12)}/{uid(50)}'.encode())
+            raw = raw.replace(b'(xy 0 1)(xy 2 1)', b'(xy 0 1)(xy 1 1)')
+            raw = raw[:-1]+(b'(wire(pts(xy 1.5 1)(xy 2 1)))'
+                            b'(label "ENABLE"(at 0.5 1 0))(label "ENABLE"(at 1.8 1 0)))')
+            nested.write_bytes(raw)
+            root = review.saved_port_map(pro)
+            def trace():
+                return review.saved_port_map(pro, root['snapshot']+':0')
+            ans = trace()
+            self.assertEqual(set(ans['children']),{parent.name,nested.name,'Other+.kicad_sch'})
+            self.assertIn('  R2.1 · passive · 1k',ans['groups'][0]['rows'])
+            self.assertIn('Wire SIGNAL', ans['groups'][0]['title'])
+            for bad in (raw.replace(b'1.8 1 0',b'1.8 1.0001 0'),raw[:-1]+b'(label "NO"(at 1.6 1 0)))'):
+                nested.write_bytes(bad)
+                with self.assertRaises(ValueError):
+                    trace()
+            nested.write_bytes(raw)
+            ambiguous = deepcopy(sub)
+            block = sx.one(sx.one(sx.one(ambiguous,'sheet'),'instances'),'project')
+            block.insert(2, ['path', f'/{uid(1)}/{uid(12)}/', ['page', '42']])
+            parent.write_text(sx.dump(ambiguous))
+            with self.assertRaisesRegex(ValueError, 'nested sheet paths'):
+                trace()
+            parent.write_text(sx.dump(sub).replace('Inner.kicad_sch','../Inner.kicad_sch'))
+            with self.assertRaises(ValueError):
+                trace()
 
     def test_saved_map_ignores_child_and_board_and_checks_freshness(self):
         from unittest.mock import patch
