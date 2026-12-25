@@ -1787,7 +1787,7 @@ def _series_link(index, parts, pins, trees, pair, *, waypoints=None):
             ref,number = exits[0]
             seen.add(other)
             net = other
-    if len(found)<2:
+    if not found:
         return None
     roles = _verified_roles(index,parts,pins,trees)
     steps, rows = [], []
@@ -1813,6 +1813,8 @@ def _series_link(index, parts, pins, trees, pair, *, waypoints=None):
 def pin_pair_review(staged, report, closure, question, *, expected=None, flat_drawing=None, waypoints=None):
     """Reuse the exported document for both questions. No additional CAD process or edit authority."""
     from . import signal_links as sl
+    if question[0] == question[1]:
+        raise ValueError('Choose two different contacts.')
     units = {r:None for r,_ in question}
     parts, functions, pins = {}, {}, defaultdict(dict)
     index = sl._index(staged, report, closure, export_pins=functions, export_parts=parts, comparison_units=units)
@@ -1841,6 +1843,10 @@ def pin_pair_review(staged, report, closure, question, *, expected=None, flat_dr
     if series:
         groups[0]['note'] = 'One path through parts is shown below.'
         groups.insert(1,series)
+    if index.get('drawing_only'):
+        groups[0]['note'] = 'Drawing only · footprints pending. ' + groups[0]['note']
+    elif flat_drawing is not None and not series:
+        raise ValueError('The alternative drawing check needs a verified path or a complete pin census.')
     return groups,series
 
 
@@ -1997,6 +2003,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
             return pin_pair_review(staged, report, closure, question)[0]
         index = sl._index(staged, report, closure, export_pins=functions,
                           role_sources=parts if power else None, export_parts=None if power else parts,
+                          comparison_units={} if part and len(question)==1 and question[0][1] else None,
                           order_records=orders)
         pins = defaultdict(dict)
         for net,ends in index['nets'].items():
@@ -2020,6 +2027,8 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
             if crystal:
                 return load(*question[1:])
             groups = _saved_component(index,pins,question)
+            if index.get('drawing_only'):
+                groups[0]['note'] = 'Drawing only · footprints pending. ' + groups[0]['note']
             if component:
                 ref = question[0][0]
                 if parts.get(ref, ('',))[0] == 'Device:Crystal_GND24':

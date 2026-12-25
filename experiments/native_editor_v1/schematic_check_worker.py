@@ -1037,19 +1037,22 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
         answer = ('Cannot verify both pins. Check the symbol links and pin numbers.', '') if pair else _pin_answer(focus, {}, False)
         if drawing and pair and not load and not fabrication.ambiguous_power_names(erc):
             # Physical part recognition stopped before pad matching. Only
-            # describe an independently verified chain on the drawing.
+            # describe a verified chain or a complete pre-footprint drawing.
             from . import wire_review
             try:
                 if not wire_review.label_conflict(closure[0][sheet.name], erc):
                     path = []
                     groups, chain = wire_review.pin_pair_review(sheet, netlist, closure, pair, flat_drawing=drawing,
                                                                 waypoints=path)
+                    title = 'Drawing only · ' + groups[0]['title'] + '\n' + ' · '.join(groups[0]['rows'])
                     if chain:
-                        answer = ('Drawing only · ' + groups[0]['title'] + '\n' + ' · '.join(groups[0]['rows'])
-                                  + '\n' + chain['title'] + '. See findings for pin order. PCB unchecked.',
-                                  '\n'.join([*chain['rows'], chain['note']]))
-                        if terminals is not None:
-                            terminals.extend(dict.fromkeys([pair[0], *path, pair[1]]))
+                        title += '\n' + chain['title'] + '. See findings for pin order.'
+                    elif len(groups[0]['rows'])==2:
+                        title += '\nNo simple path verified. Check branches and other parts.'
+                    answer = (title + ' PCB unchecked.', '\n'.join([*chain['rows'], chain['note']]) if chain
+                              else 'Only net assignments were checked. Confirm fitted parts and continuity separately.')
+                    if terminals is not None:
+                        terminals.extend(dict.fromkeys([pair[0], *path, pair[1]]))
             except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
                 pass
         if focus and not pair and not load and not fabrication.ambiguous_power_names(erc):

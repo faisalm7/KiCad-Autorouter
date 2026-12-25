@@ -349,6 +349,34 @@ class RootSignals(unittest.TestCase):
         with self.assertRaises(ValueError):
             inspect({'J1':part})
 
+    def test_initial_drawing_answers_pins_without_establishing_board_ownership(self):
+        from experiments.native_editor_v1 import signal_links as links
+        staged = Path('/case/Test.kicad_sch')
+        drawing = self.flat().replace('(unit 1)(uuid','(unit 1)(body_style 1)(in_bom yes)(on_board yes)(dnp no)(uuid')
+        tree = sx.parse(drawing)
+        closure = links.hierarchy._instance_index({staged.name:tree},staged.name)
+        parts = ''.join(f'(comp(ref "J{i}")(libsource(lib Test)(part Pin))(value "Link")'
+                        f'(sheetpath(names "/")(tstamps "/"))(tstamps "{uid(10+i)}"))' for i in range(1,5))
+        nets = ''.join(f'(net(name "{name}")' + ''.join(
+            f'(node(ref "J{i}")(pin "1")(pintype "passive"))' for i in pins)+')'
+            for name,pins in [('SIG',[1,2]),('B',[3,4])])
+        report = (f'(export(version E)(design(source "{staged}")(tool "Eeschema 10.0.8")'
+                  f'(sheet(name "/")(tstamps "/")))(variants)(components{parts})(nets{nets}))')
+        pair = (('J1','1'),('J2','1'))
+        groups,chain = review.pin_pair_review(staged,report.encode(),closure,pair)
+        self.assertIsNone(chain)
+        self.assertIn('Drawing only',groups[0]['note'])
+        self.assertEqual('Same schematic net',groups[0]['title'])
+        index = links._index(staged,report.encode(),closure,comparison_units={})
+        self.assertNotIn('root_paths',index)
+        self.assertIsNone(index['components']['J1']['footprint'])
+        with self.assertRaises(ValueError):
+            links._index(staged,report.encode(),closure)
+        for bad in (report.replace('passive','output',1),report.replace('(pin "1")','(pin "2")',1),
+                    report.replace(uid(11),uid(12))):
+            with self.assertRaises((ValueError,KeyError)):
+                review.pin_pair_review(staged,bad.encode(),closure,pair)
+
     def test_small_monitor_sheets_choose_native_export_before_tracing(self):
         for key in ('Sensor_Energy:INA226', 'Demo:INA238AIDGSR'):
             raw = self.flat().replace('Test:Pin', key).encode()

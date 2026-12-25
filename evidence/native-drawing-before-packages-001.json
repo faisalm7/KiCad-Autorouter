@@ -1,0 +1,61 @@
+{
+  "correction": "Read-only pin census with complete placement, embedded symbol, role and exported node agreement before package assignment. Retained capture reproduces both traversal orders. Altered contact numbers and roles do not pass. Tapped intermediate nodes do not establish a simple series explanation. No root/PCB ownership or authority to change parts. Updated normal application checks pending.",
+  "edition": {
+    "changed_workers": [
+      "experiments/native_editor_v1/component_review.py",
+      "experiments/native_editor_v1/filtered_sheet.py",
+      "experiments/native_editor_v1/pcb_route_worker.py",
+      "experiments/native_editor_v1/schematic_check_worker.py",
+      "experiments/native_editor_v1/signal_links.py",
+      "experiments/native_editor_v1/wire_review.py"
+    ],
+    "edition": "644392939b6b7ad5d7e1865b72a1a342402f705b66e193fffcbd10a3dd74b2f5",
+    "entry_files": 53,
+    "frozen_suite_edition_unchanged": true,
+    "host": "ae0e5748f85ac5406511b38db625b7e7f2da264e79997875c568d921beabb000",
+    "modules": {
+      "eeschema": "474c3ef1b5b92f457a548f45db8950dbe5a9a30a59846bfc95ceaf05041284e0",
+      "pcbnew": "d1b4f4e6a541f190d16969d0c0fd8d5a4b53eead23d8e290aa24d39a2495d348"
+    },
+    "source": "1870b6c4a11c042a4b4fb4b2e856ac7b405f17c9",
+    "source_of_startup_picker": "c89c09874bec980bbd4f7f68dab2dc1cb9111dd57c9ea48a8b7a54b3cff88525",
+    "workers_unchanged": 47
+  },
+  "refusal": "A separate question on this same drawing failed the physical package census before assignment. The original test transcribed the reference incorrectly as R80. The actual export identifies R88. The failure occurred before either name was shown.",
+  "replay": "Drawing only \u00b7 Different schematic nets\nJ7.1 \u2192 /INPUT \u00b7 C15.1 \u2192 /TAP\nDrawn through R88. See findings for pin order. PCB unchecked.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.",
+  "resonator": "Same sheet, corrected 100 ohm load only. Results agree with prior ngspice comparison at display precision. The automation helper first escaped the ohm symbol incorrectly, before dispatch. Used the spelled unit. No manual circuit correction.",
+  "sensor": "Both Show a pin menu choices framed the intended J1 terminal with visible pin numbers at 2.21. An unrelated temporary title edit removed the action and retained the draft. Undo and fresh inspection reproduced all findings. The power source is still an open question. The 10 matching pad assignments do not answer it.",
+  "source": "Normal local Copperpath 10.0.8 editors. Software-driven operator, 1160 by 720. No hosted model requests. Zero changes to originals.",
+  "steps": {
+    "ask": {
+      "request": "Check sheet gain from j7.1 to j8.1 return j7.2 at 15.915 khz source 8 ohms load 10 kohms",
+      "seconds": 5.5225441455841064,
+      "snapshot": "868767723f508c32accb300da178d33896469355a23639bc75f486bb140ec204",
+      "summary": "15915 Hz   \u00b7   9.091 V/V   \u00b7   +19.17 dB   \u00b7   -89.5\u00b0\nDrive J7.1 through 8 \u03a9   \u00b7   Load J8.1 with 10000 \u03a9\nBoth use J7.2 as return. Gain is relative to the unloaded source voltage.\nIdeal inductors. Resonance can raise voltage without power gain. Check losses and ratings.\nIdeal parts only. Other ports open. See findings for assumptions.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+    },
+    "pair": {
+      "request": "Check sheet J7.1 vs C15.1",
+      "seconds": 5.345798969268799,
+      "snapshot": "868767723f508c32accb300da178d33896469355a23639bc75f486bb140ec204",
+      "summary": "Cannot verify both pins. Check the symbol links and pin numbers.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks."
+    },
+    "revise": {
+      "request": "Check sheet gain from j7.1 to j8.1 return j7.2 at 15.915 khz source 8 ohms load 100 ohms",
+      "seconds": 4.316900253295898,
+      "snapshot": "868767723f508c32accb300da178d33896469355a23639bc75f486bb140ec204",
+      "summary": "15915 Hz   \u00b7   0.9055 V/V   \u00b7   -0.86 dB   \u00b7   -84.9\u00b0\nDrive J7.1 through 8 \u03a9   \u00b7   Load J8.1 with 100 \u03a9\nBoth use J7.2 as return. Gain is relative to the unloaded source voltage.\nIdeal inductors. Resonance can raise voltage without power gain. Check losses and ratings.\nIdeal parts only. Other ports open. See findings for assumptions.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+    },
+    "sensor-button": {
+      "request": "Check sheet",
+      "seconds": 6.877408981323242,
+      "snapshot": "46a83979f69649a06f4c8157d16dbcfae5b01eac4720171bc13f4b7d346aec4c",
+      "summary": "2 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no declared power output for GND, VDD. Does the cable supply J1.1 (VDD) and return through J1.3 (GND)? J1.2 connects to DQ. Check the pin map in Details.\nSaved PCB \u00b7 10 pad assignments match."
+    },
+    "sensor-undo-button": {
+      "request": "Check sheet",
+      "seconds": 6.797754287719727,
+      "snapshot": "46a83979f69649a06f4c8157d16dbcfae5b01eac4720171bc13f4b7d346aec4c",
+      "summary": "2 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no declared power output for GND, VDD. Does the cable supply J1.1 (VDD) and return through J1.3 (GND)? J1.2 connects to DQ. Check the pin map in Details.\nSaved PCB \u00b7 10 pad assignments match."
+    }
+  }
+}

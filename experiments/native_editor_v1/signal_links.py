@@ -521,7 +521,9 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
         ids = single(link, 'tstamps')
         name, filename = by_id[ids]
         symbol = definitions[filename, stamp]
-        unassigned = passive_only and not sx.children(comp, 'footprint')
+        unassigned = (passive_only or comparison_units is not None) and not sx.children(comp, 'footprint')
+        if unassigned and comparison_units is not None and hierarchy.flat._properties(symbol).get('Footprint'):
+            raise ValueError(UNAVAILABLE)
         if single(link, 'names') == name:
             if export_stamps is not None:
                 export_stamps[ref] = stamp
@@ -609,6 +611,14 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                     complete_drawing=(len(instances)==1 and not unresolved and not project_issues
                                       and _verified_root_paths(trees[staged.name], staged.name, components)))
     from .component_review import feedback_notes, TWO_PIN_PASSIVES
+    before_packages = comparison_units is not None and any(c['footprint'] is None for c in components.values())
+    if before_packages:
+        # Pin questions on a new drawing use the complete native netlist, never
+        # a partial assignment or a substitute PCB/package identity.
+        if (len(instances)!=1 or unresolved or project_issues or set(observations)!=set(assembly)
+                or not _verified_root_paths(trees[staged.name], staged.name, components)):
+            raise ValueError(UNAVAILABLE)
+        _drawing_contacts(trees[staged.name], kinds, observations, terminals_by_part)
     feedback = feedback_notes(observations, terminals_by_part, nets)
     rails = defaultdict(list)
     for ref, pins in terminals_by_part.items():
@@ -685,6 +695,9 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                 and all(fn in ('', '~') and role == 'passive' for _,fn,role in pins.values())
                 and pins['1'][0] != pins['2'][0]):
             two_pin[ref] = [pins['1'][0], pins['2'][0]]
+    if before_packages:
+        return dict(nets=nets, components=components, assembly=assembly, unresolved=[],
+                    two_pin=two_pin, drawing_only=True)
     root_paths = (len(instances) == 1 and not unresolved
                   and _verified_root_paths(trees[staged.name], staged.name, components))
     index = dict(nets=nets, components=components, sheets=len(instances), unresolved=unresolved,
@@ -726,7 +739,8 @@ def _drawing_contacts(tree, kinds, observations, terminals):
         if ref.startswith('#') and key.startswith('power:') and sx.one(embedded[key], 'power'):
             continue
         if (ref in parts or ref not in observations or kinds.get(ref) != key or sx.one(symbol, 'lib_name')
-                or sx.one(symbol, 'body_style') or any(sx.one(pin, 'alternate') for pin in sx.children(symbol,'pin'))):
+                or sx.one(symbol, 'body_style') not in (None,['body_style','1'])
+                or any(sx.one(pin, 'alternate') for pin in sx.children(symbol,'pin'))):
             raise ValueError(UNAVAILABLE)
         units = hierarchy._definition(embedded[key], drawing_only=True)['units']
         contacts = terminals[ref]

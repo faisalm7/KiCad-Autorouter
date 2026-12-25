@@ -1,5 +1,7 @@
 # Current state
 
+[Drawing before footprints](evidence/native-drawing-before-packages-001.json) · edition 644392939 verified the sensor pin zoom, stale refusal and Undo, plus the 10 kΩ to 100 Ω gain revision in the open schematic. The same drawing failed a two-pin question before package assignment. The worker correction passes the captured example. Installed acceptance still pending.
+
 [Follow a pin through parts](evidence/native-series-readback-001.json) · the saved BenchPod replay locates FPGA unit C through FB5 and R81. The Smart PSU drawing explains R1 and R2 and still refuses physical matching. Both preserve different net names. Guarded KiCad confirmed the ProbeLab section lengths and [both new schematic paths](evidence/native-pin-guidance-001.json). Six new complex responses agree with ngspice within 4.6 × 10⁻¹⁴ in this ideal exercise. Updated installation pending. IMU Undo reproduced the exact sheet and findings. The pin jumps work, though labels remain small at full-page scale.
 
 [Loaded resonance](evidence/native-resonance-001.json) · source and controlled inspection. The solver accepts ideal inductance, and the gain question accepts kHz and kΩ. Six closed-form comparisons and nine earlier RC reference points agree. An extreme parallel-resonance failure is preserved. The numerical screen now refuses it. Native and installed RLC evidence remains open.
