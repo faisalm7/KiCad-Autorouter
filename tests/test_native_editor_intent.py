@@ -1572,12 +1572,22 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertEqual(pair['provider'], 'local')
             self.assertEqual(pair['metrics']['request_count'], 0)
             self.assertNotIn('decision', pair)
-            for invalid in ('Check sheet IC72.pins vs R3.4', 'Check sheet IC72.04 vs R3.4 and fix',
+            def estimate(*args, pair, load):
+                self.assertEqual(pair, (('IC72', '04'), ('R3', '4')))
+                self.assertEqual(load, '4.7kΩ')
+                return inspect(*args)
+            local.side_effect = estimate
+            _, what_if = self.step('inspect', 'Check sheet IC72.04 vs R3.4 load 4.7kΩ',
+                                   stock_cli=Path('/test/cli'), snapshot=live)
+            self.assertEqual(what_if['metrics']['request_count'], 0)
+            self.assertNotIn('decision', what_if)
+            for invalid in ('Check sheet IC72.04 vs R3.4 load 0Ω', 'Check sheet IC72.04 vs R3.4 load 4.7mΩ',
+                            'Check sheet IC72.04 vs R3.4 load 10kΩ and apply', 'Check sheet IC72.pins vs R3.4', 'Check sheet IC72.04 vs R3.4 and fix',
                             'Check sheet IC72.04 then edit', 'Check sheet IC72', 'Check sheet R3.4 U6.7',
                             'Check sheet IC72.pins then route', 'Check sheet IC72.pins.4'):
                 with self.assertRaises(ValueError):
                     self.step('inspect', invalid, stock_cli=Path('/test/cli'), snapshot=live)
-            self.assertEqual(4, local.call_count)
+            self.assertEqual(5, local.call_count)
             def interrupt(job, files, document, captured, cli, current, pins, *, pair=None):
                 self.assertEqual(pair, expected_pair)
                 if stopped:

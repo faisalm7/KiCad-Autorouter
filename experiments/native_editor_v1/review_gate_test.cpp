@@ -39,7 +39,22 @@ int main()
     for( auto question : { "Are U2.1 and J1 pin 04 connected?", "Are U2 pin 1 and j1.04 on the same net?",
                            "Does u2.1 connect to J1.04?", "Is U2.1 connected to J1.04?", "Do U2.1 and J1.04 share a net?" } )
     {
-        assert( SheetPinQuery( question ) == "U2.1 vs J1.04" && IsSheetCheck( question ) );
+        for( auto question : { "What if I connect 10 kΩ between J3.1 and J3.2?",
+                           "What if I put a 10 kohm load between j3 pin 1 and j3 pin 2?",
+                           "What if I connect a 10kOhm resistor between J3.1 and J3.2?" } )
+    {
+        auto load = SheetLoad( question );
+        assert( IsSheetCheck( question ) && load.terminals == "J3.1 vs J3.2" && load.resistance == "10kΩ" );
+    }
+    auto revised = SheetLoad( "How about a 90 kΩ load?" );
+    assert( revised.terminals.empty() && revised.resistance == "90kΩ" );
+    assert( SheetLoad( "What about 4.7 ohms load?" ).resistance == "4.7Ω" );
+    for( auto bad : { "What about a 10 kΩ capacitor?", "What about a 4 MΩ load?", "What about a 4 mΩ load?",
+                      "What about a 4 kΩ load and apply it", "What about 47?", "What about a 0 ohm load?",
+                      "What if I put a 4.7 kΩ load between J3.1 and J3.2 if enabled?", "What about a 1000000000 ohm load?",
+                      "What about a 0.1234567891 ohm load?", "What about a .1.2 ohm load?" } )
+        assert( !IsSheetCheck( bad ) );
+    assert( SheetPinQuery( question ) == "U2.1 vs J1.04" && IsSheetCheck( question ) );
     }
     assert( SheetQuestionReference( "Check sheet U2.1 vs J1.04" ).empty() );
     for( auto question : { "Are U2 and J1 connected?", "Is U2.1 not connected to J1.04?", "Connect U2.1 to J1.04",

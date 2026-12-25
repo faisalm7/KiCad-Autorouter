@@ -63,6 +63,11 @@ class ComponentReview(unittest.TestCase):
             w, r = review._resistive_port(edges, 'out', {'hi','lo'})
             self.assertEqual(w, {'hi':Fraction(12,21),'lo':Fraction(9,21)})
             self.assertEqual(r, Fraction(10000,21))
+            # A 1 kΩ shunt changes the first equation to 7*out - 2*tap = 2.
+            # The loaded output is 12/31 V, or 21/31 of the open reading.
+            parts = {'X1':dict(pads={'2':dict(net='lo')})}
+            load = (('X1','2'),'1kΩ')
+            self.assertIn(f'{100*21/31:.6g}%', review._load_effect(parts,load,{'hi','lo'},r,'X1','1','out'))
         for bad in (branches + [('out','out',100)], branches+[('tap','X',0)],
                     branches + [('out','tap',None)], branches*3, branches + [('tap','X',333)]):
             with self.assertRaises(ValueError):
@@ -79,8 +84,11 @@ class ComponentReview(unittest.TestCase):
         definitions = {'Device:R':sx.parse('(symbol "Device:R" (symbol "R_1_1"'
                       ' (pin passive line (name "") (number "1")) (pin passive line (name "") (number "2"))))')}
         values = {'R6':'1K','R7':'2k'}
-        def note(focus=('J9','1'),rails=(),saved=None):
-            return review.resistance_insight(focus,parts,symbols,definitions,values,rails,saved_values=saved)
+        def note(focus=('J9','1'),rails=(),saved=None,load=None):
+            return review.resistance_insight(focus,parts,symbols,definitions,values,rails,saved_values=saved,load=load)
+        self.assertIn('60%', note(load=(('J9','3'),'1kΩ')))
+        for terminal, marking in [('1','1kΩ'),('04','2kΩ'),('2','0Ω'),('3','1mΩ')]:
+            self.assertEqual('', note(load=(('J9',terminal), marking)))
         self.assertIn('0.666667 × V(high)',note())
         self.assertIn('666.667 Ω',note())
         effect = note(saved={'R6':'2k','R7':'2k','R9':'10k'})

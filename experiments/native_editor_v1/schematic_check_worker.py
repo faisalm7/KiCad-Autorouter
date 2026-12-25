@@ -665,7 +665,7 @@ def _compare_pins(pair, parts, ambiguous, physical, saved, has_board):
 
 
 def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus, assignment_notes=None,
-                       section_notes=None, pair=None):
+                       section_notes=None, pair=None, load=None):
     """Require a complete, unambiguous census before offering any pin interpretation."""
     from . import component_review, fabrication, footprint_transfer, schematic_indicator as indicator
     unsupported = 'Physical supply pins could not be matched independently.'
@@ -685,6 +685,8 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                     raise ValueError('Different values on the same package.')
     except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
         answer = ('Cannot verify both pins. Check the symbol links and pin numbers.', '') if pair else _pin_answer(focus, {}, False)
+        if load:
+            answer = ('Load estimate unavailable. ' + answer[0], '')
         return '', unsupported, _saved_pad_review(board_bytes, {})[:2], answer
     ambiguous = fabrication.ambiguous_power_names(erc)
     answer = _pin_answer(focus, parts, ambiguous)
@@ -706,14 +708,29 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
             props = indicator.fields._properties(item)
             values[props['Reference']] = props.get('Value')
     brief_note = ''
-    if (section_notes is not None and not ambiguous and not any(counts.values())
-            and not differs and (board_bytes is None or index)):
+    can_model = (section_notes is not None and not ambiguous and not any(counts.values())
+                 and not differs and (board_bytes is None or index))
+    if load:
+        effect = ''
+        if can_model:
+            effect = component_review.resistance_insight(
+                pair[0], parts, physical, libraries, values, {item.split(':', 1)[1] for item in power},
+                saved_values=saved_values, load=(pair[1], load))
+        if effect:
+            headline_load, factor, detail = effect.split('\n', 2)
+            answer = (headline_load + '\n' + factor +
+                      '\nTry “How about a 47 kΩ load?” to compare another value.',
+                      detail + '\n\n' + answer[0] + '\n' + answer[1])
+        else:
+            why = ('Check the sheet findings and saved PCB links first.' if not can_model else
+                   'Use an unloaded output of a supported resistor network first and a fixed input or return second.')
+            answer = (f'No estimate for {load}. {why} No edit.\n' + answer[0], answer[1])
+    if can_model:
         from . import filtered_sheet
         brief_note, detail = filtered_sheet.check_operating_notes(items, parts, physical, libraries)
         if detail:
             section_notes.append(detail)
-    if (section_notes is not None and focus and not ambiguous and not any(counts.values())
-            and not differs and (board_bytes is None or index)):
+    if can_model and focus:
         section_notes.append(component_review.filter_insight(focus, parts, physical, libraries, values))
         section_notes.append(component_review.resistance_insight(
             focus, parts, physical, libraries, values, {item.split(':', 1)[1] for item in power},
@@ -749,7 +766,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                      'connection. Run Check sheet again after edits.' + ('\n\n' + paths if paths else '')), board, answer
 
 
-def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None, pair=None):
+def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None, pair=None, load=None):
     """Keep the complete ERC visible even when topology cannot support a diagnosis."""
     root = field.schematic_classes._tree(captured, 'live schematic', 'kicad_sch')
     sheet_id = field.schematic_classes._uuid(field.schematic_classes._single(root, 'uuid'))
@@ -760,7 +777,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     counts, finding = describe_erc(erc)
     assignment_notes, sections = [], []
     advice, inventory, (board, comparison), (pin, peers) = _sheet_connections(
-        sheet, captured, netlist, erc, counts, board_bytes, focus, assignment_notes, sections, pair)
+        sheet, captured, netlist, erc, counts, board_bytes, focus, assignment_notes, sections, pair, load)
     if not advice:
         active = [row for row in erc['sheets'][0]['violations']
                   if not row.get('excluded') and row['severity'] != 'exclusion']
@@ -794,7 +811,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     return dict(summary='\n'.join(filter(None, (pin, finding['summary'], advice, board))), details=details)
 
 
-def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=None, pair=None):
+def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=None, pair=None, load=None):
     from . import schematic_indicator as indicator
     tools = signed_tools(cli)
     tree = field.schematic_classes._tree(captured, 'live schematic', 'kicad_sch')
@@ -804,7 +821,7 @@ def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=N
 
     def read(sheet, netlist, read_erc):
         return sheet_diagnosis(sheet, captured, netlist, read_erc(), files.get(document.with_suffix('.kicad_pcb').name),
-                               focus=focus, pair=pair)
+                               focus=focus, pair=pair, load=load)
 
     checked = _native(job/'native', files, captured, None, current, cli=cli, installed_profile=True,
                       sheet_name=document.name, read_source_netlist=read, allow_source_erc=True)['source']

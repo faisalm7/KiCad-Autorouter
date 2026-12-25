@@ -1,0 +1,28 @@
+{
+  "assumptions": "Illustrative 0.6 V return, 0.8/2.1/2.2 V ideal D0/D1/D2 for independent check only. Ratio does not require assuming these levels on real hardware. No electrical qualification.",
+  "held": "Same pin, missing return and earlier transient isolated label held under report replay.",
+  "jobs": [
+    {
+      "netlist": "bd51aa75552f19391a55ec1c333c29aefe14b61d753fd5c08a48edc6827776c7",
+      "pin": "276276e552b7e4f888e2d1f40ab9d6ab2665a087bbfacec5c1d3c91b310322f1",
+      "relative_voltage": "1/2",
+      "seconds": 2.2967459579995193,
+      "summary": "10k\u03a9 from J3.1 to J3.2 \u00b7 hypothetical DC load\nWith /BASE held fixed, the voltage between those pins would be 50% of its unloaded value. No edit.\nTry \u201cHow about a 47 k\u03a9 load?\u201d to compare another value.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nSaved PCB \u00b7 18 pad assignments match."
+    },
+    {
+      "netlist": "d2ec709c5a02bbb730616f1972159481a1c4a8da3be7bf6f425afc54640c747c",
+      "pin": "87cc229bd3a63ef7eb132f90c7deab8e83b7734ff2fc439ff291599273647bd9",
+      "relative_voltage": "9/10",
+      "seconds": 1.7058230000002368,
+      "summary": "90k\u03a9 from J3.1 to J3.2 \u00b7 hypothetical DC load\nWith /BASE held fixed, the voltage between those pins would be 90% of its unloaded value. No edit.\nTry \u201cHow about a 47 k\u03a9 load?\u201d to compare another value.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nSaved PCB \u00b7 18 pad assignments match."
+    },
+    {
+      "netlist": "6ad48d237fcb529649907fb12b3c83d9ea868ae1489857aa673efa245cef9d09",
+      "pin": "877eed96612d342511d226d5278709dde2d16663ad4fd2732a322afa55465d39",
+      "relative_voltage": "11/21",
+      "seconds": 1.760888500000874,
+      "summary": "10k\u03a9 from J3.1 to J3.2 \u00b7 hypothetical DC load\nWith /BASE held fixed, the voltage between those pins would be 52.381% of its unloaded value. No edit.\nTry \u201cHow about a 47 k\u03a9 load?\u201d to compare another value.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nSaved PCB \u00b7 18 pad assignments match.\nR3 \u00b7 PCB '20k' \u2192 sheet '10k'"
+    }
+  ],
+  "scope": "Local interpreter with explicit canonical requests in bundled Python. Native ERC and exported nets, separate exact nodal equations with a nonzero return. Third job uses an unsaved R3 change and full request. Compiled, no editor or hosted trial."
+}

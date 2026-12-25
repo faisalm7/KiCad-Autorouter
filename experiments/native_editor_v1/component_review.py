@@ -246,7 +246,31 @@ def _value_effect(branches, port, fixed, weights, resistance, saved_values):
     return '\n\n' + '\n'.join(lines)
 
 
-def resistance_insight(focus, parts, physical, libraries, values, power_names, *, saved_values=None):
+def _load_effect(parts, load, fixed, source, ref, pin, port):
+    """One hypothetical shunt from an unloaded port to an already clamped node."""
+    (other, number), marking = load
+    target, = [r for r in parts if r.isascii() and r.upper() == other]
+    boundary = parts[target]['pads'][number]['net']
+    ohms = _ohms(marking)
+    if boundary not in fixed or not ohms or not source:
+        raise ValueError('The second pin must be at a verified voltage boundary.')
+    factor = ohms / (ohms + source)
+    # Vloaded - Vreturn = factor * (Vopen - Vreturn). This remains
+    # valid for a nonzero return potential and multiple ideal sources.
+    pct = float(100 * factor)
+    kept = f'{pct:.6g}%'
+    if kept == '100%':
+        kept = 'more than 99.9999%'
+    return (f'{marking} from {ref}.{pin} to {target}.{number} · hypothetical DC load\n'
+            f'With {boundary} held fixed, the voltage between those pins would be {kept} of its '
+            f'unloaded value. No edit.\n'
+            f'Open sheet · {port} relative to {boundary}. Loaded voltage = unloaded voltage × '
+            f'Rload / (Rload + Rsource), with Rsource ≈ {float(source):.6g} Ω. '
+            'All listed input voltages are held fixed. '
+            'Only the proposed load draws output current. Verify real drive limits and tolerances.')
+
+
+def resistance_insight(focus, parts, physical, libraries, values, power_names, *, saved_values=None, load=None):
     """Conditional, unloaded DC model for one uniquely identified terminal on a checked sheet."""
     try:
         name, pin = focus
@@ -313,7 +337,8 @@ def resistance_insight(focus, parts, physical, libraries, values, power_names, *
         terms = ' + '.join(f'{float(w):.6g} × V({n})' for n, w in sorted(weights.items()))
         members = ', '.join(f'{r} ({values[r]})' for r in sorted(branches))
         opened = ' Treat ' + ', '.join(sorted(capacitors)) + ' as open at DC.' if capacitors else ''
-        return (f'Unloaded DC estimate at {ref}.{pin} · {port}\n'
+        change = _load_effect(parts, load, fixed, resistance, ref, pin, port) + '\n\n' if load else ''
+        return (change + f'Unloaded DC estimate at {ref}.{pin} · {port}\n'
                 f'Holding {", ".join(sorted(fixed))} fixed gives V({port}) ≈ {terms}. '
                 f'Equivalent source resistance ≈ {float(resistance):.6g} Ω.\n'
                 f'Nominal resistors only · {members}.{opened} '

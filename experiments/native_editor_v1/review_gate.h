@@ -261,9 +261,62 @@ inline std::string SheetPinFollowup( const std::string& request )
     return {};
 }
 
+// Unit text is lowercased by LocalRequestPhrase. Never accept m/M here.
+struct SHEET_LOAD
+{
+    std::string terminals;
+    std::string resistance;
+};
+
+inline SHEET_LOAD SheetLoad( const std::string& request )
+{
+    if( request.size() > 128 ) return {};
+    const auto words = LocalRequestPhrase( request );
+    std::string_view phrase( words );
+    bool revision = false;
+    if( phrase.starts_with( "what if i connect " ) ) phrase.remove_prefix( 18 );
+    else if( phrase.starts_with( "what if i put " ) ) phrase.remove_prefix( 14 );
+    else if( phrase.starts_with( "what about " ) || phrase.starts_with( "how about " ) )
+    {
+        phrase.remove_prefix( phrase.starts_with( "what" ) ? 11 : 10 );
+        revision = true;
+    }
+    else return {};
+    if( phrase.starts_with( "a " ) ) phrase.remove_prefix( 2 );
+    const auto split = phrase.find( " between " );
+    if( revision != ( split == phrase.npos ) ) return {};
+    auto value = phrase.substr( 0, split );
+    if( value.ends_with( " load" ) ) value.remove_suffix( 5 );
+    else if( revision ) return {};
+    else if( value.ends_with( " resistor" ) ) value.remove_suffix( 9 );
+    const auto unit = value.find_first_not_of( "0123456789." );
+    if( unit == value.npos || unit == 0 ) return {};
+    auto suffix = value.substr( unit );
+    if( suffix.starts_with( " " ) ) suffix.remove_prefix( 1 );
+    bool kilo = suffix.starts_with( "k" );
+    if( kilo ) suffix.remove_prefix( 1 );
+    if( suffix != "ohm" && suffix != "ohms" && suffix != "Ω" ) return {};
+    const auto digits = value.substr( 0, unit );
+    const auto dot = digits.find( '.' );
+    if( digits.find_first_not_of( "0." ) == digits.npos || digits.substr( 0, dot ).size() > 9 ) return {};
+    if( dot != digits.npos && ( !dot || dot + 1 == digits.size() || digits.size() - dot > 10
+                                   || digits.find( '.', dot + 1 ) != digits.npos ) )
+        return {};
+    const auto amount = std::string( digits ) + ( kilo ? "k" : "" ) + "Ω";
+    if( revision ) return { {}, amount };
+    const auto pins = phrase.substr( split + 9 );
+    const auto join = pins.find( " and " );
+    if( join == pins.npos ) return {};
+    const auto first = SheetTerminal( pins.substr( 0, join ), false, false );
+    const auto second = SheetTerminal( pins.substr( join + 5 ), false, false );
+    if( first.empty() || second.empty() ) return {};
+    return { first + " vs " + second, amount };
+}
+
 inline bool IsSheetCheck( const std::string& request )
 {
     if( request.size() > 128 ) return false;
+    if( !SheetLoad( request ).resistance.empty() ) return true;
     if( !SheetPinQuery( request ).empty() || !SheetPinFollowup( request ).empty() ) return true;
     const auto phrase = LocalRequestPhrase( request );
     for( std::string_view command : { "run erc", "run the erc", "check erc", "check electrical rules",

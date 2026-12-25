@@ -1,5 +1,7 @@
 # Current state
 
+**What if I add a load?** [Controlled local questions](evidence/native-load-change-001.json) matched independent three-node calculations for two proposed loads and an unsaved resistor change. Real KiCad jobs took 2.30, 1.71 and 1.76 s. The parser, explicit follow-up and both editors compiled. On-screen conversation, stale recovery and elapsed user time are pending. No additional inference.
+
 **New reference design.** [RP2350A Minimal](evidence/native-reference-flash-001.json) passed a controlled snapshot question. One U1.56 selection shows five direct paths to U3 and two alternate select parts. R9 has DNP, R10 does not. All eight net memberships and five planar measurements independently checked. Copperpath took 1.40 s through the worker in this controlled job. No launch or model time included. A [separate bend readback](evidence/native-land-bend-001.json) measured 20.087 mm and 2.687 mm on the two sides of R10. Both R9 paths remain unmeasured.
 
 **Two-pin questions.** [Checked memberships](evidence/native-terminal-comparison-001.json) distinguish the open sheet from saved PCB assignments. Retained IMU reports identified the split supply and matching SCL. Two fresh ladder worker checks caught an unsaved net change and retained the new isolated-label warning. Both editor modules compiled. Desktop verification awaits access. The compact local archive through 120 verified 797 selected files. No new restoration.

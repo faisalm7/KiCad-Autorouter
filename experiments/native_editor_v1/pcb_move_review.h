@@ -3563,6 +3563,7 @@ private:
             m_thread->MarkEarlierReading( m_electricalTurn, wxS( "Earlier electrical check" ) );
             m_electricalTurn = 0;
             m_lastPart.clear();
+            m_lastLoad.clear();
             m_lastSheet = nullptr;
         }
         m_peerLocations.clear();
@@ -4379,6 +4380,23 @@ private:
         {
             const auto question = submitted.ToStdString( wxConvUTF8 );
             sheetTarget = SheetPinQuery( question );
+            auto load = SheetLoad( question );
+            if( !load.resistance.empty() )
+            {
+                if( load.terminals.empty() )
+                {
+                    if( !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn
+                        || m_lastLoad.empty() || m_lastSheet.is_null() )
+                    {
+                        ShowEntryNotice( wxS( "Which two pins? Try “What if I connect " )
+                                + wxString::FromUTF8( load.resistance ) + wxS( " between J1.1 and J1.2?”" ) );
+                        return;
+                    }
+                    load.terminals = m_lastLoad;
+                    expectedSelection = m_lastSheet;
+                }
+                sheetTarget = load.terminals + " load " + load.resistance;
+            }
             const auto pin = SheetPinFollowup( question );
             if( !pin.empty() )
             {
@@ -4500,7 +4518,7 @@ private:
             }
             if( !expectedSelection.is_null() && expectedSelection != identity )
             {
-                RefuseTurn( sheetCheck ? wxS( "The sheet changed. Include the part reference and pin in a new question." )
+                RefuseTurn( sheetCheck ? wxS( "The sheet changed. Ask again with the full references and pin numbers." )
                                         : wxS( "The selection changed before inspection. Choose Net details for the current pad or track." ) );
                 return;
             }
@@ -4714,7 +4732,14 @@ private:
             // Retain only the subject named by the user. No text in the reply
             // can supply a new target, previous answer, or approval.
             m_lastPart = SheetQuestionReference( m_sheetQuestion );
-            if( !m_lastPart.empty() )
+            m_lastLoad.clear();
+            const auto split = m_sheetQuestion.find( " load " );
+            if( split != std::string::npos )
+            {
+                const auto first = std::string( SHEET_CHECK ).size() + 1;
+                m_lastLoad = m_sheetQuestion.substr( first, split - first );
+            }
+            if( !m_lastPart.empty() || !m_lastLoad.empty() )
                 m_lastSheet = dispatched.at( "identity" );
             m_thread->Reply( m_turn, wxS( "Electrical check · open sheet" ),
                              wxString::FromUTF8( review.at( "summary" ).get<std::string>() ),
@@ -5349,7 +5374,7 @@ private:
     CONVERSATION_VIEW*  m_thread;
     CONVERSATION_VIEW::ID m_turn = 0, m_jobTurn = 0, m_appliedTurn = 0;
     std::function<void()> m_save;
-    std::string         m_command, m_sheetQuestion, m_lastPart;
+    std::string         m_command, m_sheetQuestion, m_lastPart, m_lastLoad;
     nlohmann::json      m_lastSheet = nullptr;
     wxString            m_context, m_displayRequest, m_target, m_progress, m_details;
     wxString            m_appliedDetails, m_appliedMessage, m_retireTitle, m_retireMessage;
