@@ -1,5 +1,7 @@
 # Current state
 
+**Shorter branches.** [LoadTap follow-up](evidence/native-offset-junction-001.json) preserved the two locked runs and all pin groups. Added 10 segments instead of 15 and removed 12.375 mm of direct overlap between the new tracks on opposite faces. No measured path grew. This is native worker evidence with a controlled capture. Two PCB checks and four ERC checks remain disabled.
+
 **Plated access.** [Two-sided load exercise](evidence/native-plated-access-001.json) closed four opens in two worker previews, retaining two locked tracks. Independent graph, copper plots, drill and BOM checks passed. Both editors compiled. A detour and stacked runs remain visible in the combined drawing.
 
 **Pin labels and identity.** [CM5 snapshot](evidence/native-assignment-context-001.json) identified four groups with ambiguous pad IDs on GND. The Ethernet selection showed four matching terminal labels only. Ownership, GND, J701 and project-wide checks remain held. Worker evidence only.

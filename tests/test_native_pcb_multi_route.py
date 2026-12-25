@@ -243,6 +243,47 @@ class CombinedRouteTest(unittest.TestCase):
         trial = tracks, old[1], old[2], existing
         self.assertIsNone(batch._shorten_tree(geo,ctx,trial,batch.SearchBudget(lambda:True)))
 
+    def test_three_arm_bridge_must_save_every_path_and_respect_protected_objects(self):
+        pt = lambda x, y: (x * 1_000_000, y * 1_000_000)
+        a, b, tap, back = pt(1, 1), pt(15, 1), pt(7, 4), pt(1, 5)
+        front, rear = frozenset({'F.Cu'}), frozenset({'B.Cu'})
+        pad = batch.route.Contact('pad', 'A', None, front, (a,), None, '"A"', 0)
+        objects = {uid(1):batch.replace(pad, layers=front | rear), uid(2):batch.replace(pad, points=(b,)),
+                   uid(3):batch.replace(pad, points=(tap,)), uid(4):batch.replace(pad, points=(back,), layers=rear),
+                   uid(5):batch.replace(pad, kind='track', points=(a,back), layers=rear, width=200000)}
+        parts = {'A':[[uid(1), uid(4)], [uid(2)], [uid(3)]]}
+        walls = []
+        geo = objects, set(objects), parts, walls, (0, 0, *pt(16, 6)), 200000, 200000
+        joins = [('A',uid(1),uid(3)), ('A',uid(3),uid(2))]
+        def shorten(first, last, current=lambda: True):
+            old, existing = [], dict(objects)
+            for path in (first, last):
+                for s in batch.route._segments(path, geo[5], existing, set(existing), dict(self.ctx, net='A')):
+                    old.append(dict(s, net='A'))
+                    ends = tuple(map(tuple, (s['start'],s['end'])))
+                    existing[s['uuid']] = batch.replace(pad, kind='track', width=geo[5], points=ends)
+            saved = deepcopy(existing)
+            budget = batch.SearchBudget(current)
+            result = batch._shorten_tree(geo, self.ctx, (old, joins, parts, existing), budget)
+            self.assertLessEqual(budget.paths, 12)
+            self.assertEqual(saved, existing)
+            return result
+
+        left = [a, pt(2,1), pt(2,2), pt(7,2), tap]
+        right = [tap, pt(8,4), pt(8,1), b]
+        new, same, groups, after = shorten(left, right)
+        self.assertEqual((len(new), same, groups), (5, joins, parts))
+        self.assertEqual(set(after), set(objects) | {s['uuid'] for s in new})
+        self.assertEqual(after[uid(5)], objects[uid(5)])
+        self.assertIsNone(shorten([a, pt(4,4), tap], [tap, pt(9,4), pt(9,5), pt(10,5), pt(10,1), b]))
+        with self.assertRaisesRegex(batch.REFUSE, 'cancelled'):
+            shorten(left, right, lambda: False)
+        walls.append(batch.Obstacle((6000000,1500000,8000000,3500000), 'keepout:1', ''))
+        self.assertIsNone(shorten(left, right))
+        walls.clear()
+        objects[uid(4)] = batch.replace(objects[uid(4)], layers=front | rear)
+        self.assertIsNone(shorten(left, right))
+
     def test_shorter_tree_preserves_groups_old_segments_and_every_pad_path(self):
         def pt(x, y):
             return x * 1_000_000, y * 1_000_000

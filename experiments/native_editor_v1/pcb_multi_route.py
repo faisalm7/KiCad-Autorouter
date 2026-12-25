@@ -695,6 +695,88 @@ def _straighten_branches(geometry, ctx, solution, branches, budget, stop):
     return None
 
 
+def _offset_trees(pads, width):
+    """Three arms, monotone from an interior junction. No crossings or acute angles."""
+    for left, right, tap in permutations(pads):
+        for axis in (0, 1):
+            side = 1 - axis
+            if not (left[axis] < tap[axis] < right[axis] and left[side] == right[side] != tap[side]):
+                continue
+            span = tap[side] - left[side]
+            for num, den in ((2, 3), (1, 2), (1, 3)):
+                transverse = abs(span) * num // den
+                # Leave room for the bend and a distinct tap on either orientation.
+                if min(transverse, abs(span) - transverse, tap[axis] - left[axis] - transverse,
+                       right[axis] - tap[axis] - transverse) < width:
+                    continue
+                point = list(tap)
+                point[side] = left[side] + (transverse if span > 0 else -transverse)
+                joint = tuple(point)
+                def escapes(end):
+                    return route._direct_path(end, joint), route._direct_path(joint, end)[::-1]
+                for a, b in product(escapes(left), escapes(right)):
+                    yield a, b, [tap, joint]
+
+
+def _shorten_bridge(geometry, ctx, solution, budget, stop):
+    """One net only. Each old partition must have a unique entry on this face."""
+    objects, ids, original, obstacles, _, width, _ = geometry
+    tracks, joins, groups, existing = solution
+    if len(joins) != 2 or len(tracks) < 7 or joins[0][0] != joins[1][0]:
+        return None
+    net = joins[0][0]
+    if len(original[net]) != 3 or not any(len(group) > 1 for group in original[net]):
+        return None
+    layer = ctx['layer']
+    retained = []
+    for item in objects.values():
+        if item.kind == 'pad':
+            continue
+        if item.net == net and (item.kind != 'track' or layer in item.layers):
+            return None
+        if item.net != net and item.kind == 'track' and layer not in item.layers:
+            retained.append(item)
+    pads = {}
+    for group in original[net]:
+        entries = [uid for uid in group if layer in objects[uid].layers]
+        if len(entries) != 1:
+            return None
+        pads[objects[entries[0]].points[0]] = entries[0]
+    prior = _tree_measurements(net, tracks, pads)
+    if len(pads) != 3 or not prior:
+        return None
+    old_stack = _stacked_length([(tuple(t['start']), tuple(t['end'])) for t in tracks], retained)
+    best = None
+    for arms in _offset_trees(pads, width):
+        if budget.paths >= stop:
+            break
+        budget.check()
+        budget.paths += 1
+        if any(ob.uid != pads[arm[0]] and route._touches_box(p, q, ob.box)
+               for arm in arms for p, q in zip(arm, arm[1:]) for ob in obstacles):
+            continue
+        legs = [(p, q) for arm in arms for p, q in zip(arm, arm[1:])]
+        stacked = _stacked_length(legs, retained)
+        if any(new > old for new, old in zip(stacked, old_stack)):
+            continue
+        trial = [dict(s, net=net) for arm in arms
+                 for s in route._segments(arm, width, objects, ids, dict(ctx, net=net))]
+        checked = _tree_measurements(net, trial, pads)
+        if (not checked or checked[0] + width * 1000 > prior[0]
+                or any(new > old for new, old in zip(checked[1], prior[1]))):
+            continue
+        rank = sum(stacked), checked[0]
+        if best is None or rank < best[0]:
+            best = rank, trial
+    if best is None:
+        return None
+    survivors = dict(objects)
+    for t in best[1]:
+        ends = tuple(map(tuple, (t['start'], t['end'])))
+        survivors[t['uuid']] = replace(existing[tracks[0]['uuid']], points=ends)
+    return best[1], joins, groups, survivors
+
+
 def _shorten_tree(geometry, ctx, solution, budget):
     """Reconnect one new branch at existing vertices. Original copper never supplies junctions."""
     from .component_review import length_pm
@@ -784,7 +866,8 @@ def _shorten_tree(geometry, ctx, solution, budget):
             pts = tuple(map(tuple,(s['start'],s['end'])))
             survivors[s['uuid']] = replace(existing[branch[0]['uuid']], points=pts)
         return remaining+extra, joins, groups, survivors
-    return _straighten_branches(geometry, ctx, solution, branches, budget, stop)
+    return (_straighten_branches(geometry, ctx, solution, branches, budget, stop)
+            or _shorten_bridge(geometry, ctx, solution, budget, stop))
 
 
 def _solve(geometry, ctx, current, *, check_alternative=None):

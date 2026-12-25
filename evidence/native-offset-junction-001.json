@@ -1,0 +1,175 @@
+{
+  "connected": [
+    [
+      0,
+      "/A",
+      [
+        [
+          "J1",
+          "R1"
+        ],
+        [
+          "J2"
+        ],
+        [
+          "R2"
+        ]
+      ]
+    ],
+    [
+      0,
+      "/B",
+      [
+        [
+          "J1"
+        ],
+        [
+          "J2",
+          "R2"
+        ],
+        [
+          "R1"
+        ]
+      ]
+    ],
+    [
+      1,
+      "/A",
+      [
+        [
+          "J1",
+          "J2",
+          "R1",
+          "R2"
+        ]
+      ]
+    ],
+    [
+      1,
+      "/B",
+      [
+        [
+          "J1"
+        ],
+        [
+          "J2",
+          "R2"
+        ],
+        [
+          "R1"
+        ]
+      ]
+    ],
+    [
+      2,
+      "/A",
+      [
+        [
+          "J1",
+          "J2",
+          "R1",
+          "R2"
+        ]
+      ]
+    ],
+    [
+      2,
+      "/B",
+      [
+        [
+          "J1",
+          "J2",
+          "R1",
+          "R2"
+        ]
+      ]
+    ]
+  ],
+  "delivery": {
+    "seconds": 5.389219458000298,
+    "sha": "924d7342f3f38bbab129d1a64c633dc3aeb25413905f2b7eb0f5d71e5b501e35"
+  },
+  "final": {
+    "after": {
+      "LoadTap.kicad_pcb": "103080b06f5387249c1edea3070807390adf0ec73f3031892c2adeb48722e240",
+      "LoadTap.kicad_pro": "ffda2057934c2b65769496d6424543938515b7089e276f32f151b9dce59656c7",
+      "LoadTap.kicad_sch": "57c70070fba4c72ab77d63bc6e0d84eb1a1530845bdbdbd4ee70a191d25ef231"
+    },
+    "mm": 30.249469988427844,
+    "preserved": 7,
+    "segments": 5
+  },
+  "measured": "Owned LoadTap. New links on each face ordered J1 to tap, J1 to J2, tap to J2. Independent Euclidean edge sums and exact coincident centreline length of new links projected across faces. Worker seconds only. Controlled requests, no installed editor or inference.",
+  "prior": {
+    "paths": [
+      {
+        "added_mm": 32.72852813742386,
+        "count": 7,
+        "pairs_mm": [
+          17.53926406871193,
+          32.72852813742386,
+          15.189264068711928
+        ],
+        "preview": "This preview would close every requested gap. The board would go from 4 open connections to 2. The route would add 7 back-layer segments on /A and preserve 2 existing tracks. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project. Existing connections reach the other face. New tracks stay on B.Cu.",
+        "seconds": 7.472222749998764,
+        "sha": "e5bd632449a04f2e6d0ae2ecb6f1856a340b18c3989088345d1517b7bc822bf0"
+      },
+      {
+        "added_mm": 32.552792206135784,
+        "count": 8,
+        "pairs_mm": [
+          15.189264068711928,
+          32.552792206135784,
+          17.363528137423856
+        ],
+        "preview": "This preview would close every requested gap. The board would go from 2 open connections to 0. The route would add 8 front-layer segments on /B and preserve 9 existing tracks. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project. Existing connections reach the other face. New tracks stay on F.Cu.",
+        "seconds": 5.97689087499748,
+        "sha": "67cce274011e717c00c2a810fe5067524542505379317db46c9edd0f0529b6f5"
+      }
+    ],
+    "shared_new_centerline_mm": 12.375
+  },
+  "readback": {
+    "back": 6,
+    "bom": 4,
+    "drills": 4,
+    "front": 6,
+    "sha": "924d7342f3f38bbab129d1a64c633dc3aeb25413905f2b7eb0f5d71e5b501e35",
+    "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 4 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project."
+  },
+  "scope": "120. Prospective quality work limited to mixed-face nets newly admitted by 119, where each disconnected group has exactly one pad on the chosen face and all retained tracks of that net are on other faces. Can we cut at least two segment transitions and save at least one track width of new copper on a three-terminal connection, with no path growing, no increase in projected centreline overlap per retained unrelated track, and identical protection and checks? Leave earlier exact search, existing 10% shortcut and all refused cases unchanged. No reroutes for a nonimprovement, no new geometry licenses. Assess one bounded set of direct paths at 45\u00b0 and a T or Y junction on the three nodes. Only validate new candidate if better by declared metric. Crop views optional. No timing, return-path or impedance claim.\n",
+  "source": {
+    "LoadTap.kicad_pcb": "cabe45df71cd1302881b57237da1d5d8eb927f05d22ffeae35fb49e694db2983",
+    "LoadTap.kicad_pro": "ffda2057934c2b65769496d6424543938515b7089e276f32f151b9dce59656c7",
+    "LoadTap.kicad_sch": "57c70070fba4c72ab77d63bc6e0d84eb1a1530845bdbdbd4ee70a191d25ef231"
+  },
+  "updated": {
+    "paths": [
+      {
+        "added_mm": 30.24946998842784,
+        "count": 5,
+        "pairs_mm": [
+          16.72306849421392,
+          29.402802988427844,
+          14.373068494213921
+        ],
+        "preview": "This preview would close every requested gap. The board would go from 4 open connections to 2. The route would add 5 back-layer segments on /A and preserve 2 existing tracks. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project. Existing connections reach the other face. New tracks stay on B.Cu. A shorter path reduced the proposed track length from 32.729 mm to 30.249 mm. Electrical performance needs separate review.",
+        "seconds": 11.53701062500113,
+        "sha": "5a2c87295b77eec675e3cee44214b7cff295ada8e2131b20cfa1dc72b2fd6696"
+      },
+      {
+        "added_mm": 30.249469988427844,
+        "count": 5,
+        "pairs_mm": [
+          14.373068494213921,
+          29.40280298842784,
+          16.72306849421392
+        ],
+        "preview": "This preview would close every requested gap. The board would go from 2 open connections to 0. The route would add 5 front-layer segments on /B and preserve 7 existing tracks. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project. Existing connections reach the other face. New tracks stay on F.Cu. A shorter path reduced the proposed track length from 32.553 mm to 30.249 mm. Electrical performance needs separate review.",
+        "seconds": 10.21998741599964,
+        "sha": "68f76286cc3be0e47b393b653e7ecad9ca0d2c9811e99f87fbddcfab8620adf1"
+      }
+    ],
+    "shared_new_centerline_mm": 0
+  }
+}

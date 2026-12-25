@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Shorter shared connections · worker checked
+
+For three disconnected groups with one reachable pad each, Copperpath can try a shared junction between two aligned pads and a third tap. It retains the original search result unless the alternative saves at least two segments and one track width of copper without making any path longer. The [two-face check](../evidence/native-offset-junction-001.json) includes independent Gerber readback. This does not check impedance, coupling or return paths.
+
 ## Routing a net with pads on both faces · compiled and worker tested
 
 Copperpath can use an existing plated connection when each disconnected group already has a pad on the requested layer. Select a back pad with B.Cu visible and active to finish that net on the back. Finish front connections separately. A group with no reachable pad still requires manual layer planning. No new vias are created. [Two-sided exercise](../evidence/native-plated-access-001.json)
