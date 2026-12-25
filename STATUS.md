@@ -1,5 +1,7 @@
 # Current state
 
+[Single-sheet follow-ups](evidence/native-flat-questions-001.json) verified through the worker and offscreen controls. Pin pair, conditional setting, power and ERC checked on Smart PSU. Seven warnings retained. Draft preserved after refusal. Desktop pending.
+
 [Smart PSU](evidence/native-psu-001.json) first development exposure. Verified 50 net assignments and traced the buck divider through both saved views. D5 has different symbol and value markings. Eight DRC and seven ERC library warnings retained. Controlled workers and offscreen Mac launcher, installed check pending.
 
 [Four-layer connector](evidence/native-stack-addition-001.json) compiled. The worker checked a new connector with 0.334 mm nearest track clearance and original copper intact. Stock KiCad verified all six contacts after routing. Desktop blocked by locked session.

@@ -18,6 +18,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
 @property(nonatomic, strong) NSArray *sheetGroups;
 @property(nonatomic, weak) NSTextView *sheetText;
 @property(nonatomic, weak) NSButton *traceButton;
+@property(nonatomic, weak) NSButton *questionButton;
 @property(nonatomic) NSUInteger traceIndex;
 @property(nonatomic) BOOL choosingFilter;
 @property(nonatomic) BOOL opening;
@@ -385,6 +386,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
              (unsigned long)matches] attributes:detail] atIndex:0];
     BOOL lookup = self.traceButton && self.traceIndex == NSNotFound && text.length;
     BOOL checkRules = [text.uppercaseString hasPrefix:@"CHECK ERC"] || [text.uppercaseString hasPrefix:@"CHECK ELECTRICAL RULES"];
+    self.questionButton.title = (!text.length || checkRules) ? @"Check ERC" : @"Ask about this sheet";
     self.traceButton.title = lookup ? (checkRules ? @"Check ERC" : @"Find part or pin") : @"Trace child pins";
     self.traceButton.enabled = lookup || self.traceIndex != NSNotFound;
     if (!result.length)
@@ -392,6 +394,8 @@ static BOOL IsRegularDesignFile(NSURL *url)
             checkRules ? @"Run KiCad electrical rules on the closed project. Try “Check ERC U2” to focus on one symbol." :
             @"No matching root ports. Choose Find part or pin to look across the saved sheets.\n\n"
              "Try U2, “What powers U2?”, “What drives U2.3?” or “Is U2.3 connected to R1.2?”" :
+            self.questionButton ? (checkRules ? @"Check electrical rules on this saved sheet." :
+            @"Choose Ask about this sheet to check the saved connections in KiCad. No AI or design changes.\n\nTry “What powers U2?”, “What sets the voltage on U2?” or “Are U2.7 and R8.1 connected?”") :
             @"No matches. Try a shorter name or a component reference." attributes:detail]];
     [self.sheetText.textStorage setAttributedString:result];
     [self.sheetText scrollRangeToVisible:NSMakeRange(0,0)];
@@ -438,7 +442,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
                [[load[@"question"] uppercaseString] hasPrefix:@"CHECK ELECTRICAL RULES"];
     wait.messageText = erc ? @"Checking electrical rules in KiCad" : lookup ? @"Reading parts and connections in KiCad" : sensing ? @"Checking sense pins and shunt values" :
         load ? @"Rechecking the path and limits" : @"Tracing sheet signals";
-    wait.informativeText = (sensing || lookup) ? @"Reading the saved hierarchy locally. No changes will be made." :
+    wait.informativeText = (sensing || lookup) ? @"Checking saved sheets on this Mac. No changes will be made." :
         trace ? @"Following wires in the linked child sheets on this Mac. No changes will be made." :
         @"Reading the saved drawing locally. Larger sheets and no-connect marks use KiCad netlist export. No changes will be made.";
     [wait addButtonWithTitle:@"Cancel"].keyEquivalent = @"\033";
@@ -534,6 +538,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
     NSDictionary *root = [self readSheetMap:project trace:nil load:nil];
     if (!root) return YES;
     NSString *query = @"";
+    NSString *rootSearch = @"";
     NSDictionary *detail = nil;
     NSDictionary *drawing = nil;
     NSString *token = nil;
@@ -556,7 +561,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
             [detail[@"supply_review"] isEqual:@YES] ?
             @"Saved pin declarations only. A symbol or power flag cannot prove a supply is present. Check the source, return and operating limits. ERC and PCB wiring unchecked." :
             lookup ? [NSString stringWithFormat:
-            @"Results for “%@”\nSaved KiCad netlist only. Assembly, PCB wiring, electrical behavior and unsaved changes are unchecked.",
+            @"Results for “%@”\nSaved KiCad netlist. Fitted parts, PCB wiring, operation and unsaved edits are unchecked.",
             detail[@"question"]] :
             sensing ? [NSString stringWithFormat:
             @"%@ Saved INA226 and INA238 connections only. Addresses are 7-bit. Other devices may be missing. "
@@ -577,9 +582,12 @@ static BOOL IsRegularDesignFile(NSURL *url)
             [NSString stringWithFormat:
             @"%@ ports on %@ blocks. Filter root wires here, or ask about a part or pin to check all saved sheets locally. Reopen to refresh.",
             review[@"ports"],review[@"sheets"]];
+        if (lookup && ![query isEqual:detail[@"question"]])
+            map.informativeText = [NSString stringWithFormat:@"Draft not checked. Showing “%@”.\n%@",
+                                   detail[@"question"], map.informativeText];
         NSView *body = [[NSView alloc] initWithFrame:NSMakeRect(0,0,480,320)];
         NSSearchField *search = [[NSSearchField alloc] initWithFrame:NSMakeRect(0,292,480,26)];
-        search.placeholderString = flat ? @"Find a part, pin, signal or note" : @"Find U2.3, ask “What powers U2?” or type “Check ERC”";
+        search.placeholderString = flat ? @"Find a signal or ask “What powers U2?”" : @"Find U2.3, ask “What powers U2?” or type “Check ERC”";
         search.sendsSearchStringImmediately = YES;
         search.target = self;
         search.action = @selector(filterSheetMap:);
@@ -604,7 +612,13 @@ static BOOL IsRegularDesignFile(NSURL *url)
             if (!flat) self.traceButton = [map addButtonWithTitle:@"Trace child pins"];
             map.window.initialFirstResponder = search;
         }
-        [map addButtonWithTitle:detail ? @"Back to signals" : @"Back to project"];
+        NSButton *ask = nil;
+        if (flat && !detail) {
+            ask = [map addButtonWithTitle:@"Ask about this sheet"];
+            ask.toolTip = @"Ask about a part, a connection or a supply. Clear the search to check electrical rules.";
+            self.questionButton = ask;
+        }
+        NSButton *back = [map addButtonWithTitle:detail ? @"Back to signals" : @"Back to project"];
         NSButton *sense = nil;
         if (sensing || (!detail && !flat)) {
             sense = [map addButtonWithTitle:sensing ? (amps.length ? @"Change current…" : @"Test a current…")
@@ -622,7 +636,8 @@ static BOOL IsRegularDesignFile(NSURL *url)
             orders.toolTip = @"Compare repeated order codes on the saved schematic sheets.";
         }
         NSDictionary *converter = review[@"converter"];
-        if (converter) [map addButtonWithTitle:detail ? @"Adjust voltages…" :
+        NSButton *estimate = nil;
+        if (converter) estimate = [map addButtonWithTitle:detail ? @"Adjust voltages…" :
             [NSString stringWithFormat:@"Estimate %@ output…", converter[@"ref"]]];
         if (detail[@"branch"]) [map addButtonWithTitle:detail[@"calculated"] ? @"Adjust limits…" : @"Test as pull-up…"];
         [map addButtonWithTitle:@"Done"].keyEquivalent = @"\033";
@@ -631,19 +646,29 @@ static BOOL IsRegularDesignFile(NSURL *url)
         if (!detail) [self filterSheetMap:search];
         self.sheetText = nil;
         self.traceButton = nil;
+        self.questionButton = nil;
+        BOOL askFlat = ask && action == NSAlertFirstButtonReturn + (NSInteger)[map.buttons indexOfObjectIdenticalTo:ask];
         BOOL checkRules = rules && action == NSAlertFirstButtonReturn + (NSInteger)[map.buttons indexOfObjectIdenticalTo:rules];
         if (lookup && !checkRules && action != NSAlertFirstButtonReturn) {
             if (action != NSAlertSecondButtonReturn) return NO;
+            query = rootSearch;
             detail = nil;
             continue;
         }
         BOOL compareParts = orders && action == NSAlertFirstButtonReturn + (NSInteger)[map.buttons indexOfObjectIdenticalTo:orders];
-        if (compareParts || checkRules || ((lookup || (!detail && !flat && self.traceIndex == NSNotFound)) && action == NSAlertFirstButtonReturn)) {
+        if (askFlat || compareParts || checkRules || ((lookup || (!detail && !flat && self.traceIndex == NSNotFound)) && action == NSAlertFirstButtonReturn)) {
+            if (!detail) rootSearch = search.stringValue;
             query = checkRules ? @"Check ERC" : compareParts ? @"Check parts before ordering" :
                 [search.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-            detail = [self readSheetMap:project trace:nil load:@{@"identity":root[@"snapshot"],
+            if (askFlat && !query.length) query = @"Check ERC";
+            NSDictionary *answer = [self readSheetMap:project trace:nil load:@{@"identity":root[@"snapshot"],
                 @"previous":senseSource, @"question":query}];
-            if (detail) senseSource = detail[@"lookup"];
+            if (answer) {
+                detail = answer;
+                senseSource = answer[@"lookup"];
+            } else if (!detail || checkRules) {
+                query = detail ? detail[@"question"] : rootSearch;
+            }
             continue;
         }
         if (sense && action == NSAlertFirstButtonReturn + (NSInteger)[map.buttons indexOfObjectIdenticalTo:sense]) {
@@ -674,7 +699,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
             }
             continue;
         }
-        if (converter && action == NSAlertSecondButtonReturn) {
+        if (estimate && action == NSAlertFirstButtonReturn + (NSInteger)[map.buttons indexOfObjectIdenticalTo:estimate]) {
             if (!detail) query = search.stringValue;
             NSMutableDictionary *inputs = [NSMutableDictionary dictionary];
             NSAlert *prompt = [NSAlert new];
@@ -734,7 +759,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
             continue;
         }
         self.sheetGroups = nil;
-        if (flat && !detail) return action == NSAlertFirstButtonReturn;
+        if (flat && !detail) return action == NSAlertFirstButtonReturn + (NSInteger)[map.buttons indexOfObjectIdenticalTo:back];
         if (detail) {
             if (action != NSAlertFirstButtonReturn) return NO;
             if (!converter) [limits removeAllObjects];

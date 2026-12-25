@@ -1,0 +1,66 @@
+{
+  "administration": "An incorrect test module name was refused by unittest. The relevant entry controls ran under test_native_example_entry.",
+  "controls": "Same Smart PSU development project. Native KiCad 10.0.8 invoked by the application entry using installed Python and current source workers. Startup identity, private state and app paths controlled. No AI cost, no human timing or live editor claim.",
+  "deployment": "Compiled launcher only. Locked Mac and previous editor session retained.",
+  "interaction": "Offscreen controlled Cocoa. Initial prompt, pin pair, unsuccessful reply retaining draft and prior context, voltage, power, focused ERC, return. Converter and hierarchical navigation rechecked. No actual screen interaction. At most one stock export per request.",
+  "observations": [
+    "U2.7 and R8.1 on /BUCK_FB",
+    "U2.2 VIN on VBUS_PD. TP1.1 unconfirmed, no declared output verified.",
+    "Nominal 3.2727 V if regulating. D5 SS34 / SS36 discrepancy.",
+    "One warning names U2 with isolated library tables. No errors, seven total warnings and two disabled ERC checks.",
+    "Repeated hierarchy control retained 540 warnings and old linkage."
+  ],
+  "question": "Can a single-sheet search lead to a saved engineering question without repeated exports?",
+  "refusals": [
+    "Change U2 to 3 V",
+    "Newline added to a separate PCB copy",
+    "Changed prior context"
+  ],
+  "screens": {
+    "prompt": "334d942bf570809acd6b44fe3a32b63a718af8e40c4579d3e860d419253fd729",
+    "report": "f8aa49425264c2fd0e94efe487d7080c60641b952d3c96335753891a05bc39a9",
+    "voltage": "fd7924f1d551063afca86283ed606fe1db4a8fe8fc22a65375d202868a46a6a8"
+  },
+  "steps": {
+    "changed-board": {
+      "ask": null,
+      "exit": 1,
+      "seconds": 0.8082162909995532
+    },
+    "changed-context": {
+      "ask": null,
+      "exit": 1,
+      "seconds": 0.5381449580017943
+    },
+    "focus": {
+      "ask": "Check ERC U2",
+      "exit": 0,
+      "seconds": 2.9531804170037503
+    },
+    "hierarchy": {
+      "ask": "Check ERC U52",
+      "exit": 0,
+      "seconds": 4.063543334006681
+    },
+    "pair": {
+      "ask": "Are U2.7 and R8.1 on the same net?",
+      "exit": 0,
+      "seconds": 1.063590416997613
+    },
+    "pin": {
+      "ask": "What powers U2?",
+      "exit": 0,
+      "seconds": 0.6621545840025647
+    },
+    "setpoint": {
+      "ask": "How is U2's output voltage set?",
+      "exit": 0,
+      "seconds": 0.9151851670030737
+    },
+    "unsupported": {
+      "ask": null,
+      "exit": 1,
+      "seconds": 0.07349200000317069
+    }
+  }
+}

@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Ask about a single sheet · worker and controlled Mac views
+
+On a closed project choose **Map sheet signals**. Filter by name or enter a question and choose **Ask about this sheet**. Try “Are U2.7 and R8.1 connected?”, “What powers U2?” or “What sets the voltage on U2?” The last question currently requires a verified TPS54260DGQ divider. Clear the search for **Check ERC** or type “Check ERC U2” to focus on one part. **Back to signals** restores the first query. [Controlled examples](../evidence/native-flat-questions-001.json) use a local command parser. No model call or editing permission.
+
 ## What sets this voltage? · controlled workers and Mac view
 
 In **Map sheet signals**, search for the feedback pin or output rail. In **Copper snapshot**, select a feedback or output pad and ask “What sets the voltage on this rail?” The [Smart PSU case](../evidence/native-psu-001.json) traces a TPS54260DGQ through its inductor and two feedback resistors. The result shows the nominal setting, a conditional range when tolerances are marked, and an ordering caution. Check the fitted parts and operating conditions separately.

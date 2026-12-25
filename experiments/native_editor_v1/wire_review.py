@@ -1332,7 +1332,7 @@ def _export_map(staged, report, root, raw, link=None):
     return result
 
 
-def _read_export(project, source, root, job, cli, capture, link):
+def _read_export(project, source, root, job, cli, capture, link, *, lookup=None, electrical=False):
     """Use the same isolated stock exporter as Copper snapshot, on closed flat sheets only."""
     from . import signal_links
     sheet = project.with_suffix('.kicad_sch')
@@ -1343,12 +1343,18 @@ def _read_export(project, source, root, job, cli, capture, link):
         if capture() != source:
             raise ValueError('The saved project changed. Open the map again.')
 
-    def read(staged, report):
-        return _export_map(staged, report, root, source[1], link)
+    def read(staged, report, read_erc=None):
+        result = _export_map(staged, report, root, source[1], link)
+        if lookup is not None:
+            # Local to one synchronous request. Neither the launcher nor a
+            # previous answer can supply this stock export or the ERC bytes.
+            lookup.append((staged, report, read_erc() if electrical else None))
+        return result
 
     checked = check._native(job/'netlist', {project.name:source[0]}, source[1], None, current,
                             cli=cli, installed_profile=True, sheet_name=sheet.name,
-                            read_source_netlist=read, source_artifacts={}, signal_origin=sheet.parent)
+                            read_source_netlist=read, source_artifacts={}, signal_origin=sheet.parent,
+                            allow_source_erc=electrical)
     if check.tool_identity(cli) != tools:
         raise ValueError('The KiCad checker changed during export.')
     current()
@@ -1365,6 +1371,10 @@ def _saved_question(text):
         if found := re.fullmatch(rf'(?:CHECK ERC|CHECK ELECTRICAL RULES)(?: (?:ON )?{ref})?', query):
             return ('erc', found[1])
         terminal = ref + r'(?:[.:]| PIN #?)([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
+        if found := (re.fullmatch(rf"WHAT SETS {ref}(?:'S)? (?:OUTPUT )?VOLTAGE",query)
+                     or re.fullmatch(rf"HOW IS {ref}(?:'S)? (?:OUTPUT )?VOLTAGE SET",query)
+                     or re.fullmatch(rf"WHAT SETS THE (?:OUTPUT )?VOLTAGE (?:ON|OF) {ref}",query)):
+            return ('divider',found[1])
         if found := re.fullmatch(rf'(?:WHAT POWERS|SHOW POWER INPUTS ON) {ref}',query):
             return ('supply',found[1],None)
         if found := re.fullmatch(rf'WHAT DRIVES {terminal}',query):
@@ -1412,7 +1422,7 @@ def _saved_erc(staged, raw, closure, focus, locations):
     total = sum(map(len,groups.values()))
     if not focus and total != sum(counts.values()):
         raise ValueError('Electrical finding totals changed. Recheck in KiCad.')
-    hint = (f'{total} findings explicitly naming symbol {focus}. Other affected nets may be missing.'
+    hint = (f'{total} finding{"s" if total!=1 else ""} explicitly naming symbol {focus}. Other affected nets may be missing.'
             if focus else 'Type “Check ERC U2” to find reports that name a particular symbol.')
     result = [block('All sheets', str(len(expected))+' checked',[display['summary'],hint])]
     names = {'pin_to_pin':'Pin compatibility', 'power_pin_not_driven':'Power input without a declared source',
@@ -1533,7 +1543,7 @@ def _saved_power(index, parts, pins, trees, ref, focus=None):
                 location = index['components'][key]['sheet']
                 details.append(f'{label} · {name} · {role.replace("_"," ")} · {location}')
         if unknown:
-            warnings.append(f'{len(unknown)} contacts unconfirmed or marked open · '+', '.join(unknown[:5])
+            warnings.append(f'{len(unknown)} contact{"s" if len(unknown)!=1 else ""} unconfirmed or marked open · '+', '.join(unknown[:5])
                             + (' …' if len(unknown)>5 else ''))
         if any(selected[n][1] not in summary for n in targets):
             warnings.append('Selected contact marked open or role unavailable. Check its no-connect marker.')
@@ -1571,6 +1581,17 @@ def _saved_component(index, pins, question):
             return label + ' · assignment unresolved'
         return label + (' · do not populate' if 'dnp' in part['flags'] else '')
 
+    if question[0] == 'divider':
+        ref = question[1]
+        locate(ref, None)
+        matches = [case for case in index.get('dividers',{}).values() if case['refs'][0] == ref]
+        if len(matches) != 1:
+            raise ValueError(f'No verified fixed divider for {ref}. Check the TPS54260 symbol, inductor, '
+                             'feedback resistors and return, or ask about a specific pin.')
+        stage, = matches
+        return [dict(title=stage['output'],note='\n'.join([place(ref), *stage['rows']]),
+                     rows=[f"Feedback · {stage['feedback']}"], checks=stage['checks'],joined=False)]
+
     ref,pin = question[0]
     owner = locate(ref,pin)
     if len(question)==2:
@@ -1607,14 +1628,14 @@ def _saved_component(index, pins, question):
     return [dict(title=f'{ref} · {len(entries)} pins',note=place(ref),rows=entries,joined=False)]
 
 
-def check_hierarchy(project, result, request, job, cli, *, part=False):
+def check_hierarchy(project, result, request, job, cli, *, part=False, board_evidence=None, exported=()):
     """Explicit closed-hierarchy trace. The root map never reads children for this automatically."""
     import os
     from . import signal_links as sl
     field = 'question' if part else 'amps'
-    if (result.get('flat') or type(request) is not dict or set(request) != {'identity',field,'previous'}
+    if ((result.get('flat') and not part) or type(request) is not dict or set(request) != {'identity',field,'previous'}
             or request['identity'] != result['snapshot'] or type(request['previous']) is not str):
-        raise ValueError('Reopen the saved hierarchy to check the current connections.')
+        raise ValueError('Reopen the saved map to check the current connections.')
     if part:
         question = _saved_question(request['question'])
     else:
@@ -1623,9 +1644,15 @@ def check_hierarchy(project, result, request, job, cli, *, part=False):
     sheet = project.with_suffix('.kicad_sch')
     raw = provenance.read_bytes(sheet, check.OUTPUT_LIMIT)
     manifest = provenance.read_bytes(project, check.SHEET_LIMIT)
-    if check.digest((check.digest(manifest)+check.digest(raw)).encode()) != result['snapshot']:
+    identity = check.digest(manifest) + check.digest(raw)
+    board = project.with_suffix('.kicad_pcb')
+    if board_evidence is not None:
+        identity += check.digest(board_evidence)
+    if check.digest(identity.encode()) != result['snapshot']:
         raise ValueError('The saved project changed. Reopen the map.')
     sheets, closure = sl._capture(sheet, raw)
+    if bool(result.get('flat')) != (len(closure[1]) == 1):
+        raise ValueError('The sheet hierarchy changed. Reopen the saved map.')
     members = {project.name:manifest, **sheets}
     fingerprint = check.digest(check._json(sorted((k,check.digest(v)) for k,v in members.items())))
     if request['previous'] and request['previous'] != fingerprint:
@@ -1633,6 +1660,12 @@ def check_hierarchy(project, result, request, job, cli, *, part=False):
     tools = check.signed_tools(cli)
 
     def current():
+        if result.get('flat'):
+            if ((board_evidence is None and os.path.lexists(board)) or
+                    board_evidence is not None and (
+                        os.path.lexists(board.with_name('~'+board.name+'.lck'))
+                        or provenance.read_bytes(board,sl.validation.INPUT_LIMIT) != board_evidence)):
+                raise ValueError('Reopen the saved map with the matching board closed in KiCad.')
         for name,content in members.items():
             member = project.parent/name
             if (os.path.lexists(member.with_name('~'+member.name+'.lck'))
@@ -1677,15 +1710,25 @@ def check_hierarchy(project, result, request, job, cli, *, part=False):
         return components.current_sensors(index,parts,pins,props,amps)
 
     current()
-    checked = check._native(job/('component' if part else 'sensing'), {k:v for k,v in members.items() if k != sheet.name},
-                            raw, None, current, cli=cli, installed_profile=True, sheet_name=sheet.name,
-                            read_source_netlist=read, source_artifacts={}, signal_origin=sheet.parent,
-                            allow_source_erc=electrical)
+    if exported:
+        (staged, report, erc), = exported
+        if not part or not result.get('flat') or (erc is not None) != electrical:
+            raise ValueError('Reopen the saved map to refresh the report.')
+        groups = read(staged, report, lambda: erc)
+    else:
+        checked = check._native(job/('component' if part else 'sensing'), {k:v for k,v in members.items() if k != sheet.name},
+                                raw, None, current, cli=cli, installed_profile=True, sheet_name=sheet.name,
+                                read_source_netlist=read, source_artifacts={}, signal_origin=sheet.parent,
+                                allow_source_erc=electrical)
+        groups = checked['source']['observation']
     if check.tool_identity(cli) != tools:
         raise ValueError('The KiCad checker changed. Reopen Copperpath.')
     current()
-    groups = checked['source']['observation']
     if part:
+        # A question result replaces the displayed groups. Never forward
+        # calculation controls or a board verdict from the previous view.
+        for key in ('converter','branch','pcb','netlist','flat'):
+            result.pop(key,None)
         result.update(groups=groups, lookup=fingerprint, question=request['question'])
         if electrical:
             result['erc_review'] = True
@@ -1698,7 +1741,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False):
     result.update(groups=groups, sensing=fingerprint, estimated=count, calculated=count > 0)
 
 
-def saved_port_map(project, trace=None, *, native=None):
+def saved_port_map(project, trace=None, *, native=None, question=None):
     """Child files need a specific path in a fresh map. No editor or edit authority."""
     import json
     import os
@@ -1718,10 +1761,18 @@ def saved_port_map(project, trace=None, *, native=None):
     if meta['filename'] != project.name:
         raise ValueError('Confirm the saved project name in KiCad.')
     paths, drawing, exported = {}, {}, {}
+    lookup, electrical = None, False
+    if question is not None:
+        if not native or trace is not None or type(question) is not dict:
+            raise ValueError('Open a saved map before asking a question.')
+        lookup = []
+        electrical = _saved_question(question.get('question'))[0] == 'erc'
 
     def export_flat(root):
         job, cli = native
-        return _read_export(project, source, root, job, cli, capture, exported)
+        if lookup is None:
+            return _read_export(project, source, root, job, cli, capture, exported)
+        return _read_export(project, source, root, job, cli, capture, exported, lookup=lookup, electrical=electrical)
 
     result = root_ports(source[1], project.stem, paths=paths, project_bytes=len(source[0]), drawing=drawing,
                         export_flat=export_flat if native and trace is None else None)
@@ -1765,6 +1816,8 @@ def saved_port_map(project, trace=None, *, native=None):
         if pin != result['snapshot'] or not re.fullmatch('[0-9]{1,3}', idx):
             raise ValueError('Reopen the saved map before following a signal.')
         _detail(project, result, paths, int(idx))
+    if question is not None:
+        check_hierarchy(project, result, question, *native, part=True, board_evidence=board_evidence, exported=lookup)
     if capture() != source or (board_evidence is not None and
                               (os.path.lexists(lock) or provenance.read_bytes(board, board_limit) != board_evidence)):
         raise ValueError('The saved project changed. Open the map again.')

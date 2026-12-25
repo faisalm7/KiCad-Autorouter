@@ -26,9 +26,11 @@ class RootSignals(unittest.TestCase):
         self.assertEqual(ask('what connects to ic7.12?'), (('IC7','12'),))
         for text in ('Is IC7.12 connected to J3.A1?', 'Are IC7 pin 12 and J3:A1 on the same net?'):
             self.assertEqual(ask(text), (('IC7','12'),('J3','A1')))
+        for wording in ("What sets IC9's voltage?", "How is IC9 output voltage set?", "What sets the voltage on IC9?"):
+            self.assertEqual(ask(wording), ('divider', 'IC9'))
         self.assertEqual(ask('What powers U12?'), ('supply','U12',None))
         self.assertEqual(ask('What drives ic7 pin A1?'), ('supply','IC7','A1'))
-        for text in ('Change what powers U1', 'What powers U1 and U2?', 'Show power inputs on J3.2',
+        for text in ('Set IC9 to 5V', 'What sets the voltage on U1 if R7 is absent?', 'Change what powers U1', 'What powers U1 and U2?', 'Show power inputs on J3.2',
                      'Check parts before ordering and buy them', 'Do not compare BOM fields',
                      'Connect J3.4 to U1.3','What connects to R1 and remove R3?',
                      'Do not show R3','Is R1.1 connected to R1.1?', 'Show R1\n','U2.3 or R1.4',None):
@@ -275,6 +277,32 @@ class RootSignals(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,'Close'):
                     review.saved_port_map(project,native=native)
                 reader.assert_called_once()
+
+    def test_saved_question_retains_flat_snapshot_and_holds_board_changes(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder).resolve()/'Test.kicad_pro'
+            project.write_text(json.dumps({'meta':{'filename':project.name}}))
+            sheet = project.with_suffix('.kicad_sch')
+            sheet.write_text(self.flat())
+            board = project.with_suffix('.kicad_pcb')
+            board.write_bytes(b'pcb')
+            native = (project.parent, Path('/example/kicad-cli'))
+            with patch('experiments.native_editor_v1.signal_links.saved_drawing_pads',return_value=('observed',{})):
+                opened = review.saved_port_map(project,native=native)
+                request = dict(question='J1.1',identity=opened['snapshot'],previous='')
+                board.write_bytes(b'revised')
+                with self.assertRaisesRegex(ValueError, 'Reopen'):
+                    review.saved_port_map(project,native=native,question=request)
+                board.write_bytes(b'pcb')
+                def observe(*args, **kwargs):
+                    board.write_bytes(b'changed during lookup')
+                    kwargs.get('current',args[4])()
+                with patch.object(review.check,'signed_tools',return_value={}), patch.object(
+                        review.check,'_native',side_effect=observe) as check:
+                    with self.assertRaisesRegex(ValueError, 'matching board'):
+                        review.saved_port_map(project,native=native,question=request)
+                    check.assert_called_once()
 
     def test_saved_pads_distinguish_assignment_errors_from_unverifiable_sources(self):
         from unittest.mock import patch

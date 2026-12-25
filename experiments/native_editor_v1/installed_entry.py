@@ -1283,16 +1283,20 @@ def print_sheet_map(project, trace=None, *, estimate=False, voltage=False, sensi
     with resources.review_lane(job, state/'engineering.lock', lambda: resources.measure(state)):
         try:
             cli = CONTENTS/'Resources/Validation/KiCad.app/Contents/MacOS/kicad-cli'
-            result = wire_review.saved_port_map(project, trace, native=(job,cli))
+            if part and type(request) is not dict:
+                raise ValueError('Enter a part or pin to inspect.')
+            result = wire_review.saved_port_map(project, trace, native=(job,cli), question=request if part else None)
         except (ValueError, OSError, LookupError, TypeError, RecursionError, AttributeError):
+            if part:
+                raise
             if trace is not None:
                 raise ValueError('Could not follow this path. Reopen the saved map and check child names, labels '
                                  'and junctions in KiCad. Use up to six ports on closed, local sheets.') from None
             raise ValueError('Choose a closed project with matching project and sheet names, up to 1 MiB combined. '
                              'Check page links or, on one sheet, symbol references, wire ends and junctions. '
                              'For a large sheet or no-connect marks, check KiCad netlist export.') from None
-        if sensing or part:
-            wire_review.check_hierarchy(project,result,request,job,cli,part=part)
+        if sensing:
+            wire_review.check_hierarchy(project,result,request,job,cli)
         elif voltage:
             wire_review.check_output(result, request)
         elif estimate:
