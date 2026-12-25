@@ -306,8 +306,17 @@ def _schematic_part(comp, symbol, project, paths, instance, ref):
         if owner not in ('', project):
             return None
         rows = hierarchy._instance_paths(symbol, owner, ('reference', 'unit'))
-        if (set(rows) != paths or rows[instance] != {'reference':ref, 'unit':'1'}
-                or single(symbol, 'unit') != '1' or single(symbol, 'on_board') != 'yes'
+        if (set(rows) != paths or rows[instance] != {'reference':ref, 'unit':'1'}):
+            return None
+        return _populated_part(comp, symbol, ref)
+    except (ValueError, KeyError, TypeError, IndexError):
+        return None
+
+
+def _populated_part(comp, symbol, ref):
+    """Check exported fields after the caller has bound the exact project and instance."""
+    try:
+        if (single(symbol, 'unit') != '1' or single(symbol, 'on_board') != 'yes'
                 or {'dnp', 'exclude_from_bom'}.intersection(_export_flags(comp))
                 or single(symbol, 'dnp') != 'no' or single(symbol, 'in_bom') != 'yes'):
             return None
@@ -442,7 +451,8 @@ def parts_review(index, records):
     return issues
 
 
-def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contacts=None, export_pins=None, export_stamps=None, export_parts=None, order_records=None):
+def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contacts=None, export_pins=None,
+           export_stamps=None, export_parts=None, order_records=None, role_sources=None):
     """Follow one-unit symbols by sheet instance and UUID, never by label alone."""
     trees, instances, paths, root_id, project = closure
     doc = sx.parse(raw.decode())
@@ -519,6 +529,10 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                 or bindings['/' + root_id + ids[:-1]]['reference'] != ref):
             raise ValueError(UNAVAILABLE)
         owners.add(ids + stamp)
+        if role_sources is not None and _populated_part(comp, symbol, ref):
+            # _snapshot_bindings selected exactly this project, even on a
+            # shared sheet. No authority for feedback or order calculations.
+            role_sources[ref] = (single(symbol,'lib_id'), single(comp,'value'), stamp)
         pins = [sx.unquote(row[1]) for row in sx.children(symbol, 'pin')]
         if drawing:
             # An unassigned part can still explain a circuit. Never supply a

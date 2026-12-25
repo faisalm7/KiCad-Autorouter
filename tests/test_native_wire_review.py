@@ -26,11 +26,44 @@ class RootSignals(unittest.TestCase):
         self.assertEqual(ask('what connects to ic7.12?'), (('IC7','12'),))
         for text in ('Is IC7.12 connected to J3.A1?', 'Are IC7 pin 12 and J3:A1 on the same net?'):
             self.assertEqual(ask(text), (('IC7','12'),('J3','A1')))
-        for text in ('Check parts before ordering and buy them', 'Do not compare BOM fields',
+        self.assertEqual(ask('What powers U12?'), ('supply','U12',None))
+        self.assertEqual(ask('What drives ic7 pin A1?'), ('supply','IC7','A1'))
+        for text in ('Change what powers U1', 'What powers U1 and U2?', 'Show power inputs on J3.2',
+                     'Check parts before ordering and buy them', 'Do not compare BOM fields',
                      'Connect J3.4 to U1.3','What connects to R1 and remove R3?',
                      'Do not show R3','Is R1.1 connected to R1.1?', 'Show R1\n','U2.3 or R1.4',None):
             with self.assertRaises(ValueError):
                 ask(text)
+
+    def test_saved_power_requires_embedded_roles_and_export_agreement(self):
+        sheet = sx.parse(f'''(kicad_sch
+            (lib_symbols
+                (symbol "X:Load"(symbol "Load_1_1"(pin power_in line (name "RET")(number "1"))))
+                (symbol "X:Other"(symbol "Other_1_1"(pin power_out line(name "GND")(number "4")))))
+            (symbol(lib_id "X:Load")(uuid "{uid(1)}")(pin "1"))
+            (symbol(lib_id "X:Other")(uuid "{uid(2)}")(pin "4")))''')
+        parts = {'U1':('X:Load','A',uid(1)), 'U2':('X:Other','B',uid(2))}
+        contacts = {'U1':{'1':('line','RET_1','power_in')}, 'U2':{'4':('line','GND','power_out')}}
+        index = dict(components={},assembly={},nets={'line':[['U1','1'],['U2','4']]})
+        for r,(_,_,stamp) in parts.items():
+            index['components'][r] = dict(file='x',path='/'+stamp,pins=list(contacts[r]),sheet='/')
+            index['assembly'][r] = dict(path='/'+stamp,flags=[])
+        def ask(ref='U1', pin=None):
+            return review._saved_power(index,parts,contacts,{'x':sheet},ref,pin)[0]
+        self.assertEqual(ask(),ask(pin='1'))
+        self.assertIn('U2.4 is named GND',ask()['checks'][0])
+        self.assertIn('no declared power inputs',ask('U2')['title'])
+        for flags, path, kind in ((['dnp'],'/'+uid(2),'power_out'),([], '/other','power_out'),
+                                  ([], '/'+uid(2),'input'),([], '/'+uid(2),'power_out+no_connect')):
+            index['assembly']['U2'] = dict(path=path,flags=flags)
+            contacts['U2']['4'] = ('line','GND',kind)
+            self.assertIn('unconfirmed',ask()['checks'][0])
+            self.assertNotIn('Declared outputs',ask()['note'])
+        with self.assertRaises(ValueError):
+            ask(pin='2')
+        sx.children(sheet,'symbol')[0][-1].append(['alternate','"X"'])
+        with self.assertRaises(ValueError):
+            ask()
 
     def test_hierarchy_lookup_keeps_missing_and_ambiguous_ownership_visible(self):
         index = dict(components={'IC7':dict(pins=['12'],sheet='/A/',file='child.kicad_sch'),

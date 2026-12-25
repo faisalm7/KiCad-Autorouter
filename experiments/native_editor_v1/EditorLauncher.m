@@ -389,7 +389,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
     if (!result.length)
         [result appendAttributedString:[[NSAttributedString alloc] initWithString:lookup ?
             @"No matching root ports. Choose Find part or pin to look across the saved sheets.\n\n"
-             "Try U2, “Where does U2 pin 3 go?” or “Is U2.3 connected to R1.2?”" :
+             "Try U2, “What powers U2?”, “What drives U2.3?” or “Is U2.3 connected to R1.2?”" :
             @"No matches. Try a shorter name or a component reference." attributes:detail]];
     [self.sheetText.textStorage setAttributedString:result];
     [self.sheetText scrollRangeToVisible:NSMakeRange(0,0)];
@@ -546,6 +546,8 @@ static BOOL IsRegularDesignFile(NSURL *url)
         BOOL lookup = detail[@"lookup"] != nil;
         map.informativeText = [detail[@"order_review"] isEqual:@YES] ?
             @"Repeated LCSC or manufacturer and part codes on saved sheets. Verify the BOM and datasheets before ordering. No online lookup." :
+            [detail[@"supply_review"] isEqual:@YES] ?
+            @"Saved pin declarations only. A symbol or power flag cannot prove a supply is present. Check the source, return and operating limits. ERC and PCB wiring unchecked." :
             lookup ? [NSString stringWithFormat:
             @"Results for “%@”\nSaved KiCad netlist only. Assembly, PCB wiring, electrical behavior and unsaved changes are unchecked.",
             detail[@"question"]] :
@@ -570,7 +572,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
             review[@"ports"],review[@"sheets"]];
         NSView *body = [[NSView alloc] initWithFrame:NSMakeRect(0,0,480,320)];
         NSSearchField *search = [[NSSearchField alloc] initWithFrame:NSMakeRect(0,292,480,26)];
-        search.placeholderString = flat ? @"Find a part, pin, signal or note" : @"Find a wire, U2, or ask “Where does U2 pin 3 go?”";
+        search.placeholderString = flat ? @"Find a part, pin, signal or note" : @"Find a wire, U2.3, or ask “What powers U2?”";
         search.sendsSearchStringImmediately = YES;
         search.target = self;
         search.action = @selector(filterSheetMap:);

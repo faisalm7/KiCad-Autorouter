@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+## Check declared supplies · compiled launcher
+
+In **Map sheet signals** on a closed hierarchy, enter “What powers U31?” then “What drives U31 pin 2?” with **Look up again**. See the exported nets, sheet locations and output declarations. [BenchPod U2.4](../evidence/native-supply-pages-001.json) shows why to verify a suspicious declaration against the part and circuit. A saved input with no known driver needs investigation. The tool cannot infer a supply through passive parts, validate return current or verify actual voltage. It does not run ERC or change a symbol.
+
 ## Check repeated order codes · compiled launcher
 
 In a closed hierarchy choose **Map sheet signals → Check parts**. Follow a flagged component with “Where does C106 pin 1 go?” and **Look up again**. The [BenchPod example](../evidence/native-parts-consistency-001.json) flags two MFR annotations for review alongside an MPN. MFR may instead name a manufacturer. See the [independent catalog check](../SOURCE_LEDGER.md#benchpod-order-review).

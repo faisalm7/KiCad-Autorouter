@@ -15,7 +15,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 5. Check [BenchPod digital](evidence/native-benchpod-001.json) in the installed chooser. Keep the confirmed 36 pad assignments separate from full board eligibility. Verify [the address view](evidence/native-sense-bus-001.json) before entering a test current. Verify [direct pin search](evidence/native-hierarchy-part-001.json) and both follow-ups. Verify [selected pad sheets](evidence/native-pad-pages-001.json) and the CM5 ownership holds in the installed PCB snapshot.
 6. Verify [the two-hole bridge](evidence/native-stack-bridge-001.json) in the installed four-layer editor. Check hidden layers, approval, cancellation, rollback and Undo/Redo.
 7. Verify [Check parts](evidence/native-parts-consistency-001.json) in the installed chooser. Follow C106.1 to GND and return to the search without changing the project.
-8. Advance supply diagnosis across interfaces. Require actual driver and return evidence and unresolved cases. Avoid inferring power from labels or treating ERC markers as sources.
+8. Check [saved supply declarations](evidence/native-supply-pages-001.json) in the installed chooser with U31 and U31 pin 2. Preserve all unknowns and hold changed sheets.
+9. Make actual saved hierarchy ERC available alongside the trace. Show inherited errors, warnings, disabled checks and affected sheets. Check one unchanged multi-sheet design, an existing failure, and stale input. No changes to the design.
 
 ### Retained editor acceptance checks
 

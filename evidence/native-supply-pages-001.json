@@ -1,0 +1,87 @@
+{
+  "checks": [
+    "Independent 10.0.8 PCB readback matched all 18 pad assignments and three component paths and footprints. U2.4 and U31.2 share GND. U2.8 and U31.1 share +3V3.",
+    "U31.5 output on 1V2. No confirmed power inputs for U52 despite its value. Held a changed-sheet digest and a mixed request.",
+    "Replayed the earlier shared regulator project. Confirmed U2 input and return by project instance."
+  ],
+  "diagnostic": {
+    "description": "Isolated copies. Only the memory sheet embedded symbol U2 GND pin 4 power_out changed to power_in. No automatic correction. KiCad 10.0.8 ERC, all severities.",
+    "identical_warnings": 539,
+    "ignored": [
+      {
+        "description": "Global label only appears once in the schematic",
+        "key": "single_global_label"
+      },
+      {
+        "description": "Four connection points are joined together",
+        "key": "four_way_junction"
+      },
+      {
+        "description": "SPICE model issue",
+        "key": "simulation_model_issue"
+      },
+      {
+        "description": "Assigned footprint doesn't match footprint filters",
+        "key": "footprint_filter"
+      }
+    ],
+    "interpretation": "The original role masks an undriven GND finding on #PWR0003. Review the actual supply path and library before changing anything. No conclusion about physical drive or fitted flash.",
+    "remaining": "Same A6_TVS and A6 naming warning on LogicAnalyzer with a different A6_TVS label UUID and location. Cause not established.",
+    "reports": {
+      "role-control": "037620dc0c3ee5bd56545bd8d74e8a263dad70b3f2238756c7d34f10fb0ce8b6",
+      "unchanged": "d268ed60eb143622bb098bd6e4b9ab2b6cd24870b0b26129f8c1bf6e32a5c126"
+    },
+    "role_control_errors": 1,
+    "unchanged_errors": 0,
+    "warnings_each": 540
+  },
+  "limits": "Actual bundled Python and signed CLI with controlled launcher signature and process inputs. Closed saved hierarchy only. Compiled Cocoa controls exercised offscreen. No current installed desktop or human timing. No PCB connectivity or ERC run from this lookup.",
+  "plan": "3f31ff8213726d4589c5a60ee87292bee6d95a0fce5b1fee57985b5f7f719a18",
+  "request": "What powers U31?",
+  "results": [
+    {
+      "checks": [
+        "U2.4 is named GND but declared a power output. Check its datasheet and symbol.",
+        "7 contacts unconfirmed or marked open \u00b7 H10.1, H11.1, H12.1, H14.1, J10.1 \u2026"
+      ],
+      "joined": false,
+      "note": "U31.2\nU2.4 is named GND but declared a power output. Check its datasheet and symbol.\n7 contacts unconfirmed or marked open \u00b7 H10.1, H11.1, H12.1, H14.1, J10.1 \u2026\nDeclared outputs \u00b7 U2.4 (power out)\nSome pins lack a definite electrical role.",
+      "rows": [
+        "U2 \u00b7 value W25Q128JVSIQ \u00b7 symbol edward_lib:W25Q64JVSSIQ",
+        "U2.4 \u00b7 GND \u00b7 power out \u00b7 /QSPI flash and PSRAM/",
+        "U31.2 \u00b7 GND \u00b7 power in \u00b7 /Power/Regulators/"
+      ],
+      "title": "GND"
+    },
+    {
+      "checks": [
+        "4 contacts unconfirmed or marked open \u00b7 R193.1, R194.1, U1.1, U1.22"
+      ],
+      "joined": false,
+      "note": "U31.1\n4 contacts unconfirmed or marked open \u00b7 R193.1, R194.1, U1.1, U1.22\nNo explicit output among the pins traced here. Follow series parts, other labels and external connections in KiCad.\nSome pins lack a definite electrical role.",
+      "rows": [
+        "U31.1 \u00b7 VIN \u00b7 power in \u00b7 /Power/Regulators/"
+      ],
+      "title": "+3V3"
+    }
+  ],
+  "samples": [
+    [
+      "What powers U31?",
+      1.8371212919955724
+    ],
+    [
+      "What drives U31 pin 2?",
+      1.4079133749983157
+    ],
+    [
+      "What drives U31.5?",
+      1.3732590419967892
+    ],
+    [
+      "What powers U52?",
+      1.372566749996622
+    ]
+  ],
+  "source": "BenchPod digital, previously studied 14-sheet development case. No model, upload or source changes."
+}

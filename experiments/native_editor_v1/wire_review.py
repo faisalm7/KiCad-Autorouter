@@ -1358,6 +1358,10 @@ def _saved_question(text):
             return 'orders'
         ref = r'([A-Z]{1,6}[0-9]{1,6})'
         terminal = ref + r'(?:[.:]| PIN #?)([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
+        if found := re.fullmatch(rf'(?:WHAT POWERS|SHOW POWER INPUTS ON) {ref}',query):
+            return ('supply',found[1],None)
+        if found := re.fullmatch(rf'WHAT DRIVES {terminal}',query):
+            return ('supply',*found.groups())
         pair = re.fullmatch(rf'(?:IS {terminal} (?:DIRECTLY )?CONNECTED TO {terminal}|'
                             rf'ARE {terminal} AND {terminal} (?:ON THE SAME NET|CONNECTED))', query)
         if pair:
@@ -1371,6 +1375,107 @@ def _saved_question(text):
         if found := re.fullmatch(rf'(?:(?:SHOW|PINOUT OF|SHOW PINS ON|WHAT CONNECTS TO) )?{ref}',query):
             return ((found[1],None),)
     raise ValueError('Enter a reference like U2, a pin like U2.3, or ask “Is U2.3 connected to R1.2?”')
+
+
+def _saved_power(index, parts, pins, trees, ref, focus=None):
+    """Cross-sheet observations of declared pin roles, without inferring actual drive."""
+    from autorouter import schematic_hierarchy as hierarchy
+    instances, libraries = defaultdict(list), defaultdict(list)
+    for filename, sheet in trees.items():
+        for symbol in sx.children(sheet,'symbol'):
+            instances[filename,fields._single(symbol,'uuid')].append(symbol)
+        for lib in sx.children(sx.one(sheet,'lib_symbols',[]),'symbol'):
+            libraries[filename,sx.unquote(lib[1])].append(lib)
+
+    verified = {}
+    def roles(key):
+        if key in verified:
+            return verified[key]
+        try:
+            part = index['components'][key]
+            library, value, uid = parts[key]
+            symbol, = instances[part['file'],uid]
+            lib, = libraries[part['file'],library]
+            declared = index['assembly'][key]
+            contact = pins[key]
+            if (not declared or {'dnp','exclude_from_bom'}.intersection(declared['flags'])
+                    or part['path'] != declared['path'] or part['path'].split('/')[-1] != uid
+                    or sx.one(symbol,'lib_name') or sx.one(symbol,'variant')
+                    or fields._single(symbol,'lib_id') != library
+                    or sx.one(symbol,'body_style') not in (None,['body_style','1'])
+                    or any(sx.one(pin,'alternate') for pin in sx.children(symbol,'pin'))
+                    or sorted(part['pins']) != sorted(contact)
+                    or hierarchy._definition(lib,drawing_only=True)['units'] != {1:set(contact)}):
+                raise ValueError
+            checked = {}
+            for unit in sx.children(lib,'symbol'):
+                for pin in sx.children(unit,'pin'):
+                    number = fields._atom(sx.one(pin,'number')[1],'number')
+                    name = fields._atom(sx.one(pin,'name')[1],'function')
+                    net, label, kind = contact[number]
+                    if (number in checked or kind not in (pin[1],pin[1]+'+no_connect')
+                            or label not in (name,name+'_'+number) and not (name=='~' and not label)
+                            or not name.isprintable() or len(name)>64):
+                        raise ValueError
+                    checked[number] = name,kind
+            if set(checked)!=set(contact):
+                raise ValueError
+            verified[key] = checked
+        except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+            verified[key] = {}
+        return verified[key]
+
+    selected = roles(ref)
+    if not selected:
+        raise ValueError(f'Check {ref} in KiCad. Need one populated unit with matching saved and exported pins.')
+    rails = defaultdict(list)
+    if focus and (not check._literal_pin(index['components'][ref]['pins'],focus) or focus not in selected):
+        raise ValueError(f'No unique exported pin {ref}.{focus}. Check the number in KiCad.')
+    for number, (name, kind) in selected.items():
+        if focus == number or not focus and kind in ('power_in','power_in+no_connect'):
+            rails[pins[ref][number][0]].append(number)
+    if not rails:
+        return [dict(title=f'{ref} · no declared power inputs', note='Check the symbol pin types and datasheet.',
+                     rows=[f'Try “What drives {ref}.{next(iter(selected))}?” for a specific connection.'], joined=False)]
+    if len(rails)>12:
+        raise ValueError(f'Ask about one pin at a time, for example “What drives {ref}.{next(iter(selected))}?”')
+    reports = []
+    for net, targets in rails.items():
+        if len(targets)>24:
+            raise ValueError(f'Ask “What drives {ref}.{targets[0]}?” to focus on one terminal.')
+        summary = {k:[] for k in check.DRIVER_TYPES}
+        warnings, details, unknown = [], [], []
+        review_role = False
+        for key, number in sorted(index['nets'][net]):
+            label = f'{key}.{number}'
+            contact = roles(key).get(number)
+            if not contact or contact[1] not in summary:
+                unknown.append(label)
+                continue
+            name, role = contact
+            summary[role].append(label)
+            if role == 'power_out' and name.upper() in ('GND','VSS','AGND','DGND','PGND'):
+                review_role = True
+                warnings.append(f'{label} is named {name} but declared a power output. Check its datasheet and symbol.')
+                lib, value, _ = parts[key]
+                if all(v.isprintable() and len(v)<=80 for v in (lib,value)):
+                    details.append(f'{key} · value {value} · symbol {lib}')
+            if role in check.DECLARED_OUTPUTS or key == ref and number in targets:
+                location = index['components'][key]['sheet']
+                details.append(f'{label} · {name} · {role.replace("_"," ")} · {location}')
+        if unknown:
+            warnings.append(f'{len(unknown)} contacts unconfirmed or marked open · '+', '.join(unknown[:5])
+                            + (' …' if len(unknown)>5 else ''))
+        if any(selected[n][1] not in summary for n in targets):
+            warnings.append('Selected contact marked open or role unavailable. Check its no-connect marker.')
+        if not details:
+            details.append('No verified input or output contact to display.')
+        if len(details)>24 or len(warnings)>12:
+            raise ValueError('Too many output pins or warnings. Review the full pin list in KiCad.')
+        note = [', '.join(ref+'.'+n for n in targets), *warnings, check._driver_summary(summary,partial=True)]
+        group = dict(title=net, note='\n'.join(note), checks=warnings, rows=details, joined=False)
+        reports.append((not review_role, group))
+    return [group for _,group in sorted(reports,key=lambda row:row[0])]
 
 
 def _saved_component(index, pins, question):
@@ -1471,12 +1576,16 @@ def check_hierarchy(project, result, request, job, cli, *, part=False):
             records = {}
             index = sl._index(staged, report, closure, order_records=records)
             return sl.parts_review(index,records)
-        index = sl._index(staged, report, closure, export_parts=parts, export_pins=functions)
+        power = part and question[0] == 'supply'
+        index = sl._index(staged, report, closure, export_pins=functions,
+                          role_sources=parts if power else None, export_parts=None if power else parts)
         pins = defaultdict(dict)
         for net,ends in index['nets'].items():
             for ref,pin in ends:
                 pins[ref][pin] = (net,*functions[ref,pin])
         if part:
+            if power:
+                return _saved_power(index,parts,pins,closure[0],*question[1:])
             return _saved_component(index,pins,question)
         symbols = {(file,sl.single(s,'uuid')):s for file,t in closure[0].items()
                    for s in sx.children(t,'symbol')}
@@ -1496,6 +1605,8 @@ def check_hierarchy(project, result, request, job, cli, *, part=False):
         result.update(groups=groups, lookup=fingerprint, question=request['question'])
         if question == 'orders':
             result['order_review'] = True
+        elif question[0] == 'supply':
+            result['supply_review'] = True
         return
     count = sum(g['estimated'] for g in groups)
     result.update(groups=groups, sensing=fingerprint, estimated=count, calculated=count > 0)
