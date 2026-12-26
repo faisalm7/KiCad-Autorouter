@@ -565,6 +565,11 @@ def check_project_symbol_findings(erc):
                                  'Review this finding in the schematic before exporting.')
 
 
+def _position_args(board, positions):
+    return ['pcb', 'export', 'pos', '--format', 'csv', '--units', 'mm', '--side', 'both',
+            '--smd-only', '--exclude-fp-th', '--exclude-dnp', '-o', str(positions), str(board)]
+
+
 def _export(job, cli, board_name, support, captured, check, footprint_files, original_project):
     stage = job / 'fabrication'
     stage.mkdir(mode=0o700)
@@ -576,7 +581,7 @@ def _export(job, cli, board_name, support, captured, check, footprint_files, ori
     board = inputs / board_name
     sheet = board.with_suffix('.kicad_sch')
     gerbers, drill, bom = stage / 'gerbers', stage / 'drill', stage / 'BOM.csv'
-    layers = fabrication_readback.plot_layers(board)
+    layers, place_smd = fabrication_readback.export_plan(board)
     operations = [
         ('gerbers', ['pcb', 'export', 'gerbers', '--layers', ','.join(layers), '--no-protel-ext',
                      '--precision', '6', '--check-zones', '-o', str(gerbers), str(board)]),
@@ -586,6 +591,10 @@ def _export(job, cli, board_name, support, captured, check, footprint_files, ori
         ('bom', ['sch', 'export', 'bom', '--fields', 'Reference,Value,Footprint,QUANTITY',
                  '--labels', 'Reference,Value,Footprint,Quantity', '--exclude-dnp', '-o', str(bom), str(sheet)]),
     ]
+    positions = None
+    if place_smd:
+        positions = stage / 'SMD-positions.csv'
+        operations.append(('positions', _position_args(board, positions)))
     options, profile = with_read_denials(pcb.SANDBOX, original_project=original_project)
     command = ['/usr/bin/sandbox-exec', '-D', 'PHASE=' + str(stage), '-D', 'INPUT=' + str(inputs),
                '-D', 'CONFIG=' + str(config), *options, '-p', profile, str(cli)]
@@ -625,6 +634,8 @@ def _export(job, cli, board_name, support, captured, check, footprint_files, ori
 
     def members():
         paths = [*gerbers.iterdir(), *drill.iterdir(), bom]
+        if positions is not None:
+            paths.append(positions)
         if len(paths) > 60 or len({p.name for p in paths}) != len(paths):
             raise ValueError('KiCad produced too many files or two files with the same name.')
         data = {}
@@ -638,11 +649,27 @@ def _export(job, cli, board_name, support, captured, check, footprint_files, ori
         return data
 
     before = members()
-    inventory = fabrication_readback.verify_outputs(board, sheet, gerbers, drill, bom)
+    inventory = fabrication_readback.verify_outputs(board, sheet, gerbers, drill, bom,
+                                                     position_path=positions)
     if members() != before:
         raise ValueError('The output files changed during independent readback. Generate a fresh review.')
     fresh_inputs()
     return before, inventory
+
+
+def _placement_note(positions):
+    if positions['file']:
+        summary = f"SMD positions · {positions['top']} top, {positions['bottom']} bottom. Check rotation before assembly."
+        rows = ['SMD-positions.csv · KiCad footprint origins, absolute mm, Y up. Bottom X is not mirrored.',
+                'Match pin 1 and the assembly service’s rotation and pickup conventions. These are not verified pickup centres.']
+    else:
+        summary = 'No eligible SMD parts. No position file included.'
+        rows = ['Only SMD footprints with exclusively surface-mount pads are included.']
+    if positions['omitted']:
+        count = sum(map(len, positions['omitted'].values()))
+        summary += f' {count} footprint{"s" if count != 1 else ""} omitted. See Details.'
+        rows.extend(f"{reason[0].upper()+reason[1:]} · {', '.join(names)}" for reason, names in positions['omitted'].items())
+    return summary, '\n'.join(rows)
 
 
 def _handoff_questions(bom, board, erc):
@@ -862,6 +889,9 @@ def review(job, support, board_name, captured, raw, request, cli, current):
                    'Review mask, paste, filled areas and pad outlines in a CAM viewer before manufacture.',
                    'Electrical performance, assembly sourcing and manufacturer-specific tolerances need engineering review.',
                    *observations]
+        position_summary, position_detail = _placement_note(inventory['positions'])
+        summary += '\n' + position_summary
+        details.insert(1, position_detail)
         assembly_summary, assembly_detail = _assembly_review(inventory['bom'])
         if assembly_detail:
             summary += assembly_summary

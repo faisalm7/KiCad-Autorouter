@@ -1109,6 +1109,86 @@ class ManufacturingReadback(unittest.TestCase):
         self.corrupt(self.plot("Edge.Cuts"), "G02*", "G03*", "differs from the captured")
         self.corrupt(self.plot("Edge.Cuts"), "I5000000J0", "I5000000J1000000", "arc center")
 
+    def test_smd_positions_check_every_cell_and_footprint_membership(self):
+        def component(ref, side, pose, value, flags='smd', pad='smd'):
+            return f'''(footprint "Local:R_0603" (layer "{side}.Cu") (at {pose}) (attr {flags})
+                (property "Reference" "{ref}") (property "Value" "{value}")
+                (pad "1" {pad} rect (at 0 0) (size 1 2) (layers "{side}.Cu")))'''
+        first = component("R7", "F", "23.001 19.000001 90", "1k, 1%")
+        back = component("R9", "B", "-3 2 -45.5", "47k")
+        ignored = [component("R2", "B", "0 0", "10k", "smd exclude_from_pos_files"),
+                   component("Z1", "F", "0 0", "Z", "smd", "np_thru_hole")]
+        pins = readback.sx.parse(BOARD) + [readback.sx.parse(s) for s in (first,back,*ignored)]
+        bom = dict(references=['R7','R9','Z1','R2','J1'])
+        target = self.root / 'SMD-positions.csv'
+        header = 'Ref,Val,Package,PosX,PosY,Rot,Side\n'
+        top = '"R7","1k, 1%","R_0603",23.001000,-19.000001,90.000000,top\n'
+        bottom = '"R9","47k","R_0603",-3.000000,-2.000000,-45.500000,bottom\n'
+        raw = header + bottom + top
+        target.write_text(raw)
+        info = readback._positions(pins, target, bom)
+        self.assertEqual((info['top'],info['bottom'],info['file']), (1,1,target.name))
+        self.assertEqual(info['omitted']['includes non-SMD pads'],['Z1'])
+        self.assertEqual(info['omitted']['excluded from position files'],['R2'])
+        self.assertEqual(info['omitted']['do not populate'],['R1'])
+        summary, details = fabrication._placement_note(info)
+        self.assertIn("1 top, 1 bottom", summary)
+        self.assertIn("not mirrored", details)
+        self.assertIn("Z1", details)
+        with self.assertRaisesRegex(ValueError,'missing'):
+            readback._positions(pins, None, bom)
+        with self.assertRaisesRegex(ValueError,'BOM'):
+            readback._positions(pins, target, dict(references=['R7']))
+        with self.assertRaisesRegex(ValueError,'Unexpected position'):
+            readback._positions(readback.sx.parse(BOARD), target, bom)
+        for wrong in [raw+top,header+bottom,raw.replace('Val','Part'),raw.replace('R7','R1'),
+                      raw.replace('1k, 1%','2k'), raw.replace('0603','0805'),raw.replace('-3.000000','3.000000'),
+                      raw.replace('-19.000001','-19.000002'),raw.replace('90.000000','90.000001'),
+                      raw.replace('bottom','top'),raw.replace('-45.500000','314.500000'),
+                      raw.replace('23.001000','=23.001000')]:
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                target.write_text(wrong)
+                readback._positions(pins, target, bom)
+        variant = readback.sx.parse('(variants (variant (name "Production")))')
+        with self.assertRaisesRegex(ValueError, "assembly variants"):
+            readback._position_targets(pins + [variant])
+        with self.assertRaisesRegex(ValueError, "assembly variants"):
+            readback._part_data(pins, readback.sx.parse(self.schematic.read_text())+[variant])
+        def offset_data(data):
+            return readback._position_targets(readback.sx.parse(BOARD)+[readback.sx.parse(data)])
+        offset = first.replace('(size 1 2)', '(size 1 2) (drill (offset 0.1 -0.2))')
+        self.assertEqual(offset_data(first), offset_data(offset))
+        for wrong in (offset.replace('(offset 0.1 -0.2)', '0.1'),
+                      first.replace('(layers "F.Cu")','(layers "B.Cu")'),
+                      first.replace('(layers "F.Cu")','(layers "F.Paste")')):
+            with self.assertRaises(ValueError):
+                offset_data(wrong)
+        for attr in ('smd board_only','smd exclude_from_bom','smd through_hole'):
+            with self.assertRaises(ValueError):
+                readback._position_targets(readback.sx.parse(BOARD)+[readback.sx.parse(first.replace('attr smd','attr '+attr))])
+        for problem in ('=1+1',' +2','@sum','${VALUE}'):
+            with self.assertRaises(ValueError):
+                readback._position_targets(readback.sx.parse(BOARD)+[readback.sx.parse(first.replace('1k, 1%',problem))])
+
+    def test_schematic_and_board_position_exclusions(self):
+        board = readback.sx.parse(BOARD)
+        project = self.schematic.read_text()
+        suppressed = '(in_pos_files no) (in_bom yes)'
+        with self.assertRaisesRegex(ValueError,'Conflicting units'):
+            readback._part_data(board, readback.sx.parse(project.replace('(in_bom yes)',suppressed,1)))
+        sheet = readback.sx.parse(project.replace('(in_bom yes)',suppressed,2))
+        with self.assertRaisesRegex(ValueError, 'J1 is excluded from positions'):
+            readback._part_data(board,sheet)
+        board = readback.sx.parse(BOARD.replace('(at 10 20 90)','(at 10 20 90) (attr exclude_from_pos_files)'))
+        for drawing in (sheet, readback.sx.parse(project)):
+            self.assertIn('J1',readback._part_data(board,drawing)[0])
+        self.assertIn('J1',readback._position_targets(board)[1]['excluded from position files'])
+
+    def test_no_smd_positions_does_not_invent_a_placement_file(self):
+        positions = self.verify()['positions']
+        self.assertIsNone(positions['file'])
+        self.assertIn('No eligible', fabrication._placement_note(positions)[0])
+
     def test_assembly_fields_are_attributed_without_changing_stock_csv(self):
         csv = self.bom.read_bytes()
         self.assertEqual(fabrication._assembly_review(self.verify()['bom']), ('', ''))

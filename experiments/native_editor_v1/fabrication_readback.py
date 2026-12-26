@@ -7,6 +7,8 @@ Expected kicad-cli arguments, without board plot presets, BOM presets or variant
 * pcb export drill --format excellon --drill-origin absolute --excellon-units mm
   --excellon-zeros-format decimal --excellon-separate-th --excellon-oval-format route
   -o <drill_dir> <board>
+* pcb export pos --format csv --units mm --side both --smd-only --exclude-fp-th
+  --exclude-dnp -o <positions.csv> <board>
 * sch export bom --fields Reference,Value,Footprint,QUANTITY
   --labels Reference,Value,Footprint,Quantity --exclude-dnp -o <bom.csv> <schematic>
 
@@ -961,9 +963,12 @@ def _assembly_fields(item, ref):
 def _part_data(board, schematic):
     _require(not sx.children(schematic, "sheet"), "BOM verification currently requires a single root schematic sheet.")
     _require(not sx.children(schematic, "rule_area"), "Schematic rule-area assembly overrides require separate BOM verification.")
+    _require(not sx.children(schematic, "variant") and not sx.children(schematic, "variants"),
+             "Review schematic assembly variants before saving manufacturing files.")
     root_path = "/" + _field(schematic, "uuid")
     parts, units, declarations = {}, {}, {}
     for symbol in sx.children(schematic, "symbol"):
+        _require(not sx.children(symbol, "variant"), "Check component assembly variants before saving outputs.")
         props = _properties(symbol)
         project = sx.one(sx.one(symbol, "instances", []), "project")
         path = sx.one(project or [], "path")
@@ -978,7 +983,8 @@ def _part_data(board, schematic):
         _require(ref and ref[-1] in "0123456789" and len(ref) <= 128 and {"Value", "Footprint"} <= props.keys(),
                  "Unannotated or incomplete schematic BOM fields.")
         part = (props["Value"], props["Footprint"], _flag(symbol, "in_bom"), _flag(symbol, "on_board"),
-                _flag(symbol, "dnp"), _field(symbol, "lib_id"))
+                _flag(symbol, "dnp"), _field(symbol, "lib_id"),
+                sx.one(symbol, "in_pos_files") is None or _flag(symbol, "in_pos_files"))
         _require(ref not in parts or (parts[ref] == part and unit not in units[ref]),
                  f"Conflicting units, BOM fields or assembly flags for {ref}.")
         if part[2] and not part[4]:
@@ -1002,11 +1008,13 @@ def _part_data(board, schematic):
             board_only.append(ref)
             continue
         _require(ref in parts, f"PCB footprint {ref} has no matching schematic component.")
-        value, library, in_bom, on_board, dnp, _ = parts[ref]
+        value, library, in_bom, on_board, dnp, _, in_positions = parts[ref]
         _require(on_board and value == props.get("Value") and library == _atom(fp, 1),
                  f"PCB footprint, value or on-board status differs for {ref}.")
         _require(in_bom == ("exclude_from_bom" not in flags) and dnp == ("dnp" in flags),
                  f"PCB and schematic assembly flags differ for {ref}.")
+        _require(in_positions or "exclude_from_pos_files" in flags,
+                 f"{ref} is excluded from positions in the schematic only. Review its PCB position flag.")
         if ref in declarations:
             footprint_fields[ref] = _assembly_fields(fp, ref)
         linked.add(ref)
@@ -1044,7 +1052,95 @@ def _bom(board, schematic, path):
     return {"file": Path(path).name, "references": sorted(rows), "quantity": len(rows), **notes}
 
 
-def verify_outputs(board_path, schematic_path, gerber_dir, drill_dir, bom_path):
+def _position_targets(board):
+    """Independent inventory for KiCad's default, SMD-only, no-TH, no-DNP export."""
+    expected, omitted, seen = {}, {}, set()
+    _require(not sx.children(board, "variant") and not sx.children(board, "variants"),
+             "Review assembly variants before exporting positions.")
+    for fp in sx.children(board, "footprint"):
+        props = _properties(fp)
+        ref = props.get("Reference")
+        _require(ref and ref.casefold() not in seen and len(seen) < MAX_PARTS,
+                 "Check for missing or duplicate placement references.")
+        seen.add(ref.casefold())
+        _require(not sx.children(fp, "variant"), f"Review assembly variants on {ref}.")
+        flags = sx.one(fp, "attr", [])[1:]
+        pads = sx.children(fp, "pad")
+        # 10.0.8 FOOTPRINT::HasThroughHolePads tests *every* non-SMD pad.
+        reason = ("do not populate" if "dnp" in flags else
+                  "excluded from position files" if "exclude_from_pos_files" in flags else
+                  "through-hole footprint" if "through_hole" in flags and "smd" not in flags else
+                  "no SMD footprint flag" if "smd" not in flags else
+                  "includes non-SMD pads" if any(_atom(p, 2) != "smd" for p in pads) else None)
+        if reason:
+            omitted.setdefault(reason, []).append(ref)
+            continue
+        _require(pads and "through_hole" not in flags,
+                 f"Check the SMD pads and drills on {ref} before exporting positions.")
+        _require("exclude_from_bom" not in flags and "board_only" not in flags,
+                 f"{ref} would appear in SMD positions without a schematic BOM entry. Review its assembly flags.")
+        layer = _field(fp, "layer")
+        _require(layer in ("F.Cu", "B.Cu"), f"Check the assembly side for {ref}.")
+        sides = set()
+        for pad in pads:
+            drill = sx.one(pad, "drill")
+            if drill:
+                # KiCad stores a copper-shape offset here even on an undrilled land.
+                _require(len(drill) == 2 and sx.one(drill, "offset"), f"Unexpected SMD drill on {ref}.")
+                _position(drill, "offset")
+            sides.update(_pad_copper_layers(pad, ("F.Cu", "B.Cu")))
+        _require(sides == {layer}, f"Check the copper pad sides against the placement side on {ref}.")
+        item = _atom(fp, 1).split(":")
+        value = props.get("Value")
+        _require(len(item) == 2 and item[0] and all(v and v.isprintable() and v.strip() == v
+                 and v[0] not in "=+-@＝＋－＠" and '"' not in v and "${" not in v for v in (ref, value, item[1])),
+                 f"Use literal, unambiguous text fields on {ref} before saving the position CSV.")
+        at = sx.one(fp, "at")
+        _require(at and len(at) in (3, 4), f"Check the origin and orientation for {ref}.")
+        x, y = (sx.coordinate_units(_atom(at, n), NM) for n in (1, 2))
+        angle = sx.coordinate_units(_atom(at, 3), NM) if len(at) == 4 else 0
+        expected[ref] = (value, item[1], x, -y, angle, "top" if layer == "F.Cu" else "bottom")
+    return expected, {reason: sorted(refs) for reason, refs in omitted.items()}
+
+
+def export_plan(board_path):
+    board = _tree(board_path, "kicad_pcb")
+    return list(_layers(board)[1]), bool(_position_targets(board)[0])
+
+
+def _positions(board, path, bom):
+    expected, omitted = _position_targets(board)
+    _require(expected.keys() <= set(bom["references"]), "An SMD position has no verified BOM entry.")
+    info = {"file": None, "omitted": omitted, "top": 0, "bottom": 0}
+    if not expected:
+        _require(path is None, "Unexpected position file for a board without eligible SMD parts.")
+        return info
+    _require(path is not None, "The SMD position file is missing.")
+    reader = csv.reader(io.StringIO(_text(path, 512 * 1024), newline=""), strict=True)
+    try:
+        _require(next(reader, None) == ["Ref", "Val", "Package", "PosX", "PosY", "Rot", "Side"],
+                 "Unexpected KiCad position columns.")
+        seen = set()
+        for row in reader:
+            _require(len(row) == 7 and row[0] in expected and row[0] not in seen,
+                     "Unexpected, duplicate or malformed SMD position row.")
+            ref, value, package, x, y, rotation, side = row
+            _require(all(re.fullmatch(r"-?[0-9]{1,4}\.[0-9]{6}", v) for v in (x, y, rotation)),
+                     f"Unexpected KiCad position precision for {ref}.")
+            observed = (value, package, *(sx.coordinate_units(v, NM) for v in (x, y, rotation)), side)
+            _require(observed == expected[ref],
+                     f"Position file differs for {ref}. Check its value, package, origin, rotation and side.")
+            seen.add(ref)
+            info[side] += 1
+    except csv.Error as exc:
+        raise ValueError("Malformed KiCad position CSV.") from exc
+    if missing := expected.keys() - seen:
+        raise ValueError(f"{min(missing)} is missing from the SMD positions. Check its assembly settings.")
+    info["file"] = Path(path).name
+    return info
+
+
+def verify_outputs(board_path, schematic_path, gerber_dir, drill_dir, bom_path, *, position_path=None):
     """Return a JSON-ready inventory verified against the captured design, or refuse."""
     source = Path(board_path)
     board, schematic = _tree(source, "kicad_pcb"), _tree(schematic_path, "kicad_sch")
@@ -1055,4 +1151,6 @@ def verify_outputs(board_path, schematic_path, gerber_dir, drill_dir, bom_path):
     names = {kind: f"{source.stem}-{kind}.drl" for kind in holes}
     _require(set(files) == set(names.values()), "Expected separate through PTH and NPTH drill files only.")
     drills = {kind: _drill_file(files[name], kind, len(copper), holes[kind]) for kind, name in names.items()}
-    return {"copper_layers": copper, "gerbers": gerbers, "drills": drills, "bom": _bom(board, schematic, bom_path)}
+    inventory = {"copper_layers": copper, "gerbers": gerbers, "drills": drills, "bom": _bom(board, schematic, bom_path)}
+    inventory["positions"] = _positions(board, position_path, inventory["bom"])
+    return inventory
