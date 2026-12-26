@@ -681,13 +681,13 @@ static void CheckNominalRevision()
         assert( BindResistorDraft( request, "R28", "4K7" ).empty() );
     const std::string uuid = "9d76d7a3-fe46-46f6-9034-92db49de310a";
     REVISION state{ "sheet", "id@pin", "original", "saved project", "Change R28 from 4.7k to 2k2" };
-    RESISTOR_CHANGE change{ state.selection, "R28", uuid, "4.7k", "2k2", Sha256Hex( state.live ),
+    PASSIVE_CHANGE change{ state.selection, "R28", uuid, "4.7k", "2k2", Sha256Hex( state.live ),
                             Sha256Hex( "candidate" ), Sha256Hex( "report" ) };
     REVIEW_GATE gate;
     auto begin = [&] { const auto ticket = gate.Begin( state ); assert( gate.Receive( ticket, state, change ) ); };
     begin();
     const auto approved = gate.ApproveEdit( state );
-    assert( approved && std::holds_alternative<RESISTOR_CHANGE>( *approved ) );
+    assert( approved && std::holds_alternative<PASSIVE_CHANGE>( *approved ) );
     assert( !gate.ApproveEdit( state ) );
     for( auto field : { &REVISION::live, &REVISION::saved, &REVISION::selection,
                         &REVISION::request, &REVISION::document } )
@@ -707,6 +707,29 @@ static void CheckNominalRevision()
         wrong.request = text;
         const auto ticket = gate.Begin( wrong );
         assert( !gate.Receive( ticket, wrong, change ) && !gate.ApproveEdit( wrong ) );
+    }
+    assert( CapacitorUnits( "0.1uF" ) == CapacitorUnits( "100nF" ) );
+    assert( CapacitorUnits( "0.00001p" ) == 1 );
+    assert( CapacitorUnits( "99999999.99999uF" ) == 9999999999999000000ULL );
+    for( auto mark : { "33", "33N", ".1uF", "1.n", "1.2.3n", "u", "0n", "100000000p", "1.000000p" } )
+        assert( !CapacitorUnits( mark ) );
+    state.request = "Change C1 from 100nF to 33n";
+    assert( IsResistorChange( state.request ) && IsCapacitorChange( state.request ) );
+    assert( !change.Matches( state ) );
+    change.reference = "C1";
+    change.previous = "100nF";
+    change.proposed = "33n";
+    begin();
+    auto intervening = state;
+    intervening.live += "edit";
+    assert( !gate.ApproveEdit( intervening ) && !gate.ApproveEdit( state ) );
+    begin();
+    assert( gate.ApproveEdit( state ) && !gate.ApproveEdit( state ) );
+    for( auto mark : { "0.1uF", "33k", "22", "33nF!", "0p", "33n and apply" } )
+    {
+        change.proposed = mark;
+        state.request = "Change C1 from 100nF to " + change.proposed;
+        assert( !change.Matches( state ) );
     }
 }
 

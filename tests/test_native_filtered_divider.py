@@ -165,11 +165,10 @@ class FilterSheet(unittest.TestCase):
         note[1] = note[1].replace('Hz', 'kHz')
         self.assertIn('unchecked', inspect()[0])
 
-    def test_capacitor_sync_rechecks_both_pads_limits_and_part_fields(self):
+    def capacitor_board(self):
         from autorouter import sexpr as sx
-        from experiments.native_editor_v1 import footprint_transfer as tr, pcb_label_action
+        from experiments.native_editor_v1 import footprint_transfer as tr
         from tests.test_native_pcb_route_worker import uid
-        from copy import deepcopy
         parts = {}
         for symbol in sx.children(sx.parse(self.raw.decode()), 'symbol'):
             fields = tr.fields._properties(symbol)
@@ -202,7 +201,56 @@ class FilterSheet(unittest.TestCase):
                 fp.append(['pad','"'+num+'"',['pintype','"passive"'],['net','"'+pin['net']+'"'],
                            ['uuid','"'+uid(10*index+int(num))+'"']])
             tree.append(fp)
-        text = sx.dump(tree)
+        return name, sx.dump(tree), parts
+
+    def test_selected_capacitor_revision_preserves_the_brief_and_prepares_separate_board_review(self):
+        from experiments.native_editor_v1 import schematic_indicator as op
+        import json
+        name, text, parts = self.capacitor_board()
+        old = self.raw.replace(b'"33n"', b'"100nF"')
+        self.assertNotEqual(old, self.raw)
+        selection = op.object_id(op.sexpr.parse(old.decode()))+'@'+op.sha(json.dumps([parts['C1']['path'][1:]]).encode())
+        def change(mark='33n', raw=old, selected=selection, operation=op.CAPACITOR_CHANGE):
+            return op._passive_revision(raw, self.doc, 'Change C1 from 100nF to '+mark, selected, operation)
+        candidate, plan = change()
+        self.assertEqual(candidate, self.raw)
+        self.assertEqual([plan['old_pf'],plan['new_pf']], ['100000','33000'])
+        erc = dict(sheets=[dict(path='/',uuid_path='/',violations=[])], ignored_checks=[])
+        before = dict(parts={**parts,'C1':dict(parts['C1'],value='100nF')},erc=erc)
+        def review(board=text, mark='33n', report=erc):
+            raw, proposed = change(mark)
+            after = dict(parts={**parts,'C1':dict(parts['C1'],value=mark)},erc=report)
+            return op._revision_pair(before, after, proposed, {name:board.encode()}, self.doc, raw)
+        checked = review()
+        self.assertIn('meets the written DC and pole limits',checked['details'])
+        self.assertIn('Current C1 · 100nF',checked['details'])
+        self.assertIn('Proposed sheet',checked['details'])
+        self.assertNotIn('From the open sheet',checked['details'])
+        self.assertIn('schematic only',checked['summary'])
+        with self.assertRaisesRegex(ValueError,'whole number of nF'):
+            review(mark='33.5n')
+        with self.assertRaisesRegex(ValueError,'misses the written limits'):
+            review(mark='99n')
+        with self.assertRaises(ValueError):
+            review(board=text.replace('/FILTERED','/ELSE'))
+        with self.assertRaises(ValueError):
+            review(report=dict(erc,ignored_checks=[dict(key='lib_symbol_mismatch',description='off')]))
+        for new in ('104','0p','0.1uF','33nf','33mF','33n or 22n','33nF then apply'):
+            with self.subTest(new=new), self.assertRaises(ValueError):
+                change(new)
+        for opts in (dict(selected=selection+'x'), dict(operation=op.RESISTOR_CHANGE),
+                     dict(raw=old.replace(b'100nF',b'120nF')),dict(raw=old.replace(b'Hz',b'kHz')),
+                     dict(raw=old.replace(b'Device:C"',b'Device:C_Polarized"'))):
+            with self.assertRaises(ValueError):
+                change(**opts)
+
+    def test_capacitor_sync_rechecks_both_pads_limits_and_part_fields(self):
+        from autorouter import sexpr as sx
+        from experiments.native_editor_v1 import footprint_transfer as tr, pcb_label_action
+        from tests.test_native_pcb_route_worker import uid
+        from copy import deepcopy
+        name, text, parts = self.capacitor_board()
+        part = parts['C1']
 
         def review(board=text, raw=self.raw, observed=parts, warnings=0):
             tree = sx.parse(board)

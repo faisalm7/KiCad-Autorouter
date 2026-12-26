@@ -2097,7 +2097,9 @@ private:
                 return wxS( "Choose Resistor details for pins and value. Try “Set this resistor to 2.2 kΩ” to review a change. Check both values before applying." );
             if( m_schematicPcbGuidance )
                 return m_schematicPcbGuidance( false ) + wxS( "\n\nSelect a symbol and ask “What connects to this part?” "
-                                                              "Then try “And pin 3?”" );
+                                                              "Then try “And pin 3?”\n"
+                                                              "For a chip capacitor, select its body and include both values, "
+                                                              "for example “Change C2 from 100nF to 82nF”." );
             if( m_indicator )
                 return wxS( "Choose Indicator… to preview a power indicator for your working copy. "
                             "If the sheet already has a resistor, select its body to see its value and connections." );
@@ -2745,7 +2747,7 @@ private:
         try
         {
             const auto& command = m_beforeApply->revision.request;
-            observed = m_capture( IsResistorChange( command ) ? command : IsIndicatorRequest( command ) ? "Inspect indicator context" :
+            observed = m_capture( IsPassiveChange( command ) ? command : IsIndicatorRequest( command ) ? "Inspect indicator context" :
                                   ( IsPcbRouteRequest( command ) || IsFootprintTransferRequest( command ) ) ? command : "" );
         }
         catch( const CAPTURE_REFUSAL& reason )
@@ -2773,7 +2775,7 @@ private:
             ReadbackReply( wxS( "Check current position" ), wxS( "Select the original item to verify the open design." ), false );
         else if( observed->revision.live == m_beforeApply->revision.live )
             ReadbackReply( IsFootprintTransferRequest( m_beforeApply->revision.request ) ? wxS( "Original PCB restored" ) :
-                           ( IsIndicatorRequest( m_beforeApply->revision.request ) || IsResistorChange( m_beforeApply->revision.request ) ) ? wxS( "Original sheet restored" ) : IsPcbRouteRequest( m_beforeApply->revision.request ) ? wxS( "Original copper restored" )
+                           ( IsIndicatorRequest( m_beforeApply->revision.request ) || IsPassiveChange( m_beforeApply->revision.request ) ) ? wxS( "Original sheet restored" ) : IsPcbRouteRequest( m_beforeApply->revision.request ) ? wxS( "Original copper restored" )
                                                                               : wxS( "Original position restored" ),
                     wxS( "Verified the complete design from before approval, including edits that were already present." ), false );
         else if( !m_afterApply.empty() && observed->revision.live == m_afterApply )
@@ -2809,10 +2811,10 @@ private:
             return;
         }
 
-        const auto* nominal = std::get_if<RESISTOR_CHANGE>( &*edit );
+        const auto* nominal = std::get_if<PASSIVE_CHANGE>( &*edit );
         if( nominal )
         {
-            try { VerifyResistorEvidence( *nominal, checked ); }
+            try { VerifyPassiveEvidence( *nominal, checked ); }
             catch( ... )
             {
                 RestoreDraft();
@@ -3441,7 +3443,7 @@ private:
             catch( const std::exception& ) { ShowEntryNotice( wxS( "Check the resistor selection and current sheet." ) ); }
             return;
         }
-        if( IsSchematic() && IsResistorChange( request ) )
+        if( IsSchematic() && IsPassiveChange( request ) )
         {
             Begin();
             return;
@@ -3704,8 +3706,8 @@ private:
         if( ( !expectedSheet.empty() && expectedSheet != IndicatorSourceHash( *captured ) )
             || ( !expectedRequest.empty() && expectedRequest != request ) )
         {
-            RefuseTurn( IsResistorChange( m_command )
-                        ? wxS( "The resistor, sheet or project changed. Reselect the part and check the proposed value again." )
+            RefuseTurn( IsPassiveChange( m_command )
+                        ? wxS( "The component, sheet or project changed. Reselect the part and check the proposed value again." )
                         : wxS( "The sheet, selection or project files changed since the earlier request. "
                              "Choose Indicator… to check the requirements on the current sheet." ) );
             return;
@@ -3809,7 +3811,7 @@ private:
                                                          ? wxS( "Checking the selected pad against the saved schematic and its electrical findings." )
                                                          : wxS( "Reading pads, track widths and layers from the open PCB." ) )
                 : m_phase == "prepare" ? wxS( "Inspecting the current design and its available tools." )
-                : IsResistorChange( m_command ) ? wxS( "Checking both values, pin connections and saved PCB links with KiCad." )
+                : IsPassiveChange( m_command ) ? wxS( "Checking both values, pin connections and saved PCB links with KiCad." )
                 : wxS( "The local checker is preparing a private copy." );
         m_thread->Reply( m_jobTurn, wxS( "Checking" ), WithIntent( m_progress ), m_intentDetails );
         UpdateComposer();
@@ -4026,7 +4028,7 @@ private:
                     : m_command == PCB_FABRICATION ? wxS( "Fabrication review stopped" )
                     : footprintCheck ? wxS( "Footprint review stopped" )
                     : IsPcbRouteRequest( m_command ) ? wxS( "Routing refused" )
-                    : IsResistorChange( m_command ) ? wxS( "Value check stopped" )
+                    : IsPassiveChange( m_command ) ? wxS( "Value check stopped" )
                     : IsIndicatorRequest( m_command ) ? wxS( "Circuit check stopped" ) : wxS( "Move refused" ),
                     heldCircuit ? WithIntent( status ) : status, details,
                     CONVERSATION_VIEW::REVISE | ( offerCopy ? CONVERSATION_VIEW::WORKING_COPY : 0 )
@@ -4103,16 +4105,18 @@ private:
                 || !DigestMatches( checked.after, value.at( "checked_candidate_sha256" ).get<std::string>() ) )
                 throw std::runtime_error( "the checked board or request has changed" );
 
-            if( sheet && IsResistorChange( m_command ) )
+            if( sheet && IsPassiveChange( m_command ) )
             {
-                RESISTOR_CHANGE change{ plan.at( "selection" ), plan.at( "reference" ), plan.at( "symbol_uuid" ),
+                PASSIVE_CHANGE change{ plan.at( "selection" ), plan.at( "reference" ), plan.at( "symbol_uuid" ),
                         plan.at( "old" ), plan.at( "new" ), value.at( "snapshot_sha256" ),
                         value.at( "checked_candidate_sha256" ), worker.substr( 8 ) };
                 if( !m_circuitApply || fresh->schematicInspectionOnly || fresh->selectedResistor != change.reference
+                    || value.at( "request" ).at( "context" ).at( "operation" ) !=
+                       ( IsCapacitorChange( m_command ) ? "schematic.capacitor.value" : "schematic.resistor.value" )
                     || value.at( "request" ).at( "context" ).at( "selected_ids" ) != nlohmann::json::array( { change.symbol } )
                     || !m_gate.Receive( m_ticket, fresh->revision, change ) )
                     throw std::runtime_error( "This value change is no longer current." );
-                VerifyResistorEvidence( change, checked );
+                VerifyPassiveEvidence( change, checked );
                 m_checked = std::move( checked );
                 m_planVisible = true;
                 m_details = details;
@@ -4568,7 +4572,7 @@ private:
         }
     }
 
-    void VerifyResistorEvidence( const RESISTOR_CHANGE& change, const CHECKED_PCB& checked ) const
+    void VerifyPassiveEvidence( const PASSIVE_CHANGE& change, const CHECKED_PCB& checked ) const
     {
         namespace fs = std::filesystem;
         const fs::path job( m_job.ToStdString( wxConvUTF8 ) );
@@ -4576,7 +4580,7 @@ private:
         if( report.at( "request" ).dump() != checked.request || report.at( "candidate" ) != checked.after
             || !DigestMatches( checked.after, change.candidateHash ) || !DigestMatches( checked.before, change.sourceHash )
             || fs::symlink_status( job / "cancel" ).type() != fs::file_type::not_found )
-            throw CAPTURE_REFUSAL( "The resistor check changed or was cancelled." );
+            throw CAPTURE_REFUSAL( "The value check changed or was cancelled." );
         ValueFile( job / "request.json", Sha256Hex( checked.request ), 32 * 1024 );
         ValueFile( job / "snapshot.kicad_sch", change.sourceHash, 512 * 1024 );
         for( const std::string phase : { "source", "candidate" } )
@@ -4593,7 +4597,7 @@ private:
             || self != contents / "Applications/eeschema.app/Contents/MacOS/eeschema" || fs::canonical( self ) != self
             || !pins.is_object() || pins.size() < 4 || pins.size() > 258 || !pins.contains( "symbols/Device.kicad_sym" )
             || !pins.contains( "template/fp-lib-table" ) || !pins.contains( "template/sym-lib-table" ) )
-            throw CAPTURE_REFUSAL( "Recheck the selected resistor in the installed Schematic Editor." );
+            throw CAPTURE_REFUSAL( "Recheck the selected part in the installed Schematic Editor." );
         const auto stock = contents / "Resources/Validation/KiCad.app/Contents/SharedSupport";
         for( const auto& [name, pin] : pins.items() )
         {
@@ -6061,7 +6065,7 @@ private:
             !( ( IsSchematic() && op == "schematic.indicator.insert" && IsIndicatorRequest( m_command ) )
                || ( !IsSchematic() && op == "pcb.route.finish_gaps" && IsSingleGapCommand( m_command ) )
                || ( op == ( IsSchematic() ? "schematic.reference.translate" : "pcb.reference.translate" )
-                    && !IsIndicatorRequest( m_command ) && !IsResistorChange( m_command ) && !IsPcbRouteRequest( m_command )
+                    && !IsIndicatorRequest( m_command ) && !IsPassiveChange( m_command ) && !IsPcbRouteRequest( m_command )
                     && !IsFootprintTransferRequest( m_command ) ) ) )
             throw std::runtime_error( "unavailable engineering operation" );
         if( op == "schematic.indicator.insert" )

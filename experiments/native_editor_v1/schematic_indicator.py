@@ -1065,6 +1065,9 @@ def check_indicator(job, config, document, cli, lane, block_path):
 # A literal nominal change is distinct from sizing a resistor for a specified load.
 # Keep the units case-sensitive. In particular "m" is never normalized to "M".
 RESISTOR_CHANGE = 'schematic.resistor.value'
+CAPACITOR_CHANGE = 'schematic.capacitor.value'
+_CAP_CHANGE = re.compile(r'(?:Change|change|Set|set) (C[1-9][0-9]{0,5}) from ([0-9.pnuF]+) to ([0-9.pnuF]+)')
+_CAP_HELP = 'Select one unpolarized Device:C and include both markings, for example “Change C2 from 100nF to 82nF”.'
 _MARKING = r'[0-9]{1,6}(?:[RkKM][0-9]{0,4}|\.[0-9]{1,4}[RkKM])'
 _CHANGE = re.compile(r'(?:Change|change|Set|set) (R[1-9][0-9]{0,5}) from (' + _MARKING + ') to (' + _MARKING + ')')
 _CHANGE_HELP = 'Select one resistor and use its exact marking, for example “Change R1 from 4k7 to 2k2”.'
@@ -1074,37 +1077,56 @@ _CHANGE_PART = ('Use a plain stock chip resistor with a visible value and no par
 
 
 def resistor_revision(before, document, instruction, selection):
+    return _passive_revision(before, document, instruction, selection, RESISTOR_CHANGE)
+
+
+def _passive_revision(before, document, instruction, selection, operation):
     """Patch only the selected literal, preserving KiCad's exact serialization for Undo/readback."""
-    from . import component_review, footprint_transfer as transfer
-    match = _CHANGE.fullmatch(instruction)
-    require(match and 0 < len(before) <= worker.SHEET_LIMIT, _CHANGE_HELP)
+    from . import component_review, filtered_sheet, footprint_transfer as transfer
+    require(operation in (RESISTOR_CHANGE, CAPACITOR_CHANGE), 'Choose a supported value change.')
+    cap = operation == CAPACITOR_CHANGE
+    library = 'Device:C' if cap else 'Device:R'
+    bodies = transfer.CAPACITOR_BODIES if cap else transfer.RESISTOR_BODIES
+    help_text = _CAP_HELP if cap else _CHANGE_HELP
+    match = (_CAP_CHANGE if cap else _CHANGE).fullmatch(instruction)
+    require(match and 0 < len(before) <= worker.SHEET_LIMIT, help_text)
     ref, old, new = match.groups()
-    a, b = map(component_review._ohms, (old, new))
+    if cap:
+        require(transfer.capacitor_markings(old, new), help_text)
+    a, b = map(component_review.picofarads if cap else component_review._ohms, (old, new))
     require(a and b and a != b and len(new) <= len(old),
-            'Use two different positive resistor values. Keep the new marking within the existing label length.')
+            'Use two different positive values. Keep the new marking within the existing label length.')
     tree = fields._tree(before, 'live schematic', 'kicad_sch')
     root = object_id(tree)
     _, models, _ = transfer.sheet_parts(before, document)
     part = models.get(ref)
-    require(part and part['lib_id'] == 'Device:R' and not part['alias'] and not part['ids']
-            and set(part['units']) == {1}, RESISTOR_SELECTION)
+    require(part and part['lib_id'] == library and not part['alias'] and not part['ids']
+            and set(part['units']) == {1}, _CAP_HELP if cap else RESISTOR_SELECTION)
     uid = part['units'][1]['uuid']
-    require(selection == root + '@' + sha(json.dumps([uid]).encode()), 'Select the resistor named in the change.')
+    require(selection == root + '@' + sha(json.dumps([uid]).encode()), 'Select the component named in the change.')
     items, _, _ = members(tree, inspect_junctions=True)
     symbol = items[uid]
     props = fields._properties(symbol)
     require(props.get('Reference') == ref and props.get('Value') == old,
-            'The old marking does not match the selected resistor. Check its current Value.')
+            'The old marking does not match the selected part. Check its current Value.')
     require(b'${' not in before and b'@{' not in before,
             'Review text variables and cross-references in KiCad before changing a value.')
-    require(transfer._generic_passive_fields(props, 'Device:R') and 'Effective tolerance' not in props
-            and props.get('Footprint') in transfer.RESISTOR_BODIES
-            and not sexpr.children(symbol, 'variant') and not sexpr.children(tree, 'text')
+    notes = [sexpr.unquote(item[1]) for item in sexpr.children(tree,'text')]
+    if notes or 'Effective tolerance' in props:
+        require(cap and 'Effective tolerance' in props, _CHANGE_PART if not cap else _CAP_HELP)
+        try:
+            filtered_sheet._operating_brief(notes)
+        except (ValueError, ArithmeticError, IndexError):
+            raise native_action.SelectionRefusal('Review the operating notes and capacitor tolerance in KiCad.') from None
+    part_help = 'Check the plain chip capacitor, package, visible marking and specifications in KiCad.' if cap else _CHANGE_PART
+    require(transfer._generic_passive_fields(props, library)
+            and props.get('Footprint') in bodies
+            and not sexpr.children(symbol, 'variant')
             and all(sexpr.one(symbol, k) == [k, v] for k, v in (
-                ('dnp','no'), ('in_bom','yes'), ('on_board','yes'), ('exclude_from_sim','no'))), _CHANGE_PART)
+                ('dnp','no'), ('in_bom','yes'), ('on_board','yes'), ('exclude_from_sim','no'))), part_help)
     value, = (p for p in sexpr.children(symbol, 'property') if sexpr.unquote(p[1]) == 'Value')
     require(not sexpr.children(value, 'hide') and not sexpr.children(sexpr.one(value,'effects', []), 'hide')
-            and value[2] == json.dumps(old), _CHANGE_PART)
+            and value[2] == json.dumps(old), part_help)
     # Locate the atom by ordinal, not a global text substitution. Compare the
     # entire tree after patching, even if the same marking occurs elsewhere.
     text = before.decode()
@@ -1117,14 +1139,15 @@ def resistor_revision(before, document, instruction, selection):
     tokens = (m for m in sexpr.TOKEN.finditer(text) if m[0] not in ('(', ')')
               and not m[0].isspace() and not m[0].startswith(';'))
     for (parent, atom), token in zip(atoms(tree), tokens):
-        require(atom == token[0], _CHANGE_HELP)
+        require(atom == token[0], help_text)
         if parent is value and atom == value[2]:
             value[2] = json.dumps(new)
             candidate = (text[:token.start()] + value[2] + text[token.end():]).encode()
-            require(sexpr.parse(candidate.decode()) == tree, _CHANGE_HELP)
+            require(sexpr.parse(candidate.decode()) == tree, help_text)
+            quantities = dict(old_pf=str(a), new_pf=str(b)) if cap else dict(old_ohms=str(a), new_ohms=str(b))
             return candidate, dict(reference=ref, symbol_uuid=uid, old=old, new=new,
-                                   old_ohms=str(a), new_ohms=str(b), selection=selection)
-    raise native_action.SelectionRefusal(_CHANGE_HELP)
+                                   selection=selection, **quantities)
+    raise native_action.SelectionRefusal(help_text)
 
 
 def _revision_observation(raw, source, netlist, erc):
@@ -1135,13 +1158,15 @@ def _revision_observation(raw, source, netlist, erc):
 
 
 def _revision_pair(old, new, plan, files, document, candidate):
-    from . import component_review, footprint_transfer as transfer
+    from . import component_review, filtered_sheet, footprint_transfer as transfer
     ref = plan['reference']
+    cap = ref.startswith('C')
+    graph = 'Check both capacitor terminals and their complete connections in KiCad.' if cap else RESISTOR_GRAPH
     expected = old['parts']
     part = expected[ref]
     require(part['path'] == '/' + plan['symbol_uuid'] and part['value'] == plan['old']
             and set(part['pads']) == {'1','2'} and new['parts'] == {
-                **expected, ref: {**part, 'value': plan['new']}}, RESISTOR_GRAPH)
+                **expected, ref: {**part, 'value': plan['new']}}, graph)
     counts, findings = worker.describe_erc(new['erc'])
     require(old['erc'] == new['erc'] and not any(counts[k] for k in ('error','warning','exclusion')),
             'Review electrical findings in KiCad before changing the value. The schematic is unchanged.')
@@ -1157,36 +1182,58 @@ def _revision_pair(old, new, plan, files, document, candidate):
     links = [part['pads'][i]['net'] for i in ('1','2')]
     require(all(links) and links[0] != links[1] and all(
         len(net) <= 80 and net.isprintable() and len([1 for other in expected.values()
-            for pin in other['pads'].values() if pin['net'] == net]) > 1 for net in links), RESISTOR_GRAPH)
+            for pin in other['pads'].values() if pin['net'] == net]) > 1 for net in links), graph)
     reading = transfer.compare_selected_pad(board, new['parts'], object_id(pads['1']), links[0])
     reading.update(schema='copperpath.pad-schematic/1', errors=0, warnings=0, exclusions=0, disabled_erc=disabled)
     transfer.qualify_passive_value(reading, board, new['parts'], {**files, document.name:candidate}, board_name)
-    require(reading['schema'] == 'copperpath.pad-schematic/2', _CHANGE_PART)
     _, models, _ = transfer.sheet_parts(candidate, document)
-    definitions = sexpr.one(sexpr.parse(candidate.decode()), 'lib_symbols')
+    tree = sexpr.parse(candidate.decode())
+    definitions = sexpr.one(tree, 'lib_symbols')
     libraries = {sexpr.unquote(lib[1]):lib for lib in sexpr.children(definitions,'symbol')}
-    effect = component_review.resistor_revision_effect(expected, models, libraries, ref, plan['new'])
+    if cap:
+        quantity = f"Nominal capacitance · {plan['old_pf']} → {plan['new_pf']} pF"
+        effect = 'No operating limits verified. Check tolerance, dielectric, DC bias and voltage rating.'
+        if sexpr.children(tree, 'text'):
+            placed, _, _ = members(tree, inspect_junctions=True)
+            try:
+                brief = filtered_sheet._operating_brief([sexpr.unquote(t[1]) for t in sexpr.children(tree,'text')])
+                refs, vals, assessment = filtered_sheet.evaluate_limits(brief, new['parts'], models, libraries, placed)
+            except (ValueError, TypeError, IndexError, KeyError, AttributeError, ArithmeticError):
+                raise native_action.SelectionRefusal(
+                    'Cannot check this filter. Use a whole number of nF and verify the wiring, '
+                    'operating notes and effective tolerances in KiCad.') from None
+            require(ref == refs[2], graph)
+            missed = assessment[3]
+            require(not missed, f"{ref} at {plan['new']} misses the written limits · " + ', '.join(missed))
+            effect = '\n'.join((f"Current {ref} · {plan['old']}", *filtered_sheet.operating_report(
+                brief, refs, vals, assessment, proposed=True)))
+    else:
+        quantity = f"Nominal resistance · {plan['old_ohms']} → {plan['new_ohms']} Ω"
+        effect = component_review.resistor_revision_effect(expected, models, libraries, ref, plan['new'])
+    require(reading['schema'] == 'copperpath.pad-schematic/2'
+            and reading['value_correction']['library_id'] == ('Device:C' if cap else 'Device:R'),
+            _CAP_HELP if cap else _CHANGE_PART)
     return dict(summary=f"{ref} · {plan['old']} → {plan['new']} · schematic only",
                 details=(f"Unchanged connections · pin 1 {links[0]} · pin 2 {links[1]}\n"
-                         f"Nominal resistance · {plan['old_ohms']} → {plan['new_ohms']} Ω\n"
+                         f"{quantity}\n"
                          f"Same footprint · {part['library']}\n"
                          f"{effect}\n"
                          "Confirm the rating and circuit behavior. The saved PCB still carries the old marking. "
                          "Check the value separately on the PCB after saving.\n\n" + findings['details']))
 
 
-def check_resistor_change(job, config, document, cli, lane):
+def check_passive_change(job, config, document, cli, lane):
     """Return evidence for a single explicit nominal change. No schematic or PCB write authority."""
     job, document = _sheet_job(job, document, INPUTS - {'proposed.kicad_sch'})
     source_files, files, pins, board, request_raw, request, before = _sheet_inputs(job, document, config)
     ctx = request['context']
     require(board and set(request) == {'schema','request','context'}
-            and request['schema'] == 'copperpath.editor-request/1' and ctx.get('operation') == RESISTOR_CHANGE
+            and request['schema'] == 'copperpath.editor-request/1' and ctx.get('operation') in (RESISTOR_CHANGE, CAPACITOR_CHANGE)
             and ctx.get('document') == str(document) and ctx.get('project') == document.stem
             and re.fullmatch(re.escape(str(document)) + r'@[1-9][0-9]{0,19}', str(ctx.get('instance')))
             and ctx.get('revision_sha256') == sha(before) and ctx.get('saved_sha256') == pins,
-            'Select the resistor on the current root sheet of a saved PCB project.')
-    candidate, plan = resistor_revision(before, document, request['request'], ctx['selection'])
+            'Select the part on the current root sheet of a saved PCB project.')
+    candidate, plan = _passive_revision(before, document, request['request'], ctx['selection'], ctx['operation'])
     require(ctx['selected_ids'] == [plan['symbol_uuid']] and ctx['sheet_uuid'] == plan['selection'].split('@')[0]
             and object_id(fields._tree(files[document.name], 'saved sheet', 'kicad_sch')) == ctx['sheet_uuid'],
             'The selected part or sheet changed. Check the current selection before continuing.')

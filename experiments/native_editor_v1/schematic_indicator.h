@@ -159,15 +159,17 @@ inline std::array<int,4> Rect( const BOX2I& b )
     return { b.GetLeft(), b.GetTop(), b.GetRight(), b.GetBottom() };
 }
 
-inline wxString SelectedResistor( SCH_SELECTION_TOOL& tool )
+inline wxString SelectedPassive( SCH_SELECTION_TOOL& tool, bool capacitor )
 {
     const auto& selection = tool.GetSelection();
     if( tool.GetEnteredGroup() || selection.Size() != 1 || selection.IsHover() ) return {};
     const auto* symbol = dynamic_cast<const SCH_SYMBOL*>( selection.Front() );
-    if( !symbol || symbol->GetLibId().Format().wx_str() != wxS( "Device:R" ) ) return {};
+    if( !symbol || symbol->GetLibId().Format().wx_str() != ( capacitor ? wxS( "Device:C" ) : wxS( "Device:R" ) ) ) return {};
     const auto* field = symbol->GetField( FIELD_T::REFERENCE );
     return field ? field->GetText() : wxString();
 }
+
+inline wxString SelectedResistor( SCH_SELECTION_TOOL& tool ) { return SelectedPassive( tool, false ); }
 
 inline BOX2I Usable( const ROOT& root )
 {
@@ -626,13 +628,14 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
     try
     {
         auto root=Root(frame);
-        const bool nominal = IsResistorChange( request );
+        const bool nominal = IsPassiveChange( request );
+        const bool capacitor = IsCapacitorChange( request );
         const bool resistorRequest = request == INSPECT_RESISTOR;
         const bool electrical = request == SHEET_CHECK;
         const bool inspecting = nominal || resistorRequest || electrical || request == INSPECT;
         auto* tool = frame.GetToolManager()->GetTool<SCH_SELECTION_TOOL>();
-        const auto resistor = inspecting && !electrical && tool ? SelectedResistor( *tool ) : wxString();
-        Require( !( nominal || resistorRequest ) || !resistor.empty(), "Select one resistor body on the current sheet." );
+        const auto resistor = inspecting && !electrical && tool ? SelectedPassive( *tool, capacitor ) : wxString();
+        Require( !( nominal || resistorRequest ) || !resistor.empty(), capacitor ? "Select one Device:C capacitor body on the current sheet." : "Select one resistor body on the current sheet." );
         bool inspectionOnly = electrical;
         bool largeCompanion = false;
         auto saved = Saved( root, frame, resistorRequest || electrical ? &inspectionOnly : nullptr,
@@ -684,7 +687,7 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         }
         captured.schematicInspectionOnly = inspectionOnly;
         json context{
-            {"operation",nominal ? "schematic.resistor.value" : electrical ? "schematic.electrical.inspect" : inspectionOnly ? "schematic.resistor.inspect" : "schematic.indicator.insert"},{"document",root.document.ToStdString(wxConvUTF8)},
+            {"operation",capacitor ? "schematic.capacitor.value" : nominal ? "schematic.resistor.value" : electrical ? "schematic.electrical.inspect" : inspectionOnly ? "schematic.resistor.inspect" : "schematic.indicator.insert"},{"document",root.document.ToStdString(wxConvUTF8)},
             {"instance",root.Identity()},{"sheet_uuid",sheet},{"project",frame.Schematic().Project().GetProjectName().ToStdString(wxConvUTF8)},
             {"selection",selection},{"selected_ids",ids},{"saved_sha256",saved},{"revision_sha256",Sha256Hex(captured.revision.live)},
             {"source_item_count",root.screen->Items().size()},{"source_refs",refs},{"usable_bounds",Rect(page)}
@@ -1041,7 +1044,7 @@ inline APPLY_RESULT ApplySchematicCircuitEdit( SCH_EDIT_FRAME& frame, const EDIT
     using namespace SCHEMATIC_INDICATOR_DETAIL;
     if( const auto* circuit = std::get_if<INDICATOR>( &edit ) )
         return ApplySchematicIndicator( frame, *circuit, captured, checked );
-    const auto* change = std::get_if<RESISTOR_CHANGE>( &edit );
+    const auto* change = std::get_if<PASSIVE_CHANGE>( &edit );
     if( !change || !change->Matches( captured.revision ) || change->reference != captured.selectedResistor
         || captured.schematicInspectionOnly || checked.before != captured.revision.live
         || checked.request != captured.structuredRequest || checked.after.empty()
@@ -1055,7 +1058,7 @@ inline APPLY_RESULT ApplySchematicCircuitEdit( SCH_EDIT_FRAME& frame, const EDIT
             return APPLY_RESULT::REFUSED;
         const auto root = Root( frame );
         auto* tool = frame.GetToolManager()->GetTool<SCH_SELECTION_TOOL>();
-        if( !tool || SelectedResistor( *tool ).ToStdString( wxConvUTF8 ) != change->reference )
+        if( !tool || SelectedPassive( *tool, IsCapacitorChange( captured.revision.request ) ).ToStdString( wxConvUTF8 ) != change->reference )
             return APPLY_RESULT::REFUSED;
         auto* symbol = dynamic_cast<SCH_SYMBOL*>( tool->GetSelection().Front() );
         if( !symbol || !symbol->IsSelected() || symbol->m_Uuid.AsStdString() != change->symbol || symbol->IsLocked()
@@ -1084,7 +1087,7 @@ inline APPLY_RESULT ApplySchematicCircuitEdit( SCH_EDIT_FRAME& frame, const EDIT
         if( !value || !image || !frame.GetCanvas() || !frame.GetCanvas()->GetView()
             || !frame.GetCanvas()->GetView()->IsLayerVisible( value->GetLayer() ) ) return APPLY_RESULT::REFUSED;
         return CommitSchematicField( frame, symbol, root.screen, std::move( image ), checked,
-                wxS( "Copperpath resistor value" ),
+                IsCapacitorChange( captured.revision.request ) ? wxS( "Copperpath capacitor value" ) : wxS( "Copperpath resistor value" ),
                 [&]{ value->SetText( wxString::FromUTF8( change->proposed ) ); },
                 [&]( const std::string& expected ){
                     const auto fresh = CaptureSchematicIndicator( frame, captured.revision.request );

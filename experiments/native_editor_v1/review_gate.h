@@ -1373,10 +1373,45 @@ inline bool IsIndicatorRequest( const std::string& request )
 
 // This literal local operation never comes from a model or a prior reading.
 // Do not run its case-sensitive markings through LocalRequestPhrase.
-inline bool IsResistorChange( const std::string& text )
+inline bool IsCapacitorChange( const std::string& text )
 {
-    return text.starts_with( "Change R" ) || text.starts_with( "change R" )
+    for( std::string_view lead : { "Change C", "change C", "Set C", "set C" } )
+        if( text.starts_with( lead ) && text.size() > lead.size()
+            && text[lead.size()] >= '1' && text[lead.size()] <= '9' ) return true;
+    return false;
+}
+
+inline bool IsPassiveChange( const std::string& text )
+{
+    return IsCapacitorChange( text ) || text.starts_with( "Change R" ) || text.starts_with( "change R" )
         || text.starts_with( "Set R" ) || text.starts_with( "set R" );
+}
+
+// The staged 10.0.8 host calls this name to choose the capture path.
+// All selection and edit checks below use the actual part family.
+inline bool IsResistorChange( const std::string& text ) { return IsPassiveChange( text ); }
+
+// Exact 10^-5 pF units. Eight integer digits at most, scale <= 10^11.
+inline std::uint64_t CapacitorUnits( std::string_view value )
+{
+    if( value.ends_with( "F" ) ) value.remove_suffix( 1 );
+    if( value.empty() ) return 0;
+    const char unit = value.back();
+    if( unit != 'p' && unit != 'n' && unit != 'u' ) return 0;
+    value.remove_suffix( 1 );
+    const auto decimal = value.find( '.' );
+    const size_t whole = decimal == value.npos ? value.size() : decimal;
+    const size_t places = decimal == value.npos ? 0 : value.size() - whole - 1;
+    if( whole < 1 || whole > 8 || places > 5 || ( decimal != value.npos && !places ) ) return 0;
+    std::uint64_t amount = 0;
+    for( size_t i = 0; i < value.size(); ++i )
+    {
+        if( i == decimal ) continue;
+        if( value[i] < '0' || value[i] > '9' ) return 0;
+        amount = amount * 10 + ( value[i] - '0' );
+    }
+    for( size_t i = places; i < 5; ++i ) amount *= 10;
+    return amount * ( unit == 'u' ? 1000000 : unit == 'n' ? 1000 : 1 );
 }
 
 inline bool ResistorMarking( const std::string& value )
@@ -1460,17 +1495,21 @@ inline std::string BindResistorDraft( const std::string& text, const std::string
     return "Change " + reference + " from " + previous + " to " + value;
 }
 
-struct RESISTOR_CHANGE
+struct PASSIVE_CHANGE
 {
     std::string selection, reference, symbol, previous, proposed, sourceHash, candidateHash, resultHash;
 
     bool Matches( const REVISION& state ) const
     {
         const auto& text = state.request;
-        return IsResistorChange( text ) && reference.size() >= 2 && reference.size() <= 7
-            && reference.front() == 'R' && reference[1] != '0'
+        const bool cap = IsCapacitorChange( text );
+        return IsPassiveChange( text ) && reference.size() >= 2 && reference.size() <= 7
+            && reference.front() == ( cap ? 'C' : 'R' ) && reference[1] != '0'
             && reference.find_first_not_of( "0123456789", 1 ) == reference.npos
-            && ResistorMarking( previous ) && ResistorMarking( proposed ) && proposed.size() <= previous.size()
+            && proposed.size() <= previous.size()
+            && ( cap ? CapacitorUnits( previous ) && CapacitorUnits( proposed )
+                       && CapacitorUnits( previous ) != CapacitorUnits( proposed )
+                     : ResistorMarking( previous ) && ResistorMarking( proposed ) )
             && previous != proposed && symbol.size() == 36 && !selection.empty() && selection == state.selection
             && text.substr( text.find( ' ' ) + 1 ) == reference + " from " + previous + " to " + proposed
             && DigestMatches( state.live, sourceHash ) && candidateHash.size() == 64
@@ -1504,7 +1543,7 @@ struct FOOTPRINT_TRANSFER
     std::string selection, sourceHash, candidateHash, receipt, resultHash;
 };
 
-using EDIT = std::variant<MOVE, ROUTE, INDICATOR, FOOTPRINT_TRANSFER, RESISTOR_CHANGE>;
+using EDIT = std::variant<MOVE, ROUTE, INDICATOR, FOOTPRINT_TRANSFER, PASSIVE_CHANGE>;
 
 // All transitions run on the editor thread. A detached worker has only its
 // ticket and can return findings. The UI supplies the current revision again
@@ -1536,11 +1575,11 @@ public:
         const auto* route = std::get_if<ROUTE>( &aChecked );
         const auto* circuit = std::get_if<INDICATOR>( &aChecked );
         const auto* transfer = std::get_if<FOOTPRINT_TRANSFER>( &aChecked );
-        const auto* resistor = std::get_if<RESISTOR_CHANGE>( &aChecked );
+        const auto* resistor = std::get_if<PASSIVE_CHANGE>( &aChecked );
         const bool indicatorRequest = IsIndicatorRequest( aNow.request );
         const bool footprintRequest = IsFootprintTransferRequest( aNow.request );
         const bool eligible = ( resistor && resistor->Matches( aNow ) )
-                              || ( move && !IsResistorChange( aNow.request ) && !routeRequest && !indicatorRequest && !footprintRequest && aNow.request != PCB_FABRICATION
+                              || ( move && !IsPassiveChange( aNow.request ) && !routeRequest && !indicatorRequest && !footprintRequest && aNow.request != PCB_FABRICATION
                                 && !IsSheetCheck( aNow.request ) && !IsPcbSelectionInspection( aNow.request )
                                 && PadComparisonRequest( aNow.request ) == PAD_COMPARISON_REQUEST::OTHER
                                 && move->selection == aNow.selection && move->FitsRequest( aNow.request ) )

@@ -394,9 +394,10 @@ def main(argv=None):
                 return os.EX_DATAERR
             print('checked '+result,flush=True)
             return 0
-        if config['editor'] == 'eeschema' and (request.get('context') or {}).get('operation') == 'schematic.resistor.value':
+        if config['editor'] == 'eeschema' and (request.get('context') or {}).get('operation') in (
+                'schematic.resistor.value', 'schematic.capacitor.value'):
             from experiments.native_editor_v1 import schematic_indicator
-            result = schematic_indicator.check_resistor_change(args.job, config, document, cli, lane)
+            result = schematic_indicator.check_passive_change(args.job, config, document, cli, lane)
             print('checked '+result, flush=True)
             return 0
         if config['editor']=='eeschema' and (request.get('context') or request.get('editor_context') or {}).get('operation')=='schematic.indicator.insert':

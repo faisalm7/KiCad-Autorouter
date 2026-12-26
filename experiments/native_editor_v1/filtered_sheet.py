@@ -196,14 +196,21 @@ def check_operating_notes(items, parts, physical, libraries):
     except (ValueError, ArithmeticError):
         return 'Filter limits unchecked. Review the source, load and tolerance notes.', ''
     try:
-        refs, vals, (gain, pole, draw, missed) = evaluate_limits(brief, parts, physical, libraries, items)
+        measured = evaluate_limits(brief, parts, physical, libraries, items)
     except (ValueError, TypeError, IndexError, KeyError, AttributeError, ArithmeticError):
         return 'Filter limits unchecked. Review the wiring, values, population and effective tolerances.', ''
+    return operating_report(brief, *measured)
+
+
+def operating_report(brief, refs, vals, assessment, *, proposed=False):
+    """Describe the exact assessment, keeping a preview distinct from the live drawing."""
     from .filtered_divider import bound
+    gain, pole, draw, missed = assessment
+    origin = 'Proposed sheet' if proposed else 'From the open sheet'
     headline = ('Outside the sheet limits · ' + ', '.join(missed) + '. See details.' if missed else
                 'The divider meets the written DC and pole limits under the stated assumptions.')
     details = [
-        f'From the open sheet · {refs[0]} {vals[0]} Ω in series, {refs[1]} {vals[1]} Ω and {refs[2]} {vals[2]} nF to return.',
+        f'{origin} · {refs[0]} {vals[0]} Ω in series, {refs[1]} {vals[1]} Ω and {refs[2]} {vals[2]} nF to return.',
         *(note for _, note in operating_notes(brief)[1:4]),
         f'DC gain {bound(gain[0]*100, False)}–{bound(gain[1]*100)}% · '
         f'pole {bound(pole[0], False)}–{bound(pole[1])} Hz · draw up to {bound(draw)} µA.',
