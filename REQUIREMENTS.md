@@ -1,6 +1,6 @@
 # Requirements and release gates
 
-[Power review](evidence/native-power-overview-001.json) · Start without a selection. Keep no-connect, shared return and output warnings, unresolved packages and unspecified roles distinct. A changed linked pad invalidates board guidance without erasing the schematic finding.
+[Power review](evidence/native-power-overview-001.json) · Start without a selection. Keep no-connect, shared return and output warnings, unresolved packages and unspecified roles distinct. A changed linked pad invalidates board guidance without erasing the schematic finding. [Project intake](evidence/native-project-first-001.json) · Keep incomplete coverage explicit, including unnumbered through-hole pads and no-connect groups. Do not treat empty assignments as a shared net.
 
 [Filtered supplies](evidence/native-ferrite-path-001.json) · Distinguish far-side connector pins from declared outputs. Preserve no-connect and unknown-pin warnings. No implicit short or supply assumption.
 

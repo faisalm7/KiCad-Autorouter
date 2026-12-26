@@ -1,0 +1,39 @@
+{
+  "benchpod": {
+    "answer": "Start with the parts list\nCheck assembly fields before ordering. See Details.\nSaved snapshot \u00b7 see Details for pin, power and parts coverage.",
+    "netlist": "f62de77ee5e877c073d57b8aa4cb561c0e133efd463a055396a03ff24a65ec4c",
+    "review_seconds": 1.6469407909899019,
+    "sheets": 14
+  },
+  "controller": {
+    "changed": {
+      "answer": "Start with the pin assignments\nSchematic Net-(U3-VDDA) splits on the PCB \u00b7 C12.2 (Net-(U3-VDDA)) and U3.9 (no net).\nCompare the pins in KiCad before updating the PCB.\nAlso review the power findings.\nUnnumbered pads remain unchecked.\nSaved snapshot \u00b7 see Details for pin, power and parts coverage.",
+      "review_seconds": 0.22600591598893516
+    },
+    "original": {
+      "answer": "Start with the supply pins\n1 power finding \u00b7 saved schematic\nU3.23 VSS, U3.35 VSS, U3.47 VSS \u00b7 exported as unconnected \u00b7 Root\nTry \u201cFind pad U3.23\u201d. See Details for the PCB labels.\nUnnumbered pads remain unchecked.\nSaved snapshot \u00b7 see Details for pin, power and parts coverage.",
+      "review_seconds": 0.239681708990247
+    },
+    "stale": {
+      "answer": "Start with the pin assignments\nPad assignments or footprints changed. Reopen a saved snapshot to compare pins.\nCompare the pins in KiCad before updating the PCB.\nAlso review the power findings.\nSaved snapshot \u00b7 see Details for pin, power and parts coverage.",
+      "review_seconds": 0.22331708298588637
+    }
+  },
+  "controls": "Single export per question. Cancellation, identity changes, unexpected prompts, no authority, no model request, different nets on one numbered pin, unexported lands and two pads stripped of assignments. Consistent renaming preserves the partition.",
+  "limitations": "Controller first held on four unnumbered ground pads. They remain outside the pin match. Three no-connect VSS contacts have different PCB labels. No instruction to join them. BenchPod reported 196 assembly comparisons unverified. Investigate empty alternate order fields, retaining all conflicts.",
+  "proof": {
+    "batch.json": "ac0fdb165b7f7b939ec57e030aa92f4345ad7ab98c456baa60b9d3ba23a6074f",
+    "before.txt": "0e0984df61b0a1dc9de42f044f4cc7872a7226c6eb7674feb4172a34d7b01787",
+    "motor.json": "be067a5c0763f0fa4d25c4790023849cc7896ecfed581ca12424f0b09304e7e3",
+    "motor.py": "cf14e37e7d2e027e1e1532d06e4bac04a695ed3b39e28be83f4d49fc593d86d3",
+    "pod.json": "70bea72fea64bd85a77a4814e462a07fc557a97d806bc86ec7653c0eca6b61ed",
+    "pod.py": "96f11f86bd303f584209ede277f000ab4f8fa7331af120e00ea79fa4c966ac6a",
+    "scope.txt": "b7320eca625fc120e15ab1451b9f77133e5a5735b77fd918436029bd54cc1512",
+    "second.json": "9a9469afe30f6771528d6b85d697a513f59c2e90ffb2df6de7d3835496d4bf13",
+    "test2.log": "b8f9f5aa32a6fdd6e84403ec2fde97d79bde0a267576f7edb20a608ba8b4be38",
+    "trial.json": "c1f40c9533202ba0f91faf9eb1559449329d0559200eacf3d271e0ca98b9366e"
+  },
+  "question": "Where should I start on this board?",
+  "scope": "Saved snapshot only. Retained KiCad exports and actual PCB files from two previously studied projects. Controller changes in memory only. No installed, new board, ERC, DRC, manufacturing, AI or human claim.",
+  "source": "e6ef2c2ae7d0fa501274f9a67a484fc423c15d80"
+}
