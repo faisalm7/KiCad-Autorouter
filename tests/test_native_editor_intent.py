@@ -2804,6 +2804,52 @@ class ControlledAssistantJob(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'library tables'):
                 installed_worker.source_files(self.document, net_reading=True)
 
+    def test_dc_strip_estimate_needs_named_units_live_selection_and_unbranched_drawing(self):
+        from tests.test_native_pcb_route_worker import line, uid
+        self.select_test_net()
+        self.operation = native.NET_INFO
+        message = 'Estimate DC drop at 0.2 A and 0.5 mOhm/sq'
+        self.assertEqual(native.dc_target(message),(200,500))
+        for text in ('not '+message, message+' and apply it', message.replace('0.2','-2'),
+                     message.replace('0.2','0'),message.replace(' A ',' mA '),message.replace('mOhm','MOhm'),
+                     message.replace('0.5','0.0005'),message.replace('0.5','0')):
+            self.assertFalse(native.local_net_question(text))
+        def contact(ref,x,y,i):
+            return (f'(footprint "L" (layer "F.Cu")(at 0 0)(property "Reference" "{ref}")'
+                    f'(pad "1" smd rect(size 0.4 0.4)(at {x} {y})(layers "F.Cu")(net "/signal")(uuid "{uid(i)}")))')
+        def drawing(*strokes):
+            return ('(kicad_pcb (version 20260206)(layers (0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+                    +contact('J1',0,0,10)+contact('R1',6,4,11)+''.join(strokes)+')').encode()
+        first = line(3,(0,0),(3,4),width='0.5')
+        second = line(4,(3,4),(6,4))
+        snapshot = drawing(first,second)
+        _,result = self.step('inspect',message,snapshot=snapshot)
+        self.assertEqual(result['metrics'],dict(request_count=0,cost_nano_usd=0,transport='local'))
+        answer = result['decision']
+        self.assertIsNone(answer['command'])
+        self.assertFalse(answer['requires_editor_approval'])
+        self.assertIn('2 mV drop, 10 mΩ and 0.4 mW',answer['summary'])
+        self.assertIn('20 squares',str(answer['facts']))
+        self.assertIn('return',str(answer['facts']))
+        self.assertIn('J1.1',str(answer['facts']))
+        with self.assertRaisesRegex(ValueError,'fresh local'):
+            self.step('prepare',message,snapshot=snapshot)
+        for invalid in (drawing(first),drawing(first,second,line(5,(3,4),(3,5))),
+                        drawing(first,second,contact('J2',6,4,12)),drawing(first,second.replace('F.Cu','B.Cu')),
+                        drawing(first,second.replace('"/signal"','"Other"')),drawing(first.replace(uid(3),uid(9)),second)):
+            with self.assertRaises(ValueError):
+                self.step('inspect',message,snapshot=invalid)
+
+        from experiments.native_editor_v1 import pcb_route_worker as route
+        original = route.named_length
+        def cancel(*args, **kwargs):
+            reading = original(*args, **kwargs)
+            (self.jobs/f'{self.job_number:032x}'/'cancel').touch()
+            return reading
+        with patch.object(route,'named_length',side_effect=cancel),self.assertRaisesRegex(ValueError,'changed'):
+            self.step('inspect',message,snapshot=snapshot)
+        self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+
     def test_checked_length_budget_uses_current_two_terminal_paths_without_a_model(self):
         from tests.test_native_pcb_route_worker import line, uid
         from experiments.native_editor_v1 import pcb_route_worker as route

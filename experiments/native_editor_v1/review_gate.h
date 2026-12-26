@@ -797,8 +797,38 @@ inline std::string LengthLimit( const std::string& phrase, std::string_view pref
     return limit;
 }
 
+inline bool DcStripTopic( const std::string& request )
+{
+    const auto text = LocalRequestPhrase( request );
+    for( std::string_view lead : { "estimate dc drop", "estimate voltage drop", "estimate dc voltage drop",
+                                   "what is the dc drop", "what is the voltage drop" } )
+        if( text == lead || ( text.starts_with( lead ) && text[lead.size()] == ' ' ) ) return true;
+    return false;
+}
+
+inline std::string DcStripQuestion( const std::string& request )
+{
+    if( request.size() > 128 || !DcStripTopic( request ) ) return {};
+    // Parse numbers with original case intact. Never turn megohms into milliohms.
+    const auto split = request.find( " at " );
+    if( split == request.npos ) return {};
+    auto tail = request.substr( split + 4 );
+    if( tail.ends_with( '?' ) || tail.ends_with( '.' ) ) tail.pop_back();
+    const auto join = tail.find( " A and " );
+    if( join == tail.npos ) return {};
+    const auto lead = LocalRequestPhrase( request.substr( 0, split ) );
+    if( lead != "estimate dc drop" && lead != "estimate voltage drop" && lead != "estimate dc voltage drop"
+        && lead != "what is the dc drop on this net" && lead != "what is the voltage drop on this net" ) return {};
+    const auto amps = LengthLimit( tail.substr( 0, join + 2 ), "", "A" );
+    const auto sheet = LengthLimit( tail.substr( join + 7 ), "", "mOhm/sq" );
+    if( amps.find_first_not_of( "0." ) == amps.npos || sheet.find_first_not_of( "0." ) == sheet.npos )
+        return {};
+    return "Estimate DC drop at " + amps + " A and " + sheet + " mOhm/sq";
+}
+
 inline std::string TrackQuestion( const std::string& request )
 {
+    if( DcStripTopic( request ) ) return DcStripQuestion( request );
     if( request.size() > 128 ) return {};
     const auto prompt = LocalRequestPhrase( request );
     for( std::string_view prefix : { "check direct paths within ", "compare direct paths within ",

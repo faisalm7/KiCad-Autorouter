@@ -101,6 +101,17 @@ int main()
                                 "Could you measure the gap to Tx-?" } )
         assert( IsPcbNetInspectionRequest( prompt ) && TrackQuestion( prompt ) == "Measure spacing to Tx-" );
     assert( TrackQuestion( "Measure spacing to /USB/Lane[1]+" ) == "Measure spacing to /USB/Lane[1]+" );
+    for( const auto* text : { "Estimate DC drop at 0.2 A and 0.5 mOhm/sq",
+                              "What is the voltage drop on this net at 0.2 A and 0.5 mOhm/sq?",
+                              "Please estimate voltage drop at 0.2 A and 0.5 mOhm/sq." } )
+        assert( IsPcbNetInspectionRequest( text ) && TrackQuestion( text ) == "Estimate DC drop at 0.2 A and 0.5 mOhm/sq" );
+    for( const auto* text : { "Estimate voltage drop", "Estimate DC drop at 0.2 A and 0.5 MOhm/sq",
+                              "Estimate DC drop at 0.2 mA and 0.5 mOhm/sq",
+                              "Estimate DC drop at 0.2 A and 0.5 mOhm/sq and apply it",
+                              "Estimate voltage drop on GND at 1 A and 0.2 mOhm/sq",
+                              "Estimate DC drop at 0.000 A and 0.5 mOhm/sq" } )
+        assert( DcStripTopic( text ) && TrackQuestion( text ).empty() && !IsPcbNetInspectionRequest( text ) );
+    assert( TrackQuestion( "Don't estimate DC drop at 0.2 A and 0.5 mOhm/sq" ).empty() );
     assert( TrackQuestion( "Are the other direct paths within 1mm?" ) == "Check direct paths within 1 mm" );
     assert( !IsPcbNetInspectionRequest( "Do not compare direct paths within 1 mm" ) );
     assert( !IsPcbNetInspectionRequest( "Check direct paths within 1 mm except clock" ) );

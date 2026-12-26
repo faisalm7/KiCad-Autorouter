@@ -3264,6 +3264,20 @@ private:
                 StartAssistant( true, nullptr, text );
             return;
         }
+        if( !IsSchematic() && DcStripTopic( request ) )
+        {
+            if( m_projectFootprints )
+            {
+                ShowEntryNotice( wxS( "Choose Inspect copper snapshot in Copperpath, then select a two-pad net." ) );
+                return;
+            }
+            if( DcStripQuestion( request ).empty() )
+            {
+                ShowEntryNotice( wxS( "What current and sheet resistance should I use? For example, “Estimate DC drop at "
+                                      "0.2 A and 0.5 mOhm/sq”. Use your own values at operating temperature." ) );
+                return;
+            }
+        }
         if( !IsSchematic() && m_projectFootprints && PcbClassQuestion( request ) )
         {
             ShowEntryNotice( wxS( "Choose Inspect copper snapshot in Copperpath, select one track or pad and ask again." ) );
@@ -5818,6 +5832,7 @@ private:
                 if( compare ) m_padReading = PAD_READING{ m_turn, dispatched.at( "identity" ), {} };
                 m_thread->Reply( m_turn, dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check pull-ups R" )
                                  ? wxS( "Pull-up estimate" )
+                                 : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Estimate DC drop at " ) ? wxS( "Trace drop · ideal DC estimate" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check direct paths within " ) ? wxS( "Direct path lengths" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check length within " ) ? wxS( "Planar length check" )
                                  : !TrackQuestion( dispatched.at( "message" ).get_ref<const std::string&>() ).empty() ? wxS( "Track spacing" )

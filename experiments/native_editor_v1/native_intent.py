@@ -2202,10 +2202,22 @@ def length_target(message):
     return None
 
 
+def dc_target(message):
+    """Explicit DC current in mA and sheet resistance in µΩ per square."""
+    value = r'((?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,3})?)'
+    if isinstance(message, str):
+        match = re.fullmatch('Estimate DC drop at '+value+' A and '+value+' mOhm/sq', message)
+        if match:
+            pair = tuple(sexpr.coordinate_units(v, 1000) for v in match.groups())
+            if min(pair) > 0:
+                return pair
+    return None
+
+
 def local_net_question(message):
     from .component_review import pullup_budget
     return (message in ('Inspect the selected net', BYPASS_REVIEW, *SNAPSHOT_QUESTIONS)
-            or spacing_target(message) is not None or length_target(message) is not None
+            or spacing_target(message) is not None or length_target(message) is not None or dc_target(message) is not None
             or pullup_budget(message) is not None)
 
 

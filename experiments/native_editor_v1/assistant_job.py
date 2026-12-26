@@ -545,6 +545,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     phase = request['phase']
     spacing = native_intent.spacing_target(request['message'])
     length = native_intent.length_target(request['message'])
+    dc = native_intent.dc_target(request['message'])
+    if dc is not None and (config['editor'] != 'pcbnew' or not local_net_request(request)):
+        raise native_action.SelectionRefusal('Use a fresh local inspection to estimate DC drop.')
     if length is not None and (config['editor'] != 'pcbnew' or not local_net_request(request)):
         raise native_action.SelectionRefusal('Use a fresh local inspection to compare track lengths.')
     if spacing is not None and (config['editor'] != 'pcbnew' or not local_net_request(request)):
@@ -1144,11 +1147,15 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 else:
                     compare_snapshot = None
                 highlights = []
-                if spacing is not None or length is not None:
+                if spacing is not None or length is not None or dc is not None:
                     from .pcb_route_worker import named_spacing, named_length
                     net = decision['parameters']['net']
-                    summary, rows = (named_length(tree, net, *length, selected_id=request['identity']['target']) if length is not None
-                                     else named_spacing(tree, net, spacing))
+                    if spacing is not None:
+                        summary, rows = named_spacing(tree, net, spacing)
+                    elif length is not None:
+                        summary, rows = named_length(tree, net, *length, selected_id=request['identity']['target'])
+                    else:
+                        summary, rows = named_length(tree, net, None, 0, selected_id=request['identity']['target'], dc=dc)
                     decision['facts'][:0] = rows
                     decision['summary'] = summary
                 supply_reply = [] if bypass else None
@@ -1171,7 +1178,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         decision['summary'] += '\n' + ' '.join(highlights)
                 elif highlights:
                     notes = ' '.join(highlights)
-                    if spacing is not None or length is not None:
+                    if spacing is not None or length is not None or dc is not None:
                         decision['summary'] += '\n' + notes
                     else:
                         decision['summary'] = notes + ' ' + decision['summary']

@@ -1216,8 +1216,33 @@ def _adjacent_fills(tree, strokes, layers, codes):
         return unavailable
 
 
-def named_length(tree, selected, peer, limit_nm, *, selected_id=None):
-    """Compare direct routes. Only an explicit pair can terminate at different parts."""
+def _strip_loss(lines, pair, path_description):
+    """Ideal DC strips in series. No assumed stack thickness, resistivity or temperature."""
+    from math import fsum
+    if (type(pair) is not tuple or len(pair)!=2
+            or any(type(v) is not int or not 1 <= v < 1_000_000 for v in pair)):
+        raise REFUSE('Provide positive DC current in A and sheet resistance in mOhm/sq.')
+    current, sheet = (value / 1000 for value in pair)
+    lengths = defaultdict(list)
+    for _, (x,y), (u,v), width in lines:
+        lengths[width].append(hypot(x-u,y-v))
+    squares = {width:fsum(spans)/width for width,spans in lengths.items()}
+    total = fsum(squares.values())
+    resistance = total * sheet
+    mv = resistance * current
+    detail = [path_description,
+              f'Assume {current:g} A through each section and {sheet:g} mΩ/sq at operating temperature.',
+              f'Sum of length ÷ width = {total:.6g} squares. R = squares × sheet resistance. Drop = I × R. Loss = I² × R.']
+    detail.extend(f'{_mm(w)} mm wide · {fsum(lengths[w])/1e6:.6g} mm long · {squares[w]:.6g} squares'
+                  for w in sorted(squares))
+    detail.append('Ideal straight strips from the drawn centreline. Excludes bends and end effects, pads, '
+                  'contacts, fills, alternate paths, return and self-heating. Check connectivity and actual current separately.')
+    return (f'At {current:g} A DC and {sheet:g} mΩ/sq, the drawn trace alone gives about {mv:.4g} mV drop, '
+            f'{resistance:.4g} mΩ and {current*mv:.4g} mW. No current rating or thermal check.', detail)
+
+
+def named_length(tree, selected, peer, limit_nm, *, selected_id=None, dc=None):
+    """Verify a direct chain for a strip estimate or compare two or more named paths."""
     from . import component_review as measure, pcb_multi_route as multi
     if selected == peer or type(limit_nm) is not int or not 0 <= limit_nm < 1000_000_000:
         raise REFUSE('Name a different net and a maximum length difference in mm.')
@@ -1248,7 +1273,11 @@ def named_length(tree, selected, peer, limit_nm, *, selected_id=None):
         destination, = shared - {origin}
     if not repeated and (len(endpoints) != 2 or None in endpoints or len(by_net[selected]) != 2):
         raise REFUSE('Select a two-pad net between two distinct components. Use Net details for branches.')
-    if peer is None:
+    if dc is not None:
+        if peer is not None or limit_nm != 0:
+            raise REFUSE('Review a single DC path separately from a length comparison.')
+        peers = []
+    elif peer is None:
         peers = sorted(n for n, group in by_net.items()
                        if n != selected and len(group) == 2 and packages(n) == endpoints)
         if not 1 <= len(peers) <= 7:
@@ -1299,6 +1328,11 @@ def named_length(tree, selected, peer, limit_nm, *, selected_id=None):
         if routes[name]['arc'] or not 1 <= len(tracks) <= 256 or len(vias) > 64:
             raise REFUSE('Use Net details. This check needs straight tracks and ordinary through vias.')
         lines = [multi._straight_track(t,layers) for t in tracks]
+        if dc is not None:
+            if vias or len({row[0] for row in lines}) != 1:
+                raise REFUSE('DC estimates need one layer without vias. Check each layer and via resistance separately.')
+            if selected_id not in {pcb._value(t,'uuid') for t in tracks + [pad for _,pad,_ in pads]}:
+                raise REFUSE('Select a track or pad on the path to estimate.')
         if tapped:
             return _tapped_inventory(name, pads, lines, vias, identities, tracks, origin, destination)
         if repeated:
@@ -1334,10 +1368,14 @@ def named_length(tree, selected, peer, limit_nm, *, selected_id=None):
                             _mm(widths[0])+'–'+_mm(widths[-1])) + ' mm wide'
             strokes[name] = lines
             layer_totals[name] = per_layer
+        if dc is not None:
+            return _strip_loss(lines, dc, row)
         links = _vertical_links(lines, vias, pads, spans)
         transitions[name] = count, sum(edge[2] for edge in links) if links is not None else None
         return minimum, minimum+uncertainty, row
 
+    if dc is not None:
+        return path(selected)
     if tapped:
         first,second = path(selected),path(peer)
         summary,rows = _tap_delta(first[:4],second[:4],limit_nm)
