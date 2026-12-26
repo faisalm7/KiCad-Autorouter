@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Selected schematic revision](evidence/native-selected-resistor-001.json) · Require the original marking, one selected symbol, matched PCB links, unchanged nets and no new authority from the assistant. Verify installed rejection, Undo, Redo and independent reopening. Keep the PCB value change a separate approval.
+
 [Common chip value changes](evidence/native-chip-handoff-001.json) · Added package sizes need a clean schematic, enabled library comparisons, matching assignments and fresh stock files at Apply. Keep separate purchasing evidence. Verify live field update, refusal and native Undo on the installed edition.
 
 [Retained pad-to-via runs](evidence/native-bent-escape-001.json) · Require one unbranched run with physical separation, exact dangling warning, protected contacts and source/final DRC. Withhold ambiguous joins. Check installed application and native undo separately.

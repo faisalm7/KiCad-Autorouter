@@ -1,0 +1,64 @@
+{
+  "blocked_variants": {
+    "changed neighbor": "KiCad could not verify both resistor pins and their complete connections on this sheet.",
+    "early PCB change": "Check the saved PCB first. All parts, values, symbol links and pad nets must match this sheet.",
+    "later board link": "Check the saved PCB first. All parts, values, symbol links and pad nets must match this sheet.",
+    "library disabled": "Enable symbol library checks in KiCad before changing this value.",
+    "swapped pins": "KiCad could not verify both resistor pins and their complete connections on this sheet.",
+    "wrong retained terminal": "Check the saved PCB first. All parts, values, symbol links and pad nets must match this sheet.",
+    "wrong symbol": "KiCad could not verify both resistor pins and their complete connections on this sheet."
+  },
+  "candidate": "fae9fa111ff0c02030faba56fcf85050a21305d0ca2ddf7805795d9f0bea71ea",
+  "checks": {
+    "compile_warnings": "Warnings include shadowed names, unused captures and missing field initializers. Logs retained.",
+    "linked_pcb_regressions": 13,
+    "modules": {
+      "eeschema": "fe908b13e47d794b1a3fc450d76dfcc8e4f883c70d67a541247c32c7561ba5b2",
+      "pcbnew": "788a017058d0154b3e4334a82fe68d891dab516236178b023178357cc2fd4830"
+    },
+    "pane": "Assertions ran for explicit adoption, stale state, cancellation and one-shot approval. No live canvas claim.",
+    "stock_bytes": {
+      "footprints/Resistor_SMD.pretty/R_0603_1608Metric.kicad_mod": 1943,
+      "footprints/Resistor_SMD.pretty/R_0805_2012Metric.kicad_mod": 1945,
+      "symbols/Device.kicad_sym": 2417475,
+      "template/fp-lib-table": 25235,
+      "template/sym-lib-table": 33919
+    }
+  },
+  "corrections": [
+    "Three subcases for broken indicator installations initially failed because source lookup ran first. Restored verification order and ran 91 targeted checks.",
+    "Stock Device.kicad_sym exceeds the ordinary 2 MiB digest bound. A separate installed-library check matched five actual inputs and rejected a changed byte in each. Default sheet field styles can omit the effects node.",
+    "Provider output cannot invoke this local command through the reference translation operation."
+  ],
+  "fixture": "Breakout before the linked 0805 marking update. Original project unchanged. Candidate bytes match the independently prepared revision from the earlier chip handoff.",
+  "level": "Compiled editor modules and native worker on an owned development design. No installed UI or new model interaction.",
+  "limits": "Native field application, Undo, Redo and reopening the working copy for PCB synchronization still require the installed editor. No general package export, ordering advice, electrical approval or live AI test.",
+  "objective": "261. Review an explicit selected Device:R nominal revision on an existing mapped design. Accept only an exact old marking and a positive resistor marking with scale, same or shorter. Strict preconditions for no altered descriptions/ordering or notes/variants, pins/roles, stock library, starting PCB link and full native ERC. Before committing compare all native pins/fields except this value. Primary qualification on Breakout R1 4k7 to 2k2 must predict exactly the sheet from 258 while independently finding the existing PCB comparison. Negative controls for selection, unit, stale state and altered source content. C++ gate, explicit approval and Undo separately. No model or design-suitability claim.",
+  "observations": {
+    "details": "Unchanged connections \u00b7 pin 1 /LINE \u00b7 pin 2 /RETURN\nNominal resistance \u00b7 4700 \u2192 2200 \u03a9\nSame footprint \u00b7 Resistor_SMD:R_0805_2012Metric\nBetween /LINE and /RETURN \u00b7 824.5614 \u2192 687.5 \u03a9 nominal for R1, R2 if fitted. Other loads at those terminals are excluded.\nR1 alone \u00b7 at the same terminal voltage, current and dissipation would each be 2.1364\u00d7 the original. At the same current, dissipation would be 0.46809\u00d7. Neither condition is established.\nConfirm the rating and circuit behavior. The saved PCB still carries the old marking. Check the value separately on the PCB after saving.\n\nSheet / (/a9f27e9c-6666-4994-99bc-7c12b9c64c81)\nNo ERC findings.\n\nProject-ignored ERC checks\nfootprint_filter \u00b7 Assigned footprint doesn't match footprint filters\nfour_way_junction \u00b7 Four connection points are joined together\nsingle_global_label \u00b7 Global label only appears once in the schematic\nsimulation_model_issue \u00b7 SPICE model issue",
+    "summary": "R1 \u00b7 4k7 \u2192 2k2 \u00b7 schematic only"
+  },
+  "reports": {
+    "candidate": {
+      "erc": "6db6274aa1112552a07a7f6ef3eeeafad75ef87e15bd953fb7b7dfc644aa9162",
+      "netlist": "7073d55ea7e7fdd3d9ca0dd1fdfd4ab562383b31044bfd43c5433b242a212027"
+    },
+    "source": {
+      "erc": "1b48783b12b011b59ceaa7db1781fec91e3e308e6e6363ff24ad6eb60310a8de",
+      "netlist": "4306026ccae0c785698d431f5d2fa9bc583cf6b364c986fa64f4e052865c956d"
+    }
+  },
+  "request": "Change R1 from 4k7 to 2k2",
+  "scope": "Controlled perturbations of native observations. The selected value is the only authorized field. No netlist, hardware or ratings guarantee outside that check.",
+  "snapshot": "41547ee01416068bf9245c3225f4b2c0c86c497323c9b3ea7255a5b97ce83a67",
+  "source": "bacd38f1bdc82f2ee892b475fd7715d3f5ad6a4b",
+  "times": "Worker only, two different revisions, no GUI or human time. No inference.",
+  "timing_seconds": {
+    "initial_check": 3.7682162080018315,
+    "with_estimate": 4.254474959001527
+  },
+  "tool_files": {
+    "_eeschema.kiface": "0bb15e8595a5e5730b051fb29e976d5617562db1c9ca2b8c964777b6eca7625f",
+    "kicad-cli": "91c839356ea59f531a61bcfeb21cec23afa3361cb6471ed42cebb2d85aa24c4d"
+  }
+}

@@ -1,5 +1,7 @@
 # Current state
 
+[Selected resistor revision](evidence/native-selected-resistor-001.json) · Checked a single schematic value against both KiCad netlists, ERC and the original PCB. R1 changed from 4k7 to 2k2 in the detached proposal. R2 stayed at 1k. Estimated resistance across the two fitted branches changed from 824.56 to 687.5 Ω. Both editors compiled. Installation and live approval await the open Glasgow session.
+
 [Chip value through assembly review](evidence/native-chip-handoff-001.json) · KiCad held an 0805 example with a 0.075 mm gap. A separate repaired layout met the 0.2 mm rule. The worker preview changed only R1, preserved an unsaved title and matched all 15 contacts. Outputs yielded 19 reviewed files with both sourcing questions visible. Both native builds passed. Installation waits for the existing 246 draft.
 
 [Bent routes](evidence/native-bent-escape-001.json) · Finish board can reuse a retained via after several bends in the worker. One open connection closed, eight previous tracks and two vias preserved. Stock KiCad independently confirmed every connection. Installed check pending.
