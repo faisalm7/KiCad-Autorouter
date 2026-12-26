@@ -1,0 +1,42 @@
+{
+  "answers": {
+    "controlled": {
+      "elapsed_helper": 0.17558195799938403,
+      "export_reads": 1,
+      "settings": 1,
+      "summary": "U5 \u00b7 saved schematic at opening. By schematic reference only. No PCB match assumed.\n+3V3 \u00b7 GND\nU3.3 SW connects through L1 to +3V3.\nU3 \u00b7 3.3273 V nominal if regulating\nU5.2 \u00b7 divider corners at 5 V input and 25 \u00b0C junction within the recommended range with 149 mV minimum modeled margin. Excludes wiring drop, ripple and transients.\nSetpoint only. Input power, leakage, ripple, regulation, wiring and actual voltage unverified.\n1 contact unconfirmed or marked open \u00b7 J3.1 (+2 in Details)\nSee Details for pins and checks. Actual drive unverified."
+    },
+    "controlled_bad": {
+      "elapsed_helper": 0.17260412499308586,
+      "export_reads": 1,
+      "settings": 1,
+      "summary": "U5 \u00b7 saved schematic at opening. By schematic reference only. No PCB match assumed.\n+3V3 \u00b7 GND\nU3.3 SW connects through L1 to +3V3.\nU3 setting unverified. Check the feedback network.\n1 contact unconfirmed or marked open \u00b7 J3.1 (+2 in Details)\nSee Details for pins and checks. Actual drive unverified."
+    },
+    "controlled_high": {
+      "elapsed_helper": 0.2266121670108987,
+      "export_reads": 1,
+      "settings": 1,
+      "summary": "U5 \u00b7 saved schematic at opening. By schematic reference only. No PCB match assumed.\n+3V3 \u00b7 GND\nU3.3 SW connects through L1 to +3V3.\nU3 \u00b7 3.5091 V nominal if regulating\nU5.2 \u00b7 divider corners at 5 V input and 25 \u00b0C junction outside the recommended range by up to 40 mV. Excludes wiring drop, ripple and transients.\nSetpoint only. Input power, leakage, ripple, regulation, wiring and actual voltage unverified.\n1 contact unconfirmed or marked open \u00b7 J3.1 (+2 in Details)\nSee Details for pins and checks. Actual drive unverified."
+    },
+    "retained": {
+      "elapsed_helper": 0.09788741599186324,
+      "export_reads": 1,
+      "settings": 0,
+      "summary": "U5 \u00b7 saved schematic at opening. By schematic reference only. No PCB match assumed.\n+3V3 \u00b7 GND\n+3V3 \u00b7 declared output U2.2\n5 contacts unconfirmed or marked open \u00b7 J3.1, U3.1, U3.24, U3.36, U3.48 (+1 in Details)\nSee Details for pins and checks. Actual drive unverified."
+    }
+  },
+  "controlled": "Agentpad-S3 projection from PCB nets. No native Agentpad export yet. Variants change only the in-memory resistor mark.",
+  "controls": "Skip automatic follow-up for competing outputs, fuses, switch ambiguity or multiple paths. Reject a calculated output on another rail. Preserve wiring if the setting is unknown.",
+  "limits": "Helper times exclude the export and editor. No live model, delivered change, supply approval, or installed UI evidence. See native-downstream-voltage-001 for calculation conditions.",
+  "proof": {
+    "check.json": "ebe2ffd36442a623419a1e150fdc96ab565e3aa1fc1b208e1ddefbd95ebd1a5f",
+    "check.py": "b0a2b15c7ce89cb01390373d147258569c7100e02b186a1ff7a4a54542a1c440",
+    "end.log": "c870da428c32aa1db96d96f25eb207de0eeef73ed67c32ff94f86da3ff1aa69e",
+    "final.json": "53f29c0637fa14be436b1ef4629625677547dde33fd992698ca2eb8241d9a987",
+    "scope.txt": "ce5f5329f3aa3a2a4370da2a5ffb921c341e01258f6ab8b9316dbae2200dc628",
+    "start.log": "401bafb33812fae676e5ec8807f9a35a9e337a764edf3d6176cbe211fda52bc8"
+  },
+  "question": "What powers U5? One opening-schematic read per case. Read-only local tool selection based on contacts.",
+  "retained": "Existing motor-controller export. Direct output, no setting call.",
+  "source": "058780342dd23c2e08bc4a6524f1ece1b2efb524"
+}

@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Supply follow-up](evidence/native-linked-supply-setting-001.json) · One export, same rail and calculation-grade identities. An uncertain setpoint cannot erase an observed connection. No write authority.
+
 [Parallel copper](evidence/native-parallel-spans-001.json) · Exact threshold, union of longitudinal overlaps per stroke and per-net locations. No timing, impedance or pairing claim.
 
 [Start without selecting copper](evidence/native-selection-free-reviews-001.json) · Whole-project reads and named schematic lookups use a revision-bound snapshot. Net requests still need a selection.
