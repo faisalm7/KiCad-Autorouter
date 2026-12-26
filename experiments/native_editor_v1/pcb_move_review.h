@@ -2042,10 +2042,10 @@ public:
         m_changedDocument = true;
         m_previous = nullptr;
         m_previousNet.clear();
-        m_dcTurn = 0;
+        m_localReadTurn = 0;
         m_pullups.reset();
-        m_dcSelection = nullptr;
-        m_dcMessage.clear();
+        m_localReadSelection = nullptr;
+        m_localReadMessage.clear();
         m_netReadTurn = 0;
         m_turnNetRead = nullptr;
         ForgetKey( m_privateKey );
@@ -3431,15 +3431,15 @@ private:
                 StartAssistant( true, nullptr, text );
             return;
         }
-        if( !IsSchematic() && m_dcTurn && m_turn == m_dcTurn && m_thread->IsLatest( m_dcTurn ) )
+        if( !IsSchematic() && m_localReadTurn && m_turn == m_localReadTurn && m_thread->IsLatest( m_localReadTurn ) )
         {
-            const auto revised = RevisedDcStrip( m_dcMessage, request );
+            const auto revised = RevisedDcStrip( m_localReadMessage, request );
             if( !revised.empty() )
             {
-                if( m_planVisible || !m_hasRouteSelection || !m_dcSelection.is_object() )
+                if( m_planVisible || !m_hasRouteSelection || !m_localReadSelection.is_object() )
                     ShowEntryNotice( wxS( "Finish any open review, select the same pad or track and ask with both inputs." ) );
                 else
-                    StartAssistant( true, m_dcSelection, text );
+                    StartAssistant( true, m_localReadSelection, text );
                 return;
             }
         }
@@ -3475,6 +3475,17 @@ private:
             ShowEntryNotice( ProjectSnapshotQuestion( request )
                              ? wxS( "Choose Inspect copper snapshot in Copperpath and ask again. This reads the saved project only." )
                              : wxS( "Choose Inspect copper snapshot in Copperpath, then select a pad or track and ask again. Unsaved edits stay here." ) );
+            return;
+        }
+        if( m_netReader && !IsSchematic() && !SheetSubjectFollowup( request ).empty() )
+        {
+            const auto follow = SnapshotFollowup( m_localReadMessage, request );
+            if( m_planVisible || follow.empty() || !m_localReadTurn || m_turn != m_localReadTurn
+                || !m_thread->IsLatest( m_localReadTurn ) || !m_localReadSelection.is_object()
+                || ( !m_hasRouteSelection && !ProjectSnapshotQuestion( follow ) ) )
+                ShowEntryNotice( wxS( "Which part? Name it in the question, for example “Check startup on U5” or “What powers U5?”" ) );
+            else
+                StartAssistant( true, m_localReadSelection, text );
             return;
         }
         if( m_netReader && !IsPcbNetInspectionRequest( request ) )
@@ -5416,8 +5427,12 @@ private:
                 expectedSelection = m_lastSheet;
             }
         }
+        const bool sameRead = localRead && !IsSchematic() && m_localReadTurn && m_localReadTurn == m_turn
+                && m_thread->IsLatest( m_localReadTurn ) && m_localReadSelection.is_object() && m_localReadSelection == expectedSelection;
+        const auto prompt = submitted.ToStdString( wxConvUTF8 );
+        const auto follow = sameRead && m_netReader ? SnapshotFollowup( m_localReadMessage, prompt ) : std::string{};
         const bool projectQuestion = localRead && m_netReader && !IsSchematic()
-                               && ProjectSnapshotQuestion( submitted.ToStdString( wxConvUTF8 ) )
+                               && ProjectSnapshotQuestion( follow.empty() ? prompt : follow )
                                && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr );
         const bool projectPad = localRead && comparePad && m_projectSymbols && CanonicalPcbId( displayedPad );
         if( !m_enabled || m_pid || !IsEnabled() || ( localRead && ( ( m_projectFootprints && !projectPad )
@@ -5442,10 +5457,8 @@ private:
             if( m_currentQuestionTurn && m_turn == m_currentQuestionTurn )
                 m_previous["reply_to_question"] = true;
         }
-        const auto revisedDc = localRead && !IsSchematic() && m_dcTurn && m_dcTurn == m_turn
-                && m_thread->IsLatest( m_dcTurn ) && m_dcSelection.is_object() && m_dcSelection == expectedSelection
-                ? RevisedDcStrip( m_dcMessage, text.ToStdString( wxConvUTF8 ) ) : std::string{};
-        m_dcTurn = 0;
+        const auto revisedDc = sameRead && follow.empty() ? RevisedDcStrip( m_localReadMessage, prompt ) : std::string{};
+        m_localReadTurn = 0;
         m_pullups.reset();
         // Only the immediately preceding visible answer can supply "the width you just showed".
         // A local Net details read is independent of the paid conversation's turn count.
@@ -5467,7 +5480,8 @@ private:
             m_peerReceipts.clear();
         }
         m_requiredCopper = nlohmann::json::object();
-        m_displayRequest = revisedDc.empty() ? text : wxString::FromUTF8( revisedDc );
+        m_displayRequest = !follow.empty() ? wxString::FromUTF8( follow )
+                           : revisedDc.empty() ? text : wxString::FromUTF8( revisedDc );
         m_turn = m_thread->Append( text.Left( 2048 ), m_context );
         m_expectedValue = std::move( valueReview );
         m_valueReviewTurn = m_expectedValue ? m_turn : 0;
@@ -5510,7 +5524,7 @@ private:
                 return;
             }
             if( localRead && m_netReader && !captured->selectedPad
-                && SnapshotQuestion( text.ToStdString( wxConvUTF8 ) ).starts_with( "Read saved selected." ) )
+                && SnapshotQuestion( m_displayRequest.ToStdString( wxConvUTF8 ) ).starts_with( "Read saved selected." ) )
             {
                 RefuseTurn( wxS( "Select one linked pad on the part or ask by reference, for example “What powers U1?”" ) );
                 return;
@@ -5539,7 +5553,9 @@ private:
             }
             if( !expectedSelection.is_null() && expectedSelection != identity )
             {
-                RefuseTurn( !revisedDc.empty()
+                RefuseTurn( !follow.empty()
+                                        ? wxS( "The board or selection changed. Ask about the part again by name or select its pad." )
+                                        : !revisedDc.empty()
                                         ? wxS( "The board or selection changed. Ask again with both current and sheet resistance." )
                                         : sheetCheck && SheetGainRevision( submitted.ToStdString( wxConvUTF8 ) )
                                         ? wxS( "The sheet changed. Repeat the complete gain question with the pins and load." )
@@ -6148,12 +6164,22 @@ private:
                     m_netRead = link;
                     m_netReadTurn = m_turn;
                 }
+                else if( localRead && m_netReader && value.contains( "read_subject" ) )
+                {
+                    const auto ref = SnapshotSubject( message );
+                    if( ref.empty() || value.at( "read_subject" ) != ref || dispatched != AssistantRecord( fresh )
+                        || ( ref == "selected" ? m_command != PCB_NET_INSPECTION : !snapshotReview ) )
+                        throw std::runtime_error( "the saved component question changed" );
+                    m_localReadSelection = dispatched.at( "identity" );
+                    m_localReadMessage = message;
+                    m_localReadTurn = m_turn;
+                }
                 else if( m_command == PCB_NET_INSPECTION && !DcStripQuestion( message ).empty()
                          && AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) == dispatched.at( "identity" ) )
                 {
-                    m_dcSelection = dispatched.at( "identity" );
-                    m_dcMessage = message;
-                    m_dcTurn = m_turn;
+                    m_localReadSelection = dispatched.at( "identity" );
+                    m_localReadMessage = message;
+                    m_localReadTurn = m_turn;
                     if( message.starts_with( DC_LOAD_PREFIX ) )
                     {
                         const auto start = DC_LOAD_PREFIX.size();
@@ -6210,6 +6236,8 @@ private:
                                  : dispatched.at( "message" ) == PCB_RAIL_SETTING ? wxS( "Saved voltage setting" )
                                  : message == PCB_FIRST_REVIEW ? wxS( "First checks · saved project" )
                                  : message == PCB_POWER_REVIEW ? wxS( "Power checks · saved schematic" )
+                                 : message.starts_with( "Read saved " ) && message.ends_with( ".startup" )
+                                   ? wxS( "Startup · saved schematic" )
                                  : message.starts_with( "Read saved " ) ? wxS( "Power · saved schematic" )
                                  : dispatched.at( "message" ) == PCB_SHEET_LINKS ? wxS( "Project links · saved sheets" )
                                  : dispatched.at( "message" ) == PCB_POSITION_SCOPE ? wxS( "SMD positions · saved PCB" )
@@ -6472,9 +6500,9 @@ private:
     CONVERSATION_VIEW::ID m_controlTurn = 0;
     CONVERSATION_VIEW::ID m_partialTurn = 0, m_afterPlacement = 0;
     std::optional<PULLUP_INPUTS> m_pullups;
-    CONVERSATION_VIEW::ID m_dcTurn = 0;
-    nlohmann::json      m_dcSelection = nullptr;
-    std::string         m_dcMessage;
+    CONVERSATION_VIEW::ID m_localReadTurn = 0;
+    nlohmann::json      m_localReadSelection = nullptr;
+    std::string         m_localReadMessage;
     CONVERSATION_VIEW::ID m_netReadTurn = 0;
     struct PAD_READING
     {

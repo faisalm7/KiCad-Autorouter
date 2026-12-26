@@ -3190,8 +3190,9 @@ class ControlledAssistantJob(unittest.TestCase):
         proof=json.dumps(dict(files=self.hashes,evidence=evidence)).encode()
         (self.root/'signal-links.json').write_bytes(proof)
         self.config.update(net_reading_only=True,saved_sha256=self.hashes,signal_snapshot=assistant_job.digest(proof))
-        def ask(ref='selected', **changes):
+        def ask(ref='selected', *, confirmed=True, **changes):
             _,reply=self.step('inspect','Read saved '+ref+'.supplies',**changes)
+            self.assertEqual(reply.get('read_subject'),ref if confirmed else None)
             self.assertEqual(reply['metrics']['request_count'],0)
             decision=reply['decision']
             self.assertIsNone(decision['command'])
@@ -3204,15 +3205,16 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertEqual(startup['metrics']['request_count'],0)
             self.assertIsNone(startup['decision']['command'])
             self.assertFalse(startup['decision']['requires_editor_approval'])
+            self.assertNotIn('read_subject', startup)
             self.assertIn('No estimate verified',startup['decision']['summary'])
             self.assertIn('ESP32-S3-WROOM',str(startup['decision']['facts']))
             self.assertTrue(native.project_snapshot_question('Read saved IC3.startup'))
             self.assertFalse(native.project_snapshot_question('Read saved IC3.startup and edit'))
             self.assertIn('declared output U2.1',good['summary'])
             self.assertIn('U2.1',str(good['facts']))
-            self.assertIn('linked pad',ask(target=uid(3))['summary'])
+            self.assertIn('linked pad',ask(confirmed=False,target=uid(3))['summary'])
             unlinked=self.board.replace(f'(path "/{uid(1)}")'.encode(),b'')
-            self.assertIn('linked pad',ask(snapshot=unlinked)['summary'])
+            self.assertIn('linked pad',ask(confirmed=False,snapshot=unlinked)['summary'])
             with self.assertRaisesRegex(ValueError,'inspection only'):
                 ask('U1')
             self.operation,self.reference,self.target=native.SNAPSHOT_REVIEW,'',''
@@ -3262,7 +3264,7 @@ class ControlledAssistantJob(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,'inspection only'):
                     ask('U1',model='controlled')
             self.operation,self.reference,self.target=native.NET_INFO,'/signal',uid(11)
-            self.assertIn('linked pad',ask(snapshot=self.board.replace(b'Chip1',b'Different'))['summary'])
+            self.assertIn('linked pad',ask(confirmed=False,snapshot=self.board.replace(b'Chip1',b'Different'))['summary'])
             self.assertFalse(native.local_net_question('Read saved U1.supplies and edit'))
             report.write_bytes(report.read_bytes()+b' ')
             with self.assertRaisesRegex(ValueError,'snapshot evidence changed'):

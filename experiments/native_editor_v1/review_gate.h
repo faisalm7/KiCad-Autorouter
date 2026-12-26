@@ -277,6 +277,8 @@ inline bool SelectedSheetSubject( std::string_view name )
 inline std::string SheetSubjectFollowup( const std::string& request )
 {
     const auto words = LocalRequestPhrase( request );
+    if( words == "how does its reset work" || words == "check its reset and boot"
+        || words == "what about its reset circuit" || words == "explain its reset circuit" ) return "startup";
     if( words == "show its pins" || words == "show its connections" ) return "pins";
     if( words == "what powers it" || words == "where does it get its power"
         || words == "what supplies it" || words == "show its power inputs" ) return "supplies";
@@ -1109,6 +1111,32 @@ inline bool PcbClassQuestion( const std::string& request )
             || text == "compare " + target + " with its netclass" )
             return true;
     return false;
+}
+
+// The worker confirms a subject only after a successful read. A selected
+// pad remains selection-bound even when we now know its reference.
+inline std::string SnapshotSubject( const std::string& message )
+{
+    constexpr std::string_view prefix = "Read saved ";
+    if( message.size() > 128 || !message.starts_with( prefix ) ) return {};
+    const auto tail = message.substr( prefix.size() );
+    const auto ref = SheetQuestionReference( "Check sheet " + tail );
+    if( !ref.empty() && ( tail == ref + ".supplies" || tail == ref + ".setting" || tail == ref + ".startup" ) )
+        return ref;
+    return {};
+}
+
+inline std::string SnapshotFollowup( const std::string& message, const std::string& request )
+{
+    if( request.size() > 128 ) return {};
+    const auto ref = SnapshotSubject( message );
+    if( ref.empty() ) return {};
+    const auto name = ref == "selected" ? std::string( "this part" ) : ref;
+    const auto operation = SheetSubjectFollowup( request );
+    if( operation == "startup" ) return "Check startup on " + name;
+    if( operation == "setting" ) return "How is the output of " + name + " set";
+    if( operation == "supplies" ) return "What powers " + name;
+    return {};
 }
 
 inline bool ProjectSnapshotQuestion( const std::string& request )

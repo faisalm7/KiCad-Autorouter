@@ -660,7 +660,7 @@ def _first_review(index, tree, baseline, power, attention, functions):
     return '\n'.join(headline), notes
 
 
-def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, operation, locations=None):
+def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, operation, locations=None, confirmed=None):
     """One local question using the pinned opening export. Never rebind by reference alone."""
     from . import pcb_route_worker as route, wire_review as wire
     origin = 'Saved schematic at opening. Reopen after changes. No live sheet, ERC or electrical verification.'
@@ -775,6 +775,9 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
             if len(warnings)>1:
                 summary += f' (+{len(warnings)-1} in Details)'
         summary += '\nSee Details for pins and checks. Actual drive unverified.'
+    if confirmed is not None:
+        # Bind only the question's subject, never another part mentioned in the answer.
+        confirmed.append(subject)
     return summary, rows
 
 

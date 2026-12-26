@@ -261,6 +261,19 @@ int main()
     assert( SheetDriverQuery( "Who drives that net?" ) == "previous" );
     assert( SheetPinQuery( "Which supply feeds U3?" ) == "U3.supplies" );
     assert( SheetPinQuery( "Where does the selected symbol get its power?" ) == "selected.supplies" );
+    assert( IsSheetCheck( "How does its reset work?" ) );
+    const auto reset = SnapshotFollowup( "Read saved U5.supplies", "How does its reset work?" );
+    assert( ProjectSnapshotQuestion( reset ) && SnapshotQuestion( reset ) == "Read saved U5.startup" );
+    assert( SnapshotQuestion( SnapshotFollowup( SnapshotQuestion( reset ), "What powers it?" ) ) == "Read saved U5.supplies" );
+    const auto padReset = SnapshotFollowup( "Read saved selected.setting", "What about its reset circuit?" );
+    assert( !ProjectSnapshotQuestion( padReset ) && SnapshotQuestion( padReset ) == "Read saved selected.startup" );
+    assert( SnapshotQuestion( SnapshotFollowup( SnapshotQuestion( padReset ), "What sets its output voltage?" ) )
+            == "Read saved selected.setting" );
+    for( auto bad : { "Read saved U5.supplies and edit", "Read saved U5.1", "Read saved U5.setting 5V",
+                      "Read saved U5.pins", "Read saved .startup", "Check sheet U3.setting", "Read saved U3.U5.supplies" } )
+        assert( SnapshotFollowup( bad, "What powers it?" ).empty() );
+    for( auto bad : { "Do not check its reset and boot", "What powers it and U3?", "Show its pins", "Reset it" } )
+        assert( SnapshotFollowup( "Read saved U5.supplies", bad ).empty() );
     assert( SheetSubjectFollowup( "What powers it?" ) == "supplies" );
     assert( SheetQuestionReference( "Check sheet selected.supplies" ) == "selected" );
     assert( SheetQuestionReference( "Check sheet U3.supplies" ) == "U3" );
