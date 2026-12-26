@@ -17,6 +17,24 @@ static nlohmann::json Proposal( int ceiling )
 static void CheckProposedPlacementLimit()
 {
     using namespace PLACEMENT_FORM;
+    auto package = []( size_t count ){
+        json pads = json::array();
+        for( size_t i = 1; i <= count; ++i ) pads.push_back( std::to_string( i ) );
+        return pads;
+    };
+    size_t terminals = 0;
+    assert( !NeedsAnchor( package( 32 ), false, terminals ) );
+    assert( NeedsAnchor( package( 48 ), true, terminals ) && terminals == 80 );
+    for( auto [size,first] : { std::pair{ 33, false }, std::pair{ 65, true }, std::pair{ 0, true } } )
+    {
+        bool refused = false;
+        try { NeedsAnchor( package( size ), first, terminals ); }
+        catch( const std::invalid_argument& ) { refused = true; }
+        assert( refused );
+    }
+    terminals = 512;
+    try { NeedsAnchor( package( 1 ), true, terminals ); assert( false ); }
+    catch( const std::invalid_argument& ) {}
     for( size_t i = 0; i < MOVE_ANGLES.size(); ++i )
     {
         auto allowed = AllowedAngles( i );

@@ -23,6 +23,9 @@ COORD_LIMIT = 2_000_000_000
 MAX_BOARD_PARTS = 32
 MAX_FIRST_LAYOUT = 16
 MAX_MOVABLE = 8
+MAX_SAMPLED_PADS = 32
+MAX_ANCHOR_PADS = 64
+FIRST_PAD_BUDGET = MAX_FIRST_LAYOUT * MAX_SAMPLED_PADS
 MAX_COPPER = 256
 MAX_AXIS_STEPS = 9
 PASSIVE_LAYERS = {
@@ -218,7 +221,7 @@ class _Shape:
     locked: bool
 
 
-def _read_shape(fp, *, stationary=False, retained=False):
+def _read_shape(fp, *, stationary=False, retained=False, anchor=False):
     _require(isinstance(fp, list) and 2 <= len(fp) <= 2048 and fp[0] == 'footprint'
              and (pcb._value(fp, 'layer') == 'F.Cu' or retained and pcb._value(fp, 'layer') == 'B.Cu'),
              'A bounded front-side KiCad footprint is required. Back-side parts can only stay fixed.')
@@ -260,7 +263,12 @@ def _read_shape(fp, *, stationary=False, retained=False):
                  and _contains(_box_at(box, source), _bounds(_keepout(area))),
                  'A footprint rule area extends beyond the verified front courtyard.')
     rows = sexpr.children(fp, 'pad')
-    _require(1 <= len(rows) <= 32, 'Each footprint needs between one and 32 numbered pads.')
+    if anchor and len(rows) > MAX_SAMPLED_PADS:
+        _require(len(rows) <= MAX_ANCHOR_PADS and all(p[2:3]==['smd'] for p in rows),
+                 'A fixed first-board package can use up to 64 numbered surface pads.')
+    else:
+        _require(1 <= len(rows) <= MAX_SAMPLED_PADS,
+                 'Use one to 32 numbered pads, or fix a larger SMD package on a new board.')
     pads = {}
     points = [box[:2], box[2:]]
     for pad in rows:
@@ -833,7 +841,14 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
         _require(ref not in existing or fp == existing[ref],
                  f'The reviewed {ref} differs from its existing board footprint.')
     all_parts = {**existing, **footprints}
-    shapes = {ref: _read_shape(fp, retained=ref not in footprints) for ref, fp in all_parts.items()}
+    # Fixed geometry consumes no search domain. Pool only the original first
+    # layout terminal budget. Existing footprints retain their own checks.
+    anchors = set(mechanics['fixed']) if not existing and not copper else set()
+    shapes = {ref: _read_shape(fp, retained=ref not in footprints, anchor=ref in anchors)
+              for ref, fp in all_parts.items()}
+    _require(sum(len(shapes[ref].pads) for ref in footprints) <= FIRST_PAD_BUDGET,
+             'The first layout supports at most 512 numbered pads in total.')
+    dense = {ref for ref in anchors if len(shapes[ref].pads)>MAX_SAMPLED_PADS}
     distances = _distances(mechanics['distances'], shapes)
     tracked_nets = {c.net for c in copper if c.net}
     protected, static, net_pads = {}, {}, defaultdict(list)
@@ -846,6 +861,8 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
             if net:
                 names[number] = net
                 net_pads[net].append((ref, number))
+        if ref in dense:
+            _require(names.keys()==shape.pads.keys(), f'Check every pad assignment on the fixed package {ref}.')
         if ref not in existing:
             _require(not shape.locked, f'The new footprint {ref} contains a lock with no original board pose to preserve.')
             continue
@@ -858,6 +875,7 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
         elif tracked_nets.intersection(names.values()) or any(not track.clears(source.box, 0) for track in copper):
             protected[ref] = 'protected existing copper'
 
+    _require(not dense or len(net_pads)<=64, 'This first PCB needs more than 64 nets. Use Update PCB from Schematic in KiCad.')
     fixed = {}
     failures = []
     for ref, anchor in sorted(mechanics['fixed'].items()):

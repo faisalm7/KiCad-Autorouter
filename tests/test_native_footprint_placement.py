@@ -39,6 +39,44 @@ class FootprintPlacementTests(unittest.TestCase):
     def solve(self, limit=3):
         return placement.solve_placement(self.parts, self.request, board=self.board, limit=limit)
 
+    def test_dense_packages_use_the_first_layout_budget_only_as_fixed_anchors(self):
+        def device(n, name='U1', *, unique=False):
+            pads = [(str(i), f'{i} 0', '.4 .6', str(i) if unique else 'signal') for i in range(1,n+1)]
+            return fp(name, bounds=f'(start 0 -1)(end {n+1} 1)',pads=pads)
+        self.parts = {'U1':device(48),'R1':fp('R1')}
+        self.request.update(fixed={'U1':anchor('48',50,5)},movable={'R1':[0,180]},
+                            distances=[dict(a=['R1','1'],b=['U1','48'],max_nm=4*NM)],
+                            region_nm=mm(52,2,56,9),outline_nm=mm(0,0,70,15))
+        answer = self.solve()[0]
+        self.assertEqual(len(answer['pads_nm']['U1']),48)
+        self.assertEqual(answer['pads_nm']['U1']['48'],mm(50,5))
+        self.assertEqual(answer['pads_nm']['U1']['1'],mm(3,5))
+        for bad in (device(65),device(64,unique=True)):
+            self.parts['U1']=bad
+            with self.assertRaisesRegex(ValueError,'64'):
+                self.solve()
+        for change in ('missing','repeated','hole','locked'):
+            body=self.parts['U1']=device(48)
+            pad=sexpr.children(body,'pad')[-1]
+            if change=='missing':
+                pad.remove(sexpr.one(pad,'net'))
+            elif change=='repeated':
+                pad[1]='"47"'
+            elif change=='hole':
+                pad[2]='thru_hole'
+            else:
+                body.append(['locked','yes'])
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.solve()
+        self.parts['U1']=device(48)
+        self.request.update(fixed={},movable={'U1':[90],'R1':[0]})
+        with self.assertRaisesRegex(ValueError,'fix a larger'):
+            self.solve()
+        self.parts={f'U{i}':device(64,f'U{i}') for i in range(9)}
+        self.request.update(fixed={r:anchor('1',1,5) for r in self.parts},movable={},distances=[])
+        with self.assertRaisesRegex(ValueError,'512'):
+            self.solve()
+
     def test_opposed_pads_require_explicit_angles_and_never_add_an_unrequested_choice(self):
         del self.parts['C1']
         pair = dict(a=['R1','2'], b=['J1','2'], max_nm=1250000)

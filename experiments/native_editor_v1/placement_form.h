@@ -244,6 +244,18 @@ struct PART
         orientation->Enable( fixed || moving );
     }
 };
+constexpr size_t MAX_SAMPLED_PADS = 32;
+
+inline bool NeedsAnchor( const json& pads, bool firstBoard, size_t& count )
+{
+    Require( pads.is_array() && !pads.empty() && pads.size() <= 64 );
+    const bool dense = pads.size() > MAX_SAMPLED_PADS;
+    Require( !dense || firstBoard );
+    count += pads.size();
+    Require( count <= 16 * MAX_SAMPLED_PADS );
+    return dense;
+}
+
 inline constexpr std::array<int, 4> FIXED_ANGLES{ 0, 90, -90, 180 };
 } // namespace PLACEMENT_FORM
 
@@ -256,9 +268,13 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
 {
     using namespace PLACEMENT_FORM;
     Require( pinsByReference.is_object() && !pinsByReference.empty() && pinsByReference.size() <= 16 );
+    size_t terminalCount = 0;
+    std::set<std::string> anchors;
     for( const auto& [ref, pads] : pinsByReference.items() )
     {
-        Require( Identifier( ref ) && pads.is_array() && !pads.empty() && pads.size() <= 32 );
+        Require( Identifier( ref ) );
+        if( NeedsAnchor( pads, extension.is_null(), terminalCount ) )
+            anchors.insert( ref );
         std::set<std::string> seen;
         for( const auto& pin : pads )
             Require( pin.is_string() && Identifier( pin.get<std::string>() )
@@ -324,6 +340,13 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
     if( !kept.empty() )
     {
         auto* help = label( wxS( "Place only new parts. Existing parts stay fixed. You can limit the distance to any existing pad." ) );
+        help->Wrap( dialog.FromDIP( 540 ) );
+        content->Add( help, 0, wxALL, pad );
+    }
+    if( !anchors.empty() )
+    {
+        auto* help = label( wxS( "Over 32 pads · anchor these surface-mount parts by pad position and angle. "
+                                 "Auto-place will position the smaller parts around them." ) );
         help->Wrap( dialog.FromDIP( 540 ) );
         content->Add( help, 0, wxALL, pad );
     }
@@ -422,12 +445,14 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
             const auto num = wxString::FromUTF8( pin.get<std::string>() );
             row.pad->Append( num );
         }
-        row.mode->SetSelection( 0 );
+        const bool needsAnchor = anchors.count( ref ) != 0;
+        row.mode->SetSelection( needsAnchor ? 1 : 0 );
+        row.mode->Enable( !needsAnchor );
         row.pad->SetSelection( wxNOT_FOUND );
         if( restore )
         {
             const bool fixed = previous.at( "fixed" ).contains( ref );
-            Require( fixed != previous.at( "movable" ).contains( ref ) );
+            Require( fixed != previous.at( "movable" ).contains( ref ) && ( fixed || !needsAnchor ) );
             row.mode->SetSelection( fixed ? 1 : 2 );
         }
         row.Update();
