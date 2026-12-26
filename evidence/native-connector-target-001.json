@@ -1,0 +1,38 @@
+{
+  "checks": "Compared resolved pin and symbol IDs directly to source. Duplicate IDs and hidden pins keep findings and omit navigation. Actual selection, popup and stale refusal remain to be checked in the installed editor.",
+  "design": "Same unchanged motor controller. Reuse native-live-connector-001.json. Worker replay and controlled ERC. First test reader misread pin-number formatting, fixed only in the test reader.",
+  "observations": {
+    "duplicate": {
+      "located": 0,
+      "title": "J2 \u00b7 2 differences \u00b7 3 of 3 pins requested"
+    },
+    "exact": {
+      "located": 0,
+      "title": "J2 \u00b7 Requested labels match \u00b7 3 of 3 pins requested"
+    },
+    "hidden": {
+      "located": 0,
+      "title": "J2 \u00b7 2 differences \u00b7 3 of 3 pins requested"
+    },
+    "initial": {
+      "located": 2,
+      "title": "J2 \u00b7 2 differences \u00b7 3 of 3 pins requested"
+    },
+    "pcb_only": {
+      "located": 2,
+      "title": "J2 \u00b7 2 differences \u00b7 3 of 3 pins requested"
+    },
+    "single": {
+      "located": 1,
+      "title": "J2 \u00b7 1 difference \u00b7 2 of 3 pins requested"
+    }
+  },
+  "proof": {
+    "checked.json": "66584a09f23ad1960b2e9a23134f27ebc6ff6586e581681878874ff3db2e8ec7",
+    "final.log": "e63c605a9ea45f7448680bc6449b840267835a4357f4bce599fceea0c4416e6e",
+    "scope.txt": "cdbbc0622c00a163bcd5b609b8b56c4f6aec4cac325d38ce83605eac6eed1529",
+    "verify.py": "95ef133719bb0214f1f704f56ee2094f31b89a6eed6f48ef4726e5b00288de6c"
+  },
+  "scope": "Only offer pin navigation from a specific verified discrepancy. Require all targets, maximum eight, each visible and resolved on the same open drawing. Check the unchanged J2 data with a reversed two-line plan, a single discrepancy, no discrepancies, a controlled PCB swap and duplicate or hidden identity. No edits or synthesis. Actual navigation and stale editor behavior require the refreshed editor.",
+  "source": "a46a8ea01566ea871cc26c740fbc1df3b6b137e5"
+}
