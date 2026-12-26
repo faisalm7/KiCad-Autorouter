@@ -1113,6 +1113,51 @@ def _span_landmarks(tree, parts, pads):
     return [locations[q][0] for _,q,_,_ in parts[:-1] if len(locations[q])==1]
 
 
+def _opposite_fill_faces(tree, layers):
+    """Two-sided reads require unambiguous stored zones, not an assumed plane."""
+    if layers != {'F.Cu', 'B.Cu'}:
+        raise ValueError('Check the two copper faces.')
+    for zone in sexpr.children(tree, 'zone'):
+        if sexpr.one(zone,'keepout'):
+            continue
+        layer = pcb._value(zone,'layer')
+        fills = sexpr.children(zone, 'filled_polygon')
+        if (layer not in layers or sexpr.children(zone, 'layers') or not fills
+                or any(pcb._value(poly,'layer') != layer for poly in fills)):
+            raise ValueError('Check the zone layers and refill the board.')
+    return {'F.Cu':'B.Cu', 'B.Cu':'F.Cu'}
+
+
+def _fill_totals(lines, sides, clip):
+    totals = defaultdict(Counter)
+    gaps = []
+    for idx,(face,a,b,_) in enumerate(lines):
+        if face not in sides:
+            continue
+        near = sides[face]
+        length, spans = clip(idx,near)
+        for start, stop, name in spans:
+            distance = round((stop-start)*length)
+            totals[face][name] += distance
+            if name is None:
+                gaps.append((distance,face,a,b,start,stop))
+    return totals, gaps
+
+
+def _fill_length(length):
+    return _span_mm(length) if length >= 1_000_000 else 'under 0.001 mm'
+
+
+def _fill_rows(totals, sides, prefix=''):
+    rows = []
+    for face, parts in sorted(totals.items()):
+        if len(parts)>6:
+            raise ValueError
+        values = [f'{name if name else "no zone fill"} {_fill_length(span)}' for name,span in parts.items()]
+        rows.append(f'{prefix}{face} → {sides[face]} · ' + ' / '.join(values))
+    return rows
+
+
 def _project_fill(tree, lines, codes, *, vias=(), arcs=False, pads=()):
     """Partition every outer segment. Keep layer changes, signal roles and return currents separate."""
     from autorouter.thermal_geometry import Guard
@@ -1121,22 +1166,19 @@ def _project_fill(tree, lines, codes, *, vias=(), arcs=False, pads=()):
         return '', []
     try:
         layers = multi._verified_stack(tree, {'20241229','20250513','20260206'})
-        if len(layers) < 4:
-            return '', []
         guard = Guard(seconds=1, operations=360000)
         # _verified_stack checks canonical contiguous names and physical order.
         stack = ['F.Cu', *(f'In{i}.Cu' for i in range(1,len(layers)-1)), 'B.Cu']
         if any(face not in layers for face,_,_,_ in lines):
             raise ValueError
-        sides = {stack[0]:stack[1], stack[-1]:stack[-2]}
+        sides = (_opposite_fill_faces(tree, layers) if len(stack)==2
+                 else {stack[0]:stack[1], stack[-1]:stack[-2]})
         wanted = {sides[face] for face,_,_,_ in lines if face in sides}
         if not wanted and not vias:
             return '', ['Inner tracks only. No outer centreline to project.']
         contours = _stored_fills(tree, codes, wanted, guard)
         if not all(contours.values()) or len(lines)>256:
             raise ValueError
-        totals = defaultdict(Counter)
-        gaps = []
         def xy(a,b,t):
             return '('+', '.join(_mm(round(x+(y-x)*t)) for x,y in zip(a,b))+')'
         # Reuse outer clips and bound all extra neighbour reads together.
@@ -1155,30 +1197,16 @@ def _project_fill(tree, lines, codes, *, vias=(), arcs=False, pads=()):
                 partitions[idx,near] = measure.length_pm(a,b), spans
             return partitions[idx,near]
 
-        for idx,(face,a,b,_) in enumerate(lines):
-            if face not in sides:
-                continue
-            near = sides[face]
-            length, spans = clip(idx,near)
-            for start, stop, name in spans:
-                distance = round((stop-start)*length)
-                totals[face][name] += distance
-                if name is None:
-                    gaps.append((distance,face,a,b,start,stop))
-        def show(length):
-            return _span_mm(length) if length >= 1_000_000 else 'under 0.001 mm'
-        rows = ['Outer track centres · captured zone polygons on the adjacent layer'] if totals else []
-        for face, parts in sorted(totals.items()):
-            if len(parts)>6:
-                raise ValueError
-            values = [f'{name if name else "no zone fill"} {show(span)}' for name,span in parts.items()]
-            rows.append(f'{face} → {sides[face]} · ' + ' / '.join(values))
+        totals, gaps = _fill_totals(lines,sides,clip)
+        rows = [('Track centres · stored zone fill on the opposite face' if len(stack)==2
+                 else 'Outer track centres · captured zone polygons on the adjacent layer')] if totals else []
+        rows.extend(_fill_rows(totals,sides))
         alert = ''
         if gaps:
             size,face,a,b,start,stop = max(gaps)
-            alert = (f'Check {face} near {xy(a,b,start)} mm. {show(size)} on one segment projects '
+            alert = (f'Check {face} near {xy(a,b,start)} mm. {_fill_length(size)} on one segment projects '
                      f'outside stored {sides[face]} fill. Refill and inspect in KiCad.')
-            rows.append(f'Longest such section within one {face} segment · {show(size)} on {sides[face]} '
+            rows.append(f'Longest such section within one {face} segment · {_fill_length(size)} on {sides[face]} '
                         f'from {xy(a,b,start)} to {xy(a,b,stop)} mm.')
             if not vias and not arcs and len(gaps)>1:
                 try:
@@ -1193,9 +1221,9 @@ def _project_fill(tree, lines, codes, *, vias=(), arcs=False, pads=()):
                     except (ValueError, LookupError, AttributeError, TypeError):
                         anchors = []
                     landmark = f' through {anchors[0]}' if anchors else ''
-                    alert = (f'Check {face}{landmark} near {x} mm. {show(span)} along {len(parts)} segments '
+                    alert = (f'Check {face}{landmark} near {x} mm. {_fill_length(span)} along {len(parts)} segments '
                              f'projects outside stored {sides[face]} fill. Refill and inspect in KiCad.')
-                    rows.append(f'Longest run without adjacent zone fill · {show(span)} along {face} '
+                    rows.append(f'Longest run without adjacent zone fill · {_fill_length(span)} along {face} '
                                 f'from {x} to {y} mm across {len(parts)} segments.')
                     if anchors:
                         rows.append('Through-hole pad centres on this run · '+', '.join(anchors)+
@@ -1211,8 +1239,9 @@ def _project_fill(tree, lines, codes, *, vias=(), arcs=False, pads=()):
                 if warning:
                     alert = (alert+' '+warning).strip()
                 rows.extend(extra)
-        rows.append('Outer totals exclude inner tracks, arcs, via barrels and other copper. '
-                    'Refill in KiCad. This does not determine the return path.')
+        omissions = ('Zone fill only. Excludes pads, tracks on the opposite face, arcs and via barrels.'
+                     if len(stack)==2 else 'Outer totals exclude inner tracks, arcs, via barrels and other copper.')
+        rows.append(omissions + ' Refill in KiCad. This does not determine the return path.')
         return alert, rows
     except (ValueError, IndexError, TypeError, AttributeError, ArithmeticError):
         return '', ['Adjacent fill unavailable. Check the layer stack and filled zones in KiCad.']
@@ -1220,13 +1249,33 @@ def _project_fill(tree, lines, codes, *, vias=(), arcs=False, pads=()):
 
 def _adjacent_fills(tree, strokes, layers, codes):
     """Observation only. Never infer a reference plane from the name of a net."""
-    if len(layers) < 4 or not sexpr.children(tree, 'zone'):
+    if not sexpr.children(tree, 'zone'):
         return []
     from autorouter.thermal_geometry import Guard
     from .component_review import length_pm
     unavailable = ['Adjacent fill unavailable. Refill zones and inspect the neighbouring layers in KiCad.']
     try:
         guard = Guard(seconds=1, operations=360000)
+        if len(layers) == 2:
+            from .pcb_multi_route import _verified_stack
+            if not sexpr.one(tree,'layers'):
+                return []
+            if layers != _verified_stack(tree, {'20241229','20250513','20260206'}):
+                return unavailable
+            sides = _opposite_fill_faces(tree,layers)
+            wanted = {sides[face] for group in strokes.values() for face,*_ in group}
+            contours = _stored_fills(tree,codes,wanted,guard)
+            if not wanted or not all(contours.values()):
+                return unavailable
+            rows = ['Opposite face · all compared straight track centres, grouped by stored zone fill']
+            for net, group in strokes.items():
+                def clip(i, near):
+                    _,a,b,_ = group[i]
+                    return length_pm(a,b), _zone_intervals(a,b,contours[near],guard)
+                totals, _ = _fill_totals(group,sides,clip)
+                rows.extend(_fill_rows(totals,sides,net+' · '))
+            rows.append('Zone fill only. Refill in KiCad and check other copper and return connections separately.')
+            return rows
         sides = {'F.Cu':'In1.Cu', 'B.Cu':f'In{len(layers)-2}.Cu'}
         runs, observed = {}, set()
         for net, group in strokes.items():
@@ -1425,6 +1474,7 @@ def named_length(tree, selected, peer, limit_nm, *, selected_id=None, dc=None):
         summary,rows = _tap_delta(first[:4],second[:4],limit_nm)
         if first[4] and second[4]:
             rows.extend(_straight_spacing(first[4],second[4],locate=True))
+            rows.extend(_adjacent_fills(tree, {selected:first[4],peer:second[4]}, layers, codes))
         else:
             rows.append('Main-path spacing unavailable. Inspect the taps in KiCad.')
         return summary,rows

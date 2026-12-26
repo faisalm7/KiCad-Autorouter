@@ -355,6 +355,33 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertIn('F.Cu → In1.Cu · no zone fill 2.000 mm',rows)
         self.assertIn('Need one centred',str(observe('In2.Cu')))
 
+    def test_two_face_read_includes_openings_beyond_the_longest_parallel_run(self):
+        raw = ('(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+               '(zone(net "VREF")(layer "B.Cu")(fill yes)'
+               '(filled_polygon(layer "B.Cu")(pts(xy 0 0)(xy 5 0)(xy 5 3)(xy 0 3)))))')
+        layers = {'F.Cu','B.Cu'}
+        tree = sexpr.parse(raw)
+        lines = [('F.Cu',(1000000,1000000),(4000000,1000000),100000),
+                 ('F.Cu',(4000000,1000000),(6000000,1000000),100000),
+                 ('F.Cu',(6000000,2000000),(6000000,1000000),100000)]
+        alert, rows = route._project_fill(tree,lines,{})
+        self.assertIn('2.000 mm along 2 segments',alert)
+        self.assertIn('does not determine the return path',str(rows))
+        both = route._adjacent_fills(tree,{'data':lines,'clock':lines[:1]},layers,{})
+        self.assertIn('data · F.Cu → B.Cu · VREF 4.000 mm / no zone fill 2.000 mm',both)
+        self.assertIn('clock · F.Cu → B.Cu · VREF 3.000 mm',both)
+        self.assertNotIn('GND',str(both))
+        back = [('B.Cu',*row[1:]) for row in lines]
+        reverse = sexpr.parse(raw.replace('layer "B.Cu"','layer "F.Cu"'))
+        self.assertIn('B.Cu → F.Cu · VREF 4.000 mm',str(route._project_fill(reverse,back,{})[1]))
+        self.assertIn('unavailable',str(route._project_fill(tree,back,{})[1]))
+        for bad in (raw.replace('fill yes','fill no'),raw.replace('(2 "B.Cu"','(4 "B.Cu"'),
+                    raw.replace('layer "B.Cu"','layer "In1.Cu"'),raw.replace('(net "VREF")','(net "VREF")(layers "B.Cu")'),
+                    raw[:-1]+'(zone(net "N")(layer "B.Cu")(fill yes)))'):
+            unknown = sexpr.parse(bad)
+            self.assertIn('unavailable',str(route._project_fill(unknown,lines,{})[1]))
+            self.assertIn('unavailable',str(route._adjacent_fills(unknown,{'data':lines},layers,{})))
+
     def test_projection_only_describes_the_captured_adjacent_layer(self):
         tree = sexpr.parse('(kicad_pcb(zone(net "N")(layer "In2.Cu")(fill yes)'
                            '(filled_polygon(layer "In2.Cu")(pts(xy 0 0)(xy 2 0)(xy 2 2)(xy 0 2)))))')
