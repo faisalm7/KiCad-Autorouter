@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Continue work beside the board](../evidence/native-board-next-review-001.json) · Development. Ask “Where should I pick up on this board?” to see the next appropriate review. A closed pad graph can lead to output checks. It cannot establish electrical correctness or manufacturing readiness.
+
 [One gap between two routing classes](../evidence/native-selected-rules-001.json) · In development. Select a pad or trace and choose Auto-route for a single gap. Only Default plus one explicitly dimensioned class with exact assignments. Preserve the wider clearance. The pane also has a pending local DC follow-up for changing just current or sheet resistance.
 
 [Compare an input resistor](../evidence/native-buffer-target-001.json) · In development. In Map sheet signals, ask “What value of R414 gives 0.4 V/V DC at U403.1?” with the input resistor and output pin from your schematic. Compare the drawn value and nominal E24 alternatives under the displayed assumptions. The map stays read-only. The separate selected-resistor editor shortcut “Set this resistor to 2.2 kΩ” needs installed verification.

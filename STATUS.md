@@ -1,5 +1,7 @@
 # Current state
 
+[What remains on this board?](evidence/native-board-next-review-001.json) · Controlled local answers distinguish placement, link repair, routing and output review. A changed symbol value withheld the output invitation. Both editor modules are pending compilation. The earlier installed application and open session remain intact.
+
 [Selected routing classes](evidence/native-selected-rules-001.json) · Source worker handled either side of a two-class clearance test. Seven archived assignments verified. The original 555 pour is still excluded. Owned 0.4 mm B.Cu preview needs native checks. No new editor build while macOS pressure is at warning level.
 
 [Input resistor choices](evidence/native-buffer-target-001.json) · Three comparisons on existing ML-HPA4 exports, two explicit refusals and one stale context held. The short schematic edit request is separate, in source only. Existing literal worker passed. C++ compilation remains held by host memory pressure.

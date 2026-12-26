@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Next review](evidence/native-board-next-review-001.json) · Show one ordinary review from a local readiness answer only. Recheck the live board, saved files, selection and handoff. Protect a pending draft and require fresh engineering and separate approval.
+
 [Scope of a selected gap](evidence/native-selected-rules-001.json) · Match all native routing classes and parameter owners to the saved project and both drawings. Keep prior eligibility for other operations. Reject a changed board or selection before using previous current or sheet resistance.
 
 [From target to review](evidence/native-buffer-target-001.json) · Source comparison preserves the original resistor choice and explicitly fixes the other components. An ideal estimate cannot authorize editing. Independently bind a short resistor request to the current selection, marking, active drawing and project before the existing preview, acceptance and Undo checks. New native controls pending.
