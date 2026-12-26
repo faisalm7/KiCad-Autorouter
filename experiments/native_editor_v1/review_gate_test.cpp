@@ -240,6 +240,19 @@ int main()
     for( auto bad : { "And pin 1 or 2", "What about pin 8 if powered", "What about pin 4 on U7?",
                       "not pin 3", "what about pin 4 and apply", "and pin 0000001", "and pin -3" } )
         assert( !IsSheetCheck( bad ) );
+    assert( SnapshotQuestion( "What powers the selected part?" ) == "Read saved selected.supplies" );
+    assert( NamedSupplyQuestion( "What powers U8?" ) );
+    assert( NamedSupplyQuestion( "How is the output of IC3 set?" ) );
+    assert( !NamedSupplyQuestion( "What powers this part?" ) );
+    assert( !NamedSupplyQuestion( "What powers U8 and move it?" ) );
+    assert( !NamedSupplyQuestion( "Set the output of IC3 to 5V" ) );
+    assert( !NamedSupplyQuestion( "Show via keepouts" ) );
+    assert( IsPcbSelectionInspection( PCB_SAVED_PART ) && !IsPcbRouteRequest( PCB_SAVED_PART ) );
+    assert( SnapshotQuestion( "What powers U8?" ) == "Read saved U8.supplies" );
+    assert( SnapshotQuestion( "How is the output of IC3 set?" ) == "Read saved IC3.setting" );
+    assert( SnapshotQuestion( "What powers U8 and U9?" ).empty() );
+    assert( SnapshotQuestion( "Which resistor would set U8 to 5 V?" ).empty() );
+    assert( SnapshotQuestion( "What powers U8 then move it" ).empty() );
     assert( SheetPinQuery( "How is the output of IC5 set?" ) == "IC5.setting" );
     assert( SheetPinQuery( "How is the output of this part set?" ) == "selected.setting" );
     assert( SheetPinQuery( "How is the output of U1 and U2 set?" ).empty() );

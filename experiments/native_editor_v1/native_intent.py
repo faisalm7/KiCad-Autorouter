@@ -24,6 +24,8 @@ PLACEMENT = native_action.FOOTPRINT_TRANSFER
 BOARD_WORK = native_action.BOARD_INSPECT
 FABRICATION_REVIEW = native_action.PCB_FABRICATION_REVIEW
 NET_INFO = 'pcb.net.inspect'
+# Local-only, never offered as an executable command or a model tool.
+SAVED_PART = 'pcb.snapshot.inspect'
 RAIL_SETTING = 'Explain the selected voltage setting'
 NET_LINKS = 'Check selected net assignments'
 PIN_SHEETS = 'Locate selected pad in saved sheets'
@@ -2221,9 +2223,19 @@ def dc_target(message):
     return None
 
 
+def snapshot_supply_task(message):
+    return re.fullmatch(r'Read saved (selected|[A-Z]{1,6}[0-9]{1,6})[.](supplies|setting)', message)
+
+
+def named_supply(message):
+    match = snapshot_supply_task(message)
+    return bool(match and match[1] != 'selected')
+
+
 def local_net_question(message):
     from .component_review import pullup_budget
     return (message in ('Inspect the selected net', BYPASS_REVIEW, FILL_REVIEW, VIA_EXCLUSIONS, *SNAPSHOT_QUESTIONS)
+            or (power := snapshot_supply_task(message)) is not None and power[1] == 'selected'
             or spacing_target(message) is not None or length_target(message) is not None or dc_target(message) is not None
             or pullup_budget(message) is not None)
 

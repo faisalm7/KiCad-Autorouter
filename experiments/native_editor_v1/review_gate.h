@@ -106,6 +106,7 @@ struct MOVE
     }
 };
 
+inline constexpr char PCB_SAVED_PART[] = "Inspect a named part on the saved schematic";
 inline constexpr char PCB_NET_INSPECTION[] = "Inspect the selected net";
 inline constexpr char PCB_PAD_COMPARISON[] = "Compare the selected pad with the saved schematic";
 inline constexpr char PCB_PROJECT_PAD_COMPARISON[] = "Compare the selected pad with its linked project symbol";
@@ -116,7 +117,7 @@ inline constexpr char PCB_AUTO_ROUTE_SELECTED[] = "Auto-route selected net";
 
 inline bool IsPcbSelectionInspection( const std::string& request )
 {
-    return request == PCB_NET_INSPECTION || request == PCB_PROJECT_PAD_COMPARISON;
+    return request == PCB_NET_INSPECTION || request == PCB_PROJECT_PAD_COMPARISON || request == PCB_SAVED_PART;
 }
 
 inline std::string PcbCommandName( std::string aRequest )
@@ -723,6 +724,9 @@ inline std::string SnapshotQuestion( const std::string& request )
 {
     if( request.size() > 128 ) return {};
     const auto phrase = LocalRequestPhrase( request );
+    auto subject = SheetPinQuery( request );
+    if( subject.ends_with( ".supplies" ) || subject.ends_with( ".setting" ) )
+        return "Read saved " + subject;
     if( phrase == "check saved project links" || phrase == "check schematic links"
         || phrase == "which footprints have different sheet names"
         || phrase == "do the pcb and schematic sheet names match"
@@ -979,6 +983,12 @@ inline bool PcbClassQuestion( const std::string& request )
             || text == "compare " + target + " with its netclass" )
             return true;
     return false;
+}
+
+inline bool NamedSupplyQuestion( const std::string& request )
+{
+    const auto question = SnapshotQuestion( request );
+    return question.starts_with( "Read saved " ) && !question.starts_with( "Read saved selected." );
 }
 
 inline bool IsPcbNetInspectionRequest( const std::string& request )

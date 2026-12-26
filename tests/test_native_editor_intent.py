@@ -3039,6 +3039,74 @@ class ControlledAssistantJob(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'fresh local'):
             self.step('prepare',native.BYPASS_REVIEW)
 
+    def test_power_from_snapshot_requires_linked_selection_or_explicit_sheet_reference(self):
+        from tests.test_native_pcb_route_worker import uid
+        self.select_test_net()
+        self.operation,self.target=native.NET_INFO,uid(11)
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        folder=self.root/'signals'
+        (folder/'source').mkdir(parents=True)
+        sheet=self.document.with_suffix('.kicad_sch')
+        staged=folder/'source'/sheet.name
+        symbols=libraries=components=nodes=footprints=''
+        for i,role in enumerate(('power_in','power_out'),1):
+            ref, key, stamp = f'U{i}', f'Chip{i}', uid(i)
+            libraries+=f'(symbol "X:{key}"(symbol "{key}_1_1"(pin {role} line(name "V")(number "1"))))'
+            symbols+=(f'(symbol(lib_id "X:{key}")(uuid "{stamp}")(unit 1)(pin "1")(in_bom yes)(on_board yes)(dnp no)'
+                      f'(property "Reference" "{ref}")(property "Value" "{key}")(property "Footprint" "Land")'
+                      f'(instances(project "{sheet.stem}"(path "/{uid(90)}"(reference "{ref}")(unit 1)))))')
+            components+=(f'(comp(ref "{ref}")(value "{key}")(libsource(lib "X")(part "{key}"))(footprint "Land")'
+                         f'(sheetpath(names "/")(tstamps "/"))(tstamps "{stamp}"))')
+            nodes+=f'(node(ref "{ref}")(pin "1")(pintype {role})(pinfunction "V"))'
+            footprints+=(f'(footprint "Land"(layer "F.Cu")(at {i} 1)(uuid "{uid(i+20)}")(path "/{stamp}")'
+                         f'(property "Reference" "{ref}")(property "Value" "{key}")(sheetname "/")(sheetfile "{sheet.name}")'
+                         f'(pad "1" smd rect(at 0 0)(layers "F.Cu")(size 0.6 0.6)(uuid "{uid(i+10)}")(net "/signal")))')
+        sheet.write_text(f'(kicad_sch(uuid "{uid(90)}")(lib_symbols {libraries}){symbols})')
+        staged.write_bytes(sheet.read_bytes())
+        report=folder/'source-netlist.net'
+        report.write_text(f'(export(version "E")(design(source "{staged}")(tool "Eeschema 10.0.8")'
+                          f'(sheet(name "/")(tstamps "/")))(variants)(components{components})(nets(net(name "/signal"){nodes})))')
+        self.board=self.board[:-1]+footprints.encode()+b')'
+        self.document.write_bytes(self.board)
+        self.hashes=installed_worker.source_pins(installed_worker.source_files(self.document,net_reading=True))
+        evidence={str(p.relative_to(folder)):assistant_job.digest(p.read_bytes()) for p in (report,staged)}
+        proof=json.dumps(dict(files=self.hashes,evidence=evidence)).encode()
+        (self.root/'signal-links.json').write_bytes(proof)
+        self.config.update(net_reading_only=True,saved_sha256=self.hashes,signal_snapshot=assistant_job.digest(proof))
+        def ask(ref='selected', **changes):
+            _,reply=self.step('inspect','Read saved '+ref+'.supplies',**changes)
+            self.assertEqual(reply['metrics']['request_count'],0)
+            decision=reply['decision']
+            self.assertIsNone(decision['command'])
+            self.assertFalse(decision['requires_editor_approval'])
+            return decision
+        with patch.object(assistant_job.resources,'measure',return_value={'passed':True}):
+            good=ask()
+            self.assertIn('From pad U1.1',good['summary'])
+            self.assertIn('U2.1',str(good['facts']))
+            self.assertIn('linked pad',ask(target=uid(3))['summary'])
+            unlinked=self.board.replace(f'(path "/{uid(1)}")'.encode(),b'')
+            self.assertIn('linked pad',ask(snapshot=unlinked)['summary'])
+            with self.assertRaisesRegex(ValueError,'inspection only'):
+                ask('U1')
+            self.operation,self.reference,self.target=native.SAVED_PART,'',''
+            with patch('experiments.native_editor_v1.pcb_route_worker.inspect_net',side_effect=AssertionError):
+                answer=ask('U1',snapshot=unlinked)
+                self.assertIn('No PCB match assumed',answer['summary'])
+                self.assertEqual(answer['parameters'],dict(reference='U1',topic='supplies'))
+                with self.assertRaisesRegex(ValueError,'inspection only'):
+                    ask('U1',target=uid(11))
+                with self.assertRaisesRegex(ValueError,'inspection only'):
+                    ask()
+                with self.assertRaisesRegex(ValueError,'inspection only'):
+                    ask('U1',model='controlled')
+            self.operation,self.reference,self.target=native.NET_INFO,'/signal',uid(11)
+            self.assertIn('linked pad',ask(snapshot=self.board.replace(b'Chip1',b'Different'))['summary'])
+            self.assertFalse(native.local_net_question('Read saved U1.supplies and edit'))
+            report.write_bytes(report.read_bytes()+b' ')
+            with self.assertRaisesRegex(ValueError,'snapshot evidence changed'):
+                ask()
+
     def test_sheet_question_keeps_confirmed_contacts_and_drawn_measurement_together(self):
         from experiments.native_editor_v1 import signal_links, resources
         from tests.test_native_pcb_route_worker import line, uid

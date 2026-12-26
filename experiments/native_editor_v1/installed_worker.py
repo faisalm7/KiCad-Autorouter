@@ -49,11 +49,15 @@ def local_net_request(request):
     return (type(request) is dict and request.keys() == {
                 'schema', 'phase', 'message', 'previous', 'preparation', 'identity'}
             and request['schema'] == assistant_job.SCHEMA and request['phase'] == 'inspect'
-            and native_intent.local_net_question(request['message'])
+            and type(request['message']) is str
             and request['previous'] is None and request['preparation'] is None
             and type(request['identity']) is dict and request['identity'].keys() == {
                 'instance', 'document', 'revision_sha256', 'saved_sha256', 'operation', 'target', 'reference'}
-            and request['identity']['operation'] == native_intent.NET_INFO)
+            and ((request['identity']['operation'] == native_intent.NET_INFO
+                  and native_intent.local_net_question(request['message']))
+                 or (request['identity']['operation'] == native_intent.SAVED_PART
+                     and request['identity']['target'] == request['identity']['reference'] == ''
+                     and native_intent.named_supply(request['message']))))
 
 
 def design_bytes(board, *, net_reading=False):

@@ -1969,7 +1969,7 @@ def _switch_feed(index, parts, pins, roles, net):
         if name in ('EN','FB') and t=='input':
             details.append(f'{key}.{n} {name} · {pins[key][n][0]}')
     if any(name=='FB' and role=='input' for name,role in ic.values()):
-        note.append(f'Ask “What sets {key} output voltage?” to check the divider.')
+        note.append(f'Ask “How is the output of {key} set?” to check the divider.')
     warnings = []
     for number, name, node in ((vin, 'VIN', supply), (gnd, 'GND', ground)):
         if not any(r != key and roles(r).get(n, ('',''))[1] in check.DRIVER_TYPES

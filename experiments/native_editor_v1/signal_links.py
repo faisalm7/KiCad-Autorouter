@@ -318,6 +318,90 @@ def position_review(index, tree, baseline):
     return heading, rows
 
 
+def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, operation):
+    """One local question using the pinned opening export. Never rebind by reference alone."""
+    from . import pcb_route_worker as route, wire_review as wire
+    origin = 'Saved schematic at opening. Reopen after changes. No live sheet, ERC or electrical verification.'
+    unavailable = 'Reopen the complete saved project to refresh the schematic export.'
+    try:
+        trees = {name:sx.parse(data.decode()) for name,data in sheets.items()}
+        closure = hierarchy._instance_index(trees, staged.name)
+        functions, parts = {}, {}
+        index = _index(staged, raw, closure, export_pins=functions,
+                       role_sources=parts if operation=='supplies' else None,
+                       export_parts=parts if operation=='setting' else None)
+        if not _unique_page_links(trees, closure[1], index['components']):
+            return unavailable, [origin]
+        pins = defaultdict(dict)
+        for name,ends in index['nets'].items():
+            for key,number in ends:
+                pins[key][number] = (name,*functions[key,number])
+    except (ValueError, LookupError, AttributeError, TypeError, RecursionError):
+        return unavailable, [origin]
+
+    if subject == 'selected':
+        try:
+            roots = _root_comparison(index, tree, baseline)
+            actual = _member_sets(tree, {net}, index['components'], root_paths=roots)[net]
+            if (actual!=_member_sets(baseline,{net},index['components'],root_paths=roots)[net]
+                    or set(actual)!=set(map(tuple,index['nets'][net]))):
+                raise ValueError
+            (ref,number), = [k for k,(_,ids) in actual.items() if target in ids]
+            declared = index['assembly'][ref]
+            for board in (tree, baseline):
+                fp, = [f for f in sx.children(board,'footprint') if route._footprint_reference(f)==ref]
+                observed = _assembly_fields(fp)
+                if (not observed or not declared or _uncertain_fit(fp) or declared.get('fit_review')
+                        or sx.children(board,'variant') or sx.children(board,'variants')
+                        or not _pin_package(fp,index['components'][ref])
+                        or any(observed[k]!=declared[k] for k in ('value','package','flags','path'))):
+                    raise ValueError
+            subject_note = f'From pad {ref}.{number} · schematic wiring only.'
+        except (ValueError, LookupError, TypeError, AttributeError):
+            return ('Select a linked pad or name the schematic part directly, for example “What powers U5?”',
+                    [origin,'No part inferred. Ask “Check schematic links” to inspect the project.'])
+    else:
+        ref = subject
+        subject_note = 'By schematic reference only. No PCB match assumed.'
+    if ref not in parts or ref not in index['components'] or ref in index['unresolved']:
+        return f'No unique fitted {ref} in the saved schematic. Check its reference and project.', [origin]
+    try:
+        if operation=='supplies':
+            groups = wire._saved_power(index, parts, pins, trees, ref)
+        elif operation=='setting':
+            groups = wire._saved_component(index, pins, ('divider',ref), divider_source=(parts,trees))
+        else:
+            raise ValueError
+    except (ValueError, LookupError, TypeError, AttributeError, ArithmeticError) as error:
+        detail = str(error) if isinstance(error,ValueError) and str(error).isprintable() and len(str(error))<250 else ''
+        return (f'Check {ref} on the saved schematic. No estimate verified.', [origin, subject_note, detail or unavailable])
+    rows = [origin, subject_note]
+    for group in groups:
+        rows.extend([group['title'], *group['note'].splitlines(), *group['rows']])
+    if sum(len(v.encode()) for v in rows)>24000:
+        return f'Open the saved schematic to inspect all of {ref}. Too many contacts for one answer.', [origin]
+    summary = f'{ref} · saved schematic at opening. '+subject_note
+    if operation=='setting':
+        summary += '\n'+'\n'.join(groups[0]['note'].splitlines()[1:])
+    else:
+        summary += '\n'+' · '.join(g['title'] for g in groups[:4])
+        if len(groups)>4:
+            summary += f' and {len(groups)-4} more'
+        warnings = list(dict.fromkeys(w for group in groups for w in group.get('checks', ())))
+        if warnings:
+            summary += '\n' + warnings[0]
+            if len(warnings)>1:
+                summary += f' (+{len(warnings)-1} in Details)'
+        else:
+            for group in groups:
+                lines = group['note'].splitlines()
+                if len(lines)>2 and len(lines[1])<=180:
+                    summary += '\n' + lines[1]
+                    break
+        summary += '\nSee Details for pins and possible sources. Drive unverified.'
+    return summary, rows
+
+
 def _unlinked_labels(index, trees, pages, tree, baseline, missing):
     """Inspection leads only. Do not create, repair or return a footprint identity."""
     from . import pcb_route_worker as route

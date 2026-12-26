@@ -2072,7 +2072,7 @@ private:
     wxString SelectionGuidance() const
     {
         if( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
-            return wxS( "Saved copy · reopen to refresh. Ask “Where does J2.1 go?” or “Check decoupling on U1.3”. "
+            return wxS( "Saved copy · reopen to refresh. Try “What powers U1?” or “Where does J2.1 go?”. "
                         "Select a net and ask “What copper is under this net?” or “Show via keepouts”." );
         if( m_netReader )
             return wxS( "Select a pad and choose Net details to see paths to other pads. Select a track for widths and layer totals. "
@@ -3408,7 +3408,7 @@ private:
             && !( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) ) )
         {
             ShowEntryNotice( wxS( "This check uses saved sheets. Choose Inspect copper snapshot in Copperpath, "
-                                  "then select a pad or track. Unsaved edits stay in this editor." ) );
+                                  "then ask again by reference or select a pad. Unsaved edits stay in this editor." ) );
             return;
         }
         if( m_netReader && !IsPcbNetInspectionRequest( request ) )
@@ -3505,8 +3505,10 @@ private:
         }
         else if( !IsSchematic() && IsPcbNetInspectionRequest( request ) )
         {
-            if( !m_hasRouteSelection )
-                ShowEntryNotice( wxS( "Select one pad or straight track on a named net, then send your message again." ) );
+            if( !m_hasRouteSelection && !NamedSupplyQuestion( request ) )
+                ShowEntryNotice( SnapshotQuestion( request ).starts_with( "Read saved selected." )
+                                 ? wxS( "Select a linked pad or name the part, for example “What powers U1?”" )
+                                 : wxS( "Select one pad or straight track on a named net, then send your message again." ) );
             else if( m_planVisible )
                 ShowEntryNotice( wxS( "Finish or cancel the current review, then send your message again." ) );
             else
@@ -3806,6 +3808,8 @@ private:
                     ? wxS( "Reading the controlled reply." ) : wxS( "Waiting for the requested model response." ) )
                 : m_phase == "inspect" ? ( m_command == SHEET_CHECK ? wxS( "Checking the open sheet’s connections and electrical rules with KiCad." )
                                                          : IsSchematic() ? wxS( "Reading the selected resistor's connections with KiCad." )
+                                                         : m_command == PCB_SAVED_PART
+                                                         ? wxS( "Checking the saved schematic connections and pin roles." )
                                                          : m_command == PCB_PROJECT_PAD_COMPARISON
                                                          ? wxS( "Checking the selected pad against its linked project symbol and KiCad netlist." )
                                                          : PadComparisonRequest( m_displayRequest.ToStdString( wxConvUTF8 ) ) == PAD_COMPARISON_REQUEST::COMPARE
@@ -4453,7 +4457,7 @@ private:
         const auto delimiter = revision.document.rfind( '@' );
         if( delimiter == std::string::npos ) throw std::runtime_error( "missing editor identity" );
         return { { "instance", revision.document }, { "document", revision.document.substr( 0, delimiter ) },
-                 { "revision_sha256", Sha256Hex( revision.live, operation == "pcb.net.inspect" ) },
+                 { "revision_sha256", Sha256Hex( revision.live, operation == "pcb.net.inspect" || operation == "pcb.snapshot.inspect" ) },
                  { "saved_sha256", nlohmann::json::parse( revision.saved ) },
                  { "operation", operation }, { "target", revision.selection }, { "reference", reference } };
     }
@@ -5057,6 +5061,16 @@ private:
                      { "identity", AssistantIdentity( revision, "schematic.electrical.inspect", "" ) },
                      { "message", m_sheetQuestion }, { "previous", nullptr }, { "preparation", nullptr } };
         }
+        if( m_command == PCB_SAVED_PART )
+        {
+            auto text = m_displayRequest.ToStdString( wxConvUTF8 );
+            if( !m_netReader || IsSchematic() || m_phase != "inspect" || !NamedSupplyQuestion( text )
+                || !captured.reference.empty() || !revision.selection.empty() )
+                throw CAPTURE_REFUSAL( "Reopen Inspect copper snapshot and name one schematic part." );
+            return { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
+                     { "identity", AssistantIdentity( revision, "pcb.snapshot.inspect", "" ) },
+                     { "message", SnapshotQuestion( text ) }, { "previous", nullptr }, { "preparation", nullptr } };
+        }
         std::string operation = IsSchematic() ? ( ( m_phase == "inspect" || captured.schematicInspectionOnly )
                                                   ? "schematic.resistor.inspect" : "schematic.indicator.insert" )
                                 : IsPcbSelectionInspection( m_command ) ? "pcb.net.inspect"
@@ -5282,9 +5296,12 @@ private:
                 expectedSelection = m_lastSheet;
             }
         }
+        const bool namedPart = localRead && m_netReader && !IsSchematic()
+                               && NamedSupplyQuestion( submitted.ToStdString( wxConvUTF8 ) )
+                               && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr );
         const bool projectPad = localRead && comparePad && m_projectSymbols && CanonicalPcbId( displayedPad );
         if( !m_enabled || m_pid || !IsEnabled() || ( localRead && ( ( m_projectFootprints && !projectPad )
-            || ( !m_hasRouteSelection && !m_hasResistor && !sheetCheck ) || m_planVisible ) ) ) return;
+            || ( !m_hasRouteSelection && !m_hasResistor && !sheetCheck && !namedPart ) || m_planVisible ) ) ) return;
         wxString text = submitted;
         if( text.empty() )
         {
@@ -5350,7 +5367,7 @@ private:
                                                    : std::string( SHEET_CHECK ) + " " + sheetTarget;
         }
         m_command = sheetCheck ? SHEET_CHECK : projectPad ? PCB_PROJECT_PAD_COMPARISON : m_projectFootprints ? PCB_FABRICATION
-                    : localRead && !IsSchematic() ? PCB_NET_INSPECTION : InspectionCommand();
+                    : namedPart ? PCB_SAVED_PART : localRead && !IsSchematic() ? PCB_NET_INSPECTION : InspectionCommand();
         m_phase = localRead ? "inspect" : "prepare";
         try
         {
@@ -5370,6 +5387,12 @@ private:
             {
                 RefuseTurn( captured && !captured->refusal.empty() ? wxString::FromUTF8( captured->refusal )
                           : wxS( "Select a supported pad, track or reference, or open a single schematic sheet." ) );
+                return;
+            }
+            if( localRead && m_netReader && !captured->selectedPad
+                && SnapshotQuestion( text.ToStdString( wxConvUTF8 ) ).starts_with( "Read saved selected." ) )
+            {
+                RefuseTurn( wxS( "Select one linked pad on the part or ask by reference, for example “What powers U1?”" ) );
                 return;
             }
             if( comparePad && ( !localRead || IsSchematic() || !captured->selectedPad ) )
@@ -5850,6 +5873,17 @@ private:
         const auto& decision = value.at( "decision" );
         const bool answered = decision.at( "status" ) == "answered";
         const auto opName = decision.at( "operation" );
+        const bool savedPart = m_command == PCB_SAVED_PART;
+        if( savedPart || opName == "pcb.snapshot.inspect" )
+        {
+            const auto& params = decision.at( "parameters" );
+            const auto metrics = nlohmann::json{ { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
+            if( !savedPart || !answered || opName != "pcb.snapshot.inspect" || dispatched != AssistantRecord( fresh )
+                || value.at( "metrics" ) != metrics || params.size() != 2
+                || dispatched.at( "message" ) != "Read saved " + params.at( "reference" ).get<std::string>()
+                                                 + "." + params.at( "topic" ).get<std::string>() )
+                throw std::runtime_error( "the named schematic question changed" );
+        }
         const bool boardTask = !IsSchematic() && !localRead && dispatched.at( "identity" ).contains( "board_work" )
                                && ( opName == "pcb.work.inspect" || opName == "pcb.route.auto" || opName == "pcb.footprint.transfer"
                                     || opName == "pcb.fabrication.review" );
@@ -5886,7 +5920,7 @@ private:
             || decision.at( "schema" ) != "copperpath.native-intent/1"
             || decision.at( "requires_editor_approval" ) != !answered
             || ( answered && !decision.at( "command" ).is_null() )
-            || ( answered && !boardTask && !previewAnswer && !boardAnswer && !refusalAnswer && !resistorAnswer && ( IsSchematic() || !m_hasRouteSelection || decision.at( "operation" ) != "pcb.net.inspect"
+            || ( answered && !savedPart && !boardTask && !previewAnswer && !boardAnswer && !refusalAnswer && !resistorAnswer && ( IsSchematic() || !m_hasRouteSelection || decision.at( "operation" ) != "pcb.net.inspect"
                                                 || decision.at( "parameters" ).at( "net" ) != fresh.reference ) )
             || ( !answered && decision.at( "status" ) != "proposed" && decision.at( "status" ) != "clarification"
                  && decision.at( "status" ) != "unsupported" ) )
@@ -6039,6 +6073,7 @@ private:
                                  : dispatched.at( "message" ) == PCB_VIA_EXCLUSIONS ? wxS( "Via keepouts · selected net" )
                                  : dispatched.at( "message" ) == PCB_BYPASS_REVIEW ? wxS( "Bypass geometry · PCB only" )
                                  : dispatched.at( "message" ) == PCB_RAIL_SETTING ? wxS( "Saved voltage setting" )
+                                 : message.starts_with( "Read saved " ) ? wxS( "Power · saved schematic" )
                                  : dispatched.at( "message" ) == PCB_SHEET_LINKS ? wxS( "Project links · saved sheets" )
                                  : dispatched.at( "message" ) == PCB_POSITION_SCOPE ? wxS( "SMD positions · saved PCB" )
                                  : dispatched.at( "message" ) == PCB_ASSEMBLY_REVIEW ? wxS( "Parts review · saved project" )

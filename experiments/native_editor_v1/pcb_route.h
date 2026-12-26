@@ -1569,6 +1569,22 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
             return std::nullopt;
         if( IsPcbAutoRouteRequest( request ) )
             return CaptureAutoRoute( frame, *board, *selector, expected, request, stagedGroups );
+        if( request == PCB_SAVED_PART )
+        {
+            // No PCB subject. Bind the saved-sheet question to the complete open
+            // board and project, independent of any incidental selection.
+            if( tools->GetModel() != board || !wxGetEnv( wxS( "COPPERPATH_NATIVE_NET_READER" ), nullptr )
+                || !wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
+                return std::nullopt;
+            Require( frame.CanAcceptApiCommands(), "Finish or cancel the active PCB operation before asking again." );
+            const auto live = SerializePcb( *board );
+            Require( !live.empty() && live.size() <= NET_READING_BYTES,
+                     "Could not capture the PCB within 4 MiB. Inspect the schematic directly." );
+            const auto saved = PcbProjectDigests( expected, true, true );
+            const auto instance = expected.ToStdString( wxConvUTF8 ) + "@"
+                                + std::to_string( reinterpret_cast<std::uintptr_t>( board ) );
+            return PCB_CAPTURE{ { instance, "", live, saved.dump(), request }, "", { 0, 0 } };
+        }
         if( projectPad && ( tools->GetModel() != board || !frame.GetCanvas() || !frame.GetCanvas()->GetView()
             || !wxGetEnv( wxS( "COPPERPATH_NATIVE_PROJECT_SYMBOLS" ), nullptr ) ) )
             return std::nullopt;

@@ -400,6 +400,9 @@ def context_for(identity, captured, config, document, message='', *, tree=None):
                   'tracks':sum(len(sexpr.children(tree,t)) for t in ('segment','arc','via'))}
         if op == native_intent.BOARD_WORK and 'board_work' in identity:
             offered, selection = [op], None
+        elif (op == native_intent.SAVED_PART and config.get('net_reading_only') and 'signal_snapshot' in config
+              and len(identity) == 7 and identity['target'] == name == ''):
+            offered, selection = [op], None
         elif op not in (native_intent.GAP,native_intent.PCB_MOVE,native_intent.NET_INFO) or not identity['target'] or not name:
             raise native_action.SelectionRefusal('Select an eligible pad, track or front reference in the PCB Editor.')
         else:
@@ -561,7 +564,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     bypass = request['message'] == native_intent.BYPASS_REVIEW
     if bypass and (config['editor'] != 'pcbnew' or not local_net_request(request)):
         raise native_action.SelectionRefusal('Select the supply pin for a fresh local reading.')
-    focused = request['message'] in native_intent.SNAPSHOT_QUESTIONS
+    supply_task = native_intent.snapshot_supply_task(request['message'])
+    focused = supply_task is not None or request['message'] in native_intent.SNAPSHOT_QUESTIONS
     if focused and not (net_reader and 'signal_snapshot' in config):
         raise native_action.SelectionRefusal('Choose Inspect copper snapshot for this saved schematic check.')
     profile = hosted_profiles.profile(request.get('assistant_model', hosted_profiles.SOL))
@@ -1028,11 +1032,18 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                                         stock_cli, current, evidence_pins)
                     return publish(dict(result, provider='local', pad_comparison=comparison, **review,
                                         metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
-            elif native_intent.local_net_question(request['message']) and native_intent.NET_INFO in context['offered']:
+            elif (native_intent.SAVED_PART in context['offered'] or
+                  native_intent.local_net_question(request['message']) and native_intent.NET_INFO in context['offered']):
                 from .component_review import pullup_budget
                 from .pcb_route_worker import local_net_pad_findings
-                decision = native_intent.receive(context,request['message'],native_intent.TOOLS[native_intent.NET_INFO],
-                                                 {'net':context['selection']['name']},inspect_net=inspect_net,local_net_read=True)
+                if native_intent.SAVED_PART in context['offered']:
+                    # A reference question has no selected net or follow-up authority.
+                    decision = dict(schema=native_intent.SCHEMA, status='answered', operation=native_intent.SAVED_PART,
+                                    parameters={'reference':supply_task[1], 'topic':supply_task[2]},
+                                    requirements={}, unknowns=[], command=None, requires_editor_approval=False)
+                else:
+                    decision = native_intent.receive(context,request['message'],native_intent.TOOLS[native_intent.NET_INFO],
+                                                     {'net':context['selection']['name']},inspect_net=inspect_net,local_net_read=True)
                 if not net_reader and request['message'] == 'Inspect the selected net':
                     return publish(dict(result,provider='local',decision=decision,
                                         metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
@@ -1054,7 +1065,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     older = index and (index.get('older_root_only') or index.get('older_contact_paths'))
                     if older and request['message'] not in (native_intent.PIN_SHEETS,native_intent.NET_LINKS,'Inspect the selected net'):
                         index = None  # Only the contact comparison supports these files.
-                    if request['message'] == native_intent.SHEET_LINKS:
+                    if supply_task or request['message'] == native_intent.SHEET_LINKS:
                         if index is None:
                             decision['summary'] = signal_links.UNAVAILABLE
                             decision['facts'] = ['Reopen the saved project with all linked sheets present.']
@@ -1069,8 +1080,19 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                     remaining -= len(data)
                                     sheets[name.removeprefix('source/')] = data
                             baseline = sexpr.parse(saved_inputs()[document.name].decode())
-                            decision['summary'], decision['facts'] = signal_links.sheet_review(
-                                sheets,document.with_suffix('.kicad_sch').name,tree,baseline,index=index)
+                            root = document.with_suffix('.kicad_sch').name
+                            if supply_task:
+                                name = 'source-netlist.net'
+                                if name not in index['evidence']:
+                                    raise native_action.SelectionRefusal(signal_links.UNAVAILABLE)
+                                export = pinned_bytes(session/'signals'/name, MAX_REVIEW, index['evidence'][name],
+                                                      evidence_pins, signal_links.UNAVAILABLE)
+                                answer = signal_links.snapshot_supply(
+                                    sheets, session/'signals/source'/root, export, baseline, tree,
+                                    decision['parameters'].get('net'), request['identity']['target'], *supply_task.groups())
+                            else:
+                                answer = signal_links.sheet_review(sheets,root,tree,baseline,index=index)
+                            decision['summary'], decision['facts'] = answer
                         return publish(dict(result, provider='local', decision=decision,
                                             metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
                     if request['message'] in (native_intent.ASSEMBLY_REVIEW, native_intent.POSITION_SCOPE):
