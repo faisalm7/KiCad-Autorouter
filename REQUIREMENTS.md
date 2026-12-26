@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Driver analysis](evidence/native-matrix-current-001.json) · Verify pin roles, fitted parts, return and selected board terminals before quoting an operating example. Separate actual layout measurements from firmware state, current limits, thermal and assembly decisions. Installed pane check pending.
+
 [Selected schematic revision](evidence/native-selected-resistor-001.json) · Require the original marking, one selected symbol, matched PCB links, unchanged nets and no new authority from the assistant. Verify installed rejection, Undo, Redo and independent reopening. Keep the PCB value change a separate approval.
 
 [Common chip value changes](evidence/native-chip-handoff-001.json) · Added package sizes need a clean schematic, enabled library comparisons, matching assignments and fresh stock files at Apply. Keep separate purchasing evidence. Verify live field update, refusal and native Undo on the installed edition.

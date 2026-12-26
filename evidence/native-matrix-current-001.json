@@ -1,0 +1,86 @@
+{
+  "basis": "New public development input. Pinned KiCad 10.0.8 sheet export, native PCB read and local opening snapshot worker. Launch and selection controlled. No installed UI, inference, edits, ERC/DRC, applied operating point or thermal proof.",
+  "controls": {
+    "changes": {
+      "additional mux": "affected dimension held",
+      "changed ISET pin": "Current estimate held. Check the",
+      "changed width": "affected dimension held",
+      "copper on paste": "Current estimate held. Check the",
+      "custom omitted driver": "Current estimate held. Check the",
+      "custom omitted leg": "Current estimate held. Check the",
+      "different value": "Current estimate held. Check the",
+      "moved land": "affected dimension held",
+      "new DNP": "Current estimate held. Check the",
+      "second MPN": "Current estimate held. Check the",
+      "smaller drill": "affected dimension held",
+      "swapped outputs": "affected dimension held",
+      "swapped return": "Current estimate held. Check the",
+      "wrong MPN": "Current estimate held. Check the"
+    },
+    "holes": 5,
+    "matched_output_nets": 23,
+    "selected_other_net_held": true,
+    "stock": "10d9c5cd2309a0a19216fc65a0d53a690728ac5cb2b4fbd2ad8c710fb2b81933"
+  },
+  "corrective_work": [
+    "Two ambiguous assembly fields, custom omission notes and overlapping bores needed stricter handling. Withheld affected conclusions on deliberate conflicts.",
+    "Original cancellation fixture omitted the selected pin keyword. Forwarded it to the real measurement and verified cancellation still discards the result."
+  ],
+  "design": {
+    "files": {
+      "LICENSE": "cebebc39e686491a9c10b34048cd715b4241014ceb54e8b2eac20a41e612f6cc",
+      "README.md": "8a5ff7729143434677f4db8628cfed70de54cdb2778967a43822782fb1eb710d",
+      "is31fl3729-breakout-board.kicad_pcb": "288d5e7d2ede96350d45926f9496bce7e93893d4ea9cd7c48eedf539901b861b",
+      "is31fl3729-breakout-board.kicad_pro": "f6064a7a59c28df1b21653a19919cac7a976e7a64c63e8335d786785bbe49111",
+      "is31fl3729-breakout-board.kicad_sch": "b0cea9048b26be1f71f04d24b1f34f06c5bf82545fd398ddc655a8d105d5a6b5",
+      "libs/custom.kicad_sym": "6c0d371a0a3c29a621b431c791630520e13a6dea158e94a7ca2b7136c30a8ebd",
+      "sym-lib-table": "f5b55edb81e99e683d1021ea850b2cbfe841ac3cea63216dbe61e5520d028ab3"
+    },
+    "repo": "simonschoelly/is31fl3729-breakout-board",
+    "revision": "78ad8cf9147f7252f2553e1ca1573239ca6f0762",
+    "scope": "6190e68e109316760cfdd299e7bc6253d9ee6a8e63557725b1ec476a8a04a30c"
+  },
+  "engineering": {
+    "example": "B2h 0x01, GCC 64, scaling 255, PWM 181, 9 switches. Nominal 34.07 mA peak per sink, 2.58 mA average per LED. Actual registers and headroom unknown.",
+    "layout": "5 centred ground through vias with 0.30 mm drills. Compare with 9 or 16 typical. SW1\u20138 0.25 to 0.5 mm, CS1\u201315 0.25 mm. Mux pin excluded. Review narrow sections and opposite copper. No mask opening, fill, current capacity or fabrication verdict.",
+    "resistor": "R3 10k between ISET pin 25 and the net of U1 pins 9, 24, 33"
+  },
+  "independent": {
+    "api": "KiCad 10.0.8 pcbnew from the pinned validation image. HitTest of drill centres, through span, net, UUID, drill size, ISET segment total 7.205 mm and width sets agreed.",
+    "sampled_peak_group_bytes": 135692288,
+    "wall_seconds": 0.8785372080019442
+  },
+  "layout": "Use the same board once to compare real mask, copper and hole measurements against the manufacturer's review points on pp.18\u201319. Match drill centres inside the exposed copper and track widths of unambiguous CS and SW nets against independent stock KiCad 10.0.8 API output. Exclude the mode-dependent pin 14. Keep dimensions distinct from thermal, electrical or DRC verdicts. No board changes.",
+  "limitations": "No ordering or exact library verification in this path. Custom library in a subfolder still needs separate handoff support. Worker timing excludes the UI. Zero API calls, no observation of human review.",
+  "records": {
+    "driver": {
+      "seconds": 0.11813325001276098,
+      "sha": "804a865197de93cb8183a55ffd70cf0e4d9a5fba48fcfd8f6defe8c15956440f"
+    },
+    "other": {
+      "seconds": 0.0733206250006333,
+      "sha": "435c55fcc5675aee637a55297a2765ef43c9ea2e7be966bcaecd08cfe68f4dee"
+    },
+    "setting": {
+      "seconds": 0.10839841699635144,
+      "sha": "275ee3cc093daa8d7fed70c85552d97c1402f35e95490c9fc15f9c3f5b9e3799"
+    }
+  },
+  "scope": "262. Simon Schoelly IS31FL3729 matrix breakout, MIT, 78ad8cf9147f7252f2553e1ca1573239ca6f0762. New development case (no prior repository evidence located). Read-only. Ask what sets LED current and distinguish sink current from scanned LED current. Verify native sheet, actual library pin numbers and names, attached programming resistor and its return, both values and PCB pins against the chip documentation. Use only manufacturer-declared conditions, no inferred registers or LED limits. Require missing/ambiguous configuration to stay explicit, retained ERC and disabled checks. No AI. Bound to one input, no task replacement. Target reusable matched circuit rule and action from the existing pin question.",
+  "sheet": {
+    "receipt": "dda53ccce651702ffbbed038a787dee12edd1c60c4cfa951d02f6f8bd4acf22f",
+    "seconds": 1.0091485419980017
+  },
+  "source": "cb893efc2bdbf7cd490bf5a1905701013b6cb036",
+  "worker": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 1.3836694579949835
+  }
+}

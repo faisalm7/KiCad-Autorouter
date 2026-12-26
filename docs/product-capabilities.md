@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[LED matrix driver](../evidence/native-matrix-current-001.json) · Worker verified. In Copper snapshot use “What connects to U1.25?” with the actual ISET pad number or the connected resistor pad. Details explains the 10 kΩ example, required registers, switch and sink trace widths and thermal vias. Limited to verified IS31FL3729-QFLS4-TR assignments. No firmware reading or safety rating.
+
 [Change one resistor](../evidence/native-selected-resistor-001.json) · Compiled, awaiting installed verification. Select a plain stock resistor on a linked, single-sheet design. Try “Change R1 from 4k7 to 2k2” using the actual reference and markings. Review the pin connections, nominal estimate and project checks. The PCB remains unchanged. Explicit schematic approval and a separate PCB review are required. Specified parts, variants, operating notes, missing PCB links and longer labels require manual review.
 
 [Review a chip value and its BOM](../evidence/native-chip-handoff-001.json) · The new workers can propose one visible front Value for standard 0402, 0603, 0805 and 1206 resistors and unpolarized capacitors. No part substitution. A reported order code, ambiguous marking or unverified chip comparison can keep it read-only. Stock readback covered one 0805 resistor. Outputs flags missing paired Manufacturer and MPN fields separately from geometric checks. Installed verification pending.
