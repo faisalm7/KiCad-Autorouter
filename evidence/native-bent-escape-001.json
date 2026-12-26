@@ -1,0 +1,101 @@
+{
+  "cancellation": "The board changed or the route was cancelled. No copper was applied.",
+  "checks": {
+    "cleared": [
+      {
+        "description": "Via is not connected or connected on only one layer",
+        "items": [
+          {
+            "description": "Via [/LINE] on F.Cu - B.Cu",
+            "pos": {
+              "x": 37.175,
+              "y": 25.0
+            },
+            "uuid": "68b56f2b-a28d-5c38-908f-07f7ee7a1de3"
+          }
+        ],
+        "severity": "warning",
+        "type": "via_dangling"
+      }
+    ],
+    "erc": {
+      "error": 0,
+      "exclusion": 0,
+      "warning": 0
+    },
+    "groups": [
+      {
+        "/LINE": [
+          [
+            "R1.1"
+          ],
+          [
+            "R2.1"
+          ]
+        ],
+        "/RETURN": [
+          [
+            "R1.2",
+            "R2.2"
+          ]
+        ]
+      },
+      {
+        "/LINE": [
+          [
+            "R1.1",
+            "R2.1"
+          ]
+        ],
+        "/RETURN": [
+          [
+            "R1.2",
+            "R2.2"
+          ]
+        ]
+      }
+    ],
+    "ignored": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "installed_and_isolated": true,
+    "summary": {
+      "details": "Requested routing: all missing connections\nChanged nets: /LINE\nNo new vias. Existing copper, footprint positions and design rules are preserved.\n\nBoard check\nKiCad reported no active DRC or schematic parity findings.\nChecks ignored by the project\n  track_not_centered_on_via \u00b7 Track endpoint not centered on via\n  tuning_profile_track_geometries \u00b7 Tuning profile track geometries\nResolved single-layer via warnings in this preview\n/LINE \u00b7 37.175, 25 mm \u00b7 add on B.Cu \u00b7 keep all 5 segments to this via\n\nElectrical checks on the saved schematic\nSheet / (/a9f27e9c-6666-4994-99bc-7c12b9c64c81)\nNo ERC findings.\n\nProject-ignored ERC checks\nfootprint_filter \u00b7 Assigned footprint doesn't match footprint filters\nfour_way_junction \u00b7 Four connection points are joined together\nsingle_global_label \u00b7 Global label only appears once in the schematic\nsimulation_model_issue \u00b7 SPICE model issue",
+      "opens": 0,
+      "summary": "This preview would close every requested gap. The board would go from 1 open connection to 0. The route would add 1 track segment on /LINE and preserve 8 existing tracks and 2 through vias. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nCyan \u00b7 back: /LINE\nFinish at existing through vias \u00b7 /LINE. No new holes.",
+      "warnings": 0
+    },
+    "time": 5.097077625003294,
+    "unconnected": [
+      1,
+      0
+    ]
+  },
+  "control": "First independent reader setup stopped on an integer-count assumption before native dispatch. Corrected count checked. Tightened secondary-contact rejection after review. Final solver and candidate byte replay equal to the checked files. Unchanged native reports reused.",
+  "cost": "No paid requests. Engineering preview and independent readback wall times only.",
+  "evidence": "Real 10.0.8 schematic and board checks with controlled capture and pad groups derived from previous delivery. Independent stock connectivity checked both partitions and all contacts. The installed screen, application and Undo of this new case remain untested.",
+  "limitations": "Two opposite outer SMD pads. One retained through via. No rewriting retained tracks, branching or electrical validation. Separate approvals still required. No new installed coverage.",
+  "outcome": "One new 8 mm back segment, 0.3 mm wide. Matches the earlier finished geometry, with a new identity. Five retained segments on the opposite face lead from the pad to this via. Both barrels and all eight source tracks preserved.",
+  "prior": {
+    "omitted": "042752fa-eae7-5696-87f6-925bcae6afee",
+    "refused": "/LINE needs a layer change. Joining both faces requires at least one plated pin and separate, unrouted surface pads. Review this net in KiCad. No vias were added.",
+    "sha": "b0a50211630944c2e77738b62702b3480b7b58182cbed9307e077cc6c604f85d"
+  },
+  "scope": "257. Can Finish board (front and back) complete a missing connection to a retained via reached by a bent pad escape? Use the previously delivered four-layer owned Breakout as a development interruption, not new board coverage. Derive one diagnostic input by omitting only the tracks between a via and one surface terminal from a disposable capture. Retain the longest multi-segment run on /LINE, both original vias and all /RETURN. Demonstrate prior refusal before code. No user design changes. Require simple end-to-end continuity from one pad to one through via on one outer layer, no branches, repeated points, disconnected islands, other via, overlaps or unintended physical joins. Native source must identify the exact gap and via warning. Restore the gap without new drilling. Require original mappings and copper, warning reduction matched to that via only, checks on proposed and independent stock readback with unchanged rules, stale and cancellation controls. No installation over live draft or powered-board claim.\n",
+  "source": "97b9a22398cc76d597653e680593f790a69f1d68",
+  "stale": "The project or open board changed. Read the current board again.",
+  "stock": {
+    "candidate": "864677a4c1c48636b98aaad1dc823a030802b268f09732ef0632187e2c58ac82",
+    "reference": "ff2fe22f4d087fb2e68d6f7def58b85df8d2046b0cc417fffc1b0cb6f4d4990a",
+    "seconds": 5.104767541997717,
+    "stock_exact": true
+  },
+  "worker_seconds": 7.5165218750044005
+}

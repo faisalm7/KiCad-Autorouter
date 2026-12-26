@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Resume a route at a via](../evidence/native-bent-escape-001.json) · Checked native preview and independent file readback. A run of retained tracks can lead from one outer pad to one through via. Finish on the other face without redrilling. The two-pad scope excludes branches. Installed controls pending.
+
 [Check connector assignments](../evidence/native-pin-exchange-001.json) · Diagnostic worker verification. A reciprocal two-pin mismatch now shows both schematic and board assignments before synchronization. It cannot decide which drawing is correct. No automatic rewiring.
 
 [From pin assignment to measured copper](../evidence/native-linked-journey-001.json) · Worker and native files. One sheet lookup can explain the saved page and measured tracks from a named pad. For a verified resistor leading to a capacitor and input, show each side separately. The PCB evidence cannot validate an electrical design. Installed editor verification pending.

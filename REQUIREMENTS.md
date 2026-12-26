@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Retained pad-to-via runs](evidence/native-bent-escape-001.json) · Require one unbranched run with physical separation, exact dangling warning, protected contacts and source/final DRC. Withhold ambiguous joins. Check installed application and native undo separately.
+
 [Diagnose pin exchanges](evidence/native-pin-exchange-001.json) · Use stable participant identities on both nets. Locate both mismatches, retain other findings and never choose the intended wiring automatically.
 
 [Join the sheet and board answer](evidence/native-linked-journey-001.json) · Require the same original and current contact IDs before adding measured paths and a separate match for the far net. Withhold after source or evidence changes. Keep unrelated warnings, unmeasured paths and resistive boundaries visible.
