@@ -714,6 +714,33 @@ class RootSignals(unittest.TestCase):
         self.assertIn('X1.2',str(dense['rows']))
         self.assertEqual(len(dense['rows']),24)
 
+        # An ordinary input, with no switch stage, can also have a
+        # protection branch. A remote supply pin isn't a declared driver.
+        supply = {
+            'D8':('Device:D',{'1':('rail','A','passive'),'2':('side','K','passive')}),
+            'P2':('Device:Polyfuse',{'1':('remote','','passive'),'2':('side','','passive')}),
+            'Z3':('Custom:Module',{'P1':('remote','VREF','power_in')}),
+        }
+        def ordinary(extra=None, **kwargs):
+            return ask(omit=('L8','F1'), other={**supply,**(extra or {})}, **kwargs)
+        seen = {}
+        detail = ordinary(traces=seen)
+        self.assertIn('D8.1 A / D8.2 K',seen['rail'][0])
+        self.assertIsNone(seen['rail'][1])
+        self.assertIn('P2.2 / P2.1',str(detail['rows']))
+        self.assertIn('Z3.P1 VREF · power in',str(detail['rows']))
+        self.assertIn('No current path assumed',str(detail['rows']))
+        self.assertFalse(detail['joined'])
+        for component in supply:
+            self.assertNotIn('Z3.P1',str(ordinary(inactive=(component,))))
+        for changed in [
+            {'D8':('Device:D',{'1':('rail','A','passive'),'2':('rail','K','passive')})},
+            {'P2':('Device:Polyfuse',{'1':('remote','','input'),'2':('side','','passive')})},
+            {'P2':('Device:R',supply['P2'][1])},
+            {'U6':('Lib:Aux',{'1':('rail','OUT','power_out')})}
+        ]:
+            self.assertNotIn('Z3.P1',str(ordinary(changed)))
+
     def test_saved_power_requires_embedded_roles_and_export_agreement(self):
         sheet = sx.parse(f'''(kicad_sch
             (lib_symbols

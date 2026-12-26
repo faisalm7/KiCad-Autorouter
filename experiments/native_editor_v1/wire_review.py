@@ -1890,8 +1890,13 @@ def _rail_roles(index, parts, roles, net, ref, targets):
     return summary, warnings, details, review_role
 
 
-def _switch_input_branches(index, parts, pins, roles, supply, ic):
-    """Adjacent contacts, never a conductive traversal. Explore both sides of a series FET."""
+def _switch_input_branches(index, parts, pins, roles, supply, ic, *, after_series=False):
+    """Display neighbours on separate nets, never infer a conductive path.
+
+    At a generic supply pin start only across a verified diode or fuse.
+    A distant power input is a contact, never evidence of a source.
+    """
+    series = ('Device:Fuse','Device:Polyfuse','Device:D','Device:D_Schottky')
     pending = deque([(supply, 0)])
     seen, edges, contacts, skipped = {supply}, set(), [], False
     while pending:
@@ -1904,16 +1909,20 @@ def _switch_input_branches(index, parts, pins, roles, supply, ic):
             if key == ic or key in edges:
                 continue
             kind = parts.get(key, ('',))[0]
+            if after_series and not depth and kind not in series:
+                continue
             ports = roles(key)
             label, role = ports.get(near, ('',''))
-            if role not in check.DRIVER_TYPES:
+            if (role not in check.DRIVER_TYPES or key in index.get('unresolved', ())
+                    or pins[key][near][0]!=net):
                 skipped = True
                 continue
             if (kind.partition(':')[0] in ('Connector', 'Connector_Generic', 'Connector_Generic_MountingPin')
-                    or role in check.DECLARED_OUTPUTS + check.CONDITIONAL_PINS):
+                    or role in check.DECLARED_OUTPUTS + check.CONDITIONAL_PINS
+                    or after_series and depth and role=='power_in'):
                 contacts.append(f'{net} · {key}.{near} {label} · {role.replace("_"," ")}')
                 continue
-            if (kind in ('Device:Fuse','Device:Polyfuse','Device:D','Device:D_Schottky')
+            if (kind in series
                     and set(ports)=={'1','2'} and all(t=='passive' for _,t in ports.values())):
                 far = '2' if near=='1' else '1'
                 gate = ' · ' + kind.split(':')[1].removeprefix('D_')
@@ -1924,17 +1933,23 @@ def _switch_input_branches(index, parts, pins, roles, supply, ic):
                 gate_pin = by_name['G']
                 gate = f" · gate {key}.{gate_pin} on {pins[key][gate_pin][0]}"
             else:
+                if kind in series:
+                    skipped = True
                 continue
             other = pins[key][far][0]
-            if other == net or depth>=3 or len(other)>80 or len(edges)>=8:
+            if (other == net or depth>=3 or not other.isprintable() or len(other)>80 or len(edges)>=8
+                    or len(index['nets'].get(other,())) > 64
+                    or [n for part,n in index['nets'].get(other,()) if part==key] != [far]):
                 skipped = True
                 continue
             edges.add(key)
-            contacts.append(f'{net} · {key}.{near} {label} / {key}.{far} {ports[far][0]} · {other}{gate}')
+            this_side = f'{key}.{near} {label}'.rstrip()
+            far_side = f'{key}.{far} {ports[far][0]}'.rstrip()
+            contacts.append(f'{net} · {this_side} / {far_side} · {other}{gate}')
             if other not in seen:
                 seen.add(other)
                 pending.append((other, depth+1))
-    if not contacts and not skipped:
+    if (after_series and not edges) or (not contacts and not skipped):
         return []
     hold = ['Some contacts omitted or unverified. Inspect the complete input network in KiCad.'] if skipped or len(contacts)>12 else []
     return ['Nearby contacts and series parts · check direction and gate states. No current path assumed.',
@@ -2190,6 +2205,7 @@ def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=(), trace
     if len(rails)>12:
         raise ValueError(f'Ask about one pin at a time, for example “What drives {ref}.{next(iter(selected))}?”')
     reports = []
+    branches = {}
     open_pads = None
     for net, targets in rails.items():
         if len(targets)>24:
@@ -2289,9 +2305,22 @@ def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=(), trace
             warnings.extend(row for row in load if row.startswith('Check '))
         if len(warnings)>12:
             raise ValueError('Too many warnings. Review the full pin list in KiCad.')
+        if (not feed and any(selected[n][1]=='power_in' for n in targets)
+                and not any(summary[k] for k in check.DECLARED_OUTPUTS + check.CONDITIONAL_PINS)):
+            adjacent = _switch_input_branches(index, parts, pins, roles, net, ref, after_series=True)
+            if adjacent:
+                # Never displace a direct finding or trigger a converter
+                # calculation from a neighbourhood observation.
+                if len(details)+len(adjacent)<=24:
+                    details.extend(adjacent)
+                    branches[net] = (adjacent[1]+' · check direction, drive unverified.', None)
+                else:
+                    direct += ' Inspect nearby diodes and fuses in KiCad.'
         note = [', '.join(ref+'.'+n for n in targets), *feed, *warnings, direct]
         group = dict(title=net, note='\n'.join(note), checks=warnings, rows=details, joined=False)
         reports.append((not review_role, group))
+    if traces is not None and not traces:
+        traces.update(branches)
     return [group for _,group in sorted(reports,key=lambda row:row[0])]
 
 
