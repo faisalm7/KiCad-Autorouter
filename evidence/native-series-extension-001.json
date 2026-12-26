@@ -1,0 +1,58 @@
+{
+  "basis": "Previously studied Breakout. Newly drawn owned two-resistor branch. Prior netlist with controlled new pin assignments. Retained board with 12 tracks, three vias, title edit. Actual shipped library for geometry. Used normalized capture headers and \u221290 in place of 270. Prior additional-net and two-orientation holds retained.",
+  "changes": "Derive new nets from verified schematic pins. Only new nets shared by distinct added components qualify. Keep all existing assignments, 64 new nets maximum. Check names and owners in detached and live board transaction code. Added an explicit full-turn set within the existing grid bound.",
+  "geometry": {
+    "connection": "  /MID \u00b7 R3.2, R4.1",
+    "library": "7190ac4a00125b807e54129ef0d87d87f2a658eeb74d025a7028203419b09f23",
+    "observed": [
+      {
+        "copper_and_fixed_lower_bound_mm": 0.34,
+        "hpwl_mm": 36.335,
+        "mid_mm": 1.845,
+        "packages_mm": 0.485
+      },
+      {
+        "copper_and_fixed_lower_bound_mm": 0.34,
+        "hpwl_mm": 36.335,
+        "mid_mm": 1.845,
+        "packages_mm": 0.485
+      },
+      {
+        "copper_and_fixed_lower_bound_mm": 0.34,
+        "hpwl_mm": 36.84,
+        "mid_mm": 2.35,
+        "packages_mm": 0.99
+      }
+    ],
+    "seconds": 0.09064437499910127
+  },
+  "pending": "Normal memory pressure needed for real KiCad export, import, ERC, DRC, C++ identity checks and installed approval, abort, stale context, Undo/Redo and readback. No electrical or manufacturing verdict. No hosted model request.",
+  "proof": {
+    "batch.json": "e806a8c9be606f78fd59fe4cabb960092e0a91501f39bb676ed2aceabecd6c62",
+    "check.py": "e25f65bbefa3d47194e06ab7ef0d3ea5f581acca6f1886c5d95723ddfe60f4d9",
+    "corrections.txt": "c815050d4ddd427a8c23c0684da0aa19d865c377cb77a905206e0e18f2784f3e",
+    "geometry.json": "c38b9883f3f43d4320320ce786da256f23c7684f6b8e0a72ab9d0cc7e0bb3238",
+    "inputs.py": "a761fc79e66fbf52bd4d2d22e3c2f2e3174c3197fd891249ceb6bdfd7861e2f4",
+    "measure.json": "05e877b6ef8a793524119d2a2aa69519099486ad2747cdb7c97c0c5d79b58c6f",
+    "measure.py": "886c068613e6eefecbd5ef5063a9c6d538484bb8bd460191a4158bfd066cc34c",
+    "native.py": "0a174400eb2bc352d6fe98213e143e28d93b6cc3b007931f7a007f8f47d2e805",
+    "original.log": "5a2e0d6273a5cfe5ca4c1d60efd853fe8ca7cc970151040a1b50155dbca40dd3",
+    "plan.json": "18566c801d015fce3d2cc77b19a4a498fd772839c65289055f35f8e1bc5f32fc",
+    "route.json": "6884eefc2721b4f76501cfe4fd588866f3e6bb649d0cb7ebd0cd28847a0018ce",
+    "route.py": "a85d29c0dfaa8701a47ad78c5768e12caef297258a30ae9c8aeb52f9e551be38",
+    "unit.log": "5bafa46d140ad75f0650cd3b6361ac8b194cb436c93aff76dfe12e9ecd65a252",
+    "updated.json": "b1ed41f687a25b84f7861c9c77b57613ad97b2ce37048e441ea8abe5a53ee3ff"
+  },
+  "route": {
+    "basis": "Controlled projection of first option using earlier identical front footprint shape, controlled pad groups and IDs. Geometry search only.",
+    "front_segments": 14,
+    "joins": [
+      "/LINE",
+      "/MID",
+      "/RETURN"
+    ],
+    "seconds": 0.14445558299485128
+  },
+  "scope": "On the retained four-layer Breakout exercise create a separate schematic revision with two stock 0603 resistors R3 and R4 in series across LINE and RETURN. A new /MID connection belongs only to R3.2 and R4.1. No functional electrical assumption. Place both inside x=33\u201343, y=23\u201333 mm, cardinal rotations, 0.30 mm gap, pad separation \u22645 mm. Keep the two original parts, all 12 tracks, three vias, project and unrelated live title. Refuse new single-owner nets, original pad changes, orphan copper, stale sources or mismatched net ownership. Read source ERC, PCB parity, final assignments, new and old native nets, staged failure, approval and native Undo/Redo before claiming support. Instrument placement first with owned schematic, a controlled pin observation and the shipped library. No new design corpus credit.",
+  "source": "3543fb4a95115eaca94721f2a3370d992e273016"
+}

@@ -38,6 +38,8 @@
 
 [Place missing parts](evidence/native-extension-intent-001.json) · Controlled requests reach the ordinary review on a matching populated board. Live handoff, placement and later routing need an installed check.
 
+[Extend a four-layer layout](evidence/native-series-extension-001.json) · Three placements. The first geometry trial joined the new midpoint and two existing nets. Controlled pin observations and routing only.
+
 [Analog supply](evidence/native-ferrite-path-001.json) · Motor controller VDDA reaches FB1.1. FB1.2 shares a rail with U2.2. The two nets and all three marked-open return pins remain distinct. Retained export only.
 
 [Non-plated holes](evidence/native-locator-clearance-001.json) · In an owned slot exercise, one bend instead of four shortened the proposed track from 18.73 to 16.10 mm. Native checks pending.
