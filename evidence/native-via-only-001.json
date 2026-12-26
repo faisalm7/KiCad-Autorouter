@@ -1,0 +1,78 @@
+{
+  "after": {
+    "authored": "681f82e9cc13718da961987ab3c10319524e56dee62be57f5590716daab334bc",
+    "original": "4c8719f051e4fd3ed39754d7bae3d1c6389249b1ee81b63ce73e0fe9e39487af",
+    "proof": {
+      "candidate": "a4db7e83f99c09b614918a0b803eae7231a0d8b51d14ea2e918afb4256507006",
+      "search": {
+        "search_paths": 2,
+        "via": {
+          "at": [
+            106550000,
+            147000000
+          ],
+          "diameter": 600000,
+          "drill": 300000,
+          "net": "A",
+          "uuid": "db348947-51f9-53a8-a038-8f3dd69d3c4d"
+        },
+        "visited": 5
+      },
+      "track_count": 2,
+      "via": {
+        "at": [
+          106550000,
+          147000000
+        ],
+        "diameter": 600000,
+        "drill": 300000,
+        "net": "A",
+        "uuid": "db348947-51f9-53a8-a038-8f3dd69d3c4d"
+      }
+    },
+    "seconds": 0.020108000011532567
+  },
+  "before": {
+    "authored": "681f82e9cc13718da961987ab3c10319524e56dee62be57f5590716daab334bc",
+    "original": "4c8719f051e4fd3ed39754d7bae3d1c6389249b1ee81b63ce73e0fe9e39487af",
+    "proof": {
+      "reason": "Check the rule area in KiCad. Auto-route supports one straight-sided board contour per track keepout on F.Cu, B.Cu or both, without placement rules."
+    },
+    "seconds": 0.015739875001600012
+  },
+  "case": "The exact via-only zone from ProbeLab in a shifted four-layer geometry fixture. Already exposed design, not a route on ProbeLab. See SOURCE_LEDGER.md for original and licence.",
+  "controls": "Layer membership, tangency, stale rule, cancellation, blocked sites and placement restrictions. Independent static review. No claim about installed behavior.",
+  "failure": "One prior test required blanket refusal after switching from tracks and vias forbidden to vias only. Replaced that assertion with a legal crossing and whole land distance test. The track barrier refusal and a malformed policy refusal remain.",
+  "measurement": "A track crossed the exclusion with the nearest new via land 0.15 mm outside. The candidate retained every input board object. Same search limits as before.",
+  "owned": "The prior site in the owned four-layer exercise is blocked by a new rule area. A different site was found for /LINE. The original project is unchanged.",
+  "owned_search": {
+    "added": 6,
+    "search": {
+      "search_paths": 2,
+      "via": {
+        "at": [
+          37175000,
+          24000000
+        ],
+        "diameter": 800000,
+        "drill": 400000,
+        "net": "/LINE",
+        "uuid": "1c21e753-2e36-5aeb-9819-0c46f8cc4f6e"
+      },
+      "visited": 35
+    },
+    "seconds": 0.03505429199140053,
+    "synthetic": true
+  },
+  "pending": "macOS memory pressure 2. Native DRC, linked C++ site controls, editor preview, cancel, approval, Undo, save and independent readback are still open.",
+  "proof": {
+    "combined.log": "4bd21b65e7df8f6a3c29853a6f97e8f5dcafd51d146b8290e767f93ae1853a2f",
+    "plan.json": "820879c5616207ae074c75eb72f9c7be156731c13a7d8bd2d41bd2a93799d2f3",
+    "preflight.py": "ef9ce44af383ce2042201421a44b24ef6fbce12bf4663f264eaab53456be10a0",
+    "scope.txt": "31dec5fa7a42cbead9381b8854c9371b52768733b777b48ef8d35fed57700f74",
+    "test.py": "3873e6e18fe12452edfc648cc197feacf16a4c43d27737f427b33150130912e3",
+    "unit.log": "3d259b06d379148ad657dd0c8623d509a1ae55f016b7dc4781545d86ec1deefc"
+  },
+  "scope": "Offline search and candidate construction. No new native validation or live application.",
+  "source": "366f83e0b959e7f64f5cfb10d815696640bf8b59"
+}

@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Track allowed, via forbidden](../evidence/native-via-only-001.json) · Development. On two or four verified copper layers, Auto-route can search across a simple via-only rule area while placing the entire via land outside. No new holes without an explicit choice. Inner track keepouts remain unsupported.
+
 [Will the change stay in range?](../evidence/native-operating-window-001.json) · In development. For a supported divider, a capacitor or resistor comparison now checks the stated source, load and component tolerances. Read the range alongside nominal gain. The calculation cannot confirm a fitted part’s real performance.
 
 [Review a capacitor value](../evidence/native-capacitor-revision-001.json) · In development. Select a plain chip capacitor and include the exact old marking, for example “Change C1 from 56n to 54n”. Review the pins and any supported operating limits. Confirm the actual part rating and bias performance separately. The PCB keeps its old marking until separately checked and approved.

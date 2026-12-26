@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Via-only areas](evidence/native-via-only-001.json) · Keep explicit through-via consent. Test the whole land against all applicable layers. Never interpret permission for surface tracks as permission to drill.
+
 [Written limits in conversation](evidence/native-operating-window-001.json) · Verify the ports, fitted topology and tolerance fields before comparing trial values. Keep a nominal sample distinct from the full operating range.
 
 [Value changes](evidence/native-capacitor-revision-001.json) · Show the current marking separately from any proposed operating range. Preserve the written limits, both pin mappings and the separate PCB approval. Refuse unknown constraints.
