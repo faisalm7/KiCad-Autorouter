@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Parallel copper](evidence/native-parallel-spans-001.json) · Exact threshold, union of longitudinal overlaps per stroke and per-net locations. No timing, impedance or pairing claim.
+
 [Start without selecting copper](evidence/native-selection-free-reviews-001.json) · Whole-project reads and named schematic lookups use a revision-bound snapshot. Net requests still need a selection.
 
 [Supply limits](evidence/native-downstream-voltage-001.json) · Compare unrounded extremes only with known tolerances, verified parts, common returns and a supported load. Keep test conditions visible. Report reserved-pin conflicts without declaring other pins free.

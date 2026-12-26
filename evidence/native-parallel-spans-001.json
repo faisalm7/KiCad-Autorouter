@@ -1,0 +1,34 @@
+{
+  "controls": "Overlapping projections and splits, opposite sides, crossings, half nm threshold, reversed diagonal, changed inputs, no approval authority and zero-call local worker.",
+  "converted": "59dd35a6af9070c95c873ff26c6ad1b589847b2cefc55218ad5ac235f0ed343f",
+  "independent_decimal": {
+    "longest_outside_mm": {
+      "/TXN": "3.627457787486988800176331577",
+      "/TXP": "4.572000"
+    },
+    "published_mm": {
+      "/TXN": "12.24936904245653161188873687",
+      "/TXP": "15.75244531154267719950089475"
+    },
+    "within_mm": "5.0935"
+  },
+  "locations": [
+    "/TXP \u00b7 F.Cu \u00b7 longest straight stretch outside this test 4.572 mm \u00b7 midpoint (83.967, 65.425) mm",
+    "/TXN \u00b7 F.Cu \u00b7 longest straight stretch outside this test 3.627 mm \u00b7 midpoint (81.014, 65.632) mm"
+  ],
+  "measurement_seconds_only": 0.051452833009534515,
+  "method": "Read retained KiCad conversion, then checked source coordinates independently in the original design. No new native export, editing, inference or claim of signal integrity, continuous pairing or compliance. C++ pane and installed check pending.",
+  "original": "efc90b979e0c5572d768cc4f1f3b4960b98970a15965cded8890d556a35b596e",
+  "outcome": "Straight parallel runs \u00b7 edge gap up to 0.35 mm\n/TXP \u00b7 5.094 mm of 15.752 mm\n/TXN \u00b7 5.094 mm of 12.249 mm\nDrawn geometry only, including branches and isolated tracks.",
+  "proof": {
+    "batch.json": "25402420c77a0ef1462e0d90020d13b8cb49c934fea7134a74f0d4c14913fbe2",
+    "controls.log": "2d0086b68b0f3da6d80b7e8107009c37bcca6b879f9685a27fb9bd349da2a3cd",
+    "first.json": "92ec127a4a48def1a0be56e675bb17992db7b1ab66ef8940777d293e30cf5b46",
+    "independent.json": "ce923e9791d62baf96e6496f80ebad3224b0474443db8236054af6934712d7ad",
+    "independent.py": "84fecd8a2a9a31b672b2d53caee23b8ba166bfa3df86c9d4f05c4113010b5af4",
+    "read.py": "9ecb7e00f7e825612ba01fd72a05fc1bb0bd1bf108cf36972675046447195b5b",
+    "scope.txt": "4cfb6d139936ee971ff7328a98f210759ddb98c2c98bca4b54587f4c3ae7d065"
+  },
+  "scope": "Previously studied Ethernet PMOD by Brian Swetland, revision a9add2332c45e6b08aac4c5f9187f12ab66ab294, CERN-OHL-P-2.0. Same-face straight projections within 0.35 mm of the other named net. Includes tap arms. No routing or tuning.",
+  "source": "4f1962505222d0963ae74ef7f1e4dd6bcd056e33"
+}

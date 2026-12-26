@@ -1,5 +1,7 @@
 # Current state
 
+[Parallel spans](evidence/native-parallel-spans-001.json) · Independent reading of the original Ethernet coordinates confirmed 5.0935 mm at the chosen gap on both nets. Geometry only. Native UI pending.
+
 [Selection-free project review](evidence/native-selection-free-reviews-001.json) · Verified the controlled worker with no net on the PCB. Pending native verification.
 
 [Downstream voltage](evidence/native-downstream-voltage-001.json) · Conditional comparison across schematic pages. The 160 kΩ control looked reasonable at nominal voltage and crossed the recommended maximum at one corner. Native verification pending.

@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Inspect parallel runs](../evidence/native-parallel-spans-001.json) · Development. Select a pad or track, then ask “Show parallel runs within 0.35 mm of /TXN”. Substitute the other exact net and your edge-gap limit. Details locate the longest straight stretch outside the test on each net. Includes branches and isolated lines. Pads, arcs, vias, planes and screening by other copper are outside this comparison.
+
 [First question](../evidence/native-selection-free-reviews-001.json) · Development. In Inspect copper snapshot, ask “Check schematic links”, “Check parts before ordering” or “Check pick and place”. No pad selection needed. Reopen after source edits.
 
 [Check the load](../evidence/native-downstream-voltage-001.json) · In development. A regulator setting question can compare the TLV62569 DBV divider with a directly connected ESP32-S3-WROOM-1-N16R8. See Details for power-source requirements and pins reserved for memory. Verify the actual fitted parts, input range, transient demand and voltage at the load.
