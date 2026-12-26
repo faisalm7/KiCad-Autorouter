@@ -153,6 +153,21 @@ inline std::string RouteScopeNetName( const std::string& name )
     return label.ToStdString( wxConvUTF8 );
 }
 
+// Only the local form supplies values. Never parse assumptions from an answer or restored history.
+struct PULLUP_INPUTS
+{
+    CONVERSATION_VIEW::ID turn;
+    nlohmann::json selection;
+    std::string references;
+    std::array<std::string, 6> fields;
+
+    bool Matches( CONVERSATION_VIEW::ID id, const nlohmann::json& current ) const
+    {
+        return id && id == turn && selection.is_object() && current == selection
+               && selection.contains( "operation" ) && selection.at( "operation" ) == "pcb.net.inspect";
+    }
+};
+
 // The shortcut opens the ordinary settings dialog. It cannot start a
 // preview by itself, carry forward model authority or choose a scope.
 inline bool OfferRoutingDialog( const nlohmann::json& step, const nlohmann::json& identity )
@@ -1962,6 +1977,7 @@ public:
         m_previous = nullptr;
         m_previousNet.clear();
         m_dcTurn = 0;
+        m_pullups.reset();
         m_dcSelection = nullptr;
         m_dcMessage.clear();
         m_netReadTurn = 0;
@@ -2306,6 +2322,8 @@ private:
                 else if( action == CONVERSATION_VIEW::PLACE_OPTIONS || action == CONVERSATION_VIEW::REVIEW_LINKS )
                     ReviewFootprints( false, false, nullptr, nullptr, false, m_turnFootprintInput );
             }
+            else if( action == CONVERSATION_VIEW::ADJUST_PULLUPS && !IsSchematic() && m_thread->IsLatest( id ) )
+                CheckPullups( m_request->GetValue(), true );
             else if( action == CONVERSATION_VIEW::READ_NET && !m_inspectSelection.is_null() )
                 StartAssistant( true, m_inspectSelection );
             else if( action == CONVERSATION_VIEW::COMPARE_PAD && m_padReading && m_padReading->turn == id
@@ -3159,7 +3177,7 @@ private:
         Layout();
     }
 
-    void CheckPullups( const wxString& draft )
+    void CheckPullups( const wxString& draft, bool adjust = false )
     {
         if( !m_hasRouteSelection || m_planVisible || m_projectFootprints )
         {
@@ -3179,6 +3197,11 @@ private:
             return;
         }
 
+        if( adjust && ( !m_pullups || !m_pullups->Matches( m_turn, identity ) ) )
+        {
+            ShowEntryNotice( wxS( "The board or selection changed. Select the signal and ask “Check pull-ups” again." ) );
+            return;
+        }
         wxDialog dialog( this, wxID_ANY, wxS( "Check pull-ups" ) );
         const int gap = dialog.FromDIP( 10 );
         auto* column = new wxBoxSizer( wxVERTICAL );
@@ -3207,6 +3230,14 @@ private:
             input( wxS( "Total load (pF)" ) ), input( wxS( "Max rise, 30–70% (ns)" ) ),
             input( wxS( "Pull-up rail (V)" ) ), input( wxS( "Max low level (V)" ) ),
             input( wxS( "Sink capability (mA)" ) ), input( wxS( "Resistance spread (±%)" ) ) };
+        if( adjust )
+        {
+            refs->ChangeValue( wxString::FromUTF8( m_pullups->references ) );
+            for( size_t i = 0; i < fields.size(); ++i )
+                fields[i]->ChangeValue( wxString::FromUTF8( m_pullups->fields[i] ) );
+            fields.front()->SetFocus();
+            fields.front()->SelectAll();
+        }
         column->Add( grid, 0, wxEXPAND | wxALL, gap );
         auto* notice = new wxStaticText( &dialog, wxID_ANY, wxS( "Use the same spread for each resistor." ) );
         column->Add( notice, 0, wxLEFT | wxRIGHT, gap );
@@ -3221,15 +3252,20 @@ private:
             std::array<std::string, 6> values;
             for( size_t i = 0; i < fields.size(); ++i )
                 values[i] = fields[i]->GetValue().Trim().Trim( false ).ToStdString( wxConvUTF8 );
-            const auto request = PullupRequest( refs->GetValue().Trim().Trim( false ).ToStdString( wxConvUTF8 ), values );
+            const auto references = refs->GetValue().Trim().Trim( false ).ToStdString( wxConvUTF8 );
+            const auto request = PullupRequest( references, values );
             if( request.empty() )
             {
                 notice->SetLabel( wxS( "Use separate R numbers, positive decimals and 0–99.99% spread." ) );
                 dialog.Fit();
                 continue;
             }
-            StartAssistant( true, identity, wxString::FromUTF8( request ) );
-            if( alive && m_pid && m_request->GetValue() == draft ) m_request->ChangeValue( {} );
+            StartAssistant( true, identity, wxString::FromUTF8( request ), false, {}, {}, adjust );
+            if( alive && m_pid && m_turn != initialTurn )
+            {
+                m_pullups = PULLUP_INPUTS{ m_turn, identity, references, values };
+                if( !adjust && m_request->GetValue() == draft ) m_request->ChangeValue( {} );
+            }
             return;
         }
     }
@@ -5240,6 +5276,7 @@ private:
                 && m_thread->IsLatest( m_dcTurn ) && m_dcSelection.is_object() && m_dcSelection == expectedSelection
                 ? RevisedDcStrip( m_dcMessage, text.ToStdString( wxConvUTF8 ) ) : std::string{};
         m_dcTurn = 0;
+        m_pullups.reset();
         // Only the immediately preceding visible answer can supply "the width you just showed".
         // A local Net details read is independent of the paid conversation's turn count.
         m_turnNetRead = !localRead && m_netReadTurn && m_turn == m_netReadTurn ? m_netRead : nlohmann::json( nullptr );
@@ -5954,6 +5991,10 @@ private:
                 const bool compare = localRead && !IsSchematic() && !m_netReader && !m_projectFootprints && fresh.selectedPad
                         && m_command == PCB_NET_INSPECTION && dispatched.at( "message" ) == PCB_NET_INSPECTION
                         && AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) == dispatched.at( "identity" );
+                const bool adjust = localRead && !IsSchematic() && m_command == PCB_NET_INSPECTION
+                        && m_pullups && m_pullups->Matches( m_turn, dispatched.at( "identity" ) )
+                        && AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) == m_pullups->selection
+                        && message == PullupRequest( m_pullups->references, m_pullups->fields );
                 if( compare ) m_padReading = PAD_READING{ m_turn, dispatched.at( "identity" ), {} };
                 m_thread->Reply( m_turn, dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check pull-ups R" )
                                  ? wxS( "Pull-up estimate" )
@@ -5969,7 +6010,7 @@ private:
                                  : dispatched.at( "message" ) == PCB_NET_LINKS ? wxS( "Saved pin assignments" )
                                  : dispatched.at( "message" ) == PCB_PIN_SHEETS ? wxS( "Saved schematic sheets" )
                                  : wxS( "Selected net details" ), m_understood, m_intentDetails,
-                                 compare ? CONVERSATION_VIEW::COMPARE_PAD : 0 );
+                                 adjust ? CONVERSATION_VIEW::ADJUST_PULLUPS : compare ? CONVERSATION_VIEW::COMPARE_PAD : 0 );
             }
             UpdateComposer();
             return;
@@ -6220,6 +6261,7 @@ private:
     CONVERSATION_VIEW::ID m_indicatorTurn = 0, m_currentQuestionTurn = 0;
     CONVERSATION_VIEW::ID m_controlTurn = 0;
     CONVERSATION_VIEW::ID m_partialTurn = 0, m_afterPlacement = 0;
+    std::optional<PULLUP_INPUTS> m_pullups;
     CONVERSATION_VIEW::ID m_dcTurn = 0;
     nlohmann::json      m_dcSelection = nullptr;
     std::string         m_dcMessage;

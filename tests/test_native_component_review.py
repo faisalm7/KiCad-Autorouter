@@ -528,7 +528,10 @@ class ComponentReview(unittest.TestCase):
         lines = review.drawn_pullup(part, limits)
         self.assertIn('Within both',lines[0])
         self.assertIn('One drawn resistor only',lines[-1])
-        self.assertIn('Over limit for rise time',review.drawn_pullup(part,dict(limits,pf='100'))[0])
+        self.assertNotIn('What if', ' '.join(lines))
+        late = review.drawn_pullup(part,dict(limits,pf='100'))
+        self.assertIn('Over limit for rise time', late[0])
+        self.assertIn('only R99 were 1800 Ω', ' '.join(late))
         for changes in [dict(rail='3,3'),dict(rail='0'),dict(low='1'),dict(percent='0.9'),
                         dict(percent='100'),dict(ma=3),dict(marking='10k'),dict(pf='-1')]:
             with self.assertRaises(ValueError):
@@ -700,6 +703,28 @@ class ComponentReview(unittest.TestCase):
                     spec.replace('mA','MA'),spec.replace('1%','100%'),spec.replace("R7","R8"),
                     spec.replace("100 pF","0 pF"),spec.replace('3 mA','-3 mA'),None):
             self.assertIsNone(review.pullup_budget(bad))
+
+    def test_single_pullup_option_checks_the_retained_paths_and_both_limits(self):
+        spec = "Check pull-ups R7 R8: 100 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%"
+        def answer(a, b, text=spec):
+            parts = [('R8',b,'rail','X','sub'), ('R7',a,'X','rail','main')]
+            summary, facts = review.pullup_estimate(review.pullup_budget(text), parts, 'X')
+            return ' '.join([summary, *facts])
+        late = answer('10K', '10K')
+        self.assertIn('Over limit for rise time', late)
+        self.assertIn('only R7 were 2200 Ω', late)
+        self.assertIn('154.3193 ns and 1.624426 mA', late)
+        strong = answer('10K','470R')
+        self.assertIn('Over limit for sink current', strong)
+        self.assertIn('only R8 were 2200 Ω', strong)
+        self.assertIn('No single E24', answer('910R','910R'))
+        self.assertNotIn('What if', answer('10K','10K',spec.replace('3 mA','0.5 mA')))
+        self.assertNotIn('What if', answer('10K','10K',spec.replace(' R8:',':')))
+        self.assertNotIn('What if', answer('10K',None))
+        # 2.9 V across 1 kΩ is exactly 2.9 mA. Don't accept a rounded excess.
+        exact = spec.replace('3 mA, 1%', '2.9 mA, 0%')
+        self.assertIn('Within both', answer('2k','2k',exact))
+        self.assertIn('Over limit for sink current', answer('2k','2k',exact.replace('2.9 mA','2.89999999 mA')))
 
     def test_parallel_paths_need_both_nets_and_the_selected_pin(self):
         parts = {r:dict(pads={str(n):dict(net=v,function='',type='passive') for n,v in enumerate(pair,1)},

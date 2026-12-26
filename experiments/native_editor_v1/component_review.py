@@ -772,6 +772,34 @@ def pullup_budget(message):
     return _pullup_limits(tuple(match[1].split()), match.groups()[1:])
 
 
+def _pullup_change(selected, minimum, worst_rise, time_limit):
+    """Try exactly one E24 substitution. Return a review option, never an edit."""
+    from decimal import Decimal
+    from .filtered_divider import E24_1K_10K
+
+    values = {ref: _ohms(v) for ref, v in selected}
+    total = sum(1 / v for v in values.values())
+    best = None
+    series = sorted({Fraction(x, 1000) * 10**d for d in range(6) for x in E24_1K_10K})
+    for ref, old in values.items():
+        retained = total - 1 / old
+        for value in series:
+            if value == old:
+                continue
+            equivalent = 1 / (retained + 1 / value)
+            if equivalent < minimum:
+                continue
+            rise = worst_rise(equivalent)
+            if rise > time_limit:
+                break  # increasing one resistance can only slow the rise
+            load = minimum / equivalent
+            use = max(rise / time_limit, Decimal(load.numerator) / Decimal(load.denominator))
+            option = (use, ref, value, equivalent, rise)
+            if best is None or option < best:
+                best = option
+    return best
+
+
 def pullup_estimate(budget, branches, net, *, drawing=False):
     """Conditional lumped RC estimate for a named bank. TI SLVA689A §2, eqs. 1–6."""
     from decimal import Decimal, localcontext
@@ -798,9 +826,8 @@ def pullup_estimate(budget, branches, net, *, drawing=False):
     nominal = 1 / sum(1 / _ohms(v) for _, v in selected)
     # Separate worst cases. Large R governs rise time, small R governs low-level sink.
     slow = nominal * (1 + budget.spread)
-    strong = nominal * (1 - budget.spread)
     minimum = (budget.rail - budget.low) * 1000 / budget.ma / (1 - budget.spread)
-    current = (budget.rail - budget.low) * 1000 / strong
+    current = budget.ma * minimum / nominal
     with localcontext() as ctx:
         ctx.prec = 36
         def dec(v):
@@ -808,7 +835,9 @@ def pullup_estimate(budget, branches, net, *, drawing=False):
         def fmt(v):
             return f'{float(v):.7g}'
         scale = (Decimal(7) / 3).ln() / 1000
-        rise = scale * dec(slow * budget.pf)
+        def worst_rise(resistance):
+            return scale * dec(resistance * (1 + budget.spread) * budget.pf)
+        rise = worst_rise(nominal)
         maximum = dec(budget.ns / (1 + budget.spread) / budget.pf) / scale
         capacitance = dec(budget.ns / slow) / scale
         misses = []
@@ -834,6 +863,18 @@ def pullup_estimate(budget, branches, net, *, drawing=False):
             'TI SLVA689A §2. ' + ('One drawn resistor only. ' if drawing else 'PCB values only. ')
             + 'Verify population, driver limits, actual capacitance and '
             'thresholds. Ignores leakage, other paths and distributed effects. No bus compliance claim.']
+        if misses and dec(minimum) <= maximum:
+            option = _pullup_change(selected, minimum, worst_rise, dec(budget.ns))
+            if option:
+                _, ref, value, equivalent, new_rise = option
+                summary += f' Compare the alternative for {ref}.'
+                details.insert(1, f'What if only {ref} were {fmt(value)} Ω (E24, same spread)? '
+                               f'The group would be {fmt(equivalent)} Ω nominal. '
+                               f'Worst rise {fmt(new_rise)} ns and {fmt(budget.ma * minimum / equivalent)} mA '
+                               'at the low-level limit. Check fit, ratings and actual assembly before any change.')
+            else:
+                details.insert(1, 'No single E24 change from 1 Ω to 1 MΩ meets both limits with the '
+                               'other paths unchanged. Review the full bank and load.')
         return summary, details
 
 

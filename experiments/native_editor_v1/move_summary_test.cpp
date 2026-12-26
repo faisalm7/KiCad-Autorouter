@@ -87,6 +87,17 @@ static void CheckSelectedRouteText()
     const nlohmann::json step{ { "status", "answered" }, { "parameters", nlohmann::json::object() },
                                { "command", nullptr }, { "route_options", true } };
     nlohmann::json identity{ { "board_work", { { "footprint_mode", "available" }, { "open_pad_connections", 2 } } } };
+    const nlohmann::json signal{ { "operation", "pcb.net.inspect" }, { "target", "first" }, { "revision", "a" } };
+    PULLUP_INPUTS load{ 3, signal, "R2 R7", { "100", "300", "3.3", "0.4", "3", "1" } };
+    assert( load.Matches( 3, signal ) && !load.Matches( 2, signal ) );
+    for( const auto* key : { "operation", "target", "revision" } )
+    {
+        auto changed = signal;
+        changed[key] = "other";
+        assert( !load.Matches( 3, changed ) );
+    }
+    load.fields.front() = "60";
+    assert( PullupRequest( load.references, load.fields ) == "Check pull-ups R2 R7: 60 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%" );
     assert( OfferRoutingDialog( step, identity ) );
     assert( ReviewShortcut( step, identity ) == CONVERSATION_VIEW::ROUTE_OPTIONS );
     auto navigation = step;

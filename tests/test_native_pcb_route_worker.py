@@ -645,6 +645,22 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertIn('Other resistor paths',inspect(third,budget))
         self.assertNotIn('Within both',inspect(third,budget))
         self.assertIn('Within both',inspect(third.replace('exclude_from_pos_files','dnp'),budget))
+        variant = '(variant (name "assembly") (dnp yes))'
+        changed = terminal(2,'rail').replace('(sheetname', variant+' (sheetname')
+        for extra in (changed, terminal(2,'rail')+terminal(3,'rail','1k','smd dnp').replace(
+                '(sheetname', variant.replace('dnp yes','dnp no')+' (sheetname')):
+            answer = inspect(extra,budget)
+            self.assertIn('assembly variants',answer)
+            self.assertNotIn('in parallel',answer)
+            self.assertNotIn('Worst rise',answer)
+        other = terminal(4,'rail').replace('(sheetname', variant+' (sheetname').replace('"shared"', '"another"')
+        self.assertIn('Within both', inspect(terminal(2,'rail')+other,budget))
+        hidden = terminal(2,'rail','330R').replace('"R2"','"r2"')
+        single = pullup_budget("Check pull-ups R1: 100 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%")
+        self.assertIn('Other resistor paths', inspect(hidden,single))
+        self.assertIn('sink current', inspect(hidden,budget))
+        for ambiguous in ('r1', 'RN2', 'R2A'):
+            self.assertNotIn('What if', inspect(hidden.replace('"r2"', f'"{ambiguous}"'),single))
         text=inspect(terminal(2,'rail'))
         self.assertIn('5 kΩ in parallel',text)
         self.assertIn('R2 (10K) on /group2/',text)

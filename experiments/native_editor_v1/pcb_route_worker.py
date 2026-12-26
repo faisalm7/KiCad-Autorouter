@@ -2517,10 +2517,10 @@ def _resistor_branches(pads, codes, net):
     branches = []
     seen = set()
     for fp, _, label in pads:
-        ref = label.split('.')[0]
-        if not re.fullmatch(r'R[0-9]{1,8}', ref):
+        ref = label.split('.')[0].upper()
+        if not ref.startswith('R'):
             continue
-        if ref in seen:
+        if not re.fullmatch(r'R[0-9]{1,8}', ref) or ref in seen:
             return []
         seen.add(ref)
         attr = sexpr.one(fp, 'attr', [])
@@ -3033,7 +3033,12 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
     if unnamed:
         findings.append(f'{unnamed} {"pad has" if unnamed == 1 else "pads have"} no unambiguous short label to show.')
     branches = []
-    if linked:
+    # A variant can change the fitted value or bring a base-DNP resistor
+    # back into circuit. Inspect the signal before filtering out base DNPs.
+    variant_bank = linked and any(
+        label.upper().startswith('R') and sexpr.children(fp, 'variant')
+        for fp, _, label in pads)
+    if linked and not variant_bank:
         from .component_review import parallel_notes
         try:
             branches = _resistor_branches(pads, codes, reading['net'])
@@ -3051,7 +3056,12 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
                 and isinstance(prop[2], str)]
         if any(refs.count(r) != 1 for r in pullups.refs):
             branches = []
-        message, details = pullup_estimate(pullups, branches, reading['net'])
+        if variant_bank:
+            message = ('A resistor on this signal has assembly variants. Check which values are fitted '
+                       'in the intended build before estimating pull-ups.')
+            details = []
+        else:
+            message, details = pullup_estimate(pullups, branches, reading['net'])
         if highlights is not None:
             highlights.insert(0, message)
         findings[:0] = [message, *details]
