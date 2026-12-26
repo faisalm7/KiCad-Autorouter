@@ -1036,6 +1036,25 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     older = index and (index.get('older_root_only') or index.get('older_contact_paths'))
                     if older and request['message'] not in (native_intent.PIN_SHEETS,native_intent.NET_LINKS,'Inspect the selected net'):
                         index = None  # Only the contact comparison supports these files.
+                    if request['message'] == native_intent.SHEET_LINKS:
+                        if index is None:
+                            decision['summary'] = signal_links.UNAVAILABLE
+                            decision['facts'] = ['Reopen the saved project with all linked sheets present.']
+                        else:
+                            sheets, remaining = {}, signal_links.LIMIT
+                            for name,pin in index['evidence'].items():
+                                if name.startswith('source/') and name.endswith('.kicad_sch'):
+                                    if len(sheets)>=signal_links.hierarchy.MAX_FILES or remaining<=0:
+                                        raise native_action.SelectionRefusal(signal_links.UNAVAILABLE)
+                                    data = pinned_bytes(session/'signals'/name, min(remaining,MAX_REVIEW), pin,
+                                                        evidence_pins, signal_links.UNAVAILABLE)
+                                    remaining -= len(data)
+                                    sheets[name.removeprefix('source/')] = data
+                            baseline = sexpr.parse(saved_inputs()[document.name].decode())
+                            decision['summary'], decision['facts'] = signal_links.sheet_review(
+                                sheets,document.with_suffix('.kicad_sch').name,tree,baseline)
+                        return publish(dict(result, provider='local', decision=decision,
+                                            metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
                     if request['message'] in (native_intent.ASSEMBLY_REVIEW, native_intent.POSITION_SCOPE):
                         # Keep the selection and its capture binding. The question concerns
                         # every part, so do not bury the answer under selected track lengths.

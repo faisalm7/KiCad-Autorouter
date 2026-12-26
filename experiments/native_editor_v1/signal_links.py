@@ -308,6 +308,119 @@ def position_review(index, tree, baseline):
     return heading, rows
 
 
+def sheet_review(sources, root_name, tree, baseline):
+    """Diagnose literal project tags and page names. No link repair or connectivity authority."""
+    from . import pcb_route_worker as route
+
+    def anchors(board):
+        # A session holds an opening PCB and a KiCad capture. The latter
+        # cannot inherit a link from an earlier version of the footprint.
+        counts = _identities(board)
+        rows, refs, seen = {}, set(), set()
+        for fp in sx.children(board,'footprint'):
+            ref = route._footprint_reference(fp)
+            if not ref or not re.fullmatch(r'[a-zA-Z]{1,8}[a-zA-Z0-9_-]{0,31}',ref):
+                raise ValueError
+            uid = hierarchy.flat._uuid(single(fp,'uuid')).casefold()
+            if ref.casefold() in refs or counts[uid]!=1 or not uuid.UUID(uid).int:
+                raise ValueError
+            refs.add(ref.casefold())
+            path = single(fp,'path') if sx.one(fp,'path') else ''
+            if path and path.casefold() in seen:
+                raise ValueError
+            seen.add(path.casefold())
+            rows[ref] = (uid, path, single(fp,'sheetfile') if sx.one(fp,'sheetfile') else '',
+                         single(fp,'sheetname') if sx.one(fp,'sheetname') else '')
+        return rows
+
+    def describe(refs):
+        shown = []
+        for ref in sorted(refs):
+            if sum(len(r)+2 for r in shown)+len(ref)>320:
+                break
+            shown.append(ref)
+        extra = len(refs)-len(shown)
+        return ', '.join(shown) + (f' and {extra} more' if extra else '')
+
+    def literal(text):
+        return text if text.isprintable() and 0<len(text)<=80 else '(check in KiCad)'
+
+    try:
+        original = anchors(baseline)
+        if not original or original!=anchors(tree):
+            return 'PCB links changed. Reopen the saved snapshot before comparing sheets.', []
+        trees = {name:sx.parse(data.decode()) for name,data in sources.items()}
+        _, pages, _, root, project = hierarchy._instance_index(trees,root_name)
+        by_path = {row['ids']:row for row in pages}
+        if len(by_path)!=len(pages):
+            raise ValueError
+        symbols = {(name,single(item,'uuid')):item for name,page in trees.items()
+                   for item in sx.children(page,'symbol')}
+        members, skipped, groups = {}, [], defaultdict(set)
+        for ref,(_,path,filename,title) in original.items():
+            try:
+                levels = path.split('/')
+                if len(levels)<2 or levels[0]:
+                    raise ValueError
+                page = by_path[tuple(levels[1:-1])]
+                target = '/'+''.join(name+'/' for name in page['names'])
+                item = symbols[page['file'],levels[-1]]
+                # Only the literal tag on the selected full path is of interest.
+                # Other projects on this shared drawing are not evidence for it.
+                address = '/'+root+path.rsplit('/',1)[0]
+                matches = []
+                for block in sx.children(sx.one(item,'instances'),'project'):
+                    tag = sx.unquote(block[1])
+                    rows = hierarchy._instance_paths(['symbol',['instances',block]],tag,('reference','unit'))
+                    if address in rows:
+                        matches.append((tag,rows[address]))
+                (owner, binding), = matches
+                if (binding!=dict(reference=ref,unit=single(item,'unit')) or filename!=page['file']
+                        or not title or not re.fullmatch(r'[1-9][0-9]*',binding['unit'])):
+                    raise ValueError
+                members[ref] = dict(file=filename,path=path,sheet=target)
+                if owner!=project:
+                    groups['project',owner,project].add(ref)
+                if title!=target:
+                    groups['page',title,target].add(ref)
+            except (ValueError, LookupError, TypeError, AttributeError):
+                skipped.append(ref)
+        if not _unique_page_links(trees,pages,members):
+            raise ValueError
+    except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+        return ('Sheet comparison unavailable. Check the saved footprint and symbol links in KiCad.',
+                ['Match each footprint to a unique reference and a saved schematic instance.'])
+
+    affected = set().union(*groups.values())
+    details = [f'{len(members)} of {len(original)} footprint paths compared across {len(pages)} saved sheet instances.',
+               'Opening snapshot only. Reopen after changes. One linked symbol per footprint. Other units, pin assignments and wiring unchecked.']
+    for (kind,observed,expected), refs in sorted(groups.items())[:10]:
+        if kind=='page':
+            issue = f'PCB “{literal(observed)}” · sheet “{literal(expected)}”'
+        else:
+            tag = f'“{literal(observed)}”' if observed else 'blank'
+            issue = f'Symbol project {tag} · open project “{literal(expected)}”'
+        details.append(f'{issue} · {len(refs)} · {describe(refs)}')
+    if len(groups)>10:
+        details.append(f'Check {len(groups)-10} further groups in KiCad.')
+    if skipped:
+        details.append('Path or reference unresolved · '+describe(skipped))
+    if affected:
+        counts = []
+        for kind,topic in (('project','project tag'),('page','page name')):
+            count = sum(len(refs) for key,refs in groups.items() if key[0]==kind)
+            if count:
+                counts.append(f"{count} {topic}" + ("s" if count!=1 else ""))
+        noun = "footprint needs" if len(affected)==1 else "distinct footprints need"
+        headline = f'{len(affected)} {noun} review · '+', '.join(counts)+'.'
+        details.append('A part can have both issues. Check the original project and renamed sheets before updating the PCB.')
+    else:
+        headline = 'No different project tag or page name found on the compared footprint links.'
+    if skipped:
+        headline += f' {len(skipped)} ' + ('link' if len(skipped)==1 else 'links') + ' unchecked.'
+    return headline, details
+
+
 def order_review(index, tree, baseline):
     """Read the saved project's ordering risks without approving a part or an order."""
     if not index or not index.get('assembly'):

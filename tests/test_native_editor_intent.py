@@ -2637,6 +2637,59 @@ class ControlledAssistantJob(unittest.TestCase):
                 self.step('inspect', message)
             self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
 
+    def test_sheet_names_are_bound_to_the_linked_symbol_and_saved_pages_only(self):
+        from tests.test_native_pcb_route_worker import uid
+        from experiments.native_editor_v1 import signal_links as links
+        self.select_test_net()
+        self.operation = native.NET_INFO
+        name = self.document.with_suffix('.kicad_sch').name
+        root = uid(501)
+        fp = f'''(footprint "X:F"(uuid "{uid(30)}")(path "/{uid(31)}")
+            (property "Reference" "U4")(sheetname "/Prior/")(sheetfile "{name}"))'''
+        self.board = self.board[:-1]+fp.encode()+b')'
+        self.document.write_bytes(self.board)
+        sheet = f'''(kicad_sch(uuid "{root}")(symbol(unit 1)(uuid "{uid(31)}")
+            (instances(project "Else"(path "/{uid(900)}"(reference "U8")(unit 1)))
+                      (project "Previous"(path "/{root}"(reference "U4")(unit 1))))))'''
+        self.document.with_suffix('.kicad_sch').write_text(sheet)
+        self.hashes = installed_worker.source_pins(installed_worker.source_files(self.document,net_reading=True))
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        staged = self.root/'signals'/'source'/name
+        staged.parent.mkdir(parents=True)
+        staged.write_text(sheet)
+        index = dict(files=self.hashes,evidence={'source/'+name:assistant_job.digest(staged.read_bytes())})
+        proof = self.root/'signal-links.json'
+        proof.write_text(json.dumps(index))
+        self.config.update(net_reading_only=True,saved_sha256=self.hashes,signal_snapshot=assistant_job.digest(proof.read_bytes()))
+        def ask(snapshot):
+            _,answer=self.step('inspect',native.SHEET_LINKS,snapshot=snapshot)
+            self.assertEqual(answer['metrics']['request_count'],0)
+            result=answer['decision']
+            self.assertFalse(result['requires_editor_approval'])
+            self.assertIsNone(result['command'])
+            return result
+        with patch.object(assistant_job.resources,'measure',return_value=dict(passed=True)):
+            result = ask(self.board)
+            self.assertIn('1 footprint needs review · 1 project tag, 1 page name',result['summary'])
+            self.assertIn('Previous',str(result['facts']))
+            self.assertNotIn('Else',str(result))
+            self.assertIn('PCB links changed',ask(self.board.replace(b'/Prior/',b'/'))['summary'])
+            original = links.sheet_review
+            def changed(*args):
+                answer = original(*args)
+                staged.write_text(sheet+' ')
+                return answer
+            with patch.object(links,'sheet_review',side_effect=changed),self.assertRaises(ValueError):
+                ask(self.board)
+            self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+        board = links.sx.parse(self.board.decode())
+        def review(text):
+            return links.sheet_review({name:text.encode()},name,board,board)
+        self.assertIn('blank',str(review(sheet.replace('Previous',''))))
+        for uncertain in (sheet.replace('U4','U5'),sheet.replace(uid(900),root),
+                          sheet.replace(uid(501),uid(905),1),sheet.replace(uid(31),root)):
+            self.assertIn('unavailable',review(uncertain)[0])
+
     def test_position_scope_binds_an_unchanged_snapshot_and_never_creates_an_order(self):
         from experiments.native_editor_v1 import signal_links as links
         self.select_test_net()

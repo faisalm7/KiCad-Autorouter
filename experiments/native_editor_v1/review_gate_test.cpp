@@ -71,6 +71,11 @@ int main()
     for( const auto* prompt : { "Move this pad to the other sheet", "Which sheet is this pin on and reroute it",
                                 "Don't check which sheet this pin is on", "Which sheet is U3 on?" } )
         assert( !IsPcbNetInspectionRequest( prompt ) );
+    for( const auto* prompt : { "Do the PCB and schematic sheet names match?", "Check saved project links",
+                                "Which footprints have different sheet names?", "Check the project tags" } )
+        assert( IsPcbNetInspectionRequest( prompt ) && SnapshotQuestion( prompt ) == PCB_SHEET_LINKS );
+    assert( SnapshotQuestion( "Check schematic links and update the PCB" ).empty() );
+    assert( SnapshotQuestion( "Do not check saved project links" ).empty() );
     for( const auto* prompt : { "What gets left out of pick and place?", "Check SMD position exclusions",
                                 "Which components are missing from the placement file?" } )
         assert( IsPcbNetInspectionRequest( prompt ) && SnapshotQuestion( prompt ) == PCB_POSITION_SCOPE );
