@@ -12,7 +12,7 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 1. **Understand a board.** Follow [power to reset and back](evidence/native-reference-continuity-001.json) on the same part. Require an actual saved export and refuse changed links. Trace [parts-list disagreements](evidence/native-discrepancy-impact-001.json) before assembly. Keep inherited supply issues visible.
 2. **Plan and check a change.** Verify both editors, [dense-package corner clearance](evidence/native-package-corners-001.json) on stock footprints, the selected bridge around copper obstacles, and the remaining open connection. Preserve original rules, keepouts and unrelated edits through approval, Undo, Redo and readback.
-3. **Deliver in the native workspace.** Confirm the checked modules, install only after the old session closes, then verify visible selection, questions, revision and saved handoff. Keep the wider brief-to-manufacturing roadmap active after each checkpoint.
+3. **Deliver in the native workspace.** Confirm the checked modules, install only after the old session closes, then verify [Inspect](evidence/native-inspection-menu-001.json), draft retention, stale selection, revision and saved handoff. Keep the wider brief-to-manufacturing roadmap active after each checkpoint.
 
 <details><summary>Pending design cases and detailed acceptance checks</summary>
 

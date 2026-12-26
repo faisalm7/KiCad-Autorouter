@@ -1,0 +1,37 @@
+{
+  "basis": "Retained 152 project, PCB and schematic netlist. Local Python readers only. Elapsed covers nine calls with parsed board in memory. Three items held, including the unsupported startup check. Supply and parts warnings preserved.",
+  "correction": "Startup had implied the part was missing even when the fitted-part check lacked a unique project entry. Separate reference and calculation checks. No calculation or follow-up authority granted on that failure.",
+  "limits": "C++ controls not compiled. Pressure level 2. No native menu, layout, cancellation, UI time, inferred model or edit claimed.",
+  "observed": {
+    "board": "37e2dee5a0e1f463560eefb0bbec308301b211f9b5f134740b88f50e3f34e5c6",
+    "checks": [
+      "supply pins",
+      "U2.3",
+      "comparison unavailable",
+      "470R",
+      "FID1",
+      "U2.3 is on /ldo/",
+      "all 3 terminals agree",
+      "From pad U2.3",
+      "What powers U2?"
+    ],
+    "elapsed_seconds": 0.44086224999045953,
+    "held": [
+      "Check saved project links",
+      "Check SMD position exclusions",
+      "Read saved selected.startup"
+    ],
+    "netlist": "10bef9b6f33ba7eec6ad461aecd9c4728bcefcf7eb797f41c821a557b5464c94",
+    "scope": "U2.3 on /ldo/5V and project"
+  },
+  "proof": {
+    "batch.json": "f06bce990a513604ad0f60a0f1bf984018cfc636564225a6ae38099cf56aa9e4",
+    "case.py": "4323d5286c4a932c6fc472102b4254601983146f52bfac660e9a23176c7c26e4",
+    "read.py": "92b1b7f0bce54a2aa34c6cf9c8bb2f0717ca6d898f93c042a3b0e2c8dc1e17a2",
+    "result.json": "0abdb2dcf8b8159c229bba9a110e6cae1349ee3a154c164dcb321ec3518b3c1f",
+    "scope.txt": "bc446ce25b3365913a3707a313541a52a04b7a4e5a74819c2e8d3d6a947872f6",
+    "unit.log": "176adc4f3597bc1a3e8a49686fd0b06c553681b3498f5fb03b998e9857980b68"
+  },
+  "question": "From the prior 246 Glasgow screenshot, the only visible query shortcut after using the conversation was Net details, despite many local tools. Make saved inspection questions available in-place on the native snapshot without typing exact phrases. Preserve Net details, the conversation and unsent draft. Only exact project queries and verified selected-pad queries, recheck identity after the menu and before the result. No provider or design authority. Test exact routing of menu questions, cancel, selection change, no selection and nominal pane width. Compiled checks and installed walkthrough require admission. Source and replay cannot qualify UI behavior.",
+  "source": "ac040e8a2832b2a68982d754677140fb4cc91a5d"
+}

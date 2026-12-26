@@ -28,6 +28,8 @@
 
 [Fit a part near a package corner](../evidence/native-package-corners-001.json) · Development. When a rectangular approximation blocks a requested pad distance, the planner checks a recess in a fixed front-side surface package. Review assembly access and height separately. An existing chip stays fixed and consumes the common 512-pad budget. The geometry result does not clear the source project for delivery.
 
+[Choose a local question](../evidence/native-inspection-menu-001.json) · Development. Inspect in a saved PCB snapshot offers board checks and, with a pad selected, questions about its wiring and power. These read opening files only. Startup timing requires a verified ESP32-S3-WROOM-1-N16R8.
+
 [Follow a ferrite bead](../evidence/native-ferrite-path-001.json) · In development. Ask “What powers U3?” with your device reference. A verified ferrite can reveal a possible source on a different net. Details keep the connectors and unknown contacts. Confirm the fitted part, voltage drop and actual drive.
 
 [Route around a hole](../evidence/native-locator-clearance-001.json) · Development. Select a pad with one open connection and use Finish gaps on the intended outer layer. The planner can test a short alternate path around a non-plated locating hole or slot. Check the space needed by mounting hardware separately.
