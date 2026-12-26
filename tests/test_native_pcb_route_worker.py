@@ -2098,6 +2098,78 @@ class NativeRoutePolicy(unittest.TestCase):
                 self.assertNotIn('direct_path_obstruction', result['plan'])
                 self.assertEqual(len(result['action']['segments']), 1)
 
+    def test_round_locator_hole_is_an_obstacle_even_on_the_opposite_face(self):
+        # The rotated local (-1,0) is (3,4) on the board. No land or net.
+        locator = (f'(footprint "Test:R" (layer "B.Cu") (uuid "{uid(30)}") (at 3 3 90) '
+                   f'(pad "" np_thru_hole circle (at -1 0 90) (size 1.6 1.6) (drill 1.6) '
+                   f'(layers "*.Cu" "*.Mask") (uuid "{uid(31)}")))')
+        self.multiple_pad_gaps(extra_pads=locator, outline=True)
+        result = self.run_check()
+        proof = result['plan']['direct_path_obstruction']
+        self.assertEqual(proof['obstructing_hole_ids'], [uid(31)])
+        self.assertIn('non-plated hole', result['findings']['details'])
+        self.assertEqual(result['plan']['remaining_net_opens'], 1)
+        segments = result['action']['segments']
+        self.assertTrue(1 < len(segments) <= 5)
+        self.assertEqual(sexpr.parse(result['candidate'].decode())[:-len(segments)],
+                         sexpr.parse(result['before'].decode()))
+        box = (1_800_000, 2_800_000, 4_200_000, 5_200_000)
+        for seg in segments:
+            self.assertEqual(seg['width'], 200_000)
+            self.assertFalse(route._touches_box(seg['start'],seg['end'],box))
+        # A larger owner clearance leaves no permitted escape from the ends.
+        self.multiple_pad_gaps(extra_pads=locator.replace('(at 3', '(clearance 1.2)(at 3'), outline=True)
+        with self.assertRaisesRegex(route.REFUSE, 'hole blocks'):
+            self.run_check()
+        for change in ('(drill oval 1.6 1)', '(drill 1.6 (offset 0.1 0))',
+                       '(drill 1.5)', '(drill 1.6)(net "other")', '(drill 1.6)(padstack)'):
+            fp = sexpr.parse(locator.replace('(drill 1.6)',change))
+            with self.assertRaisesRegex(route.REFUSE, 'mechanical holes'):
+                route._locator_box(fp, sexpr.one(fp,'pad'), 100000, 0, 0, dict(min_copper_edge_clearance=0.3))
+        remote = locator.replace('3 3 90','9 7 45').replace(uid(30),uid(34)).replace(uid(31),uid(35))
+        self.multiple_pad_gaps(extra_pads=remote, outline=True)
+        self.assertEqual(len(self.run_check()['action']['segments']), 1)
+        self.after.update(blocking=1)
+        with self.assertRaises(route.RejectedPath):
+            self.run_check()
+        self.multiple_pad_gaps(extra_pads=locator+remote, outline=True)
+        with self.assertRaisesRegex(route.REFUSE, 'hole blocks'):
+            self.run_check()
+
+    def test_slot_allows_the_shorter_axial_first_route_only_with_a_clear_corridor(self):
+        slot = (f'(footprint "Test:R" (layer "F.Cu")(uuid "{uid(30)}")(at 3 5)'
+                f'(pad "" np_thru_hole oval (at 0 0)(size 0.6 0.8)(drill oval 0.6 0.8)'
+                f'(layers "*.Cu" "*.Mask")(uuid "{uid(31)}")))')
+        self.multiple_pad_gaps(extra_pads=slot, outline=True)
+        self.footprint = self.footprint.replace('(at 5 4)', '(at 5 5)')
+        self.gap['items'][1]['pos']['y'] = self.other_gap['items'][0]['pos']['y'] = 5
+        self.prepare()
+        self.context.update(target_id=uid(21), parent_id=uid(20), from_iu=point(1,4))
+        checked = self.run_check()
+        self.assertEqual([leg['end'] for leg in checked['action']['segments']], [point(4,4),point(5,5)])
+        self.assertEqual(checked['plan']['direct_path_obstruction']['obstructing_hole_ids'], [uid(31)])
+
+    def test_locator_clearance_uses_worst_rule_and_rounds_outward(self):
+        fp = sexpr.parse('(footprint "R" (layer "F.Cu") (at 0 0))')
+        pad = sexpr.parse(f'(pad "" np_thru_hole circle (at 0 0) (size 1.000001 1.000001)'
+                          f'(drill 1.000001)(layers "*.Cu" "*.Mask")(uuid "{uid(31)}"))')
+        rules = dict(min_copper_edge_clearance=0.3)
+        for gap,hole,override,worst in [(0,0,'0',300000),(350000,0,'0',350000),
+                                        (0,420000,'0',420000),(0,0,'0.5',500000)]:
+            bounds = route._locator_box(fp, pad+[['clearance',override]], 100000, gap, hole, rules)
+            radius = 600001+worst
+            self.assertEqual(bounds, (-radius,-radius,radius,radius))
+        for hole, policy in ((None, rules), (250000, {})):
+            with self.assertRaises(route.REFUSE):
+                route._locator_box(fp, pad, 100000, 0, hole, policy)
+        slot = sexpr.parse(f'(pad "" np_thru_hole oval (at 0 0 45) (size 3 4) '
+                           f'(drill oval 3 4)(layers "*.Mask")(uuid "{uid(31)}"))')
+        self.assertEqual(route._locator_box(fp, slot, 100000, 0, 200000, rules),
+                         (-2400000,-2400000,2400000,2400000))
+        sexpr.one(slot, 'drill')[-1] = '3.99'
+        with self.assertRaises(route.REFUSE):
+            route._locator_box(fp, slot, 100000, 0, 200000, rules)
+
     def test_multigap_detour_respects_rotated_pad_and_its_clearance_override(self):
         # KiCad stores the pad angle in board coordinates. The footprint
         # rotates the local center (-1, 0) to board (3, 5).

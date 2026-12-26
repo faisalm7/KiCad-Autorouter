@@ -3751,6 +3751,38 @@ def _leaves_track_end(start, end, p, q, anchors):
     return sum((end[i] - start[i]) * (old_end[i] - start[i]) for i in (0, 1)) <= 0
 
 
+def _locator_box(fp, pad, half, clearance, hole, rules):
+    """A copper-free drill or slot blocks both faces. It is never a terminal."""
+    try:
+        if (pad[1:3] != ['""', 'np_thru_hole'] or hole is None
+                or any(not isinstance(v, list) or not v or v[0] not in
+                       {'at','size','drill','layers','uuid','clearance','locked'} for v in pad[4:])
+                or sexpr.one(pad, 'layers') not in (['layers', '"*.Cu"', '"*.Mask"'], ['layers', '"*.Mask"'])
+                or not uuid.UUID(pcb._value(pad, 'uuid')).int):
+            raise ValueError
+        drill = sexpr.one(pad, 'drill')
+        if pad[3] == 'circle' and len(drill) == 2:
+            sizes = (_nm(drill[1]),) * 2
+        elif pad[3] == 'oval' and len(drill) == 4 and drill[1] == 'oval':
+            sizes = _nm(drill[2]), _nm(drill[3])
+        else:
+            raise ValueError
+        _, w, h = sexpr.one(pad, 'size')
+        if min(sizes) <= 0 or sizes != (_nm(w), _nm(h)):
+            raise ValueError
+        center = _anchor_position(fp, pad)
+        edge = netclass._millimetres_to_nm(rules['min_copper_edge_clearance'], allow_zero=True)
+        margin = max(clearance, hole, edge)
+        for owner in (fp, pad):
+            _, limit = sexpr.one(owner, 'clearance', ['clearance','0'])
+            margin = max(margin, _nm(limit))
+        # Enclose both end caps at any slot orientation, rounding outward.
+        return _box(center, center, half + (max(sizes) + 1) // 2 + margin)
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
+        raise REFUSE('Check the mechanical holes in KiCad. Finish gaps needs centered round or slotted '
+                     'unassigned holes with known size and clearance.') from error
+
+
 def _pad_obstacle(fp, pad, half, clearance, hole, *, both_faces=False):
     try:
         x, y = _pad_position(fp, pad, both_faces=both_faces)
@@ -3959,7 +3991,7 @@ def _detour(before, project, ctx, objects, witness, direct):
             if 'min_hole_clearance' in rules else None)
     legs = [(tuple(s['start']), tuple(s['end'])) for s in direct]
     anchors = (legs[0][0], legs[-1][1])
-    boxes, crossing, near_tracks, near_pads = [], [], [], []
+    boxes, crossing, near_tracks, near_pads, near_holes = [], [], [], [], []
     other_same_net = False
     complete = True
     for track in sexpr.children(tree, 'segment'):
@@ -3987,6 +4019,20 @@ def _detour(before, project, ctx, objects, witness, direct):
             uid = pcb._value(pad, 'uuid')
             if uid in target_pads:
                 continue
+            if pad[2] == 'np_thru_hole':
+                try:
+                    box = _locator_box(fp, pad, half, clearance, hole, rules)
+                except REFUSE:
+                    if objects[uid].net == ctx['net']:
+                        raise
+                    # Incomplete geometry disables every new detour. Preserve
+                    # the old direct-only KiCad trial for unrelated objects.
+                    complete = False
+                    continue
+                boxes.append(box)
+                if any(_touches_box(u, v, box) for u, v in legs):
+                    near_holes.append(uid)
+                continue
             layers = {sexpr.unquote(x) for x in sexpr.one(pad, 'layers', [])[1:]}
             if pad[2] == 'smd' and not layers.intersection({ctx['layer'], '*.Cu', 'F&B.Cu'}):
                 continue
@@ -4002,17 +4048,30 @@ def _detour(before, project, ctx, objects, witness, direct):
             if any(_touches_box(u, v, box) for u, v in legs):
                 near_pads.append(uid)
                 other_same_net |= objects[uid].net == ctx['net']
-    if not (crossing or near_tracks or near_pads):
+    if not (crossing or near_tracks or near_pads or near_holes):
         return None
     bounds = _corridor_bounds(tree, ctx['layer'], rules, half) if complete else None
-    path = _dogleg(*anchors, boxes, bounds, width) if bounds else None
+    path = None
+    if bounds and near_holes and len(legs) == 2:
+        # The axial leg can come first without increasing octilinear length.
+        alternate = _direct_path(*reversed(anchors))[::-1]
+        if (all(bounds[0] <= x <= bounds[2] and bounds[1] <= y <= bounds[3] for x,y in alternate)
+                and not any(_touches_box(u, v, box) for u,v in zip(alternate,alternate[1:]) for box in boxes)):
+            path = alternate
+    if bounds and not path:
+        path = _dogleg(*anchors, boxes, bounds, width)
     if path:
         obstruction = dict(direct_segments=direct, crossed_track_ids=sorted(crossing))
         if near_pads:
             obstruction['obstructing_pad_ids'] = sorted(near_pads)
+        if near_holes:
+            obstruction['obstructing_hole_ids'] = sorted(near_holes)
         if near_tracks:
             obstruction['near_track_ids'] = sorted(near_tracks)
         return path, obstruction
+    if near_holes:
+        raise REFUSE('A non-plated hole blocks this gap. No clear detour was found. '
+                     'Review the hole and route around it in KiCad.')
     if other_same_net:
         raise REFUSE('The direct path enters the protected area around other copper on this net, and no clear corridor was found. '
                      'Review this gap in KiCad.')
@@ -4486,7 +4545,14 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             reason = 'The direct path enters the clearance area reserved around another pad.'
         else:
             reason = 'The direct path enters the clearance area reserved around an existing track.'
-        findings['details'] = reason + ' The checked path goes around the existing copper.\n\n' + findings['details']
+        if obstruction.get('obstructing_hole_ids'):
+            reason = 'The direct path enters the clearance around a non-plated hole.'
+            if obstruction['crossed_track_ids'] or obstruction.get('near_track_ids') or obstruction.get('obstructing_pad_ids'):
+                reason += ' Existing copper also blocks the path.'
+            reason += ' The detour keeps the holes and copper intact. Check mounting hardware separately.'
+        else:
+            reason += ' The checked path goes around the existing copper.'
+        findings['details'] = reason + '\n\n' + findings['details']
     if ctx.get('required_copper'):
         plan['required_copper'] = dict(ctx['required_copper'])
     if changed_anchor:
