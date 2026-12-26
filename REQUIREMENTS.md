@@ -46,6 +46,8 @@
 
 [Split length](evidence/native-series-lengths-001.json) · Compare two explicit parts and all four unbranched sections, with exact selection and conservative endpoint checks. Keep centre offsets, excluded lengths and timing limitations visible.
 
+[USB polarity](evidence/native-usb-branches-001.json) · Show crossed endpoint functions independently of planar length. Require verified schematic identity, pin roles and fitted series values before a reference comparison.
+
 [Filtered supplies](evidence/native-ferrite-path-001.json) · Distinguish far-side connector pins from declared outputs. Preserve no-connect and unknown-pin warnings. No implicit short or supply assumption.
 
 [Mechanical clearances](evidence/native-locator-clearance-001.json) · A selected gap can avoid centered round holes and slots on either face. No screw-head assumption, added holes or whole-board eligibility change.

@@ -1,0 +1,42 @@
+{
+  "control": "Synthetic job inputs. Controlled netlist and ERC. Pin polarity despite misleading signal labels. Opposite wiring. Invalid fitted value. Changed embedded function. Different PCB pin and value. 27 and 33 ohms on synthetic matching controller. Original warning and ignored check preserved.",
+  "design": "Same unchanged RP2350 board by Tan Siret Ak\u0131nc\u0131, CC BY 4.0. See native-transition-distance-001.json. Hardware design with RP2350 \u00a75.1, RP-008280-DS-2, applies to the nominal value check only.",
+  "limitations": "PCB compares function text independently of length limits. Check actual pinout and fit. Schematic advice limited to a fully resolved single sheet with direct data legs and two resistors. No CC role, timing, link or impedance verdict. Not installed.",
+  "pcb": {
+    "projects": {
+      "P1": "",
+      "R2": "Expansion_Card_Retrofit",
+      "R3": "Expansion_Card_Retrofit",
+      "U1": "Expansion_Card_Retrofit"
+    },
+    "rows": [
+      "P1 \u2192 R2 \u2192 U1 \u00b7 21.091 mm planar \u00b7 0 vias",
+      "/USB_D+ \u00b7 P1.A6 \u2192 R2.1 \u00b7 16.924 mm \u00b7 0 vias",
+      "Net-(U1-USB_DP) \u00b7 R2.2 \u2192 U1.52 \u00b7 4.167 mm \u00b7 0 vias",
+      "P1 \u2192 R3 \u2192 U1 \u00b7 19.698 mm planar \u00b7 0 vias",
+      "/USB_D- \u00b7 P1.A7 \u2192 R3.1 \u00b7 15.951 mm \u00b7 0 vias",
+      "Net-(U1-USB_DM) \u00b7 R3.2 \u2192 U1.51 \u00b7 3.747 mm \u00b7 0 vias \u00b7 R3.2 ends 0.158 mm off centre",
+      "PCB \u00b7 USB pin labels agree in polarity.",
+      "U1.52 USB_DP \u2192 R2 \u2192 P1.A6 D+",
+      "U1.51 USB_DM \u2192 R3 \u2192 P1.A7 D-",
+      "Pad labels only. Schematic and connector orientation unchecked.",
+      "Parts identified by board reference. Check assembly, pair identity and timing separately."
+    ],
+    "schematic": "Controlled projection correctly withheld. 30 unresolved component links.",
+    "seconds": 0.1541678750072606,
+    "summary": "Within limit \u00b7 planar difference \u2248 1.393 mm \u00b7 limit 2 mm\nR2 \u00b7 21.091 mm     R3 \u00b7 19.698 mm\nDrawn tracks only. Excludes component interiors and vertical travel. Timing unverified. Off-centre ends in Details.",
+    "swapped_pin_label_control": "PCB \u00b7 Check crossed USB pin labels before routing or assembly.\nWithin limit \u00b7 planar difference \u2248 1.393 mm \u00b7 limit 2 mm\nR2 \u00b7 21.091 mm     R3 \u00b7 19.698 mm\nDrawn tracks only. Excludes component interiors and vertical travel. Timing unverified. Off-centre ends in Details.",
+    "unresolved_count": 30
+  },
+  "proof": {
+    "check.py": "2032b5377cc1ca5b9aabf6ff04bce8809d7a2e2a3f8c56d6bb2eef6d47f94dfc",
+    "local.py": "2af47dbde7a159af6a3b6de5777e81ad802ebc640cbd555dea935a9c2a7f1c73",
+    "measured.json": "a004b4930fcc04c16ef6663b0a1f2d9f52c95704cbc6497399a2244552cbeadc",
+    "replay.py": "9c61cd329cf872a18cbca85212bc2567035281dfb33db0497cbbcaa72450510f",
+    "scope.txt": "829b12155ea8f8ca7c64cc4c202124c83bfa31a693ca49eabde2afdc5b6d7a0c",
+    "unit.log": "007f357283f1b7cf914de0a0ab7c89d2e6352133db1cb8f3f3f9bafce9702152"
+  },
+  "scope": "Same study family as 350 and 351. Verify D+ and D\u2212 on the unchanged card from connector to device by pin functions and actual node membership, through each dedicated series part. Check the documented RP2350 series resistor nominal, report miswiring, mismatches and unresolved devices. Do not infer link quality, amplitude, cable role or manufacture readiness. Test crossed and unrelated labels, missing parts, ambiguity, schematic/PCB disagreement and unsupported layouts. Use export under admission. Keep drawing projection and controlled export distinctly labelled.",
+  "sheet": "No native export yet. Independent literal symbol inspection confirms P1 lacks an owner, R2, R3 and U1 name Expansion_Card_Retrofit. Controlled schematic projection using board nets and embedded pin labels cannot establish sheet parity. Kept refusal.",
+  "source": "2a9b377eb940fc5b8f76c9f6b92a9205d59a3095"
+}
