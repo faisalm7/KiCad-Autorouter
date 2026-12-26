@@ -173,6 +173,35 @@ class NativeRoutePolicy(unittest.TestCase):
         with self.assertRaises(ValueError):
             observe((0,1),(10,1),[('G',square)])
 
+    def test_retraced_hole_seam_is_not_a_fill_boundary(self):
+        from fractions import Fraction
+        from autorouter.thermal_geometry import Guard
+        # Every point of the seam from (1,5) to (4,5) lies between the
+        # outer wall and the cutout. The straight return walk has no area.
+        rim = [(1,1),(9,1),(9,9),(1,9),(1,5)]
+        hole = [(4,5),(4,7),(6,7),(6,3),(4,3),(4,5),(1,5)]
+        ring = rim + hole
+        def spans(a,b,*contours):
+            return route._zone_intervals(a,b,[('REF', shape) for shape in contours],Guard())
+        for points in (ring,ring[::-1]):
+            self.assertEqual(spans((0,5),(3,5),points),[(0,Fraction(1,3),None),(Fraction(1,3),1,'REF')])
+            self.assertEqual(spans((3,5),(0,5),points),[(0,Fraction(2,3),'REF'),(Fraction(2,3),1,None)])
+            self.assertEqual(spans((2,5),(8,5),points),[(0,Fraction(1,3),'REF'),
+                             (Fraction(1,3),Fraction(2,3),None),(Fraction(2,3),1,'REF')])
+        for bad in (rim + hole + hole, rim + hole[:-2] + [(3,5),(1,5)],
+                    rim + [(-2,5),(1,5)], rim + [(4,5),(1,5)],
+                    rim + [(4,5),(1,4)], rim + [(4,5),(4,6),(1,5),(4,5)]):
+            with self.assertRaises(ValueError):
+                spans((-3,5),(8,5),bad)
+        # Real horizontal boundaries in two different polygons never cancel.
+        wall = [(1,5),(4,5),(4,8),(1,8)]
+        with self.assertRaises(ValueError):
+            spans((0,5),(5,5),wall,wall[::-1])
+        with self.assertRaises(ValueError):
+            spans((0,5),(5,5),ring,wall)
+        with self.assertRaises(ValueError):
+            spans((1,1),(1,9),rim+[(1,6),(1,5)])
+
     def test_adjacent_fill_includes_short_segments_and_never_defaults_to_ground(self):
         tree = sexpr.parse('(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)'
                            '(4 "In1.Cu" power)(6 "In2.Cu" power)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
@@ -183,6 +212,8 @@ class NativeRoutePolicy(unittest.TestCase):
         inner = ('In1.Cu', (0,0),(10000000,0),200000)
         alert,rows = route._project_fill(tree,[long,short,inner],{})
         self.assertIn('In1.Cu', alert)
+        self.assertIn('F.Cu near (5, 1) mm', alert)
+        self.assertIn('0.500 mm on one segment', alert)
         self.assertIn('no zone fill 0.500 mm', str(rows))
         self.assertIn('VDD 4.000 mm',str(rows))
         self.assertIn('from (5, 1) to (5.5, 1)',str(rows))

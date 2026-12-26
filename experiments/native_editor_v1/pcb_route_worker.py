@@ -718,8 +718,8 @@ def _zone_intervals(a, b, contours, guard):
     """Clip the straight centreline to the adjacent layer's stored fill outlines.
 
     Use half-open scanline crossings and rational positions along a→b. The
-    coincident edges KiCad uses to bridge holes have even parity. A line on
-    a boundary is ambiguous. Never count overlap between two nets twice.
+    coincident edges KiCad uses to bridge holes have even parity. Distinguish
+    one verified seam from a real boundary. Never count two nets twice.
     """
     from fractions import Fraction
     from autorouter.thermal_geometry import edges, orient
@@ -728,10 +728,13 @@ def _zone_intervals(a, b, contours, guard):
     for net, polygon in contours:
         guard.charge(len(polygon))
         cuts = []
+        along = []
         for c,d in edges(polygon):
             u, v = orient(a,b,c), orient(a,b,d)
             if u == v == 0 and intersects(a,b,c,d):
-                raise ValueError('Centreline coincides with fill boundary.')
+                if len(along) >= 2 or c == d or c[1] != d[1] or a[0] == b[0]:
+                    raise ValueError('Centreline coincides with fill boundary.')
+                along.append((c,d))
             if (u > 0) != (v > 0):
                 cuts.append(Fraction(orient(c,d,a), v-u))
                 if len(cuts) > 2048:
@@ -739,6 +742,15 @@ def _zone_intervals(a, b, contours, guard):
         if len(cuts) % 2:
             raise ValueError('Incomplete polygon.')
         cuts.sort()
+        if along:
+            # KiCad SHAPE_POLY_SET::Fracture creates a horizontal out-and-back.
+            # Require the WHOLE bridge to span one inside interval of this very
+            # contour, including the part beyond the measured segment. It adds
+            # no copper. Use the original parity crossings to measure the span.
+            c,d = along[0]
+            ends = sorted(Fraction(p[0]-a[0], b[0]-a[0]) for p in (c,d))
+            if (along != [(c,d),(d,c)] or not any([x,y] == ends for x,y in zip(cuts[::2],cuts[1::2]))):
+                raise ValueError('Centreline coincides with fill boundary.')
         for start, stop in zip(cuts[::2],cuts[1::2]):
             left, right = max(start,0), min(stop,1)
             if left < right:
@@ -935,7 +947,8 @@ def _project_fill(tree, lines, codes, *, vias=(), arcs=False):
         alert = ''
         if gaps:
             size,face,a,b,start,stop = max(gaps)
-            alert = f'Check {sides[face]}. Part of the track projects outside stored zone fill.'
+            alert = (f'Check {face} near {xy(a,b,start)} mm. {show(size)} on one segment projects '
+                     f'outside stored {sides[face]} fill. Refill and inspect in KiCad.')
             rows.append(f'Longest such section within one {face} segment · {show(size)} on {sides[face]} '
                         f'from {xy(a,b,start)} to {xy(a,b,stop)} mm.')
         if vias and arcs:
@@ -2430,8 +2443,11 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
                 if len(strokes) == reading['segments']:
                     alert, projection = _project_fill(tree, strokes, codes, vias=via_nodes,
                                                       arcs=bool(reading['arcs']))
-                    if alert and highlights is not None:
-                        highlights.append(alert)
+                    if highlights is not None:
+                        if alert:
+                            highlights.append(alert)
+                        elif projection and projection[0].startswith('Adjacent fill unavailable'):
+                            highlights.append('Adjacent fill unchecked. Review the zones in KiCad.')
                     findings.extend(projection)
                 else:
                     findings.append('Adjacent fill unchecked. Review the complete track set in KiCad.')
