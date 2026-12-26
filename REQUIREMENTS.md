@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Routing capacity](evidence/native-single-land-scope-001.json) · Keep all geometry and partition checks for isolated terminals. All multi-object nets still count toward 16, total object limit 64. More complex classes remain held.
+
 [Controller placement](evidence/native-controller-placement-001.json) · Keep all pad assignments, fixed poses, distance limits and terminal budget. Admit extra boundary positions only if exhaustive ranking fits the current work cap. Independent geometry checks passed. Installed review pending.
 
 [Movable orientations](evidence/native-opposed-placement-001.json) · Retain two choices per part and explicit approval. Respect numbered pads throughout quarter turns. Six proposals independently measured across two sources.

@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Many unused pins](../evidence/native-single-land-scope-001.json) · Source Auto-route keeps isolated pads as obstacles without spending a routing slot on each one. No change to board size, class or copper checks.
+
 [Anchor a dense controller](../evidence/native-controller-placement-001.json) · Source checks. On an empty first PCB, fix a package with 33–64 distinct surface pads by angle and pad position. Movable parts still have at most 32 pads. The board-wide limit is 512 form entries. No native routing claim.
 
 [Choose one or two cardinal orientations](../evidence/native-opposed-placement-001.json) · In development. Movable front parts can use −90° or 180° as well as 0° or 90°. The existing default stays unchanged. The form still needs native checks.

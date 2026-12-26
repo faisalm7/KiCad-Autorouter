@@ -1,0 +1,32 @@
+{
+  "controls": "Obstructing isolated terminal, incorrect partitions, occupied net limit, cancellation. No relaxation for the six-class motor project.",
+  "held": "The captured net list and named pads differ or exceed the supported routing size.",
+  "limits": "Source planner with simulated partitions. No independent native connectivity, parity, electrical or installed result.",
+  "method": "Retain up to 64 objects and 16 nets with multiple copper objects. A solitary terminal with its own trace counts. Match every UUID, group and obstacle. Verify all old expressions, all three added strokes and the minimum bounding-box separation independently.",
+  "observed": {
+    "after": "30919981edb98147dee958f23d11ee36776f89ad86fb1fbfdf4b00e2bd373657",
+    "joined": [
+      "N5",
+      "N6",
+      "N7"
+    ],
+    "min_box_clearance_mm": 0.2,
+    "nets": 48,
+    "other_project_hold": "Finish gaps requires matching live and saved Default routing rules without custom classes or tuning.",
+    "pads": 52,
+    "retained": "N8",
+    "unchanged_singletons": 44
+  },
+  "receipts": {
+    "after.json": "4eb73543d21a70c28a7d22d4b7b80540a5dc95e14e8e4d85cab7c192c9e776fd",
+    "before.json": "5dfa6c6e25065c1f86a299783497de58ad6fc14684eb6e36bf97db975d9c18cd",
+    "independent.json": "781436505253d1719d5b16adf8fedc93daadb711a9f1587f1d49d779fe725ca0",
+    "input.kicad_pcb": "1fa2abd0c1dfe8beeb56c7c281b0635a1e667fc4a6185171569bf394ff203569",
+    "proposed.kicad_pcb": "30919981edb98147dee958f23d11ee36776f89ad86fb1fbfdf4b00e2bd373657",
+    "scope.txt": "60abf27df4ca806a0fd53d13070f6bd05b6e6b8bb6e6c13e2bab4a2cc5c2f5eb",
+    "suite.log": "c7983c54a63700781c67b6863df8709dc221e9ff192244cd5f0b0650e141d970"
+  },
+  "scope": "Owned 24 \u00d7 20 mm 48-pin SMD exercise with four contacts. 0.15 mm width and clearance on F.Cu, 0.25 mm edge margin. No vias. Preserve pin 8 copper. Route only pins 5\u20137. Keep every isolated pad.",
+  "solver_seconds": 0.025633875004132278,
+  "source": "3ac66f6cf5179aa06a61c962815b93ed48289081"
+}

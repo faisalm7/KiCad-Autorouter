@@ -1,5 +1,7 @@
 # Current state
 
+[Isolated terminals](evidence/native-single-land-scope-001.json) · Source planning now connects pins 5–7 on a 48-pin exercise with 44 singletons. Preserved pin 8 and all assignments. Native and installed checks pending.
+
 [Fixed controller placement](evidence/native-controller-placement-001.json) · Three proposals passed the 2.30 mm limits in a separate four-part exercise. Best worst-pair distance 1.868 mm, down from 2.296 mm. Author coordinates were closer on all three. No whole-board, electrical or native result.
 
 [Opposite placement angles](evidence/native-opposed-placement-001.json) · Source solver found three legal C34 positions under a 2.30 mm exercise limit where 0° and 90° yielded none. Two-part geometry only. Full PCB and native checks remain separate.
