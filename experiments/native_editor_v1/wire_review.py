@@ -1429,6 +1429,10 @@ def _read_export(project, source, root, job, cli, capture, link, *, lookup=None,
     return checked['source']['observation']
 
 
+# Both the saved-map export and its downstream reader need the very same ERC bytes.
+_ELECTRICAL_LOOKUPS = frozenset(('erc','gain','dc_power','isolated','led','termination','pinout','feedback'))
+
+
 def _saved_question(text):
     """One local lookup, no edit verb or fuzzy choice between two package pins."""
     if type(text) is str and 0 < len(text) <= 140 and text.replace('Ω','').isascii() and text.isprintable():
@@ -1465,6 +1469,13 @@ def _saved_question(text):
         if found := re.fullmatch(rf'(?:CHECK CRYSTAL|WHAT LOAD DOES) {ref}(?: SEE)?',query):
             return ('crystal', found[1], None)
         terminal = ref + r'(?:[.:]| PIN #?)([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
+        if re.match(r'(?:(?:ESTIMATE|CALCULATE) )?DC POWER\b',query):
+            from fractions import Fraction
+            if found := re.fullmatch(rf'(?:(?:ESTIMATE|CALCULATE) )?DC POWER (?:FROM {terminal} TO {terminal}|'
+                                     rf'BETWEEN {terminal} AND {terminal}) AT ([0-9]{{1,4}}(?:\.[0-9]{{1,6}})?) ?V', query):
+                a = 1 if found[1] else 5
+                return 'dc_power', found.group(a,a+1), found.group(a+2,a+3), Fraction(found[9])
+            raise ValueError('Give two pins and the voltage to test. Try “DC power from J1.1 to J1.2 at 3.3 V”.')
         if found := re.fullmatch(rf'WHAT (?:VALUE OF |VALUE FOR )?(R[1-9][0-9]{{0,5}}) (?:GIVES|GETS) '
                                  rf'(0\.[0-9]{{1,6}}) V/V DC AT {terminal}',query):
             from fractions import Fraction
@@ -1572,9 +1583,9 @@ def passive_groups(staged, report, closure, erc, question):
     from . import signal_links as sl
     counts, _ = check.describe_erc(erc)
     if any(counts.values()):
-        raise ValueError('Review the electrical errors, warnings and exclusions before estimating gain.')
-    if len(closure[1]) != 1 or question[0] != 'gain':
-        raise ValueError('Use a single sheet for this AC estimate.')
+        raise ValueError('Review the electrical errors, warnings and exclusions before this estimate.')
+    if len(closure[1]) != 1 or question[0] not in ('gain','dc_power'):
+        raise ValueError('Use a single sheet for this estimate.')
     parts, functions = {}, {}
     index = sl._index(staged,report,closure,export_parts=parts,export_pins=functions,passive_only=True)
     _passive_sources(closure[0][staged.name],parts)
@@ -1582,6 +1593,8 @@ def passive_groups(staged, report, closure, erc, question):
     for net,ends in index['nets'].items():
         for ref,pin in ends:
             pins[ref][pin] = (net,*functions[ref,pin])
+    if question[0] == 'dc_power':
+        return components.dc_power(index,parts,pins,_verified_roles(index,parts,pins,closure[0]),*question[1:])
     from .filtered_sheet import trial_limits
     def scenario(**frequencies):
         return trial_limits(staged, report, closure, question, **frequencies)
@@ -3160,7 +3173,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                     or provenance.read_bytes(member,check.OUTPUT_LIMIT) != content):
                 raise ValueError('A sheet changed or opened. Close the project and reopen the map.')
 
-    electrical = part and question[0] in ('erc','gain','isolated','led','termination','pinout','feedback')
+    electrical = part and question[0] in _ELECTRICAL_LOOKUPS
 
     def read(staged, report, read_erc=None):
         if electrical and question[0] in ('erc','led','termination','pinout','feedback'):
@@ -3214,7 +3227,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                              for r,c in linked['components'].items() if r not in linked['unresolved']}
             return groups + _saved_erc(staged,raw_erc,closure,None if led or bus or pinout or feedback else question[1],locations,
                                        source=raw,netlist=report,index=linked)
-        if part and question[0] == 'gain':
+        if part and question[0] in ('gain','dc_power'):
             erc = _sheet_report(staged,read_erc(),closure)
             answer = passive_groups(staged,report,closure,erc,question)
             _,display = check.describe_erc(erc)
@@ -3373,7 +3386,7 @@ def saved_port_map(project, trace=None, *, native=None, question=None, sensing=N
                 or question is not None and sensing is not None):
             raise ValueError('Open a saved map before asking a question.')
         lookup = []
-        electrical = question is not None and _saved_question(question.get('question'))[0] in ('erc','gain','isolated','led','termination','pinout','feedback')
+        electrical = question is not None and _saved_question(question.get('question'))[0] in _ELECTRICAL_LOOKUPS
 
     def export_flat(root):
         job, cli = native

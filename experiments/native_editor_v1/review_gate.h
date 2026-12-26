@@ -242,27 +242,27 @@ inline std::optional<std::string> SnapshotPadRequest( const std::string& request
 }
 
 // Whole decimal volts only, with an explicit unit. No sign, ranges, edits or compound tasks.
-inline std::string SettingVoltage( std::string_view text )
+inline std::string SettingVoltage( std::string_view text, bool dcPower = false )
 {
     if( !text.ends_with( "v" ) ) return {};
     text.remove_suffix( 1 );
     if( text.ends_with( " " ) ) text.remove_suffix( 1 );
     const auto whole = text.substr( 0, text.find( '.' ) );
-    if( whole.empty() || whole.size() > 3 || whole.find_first_not_of( "0123456789" ) != text.npos ) return {};
+    if( whole.empty() || whole.size() > ( dcPower ? 4u : 3u ) || whole.find_first_not_of( "0123456789" ) != text.npos ) return {};
     if( whole.size() < text.size() )
     {
         const auto fraction = text.substr( whole.size() + 1 );
-        if( fraction.empty() || fraction.size() > 3 || fraction.find_first_not_of( "0123456789" ) != text.npos )
+        if( fraction.empty() || fraction.size() > ( dcPower ? 6u : 3u ) || fraction.find_first_not_of( "0123456789" ) != text.npos )
             return {};
     }
     return std::string( text ) + "V";
 }
 
-inline std::string SettingFollowup( const std::string& request )
+inline std::string SettingFollowup( const std::string& request, bool dcPower = false )
 {
     const auto words = LocalRequestPhrase( request );
     for( std::string_view start : { "what about ", "how about ", "and for " } )
-        if( words.starts_with( start ) ) return SettingVoltage( words.substr( start.size() ) );
+        if( words.starts_with( start ) ) return SettingVoltage( words.substr( start.size() ), dcPower );
     return {};
 }
 
@@ -572,12 +572,25 @@ inline SHEET_LOAD SheetLoad( const std::string& request )
 
 // Reserve AC questions for the local schematic checker. It parses the
 // complete request and rejects extra actions, invalid units and missing pins.
-inline std::string SheetGainQuery( const std::string& request )
+inline std::string SheetNetworkQuery( const std::string& request )
 {
     if( request.size() > 128 ) return {};
     auto text = LocalRequestPhrase( request );
     if( text.starts_with( "what is the gain " ) ) text.erase( 0, 12 );
-    return text.starts_with( "gain " ) ? text : std::string();
+    for( std::string_view prefix : { "estimate ", "calculate " } )
+        if( text.starts_with( prefix ) && text.substr( prefix.size() ).starts_with( "dc power " ) )
+            return text.substr( prefix.size() );
+    return text.starts_with( "gain " ) || text.starts_with( "dc power " ) ? text : std::string();
+}
+
+inline std::string RevisedDcPower( const std::string& checked, const std::string& request )
+{
+    if( !checked.starts_with( "Check sheet dc power " ) ) return {};
+    const auto voltage = SettingFollowup( request, true );
+    const auto at = checked.rfind( " at " );
+    if( voltage.empty() || at == std::string::npos ) return {};
+    const auto start = std::string( SHEET_CHECK ).size() + 1;
+    return checked.substr( start, at + 4 - start ) + voltage;
 }
 
 enum class GAIN_FIELD { LOAD, SOURCE, CUTOFF, FREQUENCY, PART };
@@ -654,8 +667,8 @@ inline std::string RevisedGain( const std::string& checked, const GAIN_REVISION&
 inline bool IsSheetCheck( const std::string& request )
 {
     if( request.size() > 128 ) return false;
-    if( !SheetGainQuery( request ).empty() || SheetGainRevision( request ) ) return true;
-    if( !SettingFollowup( request ).empty() || !SheetDriverQuery( request ).empty() ) return true;
+    if( !SheetNetworkQuery( request ).empty() || SheetGainRevision( request ) ) return true;
+    if( !SettingFollowup( request, true ).empty() || !SheetDriverQuery( request ).empty() ) return true;
     if( !SheetSubjectFollowup( request ).empty() ) return true;
     if( !SheetLoad( request ).resistance.empty() ) return true;
     if( !SheetPinQuery( request ).empty() || !SheetPinFollowup( request ).empty() ) return true;

@@ -5405,8 +5405,8 @@ private:
         if( sheetCheck )
         {
             const auto question = submitted.ToStdString( wxConvUTF8 );
-            const auto gain = SheetGainQuery( question );
-            sheetTarget = gain.empty() ? SheetPinQuery( question ) : gain;
+            const auto network = SheetNetworkQuery( question );
+            sheetTarget = network.empty() ? SheetPinQuery( question ) : network;
             if( const auto revision = SheetGainRevision( question ) )
             {
                 if( !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn
@@ -5419,9 +5419,24 @@ private:
                 }
                 expectedSelection = m_lastSheet;
             }
-            const auto volts = SettingFollowup( question );
-            if( !volts.empty() )
+            const auto volts = SettingFollowup( question, true );
+            if( !volts.empty() && m_sheetQuestion.starts_with( "Check sheet dc power " ) )
             {
+                if( !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn
+                    || m_lastSheet.is_null() || ( sheetTarget = RevisedDcPower( m_sheetQuestion, question ) ).empty() )
+                {
+                    ShowEntryNotice( wxS( "Name both pins again. Try “DC power from J1.1 to J1.2 at 5 V”." ) );
+                    return;
+                }
+                expectedSelection = m_lastSheet;
+            }
+            else if( !volts.empty() )
+            {
+                if( SettingFollowup( question ).empty() )
+                {
+                    ShowEntryNotice( wxS( "For DC power, give both pins and the test voltage. Regulator targets accept up to three decimal places." ) );
+                    return;
+                }
                 if( !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn
                     || m_lastPart.empty() || m_lastSheet.is_null() || m_sheetQuestion.find( ".setting" ) == std::string::npos )
                 {
@@ -5864,7 +5879,8 @@ private:
             const bool overview = m_sheetQuestion == SHEET_CHECK;
             const bool pair = SheetPairNavigation( m_sheetQuestion );
             const bool show = m_focusPin && ( overview || pair || !m_lastPart.empty() ) && review.contains( "locations" );
-            if( gain || show || !m_lastPart.empty() || !m_lastLoad.empty() )
+            if( gain || m_sheetQuestion.starts_with( "Check sheet dc power " )
+                || show || !m_lastPart.empty() || !m_lastLoad.empty() )
                 m_lastSheet = dispatched.at( "identity" );
             unsigned actions = 0;
             if( show )
@@ -5876,6 +5892,7 @@ private:
             const bool sizing = gain && ( m_sheetQuestion.find( " size " ) != std::string::npos
                                           || m_sheetQuestion.find( " estimate " ) != std::string::npos );
             const auto title = sizing ? wxS( "Cutoff estimate · open sheet" )
+                    : m_sheetQuestion.starts_with( "Check sheet dc power " ) ? wxS( "DC power · open sheet" )
                     : gain ? wxS( "Loaded gain · open sheet" )
                     : m_sheetQuestion.ends_with( ".supplies" ) ? wxS( "Power inputs · open sheet" )
                     : actions && overview ? wxS( "Check these pins · open sheet" )

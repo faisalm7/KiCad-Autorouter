@@ -1686,6 +1686,15 @@ class ControlledAssistantJob(unittest.TestCase):
                 _, response = self.step('inspect',phrasing,stock_cli=Path('/test/cli'),snapshot=live)
                 self.assertEqual(response['metrics']['request_count'],0)
                 self.assertNotIn('decision',response)
+            def power(*args, gain):
+                from fractions import Fraction
+                self.assertEqual(gain, ('dc_power', ('R1','1'), ('R1','2'), Fraction(33,10)))
+                return inspect(*args)
+            local.side_effect = power
+            _, power_read = self.step('inspect','Check sheet dc power from r1.1 to r1.2 at 3.3 v',
+                                      stock_cli=Path('/test/cli'),snapshot=live)
+            self.assertEqual(power_read['metrics']['request_count'],0)
+            self.assertNotIn('decision', power_read)
             verified_reads = local.call_count
             for invalid in (q+' then edit',q.replace('ohms','mohms'),q.split(' load')[0],
                             'Check sheet IC72.setting 5V then apply','Check sheet IC72.setting 2mV',

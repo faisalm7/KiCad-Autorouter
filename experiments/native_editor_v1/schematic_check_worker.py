@@ -1439,13 +1439,13 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     if gain:
         from . import signal_links, wire_review
         if focus or pair or load or drivers:
-            raise ValueError('Ask for gain separately from other inspections.')
+            raise ValueError('Ask for one circuit estimate at a time.')
         closure = signal_links.hierarchy._instance_index({sheet.name:root},sheet.name)
         try:
             groups = wire_review.passive_groups(sheet,netlist,closure,erc,gain)
         except ValueError as error:
             # No estimate is preferable to hiding the ERC that prevented one.
-            summary = 'No gain estimate. ' + str(error)
+            summary = ('No DC estimate. ' if gain[0] == 'dc_power' else 'No gain estimate. ') + str(error)
             details = ''
         else:
             summary = '\n'.join([*groups[0]['rows'], 'Ideal parts only. Other ports open. See findings for assumptions.'])

@@ -1482,7 +1482,7 @@ def bank_summary(pair, labels):
             'Listed parts only. Actual capacitance depends on bias, temperature and tolerance. No impedance or bypass check.']
 
 
-def _resistive_port(branches, port, fixed):
+def _resistive_port(branches, port, fixed, *, reductions=None):
     """Eliminate floating junctions by KCL, leaving conductances to fixed voltages."""
     nodes = {n for a, b, _ in branches for n in (a, b)}
     if (not 2 <= len(branches) <= 12 or not 1 <= len(fixed) <= 5
@@ -1499,6 +1499,8 @@ def _resistive_port(branches, port, fixed):
         total = sum(g for _, g in neighbors)
         if len(neighbors) < 2:
             raise ValueError('Unverified floating junction.')
+        if reductions is not None:
+            reductions.append((node, neighbors, total))
         for a, ga in neighbors:
             del graph[a][node]
             for b, gb in neighbors:
@@ -1509,6 +1511,78 @@ def _resistive_port(branches, port, fixed):
         raise ValueError('Missing voltage boundary.')
     total = sum(conductance.values())
     return {n: g / total for n, g in conductance.items()}, 1 / total
+
+
+def _dc_dissipation(branches, drive, common, voltage):
+    """Back-substitute the exact junction equations, then check KCL and power balance."""
+    reductions = []
+    edges = list(branches.values())
+    if len(edges) == 1 and set(edges[0][:2]) == {drive, common} and drive != common and edges[0][2] > 0:
+        resistance = edges[0][2]
+    else:
+        _, resistance = _resistive_port(edges, drive, {common}, reductions=reductions)
+    volts = {drive: voltage, common: Fraction(0)}
+    for node, neighbors, total in reversed(reductions):
+        volts[node] = sum(volts[n] * g for n, g in neighbors) / total
+    current = voltage / resistance
+    balance = defaultdict(Fraction, {drive: -current, common: current})
+    powers = {}
+    for ref, (a, b, ohms) in branches.items():
+        drop = volts[a] - volts[b]
+        amps = drop / ohms
+        balance[a] += amps
+        balance[b] -= amps
+        powers[ref] = drop * amps
+    if any(balance.values()) or sum(powers.values()) != voltage * current:
+        raise ValueError('Current or power does not balance.')
+    return resistance, current, powers
+
+
+def dc_power(index, parts, pins, roles, positive, negative, voltage):
+    """An explicit ideal two-terminal DC test, independent of component power ratings."""
+    if (not index['complete_drawing'] or not 1 <= len(parts) <= 32
+            or set(parts) != set(index['components']) or set(parts) != set(pins)):
+        raise ValueError('Use one fully resolved sheet with up to 32 parts, including connectors.')
+    if not isinstance(voltage, Fraction) or voltage <= 0:
+        raise ValueError('Give a positive DC voltage in volts.')
+    def terminal(ref, number):
+        if number not in pins.get(ref, {}):
+            raise ValueError(f'Check pin {ref}.{number} on this sheet.')
+        return pins[ref][number][0]
+    drive, common = terminal(*positive), terminal(*negative)
+    if drive == common:
+        raise ValueError('Both pins share one net. Choose two different connections for the voltage test.')
+    branches = {}
+    for ref, (library, text, _) in sorted(parts.items()):
+        verified = roles(ref)
+        if (not verified or set(verified) != set(pins[ref]) or any(k != 'passive' for _, k in verified.values())
+                or not re.fullmatch('[A-Z]{1,6}[0-9]{1,6}', ref)):
+            raise ValueError('Check the fitted symbol and passive contacts on '+ascii(ref)[:30]+'.')
+        if re.fullmatch(r'Connector_Generic:Conn_01x[0-9]{2}', library):
+            continue
+        if library != 'Device:R' or set(verified) != {'1', '2'}:
+            raise ValueError(f'{ref} needs a separate model. Use a resistor-only sheet with optional single-row connectors.')
+        ohms = _ohms(text)
+        if not ohms:
+            raise ValueError(f'Check the nominal resistance on {ref}. Use a positive value such as 4k7.')
+        branches[ref] = terminal(ref, '1'), terminal(ref, '2'), ohms
+    if not 1 <= len(branches) <= 12:
+        raise ValueError('Use one to twelve resistors for this calculation.')
+    try:
+        resistance, amps, powers = _dc_dissipation(branches, drive, common, voltage)
+    except ValueError as error:
+        raise ValueError('Check for floating branches, shorted resistors or missing paths between the pins.') from error
+    ordered = sorted(powers, key=lambda ref: (-powers[ref], ref))
+    peak = powers[ordered[0]]
+    highest = [ref for ref in ordered if powers[ref] == peak]
+    rows = [f'{ref} · {parts[ref][1]} · {float(powers[ref]*1000):.7g} mW' for ref in ordered]
+    return [dict(title='Nominal DC power', note='Ideal source. Other connector pins open.', joined=False,
+                 rows=[f'{float(voltage):.9g} V DC from {".".join(positive)} to {".".join(negative)}',
+                       f'{float(resistance):.7g} Ω · {float(amps*1000):.7g} mA · {float(voltage*amps*1000):.7g} mW total',
+                       f'Highest dissipation · {", ".join(highest)} · {float(peak*1000):.7g} mW'
+                       + (' each' if len(highest)>1 else '')]),
+            dict(title='Dissipation per resistor', note='Nominal values. Current and power balance checked.', joined=False,
+                 rows=[*rows, 'Check rated power, tolerances and thermal derating separately. No operating limit verified.'])]
 
 
 def _dc_resistor_options(branches, position, port, source, common, target):

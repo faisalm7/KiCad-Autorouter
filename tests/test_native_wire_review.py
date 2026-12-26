@@ -313,6 +313,17 @@ class RootSignals(unittest.TestCase):
         parallel['two_pin']['R9']=['a','c']
         self.assertIsNone(link(parallel))
 
+    def test_dc_power_needs_explicit_pins_and_volts(self):
+        from fractions import Fraction
+        text = 'DC power from R12.1 to J2.2 at 3.3 V'
+        ask = review._saved_question
+        self.assertEqual(ask(text), ('dc_power',('R12','1'),('J2','2'),Fraction(33,10)))
+        self.assertEqual(ask(text), ask('Calculate DC power between R12 pin 1 and J2.2 at 3.30V?'))
+        for bad in (text+' if enabled',text+' and apply',text.replace(' V',' mV'),
+                    text.replace('3.3','-3.3'),text.split(' at ')[0]):
+            with self.assertRaises(ValueError):
+                ask(bad)
+
     def test_gain_requires_explicit_external_values_and_shared_reference(self):
         ask = review._saved_question
         q = 'What is the gain from J7.1 to J8.1 return J7.2 at 1500 Hz source 220 ohms load 8200 ohms?'

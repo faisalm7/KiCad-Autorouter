@@ -11,8 +11,19 @@ int main()
     const std::string initial = "Could you please tell me the gain?";
     assert( !IsSheetCheck( initial ) );
     const std::string gainQuestion = "What is the gain from J7.1 to J8.1 return J7.2 at 1500 Hz source 220 ohms load 8200 ohms?";
-    assert( IsSheetCheck( gainQuestion ) && SheetGainQuery( gainQuestion ) == response );
+    assert( IsSheetCheck( gainQuestion ) && SheetNetworkQuery( gainQuestion ) == response );
     assert( SheetQuestionReference( "Check sheet " + response ).empty() );
+    const std::string testPower = "Could you estimate DC power from R3.1 to R4.2 at 3.3 V?";
+    assert( IsSheetCheck( testPower ) && SheetNetworkQuery( testPower ) == "dc power from r3.1 to r4.2 at 3.3 v" );
+    assert( SheetNetworkQuery( "Do not estimate DC power from R3.1 to R4.2 at 3.3 V" ).empty() );
+    const auto dc = "Check sheet " + SheetNetworkQuery( testPower );
+    assert( RevisedDcPower( dc, "What about 5 V?" ) == "dc power from r3.1 to r4.2 at 5V" );
+    assert( RevisedDcPower( dc, "How about 5 mV?" ).empty() );
+    assert( IsSheetCheck( "What about 3.3005 V?" ) && SettingFollowup( "What about 3.3005 V?" ).empty() );
+    assert( RevisedDcPower( dc, "What about 3.3005 V?" ) == "dc power from r3.1 to r4.2 at 3.3005V" );
+    assert( RevisedDcPower( dc, "What about 3.3005001 V?" ).empty() );
+    assert( RevisedDcPower( dc, "What about 5 V and move R4?" ).empty() );
+    assert( RevisedDcPower( "Check sheet U1.setting", "What about 5 V?" ).empty() );
     const std::string revision = "What if I use a load of 4700 ohms?";
     const auto revise = []( const std::string& old, const std::string& message ) {
         assert( IsSheetCheck( message ) );

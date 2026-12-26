@@ -603,7 +603,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     if sheet_pair and sheet_pair[5] and not (sheet_pair[2].isdigit() and sheet_pair[4].isdigit()):
         sheet_pair = None
     gain = None
-    if sheet_check and request['message'].startswith('Check sheet gain '):
+    if sheet_check and request['message'].startswith(('Check sheet gain ', 'Check sheet dc power ')):
         from .wire_review import _saved_question
         try:
             gain = _saved_question(request['message'].removeprefix('Check sheet '))

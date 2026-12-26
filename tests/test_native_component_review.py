@@ -98,6 +98,42 @@ class ComponentReview(unittest.TestCase):
             with self.assertRaises(ValueError):
                 review.matrix_currents(resistor, **setting)
 
+    def test_bridge_heat_requires_all_passive_parts_and_two_voltage_boundaries(self):
+        from fractions import Fraction as F
+        # At 6.5 V the two node equations give X=3 V and Y=2.5 V.
+        branches = {'R1':('a','x',1000), 'R2':('x','b',1000), 'R3':('a','y',2000),
+                    'R4':('y','b',1000), 'R5':('x','y',1000)}
+        v = F(13,2)
+        ohms, amps, powers = review._dc_dissipation(branches,'a','b',v)
+        self.assertEqual((ohms,amps),(F(13000,11),F(55,10000)))
+        self.assertEqual([p*1000000 for p in powers.values()], [12250,9000,8000,6250,250])
+        self.assertEqual(review._dc_dissipation(branches,'b','a',2*v)[2],{k:4*p for k,p in powers.items()})
+        parts = {r:('Device:R',str(value),r) for r,(_,_,value) in branches.items()}
+        pins = {r:{'1':(a,), '2':(b,)} for r,(a,b,_) in branches.items()}
+        index = dict(complete_drawing=True,components=parts)
+        roles = {r:{'1':('','passive'),'2':('','passive')} for r in parts}
+        def ask(pin=('R2','2')):
+            return review.dc_power(index,parts,pins,roles.get,('R1','1'),pin,v)
+        self.assertIn('35.75 mW total', str(ask()))
+        with self.assertRaisesRegex(ValueError,'share one net'):
+            ask(('R3','1'))
+        with self.assertRaises(ValueError):
+            ask(('U9','1'))
+        index['complete_drawing'] = False
+        with self.assertRaises(ValueError):
+            ask()
+        index['complete_drawing'] = True
+        for bad in (('Device:R','0','R5'),('Device:C','1uF','R5'),('Device:R','1m','R5')):
+            parts['R5'] = bad
+            with self.assertRaises(ValueError):
+                ask()
+        parts['R5'] = ('Device:R','1k','R5')
+        roles['R5'] = None
+        with self.assertRaises(ValueError):
+            ask()
+        with self.assertRaises(ValueError):
+            review._dc_dissipation(dict(branches,R6=('n','x',100)),'a','b',v)
+
     def test_nominal_bridge_revision_and_unknown_load_boundaries(self):
         lib = sx.parse('(symbol "R" (symbol "R_1_1" (pin passive line (name "")(number "1"))'
                        ' (pin passive line (name "")(number "2"))))')
