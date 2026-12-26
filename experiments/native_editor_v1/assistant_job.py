@@ -1190,7 +1190,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     from .pcb_route_worker import named_spacing, named_length
                     net = decision['parameters']['net']
                     if spacing is not None:
-                        summary, rows = (named_spacing(tree, net, *parallel) if parallel
+                        summary, rows = (named_spacing(tree, net, *parallel, selected_id=request['identity']['target'])
+                                         if parallel
                                          else named_spacing(tree, net, spacing))
                     elif length is not None:
                         summary, rows = named_length(tree, net, *length, selected_id=request['identity']['target'])

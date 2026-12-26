@@ -34,6 +34,21 @@ def pair(n, m, a=(1, 1), b=(4, 1)):
         dict(uuid=uid(m), description='Copper item', pos=dict(x=b[0], y=b[1]))])
 
 
+def tapped_board():
+    head='(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+    def part(ref,number,contacts):
+        fp=f'(footprint "Demo" (layer "F.Cu")(at 0 0)(property "Reference" "{ref}")(uuid "{uid(number)}")'
+        for n,net,x,y in contacts:
+            fp+=(f'(pad "{n}" smd roundrect(size 0.8 0.5)(roundrect_rratio 0.25)(at {x} {y})'
+                 f'(layers "F.Cu")(net "{net}")(uuid "{uid(n)}"))')
+        return fp+')'
+    first=part('U1',21,[(1,'A',0,0),(2,'B',0,5)])
+    last=part('J2',22,[(3,'A',4,0),(4,'B',5,5)])
+    taps=part('R3',23,[(5,'A',2,1)])+part('R4',24,[(6,'B',2,5)])
+    segments=line(10,(0.1,0),(4,0),'"A"')+line(11,(2,0),(2,1),'"A"')+line(12,(0,5),(5,5),'"B"')
+    return head+first+last+taps+segments+')'
+
+
 class TerminalReportTest(unittest.TestCase):
     def test_only_the_reviewed_track_contact_can_stand_for_the_same_pad(self):
         witness = pair(1, 2)
@@ -1170,18 +1185,7 @@ class NativeRoutePolicy(unittest.TestCase):
             self.assertIn(f'({sign*83.89:.3f}, 0.000)',str(route._straight_spacing(first,other,locate=True)))
 
     def test_tapped_comparison_reports_drawn_centres_only_between_explicit_shared_packages(self):
-        head='(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
-        def part(ref,number,contacts):
-            fp=f'(footprint "Demo" (layer "F.Cu")(at 0 0)(property "Reference" "{ref}")(uuid "{uid(number)}")'
-            for n,net,x,y in contacts:
-                fp+=(f'(pad "{n}" smd roundrect(size 0.8 0.5)(roundrect_rratio 0.25)(at {x} {y})'
-                     f'(layers "F.Cu")(net "{net}")(uuid "{uid(n)}"))')
-            return fp+')'
-        first=part('U1',21,[(1,'A',0,0),(2,'B',0,5)])
-        last=part('J2',22,[(3,'A',4,0),(4,'B',5,5)])
-        taps=part('R3',23,[(5,'A',2,1)])+part('R4',24,[(6,'B',2,5)])
-        segments=line(10,(0.1,0),(4,0),'"A"')+line(11,(2,0),(2,1),'"A"')+line(12,(0,5),(5,5),'"B"')
-        raw=head+first+last+taps+segments+')'
+        raw=tapped_board()
         def check(text=raw, selected=1, limit=500000, peer='B'):
             return route.named_length(sexpr.parse(text),'A',peer,limit,selected_id=uid(selected))
         message,notes=check()
@@ -1210,6 +1214,26 @@ class NativeRoutePolicy(unittest.TestCase):
                      raw[:-1]+line(15,(1,0),(3,0),'"A"')+')'):
             with self.subTest(text=text),self.assertRaises(route.REFUSE):
                 check(text)
+
+    def test_parallel_arms_are_not_part_of_the_terminal_path(self):
+        # A lateral extension of R3's branch passes B at a smaller gap than the main path.
+        raw=tapped_board().replace('(at 2 1)', '(at 3 1)')[:-1]+line(13,(2,1),(3,1),'"A"')+')'
+        def inspect(text=raw,selected=1,limit=3700000):
+            return route.named_spacing(sexpr.parse(text),'A','B',limit,selected_id=uid(selected))
+        main, details=inspect()
+        self.assertIn('U1 → J2',main)
+        self.assertIn('A · 0.000 mm of 3.900 mm',main)
+        self.assertIn('B · 0.000 mm of 5.000 mm',main)
+        self.assertIn('A · 1.000 mm of 5.900 mm',details)
+        self.assertIn('B · 1.000 mm of 5.000 mm',details)
+        self.assertIn('A · 3.900 mm of 3.900 mm',inspect(limit=4700000)[0])
+        self.assertIn('J2 → U1',inspect(selected=3)[0])
+        for text,selected in [(raw,5),(raw,10),(raw.replace(uid(11),uid(12)),1),
+                              (raw.replace('(at 0 0)','(net_tie_pad_groups "1,2")(at 0 0)'),1)]:
+            headline, notes=inspect(text,selected)
+            self.assertIn('including branches',headline)
+            self.assertNotIn('→',headline)
+            self.assertIn('No separate terminal reading',notes[0])
 
     def test_selected_repeated_pad_against_each_peer_never_infers_a_pair(self):
         raw = '(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'

@@ -1472,6 +1472,11 @@ def _strip_loss(lines, pair, path_description):
 
 def named_length(tree, selected, peer, limit_nm, *, selected_id=None, dc=None):
     """Verify a direct chain for a strip estimate or compare two or more named paths."""
+    return _path_review(tree, selected, peer, limit_nm, selected_id, dc)
+
+
+def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=False):
+    """Share pin, topology and identity checks across comparisons."""
     from . import component_review as measure, pcb_multi_route as multi
     if selected == peer or type(limit_nm) is not int or not 0 <= limit_nm < 1000_000_000:
         raise REFUSE('Name a different net and a maximum length difference in mm.')
@@ -1494,6 +1499,8 @@ def named_length(tree, selected, peer, limit_nm, *, selected_id=None, dc=None):
     shared = endpoints & packages(peer) if repeated else set()
     tapped = (repeated and len(shared)==2 and None not in shared
               and all(len(packages(k))==len(by_net[k])==3 for k in (selected,peer)))
+    if parallel and not tapped:
+        return None
     if tapped:
         origin = next((_footprint_reference(fp) for fp,pad in by_net[selected]
                        if pcb._value(pad,'uuid')==selected_id), None)
@@ -1607,6 +1614,17 @@ def named_length(tree, selected, peer, limit_nm, *, selected_id=None, dc=None):
         return path(selected)
     if tapped:
         first,second = path(selected),path(peer)
+        if parallel:
+            if not first[4] or not second[4] or first[0] != second[0]:
+                raise REFUSE('Inspect the two paths and their layers in KiCad.')
+            summary = [f'{origin} → {destination} · parallel runs · edge gap up to {_mm(limit_nm)} mm']
+            details = [first[2], second[2], *first[3], *second[3]]
+            for name, (length,total,where) in zip((selected,peer), _parallel_spans(first[4],second[4],limit_nm)):
+                summary.append(f'{name} · {_span_mm(length)} of {_span_mm(total)}')
+                if where:
+                    details.append(f'{name} · {where}')
+            summary.append('Drawn paths only, side arms excluded. All tracks in Details.')
+            return summary, details
         summary,rows = _tap_delta(first[:4],second[:4],limit_nm)
         if first[4] and second[4]:
             rows.extend(_straight_spacing(first[4],second[4],locate=True))
@@ -1861,7 +1879,7 @@ def switch_layout(board, stage):
     return signature, alert, rows
 
 
-def named_spacing(tree, selected, peer, limit_nm=None):
+def named_spacing(tree, selected, peer, limit_nm=None, *, selected_id=None):
     """All straight strokes assigned to two exact nets, including disconnected stubs."""
     from . import pcb_multi_route as multi
     if selected == peer:
@@ -1892,8 +1910,19 @@ def named_spacing(tree, selected, peer, limit_nm=None):
             if where:
                 detail.append(f'{name} · {where}')
         summaries.append('Drawn geometry only, including branches and isolated tracks.')
-        return '\n'.join(summaries), [
-            *summaries, *detail, 'Same layer only. Counts overlapping projections once per straight run. '
+        headline = summaries
+        path_rows = []
+        if selected_id:
+            try:
+                paths = _path_review(tree, selected, peer, limit_nm, selected_id, None, parallel=True)
+            except REFUSE as exc:
+                path_rows.append(f'No separate terminal reading. {exc}')
+            else:
+                if paths:
+                    headline, notes = paths
+                    path_rows = [*headline, *notes, 'All straight tracks']
+        return '\n'.join(headline), [
+            *path_rows, *summaries, *detail, 'Same layer only. Counts overlapping projections once per straight run. '
             'Other conductors between tracks are unchecked. No signal or impedance conclusion.', *rows]
     rows.append(f'To measure parallel length, ask “Show parallel runs within 0.35 mm of {peer}”. '
                 'Replace 0.35 mm with your own edge-gap limit.')

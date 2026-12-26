@@ -2980,6 +2980,20 @@ class ControlledAssistantJob(unittest.TestCase):
             self.step('inspect',message,snapshot=capture(6))
         self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
 
+    def test_selected_terminal_scopes_parallel_coverage_without_editing(self):
+        from tests.test_native_pcb_route_worker import tapped_board, uid
+        self.select_test_net()
+        self.operation,self.target=native.NET_INFO,uid(1)
+        raw=tapped_board().replace('"A"','"/signal"').encode()
+        _, job=self.step('inspect','Measure parallel runs within 4.7 mm of B',snapshot=raw)
+        answer=job['decision']
+        self.assertIn('U1 → J2 · parallel runs · edge gap up to 4.7 mm',answer['summary'])
+        self.assertIn('/signal · 3.900 mm of 3.900 mm',answer['summary'])
+        self.assertIn('/signal · 3.900 mm of 4.900 mm',answer['facts'])
+        self.assertEqual(job['metrics']['request_count'],0)
+        self.assertIsNone(answer['command'])
+        self.assertFalse(answer['requires_editor_approval'])
+
     def test_named_measurement_uses_the_capture_without_disclosing_or_writing(self):
         from tests.test_native_pcb_route_worker import line, uid
         from experiments.native_editor_v1 import pcb_route_worker as route
