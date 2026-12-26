@@ -86,9 +86,16 @@ def _context(files, name, captured, saved, request):
 
 def _groups(value, objects):
     pads = {uid: o.net for uid, o in objects.items() if o.kind == 'pad' and o.net}
-    if (not isinstance(value, dict) or not pads or len(pads) > MAX_PADS or len(value) > MAX_NETS
-            or set(value) != set(pads.values())):
+    if (not isinstance(value, dict) or not pads or len(pads) > MAX_PADS
+            or len(objects)>MAX_OBJECTS or set(value) != set(pads.values())):
         raise REFUSE('The captured net list and named pads differ or exceed the supported routing size.')
+    # One isolated land has no connection to search. Still require its
+    # exact membership below and retain the entire object as an obstacle.
+    # Count even a single pad when its net includes a track or via.
+    population = Counter(o.net for o in objects.values())
+    if sum(size > 1 for size in population.values()) > MAX_NETS:
+        raise REFUSE('Auto-route supports up to 16 nets with multiple copper items. '
+                     'Use the saved-project workflow for a larger board.')
     for net, partitions in value.items():
         if (not isinstance(partitions, list) or not partitions or len(partitions) > MAX_PADS
                 or any(not isinstance(group, list) or not group or len(group) > MAX_PADS

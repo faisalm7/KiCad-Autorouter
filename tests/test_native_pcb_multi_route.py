@@ -109,6 +109,44 @@ class CombinedRouteTest(unittest.TestCase):
     def geometry(self, ctx=None):
         return batch._geometry(self.board, self.project, self.ctx if ctx is None else ctx)
 
+    def test_isolated_pads_are_obstacles_but_do_not_consume_routing_targets(self):
+        # A singleton lies directly on B. No net-name convention is needed.
+        for k in range(10,26):
+            self.board.append(sexpr.parse(pad(k,f'S{k}',5,6) if k==10
+                                           else pad(k,f'S{k}',1.2+(k-11)%8*1.25,8+(k-11)//8)))
+            self.ctx['pad_groups'][f'S{k}']=[[uid(k)]]
+        data=self.geometry()
+        self.assertIn(uid(10),{o.uid for o in data[3]})
+        self.assertEqual(len(data[2]),19)
+        segments,joins,after,_,_=batch._solve(data,self.ctx,lambda:True)
+        self.assertEqual({n for n,_,_ in joins},{'A','B'})
+        self.assertTrue(all(s['net'] in ('A','B') for s in segments))
+        self.assertGreater(sum(s['net']=='B' for s in segments),1)
+        self.assertEqual(after['Keep'],[[uid(5),uid(6)]])
+        for k in range(10,26):
+            self.assertEqual(after[f'S{k}'],[[uid(k)]])
+        for wrong in ([[uid(1)]], [[uid(10),uid(10)]], []):
+            with patch.dict(self.ctx['pad_groups'],S10=wrong), self.assertRaises(batch.REFUSE):
+                self.geometry()
+        with self.assertRaisesRegex(batch.REFUSE,'cancel'):
+            batch._solve(data,self.ctx,lambda:False)
+
+    def test_many_occupied_nets_still_refuse_even_when_already_joined(self):
+        objects,_,groups,*_=self.geometry()
+        for k in range(10,24):
+            net=f'S{k}'
+            objects[uid(k)]=replace(objects[uid(1)],net=net)
+            objects[uid(k+20)]=replace(objects[uid(2)],net=net)
+            groups[net]=[[uid(k),uid(k+20)]]
+        with self.assertRaisesRegex(batch.REFUSE,'16 nets'):
+            batch._groups(groups,objects)
+        del objects[uid(43)]
+        groups['S23']=[[uid(23)]]
+        self.assertEqual(batch._groups(groups,objects),groups)
+        objects[uid(43)]=replace(objects[uid(7)],net='S23')
+        with self.assertRaisesRegex(batch.REFUSE,'16 nets'):
+            batch._groups(groups,objects)
+
     def test_back_net_requires_explicit_command_selected_pad_and_matching_result_layer(self):
         back = batch.native_action.AUTO_ROUTE_BACK
         ctx = dict(self.ctx, scope='selected_net', layer='B.Cu', nets=['A'], selection=[uid(1)])
