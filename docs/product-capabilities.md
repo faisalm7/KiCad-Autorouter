@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Route around a hole](../evidence/native-locator-clearance-001.json) · Development. Select a pad with one open connection and use Finish gaps on the intended outer layer. The planner can test a short alternate path around a non-plated locating hole or slot. Check the space needed by mounting hardware separately.
+
 [Where does power come from?](../evidence/native-linked-supply-setting-001.json) · Development. In a PCB snapshot, ask “What powers U5?” using the schematic reference. One clear switching path can include its divider estimate and a supported load check in the same answer. Actual drive remains unverified. Details keep each pin finding.
 
 [Inspect parallel runs](../evidence/native-parallel-spans-001.json) · Development. Select a pad or track, then ask “Show parallel runs within 0.35 mm of /TXN”. Substitute the other exact net and your edge-gap limit. Details locate the longest straight stretch outside the test on each net. Includes branches and isolated lines. Pads, arcs, vias, planes and screening by other copper are outside this comparison.

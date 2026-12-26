@@ -1,5 +1,7 @@
 # Current state
 
+[Non-plated holes](evidence/native-locator-clearance-001.json) · In an owned slot exercise, one bend instead of four shortened the proposed track from 18.73 to 16.10 mm. Native checks pending.
+
 [One supply question](evidence/native-linked-supply-setting-001.json) · The retained motor export identifies U2.2 directly. A controlled five-sheet projection follows one regulator, checks its load and preserves wiring when the value is unclear. Native validation pending.
 
 [Parallel spans](evidence/native-parallel-spans-001.json) · Independent reading of the original Ethernet coordinates confirmed 5.0935 mm at the chosen gap on both nets. Geometry only. Native UI pending.

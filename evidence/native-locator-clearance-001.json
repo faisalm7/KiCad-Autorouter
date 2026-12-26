@@ -1,0 +1,51 @@
+{
+  "comparison": {
+    "corridor": {
+      "bends": 4,
+      "length_mm": 18.728528137423858,
+      "nearest_trace_edge_to_slot_mm": 0.8506943105369106
+    },
+    "minimum_mm": 0.3,
+    "opposite": {
+      "bends": 1,
+      "length_mm": 16.10420489685532,
+      "nearest_trace_edge_to_slot_mm": 3.1158639918226485
+    }
+  },
+  "controlled": "Prior planner tried a line through the center of a 1.6 mm hole. Five-segment path clears by 0.475 mm. Synthetic reports. No earlier native acceptance implied.",
+  "geometry": {
+    "Agentpad": {
+      "board": "e3ae9e9926899f0bac4e2b62cb2e5ee31333f216656958cc94cfbd798481efe9",
+      "counts": {
+        "matched": 62,
+        "slots": 4
+      }
+    },
+    "Ethernet conversion": {
+      "board": "59dd35a6af9070c95c873ff26c6ad1b589847b2cefc55218ad5ac235f0ed343f",
+      "counts": {
+        "matched": 2
+      }
+    }
+  },
+  "holds": "Offset, mismatched or unresolved geometry cannot enable a new detour. The historical direct-only path still requires native checks. If a known obstruction cannot be cleared it stops. Current pressure 2 held fresh native verification. Editor, DRC, original rules and physical testing outstanding. Retained-contact graph verification can still refuse unnamed pads if airwire anchors change.",
+  "inventory": "Unchanged Agentpad-S3 and retained Ethernet PMOD conversion. First pass covered 56 and 2. Four slots and two mask-only drills required explicit handling. Independent fabrication coordinate check of obstacles only.",
+  "proof": {
+    "batch.json": "37a0b668e8b1545556d3820b2c095a7619310480c6c969bf5de74085ae4af17a",
+    "before.json": "037ee9d96eb6cdaa0c3792f9da865badf109be24901d55123800c4dde5a67e04",
+    "extended.json": "a4f894895bb77fb4fcd2fa58f2fb95e75c7d9265a133676868434d38cccb5649",
+    "extension.txt": "2b48a1ab9b3d91403e660458ce5a9d21fdab306f9d29c0e5b4f650a0c442f85d",
+    "measure.json": "f2c96850405c04946dea380dc9eaed5a4a1a2a2139b13516e0067b02169c0b17",
+    "owned.txt": "9db01cda36d08a7fb5b3c8b297f5d47943d59f0e86586b0ab908d40c58f7bd2f",
+    "pins.json": "3a091ee2354a6448cda8fa057685d5fae78a44e2bd578053c01e007203f3b85b",
+    "predicted.json": "b7515a115ee4c61265d9092fc69e00955fd209281d4cf8a6e08cf85a85b150ae",
+    "quality.txt": "418b46eed771b6db522cd4edc64ef946a64212dcf0ef9ec27e5f4a814aa1ac30",
+    "result.json": "e2c2596643ca41518320c2d1613c5a70cd5a07067e52742f8d5ba6e617da43a4",
+    "scope.txt": "a72c4382f7bf87702cacc3ec2a745984d9d04c3fe77e0a5e7f819c37edd4fe4c",
+    "short.json": "f6219bae8b5cd2d7f93d5d56ff41b47b88d2b6cf33235464b4691a92075d7ae5",
+    "slot.log": "9f0927304e14882ca4fcf7d4cc139c21234a3d9b73edd4a47c42750e4d68c11d"
+  },
+  "quality": "Distinct owned mechanical variation of Branch 102. One 1.6 by 2.1 mm slot. J1 to J2 only at 0.3 mm on the back. Locked front trunk and other objects preserved in detached proposal. J2 to J3 intentionally remains open. Predicted using previous airwire positions. Measured Euclidean centerline lengths and edge clearance against capsule. No board edits or new licensed coverage.",
+  "scope": "One selected-net pad gap, at most 64 objects, rectangular outline and bounded outer-layer corridor. Round and slotted non-plated bores, centered, unassigned, equal pad and drill dimensions. Larger slot dimension bounds both axes. Greatest hole, edge, class, board and owner clearance used. No fastener envelope.",
+  "source": "beaf6584b0264a30c909072080a4261c41ef1101"
+}
