@@ -34,7 +34,11 @@ def _capture(sheet, raw, *, copper_snapshot=False):
     while len(trees) < len(sheets):
         name = next(k for k in sheets if k not in trees)
         tree = sx.parse(sheets[name].decode())
-        if copper_snapshot and not trees and sx.one(tree,'version')==['version','20230121']:
+        if copper_snapshot and not trees and sx.one(tree,'version')==['version','20211123']:
+            if sx.children(tree,'sheet'):
+                raise ValueError(UNAVAILABLE)
+            versions = ('20211123',)
+        elif copper_snapshot and not trees and sx.one(tree,'version')==['version','20230121']:
             versions = ('20230121',)  # Read-only export. Never mix generations in this hierarchy.
         if (tree[:1] != ['kicad_sch'] or single(tree, 'version') not in versions
                 or sx.children(tree, 'variant')):
@@ -291,6 +295,53 @@ def order_review(index, tree, baseline):
     ]
 
 
+def _root_table(tree):
+    """KiCad 6 saved one instance table on the root, without a project name.
+
+    Bind all rows to one physical drawing before accepting a pin census. The
+    table cannot substitute for project ownership in edits or output checks.
+    """
+    if (sx.children(tree,'sheet') or sx.children(tree,'variant')
+            or sx.one(tree,'sheet_instances') != ['sheet_instances',['path','"/"',['page','"1"']]]):
+        raise ValueError(UNAVAILABLE)
+    rows = sx.one(tree,'symbol_instances')
+    symbols = sx.children(tree,'symbol')
+    if not rows or not symbols or len(rows) != len(symbols)+1:
+        raise ValueError(UNAVAILABLE)
+    by_path = {}
+    for row in rows[1:]:
+        if (not isinstance(row,list) or len(row)!=6 or row[0]!='path'
+                or not isinstance(row[1],str) or sx.unquote(row[1]) in by_path):
+            raise ValueError(UNAVAILABLE)
+        by_path[sx.unquote(row[1])] = row
+    ids, refs, bindings = _identities(tree), set(), {}
+    for symbol in symbols:
+        uid = hierarchy.flat._uuid(single(symbol,'uuid'))
+        row = by_path.get('/'+uid)
+        if (not row or ids[uid.casefold()] != 1 or not uuid.UUID(uid).int
+                or any(sx.children(symbol,k) for k in ('instances','variant','lib_name','convert','body_style'))
+                or single(symbol,'unit') != '1' or single(row,'unit') != '1'):
+            raise ValueError(UNAVAILABLE)
+        props = hierarchy.flat._properties(symbol)
+        ref = single(row,'reference')
+        if (not ref or ref.casefold() in refs or props.get('Reference') != ref
+                or props.get('Value') != single(row,'value')
+                or props.get('Footprint','') != single(row,'footprint')):
+            raise ValueError(UNAVAILABLE)
+        refs.add(ref.casefold())
+        if ref.startswith('#'):
+            if not single(symbol,'lib_id').startswith('power:') or single(row,'footprint'):
+                raise ValueError(UNAVAILABLE)
+            continue
+        if (not single(row,'footprint') or single(symbol,'on_board')!='yes'
+                or any(sx.children(pin,'alternate') for pin in sx.children(symbol,'pin'))):
+            raise ValueError(UNAVAILABLE)
+        bindings[uid] = (ref,single(row,'value'),single(row,'footprint'))
+    if not bindings:
+        raise ValueError(UNAVAILABLE)
+    return bindings
+
+
 def _snapshot_bindings(symbol, project, instance):
     """Keep a different project's annotations isolated from this PCB snapshot."""
     rows, unnamed = hierarchy._read_symbol_paths(symbol, project, instance)
@@ -316,12 +367,13 @@ def _schematic_part(comp, symbol, project, paths, instance, ref):
         return None
 
 
-def _populated_part(comp, symbol, ref):
+def _populated_part(comp, symbol, ref, *, legacy_label=False):
     """Check exported fields after the caller has bound the exact project and instance."""
     try:
         if (single(symbol, 'unit') != '1' or single(symbol, 'on_board') != 'yes'
                 or {'dnp', 'exclude_from_bom'}.intersection(_export_flags(comp))
-                or single(symbol, 'dnp') != 'no' or single(symbol, 'in_bom') != 'yes'):
+                or not (legacy_label and not sx.children(symbol,'dnp') or single(symbol, 'dnp')=='no')
+                or single(symbol, 'in_bom') != 'yes'):
             return None
         library = sx.one(comp, 'libsource')
         part = single(library, 'part')
@@ -490,6 +542,11 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
     """Follow one-unit symbols by sheet instance and UUID, never by label alone."""
     trees, instances, paths, root_id, project = closure
     doc, by_id = _export_sheets(staged, raw, instances)
+    table = None
+    if sx.one(trees[staged.name],'version') == ['version','20211123']:
+        if not snapshot or len(trees)!=1 or len(instances)!=1:
+            raise ValueError(UNAVAILABLE)
+        table = _root_table(trees[staged.name])
     definitions = {}
     for filename, tree in trees.items():
         for symbol in sx.children(tree, 'symbol'):
@@ -534,6 +591,21 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
             assembly[ref] = _assembly_source(comp, ids + stamp, unassigned=unassigned)
             if assembly[ref] and (_uncertain_fit(symbol) or _uncertain_fit(comp, exported=True)):
                 assembly[ref]['fit_review'] = True
+        if table is not None:
+            if (ids != '/' or name != '/' or single(link,'names') != '/'
+                    or table.get(stamp) != (ref,single(comp,'value'),single(comp,'footprint'))):
+                raise ValueError(UNAVAILABLE)
+            pins = [hierarchy._pin(sx.unquote(row[1])) for row in sx.children(symbol,'pin')]
+            if not pins or len(set(pins))!=len(pins):
+                raise ValueError(UNAVAILABLE)
+            if (assembly[ref] and not assembly[ref].get('fit_review')
+                    and _populated_part(comp, symbol, ref, legacy_label=True)):
+                # KiCad 6 has no DNP field. Only use its literal label and
+                # pin assignment here, never treat that as a fitted part.
+                trace_parts[ref] = single(symbol,'lib_id'), single(comp,'value'), stamp
+            components[ref] = dict(path='/'+stamp, sheet='/', file=filename, pins=sorted(pins),
+                                   footprint=single(comp,'footprint'))
+            continue
         observed = _schematic_part(comp, symbol, project, paths[filename], '/' + root_id + ids[:-1], ref)
         if observed and single(link, 'names') == name:
             if export_parts is not None:
@@ -628,6 +700,15 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
         if not terminals:
             raise ValueError(UNAVAILABLE)
         nets[label] = sorted(terminals)
+    if table is not None:
+        if (unresolved or len(components)!=len(table)
+                or not _unique_root_links(trees[staged.name], staged.name, components)
+                or seen != {(r,p) for r,c in components.items() for p in c['pins']}):
+            raise ValueError(UNAVAILABLE)
+        result = dict(nets=nets, components=components, sheets=1, unresolved=[],
+                      project_issues={}, older_root_only=True, flat_table=True)
+        _resistor_ends(result, assembly, trace_parts, trace_pins, trees)
+        return result
     if passive_only:
         # Allow a question before assigning packages. Return a drawing-specific
         # view, with no root_paths or PCB/assembly correspondence authority.
@@ -730,8 +811,10 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                 project_issues=project_issues, type_c=type_c, regulators=regulators, limited=sorted(limited))
     if trace_parts:
         try:
-            branches = (_input_branches(index, trace_parts, trace_pins, trees)
-                        if _unique_page_links(trees, instances, components) else {})
+            branches = {}
+            if _unique_page_links(trees, instances, components):
+                branches = _input_branches(index, trace_parts, trace_pins, trees)
+                _resistor_ends(index, assembly, trace_parts, trace_pins, trees)
         except (ValueError, TypeError, LookupError, AttributeError):
             branches = {}  # Keep the independent pad census available.
         if branches:
@@ -752,6 +835,33 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                                                         common=terminals_by_part[ref]['2'][0],
                                                         binding=crystal_binding(index, signals, roles, orders)))
     return index
+
+
+def _resistor_ends(index, assembly, parts, pins, trees):
+    """One verified two-pin resistor on a small signal net, with a separate far net."""
+    from .wire_review import _verified_roles
+    if not parts:
+        return
+    roles = _verified_roles(dict(index, assembly=assembly), parts, pins, trees)
+    candidates = {}
+    for ref,(lib,value,_) in parts.items():
+        if (lib not in {'Device:R','Device:R_US','Device:R_Small','Device:R_Small_US'}
+                or not re.fullmatch(r'[a-zA-Z]+[0-9]{1,6}',ref)
+                or not re.fullmatch(r'[a-zA-Z0-9 .+µΩ/-]{1,32}',value) or value.strip()!=value
+                or roles(ref) != {'1':('~','passive'),'2':('~','passive')}):
+            continue
+        for near,end in (('1','2'),('2','1')):
+            name,other = pins[ref][near][0],pins[ref][end][0]
+            if (other==name or len(other)>80 or not 2 <= len(index['nets'][name]) <= 6
+                    or not 2 <= len(index['nets'][other]) <= 128):
+                continue
+            item = dict(resistor=ref, near=near, end=end, other=other, value=value)
+            candidates[name] = item if name not in candidates else None
+            if len(candidates)>128:
+                return
+    matches = {name:item for name,item in candidates.items() if item}
+    if matches:
+        index['resistor_ends'] = matches
 
 
 def _input_branches(index, parts, pins, trees):
@@ -875,12 +985,14 @@ def freeze(session, board, files, cli, child_pins):
         if not complete and (not root_links or not _unique_root_links(closure[0][sheet.name],sheet.name,root_links)):
             return None
         # Do not offer assembly, setting, edit or paired-board evidence.
-        result = {k:result[k] for k in ('nets','components','unresolved','project_issues','sheets','input_branches')
-                  if k in result and (complete or k != 'input_branches')}
+        result = {k:result[k] for k in ('nets','components','unresolved','project_issues','sheets','input_branches','resistor_ends')
+                  if k in result and (complete or k not in ('input_branches','resistor_ends'))}
         result['older_contact_paths' if complete else 'older_root_only'] = True
     result.update(files={k:check.digest(v) for k,v in files.items()},
                   evidence={**artifacts, **{'source/' + k:check.digest(v) for k,v in inputs.items()}})
     raw = check._json(result)
+    if len(raw) > check.OUTPUT_LIMIT and result.pop('resistor_ends', None):
+        raw = check._json(result)
     if len(raw) > check.OUTPUT_LIMIT and result.pop('input_branches', None):
         raw = check._json(result)
     if len(raw) > check.OUTPUT_LIMIT:
@@ -1650,10 +1762,11 @@ def _older_sheet_labels(fp, part, original):
     return True
 
 
-def _older_root_members(board, components, net, *, original, pages=False):
-    """KiCad 7 source versus 10 snapshot. Pure pad census, no rewrites or PCB authority."""
+def _older_root_members(board, components, net, *, original, pages=False, flat_table=False):
+    """KiCad 6 or 7 source versus 10 snapshot. Pure pad census, no rewrites or PCB authority."""
     from . import pcb_route_worker as route
-    version, key, other = (('20221018','tstamp','uuid') if original else ('20260206','uuid','tstamp'))
+    source_version = '20211014' if flat_table else '20221018'
+    version, key, other = ((source_version,'tstamp','uuid') if original else ('20260206','uuid','tstamp'))
     if board[:1]!=['kicad_pcb'] or single(board,'version')!=version or sx.children(board,'variant'):
         raise ValueError(UNAVAILABLE)
     codes = route._net_codes(board)
@@ -1716,6 +1829,47 @@ def _opposite_assignment(tree, actual, case):
     return name
 
 
+def _linked_value(fp, original, *, passive):
+    if passive:
+        lands = sx.children(fp,'pad')
+        if (len(lands)!=2 or any(single(pin_row,'pintype')!='passive' for pin_row in lands)
+                or any(sx.one(pin_row,'pinfunction') not in (None,['pinfunction','"~"'],['pinfunction','""'])
+                       for pin_row in lands)):
+            raise ValueError(UNAVAILABLE)
+    if original:
+        value, = [sx.unquote(row[2]) for row in sx.children(fp,'fp_text') if row[1]=='value']
+    else:
+        value, = [sx.unquote(row[2]) for row in sx.children(fp,'property') if sx.unquote(row[1]).casefold()=='value']
+    if not re.fullmatch(r'[a-zA-Z0-9 .+µΩ/-]{1,32}',value) or value.strip()!=value:
+        raise ValueError(UNAVAILABLE)
+    return value
+
+
+def _resistor_note(case, tree, baseline, actual, far, older, components):
+    ref, near, end = case['resistor'], case['near'], case['end']
+    owner, pads = actual[ref,near]
+    if len(pads)!=1 or far[ref,end][0]!=owner or len(far[ref,end][1])!=1 or pads==far[ref,end][1]:
+        raise ValueError(UNAVAILABLE)
+
+    def marking(board, original):
+        key = 'tstamp' if original else 'uuid'
+        fp, = [f for f in sx.children(board,'footprint') if sx.one(f,key) and single(f,key)==owner]
+        if (not _pin_package(fp,components[ref]) or _uncertain_fit(fp)
+                or sx.children(fp,'dnp') or sx.children(board,'variant')
+                or set(sx.one(fp,'attr',[])[1:]).intersection({'dnp','exclude_from_bom','exclude_from_board'})):
+            raise ValueError(UNAVAILABLE)
+        return _linked_value(fp,original,passive=True)
+    label = marking(tree, False)
+    if label!=marking(baseline,older):
+        raise ValueError(UNAVAILABLE)
+    message = f"{ref}.{near} is on this net. {ref}.{end} is assigned to {case['other']}."
+    if label==case['value']:
+        message += f' Resistor marked {label}.'
+    else:
+        message += f" Check {ref} · schematic {case['value']} · PCB {label}."
+    return message
+
+
 def _input_note(case, tree, baseline, actual, far, older, pcb_name, components):
     """Require both physical pad sets, plus the same resistor on both nets."""
     r,c,u = case['resistor'],case['capacitor'],case['target']
@@ -1735,18 +1889,7 @@ def _input_note(case, tree, baseline, actual, far, older, pcb_name, components):
             if (not _pin_package(fp,components[ref]) or _uncertain_fit(fp) or sx.children(fp,'dnp')
                     or set(sx.one(fp,'attr',[])[1:]).intersection({'dnp','exclude_from_bom','exclude_from_board'})):
                 raise ValueError(UNAVAILABLE)
-            if ref in (r,c):
-                lands = sx.children(fp,'pad')
-                if (len(lands)!=2 or any(single(pin_row,'pintype')!='passive' for pin_row in lands)
-                        or any(sx.one(pin_row,'pinfunction') not in (None,['pinfunction','"~"'],['pinfunction','""'])
-                               for pin_row in lands)):
-                    raise ValueError(UNAVAILABLE)
-            if original:
-                value, = [sx.unquote(row[2]) for row in sx.children(fp,'fp_text') if row[1]=='value']
-            else:
-                value, = [sx.unquote(row[2]) for row in sx.children(fp,'property') if sx.unquote(row[1]).casefold()=='value']
-            if not re.fullmatch(r'[a-zA-Z0-9 .+µΩ/-]{1,32}',value) or value.strip()!=value:
-                raise ValueError(UNAVAILABLE)
+            value = _linked_value(fp,original,passive=ref in (r,c))
             readings[ref] = value
             pad, = [p for p in sx.children(fp,'pad') if sx.unquote(p[1])==pin]
             if ref==u and (single(pad,'pintype')!='input' or single(pad,'pinfunction') not in (case['label'],case['label']+'_'+t)):
@@ -1806,7 +1949,8 @@ def compare(index, tree, baseline, net, *, locate_pad=None):
         root_paths = not older and _root_comparison(index, tree, baseline)
         def members_of(board, original, name=net):
             if older:
-                return _older_root_members(board,index['components'],name,original=original,pages=paged)
+                return _older_root_members(board,index['components'],name,original=original,pages=paged,
+                                           flat_table=index.get('flat_table') is True)
             return _member_sets(board,{name},index['components'],root_paths=root_paths)[name]
         actual = members_of(tree,False)
         if actual != members_of(baseline,True):
@@ -1848,6 +1992,19 @@ def compare(index, tree, baseline, net, *, locate_pad=None):
             pages.extend(detail)
         except (ValueError, TypeError, IndexError, KeyError):
             pages.append('Beyond the selected net, check the resistor, pad assignments and input in KiCad. Path unverified.')
+    elif pages and sum(locate_pad in ids for _,ids in actual.values()) == 1:
+        case = index.get('resistor_ends',{}).get(net)
+        if case:
+            try:
+                other = case['other']
+                far = members_of(tree,False,other)
+                if (other==net or far!=members_of(baseline,True,other)
+                        or set(far)!=set(map(tuple,index['nets'][other]))):
+                    raise ValueError(UNAVAILABLE)
+                pages[0] += '\n' + _resistor_note(case,tree,baseline,actual,far,older,index['components'])
+                pages.append('Checked assignments on both nets. Fitted value, tolerance and voltage unverified.')
+            except (ValueError, TypeError, IndexError, KeyError):
+                pages.append('Check both pads of the resistor in KiCad. The other connection is unverified.')
     if older:
         title = 'Sheet paths' if any(index['components'][ref]['sheet'] != '/' for ref,_ in members) else 'Root sheet'
         return [*pages, f'{title} · {terminals} across {count} assigned pad{"s" if count!=1 else ""}.',

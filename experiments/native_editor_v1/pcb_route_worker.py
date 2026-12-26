@@ -1786,6 +1786,39 @@ def _branch_delta(left,right,limit_nm,span):
     return '\n'.join(summary),rows
 
 
+def _three_pad_tree(net, edges, labels, centers, lines):
+    """Total drawn length only if the third contact accounts for any side arm."""
+    from . import component_review as measure
+    faces = {layer for layer, *_ in lines}
+    if (len(labels) != 3 or len(faces) != 1 or not faces <= {'F.Cu','B.Cu'}
+            or sum(map(len, edges.values())) != 2 * (len(edges)-1)
+            or _repeated_length(lines, measure)):
+        return None
+    terminals = {_vertex(*point, centers) for point in labels.values()}
+    if len(terminals) != 3 or any((net,v) not in edges for v in terminals):
+        return None
+    if any(len(links)==1 and v not in terminals for (_,v),links in edges.items()):
+        return None
+    # _trace_graph splits a tee at an endpoint but not arbitrary crossings.
+    for i, (_,a,b,_) in enumerate(lines):
+        if a == b:
+            return None
+        for _,c,d,_ in lines[:i]:
+            if (intersects(a,b,c,d) and not any((_on_line(a,c,d), _on_line(b,c,d),
+                                                _on_line(c,a,b), _on_line(d,a,b)))):
+                return None
+    pending = [next(iter(terminals))]
+    seen = set()
+    while pending:
+        v = pending.pop()
+        if v not in seen:
+            seen.add(v)
+            pending.extend(w for w,_ in edges[net,v] if w not in seen)
+    if len(seen) != len(edges):
+        return None
+    return sum(pm for links in edges.values() for _,pm in links)//2
+
+
 def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, measurements=None, drawn_ends=None,
                contact_report=None):
     """Walk drawn centre lines through known joins. Ignore widths, pours and airwires."""
@@ -1880,6 +1913,9 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
             terminal = [k for k,v in labels.items() if _vertex(*v, centers) in chain_tips and k != source]
             if len(terminal) == 1:
                 chain_end = terminal[0]
+    total = None
+    if len(pads)==3 and not (arcs or vias or contacts or tips or hole_anchors or bends):
+        total = _three_pad_tree(net, edges, labels, centers, lines)
     result = []
     for name, terminal in sorted(labels.items()):
         if name == source:
@@ -1899,6 +1935,14 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
                 length, details = cap
                 result.extend([f'{name} · {length} along the track only', *details])
                 continue
+        if total is not None and found:
+            other, = labels.keys() - {source, name}
+            extra = total - found[0]
+            if extra:
+                amount = _span_mm(extra) if extra >= 1_000_000 else 'under 0.001 mm'
+                length += f' · {amount} off this path to {other}'
+            else:
+                length += f' · {other} lies on this path'
         result.append(f'{name} · {length}')
     notes = []
     for name, (side, point) in sorted(tips.items()):
@@ -1908,6 +1952,8 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
     for name, delta in sorted(offsets.items()):
         kind = 'bend' if name in bends else 'track end'
         notes.append(f'{name} · {kind} {delta} off centre inside the pad. No extra length added.')
+    if total is not None:
+        notes.append('Drawn lengths can include track inside a pad. Off-path copper alone does not measure an electrical stub.')
     if hole_anchors:
         notes.append('Measured at the plated hole, not the offset copper centre · ' + ', '.join(sorted(hole_anchors)))
     if contact_report and distinct_vias and not (contacts or tips or offsets or hole_anchors):

@@ -641,6 +641,29 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertEqual(route._repeated_length(rows,component_review),
                          {'F.Cu':1025000000,'B.Cu':500000000})
 
+    def test_three_contacts_show_drawn_side_arm_only_for_a_proven_tree(self):
+        def line(a,b,layer='F.Cu'):
+            return layer, a,b,150000
+        left, mid, right, tip = (0,0), (2000000,0), (3000000,0), (2000000,1000000)
+        def read(lines, end=tip, selected=1):
+            pads=[]
+            for i, (x,y) in enumerate((left, right, end),1):
+                a = sexpr.parse(f'(footprint "part" (layer "F.Cu")(at {x/1e6} {y/1e6})'
+                                f'(pad "1" smd rect (at 0 0)(size 0.4 0.4)(layers "F.Cu")(uuid "{uid(i)}")))')
+                pads.append((a,a[-1],f'P{i}.1'))
+            return '\n'.join(route._pad_paths('D',uid(selected),pads,lines,[]))
+        trunk = line(left,right)
+        tee = [trunk, line(tip,mid)]
+        self.assertIn('P2.1 · 3.000 mm · 1.000 mm off this path to P3.1',read(tee))
+        self.assertIn('P2.1 · 2.000 mm · 2.000 mm off this path to P1.1',read(tee,selected=3))
+        self.assertIn('P3.1 lies on this path',read([trunk],mid))
+        for bad in (tee+[trunk], tee+[line(right,tip)], tee+[line(left,(-1000000,0))],
+                    tee+[line(mid,tip,'B.Cu')], [line(left,tip)], [trunk,line((2000000,-1000000),tip)],
+                    tee+[line((0,1000000),(0,2000000)), line((0,2000000),(1000000,2000000)),
+                         line((1000000,2000000),(0,1000000))]):
+            self.assertNotIn('electrical stub',read(bad))
+        self.assertNotIn('electrical stub',read([trunk],left))
+
     def test_track_end_inside_plated_drill_is_only_a_ruler_endpoint(self):
         a = sexpr.parse(f'(footprint "header" (layer "F.Cu")(at 0 0)'
                         f'(pad "1" thru_hole circle (at 0 0)(size 1.7 1.7)(drill 1)'

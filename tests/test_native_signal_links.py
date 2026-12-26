@@ -19,6 +19,99 @@ def footprint(n, net, shared=''):
 
 
 class SignalLinks(unittest.TestCase):
+    def test_older_single_root_table_needs_every_owner_and_native_terminal(self):
+        sheet = Path('/owned/Desk.kicad_sch')
+        tree = f'''(kicad_sch (version 20211123)(uuid "{uid(9)}")
+           (symbol (lib_id "Demo:Part")(unit 1)(on_board yes)(uuid "{uid(1)}")
+              (property "Reference" "U1")(property "Value" "Test")(property "Footprint" "Demo:Land")
+              (pin "1" (uuid "{uid(7)}")))
+           (sheet_instances (path "/" (page "1")))
+           (symbol_instances(path "/{uid(1)}"(reference "U1")(unit 1)(value "Test")(footprint "Demo:Land"))))'''
+        raw = f'''(export(version "E")(design(source "{sheet}")(tool "Eeschema 10.0.8")
+                   (sheet(tstamps "/")(name "/")))(variants)
+                   (components(comp(ref "U1")(value "Test")(footprint "Demo:Land")
+                     (sheetpath(names "/")(tstamps "/"))(tstamps "{uid(1)}")))
+                   (nets(net(name "N")(node(ref "U1")(pin "1")))))'''
+        def resolve(source=tree,report=raw,read=True):
+            _,index = links._capture(sheet,source.encode(),copper_snapshot=read)
+            return links._index(sheet,report.encode(),index,snapshot=read)
+        index = resolve()
+        self.assertEqual(set(index), {'nets','components','sheets','unresolved','project_issues','older_root_only','flat_table'})
+        current = '(kicad_pcb(version 20260206)'+footprint(1,'N').replace('(sheetname "/")','').replace('A.kicad_sch','Desk.kicad_sch')+')'
+        old = current.replace('20260206','20211014').replace('(uuid','(tstamp').replace(
+            'property "Reference"','fp_text reference').replace('(sheetfile "Desk.kicad_sch")','')
+        def compare(source):
+            return ' '.join(links.compare(index,sx.parse(current),sx.parse(source),'N'))
+        self.assertIn('1 terminal agrees',compare(old))
+        for bad in (old.replace('20211014','20221018'),old.replace(uid(201),uid(50)),old.replace(uid(1),uid(8))):
+            self.assertNotIn('terminal agrees',compare(bad))
+        with self.assertRaises(ValueError):
+            resolve(read=False)
+        for bad in (tree.replace('(unit 1)','(unit 2)'),tree.replace('(symbol_instances','(sheet)(symbol_instances'),
+                    tree.replace('(reference "U1")','(reference "U2")'),tree.replace('(value "Test")','(value "X")'),
+                    tree.replace('(footprint "Demo:Land")','(footprint "Demo:Other")'),
+                    tree.replace('(pin "1"','(instances)(pin "1"'),tree.replace(uid(7),uid(1)),
+                    tree.replace('/'+uid(1),'/'+uid(2)),tree.replace('(pin "1"','(pin "2")(pin "1"')):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                resolve(bad)
+        for bad in (raw.replace('Test','X'),raw.replace('Demo:Land','Demo:Other'),
+                    raw.replace('pin "1"','pin "2"'),raw.replace('Desk','Other')):
+            with self.assertRaises(ValueError):
+                resolve(report=bad)
+
+    def test_schematic_resistor_trace_checks_both_nets_and_labels(self):
+        # A passive tap is not evidence of rail voltage, tolerance or continuity.
+        sheet = Path('/owned/Flat.kicad_sch')
+        parts = [('U1','Test','Demo:Part',['1']),('R7','51','Device:R_US',['1','2']),('U3','Test','Demo:Part',['1'])]
+        symbols, rows, camps, lands = [],[],[],[]
+        for i,(ref,value,key,pins) in enumerate(parts,1):
+            lib,part=key.split(':')
+            terms = ''.join(f'(pin "{pin}" (uuid "{uid(20*i+int(pin))}"))' for pin in pins)
+            symbols.append(f'(symbol(lib_id "{key}")(unit 1)(in_bom yes)(on_board yes)(uuid "{uid(i)}")'
+                           f'(property "Reference" "{ref}")(property "Value" "{value}")(property "Footprint" "Demo:Land"){terms})')
+            rows.append(f'(path "/{uid(i)}"(reference "{ref}")(unit 1)(value "{value}")(footprint "Demo:Land"))')
+            camps.append(f'(comp(ref "{ref}")(value "{value}")(footprint "Demo:Land")(libsource(lib "{lib}")(part "{part}"))'
+                         f'(sheetpath(names "/")(tstamps "/"))(tstamps "{uid(i)}"))')
+            fp=footprint(i,'A' if i==1 else 'B').replace(f'"U{i}"',f'"{ref}"').replace(
+                '(sheetname "/")','').replace('A.kicad_sch','Flat.kicad_sch')
+            if i==2:
+                fp=fp.replace('(pad "1"','(property "Value" "51")(pad "2"(net "A")(pintype "passive")'
+                              f'(uuid "{uid(301)}"))(pad "1" (pintype "passive")')
+            lands.append(fp)
+        schematic = (f'(kicad_sch(version 20211123)(uuid "{uid(9)}") (lib_symbols(symbol "Device:R_US"'
+                     '(symbol "R_US_1_1"(pin passive line(name "~")(number "1"))(pin passive line(name "~")(number "2")))))'
+                     + ''.join(symbols)+'(sheet_instances(path "/"(page "1")))(symbol_instances'+''.join(rows)+'))')
+        report = (f'(export(version "E")(design(source "{sheet}")(tool "Eeschema 10.0.8")'
+                  '(sheet(tstamps "/")(name "/")))(variants)(components'+''.join(camps)+')'
+                  '(nets(net(name "A")(node(ref "U1")(pin "1"))(node(ref "R7")(pin "2")(pintype "passive")))'
+                  '(net(name "B")(node(ref "U3")(pin "1"))(node(ref "R7")(pin "1")(pintype "passive")))))')
+        current = '(kicad_pcb(version 20260206)'+''.join(lands)+')'
+        old = current.replace('20260206','20211014').replace('(uuid','(tstamp').replace(
+            'property "Reference"','fp_text reference').replace('property "Value"','fp_text value').replace(
+            '(sheetfile "Flat.kicad_sch")','')
+        def read(document=current, source=old, design=schematic, export=report):
+            _,closure=links._capture(sheet,design.encode(),copper_snapshot=True)
+            index=links._index(sheet,export.encode(),closure,snapshot=True)
+            return ' '.join(links.compare(index,sx.parse(document),sx.parse(source),'A',locate_pad=uid(201)))
+        self.assertIn('R7.1 is assigned to B. Resistor marked 51.',read())
+        self.assertIn('schematic 51 · PCB 52',read(current.replace('"51"','"52"'),old.replace('"51"','"52"')))
+        for changed in (current.replace('"51"','"52"'), current.replace('"B"','"V"'),
+                        current.replace(uid(203),uid(400)),current.replace('"passive"','"output"')):
+            self.assertIn('other connection is unverified',read(changed))
+        labeled = current.replace('(sheetfile','(sheetname "/")(sheetfile')
+        index=dict(components={
+            ref:dict(path='/'+uid(i),sheet='/',file=sheet.name,pins=pins,footprint='Demo:Land')
+            for i,(ref,_,_,pins) in enumerate(parts,1)},nets={'A':[['R7','2'],['U1','1']],'B':[['U3','1'],['R7','1']]},
+            unresolved=[],resistor_ends={'A':dict(near='2',end='1',resistor='R7',other='B',value='51')})
+        def modern(capture):
+            return ' '.join(links.compare(index,sx.parse(capture),sx.parse(labeled),'A',locate_pad=uid(201)))
+        self.assertIn('R7.1 is assigned to B',modern(labeled))
+        for flag in ('(attr smd board_only)','(variant "A")','(net_tie_pad_groups "1,2")'):
+            self.assertIn('other connection is unverified',modern(labeled.replace('(property "Value"',flag+'(property "Value"')))
+        for bad in (report.replace('part "R_US"','part "C"'),report.replace('"passive"','"input"')):
+            self.assertNotIn('R7.1 is assigned',read(export=bad))
+        self.assertNotIn('R7.1 is assigned',read(design=schematic.replace('pin passive','pin input')))
+
     def test_older_root_requires_full_pin_paths_and_matching_pad_ids_in_both_encodings(self):
         index=dict(older_root_only=True,nets={'S':[['U1','1']]},unresolved=[],
                    components={'U1':dict(path='/'+uid(1),sheet='/',file='A.kicad_sch',pins=['1'],footprint='Demo:Land')})
