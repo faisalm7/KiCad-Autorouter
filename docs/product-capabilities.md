@@ -18,6 +18,8 @@
 
 [Check the pad face](../evidence/native-face-contact-001.json) · In development. “Where should I start?” and Net details can flag a front pad lined up with a back track end, or the reverse. Details gives coordinates. For a single-face net with no vias or same-net zones, check both layers and run DRC before changing the design. A shared PCB net name does not prove continuity.
 
+[Why does the module reset?](../evidence/native-reset-review-001.json) · In development. Try “Check reset and boot on U5” in the saved map, copper snapshot or a supported single sheet. The worker identifies the pull-ups and buttons, estimates the nominal EN delay and explains which straps to measure. The [Espressif WROOM-1 datasheet](https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf#page=41) describes a starting circuit. Verify VDD, EN and strap levels on hardware. Currently limited to the exact N16R8 option. Saved views exclude unsaved changes.
+
 [Follow a ferrite bead](../evidence/native-ferrite-path-001.json) · In development. Ask “What powers U3?” with your device reference. A verified ferrite can reveal a possible source on a different net. Details keep the connectors and unknown contacts. Confirm the fitted part, voltage drop and actual drive.
 
 [Route around a hole](../evidence/native-locator-clearance-001.json) · Development. Select a pad with one open connection and use Finish gaps on the intended outer layer. The planner can test a short alternate path around a non-plated locating hole or slot. Check the space needed by mounting hardware separately.

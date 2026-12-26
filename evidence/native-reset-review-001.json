@@ -1,0 +1,41 @@
+{
+  "decision": "In the current sheet check, a controlled capture with C24 changed from 1 uF to 220 nF under 10 kOhm gave 2.2 rather than 10 ms only after the matching export. Retained inherited and disabled checks. Suppress timing under active ERC error, fit mismatch, different order fields or unverified pins. Saved views explain drawing only.",
+  "independent_steps": {
+    "estimates_ms": {
+      "0.25": 2.8769,
+      "0.75": 13.8629
+    },
+    "other_part": "Check U3 on the saved schematic. No estimate verified.\nStartup checks currently require a verified ESP32-S3-WROOM-1-N16R8.",
+    "period_s": 1e-07,
+    "same_schematic": true,
+    "selection_refusal": "Select a linked pad or name the schematic part directly, for example \u201cCheck startup on U5\u201d",
+    "steps": 180000
+  },
+  "input_sha256": "e3ae9e9926899f0bac4e2b62cb2e5ee31333f216656958cc94cfbd798481efe9",
+  "installed": false,
+  "issued_edits": 0,
+  "live_ai": false,
+  "model_cost_usd": 0,
+  "native": false,
+  "proof": {
+    "batch.json": "fc304e695126a3e21ad244caa7ae9aab9f95c19fb6a6222d5495ea741e9f1673",
+    "final-readback.json": "3b13b8796e280b17a189f77328d1f20819367f48d9f02af295dfb254dae00b45",
+    "final.json": "5d7917cd38db675e5fd22e95643b739254052a3b7e60f0bdede9bf8de3b27440",
+    "final.py": "0363337051bd780b9e3c3b236ecd01aeaa177b19b145492e73085fc872e3bc7d",
+    "first.log": "6d767ff9df11bd64b408d5722266c1631a0a560072151e091a75916be67e0c00",
+    "initial.json": "902a57b539a5b3f2ca776009de138239d03861460b9fee40b1c4d865041157de",
+    "read.py": "7fbf028c7c1441e6026ce90d9fcf660a3aa053a82d7fcc52adbda49000b1cf5f",
+    "related.log": "2574cfc40a6e908402a9b17e3624b578e2899904b1a3e081d62d04997af7c658",
+    "scope.txt": "f3f3d5c6f17d97dff0a012b815f133edd82368914cbe40e7f9444ea71cdf86ed",
+    "strict.json": "7ae9ee0b17f6716c44eeb1fca3dbd53ebbe0530df56aa8b51db6294b00a2cb69",
+    "unsupported.log": "eebf77252f4acde6494853cc6c57931162750ff0abc2ccbc87c8f79d522d5e11"
+  },
+  "question": "One saved-design diagnostic. How do reset and the boot strap work? Detect a direct pull-up, optional switch and shunt capacitor from verified two-terminal roles and connectivity, not values or net names. Use exact N16R8 package and verified WROOM-1 data sheet v1.8, Tables 3-1, 4-1 to 4-3, 4-6, 6-3, chapter 9. Compare nominal component pair to vendor example. Estimate ideal RC time constant and crossings for a supply step. No timing guarantee, power-up verdict, new inference or edit. Try controlled Agentpad wiring retained from 314 once and neutral renamed synthetic controls with reversed orientations, missing or extra terminals, changed fit and map, altered values, bad grounding and mismatched selection. Cross-check crossings independently by numerical integration. Later require real KiCad netlist, startup question, layers unchanged, relevant holds visible.",
+  "reference": "https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf",
+  "review": "Tightened the original wiring-only interpretation to bind footprint, project, values, order fields and assembly state. Added no-connect conflict handling and direct open-sheet dispatch after skeptical review. No human evaluation.",
+  "seconds_local": 0.532724207994761,
+  "source": "602b7763aed791d3a4a3548f549fea5e03e0f14c",
+  "source_scope": "Espressif v1.8. EN, IO0 and IO46 interfaces only. WROOM-1-N16R8 package and exact option. Conditional ideal resistor-capacitor calculation at fixed VDD and open button. No timing, loading, programming or hardware guarantee.",
+  "summary": "U5 \u00b7 saved schematic at opening. By schematic reference only. No PCB match assumed.\nU5.3 EN \u00b7 R19 10k and C18 1uF \u00b7 nominal RC 10 ms.\nU5.27 IO0 \u00b7 R21 10k to +3V3. SW16 pulls low when pressed.\nSee Details for timing limits. Boot behavior unverified.",
+  "trial": "Agentpad development projection. Five source sheets and controlled export constructed from PCB pad assignments and embedded pin functions. No native export yet. Saved schematic map and PCB snapshot workers agreed. The PCB lacks ownership links. No selection inferred."
+}

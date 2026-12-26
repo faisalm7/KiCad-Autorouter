@@ -18,6 +18,8 @@
 
 [Layer-aware troubleshooting](evidence/native-face-contact-001.json) · Compare pad layers to drawn tracks before interpreting apparent contact. XY projection must never assert connectivity or clear a pin or power finding.
 
+[Startup guidance](evidence/native-reset-review-001.json) · Bind module, order fields, package, pin roles and direct branches to the same capture. Keep strap conditions, nominal thresholds, actual timing and ERC status separate. Never promise boot.
+
 [Filtered supplies](evidence/native-ferrite-path-001.json) · Distinguish far-side connector pins from declared outputs. Preserve no-connect and unknown-pin warnings. No implicit short or supply assumption.
 
 [Mechanical clearances](evidence/native-locator-clearance-001.json) · A selected gap can avoid centered round holes and slots on either face. No screw-head assumption, added holes or whole-board eligibility change.
