@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Check individual supply pins](../evidence/native-regulator-terminals-001.json) · In development. In Inspect copper snapshot, try “Check decoupling on U9.48” with a real front VDD, VCC or VCAP pad. Compare component spacing, any measured trace and the closest labelled return separately. Confirm mode and capacitor properties from the fitted parts. For the whole selected net, ask “What copper is under the net at U9.48?”
+
 [Inspect nearby fill](../evidence/native-back-pour-preview-001.json) · In development. Select one pad or track and ask “What copper is under this net?” Review stored fill totals and the location of an opening. Refill in KiCad before drawing conclusions. A separate preview for boards with a back pour keeps new tracks on the front and cannot apply changes.
 
 [Rounded corners and two-layer paths](../evidence/native-rounded-edges-and-fill-001.json) · In development. Placement and combined routing reserve extra room inside qualifying outside corners. For an existing signal, inspect a pad in Net details or compare two direct or supported tapped paths with “Check length within 1 mm of /RXN”. Supply your own limit. Read the opposite face totals and inspect the marked coordinates after refilling in KiCad. Missing zone fill may be intentional. Other copper and current flow need separate checks.

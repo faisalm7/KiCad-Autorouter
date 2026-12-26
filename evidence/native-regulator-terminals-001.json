@@ -1,0 +1,64 @@
+{
+  "after": {
+    "11": {
+      "answer": [
+        "PCB only \u00b7 U9.11 VDD to C8.1 (100n) \u00b7 2.182 mm between centres, front track chain unverified.",
+        "Nearest of 5 GND or VSS pads on GND to C8.2, by centre distance only.",
+        "U9.10 VSS to C8.2 on GND \u00b7 2.698 mm between centres.",
+        "Stored F.Cu fill on GND covers 0.000 mm of 2.698 mm along that straight line. Refill before review.",
+        "One front capacitor candidate across these nets. Check population and the return connection. Gaps in this line do not establish an open circuit."
+      ],
+      "return_mm": 2.698370313744391,
+      "seconds_after_loading": 0.1737830829952145,
+      "spacing_mm": 2.1820380496418905
+    },
+    "48": {
+      "answer": [
+        "PCB only \u00b7 U9.48 VCAP to C2.1 (2.2u) \u00b7 2.413 mm between centres, 2.629 mm from tip to tip on the front. Track ends lie inside the pads. Offsets excluded, contact unverified.",
+        "Nearest of 5 GND or VSS pads on GND to C2.2, by centre distance only.",
+        "U9.49 VSS to C2.2 on GND \u00b7 2.912 mm between centres.",
+        "Stored F.Cu fill on GND covers 0.000 mm of 2.912 mm along that straight line. Refill before review.",
+        "One front capacitor candidate across these nets. Check population and the return connection. Gaps in this line do not establish an open circuit.",
+        "Confirm the fitted MCU and power mode. STM32H7B0 LQFP100 \u00b7 ST DS13196 Rev 7, \u00a76.3.2, Table 23.",
+        "LDO on \u00b7 check both capacitors. Each calls for 2.2 \u00b5F \u00b120% and ESR below 100 m\u03a9. The selected branch marking matches the typical value. Effective capacitance and ESR are unknown.",
+        "LDO off \u00b7 ST requires the VCAP pins joined. Pads 48 and 73 have different net labels. Inspect the actual connection and filtering in KiCad before deciding on any change."
+      ],
+      "planar_tip_to_tip_mm": 2.6285533906125007,
+      "return_mm": 2.9124977942935875,
+      "seconds_after_loading": 0.2105510410037823,
+      "spacing_mm": 2.4129749277240604
+    },
+    "73": {
+      "answer": [
+        "PCB only \u00b7 U9.73 VCAP to C1.1 (2.2u) \u00b7 3.675 mm between centres, 4.156 mm from tip to tip on the front. Track ends lie inside the pads. Offsets excluded, contact unverified.",
+        "Nearest of 5 GND or VSS pads on GND to C1.2, by centre distance only.",
+        "U9.74 VSS to C1.2 on GND \u00b7 3.951 mm between centres.",
+        "Stored F.Cu fill on GND covers 0.000 mm of 3.951 mm along that straight line. Refill before review.",
+        "One front capacitor candidate across these nets. Check population and the return connection. Gaps in this line do not establish an open circuit.",
+        "Confirm the fitted MCU and power mode. STM32H7B0 LQFP100 \u00b7 ST DS13196 Rev 7, \u00a76.3.2, Table 23.",
+        "LDO on \u00b7 check both capacitors. Each calls for 2.2 \u00b5F \u00b120% and ESR below 100 m\u03a9. The selected branch marking matches the typical value. Effective capacitance and ESR are unknown.",
+        "LDO off \u00b7 ST requires the VCAP pins joined. Pads 48 and 73 have different net labels. Inspect the actual connection and filtering in KiCad before deciding on any change."
+      ],
+      "planar_tip_to_tip_mm": 4.155544125443869,
+      "return_mm": 3.9507597436995603,
+      "seconds_after_loading": 0.16690849998849444,
+      "spacing_mm": 3.675373171679971
+    }
+  },
+  "basis": "Existing MIT-covered H7 guitar pedal, PCB from 282. Existing CAN motor controller PCB from 271 and retained netlist. No new family.",
+  "before": "No local bypass answers on U9.11, U9.48 or U9.73. Several VSS pads share one net. VCAP outputs had no matching reader.",
+  "intake": "Narrow drawing probe located 54 of 55 no-connect markers on linked pedal pages. No power input among resolved markers. Remaining point, missing symbol identities and earlier project conflicts unresolved. No clean finding inferred.",
+  "manufacturer": "ST DS13196 Rev 7, Fig 5 and Table 23. Confirm exact fitted MCU, power mode, regulator wiring and effective capacitor properties. No installed-use or electrical sign-off.",
+  "method": "Separate trigonometric rotation and enumeration of capacitor and VSS centre positions. Independent sum of all segment lengths for the two dedicated nets and check both terminal offsets. Seconds after parsing only. No new component assignments or verified contact.",
+  "motor_hold": [
+    "No bypass estimate for U3.24. Return pads marked no-connect on the PCB \u00b7 U3.23, U3.35, U3.47. Check these pins against the schematic and device pinout first."
+  ],
+  "motor_limit": "The repeated pad label on the motor supply still prevents a capacitor estimate. Pin-specific warning uses separate unique selected footprint and pad identities. Three saved marked-return readings agree with 278.",
+  "pending": "Prove addressed UI selection and current-state refusal in the installed build. Check named and selected questions, wrong pad and stale controls. No claim of electrical continuity, return current or design correction.",
+  "question": "Check decoupling on U9.48",
+  "scope": "Local captured PCB functions with saved published design files. No new model, native build or editor evidence. No fresh export or edits.",
+  "sources": [
+    "3a76436939bd390b1a49c88cd96319fa387f09b9",
+    "4d9f55b0423c2d8be7eca2bfb3fd3c8b469e6feb"
+  ]
+}

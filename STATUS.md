@@ -1,5 +1,7 @@
 # Current state
 
+[Power and capacitor review](evidence/native-regulator-terminals-001.json) · The pedal’s two VCAP traces independently measured 2.629 and 4.156 mm tip to tip. The motor controller still needs three marked returns checked. PCB worker evidence only.
+
 [Back pour and fill questions](evidence/native-back-pour-preview-001.json) · The local worker measured both PMOD signals. A controlled solver kept proposed copper off the back. Actual refill, native build and preview remain pending.
 
 [Rounded outlines and two-face observations](evidence/native-rounded-edges-and-fill-001.json) · Development only. Solvers preserved the controlled perimeter. Both published boards still have routing holds. Full-path projection exposed two fill openings missed by looking at the longest run alone.
