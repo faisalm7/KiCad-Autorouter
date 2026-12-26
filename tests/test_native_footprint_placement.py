@@ -155,6 +155,39 @@ class FootprintPlacementTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'Narrow'):
                 self.solve()
 
+    def test_two_free_parts_can_align_between_grid_points_without_waiving_clearances(self):
+        from unittest.mock import patch
+        del self.parts['J1']
+        pair = dict(a=['C1', '2'], b=['R1', '1'], max_nm=1250000)
+        self.request.update(fixed={}, movable={'C1':[0], 'R1':[0]}, distances=[pair],
+                            region_nm=[6000000, 3000000, 11000000, 4250000])
+        # Each ordinary domain has five origins. No pair differs by the
+        # necessary 2.25 mm. One pair limit and four varying terminals.
+        with patch.object(placement, 'SEARCH_BUDGET', 5 * 5 * 6):
+            with self.assertRaisesRegex(ValueError, 'No joint placement'):
+                self.solve()
+        rows = self.solve()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual({tuple(row['poses']['C1']['at_nm']) for row in rows},
+                         {(7025000, 3625000), (7725000, 3625000)})
+        for row in rows:
+            self.assertEqual(row['distances_squared_nm2'], [1250000**2])
+            self.assertEqual(row['envelopes_nm']['R1'][0] - row['envelopes_nm']['C1'][2], 200000)
+        pair['a'], pair['b'] = pair['b'], pair['a']
+        self.assertEqual(self.solve(), rows)
+        pair['max_nm'] -= 1
+        with self.assertRaisesRegex(ValueError, 'No joint placement'):
+            self.solve()
+        pair['max_nm'] += 1
+        for obstacle in (
+            '(segment (start 8.5 2) (end 8.5 5) (width .2) (layer "F.Cu") (net "keep"))',
+            """(zone (layer "F.Cu")
+                (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints not_allowed))
+                (polygon (pts (xy 8.4 2) (xy 8.6 2) (xy 8.6 5) (xy 8.4 5))))"""):
+            self.board = ['kicad_pcb', sexpr.parse(obstacle)]
+            with self.subTest(obstacle=obstacle), self.assertRaisesRegex(ValueError, 'No joint placement'):
+                self.solve()
+
     def test_fixed_pad_limit_off_lattice_and_all_obstacles_still_apply(self):
         del self.parts['C1']
         pair = dict(a=['R1','1'], b=['J1','2'], max_nm=1250000)

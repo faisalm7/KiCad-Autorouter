@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from itertools import combinations, product
+from itertools import combinations, islice, product
 from math import isqrt
 
 from autorouter import sexpr, thermal_geometry as geometry
@@ -711,7 +711,8 @@ def _fits_exact_budget(options, distances, nets):
     return (work if len(sizes)>2 else leaves*cost) <= SEARCH_BUDGET
 
 
-def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sampled=False):
+def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sampled=False,
+                   pair_recovery=None):
     """Use an admissible HPWL bound. Larger first boards retain a bounded frontier.
 
     Each free pad can range inside its own coordinate box. For each axis the
@@ -736,7 +737,14 @@ def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sa
         for choices in options:
             count *= len(choices)
         charge(count * cost)
-        for selected in product(*options):
+        def trials():
+            yield from product(*options)
+            # Only a missed pair may spend the unused part of the original
+            # allowance. Never multiply the enlarged domains together.
+            if not best and len(moving) == 2 and pair_recovery and remaining >= cost:
+                yield from pair_recovery(remaining // cost)
+
+        for selected in trials():
             if len(selected) == 2 and not _separated(selected[0].box, selected[1].box, gap):
                 continue
             placed.update(zip(moving, selected))
@@ -965,7 +973,31 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
     if (any(len(new)>len(old) for old,new in zip(options,expanded))
             and _fits_exact_budget(expanded,distances,active_nets)):
         options = expanded
-    best = _joint_choices(moving, options, baseline, distances, gap, active_nets, limit, sampled=sampled)
+    def recover_pair(budget):
+        # Neither package is fixed. Anchor each in turn at an eligible pose
+        # and project the other onto its clear sides. Test just these pairs,
+        # including every original fixed, intra-package and joint limit.
+        coupled = [row for row in distances if {row[0][0], row[1][0]} == set(moving)]
+        if not coupled:
+            return
+
+        def project():
+            for i in (0, 1):
+                ref, partner = moving[i], moving[1-i]
+                args = shapes[ref], mechanics['movable'][ref], region, outline, gap
+                for anchor in options[1-i]:
+                    for trial in _fixed_pad_proposals(ref, {partner: anchor}, coupled, *args):
+                        yield i, (anchor, trial) if i else (trial, anchor)
+
+        known = [{p.pose for p in domain} for domain in options]
+        for i, pair in islice(project(), budget):
+            if pair[i].pose in known[i]:
+                continue
+            if _distance_ok(dict(zip(moving, pair)), coupled) and fits(pair[i]):
+                yield pair
+
+    best = _joint_choices(moving, options, baseline, distances, gap, active_nets, limit,
+                          sampled=sampled, pair_recovery=recover_pair)
     if not best:
         detail = ('\nReview the movement region, orientations and these pad-centre limits:\n'
                   + '\n'.join(_distance_label(*row) for row in distances)) if distances else ''
