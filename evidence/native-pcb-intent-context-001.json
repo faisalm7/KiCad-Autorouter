@@ -1,0 +1,82 @@
+{
+  "audit": {
+    "front10": {
+      "contract_bytes": 1534,
+      "reasons": [
+        "conflicting_requirements",
+        "selection",
+        "intent"
+      ]
+    },
+    "front9": {
+      "contract_bytes": 2045,
+      "reasons": [
+        "supply_range",
+        "current_limit",
+        "conflicting_requirements",
+        "selection",
+        "move",
+        "intent"
+      ]
+    },
+    "label10": {
+      "contract_bytes": 1531,
+      "reasons": [
+        "conflicting_requirements",
+        "selection",
+        "intent",
+        "move"
+      ]
+    },
+    "label9": {
+      "contract_bytes": 2041,
+      "reasons": [
+        "supply_range",
+        "current_limit",
+        "conflicting_requirements",
+        "selection",
+        "move",
+        "intent"
+      ]
+    },
+    "net10": {
+      "contract_bytes": 4160,
+      "reasons": [
+        "conflicting_requirements",
+        "selection",
+        "intent"
+      ]
+    },
+    "net9": {
+      "contract_bytes": 4671,
+      "reasons": [
+        "supply_range",
+        "current_limit",
+        "conflicting_requirements",
+        "selection",
+        "move",
+        "intent"
+      ]
+    }
+  },
+  "cost_usd": 0,
+  "decision": "When the supplied comparison is complete, measure locally against the current selection before consent. Otherwise expose only relevant PCB clarification reasons. Never offer the comparison as an unambiguous width for a repair.",
+  "failures": "The first test expected a consent packet after the exact follow-up. It was already a local clarification. Verified both paths separately. Static review identified missing snapshot phrasing. The corresponding C++ dispatcher and checks await compilation.",
+  "issued_edits": 0,
+  "live_inference": false,
+  "native": false,
+  "observations": "Width 0.30 mm. Two of two below 0.35 and 0.301 mm, zero below 290 um. Refuse narrowing by side, additional actions, wrong target, alternative bounds or current. Local answer with interpretation on or off. Controlled responses through both profile configurations, followed by local and interpreted ambiguous repair, no command or permission.",
+  "proof": {
+    "batch.json": "ea48a484c9552f004df888666a88138bad1099a60771454a6282e8f841e5d6ec",
+    "choice.log": "24310e20c73e13ea5ca9c796d3f7d47894169df3251c5ae1878c92d71bddc358",
+    "fixture.log": "979d0fc02b250dc41171ccd3354a9a349c6c51157291bdc5a8def7492855e32e",
+    "fixture2.log": "360bee239037947de8dff714d0c69c250051534b58844fc22eabe01b84dd814b",
+    "original.json": "6f0b26f13d811213cf90316e4f888aa7e44e3df01db9759c7f6f2b9f0eb95cb7",
+    "related.log": "56e06a63b54e37e59f4b579e0528a1198055989e4c4021048ea8241c5a04dddb",
+    "scope.txt": "682e9aaf28e8f3bdb8715fb236f1168211357ddf92beba6e3efb9e334d5bc9f8",
+    "updated.json": "dd81a89940e3dba4bd4d04ae28175e509b2ff5d66b9197c1bc2c7733b53921db"
+  },
+  "question": "Can the editor answer explicit width comparisons without a paid turn or a guess about the next repair? Can irrelevant indicator questions be withheld in PCB context?",
+  "scope": "Compact UTF-8 encoding of instructions and tool definitions only, not billable tokens. Version 10 keeps previous packet definitions available. Reconstructed previous versions in the tested contexts. No change to tested schematic packets.",
+  "source": "2f066c4336c52e8428b91707ced6b38dd29e5af6"
+}

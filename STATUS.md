@@ -12,6 +12,8 @@
 
 [Selected two-via bridge](evidence/native-selected-bridge-001.json) · The four-layer exercise predicts nine tracks and two vias for LINE while RETURN stays open. Native checks held, edition 246 unchanged.
 
+[PCB conversation](evidence/native-pcb-intent-context-001.json) · The local worker answers explicit width comparisons without a paid turn. Controlled replies only. The combined native build remains held.
+
 [Analog supply](evidence/native-ferrite-path-001.json) · Motor controller VDDA reaches FB1.1. FB1.2 shares a rail with U2.2. The two nets and all three marked-open return pins remain distinct. Retained export only.
 
 [Non-plated holes](evidence/native-locator-clearance-001.json) · In an owned slot exercise, one bend instead of four shortened the proposed track from 18.73 to 16.10 mm. Native checks pending.
