@@ -716,6 +716,7 @@ inline constexpr char PCB_RAIL_SETTING[] = "Explain the selected voltage setting
 inline constexpr char PCB_NET_LINKS[] = "Check selected net assignments";
 inline constexpr char PCB_PIN_SHEETS[] = "Locate selected pad in saved sheets";
 
+inline constexpr char PCB_POWER_REVIEW[] = "Check power connections";
 inline constexpr char PCB_SHEET_LINKS[] = "Check saved project links";
 inline constexpr char PCB_POSITION_SCOPE[] = "Check SMD position exclusions";
 inline constexpr char PCB_ASSEMBLY_REVIEW[] = "Compare saved assembly fields";
@@ -727,6 +728,9 @@ inline std::string SnapshotQuestion( const std::string& request )
     auto subject = SheetPinQuery( request );
     if( subject.ends_with( ".supplies" ) || subject.ends_with( ".setting" ) )
         return "Read saved " + subject;
+    if( phrase == "check power connections" || phrase == "review power pins"
+        || phrase == "are any power pins marked unconnected" || phrase == "check the supply pins" )
+        return PCB_POWER_REVIEW;
     if( phrase == "check saved project links" || phrase == "check schematic links"
         || phrase == "which footprints have different sheet names"
         || phrase == "do the pcb and schematic sheet names match"
@@ -995,7 +999,8 @@ inline bool PcbClassQuestion( const std::string& request )
 inline bool ProjectSnapshotQuestion( const std::string& request )
 {
     const auto question = SnapshotQuestion( request );
-    return question == PCB_SHEET_LINKS || question == PCB_POSITION_SCOPE || question == PCB_ASSEMBLY_REVIEW
+    return question == PCB_POWER_REVIEW || question == PCB_SHEET_LINKS
+           || question == PCB_POSITION_SCOPE || question == PCB_ASSEMBLY_REVIEW
            || ( question.starts_with( "Read saved " ) && !question.starts_with( "Read saved selected." ) );
 }
 

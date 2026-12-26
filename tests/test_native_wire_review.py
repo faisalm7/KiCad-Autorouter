@@ -592,6 +592,22 @@ class RootSignals(unittest.TestCase):
         def ask():
             return review._saved_power(index,parts,contacts,{'x':sheet},'U5','2')[0]
         self.assertIn('U5.1 (VCC) and U5.2 (GND) share N', ask()['checks'][0])
+        from experiments.native_editor_v1 import signal_links as links
+        index['unresolved'] = []
+        summary,_ = links._power_overview(index,parts,contacts,{'x':sheet},'Saved')
+        self.assertIn('U5.1 (VCC) and U5.2 (GND) share N',summary)
+        self.assertIn('What powers U5?',summary)
+        index['unresolved'] = ['U5']
+        summary,_ = links._power_overview(index,parts,contacts,{'x':sheet},'Saved')
+        self.assertNotIn('share N',summary)
+        self.assertIn('Unverified · U5',summary)
+        self.assertIn('1 of 1 parts',summary)
+        incomplete = dict(index, components={}, unresolved=['U5','L9'])
+        summary,_ = links._power_overview(incomplete,parts,contacts,{'x':sheet},'Saved')
+        self.assertIn('1 of 2 parts',summary)
+        self.assertIn('Unverified · U5',summary)
+        index['unresolved'] = []
+
         contacts['U5']['2'] = ('N','VSS','power_in')
         with self.assertRaises(ValueError):
             ask()
@@ -686,6 +702,28 @@ class RootSignals(unittest.TestCase):
         self.assertEqual(ask(),ask(pin='1'))
         self.assertIn('U2.4 is named GND',ask()['checks'][0])
         self.assertIn('no declared power inputs',ask('U2')['title'])
+        from experiments.native_editor_v1 import signal_links as links
+        second = deepcopy(sx.children(sheet,'symbol')[1])
+        sx.one(second,'uuid')[1] = f'"{uid(3)}"'
+        added = deepcopy(index)
+        added.update(unresolved=[])
+        added['components']['U3'] = dict(added['components']['U2'],path='/'+uid(3))
+        added['assembly']['U3'] = dict(path='/'+uid(3),flags=[])
+        added['nets']['line'].append(['U3','4'])
+
+        def survey():
+            return links._power_overview(added,dict(parts,U3=('X:Other','B',uid(3))),
+                                         dict(contacts,U3=contacts['U2']),{'x':sheet+[second]},'Saved')
+        self.assertIn('multiple declared power outputs · U2.4, U3.4',survey()[0])
+        added['assembly']['U3']['flags'] = ['dnp']
+        self.assertNotIn('multiple declared',survey()[0])
+        self.assertIn('Unverified · U3',survey()[0])
+        output = deepcopy(contacts)
+        output['U2']['4'] = ('line','GND','power_out+no_connect')
+        summary,notes = links._power_overview(dict(index,unresolved=[]),parts,output,{'x':sheet},'Saved')
+        self.assertIn('U2.4 GND · power output exported as unconnected', summary)
+        self.assertNotIn('What powers U2',summary)
+        self.assertIn('intentional',str(notes))
         for flags, path, kind in ((['dnp'],'/'+uid(2),'power_out'),([], '/other','power_out'),
                                   ([], '/'+uid(2),'input'),([], '/'+uid(2),'power_out+no_connect')):
             index['assembly']['U2'] = dict(path=path,flags=flags)

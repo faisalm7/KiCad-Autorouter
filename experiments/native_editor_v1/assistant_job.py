@@ -566,7 +566,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     if bypass and (config['editor'] != 'pcbnew' or not local_net_request(request)):
         raise native_action.SelectionRefusal('Select the supply pin for a fresh local reading.')
     supply_task = native_intent.snapshot_supply_task(request['message'])
-    focused = supply_task is not None or request['message'] in native_intent.SNAPSHOT_QUESTIONS
+    overview = request['message'] == native_intent.POWER_REVIEW
+    focused = overview or supply_task is not None or request['message'] in native_intent.SNAPSHOT_QUESTIONS
     if focused and not (net_reader and 'signal_snapshot' in config):
         raise native_action.SelectionRefusal('Choose Inspect copper snapshot for this saved schematic check.')
     profile = hosted_profiles.profile(request.get('assistant_model', hosted_profiles.SOL))
@@ -1066,7 +1067,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     older = index and (index.get('older_root_only') or index.get('older_contact_paths'))
                     if older and request['message'] not in (native_intent.PIN_SHEETS,native_intent.NET_LINKS,'Inspect the selected net'):
                         index = None  # Only the contact comparison supports these files.
-                    if supply_task or request['message'] == native_intent.SHEET_LINKS:
+                    if supply_task or overview or request['message'] == native_intent.SHEET_LINKS:
                         if index is None:
                             decision['summary'] = signal_links.UNAVAILABLE
                             decision['facts'] = ['Reopen the saved project with all linked sheets present.']
@@ -1082,7 +1083,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                     sheets[name.removeprefix('source/')] = data
                             baseline = sexpr.parse(saved_inputs()[document.name].decode())
                             root = document.with_suffix('.kicad_sch').name
-                            if supply_task:
+                            if supply_task or overview:
                                 name = 'source-netlist.net'
                                 if name not in index['evidence']:
                                     raise native_action.SelectionRefusal(signal_links.UNAVAILABLE)
@@ -1090,7 +1091,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                                       evidence_pins, signal_links.UNAVAILABLE)
                                 answer = signal_links.snapshot_supply(
                                     sheets, session/'signals/source'/root, export, baseline, tree,
-                                    decision['parameters'].get('net'), request['identity']['target'], *supply_task.groups())
+                                    decision['parameters'].get('net'), request['identity']['target'],
+                                    *(('', 'overview') if overview else supply_task.groups()))
                             else:
                                 answer = signal_links.sheet_review(sheets,root,tree,baseline,index=index)
                             decision['summary'], decision['facts'] = answer

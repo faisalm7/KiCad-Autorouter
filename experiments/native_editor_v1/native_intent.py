@@ -34,6 +34,7 @@ VIA_EXCLUSIONS = 'Inspect via exclusions'
 BYPASS_REVIEW = 'Check selected supply bypass'
 ASSEMBLY_REVIEW = 'Compare saved assembly fields'
 POSITION_SCOPE = 'Check SMD position exclusions'
+POWER_REVIEW = 'Check power connections'
 SHEET_LINKS = 'Check saved project links'
 SNAPSHOT_QUESTIONS = (SHEET_LINKS, RAIL_SETTING, NET_LINKS, ASSEMBLY_REVIEW, PIN_SHEETS, POSITION_SCOPE)
 ROUTE_FINDINGS = 'pcb.route.inspect_refusal'
@@ -2238,7 +2239,7 @@ def snapshot_supply_task(message):
 
 def project_snapshot_question(message):
     match = snapshot_supply_task(message)
-    return message in (SHEET_LINKS, ASSEMBLY_REVIEW, POSITION_SCOPE) or bool(match and match[1] != 'selected')
+    return message in (SHEET_LINKS, ASSEMBLY_REVIEW, POSITION_SCOPE, POWER_REVIEW) or bool(match and match[1] != 'selected')
 
 
 def local_net_question(message):

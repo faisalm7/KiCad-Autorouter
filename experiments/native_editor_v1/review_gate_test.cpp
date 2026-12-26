@@ -89,6 +89,12 @@ int main()
         assert( IsPcbNetInspectionRequest( prompt ) && SnapshotQuestion( prompt ) == PCB_SHEET_LINKS );
     assert( SnapshotQuestion( "Check schematic links and update the PCB" ).empty() );
     assert( SnapshotQuestion( "Do not check saved project links" ).empty() );
+    for( const auto* prompt : { "Check power connections", "Are any power pins marked unconnected?",
+                                "Please check the supply pins.", "Review power pins" } )
+        assert( ProjectSnapshotQuestion( prompt ) && SnapshotQuestion( prompt ) == PCB_POWER_REVIEW );
+    for( const auto* prompt : { "Do not check power connections", "Check power connections and rewire it",
+                                "Check power connections except for U2" } )
+        assert( !ProjectSnapshotQuestion( prompt ) );
     for( const auto* prompt : { "What gets left out of pick and place?", "Check SMD position exclusions",
                                 "Which components are missing from the placement file?" } )
         assert( IsPcbNetInspectionRequest( prompt ) && SnapshotQuestion( prompt ) == PCB_POSITION_SCOPE );

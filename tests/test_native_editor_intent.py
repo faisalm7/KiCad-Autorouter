@@ -3150,6 +3150,26 @@ class ControlledAssistantJob(unittest.TestCase):
             self.operation,self.reference,self.target=native.SNAPSHOT_REVIEW,'',''
             with patch('experiments.native_editor_v1.pcb_route_worker.inspect_net',side_effect=AssertionError):
                 answer=ask('U1',snapshot=unlinked)
+                _, project = self.step('inspect',native.POWER_REVIEW,snapshot=unlinked)
+                self.assertEqual(project['metrics']['request_count'],0)
+                self.assertIsNone(project['decision']['command'])
+                self.assertFalse(project['decision']['requires_editor_approval'])
+                self.assertIn('Exported power pins · 2 of 2 parts',project['decision']['summary'])
+                self.assertIn('No flagged pattern',project['decision']['summary'])
+                from experiments.native_editor_v1 import signal_links as links
+                original = links.snapshot_supply
+                folder_job = self.jobs/f'{self.job_number+1:032x}'
+                def cancel(*args):
+                    proposal = original(*args)
+                    (folder_job/'cancel').touch()
+                    return proposal
+                with patch.object(links,'snapshot_supply',side_effect=cancel),self.assertRaisesRegex(ValueError,'changed'):
+                    self.step('inspect',native.POWER_REVIEW)
+                self.assertFalse((folder_job/'checked-result.json').exists())
+                for text in ('Do not check power connections', native.POWER_REVIEW+' and rewire ground'):
+                    self.assertFalse(native.project_snapshot_question(text))
+                with self.assertRaisesRegex(ValueError,'inspection only'):
+                    self.step('inspect',native.POWER_REVIEW,model='controlled')
                 self.assertIn('No PCB match assumed',answer['summary'])
                 self.assertEqual(answer['parameters'],dict(question='Read saved U1.supplies'))
                 with self.assertRaisesRegex(ValueError,'inspection only'):
@@ -3164,6 +3184,9 @@ class ControlledAssistantJob(unittest.TestCase):
             report.write_bytes(report.read_bytes()+b' ')
             with self.assertRaisesRegex(ValueError,'snapshot evidence changed'):
                 ask()
+            self.operation,self.reference,self.target=native.SNAPSHOT_REVIEW,'',''
+            with self.assertRaisesRegex(ValueError,'snapshot evidence changed'):
+                self.step('inspect',native.POWER_REVIEW)
 
     def test_sheet_question_keeps_confirmed_contacts_and_drawn_measurement_together(self):
         from experiments.native_editor_v1 import signal_links, resources

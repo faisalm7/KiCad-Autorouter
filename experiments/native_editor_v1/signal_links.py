@@ -331,6 +331,92 @@ def _linked_setting(index, pins, calculated, trees, net, controller):
                 [f'Open the source schematic and check {controller} assignment, divider, return and other drivers.'])
 
 
+def _power_overview(index, parts, pins, trees, origin):
+    """First-pass review of saved pin declarations. No net name supplies an electrical role."""
+    from . import component_review as components, wire_review as wire
+    roles = wire._verified_roles(index,parts,pins,trees)
+    opens, open_outputs, common, drivers, unknown = [], [], [], defaultdict(list), []
+    reviewed = partial = 0
+    alternates_left = 8
+    for key,contacts in sorted(pins.items()):
+        if not any(kind.removesuffix('+no_connect') in ('power_in','power_out')
+                   for _,_,kind in contacts.values()):
+            continue
+        checked = roles(key) if key not in index['unresolved'] else {}
+        # An explicitly selected function can qualify a marked input for a
+        # warning. It never turns the package into a verified source.
+        local_only = False
+        if not checked and key in parts and key not in index['unresolved'] and alternates_left and any(
+                kind=='power_in+no_connect' for _,_,kind in contacts.values()):
+            alternates_left -= 1
+            checked = wire._verified_roles(index,parts,pins,trees,supply_ref=key)(key)
+            local_only = True
+        if not checked:
+            unknown.append(key)
+            continue
+        reviewed += 1
+        partial += int(local_only)
+        comp = index['components'][key]
+        required = components.supply_requirements(parts[key],comp,checked)
+        page = comp['sheet'] if comp['sheet']!='/' else 'Root'
+        marked = defaultdict(list)
+        for n,(label,kind) in sorted(checked.items()):
+            net = contacts[n][0]
+            if kind=='power_in+no_connect' or kind=='passive+no_connect' and n in required:
+                marked[net].append((n,label))
+            elif kind=='power_out+no_connect':
+                open_outputs.append((None, f'{key}.{n} {label} · power output exported as unconnected · {page}',
+                                ['This can be intentional. Check the pin function and intended load.']))
+            elif kind=='power_out' and not local_only:
+                drivers[net].append((key,n))
+        for group in marked.values():
+            labels = ', '.join(f'{key}.{n} {label}' for n,label in group)
+            advice = list(dict.fromkeys(required[n] for n,_ in group if n in required))
+            opens.append((key, f'{labels} · exported as unconnected · {page}', advice))
+        notes = components.shared_power_pins((key,n,contacts[n][0],name,kind)
+                                              for n,(name,kind) in checked.items())
+        common.extend((key,f'{text} · {page}',[]) for text in notes.values())
+    shared = []
+    for net,outputs in sorted(drivers.items()):
+        if len(outputs)>1:
+            names = ', '.join(f'{r}.{n}' for r,n in outputs)
+            shared.append((None, f'{net} · multiple declared power outputs · {names}',
+                           ['Check driver sharing and operating modes. Pin types do not prove contention.']))
+    findings = opens + common + shared + open_outputs
+    untyped = sum(kind.removesuffix('+no_connect')=='unspecified'
+                  for contacts in pins.values() for _,_,kind in contacts.values())
+    total = reviewed + len(unknown)
+    # The export includes unresolved parts such as multi-unit packages.
+    population = len(set(index['components']).union(index['unresolved']))
+    coverage = (f'Exported power pins · {total} of {population} parts. '
+                f'{reviewed} reviewed.')
+    if partial:
+        coverage += f' Driver checks skipped on {partial}.'
+    if unknown:
+        coverage += ' Unverified · '+', '.join(unknown[:4])+(' …' if len(unknown)>4 else '')+'.'
+    if untyped:
+        coverage += f' {untyped} contacts lack a declared electrical type.'
+    if findings:
+        key,first,_ = findings[0]
+        brief = f'{len(findings)} power {"finding" if len(findings)==1 else "findings"} · saved schematic\n{first}'
+        if key and re.fullmatch(r'[A-Z]{1,6}[0-9]{1,6}',key):
+            brief += f'\nAsk “What powers {key}?” to inspect the connections.'
+    else:
+        brief = 'No flagged pattern among reviewed pins.' if reviewed else 'No power pins verified.'
+        brief += ' Saved schematic only.'
+    brief += '\n' + coverage + ' Run ERC in KiCad.'
+    rows = [origin, coverage, 'Checks exported no-connect power pins, selected supply and return name pairs on one net, '
+            'and multiple declared power outputs. An open pin may be intentional. Verify each source and return.']
+    for _,note,explanation in findings:
+        rows.extend((note,*explanation))
+    if unknown:
+        rows.append('Check symbol, fit and pin details in KiCad · '+', '.join(unknown))
+    if (any(len(row)>700 or not row.isprintable() for row in rows)
+            or sum(len(row.encode()) for row in rows)>24000 or len(brief.encode())>850):
+        return 'The power review is too large for one reply. Run ERC and inspect individual parts.', [origin,coverage]
+    return brief,rows
+
+
 def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, operation):
     """One local question using the pinned opening export. Never rebind by reference alone."""
     from . import pcb_route_worker as route, wire_review as wire
@@ -342,15 +428,20 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
         # Wiring roles can come from a shared sheet. Keep the stricter
         # calculation identities separate even when both use the same export.
         functions, wiring, calculated = {}, {}, {}
-        parts = wiring if operation=='supplies' else calculated
+        use_wiring = operation in ('supplies', 'overview')
+        parts = wiring if use_wiring else calculated
         index = _index(staged, raw, closure, export_pins=functions,
-                       role_sources=wiring if operation=='supplies' else None, export_parts=calculated)
+                       role_sources=wiring if use_wiring else None, export_parts=calculated)
         if not _unique_page_links(trees, closure[1], index['components']):
             return unavailable, [origin]
         pins = defaultdict(dict)
         for name,ends in index['nets'].items():
             for key,number in ends:
                 pins[key][number] = (name,*functions[key,number])
+        if operation=='overview':
+            if subject or target or net:
+                raise ValueError
+            return _power_overview(index, parts, pins, trees, origin)
     except (ValueError, LookupError, AttributeError, TypeError, RecursionError):
         return unavailable, [origin]
 
