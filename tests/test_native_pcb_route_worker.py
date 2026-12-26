@@ -222,6 +222,31 @@ class NativeRoutePolicy(unittest.TestCase):
             self.assertNotIn('after 1.000',str(remaining))
             self.assertIn('Outer track centres',str(remaining))
 
+    def test_inner_transition_shows_both_neighbours_not_an_assumed_plane(self):
+        def fill(layer, net, left):
+            return (f'(zone(net "{net}")(layer "{layer}")(fill yes)'
+                    f'(filled_polygon(layer "{layer}")(pts(xy {left} 0)(xy 8 0)(xy 8 3)(xy {left} 3))))')
+        template = ('(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)'
+                    '(4 "In1.Cu" signal)(6 "In2.Cu" signal)(8 "In3.Cu" signal)'
+                    '(10 "In4.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))')
+        via = sexpr.parse('(via(at 4 1)(size 0.6)(drill 0.3)(layers "F.Cu" "B.Cu"))')
+        def observe(other, extra=''):
+            tree = sexpr.parse(template+fill('In1.Cu','VCC',5)+fill('In3.Cu','REF',6)+extra+')')
+            strokes = [('In2.Cu',(7000000,1000000),(4000000,1000000),200000),
+                       (other,(4000000,1000000),(2000000,1000000),200000)]
+            return route._project_fill(tree,strokes,{},vias=[via])
+        for face in ('F.Cu','In4.Cu','B.Cu'):
+            msg, rows = observe(face,fill('In4.Cu','BACK',0))
+            self.assertNotIn('Different zone nets',msg)
+            self.assertIn('In2.Cu → In1.Cu · VCC after 1.000 mm / In3.Cu · REF after 2.000 mm',rows)
+            if face=='In4.Cu':
+                self.assertIn('In4.Cu → In3.Cu · no fill before branch or end / B.Cu · no stored polygons',rows)
+                self.assertNotIn('Outer track centres',str(rows))
+        _, rows = observe('F.Cu',fill('In3.Cu','OTHER',5))
+        self.assertIn('In2.Cu → In1.Cu · VCC after 1.000 mm / In3.Cu · unchecked fill',rows)
+        self.assertIn('F.Cu → In1.Cu · no zone fill 2.000 mm',rows)
+        self.assertIn('Need one centred',str(observe('In2.Cu')))
+
     def test_projection_only_describes_the_captured_adjacent_layer(self):
         tree = sexpr.parse('(kicad_pcb(zone(net "N")(layer "In2.Cu")(fill yes)'
                            '(filled_polygon(layer "In2.Cu")(pts(xy 0 0)(xy 2 0)(xy 2 2)(xy 0 2)))))')

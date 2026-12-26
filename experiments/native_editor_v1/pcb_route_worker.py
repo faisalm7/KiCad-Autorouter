@@ -757,7 +757,7 @@ def _zone_intervals(a, b, contours, guard):
     return spans
 
 
-def _stored_fills(tree, codes, wanted, guard):
+def _stored_fills(tree, codes, wanted, guard, *, vertex_limit=60000):
     """Bound the stored polygons shared by all line observations."""
     contours = {layer:[] for layer in wanted}
     total = 0
@@ -778,7 +778,7 @@ def _stored_fills(tree, codes, wanted, guard):
                     or not points or len(points)<4 or sexpr.one(zone,'fill',[])[:2]!=['fill','yes']):
                 raise ValueError('Unsupported saved fill.')
             total += len(points)-1
-            if total>60000 or len(contours[near])>=256:
+            if total>vertex_limit or len(contours[near])>=256:
                 raise ValueError('Unsupported saved fill.')
             guard.charge(len(points))
             if any(not isinstance(p,list) or len(p)!=3 or p[0]!='xy' for p in points[1:]):
@@ -787,7 +787,7 @@ def _stored_fills(tree, codes, wanted, guard):
     return contours
 
 
-def _via_fill_rows(vias, lines, sides, partitions):
+def _via_fill_rows(vias, lines, stack, clip):
     """Reuse centreline clips. A drawing junction does not establish an electrical return."""
     from autorouter.thermal_geometry import on_segment
     if not vias:
@@ -803,7 +803,7 @@ def _via_fill_rows(vias, lines, sides, partitions):
         incident[a].append((idx,face,b))
         incident[b].append((idx,face,a))
 
-    def next_fill(start, step):
+    def next_fill(start, step, near):
         visited = set()
         travelled = 0
         while True:
@@ -813,7 +813,12 @@ def _via_fill_rows(vias, lines, sides, partitions):
             visited.add(idx)
             if any(p not in (start,end) and on_segment(p,start,end) for p in centres):
                 return None,'another via along segment'
-            length, spans = partitions[idx]
+            try:
+                length, spans = clip(idx, near)
+            except (ValueError, ArithmeticError, IndexError, TypeError, AttributeError):
+                return None,'unchecked fill'
+            if not spans:
+                return None,'no stored polygons'
             reverse = lines[idx][2]==start
             for low,high,name in (reversed(spans) if reverse else spans):
                 if name is not None:
@@ -834,18 +839,36 @@ def _via_fill_rows(vias, lines, sides, partitions):
     rows, alert = [], ''
     for point in sorted(positions):
         edges = incident[point]
-        where = f'Via ({_mm(point[0])}, {_mm(point[1])}) mm'
-        if (len(edges)!=2 or {face for _,face,_ in edges}!=set(sides)
+        location = f'({_mm(point[0])}, {_mm(point[1])}) mm'
+        where = 'Via '+location
+        if (len(edges)!=2 or edges[0][1]==edges[1][1]
                 or any(point not in (a,b) and on_segment(point,a,b) for _,a,b,_ in lines)):
-            rows.append(f'{where} · unchecked. Need one centred front and one back track.')
+            rows.append(f'{where} · unchecked. Need one centred track on each of two different layers.')
             continue
-        results = {step[1]:next_fill(point,step) for step in edges}
-        notes = [f'{sides[face]} · {results[face][1]}' for face in ('F.Cu','B.Cu')]
-        front,back = (results[face][0] for face in ('F.Cu','B.Cu'))
-        if front and back and front != back:
-            alert = 'Different zone nets near a via. Check the transition and nearby return connections.'
-        rows.append(where+' · '+' / '.join(notes))
-    return alert,['Layer changes · first adjacent fill along each outer track from the via centre',
+        notes, outer = [], []
+        ordered = sorted(edges, key=lambda item:stack.index(item[1]))
+        for step in ordered:
+            face = step[1]
+            index = stack.index(face)
+            adjacent = [stack[i] for i in (index-1,index+1) if 0<=i<len(stack)]
+            details = []
+            for near in adjacent:
+                name, detail = next_fill(point,step,near)
+                details.append(f'{near} · {detail}')
+                if len(adjacent)==1:
+                    outer.append(name)
+            notes.append(' / '.join(details))
+        if len(outer)==2 and all(outer) and outer[0]!=outer[1] and not alert:
+            names = ' · '+' and '.join(outer) if max(map(len,outer))<=16 else ''
+            alert = f'Different zone nets near via {location}{names}. Check return connections.'
+        if len(outer)==2:
+            rows.append(where+' · '+' / '.join(notes))
+        else:
+            faces = [step[1] for step in ordered]
+            rows.append(where+' · '+' ↔ '.join(faces))
+            for face,note in zip(faces,notes):
+                rows.append(face+' → '+note)
+    return alert,['Layer changes · first stored fill on each adjacent layer from the via centre',
                   *rows, 'Follows drawn endpoints only. Check junctions, refill and inspect return connections in KiCad.']
 
 
@@ -860,9 +883,13 @@ def _project_fill(tree, lines, codes, *, vias=(), arcs=False):
         if len(layers) < 4:
             return '', []
         guard = Guard(seconds=1, operations=360000)
-        sides = {'F.Cu':'In1.Cu', 'B.Cu':f'In{len(layers)-2}.Cu'}
+        # _verified_stack checks canonical contiguous names and physical order.
+        stack = ['F.Cu', *(f'In{i}.Cu' for i in range(1,len(layers)-1)), 'B.Cu']
+        if any(face not in layers for face,_,_,_ in lines):
+            raise ValueError
+        sides = {stack[0]:stack[1], stack[-1]:stack[-2]}
         wanted = {sides[face] for face,_,_,_ in lines if face in sides}
-        if not wanted:
+        if not wanted and not vias:
             return '', ['Inner tracks only. No outer centreline to project.']
         contours = _stored_fills(tree, codes, wanted, guard)
         if not all(contours.values()) or len(lines)>256:
@@ -871,14 +898,27 @@ def _project_fill(tree, lines, codes, *, vias=(), arcs=False):
         gaps = []
         def xy(a,b,t):
             return '('+', '.join(_mm(round(x+(y-x)*t)) for x,y in zip(a,b))+')'
+        # Reuse outer clips and bound all extra neighbour reads together.
         partitions = {}
+        attempted = set()
+        def clip(idx, near):
+            if (idx,near) not in partitions:
+                if near not in contours:
+                    if near in attempted:
+                        raise ValueError
+                    attempted.add(near)
+                    remaining = 60000-sum(len(poly) for layer in contours.values() for _,poly in layer)
+                    contours.update(_stored_fills(tree,codes,{near},guard,vertex_limit=remaining))
+                _,a,b,_ = lines[idx]
+                spans = _zone_intervals(a,b,contours[near],guard) if contours[near] else []
+                partitions[idx,near] = measure.length_pm(a,b), spans
+            return partitions[idx,near]
+
         for idx,(face,a,b,_) in enumerate(lines):
             if face not in sides:
                 continue
             near = sides[face]
-            length = measure.length_pm(a,b)
-            spans = _zone_intervals(a,b,contours[near],guard)
-            partitions[idx] = length, spans
+            length, spans = clip(idx,near)
             for start, stop, name in spans:
                 distance = round((stop-start)*length)
                 totals[face][name] += distance
@@ -886,7 +926,7 @@ def _project_fill(tree, lines, codes, *, vias=(), arcs=False):
                     gaps.append((distance,face,a,b,start,stop))
         def show(length):
             return _span_mm(length) if length >= 1_000_000 else 'under 0.001 mm'
-        rows = ['Outer track centres · captured zone polygons on the adjacent layer']
+        rows = ['Outer track centres · captured zone polygons on the adjacent layer'] if totals else []
         for face, parts in sorted(totals.items()):
             if len(parts)>6:
                 raise ValueError
@@ -902,14 +942,14 @@ def _project_fill(tree, lines, codes, *, vias=(), arcs=False):
             rows.append('Via projections unavailable on a net with arcs.')
         elif vias:
             try:
-                warning, extra = _via_fill_rows(vias,lines,sides,partitions)
+                warning, extra = _via_fill_rows(vias,lines,stack,clip)
             except (ValueError, TypeError, KeyError, IndexError, AttributeError, ArithmeticError):
                 rows.append('Review via types and transitions in KiCad. Via projections unavailable.')
             else:
                 if warning:
                     alert = (alert+' '+warning).strip()
                 rows.extend(extra)
-        rows.append('Counts each straight segment. Inner tracks, arcs, via barrels and other copper excluded. '
+        rows.append('Outer totals exclude inner tracks, arcs, via barrels and other copper. '
                     'Refill in KiCad. This does not determine the return path.')
         return alert, rows
     except (ValueError, IndexError, TypeError, AttributeError, ArithmeticError):
