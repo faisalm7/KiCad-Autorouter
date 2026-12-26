@@ -50,7 +50,7 @@
 
 [Routing around dense packages](../evidence/native-dense-obstacles-001.json) · In development. The front-layer search counts isolated pads separately and calls out sub-micron tracks. Full board, editor and fabrication checks remain open.
 
-[Check USB data paths](../evidence/native-auto-pair-001.json) · In development. Select a pad in a saved PCB snapshot, then choose Inspect → Check USB data paths. For two simple lines with one series resistor each, compare pad polarity and drawn length. This does not test timing or USB compliance.
+[Check USB data paths](../evidence/native-auto-pair-001.json) · In development. Select a pad in a saved PCB snapshot, then choose Inspect → Check USB data paths. For two simple lines with one series resistor each, compare pad polarity and drawn length. Keep that selection and ask “Are they within 0.2 mm?” with your allowed difference. [Changing the limit](../evidence/native-length-revision-001.json) still checks pin labels. Timing and USB compliance are untested.
 
 [Compare cable labels](../evidence/native-connector-intent-001.json) · In development. Map sheet signals → Ask about this sheet. Try “Check J2 against 1=/CANL, 2=/CANH, 3=GND”. Use exact net names and numbered pins on a single-row generic connector. Check physical orientation and voltage separately.
 

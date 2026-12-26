@@ -1,0 +1,24 @@
+{
+  "controls": "Controlled assistant jobs. Explicit zero differs from an absent tolerance. Polarity warnings retained on both sides of limit. Missing or duplicate roles held. Compilation, follow-up and stale selection refusal in the installed editor remain pending.",
+  "design": "Same unchanged GPIO card as native-auto-pair-001.json. Read-only engineering worker, canonical messages supplied independently, no live editor or model.",
+  "observations": [
+    {
+      "answer": "PCB \u00b7 USB pin labels agree in polarity.\nOver limit \u00b7 planar difference \u2248 1.393 mm \u00b7 limit 1.2 mm\nR2 \u00b7 21.091 mm     R3 \u00b7 19.698 mm\nDrawn tracks only. Excludes component interiors and vertical travel. Timing unverified. Off-centre ends in Details.",
+      "q": "Compare USB data paths within 1.2 mm",
+      "seconds": 0.10629100000369363
+    },
+    {
+      "answer": "PCB \u00b7 USB pin labels agree in polarity.\nWithin limit \u00b7 planar difference \u2248 1.393 mm \u00b7 limit 1.5 mm\nR2 \u00b7 21.091 mm     R3 \u00b7 19.698 mm\nDrawn tracks only. Excludes component interiors and vertical travel. Timing unverified. Off-centre ends in Details.",
+      "q": "Compare USB data paths within 1.5 mm",
+      "seconds": 0.023874499995145015
+    }
+  ],
+  "proof": {
+    "limit.py": "3d889c929908babbc24558ebfb7d938e4e683cb916d7fde8b6e5e96a87f4f920",
+    "responses.json": "20c338aca0472d62a10f85a4b95084c0f4a1b8d9e2eb60bbafedd89da1cfe094",
+    "scope.txt": "8d1a2d11cf8d52e0b12a889d608212278585bb2829fe1ed149422cb646924830",
+    "unit.log": "91d86fa26957a0bbed3fdf82ebd0a0f7d6d6e475f5cf423b4b95839834a79df6"
+  },
+  "scope": "Add or revise a planar tolerance after a successful selected USB or explicit length comparison. Keep the inspected subject, case, selection and revision exactly. No default limit, no edits, no reuse after a different question. Check both sides of measured length using 1.2 and 1.5 mm as hypothetical limits on the exposed unchanged GPIO card. Check polarity independently. Refuse losing the label proof at the tolerance step. Require actual application verification under existing admission before claiming continuity.",
+  "source": "92d7c524ff5fbc9dd2ac54be599f86d3d02098d0"
+}
