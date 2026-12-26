@@ -1,5 +1,7 @@
 # Current state
 
+[PCB power questions](evidence/native-pcb-supply-001.json) · The source worker can now flag a disconnected supply on a selected part or trace a named part without an unrelated selection. Verified with a retained motor-controller export and controlled cases. Installed edition 246 unchanged.
+
 [Missing schematic links](evidence/native-unlinked-comparison-001.json) · The board itself lacks all 166 footprint paths. The controlled label comparison suggests manual checks by page only. No links inferred.
 
 [Open schematic setpoint](evidence/native-open-switch-setting-001.json) · Controlled value edit changed 1.8 V to 3.0 V. Mismatched export withheld the estimate. Native build held.

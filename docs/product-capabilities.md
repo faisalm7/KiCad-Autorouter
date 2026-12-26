@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Power from the PCB](../evidence/native-pcb-supply-001.json) · In development. In a copper snapshot ask “What powers this part?” on a linked pad, or “What powers U5?” by saved reference. Ask “How is the output of U3 set?” to check a supported divider. Reopen after changes. No inference of actual rail voltage or current.
+
 [Check schematic links](../evidence/native-unlinked-comparison-001.json) · Development. On a PCB with missing paths, the assistant can group manual checks by page. Compare the schematic and PCB on a copy before considering replacements. No automatic relinking.
 
 [Single-sheet setpoint](../evidence/native-open-switch-setting-001.json) · Development. In one open root sheet, “How is the output of IC4 set?” uses the same switch calculation as the saved project map. A marked value change requires a fresh check. No hardware voltage measurement or edit.

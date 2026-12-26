@@ -1,0 +1,25 @@
+{
+  "agentpad": "Controlled contacts projected from PCB labels and embedded functions. Missing link refused on U5.2. Reference-only U5 traced L1 to U3.3. Named U3 showed conditional 3.3273 V. No actual export or proof of electrical behavior.",
+  "controls": "Changed assignment, absent path, wrong subject, unrelated track, provider override and stale evidence refused. Named question succeeded with no selection or PCB geometry call. Local zero-request checks. 128 relevant controls passed in bundled Python with source modules. C++ pending.",
+  "motor_controller": {
+    "results": [
+      "U5 \u00b7 saved schematic at opening. From pad U5.3 \u00b7 schematic wiring only.\n+3V3 \u00b7 GND\n5 contacts unconfirmed or marked open \u00b7 J3.1, U3.1, U3.24, U3.36, U3.48 (+1 in Details)\nSee Details for pins and possible sources. Drive unverified.",
+      "U3 \u00b7 saved schematic at opening. By schematic reference only. No PCB match assumed.\nU3 \u00b7 VSS \u00b7 no-connect \u00b7 +3V3 \u00b7 GND \u00b7 Net-(U3-VDDA)\nPower input marked unconnected. Check the required supply and return pins before use. (+3 in Details)\nSee Details for pins and possible sources. Drive unverified."
+    ],
+    "retained_export_sha256": "d035de0ba25c0583a58e7dc49e5adfd77340079002b8181b4416a92ff54f576c",
+    "timing_seconds_helper_only": [
+      0.1534180829912657,
+      0.08052904201031197
+    ]
+  },
+  "outcome": "Source and offline worker verified. Native build, installed interaction and new Agentpad KiCad export pending. No calls, changes or approvals.",
+  "proof": {
+    "batch.json": "b8cda46283a49f93b5c91418a5d78b8af5657d77451e290cb907e104343bf5e8",
+    "controls.log": "7a2bb897ccb3da1757d44de83e23c1705fab5713cc11f83fc2d424e689839431",
+    "receipt.py": "5a406fa6e070768feade2c9fa39c32372f318ec312dccc71e11f9657527abf6d",
+    "results.json": "7936084ccf9432023d2ceab0900d9141bf6c6200e7f3a11c409d571e217f64d2",
+    "scope.txt": "62c60b7e7adb4c1161c749bc15de97a5f1f9a4cc3be04131ae609163cb4a65ef"
+  },
+  "question": "From a copper snapshot, what powers this part, and how is its regulator set?",
+  "source": "e0203ad003256a3ecc9b0d298cddaefc17ae3a2d"
+}

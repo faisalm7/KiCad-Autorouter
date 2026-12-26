@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[PCB to saved schematic](evidence/native-pcb-supply-001.json) · A selected-pad answer requires matching terminal membership, owner and assignment. Named questions cannot establish a board link or authorize changes.
+
 [Missing schematic links](evidence/native-unlinked-comparison-001.json) · Distinguish a matching pad label from a verified schematic path. Missing identities never permit synchronization.
 
 [Open schematic setpoint](evidence/native-open-switch-setting-001.json) · Require a fresh netlist from the same capture. Report electrical issues and disabled checks. Never translate a target into an unverified component suggestion.
