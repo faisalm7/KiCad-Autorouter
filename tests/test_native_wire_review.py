@@ -595,6 +595,64 @@ class RootSignals(unittest.TestCase):
         with self.assertRaises(ValueError):
             ask()
 
+    def test_supply_follows_an_inductor_without_treating_a_switch_as_a_short(self):
+        blocks = {
+            'A1':('Load:Core', {'1':('rail','VDD','power_in')}),
+            'L8':('Device:L', {'1':('rail','1','passive'),'2':('pulse','2','passive')}),
+            'IC9':('Regulator_Switching:Part', {
+                '3':('pulse','SW','power_out'),'4':('high','VIN','power_in'),
+                '1':('control','EN','input'),'5':('return','GND','power_in')}),
+            'Q9':('Transistor_FET:Part', {'1':('gate','G','input'),'2':('high','D','passive'),
+                                          '3':('from-port','S','passive')}),
+            'D3':('Device:D_Schottky', {'1':('from-port','K','passive'),'2':('cable','A','passive')}),
+            'J1':('Connector:Port', {'9':('cable','VBUS','passive')}),
+            'F1':('Device:Fuse', {'1':('rail','~','passive'),'2':('spare','~','passive')}),
+            'X1':('Connector:Alternate', {'2':('spare','A','passive')}),
+        }
+
+        def ask(*, omit=(), other=None, inactive=(), extra_load=0):
+            design = {**blocks, **(other or {})}
+            index = dict(components={},assembly={},nets={},two_pin={'F1':['rail','spare']},unresolved=[])
+            parts, contacts, libraries, placed = {}, {}, [], []
+            for i,(key,(library,pins)) in enumerate(design.items(),1):
+                if key in omit:
+                    continue
+                stamp = uid(i)
+                parts[key] = library,'demo',stamp
+                signals = contacts[key] = dict(pins)
+                if key=='A1':
+                    signals.update({str(2+n):('rail','VDD','power_in') for n in range(extra_load)})
+                pin_text = ''
+                for n,(net,name,role) in signals.items():
+                    index['nets'].setdefault(net,[]).append([key,n])
+                    pin_text += f'(pin {role} line(name "{name}")(number "{n}"))'
+                if library not in [lib for lib,body in libraries]:
+                    libraries.append((library,f'(symbol "{library}"(symbol "{library.split(":")[1]}_1_1"{pin_text}))'))
+                placed.append(f'(symbol(lib_id "{library}")(uuid "{stamp}"))')
+                index['components'][key] = dict(file='root',path='/'+stamp,pins=list(signals),sheet='/power/')
+                index['assembly'][key] = dict(path='/'+stamp,flags=['dnp'] if key in inactive else [])
+            sheet = sx.parse('(kicad_sch(lib_symbols'+''.join(body for _,body in libraries)+')'+''.join(placed)+')')
+            return review._saved_power(index,parts,contacts,{'root':sheet},'A1')[0]
+
+        result = ask()
+        self.assertIn('IC9.3 SW connects through L8 to rail',result['note'])
+        self.assertIn('IC9.5 GND · no verified peer',result['note'])
+        self.assertIn('fuse also touches',result['note'])
+        self.assertIn('gate Q9.1 on gate',str(result['rows']))
+        self.assertIn('J1.9 VBUS',str(result['rows']))
+        self.assertIn('X1.2',str(result['rows']))
+        self.assertIn('No current path assumed',str(result['rows']))
+        self.assertFalse(result['joined'])
+        self.assertNotIn('J1.9',str(ask(inactive=('Q9',))))
+        self.assertIn('IC9.4 VIN · no verified peer',ask(omit=('Q9',))['note'])
+        self.assertIn('ambiguous',ask(inactive=('IC9',))['note'])
+        self.assertIn('ambiguous',ask(other={'TP1':('Test:Probe',{'1':('pulse','P','passive')})})['note'])
+        self.assertIn('source sharing',ask(other={'U6':('Lib:Aux',{'1':('rail','OUT','power_out')})})['note'])
+        dense = ask(extra_load=19)
+        self.assertIn('details omitted',dense['note'])
+        self.assertIn('X1.2',str(dense['rows']))
+        self.assertEqual(len(dense['rows']),24)
+
     def test_saved_power_requires_embedded_roles_and_export_agreement(self):
         sheet = sx.parse(f'''(kicad_sch
             (lib_symbols

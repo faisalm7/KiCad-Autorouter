@@ -1876,6 +1876,107 @@ def _rail_roles(index, parts, roles, net, ref, targets):
     return summary, warnings, details, review_role
 
 
+def _switch_input_branches(index, parts, pins, roles, supply, ic):
+    """Adjacent contacts, never a conductive traversal. Explore both sides of a series FET."""
+    pending = deque([(supply, 0)])
+    seen, edges, contacts, skipped = {supply}, set(), [], False
+    while pending:
+        net, depth = pending.popleft()
+        members = index['nets'][net]
+        if len(members) > 64:
+            skipped = True
+            continue
+        for key, near in sorted(members):
+            if key == ic or key in edges:
+                continue
+            kind = parts.get(key, ('',))[0]
+            ports = roles(key)
+            label, role = ports.get(near, ('',''))
+            if role not in check.DRIVER_TYPES:
+                skipped = True
+                continue
+            if (kind.partition(':')[0] in ('Connector', 'Connector_Generic', 'Connector_Generic_MountingPin')
+                    or role in check.DECLARED_OUTPUTS + check.CONDITIONAL_PINS):
+                contacts.append(f'{net} · {key}.{near} {label} · {role.replace("_"," ")}')
+                continue
+            if (kind in ('Device:Fuse','Device:Polyfuse','Device:D','Device:D_Schottky')
+                    and set(ports)=={'1','2'} and all(t=='passive' for _,t in ports.values())):
+                far = '2' if near=='1' else '1'
+                gate = ' · ' + kind.split(':')[1].removeprefix('D_')
+            elif (kind.startswith('Transistor_FET:') and label in ('S','D')
+                    and set(ports.values())=={('G','input'),('S','passive'),('D','passive')} and len(ports)==3):
+                by_name = {name:p for p,(name,_) in ports.items()}
+                far = by_name['S' if label=='D' else 'D']
+                gate_pin = by_name['G']
+                gate = f" · gate {key}.{gate_pin} on {pins[key][gate_pin][0]}"
+            else:
+                continue
+            other = pins[key][far][0]
+            if other == net or depth>=3 or len(other)>80 or len(edges)>=8:
+                skipped = True
+                continue
+            edges.add(key)
+            contacts.append(f'{net} · {key}.{near} {label} / {key}.{far} {ports[far][0]} · {other}{gate}')
+            if other not in seen:
+                seen.add(other)
+                pending.append((other, depth+1))
+    if not contacts and not skipped:
+        return []
+    hold = ['Some contacts omitted or unverified. Inspect the complete input network in KiCad.'] if skipped or len(contacts)>12 else []
+    return ['Nearby contacts and series parts · check direction and gate states. No current path assumed.',
+            *contacts[:12], *hold]
+
+
+def _switch_feed(index, parts, pins, roles, net):
+    """Find an inductor between this rail and a declared SW terminal, irrespective of page or net spelling."""
+    candidates = []
+    for coil, near in index['nets'][net]:
+        if parts.get(coil, ('',))[0]!='Device:L' or near not in ('1','2'):
+            continue
+        far = '1' if near=='2' else '2'
+        switch = pins[coil].get(far, ('',))[0]
+        if not switch or switch == net:
+            continue
+        if len(index['nets'][switch]) > 32:
+            return [], [], [f'Too many contacts across {coil}. Inspect the other side in KiCad.']
+        for key,terminal in index['nets'][switch]:
+            if (parts.get(key, ('',))[0].startswith('Regulator_Switching:')
+                    and pins[key][terminal][1] in ('SW','SW_'+terminal)):
+                candidates.append((coil,near,far,key,terminal,switch))
+    if not candidates:
+        return [], [], []
+    if len(candidates)!=1:
+        return [], [], ['Multiple switch branches. Check each inductor and source separately.']
+    coil,near,far,key,terminal,switch = candidates[0]
+    winding, ic = roles(coil), roles(key)
+    inputs = [n for n,t in ic.items() if t==('VIN','power_in')]
+    returns = [n for n,t in ic.items() if t==('GND','power_in')]
+    if (key in index.get('unresolved', ()) or coil in index.get('unresolved', ())
+            or set(winding) != {'1','2'} or any(t!='passive' for _,t in winding.values())
+            or len(inputs)!=1 or len(returns)!=1 or ic.get(terminal) not in (('SW','power_out'),('SW','output'))
+            or len(index['nets'][switch])!=2 or len(switch)>80):
+        return [], [], [f'Check {coil} and {key}.{terminal}. Switch contacts or pin declarations are ambiguous.']
+    vin, gnd = inputs[0], returns[0]
+    supply, ground = pins[key][vin][0], pins[key][gnd][0]
+    if len({net, switch, supply, ground}) != 4 or max(map(len,(net,supply,ground)))>80:
+        return [], [], [f'Check {key} input, return and switch nets before following {coil}.']
+    note = [f'{key}.{terminal} SW connects through {coil} to {net}.',
+            f'Input · {key}.{vin} VIN on {supply}. Check input power and enable.']
+    details = [f'{key}.{terminal} and {coil}.{far} on {switch} · {coil}.{near} on {net}',
+               f'{key}.{gnd} GND on {ground} · {index["components"][key]["sheet"]}']
+    for n,(name,t) in ic.items():
+        if name in ('EN','FB') and t=='input':
+            details.append(f'{key}.{n} {name} · {pins[key][n][0]}')
+    warnings = []
+    for number, name, node in ((vin, 'VIN', supply), (gnd, 'GND', ground)):
+        if not any(r != key and roles(r).get(n, ('',''))[1] in check.DRIVER_TYPES
+                   for r,n in index['nets'][node]):
+            warnings.append(f'{key}.{number} {name} · no verified peer. Check the connection.')
+    warnings.append('Wiring only. Verify external sources and switch states before relying on this rail.')
+    details.extend(_switch_input_branches(index, parts, pins, roles, supply, key))
+    return note, details, warnings
+
+
 def _saved_feed(index, parts, pins, roles, net):
     """One verified converter and one series protection part. Never merge nets."""
     notes, rows, checks = [], [], []
@@ -2059,6 +2160,19 @@ def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=()):
         feed = []
         if any(selected[n][1] in check.DRIVER_TYPES for n in targets):
             feed, route, cautions = _saved_feed(index, parts, pins, roles, net)
+            # Keep existing direct contacts, fuse paths and warnings ahead of
+            # supplemental switching geometry. Never drop a required finding.
+            if not any(stage["output"] == net for stage in index.get("dividers", {}).values()):
+                switch, extra, alerts = _switch_feed(index, parts, pins, roles, net)
+                feed.extend(switch)
+                if switch and any(parts.get(r, ('',))[0] in ('Device:Fuse','Device:Polyfuse')
+                                for r,n in index['nets'][net]):
+                    alerts.append('A fuse also touches this rail. Check for other sources and loads.')
+                room = max(0, 24-len(details)-len(route))
+                if len(extra)>room:
+                    feed.append('Additional switch details omitted. Inspect the input network in KiCad.')
+                route.extend(extra[:room])
+                cautions.extend(alerts)
             if feed and any(summary[k] for k in check.DECLARED_OUTPUTS + check.CONDITIONAL_PINS):
                 cautions.append('Also connected to a declared or conditional output. Verify source sharing.')
             details.extend(route)
