@@ -2,6 +2,8 @@
 
 [Power review](evidence/native-power-overview-001.json) · Start without a selection. Keep no-connect, shared return and output warnings, unresolved packages and unspecified roles distinct. A changed linked pad invalidates board guidance without erasing the schematic finding. [Project intake](evidence/native-project-first-001.json) · Keep incomplete coverage explicit, including unnumbered through-hole pads and no-connect groups. Do not treat empty assignments as a shared net. [Manufacturer fields](evidence/native-assembly-columns-001.json) · Distinguish blank and conflicting aliases. Never select a part from these labels. Stop contradictory MPN declarations across schematic and PCB in readback.
 
+[Supply findings](evidence/native-power-navigation-001.json) · Show only verified contacts. Recheck the receipt and PCB before selecting each pad. Keep the draft and never infer permission to connect them.
+
 [Filtered supplies](evidence/native-ferrite-path-001.json) · Distinguish far-side connector pins from declared outputs. Preserve no-connect and unknown-pin warnings. No implicit short or supply assumption.
 
 [Mechanical clearances](evidence/native-locator-clearance-001.json) · A selected gap can avoid centered round holes and slots on either face. No screw-head assumption, added holes or whole-board eligibility change.

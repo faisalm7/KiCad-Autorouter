@@ -1,0 +1,44 @@
+{
+  "cases": {
+    "elsewhere": {
+      "offers": [],
+      "seconds": 0.22603245799837168
+    },
+    "first": {
+      "offers": [
+        "U3.23",
+        "U3.35",
+        "U3.47"
+      ],
+      "seconds": 0.24775770799897145
+    },
+    "overview": {
+      "offers": [
+        "U3.23",
+        "U3.35",
+        "U3.47"
+      ],
+      "seconds": 0.15624962501169648
+    },
+    "stale": {
+      "offers": [],
+      "seconds": 0.22720675000164192
+    },
+    "unverified": {
+      "offers": [],
+      "seconds": 0.1683382080082083
+    }
+  },
+  "controls": "129 offline passes including changed marks, stale report and local-only publication controls. No new design or model use.",
+  "input": "Retained motor controller opening export from native-supply-overview-001, same single sheet. Offline checks only.",
+  "limits": "First marked supply group only, up to eight verified numbered contacts. Selection and framing only. Native compilation, first and next button, point-editor recovery and stale receipt exercise pending. No ERC, routing or intended connection inferred.",
+  "negative": "Elsewhere removes U3.9 net in both PCB captures. Unverified removes it on the current PCB only. Stale changes the identity of pad 35. All held back navigation.",
+  "proof": {
+    "batch.json": "bf1b486c55273097749627a242f1d93cf583490635e65e600c06c7b729c81511",
+    "changed.log": "cdc2f3ffc274d3cf6b5eafb64f44dc417766adbd09c2ac1826d34a738e50b7f8",
+    "result.json": "e9144c367728bce42a4f7d972516014e27b274502e78169059de4854c08fc5e4",
+    "scope.txt": "c6ba7ecfaa91d404460292e1e760dc4989dc1e2b3910b45ead11b3129c858be1",
+    "verify.py": "669c85b4f637b4eac3e2aec5a21588e36ea8ca1fe3e8cd856ae641cc0b8a04a4"
+  },
+  "source": "948ee1f18351dc2ae09c9cf20692b0ab26a148ce"
+}
