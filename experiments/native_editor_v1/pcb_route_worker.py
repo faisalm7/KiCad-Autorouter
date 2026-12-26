@@ -246,7 +246,7 @@ def _net_assignment(node, codes):
     raise REFUSE('A copper item has an unrecognized net assignment.')
 
 
-def inspect_net(tree, selected_id, net, *, related_endpoints=()):
+def inspect_net(tree, selected_id, net, *, related_endpoints=(), narrowest=None):
     """Measure the named copper on the current capture without checking or editing connectivity."""
     if (tree[:1] != ['kicad_pcb'] or type(selected_id) is not str
             or not validation.UUID.fullmatch(selected_id) or not net):
@@ -286,6 +286,10 @@ def inspect_net(tree, selected_id, net, *, related_endpoints=()):
             if not re.fullmatch(r'(?:F|B|In[1-9][0-9]?)\.Cu', layer) or not 0 < width <= 2_000_000_000:
                 raise REFUSE('A drawn track on this net has an unreadable copper layer or width.')
             widths[layer, width] += 1
+            if narrowest is not None and (not narrowest or width < narrowest[0][0]):
+                # Keep one locator from the same traversal. Never export coordinates to a provider.
+                x, y = _xy(sexpr.one(node, 'start'))
+                narrowest[:] = [(width, f"{layer} · {kind} starts at X {_mm(x)}, Y {_mm(y)} mm")]
     if len(selected) != 1 or selected[0] not in (('pad', net), ('segment', net), ('via', net)):
         raise REFUSE('The selected copper no longer identifies this net. Select it again.')
     if len(widths) > 64:

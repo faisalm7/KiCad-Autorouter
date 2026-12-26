@@ -911,6 +911,18 @@ inline std::string TrackQuestion( const std::string& request )
     if( DcStripTopic( request ) ) return DcStripQuestion( request );
     if( request.size() > 128 ) return {};
     const auto prompt = LocalRequestPhrase( request );
+    for( std::string_view prefix : { "check minimum width ", "check minimum track width ",
+                                     "are any traces on this net narrower than ",
+                                     "do any traces on this net fall below ",
+                                     "show tracks on this net below " } )
+    {
+        for( std::string_view unit : { "mm", "um", "µm", "μm" } )
+        {
+            const auto limit = LengthLimit( prompt, prefix, unit );
+            if( limit.find_first_of( "123456789" ) != limit.npos )
+                return "Check minimum width " + limit + ( unit == "mm" ? " mm" : " um" );
+        }
+    }
     for( std::string_view prefix : { "check direct paths within ", "compare direct paths within ",
                                      "are the other direct paths within " } )
     {

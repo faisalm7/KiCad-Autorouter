@@ -120,6 +120,14 @@ int main()
     for( const auto* prompt : { "How close is this net to Tx-?", "Measure spacing to Tx-",
                                 "Could you measure the gap to Tx-?" } )
         assert( IsPcbNetInspectionRequest( prompt ) && TrackQuestion( prompt ) == "Measure spacing to Tx-" );
+    for( const auto* text : { "Do any traces on this net fall below 250 µm?",
+                              "Show tracks on this net below 250μm", "Please check minimum width 250 um" } )
+        assert( IsPcbNetInspectionRequest( text ) && TrackQuestion( text ) == "Check minimum width 250 um" );
+    assert( TrackQuestion( "Are any traces on this net narrower than 0.30 mm?" ) == "Check minimum width 0.30 mm" );
+    for( const auto* text : { "Check minimum width 0 mm", "Check minimum width -1 mm",
+                              "Don't check minimum width 0.2 mm", "Check minimum width 20 mil",
+                              "Check minimum width 0.3 mm on SDA", "Check minimum width 0.3 mm then route" } )
+        assert( !IsPcbNetInspectionRequest( text ) );
     assert( TrackQuestion( "How much runs parallel within 0.35 mm of /Eth/TX-?" )
             == "Measure parallel runs within 0.35 mm of /Eth/TX-" );
     assert( TrackQuestion( "Show parallel runs within 0 mm of P" ).empty() );

@@ -550,6 +550,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     spacing = parallel[0] if parallel else native_intent.spacing_target(request['message'])
     length = native_intent.length_target(request['message'])
     dc = native_intent.dc_target(request['message'])
+    minimum = native_intent.width_minimum(request['message'])
+    if minimum is not None and (config['editor'] != 'pcbnew' or not local_net_request(request)):
+        raise native_action.SelectionRefusal('Select a pad or track for a fresh local width comparison.')
     if dc is not None and (config['editor'] != 'pcbnew' or not local_net_request(request)):
         raise native_action.SelectionRefusal('Use a fresh local inspection to estimate DC drop.')
     if length is not None and (config['editor'] != 'pcbnew' or not local_net_request(request)):
@@ -766,9 +769,12 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     raise native_action.SelectionRefusal('The earlier preview or conversation record changed during this turn. Review a fresh preview.')
             return context
 
+        narrowest = [] if minimum is not None else None
+
         def inspect_net():
             from .pcb_route_worker import inspect_net as read_geometry
-            return read_geometry(tree, request['identity']['target'], context['selection']['name'])
+            return read_geometry(tree, request['identity']['target'], context['selection']['name'],
+                                 narrowest=narrowest)
 
         prior_reading = None
         resistor_proof = {}
@@ -1212,7 +1218,14 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     highlights=highlights, compare_snapshot=compare_snapshot,
                     pullups=pullup_budget(request['message']), supply_reply=supply_reply,
                     fill_reply=fill_reply, project_fill=fill or request['message'] in ('Inspect the selected net', native_intent.NET_LINKS)))
-                if via_areas:
+                if minimum is not None:
+                    if narrowest and narrowest[0][0] < minimum:
+                        position = "One narrowest section · " + narrowest[0][1]
+                        decision['summary'] += '\n' + position
+                        decision['facts'].insert(0, position)
+                    if highlights:
+                        decision['summary'] += '\n' + ' '.join(highlights)
+                elif via_areas:
                     from .pcb_route_worker import via_exclusions
                     summary, rows = via_exclusions(tree, decision['parameters'])
                     decision['facts'][:0] = [*rows, decision['summary']]

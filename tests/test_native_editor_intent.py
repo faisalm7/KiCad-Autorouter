@@ -3335,6 +3335,55 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertEqual(bounded['parameters']['pads'], 11)
         self.assertEqual(self.document.read_bytes(), self.board)
 
+    def test_operator_width_floor_is_local_and_distinct_from_a_routing_width(self):
+        from tests.test_native_pcb_route_worker import uid, line
+        self.select_test_net()
+        self.operation = native.NET_INFO
+        message = 'Check minimum width 300 um'
+        with localcontext() as ctx:
+            ctx.prec = 2
+            self.assertEqual(native.width_minimum('Check minimum width 250.001 um'), 250001)
+        self.assertEqual(native.width_minimum(message), native.width_minimum('Check minimum width 0.30 mm'))
+        for bad in ('0 mm', '1 mil', '2 um unless VCC', '2 um then route', '1.0001 um', '-1 mm'):
+            self.assertFalse(native.local_net_question('Check minimum width '+bad))
+        arc = (f'(arc (start -1 2)(mid 0 3)(end 1 2)(width 0.299999)(layer "B.Cu")'
+               f'(net "/signal")(uuid "{uid(5)}"))')
+        other = line(6, (3,1), (4,1), '"/other"', '0.1')
+        snapshot = self.board[:-1]+(arc+other).encode()+b')'
+        original = self.document.read_bytes()
+        for text, copper, expected in ((message, snapshot, '1 of 3 below your 0.30 mm minimum on B.Cu'),
+                                      ('Check minimum width 0.30 mm', self.board, '0 of 2 below')):
+            _, result = self.step('inspect', text, snapshot=copper)
+            self.assertEqual(result['metrics']['request_count'],0)
+            answer = result['decision']
+            self.assertIn(expected, answer['summary'])
+            self.assertIsNone(answer['command'])
+            self.assertFalse(answer['requires_editor_approval'])
+            self.assertEqual('arc starts at X -1, Y 2 mm' in answer['summary'], copper==snapshot)
+            self.assertEqual('Below minimum' in ' '.join(answer['facts']), copper==snapshot)
+        self.assertEqual(self.document.read_bytes(),original)
+        self.target = uid(6)
+        with self.assertRaisesRegex(native_action.SelectionRefusal, "no longer identifies"):
+            self.step("inspect", message, snapshot=snapshot)
+
+    def test_controlled_net_answer_distinguishes_width_and_thickness(self):
+        ctx = editor('pcb',native.NET_INFO,{'kind':'net','name':'/PWM'})
+        data = dict(net='/PWM',pads=2,segments=1,arcs=1,vias=0,
+                    widths=[dict(layer=layer,width_nm=250000,count=1) for layer in ('F.Cu','B.Cu')])
+        def answer(text):
+            return native.receive(ctx,text,native.TOOLS[native.NET_INFO],{'net':'/PWM'},inspect_net=lambda:data)
+        question = 'Do the trace widths vary on this net?'
+        self.assertIn('Uniform width · 0.25 mm across 2 layers',answer(question)['summary'])
+        data['widths'][0]['width_nm'] = 350000
+        self.assertIn('Widths vary from 0.25 mm to 0.35 mm',answer(question)['summary'])
+        for text in ('How thick is the copper?', 'What is the copper thickness on this net?'):
+            result = answer(text)
+            self.assertEqual(result['status'],'clarification')
+            self.assertIn('stackup',result['summary'])
+        self.assertEqual(answer('Are these tracks wide enough for 5 A?')['status'], 'clarification')
+        empty = dict(data,segments=0,arcs=0,widths=[])
+        self.assertIn('Cannot compare',native._net_observations(empty,250000)[0])
+
     def test_native_width_followup_carries_local_findings_without_sharing(self):
         from tests.test_native_pcb_route_worker import uid
         self.select_test_net()

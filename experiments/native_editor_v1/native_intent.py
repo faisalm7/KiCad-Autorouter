@@ -1368,13 +1368,13 @@ def _net_read_request(text, selected):
     beginnings = {'what', 'which', 'how', 'show', 'read', 'inspect', 'describe', 'display', 'list',
                   'tell', 'measure', 'compare', 'does', 'do', 'is', 'are', 'give', 'can', 'could', 'would', 'please'}
     reads = {'net', 'nets', 'pad', 'pads', 'track', 'tracks', 'trace', 'traces', 'segment', 'segments', 'copper',
-             'via', 'vias', 'arc', 'arcs', 'width', 'widths', 'wide', 'thick', 'layer', 'layers',
+             'via', 'vias', 'arc', 'arcs', 'width', 'widths', 'wide', 'layer', 'layers',
              'measurements', 'measurement'}
     qualifiers = {'can', 'could', 'would', 'you', 'please', 'the', 'a', 'an', 'all', 'any', 'each', 'of', 'for',
                   'on', 'in', 'at', 'to', 'about', 'it', 'its', 'one', 'me', 'my', 'this', 'these', 'those',
                   'here', 'there', 'and', 'or', 's', 'is', 'are', 'be', 'has', 'have', 'many', 'much', 'number',
                   'count', 'details', 'selected', 'current', 'drawn', 'existing', 'shown', 'again',
-                  'differ', 'different', 'uniform', 'same', 'match', 'as', 'used', 'using'}
+                  'differ', 'different', 'uniform', 'same', 'consistent', 'vary', 'varies', 'match', 'as', 'used', 'using'}
     return (words[0] in beginnings and bool(reads.intersection(words))
             and set(words) <= beginnings | reads | qualifiers)
 
@@ -1518,21 +1518,37 @@ def _dimension(nm):
     return f"{whole}.{str(fraction).zfill(6).rstrip('0').ljust(2, '0')} mm"
 
 
-def _net_observations(data):
+def _net_observations(data, minimum=None):
     def count(key, singular):
         n = data[key]
         return f"{n} {singular}{'' if n == 1 else 's'}"
     summary = (f"{data['net']} has {count('pads', 'pad')}, {count('segments', 'straight segment')}, "
                f"{count('arcs', 'arc')} and {count('vias', 'via')}.")
     rows = data['widths']
-    if len(rows) == 1:
-        summary += f" Drawn track width is {_dimension(rows[0]['width_nm'])} on {rows[0]['layer']}."
-    elif rows:
-        summary += f" See findings for all {len(rows)} layer and width combinations."
+    details = []
+    if rows:
+        lo, hi = min(r['width_nm'] for r in rows), max(r['width_nm'] for r in rows)
+        if len(rows) == 1:
+            summary += f" Drawn track width is {_dimension(lo)} on {rows[0]['layer']}."
+        elif lo == hi:
+            summary += f" Uniform width · {_dimension(lo)} across {len(rows)} layers."
+        else:
+            summary += f" Widths vary from {_dimension(lo)} to {_dimension(hi)}."
+        if minimum is not None:
+            below = [r for r in rows if r['width_nm'] < minimum]
+            count_below = sum(r['count'] for r in below)
+            layers = sorted({r['layer'] for r in below})
+            where = (' on ' + ', '.join(layers[:3]) + (' and more layers' if len(layers) > 3 else '')) if layers else ''
+            total = data['segments'] + data['arcs']
+            summary = (f"{count_below} of {total} below your {_dimension(minimum)} minimum{where}. "
+                       + summary + " Rule compliance and current capacity unchecked.")
+        for row in sorted(rows, key=lambda r: (r['width_nm'], r['layer'])):
+            label = "Below minimum · " if minimum is not None and row['width_nm'] < minimum else ""
+            details.append(f"{label}{row['layer']} · {_dimension(row['width_nm'])} · {row['count']} drawn")
     else:
         summary += ' There are no drawn track segments or arcs on this net.'
-    details = [f"{row['layer']} · {_dimension(row['width_nm'])} · {row['count']} drawn"
-               for row in rows]
+        if minimum is not None:
+            summary += f' Cannot compare against {_dimension(minimum)}.'
     return summary, details
 
 
@@ -2191,6 +2207,15 @@ def board_step(facts, task):
                  params=route_requirements(scope), command=native_action.AUTO_ROUTE_COMMANDS[scope])
 
 
+def width_minimum(message):
+    """Only the local comparison. The requested bound never supplies a routing width."""
+    if isinstance(message, str):
+        match = re.fullmatch(r'Check minimum width ((?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,3})?) (mm|um)', message)
+        if match:
+            return sexpr.coordinate_units(match[1], 1_000_000 if match[2] == 'mm' else 1000) or None
+    return None
+
+
 def spacing_target(message):
     """Exact second net for a local geometry question. Never infer a signed mate."""
     if isinstance(message, str):
@@ -2259,7 +2284,7 @@ def local_net_question(message):
     from .component_review import pullup_budget
     return (message in ('Inspect the selected net', BYPASS_REVIEW, FILL_REVIEW, VIA_EXCLUSIONS, *SNAPSHOT_QUESTIONS)
             or (power := snapshot_supply_task(message)) is not None and power[1] == 'selected'
-            or spacing_target(message) is not None or parallel_target(message) is not None
+            or width_minimum(message) is not None or spacing_target(message) is not None or parallel_target(message) is not None
             or length_target(message) is not None or dc_target(message) is not None
             or pullup_budget(message) is not None)
 
@@ -2624,6 +2649,10 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
         if other:
             status, pending = 'clarification', 'selection'
             summary = f'{net} is selected. Select a pad or track on {other} to inspect that net.'
+        elif not local_net_read and re.search(r'\b(?:thick|thickness)\b', net_request, re.I):
+            status, pending = 'clarification', 'intent'
+            summary = ('Track width is measured across a trace. Copper thickness needs stackup or fabrication data. '
+                       'Did you mean the drawn track width?')
         elif not local_net_read and not _net_read_request(net_request, net):
             status, pending = 'clarification', 'intent'
             summary = ('Net details reads the selected pads, tracks, layers and widths. Which measurement do you want? '
@@ -2632,7 +2661,7 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
             params = inspect_net()
             if params['net'] != net:
                 raise ContextChanged('The inspected net changed. Select the intended pad or track again.')
-            summary, details = _net_observations(params)
+            summary, details = _net_observations(params, width_minimum(text) if local_net_read else None)
             display.extend(details)
             unknowns = ['These are the drawn pads and tracks in the open editor. Zone fill, connectivity, '
                         'rule compliance and current capacity need separate checks.']
