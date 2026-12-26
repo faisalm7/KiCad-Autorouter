@@ -1,0 +1,58 @@
+{
+  "authorization": "No model or ordering requests.",
+  "inputs": {
+    "LICENSE.txt": "9f1e4dd91754dbe2338836c751fa25cb3670228c0c2d372fe5c8719ed598736d",
+    "STM32H7_GuitarPedal.kicad_pcb": "f58deed5cb9b02ec5e05e1aa9f59656678986ab5a9a2ae1c3069ab1b77a0aaa6",
+    "STM32H7_GuitarPedal_v3-top-pos.csv": "9f95ea8b148d98c423b510605c809341a1ce41cfc14029ec708b58a3cdd0c94c",
+    "STM32H7_v3_guitar_pedal_bom.csv": "49f1eecd0364d2a7fd3acc2fc7ef2c2004efa3071bae3291a26b18f1df641fdb"
+  },
+  "license": "MIT, Keith Bloemer 2026",
+  "limits": "Original design is hierarchical. The author lists 4 through-hole connectors and one header with no SMD flag too. All 88 author designators appear on the supplied parts list. Check rotation with the assembler, especially for ICs. No inferred assembly, physical, stock output, GUI or live model result.",
+  "method": "Select footprints with SMD attribute, surface pads only, default assembly, no DNP or explicit position exclusion. Compare the six fields by reference using integer nm and millionths of degrees. Keep coordinate sign conventions and distinct sides. No manual transformation or corrections.",
+  "question": "Do the eligible default SMD footprint origins match an independently authored assembly file?",
+  "repository": "GuitarML/GuitarPedalSTM32",
+  "result": {
+    "author_only": [
+      "J1",
+      "J2",
+      "J3",
+      "J5",
+      "JP1"
+    ],
+    "board_only": [],
+    "disagree": {},
+    "exact": 83,
+    "expected": 83,
+    "files": "02624b69a1addcc10e9da6408b7856143e7f544b00ac5354dd9bfbfdd8a51512",
+    "observed": 88,
+    "omitted": {
+      "no SMD footprint flag": [
+        "JP1"
+      ],
+      "through-hole footprint": [
+        "D3",
+        "FS1",
+        "FS2",
+        "J1",
+        "J2",
+        "J3",
+        "J5",
+        "LED1",
+        "LED2",
+        "POT1",
+        "POT2",
+        "POT3",
+        "POT4",
+        "POT5",
+        "POT6",
+        "SW3",
+        "SW4"
+      ]
+    },
+    "parts": 101
+  },
+  "review": "KiCad 10.0.8 pinned implementation. Fixed plural variant handling, schematic placement exclusions, allowed drill offsets without a hole and cross-side pad conflicts. 45 worker tests passed including changed, malformed, missing, duplicate, mirrored and extra positions.",
+  "revision": "72dfd26114fa515f8440eb86c7d32173be304a98",
+  "source": "0561cce50765b73a66bb0e29235cda20c9290ad8",
+  "stage": "Board-to-author position comparison and worker regressions only. No full fabrication handoff for a hierarchical board."
+}

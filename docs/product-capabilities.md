@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[SMD placement file](../evidence/native-smd-positions-001.json) · Source checks only. Outputs uses KiCad footprint origins in absolute mm with Y up, bottom X unchanged. Check omissions and match pin 1 with the assembler. [Pad-distance requests](../evidence/native-pad-request-001.json) reuse Auto-place. Ask “Keep C18.2 within 2.3 mm of U5.3” with the actual pad names. Only new parts can move. Native installation pending.
+
 [Pad proximity](../evidence/native-fixed-distance-001.json) · When a placement grid misses a required distance, the solver can align with a stationary pad. This measures pad centres, not routed length or electrical performance. Source verified.
 
 [Check a power pin](../evidence/native-marked-inputs-001.json) · Source checks. Check sheet can highlight a marked power input before a part is selected. Net details in a copper snapshot explains different PCB labels on pins sharing that mark. On supported single-layer chains the coverage warning follows the track around bends and names a through-hole pad on the opening. Inspect the actual clearance after refill.

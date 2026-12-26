@@ -1,5 +1,7 @@
 # Current state
 
+[Guitar pedal](evidence/native-smd-positions-001.json) · 83 of 83 eligible SMD origins agreed with the authored placement file. Five further entries need reconciliation. [Pad-distance proposals](evidence/native-pad-request-001.json) passed local worker checks. Native build and installed checks remain held by memory pressure. Keep the open Glasgow draft.
+
 [Close placement](evidence/native-fixed-distance-001.json) · A two-part controller exercise produced legal poses in 16 of 16 boundary variants, up from 2. All 30 proposals passed a separate geometry check. Installation is pending.
 
 [Supply markers and plane openings](evidence/native-marked-inputs-001.json) · Check sheet now points to the marked input on replay. PCB Net details traces all three pad labels and explains the incomplete project check. The longest CAN projections cross connector J5. Independent arithmetic agreed for both paths. Real ERC, native readback and installation are pending.
