@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Planar path comparison](../evidence/native-contact-delta-001.json) · A selected contact on a simple routed tree can be compared against two to four contacts on another named net between the same packages. Worker evidence only. Excludes via depth, fill and timing.
+
 [Sense inputs and via branches](../evidence/native-contact-tracing-001.json) · Worker checks on both Glasgow channels linked connector nets across a resistor to the correct monitor input. Check the differing saved net names and capacitor descriptions before synchronization. Five stored via projections matched stock KiCad, including three directions at a fork. Installed checks pending.
 
 [Find a pad](../evidence/native-find-pad-001.json) · In Inspect copper snapshot, type “Find pad J2.1” or “Show pad U3 pin 4”. A unique connected pad is selected and framed in KiCad. Ask “Which sheet is this pad on?” to see saved connections. A miss keeps the draft and selection. Both Glasgow channels passed without canvas clicks. No edits or AI required.

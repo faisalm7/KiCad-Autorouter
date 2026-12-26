@@ -1,5 +1,7 @@
 # Current state
 
+**Repeated contacts** · A local check on the Glasgow snapshot found a 0.054 mm difference to A6 and 3.407 mm to B6 from A7. Only A6 fell within the example 0.25 mm limit. Installation and editor verification remain pending. [Measurements](evidence/native-contact-delta-001.json)
+
 [Sense inputs and via branches](evidence/native-contact-tracing-001.json) · Worker checks on both Glasgow channels linked connector nets across a resistor to the correct monitor input. Check the differing saved net names and capacitor descriptions before synchronization. Five stored via projections matched stock KiCad, including three directions at a fork. Installed checks pending.
 
 [Find a pad](evidence/native-find-pad-001.json) · In Inspect copper snapshot, type “Find pad J2.1” or “Show pad U3 pin 4”. A unique connected pad is selected and framed in KiCad. Ask “Which sheet is this pad on?” to see saved connections. A miss keeps the draft and selection. Both Glasgow channels passed without canvas clicks. No edits or AI required.

@@ -1,0 +1,40 @@
+{
+  "design": "Glasgow revC3, see native-glasgow-contacts-001.json",
+  "details": [
+    "J1.A7 \u2192 U1.9 \u00b7 10.712 mm in the board plane.",
+    "J1.A6 \u2192 U1.8 \u00b7 10.657 mm \u00b7 difference 0.054 mm \u00b7 within",
+    "J1.B6 \u2192 U1.8 \u00b7 14.118 mm \u00b7 difference 3.407 mm \u00b7 over",
+    "Each comparison uses the selected pad and one candidate. Shared paths count separately. Pin names do not establish polarity, matched routing, timing or electrical suitability."
+  ],
+  "differences_mm": {
+    "J1.A6": 0.054132,
+    "J1.B6": 3.406578
+  },
+  "dispatch": "Held before controlled launch for load and memory. No installed claim.",
+  "level": "Local worker on a previously captured native snapshot. No editor dispatch, no model, no user time measured.",
+  "limit_mm": 0.25,
+  "named_peer": "/USB_P",
+  "net": "/USB_N",
+  "pin": "J1.A7",
+  "preflight": {
+    "available_memory_bytes": 2635251712,
+    "load": 16.06103515625,
+    "load_limit": 8,
+    "memory_pressure": "2",
+    "passed": false,
+    "space": {
+      "available_bytes": 32213536768,
+      "guarantee": "forecast, not filesystem reservation",
+      "operation": "In-editor KiCad review",
+      "peak_temporary_bytes": 1073741824,
+      "required_free_bytes": 4294967296,
+      "reserve_bytes": 3221225472
+    }
+  },
+  "reference": "Reused independent KiCad readback of both paths. Difference computed before display rounding.",
+  "reference_source": "f48da2d3cba2f9f42b6b89605814154e2a922c10619e79a118ba7183e9119e29",
+  "scope": "Question: when a connector has repeated contacts, can a user compare a specific path against every candidate of a named peer without an implicit lane assumption? Snapshot path-only inspection. Select J1.A7 of /USB_N then ask Check length within 0.25 mm of /USB_P (hypothetical dimensional tolerance only). Require planar differences for each candidate to its unique counterpart package separately, not an overall verdict. No inferred pairing, delay/length goal, fill, via length or manufacturing pass. Compare both with already independently recorded stock paths. Hold incomplete, cyclic or ambiguous paths; retain original two-pad acceptance controls. Existing installed task boundaries unchanged. One supported hypothesis only.\n",
+  "snapshot": "f583cfddedba48b89765cf8c913309740e11071385b2de4eb995c4ef83224166",
+  "source": "819bb932b323344a070a43c10f573196a03130a2",
+  "summary": "J1.A7 \u2192 U1.9 \u00b7 planar differences against 0.25 mm\nJ1.A6 \u2192 U1.8 \u00b7 0.054 mm \u00b7 within\nJ1.B6 \u2192 U1.8 \u00b7 3.407 mm \u00b7 over\nNo contact pairing assumed. Excludes via depth, fills and delay."
+}
