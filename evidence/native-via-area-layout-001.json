@@ -1,0 +1,30 @@
+{
+  "conclusion": "Old first layout and solver both refused via-only policy. The worker now keeps the rule, returns the same three alternatives as the no-area control, refuses an overlapping component restriction and holds changed contours, changed layer set, missing stack and mixed flags.",
+  "identities": {
+    "input": "4db8c7b502f12602ed0a7364eb916a18671f44e3d3bce1d1f798db21fedf68b3",
+    "library": {
+      "Capacitor_SMD:C_0603_1608Metric": "fe0dbfefbb181a0466f93a8de52d84ba7b00fcd9acdbb69575f4128a0af4e405",
+      "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm": "074ecb2092b24fa4b4b9cdd7c926fc587b0d7d6d21e7341e57935fd42d36894f"
+    }
+  },
+  "independent": {
+    "current": "f76e2a76fdc5ca5069ca6beec41fc00a48aa3b5d78eae952147270e904d962f4",
+    "prior": "d1e25932981bcaecd651458c92676abeb22115548ff8fee9dae4ed7c19e997c8",
+    "via_land_clearance_nm_separate_311_search": 2775000
+  },
+  "limits": "Owned two-part model with a retained via-only polygon. Through-via clearance independently measured on the separate earlier 311 search only, not on the new layout. Pours, other policies and drill restrictions not admitted. Native transaction, refill and installed editor checks pending. No new inference or edits.",
+  "proof": {
+    "after.json": "f76e2a76fdc5ca5069ca6beec41fc00a48aa3b5d78eae952147270e904d962f4",
+    "batch.json": "c63b12d45ffd9a0cabc181289b9e7abdc122983ae6acce9332092d0c68dae06c",
+    "before.json": "f81697ca1a45f61369c35897586df15845b71be1e7edf724b251d07e9cf173d8",
+    "check.py": "dd4274cc385d6d5ebea14b8ddd2600db893a3efb02a89b8cc9be61c6b6f730dc",
+    "checked.json": "31750b2e69cc596aa7084cf85a211497cb72b1e396eb8cc5f516704aade6abbd",
+    "controls.log": "db5b01fab78721721eecf61e57d5f4004453f092e6e7a9d04ee366f6bbd40ad5",
+    "first.json": "f76e2a76fdc5ca5069ca6beec41fc00a48aa3b5d78eae952147270e904d962f4",
+    "read.py": "f596b0fc23f5436f2e8a252ffbbe57120f5804c35cc701a0e167d71b25cba837",
+    "regression.log": "f161a89637697729b7aa58062411e5cb760c8dfa89fcfa74ae2d3f9c81a13ddb",
+    "scope.txt": "c110d384a07e27bebc89c062c97b3b2854fca369cf7f140e8b6a98ba2ff9bb3c"
+  },
+  "question": "Check whether Auto-place can keep a via-only rule on a four-layer PCB while proposing a surface part in the area. Use the existing 311 owned polygon [32,23]..[34,27] mm and copper stack on a fresh two-package exercise. Both placement footprints, pad assignments and pin limit come from 280. U5.3 at (33,25) mm, angle 0. C18 inside [23,19]..[32,31] mm at 0/90 and at most 2.3 mm from that pad, gap 0.2 mm. 25x25 mm outline from (20,15). Retain the 311 through-via exclusion result, re-evaluate it only if routing changes. Distinguish pad, component, track and via rules. No Copperpath relaxation, no CAD edits. Verify separately applied full obstacle, stale or malformed areas and unsupported stacks. No claim about unrelated mechanical drill exclusions.",
+  "source": "292eecdf1caf82e8bdb193f3e4ca662a5f783b0b"
+}

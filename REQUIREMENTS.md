@@ -20,6 +20,8 @@
 
 [Startup guidance](evidence/native-reset-review-001.json) · Bind module, order fields, package, pin roles and direct branches to the same capture. Keep strap conditions, nominal thresholds, actual timing and ERC status separate. Never promise boot.
 
+[Placement rule scope](evidence/native-via-area-layout-001.json) · A via-only area must survive placement, remain a through-via obstacle and confer no authority to ignore any other rule. Check the saved contour and enabled copper layers first.
+
 [Filtered supplies](evidence/native-ferrite-path-001.json) · Distinguish far-side connector pins from declared outputs. Preserve no-connect and unknown-pin warnings. No implicit short or supply assumption.
 
 [Mechanical clearances](evidence/native-locator-clearance-001.json) · A selected gap can avoid centered round holes and slots on either face. No screw-head assumption, added holes or whole-board eligibility change.
