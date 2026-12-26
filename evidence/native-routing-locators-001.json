@@ -1,0 +1,36 @@
+{
+  "basis": "New synthetic mechanical slot on the prior 333 return via site. Earlier combined search refused the unassigned mounting slot. Worker preflight and independent projection measured the new tracks and lands against a circle enclosing the 0.5 by 0.8 mm slot. Exact permissions, all unchanged board rows, two distinct nets and four terminals. Retained RETURN gap. Time includes worker geometry and setup only.",
+  "limits": "Thirteen proposed segments, two through vias. No KiCad pass claimed. Handoff used controlled schematic-netlist observation. Native checks, UI, preview, application, Undo, Redo and final readback held by pressure 2. No real connector placement or mechanical fit claim.",
+  "observed": {
+    "KiCad": false,
+    "candidate": "959ff894e7b3f37d7166c7949689b391e2954a4eb8842b621212a7c1b33d7132",
+    "displacement_nm": 1675000,
+    "kept_zones": 2,
+    "minimum_land_clearance_mm": 0.875,
+    "minimum_track_clearance_mm": 0.375,
+    "pins": 4,
+    "prior_tracks": 7,
+    "prior_vias": 3,
+    "saved_handoff": "terminal mapping only",
+    "seconds": 0.04172674998699222,
+    "segments": 13
+  },
+  "proof": {
+    "batch.json": "41d807a80153e924863421885fb0659fa50c4f6a98cb07f0e6882d923e01c4dd",
+    "changed.log": "59e0bd5263758b7f82dfcd1ed1ed5ded635d34d24a5d5792b549c1b91b5bd829",
+    "controls.log": "70837369168caa9b2ba729367fa9656717f3a668836b8d2915f69dc7cc428532",
+    "geometry.json": "3a7444f5cb4deed7eeff5e566a840a34b8857f8eebbb69340fabecc75aa569b4",
+    "handoff.log": "ca2f782f26e151b3984695f120051809bdd327163510a592cc381ef88be345f1",
+    "handoff.py": "27aa0b5046a04987e32257c7259dc5552b831e704d091e198e652899a258d49c",
+    "inputs.py": "9799cd8b0bb49a357cfc30d959c938d1179d13e1b391e6d5ea1ffd5eb1244b00",
+    "plan.json": "0ae7a0e582fbd397c9f02f3a5e24487703874e1556f5abc2e8657a5103e5c2af",
+    "preflight.py": "4b0cc6ad6a712d976ee66139050cd9aed9e8d2a044bdf4594e98ed78ec24841d",
+    "preview.json": "d16e2b6977ef6b148295237e310391601dba1ab9d992678f2c8e3022bc9c7dcb",
+    "prior.log": "af1469e3b9ae39d505f58c8845911d3a8a798029c2c063eb7009c9715e9afd43",
+    "proof.py": "601a06fcad99d20078a8e54572edf63ca11a9fbb72867d4db27db78f9c0f62cc",
+    "scope.txt": "e0224e03af6a51633867e7833b42756c185a9f0c80754b44ecbb64f653df27db"
+  },
+  "question": "A non-plated locator hole is not an electrical pad. The current multi-route worker and live copper partitions require a net even when KiCad confirms a mounting slot has no copper. Reuse the single-gap locator envelope for the multi-route search on both faces and around new through lands. Count all objects, verify unchanged drill, placement and pad identity, never include as a connection or allow unnamed copper. Refuse non-centred, plated, oversize lands, unknown or missing locator data. Keep normal symbol census, post-route comparisons and undo checks. Controlled exercise: existing four-layer bridge 333 with a new owned unnumbered NPTH as part of an existing footprint on the previous return-via site. Preserve every original track, via, hole and area. LINE only, RETURN unchanged. Independent geometry check, real editor and DRC still required.",
+  "review": "Independent source review found a retained-track diagnostic alias and a second handoff refusal. Both corrected with negative controls. Footprint replacement and fabrication retain their original stricter gates.",
+  "source": "ef88368c9584f4644d99e535c360b3c53448391b"
+}

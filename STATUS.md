@@ -34,6 +34,8 @@
 
 [Protected input wiring](evidence/native-series-branches-001.json) · U2.3 now leads to D4, F1 and both VBUS contacts on the retained netlist. Actual supply, editor checks and board synchronization remain open.
 
+[Routing around slots](evidence/native-routing-locators-001.json) · The four-layer geometry trial kept both rule areas and moved the proposed via by 1.675 mm. Native validation and editor readback pending.
+
 [Analog supply](evidence/native-ferrite-path-001.json) · Motor controller VDDA reaches FB1.1. FB1.2 shares a rail with U2.2. The two nets and all three marked-open return pins remain distinct. Retained export only.
 
 [Non-plated holes](evidence/native-locator-clearance-001.json) · In an owned slot exercise, one bend instead of four shortened the proposed track from 18.73 to 16.10 mm. Native checks pending.
