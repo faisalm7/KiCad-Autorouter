@@ -942,6 +942,53 @@ inline APPLY_RESULT CheckedResistorValue( PCB_EDIT_FRAME& frame, const wxString&
     catch( ... ) { return APPLY_RESULT::UNCERTAIN; }
 }
 
+inline wxString FindSnapshotPad( PCB_EDIT_FRAME& frame, const wxString& document,
+                                 const wxString& reference, const wxString& number )
+{
+    const wxString unavailable = wxS( "Finish the current tool and return to the original copper snapshot." );
+    if( !wxIsMainThread() || frame.IsBeingDeleted() || document.empty() || !IsPcbReferenceTask()
+        || !wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) ) return unavailable;
+    auto* board = frame.GetBoard();
+    auto* tools = frame.GetToolManager();
+    auto* selector = tools ? tools->GetTool<PCB_SELECTION_TOOL>() : nullptr;
+    auto* canvas = frame.GetCanvas();
+    const auto current = [&]{
+        return !frame.IsBeingDeleted() && board && selector && canvas && frame.GetBoard() == board
+               && frame.GetToolManager() == tools && tools->GetModel() == board
+               && tools->GetTool<PCB_SELECTION_TOOL>() == selector && frame.GetCanvas() == canvas
+               && canvas->GetView() && frame.Prj().AbsolutePath( board->GetFileName() ) == document
+               && frame.CanAcceptApiCommands() && !selector->GetEnteredGroup()
+               && ( !tools->GetCurrentTool() || tools->GetCurrentTool() == selector );
+    };
+    if( !current() ) return unavailable;
+    const auto& selected = selector->GetSelection();
+    if( selected.IsHover() || selected.Size() > 1 )
+        return wxS( "Clear the current selection before finding one pad." );
+    wxString error;
+    PAD* pad = SnapshotPad( *board, reference, number, error );
+    if( !pad ) return error;
+    auto* owner = pad->GetParentFootprint();
+    if( !owner || owner->GetParentGroup() || pad->GetParentGroup() || owner->GetEditFlags() || pad->GetEditFlags() )
+        return wxS( "Select this grouped or busy pad directly in KiCad." );
+    // As in PCB_SELECTION_TOOL::itemPassesFilter, a single pad may be inspected
+    // on a locked footprint. Never unlock it or switch layers for this lookup.
+    if( !selector->GetFilter().pads || !board->IsElementVisible( LAYER_PADS ) || !selector->Selectable( pad ) )
+        return wxS( "Check pad visibility and selection filters, then select the pad in KiCad." );
+    const auto* net = pad->GetNet();
+    if( !net || pad->GetNetCode() <= 0 || board->FindNet( pad->GetNetCode() ) != net || net->GetNetname().empty() )
+        return wxS( "This lookup needs a pad with an assigned net. Select the pad on the board." );
+    const KIID id = pad->m_Uuid;
+    if( selected.Empty() || selected.Front() != pad )
+    {
+        selector->ClearSelection( true );
+        selector->AddItemToSel( pad );
+    }
+    if( !current() || board->GetCachedItemById( id ) != pad || selected.IsHover()
+        || selected.Size() != 1 || selected.Front() != pad )
+        return wxS( "Selection changed. Check the highlighted item before continuing." );
+    return {};
+}
+
 inline std::optional<size_t> FindReportedGapStart( PCB_EDIT_FRAME& frame, const wxString& document,
         const REPORTED_PAD_PAIR& pair, std::optional<size_t> requested )
 {

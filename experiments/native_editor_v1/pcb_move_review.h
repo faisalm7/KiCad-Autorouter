@@ -894,6 +894,7 @@ public:
     using SCHEMATIC_PCB_GUIDANCE = std::function<wxString( bool requested )>;
     using FIND_GAP_START = std::function<std::optional<size_t>( const REPORTED_PAD_PAIR&, std::optional<size_t> )>;
     using PAD_PROPERTIES = std::function<bool( const std::string& padId, const std::string& footprintId, bool open )>;
+    using FIND_PAD = std::function<wxString( const wxString&, const wxString& )>;
     using SHOW_PAD_VALUE = std::function<bool( const PCB_VALUE_CHANGE&, bool reveal, const std::function<bool()>& current )>;
     using PAD_VALUE = std::function<APPLY_RESULT( const PCB_VALUE_CHANGE&, const CHECKED_PCB*, bool, const std::function<bool()>& )>;
 
@@ -970,7 +971,7 @@ public:
                      FOCUS_FINDING aFocusFinding = {}, bool aProjectFootprints = false,
                      SELECT_FINDING_REFERENCE aSelectFindingReference = {}, SCHEMATIC_PCB_GUIDANCE aSchematicPcbGuidance = {},
                      FIND_GAP_START aFindGapStart = {}, PAD_PROPERTIES aPadProperties = {}, bool aProjectSymbols = false,
-                     PAD_VALUE aPadValue = {}, SHOW_PAD_VALUE aShowValue = {} ) :
+                     PAD_VALUE aPadValue = {}, SHOW_PAD_VALUE aShowValue = {}, FIND_PAD aFindPad = {} ) :
             wxPanel( &aParent ),
             m_capture( std::move( aCapture ) ),
             m_preview( std::move( aPreview ) ),
@@ -990,6 +991,7 @@ public:
             m_padProperties( std::move( aPadProperties ) ),
             m_padValue( std::move( aPadValue ) ),
             m_showValue( std::move( aShowValue ) ),
+            m_findPad( std::move( aFindPad ) ),
             m_fieldCommand( aFieldCommand ),
             m_projectFootprints( aProjectFootprints ),
             m_projectSymbols( aProjectFootprints && aProjectSymbols )
@@ -1903,7 +1905,7 @@ private:
     wxString SelectionGuidance() const
     {
         if( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
-            return wxS( "Saved copy · reopen to refresh. Select a pad and ask “Which sheet is this pad on?” "
+            return wxS( "Saved copy · reopen to refresh. Click a pad or type “Find pad J2.1”. Ask “Which sheet is this pad on?” "
                         "Try “Check decoupling” on a front VDD pad or “Measure spacing to GND”." );
         if( m_netReader )
             return wxS( "Select a pad and choose Net details to see paths to other pads. Select a track for widths and layer totals. "
@@ -3056,6 +3058,30 @@ private:
             return;
         }
         const auto request = text.ToStdString( wxConvUTF8 );
+        if( m_findPad && m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
+        {
+            if( const auto address = SnapshotPadRequest( request ) )
+            {
+                const auto dot = address->find( '.' );
+                if( dot == std::string::npos )
+                    ShowEntryNotice( wxS( "Enter one reference and pad number, for example “Find pad J2.1”." ) );
+                else if( m_planVisible )
+                    ShowEntryNotice( wxS( "Finish or cancel the current review first." ) );
+                else if( const auto error = m_findPad( wxString::FromUTF8( address->substr( 0, dot ) ),
+                                                       wxString::FromUTF8( address->substr( dot + 1 ) ) ); !error.empty() )
+                    ShowEntryNotice( error );
+                else
+                {
+                    m_request->ChangeValue( {} );
+                    m_notice->Hide();
+                    UpdateComposer();
+                    m_turn = m_thread->Append( text, m_context );
+                    m_thread->Reply( m_turn, wxString::FromUTF8( *address ) + wxS( " selected" ),
+                                     wxS( "Choose Net details or ask “Which sheet is this pad on?”" ) );
+                }
+                return;
+            }
+        }
         if( !IsSchematic() && PullupQuestion( request ) )
         {
             CheckPullups( text );
@@ -5728,6 +5754,7 @@ private:
     PAD_PROPERTIES      m_padProperties;
     PAD_VALUE           m_padValue;
     SHOW_PAD_VALUE      m_showValue;
+    FIND_PAD            m_findPad;
     nlohmann::json      m_transferMechanics = nullptr;
     nlohmann::json      m_lastMechanics = nullptr;
     int                 m_transferIndex = 0, m_transferCount = 0, m_routeChoice = 0;

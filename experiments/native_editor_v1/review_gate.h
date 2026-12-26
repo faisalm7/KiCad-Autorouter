@@ -209,6 +209,16 @@ inline std::string SheetTerminal( std::string_view target, bool allowPackage, bo
     return number.empty() ? std::string() : ref + "." + number;
 }
 
+// No target inference. Recognized but incomplete commands keep the draft.
+inline std::optional<std::string> SnapshotPadRequest( const std::string& request )
+{
+    const auto words = LocalRequestPhrase( request );
+    for( std::string_view prefix : { "find pad ", "show pad ", "find " } )
+        if( words.starts_with( prefix ) )
+            return SheetTerminal( std::string_view( words ).substr( prefix.size() ), false, false );
+    return std::nullopt;
+}
+
 // Whole decimal volts only, with an explicit unit. No sign, ranges, edits or compound tasks.
 inline std::string SettingVoltage( std::string_view text )
 {

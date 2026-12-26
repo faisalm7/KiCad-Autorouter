@@ -253,7 +253,8 @@ public:
                  PCB_MOVE_REVIEW::TRANSFER_APPLY aTransferApply, TRANSFER_DRAW aTransferDraw,
                  PCB_MOVE_REVIEW::SELECT_FINDING_REFERENCE aSelectFindingReference = {},
                  PCB_MOVE_REVIEW::FIND_GAP_START aFindGapStart = {}, PCB_MOVE_REVIEW::PAD_PROPERTIES aPadProperties = {},
-                    PCB_MOVE_REVIEW::PAD_VALUE aPadValue = {}, PCB_MOVE_REVIEW::SHOW_PAD_VALUE aShowValue = {} ) :
+                    PCB_MOVE_REVIEW::PAD_VALUE aPadValue = {}, PCB_MOVE_REVIEW::SHOW_PAD_VALUE aShowValue = {},
+                    PCB_MOVE_REVIEW::FIND_PAD aFindPad = {} ) :
             wxPanel( &aParent, wxID_ANY ),
             m_canvas( aCanvas ),
             m_document( std::move( aDocument ) ),
@@ -441,6 +442,23 @@ public:
                     if( requested && index == requested ) ReadSelection();
                     return index;
                 };
+            PCB_MOVE_REVIEW::FIND_PAD focusPad;
+            if( aFindPad )
+                focusPad = [this, find = std::move( aFindPad )]( const wxString& ref, const wxString& number ){
+                    auto message = find( ref, number );
+                    if( !message.empty() ) return message;
+                    ReadSelection();
+                    auto* view = m_view();
+                    if( !view || !m_current || m_current->document != m_document || !m_current->selectedPad
+                        || wxString::FromUTF8( m_current->selectedPad->reference ).CmpNoCase( ref )
+                        || wxString::FromUTF8( m_current->selectedPad->number ).CmpNoCase( number ) )
+                        return wxString( wxS( "Selection changed. Check the selected pad on the board." ) );
+                    BOX2D bounds( VECTOR2D( m_current->bounds.GetOrigin() ), VECTOR2D( m_current->bounds.GetSize() ) );
+                    bounds.Inflate( 3.0 * m_current->unitsPerMillimetre );
+                    FrameLayout( *view, bounds, m_current->unitsPerMillimetre );
+                    m_canvas.Refresh();
+                    return wxString();
+                };
             PCB_MOVE_REVIEW::SELECT_FINDING_REFERENCE selectMarking;
             if( aSelectFindingReference )
                 selectMarking = [this, select = std::move( aSelectFindingReference )](
@@ -548,7 +566,8 @@ public:
                         m_canvas.Refresh();
                         return bool( m_proposal );
                     }, projectFootprints, std::move( selectMarking ), std::move( pcbGuidance ),
-                    std::move( gapStart ), std::move( aPadProperties ), projectSymbols, std::move( aPadValue ), std::move( aShowValue ) );
+                    std::move( gapStart ), std::move( aPadProperties ), projectSymbols, std::move( aPadValue ), std::move( aShowValue ),
+                    std::move( focusPad ) );
             layout->Add( m_move, 1, wxEXPAND );
         }
         else if( projectView )
@@ -985,7 +1004,8 @@ inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas
                     EDITOR_PANE::TRANSFER_DRAW aTransferDraw = {},
                     PCB_MOVE_REVIEW::SELECT_FINDING_REFERENCE aSelectFindingReference = {},
                     PCB_MOVE_REVIEW::FIND_GAP_START aFindGapStart = {}, PCB_MOVE_REVIEW::PAD_PROPERTIES aPadProperties = {},
-                    PCB_MOVE_REVIEW::PAD_VALUE aPadValue = {}, PCB_MOVE_REVIEW::SHOW_PAD_VALUE aShowValue = {} )
+                    PCB_MOVE_REVIEW::PAD_VALUE aPadValue = {}, PCB_MOVE_REVIEW::SHOW_PAD_VALUE aShowValue = {},
+                    PCB_MOVE_REVIEW::FIND_PAD aFindPad = {} )
 {
     wxString document;
 
@@ -1001,7 +1021,8 @@ inline void Attach( wxWindow& aParent, wxAuiManager& aManager, wxWindow& aCanvas
                                   std::move( aRouteDraw ), std::move( aCircuitApply ), std::move( aCircuitDraw ),
                                   std::move( aCircuitSave ), std::move( aFocusPin ), std::move( aFocusSavedSymbol ),
                                   std::move( aTransferApply ), std::move( aTransferDraw ),
-                                  std::move( aSelectFindingReference ), std::move( aFindGapStart ), std::move( aPadProperties ), std::move( aPadValue ), std::move( aShowValue ) );
+                                  std::move( aSelectFindingReference ), std::move( aFindGapStart ), std::move( aPadProperties ), std::move( aPadValue ), std::move( aShowValue ),
+                                  std::move( aFindPad ) );
     wxAuiPaneInfo info;
     info.Name( PANE_NAME ).Caption( wxS( "Copperpath" ) ).Right().Layer( 1 )
         .MinSize( aParent.FromDIP( wxSize( 268, 140 ) ) )

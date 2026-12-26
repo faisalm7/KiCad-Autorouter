@@ -108,6 +108,32 @@ PAD& AddReadbackPad( BOARD& board, const wxString& reference, const KIID* id = n
 }
 }
 
+BOOST_AUTO_TEST_CASE( AddressLookupRequiresUniqueFootprintAndPhysicalPad )
+{
+    using namespace COPPERPATH_NATIVE;
+    BOARD board;
+    wxString error;
+    PAD& pad = AddReadbackPad( board, wxS( "J8" ) );
+    auto* fp = pad.GetParentFootprint();
+    fp->SetLocked( true );
+    pad.SetNumber( wxS( "A06" ) );
+    BOOST_CHECK( SnapshotPad( board, "j8", "a06", error ) == &pad && error.empty() );
+    BOOST_CHECK( fp->IsLocked() );
+    BOOST_CHECK( !SnapshotPad( board, "J8", "A6", error ) && error.Contains( "No such pad" ) );
+    BOOST_CHECK( !SnapshotPad( board, "J9", "A06", error ) && error.Contains( "component" ) );
+    auto stacked = std::make_unique<PAD>( fp );
+    stacked->SetNumber( "a06" );
+    fp->Add( stacked.release(), ADD_MODE::BULK_APPEND );
+    BOOST_CHECK( !SnapshotPad( board, "J8", "A06", error ) && error.Contains( "Several" ) );
+    AddReadbackPad( board, "j8" );
+    BOOST_CHECK( !SnapshotPad( board, "J8", "1", error ) && error.Contains( "more than once" ) );
+    BOARD collision;
+    PAD& first = AddReadbackPad( collision, "R1" );
+    AddReadbackPad( collision, "R2", &first.m_Uuid );
+    BOOST_CHECK( !SnapshotPad( collision, "R1", "1", error ) && !error.empty() );
+    BOOST_CHECK( !SnapshotPad( collision, "R2", "1", error ) && !error.empty() );
+}
+
 BOOST_AUTO_TEST_CASE( ReadOnlyPadSelectionFollowsAttachedOwnerAfterFootprintUndoImage )
 {
     using namespace COPPERPATH_NATIVE;

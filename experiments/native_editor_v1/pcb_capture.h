@@ -172,6 +172,54 @@ inline bool ReadablePcbPad( const BOARD& board, const PAD& pad, bool verifyIdent
     return true;
 }
 
+// A designator is a navigation hint, never an identity for editing. Resolve
+// it against the visible document, including duplicate stacked pad numbers.
+inline PAD* SnapshotPad( BOARD& board, const wxString& reference, const wxString& number, wxString& error )
+{
+    error = wxS( "I can’t verify a unique pad here. Select it on the board." );
+    if( board.Footprints().size() > 8192 || number.empty() || reference.empty() ) return nullptr;
+    FOOTPRINT* owner = nullptr;
+    for( auto* fp : board.Footprints() )
+    {
+        if( !fp ) return nullptr;
+        if( fp->GetReference().CmpNoCase( reference ) != 0 ) continue;
+        if( owner )
+        {
+            error = wxS( "That reference occurs more than once. Select the pad on the board." );
+            return nullptr;
+        }
+        owner = fp;
+    }
+    if( !owner )
+    {
+        error = wxS( "No such component in this snapshot. Check its reference." );
+        return nullptr;
+    }
+    if( owner->Pads().size() > 8192 ) return nullptr;
+    PAD* match = nullptr;
+    for( auto* pad : owner->Pads() )
+    {
+        if( !pad || pad->GetParent() != owner ) return nullptr;
+        if( pad->GetNumber().CmpNoCase( number ) != 0 ) continue;
+        if( match )
+        {
+            error = wxS( "Several pads share that number. Select the physical pad on the board." );
+            return nullptr;
+        }
+        match = pad;
+    }
+    if( !match )
+    {
+        error = wxS( "No such pad on " ) + reference + wxS( ". Check the pad number." );
+        return nullptr;
+    }
+    if( board.GetCachedItemById( match->m_Uuid ) != match
+        || !ReadablePcbPad( board, *match, true, PAD_SCAN::COPPER_SNAPSHOT ) )
+        return nullptr;
+    error.clear();
+    return match;
+}
+
 inline std::optional<PCB_PAD_SOURCE> PcbSelectedPadSource( const BOARD& board, const PAD& pad )
 {
     const auto* owner = pad.GetParentFootprint();

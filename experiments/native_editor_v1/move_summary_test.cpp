@@ -502,6 +502,14 @@ static void CheckMeasuredGap()
 
 int main( int argc, char** argv )
 {
+    assert( SnapshotPadRequest( "Please find pad J3.1" ) == "J3.1" );
+    assert( SnapshotPadRequest( "Find j1.a06" ) == "J1.A06" );
+    assert( SnapshotPadRequest( "Could you show pad U23 pin 12?" ) == "U23.12" );
+    for( const auto* bad : { "Find pad J2", "Find pad J2.1 and route", "Find pad J2.1 or J3.1",
+                             "Find pad J2.VDD", "Find pad J2.-1", "Find pad J2.1.2" } )
+        assert( SnapshotPadRequest( bad ).value().empty() );
+    assert( !SnapshotPadRequest( "Do not find pad U3.1" ) );
+    assert( !SnapshotPadRequest( "Which sheet is this pad on?" ) );
     CheckMeasuredGap();
     assert( MoveSummary( "D1", MOVE{ "field", { 0, 0 }, { 1000000, -2000000 } } )
             .Contains( "right by 1 mm and up by 2 mm" ) );
