@@ -530,6 +530,11 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     session = job.parents[1]
     raw = provenance.read_bytes(job/'request.json', MAX_JOB)
     request = json.loads(raw, object_pairs_hook=provenance._strict_object)
+    sheet_reader = config.get('sheet_reading_only', False)
+    if sheet_reader:
+        from .installed_worker import local_sheet_request
+        if config['editor']!='eeschema' or not local_sheet_request(request):
+            raise native_action.SelectionRefusal('Use Check sheet for local pin details. Changes are unavailable for this larger PCB.')
     net_reader = config.get('net_reading_only', False)
     if net_reader and (config['editor'] != 'pcbnew' or not local_net_request(request)):
         raise native_action.SelectionRefusal('Select a pad or track and use Net details. This project is open for inspection only.')
@@ -690,7 +695,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     context['capture_sha256'] = native_intent._digest(bindings)
     files = schematic_files if config['editor']=='eeschema' else source_files
     def saved_inputs():
-        if net_reader:
+        if sheet_reader:
+            inputs = schematic_files(document,sheet_reading_only=True)
+        elif net_reader:
             inputs = source_files(document, net_reading=True)
         else:
             inputs = source_files(document, for_outputs=True) if project_outputs else files(document)

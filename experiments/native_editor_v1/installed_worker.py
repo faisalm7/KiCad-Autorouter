@@ -150,7 +150,20 @@ def _match_project_root(sheet, tree, project_bytes):
             raise native_action.SelectionRefusal(message)
 
 
-def schematic_files(sheet, *, project_sheet=False):
+def local_sheet_request(request):
+    """A large companion board does not authorize an edit, upload or repeat turn."""
+    from experiments.native_editor_v1 import assistant_job
+    return (type(request) is dict and request.keys()=={
+                'schema','phase','message','previous','preparation','identity'}
+            and request['schema']==assistant_job.SCHEMA and request['phase']=='inspect'
+            and request['previous'] is None and request['preparation'] is None
+            and type(request['identity']) is dict
+            and request['identity'].get('operation')=='schematic.electrical.inspect'
+            and type(request['message']) is str
+            and request['message'].split(' ',2)[:2]==['Check','sheet'])
+
+
+def schematic_files(sheet, *, project_sheet=False, sheet_reading_only=False):
     provenance.canonical(sheet)
     if sheet.suffix != '.kicad_sch' or not sheet.stem or not sheet.name.isprintable():
         raise native_action.SelectionRefusal('Choose the saved root schematic and its matching KiCad project.')
@@ -173,7 +186,17 @@ def schematic_files(sheet, *, project_sheet=False):
                 raise native_action.SelectionRefusal('This project has a legacy PCB. Open the board in KiCad to review it.')
             raise native_action.SelectionRefusal('A PCB appeared while the project was opening. Choose the project again.')
     files = {p.name: provenance.read_bytes(p, MAX_INPUT) for p in (sheet, sheet.with_suffix('.kicad_pro'))}
-    if os.path.lexists(board):
+    if sheet_reading_only:
+        if project_sheet:
+            raise native_action.SelectionRefusal('Choose the saved schematic directly for a local sheet check.')
+        try:
+            companion = provenance.read_bytes(board, NET_READING_BYTES)
+            if len(companion)<=MAX_INPUT:
+                raise ValueError
+            files[board.name] = companion
+        except (ValueError,OSError) as error:
+            raise native_action.SelectionRefusal('Check the paired PCB. Sheet inspection needs the same ordinary PCB file up to 4 MiB. Reopen after a change.') from error
+    elif os.path.lexists(board):
         files[board.name] = provenance.read_bytes(board, MAX_INPUT)
     view=sheet.with_suffix('.kicad_prl')
     if os.path.lexists(view):
@@ -202,7 +225,9 @@ def session_for(job, root=ROOT):
         raise native_action.SelectionRefusal('Start a fresh check from the open editor.')
     config = json.loads(provenance.read_bytes(session / 'session.json', 8192),
                         object_pairs_hook=provenance._strict_object)
-    if (type(config) is not dict or set(config)-{'origin_sha256','net_reading_only','signal_snapshot'} != {'schema','editor','document','saved_sha256','session'}
+    if (type(config) is not dict or set(config)-{'origin_sha256','net_reading_only','signal_snapshot','sheet_reading_only'} != {'schema','editor','document','saved_sha256','session'}
+            or ('sheet_reading_only' in config and (config['sheet_reading_only'] is not True
+                or config.get('editor')!='eeschema' or 'origin_sha256' in config or 'net_reading_only' in config))
             or ('signal_snapshot' in config and (config.get('net_reading_only') is not True
                 or (config['signal_snapshot'] is not None and (type(config['signal_snapshot']) is not str
                     or not re.fullmatch('[0-9a-f]{64}', config['signal_snapshot'])))))
@@ -356,6 +381,8 @@ def main(argv=None):
         config, document, cli, lane = session_for(args.job)
         request=json.loads(provenance.read_bytes(args.job/'request.json',16*1024),
                            object_pairs_hook=provenance._strict_object)
+        if config.get('sheet_reading_only') and not local_sheet_request(request):
+            raise native_action.SelectionRefusal('Use Check sheet or ask about a pin. This larger PCB supports local inspection only.')
         if config.get('net_reading_only') and not local_net_request(request):
             raise native_action.SelectionRefusal('Only local Net details is available on larger boards. Select one pad or track.')
         if request.get('schema')=='copperpath.native-assistant-job/1':

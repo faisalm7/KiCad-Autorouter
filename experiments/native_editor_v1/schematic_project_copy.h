@@ -39,7 +39,18 @@ inline fs::path ExternalSheet( const fs::path& working )
 }
 #endif
 
-inline FILES PinnedFiles( int directory, const json& pins )
+// Read-only electrical inspection can bind a larger companion without
+// admitting that PCB to a project edit, handoff or export.
+inline std::string ReadCompanion( int directory, const std::string& name )
+{
+    Require( fs::path( name ).extension() == ".kicad_pcb" && fs::path( name ).filename() == name,
+             "Choose the paired PCB in this project." );
+    auto bytes = PROJECT_COPY::Read( directory, name, NET_READING_BYTES );
+    Require( bytes.size() > PROJECT_COPY::LIMIT, "The companion PCB changed. Reopen the project." );
+    return bytes;
+}
+
+inline FILES PinnedFiles( int directory, const json& pins, const std::string& inspectionBoard = {} )
 {
     FILES files;
     Require( pins.is_object() && pins.size() >= 2 && pins.size() <= 4, "The saved project file list is incomplete." );
@@ -47,8 +58,9 @@ inline FILES PinnedFiles( int directory, const json& pins )
     {
         Require( fs::path( name ).filename() == name && name != "." && name != "..",
                  "A source member is outside the protected project." );
-        auto bytes = PROJECT_COPY::Read( directory, name );
-        const auto digest = Sha256Hex( bytes );
+        const bool companion = !inspectionBoard.empty() && name == inspectionBoard;
+        auto bytes = companion ? ReadCompanion( directory, name ) : PROJECT_COPY::Read( directory, name );
+        const auto digest = Sha256Hex( bytes, companion );
         Require( digest.size() == 64 && hash == digest, "The original schematic, project settings or a companion changed. Reopen the current project." );
         files.emplace( name, std::move( bytes ) );
     }
@@ -58,8 +70,10 @@ inline FILES PinnedFiles( int directory, const json& pins )
 // Only copy files belonging to this design. Keep a directly accompanying
 // licence/notice verbatim; another board, local library or opaque sidecar
 // needs its own dependency check, even when the private importer omitted it.
-inline FILES OriginalNotices( const fs::path& original, const json& pins, bool* inspectionOnly = nullptr )
+inline FILES OriginalNotices( const fs::path& original, const json& pins, bool* inspectionOnly = nullptr,
+                              bool largeCompanion = false )
 {
+    Require( !largeCompanion || !original.empty(), "Reopen the paired project to verify the original board." );
     if( original.empty() )
         return {};
     const auto name = original.filename().string(), stem = original.stem().string();
@@ -72,7 +86,9 @@ inline FILES OriginalNotices( const fs::path& original, const json& pins, bool* 
         Require( design.count( entry.key() ), "The original project file list includes a different design." );
     FD directory( open( original.parent_path().c_str(), O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC ) );
     Require( directory.fd >= 0, "The original project folder cannot be opened to check its dependencies." );
-    PinnedFiles( directory.fd, pins );
+    Require( !largeCompanion || ( inspectionOnly && *inspectionOnly && pins.contains( stem + ".kicad_pcb" ) ),
+             "The larger board supports electrical inspection only." );
+    PinnedFiles( directory.fd, pins, largeCompanion ? stem + ".kicad_pcb" : std::string{} );
     const auto members = PROJECT_COPY::Names( directory.fd );
     static const std::set<std::string> notices{
         "LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "LICENCE.md", "LICENCE.txt",

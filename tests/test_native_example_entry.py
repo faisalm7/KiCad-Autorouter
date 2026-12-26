@@ -140,6 +140,74 @@ class NativeExampleEntry(unittest.TestCase):
             self.assertEqual(entry.main(), 0)
             start.assert_called_once_with(sheet, snapshot=False, blank=False, controlled_replies=None, trial_readback=True)
 
+    def test_direct_sheet_with_larger_board_only_allows_local_inspection(self):
+        from experiments.native_editor_v1 import installed_entry as entry
+        from experiments.native_editor_v1 import installed_worker as worker
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            sheet=root/'source'/'Demo.kicad_sch'
+            sheet.parent.mkdir()
+            pro=sheet.with_suffix('.kicad_pro')
+            pcb=sheet.with_suffix('.kicad_pcb')
+            sheet.write_bytes(b'(kicad_sch)')
+            pro.write_bytes(b'{}')
+            state=root/'state'
+            (state/'sessions').mkdir(parents=True)
+            (state/'engineering.lock').touch(mode=0o600)
+            def inspect():
+                return worker.schematic_files(sheet,sheet_reading_only=True)
+            pcb.write_bytes(b'x'*worker.MAX_INPUT)
+            self.assertEqual(len(worker.schematic_files(sheet)[pcb.name]),worker.MAX_INPUT)
+            for size in (worker.MAX_INPUT,worker.NET_READING_BYTES+1):
+                pcb.write_bytes(b'x'*size)
+                with self.assertRaises(ValueError):
+                    inspect()
+            raw=b'x'*worker.NET_READING_BYTES
+            pcb.write_bytes(raw)
+            with self.assertRaises(ValueError):
+                worker.schematic_files(sheet)
+            self.assertEqual(inspect()[pcb.name],raw)
+            original=worker.source_pins(inspect())
+            with (patch.object(entry,'state_root',return_value=state),patch.object(entry,'verify_startup'),
+                  patch.object(entry,'qualification_roots',return_value=()),patch.object(entry,'APP',root/'Bundle'),
+                  patch.object(entry,'profile',return_value=root/'support'),patch.object(entry,'remember_layout',return_value=False),
+                  patch.object(entry.resources,'measure',return_value={'passed':True}),
+                  patch.object(entry.channel,'NativeJobChannel') as channel,patch.object(entry.subprocess,'Popen') as proc,
+                  patch.object(entry,'pcb_handoff') as handoff):
+                link=channel.return_value.__enter__.return_value
+                link.socket_path=root/'socket'
+                link.serve.return_value=0
+                proc.return_value.pid=77
+                entry.start(sheet)
+                handoff.assert_not_called()
+                proc.assert_called_once()
+                env=proc.call_args.kwargs['env']
+                self.assertFalse(link.allow_credentials)
+                self.assertNotIn('COPPERPATH_NATIVE_ASSISTANT_PROFILE',env)
+                self.assertIn('inspection only',env['COPPERPATH_NATIVE_PCB_HANDOFF'])
+                session,=(state/'sessions').iterdir()
+                record=json.loads((session/'session.json').read_bytes())
+                self.assertTrue(record['sheet_reading_only'])
+                self.assertEqual(record['saved_sha256'],original)
+                self.assertEqual(worker.source_pins(inspect()),original)
+                self.assertEqual((session/'inspection'/pcb.name).read_bytes(),raw)
+                lock = pcb.with_name('~'+pcb.name+'.lck')
+                def concurrent_open():
+                    lock.touch()
+                    return link
+                channel.return_value.__enter__.side_effect = concurrent_open
+                with self.assertRaisesRegex(ValueError, 'changed while opening'):
+                    entry.start(sheet)
+                proc.assert_called_once()
+            pro.write_bytes(b' '*len(raw))
+            with self.assertRaises(ValueError):
+                inspect()
+            pro.write_bytes(b'{}')
+            pcb.rename(root/'linked')
+            pcb.symlink_to(root/'linked')
+            with self.assertRaises(ValueError):
+                inspect()
+
     def test_schematic_only_project_dispatch_and_competing_board_entries(self):
         from experiments.native_editor_v1 import installed_entry as entry
         with tempfile.TemporaryDirectory() as temp:

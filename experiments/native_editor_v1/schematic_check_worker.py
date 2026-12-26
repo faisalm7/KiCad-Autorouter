@@ -1548,6 +1548,15 @@ def _native(work, files, before, after, current, *, cli=CLI, installed_profile=F
     env.update(HOME=str(work / 'home'), TMPDIR=str(work / 'tmp'), LC_ALL='C',
                PATH='/usr/bin:/bin:/usr/sbin:/sbin', KICAD10_SYMBOL_DIR=str(stock / 'symbols'),
                KICAD10_FOOTPRINT_DIR=str(stock / 'footprints'))
+    # Preserve the companion for the complete run. Only read-only
+    # inspection may use the PCB net reader's bound for this one member.
+    board_name = Path(sheet_name).with_suffix('.kicad_pcb').name
+    def member_limit(name):
+        if source_only and allow_source_erc and name == board_name:
+            from .pcb_label_validation import INPUT_LIMIT
+            return INPUT_LIMIT
+        return OUTPUT_LIMIT if signal_origin is not None and name == sheet_name else SHEET_LIMIT
+
     staged = {phase: {**files, sheet_name: raw} for phase, raw in phases}
     for phase, contents in staged.items():
         if nested:
@@ -1575,8 +1584,7 @@ def _native(work, files, before, after, current, *, cli=CLI, installed_profile=F
             expected = (set(contents) - nested) | ({'sch'} if nested else set())
             if ((not library_sources and set(os.listdir(directory)) != expected)
                     or (nested and {'sch/' + k for k in os.listdir(directory/'sch')} != nested)
-                    or any(provenance.read_bytes(directory / name, OUTPUT_LIMIT if signal_origin is not None
-                                                 and name == sheet_name else SHEET_LIMIT) != raw
+                    or any(provenance.read_bytes(directory / name, member_limit(name)) != raw
                            for name, raw in contents.items())):
                 raise ValueError('A detached schematic, project, rule input or directory entry changed.')
 

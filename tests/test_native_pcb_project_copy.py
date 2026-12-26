@@ -72,13 +72,13 @@ int main(int argc, char** argv)
                 Read(directory.fd, source.filename()), saved, choice, argv[4], "00000000-0000-0000-0000-000000000000");
             return 0;
         }
-        if (mode == "sheet" || mode == "inspect-sheet") {
+        if (mode == "sheet" || mode == "inspect-sheet" || mode == "large-companion") {
             namespace sheet = COPPERPATH_NATIVE::SCHEMATIC_PROJECT_COPY;
             nlohmann::json pins;
             std::cin >> pins;
-            if (mode == "inspect-sheet") {
-                bool readOnly = false;
-                const auto notices = sheet::OriginalNotices(source, pins, &readOnly);
+            if (mode == "inspect-sheet" || mode == "large-companion") {
+                bool readOnly = mode == "large-companion";
+                const auto notices = sheet::OriginalNotices(source, pins, &readOnly, readOnly);
                 std::cout << nlohmann::json{{"read_only", readOnly}, {"notices", notices}};
                 return 0;
             }
@@ -441,6 +441,21 @@ class CompleteProjectCopy(unittest.TestCase):
                                   capture_output=True, text=True, timeout=5)
 
         self.assertEqual(json.loads(check().stdout), {'read_only': False, 'notices': {}})
+        board = sheet.with_suffix('.kicad_pcb')
+        content = b'x'*(4*1024*1024)
+        board.write_bytes(content)
+        pins[board.name]=sha256(content).hexdigest()
+        self.assertNotEqual(check().returncode,0)
+        self.assertNotEqual(check('sheet').returncode,0)
+        self.assertTrue(json.loads(check('large-companion').stdout)['read_only'])
+        for raw in (content[:-1]+b'y',content+b'y',content[:512*1024]):
+            board.write_bytes(raw)
+            if len(raw)!=len(content):
+                pins[board.name]=sha256(raw).hexdigest()
+            self.assertNotEqual(check('large-companion').returncode,0)
+        board.unlink()
+        del pins[board.name]
+        self.assertNotEqual(check('large-companion').returncode,0)
         readme = origin / 'README.md'
         with os.fdopen(os.open(readme, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0), 'wb') as stream:
             stream.write(b'private project documentation')

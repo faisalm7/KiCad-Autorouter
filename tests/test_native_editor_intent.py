@@ -1567,6 +1567,39 @@ class ControlledAssistantJob(unittest.TestCase):
                     run(**opts)
             local.assert_not_called()
 
+    def test_larger_companion_is_bound_only_to_fresh_local_sheet_checks(self):
+        from experiments.native_editor_v1 import resources, schematic_check_worker as checks
+        paired = self.document.with_suffix('.kicad_pcb')
+        raw = b'B'*(installed_worker.MAX_INPUT+1)
+        paired.write_bytes(raw)
+        self.hashes[paired.name]=assistant_job.digest(raw)
+        self.config['sheet_reading_only']=True
+        self.operation='schematic.electrical.inspect'
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        def inspect(job, source, document, captured, cli, current, pins):
+            self.assertEqual(source[paired.name],raw)
+            self.assertTrue(current())
+            return dict(summary='Controlled',details='Test')
+        def ask(phase='inspect', question='Check sheet', **kwargs):
+            return self.step(phase, question, stock_cli=Path('/test/cli'),**kwargs)[1]
+        with patch.object(resources,'measure',return_value=dict(passed=True)), patch.object(
+                checks,'inspect_sheet',side_effect=inspect) as worker:
+            result=ask()
+            self.assertEqual(result['metrics']['request_count'],0)
+            self.assertNotIn('decision',result)
+            for options in (dict(phase='send'),dict(phase='prepare'),dict(question='Check sheet and move U1'),
+                            dict(previous={'job':'old'}),dict(allow_interpretation=True)):
+                with self.subTest(options=options),self.assertRaises(ValueError):
+                    ask(**options)
+            self.operation=native.INDICATOR
+            with self.assertRaises(ValueError):
+                ask()
+            self.operation='schematic.electrical.inspect'
+            paired.write_bytes(raw[:-1]+b'C')
+            with self.assertRaises(ValueError):
+                ask()
+            worker.assert_called_once()
+
     def test_live_sheet_inspection_is_local_and_cannot_authorize_an_edit(self):
         from experiments.native_editor_v1 import schematic_check_worker as checks, resources
         self.operation = 'schematic.electrical.inspect'

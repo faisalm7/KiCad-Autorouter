@@ -964,7 +964,14 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                   and controlled_replies is None and not trial_readback and (snapshot or _large_net_reader(original)))
     if snapshot and (not net_reader or picked.suffix != '.kicad_pcb'):
         raise ValueError('Choose a saved PCB for local inspection only.')
+    sheet_reader = (role=='eeschema' and original is not None and not project_sheet and not blank
+                    and expected_source is None and continued is None and origin is None and _pad_sheet is None
+                    and _saved_pcb is None and controlled_replies is None and not trial_readback
+                    and os.path.lexists(original.with_suffix('.kicad_pcb'))
+                    and original.with_suffix('.kicad_pcb').lstat().st_size > worker.MAX_INPUT)
     def read_original():
+        if sheet_reader:
+            return worker.schematic_files(original,sheet_reading_only=True)
         if snapshot:
             return worker.design_bytes(original, net_reading=True)
         if net_reader:
@@ -1042,6 +1049,9 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                     raise ValueError('The saved symbol identity exceeds the Schematic Editor reading limit.')
                 fresh(focus_file, focus_raw)
                 focus_sha = worker.digest(focus_raw)
+            elif sheet_reader:
+                handoff = ('Local inspection only. Use Check sheet or ask about a pin. '
+                           'For this larger PCB, open a copper snapshot separately.')
             elif source_folder and controlled_replies is None and not trial_readback:
                 handoff = pcb_handoff(original, source, session/'handoff-netlist')
         if role=='pcbnew' and not net_reader:
@@ -1063,6 +1073,8 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
         support=profile(session,role)
         record=dict(schema=worker.SESSION,editor=role,document=str(document),session=session.name,
                     saved_sha256=worker.source_pins(source))
+        if sheet_reader:
+            record['sheet_reading_only'] = True
         if net_reader:
             record['net_reading_only'] = True
         if snapshot:
@@ -1109,6 +1121,8 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
         env['COPPERPATH_NATIVE_NET_READER'] = '1'
         if snapshot:
             env['COPPERPATH_NATIVE_COPPER_SNAPSHOT'] = '1'
+    elif sheet_reader:
+        env.pop('COPPERPATH_NATIVE_ASSISTANT_PROFILE',None)
     else:
         env['COPPERPATH_NATIVE_ASSISTANT_PROFILE']='controlled' if controlled_replies is not None else 'hosted'
     if footprint_package_sha256:
@@ -1156,7 +1170,7 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
     server = nullcontext(None) if gate_view else channel_type(session,python=PYTHON,worker=Path(worker.__file__),
                      runtime=ROOT if role=='pcbnew' else None,env=clean_env,timeout=48 if role=='pcbnew' else 95)
     with server as link:
-        if net_reader:
+        if net_reader or sheet_reader:
             link.allow_credentials = False
         if snapshot:
             # Use only the inspection copy, with neither project tables nor original library access.
@@ -1179,6 +1193,9 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                 _pad_sheet.recheck()
             if _saved_pcb:
                 _saved_pcb.recheck(False)
+            if sheet_reader and (read_original() != source or worker.schematic_files(document, sheet_reading_only=True) != source
+                                 or any(os.path.lexists(original.with_name('~'+name+'.lck')) for name in source)):
+                raise ValueError('The sheet or paired PCB changed while opening. Choose the current drawing again.')
             if snapshot and (read_original()!=source or worker.source_files(document,net_reading=True)!=source
                              or not sheets_unchanged()):
                 raise ValueError('This snapshot is no longer current. Choose the project again.')

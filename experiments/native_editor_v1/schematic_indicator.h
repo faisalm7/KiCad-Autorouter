@@ -59,7 +59,8 @@ inline ROOT Root( SCH_EDIT_FRAME& frame, bool checkDisk = true )
     return { expected, sheet, screen };
 }
 
-inline json Saved( const ROOT& root, SCH_EDIT_FRAME& frame, bool* inspectionOnly = nullptr )
+inline json Saved( const ROOT& root, SCH_EDIT_FRAME& frame, bool* inspectionOnly = nullptr,
+                   bool* electricalCompanion = nullptr )
 {
     namespace fs = std::filesystem;
     const fs::path file( root.document.ToStdString( wxConvUTF8 ) );
@@ -82,6 +83,14 @@ inline json Saved( const ROOT& root, SCH_EDIT_FRAME& frame, bool* inspectionOnly
     const auto& saved = setup.at( "saved_sha256" );
     const std::string stem = file.stem().string();
     const std::set<std::string> allowed{ file.filename().string(), stem+".kicad_pro", stem+".kicad_pcb", stem+".kicad_prl" };
+    const bool companion = setup.contains( "sheet_reading_only" );
+    if( companion )
+    {
+        Require( electricalCompanion && inspectionOnly && *inspectionOnly
+                 && setup.at( "sheet_reading_only" ) == true && saved.contains( stem + ".kicad_pcb" ),
+                 "This larger PCB supports local inspection. Choose Check sheet or ask about a pin." );
+        *electricalCompanion = true;
+    }
     json observed = json::object(), project;
     while( true )
     {
@@ -104,6 +113,11 @@ inline json Saved( const ROOT& root, SCH_EDIT_FRAME& frame, bool* inspectionOnly
             continue;
         }
         Require( allowed.contains( name ), "This insertion supports stock libraries and a single sheet. The working project has an additional file." );
+        if( companion && name == stem + ".kicad_pcb" )
+        {
+            observed[name] = Sha256Hex( SCHEMATIC_PROJECT_COPY::ReadCompanion( fd, name ), true );
+            continue;
+        }
         auto bytes = ReadFile( fd, name.c_str() );
         Require( bytes.has_value(), "A saved project file changed or exceeds the supported size." );
         if( name==stem+".kicad_prl" && !saved.contains(name) )
@@ -620,7 +634,9 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         const auto resistor = inspecting && !electrical && tool ? SelectedResistor( *tool ) : wxString();
         Require( !( nominal || resistorRequest ) || !resistor.empty(), "Select one resistor body on the current sheet." );
         bool inspectionOnly = electrical;
-        auto saved = Saved( root, frame, resistorRequest || electrical ? &inspectionOnly : nullptr );
+        bool largeCompanion = false;
+        auto saved = Saved( root, frame, resistorRequest || electrical ? &inspectionOnly : nullptr,
+                            electrical ? &largeCompanion : nullptr );
         auto live = inspectionOnly ? std::optional<std::string>{} : SheetBytes( frame.Schematic(), root );
         if( ( resistorRequest || electrical ) && !live )
         {
@@ -646,7 +662,8 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         {
             const auto original = SCHEMATIC_PROJECT_COPY::ExternalSheet( working );
             captured.sourceNotices = SCHEMATIC_PROJECT_COPY::NoticeIdentity(
-                    SCHEMATIC_PROJECT_COPY::OriginalNotices( original, saved, resistorRequest || electrical ? &inspectionOnly : nullptr ) );
+                    SCHEMATIC_PROJECT_COPY::OriginalNotices( original, saved,
+                            resistorRequest || electrical ? &inspectionOnly : nullptr, largeCompanion ) );
             if( !inspecting )
             {
                 SCHEMATIC_PROJECT_COPY::FD files( open( working.parent_path().c_str(),
