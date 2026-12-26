@@ -704,6 +704,8 @@ class SavedResistorValue(unittest.TestCase):
         value.remove(sexpr.one(value, 'effects'))
         default = sexpr.dump(tree).encode()
         self.assertEqual(review(default)[0], default.replace(b'"4K7"', b'"2k2"'))
+        with self.assertRaisesRegex(ValueError, "no unit"):
+            review(self.raw_sheet.replace(b'"4K7"',b'"4700"'), 'Change R1 from 4700 to 2k2')
         for before, new, expected in (('4.7k','2.2k','2200'), ('4K7','1M2','1200000'), ('4K7','R10',None)):
             if expected:
                 self.assertEqual(review(self.raw_sheet.replace(b'4K7', before.encode()),

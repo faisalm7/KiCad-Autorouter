@@ -708,6 +708,26 @@ static void CheckNominalRevision()
         const auto ticket = gate.Begin( wrong );
         assert( !gate.Receive( ticket, wrong, change ) && !gate.ApproveEdit( wrong ) );
     }
+    auto divider = change;
+    auto load = state;
+    load.request = BindResistorDraft( "Set R28 to 6.2 kΩ", "R28", "6800" );
+    assert( load.request == "Change R28 from 6800 to 6.2k" );
+    divider.previous = "6800";
+    divider.proposed = "6.2k";
+    assert( !divider.Matches( load ) );
+    divider.checkedDivider = true;
+    assert( divider.Matches( load ) );
+    assert( BindResistorDraft( "Set R28 to 5100 Ω", "R28", "4700" ) == "Change R28 from 4700 to 5k1" );
+    assert( BindResistorDraft( "Set R28 to 6000 ohms", "R28", "4K7" ) == "Change R28 from 4K7 to 6k" );
+    assert( BindResistorDraft( "Set R28 to 5010 Ω", "R28", "4700" ) == "Change R28 from 4700 to 5k01" );
+    assert( BindResistorDraft( "Set R28 to 5001 Ω", "R28", "4700" ).empty() );
+    assert( BindResistorDraft( "Set R28 to 1000 mΩ", "R28", "4700" ).empty() );
+    assert( BindResistorDraft( "Set R28 to 6200", "R28", "6800" ).empty() );
+    assert( BindResistorDraft( "Set R28 to 6k2", "R28", "06800" ).empty() );
+    const auto checkedLoad = gate.Begin( load );
+    assert( gate.Receive( checkedLoad, load, divider ) );
+    load.live += "changed limits";
+    assert( !gate.ApproveEdit( load ) );
     assert( CapacitorUnits( "0.1uF" ) == CapacitorUnits( "100nF" ) );
     assert( CapacitorUnits( "0.00001p" ) == 1 );
     assert( CapacitorUnits( "99999999.99999uF" ) == 9999999999999000000ULL );

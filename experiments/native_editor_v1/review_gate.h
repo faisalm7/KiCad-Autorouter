@@ -1471,6 +1471,14 @@ inline bool ResistorMarking( const std::string& value )
         && value.find_first_not_of( "0123456789", first + 1 ) == unit;
 }
 
+// A whole-ohm source field can form a draft. Only the checked loaded-divider
+// workflow can return it for approval. New values always need explicit units.
+inline bool WholeOhmSource( const std::string& text )
+{
+    return !text.empty() && text.size() <= 6 && text.front() != '0'
+        && text.find_first_not_of( "0123456789" ) == text.npos;
+}
+
 // Bind a concise local draft only to the currently selected stock part.
 // The long form still checks the literal "from" value the user supplied.
 inline bool ShortResistorTopic( const std::string& text )
@@ -1493,7 +1501,7 @@ inline std::string BindResistorDraft( const std::string& text, const std::string
 {
     if( !ShortResistorTopic( text ) || reference.size()<2 || reference.size()>7 || reference.front()!='R'
         || reference[1]=='0' || reference.find_first_not_of( "0123456789", 1 ) != reference.npos
-        || !ResistorMarking( previous ) ) return {};
+        || !( ResistorMarking( previous ) || WholeOhmSource( previous ) ) ) return {};
     const auto split = text.find( " to " );
     if( split == text.npos ) return {};
     const auto lead = text.substr( 0, split );
@@ -1536,6 +1544,15 @@ inline std::string BindResistorDraft( const std::string& text, const std::string
         value[dot] = value.back();
         value.pop_back();
     }
+    // An explicit whole-ohm request can be spelled in kΩ without rounding.
+    // Never interpret a bare replacement, body code or small-signal prefix.
+    if( value.size() > previous.size() && value.ends_with( "R" ) && value.size() >= 5
+        && WholeOhmSource( value.substr( 0, value.size()-1 ) ) )
+    {
+        value.pop_back();
+        value.insert( value.size() - 3, 1, 'k' );
+        while( value.back() == '0' ) value.pop_back();
+    }
     if( value.size()>previous.size() || value==previous ) return {};
     return "Change " + reference + " from " + previous + " to " + value;
 }
@@ -1543,6 +1560,7 @@ inline std::string BindResistorDraft( const std::string& text, const std::string
 struct PASSIVE_CHANGE
 {
     std::string selection, reference, symbol, previous, proposed, sourceHash, candidateHash, resultHash;
+    bool checkedDivider = false;
 
     bool Matches( const REVISION& state ) const
     {
@@ -1554,7 +1572,8 @@ struct PASSIVE_CHANGE
             && proposed.size() <= previous.size()
             && ( cap ? CapacitorUnits( previous ) && CapacitorUnits( proposed )
                        && CapacitorUnits( previous ) != CapacitorUnits( proposed )
-                     : ResistorMarking( previous ) && ResistorMarking( proposed ) )
+                     : ( ResistorMarking( previous ) || ( checkedDivider && WholeOhmSource( previous ) ) )
+                       && ResistorMarking( proposed ) )
             && previous != proposed && symbol.size() == 36 && !selection.empty() && selection == state.selection
             && text.substr( text.find( ' ' ) + 1 ) == reference + " from " + previous + " to " + proposed
             && DigestMatches( state.live, sourceHash ) && candidateHash.size() == 64

@@ -262,10 +262,10 @@ def check_operating_notes(items, parts, physical, libraries):
         measured = evaluate_limits(brief, parts, physical, libraries, items)
     except (ValueError, TypeError, IndexError, KeyError, AttributeError, ArithmeticError):
         return 'Filter limits unchecked. Review the wiring, values, population and effective tolerances.', ''
-    return operating_report(brief, *measured)
+    return operating_report(brief, *measured, parts=parts)
 
 
-def operating_report(brief, refs, vals, assessment, *, proposed=False):
+def operating_report(brief, refs, vals, assessment, *, proposed=False, parts=None):
     """Describe the exact assessment, keeping a preview distinct from the live drawing."""
     from .filtered_divider import bound
     gain, pole, draw, missed = assessment
@@ -285,6 +285,21 @@ def operating_report(brief, refs, vals, assessment, *, proposed=False):
             units = 'nF' if index == 2 else 'Ω'
             details.append(f'With the same tolerances, {refs[index]} at {value} {units} would meet all three '
                            'limits with the other values unchanged. Review the actual part and recheck after editing.')
+            if index < 2 and parts and not proposed:
+                from . import component_review as reader
+                ref = refs[index]
+                prior = parts[ref]['value']
+                # Mirror the literal command grammar. Never round a suggested
+                # value or put arbitrary schematic text into an instruction.
+                whole, fraction = divmod(value, 1000)
+                mark = f'{whole}k{fraction:03d}'.rstrip('0')
+                if (re.fullmatch(r'R[1-9][0-9]{0,5}', ref)
+                        and indicator._CHANGE.fullmatch(f'Change {ref} from {prior} to {mark}')
+                        and len(mark) <= len(prior) and reader._ohms(mark) == value
+                        and set(parts[ref]['fields']) <= {'Effective tolerance','Description','Datasheet'}
+                        and not any(parts[ref]['fields'].get(k) for k in ('Description','Datasheet'))):
+                    details.append(f'With a matching saved PCB, select {ref} and ask “Set {ref} to {mark}” '
+                                   'to check the change before approval.')
         else:
             details.append('No single E24 1–10 kΩ or E12 10–100 nF substitution meets all three limits.')
     details.append('Conditional calculation only. Confirm external wiring, drive, bias and ratings. No changes made.')

@@ -1069,10 +1069,13 @@ CAPACITOR_CHANGE = 'schematic.capacitor.value'
 _CAP_CHANGE = re.compile(r'(?:Change|change|Set|set) (C[1-9][0-9]{0,5}) from ([0-9.pnuF]+) to ([0-9.pnuF]+)')
 _CAP_HELP = 'Select one unpolarized Device:C and include both markings, for example “Change C2 from 100nF to 82nF”.'
 _MARKING = r'[0-9]{1,6}(?:[RkKM][0-9]{0,4}|\.[0-9]{1,4}[RkKM])'
-_CHANGE = re.compile(r'(?:Change|change|Set|set) (R[1-9][0-9]{0,5}) from (' + _MARKING + ') to (' + _MARKING + ')')
+# Loaded-divider sheets store whole ohms. Accept those digits only on the
+# source side and only with the checked sheet contract below.
+_CHANGE = re.compile(r'(?:Change|change|Set|set) (R[1-9][0-9]{0,5}) from (' + _MARKING
+                     + r'|[1-9][0-9]{0,5}) to (' + _MARKING + ')')
 _CHANGE_HELP = 'Select one resistor and use its exact marking, for example “Change R1 from 4k7 to 2k2”.'
 _CHANGE_PCB = 'Check the saved PCB first. All parts, values, symbol links and pad nets must match this sheet.'
-_CHANGE_PART = ('Use a plain stock chip resistor with a visible value and no part specification or operating notes. '
+_CHANGE_PART = ('Select a stock chip resistor with a visible value and no order code. '
                 'Review any rating, tolerance or assembly requirements in KiCad.')
 
 
@@ -1112,12 +1115,15 @@ def _passive_revision(before, document, instruction, selection, operation):
     require(b'${' not in before and b'@{' not in before,
             'Review text variables and cross-references in KiCad before changing a value.')
     notes = [sexpr.unquote(item[1]) for item in sexpr.children(tree,'text')]
+    if old.isdigit() and not notes:
+        raise native_action.SelectionRefusal('This resistor has no unit. Confirm its value in KiCad. '
+                                            'Only a checked divider sheet can supply whole-ohm values.')
     if notes or 'Effective tolerance' in props:
-        require(cap and 'Effective tolerance' in props, _CHANGE_PART if not cap else _CAP_HELP)
+        require('Effective tolerance' in props, _CHANGE_PART if not cap else _CAP_HELP)
         try:
             filtered_sheet._operating_brief(notes)
         except (ValueError, ArithmeticError, IndexError):
-            raise native_action.SelectionRefusal('Review the operating notes and capacitor tolerance in KiCad.') from None
+            raise native_action.SelectionRefusal('Review the operating notes and effective tolerance in KiCad.') from None
     part_help = 'Check the plain chip capacitor, package, visible marking and specifications in KiCad.' if cap else _CHANGE_PART
     require(transfer._generic_passive_fields(props, library)
             and props.get('Footprint') in bodies
@@ -1190,30 +1196,38 @@ def _revision_pair(old, new, plan, files, document, candidate):
     tree = sexpr.parse(candidate.decode())
     definitions = sexpr.one(tree, 'lib_symbols')
     libraries = {sexpr.unquote(lib[1]):lib for lib in sexpr.children(definitions,'symbol')}
-    if cap:
-        quantity = f"Nominal capacitance · {plan['old_pf']} → {plan['new_pf']} pF"
+    quantity = (f"Nominal capacitance · {plan['old_pf']} → {plan['new_pf']} pF" if cap else
+                f"Nominal resistance · {plan['old_ohms']} → {plan['new_ohms']} Ω")
+    constrained = bool(sexpr.children(tree, 'text'))
+    if constrained:
+        placed, _, _ = members(tree, inspect_junctions=True)
+        try:
+            brief = filtered_sheet._operating_brief([sexpr.unquote(t[1]) for t in sexpr.children(tree,'text')])
+            refs, vals, assessment = filtered_sheet.evaluate_limits(brief, new['parts'], models, libraries, placed)
+        except (ValueError, TypeError, IndexError, KeyError, AttributeError, ArithmeticError):
+            units = 'nF' if cap else 'ohms'
+            raise native_action.SelectionRefusal(
+                f'Cannot check this filter. Use a whole number of {units} and verify the wiring, '
+                'operating notes and effective tolerances in KiCad.') from None
+        require(ref in (refs[2:] if cap else refs[:2]), graph)
+        missed = assessment[3]
+        require(not missed, f"{ref} at {plan['new']} misses the written limits · " + ', '.join(missed))
+        effect = '\n'.join((f"Current {ref} · {plan['old']}", *filtered_sheet.operating_report(
+            brief, refs, vals, assessment, proposed=True)))
+    elif cap:
         effect = 'No operating limits verified. Check tolerance, dielectric, DC bias and voltage rating.'
-        if sexpr.children(tree, 'text'):
-            placed, _, _ = members(tree, inspect_junctions=True)
-            try:
-                brief = filtered_sheet._operating_brief([sexpr.unquote(t[1]) for t in sexpr.children(tree,'text')])
-                refs, vals, assessment = filtered_sheet.evaluate_limits(brief, new['parts'], models, libraries, placed)
-            except (ValueError, TypeError, IndexError, KeyError, AttributeError, ArithmeticError):
-                raise native_action.SelectionRefusal(
-                    'Cannot check this filter. Use a whole number of nF and verify the wiring, '
-                    'operating notes and effective tolerances in KiCad.') from None
-            require(ref == refs[2], graph)
-            missed = assessment[3]
-            require(not missed, f"{ref} at {plan['new']} misses the written limits · " + ', '.join(missed))
-            effect = '\n'.join((f"Current {ref} · {plan['old']}", *filtered_sheet.operating_report(
-                brief, refs, vals, assessment, proposed=True)))
     else:
-        quantity = f"Nominal resistance · {plan['old_ohms']} → {plan['new_ohms']} Ω"
+        require(not plan['old'].isdigit(), _CHANGE_PART)
         effect = component_review.resistor_revision_effect(expected, models, libraries, ref, plan['new'])
     require(reading['schema'] == 'copperpath.pad-schematic/2'
             and reading['value_correction']['library_id'] == ('Device:C' if cap else 'Device:R'),
             _CAP_HELP if cap else _CHANGE_PART)
-    return dict(summary=f"{ref} · {plan['old']} → {plan['new']} · schematic only",
+    extra = {}
+    title = f"{ref} · {plan['old']} → {plan['new']} · schematic only"
+    if constrained and not cap:
+        extra['checked_divider'] = True
+        title += f"\n{quantity} · within the written gain, pole and draw limits."
+    return dict(summary=title, **extra,
                 details=(f"Unchanged connections · pin 1 {links[0]} · pin 2 {links[1]}\n"
                          f"{quantity}\n"
                          f"Same footprint · {part['library']}\n"

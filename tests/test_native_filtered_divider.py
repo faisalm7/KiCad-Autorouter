@@ -156,6 +156,17 @@ class FilterSheet(unittest.TestCase):
             return sheet.check_operating_notes(items, parts, physical, libraries)
         self.assertIn('meets the written', inspect()[0])
         self.assertIn('C13', inspect()[1])
+        resistor = items[physical['R13']['units'][1]['uuid']]
+        value = sx.children(resistor, 'property')[1]
+        old_value, fields = value[2], parts['R13']['fields']
+        value[2] = '"4700"'
+        parts['R13']['value'] = '4700'
+        parts['R13']['fields'] = {'Effective tolerance':'+/-10000 ppm'}
+        self.assertIn('Set R13 to 5k6', inspect()[1])
+        parts['R13']['fields']['MPN'] = 'specified'
+        self.assertNotIn('Set R13', inspect()[1])
+        value[2] = old_value
+        parts['R13'].update(fields=fields,value=sx.unquote(old_value))
         parts['C13']['pads']['2']['net'] = '/INPUT'
         self.assertIn('unchecked', inspect()[0])
         parts['C13']['pads']['2']['net'] = '/RETURN'
@@ -175,7 +186,7 @@ class FilterSheet(unittest.TestCase):
         note[1] = note[1].replace('Hz', 'kHz')
         self.assertIn('unchecked', inspect()[0])
 
-    def capacitor_board(self):
+    def passive_board(self, focus='C1', previous='100nF'):
         from autorouter import sexpr as sx
         from experiments.native_editor_v1 import footprint_transfer as tr
         from tests.test_native_pcb_route_worker import uid
@@ -188,20 +199,20 @@ class FilterSheet(unittest.TestCase):
             parts[ref] = dict(value=fields['Value'], library=fields['Footprint'], path='/'+tr.single(symbol, 'uuid'),
                               pads=pads, sheet=self.doc.name,
                               fields={k:v for k,v in fields.items() if k == 'Effective tolerance'})
-        part = parts['C1']
+        part = parts[focus]
         name = self.doc.with_suffix('.kicad_pcb').name
         text = f'''(kicad_pcb (version 20260206) (layers (35 "F.Fab" user))
           (footprint "{part['library']}" (layer "F.Cu") (uuid "{uid(9)}") (attr smd)
             (path "{part['path']}") (sheetfile "{self.doc.name}") (sheetname "/")
-            (property "Reference" "C1") (property "Effective tolerance" "+/-50000 ppm")
-            (property "Value" "100nF" (at 0 1.43 90) (layer "F.Fab") (uuid "{uid(8)}")
+            (property "Reference" "{focus}") (property "Effective tolerance" "{part['fields']['Effective tolerance']}")
+            (property "Value" "{previous}" (at 0 1.43 90) (layer "F.Fab") (uuid "{uid(8)}")
                 (effects (font (size 1 1) (thickness 0.15))))
-            (pad "1" smd rect (at -1 0) (size 1 1) (layers "F.Cu") (uuid "{uid(1)}") (net "/FILTERED") (pintype "passive"))
-            (pad "2" smd rect (at 1 0) (size 1 1) (layers "F.Cu") (uuid "{uid(2)}") (net "/RETURN") (pintype "passive"))))'''
+            (pad "1" smd rect (at -1 0) (size 1 1) (layers "F.Cu") (uuid "{uid(1)}") (net "{part['pads']['1']['net']}") (pintype "passive"))
+            (pad "2" smd rect (at 1 0) (size 1 1) (layers "F.Cu") (uuid "{uid(2)}") (net "{part['pads']['2']['net']}") (pintype "passive"))))'''
 
         tree = sx.parse(text)
         for index, (ref, other) in enumerate(parts.items(), 1):
-            if ref == 'C1':
+            if ref == focus:
                 continue
             fp = ['footprint', '"'+other['library']+'"', ['path','"'+other['path']+'"'],
                   ['property','"Reference"','"'+ref+'"'], ['property','"Value"','"'+other['value']+'"']]
@@ -213,10 +224,43 @@ class FilterSheet(unittest.TestCase):
             tree.append(fp)
         return name, sx.dump(tree), parts
 
+    def test_repair_each_divider_leg_from_its_checked_whole_ohm_field(self):
+        from experiments.native_editor_v1 import schematic_indicator as op
+        import json
+        erc = dict(sheets=[dict(path='/',uuid_path='/',violations=[])], ignored_checks=[])
+        for ref, target, marking in [('R1','5600','5k6'), ('R2','7500','7k5')]:
+            name, pcb, parts = self.passive_board(ref,'4700')
+            old = self.raw.replace(f'"{target}"'.encode(), b'"4700"')
+            selection = op.object_id(op.sexpr.parse(old.decode()))+'@'+op.sha(json.dumps([parts[ref]['path'][1:]]).encode())
+            before = dict(parts={**parts,ref:dict(parts[ref],value='4700')},erc=erc)
+            def change(value=marking, source=old, selected=selection):
+                return op.resistor_revision(source, self.doc, f'Change {ref} from 4700 to '+value, selected)
+            def review(value=marking, board=pcb, **kw):
+                raw, plan = change(value, **kw)
+                after = dict(parts={**parts,ref:dict(parts[ref],value=value)},erc=erc)
+                return op._revision_pair(before, after, plan, {name:board.encode()}, self.doc, raw)
+            answer=review()
+            self.assertTrue(answer['checked_divider'])
+            self.assertIn(f'4700 → {target} Ω',answer['summary'])
+            self.assertIn('Proposed sheet',answer['details'])
+            self.assertEqual(change()[0],old.replace(b'"4700"',f'"{marking}"'.encode()))
+            with self.assertRaisesRegex(ValueError,'misses the written limits'):
+                review('2k2')
+            with self.assertRaisesRegex(ValueError,'whole number of ohms'):
+                review('2R2')
+            for value in (target, '4K7', '01', '1m', '2k2 and apply'):
+                with self.assertRaises(ValueError):
+                    change(value)
+            for kw in (dict(board=pcb.replace('/FILTERED','/ELSE')), dict(selected=selection+'x'),
+                       dict(source=old.replace(b'Hz',b'kHz')),dict(source=old.replace(b'+/-10000 ppm',b'+/-20000 ppm')),
+                       dict(source=old.replace(b'"4700"',b'"0470"')),dict(board=pcb.replace('"4700"','"4600"'))):
+                with self.assertRaises(ValueError):
+                    review(**kw)
+
     def test_selected_capacitor_revision_preserves_the_brief_and_prepares_separate_board_review(self):
         from experiments.native_editor_v1 import schematic_indicator as op
         import json
-        name, text, parts = self.capacitor_board()
+        name, text, parts = self.passive_board()
         old = self.raw.replace(b'"33n"', b'"100nF"')
         self.assertNotEqual(old, self.raw)
         selection = op.object_id(op.sexpr.parse(old.decode()))+'@'+op.sha(json.dumps([parts['C1']['path'][1:]]).encode())
@@ -257,7 +301,7 @@ class FilterSheet(unittest.TestCase):
     def test_trial_keeps_written_limits_separate_from_nominal_ac(self):
         from unittest.mock import patch
         from experiments.native_editor_v1 import wire_review
-        _, _, parts = self.capacitor_board()
+        _, _, parts = self.passive_board()
         closure = self.sheet.indicator.hierarchy._closure({self.doc.name:self.raw}, self.doc.name,
                                                          read_only_current_flat=True, generated_diagnosis=True)
         def ask(change, ports='J1.1 to J2.1 return J1.2', **frequencies):
@@ -280,7 +324,7 @@ class FilterSheet(unittest.TestCase):
         from experiments.native_editor_v1 import footprint_transfer as tr, pcb_label_action
         from tests.test_native_pcb_route_worker import uid
         from copy import deepcopy
-        name, text, parts = self.capacitor_board()
+        name, text, parts = self.passive_board()
         part = parts['C1']
 
         def review(board=text, raw=self.raw, observed=parts, warnings=0):

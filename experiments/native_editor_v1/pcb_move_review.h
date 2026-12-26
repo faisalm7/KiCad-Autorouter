@@ -4117,7 +4117,8 @@ private:
             {
                 PASSIVE_CHANGE change{ plan.at( "selection" ), plan.at( "reference" ), plan.at( "symbol_uuid" ),
                         plan.at( "old" ), plan.at( "new" ), value.at( "snapshot_sha256" ),
-                        value.at( "checked_candidate_sha256" ), worker.substr( 8 ) };
+                        value.at( "checked_candidate_sha256" ), worker.substr( 8 ),
+                        findings.value( "checked_divider", false ) };
                 if( !m_circuitApply || fresh->schematicInspectionOnly || fresh->selectedResistor != change.reference
                     || value.at( "request" ).at( "context" ).at( "operation" ) !=
                        ( IsCapacitorChange( m_command ) ? "schematic.capacitor.value" : "schematic.resistor.value" )
