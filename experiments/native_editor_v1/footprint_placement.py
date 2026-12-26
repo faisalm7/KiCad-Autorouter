@@ -378,7 +378,8 @@ def _keepout(row, *, routing=False):
     _require(len(policy) == 6 and all(pcb._value(policy, v) in ('allowed', 'not_allowed') for v in flags),
              'Unrecognized placement rule-area policy.')
     if routing:
-        _require(pcb._value(policy, 'tracks') == 'not_allowed', 'No explicit track keepout.')
+        _require(any(pcb._value(policy, key) == 'not_allowed' for key in ('tracks','vias')),
+                 'No explicit track or via keepout.')
     else:
         _require(pcb._value(policy, 'footprints') == 'not_allowed' or pcb._value(policy, 'pads') == 'not_allowed',
                  'A rule area without an explicit pad or footprint keepout requires separate checking.')

@@ -2,6 +2,38 @@
 #include <widgets/copperpath_pcb_route.h>
 #include <boost/test/unit_test.hpp>
 
+BOOST_AUTO_TEST_CASE( ViaOnlyRuleProtectsTheEntireLandAcrossTheStack )
+{
+    using namespace COPPERPATH_NATIVE;
+    using namespace PCB_ROUTE_DETAIL;
+    BOARD board;
+    board.SetCopperLayerCount( 4 );
+    auto* area = new ZONE( &board );
+    area->SetIsRuleArea( true );
+    area->SetPlacementAreaEnabled( false );
+    area->SetDoNotAllowVias( true );
+    area->SetDoNotAllowZoneFills( false );
+    area->SetDoNotAllowTracks( false );
+    area->SetDoNotAllowPads( false );
+    area->SetDoNotAllowFootprints( false );
+    area->SetLayerSet( LSET( { In2_Cu } ) );
+    std::vector<VECTOR2I> ring{ { 5800000, 0 }, { 7000000, 0 }, { 7000000, 10000000 }, { 5800000, 10000000 } };
+    area->AddPolygon( ring );
+    board.Add( area );
+    BOOST_REQUIRE( TrackRuleAreas( board ) );
+    ROUTE_VIA via{ KIID().AsStdString(), "SIGNAL", { 5500000, 2000000 }, 600000, 300000 };
+    BOOST_CHECK( !ThroughViaSite( board, via ) ); // Tangency counts even on an inner layer.
+    via.at[0] = 6400000;
+    BOOST_CHECK( !ThroughViaSite( board, via ) );
+    via.at[0] = 5300000;
+    BOOST_CHECK( ThroughViaSite( board, via ) );
+    area->SetDoNotAllowTracks( true );
+    BOOST_CHECK( !TrackRuleAreas( board ) ); // Inner track exclusions are outside this operation.
+    area->SetDoNotAllowTracks( false );
+    area->SetDoNotAllowVias( false );
+    BOOST_CHECK( !TrackRuleAreas( board ) );
+}
+
 BOOST_AUTO_TEST_CASE( ReportedPadSelectionRequiresAUniqueLivePhysicalEndpoint )
 {
     using namespace COPPERPATH_NATIVE;

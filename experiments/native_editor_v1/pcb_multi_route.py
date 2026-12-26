@@ -299,35 +299,50 @@ def _too_close(a, b, c, d, margin, *, inclusive=False):
 
 
 def _track_areas(board, side):
-    """Board-level no-track areas only. Never treat a pour or footprint zone as a rule area."""
+    """Track exclusions on one face. None means every exclusion for a through land."""
     from . import footprint_placement as place
     areas = sx.children(board, 'zone')
     if not areas:
         return ()
     if len(areas) > 16:
-        raise REFUSE('Auto-route accepts up to 16 board track keepouts.')
+        raise REFUSE('Auto-route accepts up to 16 board track or via keepouts.')
     allowed = {'layer', 'layers', 'name', 'uuid', 'locked', 'hatch', 'connect_pads',
                'min_thickness', 'keepout', 'placement', 'fill', 'polygon'}
     identities = Counter(sx.unquote(row[1]) for row in route._walk(board)
                          if len(row) == 2 and row[0] == 'uuid' and type(row[1]) is str)
     rings = []
+    stack = None
     for area in areas:
         try:
             if not sx.one(area, 'keepout'):
-                raise REFUSE('Copper zones need separate fill and connectivity review. Only track keepouts are supported.')
+                raise REFUSE('Copper zones need separate fill and connectivity review. Use track or via keepouts here.')
             if (any(type(field) is not list or not field or field[0] not in allowed for field in area[1:])
                     or len({field[0] for field in area[1:]}) != len(area)-1):
                 raise ValueError
             uid = route.pcb._value(area, 'uuid')
             if not validation.UUID.fullmatch(uid) or uid == '00000000-0000-0000-0000-000000000000' or identities[uid] != 1:
                 raise ValueError
+            policy = sx.one(area, 'keepout')
+            if any(len(row) != 2 or row[1] not in ('allowed', 'not_allowed') for row in policy[1:]):
+                raise ValueError
+            via_only = sx.one(policy,'tracks') == ['tracks','allowed']
+            supported = {'F.Cu','B.Cu'}
+            if via_only:
+                if (sx.one(policy,'vias') != ['vias','not_allowed']
+                        or any(sx.one(policy,k) != [k,'allowed'] for k in ('pads','copperpour','footprints'))):
+                    raise ValueError
+                if stack is None:
+                    stack = _verified_stack(board, {'20260206'})
+                if stack not in (supported, supported | {'In1.Cu','In2.Cu'}):
+                    raise REFUSE('Via-only keepouts need a verified two- or four-layer board.')
+                supported = stack
             layers = sx.one(area, 'layers') or sx.one(area, 'layer')
             if (not layers or sx.one(area, 'layer') and sx.one(area, 'layers')
                     or (layers[0] == 'layer' and len(layers) != 2)
-                    or (layers[0] == 'layers' and len(layers) != 3)):
+                    or (layers[0] == 'layers' and not 3 <= len(layers) <= 1+len(supported))):
                 raise ValueError
             enabled = {sx.unquote(v) for v in layers[1:]}
-            if not enabled <= {'F.Cu','B.Cu'} or len(enabled) != len(layers)-1:
+            if not enabled <= supported or len(enabled) != len(layers)-1:
                 raise ValueError
             placement = sx.one(area, 'placement')
             if placement and sx.one(placement, 'enabled') != ['enabled','no']:
@@ -339,20 +354,17 @@ def _track_areas(board, side):
                                                      and v != ['island_removal_mode','0'])
                     for v in fill[1:]) or len(sx.children(fill,'island_removal_mode')) > 1):
                 raise ValueError
-            policy = sx.one(area, 'keepout')
-            if any(len(row) != 2 or row[1] not in ('allowed', 'not_allowed') for row in policy[1:]):
-                raise ValueError
             polygon = sx.one(area, 'polygon', [])
             if len(polygon) != 2 or polygon[1][0] != 'pts':
                 raise ValueError
             ring = place._keepout(area, routing=True)
-            if side is None or side in enabled:
+            if side is None or (not via_only and side in enabled):
                 rings.append(ring)
         except REFUSE:
             raise
         except (ValueError, TypeError, IndexError, KeyError, AttributeError) as error:
-            raise REFUSE('Check the rule area in KiCad. Auto-route supports one straight-sided board contour '
-                         'per track keepout on F.Cu, B.Cu or both, without placement rules.') from error
+            raise REFUSE('Check the rule area in KiCad. Use one straight-sided contour per outer track '
+                         'keepout or via-only keepout, without placement rules.') from error
     return tuple(rings)
 
 
@@ -1758,7 +1770,7 @@ def _via_rules(board, project, ctx):
             or ctx.get('allow_vias') is not True or ctx.get('layer') != 'outer'
             or ('via_count' in ctx and not bridge)):
         raise REFUSE('Choose one through via or the two-via bridge on a verified two- or four-layer board.')
-    _track_areas(board, None)  # Fail closed on pours and unsupported keepout policies.
+    restricted = _track_areas(board, None)
     try:
         cls = project['net_settings']['classes'][0]
         settings = project['board']['design_settings']
@@ -1775,7 +1787,7 @@ def _via_rules(board, project, ctx):
                     'annular_width','drill_out_of_range','via_diameter','hole_clearance',
                     'hole_near_hole','hole_to_hole','holes_co_located','via_dangling','too_many_vias'))):
             raise ValueError
-        return dia, drill, max(minimum('min_hole_clearance'),minimum('min_hole_to_hole')), layers
+        return dia, drill, max(minimum('min_hole_clearance'),minimum('min_hole_to_hole')), layers, restricted
     except (KeyError, ValueError, TypeError, IndexError) as exc:
         raise REFUSE('Check the Default via diameter, hole size, annular ring and drilling rules in Board Setup.') from exc
 
@@ -1865,7 +1877,7 @@ def _drill_projections(a, b, middle, walls, inner, restricted, radius, width, pr
 
 def _solve_via(board, project, ctx, front, outline, current):
     """Route only the selected topology. Never add a drill as a fallback."""
-    dia, drill, hole_gap, layers = _via_rules(board, project, ctx)
+    dia, drill, hole_gap, layers, restricted = _via_rules(board, project, ctx)
     budget = SearchBudget(current)
     budget.check()
     objects, ids, original, _, _, width, gap = front
@@ -1887,9 +1899,8 @@ def _solve_via(board, project, ctx, front, outline, current):
     # segment distance so an outer trace may still cross above a diagonal.
     inner = [(*obj.points, (obj.width+1)//2 + max(radius + gap, (drill+1)//2 + hole_gap))
              for obj in objects.values() if obj.kind == 'track' and not obj.layers & {'F.Cu','B.Cu'}]
-    # The hole traverses both faces. Require the whole land clear of the
-    # polygons, even where their policy only explicitly prohibits tracks.
-    restricted = outline.track_keepouts + back_outline.track_keepouts
+    # A through land must avoid all rule areas, including inner via exclusions
+    # that do not obstruct the surface traces on either face.
     a, b = objects[start].points[0], objects[end].points[0]
     midpoint = tuple((x+y)//2 for x,y in zip(a,b))
     left = tuple((3*x+y)//4 for x,y in zip(a,b))
@@ -2363,7 +2374,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             labels = ', '.join(f'{layer} ({net})' for layer, net in sorted(planes.items()))
             area = 'Back pour' if 'B.Cu' in planes else 'Inner copper'
             findings['summary'] += f'\n{area} unchanged after KiCad refill · {labels}.'
-        if sx.children(board, 'zone'):
+        if any(sx.one(sx.one(z,'keepout',[]),'tracks') == ['tracks','not_allowed']
+               for z in sx.children(board,'zone')):
             checked_faces = sorted({s['layer'] for s in segments})
             findings['summary'] += '\nTrack keepouts checked for new copper on ' + ' and '.join(checked_faces) + '.'
             if drill:
@@ -2371,6 +2383,10 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     elif outline.track_keepouts:
         count = len(outline.track_keepouts)
         findings['summary'] += f' Avoided {count} track keepout' + ('s.' if count > 1 else '.')
+    if any(sx.one(sx.one(z,'keepout',[]),'tracks') == ['tracks','allowed']
+           for z in sx.children(board,'zone')):
+        findings['summary'] += ('\nVia-only areas allow tracks. The full new via lands stay outside.'
+                                if drill else '\nVia-only areas allow tracks. No new vias.')
     if not outer and any(o.kind == 'pad' and o.net in finished and ctx['layer'] not in o.layers for o in objects.values()):
         findings['summary'] += (' Existing connections reach the other face. New tracks stay on '
                                 + ctx['layer'] + '.')

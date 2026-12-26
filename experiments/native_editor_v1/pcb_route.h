@@ -29,8 +29,8 @@ inline void Require( bool condition, const char* reason )
         throw CAPTURE_REFUSAL( reason );
 }
 
-// Shared outer-layer admission. First placement additionally requires
-// explicit pad and footprint exclusions. Single-gap routing stays separate.
+// First placement additionally requires explicit pad and footprint
+// exclusions. Single-gap routing stays separate.
 inline bool TrackRuleAreas( const BOARD& board, bool previewPlanes = false )
 {
     if( board.Zones().size() > 16 ) return false;
@@ -58,7 +58,19 @@ inline bool TrackRuleAreas( const BOARD& board, bool previewPlanes = false )
             if( !polys || !polys->OutlineCount() ) return false;
             continue;
         }
-        if( !zone->GetDoNotAllowTracks() || zone->GetPlacementAreaEnabled() ) return false;
+        if( zone->GetPlacementAreaEnabled() ) return false;
+        if( !zone->GetDoNotAllowTracks() )
+        {
+            // A through via intersects every copper layer. ThroughViaSite
+            // tests its entire land against every rule area independently.
+            const auto count = board.GetCopperLayerCount();
+            if( !zone->GetDoNotAllowVias() || zone->GetDoNotAllowPads()
+                || zone->GetDoNotAllowFootprints() || zone->GetDoNotAllowZoneFills()
+                || ( count != 2 && count != 4 )
+                || ( board.GetEnabledLayers() & LSET::AllCuMask() ) != LSET::AllCuMask( count )
+                || ( layers & LSET::AllCuMask( count ) ) != layers ) return false;
+            continue;
+        }
         layers.reset( F_Cu );
         layers.reset( B_Cu );
         if( layers.any() ) return false;
@@ -250,7 +262,7 @@ inline bool ThroughViaSite( const BOARD& board, const ROUTE_VIA& addition )
         if( stroke.Collide( center, ( addition.diameter + 1 ) / 2 + 1 ) ) return false;
     }
     // Both track ends meet this through via. Keep the whole land outside
-    // either face's track restrictions, including exact tangency.
+    // face restrictions and via-only areas on any layer, including tangency.
     for( const auto* area : board.Zones() )
     {
         const auto* ring = area->Outline();
@@ -1330,7 +1342,7 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
     if( newVia )
     {
         Require( ThroughViaStack( board ) && TrackRuleAreas( board ),
-                 "Through vias need a two or four layer stack. Pours and inner keepouts need manual review." );
+                 "Through vias need a two or four layer stack. Pours and inner track exclusions need manual review." );
         Require( ThroughViaVisible( frame, board ),
                  "Show all copper layers, tracks and vias in normal contrast before reviewing the drill." );
         Require( viaSize, "Use the Default via size and check its diameter, drill and annular ring in Board Setup." );

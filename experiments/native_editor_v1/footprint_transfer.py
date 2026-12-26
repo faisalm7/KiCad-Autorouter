@@ -952,7 +952,7 @@ def _first_layout_areas(saved, board):
         routing._track_areas(board, None)
         for area in areas:
             policy = sx.one(area, 'keepout')
-            if any(sx.one(policy, field) != [field, 'not_allowed'] for field in ('pads', 'footprints')):
+            if any(sx.one(policy, field) != [field, 'not_allowed'] for field in ('tracks', 'pads', 'footprints')):
                 raise ValueError('First layout needs areas that exclude tracks, pads and footprints together. '
                                  'Keep the existing rules and place parts in KiCad for this board.')
     return len(areas)

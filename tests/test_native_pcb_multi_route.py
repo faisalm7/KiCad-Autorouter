@@ -298,6 +298,49 @@ class CombinedRouteTest(unittest.TestCase):
         sexpr.one(self.board, 'layers')[2:2] = [['4', '"In1.Cu"', 'signal'], ['6', '"In2.Cu"', 'signal']]
         return sexpr.children(self.board, 'segment')[0]
 
+    def test_via_only_rule_allows_crossing_but_excludes_the_whole_land_on_each_layer(self):
+        self.four_layer_transition()
+        base = deepcopy(self.board)
+        for layer in ('layer "F.Cu"', 'layer "In2.Cu"', 'layer "B.Cu"',
+                      'layers "F.Cu" "B.Cu" "In1.Cu" "In2.Cu"'):
+            # The preferred centre at x=5.5 lies outside. Its 0.3 mm land radius just touches.
+            area = sexpr.parse(f'''(zone ({layer}) (uuid "{uid(841)}")
+                (keepout (tracks allowed)(vias not_allowed)(pads allowed)(copperpour allowed)(footprints allowed))
+                (polygon (pts (xy 5.8 0)(xy 7 0)(xy 7 10)(xy 5.8 10))))''')
+            self.board = [*base,area]
+            before = deepcopy(self.board)
+            self.assertFalse(batch._track_areas(self.board,'F.Cu'))
+            self.assertFalse(batch._track_areas(self.board,'B.Cu'))
+            self.assertEqual(len(batch._track_areas(self.board,None)),1)
+            tracks,_,_,_,stats = self.transition()
+            x,y = stats['via']['at']
+            self.assertTrue(x < 5500000 or x > 7300000)
+            self.assertTrue(any(min(t['start'][0],t['end'][0]) < 6200000 < max(t['start'][0],t['end'][0])
+                                for t in tracks))
+            self.assertEqual(self.board,before)
+            sexpr.one(sexpr.one(area,'keepout'),'vias')[1] = 'allowed'
+            with self.assertRaises(batch.REFUSE):
+                batch._keep_original_areas(before,self.board)
+            with self.assertRaises(batch.REFUSE):
+                self.transition()
+
+    def test_via_only_blocked_sites_and_unsupported_rule_combinations(self):
+        self.single_transition()
+        value = f'''(zone (layer "F.Cu") (uuid "{uid(840)}")
+            (keepout (tracks allowed)(vias not_allowed)(pads allowed)(copperpour allowed)(footprints allowed))
+            (polygon (pts (xy 0 0)(xy 12 0)(xy 12 10)(xy 0 10))))'''
+        self.board.append(sexpr.parse(value))
+        with self.assertRaisesRegex(batch.REFUSE,'No clear site'):
+            self.transition()
+        with self.assertRaisesRegex(batch.REFUSE,'cancelled'):
+            self.transition(lambda:False)
+        for source, change in [('F.Cu','In2.Cu'),('pads allowed','pads not_allowed'),
+                               ('vias not_allowed','vias allowed'),('copperpour allowed','copperpour not_allowed'),
+                               ('layer "F.Cu"','layers "F.Cu" "F.Cu"')]:
+            self.board[-1] = sexpr.parse(value.replace(source, change))
+            with self.subTest(change=change), self.assertRaises(batch.REFUSE):
+                self.transition()
+
     def test_land_and_hole_clear_both_inners_but_traces_may_cross_above(self):
         wall = self.four_layer_transition()
         for side in ('In1.Cu', 'In2.Cu'):
@@ -607,6 +650,13 @@ class CombinedRouteTest(unittest.TestCase):
         with self.assertRaisesRegex(batch.REFUSE,'No clear site'):
             self.transition()
         sexpr.one(sexpr.one(self.board[-1],'keepout'),'tracks')[1]='allowed'
+        # The same barrier now forbids only vias. A segment may cross it.
+        tracks, _, _, _, stats = self.transition()
+        self.assertTrue(any(min(t['start'][0],t['end'][0]) < 3500000 < max(t['start'][0],t['end'][0])
+                            for t in tracks))
+        x = stats['via']['at'][0]
+        self.assertTrue(x < 2700000 or x > 4300000)
+        sexpr.one(sexpr.one(self.board[-1],'keepout'),'vias')[1]='allowed'
         with self.assertRaises(batch.REFUSE):
             self.transition()
 
