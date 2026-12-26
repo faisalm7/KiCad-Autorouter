@@ -1,0 +1,15 @@
+{
+  "controlled": "In the synthetic projection 160 labels passed a restricted comparison. Six references held for population or output flags (H1\u2013H4, J3, TP1). Net labels were derived from PCB data itself. Not an independent check. No inferred links.",
+  "elapsed_comparison_only": 0.5102688749902882,
+  "gates": "Stock schematic export, installed interrogation and independent assignment comparison pending. Different from a successful handoff.",
+  "observed": "All 166 original PCB footprints have no path. Earlier sheet review gave a generic failure. The new local guidance names the problem before suggesting a review on a copy.",
+  "proof": {
+    "control.log": "940f8b9f610f8ca04d304874a6c123ca135f87b4f401e5e56a5499bb166ad22b",
+    "final.py": "f2a8eb41cde89394cdc14316835b2a497a5a04376af1d89263c3a37449fd8185",
+    "result.json": "ae2cd5f2e6752a15ffaf65a152eb934710b5d6f42f14d34a561a4b320991a4cf",
+    "scope.txt": "fd75c52586ec3cbf444711084d29285572627d5a9a90b2dc0089eada234f3491"
+  },
+  "scope": "Question \u201cCheck schematic links\u201d. Same macropad intake as 313. Read only. No relinking, approvals or independent parity claim.",
+  "source": "c7ff08138761b7bb721f436466b45d301483fc45",
+  "tests": "A changed U5 pad withheld the comparison. Unit controls include a changed peer, DNP, package value mismatch, variant, identity collision, sheet change and no edit authority."
+}

@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Missing schematic links](evidence/native-unlinked-comparison-001.json) · Distinguish a matching pad label from a verified schematic path. Missing identities never permit synchronization.
+
 [Open schematic setpoint](evidence/native-open-switch-setting-001.json) · Require a fresh netlist from the same capture. Report electrical issues and disabled checks. Never translate a target into an unverified component suggestion.
 
 [Supply to setpoint](evidence/native-switch-setting-001.json) · Require component identity, switch and return topology, marked tolerances and applicable reference conditions. Refuse a voltage based only on a net label or generic symbol.

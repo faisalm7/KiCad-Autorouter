@@ -1,5 +1,7 @@
 # Current state
 
+[Missing schematic links](evidence/native-unlinked-comparison-001.json) · The board itself lacks all 166 footprint paths. The controlled label comparison suggests manual checks by page only. No links inferred.
+
 [Open schematic setpoint](evidence/native-open-switch-setting-001.json) · Controlled value edit changed 1.8 V to 3.0 V. Mismatched export withheld the estimate. Native build held.
 
 [Supply to setpoint](evidence/native-switch-setting-001.json) · A controlled cross-sheet query found 3.3273 V nominal. All eight independent corners fit the corrected outward interval. Stock export and UI remain pending.
