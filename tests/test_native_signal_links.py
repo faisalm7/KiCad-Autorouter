@@ -19,6 +19,17 @@ def footprint(n, net, shared=''):
 
 
 class SignalLinks(unittest.TestCase):
+    def test_supply_follow_up_cannot_borrow_another_rails_calculation(self):
+        from unittest.mock import patch
+        from experiments.native_editor_v1 import wire_review
+        report = dict(title='unrelated', note='12 V nominal', rows=['other divider'])
+        with patch.object(wire_review, 'switch_setting', return_value=report):
+            answer, rows = links._linked_setting({}, {}, {}, {}, 'expected', 'U4')
+        self.assertIn('U4 setting unverified', answer)
+        self.assertNotIn('12 V', answer)
+        self.assertNotIn('other divider', rows)
+
+
     def test_split_package_pin_location_does_not_clear_the_net_hold(self):
         import json
         root = uid(1)

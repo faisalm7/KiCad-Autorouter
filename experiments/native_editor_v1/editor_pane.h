@@ -260,8 +260,10 @@ public:
             m_document( std::move( aDocument ) ),
             m_read( std::move( aRead ) ),
             m_view( std::move( aView ) ),
-            m_selectHint( aFieldCommand.IsEmpty() ? wxS( "Select an item on the canvas." )
-                        : wxS( "Current sheet" ) ),
+            m_selectHint( !aFieldCommand.IsEmpty() ? wxS( "Current sheet" )
+                        : wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr )
+                          ? wxS( "No selection · ask about saved parts" )
+                          : wxS( "Select an item on the canvas." ) ),
             m_timer( this )
     {
         wxBoxSizer* layout = new wxBoxSizer( wxVERTICAL );
@@ -391,7 +393,7 @@ public:
             m_inspection->Hide();
         }
         auto* selected = new wxBoxSizer( wxHORIZONTAL );
-        m_selection = new wxStaticText( this, wxID_ANY, sheet ? m_selectHint : wxS( "Select an item on the canvas" ),
+        m_selection = new wxStaticText( this, wxID_ANY, m_selectHint,
                                         wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END );
         m_selection->SetName( wxS( "Current canvas selection" ) );
         m_locate = new wxButton( this, wxID_ANY, wxS( "Highlight" ), wxDefaultPosition,

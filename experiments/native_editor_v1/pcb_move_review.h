@@ -1335,7 +1335,8 @@ public:
                 m_enabled ? SelectionGuidance() : wxS( "Reopen a complete Copperpath installation to check a move." ) );
         wxString firstBoardGuidance;
         if( m_netReader && m_enabled )
-            m_thread->SetIntroduction( wxS( "Trace a connection" ), SelectionGuidance() );
+            m_thread->SetIntroduction( wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr )
+                    ? wxS( "Explore the saved design" ) : wxS( "Trace a connection" ), SelectionGuidance() );
         else if( m_projectFootprints && m_enabled )
         {
             firstBoardGuidance = SelectionGuidance();

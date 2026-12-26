@@ -1939,15 +1939,15 @@ def _switch_feed(index, parts, pins, roles, net):
         if not switch or switch == net:
             continue
         if len(index['nets'][switch]) > 32:
-            return [], [], [f'Too many contacts across {coil}. Inspect the other side in KiCad.']
+            return None, [], [], [f'Too many contacts across {coil}. Inspect the other side in KiCad.']
         for key,terminal in index['nets'][switch]:
             if (parts.get(key, ('',))[0].startswith('Regulator_Switching:')
                     and pins[key][terminal][1] in ('SW','SW_'+terminal)):
                 candidates.append((coil,near,far,key,terminal,switch))
     if not candidates:
-        return [], [], []
+        return None, [], [], []
     if len(candidates)!=1:
-        return [], [], ['Multiple switch branches. Check each inductor and source separately.']
+        return None, [], [], ['Multiple switch branches. Check each inductor and source separately.']
     coil,near,far,key,terminal,switch = candidates[0]
     winding, ic = roles(coil), roles(key)
     inputs = [n for n,t in ic.items() if t==('VIN','power_in')]
@@ -1956,11 +1956,11 @@ def _switch_feed(index, parts, pins, roles, net):
             or set(winding) != {'1','2'} or any(t!='passive' for _,t in winding.values())
             or len(inputs)!=1 or len(returns)!=1 or ic.get(terminal) not in (('SW','power_out'),('SW','output'))
             or len(index['nets'][switch])!=2 or len(switch)>80):
-        return [], [], [f'Check {coil} and {key}.{terminal}. Switch contacts or pin declarations are ambiguous.']
+        return None, [], [], [f'Check {coil} and {key}.{terminal}. Switch contacts or pin declarations are ambiguous.']
     vin, gnd = inputs[0], returns[0]
     supply, ground = pins[key][vin][0], pins[key][gnd][0]
     if len({net, switch, supply, ground}) != 4 or max(map(len,(net,supply,ground)))>80:
-        return [], [], [f'Check {key} input, return and switch nets before following {coil}.']
+        return None, [], [], [f'Check {key} input, return and switch nets before following {coil}.']
     note = [f'{key}.{terminal} SW connects through {coil} to {net}.',
             f'Input · {key}.{vin} VIN on {supply}. Check input power and enable.']
     details = [f'{key}.{terminal} and {coil}.{far} on {switch} · {coil}.{near} on {net}',
@@ -1968,8 +1968,9 @@ def _switch_feed(index, parts, pins, roles, net):
     for n,(name,t) in ic.items():
         if name in ('EN','FB') and t=='input':
             details.append(f'{key}.{n} {name} · {pins[key][n][0]}')
-    if any(name=='FB' and role=='input' for name,role in ic.values()):
-        note.append(f'Ask “How is the output of {key} set?” to check the divider.')
+    feedback = any(name=='FB' and role=='input' for name,role in ic.values())
+    if feedback:
+        note.append(f'Divider question · “How is the output of {key} set?”')
     warnings = []
     for number, name, node in ((vin, 'VIN', supply), (gnd, 'GND', ground)):
         if not any(r != key and roles(r).get(n, ('',''))[1] in check.DRIVER_TYPES
@@ -1977,7 +1978,7 @@ def _switch_feed(index, parts, pins, roles, net):
             warnings.append(f'{key}.{number} {name} · no verified peer. Check the connection.')
     warnings.append('Wiring only. Verify external sources and switch states before relying on this rail.')
     details.extend(_switch_input_branches(index, parts, pins, roles, supply, key))
-    return note, details, warnings
+    return (key if feedback else None), note, details, warnings
 
 
 def _saved_feed(index, parts, pins, roles, net):
@@ -2093,7 +2094,7 @@ def _verified_roles(index, parts, pins, trees, *, supply_ref=None):
     return roles
 
 
-def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=()):
+def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=(), traces=None):
     """Cross-sheet observations of declared pin roles, without inferring actual drive."""
     roles = _verified_roles(index, parts, pins, trees, supply_ref=ref)
     selected = roles(ref)
@@ -2160,16 +2161,18 @@ def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=()):
             review_role = True
         if any(selected[n][1] not in summary for n in targets):
             warnings.append('Selected contact marked open or role unavailable. Check its no-connect marker.')
+        converter = None
         feed = []
         if any(selected[n][1] in check.DRIVER_TYPES for n in targets):
             feed, route, cautions = _saved_feed(index, parts, pins, roles, net)
             # Keep existing direct contacts, fuse paths and warnings ahead of
             # supplemental switching geometry. Never drop a required finding.
             if not any(stage["output"] == net for stage in index.get("dividers", {}).values()):
-                switch, extra, alerts = _switch_feed(index, parts, pins, roles, net)
+                converter, switch, extra, alerts = _switch_feed(index, parts, pins, roles, net)
                 feed.extend(switch)
                 if switch and any(parts.get(r, ('',))[0] in ('Device:Fuse','Device:Polyfuse')
                                 for r,n in index['nets'][net]):
+                    converter = None
                     alerts.append('A fuse also touches this rail. Check for other sources and loads.')
                 room = max(0, 24-len(details)-len(route))
                 if len(extra)>room:
@@ -2185,6 +2188,12 @@ def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=()):
         if len(details)>24 or len(warnings)>12:
             raise ValueError('Too many output pins or warnings. Review the full pin list in KiCad.')
         direct = check._driver_summary(summary, partial=True)
+        if traces is not None:
+            outputs = [name for kind in check.DECLARED_OUTPUTS for name in summary[kind]]
+            possible = any(summary[k] for k in check.CONDITIONAL_PINS)
+            if feed or outputs:
+                headline = feed[0] if feed else net+' · declared output '+', '.join(outputs[:3])
+                traces[net] = (headline, converter if not outputs and not possible else None)
         if feed and not any(summary[k] for k in check.DECLARED_OUTPUTS + check.CONDITIONAL_PINS
                             + ('unspecified', 'free')):
             direct = 'No directly connected output identified. Check the supply under load.'

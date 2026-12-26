@@ -611,7 +611,7 @@ class RootSignals(unittest.TestCase):
             'X1':('Connector:Alternate', {'2':('spare','A','passive')}),
         }
 
-        def ask(*, omit=(), other=None, inactive=(), extra_load=0):
+        def ask(*, omit=(), other=None, inactive=(), extra_load=0, traces=None):
             design = {**blocks, **(other or {})}
             index = dict(components={},assembly={},nets={},two_pin={'F1':['rail','spare']},unresolved=[])
             parts, contacts, libraries, placed = {}, {}, [], []
@@ -633,10 +633,24 @@ class RootSignals(unittest.TestCase):
                 index['components'][key] = dict(file='root',path='/'+stamp,pins=list(signals),sheet='/power/')
                 index['assembly'][key] = dict(path='/'+stamp,flags=['dnp'] if key in inactive else [])
             sheet = sx.parse('(kicad_sch(lib_symbols'+''.join(body for _,body in libraries)+')'+''.join(placed)+')')
-            return review._saved_power(index,parts,contacts,{'root':sheet},'A1')[0]
+            return review._saved_power(index,parts,contacts,{'root':sheet},'A1',traces=traces)[0]
 
         result = ask()
         self.assertIn('IC9.3 SW connects through L8 to rail',result['note'])
+        # The next tool is selected from verified contacts only, never
+        # by interpreting text in a component, role or displayed finding.
+        def trace(*, omit=('F1',), **extra):
+            traces = {}
+            feedback = {'IC9':(blocks['IC9'][0],{**blocks['IC9'][1],'6':('sense','FB','input')})}
+            ask(omit=omit,other={**feedback,**extra},traces=traces)
+            return traces.get('rail',('',None))[1]
+        self.assertEqual(trace(),'IC9')
+        self.assertIsNone(trace(omit=()))
+        self.assertIsNone(trace(IC9=blocks['IC9']))
+        self.assertIsNone(trace(U6=('Lib:Aux',{'1':('rail','OUT','power_out')})))
+        self.assertIsNone(trace(U6=('Lib:Aux',{'1':('rail','I/O','bidirectional')})))
+        self.assertIsNone(trace(TP=('Lib:TP',{'1':('pulse','P','passive')})))
+        self.assertIsNone(trace(L2=('Device:L',{'1':('rail','1','passive'),'2':('pulse','2','passive')})))
         self.assertIn('IC9.5 GND · no verified peer',result['note'])
         self.assertIn('fuse also touches',result['note'])
         self.assertIn('gate Q9.1 on gate',str(result['rows']))

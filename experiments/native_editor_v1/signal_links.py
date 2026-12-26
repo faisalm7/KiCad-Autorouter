@@ -318,6 +318,19 @@ def position_review(index, tree, baseline):
     return heading, rows
 
 
+def _linked_setting(index, pins, calculated, trees, net, controller):
+    """One local follow-up only. Refusal preserves the original wiring findings."""
+    from . import wire_review as wire
+    try:
+        report = wire.switch_setting(index, calculated, pins, trees, controller)
+        if report['title'] != net:
+            raise ValueError
+        return report['note'], ['Output setting · '+controller, *report['note'].splitlines(), *report['rows']]
+    except (ValueError, LookupError, TypeError, AttributeError, ArithmeticError):
+        return (f'{controller} setting unverified. Check the feedback network.',
+                [f'Open the source schematic and check {controller} assignment, divider, return and other drivers.'])
+
+
 def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, operation):
     """One local question using the pinned opening export. Never rebind by reference alone."""
     from . import pcb_route_worker as route, wire_review as wire
@@ -326,10 +339,12 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
     try:
         trees = {name:sx.parse(data.decode()) for name,data in sheets.items()}
         closure = hierarchy._instance_index(trees, staged.name)
-        functions, parts = {}, {}
+        # Wiring roles can come from a shared sheet. Keep the stricter
+        # calculation identities separate even when both use the same export.
+        functions, wiring, calculated = {}, {}, {}
+        parts = wiring if operation=='supplies' else calculated
         index = _index(staged, raw, closure, export_pins=functions,
-                       role_sources=parts if operation=='supplies' else None,
-                       export_parts=parts if operation=='setting' else None)
+                       role_sources=wiring if operation=='supplies' else None, export_parts=calculated)
         if not _unique_page_links(trees, closure[1], index['components']):
             return unavailable, [origin]
         pins = defaultdict(dict)
@@ -365,9 +380,10 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
         subject_note = 'By schematic reference only. No PCB match assumed.'
     if ref not in parts or ref not in index['components'] or ref in index['unresolved']:
         return f'No unique fitted {ref} in the saved schematic. Check its reference and project.', [origin]
+    traces = {}
     try:
         if operation=='supplies':
-            groups = wire._saved_power(index, parts, pins, trees, ref)
+            groups = wire._saved_power(index, parts, pins, trees, ref, traces=traces)
         elif operation=='setting':
             groups = wire._saved_component(index, pins, ('divider',ref), divider_source=(parts,trees))
         else:
@@ -387,18 +403,25 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
         summary += '\n'+' · '.join(g['title'] for g in groups[:4])
         if len(groups)>4:
             summary += f' and {len(groups)-4} more'
+        # Only follow an unambiguous switch path. A rail name or the
+        # displayed prose is never an instruction to run another operation.
+        for text,_ in list(traces.values())[:2]:
+            summary += '\n'+text
+        if len(traces)==1:
+            net,(_,controller) = next(iter(traces.items()))
+            if controller:
+                note,extra = _linked_setting(index, pins, calculated, trees, net, controller)
+                if sum(len(v.encode()) for v in rows+extra)<=24000:
+                    summary += '\n'+note
+                    rows.extend(extra)
+                else:
+                    summary += f'\nAsk about {controller} separately for the complete setting check.'
         warnings = list(dict.fromkeys(w for group in groups for w in group.get('checks', ())))
         if warnings:
             summary += '\n' + warnings[0]
             if len(warnings)>1:
                 summary += f' (+{len(warnings)-1} in Details)'
-        else:
-            for group in groups:
-                lines = group['note'].splitlines()
-                if len(lines)>2 and len(lines[1])<=180:
-                    summary += '\n' + lines[1]
-                    break
-        summary += '\nSee Details for pins and possible sources. Drive unverified.'
+        summary += '\nSee Details for pins and checks. Actual drive unverified.'
     return summary, rows
 
 

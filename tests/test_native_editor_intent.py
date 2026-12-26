@@ -3140,6 +3140,7 @@ class ControlledAssistantJob(unittest.TestCase):
         with patch.object(assistant_job.resources,'measure',return_value={'passed':True}):
             good=ask()
             self.assertIn('From pad U1.1',good['summary'])
+            self.assertIn('declared output U2.1',good['summary'])
             self.assertIn('U2.1',str(good['facts']))
             self.assertIn('linked pad',ask(target=uid(3))['summary'])
             unlinked=self.board.replace(f'(path "/{uid(1)}")'.encode(),b'')
