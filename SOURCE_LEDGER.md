@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+[HiggsQi Agentpad S3](https://github.com/HiggsQi/agentpad-s3-hardware/tree/bb12d2ffde96bf4639a8a60984505115c283aa07/hardware/kicad) · [MIT, © 2026 HiggsQi](https://github.com/HiggsQi/agentpad-s3-hardware/blob/bb12d2ffde96bf4639a8a60984505115c283aa07/LICENSE). Pinned five sheets, project, PCB and licence locally. Development only. No project assets published. The generated PCB omits footprint paths. See [supply trace](evidence/native-switch-branches-001.json).
+
 [STMicroelectronics STM32H7B0xB, DS13196 Rev 7](https://www.st.com/resource/en/datasheet/stm32h7b0vb.pdf#page=69) · Figure 5 identifies LQFP100 VCAP and VSS pads. Section 6.3.2 and Table 23 distinguish the LDO-on capacitance and ESR requirements from the common connection required with the LDO off. Pin labels and nominal markings only. Power mode and fitted behavior need independent verification. No vendor document redistributed.
 
 [Texas Instruments OPA161x, SBOS450C, p. 3](https://www.ti.com/lit/ds/symlink/opa1612.pdf#page=3) · Compared both channels of the OPA1612 D pin table to the ML-HPA4 drawing for the direct feedback control. No vendor library, simulation model or data sheet redistributed. No system-level operating claim.

@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Source branches](evidence/native-switch-branches-001.json) · In a power answer, preserve alternate sources, fuse findings and open inputs. A transistor, diode or fuse never merges nets.
+
 [Via guidance](evidence/native-via-exclusions-001.json) · Report the rule area, layer and endpoints from the active board. Never infer drill permission from a missing crossing.
 
 [Via-only areas](evidence/native-via-only-001.json) · Keep explicit through-via consent. Test the whole land against all applicable layers. Never interpret permission for surface tracks as permission to drill.

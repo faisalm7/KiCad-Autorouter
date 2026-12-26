@@ -1,5 +1,7 @@
 # Current state
 
+[Agentpad S3](evidence/native-switch-branches-001.json) · A controlled projection traced a buck input across separate USB and battery branches. Stock export held. All 166 footprints lack paths, so PCB links remain unverified.
+
 [Via guidance](evidence/native-via-exclusions-001.json) · Independent clipping confirmed five crossing spans on ProbeLab. Unsaved rule changes tested with a controlled worker. Native verification held.
 
 [Via-only areas](evidence/native-via-only-001.json) · Two offline searches found paths with through lands outside prohibited areas. Native validation pending. The complete ProbeLab board has additional unsupported features.

@@ -1,0 +1,37 @@
+{
+  "checks": "Rooted in pin functions and kinds. Kept existing fuse path, DNP refusal, ambiguous switch contact, other outputs, missing input and return peers and crowded rail checks. Earlier fixture conflated two port symbols with different pin tables. Distinct definitions fixed it without changing the checker.",
+  "design": {
+    "commit": "bb12d2ffde96bf4639a8a60984505115c283aa07",
+    "files": {
+      "01_power_usb.kicad_sch": "1561ce2cffe6df185c9c2f44ad3311882bed62c1aeec33dc5bfe1610a04c7745",
+      "02_mcu_esp32s3.kicad_sch": "1adc60ba76096418659c58b83994e3251ecea947241b4d9fcddcba09e3736ed2",
+      "03_inputs.kicad_sch": "865a86fb11dc1a7f1867e6214ee753467c264daeca785dd74c63774666e5830f",
+      "04_rgb_leds.kicad_sch": "19499a2283afe8100f3ecc17a95264c2d67eb58b380d3ebfd053896d8fc53a2b",
+      "LICENSE": "5dafc98a5017146ff2c7f1816797ee302e0970711b80b833fe256bcd26cc3f93",
+      "agentpad_s3.kicad_pcb": "e3ae9e9926899f0bac4e2b62cb2e5ee31333f216656958cc94cfbd798481efe9",
+      "agentpad_s3.kicad_pro": "0ad30ab161d2662d5a0622bbb0d140bc2abb7801599b794b6f893c556ccca302",
+      "agentpad_s3.kicad_sch": "26ed5258c82ccef739447bbc99ef494287e8293f1faad0e24b4e152be941b6c3"
+    },
+    "repository": "HiggsQi/agentpad-s3-hardware",
+    "scope": "eddd0ab3322e89d741ae69536d77f21433c376f08ea9e98f7d9c98b523222bb0"
+  },
+  "gates": "Stock export and normal Map sheet signals follow-up held at memory pressure 2. Missing PCB paths preclude verified board links. Preserve the original. No inference, edits, voltage or release claim.",
+  "observed": {
+    "answer": "U5.2 shares the rail with L1.2. U3.3 is on the other side of L1. U3.4 input branches include Q4, D14, F1 to J1 VBUS pins and Q4, Q1 to J2.1 with U2.5 BAT. Q2 also branches from the input. No switching state or source direction established.",
+    "calculation_seconds": 0.011450374993728474,
+    "conditions": "Controlled projection. Embedded pin roles plus PCB pad net names by reference. No schematic export or board identity established.",
+    "footprint_paths": 0,
+    "footprints": 166,
+    "sheets": 5,
+    "timing": "seconds, _saved_power only"
+  },
+  "proof": {
+    "case.py": "d7c97832d86dc3fcd7a4081cac327eb1cda8433e56f1442642273d63e0bf0514",
+    "controlled.json": "74496b1753cf44b461b9b46b1edd34e080024ef069cadb467da3f27dfa500cf5",
+    "local.py": "19021e74889d463d1568d486c3d7c65399f40ac18da26fccc18078371f650f25",
+    "scope.txt": "eddd0ab3322e89d741ae69536d77f21433c376f08ea9e98f7d9c98b523222bb0",
+    "unit.log": "63a571ae9d67b90ed9ecb33f0edc671f983832e274a0c9dfee7f13b7c996be03"
+  },
+  "scope": "New development input. Five-sheet Agentpad S3. Local syntax and controlled join, no stock export or installed result yet. Request: What powers U5?",
+  "source": "494094a6cc1d84521bf4bf49a1bfb6f33da00fd1"
+}
