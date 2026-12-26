@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Rounded corners and two-layer paths](../evidence/native-rounded-edges-and-fill-001.json) · In development. Placement and combined routing reserve extra room inside qualifying outside corners. For an existing signal, inspect a pad in Net details or compare two direct or supported tapped paths with “Check length within 1 mm of /RXN”. Supply your own limit. Read the opposite face totals and inspect the marked coordinates after refilling in KiCad. Missing zone fill may be intentional. Other copper and current flow need separate checks.
+
 [Compare one pull-up change](../evidence/native-pullup-change-001.json) · In development. Select a signal pad, ask “Check pull-ups” and supply the fitted bank and electrical limits. On a miss the worker checks individual E24 alternatives against rise time and sink current. The planned Adjust inputs action keeps the other limits visible. Confirm assembly, component ratings, loading and driver specs independently.
 
 [Continue work beside the board](../evidence/native-board-next-review-001.json) · Development. Ask “Where should I pick up on this board?” to see the next appropriate review. A closed pad graph can lead to output checks. It cannot establish electrical correctness or manufacturing readiness.

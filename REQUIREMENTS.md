@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Geometry](evidence/native-rounded-edges-and-fill-001.json) · Prove each arc lies outside its search boundary. Retain actual Edge.Cuts and all existing gates. Keep stored fill, connectivity, return currents and timing distinct.
+
 [Resistor comparison](evidence/native-pullup-change-001.json) · Keep the original failure visible. Require the complete named parallel bank and both supplied limits at tolerance extremes. Refuse variant-dependent banks. Verify Adjust inputs against the original selection, document and turn before installation claims.
 
 [Next review](evidence/native-board-next-review-001.json) · Show one ordinary review from a local readiness answer only. Recheck the live board, saved files, selection and handoff. Protect a pending draft and require fresh engineering and separate approval.

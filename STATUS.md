@@ -1,5 +1,7 @@
 # Current state
 
+[Rounded outlines and two-face observations](evidence/native-rounded-edges-and-fill-001.json) · Development only. Solvers preserved the controlled perimeter. Both published boards still have routing holds. Full-path projection exposed two fill openings missed by looking at the longest run alone.
+
 [Pull-up alternatives](evidence/native-pullup-change-001.json) · OpenAir Max replay held the failing clock line and offered a single conditional value. The passing data line needed no suggestion. No application or design change.
 
 [What remains on this board?](evidence/native-board-next-review-001.json) · Controlled local answers distinguish placement, link repair, routing and output review. A changed symbol value withheld the output invitation. Both editor modules are pending compilation. The earlier installed application and open session remain intact.

@@ -1,0 +1,76 @@
+{
+  "basis": [
+    "Ethernet PMOD, Brian Swetland, CERN-OHL-P v2 (253)",
+    "IS31FL3729 breakout, Simon Schoelly, MIT (262)"
+  ],
+  "comparison": "F.Cu \u00b7 difference 6.743 mm \u00b7 over \u00b7 limit 1 mm\n/RXP \u00b7 U1.23 \u2192 J2.R3 \u00b7 18.557 mm \u00b7 R1.2 lies on this path\n/RXN \u00b7 U1.22 \u2192 J2.R6 \u00b7 11.814 mm \u00b7 R2.2 lies on this path\nMeasured to drawn ends inside the pads.\nSide arms excluded. No pairing or delay assumed.",
+  "controlled": "Rounded layout and two controlled net closures with a cutout, prior copper and unrelated drawing preserved. Refused inward, extreme, intersecting, changed and identity-ambiguous cases. Review found case-only ID alias, unstable shallow radius and saved-only nested cutout, fixed before final regression.",
+  "correction": "Longest-run-only comparison missed both openings. Now clips all compared straight path segments on two layers. Independent raw source intersection parameters and horizontal ray casting agreed with both observed-net totals at displayed precision.",
+  "fill_source": "b53787cd7e6b6e422e3a5ef54ef53a90e2800dca",
+  "geometry": {
+    "Ethernet PMOD": {
+      "excluded_depth_mm": [
+        0.595159,
+        0.595159,
+        0.595159,
+        0.605264
+      ],
+      "footprints": 26,
+      "omitted_mm2": 4.68695,
+      "placement_envelope": "A rounded corner may extend beyond the placement bounds. Check the outline in KiCad.",
+      "placement_handoff": "Auto-place cannot yet preserve circles on F.SilkS in this layout. Keep the existing design and use Update PCB from Schematic in KiCad.",
+      "readback": "59dd35a6af9070c95c873ff26c6ad1b589847b2cefc55218ad5ac235f0ed343f",
+      "route_boundary": "Copper zones need separate fill and connectivity review. Only track keepouts are supported.",
+      "source": "efc90b979e0c5572d768cc4f1f3b4960b98970a15965cded8890d556a35b596e",
+      "tracks": 264,
+      "vias": 18
+    },
+    "LED matrix": {
+      "excluded_depth_mm": [
+        0.292894,
+        0.292894,
+        0.292894,
+        0.292894
+      ],
+      "footprints": 17,
+      "omitted_mm2": 1.14159,
+      "placement_envelope": "accepted geometry",
+      "placement_handoff": "Auto-place cannot yet preserve grouped objects in this layout. Keep the existing design and use Update PCB from Schematic in KiCad.",
+      "readback": "288d5e7d2ede96350d45926f9496bce7e93893d4ea9cd7c48eedf539901b861b",
+      "route_boundary": "Copper zones need separate fill and connectivity review. Only track keepouts are supported.",
+      "source": "288d5e7d2ede96350d45926f9496bce7e93893d4ea9cd7c48eedf539901b861b",
+      "tracks": 255,
+      "vias": 17
+    }
+  },
+  "geometry_check": "Compared every published edge vertex to the prior KiCad readbacks. Sampled 127 interior stations per arc independently. Excluded depths and areas describe search space only. Both boards have back pours. Neither was automatically rerouted or placed.",
+  "geometry_source": "2dd8cb70f47a95022dd06bd42d6312db364d9f7b",
+  "measurement": {
+    "/RXN": {
+      "independent_point_checks": 21,
+      "inside_mm": 10.406590055336844,
+      "outside_mm": 1.4078547466279325,
+      "total_mm": 11.814444801964777
+    },
+    "/RXP": {
+      "independent_point_checks": 27,
+      "inside_mm": 11.428089216625187,
+      "outside_mm": 7.129138286064995,
+      "total_mm": 18.557227502690182
+    }
+  },
+  "opposite_fill": [
+    "Opposite face \u00b7 all compared straight track centres, grouped by stored zone fill",
+    "/RXP \u00b7 F.Cu \u2192 B.Cu \u00b7 no zone fill 7.129 mm / GND 11.428 mm",
+    "/RXN \u00b7 F.Cu \u2192 B.Cu \u00b7 no zone fill 1.408 mm / GND 10.407 mm",
+    "Zone fill only. Refill in KiCad and check other copper and return connections separately."
+  ],
+  "pending": "No native acceptance claim. Check pane, original arcs, refill, DRC, stale edits, refusal, approval, Undo and saved readback before enabling any release claim. Stored polygons do not establish return currents, phase, differential performance or author intent.",
+  "scope": "Installed Python, development source, original published inputs and previously observed KiCad files. No live controls, new CLI, editing, inference or new design coverage.",
+  "seconds_after_parsing": {
+    "/RXN": 0.03630570799577981,
+    "/RXP": 0.11218641699815635,
+    "comparison": 0.04991924999922048
+  },
+  "task": "Round corners in shared placement and routing. Preserve all source records and use only proven interior chords. Compare two paths on Ethernet PMOD U1.23 and U1.22 against 1 mm, an example geometric limit only."
+}
