@@ -94,6 +94,46 @@ class SignalLinks(unittest.TestCase):
         self.assertNotIn('package_sections',foreign)
         self.assertEqual(foreign['project_issues']['U4'],'other')
 
+    def test_project_start_does_not_group_unassigned_pads_or_silently_include_unnumbered_ones(self):
+        index={'nets':{'BUS':[('U1','1'),('U2','1')]},'components':{'U1':{},'U2':{}},'unresolved':[]}
+        base = '(kicad_pcb'+footprint(1,'X')+footprint(2,'X')+')'
+        original=sx.parse(base)
+        self.assertEqual(links.project_pins(index,original,original),('',[]))
+        bare=base.replace('(net "X")','')
+        plain=sx.parse(bare)
+        self.assertIn('U1.1 and U2.1 have no PCB net assignment',links.project_pins(index,plain,plain)[0])
+        # A single terminal with two lands is not evidence of two different pins.
+        self.assertEqual(links._partitions({('U1','1'):'BUS'},{('U1','1'):{''}}),[])
+        drill=f'(pad "" thru_hole circle (drill 0.3)(layers "*.Cu")(net "GND")(uuid "{uid(45)}"))'
+        text=bare.replace('(pad "1"',drill+'(pad "1"',1)
+        t=sx.parse(text)
+        self.assertIn('held',links.project_pins(index,t,t)[0])
+        concerns=set()
+        title,notes=links.project_pins(index,t,t,attention=concerns)
+        self.assertIn('no PCB net assignment',title)
+        self.assertIn('U1 · 1 unnumbered through-hole pad',str(notes))
+        self.assertEqual(concerns,{'pins','incomplete'})
+        for changed in [text.replace(uid(45),uid(46)),text.replace('GND','OTHER')]:
+            self.assertIn('changed',links.project_pins(index,sx.parse(changed),t,attention=set())[0])
+        for changed in [text.replace(uid(45),uid(201)),text.replace('thru_hole','smd'),
+                        text.replace('(drill 0.3)','(pinfunction "G")')]:
+            title,notes=links.project_pins(index,sx.parse(changed),t,attention=set())
+            self.assertIn('held',title)
+            self.assertNotIn('no PCB net assignment',str(notes))
+        # Only explicit export flags on every terminal qualify, never the name alone.
+        idx=dict(index,project_issues={},assembly={})
+        flags={('U1','1'):('A','passive+no_connect'),('U2','1'):('B','passive+no_connect')}
+        review=lambda: links._first_review(idx,plain,plain,('Power summary',[]),set(),flags)
+        self.assertIn('Do not infer a connection',str(review()[1]))
+        duplicate=sx.parse('(kicad_pcb'+footprint(1,'A','B')+footprint(2,'C')+')')
+        conflict,_=links._first_review(idx,duplicate,duplicate,('Power summary',[]),set(),flags)
+        self.assertIn('U1.1 · repeated PCB pads have different net assignments',conflict)
+        added=sx.parse(base.replace('(pad "1"',f'(pad "3"(net "ALT")(uuid "{uid(203)}"))(pad "1"',1))
+        _,unmatched=links._first_review(idx,added,added,('Power summary',[]),set(),flags)
+        self.assertIn('U1.3. 1 with net labels',str(unmatched))
+        flags['U2','1']=('B','passive')
+        self.assertIn('no PCB net assignment',review()[0])
+
     def test_unmapped_pads_explain_the_project_hold_without_guessing_correspondence(self):
         part = footprint(4,'GND').replace('(pad "1"', '(pad ""')
         tree = sx.parse('(kicad_pcb'+part+')')

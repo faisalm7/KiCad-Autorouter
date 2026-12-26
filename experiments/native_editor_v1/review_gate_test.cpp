@@ -89,6 +89,13 @@ int main()
         assert( IsPcbNetInspectionRequest( prompt ) && SnapshotQuestion( prompt ) == PCB_SHEET_LINKS );
     assert( SnapshotQuestion( "Check schematic links and update the PCB" ).empty() );
     assert( SnapshotQuestion( "Do not check saved project links" ).empty() );
+    for( const auto* prompt : { "What should I check first on this PCB?", "Where should I start on this board?",
+                                "Please review this saved project.", "Review saved design" } )
+        assert( IsPcbNetInspectionRequest( prompt ) && ProjectSnapshotQuestion( prompt )
+                && SnapshotQuestion( prompt ) == PCB_FIRST_REVIEW );
+    for( const auto* prompt : { "Do not review saved design", "Review saved design and fix it",
+                                "Review this saved project except for pins" } )
+        assert( !ProjectSnapshotQuestion( prompt ) );
     for( const auto* prompt : { "Check power connections", "Are any power pins marked unconnected?",
                                 "Please check the supply pins.", "Review power pins" } )
         assert( ProjectSnapshotQuestion( prompt ) && SnapshotQuestion( prompt ) == PCB_POWER_REVIEW );

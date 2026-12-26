@@ -348,7 +348,7 @@ def _inspect_marked_pin(index, tree, baseline, key, number):
     return []
 
 
-def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=None):
+def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=None, attention=None):
     """First-pass review of saved pin declarations. No net name supplies an electrical role."""
     from . import component_review as components, wire_review as wire
     roles = wire._verified_roles(index,parts,pins,trees)
@@ -420,6 +420,8 @@ def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=No
     if untyped:
         coverage += f' {untyped} contacts lack a declared electrical type.'
     if findings:
+        if attention is not None:
+            attention.add('power')
         key,first,_ = findings[0]
         brief = f'{len(findings)} power {"finding" if len(findings)==1 else "findings"} · saved schematic\n{first}'
         if location:
@@ -444,6 +446,65 @@ def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=No
     return brief,rows
 
 
+def _first_review(index, tree, baseline, power, attention, functions):
+    """Choose one starting action. Keep independent findings and coverage in Details."""
+    # KiCad can give several marked contacts one export label but give them
+    # distinct pad labels. Keep the difference, never recommend joining them.
+    marked = {net for net, terminals in index['nets'].items() if terminals and
+              all(functions[r,n][1].endswith('+no_connect') for r,n in terminals)}
+    pins, pin_rows = project_pins(index, tree, baseline, attention=attention, marked=marked)
+    order, parts = assembly_review(index, tree, baseline)
+    unknown = sorted(set(index['unresolved']) | set(index['project_issues']))
+    if not index.get('assembly'):
+        order = 'No saved assembly information. Check the build variant in KiCad.'
+    power_title, power_rows = power
+    # Keep gaps in the comparison visible even when another finding takes
+    # precedence. No positive finding grants authority for a different check.
+    notes = ['Opening snapshot · reopen after changes. No live schematic, ERC, DRC or copper continuity check.']
+    if pins:
+        if pins not in pin_rows:
+            notes.append(pins)
+    else:
+        notes.append('No split or joined groups found among compared labels. Verify pin ownership separately.')
+    notes.extend(pin_rows)
+    notes.extend(line for line in power_title.splitlines() if line not in power_rows)
+    notes.extend(power_rows)
+    if unknown:
+        notes.append('Unconfirmed schematic ownership · '+', '.join(unknown[:6])+(' …' if len(unknown)>6 else '.'))
+    notes.append(order or ('See assembly details below.' if parts else 'No mismatch reported for compared assembly fields.'))
+    notes.extend(parts)
+    notes.append('Confirm footprint links, variants, ratings and actual sources before changing or ordering parts.')
+    first_pins = 'pins' in attention or (pins and not pin_rows)
+    if first_pins:
+        headline = ['Start with the pin assignments', pins]
+        if pin_rows and pin_rows[0] != pins:
+            headline.append(pin_rows[0])
+        headline.append('Compare the pins in KiCad before updating the PCB.')
+    elif 'power' in attention:
+        headline = ['Start with the supply pins', *power_title.splitlines()[:3]]
+    elif order:
+        headline = ['Start with the parts list', order]
+    elif unknown or pins or parts:
+        if pins:
+            headline = ['Start with the board inventory', pins, 'Compare the listed items with the schematic.']
+        elif unknown:
+            headline = ['Some schematic identities are unconfirmed.', 'Ask “Check schematic links” before updating the PCB.']
+        else:
+            headline = ['Start with the parts list', 'Check the assembly details before ordering.']
+    else:
+        headline = ['Next, run KiCad ERC and DRC with schematic parity.', power_title.splitlines()[0]]
+    headline.append('Saved snapshot · see Details for pin, power and parts coverage.')
+    if first_pins and 'power' in attention:
+        headline.insert(-1, 'Also review the power findings.')
+    if 'incomplete' in attention:
+        headline.insert(-1, 'Unnumbered pads remain unchecked.')
+    if (any(len(line)>700 or not line.isprintable() for line in notes)
+            or sum(len(line.encode()) for line in notes)>32000 or len('\n'.join(headline).encode())>1100):
+        return ('This review is too large to show together. Check pin assignments, power and parts separately.',
+                [notes[0], 'Run KiCad DRC with parity. Ask “Check power connections” and “Check parts before ordering”.'])
+    return '\n'.join(headline), notes
+
+
 def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, operation):
     """One local question using the pinned opening export. Never rebind by reference alone."""
     from . import pcb_route_worker as route, wire_review as wire
@@ -455,21 +516,26 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
         # Wiring roles can come from a shared sheet. Keep the stricter
         # calculation identities separate even when both use the same export.
         functions, wiring, calculated = {}, {}, {}
-        use_wiring = operation in ('supplies', 'overview')
+        overview = operation in ('overview', 'first')
+        use_wiring = operation == 'supplies' or overview
         parts = wiring if use_wiring else calculated
         index = _index(staged, raw, closure, export_pins=functions,
                        role_sources=wiring if use_wiring else None, export_parts=calculated,
-                       mark_power=operation=='overview' and tree is not None)
+                       mark_power=overview and tree is not None)
         if not _unique_page_links(trees, closure[1], index['components']):
             return unavailable, [origin]
         pins = defaultdict(dict)
         for name,ends in index['nets'].items():
             for key,number in ends:
                 pins[key][number] = (name,*functions[key,number])
-        if operation=='overview':
+        if overview:
             if subject or target or net:
                 raise ValueError
-            return _power_overview(index, parts, pins, trees, origin, tree=tree, baseline=baseline)
+            attention = set()
+            power = _power_overview(index, parts, pins, trees, origin, tree=tree, baseline=baseline, attention=attention)
+            if operation == 'first':
+                return _first_review(index, tree, baseline, power, attention, functions)
+            return power
     except (ValueError, LookupError, AttributeError, TypeError, RecursionError):
         return unavailable, [origin]
 
@@ -2301,19 +2367,41 @@ def _assignments(index, actual):
     return expected, live
 
 
-def _partitions(expected, live, *, issues=None):
+def _partitions(expected, live, *, issues=None, marked=(), marked_rows=None):
     """Compare joined terminal groups independently of net naming and drawing geometry."""
     pcb_groups, sch_groups = defaultdict(dict), defaultdict(dict)
+    bare = defaultdict(list)
+    conflicts = {}
     for key in sorted(live.keys() & expected.keys()):
         sheet = expected[key]
+        if len(live[key])>1:
+            conflicts.setdefault(sheet,key)
         for board in sorted(live[key]):
             sch_groups[sheet].setdefault(board, key)
             if board:  # Two bare pads do not share a PCB net.
                 pcb_groups[board].setdefault(sheet, key)
-    rows = []
+            else:
+                bare[sheet].append(key)
+    rows = [f'{ref}.{number} · repeated PCB pads have different net assignments. Check all lands for this pin.'
+            for ref,number in conflicts.values()]
     for groups, split in ((sch_groups, True), (pcb_groups, False)):
         for name, parts in groups.items():
+            if split and name in conflicts:
+                if issues is not None:
+                    issues[name].append('Repeated PCB pads have different assignments.')
+                continue
+            if split and name in marked and marked_rows is not None and (len(parts)>1 or len(bare[name])>1):
+                marked_rows.append(f'{name} · marked no-connect in the export. PCB labels differ or are empty. '
+                                   'Do not infer a connection from this grouping.')
+                continue
             if len(parts) < 2:
+                # A group of unassigned pads is not a renamed PCB net. Count
+                # distinct pin identities, not duplicated lands on one pin.
+                if split and len(bare[name]) > 1:
+                    labels = ' and '.join(f'{r}.{p}' for r,p in bare[name][:2])
+                    rows.append(f'Schematic {name} · {labels} have no PCB net assignment.')
+                    if issues is not None:
+                        issues[name].append('Check the unassigned pads before routing.')
                 continue
             first, other = sorted(parts, key=lambda n: (n != name, n))[:2]
             def example(n):
@@ -3240,7 +3328,7 @@ def saved_export_pads(raw, root, index, *, boards=None, stacked_opens=()):
     return summary, notes, matched
 
 
-def _pad_inventory(tree, *, numbered_only=False, export_marks=False, unnumbered=None):
+def _pad_inventory(tree, *, numbered_only=False, export_marks=False, unnumbered=None, review_holes=None):
     """Keep conflicting identities localizable, including collisions with non-pad items."""
     from . import pcb_route_worker as route
     if not tree or tree[0] != 'kicad_pcb':
@@ -3297,13 +3385,19 @@ def _pad_inventory(tree, *, numbered_only=False, export_marks=False, unnumbered=
             number, label = sx.unquote(pad[1]), route._net_assignment(pad, codes)[0]
             if not number and not label:
                 continue
-            if (not number and label and numbered_only and export_marks and unnumbered is not None
+            if (not number and label
+                    and (review_holes is not None or (numbered_only and export_marks and unnumbered is not None))
                     and pad[2:4]==['thru_hole','circle'] and sx.one(pad,'drill')
                     and sx.one(pad,'layers',[])[1:2]==['"*.Cu"'] and len(label)<=200 and label.isprintable()
                     and not any(sx.children(pad,k) for k in ('pinfunction','pintype'))):
-                if identities[identify(pad)]!=1 or identities[owner]!=1:
+                pad_id = identify(pad)
+                if identities[pad_id]!=1 or identities[owner]!=1:
                     raise ValueError(UNAVAILABLE)
-                unnumbered[label] += 1
+                if review_holes is not None:
+                    # Only for the opening review. Never count these as matched pins.
+                    review_holes[pad_id] = (owner, reference, label)
+                else:
+                    unnumbered[label] += 1
                 continue
             if (not number or not number.isprintable() or len(number) > 64
                     or len(label) > 200 or (label and not label.isprintable())):
@@ -3435,20 +3529,30 @@ def _unnumbered_finding(tree):
     return None
 
 
-def project_pins(index, tree, baseline, *, focus=None):
+def project_pins(index, tree, baseline, *, focus=None, attention=None, marked=()):
     """A missing number may have no PCB object to select. Include the project view on any net.
 
     Inspect the export for PCB synchronization, not every symbol in XML (which can
     include parts deliberately excluded from the board). No ownership or parity pass.
     """
     try:
-        actual, padless, assigned, ambiguous, holes = _checked_inventory(tree, baseline)
+        omitted = {}
+        if attention is None:
+            actual, padless, assigned, ambiguous, holes = _checked_inventory(tree, baseline)
+        else:
+            original = {}
+            inventory = _pad_inventory(tree, review_holes=omitted)
+            if inventory != _pad_inventory(baseline, review_holes=original) or omitted != original:
+                return 'Pad assignments or footprints changed. Reopen a saved snapshot to compare pins.', []
+            actual, padless, assigned, ambiguous, holes = inventory
         if actual is None:
             return 'Pad assignments or footprints changed. Reopen a saved snapshot to compare pins.', []
     except (ValueError, IndexError, KeyError, TypeError, AttributeError):
         try:
             issue = _unnumbered_finding(tree)
             if issue:
+                if attention is not None:
+                    attention.add('pins')
                 return issue
         except (ValueError, LookupError, TypeError, AttributeError):
             pass
@@ -3463,7 +3567,10 @@ def project_pins(index, tree, baseline, *, focus=None):
     absent = sorted(declared - actual.keys())
     details, counts = [], []
     expected, live = _assignments(index, assigned)
-    differences = [] if ambiguous else _partitions(expected, live)
+    marked_rows = []
+    differences = [] if ambiguous else _partitions(expected, live, marked=marked, marked_rows=marked_rows)
+    if attention is not None and (ambiguous or differences or missing or absent or extra):
+        attention.add('pins')
     if ambiguous:
         names = ', '.join(f'{ref}.{pin}' for ref, pin in sorted(ambiguous)[:5])
         more = f' and {len(ambiguous)-5} more' if len(ambiguous) > 5 else ''
@@ -3490,6 +3597,27 @@ def project_pins(index, tree, baseline, *, focus=None):
             counts.append(f'{len(refs)} {label}' if len(refs) != 1 else '1 ' + label.replace('references', 'reference'))
             details.append(label[0].upper() + label[1:] + ' · ' + ', '.join(refs[:8])
                            + (f' (+{len(refs)-8} more)' if len(refs) > 8 else ''))
+    if attention is not None and not ambiguous:
+        unmatched = sorted(live.keys()-expected.keys())
+        if unmatched:
+            shown = ', '.join(f'{ref}.{n}' for ref,n in unmatched[:5])
+            assigned_count = sum(bool(live[k]-{''}) for k in unmatched)
+            counts.append(f'{len(unmatched)} pad numbers outside exported groups')
+            details.append(f'PCB pads outside exported groups · {shown}'+(' …' if len(unmatched)>5 else '')+
+                           f'. {assigned_count} with net labels. Check auxiliary and omitted pins separately.')
+    if marked_rows:
+        counts.append(f'No-connect groups with different or empty pad labels · {len(marked_rows)}')
+        details.extend(marked_rows[:6])
+    if omitted:
+        attention.add('incomplete')
+        counts.append(f'{len(omitted)} unnumbered pads unchecked')
+        counts_by_part = Counter((r, net) for _, r, net in omitted.values())
+        for (ref, label), n in sorted(counts_by_part.items())[:5]:
+            details.append(f'{ref} · {n} unnumbered through-hole pad{"s" if n!=1 else ""} on {label}. '
+                           'No schematic match assumed. Review this net in KiCad.')
+        if len(counts_by_part)>5:
+            details.append('More unnumbered through-hole pads need review in KiCad.')
+        details.append('Numbered pads only. Full pin comparison held.')
     if holes:
         counts.append(f'{len(holes)} unassigned mounting hole' + ('s' if len(holes) > 1 else ''))
         noun = 'hole' if len(holes) == 1 else 'holes'

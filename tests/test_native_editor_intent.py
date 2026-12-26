@@ -3171,6 +3171,17 @@ class ControlledAssistantJob(unittest.TestCase):
                 self.assertIn('Exported power pins · 2 of 2 parts',project['decision']['summary'])
                 self.assertIn('No flagged pattern',project['decision']['summary'])
                 from experiments.native_editor_v1 import signal_links as links
+                _, review = self.step('inspect', native.FIRST_REVIEW)
+                self.assertEqual(review['metrics']['request_count'], 0)
+                first = review['decision']
+                self.assertIsNone(first['command'])
+                self.assertFalse(first['requires_editor_approval'])
+                self.assertIn('Saved snapshot', first['summary'])
+                self.assertIn('Exported power pins · 2 of 2 parts', str(first['facts']))
+                self.assertIn('compared labels', str(first['facts']))
+                with self.assertRaisesRegex(ValueError,'inspection only'):
+                    self.step('inspect',native.FIRST_REVIEW,model='controlled')
+                self.assertFalse(native.project_snapshot_question(native.FIRST_REVIEW+' and repair it'))
                 original = links.snapshot_supply
                 folder_job = self.jobs/f'{self.job_number+1:032x}'
                 def cancel(*args):
@@ -3179,6 +3190,10 @@ class ControlledAssistantJob(unittest.TestCase):
                     return proposal
                 with patch.object(links,'snapshot_supply',side_effect=cancel),self.assertRaisesRegex(ValueError,'changed'):
                     self.step('inspect',native.POWER_REVIEW)
+                self.assertFalse((folder_job/'checked-result.json').exists())
+                folder_job = self.jobs/f'{self.job_number+1:032x}'
+                with patch.object(links,'snapshot_supply',side_effect=cancel),self.assertRaisesRegex(ValueError,'changed'):
+                    self.step('inspect',native.FIRST_REVIEW)
                 self.assertFalse((folder_job/'checked-result.json').exists())
                 for text in ('Do not check power connections', native.POWER_REVIEW+' and rewire ground'):
                     self.assertFalse(native.project_snapshot_question(text))

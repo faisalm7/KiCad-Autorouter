@@ -2074,7 +2074,7 @@ private:
     wxString SelectionGuidance() const
     {
         if( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
-            return wxS( "Saved copy · reopen after changes. Ask “Check power connections”, “What powers U1?” "
+            return wxS( "Saved copy · reopen after changes. Ask “Where should I start on this board?”, “What powers U1?” "
                         "or “Check schematic links”. Select a pad or track for Net details." );
         if( m_netReader )
             return wxS( "Select a pad and choose Net details to see paths to other pads. Select a track for widths and layer totals. "
@@ -6077,6 +6077,7 @@ private:
                                  : dispatched.at( "message" ) == PCB_VIA_EXCLUSIONS ? wxS( "Via keepouts · selected net" )
                                  : dispatched.at( "message" ) == PCB_BYPASS_REVIEW ? wxS( "Bypass geometry · PCB only" )
                                  : dispatched.at( "message" ) == PCB_RAIL_SETTING ? wxS( "Saved voltage setting" )
+                                 : message == PCB_FIRST_REVIEW ? wxS( "First checks · saved project" )
                                  : message == PCB_POWER_REVIEW ? wxS( "Power checks · saved schematic" )
                                  : message.starts_with( "Read saved " ) ? wxS( "Power · saved schematic" )
                                  : dispatched.at( "message" ) == PCB_SHEET_LINKS ? wxS( "Project links · saved sheets" )

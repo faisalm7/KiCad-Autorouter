@@ -566,7 +566,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     if bypass and (config['editor'] != 'pcbnew' or not local_net_request(request)):
         raise native_action.SelectionRefusal('Select the supply pin for a fresh local reading.')
     supply_task = native_intent.snapshot_supply_task(request['message'])
-    overview = request['message'] == native_intent.POWER_REVIEW
+    first_review = request['message'] == native_intent.FIRST_REVIEW
+    overview = first_review or request['message'] == native_intent.POWER_REVIEW
     focused = overview or supply_task is not None or request['message'] in native_intent.SNAPSHOT_QUESTIONS
     if focused and not (net_reader and 'signal_snapshot' in config):
         raise native_action.SelectionRefusal('Choose Inspect copper snapshot for this saved schematic check.')
@@ -1092,7 +1093,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                 answer = signal_links.snapshot_supply(
                                     sheets, session/'signals/source'/root, export, baseline, tree,
                                     decision['parameters'].get('net'), request['identity']['target'],
-                                    *(('', 'overview') if overview else supply_task.groups()))
+                                    *(('', 'first' if first_review else 'overview') if overview else supply_task.groups()))
                             else:
                                 answer = signal_links.sheet_review(sheets,root,tree,baseline,index=index)
                             decision['summary'], decision['facts'] = answer
